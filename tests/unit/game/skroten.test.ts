@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { type Car, NO_FLAT, WHEEL } from '../../../src/game/cars';
 import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '../../../src/game/economy';
 import type { MenuItem } from '../../../src/game/pets';
+import { CIVILIAN_CAR_TYPES } from '../../../src/game/render/vehicle-registry';
 import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
 import { noMods } from '../../../src/game/sim/upgrades';
-import { specFor } from '../../../src/game/sim/vehicle-spec';
+import { specFor, VEHICLE_SPECS } from '../../../src/game/sim/vehicle-spec';
 import {
   carsForSale,
   OWNER_LINES,
@@ -612,5 +613,11 @@ describe('paints by name, for the car command', () => {
     expect(names.get(paintName('#1f3b6a').toLowerCase())).toEqual(['#1f3b6a']);
     for (const { name, paint } of WORKSHOP_PAINTS) expect(names.get(name.toLowerCase())).toEqual([paint]);
     for (const key of names.keys()) expect(key).toBe(key.toLowerCase());
+  });
+
+  it('shares no name with a car model, so the car command can tell which one a word is', () => {
+    const names = paintsByName(Object.values(VEHICLE_SPECS).flatMap(s => s.cols)),
+      models = [...CIVILIAN_CAR_TYPES.keys()].map(id => id.toLowerCase());
+    for (const id of models) expect(names.has(id), id).toBe(false);
   });
 });
