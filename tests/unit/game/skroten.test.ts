@@ -5,7 +5,14 @@ import type { MenuItem } from '../../../src/game/pets';
 import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
 import { noMods } from '../../../src/game/sim/upgrades';
 import { specFor } from '../../../src/game/sim/vehicle-spec';
-import { carsForSale, OWNER_LINES, paintName, Skroten, type SkrotenDeps } from '../../../src/game/skroten';
+import {
+  carsForSale,
+  OWNER_LINES,
+  paintName,
+  paintsByName,
+  Skroten,
+  type SkrotenDeps,
+} from '../../../src/game/skroten';
 import { OWNER_UV, type YardCar, yardHeading, yardToWorld } from '../../../src/game/skroten-yard';
 import { newGameState } from '../../../src/game/state';
 
@@ -594,5 +601,16 @@ describe('Skroten sells the cars on its lot', () => {
     ]);
     const at = yardToWorld(16, 30);
     expect(cars[0]).toMatchObject({ x: at.x, z: at.z, h: yardHeading(Math.PI), colour: '#1f3b6a' });
+  });
+});
+
+describe('paints by name, for the car command', () => {
+  it('names the stock colours as Plåt-Pelle would, groups the ones that share a name, and adds his special paints', () => {
+    const names = paintsByName(['#c8372d', '#b8372d', '#1f3b6a']);
+    expect(paintName('#b8372d')).toBe(paintName('#c8372d')); // two reds, one name
+    expect(names.get(paintName('#c8372d').toLowerCase())).toEqual(['#c8372d', '#b8372d']);
+    expect(names.get(paintName('#1f3b6a').toLowerCase())).toEqual(['#1f3b6a']);
+    for (const { name, paint } of WORKSHOP_PAINTS) expect(names.get(name.toLowerCase())).toEqual([paint]);
+    for (const key of names.keys()) expect(key).toBe(key.toLowerCase());
   });
 });

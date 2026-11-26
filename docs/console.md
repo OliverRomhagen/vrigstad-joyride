@@ -381,7 +381,7 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
 1. **Tab and a hint in the box.** Tab completes from `complete()` (twice shows the choices), and the input shows the
    usage line of the command being typed. Page code in `devconsole.ts`; a smoke step types a command and checks it ran.
 2. **The core dev commands** (#356), each in the module that owns the state, with `command()`: `god [mode]`
-   (`health.ts`), `stars <0-3>` (`police.ts`), `go <place>` (also `tp`, `places.ts`), `car <model>` (`cars.ts`), and
+   (`health.ts`), `stars <0-3>` (`police.ts`), `go <place>` (also `tp`, `places.ts`), `car [model] [paint]` (`cars.ts`), and
    `fps [on]` and `errors clear` (the dev overlay, `presentation/debug-overlay.ts`) are built. Each one's rule gets a
    unit test in its module.
 3. **Tunables** (#217, built in #357). `src/game/sim/tunable-commands.ts` turns the registry's entries into

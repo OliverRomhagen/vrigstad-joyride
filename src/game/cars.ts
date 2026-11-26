@@ -6,14 +6,14 @@ import { ROAD_WIDTH_M as ROAD_W } from '../world/data';
 import { clamp, wrap } from '../world/math';
 import { nodeKey, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
-import { choice, command, described } from './command-args';
+import { choice, command, described, optional } from './command-args';
 import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
-import type { CarType, VehicleSpec } from './sim/vehicle-spec';
+import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
@@ -255,31 +255,47 @@ export class Fleet {
   }
 
   /**
-   * car <model>: parks a car of that model next to you, already yours, so getting in gives no star: for trying out Skroten and the
-   * models. `models` maps each model's id to its type; `facing` is the way the car points; `carName` names it in the reply.
+   * car [model] [paint]: parks a car next to you, already yours, so getting in gives no star: for trying out Skroten, the models and
+   * the paints. Either left out is rolled. `models` maps each model's id to its type; `paints` each paint's name to its colours
+   * (skroten.ts paintsByName); `facing` is the way the car points; `carName` names it in the reply.
    */
   registerCommands(
     commands: Pick<Commands, 'register'>,
     models: ReadonlyMap<string, CarType>,
+    paints: ReadonlyMap<string, readonly string[]>,
     facing: () => number,
     carName: (c: Car) => string,
   ) {
-    const ids = [...models.keys()];
+    const ids = [...models.keys()],
+      names = [...paints.keys()];
     commands.register(
       'car',
       command({
-        help: 'park a car of that model next to you',
-        examples: ['car volvo240', 'car traktor'],
-        args: [described(choice('model', ids), 'a car type, or one of its models')],
-        run: ({ model: id }) => {
-          const type = models.get(id)!; // choice() only gives back an id from the list
+        help: 'park a car next to you: of that model, in that paint, or a random one of either',
+        examples: ['car', 'car volvo240', 'car guldmetallic', 'car traktor guldmetallic'],
+        args: [
+          described(
+            optional(choice('model', () => [...ids, ...names])),
+            'a car type or one of its models, or a paint for a random car',
+          ),
+          described(optional(choice('paint', names)), 'a paint by name; left out, one of the car’s own'),
+        ],
+        run: ({ model: first, paint: second }) => {
           if (this.g.inCar) return 'Get out of the car first.';
+          const isModel = first === undefined || models.has(first); // the names never overlap, so one word is whichever it names
+          if (!isModel && second !== undefined) return 'Give the model first, then the paint.';
+          const id = isModel && first !== undefined ? first : this.g.pick(ids),
+            type = models.get(id)!, // choice() only gives back a name from the list
+            named = isModel ? second : first,
+            choices = named === undefined ? undefined : paints.get(named)!,
+            own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
+            colour = choices && (choices.find(p => own.includes(p)) ?? this.g.pick(choices));
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
-          const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? null : id);
+          const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? null : id, colour);
           c.owned = true;
           this.noReplacement.add(c);
-          return 'Parked a ' + carName(c) + ' next to you.';
+          return 'Parked a ' + carName(c) + (named ? ' in ' + named : '') + ' next to you.';
         },
       }),
     );
