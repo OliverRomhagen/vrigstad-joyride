@@ -49,7 +49,7 @@ describe('skyAt', () => {
   it('gives the midday look the game was tuned with', () => {
     const s = skyAt(makeClock(13), blank());
     expect(s.sun).toBeCloseTo(1, 2);
-    expect(s.warm).toBeCloseTo(0, 3);
+    expect(s.warm).toBeLessThan(0.01); // a few minutes off the peak, so a trace of the drift (#376)
     expect(s.light).toBe(1);
   });
 
@@ -64,6 +64,20 @@ describe('skyAt', () => {
       expect(at(a).warm - at(b).warm).toBeGreaterThan(0.004);
     }
     expect(at(10).warm).toBeLessThan(0.3); // the start is only a little warmer than midday
+  });
+
+  it('never holds the light still for 15 game minutes, midday included (#376)', () => {
+    const at = (h: number) => skyAt(makeClock(h), blank());
+    // within every 15 minutes something differs from its start, even in the window that straddles the peak
+    for (let h = DAWN_H; h + 0.25 <= DUSK_H; h += 1 / 12) {
+      const a = at(h);
+      let moved = 0;
+      for (let k = 1; k <= 3; k++) {
+        const b = at(h + k / 12);
+        moved = Math.max(moved, Math.abs(b.warm - a.warm), Math.abs(b.light - a.light));
+      }
+      expect(moved).toBeGreaterThan(0.004);
+    }
   });
 
   it('is warmer and weaker than midday at both ends of the day', () => {
