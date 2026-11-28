@@ -11,9 +11,12 @@ import {
   MUZZLE_M,
   newHit,
   onHead,
+  SCATTER_LOB_M,
   type Shot,
   ShotStep,
   type ShotWorld,
+  scatterSpeed,
+  shouldScatter,
   sight,
   slideCar,
   stepShot,
@@ -503,5 +506,40 @@ describe('slideCar', () => {
     const c = { x: 10, z: 5, mode: 'ai' as const };
     expect(slideCar(c, 1, 0, 500)).toBe(false);
     expect(c).toMatchObject({ x: 10, z: 5 });
+  });
+});
+
+describe("the Ärtpuffra's scatter", () => {
+  const PEA = WEAPONS.findIndex(w => w.id === WeaponId.ARTPUFFRA);
+  const pea = (over: Partial<Shot> = {}): Shot => ({ ...shot(PEA), ...over });
+
+  it('splits a pea near a person standing, and not one far off or lying down', () => {
+    const near = world({ people: [{ x: 0, z: -2, scale: 1 }] });
+    expect(shouldScatter(pea(), near, 1 / 60)).toBe(true);
+    expect(shouldScatter(pea(), world({ people: [{ x: 0, z: -9, scale: 1 }] }), 1 / 60)).toBe(false);
+    expect(shouldScatter(pea(), world({ people: [{ x: 0, z: -2, scale: 1, down: true }] }), 1 / 60)).toBe(false);
+  });
+
+  it('splits a pea at the top of a lob, but not a flat shot at the top of its own small arc', () => {
+    const top = { vy: -0.05, y: SCATTER_LOB_M + 1 };
+    expect(shouldScatter(pea(top), world(), 1 / 60)).toBe(true);
+    expect(shouldScatter(pea({ vy: -0.05 }), world(), 1 / 60)).toBe(false); // at the muzzle's height
+    expect(shouldScatter(pea({ vy: -3, y: SCATTER_LOB_M + 1 }), world(), 1 / 60)).toBe(false); // long past the top
+  });
+
+  it("never splits again, nor splits any other weapon's shot", () => {
+    const near = world({ people: [{ x: 0, z: -2, scale: 1 }] });
+    expect(shouldScatter(pea({ scattered: true }), near, 1 / 60)).toBe(false);
+    expect(shouldScatter(shot(), near, 1 / 60)).toBe(false);
+  });
+
+  it('sends the smaller ones on slower, spread out and never up', () => {
+    const rolls = [0, 1, 0.5, 1, 0];
+    for (const roll of rolls) {
+      const v = scatterSpeed({ vx: 0, vy: 4, vz: -30 }, () => roll, { vx: 0, vy: 0, vz: 0 });
+      expect(v.vy).toBeLessThanOrEqual(0);
+      expect(v.vz).toBeGreaterThan(-30);
+      expect(Math.abs(v.vx)).toBeLessThanOrEqual(3);
+    }
   });
 });

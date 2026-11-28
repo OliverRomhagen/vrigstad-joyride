@@ -50,6 +50,8 @@ import {
   type ShotHit,
   ShotStep,
   type ShotWorld,
+  scatterSpeed,
+  shouldScatter,
   sight,
   slideCar,
   stepShot,
@@ -108,6 +110,7 @@ type LabCommand = (typeof LAB_COMMANDS)[keyof typeof LAB_COMMANDS];
 const ASSIST_CONE_RAD = 0.3,
   ASSIST_CONE_CAR_RAD = 0.6, // wider from a car: both thumbs are busy driving
   ASSIST_RANGE_M = 45;
+const SCATTERED_SIZE_K = 0.6; // the smaller shots a scatter makes are drawn this much the size of a whole one
 const PULL_KEEP_S = 0.12; // a click this long before the weapon is ready still fires when it is
 // the first slot, with nothing in your hand: by the id the `weapon` command and the test hook use, and the name it shows
 const HANDS = 'hands',
@@ -850,8 +853,10 @@ export class Pickadoll {
       const s = this.shots[i],
         { x, y, z } = s, // where it was when the frame began
         step = stepShot(s, dt, this.world, this.hit);
-      if (step === ShotStep.FLYING) continue;
-      if (step === ShotStep.HIT) {
+      if (step === ShotStep.FLYING) {
+        if (!shouldScatter(s, this.world, dt)) continue;
+        this.scatter(s); // it splits where it is, into smaller ones that rain on; it is gone itself
+      } else if (step === ShotStep.HIT) {
         const hit = this.hit;
         this.land(s, hit);
         if (hit.fliesOn) continue; // it flies on
@@ -877,7 +882,7 @@ export class Pickadoll {
     this.stepSpikes(dt);
   }
 
-  private readonly radiusOf = (s: Shot) => WEAPONS[s.weapon].shotM;
+  private readonly radiusOf = (s: Shot) => WEAPONS[s.weapon].shotM * (s.scattered ? SCATTERED_SIZE_K : 1);
   private readonly streakOf = (s: Shot) => WEAPONS[s.weapon].streakM;
 
   // on foot only: from a car you aim with the car's own camera
@@ -996,6 +1001,7 @@ export class Pickadoll {
       s.z = this.muzzle.z;
       s.ageS = s.bounced = s.lifeS = 0;
       s.lying = false;
+      s.scattered = false;
       s.weapon = this.weapon;
       s.seed = rnd();
       s.ammo = ammo;
@@ -1005,6 +1011,25 @@ export class Pickadoll {
   }
 
   // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
+  // a shot splits where it is into its weapon's scatterInto smaller ones, which keep its ammo and rain on
+  private scatter(s: Shot & { seed: number; ammo: number }) {
+    const { rnd } = this.g;
+    for (let k = 0; k < WEAPONS[s.weapon].scatterInto && this.shots.length < SHOTS_MAX; k++) {
+      const c = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo: s.ammo };
+      scatterSpeed(s, rnd, c);
+      c.x = s.x;
+      c.y = s.y;
+      c.z = s.z;
+      c.ageS = c.bounced = c.lifeS = 0;
+      c.lying = false;
+      c.scattered = true;
+      c.weapon = s.weapon;
+      c.seed = rnd();
+      c.ammo = s.ammo;
+      this.shots.push(c);
+    }
+  }
+
   private land(s: Shot & { seed: number; ammo: number }, hit: ShotHit) {
     const { fx, crowd, rnd } = this.g,
       weapon = WEAPONS[s.weapon],

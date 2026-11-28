@@ -42,6 +42,10 @@ export interface Weapon extends AmmoRule {
   shotM: number; // the radius it is drawn with
   streakM: number; // its paintball is drawn stretched this long along its flight: for a shot too fast to see round. 0 for round
   scope: number; // aiming looks through a scope that magnifies this many times; 0 for none
+  // a shot that comes this near a person or a car, or tops a lob (SCATTER_LOB_M), splits into scatterInto smaller
+  // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
+  scatterNearM: number;
+  scatterInto: number;
 }
 
 /**
@@ -68,6 +72,8 @@ export const WEAPONS = [
     shotM: 0.07,
     streakM: 0,
     scope: 0,
+    scatterNearM: 2.5,
+    scatterInto: 7,
     ammo: null,
   },
   {
@@ -89,6 +95,8 @@ export const WEAPONS = [
     shotM: 0.07,
     streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   {
@@ -110,6 +118,8 @@ export const WEAPONS = [
     shotM: 0.07,
     streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   {
@@ -131,6 +141,8 @@ export const WEAPONS = [
     shotM: 0.07,
     streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   {
@@ -152,6 +164,8 @@ export const WEAPONS = [
     shotM: 0.07,
     streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   // the legendary one from #17: the weakest gun, but its peas bounce
@@ -174,6 +188,8 @@ export const WEAPONS = [
     shotM: 0.07,
     streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   // fast shots: they arrive nearly as you fire and are drawn as a streak. Knallen is the magnum: slow to fire, and
@@ -197,6 +213,8 @@ export const WEAPONS = [
     shotM: 0.03,
     streakM: 5,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   // rifles with a scope: slow to fire, and they go where the cross is. The air rifle is the gentle one
@@ -219,6 +237,8 @@ export const WEAPONS = [
     shotM: 0.03,
     streakM: 3,
     scope: 3,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   // the sniper of #17: a moose rifle
@@ -241,6 +261,8 @@ export const WEAPONS = [
     shotM: 0.04,
     streakM: 14,
     scope: 8,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   // throwables (#17): lobbed by hand
@@ -263,6 +285,8 @@ export const WEAPONS = [
     shotM: 0.13,
     streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: null,
   },
   {
@@ -284,11 +308,19 @@ export const WEAPONS = [
     shotM: 0.1,
     streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
     ammo: [AmmoId.FOTANGLAR],
   },
 ] as const satisfies readonly Weapon[];
 
 export const GRAVITY_MS2 = 9.8;
+// a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
+export const SCATTER_LOB_M = 4; // a shot whose arc tops out this high above the ground splits there
+const SCATTER_ABOVE_M = 6, // near a target, it splits no higher than this above the ground
+  SCATTER_KEEP = 0.5, // the share of the shot's speed the smaller ones keep,
+  SCATTER_SPREAD_MS = 3, // plus up to this much every way along the ground,
+  SCATTER_DOWN_MS = 2; // and up to this much down
 export const MUZZLE_M = 1.35; // a shot leaves this far above the shooter's feet
 const RANGE_S = 4; // a shot that has hit nothing by then is gone; a bounce starts the count again
 const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
@@ -325,6 +357,7 @@ export interface Shot {
   bounced: number; // times it has bounced so far
   lifeS: number; // s since it left, bounces and all: the fuse counts this
   lying: boolean; // a shot with a fuse that has come to rest, waiting for it
+  scattered?: boolean; // one of the shots a scatter split into: it doesn't split again
 }
 
 /** What a shot can hit. */
@@ -422,6 +455,34 @@ export function slideCar(
   c.x += dx * knockbackNs * CAR_SLIDE_M_PER_NS;
   c.z += dz * knockbackNs * CAR_SLIDE_M_PER_NS;
   return true;
+}
+
+/**
+ * Whether a shot splits now, by its weapon's scatter: near a person or a car standing, or at the top of a lob, where it
+ * turned to fall this step of dt seconds. Never a shot that is itself one a scatter made.
+ */
+export function shouldScatter(s: Shot, world: Pick<ShotWorld, 'groundAt' | 'people' | 'cars'>, dt: number): boolean {
+  const { scatterNearM } = WEAPONS[s.weapon];
+  if (!scatterNearM || s.scattered || s.lying) return false;
+  const up = s.y - world.groundAt(s.x, s.z);
+  if (up >= SCATTER_LOB_M && s.vy <= 0 && s.vy + GRAVITY_MS2 * dt > 0) return true;
+  if (up > SCATTER_ABOVE_M) return false;
+  for (const p of world.people)
+    if (!p.down && Math.hypot(p.x - s.x, p.z - s.z) <= scatterNearM + PERSON_RADIUS_M * p.scale) return true;
+  for (const c of world.cars) if (Math.hypot(c.x - s.x, c.z - s.z) <= scatterNearM + c.T.lengthM / 2) return true;
+  return false;
+}
+
+/** The speed of one of the smaller shots a scatter splits `s` into, written to `out`: `rnd` gives its share of the spread. */
+export function scatterSpeed(
+  s: Pick<Shot, 'vx' | 'vy' | 'vz'>,
+  rnd: () => number,
+  out: Pick<Shot, 'vx' | 'vy' | 'vz'>,
+) {
+  out.vx = s.vx * SCATTER_KEEP + (rnd() * 2 - 1) * SCATTER_SPREAD_MS;
+  out.vz = s.vz * SCATTER_KEEP + (rnd() * 2 - 1) * SCATTER_SPREAD_MS;
+  out.vy = Math.min(0, s.vy) * SCATTER_KEEP - rnd() * SCATTER_DOWN_MS;
+  return out;
 }
 
 /** What a step did to a shot (stepShot). */
