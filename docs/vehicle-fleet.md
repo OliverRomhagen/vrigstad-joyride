@@ -1,13 +1,13 @@
 # Complete Blender vehicle fleet
 
 Select the parked Torget car with `?vehicle=volvo240`, `saab900`, `xc70`,
-`xc70-police`, `impala1970`, `micra-k11` or `duett-epa`. Start and use the
+`xc70-police`, `impala1970`, `micra-k11`, `duett-epa` or `jd6820`. Start and use the
 normal movement/E controls. The HUD uses the model name. Without a query,
 parked cars and traffic pick a model for their type from `VEHICLE_VARIANTS`:
 a Volvo is a Volvo 240 or an Impala, a Saab a Saab 900, XC70 or Micra, an EPA
-a Duett and police a police XC70. The pick uses its own seeded stream, so the
+a Duett, police a police XC70 and a tractor a John Deere 6820. The pick uses its own seeded stream, so the
 original traffic distribution and the rest of the world's rolls are unchanged.
-The tractor stays procedural. Unknown IDs use the default Volvo 240 at Torget.
+The yard's wrecked tractor at Skroten stays procedural. Unknown IDs use the default Volvo 240 at Torget.
 Models do not define dynamics: mappings reuse
 Volvo/Saab/passenger-car, police and EPA simulation. They are not calibrated
 real-world handling specifications. No experimental drivetrain is included.

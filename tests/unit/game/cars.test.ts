@@ -394,7 +394,7 @@ describe('the car command', () => {
     expect(Math.hypot(parked.x - player.x, parked.z - player.z)).toBeCloseTo(3.5);
     expect(log.models.at(-1)).toBe('volvo240');
     c.run('car traktor');
-    expect(log.models.at(-1)).toBeNull(); // the tractor has no model of its own, and rolls for none
+    expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
 
   it('refuses a model it does not know, and Tab offers the ones it does', () => {

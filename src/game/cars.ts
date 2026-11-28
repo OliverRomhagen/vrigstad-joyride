@@ -231,7 +231,7 @@ export class Fleet {
           if (this.g.inCar) return 'Get out of the car first.';
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
-          const c = this.g.addCar(type, o.x, o.z, facing(), 'parked', id === type ? null : id);
+          const c = this.g.addCar(type, o.x, o.z, facing(), 'parked', id === type ? undefined : id); // a type picks one of its models
           c.owned = true;
           this.noReplacement.add(c);
           return 'Parked a ' + carName(c) + ' next to you.';
@@ -243,7 +243,7 @@ export class Fleet {
   /** Parks Skroten's cars for sale on its lot, at their asking price. Selling one back to Skroten parks no new car in the village. */
   parkForSale(lot: readonly CarForSale[]) {
     for (const s of lot) {
-      const c = this.g.addCar(s.type, s.x, s.z, s.h, 'parked', s.model === s.type ? null : s.model, s.colour); // the tractor's model is its type: it has none of its own
+      const c = this.g.addCar(s.type, s.x, s.z, s.h, 'parked', s.model === s.type ? undefined : s.model, s.colour); // the tractor's model is its type, which picks its model
       c.saleKr = s.kr;
       this.noReplacement.add(c);
     }

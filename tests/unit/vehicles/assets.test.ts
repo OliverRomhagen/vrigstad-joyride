@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Box3, Mesh, Vector3 } from 'three';
+import { Box3, Mesh, Texture, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
@@ -12,7 +12,10 @@ import {
 } from '../../../src/game/render/vehicle-registry';
 import { type Gltf, staticPartGroups } from '../../../tools/vehicle-parts';
 
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const loader = new GLTFLoader()
+  .setMeshoptDecoder(MeshoptDecoder)
+  // the tractor's paint is a JPEG, which Node can't decode: these tests read the nodes and geometry, not the textures
+  .register(() => ({ name: 'no-textures', loadTexture: () => Promise.resolve(new Texture()) }));
 test.each(VEHICLES)('$id decodes with named body, wheel hubs and metre dimensions', async spec => {
   const bytes = readFileSync('src/public/' + spec.url);
   const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
@@ -59,7 +62,7 @@ test('variant rolls follow the weights', () => {
   expect(pickVariant('volvo', 0.79)).toBe('volvo240');
   expect(pickVariant('volvo', 0.8)).toBe('impala1970');
   expect(pickVariant('saab', 0.999)).toBe('micra-k11');
-  expect(pickVariant('traktor', 0.5)).toBeUndefined();
+  expect(pickVariant('traktor', 0.5)).toBe('jd6820');
 });
 
 test.each(VEHICLES.filter(v => v.id === 'xc70' || v.id === 'xc70-police'))(

@@ -5,7 +5,7 @@ import { BEACON_PARTS, BODY_NODE, type VehicleId, vehicleDefinition, WHEEL_NODES
 
 type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: number };
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
-type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean };
+type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: number };
 type View = {
   car: Car;
   definition: Definition;
@@ -102,7 +102,14 @@ export class VehicleVisuals {
           spin.add(node);
           pivot.add(spin);
           root.add(pivot);
-          view.wheels.push({ pivot, spin, front: i < 2 });
+          const front = i < 2,
+            def = view.definition;
+          view.wheels.push({
+            pivot,
+            spin,
+            front,
+            radius: front && 'frontRadius' in def ? def.frontRadius : def.radius,
+          });
         }
         const body = root.getObjectByName(BODY_NODE)!,
           sprung = new THREE.Group();
@@ -141,7 +148,7 @@ export class VehicleVisuals {
   }
   paint(car: Car, color: string) {
     const view = this.records.get(car);
-    if (!view || view.definition.police) return;
+    if (!view || view.definition.police || 'livery' in view.definition) return;
     view.color = color;
     if (!view.root) return;
     const body = view.root.getObjectByName(BODY_NODE);
@@ -198,7 +205,7 @@ export class VehicleVisuals {
     if (distance < 20) view.travel += advance;
     for (const w of view.wheels) {
       w.pivot.rotation.y = w.front ? steering : 0;
-      w.spin.rotation.x = -view.travel / view.definition.radius;
+      w.spin.rotation.x = -view.travel / w.radius;
     }
     view.x = car.x;
     view.z = car.z;

@@ -49,7 +49,7 @@ export const HUT = { u: -13, v: 7, w: 7, d: 3 } as const;
 /** Two containers side by side, and one on top across them. */
 export const CONTAINERS = { u: 16, v: 5, w: 6.1, d: 2.45 } as const;
 
-/** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor, which has no model of its own. */
+/** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor by its type, which picks its model (its wreck keeps the simple shape). */
 export const YARD_CAR_MODELS = ['volvo240', 'saab900', 'xc70', 'impala1970', 'micra-k11', 'duett-epa'] as const;
 export type YardCarModel = (typeof YARD_CAR_MODELS)[number] | 'traktor';
 export interface YardCar {
