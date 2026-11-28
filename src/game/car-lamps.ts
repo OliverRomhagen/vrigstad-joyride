@@ -1,6 +1,6 @@
 // Car lights (#304): what each of a car's lamp groups shows, from what the car is doing. Plain data and functions;
 // src/game/render/vehicle-visuals.ts turns a LampState into lit or unlit lamp materials.
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
 import { wrecked } from './health';
 
 /** Dipped headlights by day, as Swedish law has asked of every driven car since 1977: this share of full beam. */
@@ -40,7 +40,7 @@ export function lampState(
     out.hazard = ((timeS - c.hitAt) * HAZARD_HZ) % 1 < 0.5 ? 1 : 0;
     return out;
   }
-  if (c.mode === 'parked' || c.mode === 'idle') return out; // nobody at the wheel, you included once you've got out
+  if (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) return out; // nobody at the wheel, you included once you've got out
   out.head = DRL_SHARE + (1 - DRL_SHARE) * dark;
   out.rear = REAR_RUN + REAR_DARK * dark;
   out.brake = c.brk ? 1 : 0;
