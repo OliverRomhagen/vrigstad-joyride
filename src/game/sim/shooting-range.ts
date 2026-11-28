@@ -30,8 +30,13 @@ export const TARGET = {
   boardM: 0.7, // square
   boardThickM: 0.05,
   postKg: 6,
-  boardKg: 4, // plywood: light enough that a pickadoll shot tips it over
+  boardKg: 4, // plywood
 };
+/**
+ * Only a hit that pushes this hard knocks a target over: the Knallen's, the Älgstudsare's, a grenade's (N·s). A lighter
+ * one leaves its mark on the board, so you can see where you hit, and the target stays up for the next shot.
+ */
+export const TARGET_FALL_NS = 100;
 
 /**
  * The timbered pavilion at the west end of the firing line, open to the south: its middle, and its size (m). Not over

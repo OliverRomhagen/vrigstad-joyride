@@ -108,6 +108,14 @@ export class ShootingRangeMeshes {
     }
   }
 
+  /** The model of the target that is prop `i` in the physics world, standing or moving; null for any other prop. */
+  meshOf(i: number): THREE.Object3D | null {
+    const k = this.g.targets.indexOf(i);
+    if (k >= 0) return this.targetMeshes[k];
+    const m = this.g.movers.indexOf(i);
+    return m >= 0 ? this.moverMeshes[m] : null;
+  }
+
   /**
    * Puts each target's model where its body is, while it falls or settles, and once when it's knocked or back on its
    * stand. One that stands, or lies still, keeps its place.

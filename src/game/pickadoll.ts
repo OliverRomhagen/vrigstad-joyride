@@ -5,7 +5,9 @@
 // firing and holding the aim are held input. The rules are in ./sim/shots.ts and ./sim/ammo.ts and the drawing in
 // ./render/shot-fx.ts; this file reads the controls, shows the two HUD buttons and carries out each hit's effects on
 // the world. A page module: it uses the DOM.
+
 import { createElement, Egg, Hand, type IconNode, Music, Triangle, Zap } from 'lucide';
+import type { Object3D } from 'three';
 import { clamp, wrap } from '../world/math';
 import type { Rnd } from '../world/random';
 import { NO_FLAT, type Wheel } from './cars';
@@ -32,6 +34,7 @@ import {
   pointedSlot,
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
+import { TARGET_FALL_NS } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
 import {
   aimAtMoving,
@@ -207,7 +210,9 @@ export interface PickadollDeps {
   toast(msg: string, secs?: number): void;
   hurtPlayer(n: number): void;
   /** ?lab=rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
-  readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp'> | null;
+  readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget'> | null;
+  /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
+  targetMesh(i: number): Object3D | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
 }
 
@@ -1073,16 +1078,21 @@ export class Pickadoll {
       this.hitCar(car, ammo, hit.dx, hit.dz, knockbackNs, weapon.damage);
       if (splat) fx.splatOn(car.mesh, hit, splatM, colour, s.seed);
     } else if (hit.kind === HitKind.PROP) {
-      // knocked over, whatever the ammo, with no splat: a mark left in the air where it stood would hang there
-      this.g.physics?.knockProp(
-        hit.target,
-        hit.x,
-        hit.y,
-        hit.z,
-        hit.dx * knockbackNs,
-        knockbackNs * KNOCKBACK_UP_SHARE,
-        hit.dz * knockbackNs,
-      );
+      // a range target keeps the mark, on its model, and only the hardest pushes knock it over; street furniture is
+      // knocked over by any shot, with no splat: a mark left in the air where it stood would hang there
+      const isTarget = !!this.g.physics?.isTarget(hit.target),
+        board = isTarget ? this.g.targetMesh(hit.target) : null;
+      if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
+      if (!isTarget || knockbackNs >= TARGET_FALL_NS)
+        this.g.physics?.knockProp(
+          hit.target,
+          hit.x,
+          hit.y,
+          hit.z,
+          hit.dx * knockbackNs,
+          knockbackNs * KNOCKBACK_UP_SHARE,
+          hit.dz * knockbackNs,
+        );
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
     if (person || car) this.mark(isHead);
     if (!weapon.blastM) return;

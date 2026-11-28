@@ -499,6 +499,11 @@ export class PhysicsWorld {
     return n;
   }
 
+  /** Whether prop i is one of the shooting range's targets, standing or moving. */
+  isTarget(i: number) {
+    return !!this.props[i]?.isTarget;
+  }
+
   /** Whether prop i has been knocked loose and isn't back on its stand. Until then it stands, anchored, where it is drawn. */
   isLoose(i: number) {
     return this.loose[i] === 1;

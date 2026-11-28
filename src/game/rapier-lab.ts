@@ -79,6 +79,8 @@ export interface RapierLabState {
   readonly movers: number;
   /** the world itself, for the weapons' ray casts (?lab=pickadoll); not for the test hook */
   world: PhysicsWorld;
+  /** the model of the target that is prop i, for a shot's splat to stick to (?lab=pickadoll); null for other props */
+  targetMesh(i: number): THREE.Object3D | null;
 }
 
 /** A model's size: across, front to back and up from its foot (m), from its own geometry, as a stand's width depends on its boxes. */
@@ -219,5 +221,6 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return n;
     },
     world,
+    targetMesh: i => range.meshOf(i),
   };
 }
