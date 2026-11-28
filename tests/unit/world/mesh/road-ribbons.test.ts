@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BridgeIndex } from '../../../../src/world/bridges';
-import { ROAD_WIDTH_M, RoadClass, Surface, surfaceOf } from '../../../../src/world/data';
-import { RoadRibbons, ribbonLiftM, TILE_M } from '../../../../src/world/mesh/road-ribbons';
-import { type Point, RoadNetwork, roadLiftM } from '../../../../src/world/roads';
+import { ROAD_WIDTH_M, RoadClass, Surface } from '../../../../src/world/data';
+import { RoadRibbons, TILE_M } from '../../../../src/world/mesh/road-ribbons';
+import { type Point, RoadNetwork, ribbonLiftM, roadLiftM } from '../../../../src/world/roads';
 import { makeWorld } from '../fixture';
 
 const TERRAIN_M = 2;
@@ -125,7 +125,7 @@ describe('RoadRibbons after the move to polyline.ts', () => {
       const p: Point[] = [];
       for (let i = 0; i < l.p.length; i += 2) p.push([l.p[i], l.p[i + 1]]);
       // softer surfaces sit a little lower since #399; the sampling is what this pins
-      legacyRibbon(want[l.c], p, ROAD_WIDTH_M[l.c], ribbonLiftM(l.c, surfaceOf(l)), hilly);
+      legacyRibbon(want[l.c], p, ROAD_WIDTH_M[l.c], ribbonLiftM(l), hilly);
       if (l.c < 2) legacyRibbon(want[6], p, 0.2, 0.3, hilly);
     }
     const got = ribbons.meshes.map(m => Array.from(m.geometry.getAttribute('position').array as Float32Array));

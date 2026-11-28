@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '../../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '../../world/data';
-import { SOFTNESS } from '../../world/mesh/road-ribbons';
 import { polygonArea as polyArea } from '../../world/polygon';
+import { SOFTNESS } from '../../world/roads';
 import { type ShoreLayout, STRETCH_M } from '../../world/shore';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '../../world/water-shapes';
 
