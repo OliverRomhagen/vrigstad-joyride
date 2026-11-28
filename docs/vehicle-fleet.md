@@ -87,8 +87,9 @@ Hub wheelbases are 2.650, 2.517, 2.763, 2.763, 3.0226, 2.360 and 2.600 m.
 
 ## The tractor
 
-`jd6820.glb` is not one of the authored fleet: Axel Tidehorn generated it with Meshy,
-and it is CC BY 4.0, crediting both (see LICENSE). The source
+`jd6820.glb` is not one of the authored fleet: Axel Tidehorn generated it with Meshy
+on a paid plan, which leaves the model his, and licenses it CC BY 4.0 like the fleet (see LICENSE).
+Meshy is named for where it came from, not as a licence term. The source
 was one baked mesh (5,013 triangles) with three 4096 px PNG maps, 30 MB. Rebuilt
 for the game: turned to -Z forward, scaled to the real tractor's 4.75 m length (the
 model's wheelbase then measures 2.794 m and its cab roof 2.75 m, against 2.64 m and
