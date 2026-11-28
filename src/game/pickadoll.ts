@@ -117,7 +117,12 @@ const SCATTERED_SIZE_K = 0.6; // the smaller shots a scatter makes are drawn thi
 const PULL_KEEP_S = 0.12; // a click this long before the weapon is ready still fires when it is
 // the first slot, with nothing in your hand: by the id the `weapon` command and the test hook use, and the name it shows
 const HANDS = 'hands',
-  HANDS_NAME = 'Hands';
+  HANDS_NAME = 'Hands',
+  WEAPON_BACK = 'back'; // the `weapon` command's word for the one before in the cycle, which Shift+Q runs
+// the wheel zooms a scope while you look through it, from this share of the weapon's own magnification to this many
+// times it, as a variable scope does; each weapon starts at its own
+const SCOPE_ZOOM_MIN_K = 0.5,
+  SCOPE_ZOOM_MAX_K = 2;
 // the weapon wheel (#526): Q or the weapon button held this long (wall-clock, as a slow frame mustn't turn a tap into a
 // hold) opens it, and a shorter tap steps on to the next
 // weapon as before. The look then moves its pointer instead of the camera, up to the ring; letting go in the middle
@@ -188,7 +193,7 @@ const FLAT_LINES = ['”PANG! Dä va däcket, dä.”', '”Punka! Klart dä sku
 type Point = { x: number; z: number };
 
 export interface PickadollDeps {
-  input: Pick<Input, 'addControl'>;
+  input: Pick<Input, 'addControl' | 'keys'>;
   commands: Pick<Commands, 'register' | 'run'>; // the lab adds weapon, hit and aim, and its keys and buttons run them
   canvas: Pick<HTMLCanvasElement, 'focus' | 'after'>;
   $(id: string): HTMLElement;
@@ -285,7 +290,8 @@ export class Pickadoll {
   private introS = INTRO_AFTER_S;
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
-  // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it; H or the `holster`
+  // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it, and Shift+Q back the
+  // other way (Shift is also run: Q while running steps back); H or the `holster`
   // command jumps between Hands and the weapon held last (this.weapon)
   private holstered = true;
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
@@ -301,6 +307,8 @@ export class Pickadoll {
   private readonly wheel: WeaponWheel;
   private readonly slots = ownedSlots(DEFAULT_SLOTS, () => true);
   private readonly history: LoadoutHistory = { now: DEFAULT_SLOTS[0], last: null };
+  private isStepBack = false; // Shift was held as Q went down: a tap steps back
+  private scopeTimes: number = WEAPONS[START_WEAPON].scope; // the scope's magnification now, which the wheel changes
   private wheelDownMs = -1; // performance.now() when Q or the weapon button went down, -1 while neither is held
   private readonly wheelPointer = { x: 0, y: 0 };
   private wheelFinger = { id: -1, x: 0, y: 0 }; // the touch or click on the weapon button that holds it
@@ -330,7 +338,7 @@ export class Pickadoll {
     g.input.addControl({ codes: [LAB_KEYS.AIM.code], press: () => this.runFromInput(LAB_COMMANDS.AIM) });
     g.input.addControl({
       codes: [LAB_KEYS.WEAPON.code],
-      press: () => this.holdWheel(),
+      press: () => this.holdWheel(!!this.g.input.keys.run),
       release: () => this.letGoWheel(),
     });
     g.input.addControl({ codes: [LAB_KEYS.AMMO.code], press: () => this.runFromInput(LAB_COMMANDS.AMMO) });
@@ -406,7 +414,8 @@ export class Pickadoll {
   }
 
   // Q or the weapon button went down: the wheel opens if it stays down (update)
-  private holdWheel() {
+  private holdWheel(isStepBack = false) {
+    if (this.wheelDownMs < 0) this.isStepBack = isStepBack;
     if (this.wheelDownMs < 0) this.wheelDownMs = performance.now();
   }
 
@@ -453,7 +462,7 @@ export class Pickadoll {
         index = pointedSlot(x, y, this.slots.length, WHEEL_DEAD_PX);
       this.wheel.hide();
       if (picks && index >= 0) this.runFromInput(LAB_COMMANDS.SLOT, String(index + 1));
-    } else if (picks) this.runFromInput(LAB_COMMANDS.WEAPON);
+    } else if (picks) this.runFromInput(LAB_COMMANDS.WEAPON, this.isStepBack ? WEAPON_BACK : undefined);
   }
 
   // what is in your hand, as a slot would hold it
@@ -509,6 +518,7 @@ export class Pickadoll {
 
   private pickWeapon(index: number) {
     this.weapon = index;
+    this.scopeTimes = WEAPONS[index].scope;
     this.burstLeft = 0; // a burst stops with its weapon
     this.holster(false); // changing the weapon takes it out
     this.coolS = Math.min(this.coolS, WEAPONS[this.weapon].coolS); // the wait left, at most the new weapon's own
@@ -550,13 +560,18 @@ export class Pickadoll {
     commands.register(
       LAB_COMMANDS.WEAPON,
       command({
-        help: 'change to the next weapon, Hands among them, or to the one you name',
-        examples: ['weapon', 'weapon ' + WeaponId.MINIGUN, 'weapon ' + HANDS],
+        help: 'change to the next weapon, Hands among them, back to the one before, or to the one you name',
+        examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.MINIGUN, 'weapon ' + HANDS],
         access: 'player',
-        args: [optional(choice('weapon', [HANDS, ...WEAPONS.map(w => w.id)]))],
+        args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...WEAPONS.map(w => w.id)]))],
         run: ({ weapon }) => {
           if (weapon === HANDS) this.holster(true);
-          else if (weapon !== undefined) this.pickWeapon(WEAPONS.findIndex(w => w.id === weapon));
+          // the one before in the cycle: from Hands the last weapon, and from the first weapon Hands again
+          else if (weapon === WEAPON_BACK) {
+            if (this.holstered) this.pickWeapon(WEAPONS.length - 1);
+            else if (this.weapon === 0) this.holster(true);
+            else this.pickWeapon(this.weapon - 1);
+          } else if (weapon !== undefined) this.pickWeapon(WEAPONS.findIndex(w => w.id === weapon));
           // the next in the cycle: from Hands the first weapon, and from the last weapon Hands again
           else if (this.holstered) this.pickWeapon(0);
           else if (this.weapon === WEAPONS.length - 1) this.holster(true);
@@ -680,7 +695,7 @@ export class Pickadoll {
         this.g.toast(
           coarse
             ? 'Lab: pickadoll. Tap Hands at the top for a weapon, or hold it for the wheel; Fire fires, Aim aims, tap the ammo to change it.'
-            : 'Lab: pickadoll. Q or H takes a weapon out, hold Q for the wheel; click or X fires, right button or C aims, G changes the ammo.',
+            : 'Lab: pickadoll. Q or H takes a weapon out, Shift+Q steps back, hold Q for the wheel; click or X fires, right button or C aims, G changes the ammo.',
           6,
         );
     }
@@ -903,13 +918,24 @@ export class Pickadoll {
     return this.ready && !this.holstered && !this.g.game.inCar && (this.aimHold.held || this.aimKept);
   }
 
+  /**
+   * The wheel or a pinch, which `factor` multiplies the camera's distance by: through a scope it zooms the scope
+   * instead, and true says it took it, so the camera doesn't move behind it.
+   */
+  zoomScope(factor: number): boolean {
+    if (!this.isScoped) return false;
+    const { scope } = WEAPONS[this.weapon];
+    this.scopeTimes = clamp(this.scopeTimes / factor, scope * SCOPE_ZOOM_MIN_K, scope * SCOPE_ZOOM_MAX_K);
+    return true;
+  }
+
   /** The look while aiming: true when it took the mouse or the drag, so the game's camera doesn't. */
   aimLook(dx: number, dy: number): boolean {
     if (!this.aiming) return false;
     const { view, fx } = this.g,
       scope = WEAPONS[this.weapon].scope,
       // through a scope the look slows with the view, so the picture moves as far for the same move of the hand
-      k = AIM_LOOK_K * (scope ? fx.magnified(scope) : 1);
+      k = AIM_LOOK_K * (scope ? fx.magnified(this.scopeTimes) : 1);
     view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K * k);
     this.aimPitch = clamp(this.aimPitch - dy * LOOK_PITCH_K * k, -AIM_PITCH_MAX, AIM_PITCH_MAX);
     return true;
@@ -948,7 +974,7 @@ export class Pickadoll {
       const ex = player.x + Math.sin(yaw) * fwd,
         ey = ground + player.y + SCOPE_EYE_M,
         ez = player.z - Math.cos(yaw) * fwd;
-      fx.aimCamera(this.aimK, ex, ey, ez, ex + lookX, ey + lookY, ez + lookZ, fx.magnified(scope));
+      fx.aimCamera(this.aimK, ex, ey, ez, ex + lookX, ey + lookY, ez + lookZ, fx.magnified(this.scopeTimes));
       return;
     }
     // the shoulder, pulled in when a wall is beside you
