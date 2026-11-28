@@ -119,7 +119,7 @@ export interface Car extends Point {
   color: string; // the paint (sRGB), one of T.cols
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)
   limiterOff: boolean; // a tuned EPA-traktor's switch under the wheel is on: it drives as fast as a car
-  brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by lighting.ts
+  brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by car-lamps.ts
 }
 
 /** A new car standing still at (x, z), nose towards h. `color` is the caller's roll from T.cols, so the world's rolls stay in their order. */
