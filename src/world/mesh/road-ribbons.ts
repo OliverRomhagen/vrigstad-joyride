@@ -131,14 +131,18 @@ export class RoadRibbons {
       const mine = SOFTNESS[surfaceByRoad[ri]];
       let from: Surface | null = null;
       let edgeM = 0;
-      for (const o of roadsByNode.get(nodeKey(p)) ?? []) {
+      const key = nodeKey(p);
+      for (const o of roadsByNode.get(key) ?? []) {
         const soft = SOFTNESS[surfaceByRoad[o]];
         if (soft >= mine || (from !== null && soft > SOFTNESS[from])) continue;
         if (from === null || soft < SOFTNESS[from]) {
           from = surfaceByRoad[o];
           edgeM = 0;
         }
-        edgeM = Math.max(edgeM, ROAD_WIDTH_M[lines[o].c] / 2);
+        // a road that ends here stops at the node, with no cap, so ri comes out from under it there, not half its width on
+        const q = lines[o].p,
+          endsHere = nodeKey(q[0]) === key || nodeKey(q[q.length - 1]) === key;
+        edgeM = Math.max(edgeM, endsHere ? 0 : ROAD_WIDTH_M[lines[o].c] / 2);
       }
       return from === null ? null : { colour: this.linear(from), edgeM };
     };

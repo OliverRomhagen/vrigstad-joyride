@@ -272,6 +272,34 @@ describe('RoadRibbons where the surface changes (#399)', () => {
     ]);
   });
 
+  it('starts the fade at the node where the harder road ends there, as a street turns to paving', () => {
+    // two streets end to end at x = 0: asphalt to the west, paving to the east. The asphalt ribbon stops at the node
+    const turn = new RoadRibbons(
+      new RoadNetwork(
+        makeWorld({
+          r: [
+            { c: RoadClass.STREET, n: '', p: [-30, 0, 0, 0] },
+            { c: RoadClass.STREET, n: '', p: [0, 0, 2, 0, 30, 0], sf: Surface.PAVING },
+          ],
+        }),
+        terrainAt(0),
+      ),
+      terrainAt(0),
+      { asphalt: new THREE.Texture(), surfaceColours: SURFACE_COLOURS, centreLineColour: 0xffffff },
+    );
+    const paving = turn.surfaceColour(Surface.PAVING, new THREE.Color()),
+      mesh = turn.meshes.find(m => m.geometry.getAttribute('color'))!,
+      pos = mesh.geometry.getAttribute('position');
+    let checked = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      if (x <= 1e-6) continue; // the asphalt street's own vertices
+      expectColour(colourAt(mesh, i), new THREE.Color().lerpColors(asphalt, paving, Math.min(1, x / SURFACE_BLEND_M)));
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('leaves the harder road, and roads meeting one of their own surface, as they are', () => {
     const streets = meshOf(RoadClass.STREET),
       n = streets.geometry.getAttribute('color').count;
