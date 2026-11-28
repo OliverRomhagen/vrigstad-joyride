@@ -52,15 +52,17 @@ export interface Command {
 }
 
 /** What a run came to: `ok` with the line to show, or not `ok` with which refusal it was and the reason to show. */
-export interface Outcome {
-  readonly ok: boolean;
-  readonly text: string;
-  /**
-   * Which refusal it was, when not `ok`: a kebab-case name that code matches on (`too-fast`), so a tutorial, a sound
-   * or a test never compares the sentence, which stays free to be reworded.
-   */
-  readonly code?: string;
-}
+export type Outcome =
+  | { readonly ok: true; readonly text: string }
+  | {
+      readonly ok: false;
+      readonly text: string;
+      /**
+       * Which refusal it was: a kebab-case name that code matches on (`too-fast`), so a tutorial, a sound or a test
+       * never compares the sentence, which stays free to be reworded. Every refusal has one.
+       */
+      readonly code: string;
+    };
 
 /** The refusals the registry gives itself; a command names its own (`no-car-in-reach`). */
 export const REFUSAL = {
@@ -72,6 +74,8 @@ export const REFUSAL = {
   USAGE: 'usage',
   /** a hook answered without running the command, with a line or an Outcome that named no refusal of its own */
   HOOK: 'hook',
+  /** the command, or a hook inside this one, threw, and a hook caught the error and answered with a line or an Outcome */
+  ERROR: 'error',
 } as const;
 
 /**
@@ -80,7 +84,8 @@ export const REFUSAL = {
  * function that other code calls too.
  */
 export function refuse(code: string, reason: string): Outcome {
-  if (!NAME.test(code)) throw new Error('refusal codes are kebab-case: ' + code);
+  // typeof first: test() would read a missing code as the word "undefined", which is kebab-case
+  if (typeof code !== 'string' || !NAME.test(code)) throw new Error('refusal codes are kebab-case: ' + code);
   return { ok: false, text: reason, code };
 }
 
@@ -89,7 +94,8 @@ export function refuse(code: string, reason: string): Outcome {
  * one), or a line or `refuse(…)` of your own to stop it, which counts as a refusal (`hook`, or the name you gave).
  * `next()` gives the Outcome, so a hook can keep only the runs that were done. A hook that ran the command and returns
  * a line, or an Outcome, changes only what is shown: whether it was done, and its refusal's name, stay what `next()`
- * said. The first hook added is the outermost.
+ * said. One that catches an error from `next()` (the command's, or an inner hook's) and answers, with a line or an
+ * Outcome, gives an `error`, not a refusal of its own. The first hook added is the outermost.
  */
 export type Hook = (call: Call, next: () => Outcome) => Outcome | string;
 
@@ -202,13 +208,21 @@ export class Commands {
     const chain = this.hooks.reduceRight<() => Outcome>(
       (next, hook) => () => {
         let inside: Outcome | undefined;
+        let crashed = false;
         const answer = hook(call, () => {
-          inside = next();
+          try {
+            inside = next();
+          } catch (err) {
+            crashed = true;
+            throw err;
+          }
           return inside;
         });
         const text = typeof answer === 'string' ? answer : answer.text;
         // whatever a hook returns, whether the command was done is what next() said, so only the text can change
         if (inside) return { ...inside, text };
+        // one that caught the command's error ran it, and it wasn't done: not a refusal of the hook's own
+        if (crashed) return refuse(REFUSAL.ERROR, text);
         // one that never called next() stopped the command, so it refused, whatever it says: its own refusal's name, if
         // it gave one, else `hook`
         const code = typeof answer !== 'string' && !answer.ok ? answer.code : undefined;
@@ -303,7 +317,10 @@ function onceOnly(found: Found, call: Call): () => Outcome {
     if (outcome) return outcome;
     try {
       const answer = found.cmd.run(found.args, call);
-      outcome = typeof answer === 'string' ? done(answer) : answer;
+      // an Outcome the command built itself is checked as refuse() checks one: a refusal needs its kebab-case name
+      // (a bad one throws, as a bug in the command), and a done run carries none
+      outcome =
+        typeof answer === 'string' ? done(answer) : answer.ok ? done(answer.text) : refuse(answer.code, answer.text);
     } catch (err) {
       if (!(err instanceof UsageError)) {
         failure = { err };

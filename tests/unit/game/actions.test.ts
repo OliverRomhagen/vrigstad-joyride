@@ -334,7 +334,7 @@ describe('enter and exit as commands', () => {
       code: ACTION_REFUSAL.NOT_DRIVING,
     });
     expect(t.commands.execute('enter')).toEqual({ ok: true, text: 'You are in the Volvo.' });
-    expect(t.commands.execute('enter').code).toBe(ACTION_REFUSAL.ALREADY_DRIVING);
+    expect(t.commands.execute('enter')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ALREADY_DRIVING });
     c.v = 20;
     expect(t.commands.execute('exit')).toEqual({
       ok: false,
@@ -400,7 +400,8 @@ describe('enter and exit as commands', () => {
     const code = (o: Parameters<typeof actions>[0], line: string, before?: (t: ReturnType<typeof actions>) => void) => {
       const t = actions(o);
       before?.(t);
-      return t.commands.execute(line).code;
+      const outcome = t.commands.execute(line);
+      return outcome.ok ? undefined : outcome.code;
     };
     const safe: Place = { kind: 'safe', name: 'Storgatan', x: 0, z: 0 };
     expect(code({}, 'enter')).toBe(ACTION_REFUSAL.NO_CAR_IN_REACH);

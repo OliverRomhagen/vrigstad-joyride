@@ -282,6 +282,18 @@ describe('commands', () => {
       expect(c.run('enter')).toBe('No car in reach.');
     });
 
+    it('checks an outcome a command builds itself as refuse() checks one', () => {
+      const c = new Commands();
+      // @ts-expect-error: a refusal needs its name, so the type rejects one without
+      const nameless: Outcome = { ok: false, text: 'No.' };
+      c.register('nameless', { help: 'nameless', run: () => nameless });
+      c.register('shouty', { help: 'shouty', run: () => ({ ok: false, text: 'No.', code: 'NoCar' }) });
+      c.register('named', { help: 'named', run: () => ({ ok: true, text: 'Done.', code: 'stray' }) as Outcome });
+      expect(() => c.execute('nameless')).toThrow('kebab-case');
+      expect(() => c.execute('shouty')).toThrow('kebab-case');
+      expect(c.execute('named')).toEqual({ ok: true, text: 'Done.' }); // a done run carries no refusal name
+    });
+
     it('counts bad arguments as not done, with the usage line as before', () => {
       const { c } = garage();
       expect(c.execute('kr lots')).toEqual({ ok: false, text: 'Usage: kr <amount>', code: REFUSAL.USAGE });
@@ -458,8 +470,27 @@ describe('commands', () => {
     it('names a refusal a hook makes up without a name hook', () => {
       const c = new Commands();
       c.register('kr', { help: 'money', run: () => 'Rich.' });
-      c.use(() => ({ ok: false, text: 'No.' }));
+      // the type won't let a refusal leave out its name; this is what plain JavaScript that skipped the types gets
+      c.use(() => ({ ok: false, text: 'No.' }) as unknown as Outcome);
       expect(c.execute('kr')).toEqual({ ok: false, text: 'No.', code: REFUSAL.HOOK });
+    });
+
+    it("counts a line a hook gives after catching the command's error as an error, not the hook's refusal", () => {
+      const c = new Commands();
+      c.register('boom', {
+        help: 'boom',
+        run: () => {
+          throw new Error('half done');
+        },
+      });
+      c.use((_call, next) => {
+        try {
+          return next();
+        } catch (err) {
+          return 'Error: ' + (err as Error).message;
+        }
+      });
+      expect(c.execute('boom')).toEqual({ ok: false, text: 'Error: half done', code: REFUSAL.ERROR });
     });
 
     it('gives a hook that calls next twice the same outcome, from one run', () => {
