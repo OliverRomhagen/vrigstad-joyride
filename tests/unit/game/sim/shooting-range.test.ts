@@ -5,6 +5,7 @@ import { newSegmentHit, PHYSICS_STEP_S, PhysicsWorld, type PropPose } from '../.
 import {
   BANK,
   FIRING_LINE_HALF_M,
+  fellsTarget,
   LANE_M,
   MOOSE,
   MOVERS,
@@ -26,6 +27,7 @@ import {
 import { physicsCast } from '../../../../src/game/sim/shot-physics';
 import {
   aimShot,
+  knockbackOf,
   MUZZLE_M,
   newHit,
   type Shot,
@@ -171,6 +173,17 @@ describe('the shooting range', () => {
     expect(shed.kind).toBe('wall');
     expect(shed.z).toBeCloseTo(PAVILION.z - PAVILION.depthM / 2 - PAVILION.wallM / 2, 1);
     w.dispose();
+  });
+});
+
+describe('a hit on a target', () => {
+  const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
+
+  it('knocks it over only with the hardest pushes: the Knallen, the Älgstudsare and a grenade', () => {
+    for (const id of [WeaponId.KNALLEN, WeaponId.ALGSTUDSARE, WeaponId.GRANAT])
+      expect(fellsTarget(push(id))).toBe(true);
+    for (const id of [WeaponId.PICKADOLL, WeaponId.HAGELBOSSA, WeaponId.MINIGUN, WeaponId.LUFTGEVAR])
+      expect(fellsTarget(push(id))).toBe(false); // they leave a splat on it
   });
 });
 

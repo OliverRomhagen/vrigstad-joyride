@@ -34,7 +34,7 @@ import {
   pointedSlot,
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
-import { TARGET_FALL_NS } from './sim/shooting-range';
+import { fellsTarget } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
 import {
   aimAtMoving,
@@ -54,9 +54,11 @@ import {
   ShotStep,
   type ShotWorld,
   scatterSpeed,
+  shareOf,
   shouldScatter,
   sight,
   slideCar,
+  staggers,
   stepShot,
   WEAPONS,
   WeaponId,
@@ -144,8 +146,7 @@ const PANG_THROW_MS = 5, // a person leaves at this, plus PANG_THROW_MS_PER_NS f
 const DROP_REACH_K = [0.3, 1],
   DROP_SIZE_K = [0.2, 0.5];
 // a light pang hit, as a pea's: who it hits stumbles back a step with a hop and stops to look, instead of falling
-const STAGGER_BELOW_NS = 12, // a hit pushing less than this staggers; the Minigun's 16 still throws
-  STAGGER_S = 0.35,
+const STAGGER_S = 0.35,
   STAGGER_BACK_M = 0.45, // the stumble's length, slowing as it goes
   STAGGER_HOP_M = 0.08,
   STAGGER_STARE_S = 1.5; // and then they stand and look at you this long
@@ -215,7 +216,7 @@ export interface PickadollDeps {
   toast(msg: string, secs?: number): void;
   hurtPlayer(n: number): void;
   /** ?lab=rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
-  readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget'> | null;
+  readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
@@ -881,7 +882,8 @@ export class Pickadoll {
         { x, y, z } = s, // where it was when the frame began
         step = stepShot(s, dt, this.world, this.hit);
       if (step === ShotStep.FLYING) {
-        if (!shouldScatter(s, this.world, dt)) continue;
+        // with the pool full it flies on whole: it would go, and nothing come in its place
+        if (!shouldScatter(s, this.world, dt) || this.shots.length >= SHOTS_MAX) continue;
         this.scatter(s); // it splits where it is, into smaller ones that rain on; it is gone itself
       } else if (step === ShotStep.HIT) {
         const hit = this.hit;
@@ -1085,7 +1087,8 @@ export class Pickadoll {
     }
     const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null,
       car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
-      knockbackNs = knockbackOf(weapon);
+      share = shareOf(s),
+      knockbackNs = knockbackOf(weapon) * share;
     // how far the person's middle is to the side of the shot's way (hit.dx, hit.dz is a unit vector along the ground)
     const isHead =
       !!person &&
@@ -1101,15 +1104,16 @@ export class Pickadoll {
         ? tyreHit(car, hit, hit.y - this.g.world.groundAt(hit.x, hit.z))
         : null;
       if (wheel !== null && this.burst(car, wheel)) this.punctures++;
-      this.hitCar(car, ammo, hit.dx, hit.dz, knockbackNs, weapon.damage);
+      this.hitCar(car, ammo, hit.dx, hit.dz, knockbackNs, weapon.damage * share);
       if (splat) fx.splatOn(car.mesh, hit, splatM, colour, s.seed);
     } else if (hit.kind === HitKind.PROP) {
-      // a range target keeps the mark, on its model, and only the hardest pushes knock it over; street furniture is
+      // a range target keeps the mark, on its model, and only the hardest pushes knock it over, though any shot moves
+      // one already down; street furniture is
       // knocked over by any shot, with no splat: a mark left in the air where it stood would hang there
       const isTarget = !!this.g.physics?.isTarget(hit.target),
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
-      if (!isTarget || knockbackNs >= TARGET_FALL_NS)
+      if (!isTarget || fellsTarget(knockbackNs) || this.g.physics?.isLoose(hit.target))
         this.g.physics?.knockProp(
           hit.target,
           hit.x,
@@ -1130,7 +1134,7 @@ export class Pickadoll {
     }
     for (const c of this.world.cars)
       if (c !== car && blastPush(hit.x, hit.z, weapon.blastM, c.x, c.z, push))
-        this.hitCar(c, ammo, push.dx, push.dz, knockbackNs * BLAST_SHARE, weapon.damage * BLAST_SHARE);
+        this.hitCar(c, ammo, push.dx, push.dz, knockbackNs * BLAST_SHARE, weapon.damage * share * BLAST_SHARE);
     const spatter = effectOf(ammo, EffectKind.SPATTER);
     for (let i = 0; spatter && i < spatter.drops; i++) {
       const a = rnd() * Math.PI * 2,
@@ -1191,7 +1195,7 @@ export class Pickadoll {
           crowd.stare(n, 0.1, e.s * (isHead ? HEAD_STARE_K : 1));
           break;
         case EffectKind.THROW:
-          if (knockbackNs * (isHead ? HEAD_THROW_K : 1) < STAGGER_BELOW_NS) {
+          if (staggers(knockbackNs * (isHead ? HEAD_THROW_K : 1))) {
             this.stagger(n, dx, dz);
             break;
           }

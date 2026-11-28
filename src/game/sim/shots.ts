@@ -430,6 +430,17 @@ const _probe = { x: 0, z: 0 },
 /** The push a weapon's hit gives, in N·s: what its shot weighs times the speed it leaves at. A faster weapon pushes harder. */
 export const knockbackOf = (w: Pick<Weapon, 'shotMassKg' | 'speedMs'>) => w.shotMassKg * w.speedMs;
 
+/**
+ * The share of its weapon's push and damage a shot carries: one of the smaller shots a scatter made carries its
+ * share of the whole one's, so the rain together hits as one shot would.
+ */
+export const shareOf = (s: Pick<Shot, 'weapon' | 'scattered'>) => (s.scattered ? 1 / WEAPONS[s.weapon].scatterInto : 1);
+
+// a light throw (pang), as a pea's: who it hits stumbles back a step instead of falling; the Minigun's 16 N·s still throws
+const STAGGER_BELOW_NS = 12;
+/** Whether a throw that pushes `pushNs` (N·s, a headshot's extra included) only staggers who it hits. */
+export const staggers = (pushNs: number) => pushNs < STAGGER_BELOW_NS;
+
 const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a magnum's or a rifle's shoves it
   CAR_SLIDE_M_PER_NS = 0.0035; // past that, it slides this far for each N·s of the push
 
@@ -458,7 +469,7 @@ export function slideCar(
 }
 
 /**
- * Whether a shot splits now, by its weapon's scatter: near a person or a car standing, or at the top of a lob, where it
+ * Whether a shot splits now, by its weapon's scatter: near a person standing or a car, or at the top of a lob, where it
  * turned to fall this step of dt seconds. Never a shot that is itself one a scatter made.
  */
 export function shouldScatter(s: Shot, world: Pick<ShotWorld, 'groundAt' | 'people' | 'cars'>, dt: number): boolean {

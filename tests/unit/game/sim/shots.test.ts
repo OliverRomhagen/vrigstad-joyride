@@ -16,9 +16,11 @@ import {
   ShotStep,
   type ShotWorld,
   scatterSpeed,
+  shareOf,
   shouldScatter,
   sight,
   slideCar,
+  staggers,
   stepShot,
   WEAPONS,
   WeaponId,
@@ -533,6 +535,22 @@ describe("the Ärtpuffra's scatter", () => {
     expect(shouldScatter(shot(), near, 1 / 60)).toBe(false);
   });
 
+  it('splits a pea near a car, but not one higher up than a rain would reach', () => {
+    const car = world({ cars: [{ x: 0, z: -3, h: 0, T }] });
+    expect(shouldScatter(pea(), car, 1 / 60)).toBe(true);
+    expect(shouldScatter(pea({ y: 8, vy: -5 }), car, 1 / 60)).toBe(false); // 8 m up, falling fast: not the top of a lob
+  });
+
+  it('never splits a pea lying still', () => {
+    expect(shouldScatter(pea({ lying: true }), world({ people: [{ x: 0, z: -2, scale: 1 }] }), 1 / 60)).toBe(false);
+  });
+
+  it('gives the smaller ones a share of the push and damage, so the rain hits as one pea', () => {
+    const { scatterInto } = WEAPONS[PEA];
+    expect(shareOf(pea())).toBe(1);
+    expect(shareOf(pea({ scattered: true })) * scatterInto).toBeCloseTo(1);
+  });
+
   it('sends the smaller ones on slower, spread out and never up', () => {
     const rolls = [0, 1, 0.5, 1, 0];
     for (const roll of rolls) {
@@ -541,5 +559,16 @@ describe("the Ärtpuffra's scatter", () => {
       expect(v.vz).toBeGreaterThan(-30);
       expect(Math.abs(v.vx)).toBeLessThanOrEqual(3);
     }
+  });
+});
+
+describe('a light throw', () => {
+  const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
+
+  it("staggers with the Ärtpuffra's pea, its headshot too, and throws with the Minigun and anything heavier", () => {
+    expect(staggers(push(WeaponId.ARTPUFFRA))).toBe(true);
+    expect(staggers(push(WeaponId.ARTPUFFRA) * 1.5)).toBe(true); // a headshot throws half as hard again
+    expect(staggers(push(WeaponId.MINIGUN))).toBe(false);
+    expect(staggers(push(WeaponId.PICKADOLL))).toBe(false);
   });
 });
