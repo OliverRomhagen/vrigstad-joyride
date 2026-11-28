@@ -198,17 +198,21 @@ commands.register('go', command({
   (`kr 3 --help` runs `kr`), so no command can take `-h` as its only value. Like an unknown command, the answer doesn't
   pass through the hooks: it changes nothing.
 - **A command is thin.** It reads its arguments and calls the module's own API, and the rule lives in the module,
-  where a unit test reaches it without the console. `run` returns one line to show (English: it is UI text), or ''.
+  where a unit test reaches it without the console. `run` returns one line to show (English: it is UI text), or '',
+  or a refusal (below).
 - **A run is done or refused.** A string from `run` means the command was done. When it understood the line but the
   game's rules said no, it returns `refuse('no-car-in-reach', 'No car in reach.')` (`src/game/commands.ts`): the
   refusal's name, kebab-case, and the reason as the line to show. Code that reacts to a refusal (a tutorial, a sound,
   a test) matches on the name in `outcome.code`, never on the sentence, which stays free to be reworded. The registry's
-  own refusals are named in `REFUSAL`: `unknown-command`, `not-allowed`, `usage` and `hook`. A refusal is a returned value, not an exception: the rule that says no is a plain function that other code
-  calls too. Bad arguments still throw a `UsageError`. `commands.execute(line, source)` gives the caller the whole
-  `Outcome`, `{ ok, text, code }`, and `commands.run(line, source)` only its `text`, for a caller that just shows the line,
-  such as the console box. Not `ok`: a refusal by the command or by a hook, a `UsageError`, an unknown command and
-  one that isn't allowed here. Everything else is `ok`, an empty line and an answer to `--help` included. No command
-  returns a refusal yet; the player commands (#366) are the first.
+  own refusals are named in `REFUSAL`: `unknown-command`, `not-allowed`, `usage`, `hook`, and `error` for a run that
+  threw (the command, or a hook inside) when a hook caught the error and answered anyway. Every refusal has a name:
+  the `Outcome` type needs one, and an `Outcome` a command builds itself is checked as `refuse()` checks one. A
+  refusal is a returned value, not an exception: the rule that says no is a plain function that other code calls too.
+  Bad arguments still throw a `UsageError`. `commands.execute(line, source)` gives the caller the whole `Outcome`,
+  `{ ok, text, code }`, and `commands.run(line, source)` only its `text`, for a caller that just shows the line, such
+  as the console box. Not `ok`: a refusal by the command or by a hook, a `UsageError`, an unknown command, one that
+  isn't allowed here, and a run that threw when a hook caught it. Everything else is `ok`, an empty line and an answer
+  to `--help` included. No command returns a refusal yet; the player commands (#366) are the first.
 - `register` returns a function that takes the command out again, for a lab experiment that stops or a module that
   goes away.
 
