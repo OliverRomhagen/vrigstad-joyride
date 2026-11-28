@@ -85,6 +85,22 @@ police 2.009×1.740×4.905 (with its bull bar); Impala 2.210×1.397×5.486;
 Micra 1.790×1.430×3.698; Duett 1.680×1.750×4.100.
 Hub wheelbases are 2.650, 2.517, 2.763, 2.763, 3.0226, 2.360 and 2.600 m.
 
+## The tractor
+
+`jd6820.glb` is not one of the authored fleet: it was generated with Meshy and is
+CC BY 4.0 ("Model created with Meshy – CC BY 4.0 License", see LICENSE). The source
+was one baked mesh (5,013 triangles) with three 4096 px PNG maps, 30 MB. Rebuilt
+for the game: turned to -Z forward, scaled to the real tractor's 4.75 m length (the
+model's wheelbase then measures 2.794 m and its cab roof 2.75 m, against 2.64 m and
+2.90 m on the real one), and its wheels cut out by radius around each hub into
+`wheel_fl`…`wheel_rr`. The flat normal map and the near-constant metallic-roughness
+map are dropped (metalness 0, roughness 0.6); the colour map's islands are grown
+into the black padding, so no seams bleed in, and it is reduced to a 1024 px JPEG.
+Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 313 kB and 5 draw calls. Its front
+wheels (0.65 m radius) spin by their own `frontRadius`; its paint is baked, so the
+registry's `livery` keeps it from being recoloured. Skroten's wrecked tractor keeps
+the procedural shape.
+
 ## Compression
 
 `gltfpack` is pinned to 1.3.0 in the dev dependencies. The runtime uses the
