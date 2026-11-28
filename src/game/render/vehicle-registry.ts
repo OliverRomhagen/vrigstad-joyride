@@ -155,7 +155,7 @@ export const VEHICLES = [
     frontRadius: 0.6705,
     wheelbase: 2.778,
     rearAxle: 1.3495,
-    length: 4.75, // scaled to the real tractor's length; its wheelbase (2.64 m) and cab (2.90 m) follow the model's proportions
+    length: 4.75, // scaled to the real tractor's length; its wheelbase and cab roof follow the model's proportions (the real one's: 2.64 m and 2.90 m)
     width: 2.38,
     height: 2.75, // the model's cab roof
     roofRear: -1.39,

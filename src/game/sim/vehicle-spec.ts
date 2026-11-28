@@ -131,7 +131,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     max: 11,
     acc: 3.5,
     off: 1,
-    cols: ['#367c2b'], // John Deere green, as its model (render/vehicle-registry.ts) wears whatever colour it rolls
+    cols: ['#367c2b'], // John Deere green, for the procedural fallback: the model's paint is baked in (`livery`), so one colour, and no respray
     lengthM: 3.8,
     widthM: 1.9,
     deckM: 1.52, // the bonnet; the cab's roof over the rear wheels

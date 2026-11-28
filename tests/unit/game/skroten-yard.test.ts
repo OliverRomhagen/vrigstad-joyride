@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../../../src/game/render/vehicle-registry';
+import { specFor } from '../../../src/game/sim/vehicle-spec';
 import {
   floorAt,
   OWNER_UV,
@@ -197,6 +198,8 @@ describe('Skroten yard', () => {
       fresh = y.forSale;
     expect(fresh.length).toBeGreaterThanOrEqual(8);
     expect(fresh.filter(c => c.model === 'traktor')).toHaveLength(1); // the green tractor, the one that still runs
+    // in its type's only paint, so Plåt-Pelle offers no respray that its baked-paint model couldn't show
+    expect(specFor('traktor').cols).toEqual(fresh.filter(c => c.model === 'traktor').map(c => c.colour));
     for (const c of fresh) {
       expect(c.tilt).toBe(0);
       expect(c.pitch).toBe(0);
