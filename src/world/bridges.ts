@@ -15,7 +15,7 @@ export interface Bridge {
   /** indices into data.r, in order along the bridge */
   roads: number[];
   archetype: BridgeArchetype;
-  /** the carriageway's height above the terrain (m): on a road slab its first piece's ribbon's (ribbonLiftM), else the class lift */
+  /** the carriageway's height above the terrain (m): on a road slab its seed piece's ribbon's (ribbonLiftM), else the class lift */
   liftM: number;
   /** the centre line from end to end, and the arc length at each of its vertices (m) */
   p: Point[];
@@ -160,8 +160,9 @@ export class BridgeIndex {
         roads,
         archetype,
         // a footbridge's deck is its own walking surface, with no ribbon on it, so it keeps the class lift its approaches meet.
-        // shortcut: a road slab takes its first piece's surface, so a later piece mapped softer draws its ribbon up to 18 mm
-        // below the deck; none in the data. Splitting the chain by surface instead would give one deck two crests
+        // shortcut: a road slab takes the surface of its seed piece (r, the first in data order), so another piece mapped on a
+        // different surface draws its ribbon up to 18 mm off the deck; none in the data. Splitting the chain by surface
+        // instead would give one deck two crests
         liftM: archetype === 'road-slab' ? ribbonLiftM(r) : roadLiftM(c),
         p,
         arcs,
