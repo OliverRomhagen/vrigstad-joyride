@@ -75,8 +75,8 @@ John Deere 6820: Copyright (c) 2026 Axel Tidehorn, generated with Meshy
 under CC BY 4.0:
 https://creativecommons.org/licenses/by/4.0/
 Attribution: "Tractor model by Axel Tidehorn, created with Meshy – CC BY 4.0".
-Changed for the game: turned to face -Z, scaled to metres, its four wheels cut
-out as separate parts, its normal and metallic-roughness maps dropped and its
+Changed for the game: turned to face -Z, scaled to metres, its wheels replaced by
+made round ones, its normal and metallic-roughness maps dropped and its
 colour texture reduced to 1024 px JPEG, then meshopt-compressed (gltfpack 1.3.0).
 No endorsement by Deere & Company is implied.
 
