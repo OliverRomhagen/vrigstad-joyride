@@ -560,7 +560,7 @@ export class Pickadoll {
     commands.register(
       LAB_COMMANDS.WEAPON,
       command({
-        help: 'change to the next weapon, Hands among them, back to the one before, or to the one you name',
+        help: 'change to the next weapon, Hands among them, the one before, or the one you name',
         examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.MINIGUN, 'weapon ' + HANDS],
         access: 'player',
         args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...WEAPONS.map(w => w.id)]))],
