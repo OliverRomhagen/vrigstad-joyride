@@ -19,7 +19,7 @@ import type { Heightfield } from './heightfield';
 import { pointInPolygon, polygonBounds, segmentDistance } from './polygon';
 import { mitreAt, resample, ribbonEdges, STEP_M } from './polyline';
 import { hash01 } from './random';
-import { nodeKey, type Point, type RoadNetwork, roadLiftM } from './roads';
+import { nodeKey, type Point, type RoadNetwork, ribbonLiftM, roadLiftM } from './roads';
 import type { SideSpec, Source, StreetSides } from './streetscape-rules';
 
 // ---------- cross-section and junction constants (game-design values; mapped values win where OSM has them) ----------
@@ -289,7 +289,12 @@ interface RoadSamples {
   ms: number[];
 }
 
-function sampleRoad(p: readonly Point[], c: RoadClass, heightfield: Pick<Heightfield, 'heightAt'>): RoadSamples {
+function sampleRoad(
+  p: readonly Point[],
+  c: RoadClass,
+  lift: number,
+  heightfield: Pick<Heightfield, 'heightAt'>,
+): RoadSamples {
   const q = resample(p, STEP_M);
   const s: number[] = [0];
   for (let i = 1; i < q.length; i++) s.push(s[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
@@ -301,7 +306,6 @@ function sampleRoad(p: readonly Point[], c: RoadClass, heightfield: Pick<Heightf
     vs.push(s[i]);
   }
   const W = ROAD_WIDTH_M[c];
-  const lift = roadLiftM(c);
   const edge: [V2, V2][] = [];
   const edgeY: [number, number][] = [];
   const mn: V2[] = [];
@@ -380,7 +384,7 @@ interface CornerPlan {
 export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   const { data, roads, heightfield, buildings, water, sides } = inp;
   const lines = roads.lines;
-  const samples = lines.map(r => (r.p.length > 1 ? sampleRoad(r.p, r.c, heightfield) : null));
+  const samples = lines.map(r => (r.p.length > 1 ? sampleRoad(r.p, r.c, ribbonLiftM(r), heightfield) : null));
   const surface = soup();
   const markings = soup();
   const lotMarkings = soup();
@@ -555,8 +559,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
             b,
             k: K,
             kOuter,
-            liftA: roadLiftM(lines[A.ri].c),
-            liftB: roadLiftM(lines[B.ri].c),
+            liftA: ribbonLiftM(lines[A.ri]),
+            liftB: ribbonLiftM(lines[B.ri]),
             cls,
             stub: null,
           });
@@ -565,14 +569,14 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
           const [real, other, n, d, aOther, depth] = stripA ? [a, b, nB, B.d, aB, depthA] : [b, a, nA, A.d, aA, depthB];
           const inner: V2 = [K[0] + d[0] * aOther, K[1] + d[1] * aOther];
           const stub = { inner, outer: [inner[0] + n[0] * depth, inner[1] + n[1] * depth] as V2 };
-          const liftReal = roadLiftM(lines[real.ri].c);
+          const liftReal = ribbonLiftM(lines[real.ri]);
           plans.push({
             a: real,
             b: other,
             k: K,
             kOuter,
             liftA: liftReal,
-            liftB: roadLiftM(lines[other.ri].c),
+            liftB: ribbonLiftM(lines[other.ri]),
             cls,
             stub,
           });
@@ -657,7 +661,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     const d: V2 = [t[0] / tl, t[1] / tl];
     const n: V2 = [-d[1], d[0]];
     const half = ROAD_WIDTH_M[lines[ri].c] / 2;
-    const lift = roadLiftM(lines[ri].c) + MARKING_LIFT_M;
+    const lift = ribbonLiftM(lines[ri]) + MARKING_LIFT_M;
     for (let o = -half + ZEBRA_GAP_M; o + ZEBRA_BAR_M <= half - ZEBRA_GAP_M + 1e-9; o += ZEBRA_BAR_M + ZEBRA_GAP_M) {
       const corners = [
         [o, -ZEBRA_LENGTH_M / 2],
@@ -879,7 +883,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
 
   function emitRun(ri: number, side: -1 | 1, run: Station[], rs: RoadSamples, L: number) {
     const sp = sideSpec(ri, side);
-    const lift = roadLiftM(lines[ri].c);
+    const lift = ribbonLiftM(lines[ri]);
     const src = SOURCES.indexOf(sp.source);
     const tone = hash01(data.r[ri].i ?? ri, side, 'tone') * 2 - 1;
     const surf = sp.surface;
@@ -1021,7 +1025,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     const sp = sideSpec(ri, side);
     const depth = BAY_DEPTH_M[sp.orientation];
     const step = BAY_LENGTH_M[sp.orientation];
-    const lift = roadLiftM(lines[ri].c) + raise + MARKING_LIFT_M;
+    const lift = ribbonLiftM(lines[ri]) + raise + MARKING_LIFT_M;
     const put = (s: number, da: number, db: number, along: number) => {
       const [i, f] = locate(rs, s);
       const [j, g] = locate(rs, s + along);

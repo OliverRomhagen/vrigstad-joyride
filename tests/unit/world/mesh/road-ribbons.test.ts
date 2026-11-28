@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BridgeIndex } from '../../../../src/world/bridges';
-import { ROAD_WIDTH_M, RoadClass, Surface, surfaceOf } from '../../../../src/world/data';
-import { cutAt, RoadRibbons, ribbonLiftM, SURFACE_BLEND_M, TILE_M } from '../../../../src/world/mesh/road-ribbons';
-import { type Point, RoadNetwork, roadLiftM } from '../../../../src/world/roads';
+import { ROAD_WIDTH_M, RoadClass, Surface } from '../../../../src/world/data';
+import { cutAt, RoadRibbons, SURFACE_BLEND_M, TILE_M } from '../../../../src/world/mesh/road-ribbons';
+import { type Point, RoadNetwork, ribbonLiftM, roadLiftM } from '../../../../src/world/roads';
 import { makeWorld } from '../fixture';
 
 const TERRAIN_M = 2;
@@ -46,16 +46,15 @@ describe('RoadRibbons', () => {
 });
 
 // RoadRibbons' sampling as it was before polyline.ts (#187), copied verbatim, so the move is proven not to change a vertex.
+// Its UVs are left out: they moved to world space on purpose (#399).
 function legacyRibbon(
   out: number[],
-  uvOut: number[],
   points: Point[],
   width: number,
   lift: number,
   heightfield: { heightAt(x: number, z: number): number },
 ) {
   const STEP_M = 6;
-  const TILE_M = 4;
   const q: Point[] = [points[0]];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1];
@@ -65,9 +64,6 @@ function legacyRibbon(
   }
   let pl: number[] = [];
   let pr: number[] = [];
-  let v = 0;
-  let pv = 0;
-  const u = width / TILE_M;
   for (let i = 0; i < q.length; i++) {
     const a = q[Math.max(0, i - 1)];
     const b = q[Math.min(q.length - 1, i + 1)];
@@ -83,7 +79,6 @@ function legacyRibbon(
     l[1] = heightfield.heightAt(l[0], l[2]) + lift;
     r[1] = heightfield.heightAt(r[0], r[2]) + lift;
     if (i > 0) {
-      v += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]) / TILE_M;
       out.push(
         pl[0],
         pl[1],
@@ -104,11 +99,9 @@ function legacyRibbon(
         pr[1],
         pr[2],
       );
-      uvOut.push(0, pv, 0, v, u, v, 0, pv, u, v, u, pv);
     }
     pl = l;
     pr = r;
-    pv = v;
   }
 }
 
@@ -128,13 +121,12 @@ describe('RoadRibbons after the move to polyline.ts', () => {
 
   it('gives exactly the vertices the old sampling gave', () => {
     const want: number[][] = [[], [], [], [], [], [], []];
-    const wantUv: number[][] = [[], [], [], [], [], [], []];
     for (const l of lines) {
       const p: Point[] = [];
       for (let i = 0; i < l.p.length; i += 2) p.push([l.p[i], l.p[i + 1]]);
       // softer surfaces sit a little lower since #399; the sampling is what this pins
-      legacyRibbon(want[l.c], wantUv[l.c], p, ROAD_WIDTH_M[l.c], ribbonLiftM(l.c, surfaceOf(l)), hilly);
-      if (l.c < 2) legacyRibbon(want[6], wantUv[6], p, 0.2, 0.3, hilly);
+      legacyRibbon(want[l.c], p, ROAD_WIDTH_M[l.c], ribbonLiftM(l), hilly);
+      if (l.c < 2) legacyRibbon(want[6], p, 0.2, 0.3, hilly);
     }
     const got = ribbons.meshes.map(m => Array.from(m.geometry.getAttribute('position').array as Float32Array));
     const f32 = (a: number[]) => Array.from(new Float32Array(a));

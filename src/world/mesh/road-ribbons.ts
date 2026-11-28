@@ -1,9 +1,9 @@
 import '../three-legacy';
 import * as THREE from 'three';
-import { ROAD_WIDTH_M, type RoadClass, Surface, surfaceOf } from '../data';
+import { ROAD_WIDTH_M, type Surface, surfaceOf } from '../data';
 import type { Heightfield } from '../heightfield';
 import { resample, ribbonEdges, STEP_M } from '../polyline';
-import { nodeKey, type Point, type RoadNetwork, roadLiftM } from '../roads';
+import { nodeKey, type Point, type RoadNetwork, ribbonLiftM, SOFTNESS } from '../roads';
 
 export interface RoadRibbonOptions {
   /** a light tile that the road colours tint, repeating every TILE_M in world x and z; it stays the caller's */
@@ -25,29 +25,6 @@ export interface RoadRibbonOptions {
  * length at every junction whatever the sampling.
  */
 export const SURFACE_BLEND_M = 4;
-/**
- * how soft each surface is: the softer of two roads that meet sits lower, so the harder one draws on top, and the softer
- * one fades in from the harder's colour; equal ones don't fade
- */
-const SOFTNESS: Readonly<Record<Surface, number>> = {
-  [Surface.UNKNOWN]: 0,
-  [Surface.ASPHALT]: 0,
-  [Surface.CONCRETE]: 0,
-  [Surface.PAVING]: 1,
-  [Surface.GRAVEL]: 2,
-  [Surface.UNPAVED]: 3,
-  [Surface.GRASS]: 3,
-};
-/**
- * each step of SOFTNESS lowers a ribbon this far below its class's lift (m): roads of one class share a mesh and a
- * polygon offset, so without it two surfaces meeting at a node fight where their ends overlap. 3 steps stay under the
- * 3 cm between classes, so a bigger class still draws on top
- */
-const SURFACE_LIFT_STEP_M = 0.006;
-
-/** Height of a road's ribbon above the terrain (m): its class's lift, less a little for a softer surface. */
-export const ribbonLiftM = (c: RoadClass, surface: Surface) => roadLiftM(c) - SOFTNESS[surface] * SURFACE_LIFT_STEP_M;
-
 /** bridge roads are cut every metre, so the ribbon follows the deck's crest (m) */
 const BRIDGE_STEP_M = 1;
 
@@ -171,7 +148,7 @@ export class RoadRibbons {
       const out = positions[r.c],
         surface = surfaceByRoad[ri],
         own = this.linear(surface),
-        lift = ribbonLiftM(r.c, surface);
+        lift = ribbonLiftM(r);
       const start = fadeFrom(ri, r.p[0]),
         end = fadeFrom(ri, r.p[r.p.length - 1]);
       if (!start && !end) {
