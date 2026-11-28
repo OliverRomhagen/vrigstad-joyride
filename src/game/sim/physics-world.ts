@@ -155,9 +155,12 @@ interface Target {
   /** a car's capsule: its radius and half its straight part, for finding the props it is about to hit (m); 0 for the player */
   radius: number;
   spine: number;
+  /** the body it steers, so the loops over the targets need no map entries */
+  body: Body;
 }
 
 const _v = { x: 0, y: 0, z: 0 };
+const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it's given, so one serves every call
 
 /**
  * One Rapier world for the village. `follow` moves the cars and the player to where the game put them and brings the
@@ -295,13 +298,15 @@ export class PhysicsWorld {
       target.spine = half;
       if (target.moving) this.joinNear(car.x, car.z); // a parked car has joined what is near it already
     }
-    for (const [car, body] of this.carBodies)
-      if (!seen.has(car)) {
+    for (const car of this.carBodies.keys()) {
+      const body = this.carBodies.get(car);
+      if (body && !seen.has(car)) {
         this.carByCollider.delete(body.collider(0).handle);
         this.world.removeRigidBody(body);
         this.carBodies.delete(car);
         this.targets.delete(body);
       }
+    }
     if (player) {
       const y = this.heightAt(player.x, player.z) + PERSON_RADIUS_M + PLAYER_HALF_HEIGHT_M;
       this.aim(this.playerBody, player.x, y, player.z, Number.NaN);
@@ -339,13 +344,15 @@ export class PhysicsWorld {
       }
       this.aim(body, p.x, y, p.z, Number.NaN);
     }
-    for (const [p, body] of this.personBodies)
-      if (!seen.has(p)) {
+    for (const p of this.personBodies.keys()) {
+      const body = this.personBodies.get(p);
+      if (body && !seen.has(p)) {
         this.personByCollider.delete(body.collider(0).handle);
         this.world.removeRigidBody(body);
         this.personBodies.delete(p);
         this.targets.delete(body);
       }
+    }
   }
 
   /** how many people the world holds */
@@ -368,8 +375,9 @@ export class PhysicsWorld {
     // move in the first step it's told of, so at 30 fps a car would hit a mailbox at twice its speed, then stand still.
     for (let k = 1; k <= steps; k++) {
       const f = k / steps;
-      for (const [body, t] of this.targets) {
+      for (const t of this.targets.values()) {
         if (!t.moving) continue;
+        const { body } = t;
         _v.x = t.fromX + (t.x - t.fromX) * f;
         _v.y = t.fromY + (t.y - t.fromY) * f;
         _v.z = t.fromZ + (t.z - t.fromZ) * f;
@@ -576,8 +584,10 @@ export class PhysicsWorld {
   private aim(body: Body, x: number, y: number, z: number, angle: number) {
     let t = this.targets.get(body);
     if (!t) {
-      t = { x, y, z, angle, fromX: x, fromY: y, fromZ: z, fromAngle: angle, moving: false, radius: 0, spine: 0 };
+      t = { x, y, z, angle, fromX: x, fromY: y, fromZ: z, fromAngle: angle, moving: false, radius: 0, spine: 0, body };
       this.targets.set(body, t);
+      // turned as it starts: it only turns as it moves after this, so a parked car would keep a capsule along z
+      if (!Number.isNaN(angle)) body.setRotation(yaw(angle), true);
       return t;
     }
     if (Math.hypot(x - t.fromX, y - t.fromY, z - t.fromZ) > TELEPORT_M) {
@@ -725,8 +735,8 @@ export class PhysicsWorld {
   /** Whether prop i's stand is free of the cars, the player, the people and the other loose props. */
   private standClear(i: number) {
     const p = this.props[i];
-    for (const [body, t] of this.targets) {
-      if (body === this.playerBody && this.playerAway) continue;
+    for (const t of this.targets.values()) {
+      if (t.body === this.playerBody && this.playerAway) continue;
       if (Math.hypot(t.x - p.x, t.z - p.z) < TARGET_CLEAR_M) return false;
     }
     for (const j of this.loosened) {
@@ -777,8 +787,8 @@ export class PhysicsWorld {
       if (this.looseNear(p.x, p.z)) continue; // a knocked prop beside it would slide through where it stood
       if (forShots && Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < shotKeepM) continue;
       let near = false;
-      for (const [b, t] of this.targets)
-        if (!(b === this.playerBody && this.playerAway) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
+      for (const t of this.targets.values())
+        if (!(t.body === this.playerBody && this.playerAway) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
           near = true;
           break;
         }
@@ -818,9 +828,11 @@ export class PhysicsWorld {
 
 const cellKey = (c: number, r: number) => (c + CELL_OFFSET) * CELL_STRIDE + r + CELL_OFFSET;
 
-/** A turn of `angle` about the vertical, as a quaternion. */
+/** A turn of `angle` about the vertical, as a quaternion: the one scratch quaternion, used up by the next call. */
 function yaw(angle: number) {
-  return { x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) };
+  _q.y = Math.sin(angle / 2);
+  _q.w = Math.cos(angle / 2);
+  return _q;
 }
 
 /**
