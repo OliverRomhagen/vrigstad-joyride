@@ -221,6 +221,16 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('turns a car that has just come into the world the way it faces, before it ever moves', () => {
+    const w = world(flat),
+      c = car(0); // facing east
+    w.follow([c], null, c);
+    // the body turns π - h about y, so its capsule's z, the car's length, lies along x
+    const q = w['carBodies'].get(c)?.rotation();
+    expect(q?.y).toBeCloseTo(Math.sin((Math.PI - c.h) / 2));
+    expect(q?.w).toBeCloseTo(Math.cos((Math.PI - c.h) / 2));
+  });
+
   it("jumps a car that is put somewhere far, so it doesn't sweep across the village and launch what it touches", () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(-60);
