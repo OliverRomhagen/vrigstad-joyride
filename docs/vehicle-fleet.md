@@ -97,7 +97,8 @@ model's wheelbase then measures 2.778 m and its cab roof 2.75 m, against 2.64 m 
 built only what its pictures showed (the tread under the mudguards and fenders is thin or
 missing) and the tyres wander 4-8% around their radius, so cut out and spun they bobbed and
 showed holes. They are cut away and replaced by made wheels, `wheel_fl`…`wheel_rr`: solids
-of revolution with chevron lugs, a dished yellow rim, eight bolts and a dark hub, each as
+of revolution with coarse chevron lugs (12 a side at the front, 14 at the rear, 11% of the
+radius deep), a dished yellow rim, eight bolts and a dark hub, each as
 high as its hub (0.6705 m front, 0.868 m rear, so it touches the ground), as wide as the
 real tyres (0.54 m and 0.65 m) and with the rim radius measured on Meshy's rims. They take
 their colours from solid tyre-black and rim-yellow spots in the model's own texture, so the
@@ -107,7 +108,7 @@ hang close, 1.10 at the rear), that isn't green and, above the hub, doesn't face
 mudguard's inside does; hubs fitted to the tread tips on the tyres' lower half. The flat normal map and the near-constant metallic-roughness
 map are dropped (metalness 0, roughness 0.6); the colour map's islands are grown
 into the black padding, so no seams bleed in, and it is reduced to a 1024 px JPEG.
-Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 336 kB and 5 draw calls. Its front
+Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 323 kB and 5 draw calls. Its front
 wheels (0.6705 m radius, the rear 0.868 m) spin by their own `frontRadius`; its paint is baked, so the
 registry's `livery` keeps it from being recoloured. Skroten's wrecked tractor keeps
 the procedural shape.
