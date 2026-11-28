@@ -18,8 +18,11 @@ export interface RoadRibbonOptions {
   skip?: (ri: number) => boolean;
 }
 
-/** how soft each surface is: the softer of two roads that meet sits lower, so the harder one draws on top */
-const SOFTNESS: Readonly<Record<Surface, number>> = {
+/**
+ * how soft each surface is: the softer of two roads that meet sits lower, so the harder one draws on top. The ground
+ * texture paints in the same order
+ */
+export const SOFTNESS: Readonly<Record<Surface, number>> = {
   [Surface.UNKNOWN]: 0,
   [Surface.ASPHALT]: 0,
   [Surface.CONCRETE]: 0,

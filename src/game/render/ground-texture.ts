@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '../../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '../../world/data';
+import { SOFTNESS } from '../../world/mesh/road-ribbons';
 import { polygonArea as polyArea } from '../../world/polygon';
 import { type ShoreLayout, STRETCH_M } from '../../world/shore';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '../../world/water-shapes';
@@ -167,8 +168,10 @@ export class GroundTexture {
       ctx.lineWidth = 2 * LAKE_BANK_PAINT_M * K;
       shoreLines();
       ctx.restore();
+      // softest first, so where two surfaces of a class cross the harder one is painted on top, as the ribbons draw it;
+      // a fixed order, not the data's, so an OSM refresh can't flip it
       const surfaceByRoad = D.r.map(r => surfaceOf(r)),
-        used = [...new Set(surfaceByRoad)];
+        used = [...new Set(surfaceByRoad)].sort((a, b) => SOFTNESS[b] - SOFTNESS[a] || a - b);
       for (const pass of [2, 1, 0])
         for (const c of [5, 4, 3, 2, 1, 0]) {
           // 2: soft outer edge of the verge, 1: gravel verge, 0: the road
