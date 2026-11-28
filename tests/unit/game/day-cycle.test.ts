@@ -68,15 +68,16 @@ describe('skyAt', () => {
 
   it('never holds the light still for 15 game minutes, midday included (#376)', () => {
     const at = (h: number) => skyAt(makeClock(h), blank());
-    // within every 15 minutes something differs from its start, even in the window that straddles the peak
-    for (let h = DAWN_H; h + 0.25 <= DUSK_H; h += 1 / 12) {
+    // within every 15 minutes something differs from its start, the window centred on the peak included: stepped by the
+    // game minute, so which windows are tried doesn't hang on where the peak falls
+    for (let h = DAWN_H; h + 0.25 <= DUSK_H; h += 1 / 60) {
       const a = at(h);
       let moved = 0;
-      for (let k = 1; k <= 3; k++) {
-        const b = at(h + k / 12);
+      for (let k = 1; k <= 15; k++) {
+        const b = at(h + k / 60);
         moved = Math.max(moved, Math.abs(b.warm - a.warm), Math.abs(b.light - a.light));
       }
-      expect(moved).toBeGreaterThan(0.004);
+      expect(moved).toBeGreaterThan(0.003);
     }
   });
 

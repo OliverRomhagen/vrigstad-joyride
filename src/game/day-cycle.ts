@@ -73,7 +73,7 @@ const PEAK_DEG = peak,
  * warmth added per game hour from the peak (1/h), up to WARM_DRIFT_CAP_H: the sun's height barely moves around noon, so
  * without it warm held still for about 2.5 game hours; with it the light never stops changing (#376)
  */
-const WARM_DRIFT_PER_H = 0.04,
+const WARM_DRIFT_PER_H = 0.05,
   WARM_DRIFT_CAP_H = 1.5;
 
 // Direction keeps the sun at least MIN_SUN_Y up; the levels are artistic, picked to keep midday as the game was tuned.
