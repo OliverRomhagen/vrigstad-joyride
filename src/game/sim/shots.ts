@@ -368,7 +368,7 @@ export interface ShotHit {
   dz: number;
   /** index in world.people or world.cars for a person or a car, the prop's number for a prop, else -1 */
   target: number;
-  /** the shot bounced off and flies on; false when it stopped here */
+  /** the shot stays in play: it bounced off and flies on, or it lies here waiting for its fuse; false when it's spent */
   fliesOn: boolean;
   /** its fuse ran out here: it goes off, in the air or on the ground */
   wentOff: boolean;
