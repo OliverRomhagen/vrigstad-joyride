@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DRL_SHARE, HAZARD_HZ, lampState, lampsOff, REAR_RUN } from '../../../src/game/car-lamps';
+import { CarMode } from '../../../src/game/cars';
 import { DMG_MAX } from '../../../src/game/health';
 
 const car = (o: Partial<Parameters<typeof lampState>[0]> = {}) => ({
-  mode: 'player' as const,
+  mode: CarMode.PLAYER as CarMode,
   v: 10,
   brk: false,
   dmg: 0,
@@ -13,7 +14,7 @@ const car = (o: Partial<Parameters<typeof lampState>[0]> = {}) => ({
 
 describe('lampState', () => {
   it('gives a driven car dipped headlights and rear position lights by day', () => {
-    for (const mode of ['player', 'ai', 'police'] as const)
+    for (const mode of [CarMode.PLAYER, CarMode.AI, CarMode.POLICE])
       expect(lampState(car({ mode }), 0, 0, lampsOff())).toEqual({
         head: DRL_SHARE,
         rear: REAR_RUN,
@@ -36,7 +37,7 @@ describe('lampState', () => {
   });
 
   it('leaves a parked or left car dark, brake signal or not', () => {
-    for (const mode of ['parked', 'idle'] as const)
+    for (const mode of [CarMode.PARKED, CarMode.IDLE])
       expect(lampState(car({ mode, brk: true, v: -2 }), 1, 0, lampsOff())).toEqual(lampsOff());
   });
 

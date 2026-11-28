@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import data from '../../../data/vrigstad.json';
 import { archetypeOf, BridgeIndex, crest, WALKWAY_CURB_M } from '../../../src/world/bridges';
 import { BuildingIndex } from '../../../src/world/buildings';
-import { RoadClass, type WorldData } from '../../../src/world/data';
+import { RoadClass, Surface, type WorldData } from '../../../src/world/data';
 import { Heightfield } from '../../../src/world/heightfield';
-import { RoadNetwork, roadLiftM } from '../../../src/world/roads';
+import { RoadNetwork, ribbonLiftM, roadLiftM } from '../../../src/world/roads';
 import { STREETSCAPE_OVERRIDES } from '../../../src/world/streetscape-overrides';
 import { classifyStreetscape } from '../../../src/world/streetscape-rules';
 import { makeWorld } from './fixture';
@@ -18,6 +18,16 @@ const roadWorld = makeWorld({
     { c: RoadClass.PRIMARY, n: '', p: [-10, 0, 10, 0], i: 7, br: { l: 1 } },
     { c: RoadClass.PRIMARY, n: '', p: [10, 0, 40, 0], i: 2 },
   ],
+});
+
+describe('a bridge on a softer surface (#399)', () => {
+  it('puts its deck at the lowered ribbon, where the ribbon draws it', () => {
+    const paved = { c: RoadClass.PRIMARY, n: '', p: [-10, 0, 10, 0], i: 7, br: { l: 1 }, sf: Surface.PAVING };
+    const index = new BridgeIndex(makeWorld({ r: [paved] }), sloped);
+    const lift = ribbonLiftM(paved);
+    expect(lift).toBeLessThan(roadLiftM(RoadClass.PRIMARY));
+    expect(index.deckAt(0, 0)).toBeCloseTo(index.ribbonHeight(0, 0, 0, lift) ?? Number.NaN, 9);
+  });
 });
 
 describe('BridgeIndex on a fixture', () => {
