@@ -1,6 +1,6 @@
 // The mapped bridges (#238): which road pieces cross on one, what kind of structure each is, and the height of its
 // deck. Pure: no three.js. One deck height serves the ribbon, the ground query and the mesh, so they agree.
-import { ROAD_WIDTH_M, RoadClass, surfaceOf, type WorldData } from './data';
+import { ROAD_WIDTH_M, RoadClass, type WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { segmentParam } from './polygon';
 import { arcLengths } from './polyline';
@@ -15,7 +15,7 @@ export interface Bridge {
   /** indices into data.r, in order along the bridge */
   roads: number[];
   archetype: BridgeArchetype;
-  /** the carriageway's height above the terrain (m): on a road slab the ribbon's (ribbonLiftM), else the class lift */
+  /** the carriageway's height above the terrain (m): on a road slab its first piece's ribbon's (ribbonLiftM), else the class lift */
   liftM: number;
   /** the centre line from end to end, and the arc length at each of its vertices (m) */
   p: Point[];
@@ -110,10 +110,7 @@ export class BridgeIndex {
       return p;
     };
     const free = new Set(data.r.flatMap((r, ri) => (r.br && r.p.length >= 4 ? [ri] : [])));
-    const same = (a: number, b: number) =>
-      data.r[a].c === data.r[b].c &&
-      surfaceOf(data.r[a]) === surfaceOf(data.r[b]) &&
-      data.r[a].br?.l === data.r[b].br?.l;
+    const same = (a: number, b: number) => data.r[a].c === data.r[b].c && data.r[a].br?.l === data.r[b].br?.l;
     for (const first of [...free]) {
       if (!free.has(first)) continue;
       free.delete(first);
@@ -162,7 +159,9 @@ export class BridgeIndex {
         key: ids.length ? 'b' + Math.min(...ids) : 'b' + Math.round(p[0][0]) + ',' + Math.round(p[0][1]),
         roads,
         archetype,
-        // a footbridge's deck is its own walking surface, with no ribbon on it, so it keeps the class lift its approaches meet
+        // a footbridge's deck is its own walking surface, with no ribbon on it, so it keeps the class lift its approaches meet.
+        // shortcut: a road slab takes its first piece's surface, so a later piece mapped softer draws its ribbon up to 18 mm
+        // below the deck; none in the data. Splitting the chain by surface instead would give one deck two crests
         liftM: archetype === 'road-slab' ? ribbonLiftM(r) : roadLiftM(c),
         p,
         arcs,
