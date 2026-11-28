@@ -92,13 +92,19 @@ on a paid plan, which leaves the model his, and licenses it CC BY 4.0 like the f
 Meshy is named for where it came from, not as a licence term. The source
 was one baked mesh (5,013 triangles) with three 4096 px PNG maps, 30 MB. Rebuilt
 for the game: turned to -Z forward, scaled to the real tractor's 4.75 m length (the
-model's wheelbase then measures 2.794 m and its cab roof 2.75 m, against 2.64 m and
-2.90 m on the real one), and its wheels cut out by radius around each hub into
-`wheel_fl`…`wheel_rr`. The flat normal map and the near-constant metallic-roughness
+model's wheelbase then measures 2.778 m and its cab roof 2.75 m, against 2.64 m and
+2.90 m on the real one), and its wheels cut out into `wheel_fl`…`wheel_rr`. The mesh is
+one welded piece, so each hub is fitted to the tread tips on the tyre's lower half (the
+fenders crowd the upper half), and a triangle goes with the wheel when its middle is
+within 1.06 tyre radii of the hub, no corner reaches past the knobs (1.06 radii at the
+front, where the mudguards hang close, 1.10 at the rear), it isn't green (tyres are black,
+rims yellow) and, above the hub, it doesn't face the hub, as a mudguard's inside does.
+The first cut guessed the hubs from the wheels' outlines, about 6 cm off at the rear, and
+left a crescent of tread on the body: the rims showed through the tyres as they turned. The flat normal map and the near-constant metallic-roughness
 map are dropped (metalness 0, roughness 0.6); the colour map's islands are grown
 into the black padding, so no seams bleed in, and it is reduced to a 1024 px JPEG.
 Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 313 kB and 5 draw calls. Its front
-wheels (0.65 m radius) spin by their own `frontRadius`; its paint is baked, so the
+wheels (0.679 m radius, the rear 0.867 m) spin by their own `frontRadius`; its paint is baked, so the
 registry's `livery` keeps it from being recoloured. Skroten's wrecked tractor keeps
 the procedural shape.
 
