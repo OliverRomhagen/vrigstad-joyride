@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { LampState } from '../lighting';
+import type { LampState } from '../car-lamps';
 import {
   BEACON_PARTS,
   BODY_NODE,
@@ -106,7 +106,7 @@ export class VehicleVisuals {
   // At most two per lamp material of the fleet (about 40), kept for the page's life like the templates.
   private readonly lit = new Map<THREE.Material, Record<LitLook, THREE.Material>>();
   // onBody hands out each loaded model's sprung body, the part that rolls and pitches without the wheels. lampsOf says
-  // what a car's lamps show this frame (lighting.ts); without it the lamps stay as modelled.
+  // what a car's lamps show this frame (car-lamps.ts); without it the lamps stay as modelled.
   constructor(
     private readonly coarse: boolean,
     private readonly onBody?: (car: Car, body: THREE.Object3D) => void,

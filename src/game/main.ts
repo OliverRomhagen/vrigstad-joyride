@@ -37,7 +37,7 @@ import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
 import { WaterBodies } from '../world/water-shapes';
 import { type Car, type CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } from './cars';
-import { lampState, lampsOff, lightLevel, lightsModeOf } from './lighting';
+import { lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarGlow } from './render/car-glow';
 import { CatColony } from './cats';
 import { Hud } from './hud';
@@ -196,7 +196,7 @@ ground.bakeTreeShadows(allTreeSpots, blobTex);
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
 const bodyMotion = new BodyMotion();
-// car lights (#304, src/game/lighting.ts): brake, reversing and dipped lights by day, hazards on a wreck; dark is 0 until the dusk glow
+// car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck; dark is 0 until the dusk glow
 // ?lights=on|off forces the dark or the day for the lamps; dark is lightLevel's, set once a frame in updateVehicles
 const lightsMode = lightsModeOf(dayQs.get('lights'));
 let dark = 0;

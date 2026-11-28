@@ -1,8 +1,8 @@
 // A soft glow round the cars' lit lamps in the dark (#304 §4.4): one THREE.Points for every car, additive and untone-
 // mapped, so headlights and tail lights read from afar at dusk and in the night skip. By day it draws nothing.
 import * as THREE from 'three';
+import type { LampState } from '../car-lamps';
 import type { Car } from '../cars';
-import type { LampState } from '../lighting';
 import type { RenderedCar } from './car-meshes';
 
 /** at most this many glowing lamps at once: four a car, so 64 cars */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { type LampState, lampsOff } from '../../../../src/game/lighting';
+import { type LampState, lampsOff } from '../../../../src/game/car-lamps';
 import { CarGlow } from '../../../../src/game/render/car-glow';
 import type { RenderedCar } from '../../../../src/game/render/car-meshes';
 
