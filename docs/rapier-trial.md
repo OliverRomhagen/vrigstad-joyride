@@ -4,7 +4,7 @@ A proposal for [#54](https://github.com/OliverRomhagen/vrigstad-joyride/issues/5
 
 ## The decision
 
-**Kept** (November 2026). We tried it through the steps below and on the shooting range, and Rapier stays. As "How we decide" says, the shots find what they hit with Rapier's ray casts, and the crashes, the flying furniture and the falling people build on it. It is still behind `?lab=rapier` until it graduates, in a PR of its own: the flag goes, and its gates become ordinary wiring. The rest of this page is the trial as it ran.
+**Kept** (November 2026). The decision rests on steps 1 to 3 here and on step 4, the shots through Rapier, with the shooting range ([#546](https://github.com/OliverRomhagen/vrigstad-joyride/pull/546), built on this), measured on desktop. The phone check that "How we decide" asks for is still open. As it says, the shots find what they hit with Rapier's ray casts (from #546 on), and the crashes, the flying furniture and the falling people build on it. ARCHITECTURE.md (Decisions) now says so too. It is still behind `?lab=rapier` until it graduates, in a PR of its own: the flag goes, and its gates become ordinary wiring. The rest of this page is the trial as it ran.
 
 ## Why now
 
