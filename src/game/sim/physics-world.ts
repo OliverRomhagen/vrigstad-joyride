@@ -343,13 +343,15 @@ export class PhysicsWorld {
       }
       this.aim(body, p.x, y, p.z, Number.NaN);
     }
-    for (const [p, body] of this.personBodies)
-      if (!seen.has(p)) {
+    for (const p of this.personBodies.keys()) {
+      const body = this.personBodies.get(p);
+      if (body && !seen.has(p)) {
         this.personByCollider.delete(body.collider(0).handle);
         this.world.removeRigidBody(body);
         this.personBodies.delete(p);
         this.targets.delete(body);
       }
+    }
   }
 
   /** how many people the world holds */
@@ -732,8 +734,8 @@ export class PhysicsWorld {
   /** Whether prop i's stand is free of the cars, the player, the people and the other loose props. */
   private standClear(i: number) {
     const p = this.props[i];
-    for (const [body, t] of this.targets) {
-      if (body === this.playerBody && this.playerAway) continue;
+    for (const t of this.targets.values()) {
+      if (t.body === this.playerBody && this.playerAway) continue;
       if (Math.hypot(t.x - p.x, t.z - p.z) < TARGET_CLEAR_M) return false;
     }
     for (const j of this.loosened) {
@@ -784,8 +786,8 @@ export class PhysicsWorld {
       if (this.looseNear(p.x, p.z)) continue; // a knocked prop beside it would slide through where it stood
       if (forShots && Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < shotKeepM) continue;
       let near = false;
-      for (const [b, t] of this.targets)
-        if (!(b === this.playerBody && this.playerAway) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
+      for (const t of this.targets.values())
+        if (!(t.body === this.playerBody && this.playerAway) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
           near = true;
           break;
         }
