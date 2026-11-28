@@ -1,6 +1,10 @@
 # Rapier trial: a physics engine for what gets hit
 
-A proposal for [#54](https://github.com/OliverRomhagen/vrigstad-joyride/issues/54). We find out whether Rapier earns a place in the game. Then we either keep it, or drop it and write down why.
+A proposal for [#54](https://github.com/OliverRomhagen/vrigstad-joyride/issues/54): we find out whether Rapier earns a place in the game. Then we either keep it, or drop it and write down why.
+
+## The decision
+
+**Kept** (November 2026). We tried it through the steps below and on the shooting range, and Rapier stays. As "How we decide" says, the shots find what they hit with Rapier's ray casts, and the crashes, the flying furniture and the falling people build on it. It is still behind `?lab=rapier` until it graduates, in a PR of its own: the flag goes, and its gates become ordinary wiring. The rest of this page is the trial as it ran.
 
 ## Why now
 
