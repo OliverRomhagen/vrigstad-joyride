@@ -17,7 +17,7 @@ import {
 } from './economy';
 import type { MenuItem } from './pets';
 import { tooFastToGetOut } from './player';
-import { DECAL_NAMES, DECAL_ORDER, type Decal, WORKSHOP_PAINTS } from './sim/paint-jobs';
+import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
 import { UPGRADE_ORDER, UPGRADES, type Upgrade } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
 import { LIFT_RING_M, OWNER_UV, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
@@ -41,9 +41,9 @@ const UPGRADE_DONE: Readonly<Record<Upgrade, string>> = {
   body: '”Ja har svetsat in lite extra plåt. Nu tål ho en smäll.”',
 };
 const DECAL_DONE: Readonly<Record<Decal, string>> = {
-  flames: '”Flammor! Nu ser den snabb ut, i alla fall.”',
-  stripes: '”Rallyränder. Nu ä dä bara å hitta en grusväg.”',
-  'rally-number': '”Sextinie. Dä va mitt nummer när ja körde folkrace. Hehe.”',
+  [DECALS.FLAMES]: '”Flammor! Nu ser den snabb ut, i alla fall.”',
+  [DECALS.STRIPES]: '”Rallyränder. Nu ä dä bara å hitta en grusväg.”',
+  [DECALS.RALLY_NUMBER]: '”Sextinie. Dä va mitt nummer när ja körde folkrace. Hehe.”',
 };
 const EPA_TUNED =
   '”En trimmad EPA? Dä har ja aldrig gjort förut. Aldrig nånsin. Å knappen under ratten har du inte fått av mej.”'; // the key for the switch is on the speed plate (prompt.ts)
@@ -186,8 +186,8 @@ export class Skroten {
       if (!c.mods[u])
         items.push([u, UPGRADE_NAMES[u] + ' <small>' + fmtKr(UPGRADE_KR[u]) + ' · ' + upgradeHelp(u, c) + '</small>']);
     if (otherPaints(c).length) items.push(['paint', 'Lacka om <small>' + fmtKr(RESPRAY_KR) + '</small>']);
-    items.push(['special', 'Speciallack <small>' + fmtKr(SPECIAL_PAINT_KR) + ' · only here</small>']);
-    if (c.type !== 'traktor') items.push(['decal', 'Dekor <small>' + fmtKr(DECAL_KR) + ' · only here</small>']); // a tractor has no panels to paint them on
+    items.push(['special', 'Speciallack <small>' + fmtKr(SPECIAL_PAINT_KR) + ' · bara här</small>']);
+    if (takesDecal(c.type)) items.push(['decal', 'Dekor <small>' + fmtKr(DECAL_KR) + ' · bara här</small>']); // a tractor has no panels to paint them on
     items.push(['out', 'Kliv ur'], ['no', 'Nä, dä får va']); // E on the lift opens this menu, so getting out is on it
     openMenu(
       'skrot-lift',
@@ -269,7 +269,7 @@ export class Skroten {
       kr: DECAL_KR,
       done: put(d),
     }));
-    if (c.decal) choices.push({ key: 'off', label: 'Ta bort dekoren <small>free</small>', kr: 0, done: put(null) });
+    if (c.decal) choices.push({ key: 'off', label: 'Ta bort dekoren <small>gratis</small>', kr: 0, done: put(null) });
     this.openChoices(
       c,
       'skrot-decal',

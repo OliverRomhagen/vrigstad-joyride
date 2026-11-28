@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { col } from '../../world/three-legacy';
 import type { BoxPart } from '../box-part';
-import { isMetallicPaint } from '../sim/paint-jobs';
+import { isMetallicPaint, takesDecal } from '../sim/paint-jobs';
 import { INK_FLAG } from './ink-flag';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 
@@ -297,7 +297,7 @@ function paintGroups(g: THREE.BufferGeometry, paint: string) {
 }
 /** The procedural car's painted panels only, with no glass, wheels or lamps, to project decals onto (render/paint-decals.ts); null for the tractor, which has none of its own. */
 export const carShellGeo = (t: string) =>
-  t === 'traktor' || !PROFILES[t]
+  !takesDecal(t) || !PROFILES[t]
     ? null
     : cached('shell:' + t, () => {
         const P = PROFILES[t]!;

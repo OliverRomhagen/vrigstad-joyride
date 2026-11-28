@@ -11,9 +11,9 @@ export const DECAL_ORDER: readonly Decal[] = [DECALS.FLAMES, DECALS.STRIPES, DEC
 export const RALLY_NUMBER = '69';
 
 export const DECAL_NAMES: Readonly<Record<Decal, string>> = {
-  flames: 'Flammor',
-  stripes: 'Rallyränder',
-  'rally-number': 'Startnummer ' + RALLY_NUMBER,
+  [DECALS.FLAMES]: 'Flammor',
+  [DECALS.STRIPES]: 'Rallyränder',
+  [DECALS.RALLY_NUMBER]: 'Startnummer ' + RALLY_NUMBER,
 };
 
 /** His special paints, with the names he gives them; a metallic one shines on the car's model. None is in any car type's colours. */
@@ -25,6 +25,9 @@ export const WORKSHOP_PAINTS: readonly { readonly paint: string; readonly name: 
     { paint: '#e86fa6', name: 'Tuggummirosa', metallic: false },
     { paint: '#f2661c', name: 'Vägverksorange', metallic: false },
   ];
+
+/** Whether he paints a decal on this type of car: the EPA-traktor's tractor has no panels of its own to paint one on. */
+export const takesDecal = (type: string) => type !== 'traktor';
 
 /** Whether this paint is one of his metallic ones. */
 export const isMetallicPaint = (paint: string) => WORKSHOP_PAINTS.some(p => p.metallic && p.paint === paint);
