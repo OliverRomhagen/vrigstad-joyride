@@ -21,7 +21,7 @@ export interface HudDeps {
   paintBridgeRoads(ctx: CanvasRenderingContext2D): void; // the roads `ground` leaves out under the bridges, in world metres
   roads: Pick<RoadNetwork, 'nearestRoad' | 'lines'>;
   labels: readonly Label[];
-  cars: readonly (Point & { mode: string })[];
+  cars: readonly (Point & { mode: CarMode })[];
   places: readonly (Point & { kind: string })[];
   readonly stars: number;
   readonly pcar: unknown; // the player's car, which the minimap leaves out

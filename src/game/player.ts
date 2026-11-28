@@ -43,7 +43,7 @@ export interface PlayerState extends Point {
 export interface CarNearby extends Point {
   h: number;
   v: number;
-  mode: string;
+  mode: CarMode;
 }
 
 /** The car you'd get into: the closest one within reach that isn't the police. With `only`, the closest of those that pass it. */
