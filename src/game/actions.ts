@@ -4,7 +4,7 @@
 // so a hook, the console and a test reach the same rule. A rule that says no returns a refusal from ACTION_REFUSAL with its reason, and E shows the
 // reason of a refusal as a toast. The other actions follow.
 import { wrap } from '../world/math';
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
 import type { Cat } from './cats';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
@@ -99,7 +99,7 @@ const notPlaying = (game: GameState): Outcome | undefined =>
       : undefined;
 
 // a car you can get straight back into: one you got out of, while it still drives
-const enterable = (c: Car) => c.mode === 'idle' && !wrecked(c);
+const enterable = (c: Car) => c.mode === CarMode.IDLE && !wrecked(c);
 
 /** What E does, and putting you back on your feet. */
 export class Actions {
@@ -146,7 +146,7 @@ export class Actions {
   leaveCar = () => {
     const { game, placeCar, showPlayer } = this.g;
     const c = game.pcar!;
-    c.mode = 'idle';
+    c.mode = CarMode.IDLE;
     c.v = c.slip = c.drift = c.boost = c.thr = c.st = 0;
     placeCar(c);
     game.pcar = null;
@@ -252,7 +252,7 @@ export class Actions {
     const c = this.nearestCar();
     if (!c) return refuse(ACTION_REFUSAL.NO_CAR_IN_REACH, 'No car in reach.');
     if (c.saleKr) return refuse(ACTION_REFUSAL.CAR_FOR_SALE, 'The ' + carName(c) + ' is for sale at Skroten.');
-    if (c.mode === 'ai') {
+    if (c.mode === CarMode.AI) {
       driverOut(c);
       toast(
         pick([
@@ -281,7 +281,7 @@ export class Actions {
       game.stolen++;
       drawStolen();
     }
-    c.mode = 'player';
+    c.mode = CarMode.PLAYER;
     c.vh = c.h;
     c.slip = c.drift = c.boost = c.loose = c.thr = c.st = 0;
     game.pcar = c;
