@@ -855,11 +855,11 @@ export class Pickadoll {
         const hit = this.hit;
         this.land(s, hit);
         if (hit.fliesOn) continue; // it flies on
-        const tracerM = WEAPONS[s.weapon].tracerM;
-        if (tracerM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, tracerM);
+        const { streakM, shotM } = WEAPONS[s.weapon];
+        if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, shotM, this.flightColourOf(s));
         // seen on what it hit for a moment, not gone a little short of it: on the ground or a wall, which stay put. Not on
         // a car, a person or a prop, which move on and would leave it in the air; nor one that went off, nor a fotangel
-        else if (
+        if (
           (hit.kind === HitKind.GROUND || hit.kind === HitKind.WALL) &&
           !hit.wentOff &&
           !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)
@@ -872,13 +872,13 @@ export class Pickadoll {
       this.shots[i] = this.shots[this.shots.length - 1];
       this.shots.pop();
     }
-    fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.tracerOf, dt);
+    fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     this.dance(dt);
     this.stepSpikes(dt);
   }
 
   private readonly radiusOf = (s: Shot) => WEAPONS[s.weapon].shotM;
-  private readonly tracerOf = (s: Shot) => WEAPONS[s.weapon].tracerM;
+  private readonly streakOf = (s: Shot) => WEAPONS[s.weapon].streakM;
 
   // on foot only: from a car you aim with the car's own camera
   private get aiming() {
