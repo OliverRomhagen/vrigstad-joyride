@@ -6,7 +6,7 @@
 // controls, shows the two HUD buttons and decides what each hit does to the world. A page module: it uses the DOM.
 import { clamp, wrap } from '../world/math';
 import type { Rnd } from '../world/random';
-import { NO_FLAT } from './cars';
+import { CarMode, NO_FLAT } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import type { Commands } from './commands';
 import { damageCar } from './health';
@@ -825,7 +825,7 @@ export class Pickadoll {
   private shoveCar(c: RenderedCar, dx: number, dz: number, power: number) {
     if (this.spared(c)) return;
     damageCar(c, power * PANG_CAR_DMG);
-    if (c.mode !== 'parked') return; // a car that drives is where its driving puts it
+    if (c.mode !== CarMode.PARKED) return; // a car that drives is where its driving puts it
     c.x += dx * power * PANG_CAR_SHOVE_M;
     c.z += dz * power * PANG_CAR_SHOVE_M;
     pushBodyOut(c, this.world.collide); // or shot by shot it would go through a wall, as a car shoved by a crash (cars.ts)
