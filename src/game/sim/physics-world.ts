@@ -790,8 +790,8 @@ export class PhysicsWorld {
         back = this.moverSpan[i * 2],
         ahead = this.moverSpan[i * 2 + 1],
         samples = Math.ceil((back + ahead) / MOVER_SAMPLE_M);
-      meeting: for (const [body, t] of this.targets) {
-        if (body === this.playerBody && this.playerAway) continue;
+      meeting: for (const t of this.targets.values()) {
+        if (t.body === this.playerBody && this.playerAway) continue;
         const person = Number.isNaN(t.angle), // the player or a person: a capsule standing up
           radius = person ? PERSON_RADIUS_M : t.radius,
           spine = person ? 0 : t.spine,
