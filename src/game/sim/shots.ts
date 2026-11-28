@@ -148,13 +148,13 @@ export const WEAPONS = [
   {
     id: WeaponId.MINIGUN,
     name: 'Minigun',
-    speedMs: 90,
+    speedMs: 384, // as fast as the Knallen, so the stream reads as a line of streaks
     coolS: 0.03,
     auto: true,
     pellets: 1,
     burst: 1,
     spreadRad: 0.055,
-    shotMassKg: 0.1775,
+    shotMassKg: 0.0416, // the same 16 N·s push as at 90 m/s
     damage: 0.8,
     splatM: 0.38,
     blastM: 0,
@@ -162,7 +162,7 @@ export const WEAPONS = [
     thrown: false,
     fuseS: 0,
     shotM: 0.045,
-    streakM: 0,
+    streakM: 4,
     scope: 0,
     scatterNearM: 0,
     scatterInto: 0,
