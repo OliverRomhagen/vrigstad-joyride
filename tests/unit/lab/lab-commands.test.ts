@@ -52,7 +52,7 @@ describe('lab commands', () => {
       .sort()
       .join(', ');
     expect(c.run('lab on warp')).toBe(`No experiment called warp. Pick one of: ${known}. Usage: lab on <experiment>`);
-    expect(c.run('lab on')).toBe('Usage: lab on <experiment>');
+    expect(c.run('lab on')).toBe('experiment is missing. Usage: lab on <experiment>');
     expect(c.run('lab cockpit')).toBe('No subcommand called cockpit. Usage: lab [on|off <experiment>]');
     expect(reloads).toEqual([]);
   });
