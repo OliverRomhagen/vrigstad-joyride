@@ -1,10 +1,10 @@
 // The mapped bridges (#238): which road pieces cross on one, what kind of structure each is, and the height of its
 // deck. Pure: no three.js. One deck height serves the ribbon, the ground query and the mesh, so they agree.
-import { ROAD_WIDTH_M, RoadClass, type WorldData } from './data';
+import { ROAD_WIDTH_M, RoadClass, surfaceOf, type WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { segmentParam } from './polygon';
 import { arcLengths } from './polyline';
-import { nodeKey, type Point, roadLiftM } from './roads';
+import { nodeKey, type Point, ribbonLiftM, roadLiftM } from './roads';
 import type { Source } from './streetscape-rules';
 
 export type BridgeArchetype = 'road-slab' | 'path-steel' | 'path-timber';
@@ -15,7 +15,8 @@ export interface Bridge {
   /** indices into data.r, in order along the bridge */
   roads: number[];
   archetype: BridgeArchetype;
-  roadClass: RoadClass;
+  /** the carriageway's height above the terrain (m): on a road slab the ribbon's (ribbonLiftM), else the class lift */
+  liftM: number;
   /** the centre line from end to end, and the arc length at each of its vertices (m) */
   p: Point[];
   arcs: number[];
@@ -109,7 +110,10 @@ export class BridgeIndex {
       return p;
     };
     const free = new Set(data.r.flatMap((r, ri) => (r.br && r.p.length >= 4 ? [ri] : [])));
-    const same = (a: number, b: number) => data.r[a].c === data.r[b].c && data.r[a].br?.l === data.r[b].br?.l;
+    const same = (a: number, b: number) =>
+      data.r[a].c === data.r[b].c &&
+      surfaceOf(data.r[a]) === surfaceOf(data.r[b]) &&
+      data.r[a].br?.l === data.r[b].br?.l;
     for (const first of [...free]) {
       if (!free.has(first)) continue;
       free.delete(first);
@@ -158,7 +162,8 @@ export class BridgeIndex {
         key: ids.length ? 'b' + Math.min(...ids) : 'b' + Math.round(p[0][0]) + ',' + Math.round(p[0][1]),
         roads,
         archetype,
-        roadClass: c,
+        // a footbridge's deck is its own walking surface, with no ribbon on it, so it keeps the class lift its approaches meet
+        liftM: archetype === 'road-slab' ? ribbonLiftM(r) : roadLiftM(c),
         p,
         arcs,
         spanM,
@@ -217,7 +222,7 @@ export class BridgeIndex {
 
   /** The driving surface at (x, z) on bridge b, `s` metres along it: the base terrain, the road lift and the crest. */
   surfaceAt(b: Bridge, x: number, z: number, s: number) {
-    return this.terrainAt(b, x, z, s) + roadLiftM(b.roadClass) + crest(b.riseM, s / b.spanM);
+    return this.terrainAt(b, x, z, s) + b.liftM + crest(b.riseM, s / b.spanM);
   }
 
   /** What people and cars stand on at (x, z) within a deck: the carriageway, or the walkway's curb; else null. */
