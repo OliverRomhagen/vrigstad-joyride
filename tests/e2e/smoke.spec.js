@@ -106,6 +106,34 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a jump against the parked Volvo pulls you up onto it, and you stand on it (#451)', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    // the Volvo parked by Torget stands at (-1.9, 33.1), nose at 0.6 rad: start at its right side, where the push out of
+    // cars leaves you against it, so a jump alone climbs it, with no run-up to time at software WebGL's frame rate
+    await page.goto('/index.html?at=-1.08,33.67,-0.97,0.3');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    expect(await state(page)).toMatchObject({ inCar: false, floor: 0 });
+    await expect
+      .poll(
+        async () => {
+          await page.keyboard.press('Space');
+          return (await state(page)).floor;
+        },
+        { timeout: 30_000, intervals: [1000] },
+      )
+      .toBeGreaterThan(0.9);
+    await frames(page, 10);
+    const up = await state(page);
+    expect(up.floor).toBeGreaterThan(0.9); // still up there, on its roof
+    expect(up.y).toBeCloseTo(up.floor, 5);
+    await page.screenshot({ path: testInfo.outputPath('game-on-a-car.png') });
+    expect(errors).toEqual([]);
+  });
+
   test('builds the six mapped bridges and starts you on the Jönköpingsvägen deck', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.goto('/index.html?at=-33.9,-8.4,1.6,0.3');
@@ -182,13 +210,36 @@ test.describe('game (index.html)', () => {
       expect(errors).toEqual([]);
     });
 
+  test("V puts the camera in the driver's seat, with ?lab=cockpit (#473)", async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/index.html?lab=cockpit');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect(page.locator('#p-view')).toBeHidden();
+    await page.keyboard.press('KeyV'); // on foot must not arm the next car's view
+    await getInParkedCar(page);
+    await expect(page.locator('#p-view')).toHaveJSProperty('hidden', false);
+    expect(await state(page)).toMatchObject({ lab: ['cockpit'], cockpit: false }); // behind the car until you press V
+    await page.keyboard.press('KeyV');
+    await expect.poll(async () => (await state(page)).cockpit).toBe(true);
+    await frames(page, 3);
+    await page.screenshot({ path: testInfo.outputPath('cockpit.png') });
+    await page.keyboard.press('KeyV');
+    await expect.poll(async () => (await state(page)).cockpit).toBe(false);
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).inCar).toBe(false);
+    await expect(page.locator('#p-view')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test('ragdolls are on for everyone, without a lab flag', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     // One page load: the old lab flag is ignored, so ragdolls are on without it and the lab list stays empty.
     await page.goto('/index.html?lab=ragdoll');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0 }); // nobody knocked over yet
+    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
     expect(errors).toEqual([]);
   });
 
@@ -227,6 +278,52 @@ test.describe('game (index.html)', () => {
     const notice = await page.request.get('/media/vehicles/NOTICE.txt');
     expect(notice.ok()).toBe(true);
     expect(await notice.text()).toContain('Vehicle models by Axel Tidehorn');
+    expect(errors).toEqual([]);
+  });
+
+  test('?lab=pickadoll fires a shot that lands, switches weapon and hit, and aims through a scope', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    await page.goto('/index.html?lab=pickadoll');
+    await page.locator('#go').click();
+    // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
+    await expect
+      .poll(async () => (await state(page)).pickadoll)
+      .toMatchObject({ weapon: 'hands', flavour: 'gegga', holstered: true });
+    await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
+    // you start on Hands, where the trigger does nothing; H takes out the weapon held last, the pickadoll
+    await page.keyboard.press('KeyX');
+    await frames(page, 2);
+    expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
+    await page.keyboard.press('KeyH');
+    await expect.poll(async () => (await state(page)).pickadoll.weapon).toBe('pickadoll');
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(0);
+    await page.keyboard.up('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.splats).toBeGreaterThan(0); // it landed and left its gegga
+    await page.keyboard.press('KeyQ');
+    await page.keyboard.press('KeyG');
+    await page.keyboard.press('KeyC');
+    await expect
+      .poll(async () => (await state(page)).pickadoll)
+      .toMatchObject({
+        weapon: 'pepprapuffra',
+        flavour: 'pang',
+        aiming: true,
+      });
+    await expect(page.locator('#p-aim')).toHaveAttribute('aria-pressed', 'true');
+    // on to the sniper: aiming it looks through its scope, and its fast shot still lands
+    for (let i = 0; i < 12 && (await state(page)).pickadoll.weapon !== 'algstudsare'; i++) {
+      await page.keyboard.press('KeyQ');
+      await frames(page, 1);
+    }
+    await expect.poll(async () => (await state(page)).pickadoll).toMatchObject({ weapon: 'algstudsare', scoped: true });
+    const { hits } = (await state(page)).pickadoll;
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(hits);
+    await page.keyboard.up('KeyX');
     expect(errors).toEqual([]);
   });
 
@@ -405,6 +502,36 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).loose, { intervals: [20] }).toBeGreaterThan(0);
     await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
+  });
+
+  test('Esc pauses the game and shows the settings, which are kept, and Resume carries on', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM; keep software WebGL affordable
+    await page.goto('/index.html');
+    await page.locator('#go').click();
+    await expect(page.locator('#intro')).toBeHidden();
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#pause')).toBeVisible();
+    expect(await state(page)).toMatchObject({ paused: true });
+    const { x, z } = await state(page);
+    await page.keyboard.down('KeyW'); // the game keys wait while paused
+    await page.waitForTimeout(400);
+    await page.keyboard.up('KeyW');
+    expect(await state(page)).toMatchObject({ x, z });
+
+    await page.getByLabel('Invert look up/down').check();
+    await page.getByRole('button', { name: 'Resume' }).click();
+    await expect(page.locator('#pause')).toBeHidden();
+    expect(await state(page)).toMatchObject({ paused: false });
+
+    await page.reload();
+    await page.locator('#go').click();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(page.getByLabel('Invert look up/down')).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#pause')).toBeHidden();
     expect(errors).toEqual([]);
   });
 
@@ -675,6 +802,30 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ kr: 700 });
   });
 
+  // A test of its own: the console test above is near its time limit in CI, and this one loads the page a second time.
+  test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?dev');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    const run = async line => {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    };
+    await run('go skroten'); // away from Torget, so starting where you stood shows
+    await expect(page.locator('#devcon li').last()).toHaveText('You are at Skroten.');
+    await run('lab');
+    await expect(page.locator('#devcon li').last()).toContainText('hello [off]: Hello lab.');
+    const here = await state(page);
+    await run('lab on hello');
+    await page.waitForURL(/\?dev&lab=hello&at=[-\d.,]+$/); // ?dev kept, the flag and the place added
+    await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
+    const there = await state(page);
+    expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);
+    expect(errors).toEqual([]);
+  });
+
   test('Skroten buys the car you drive onto its ring', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.goto('/index.html?dev');
@@ -699,19 +850,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Plåt-Pelle mends a damaged car on the lift in his workshop', async ({ page }, testInfo) => {
+  test('Plåt-Pelle mends, tunes and resprays a car on the lift in his workshop', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/index.html?dev');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote');
-    for (const line of ['kr 500', 'car volvo240']) {
+    for (const line of ['kr 1500', 'car volvo240']) {
       await page.keyboard.type(line);
       await page.keyboard.press('Enter');
     }
     await page.keyboard.press('Escape');
     await page.keyboard.press('KeyE');
-    expect(await state(page)).toMatchObject({ inCar: true, kr: 700 });
+    expect(await state(page)).toMatchObject({ inCar: true, kr: 1700 });
     await page.keyboard.press('Backquote');
     for (const line of ['go verkstan', 'damage 60']) {
       await page.keyboard.type(line); // in the car, onto the lift, then damaged there
@@ -728,10 +879,24 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toContainText('som ny');
     await page.screenshot({ path: testInfo.outputPath('game-skroten-repair.png') });
     await page.keyboard.press('Digit1');
-    await expect(page.locator('#kr')).toHaveText('460 riksdaler');
+    await expect(page.locator('#kr')).toHaveText('1 460 riksdaler');
     expect(await state(page)).toMatchObject({ inCar: true, carDmg: 0 });
     await expect.poll(async () => (await state(page)).carCrack).toBe(0); // whole glass again
     await page.screenshot({ path: testInfo.outputPath('game-skroten-repaired.png') });
+    // the menu comes back with the upgrades: the engine tune first, then a respray in the first other colour
+    await expect(page.locator('#kmenu')).toContainText('Trimma motorn');
+    await page.keyboard.press('Digit1');
+    await expect(page.locator('#kr')).toHaveText('860 riksdaler');
+    const { carMods, carColor } = await state(page);
+    expect(carMods).toEqual({ engine: true, springs: false, body: false });
+    await page.locator('#kmenu button', { hasText: 'Lacka om' }).click();
+    await expect(page.locator('#kmenu')).toContainText('Vicken färg');
+    await page.keyboard.press('Digit1');
+    await expect(page.locator('#kr')).toHaveText('710 riksdaler');
+    expect((await state(page)).carColor).not.toBe(carColor);
+    await page.screenshot({ path: testInfo.outputPath('game-skroten-resprayed.png') });
+    await page.locator('#kmenu button', { hasText: 'Kliv ur' }).click(); // E on the lift opens the menu, so getting out is on it
+    await expect.poll(async () => (await state(page)).inCar).toBe(false);
     expect(errors).toEqual([]);
   });
 
@@ -855,6 +1020,27 @@ test.describe('map (map.html)', () => {
     // A place label only gets a screen position once a frame has been drawn with the camera.
     await expect(page.locator('#labels .lbl', { hasText: /^Torget$/ })).toHaveAttribute('style', /translate/);
     await page.screenshot({ path: testInfo.outputPath('map.png') });
+    expect(errors).toEqual([]);
+  });
+
+  // the wiki's place pages embed the map this way: a small frame over Slättsjön, with only the map and its credit
+  test('embeds focused on a place, without its tools', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/map.html?focus=-433,-835&embed');
+    await expectWebGL(page);
+    // the label gets its translate once a frame is drawn; focused on the lake, the label sits near the frame's middle,
+    // where the overview would put it off to the upper left
+    const lake = page.locator('#labels .lbl', { hasText: /^Slättsjön$/ });
+    await expect(lake).toHaveAttribute('style', /translate/);
+    // a label that collides with another keeps its old translate but is hidden, and would have no box
+    await expect(lake).toBeVisible();
+    const box = await lake.boundingBox();
+    expect(Math.abs(box.x + box.width / 2 - 320)).toBeLessThan(120);
+    expect(Math.abs(box.y + box.height / 2 - 180)).toBeLessThan(90);
+    for (const id of ['#title', '#tools .btns', '#legend']) await expect(page.locator(id)).toBeHidden();
+    for (const id of ['#north', '#credit']) await expect(page.locator(id)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('map-embed.png') });
     expect(errors).toEqual([]);
   });
 });
