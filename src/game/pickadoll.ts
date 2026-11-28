@@ -135,6 +135,12 @@ const PANG_THROW_MS = 5, // a person leaves at this, plus PANG_THROW_MS_PER_NS f
 // a spatter's drops land between these shares of the blast's radius from the hit, each this share of the weapon's splat
 const DROP_REACH_K = [0.3, 1],
   DROP_SIZE_K = [0.2, 0.5];
+// a light pang hit, as a pea's: who it hits stumbles back a step with a hop and stops to look, instead of falling
+const STAGGER_BELOW_NS = 12, // a hit pushing less than this staggers; the Minigun's 16 still throws
+  STAGGER_S = 0.35,
+  STAGGER_BACK_M = 0.45, // the stumble's length, slowing as it goes
+  STAGGER_HOP_M = 0.08,
+  STAGGER_STARE_S = 1.5; // and then they stand and look at you this long
 const DANCE_SPIN_RADS = 7, // a dance: they spin this fast and hop
   DANCE_HOP_M = 0.22,
   DANCE_HOP_HZ = 3.2;
@@ -211,6 +217,7 @@ export class Pickadoll {
   private readonly shots: (Shot & { seed: number; ammo: number })[] = []; // ammo: its index in AMMOS
   private readonly spareShots: (Shot & { seed: number; ammo: number })[] = []; // landed, to be fired again
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
+  private readonly staggering: { npc: Npc; leftS: number; dx: number; dz: number }[] = [];
   private readonly spikes: Spike[] = [];
   private readonly spikeWorld: { -readonly [K in keyof SpikeWorld]: SpikeWorld[K] };
   private readonly spikeStep = newSpikeStep();
@@ -879,6 +886,7 @@ export class Pickadoll {
     }
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     this.dance(dt);
+    this.stumble(dt);
     this.stepSpikes(dt);
   }
 
@@ -1147,6 +1155,10 @@ export class Pickadoll {
           crowd.stare(n, 0.1, e.s * (isHead ? HEAD_STARE_K : 1));
           break;
         case EffectKind.THROW:
+          if (knockbackNs * (isHead ? HEAD_THROW_K : 1) < STAGGER_BELOW_NS) {
+            this.stagger(n, dx, dz);
+            break;
+          }
           // too many down already: they are only knocked a step back
           if (
             !ragdolls.push(
@@ -1231,6 +1243,36 @@ export class Pickadoll {
       const mesh = d.npc.mesh;
       mesh.rotation.y = this.clockS * DANCE_SPIN_RADS;
       mesh.position.y += Math.abs(Math.sin(this.clockS * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M;
+    }
+  }
+
+  // a light hit: they stumble back along (dx, dz) and stop to look; another hit while they stumble starts it again
+  private stagger(n: Npc, dx: number, dz: number) {
+    let s = this.staggering.find(e => e.npc === n);
+    if (!s) {
+      s = { npc: n, leftS: 0, dx: 0, dz: 0 };
+      this.staggering.push(s);
+    }
+    s.leftS = STAGGER_S;
+    s.dx = dx;
+    s.dz = dz;
+    this.g.crowd.stare(n, 0.1, STAGGER_STARE_S);
+  }
+
+  // the stumbles, drawn over the crowd's own steps: quick at first and slowing, with a hop
+  private stumble(dt: number) {
+    for (let i = this.staggering.length - 1; i >= 0; i--) {
+      const s = this.staggering[i];
+      s.leftS -= dt;
+      if (s.leftS <= 0 || s.npc.down || !this.g.crowd.npcs.includes(s.npc)) {
+        this.staggering.splice(i, 1);
+        continue;
+      }
+      const t = 1 - s.leftS / STAGGER_S,
+        step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to STAGGER_BACK_M
+      s.npc.x += s.dx * step;
+      s.npc.z += s.dz * step;
+      s.npc.mesh.position.y += Math.sin(Math.PI * t) * STAGGER_HOP_M;
     }
   }
 }
