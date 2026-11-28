@@ -1,23 +1,25 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BridgeIndex } from '../../../../src/world/bridges';
-import { ROAD_WIDTH_M, RoadClass } from '../../../../src/world/data';
-import { RoadRibbons } from '../../../../src/world/mesh/road-ribbons';
-import { type Point, RoadNetwork, roadLiftM } from '../../../../src/world/roads';
+import { ROAD_WIDTH_M, RoadClass, Surface } from '../../../../src/world/data';
+import { RoadRibbons, TILE_M } from '../../../../src/world/mesh/road-ribbons';
+import { type Point, RoadNetwork, ribbonLiftM, roadLiftM } from '../../../../src/world/roads';
 import { makeWorld } from '../fixture';
 
 const TERRAIN_M = 2;
 const terrainAt = (heightM: number) => ({ heightAt: () => heightM });
 // a primary road along z = 0, from x = -40 to 40
 const MAIN_ROAD = { c: RoadClass.PRIMARY, n: 'Storgatan', p: [-40, 0, 40, 0] };
-const ROAD_COLOURS = [0x101010, 0x202020, 0x303030, 0x404040, 0x505050, 0x606060] as const;
+const SURFACE_COLOURS = [
+  0x101010, 0x202020, 0x303030, 0x404040, 0x505050, 0x606060, 0x707070,
+] as const satisfies Record<Surface, number>;
 
 describe('RoadRibbons', () => {
   const asphalt = new THREE.Texture();
   const roads = new RoadNetwork(makeWorld({ r: [MAIN_ROAD] }), terrainAt(TERRAIN_M));
   const ribbons = new RoadRibbons(roads, terrainAt(TERRAIN_M), {
     asphalt,
-    roadColours: ROAD_COLOURS,
+    surfaceColours: SURFACE_COLOURS,
     centreLineColour: 0xffffff,
   });
 
@@ -44,16 +46,15 @@ describe('RoadRibbons', () => {
 });
 
 // RoadRibbons' sampling as it was before polyline.ts (#187), copied verbatim, so the move is proven not to change a vertex.
+// Its UVs are left out: they moved to world space on purpose (#399).
 function legacyRibbon(
   out: number[],
-  uvOut: number[],
   points: Point[],
   width: number,
   lift: number,
   heightfield: { heightAt(x: number, z: number): number },
 ) {
   const STEP_M = 6;
-  const TILE_M = 4;
   const q: Point[] = [points[0]];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1];
@@ -63,9 +64,6 @@ function legacyRibbon(
   }
   let pl: number[] = [];
   let pr: number[] = [];
-  let v = 0;
-  let pv = 0;
-  const u = width / TILE_M;
   for (let i = 0; i < q.length; i++) {
     const a = q[Math.max(0, i - 1)];
     const b = q[Math.min(q.length - 1, i + 1)];
@@ -81,7 +79,6 @@ function legacyRibbon(
     l[1] = heightfield.heightAt(l[0], l[2]) + lift;
     r[1] = heightfield.heightAt(r[0], r[2]) + lift;
     if (i > 0) {
-      v += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]) / TILE_M;
       out.push(
         pl[0],
         pl[1],
@@ -102,11 +99,9 @@ function legacyRibbon(
         pr[1],
         pr[2],
       );
-      uvOut.push(0, pv, 0, v, u, v, 0, pv, u, v, u, pv);
     }
     pl = l;
     pr = r;
-    pv = v;
   }
 }
 
@@ -120,24 +115,22 @@ describe('RoadRibbons after the move to polyline.ts', () => {
   ];
   const ribbons = new RoadRibbons(new RoadNetwork(makeWorld({ r: lines }), hilly), hilly, {
     asphalt: new THREE.Texture(),
-    roadColours: ROAD_COLOURS,
+    surfaceColours: SURFACE_COLOURS,
     centreLineColour: 0xffffff,
   });
 
-  it('gives exactly the vertices and UVs the old sampling gave', () => {
+  it('gives exactly the vertices the old sampling gave', () => {
     const want: number[][] = [[], [], [], [], [], [], []];
-    const wantUv: number[][] = [[], [], [], [], [], [], []];
     for (const l of lines) {
       const p: Point[] = [];
       for (let i = 0; i < l.p.length; i += 2) p.push([l.p[i], l.p[i + 1]]);
-      legacyRibbon(want[l.c], wantUv[l.c], p, ROAD_WIDTH_M[l.c], roadLiftM(l.c), hilly);
-      if (l.c < 2) legacyRibbon(want[6], wantUv[6], p, 0.2, 0.3, hilly);
+      // softer surfaces sit a little lower since #399; the sampling is what this pins
+      legacyRibbon(want[l.c], p, ROAD_WIDTH_M[l.c], ribbonLiftM(l), hilly);
+      if (l.c < 2) legacyRibbon(want[6], p, 0.2, 0.3, hilly);
     }
     const got = ribbons.meshes.map(m => Array.from(m.geometry.getAttribute('position').array as Float32Array));
-    const gotUv = ribbons.meshes.map(m => Array.from(m.geometry.getAttribute('uv').array as Float32Array));
     const f32 = (a: number[]) => Array.from(new Float32Array(a));
-    expect(got).toEqual(want.filter(a => a.length).map(f32));
-    expect(gotUv).toEqual(wantUv.filter(a => a.length).map(f32));
+    expect(got).toEqual(want.filter(a => a.length).map(f32)); // the UVs moved to world space on purpose (#399)
   });
 
   it('puts the l edge on the left of the way, as OSM means left', () => {
@@ -147,7 +140,7 @@ describe('RoadRibbons after the move to polyline.ts', () => {
       terrainAt(0),
       {
         asphalt: new THREE.Texture(),
-        roadColours: ROAD_COLOURS,
+        surfaceColours: SURFACE_COLOURS,
         centreLineColour: 0xffffff,
       },
     );
@@ -155,6 +148,63 @@ describe('RoadRibbons after the move to polyline.ts', () => {
     // each quad is pl, l, r, pl, r, pr: vertex 1 is the l edge, vertex 2 the r edge
     expect(pos.getX(1)).toBeCloseTo(-ROAD_WIDTH_M[RoadClass.STREET] / 2, 6);
     expect(pos.getX(2)).toBeCloseTo(ROAD_WIDTH_M[RoadClass.STREET] / 2, 6);
+  });
+});
+
+describe('RoadRibbons by surface (#399)', () => {
+  // two streets in one class mesh: a mapped paving one and an untagged one, which surfaceOf makes asphalt
+  const lines = [
+    { c: RoadClass.STREET, n: '', p: [0, 0, 30, 0], sf: Surface.PAVING },
+    { c: RoadClass.STREET, n: '', p: [30, 0, 30, 30] },
+  ];
+  const ribbons = new RoadRibbons(new RoadNetwork(makeWorld({ r: lines }), terrainAt(0)), terrainAt(0), {
+    asphalt: new THREE.Texture(),
+    surfaceColours: SURFACE_COLOURS,
+    centreLineColour: 0xffffff,
+  });
+  const [street] = ribbons.meshes;
+
+  it('colours each road by its surface, per vertex, on a white material', () => {
+    expect(ribbons.meshes).toHaveLength(1); // still one mesh for the class
+    expect((street.material as THREE.MeshLambertMaterial).vertexColors).toBe(true);
+    expect((street.material as THREE.MeshLambertMaterial).color.getHex()).toBe(0xffffff);
+    const pos = street.geometry.getAttribute('position'),
+      col = street.geometry.getAttribute('color'),
+      paving = ribbons.surfaceColour(Surface.PAVING, new THREE.Color()),
+      asphalt = ribbons.surfaceColour(Surface.ASPHALT, new THREE.Color());
+    expect(col.count).toBe(pos.count);
+    // the paving street is first in the data, so its vertices lead the buffer: 30 m at 6 m a step, five quads of six
+    const pavingVertices = 5 * 6;
+    for (let i = 0; i < pos.count; i++) {
+      const want = i < pavingVertices ? paving : asphalt;
+      expect([col.getX(i), col.getY(i), col.getZ(i)]).toEqual([want.r, want.g, want.b].map(v => Math.fround(v)));
+    }
+    expect(paving.equals(new THREE.Color(SURFACE_COLOURS[Surface.PAVING]).convertSRGBToLinear())).toBe(true);
+  });
+
+  it('sits a softer surface lower than a harder one of its class, so the harder draws on top where they meet', () => {
+    const pos = street.geometry.getAttribute('position');
+    // flat terrain at 0: the first five quads are the paving street, the rest the asphalt one
+    const pavingY = pos.getY(0),
+      asphaltY = pos.getY(pos.count - 1);
+    expect(asphaltY).toBeCloseTo(roadLiftM(RoadClass.STREET), 6);
+    expect(asphaltY - pavingY).toBeGreaterThan(0.004);
+    // still above the class below it
+    expect(pavingY).toBeGreaterThan(roadLiftM(RoadClass.SERVICE));
+  });
+
+  it('copies a surface colour out, so a caller that changes it changes nothing else', () => {
+    const out = ribbons.surfaceColour(Surface.PAVING, new THREE.Color()).multiplyScalar(0.5);
+    expect(ribbons.surfaceColour(Surface.PAVING, new THREE.Color()).equals(out)).toBe(false);
+  });
+
+  it('maps the asphalt in world space, so overlapping ribbons show the same speckle', () => {
+    const pos = street.geometry.getAttribute('position'),
+      uv = street.geometry.getAttribute('uv');
+    for (let i = 0; i < pos.count; i++) {
+      expect(uv.getX(i)).toBeCloseTo(pos.getX(i) / TILE_M, 5);
+      expect(uv.getY(i)).toBeCloseTo(pos.getZ(i) / TILE_M, 5);
+    }
   });
 });
 
@@ -168,7 +218,7 @@ describe('RoadRibbons on a bridge (#238)', () => {
     ],
   });
   const roads = new RoadNetwork(world, slope);
-  const options = { asphalt, roadColours: ROAD_COLOURS, centreLineColour: 0xffffff };
+  const options = { asphalt, surfaceColours: SURFACE_COLOURS, centreLineColour: 0xffffff };
   const plain = new RoadRibbons(roads, slope, options);
   const bridges = new BridgeIndex(world, slope);
   const onDeck = new RoadRibbons(roads, slope, { ...options, heightOf: bridges.ribbonHeight.bind(bridges) });
@@ -205,7 +255,7 @@ describe('RoadRibbons skipping a road (#238)', () => {
       makeWorld({ r: [MAIN_ROAD, { c: RoadClass.PATH, n: '', p: [0, -40, 0, 40] }] }),
       terrainAt(0),
     );
-    const options = { asphalt, roadColours: ROAD_COLOURS, centreLineColour: 0xffffff };
+    const options = { asphalt, surfaceColours: SURFACE_COLOURS, centreLineColour: 0xffffff };
     const all = new RoadRibbons(roads, terrainAt(0), options);
     const skipped = new RoadRibbons(roads, terrainAt(0), { ...options, skip: ri => ri === 1 });
     // the path's mesh is gone; the primary road's and its centre line's are the same
