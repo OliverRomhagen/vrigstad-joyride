@@ -37,7 +37,7 @@ import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
 import { WaterBodies } from '../world/water-shapes';
 import { type Car, type CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } from './cars';
-import { lampState, lampsOff } from './lighting';
+import { lampState, lampsOff } from './car-lamps';
 import { CatColony } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
@@ -195,7 +195,7 @@ ground.bakeTreeShadows(allTreeSpots, blobTex);
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
 const bodyMotion = new BodyMotion();
-// car lights (#304, src/game/lighting.ts): brake, reversing and dipped lights by day, hazards on a wreck; dark is 0 until the dusk glow
+// car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck; dark is 0 until the dusk glow
 const lamps = lampsOff(), lampsOf = (c: Car) => lampState(c, 0, game.clockS, lamps);
 const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => bodyMotion.addNode(c as RenderedCar, body), c => lampsOf(c as RenderedCar));
 const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, rearLampGeo, carMat, blob, barGeo, barMat, vehicleVisuals, bodyMotion });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DRL_SHARE, HAZARD_HZ, lampState, lampsOff, REAR_RUN } from '../../../src/game/car-lamps';
 import { DMG_MAX } from '../../../src/game/health';
-import { DRL_SHARE, HAZARD_HZ, lampState, lampsOff, REAR_RUN } from '../../../src/game/lighting';
 
 const car = (o: Partial<Parameters<typeof lampState>[0]> = {}) => ({
   mode: 'player' as const,

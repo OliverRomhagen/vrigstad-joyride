@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { type LampState, lampsOff } from '../../../../src/game/car-lamps';
 import type { Car } from '../../../../src/game/cars';
-import { type LampState, lampsOff } from '../../../../src/game/lighting';
 import { CarMeshes, type RenderedCar } from '../../../../src/game/render/car-meshes';
 
 /** CarMeshes with stubs for everything but the lamps: a car is only placed, never drawn. */

@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { makeRnd } from '../../world/random';
 import { col } from '../../world/three-legacy';
+import type { LampState } from '../car-lamps';
 import type { Car } from '../cars';
-import type { LampState } from '../lighting';
 import type { CarType } from '../sim/vehicle-spec';
 import type { BodyMotion } from './body-motion';
 import { INK_FLAG } from './ink-flag';
@@ -85,7 +85,7 @@ export class CarMeshes {
     vehicleVisuals.paint(c, c.color);
   }
   /**
-   * Lights the procedural cars' rear lamps from what `lampsOf` says (lighting.ts), once a frame. A car showing its model
+   * Lights the procedural cars' rear lamps from what `lampsOf` says (car-lamps.ts), once a frame. A car showing its model
    * lights the model's lamps instead (VehicleVisuals).
    */
   updateLamps(cars: readonly RenderedCar[], lampsOf: (c: Car) => LampState) {
