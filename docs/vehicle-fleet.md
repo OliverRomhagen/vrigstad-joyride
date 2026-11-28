@@ -100,7 +100,12 @@ within 1.06 tyre radii of the hub, no corner reaches past the knobs (1.06 radii 
 front, where the mudguards hang close, 1.10 at the rear), it isn't green (tyres are black,
 rims yellow) and, above the hub, it doesn't face the hub, as a mudguard's inside does.
 The first cut guessed the hubs from the wheels' outlines, about 6 cm off at the rear, and
-left a crescent of tread on the body: the rims showed through the tyres as they turned. The flat normal map and the near-constant metallic-roughness
+left a crescent of tread on the body: the rims showed through the tyres as they turned.
+Meshy also built only what its pictures showed, so the tread under the mudguards and
+fenders is thin or missing, and a turning wheel brought those holes into view. Each tyre
+is therefore its best-seen quarter (the front-lower one at the front, the rear-lower one at
+the rear) turned four times round its hub; the rim, inside 0.6 tyre radii, faces outwards,
+was seen whole and stays as it is, bolt circle and all. The flat normal map and the near-constant metallic-roughness
 map are dropped (metalness 0, roughness 0.6); the colour map's islands are grown
 into the black padding, so no seams bleed in, and it is reduced to a 1024 px JPEG.
 Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 313 kB and 5 draw calls. Its front
