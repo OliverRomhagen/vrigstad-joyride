@@ -16,12 +16,14 @@ type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
 type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; y: number }; // y: the pivot's height with the tyre whole
 type LampGroup = keyof VehicleLamps;
 /** How a lamp looks: its model's own material, or lit dimly (dipped headlights, rear position lights) or fully. */
-type LampLook = 'off' | 'run' | 'full';
+const LampLook = { OFF: 'off', RUN: 'run', FULL: 'full' } as const;
+type LampLook = (typeof LampLook)[keyof typeof LampLook];
+type LitLook = Exclude<LampLook, typeof LampLook.OFF>;
 type Lamp = {
   mesh: THREE.Mesh;
   group: LampGroup;
   off: THREE.Material;
-  lit: Record<'run' | 'full', THREE.Material>;
+  lit: Record<LitLook, THREE.Material>;
   look: LampLook;
 };
 type View = {
@@ -88,9 +90,9 @@ function castsShadow(node: THREE.Mesh) {
 }
 /** How a lamp group looks for state s: headlights dipped or full, tails run or brake, the others on or off. */
 function lookOf(group: LampGroup, s: LampState): LampLook {
-  if (group === 'head') return s.head >= 0.5 ? 'full' : s.head > 0 ? 'run' : 'off';
-  if (group === 'rear') return s.brake ? 'full' : s.rear > 0 ? 'run' : 'off';
-  return s[group] ? 'full' : 'off';
+  if (group === 'head') return s.head >= 0.5 ? LampLook.FULL : s.head > 0 ? LampLook.RUN : LampLook.OFF;
+  if (group === 'rear') return s.brake ? LampLook.FULL : s.rear > 0 ? LampLook.RUN : LampLook.OFF;
+  return s[group] ? LampLook.FULL : LampLook.OFF;
 }
 // Rendering owns resource lifetime; no simulation or gameplay rules are mutated.
 export class VehicleVisuals {
@@ -102,7 +104,7 @@ export class VehicleVisuals {
   private time = 0;
   // lit variants of each lamp material, shared by every car of a model: a car's lamps swap materials, never clone them.
   // At most two per lamp material of the fleet (about 40), kept for the page's life like the templates.
-  private readonly lit = new Map<THREE.Material, Record<'run' | 'full', THREE.Material>>();
+  private readonly lit = new Map<THREE.Material, Record<LitLook, THREE.Material>>();
   // onBody hands out each loaded model's sprung body, the part that rolls and pitches without the wheels. lampsOf says
   // what a car's lamps show this frame (lighting.ts); without it the lamps stay as modelled.
   constructor(
@@ -154,7 +156,7 @@ export class VehicleVisuals {
           const group = (Object.keys(lamps) as LampGroup[]).find(g => lamps[g]?.includes(node.name));
           if (group && !Array.isArray(node.material)) {
             const lit = this.litVariants(node.material, group === 'head' && cool ? COOL_HEAD : LAMP_COLOURS[group]);
-            view.lamps.push({ mesh: node, group, off: node.material, lit, look: 'off' });
+            view.lamps.push({ mesh: node, group, off: node.material, lit, look: LampLook.OFF });
           }
           node.castShadow = !this.coarse && castsShadow(node);
           node.receiveShadow = true;
@@ -189,7 +191,7 @@ export class VehicleVisuals {
         m.toneMapped = false;
         return m;
       };
-      variants = { run: make(LAMP_RUN_I), full: make(LAMP_FULL_I) };
+      variants = { [LampLook.RUN]: make(LAMP_RUN_I), [LampLook.FULL]: make(LAMP_FULL_I) };
       this.lit.set(off, variants);
     }
     return variants;
@@ -199,7 +201,7 @@ export class VehicleVisuals {
       const look = lookOf(lamp.group, s);
       if (look === lamp.look) continue;
       lamp.look = look;
-      lamp.mesh.material = look === 'off' ? lamp.off : lamp.lit[look];
+      lamp.mesh.material = look === LampLook.OFF ? lamp.off : lamp.lit[look];
     }
   }
   private updateVisibility(view: View) {
