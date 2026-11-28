@@ -151,8 +151,8 @@ export const VEHICLES = [
     name: 'John Deere 6820',
     archetype: 'traktor',
     url: 'media/vehicles/jd6820.glb',
-    radius: 0.867, // the rear wheels'; the front ones are smaller and turn faster
-    frontRadius: 0.679,
+    radius: 0.868, // the rear wheels'; the front ones are smaller and turn faster
+    frontRadius: 0.6705,
     wheelbase: 2.778,
     rearAxle: 1.3495,
     length: 4.75, // scaled to the real tractor's length; its wheelbase (2.64 m) and cab (2.90 m) follow the model's proportions

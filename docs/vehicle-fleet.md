@@ -105,11 +105,14 @@ Meshy also built only what its pictures showed, so the tread under the mudguards
 fenders is thin or missing, and a turning wheel brought those holes into view. Each tyre
 is therefore its best-seen quarter (the front-lower one at the front, the rear-lower one at
 the rear) turned four times round its hub; the rim, inside 0.6 tyre radii, faces outwards,
-was seen whole and stays as it is, bolt circle and all. The flat normal map and the near-constant metallic-roughness
+was seen whole and stays as it is, bolt circle and all, only moved onto the hub (it sat
+1.5-3 cm off). The tyres' outlines wandered 4-8% around their radius, so each tread point is
+scaled out from the rim's edge until the tread's reach, taken over a knob's width, is a
+circle exactly the hub's height: round, touching the ground, the knobs as deep as before. The flat normal map and the near-constant metallic-roughness
 map are dropped (metalness 0, roughness 0.6); the colour map's islands are grown
 into the black padding, so no seams bleed in, and it is reduced to a 1024 px JPEG.
 Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 313 kB and 5 draw calls. Its front
-wheels (0.679 m radius, the rear 0.867 m) spin by their own `frontRadius`; its paint is baked, so the
+wheels (0.6705 m radius, the rear 0.868 m) spin by their own `frontRadius`; its paint is baked, so the
 registry's `livery` keeps it from being recoloured. Skroten's wrecked tractor keeps
 the procedural shape.
 

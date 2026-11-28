@@ -116,8 +116,8 @@ test('the tractor keeps its baked paint, and its small front wheels turn faster 
   c.z -= 1;
   assets.sync(c);
   const [front, , rear] = assets.state(c)!.wheels;
-  expect(front!.spin).toBeCloseTo(-1 / 0.679);
-  expect(rear!.spin).toBeCloseTo(-1 / 0.867);
+  expect(front!.spin).toBeCloseTo(-1 / 0.6705);
+  expect(rear!.spin).toBeCloseTo(-1 / 0.868);
 });
 test('police retain authored paint and their real beacon meshes flash', async () => {
   const assets = new VehicleVisuals(false),
