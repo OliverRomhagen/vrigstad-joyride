@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { type Decal, isMetallicPaint } from '../sim/paint-jobs';
-import { decalMeshes, disposeDecal, type Panel, sideSpanByRays } from './paint-decals';
+import { DECALS, type Decal, isMetallicPaint } from '../sim/paint-jobs';
+import { decalMeshes, disposeDecal, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 import {
   BEACON_PARTS,
   BODY_NODE,
+  COCKPIT_NODE,
   GLASS_PREFIX,
   isPaintedPanel,
   type VehicleId,
@@ -18,6 +19,21 @@ type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: num
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
 type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; y: number }; // y: the pivot's height with the tyre whole
 type Finish = { metalness: number; roughness: number };
+
+// how far up the model's sides its paint shows, cast against all of the model but its glass and, while you sit in it, the
+// driver's view's interior, whose seats a ray through a thin or open door would hit before the paint
+function sideSpan(root: THREE.Object3D, frame: THREE.Object3D): SideSpan {
+  const cabin = new Set<THREE.Object3D>();
+  root.getObjectByName(COCKPIT_NODE)?.traverse(o => cabin.add(o));
+  const solid: THREE.Object3D[] = [],
+    paint = new Set<THREE.Object3D>();
+  root.traverse(node => {
+    if (!(node instanceof THREE.Mesh) || node.name.startsWith(GLASS_PREFIX) || cabin.has(node)) return;
+    solid.push(node);
+    if (isPaintedPanel(node.name)) paint.add(node);
+  });
+  return sideSpanByRays(solid, paint, frame.matrixWorld);
+}
 type View = {
   car: Car;
   definition: Definition;
@@ -216,20 +232,13 @@ export class VehicleVisuals {
         node.geometry.boundingBox ?? node.geometry.computeBoundingBox();
         glass.union(part.copy(node.geometry.boundingBox!).applyMatrix4(toFrame.clone().multiply(node.matrixWorld)));
       });
-      const solid: THREE.Object3D[] = [],
-        paint = new Set<THREE.Object3D>();
-      root.traverse(node => {
-        if (!(node instanceof THREE.Mesh) || node.name.startsWith(GLASS_PREFIX)) return;
-        solid.push(node);
-        if (isPaintedPanel(node.name)) paint.add(node);
-      });
       const toBody = toFrame.clone().multiply(body.matrixWorld).invert();
       view.decals = decalMeshes(
         view.decal,
         view.color ?? '#ffffff',
         panels,
         glass.isEmpty() ? null : glass,
-        sideSpanByRays(solid, paint, frame.matrixWorld),
+        view.decal === DECALS.RALLY_NUMBER ? sideSpan(root, frame) : null, // only the number is sized by its door
         'rallyNumber' in view.definition ? view.definition.rallyNumber : undefined,
       );
       for (const m of view.decals) {

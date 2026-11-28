@@ -10,6 +10,8 @@ import type { CarType } from '../sim/vehicle-spec';
 export const BODY_NODE = 'body';
 export const WHEEL_NODES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'] as const;
 export const GLASS_PREFIX = 'glass_';
+/** The driver's view's interior (cockpit.ts), hung on the sprung body while you sit in it: not part of the model. */
+export const COCKPIT_NODE = 'cockpit';
 export const BEACON_PARTS = /^lamp_(blue_module|police_grille)/;
 /** Whether a model's node by this name is painted bodywork: the body, or a panel of it named body_… */
 export const isPaintedPanel = (name: string) => name === BODY_NODE || name.startsWith(BODY_NODE + '_');

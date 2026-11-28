@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { GameState, ViewState } from '../state';
 import type { RenderedCar } from './car-meshes';
 import { DECAL_NODE } from './paint-decals';
-import { BODY_NODE, isPaintedPanel } from './vehicle-registry';
+import { BODY_NODE, COCKPIT_NODE, isPaintedPanel } from './vehicle-registry';
 
 /** The car's cabin in its body's frame (m; -z is forward, +y up, x to the right): its glass from the belt line to the roof. */
 interface Cabin {
@@ -254,6 +254,7 @@ function buildInterior(cabin: Cabin, eye: THREE.Vector3, doc: Pick<Document, 'cr
   spin.add(box(dash, 0.1, 0.1, 0.05, 0, 0, 0.01)); // the hub
   tilt.add(spin);
   g.add(tilt);
+  g.name = COCKPIT_NODE; // so a decal measured while you sit inside leaves the seats out (vehicle-visuals.ts)
   return { group: g, spin, mats, dials: canvas.getContext('2d'), dialsTex };
 }
 
@@ -373,8 +374,11 @@ export class Cockpit {
     this.hiddenGlass.length = 0;
     let resprayed = false; // inside, a respray goes onto the clipped clones: the materials put back still wear the old paint
     for (const { mesh, material, clones } of this.clipped) {
+      // a respray of the simple car swaps in its new paint's material (CarMeshes.repaint): it stays. A model's respray recolours
+      // the clones where they are, but hands a multi-material mesh a new array of them, so each slot is compared, not the array
       const was = [material].flat(),
-        swapped = mesh.material !== clones; // a respray of the simple car swaps in its new paint's material (CarMeshes.repaint): it stays
+        now = [mesh.material].flat(),
+        swapped = [clones].flat().some((m, i) => now[i] !== m);
       [clones].flat().forEach((m, i) => {
         resprayed ||= !swapped && recoloured(m, was[i]);
         m.dispose();
