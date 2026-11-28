@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Actions, type ActionsDeps } from '../../../src/game/actions';
-import type { Car } from '../../../src/game/cars';
+import { type Car, CarMode } from '../../../src/game/cars';
 import type { Cat } from '../../../src/game/cats';
 import { FINE_PER_STAR_KR } from '../../../src/game/economy';
 import { HP_MAX } from '../../../src/game/health';
@@ -16,7 +16,7 @@ const parked = (o: Partial<Car> = {}) =>
     h: 0,
     vh: 0,
     v: 0,
-    mode: 'parked',
+    mode: CarMode.PARKED,
     owned: false,
     type: 'volvo',
     T: { name: 'Volvo' },
@@ -189,7 +189,7 @@ describe('Actions.action', () => {
 
   it("gets you back into the car you got out of before a nearer car on Skroten's lot", () => {
     const forSale = parked({ x: 0.9, saleKr: 2000 }),
-      yours = parked({ x: -2, mode: 'idle', owned: true }),
+      yours = parked({ x: -2, mode: CarMode.IDLE, owned: true }),
       t = actions({ cars: [forSale, yours] });
     t.a.action();
     expect(t.calls).not.toContain('offer 2000');
@@ -198,7 +198,7 @@ describe('Actions.action', () => {
 
   it('takes the nearer car over the one you got out of, away from the lot', () => {
     const other = parked({ x: 0.9 }),
-      yours = parked({ x: -2, mode: 'idle', owned: true }),
+      yours = parked({ x: -2, mode: CarMode.IDLE, owned: true }),
       t = actions({ cars: [other, yours] });
     expect(t.a.nearestCar()).toBe(other);
     t.a.action();
@@ -206,7 +206,10 @@ describe('Actions.action', () => {
   });
 
   it("offers the nearer car on Skroten's lot over a wreck, or a car you bought and haven't driven", () => {
-    for (const other of [parked({ x: -2, mode: 'idle', owned: true, dmg: 999 }), parked({ x: -2, owned: true })]) {
+    for (const other of [
+      parked({ x: -2, mode: CarMode.IDLE, owned: true, dmg: 999 }),
+      parked({ x: -2, owned: true }),
+    ]) {
       const t = actions({ cars: [parked({ x: 0.9, saleKr: 2000 }), other] });
       t.a.action();
       expect(t.calls).toEqual(['offer 2000']);
@@ -230,7 +233,7 @@ describe('Actions.action', () => {
   });
 
   it('pulls the driver out of a car on the road, who calls the police', () => {
-    const t = actions({ cars: [parked({ mode: 'ai' })] });
+    const t = actions({ cars: [parked({ mode: CarMode.AI })] });
     t.a.action();
     expect(t.calls).toEqual([
       'driverOut',

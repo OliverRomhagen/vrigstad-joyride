@@ -2,7 +2,7 @@
 // src/game/render/vehicle-visuals.ts turns a LampState into lit or unlit lamp materials.
 import { clamp } from '../world/math';
 import { sunAt } from '../world/sun';
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
 import { type DayClock, SEASON_DAY } from './day-cycle';
 import { wrecked } from './health';
 
@@ -26,8 +26,10 @@ const DARK_FULL_DEG = -4;
 const NIGHT_DARK = 0.85;
 
 /** `?lights=`: `auto` follows the clock; `on` and `off` force full dark or full day, for looking at the lamps. */
-export type LightsMode = 'auto' | 'on' | 'off';
-export const lightsModeOf = (param: string | null): LightsMode => (param === 'on' || param === 'off' ? param : 'auto');
+export const LightsMode = { AUTO: 'auto', ON: 'on', OFF: 'off' } as const;
+export type LightsMode = (typeof LightsMode)[keyof typeof LightsMode];
+export const lightsModeOf = (param: string | null): LightsMode =>
+  param === LightsMode.ON || param === LightsMode.OFF ? param : LightsMode.AUTO;
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);
@@ -35,7 +37,7 @@ const smoothstep = (a: number, b: number, x: number) => {
 };
 /** 0 by day … 1 fully dark, from the clock's sun and its night skip, or forced by the mode. */
 export function lightLevel(clock: Pick<DayClock, 'hour' | 'night'>, mode: LightsMode): number {
-  if (mode !== 'auto') return mode === 'on' ? 1 : 0;
+  if (mode !== LightsMode.AUTO) return mode === LightsMode.ON ? 1 : 0;
   const e = sunAt(SEASON_DAY, clock.hour).elevationDeg;
   return Math.max(smoothstep(DARK_START_DEG, DARK_FULL_DEG, e), NIGHT_DARK * Math.sin(Math.PI * clock.night));
 }
@@ -67,7 +69,7 @@ export function lampState(
     out.hazard = ((timeS - c.hitAt) * HAZARD_HZ) % 1 < 0.5 ? 1 : 0;
     return out;
   }
-  if (c.mode === 'parked' || c.mode === 'idle') return out; // nobody at the wheel, you included once you've got out
+  if (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) return out; // nobody at the wheel, you included once you've got out
   out.head = DRL_SHARE + (1 - DRL_SHARE) * dark;
   out.rear = REAR_RUN + REAR_DARK * dark;
   out.brake = c.brk ? 1 : 0;

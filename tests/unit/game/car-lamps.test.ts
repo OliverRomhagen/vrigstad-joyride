@@ -2,16 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   DRL_SHARE,
   HAZARD_HZ,
+  LightsMode,
   lampState,
   lampsOff,
   lightLevel,
   lightsModeOf,
   REAR_RUN,
 } from '../../../src/game/car-lamps';
+import { CarMode } from '../../../src/game/cars';
 import { DMG_MAX } from '../../../src/game/health';
 
 const car = (o: Partial<Parameters<typeof lampState>[0]> = {}) => ({
-  mode: 'player' as const,
+  mode: CarMode.PLAYER as CarMode,
   v: 10,
   brk: false,
   dmg: 0,
@@ -21,7 +23,7 @@ const car = (o: Partial<Parameters<typeof lampState>[0]> = {}) => ({
 
 describe('lampState', () => {
   it('gives a driven car dipped headlights and rear position lights by day', () => {
-    for (const mode of ['player', 'ai', 'police'] as const)
+    for (const mode of [CarMode.PLAYER, CarMode.AI, CarMode.POLICE])
       expect(lampState(car({ mode }), 0, 0, lampsOff())).toEqual({
         head: DRL_SHARE,
         rear: REAR_RUN,
@@ -44,7 +46,7 @@ describe('lampState', () => {
   });
 
   it('leaves a parked or left car dark, brake signal or not', () => {
-    for (const mode of ['parked', 'idle'] as const)
+    for (const mode of [CarMode.PARKED, CarMode.IDLE])
       expect(lampState(car({ mode, brk: true, v: -2 }), 1, 0, lampsOff())).toEqual(lampsOff());
   });
 
@@ -61,18 +63,18 @@ describe('lampState', () => {
 
 describe('lightLevel', () => {
   it('is day at midday and through the evening the clock runs to, in July', () => {
-    for (const hour of [6, 13, 19]) expect(lightLevel({ hour, night: 0 }, 'auto')).toBe(0);
+    for (const hour of [6, 13, 19]) expect(lightLevel({ hour, night: 0 }, LightsMode.AUTO)).toBe(0);
   });
 
   it('gets nearly dark midway through the night skip, and back to day at its ends', () => {
-    expect(lightLevel({ hour: 19, night: 0.5 }, 'auto')).toBeCloseTo(0.85, 5);
-    expect(lightLevel({ hour: 19, night: 0.25 }, 'auto')).toBeGreaterThan(0.5);
-    expect(lightLevel({ hour: 19, night: 0.01 }, 'auto')).toBeLessThan(0.1);
+    expect(lightLevel({ hour: 19, night: 0.5 }, LightsMode.AUTO)).toBeCloseTo(0.85, 5);
+    expect(lightLevel({ hour: 19, night: 0.25 }, LightsMode.AUTO)).toBeGreaterThan(0.5);
+    expect(lightLevel({ hour: 19, night: 0.01 }, LightsMode.AUTO)).toBeLessThan(0.1);
   });
 
   it('forces the dark or the day with ?lights=on or off, and ignores anything else', () => {
-    expect(lightLevel({ hour: 13, night: 0 }, 'on')).toBe(1);
-    expect(lightLevel({ hour: 19, night: 0.5 }, 'off')).toBe(0);
+    expect(lightLevel({ hour: 13, night: 0 }, LightsMode.ON)).toBe(1);
+    expect(lightLevel({ hour: 19, night: 0.5 }, LightsMode.OFF)).toBe(0);
     expect([lightsModeOf('on'), lightsModeOf('off'), lightsModeOf('bright'), lightsModeOf(null)]).toEqual([
       'on',
       'off',
