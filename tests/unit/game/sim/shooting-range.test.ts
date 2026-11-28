@@ -163,7 +163,7 @@ describe('the shooting range', () => {
     expect(atTarget.kind).toBe('prop');
     expect(atTarget.target).toBe(1);
     // between two lanes, high enough to clear the ground, low enough for the bank
-    const pastAll = fire(RANGE_X + 1.5, 0.1); // it drops about 11 m over the 100 m
+    const pastAll = fire(RANGE_X + 1.5, 0.07); // it drops about 7 m over the 100 m
     expect(pastAll.kind).toBe('wall');
     expect(pastAll.z).toBeCloseTo(BANK.z - BANK.depthM / 2, 1);
     // from behind the pavilion, at its back wall
