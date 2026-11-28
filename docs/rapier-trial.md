@@ -96,6 +96,7 @@ A place to try the weapons on targets that fall (#545), with `?lab=rapier,pickad
 - **Each ray cast that meets something allocates** a few small objects in Rapier's JavaScript: the aiming arc of a throw casts up to 64 times a frame.
 - **People and the props near the player join only with both flags.** `?lab=rapier` alone holds only the cars and the player, as in steps 1 to 3.
 - **People stand on the terrain** in Rapier's world, not on the curbs and floors the game draws them on: a shot at their feet can meet the ground first.
+- **The file is in every build.** `vite.config.ts` writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), with the flag on or off; only a player with `?lab=rapier` downloads it.
 - **The time step is a stand-in for #49.** The trial keeps its own clock and spreads each frame's move over its steps only because the game's cars don't move on a fixed step yet. Once #49 gives the sim its steps, Rapier steps inside them and both go.
 
 ## Questions for the decision
@@ -108,7 +109,7 @@ A place to try the weapons on targets that fall (#545), with `?lab=rapier,pickad
 ## How we decide
 
 - **Keep Rapier** if the shots fit #510's budget, the mailbox feels right, and the download is acceptable on a phone. Then #510 uses Rapier's casts instead of its own grid, and the crashes, the flying furniture and the falling people build on it.
-- **Drop it** if the download or the frame time costs a phone too much, or if keeping its bodies in step with our arcade cars is a fight. Then #510 goes ahead as written, and collisions stay hand-written for now.
+- **Drop it** if the download or the frame time costs a phone too much, or if keeping its bodies in step with our arcade cars is a fight. Then #510 goes ahead as written, and collisions stay hand-written for now. Dropping it also takes `vendor/rapier.mjs` out of `vite.config.ts`, with the dependency.
 
 Either way, the numbers go in #54, and the decision replaces "No physics engine yet" in ARCHITECTURE.md (Decisions).
 
