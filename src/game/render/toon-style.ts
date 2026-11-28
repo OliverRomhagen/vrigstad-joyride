@@ -49,17 +49,14 @@ export const INK_PULL = 0.001;
 export const INK_NEAR_M = 60,
   INK_NEAR_COARSE_M = 40;
 const INK_SMALL_M = 20;
+// how much farther than INK_NEAR_M a small thing's shown ink stays (m): one cut-off would switch it on and off each
+// frame for a car that keeps that distance, as the chase camera bobs. About a car's length, under a tenth of the cut-off
+export const INK_NEAR_MARGIN_M = 5;
 /** The size of the squares a wide mesh's ink is cut into (m). */
 export const INK_CELL_M = 150;
 const INK_SMALL_FLAG = 'inkSmall'; // on a line object's userData: its distance from the camera decides whether it's drawn
 
 const _v = new THREE.Vector3();
-
-// whether a mesh is inked: it or an object above it carries INK_FLAG
-const underInkFlag = (object: THREE.Object3D) => {
-  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (o.userData[INK_FLAG]) return true;
-  return false;
-};
 
 /**
  * A mesh's ink lines as one geometry, or, for one wider than INK_CELL_M, cut into squares of that size by where each
@@ -140,9 +137,9 @@ export class ToonStyle {
   // apart, so a geometry two meshes share gets each its own lines, whichever is inked first
   private readonly footlessInkGeometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
   // every mesh the style has inked, or found under INK_FLAG and not to be inked (glass): a mesh added later (a car's
-  // model, once it loads) is inked when it first turns up. A mesh with no flag above it isn't added, so each frame it
-  // walks up its parents again (a few reads per mesh), and gets its lines once it's moved under a flagged group, or a
-  // group above it is flagged
+  // model, once it loads) is inked when it first turns up. A mesh with no flag above it isn't added, so it gets its
+  // lines once it's moved under a flagged group, or a group above it is flagged; the walk (visit) carries whether one
+  // above is flagged, so no mesh looks up its parents
   private readonly inkChecked = new WeakSet<THREE.Mesh>();
   private readonly inkNearM: number;
   private readonly eye = new THREE.Vector3(); // the camera, this frame
@@ -187,7 +184,15 @@ export class ToonStyle {
       lines.updateWorldMatrix(false, false); // placed now, so its first distance isn't from the origin
     }
   }
-  private readonly swapIn = (object: THREE.Object3D) => {
+  // the scene top down, with whether this object or one above it carries INK_FLAG. Children are read as the walk
+  // reaches them, so the lines addInk gives a mesh are visited, and placed or hidden, in the same frame
+  private visit(object: THREE.Object3D, flaggedAbove: boolean) {
+    const flagged = flaggedAbove || !!object.userData[INK_FLAG];
+    this.swapIn(object, flagged);
+    const { children } = object;
+    for (let i = 0; i < children.length; i++) this.visit(children[i], flagged);
+  }
+  private swapIn(object: THREE.Object3D, flagged: boolean) {
     if (object.userData[INK_SMALL_FLAG]) {
       // from where its lines are, not its origin, and to their nearest side, as drawn: a thing scaled up is that big
       const sphere = (object as THREE.LineSegments).geometry.boundingSphere;
@@ -196,10 +201,11 @@ export class ToonStyle {
         _v.copy(sphere.center).applyMatrix4(object.matrixWorld);
         radius = sphere.radius * object.matrixWorld.getMaxScaleOnAxis();
       } else _v.setFromMatrixPosition(object.matrixWorld);
-      object.visible = _v.distanceTo(this.eye) - radius < this.inkNearM;
+      const near = _v.distanceTo(this.eye) - radius;
+      object.visible = near < this.inkNearM + (object.visible ? INK_NEAR_MARGIN_M : 0);
       return;
     }
-    if (object instanceof THREE.Mesh && !this.inkChecked.has(object) && underInkFlag(object)) {
+    if (flagged && object instanceof THREE.Mesh && !this.inkChecked.has(object)) {
       this.inkChecked.add(object);
       this.addInk(object);
     }
@@ -212,7 +218,7 @@ export class ToonStyle {
     this.swapped.push(object);
     this.originals.push(material);
     object.material = toon;
-  };
+  }
 
   /** `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M). */
   constructor(
@@ -233,7 +239,7 @@ export class ToonStyle {
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     try {
       scene.matrixWorldAutoUpdate = false;
-      scene.traverse(this.swapIn); // inside the try: a throw halfway through the swap is put back too
+      this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
       this.renderer.render(scene, camera);
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;

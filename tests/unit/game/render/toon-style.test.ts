@@ -8,6 +8,7 @@ import {
   INK_CELL_M,
   INK_NEAR_COARSE_M,
   INK_NEAR_M,
+  INK_NEAR_MARGIN_M,
   INK_PULL,
   inkPieces,
   TOON_FILL_SCALE,
@@ -404,9 +405,14 @@ test("a small thing's ink is drawn only near the camera, less far on a touch scr
     crate.clear();
     style.render(scene, eye); // builds the lines
     scene.updateMatrixWorld();
+    // shown inside the cut-off; once shown, kept until past it by the margin, so it doesn't flicker at the cut-off;
+    // once hidden, shown again only inside the cut-off
     for (const [z, drawn] of [
       [near - 5, true],
-      [near + 5, false],
+      [near + INK_NEAR_MARGIN_M - 2, true],
+      [near + INK_NEAR_MARGIN_M + 2, false],
+      [near + 2, false],
+      [near - 5, true],
     ] as const) {
       eye.position.set(0, 0, z);
       eye.updateMatrixWorld();
