@@ -341,7 +341,7 @@ const inGarage = () => !!garage?.isOpen;   // the car stands still, the cursor i
 if (lab.on('garage')) Promise.all([import('./garage'), import('./garage-hud'), import('./render/showroom')]).then(([g, h, s]) => {
   const opened = garage = new g.Garage({ skroten, game, wallet, carName });
   garageHud = new h.GarageHud({ root: $('garage'), body: document.body, garage: opened, wallet, carName: () => (opened.car ? carName(opened.car) : ''),
-    freeCursor: () => { const was = input.locked(); if (was) document.exitPointerLock(); return was; }, lockCursor: () => input.lockMouse() });
+    freeCursor: () => { const was = input.locked(); if (was) document.exitPointerLock(); return was; }, lockCursor: () => input.lockMouse(), getOut: () => actions.getOut() });
   showroom = new s.Showroom({ scene, groundAt });
 }).catch(err => console.warn('Lab: garage failed', err));
 // every frame, after the car is driven (held still): the turntable turns its model, and the showroom stands round it

@@ -942,6 +942,11 @@ test.describe('game (index.html)', () => {
     });
     await page.keyboard.press('Escape');
     await expect(page.locator('#garage')).toBeHidden();
+    // E on the lift opens the garage again, so its Kliv ur is the way out of the car
+    await page.keyboard.press('KeyE');
+    await page.locator('#garage [data-act="out"]').click();
+    await expect(page.locator('#garage')).toBeHidden();
+    expect(await state(page)).toMatchObject({ inCar: false });
     expect(errors).toEqual([]);
   });
 

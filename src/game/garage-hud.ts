@@ -13,6 +13,7 @@ export interface GarageHudDeps {
   carName(): string; // the car on the lift
   freeCursor(): boolean; // lets go of a locked mouse, so you can click round the screen; true when it was locked
   lockCursor(): void; // takes the mouse back
+  getOut(): void; // puts you on foot beside the car, as Kliv ur on the lift's menu does
 }
 
 const KEYS =
@@ -78,6 +79,10 @@ export class GarageHud {
     else if (act === 'pay') garage.pay();
     else if (act === 'undo') garage.undo();
     else if (act === 'close') garage.close();
+    else if (act === 'out') {
+      garage.close(); // first, so what you only tried on comes off the car
+      this.g.getOut();
+    }
     this.update();
   };
 
@@ -125,7 +130,7 @@ export class GarageHud {
   <div class="g-fill"></div>
   <div class="g-bill"><span>${jobs ? jobs + (jobs === 1 ? ' job on the bill' : ' jobs on the bill') : 'Nothing picked yet'}</span><b class="${over ? 'over' : ''}">${fmtKr(kr)}</b></div>
   <div class="g-actions"><button type="button" data-act="undo"${jobs ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="pay"${!jobs || over ? ' disabled' : ''}>Betala &amp; montera</button></div>
-  <button type="button" class="g-close" data-act="close">Nä, dä får va</button>
+  <div class="g-leave"><button type="button" class="g-close" data-act="out">Kliv ur</button><button type="button" class="g-close" data-act="close">Nä, dä får va</button></div>
 </section>
 <section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note"><kbd>T</kbd>${esc(note)}</p>` : ''}</section>
 <div class="g-keys">${KEYS}</div>`;

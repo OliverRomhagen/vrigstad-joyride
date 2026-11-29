@@ -211,6 +211,8 @@ body.in-garage #gl:active { cursor: grabbing; }
 .g-actions .g-pay { flex: 1; border: 0; background: var(--gold); color: #1a1a14 !important; font: 700 18px var(--display) !important; letter-spacing: .04em; text-transform: uppercase; }
 .g-actions button:disabled { opacity: .45; }
 .g-actions .g-pay:disabled { background: rgba(244, 241, 230, .12); color: rgba(244, 241, 230, .6) !important; opacity: 1; }
+.g-leave { display: flex; gap: 8px; } /* E on the lift opens the garage, so getting out is here, as on the lift's menu */
+.g-leave .g-close { flex: 1; }
 .g-close { min-height: 40px; border: 0; border-radius: 3px; background: rgba(244, 241, 230, .08); font: 600 16px var(--display) !important; letter-spacing: .03em; }
 .g-stats { grid-area: stats; justify-self: center; width: min(100%, 620px); box-sizing: border-box; padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; }
 .g-stat { display: grid; grid-template-columns: 104px minmax(0, 1fr) 190px; align-items: center; gap: 12px; }
