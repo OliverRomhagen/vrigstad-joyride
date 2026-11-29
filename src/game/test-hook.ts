@@ -13,6 +13,7 @@ import { type Car, CarMode } from './cars';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
+import type { RapierLabState } from './rapier-lab';
 import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
 import type { GameState, ViewState } from './state';
@@ -28,7 +29,8 @@ export interface TestHookDeps {
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
-  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and the flavour
+  readonly rapier: RapierLabState | null; // ?lab=rapier's world, once it has loaded (#54)
+  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;
@@ -73,6 +75,7 @@ export interface TestHookDeps {
   build: string; // the commit the page was built from (vite.config.ts)
   readonly fps: boolean; // the console's frame times show
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
+  readonly lights: { readonly mode: string; readonly dark: number; readonly glow: number }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 
@@ -198,6 +201,19 @@ export function installTestHook(g: TestHookDeps) {
         cockpit: g.cockpit,
         styled: g.styled,
         ragdolls: g.ragdolls,
+        rapier: g.rapier && {
+          loadMs: Math.round(g.rapier.loadMs),
+          buildMs: Math.round(g.rapier.buildMs),
+          props: g.rapier.props,
+          joined: g.rapier.joined,
+          loose: g.rapier.loose,
+          awake: g.rapier.awake,
+          stepMs: g.rapier.stepMs,
+          steps: g.rapier.steps,
+          people: g.rapier.people,
+          targets: g.rapier.targets,
+          targetsDown: g.rapier.targetsDown,
+        },
         pickadoll: g.pickadoll,
         x: player.x,
         z: player.z,
@@ -246,6 +262,7 @@ export function installTestHook(g: TestHookDeps) {
         hour: g.day.hour,
         night: g.day.night,
         sunLight: g.day.sunLight,
+        lights: { mode: g.lights.mode, dark: g.lights.dark, glow: g.lights.glow },
         sunStreaks: g.sunStreaks?.state() ?? null,
         streetscape: streetscapeState(),
         furniture: furnitureState(),

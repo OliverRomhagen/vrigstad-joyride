@@ -307,6 +307,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=rapier loads Rapier as a file of its own and builds its world without errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const fetched = [];
+    page.on('request', r => fetched.push(new URL(r.url()).pathname));
+    await page.goto('/index.html?lab=rapier');
+    await page.locator('#go').click();
+    // a failed load only warns, so wait for the world itself: without this, the default game would pass
+    await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect(fetched).toContain('/vendor/rapier.mjs');
+    const before = (await state(page)).rapier.steps;
+    await frames(page, 10);
+    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world is stepped every frame
+    expect(errors).toEqual([]);
+  });
+
   test('the pause menu turns the cel-shaded style off after a reload, and the choice is kept', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     const errors = watchErrors(page);
@@ -330,7 +346,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=pickadoll fires a shot that lands, switches weapon and hit, and aims through a scope', async ({
+  test('?lab=pickadoll fires a shot that lands, switches weapon and ammo, and aims through a scope', async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -340,7 +356,7 @@ test.describe('game (index.html)', () => {
     // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
     await expect
       .poll(async () => (await state(page)).pickadoll)
-      .toMatchObject({ weapon: 'hands', flavour: 'gegga', holstered: true });
+      .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
     // you start on Hands, where the trigger does nothing; H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
@@ -359,7 +375,7 @@ test.describe('game (index.html)', () => {
       .poll(async () => (await state(page)).pickadoll)
       .toMatchObject({
         weapon: 'pepprapuffra',
-        flavour: 'pang',
+        ammo: 'pang',
         aiming: true,
       });
     await expect(page.locator('#p-aim')).toHaveAttribute('aria-pressed', 'true');
@@ -373,6 +389,26 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(hits);
     await page.keyboard.up('KeyX');
+    expect(errors).toEqual([]);
+  });
+
+  test('?lab=rapier,pickadoll sends shots through Rapier, and they land', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?lab=rapier,pickadoll');
+    await page.locator('#go').click();
+    // both load behind their flags, and a failure only warns: wait until the shots ask Rapier
+    await expect
+      .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
+      .toBe(true);
+    expect((await state(page)).rapier).toMatchObject({ targets: 7, targetsDown: 0 }); // the range's, standing (#545)
+    await frames(page, 3);
+    await page.keyboard.press('KeyH'); // you start on Hands: H takes out the pickadoll
+    await expect.poll(async () => (await state(page)).pickadoll.holstered).toBe(false);
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(0);
+    await page.keyboard.up('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(0); // the ray cast met something
     expect(errors).toEqual([]);
   });
 
@@ -452,6 +488,11 @@ test.describe('game (index.html)', () => {
     } = await state(page);
     expect(wheels.some(w => Math.abs(w.spin) > 0.1)).toBe(true);
     expect(wheels.slice(2).every(w => w.steer === 0)).toBe(true); // only the front wheels steer
+    // its lamps (#304): dipped headlights once someone drives it, and the brake lights while Space is held
+    expect((await state(page)).activeVehicle.lamps).toMatchObject({ head: 'run', reverse: 'off', hazard: 'off' });
+    await page.keyboard.down('Space');
+    await expect.poll(async () => (await state(page)).activeVehicle.lamps.rear).toBe('full');
+    await page.keyboard.up('Space');
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-in-volvo.png') });
 
@@ -583,6 +624,17 @@ test.describe('game (index.html)', () => {
     await page.mouse.move(400, 300, { steps: 5 });
     await page.mouse.up();
     await expect.poll(async () => (await state(page)).yaw).toBeGreaterThan(yaw);
+    expect(errors).toEqual([]);
+  });
+
+  test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/index.html?lights=on');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
+    await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
+    await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
     expect(errors).toEqual([]);
   });
 
