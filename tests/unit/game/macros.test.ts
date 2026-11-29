@@ -149,6 +149,8 @@ describe('macros', () => {
       code: MACRO_REFUSAL.UNKNOWN,
       text: 'No macro called nope. macro list shows them.',
     });
+    // a misspelt subcommand with its words still names the subcommands
+    expect(commands.execute('macro ad sunset go torget').text).toContain('Or a subcommand: add, list, remove.');
     expect(commands.run('macro remove hej')).toBe('Removed hej.');
   });
 

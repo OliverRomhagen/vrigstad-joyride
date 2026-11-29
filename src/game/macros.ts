@@ -2,7 +2,7 @@
 // in where the saved ones are kept (localStorage), so the rules run in a unit test with a stub. docs/console.md has more.
 import { BUILT_IN_MACROS } from './built-in-macros';
 import { arg, command, group, optional, rest, word } from './command-args';
-import { type Commands, isKebabCase, type Outcome, refuse, splitLines } from './commands';
+import { type Commands, isKebabCase, type Outcome, refuse, splitLines, UsageError } from './commands';
 
 /** Where the saved macros are kept: localStorage in the page. Reading or writing it may throw (blocked storage). */
 export interface MacroStorage {
@@ -128,38 +128,46 @@ export class Macros {
       w => w.toLowerCase(),
       () => this.names(),
     );
-    commands.register(
-      'macro',
-      group({
-        help: 'run several console lines saved under one name',
-        details: 'macro alone lists them too. Lines are split on ;. Your own are kept in this browser.',
-        examples: ['macro dusk-torget', 'macro add sunset go torget; time dusk', 'macro list', 'macro remove sunset'],
-        args: [optional(macroName)],
-        run: ({ macro }) => (macro === undefined ? this.list() : this.run(macro, commands)),
-        subcommands: {
-          [SUBCOMMAND.ADD]: command({
-            help: 'save lines, split on ;, under a name',
-            examples: ['macro add sunset go torget; time dusk; time hold'],
-            args: [word('name'), rest('lines')],
-            run: ({ name, lines }) => this.add(name.toLowerCase(), lines),
-          }),
-          [SUBCOMMAND.LIST]: command({ help: 'show every macro and its lines', args: [], run: () => this.list() }),
-          [SUBCOMMAND.REMOVE]: command({
-            help: 'delete a macro you saved',
-            examples: ['macro remove sunset'],
-            // any word, so a built-in's name gets its own answer; Tab offers only the saved ones
-            args: [
-              arg(
-                'macro',
-                w => w.toLowerCase(),
-                () => [...this.saved.keys()].sort(),
-              ),
-            ],
-            run: ({ macro }) => this.remove(macro),
-          }),
-        },
-      }),
-    );
+    const macro = group({
+      help: 'run several console lines saved under one name',
+      details: 'macro alone lists them too. Lines are split on ;. Your own are kept in this browser.',
+      examples: ['macro dusk-torget', 'macro add sunset go torget; time dusk', 'macro list', 'macro remove sunset'],
+      args: [optional(macroName)],
+      run: ({ macro }) => (macro === undefined ? this.list() : this.run(macro, commands)),
+      subcommands: {
+        [SUBCOMMAND.ADD]: command({
+          help: 'save lines, split on ;, under a name',
+          examples: ['macro add sunset go torget; time dusk; time hold'],
+          args: [word('name'), rest('lines')],
+          run: ({ name, lines }) => this.add(name.toLowerCase(), lines),
+        }),
+        [SUBCOMMAND.LIST]: command({ help: 'show every macro and its lines', args: [], run: () => this.list() }),
+        [SUBCOMMAND.REMOVE]: command({
+          help: 'delete a macro you saved',
+          examples: ['macro remove sunset'],
+          // any word, so a built-in's name gets its own answer; Tab offers only the saved ones
+          args: [
+            arg(
+              'macro',
+              w => w.toLowerCase(),
+              () => [...this.saved.keys()].sort(),
+            ),
+          ],
+          run: ({ macro }) => this.remove(macro),
+        }),
+      },
+    });
+    // A word that is no macro, with more after it, was most likely a subcommand misspelt (`macro ad sunset …`): say so,
+    // where the group alone would only say there are too many words.
+    commands.register('macro', {
+      ...macro,
+      run: (words, call) => {
+        const first = words[0]?.toLowerCase();
+        if (words.length > 1 && first !== undefined && !this.linesOf(first))
+          throw new UsageError(`No macro called ${first}. Or a subcommand: ${SUBCOMMANDS.join(', ')}.`);
+        return macro.run(words, call);
+      },
+    });
   }
 
   private badName(name: string): Outcome | undefined {
