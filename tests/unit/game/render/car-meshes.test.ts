@@ -1,8 +1,16 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { type LampState, lampsOff } from '../../../../src/game/car-lamps';
 import type { Car } from '../../../../src/game/cars';
-import { CarMeshes, type RenderedCar } from '../../../../src/game/render/car-meshes';
+import type { RenderedCar } from '../../../../src/game/render/car-meshes';
+
+// car-meshes.ts loads models.ts, which draws its blob shadow on a canvas as it loads: a 2D context that draws nothing
+let CarMeshes: typeof import('../../../../src/game/render/car-meshes').CarMeshes;
+beforeAll(async () => {
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+  ({ CarMeshes } = await import('../../../../src/game/render/car-meshes'));
+});
 
 /** CarMeshes with stubs for everything but the lamps: a car is only placed, never drawn. */
 function meshes(rearLampGeo: (type: string) => THREE.BufferGeometry | null) {
@@ -12,12 +20,13 @@ function meshes(rearLampGeo: (type: string) => THREE.BufferGeometry | null) {
     normalAt: () => new THREE.Vector3(0, 1, 0),
     carGeo: () => new THREE.BufferGeometry(),
     rearLampGeo,
-    carMat: new THREE.MeshBasicMaterial(),
+    carMat: () => new THREE.MeshBasicMaterial(),
     blob: () => new THREE.Mesh(),
     barGeo: new THREE.BufferGeometry(),
     barMat: new THREE.MeshBasicMaterial(),
-    vehicleVisuals: { sync() {}, attach() {}, dispose() {} } as never,
+    vehicleVisuals: { sync() {}, attach() {}, dispose() {}, paint() {}, decorate() {} } as never,
     bodyMotion: { add() {}, remove() {} } as never,
+    repainted: () => {},
   });
 }
 const car = (type = 'volvo') =>
