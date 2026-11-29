@@ -144,6 +144,7 @@ export class ToonStyle {
   // above is flagged, so no mesh looks up its parents
   private readonly inkChecked = new WeakSet<THREE.Mesh>();
   private readonly inkNearM: number;
+  private inkOn = true;
   private readonly eye = new THREE.Vector3(); // the camera, this frame
   private readonly inkMaterial = new THREE.LineBasicMaterial({
     color: col(INK_COLOR), // the frames' rims and the board seams draw this colour in sRGB too; colour management is off
@@ -196,6 +197,7 @@ export class ToonStyle {
   }
   private swapIn(object: THREE.Object3D, flagged: boolean) {
     if (object.userData[INK_SMALL_FLAG]) {
+      if (!this.inkOn) return; // not drawn anyway; judged again on the first frame back on, before it's drawn
       // from where its lines are, not its origin, and to their nearest side, as drawn: a thing scaled up is that big
       const sphere = (object as THREE.LineSegments).geometry.boundingSphere;
       let radius = 0;
@@ -207,7 +209,7 @@ export class ToonStyle {
       object.visible = near < this.inkNearM + (object.visible ? INK_NEAR_MARGIN_M : 0);
       return;
     }
-    if (flagged && object instanceof THREE.Mesh && !this.inkChecked.has(object)) {
+    if (this.inkOn && flagged && object instanceof THREE.Mesh && !this.inkChecked.has(object)) {
       this.inkChecked.add(object);
       this.addInk(object);
     }
@@ -229,6 +231,15 @@ export class ToonStyle {
   ) {
     this.inkMaterial.onBeforeCompile = this.pullInk;
     this.inkNearM = coarse ? INK_NEAR_COARSE_M : INK_NEAR_M;
+  }
+
+  /**
+   * Whether the ink lines are drawn (the Outlines setting). While they're off, no mesh gets new lines and no small
+   * thing's ink is judged by distance; the meshes that turned up meanwhile get theirs on the first frame back on.
+   */
+  set ink(on: boolean) {
+    this.inkOn = on;
+    this.inkMaterial.visible = on; // every line shares the material, and three skips what a hidden material draws
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera) {

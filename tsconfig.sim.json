@@ -22,6 +22,8 @@
     "src/game/confetti.ts",
     "src/game/rapier-lab.ts",
     "src/game/coords-line.ts",
-    "src/game/pickadoll.ts"
+    "src/game/pickadoll.ts",
+    "src/game/settings.svelte.ts",
+    "src/game/ui/**"
   ]
 }
