@@ -198,8 +198,9 @@ export interface PickadollDeps {
 /** The lab's weapons: built once, stepped every frame. */
 export class Pickadoll {
   private readonly g: PickadollDeps;
-  private readonly shots: (Shot & { seed: number; ammo: number })[] = []; // ammo: its index in AMMOS
-  private readonly spareShots: (Shot & { seed: number; ammo: number })[] = []; // landed, to be fired again
+  // ammo: its index in AMMOS; from: the car it was fired from, which it passes through until it first bounces
+  private readonly shots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = [];
+  private readonly spareShots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = []; // landed, to be fired again
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
   private readonly spikes: Spike[] = [];
   private readonly spikeWorld: { -readonly [K in keyof SpikeWorld]: SpikeWorld[K] };
@@ -260,7 +261,7 @@ export class Pickadoll {
   private aimPitch = 0; // rad above level, while aiming
   private ready = false;
   private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
-  private firedFrom: RenderedCar | null = null; // the car you sit in this frame, which your shots pass through
+  private sittingIn: RenderedCar | null = null; // the car you sit in this frame, which the aim and your blasts pass by
   // shots fired and hits landed so far, for the test hook (state)
   private fired = 0;
   private hits = 0;
@@ -650,15 +651,16 @@ export class Pickadoll {
         );
     }
     this.coolS -= dt;
-    // every car but the one you sit in can be hit
+    // every car can be hit; a shot passes through the one it left (world.passCar), and the aim through yours
     const cars = this.world.cars;
     cars.length = 0;
-    for (const c of this.g.cars) if (c !== car) cars.push(c);
-    this.firedFrom = car;
+    for (const c of this.g.cars) cars.push(c);
+    this.sittingIn = car;
+    this.world.passCar = car;
     const { physics } = this.g;
     if (physics !== this.castThrough) {
       this.castThrough = physics;
-      this.world.cast = physics ? physicsCast(physics, this.world, () => this.firedFrom) : undefined;
+      this.world.cast = physics ? physicsCast(physics, this.world) : undefined;
     }
 
     // The line of sight is read from the camera as the last frame left it. On the first frame after Start that is
@@ -801,8 +803,9 @@ export class Pickadoll {
 
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i],
-        { x, y, z } = s, // where it was when the frame began
-        step = stepShot(s, dt, this.world, this.hit);
+        { x, y, z } = s; // where it was when the frame began
+      this.world.passCar = s.from;
+      const step = stepShot(s, dt, this.world, this.hit);
       if (step === ShotStep.FLYING) continue;
       if (step === ShotStep.HIT) {
         const hit = this.hit;
@@ -925,7 +928,7 @@ export class Pickadoll {
       cvz = this.carVz;
     for (let i = 0; i < weapon.pellets && this.shots.length < SHOTS_MAX; i++) {
       // a shot that has landed is used again, so firing makes no garbage once the pool has grown
-      const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo };
+      const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, ammo, from: null };
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
       s.vx += cvx;
       s.vz += cvz;
@@ -935,6 +938,7 @@ export class Pickadoll {
       s.ageS = s.bounced = s.lifeS = 0;
       s.lying = false;
       s.weapon = this.weapon;
+      s.from = car;
       s.seed = rnd();
       s.ammo = ammo;
       this.shots.push(s);
@@ -985,7 +989,7 @@ export class Pickadoll {
       this.mark();
     }
     for (const c of this.world.cars)
-      if (c !== car && blastPush(hit.x, hit.z, weapon.blastM, c.x, c.z, push))
+      if (c !== car && c !== this.sittingIn && blastPush(hit.x, hit.z, weapon.blastM, c.x, c.z, push))
         this.hitCar(c, ammo, push.dx, push.dz, knockbackNs * BLAST_SHARE, weapon.damage * BLAST_SHARE);
     const spatter = effectOf(ammo, EffectKind.SPATTER);
     for (let i = 0; spatter && i < spatter.drops; i++) {
