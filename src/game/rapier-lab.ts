@@ -132,10 +132,19 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     heights: specs.map(s => s.heightM),
   });
   const now = () => performance.now();
+  // An experiment that fails only warns (AGENTS.md, Lab experiments), also once it runs: an error thrown here would end
+  // every frame before the camera, the HUD and the drawing, so the first one stops the physics, and the game plays on
+  let failed = false;
   g.addFrameUpdate(dt => {
-    world.follow(g.cars, g.inCar() ? null : g.player, g.playerCar() ?? g.player);
-    world.step(dt, now);
-    draw.update();
+    if (failed) return;
+    try {
+      world.follow(g.cars, g.inCar() ? null : g.player, g.playerCar() ?? g.player);
+      world.step(dt, now);
+      draw.update();
+    } catch (err) {
+      failed = true;
+      console.warn('Lab: rapier failed, and has stopped', err);
+    }
   });
   console.info(
     `Lab: rapier ready in ${Math.round(loadMs)} ms, its world built in ${Math.round(buildMs)} ms, ${specs.length} props`,
