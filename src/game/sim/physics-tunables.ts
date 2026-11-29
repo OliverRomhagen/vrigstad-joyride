@@ -56,7 +56,7 @@ export function registerPhysicsTunables(t: Tunables): void {
       unit: '1/s',
       min: 0,
       max: 20,
-      help: 'how fast a knocked round bale loses its speed and spin; applies from the next knock',
+      help: 'how fast a knocked round bale loses its speed across the ground and its spin, not its fall',
     },
   });
 }

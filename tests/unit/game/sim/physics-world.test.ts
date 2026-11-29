@@ -613,12 +613,19 @@ describe('PhysicsWorld', () => {
       w.step(1 / 60);
     }
     expect(w.loosened).toEqual([]);
+    let lastY = w.propPose(9, pose()).y,
+      fastestFallMs = 0;
     for (let t = 0; t < 3; t += 1 / 60) {
       if (c.x < 8) c.x += 10 / 60; // into the foot at 36 km/h, then stops
       w.follow([c], null, c);
       w.step(1 / 60);
+      const y = w.propPose(9, pose()).y;
+      fastestFallMs = Math.max(fastestFallMs, (lastY - y) * 60);
+      lastY = y;
     }
     expect(w.isLoose(9)).toBe(true); // the top one too
+    // it falls as anything does: damping its whole velocity, as Rapier's linear damping does, held it under g / 2 (4.9 m/s)
+    expect(fastestFallMs).toBeGreaterThan(5.5);
     expect(w.propPose(9, pose()).y).toBeLessThan(3 * layer + d / 2 - 0.5); // and it has come down
     w.dispose();
   });

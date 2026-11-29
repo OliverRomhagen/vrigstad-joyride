@@ -178,6 +178,7 @@ interface Target {
 }
 
 const _v = { x: 0, y: 0, z: 0 };
+const _vel = { x: 0, y: 0, z: 0 }; // a rolling bale's velocity, read and written back each step
 /** a quarter turn about z, which lays Rapier's upright cylinder along x */
 const Z_TO_X = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
 const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it's given, so one serves every call
@@ -195,6 +196,8 @@ export class PhysicsWorld {
   readonly joined: number[] = [];
   /** the props knocked loose and not yet back on their stands, by index, in the order they came loose */
   readonly loosened: number[] = [];
+  /** the loose round props (bales), whose roll across the ground is slowed each step (dampRolls) */
+  private readonly rolling: number[] = [];
   private readonly R: Rapier;
   private readonly world: InstanceType<Rapier['World']>;
   private readonly heightAt: (x: number, z: number) => number;
@@ -460,6 +463,7 @@ export class PhysicsWorld {
       }
       for (const i of this.loosened) this.keepPrev(i);
       this.world.step(this.events);
+      this.dampRolls();
       this.events.drainCollisionEvents(this.loosenTouched);
       if (++this.stepCount % RESPAWN_CHECK_STEPS === 0) {
         this.respawnFarAway();
@@ -1018,6 +1022,29 @@ export class PhysicsWorld {
     return false;
   }
 
+  /**
+   * Slows each rolling bale's speed across the ground by PHYSICS.ROLL_DAMPING_PER_S, not its fall: Rapier's linear damping
+   * would slow that too, so a pyramid's upper bales would float down. Rapier has no rolling resistance, and spin damping
+   * alone lets a bale slide on for 60 m. A bale back on its stand drops out.
+   */
+  private dampRolls() {
+    const k = Math.exp(-PHYSICS.ROLL_DAMPING_PER_S * PHYSICS_STEP_S);
+    for (let n = this.rolling.length - 1; n >= 0; n--) {
+      const i = this.rolling[n]!,
+        body = this.propBodies[i];
+      if (!body || !this.looseByProp[i]) {
+        this.rolling[n] = this.rolling[this.rolling.length - 1]!;
+        this.rolling.pop();
+        continue;
+      }
+      if (body.isSleeping()) continue;
+      const v = body.linvel(_vel);
+      v.x *= k;
+      v.z *= k;
+      body.setLinvel(v, false);
+    }
+  }
+
   private setLoose(i: number) {
     if (this.looseByProp[i]) return;
     this.looseByProp[i] = 1;
@@ -1029,8 +1056,8 @@ export class PhysicsWorld {
     body.setBodyType(this.R.RigidBodyType.Dynamic, true);
     if (this.props[i].round) {
       // a car moved by the game can't be pushed back, so it hands a bale its own speed; this lets it roll a few metres, slowly
-      body.setLinearDamping(PHYSICS.ROLL_DAMPING_PER_S);
       body.setAngularDamping(PHYSICS.ROLL_DAMPING_PER_S);
+      this.rolling.push(i);
     }
     body.enableCcd(true); // thrown at 20 to 40 m/s, it would pass through a wall, which is one triangle thick
   }
