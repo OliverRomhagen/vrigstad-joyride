@@ -1,7 +1,7 @@
 // Console macros (#584): several lines saved under a name, run with one word. Pure: no DOM, no three.js. The page passes
 // in where the saved ones are kept (localStorage), so the rules run in a unit test with a stub. docs/console.md has more.
 import { BUILT_IN_MACROS } from './built-in-macros';
-import { arg, choice, command, group, optional, rest, word } from './command-args';
+import { arg, command, group, optional, rest, word } from './command-args';
 import { type Commands, isKebabCase, type Outcome, refuse, splitLines } from './commands';
 
 /** Where the saved macros are kept: localStorage in the page. Reading or writing it may throw (blocked storage). */
@@ -96,7 +96,7 @@ export class Macros {
    */
   run(name: string, commands: Pick<Commands, 'executeLines'>): Outcome | string {
     const lines = this.linesOf(name);
-    if (!lines) return refuse(MACRO_REFUSAL.UNKNOWN, `No macro called ${name}.`);
+    if (!lines) return refuse(MACRO_REFUSAL.UNKNOWN, `No macro called ${name}. macro list shows them.`);
     const from = this.running.indexOf(name);
     if (from >= 0)
       return refuse(
@@ -122,7 +122,12 @@ export class Macros {
 
   /** Adds `macro`: `macro <name>` runs one, `macro add`, `macro list` and `macro remove` keep them. */
   registerCommands(commands: Pick<Commands, 'register' | 'executeLines'>): void {
-    const macroName = choice('macro', () => this.names());
+    // any word, so a name that isn't a macro gets its own refusal (`unknown-macro`), not `usage`; Tab offers them all
+    const macroName = arg(
+      'macro',
+      w => w.toLowerCase(),
+      () => this.names(),
+    );
     commands.register(
       'macro',
       group({

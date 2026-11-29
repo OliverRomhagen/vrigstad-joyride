@@ -97,7 +97,7 @@ describe('macros', () => {
     setup(storage).commands.run('macro add hej echo hej');
     expect(setup(storage).commands.run('macro hej')).toBe('> echo hej\nhej');
     setup(storage).commands.run('macro remove hej');
-    expect(setup(storage).commands.execute('macro hej')).toMatchObject({ ok: false, code: 'usage' });
+    expect(setup(storage).commands.execute('macro hej')).toMatchObject({ ok: false, code: MACRO_REFUSAL.UNKNOWN });
   });
 
   it('works for the visit when storage is blocked, and says it is not kept', () => {
@@ -144,6 +144,11 @@ describe('macros', () => {
     expect(commands.run('macro hej')).toBe('> echo då\ndå');
     expect(commands.execute('macro remove noon')).toMatchObject({ ok: false, code: MACRO_REFUSAL.BUILT_IN });
     expect(commands.execute('macro remove nope')).toMatchObject({ ok: false, code: MACRO_REFUSAL.UNKNOWN });
+    expect(commands.execute('macro nope')).toMatchObject({
+      ok: false,
+      code: MACRO_REFUSAL.UNKNOWN,
+      text: 'No macro called nope. macro list shows them.',
+    });
     expect(commands.run('macro remove hej')).toBe('Removed hej.');
   });
 
