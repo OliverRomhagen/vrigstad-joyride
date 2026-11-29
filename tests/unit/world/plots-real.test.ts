@@ -15,7 +15,6 @@ const roads = new RoadNetwork(D, new Heightfield(D));
 const buildings = new BuildingIndex(D);
 const sides = classifyStreetscape(D, roads, buildings);
 const fronts = houseFronts(D, roads, () => true);
-const t0 = performance.now();
 const plots = layoutPlots({
   data: D,
   roads,
@@ -23,7 +22,6 @@ const plots = layoutPlots({
   fronts,
   frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(sides[ri], side), roads.lines[ri].c),
 });
-const buildMs = performance.now() - t0;
 
 describe('the plots on the real map', () => {
   it('gives nearly every house that fronts a street a plot and a driveway, and says how many are mapped', () => {
@@ -35,7 +33,7 @@ describe('the plots on the real map', () => {
     expect(plots.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length).toBe(
       fronts.filter(f => f.atDriveway).length,
     );
-    expect(buildMs).toBeLessThan(400); // the budget in the game is #401's 40 ms; this only catches a runaway
+    // the build time isn't asserted: a cold run depends on the machine; #401's 40 ms budget is measured in the game (#608)
   });
 
   it('puts every house inside its own plot', () => {
