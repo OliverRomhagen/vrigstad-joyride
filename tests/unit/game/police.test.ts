@@ -194,6 +194,14 @@ describe('god mode', () => {
     expect(toasts).toEqual([]);
   });
 
+  it('adds no first star for a crime at 0 stars', () => {
+    const { w, world, toasts } = wanted();
+    world.god = true;
+    w.addStar('Car theft!');
+    expect(w.stars).toBe(0);
+    expect(toasts).toEqual([]);
+  });
+
   it('still lets the console set the stars', () => {
     const { w, world } = wanted(),
       c = new Commands();
