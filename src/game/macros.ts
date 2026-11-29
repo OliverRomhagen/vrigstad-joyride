@@ -1,0 +1,196 @@
+// Console macros (#584): several lines saved under a name, run with one word. Pure: no DOM, no three.js. The page passes
+// in where the saved ones are kept (localStorage), so the rules run in a unit test with a stub. docs/console.md has more.
+import { BUILT_IN_MACROS } from './built-in-macros';
+import { choice, command, group, optional, rest, word } from './command-args';
+import { type Commands, isKebabCase, type Outcome, refuse, splitLines } from './commands';
+
+/** Where the saved macros are kept: localStorage in the page. Reading or writing it may throw (blocked storage). */
+export interface MacroStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** Why a macro command said no, for code that matches on it (see `refuse` in commands.ts). */
+export const MACRO_REFUSAL = {
+  /** no macro by that name */
+  UNKNOWN: 'unknown-macro',
+  /** a name that isn't kebab-case, or is one of the macro command's own words */
+  BAD_NAME: 'bad-macro-name',
+  /** a built-in macro's name, which can't be saved over or removed */
+  BUILT_IN: 'built-in-macro',
+  /** a macro with no lines */
+  EMPTY: 'empty-macro',
+  /** a macro that would run itself, directly or through others */
+  LOOP: 'macro-loop',
+  /** one of the macro's lines wasn't done, so the lines after it didn't run */
+  STOPPED: 'macro-stopped',
+} as const;
+
+const STORE_KEY = 'joyride.macros';
+/** The macro command's own words, which no macro can be called. */
+const SUBCOMMANDS = ['add', 'list', 'remove'];
+
+/** The macros you saved and the built-in ones, and the `macro` command that adds, lists, removes and runs them. */
+export class Macros {
+  private readonly saved = new Map<string, readonly string[]>(); // your own, by name: each one's lines
+  private readonly builtIn = new Map(BUILT_IN_MACROS.map(m => [m.name, m]));
+  private readonly running: string[] = []; // the macros running now, outermost first, to refuse one that runs itself
+
+  constructor(private readonly storage: () => MacroStorage) {
+    if (this.builtIn.size < BUILT_IN_MACROS.length) throw new Error('built-in macro names repeat');
+    for (const m of BUILT_IN_MACROS)
+      if (!this.nameIsFree(m.name) || splitLines(m.lines).length === 0)
+        throw new Error(
+          `built-in macro ${m.name}: a kebab-case name, not ${SUBCOMMANDS.join(', ')}, and a line or more`,
+        );
+    this.load();
+  }
+
+  /** Every macro's name, built-in and saved, sorted. */
+  names(): string[] {
+    return [...this.builtIn.keys(), ...this.saved.keys()].sort();
+  }
+
+  /** The lines of the macro with this name, or undefined. */
+  linesOf(name: string): readonly string[] | undefined {
+    const b = this.builtIn.get(name);
+    return b ? splitLines(b.lines) : this.saved.get(name);
+  }
+
+  /** Saves lines (split on `;`) under a name, over a saved macro of that name. */
+  add(name: string, text: string): Outcome | string {
+    const bad = this.badName(name);
+    if (bad) return bad;
+    const lines = splitLines(text);
+    if (lines.length === 0) return refuse(MACRO_REFUSAL.EMPTY, `${name} needs at least one line.`);
+    const replaced = this.saved.has(name);
+    this.saved.set(name, lines);
+    const n = `${lines.length} line${lines.length > 1 ? 's' : ''}`;
+    return `${replaced ? 'Replaced' : 'Saved'} ${name}: ${n}.${this.save() ? '' : NOT_KEPT}`;
+  }
+
+  /** Deletes a saved macro. */
+  remove(name: string): Outcome | string {
+    if (this.builtIn.has(name)) return refuse(MACRO_REFUSAL.BUILT_IN, `${name} is built in, and stays.`);
+    if (!this.saved.delete(name)) return refuse(MACRO_REFUSAL.UNKNOWN, `No macro called ${name}.`);
+    return `Removed ${name}.${this.save() ? '' : NOT_KEPT}`;
+  }
+
+  /** Every macro with its lines, built-in ones marked. */
+  list(): string {
+    const names = this.names();
+    if (names.length === 0) return 'No macros yet. Save one with macro add <name> <lines>.';
+    return names
+      .map(n => {
+        const b = this.builtIn.get(n);
+        return b ? `${n}: ${b.lines} (built in: ${b.help})` : `${n}: ${this.saved.get(n)?.join('; ')}`;
+      })
+      .join('\n');
+  }
+
+  /**
+   * Runs a macro's lines in order, with source `script`, and shows each one's answer. A line that isn't done stops it
+   * there, and the answer names the line; a macro that would run itself, directly or through others, is refused.
+   */
+  run(name: string, commands: Pick<Commands, 'executeLines'>): Outcome | string {
+    const lines = this.linesOf(name);
+    if (!lines) return refuse(MACRO_REFUSAL.UNKNOWN, `No macro called ${name}.`);
+    const from = this.running.indexOf(name);
+    if (from >= 0)
+      return refuse(
+        MACRO_REFUSAL.LOOP,
+        `${name} would run itself: ${[...this.running.slice(from), name].join(' → ')}.`,
+      );
+    this.running.push(name);
+    let runs: ReturnType<Commands['executeLines']>;
+    try {
+      runs = commands.executeLines(lines.join(';'), 'script');
+    } finally {
+      this.running.pop();
+    }
+    const shown = runs.map(r => `> ${r.line}${r.outcome.text ? '\n' + r.outcome.text : ''}`).join('\n');
+    const last = runs[runs.length - 1];
+    if (last && !last.outcome.ok)
+      return refuse(MACRO_REFUSAL.STOPPED, `${shown}\nStopped ${name} at line ${runs.length}: ${last.line}`);
+    return shown;
+  }
+
+  /** Adds `macro`: `macro <name>` runs one, `macro add`, `macro list` and `macro remove` keep them. */
+  registerCommands(commands: Pick<Commands, 'register' | 'executeLines'>): void {
+    const macroName = choice('macro', () => this.names());
+    commands.register(
+      'macro',
+      group({
+        help: 'run several console lines saved under one name',
+        details: 'macro alone lists them too. Lines are split on ;. Your own are kept in this browser.',
+        examples: ['macro dusk-torget', 'macro add sunset go torget; time dusk', 'macro list', 'macro remove sunset'],
+        args: [optional(macroName)],
+        run: ({ macro }) => (macro === undefined ? this.list() : this.run(macro, commands)),
+        subcommands: {
+          add: command({
+            help: 'save lines, split on ;, under a name',
+            examples: ['macro add sunset go torget; time dusk; time hold'],
+            args: [word('name'), rest('lines')],
+            run: ({ name, lines }) => this.add(name.toLowerCase(), lines),
+          }),
+          list: command({ help: 'show every macro and its lines', args: [], run: () => this.list() }),
+          remove: command({
+            help: 'delete a macro you saved',
+            examples: ['macro remove sunset'],
+            args: [choice('macro', () => [...this.saved.keys()].sort())],
+            run: ({ macro }) => this.remove(macro),
+          }),
+        },
+      }),
+    );
+  }
+
+  private badName(name: string): Outcome | undefined {
+    if (this.builtIn.has(name))
+      return refuse(MACRO_REFUSAL.BUILT_IN, `${name} is a built-in macro: pick another name.`);
+    if (!this.nameIsFree(name))
+      return refuse(MACRO_REFUSAL.BAD_NAME, `A macro's name is kebab-case and not ${SUBCOMMANDS.join(', ')}: ${name}.`);
+    return undefined;
+  }
+
+  private nameIsFree(name: string) {
+    return isKebabCase(name) && !SUBCOMMANDS.includes(name);
+  }
+
+  private load() {
+    let raw: string | null = null;
+    try {
+      raw = this.storage().getItem(STORE_KEY);
+    } catch {} // blocked storage: start with none saved
+    if (!raw) return;
+    let data: unknown;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return; // not ours, or broken: leave it, and start with none saved
+    }
+    if (!data || typeof data !== 'object') return;
+    // only what a macro can be: a free name and a list of lines that are strings
+    for (const [name, lines] of Object.entries(data))
+      if (
+        this.nameIsFree(name) &&
+        !this.builtIn.has(name) &&
+        Array.isArray(lines) &&
+        lines.every(l => typeof l === 'string') &&
+        splitLines(lines.join(';')).length > 0
+      )
+        this.saved.set(name, splitLines(lines.join(';')));
+  }
+
+  /** Writes the saved macros; false when the browser keeps no storage here. */
+  private save(): boolean {
+    try {
+      this.storage().setItem(STORE_KEY, JSON.stringify(Object.fromEntries(this.saved)));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+const NOT_KEPT = ' Not kept after a reload: this browser keeps no storage here.';

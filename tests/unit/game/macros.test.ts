@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import { BUILT_IN_MACROS } from '../../../src/game/built-in-macros';
+import { type Call, Commands, splitLines } from '../../../src/game/commands';
+import { MACRO_REFUSAL, type MacroStorage, Macros } from '../../../src/game/macros';
+
+/** A storage that keeps what is written, as localStorage does. */
+function memory(initial: Record<string, string> = {}): MacroStorage & { data: Record<string, string> } {
+  const data = { ...initial };
+  return {
+    data,
+    getItem: k => data[k] ?? null,
+    setItem: (k, v) => {
+      data[k] = v;
+    },
+  };
+}
+
+/** A registry with `macro`, an `echo` that says its words, and a `no` that always refuses. */
+function setup(storage: MacroStorage = memory()) {
+  const commands = new Commands();
+  const calls: Call[] = [];
+  commands.use((call, next) => {
+    calls.push(call);
+    return next();
+  });
+  commands.register('echo', { help: 'say the words back', run: a => a.join(' ') });
+  const macros = new Macros(() => storage);
+  macros.registerCommands(commands);
+  return { commands, calls, macros };
+}
+
+describe('splitLines', () => {
+  it('splits on ; and leaves out empty lines and the spaces around each', () => {
+    expect(splitLines(' go torget ;; time dusk;  ')).toEqual(['go torget', 'time dusk']);
+  });
+});
+
+describe('Commands.executeLines', () => {
+  it('runs each line in order and stops after the first that is not done', () => {
+    const { commands } = setup();
+    const runs = commands.executeLines('echo a; fly; echo b', 'script');
+    expect(runs.map(r => [r.line, r.outcome.ok])).toEqual([
+      ['echo a', true],
+      ['fly', false],
+    ]);
+  });
+});
+
+describe('macros', () => {
+  it('saves lines under a name and runs them in order, showing each answer', () => {
+    const { commands } = setup();
+    expect(commands.run('macro add hej echo hej; echo då')).toBe('Saved hej: 2 lines.');
+    expect(commands.execute('macro hej')).toEqual({ ok: true, text: '> echo hej\nhej\n> echo då\ndå' });
+  });
+
+  it('runs its lines with source script, inside the call of the macro itself', () => {
+    const { commands, calls } = setup();
+    commands.run('macro add hej echo hej');
+    calls.length = 0;
+    commands.run('macro hej');
+    expect(calls.map(c => [c.name, c.source])).toEqual([
+      ['macro', 'console'],
+      ['echo', 'script'],
+    ]);
+  });
+
+  it('stops at a line that is not done, and names it', () => {
+    const { commands, calls } = setup();
+    commands.run('macro add broken echo a; fly; echo b');
+    calls.length = 0;
+    const out = commands.execute('macro broken');
+    expect(out).toMatchObject({ ok: false, code: MACRO_REFUSAL.STOPPED });
+    expect(out.text).toMatch(/Stopped broken at line 2: fly$/);
+    expect(calls.map(c => c.args.join(' '))).toEqual(['broken', 'a']); // echo b never ran
+  });
+
+  it('runs another macro, but refuses one that would run itself, naming the circle', () => {
+    const { commands } = setup();
+    commands.run('macro add inner echo in');
+    commands.run('macro add outer echo out; macro inner');
+    expect(commands.run('macro outer')).toBe('> echo out\nout\n> macro inner\n> echo in\nin');
+    commands.run('macro add a macro b');
+    commands.run('macro add b macro a');
+    const out = commands.execute('macro a');
+    expect(out).toMatchObject({ ok: false, code: MACRO_REFUSAL.STOPPED });
+    expect(out.text).toContain('a would run itself: a → b → a.');
+    commands.run('macro add self macro self');
+    expect(commands.execute('macro self').text).toContain('self would run itself: self → self.');
+  });
+
+  it('keeps saved macros in the storage, for the next visit', () => {
+    const storage = memory();
+    setup(storage).commands.run('macro add hej echo hej');
+    expect(setup(storage).commands.run('macro hej')).toBe('> echo hej\nhej');
+    setup(storage).commands.run('macro remove hej');
+    expect(setup(storage).commands.execute('macro hej')).toMatchObject({ ok: false, code: 'usage' });
+  });
+
+  it('works for the visit when storage is blocked, and says it is not kept', () => {
+    const blocked: MacroStorage = {
+      getItem: () => {
+        throw new Error('blocked');
+      },
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    };
+    const { commands } = setup(blocked);
+    expect(commands.run('macro add hej echo hej')).toBe(
+      'Saved hej: 1 line. Not kept after a reload: this browser keeps no storage here.',
+    );
+    expect(commands.run('macro hej')).toBe('> echo hej\nhej');
+  });
+
+  it('ignores saved data that is not macros', () => {
+    const storage = memory({
+      'joyride.macros': JSON.stringify({ ok: ['echo ok'], Bad_Name: ['echo'], list: ['echo'], empty: [], nums: [1] }),
+    });
+    expect(
+      setup(storage)
+        .macros.names()
+        .filter(n => !BUILT_IN_MACROS.some(b => b.name === n)),
+    ).toEqual(['ok']);
+    expect(setup(memory({ 'joyride.macros': '{not json' })).commands.run('macro list')).not.toContain('error');
+  });
+
+  it("refuses a name that isn't kebab-case, is one of its own words, or is a built-in's, and a macro with no lines", () => {
+    const { commands } = setup();
+    expect(commands.execute('macro add Dusk_Torget echo')).toMatchObject({ ok: false, code: MACRO_REFUSAL.BAD_NAME });
+    expect(commands.execute('macro add list echo')).toMatchObject({ ok: false, code: MACRO_REFUSAL.BAD_NAME });
+    expect(commands.execute('macro add dusk-torget echo')).toMatchObject({ ok: false, code: MACRO_REFUSAL.BUILT_IN });
+    expect(commands.execute('macro add nothing ; ;')).toMatchObject({ ok: false, code: MACRO_REFUSAL.EMPTY });
+  });
+
+  it('replaces a saved macro of the same name, and removes only saved ones', () => {
+    const { commands } = setup();
+    commands.run('macro add hej echo hej');
+    expect(commands.run('macro add hej echo då')).toBe('Replaced hej: 1 line.');
+    expect(commands.run('macro hej')).toBe('> echo då\ndå');
+    expect(commands.execute('macro remove noon')).toMatchObject({ ok: false, code: 'usage' });
+    expect(commands.run('macro remove hej')).toBe('Removed hej.');
+  });
+
+  it('lists every macro with its lines, built-in ones marked, with or without list', () => {
+    const { commands } = setup();
+    commands.run('macro add hej echo hej; echo då');
+    const listed = commands.run('macro list');
+    expect(listed).toContain('hej: echo hej; echo då');
+    expect(listed).toContain('dusk-torget: go torget; time dusk; time hold (built in: Torget at dusk, the clock held)');
+    expect(commands.run('macro')).toBe(listed);
+  });
+
+  it('completes macro names after macro and saved ones after macro remove', () => {
+    const { commands } = setup();
+    commands.run('macro add hej echo hej');
+    expect(commands.complete('macro ')).toEqual(expect.arrayContaining(['add', 'list', 'remove', 'hej', 'noon']));
+    expect(commands.complete('macro remove ')).toEqual(['hej']);
+  });
+});
+
+describe('built-in macros', () => {
+  it('have free kebab-case names, lines and one line of help each', () => {
+    expect(() => new Macros(() => memory())).not.toThrow();
+    for (const m of BUILT_IN_MACROS) {
+      expect(splitLines(m.lines).length).toBeGreaterThan(0);
+      expect(m.help).not.toContain('\n');
+    }
+  });
+});
