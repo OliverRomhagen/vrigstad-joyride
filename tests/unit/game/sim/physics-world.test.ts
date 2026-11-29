@@ -328,6 +328,45 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('leaves a mailbox the player knocked over with the car they drive down, however long and far away', () => {
+    const w = world(flat, [mailbox(10, 0)]),
+      c = car(0);
+    for (let i = 0; i < 60; i++) {
+      c.x += 15 * PHYSICS_STEP_S;
+      w.follow([c], null, c, c);
+      w.step(PHYSICS_STEP_S);
+    }
+    expect(w.loosened).toEqual([0]);
+    c.x = 500;
+    w.follow([c], null, c, c);
+    for (let i = 0; i < 300 * 60; i++) w.step(PHYSICS_STEP_S); // five minutes, 500 m away
+    expect(w.loosened).toEqual([0]);
+    w.dispose();
+  });
+
+  it('puts the oldest props the player knocked over back once more than PHYSICS.PROPS_KEPT_MAX lie down', () => {
+    const was = PHYSICS.PROPS_KEPT_MAX;
+    PHYSICS.PROPS_KEPT_MAX = 1;
+    try {
+      const w = world(flat, [mailbox(10, 0), mailbox(40, 0)]),
+        c = car(0);
+      // the first mailbox at about 0.4 s, the second 2 s later
+      for (let i = 0; i < 4 * 60; i++) {
+        c.x += 15 * PHYSICS_STEP_S;
+        w.follow([c], null, c, c);
+        w.step(PHYSICS_STEP_S);
+      }
+      expect(w.loosened).toEqual([0, 1]);
+      c.x = 500;
+      w.follow([c], null, c, c);
+      for (let i = 0; i < 100 * 60; i++) w.step(PHYSICS_STEP_S);
+      expect(w.loosened).toEqual([1]); // the older went back as traffic's do; the newer stays
+      w.dispose();
+    } finally {
+      PHYSICS.PROPS_KEPT_MAX = was;
+    }
+  });
+
   it('leaves a knocked mailbox down while the player is near where it lies, or where it stood', () => {
     for (const viewer of [
       { x: 10, z: 0 }, // at its stand

@@ -49,7 +49,7 @@ export interface RapierLabDeps {
   player: { x: number; z: number };
   inCar(): boolean;
   /** the car the player drives, while in one */
-  playerCar(): { x: number; z: number } | null;
+  playerCar(): CarBody | null;
   /** runs a function once every frame, after the cars and the player have moved */
   addFrameUpdate(update: (dt: number) => void): void;
 }
@@ -182,7 +182,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     if (failed) return;
     try {
       const viewer = g.playerCar() ?? g.player;
-      world.follow(g.cars, g.inCar() ? null : g.player, viewer);
+      world.follow(g.cars, g.inCar() ? null : g.player, viewer, g.playerCar());
       if (g.people) world.followPeople(g.people, viewer);
       rangeS += dt;
       for (let k = 0; k < movers.length; k++) {
