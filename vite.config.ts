@@ -33,9 +33,14 @@ function fontsAsFiles(): Plugin {
 // ?lab=rapier's physics engine (src/game/rapier-lab.ts) is a file of its own beside the pages, vendor/rapier.mjs, which
 // the page imports by its address only when the flag is on. Imported the ordinary way it would be inlined into every
 // page, flag or no flag: Rapier's ready-made build carries its WebAssembly inside it, 4.3 MB (1.65 MB compressed).
-const RAPIER_FILE = 'vendor/rapier.mjs';
+// Its Apache licence asks that whoever is given Rapier is given the licence too, and its ready-made build has no notice
+// in it, so the package's LICENSE goes out beside it.
+const RAPIER_FILE = 'vendor/rapier.mjs',
+  RAPIER_LICENCE_FILE = 'vendor/rapier.LICENSE.txt';
 function rapierAsFile(): Plugin {
   const source = () => readFileSync(fileURLToPath(import.meta.resolve('@dimforge/rapier3d-compat')));
+  // the entry is dist/rapier.mjs (or .cjs); the LICENSE is at the package's root, one folder up
+  const licence = () => readFileSync(new URL('../LICENSE', import.meta.resolve('@dimforge/rapier3d-compat')));
   return {
     name: 'rapier-as-file',
     configureServer(server) {
@@ -46,6 +51,7 @@ function rapierAsFile(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: RAPIER_FILE, source: source() });
+      this.emitFile({ type: 'asset', fileName: RAPIER_LICENCE_FILE, source: licence() });
     },
   };
 }
