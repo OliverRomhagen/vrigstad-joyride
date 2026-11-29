@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_MACROS } from '../../../src/game/built-in-macros';
 import { type Call, Commands, splitLines } from '../../../src/game/commands';
+import { makeClock, makePace, registerDayCommands } from '../../../src/game/day-cycle';
+import { newHealth, registerHealthCommands } from '../../../src/game/health';
 import { MACRO_REFUSAL, type MacroStorage, Macros } from '../../../src/game/macros';
+import { Places } from '../../../src/game/places';
+import { type PoliceCar, Wanted } from '../../../src/game/police';
 
 /** A storage that keeps what is written, as localStorage does. */
 function memory(initial: Record<string, string> = {}): MacroStorage & { data: Record<string, string> } {
@@ -166,6 +170,37 @@ describe('built-in macros', () => {
     for (const m of BUILT_IN_MACROS) {
       expect(splitLines(m.lines).length).toBeGreaterThan(0);
       expect(m.help).not.toContain('\n');
+    }
+  });
+
+  it('run to the end against the real commands, so renaming a command or one of its words fails here', () => {
+    // the commands the built-ins use, each registered by its own module on an empty world: a built-in that uses
+    // another command needs it registered here too
+    const { commands } = setup();
+    const health = newHealth();
+    new Places({ footprints: [], roads: [], police: [], stars: 0, lieLow: () => {}, toast: () => {} }).registerCommands(
+      commands,
+      (_x, _z, name) => `You are at ${name}.`,
+    );
+    registerDayCommands(commands, makeClock(), makePace(), () => {});
+    registerHealthCommands(commands, health, () => {});
+    new Wanted({
+      roads: { lines: [], driveable: [] },
+      rnd: () => 0,
+      pick: a => a[0],
+      spawnCar: (x, z, h): PoliceCar => ({ x, z, h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
+      removeCar: () => {},
+      drive: () => {},
+      toast: () => {},
+      drawStars: () => {},
+      showEvading: () => {},
+      caught: () => {},
+      lyingLow: false,
+      god: false,
+    }).registerCommands(commands);
+    for (const m of BUILT_IN_MACROS) {
+      const out = commands.execute(`macro ${m.name}`);
+      expect(out, `${m.name}: ${out.text}`).toMatchObject({ ok: true });
     }
   });
 });
