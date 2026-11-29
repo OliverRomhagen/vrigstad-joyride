@@ -92,7 +92,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.56 * LEGACY_LIGHT);
 sun.position.set(-1500, 1700, 1100);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -1750, right: 1750, top: 1750, bottom: -1750, near: 200, far: 5200 });
+Object.assign(sun.shadow.camera, { left: -1750, right: 1800, top: 1750, bottom: -1750, near: 200, far: 5200 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.2;
 scene.add(sun);
 
