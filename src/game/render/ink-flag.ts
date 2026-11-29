@@ -10,3 +10,9 @@ export const INK_COLOR = 0x10151c;
  * and the plinths', on a slope unevenly; the corner boards' stand on the plinth and the chimneys' are inside the roof.
  */
 export const INK_NO_FEET_FLAG = 'toonInkNoFeet';
+/**
+ * Set on the userData of a mesh that gets ink (the mesh itself, as INK_NO_FEET_FLAG is) when it is a piece of
+ * something bigger (a chunk of the village's house shells): its lines are drawn from any distance, however small the
+ * piece is, and left to the camera's culling. A chunk with one house in it would otherwise count as a small thing.
+ */
+export const INK_ANY_DISTANCE_FLAG = 'toonInkAnyDistance';
