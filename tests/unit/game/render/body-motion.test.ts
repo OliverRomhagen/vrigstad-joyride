@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { CarMode } from '../../../../src/game/cars';
 import { BodyMotion } from '../../../../src/game/render/body-motion';
 import { VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
 
 const setup = () => {
-  const car = { mesh: new THREE.Group(), mode: 'player', x: 0, z: 0, h: 0, vh: 0, v: 0 },
+  const car = { mesh: new THREE.Group(), mode: CarMode.PLAYER as CarMode, x: 0, z: 0, h: 0, vh: 0, v: 0 },
     node = new THREE.Group(),
     motion = new BodyMotion();
   motion.add(car, VEHICLE_SPECS.volvo.suspension, node);
@@ -44,7 +45,7 @@ describe('BodyMotion', () => {
   });
   it('steers traffic by h, which is all advance() turns', () => {
     const { car, motion } = setup();
-    car.mode = 'ai';
+    car.mode = CarMode.AI;
     car.v = 12;
     for (let i = 0; i < 30; i++) {
       car.h += 1 * dt;
