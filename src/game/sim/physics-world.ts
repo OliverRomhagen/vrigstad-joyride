@@ -184,6 +184,11 @@ export class PhysicsWorld {
   private readonly props: readonly PropSpec[];
   /** each prop's reach from its middle across the ground: half its footprint's diagonal (m) */
   private readonly reachByProp: Float64Array;
+  /**
+   * how far any corner of each prop's body, its `parts` included, is from its middle (m): what it can reach across the
+   * ground whichever way it lies. A 6.5 m lamp on its side reaches over 3 m, where `reachByProp` says 0.14
+   */
+  private readonly bodyReachByProp: Float64Array;
   private readonly propBodies: (Body | null)[];
   /** whether each prop has been knocked loose: anchored where it stands until a car touches it */
   private readonly looseByProp: Uint8Array;
@@ -230,6 +235,15 @@ export class PhysicsWorld {
     this.heightAt = (x, z) => heightfield.heightAt(x, z);
     this.props = props;
     this.reachByProp = Float64Array.from(props, p => Math.hypot(p.widthM, p.depthM) / 2);
+    this.bodyReachByProp = Float64Array.from(props, p => {
+      let reach = Math.hypot(p.widthM, p.heightM, p.depthM) / 2;
+      for (const part of p.parts ?? [])
+        reach = Math.max(
+          reach,
+          Math.hypot(Math.abs(part.x) + part.hx, Math.abs(part.y) + part.hy, Math.abs(part.z) + part.hz),
+        );
+      return reach;
+    });
     this.propBodies = props.map(() => null);
     this.looseByProp = new Uint8Array(props.length);
     this.prevPose = new Float64Array(props.length * 7);
@@ -728,10 +742,12 @@ export class PhysicsWorld {
       const other = j === i || this.goesBackByProp[j] ? null : this.propBodies[j];
       if (!other) continue;
       const at = other.translation();
-      // across the ground and up: one lying on a roof over the stand isn't in its way
+      // across the ground and up: one lying on a roof over the stand isn't in its way. The loose one by all its body may
+      // reach from its middle, as it lies any way round: a fallen lamp's pole can lie across a stand 3 m from its middle.
+      // That takes in stands beside it that it doesn't touch, which then wait for it for nothing
       if (
-        Math.hypot(at.x - p.x, at.z - p.z) < this.reachByProp[i] + this.reachByProp[j] + STAND_CLEAR_M &&
-        at.y - this.reachByProp[j] < p.baseY + p.heightM + STAND_CLEAR_M
+        Math.hypot(at.x - p.x, at.z - p.z) < this.reachByProp[i] + this.bodyReachByProp[j] + STAND_CLEAR_M &&
+        at.y - this.bodyReachByProp[j] < p.baseY + p.heightM + STAND_CLEAR_M
       )
         return false;
     }
