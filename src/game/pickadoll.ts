@@ -28,6 +28,7 @@ import {
   flightPath,
   HIT_FLAVOURS,
   type HitFlavour,
+  HitKind,
   MUZZLE_M,
   newHit,
   SHOTS_MAX,
@@ -527,7 +528,7 @@ export class Pickadoll {
     let tx = this.aimHit.x,
       ty = this.aimHit.y,
       tz = this.aimHit.z,
-      onTarget = seen && (this.aimHit.kind === 'person' || this.aimHit.kind === 'car');
+      onTarget = seen && (this.aimHit.kind === HitKind.PERSON || this.aimHit.kind === HitKind.CAR);
     // not through a scope: its view is far narrower than the cone, and the shot would go to someone you can't see
     if (coarse && !onTarget && !this.isScoped) {
       const t = assistTarget(
@@ -745,11 +746,11 @@ export class Pickadoll {
       fx.drawSpikes(this.spikes);
       return;
     }
-    const person = hit.kind === 'person' ? crowd.npcs[hit.target] : null,
-      car = hit.kind === 'car' ? this.world.cars[hit.target] : null;
+    const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null,
+      car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null;
     if (person) this.hitPerson(person, s.flavour, hit.dx, hit.dz, hit.y, weapon.power, weapon.splatM, colour, s.seed);
     else if (car) this.hitCar(car, s.flavour, hit, weapon.power, weapon.splatM, colour, s.seed);
-    else if (hit.kind === 'prop') {
+    else if (hit.kind === HitKind.PROP) {
       // knocked over, with no splat: a mark left in the air where it stood would hang there
       const k = weapon.power * KNOCK_NS_PER_POWER;
       this.g.physics?.knockProp(hit.target, hit.x, hit.y, hit.z, hit.dx * k, k * KNOCK_UP, hit.dz * k);
@@ -783,7 +784,7 @@ export class Pickadoll {
           x = hit.x + Math.cos(a) * reach,
           z = hit.z + Math.sin(a) * reach;
         fx.splat(
-          { kind: 'ground', x, y: this.g.world.groundAt(x, z), z, nx: 0, ny: 1, nz: 0 },
+          { kind: HitKind.GROUND, x, y: this.g.world.groundAt(x, z), z, nx: 0, ny: 1, nz: 0 },
           weapon.splatM * (DROP_SIZE_K[0] + rnd() * (DROP_SIZE_K[1] - DROP_SIZE_K[0])),
           colour,
           rnd(),

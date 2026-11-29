@@ -2,7 +2,7 @@
 // weapons and hits side by side: the weapon decides how a shot is delivered, the hit flavour what it does on landing.
 // Plain data and functions: no three.js, no DOM.
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
-import type { SurfaceKind } from './physics-world';
+import { SurfaceKind } from './physics-world';
 
 /** How a weapon delivers its shots. */
 export interface Weapon {
@@ -329,6 +329,7 @@ export interface ShotWorld {
  * what a shot can land on, the kinds a physics world's ray cast meets: a prop is street furniture, which only a world
  * with a ray cast holds
  */
+export const HitKind = SurfaceKind;
 export type HitKind = SurfaceKind;
 
 /** Where a shot landed, on what, and how it was flying. `n` is the surface's normal; `d` the way the shot flew along the ground. */
@@ -402,7 +403,7 @@ export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): S
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
-      if (!hit.fliesOn && fuseS && hit.kind !== 'person') {
+      if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;
         s.z = hit.z + hit.nz * BOUNCE_CLEAR_M;
         s.y = world.groundAt(s.x, s.z);
@@ -419,7 +420,7 @@ export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): S
 
 // the fuse ran out: it goes off where it is, and what it leaves lands on the ground below
 function burst(s: Shot, world: ShotWorld, out: ShotHit): ShotHit {
-  surface(out, 'ground', -1, 0, 1, 0);
+  surface(out, HitKind.GROUND, -1, 0, 1, 0);
   out.x = s.x;
   out.y = world.groundAt(s.x, s.z);
   out.z = s.z;
@@ -433,7 +434,7 @@ function burst(s: Shot, world: ShotWorld, out: ShotHit): ShotHit {
 // off the ground, a wall or a car, if its weapon's shots bounce and it has bounces and speed left: the shot is turned
 // back from the surface and flies on from it. People stop a shot.
 function bounce(s: Shot, hit: ShotHit): boolean {
-  if (hit.kind === 'person' || s.bounced >= WEAPONS[s.weapon].bounces) return false;
+  if (hit.kind === HitKind.PERSON || s.bounced >= WEAPONS[s.weapon].bounces) return false;
   const into = s.vx * hit.nx + s.vy * hit.ny + s.vz * hit.nz;
   if (into >= 0) return false; // already leaving the surface
   const keep = WEAPONS[s.weapon].thrown ? THROWN_BOUNCE_KEEP : BOUNCE_KEEP;
@@ -464,7 +465,7 @@ function hitAt(
       p = world.people[i];
     if (p.down || up > PERSON_TALL_M * p.scale) continue;
     if (Math.hypot(p.x - s.x, p.z - s.z) > PERSON_RADIUS_M * p.scale) continue;
-    return surface(out, 'person', i, -out.dx, 0, -out.dz);
+    return surface(out, HitKind.PERSON, i, -out.dx, 0, -out.dz);
   }
   if (up < CAR_TALL_M)
     for (let k = 0, n = cars ? cars.length : world.cars.length; k < n; k++) {
@@ -481,7 +482,7 @@ function hitAt(
         nz = d > 0.01 ? ez / d : -out.dz;
       out.x = _onCar.x + nx * bodyRadius(c);
       out.z = _onCar.z + nz * bodyRadius(c);
-      return surface(out, 'car', i, nx, 0, nz);
+      return surface(out, HitKind.CAR, i, nx, 0, nz);
     }
   if (up <= 0) return onGround(s, world, out, up, STEP_M);
   if (up < WALL_MAX_M) {
@@ -497,7 +498,7 @@ function hitAt(
       // on the wall's face: the probe ends its own radius outside it
       out.x = _probe.x - nx * WALL_PROBE_M;
       out.z = _probe.z - nz * WALL_PROBE_M;
-      return surface(out, 'wall', -1, nx, 0, nz);
+      return surface(out, HitKind.WALL, -1, nx, 0, nz);
     }
   }
   return null;
@@ -534,7 +535,7 @@ function onGround(s: Shot, world: ShotWorld, out: ShotHit, up: number, stepM: nu
     sx = world.groundAt(out.x - d, out.z) - world.groundAt(out.x + d, out.z),
     sz = world.groundAt(out.x, out.z - d) - world.groundAt(out.x, out.z + d),
     len = Math.hypot(sx, 2 * d, sz);
-  return surface(out, 'ground', -1, sx / len, (2 * d) / len, sz / len);
+  return surface(out, HitKind.GROUND, -1, sx / len, (2 * d) / len, sz / len);
 }
 
 function surface(out: ShotHit, kind: HitKind, target: number, nx: number, ny: number, nz: number): ShotHit {
@@ -547,7 +548,7 @@ function surface(out: ShotHit, kind: HitKind, target: number, nx: number, ny: nu
 }
 
 export const newHit = (): ShotHit => ({
-  kind: 'ground',
+  kind: HitKind.GROUND,
   x: 0,
   y: 0,
   z: 0,
@@ -678,7 +679,7 @@ export function sight(
 
 // the line of sight met nothing: `out` is its far end
 function miss(x: number, y: number, z: number, dx: number, dy: number, dz: number, toM: number, out: ShotHit) {
-  surface(out, 'ground', -1, 0, 1, 0);
+  surface(out, HitKind.GROUND, -1, 0, 1, 0);
   out.x = x + dx * toM;
   out.y = y + dy * toM;
   out.z = z + dz * toM;
