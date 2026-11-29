@@ -179,8 +179,6 @@ interface Target {
 
 const _v = { x: 0, y: 0, z: 0 };
 const _f = { x: 0, y: 0, z: 0 };
-/** a prop tells of the touches it starts, which knock others loose, and of the forces in them, which slow a car */
-const PROP_EVENTS = (R: Rapier) => R.ActiveEvents.COLLISION_EVENTS | R.ActiveEvents.CONTACT_FORCE_EVENTS;
 
 /**
  * A car's speed (m/s) once the props it pushed have pushed back `pushBackNs` against its move (N·s), the car weighing
@@ -359,7 +357,11 @@ export class PhysicsWorld {
         const collider = this.world.createCollider(
           R.ColliderDesc.capsule(half, r)
             .setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 })
-            .setTranslation(0, 0, ahead),
+            .setTranslation(0, 0, ahead)
+            // the props it pushes report how hard they push back (addPushBack); only a car's contacts, so a prop resting
+            // on the ground or on another prop costs no event a step
+            .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS)
+            .setContactForceEventThreshold(0),
           body,
         );
         this.carBodies.set(car, body);
@@ -870,8 +872,7 @@ export class PhysicsWorld {
     const collider = this.world.createCollider(
       R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
         .setMass(p.massKg)
-        .setActiveEvents(PROP_EVENTS(R))
-        .setContactForceEventThreshold(0),
+        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
       body,
     );
     this.propByCollider.set(collider.handle, i);
@@ -880,8 +881,7 @@ export class PhysicsWorld {
         R.ColliderDesc.cuboid(part.hx, part.hy, part.hz)
           .setTranslation(part.x, part.y, part.z)
           .setMass(part.massKg)
-          .setActiveEvents(PROP_EVENTS(R))
-          .setContactForceEventThreshold(0),
+          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
         body,
       );
       this.propByCollider.set(extra.handle, i);
@@ -916,7 +916,7 @@ export class PhysicsWorld {
     if (!t || !prop || (t.dirX === 0 && t.dirZ === 0)) return;
     const f = e.totalForce(_f),
       along = Math.abs(f.x * t.dirX + f.z * t.dirZ) * PHYSICS_STEP_S,
-      at = prop.translation(),
+      at = prop.translation(_at),
       ahead = (at.x - t.x) * t.dirX + (at.z - t.z) * t.dirZ;
     t.pushBackNs += ahead >= 0 ? along : -along; // one behind it, hitting it, takes back from the step's sum; takePushBack stops at 0
   };
