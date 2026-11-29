@@ -29,10 +29,10 @@ Third-party components keep their own licenses:
   the pages as vendor/rapier.mjs, with the licence's text from its npm
   package as vendor/rapier.LICENSE.txt (vite.config.ts), and loaded only
   by the ?lab=rapier experiment (src/game/rapier-lab.ts).
-- Icons in the wiki and in the game's weapons lab (?lab=pickadoll): Lucide
-  (ISC License, full text below; some icons are from Feather, MIT License,
-  as its text says), drawn from the npm packages @lucide/svelte (the wiki)
-  and lucide (the game).
+- Icons in the game and the wiki: Lucide (ISC License, full text below;
+  some icons are from Feather, MIT License, as its text says), drawn from
+  the npm packages @lucide/svelte (the wiki and the game's menus) and
+  lucide (the weapons lab, ?lab=pickadoll).
 
 ---
 
@@ -255,7 +255,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
-Lucide (icons in the wiki and the game)
+Lucide (icons in the game and the wiki)
 ---------------------------------------
 Source: https://lucide.dev
 
