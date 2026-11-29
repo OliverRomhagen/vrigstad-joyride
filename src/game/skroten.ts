@@ -186,8 +186,11 @@ export class Skroten {
       if (!c.mods[u])
         items.push([u, UPGRADE_NAMES[u] + ' <small>' + fmtKr(UPGRADE_KR[u]) + ' · ' + upgradeHelp(u, c) + '</small>']);
     if (otherPaints(c).length) items.push(['paint', 'Lacka om <small>' + fmtKr(RESPRAY_KR) + '</small>']);
-    items.push(['special', 'Speciallack <small>' + fmtKr(SPECIAL_PAINT_KR) + ' · bara här</small>']);
-    if (takesDecal(c.type)) items.push(['decal', 'Dekor <small>' + fmtKr(DECAL_KR) + ' · bara här</small>']); // a tractor has no panels to paint them on
+    // a tractor's model wears its paint baked in, so neither a special paint nor a decal would show on it
+    if (takesDecal(c.type)) {
+      items.push(['special', 'Speciallack <small>' + fmtKr(SPECIAL_PAINT_KR) + ' · bara här</small>']);
+      items.push(['decal', 'Dekor <small>' + fmtKr(DECAL_KR) + ' · bara här</small>']);
+    }
     items.push(['out', 'Kliv ur'], ['no', 'Nä, dä får va']); // E on the lift opens this menu, so getting out is on it
     openMenu(
       'skrot-lift',

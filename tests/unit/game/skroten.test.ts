@@ -452,7 +452,7 @@ describe("Plåt-Pelle's limited paint jobs", () => {
     expect(t.wallet.kr).toBe(2000 - 2 * DECAL_KR);
   });
 
-  it('paints no decal on a tractor, which has no panels for one', () => {
+  it('paints no decal or special paint on a tractor, whose model wears its paint baked in', () => {
     const t = skroten({
       car: { type: 'traktor', T: specFor('traktor'), color: specFor('traktor').cols[0]! },
       kr: 2000,
@@ -460,7 +460,7 @@ describe("Plåt-Pelle's limited paint jobs", () => {
     t.driveOntoLift();
     t.s.open();
     expect(t.menu()!.items.map(([k]) => k)).not.toContain('decal');
-    expect(t.menu()!.items.map(([k]) => k)).toContain('special');
+    expect(t.menu()!.items.map(([k]) => k)).not.toContain('special');
   });
 
   it('goes back to the lift menu when you say no in a paint menu', () => {
