@@ -34,6 +34,12 @@ const WATER_STEP_M = 1;
 /** a generated driveway's width (m), and its gap from the house's wall (m) */
 const DRIVEWAY_WIDTH_M = 3.2;
 const DRIVEWAY_WALL_GAP_M = 0.4;
+/**
+ * an outbuilding a generated driveway can lead to is at least this wide along the street and this deep (m): a car's
+ * width with room for its doors, and its length; a garden shed is smaller, and the driveway goes beside the house
+ */
+const GARAGE_MIN_WIDTH_M = 2.5;
+const GARAGE_MIN_DEPTH_M = 4.5;
 /** a driveway shorter than this (m) is none: the house stands at the carriageway's edge */
 const MIN_DRIVEWAY_M = 1;
 /**
@@ -210,7 +216,9 @@ function offsetPoint(
     const bc = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
     const [ux, uz, wx, wz] = [(b[0] - a[0]) / ab, (b[1] - a[1]) / ab, (c[0] - b[0]) / bc, (c[1] - b[1]) / bc];
     const bendRad = Math.acos(Math.max(-1, Math.min(1, ux * wx + uz * wz)));
-    const blendM = Math.max(BEND_BLEND_M, Math.abs(rightM) * bendRad);
+    // at most half of either segment: past their middles the next vertex's blend takes over, and a longer blend would
+    // still be turned part of the way there, so the direction would snap at the middle of a short segment
+    const blendM = Math.min(Math.max(BEND_BLEND_M, Math.abs(rightM) * bendRad), ab / 2, bc / 2);
     const share = 1 - Math.min(fromStartM, toEndM) / blendM; // 1 at the vertex, 0 from blendM away
     if (share > 0) {
       // towards the vertex's bisector: its two segments' unit directions added
@@ -430,7 +438,6 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
       }
       return true;
     };
-    // the edge through these points is free: every point owned, every piece between them free
     // the edge through the points at (s, v) from (s0, v0) to (s1, v1), at most EDGE_POINT_M apart, is free: every point
     // owned, every piece between them free; written into two scratch points, as this runs some 50 000 times
     const edgeFree = (s0: number, v0: number, s1: number, v1: number) => {
@@ -499,13 +506,16 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     });
   }
   // a mapped driveway to a garage is the driveway of the plot the garage stands on, or beside
-  for (const f of fronts) {
-    if (!sheds.has(f.outline) || f.drivewayRi === undefined) continue;
+  // by key, and ties between plots broken by theirs, so the data's order picks nothing
+  const garageFronts = fronts.filter(f => sheds.has(f.outline) && f.drivewayRi !== undefined);
+  for (const f of garageFronts.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) {
+    if (f.drivewayRi === undefined) continue;
     let nearest: Plot | null = null;
     let nearestM = OUTBUILDING_REACH_M;
     for (const p of plots) {
+      if (p.driveway?.source === DrivewaySource.MAPPED) continue;
       const d = outlineDistance(p.outline, f.x, f.z);
-      if (d < nearestM && p.driveway?.source !== DrivewaySource.MAPPED) [nearest, nearestM] = [p, d];
+      if (d < nearestM || (d === nearestM && nearest !== null && p.key < nearest.key)) [nearest, nearestM] = [p, d];
     }
     if (nearest) nearest.driveway = mappedDriveway(f.drivewayRi, f.ri, inp);
   }
@@ -533,8 +543,8 @@ interface Span {
 }
 
 /**
- * The house's mapped driveway; else one to the front of a garage beside the house, the nearest the street; else one
- * along the side of the house with more room, or straight to its front.
+ * The house's mapped driveway; else one to the front of a garage beside the house (one a car fits in), the nearest the
+ * street; else one along the side of the house with more room, or straight to its front.
  */
 function driveway(
   f: HouseFront,
@@ -547,6 +557,7 @@ function driveway(
   const vStartM = ROAD_WIDTH_M[roads.lines[f.ri].c] / 2;
   // beside the house: clear of its sides, so the driveway doesn't run into its corner
   const beside = garages
+    .filter(g => g.s1 - g.s0 >= GARAGE_MIN_WIDTH_M && g.v1 - g.v0 >= GARAGE_MIN_DEPTH_M)
     .filter(g => g.s1 <= sMin - DRIVEWAY_WIDTH_M / 2 || g.s0 >= sMax + DRIVEWAY_WIDTH_M / 2)
     .sort((a, b) => a.v0 - b.v0)[0];
   if (beside && beside.v0 - vStartM >= MIN_DRIVEWAY_M) {

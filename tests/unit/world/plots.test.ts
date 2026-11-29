@@ -123,6 +123,33 @@ describe('layoutPlots', () => {
     expect(z0).toBeLessThan(z1);
   });
 
+  it('keeps a deep edge smooth along a street curving through many short segments', () => {
+    // a street turning 6° every 8 m, its centre line bending towards the house's side; the back edge's points, 4 m apart
+    // along the street, would step back at each segment's middle if the direction out snapped there
+    const pts = [-200, 0, 0, 0];
+    let [x, z, h] = [0, 0, 0];
+    for (let i = 0; i < 10; i++) {
+      h += (6 * Math.PI) / 180;
+      [x, z] = [x + 8 * Math.cos(h), z + 8 * Math.sin(h)];
+      pts.push(x, z);
+    }
+    pts.push(x + 200 * Math.cos(h), z + 200 * Math.sin(h));
+    const [p] = plots([house(-4, 8, 8, 8)], [{ ...STREET, p: pts }]);
+    const n = p.outline.length / 4; // the back edge is the outline's second half
+    const back = p.outline.slice(2 * n);
+    const gaps = [];
+    for (let i = 2; i < back.length; i += 2) gaps.push(Math.hypot(back[i] - back[i - 2], back[i + 1] - back[i - 1]));
+    expect(Math.min(...gaps)).toBeGreaterThan(1); // no point stepping back onto, or past, the one before
+    expect(selfCrossings(p.outline)).toBe(0);
+  });
+
+  it('leads no driveway to a garden shed too small for a car', () => {
+    // a 2 m × 2.5 m shed 3 m to the right of the house, at the back: the driveway goes beside the house instead
+    const [p] = plots([house(0, 10, 12, 10), house(15, 16, 2, 2.5), house(-22, 10)]);
+    expect(p.driveway!.p[0]).not.toBeCloseTo(16, 1);
+    expect(p.driveway!.p[3]).toBeCloseTo(15, 6); // the house's mid-depth
+  });
+
   it('runs a driveway beside the house on the side with more room, from the carriageway to its middle', () => {
     // the neighbour on the left leaves 3 m of plot beside the house; the right has 12 m
     const [, p] = plots([house(-16, 10), house(0, 10)]);
