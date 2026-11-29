@@ -476,6 +476,9 @@ export function drivewaySurface(plot: Pick<Plot, 'key'>, profile: Profile): 'asp
 
 /** the boundaries are found by a grid of cells this size (m) */
 const INDEX_CELL_M = 8;
+/** a cell's number from its column and row, without a string per lookup (touching runs every physics step): fits ±1024 cells */
+const cellKey = (c: number, r: number) => (c + 1024) * 2048 + r + 1024;
+const NO_PIECES: readonly number[] = [];
 /** how far a boundary reaches from its line, into its plot (m): about as thick as it is drawn, a hedge's 0.7 m and a little */
 const REACH_M: Record<BoundaryKind, number> = { 0: 0.75, 1: 0.1, 2: 0.1, 3: 0.55, 4: 0.1 };
 
@@ -484,7 +487,7 @@ export class BoundaryIndex {
   /** each piece: its kind and its two ends, flat [kind, ax, az, bx, bz, ...] */
   private readonly pieces: number[] = [];
   /** the pieces in each cell, by index into `pieces` / 5 */
-  private readonly cells = new Map<string, number[]>();
+  private readonly cells = new Map<number, number[]>();
 
   constructor(runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[]) {
     for (const run of runs)
@@ -503,7 +506,7 @@ export class BoundaryIndex {
             r <= Math.floor((Math.max(az, bz) + reach) / INDEX_CELL_M);
             r++
           ) {
-            const key = `${c},${r}`,
+            const key = cellKey(c, r),
               cell = this.cells.get(key);
             if (cell) cell.push(n);
             else this.cells.set(key, [n]);
@@ -521,12 +524,12 @@ export class BoundaryIndex {
     let kinds = 0;
     for (let c = Math.floor((x - r) / INDEX_CELL_M); c <= Math.floor((x + r) / INDEX_CELL_M); c++)
       for (let row = Math.floor((z - r) / INDEX_CELL_M); row <= Math.floor((z + r) / INDEX_CELL_M); row++)
-        for (const n of this.cells.get(`${c},${row}`) ?? []) {
+        for (const n of this.cells.get(cellKey(c, row)) ?? NO_PIECES) {
           const k = n * 5,
-            kind = this.pieces[k] as BoundaryKind;
+            p = this.pieces,
+            kind = p[k] as BoundaryKind;
           if (kinds & (1 << kind)) continue;
-          const [ax, az, bx, bz] = [this.pieces[k + 1], this.pieces[k + 2], this.pieces[k + 3], this.pieces[k + 4]];
-          if (segmentDistance(x, z, ax, az, bx, bz) < r + REACH_M[kind]) kinds |= 1 << kind;
+          if (segmentDistance(x, z, p[k + 1], p[k + 2], p[k + 3], p[k + 4]) < r + REACH_M[kind]) kinds |= 1 << kind;
         }
     return kinds;
   }
