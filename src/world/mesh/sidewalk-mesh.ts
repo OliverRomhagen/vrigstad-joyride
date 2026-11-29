@@ -1,5 +1,6 @@
 import '../three-legacy';
 import * as THREE from 'three';
+import { WORLD_CHUNK_M } from '../chunks';
 import { Surface } from '../data';
 import { Part, type Soup, type StreetscapeLayout } from '../streetscape';
 import { worldUv } from './road-ribbons';
@@ -31,8 +32,6 @@ export const STREETSCAPE_COLOURS: StreetscapeColours = {
 /** debug tints by source: mapped, derived, inferred */
 export const SOURCE_TINTS = [0x3fae5a, 0xe0b23a, 0xd0533f] as const;
 
-/** side of a batching chunk (m), the same chunking as #121 */
-const CHUNK_M = 250;
 /** the strongest per-strip lightness variation, as a share (±) */
 const TONE_SHARE = 0.03;
 
@@ -80,7 +79,7 @@ export function batchByChunk(
   soup: Soup,
   material: THREE.Material,
   colour: ((t: number, out: THREE.Color) => void) | null,
-  chunkM = CHUNK_M,
+  chunkM = WORLD_CHUNK_M,
 ) {
   const chunks = new Map<string, number[]>();
   const n = soup.part.length;

@@ -179,6 +179,27 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // Torget at low quality in the debug view: the rules put trees round Torget and on the banks whatever the quality (#250)
+  test('grows town trees and riverside greenery, also at low quality in the debug view', async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.goto('/index.html?veg=low&debug=vegetation&at=-8.9,30.1,0,0.15');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    const { vegetation: v } = await state(page);
+    expect(v.inferred.townGreen).toBeGreaterThan(0);
+    expect(v.inferred.riverside).toBeGreaterThan(0);
+    expect(v.shrubs).toBeGreaterThan(0);
+    expect(v.quality).toBe('low');
+    expect(v.drawn).toBeLessThan(v.inferred.townGreen + v.inferred.riverside + v.inferred.openGrass + v.shrubs);
+    expect(v.chunks).toBeGreaterThan(0);
+    await page.locator('#go').click();
+    await frames(page, 5);
+    // the chunk round Torget is near the camera, so it shows its near level
+    expect((await state(page)).vegetation.visible.near).toBeGreaterThan(0);
+    await page.screenshot({ path: testInfo.outputPath('game-vegetation-debug.png') });
+    expect(errors).toEqual([]);
+  });
+
   // The sky with each kind of query, one page load per test: each load renders in software WebGL, so three in one test
   // ran into the timeout on CI. The sky is a full-screen shader, so the page is kept small. Cloudy skies must drift,
   // and let through at least minSun of the sunlight.
@@ -233,13 +254,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls are on for everyone, without a lab flag', async ({ page }) => {
+  test('ragdolls and the cel-shaded style are on for everyone, and their old lab flags are ignored', async ({
+    page,
+  }, testInfo) => {
     const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
-    // One page load: the old lab flag is ignored, so ragdolls are on without it and the lab list stays empty.
-    await page.goto('/index.html?lab=ragdoll');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
+    // One page load for both retired flags: neither shows up as an experiment, nor switches its feature off.
+    await page.goto('/index.html?lab=ragdoll,toon');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
+    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
+    await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
+    expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
     expect(errors).toEqual([]);
   });
 
@@ -257,7 +283,7 @@ test.describe('game (index.html)', () => {
     // Start and the HUD come before the fleet details, so a fleet failure can't hide a broken Start.
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
-    expect(await state(page)).toMatchObject({ started: true });
+    expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -278,6 +304,45 @@ test.describe('game (index.html)', () => {
     const notice = await page.request.get('/media/vehicles/NOTICE.txt');
     expect(notice.ok()).toBe(true);
     expect(await notice.text()).toContain('Vehicle models by Axel Tidehorn');
+    expect(errors).toEqual([]);
+  });
+
+  test('?lab=rapier loads Rapier as a file of its own and builds its world without errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const fetched = [];
+    page.on('request', r => fetched.push(new URL(r.url()).pathname));
+    await page.goto('/index.html?lab=rapier');
+    await page.locator('#go').click();
+    // a failed load only warns, so wait for the world itself: without this, the default game would pass
+    await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect(fetched).toContain('/vendor/rapier.mjs');
+    const before = (await state(page)).rapier.steps;
+    await frames(page, 10);
+    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world is stepped every frame
+    expect(errors).toEqual([]);
+  });
+
+  test('the pause menu turns the cel-shaded style off after a reload, and the choice is kept', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    const errors = watchErrors(page);
+    await page.goto('/index.html');
+    await page.locator('#go').click();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
+    const celShaded = page.getByRole('switch', { name: /Cel-shaded style/ });
+    await expect(celShaded).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Reload to apply' })).toBeHidden();
+    await celShaded.uncheck();
+    // the ink is the cel-shaded style's, and it's still drawn until the reload
+    await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
+    // the houses are built for one look or the other; wait for the new page's load, not the old one's
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload to apply' }).click()]);
+    await page.locator('#go').click();
+    await frames(page, 3);
+    expect(await state(page)).toMatchObject({ started: true, styled: false }); // the plain look, saved across the reload
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(page.getByRole('switch', { name: /Outlines/ })).toBeDisabled(); // no ink in the plain look
     expect(errors).toEqual([]);
   });
 
@@ -324,19 +389,6 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(hits);
     await page.keyboard.up('KeyX');
-    expect(errors).toEqual([]);
-  });
-
-  test('?lab=toon draws the cel-shaded style without errors', async ({ page }, testInfo) => {
-    const errors = watchErrors(page);
-    await page.goto('/index.html?lab=toon');
-    await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ started: true, lab: ['toon'] });
-    // the style loads behind its flag, and a failure to load only warns: without this, the default look would pass
-    await expect.poll(async () => (await state(page)).styled).toBe(true);
-    await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
-    expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
-    await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
     expect(errors).toEqual([]);
   });
 
@@ -416,6 +468,11 @@ test.describe('game (index.html)', () => {
     } = await state(page);
     expect(wheels.some(w => Math.abs(w.spin) > 0.1)).toBe(true);
     expect(wheels.slice(2).every(w => w.steer === 0)).toBe(true); // only the front wheels steer
+    // its lamps (#304): dipped headlights once someone drives it, and the brake lights while Space is held
+    expect((await state(page)).activeVehicle.lamps).toMatchObject({ head: 'run', reverse: 'off', hazard: 'off' });
+    await page.keyboard.down('Space');
+    await expect.poll(async () => (await state(page)).activeVehicle.lamps.rear).toBe('full');
+    await page.keyboard.up('Space');
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-in-volvo.png') });
 
@@ -692,7 +749,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?dev, the console opens with §, its keys never move the player, Tab completes, kr and mynt add money, tune set changes a tunable, stars and god work, adopt cat gives you a cat, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
+  test('with ?dev, the console opens with §, its keys never move the player, Tab completes, kr and mynt add money, tune set changes a tunable, stars and god work, coords shows where you stand, adopt cat gives you a cat, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
     page,
   }) => {
     await page.goto('/index.html');
@@ -743,6 +800,12 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ stars: 2 });
     await expect(await run('stars 0')).toHaveText('Not wanted.');
     await expect(await run('god')).toHaveText('God mode on.');
+    await expect(page.locator('#coords')).toBeHidden(); // #637: the coordinates line, off until asked for
+    await expect(await run('coords on')).toHaveText(/^Coordinates on/);
+    await expect(page.locator('#coords span')).toHaveText(/^x -?\d+\.\d {2}z -?\d+\.\d {2}[NESW]{1,2} \d+°$/);
+    await expect(await run('coords')).toHaveText(/\/index\.html\?dev&at=-?\d+\.\d,-?\d+\.\d,-?\d+\.\d\d,\d\.\d\d$/);
+    await expect(await run('coords off')).toHaveText('Coordinates off.');
+    await expect(page.locator('#coords')).toBeHidden();
     await expect(await run('adopt --help')).toHaveText(
       'adopt <cat>: adopt a new random pet of that kind\nExamples:\n  adopt cat',
     ); // every command answers --help
@@ -829,6 +892,29 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
     const there = await state(page);
     expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);
+    expect(errors).toEqual([]);
+  });
+
+  // A test of its own, as the lab's: it loads the page a second time, to see the macro kept.
+  test('macro add saves console lines that macro <name> runs, still there after a reload (#584)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const start = async () => {
+      await page.goto('/index.html?dev');
+      await page.locator('#go').click();
+      await page.keyboard.press('Backquote');
+    };
+    const run = async line => {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    };
+    await start();
+    await run('macro add away go skroten; stars 0');
+    await expect(page.locator('#devcon li').last()).toHaveText('Saved away: 2 lines.');
+    await start();
+    await run('macro away');
+    await expect(page.locator('#devcon li').last()).toContainText('You are at Skroten.');
+    await expect(page.locator('#devcon li').last()).toContainText('> stars 0');
     expect(errors).toEqual([]);
   });
 

@@ -76,6 +76,8 @@ export interface BuildingShape extends RoofParts {
   area: number;
   /** +1 when the outline runs clockwise on a north-up map (x east, z south), -1 when counter-clockwise */
   winding: number;
+  /** the middle of the footprint's bounds: the chunk it falls in is the building's (world/chunks.ts) */
+  centre: PointXZ;
 }
 
 /** Calls `visit` once per building, in `data.b` order, so a caller that rolls dice per building rolls them in that order. */
@@ -90,6 +92,10 @@ export function forEachBuilding(
     const outline: PointXZ[] = [];
     let lo = 1e9;
     let hi = -1e9;
+    let x0 = 1e9;
+    let x1 = -1e9;
+    let z0 = 1e9;
+    let z1 = -1e9;
     for (let i = 0; i < n; i++) {
       const x = p[i * 2];
       const z = p[i * 2 + 1];
@@ -97,6 +103,10 @@ export function forEachBuilding(
       outline.push({ x, z });
       lo = Math.min(lo, h);
       hi = Math.max(hi, h);
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      z0 = Math.min(z0, z);
+      z1 = Math.max(z1, z);
     }
     const base = lo - WALL_FOOT_BELOW_GROUND_M;
     const top = hi + building.h;
@@ -110,6 +120,7 @@ export function forEachBuilding(
       top,
       area: Math.abs(signedArea),
       winding: Math.sign(signedArea),
+      centre: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 },
       ...roofParts(outline, building.g, top),
     });
   }
