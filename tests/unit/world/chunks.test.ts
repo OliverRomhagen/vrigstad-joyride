@@ -32,15 +32,15 @@ describe('chunkCorner', () => {
 describe('ChunkMap', () => {
   it('keeps one value per chunk, made when first asked for, in the order the chunks were first asked for', () => {
     let made = 0;
-    const lists = new ChunkMap(() => {
+    const lettersByChunk = new ChunkMap(() => {
       made++;
       return [] as string[];
     });
-    lists.at(10, 10).push('a');
-    lists.at(-10, 10).push('b');
-    lists.at(WORLD_CHUNK_M - 10, 20).push('c'); // the first chunk again
-    expect(lists.at(10, 10)).toBe(lists.at(50, 50));
-    expect(lists.all).toEqual([['a', 'c'], ['b']]);
+    lettersByChunk.at(10, 10).push('a');
+    lettersByChunk.at(-10, 10).push('b');
+    lettersByChunk.at(WORLD_CHUNK_M - 10, 20).push('c'); // the first chunk again
+    expect(lettersByChunk.at(10, 10)).toBe(lettersByChunk.at(50, 50));
+    expect(lettersByChunk.all).toEqual([['a', 'c'], ['b']]);
     expect(made).toBe(2);
   });
 });
