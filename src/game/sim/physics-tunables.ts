@@ -38,7 +38,7 @@ export function registerPhysicsTunables(t: Tunables): void {
     PROP_RESPAWN_M: {
       name: 'prop-respawn-distance',
       unit: 'm',
-      min: 5, // nearer, a prop could come back inside the player or a parked car, and be thrown out of it
+      min: 5, // nearer, a prop could come back inside the player, and be thrown out; cars are checked at the stand itself
       max: 2200,
       help: 'how far you must be from a knocked prop before it goes back on its stand',
     },
