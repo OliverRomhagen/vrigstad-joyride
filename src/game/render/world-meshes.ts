@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { BridgeIndex } from '../../world/bridges';
 import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '../../world/buildings';
-import { ChunkLists } from '../../world/chunks';
+import { ChunkMap } from '../../world/chunks';
 import { Surface, type WorldData } from '../../world/data';
 import type { Heightfield } from '../../world/heightfield';
 import { BridgeMesh } from '../../world/mesh/bridge-mesh';
@@ -267,12 +267,10 @@ export function addBuildings(
       c2 = new THREE.Color(),
       c3 = new THREE.Color(),
       paint = { wall: c, wallFoot: c3, roof: c2 };
-    // the window skin and the board seams' skin, per chunk: the house being built adds to its chunk's (wp, wu, bp, bu)
-    const skins = new ChunkLists<{ wp: number[]; wu: number[]; bp: number[]; bu: number[] }>();
-    let wp: number[] = [], // the window skin's positions and uvs
-      wu: number[] = [],
-      bp: number[] = [], // the board seams' skin, its positions and uvs
-      bu: number[] = [];
+    // a chunk's window skin (wp, wu) and board seams' skin (bp, bu), each as positions and uvs: a house adds to the
+    // skins of its chunk
+    type Skins = { wp: number[]; wu: number[]; bp: number[]; bu: number[] };
+    const skinsByChunk = new ChunkMap<Skins>(() => ({ wp: [], wu: [], bp: [], bu: [] }));
     const frames: number[] = [], // each window's centre, facing and size, for WindowFrames
       WHITE = col('#f1efe8'),
       PLINTH = col('#5b5d5b');
@@ -395,6 +393,7 @@ export function addBuildings(
     // the seams on the wall from a to d (outward normal o, length len), just outside it, from y0 up to ta at a and td at d,
     // between the wall and the windows' skin; u counts boards along the wall, from u0
     const seamWall = (
+      { bp, bu }: Skins,
       a: PointXZ,
       d: PointXZ,
       ox: number,
@@ -410,22 +409,31 @@ export function addBuildings(
       bu.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
     };
     // a house too small for trim has no plinth or eaves: its boards run from its foot to its roof
-    const untrimmedSeams = ({ ring, yAt, base, winding: wind }: BuildingShape) => {
+    const untrimmedSeams = (skins: Skins, { ring, yAt, base, winding: wind }: BuildingShape) => {
       const starts = boardStarts(ring);
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i],
           d = ring[(i + 1) % ring.length],
           len = Math.hypot(d.x - a.x, d.z - a.z);
         if (len < 1e-3) continue;
-        seamWall(a, d, (wind * (d.z - a.z)) / len, (-wind * (d.x - a.x)) / len, len, starts[i], base, yAt(a), yAt(d));
+        seamWall(
+          skins,
+          a,
+          d,
+          (wind * (d.z - a.z)) / len,
+          (-wind * (d.x - a.x)) / len,
+          len,
+          starts[i],
+          base,
+          yAt(a),
+          yAt(d),
+        );
       }
     };
     const details = (shape: BuildingShape, emit: EmitVertex) => {
-      const chunk = skins.at(shape.centre.x, shape.centre.z);
-      if (!chunk.length) chunk.push({ wp: [], wu: [], bp: [], bu: [] });
-      ({ wp, wu, bp, bu } = chunk[0]);
+      const skins = skinsByChunk.at(shape.centre.x, shape.centre.z);
       if (!trimmed(shape)) {
-        if (boarded(shape)) untrimmedSeams(shape);
+        if (boarded(shape)) untrimmedSeams(skins, shape);
         return;
       }
       const { building: b, area, ring, yAt, roofY, base, top, hi, winding: wind } = shape;
@@ -477,9 +485,9 @@ export function addBuildings(
             s1z = w1z + uz * run.start,
             s2x = w2x - ux * run.start,
             s2z = w2z - uz * run.start;
-          if (wind > 0) quad(wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
-          else quad(wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
-          wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
+          if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
+          else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
+          skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
           if (windowFramesM) {
             // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
             const tw = run.tile,
@@ -507,7 +515,7 @@ export function addBuildings(
         if (seamStarts) {
           // from the plinth up to the soffit or the flat roof's board, or the roof itself where a gabled wall has no eave
           const under = !b.g ? 0.22 : forwards(EAVE_M) ? FASCIA_M : 0;
-          seamWall(a, d, ox, oz, len, seamStarts[i], py, ya - under, yd - under);
+          seamWall(skins, a, d, ox, oz, len, seamStarts[i], py, ya - under, yd - under);
         }
         face(emit, PLINTH, OUT, [p1x, base, p1z], [p2x, base, p2z], [p2x, py, p2z], [p1x, py, p1z]);
         face(emit, PLINTH, UP, [a.x, py, a.z], [d.x, py, d.z], [p2x, py, p2z], [p1x, py, p1z]);
@@ -638,18 +646,23 @@ export function addBuildings(
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
     });
-    for (const [chunk] of skins.all) {
-      if (!chunk.wp.length) continue;
-      const sg = new THREE.BufferGeometry();
-      sg.setAttribute('position', new THREE.Float32BufferAttribute(chunk.wp, 3));
-      sg.setAttribute('uv', new THREE.Float32BufferAttribute(chunk.wu, 2));
-      sg.computeVertexNormals();
-      const skin = new THREE.Mesh(sg, skinMat);
+    // a chunk's skin as a mesh
+    const skinMesh = (positions: number[], uvs: number[], material: THREE.Material) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      return new THREE.Mesh(g, material);
+    };
+    for (const { wp, wu } of skinsByChunk.all) {
+      if (!wp.length) continue;
+      const skin = skinMesh(wp, wu, skinMat);
+      skin.geometry.computeVertexNormals();
       skin.receiveShadow = true;
       scene.add(skin);
     }
     const near = frames.length ? new WindowFrames(scene, new Float32Array(frames), { radiusM: windowFramesM }) : null;
-    if (boardSeams) {
+    const skinsWithSeams = boardSeams ? skinsByChunk.all.filter(({ bp }) => bp.length) : [];
+    if (skinsWithSeams.length) {
       // the seams: a dark line at one edge of each board, half transparent so it darkens any wall colour, unlit so the
       // toon style leaves it alone; its mips fade it out with distance instead of shimmering
       const cv = document.createElement('canvas');
@@ -672,14 +685,10 @@ export function addBuildings(
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       });
-      for (const [chunk] of skins.all) {
-        if (!chunk.bp.length) continue;
-        const bg = new THREE.BufferGeometry();
-        bg.setAttribute('position', new THREE.Float32BufferAttribute(chunk.bp, 3));
-        bg.setAttribute('uv', new THREE.Float32BufferAttribute(chunk.bu, 2));
+      for (const { bp, bu } of skinsWithSeams) {
         // drawn first among the transparent things, not sorted in among them by its chunk's distance, so smoke, drift
         // sprites and the place markers in front of a house stay in front of its seams
-        const seams = new THREE.Mesh(bg, seamMat);
+        const seams = skinMesh(bp, bu, seamMat);
         seams.renderOrder = -1;
         scene.add(seams);
       }
