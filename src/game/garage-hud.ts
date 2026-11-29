@@ -16,6 +16,9 @@ export interface GarageHudDeps {
   getOut(): void; // puts you on foot beside the car, as Kliv ur on the lift's menu does
 }
 
+// what a button on the screen does, as its data-act says: `<act>` or `<act>:<argument>`
+const ACTS = { TAB: 'tab', SHELF: 'cat', PICK: 'pick', PAY: 'pay', UNDO: 'undo', CLOSE: 'close', OUT: 'out' } as const;
+
 const KEYS =
   '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd>Betala</span><span><kbd>Esc</kbd>Nä, dä får va</span><span>Drag to spin the car</span>';
 
@@ -73,13 +76,13 @@ export class GarageHud {
     if (!el || el.disabled) return;
     const { garage } = this.g,
       [act, arg] = el.dataset.act!.split(':');
-    if (act === 'tab') garage.setTab(arg as GarageTab);
-    else if (act === 'cat') garage.setShelf(arg as GarageShelf);
-    else if (act === 'pick') garage.pick(Number(arg));
-    else if (act === 'pay') garage.pay();
-    else if (act === 'undo') garage.undo();
-    else if (act === 'close') garage.close();
-    else if (act === 'out') {
+    if (act === ACTS.TAB) garage.setTab(arg as GarageTab);
+    else if (act === ACTS.SHELF) garage.setShelf(arg as GarageShelf);
+    else if (act === ACTS.PICK) garage.pick(Number(arg));
+    else if (act === ACTS.PAY) garage.pay();
+    else if (act === ACTS.UNDO) garage.undo();
+    else if (act === ACTS.CLOSE) garage.close();
+    else if (act === ACTS.OUT) {
       garage.close(); // first, so what you only tried on comes off the car
       this.g.getOut();
     }
@@ -94,20 +97,20 @@ export class GarageHud {
     this.drawnKr = wallet.kr;
     const tabs = GARAGE_TABS.map(t => {
       const n = t.cats.filter(c => garage.changed(c)).length;
-      return `<button type="button" role="tab" data-act="tab:${t.id}" aria-selected="${t.id === garage.tab}">${t.label}<small>${n ? n + ' ●' : ''}</small></button>`;
+      return `<button type="button" role="tab" data-act="${ACTS.TAB}:${t.id}" aria-selected="${t.id === garage.tab}">${t.label}<small>${n ? n + ' ●' : ''}</small></button>`;
     }).join('');
     const shelves = garage
       .cats()
       .map(
         c =>
-          `<button type="button" class="g-row" data-act="cat:${c}" aria-pressed="${c === garage.cat}"><span class="g-name">${SHELF_LABELS[c]}</span><span class="g-sub">${esc(garage.pickedName(c))}</span><span class="g-dot">${garage.changed(c) ? '●' : ''}</span></button>`,
+          `<button type="button" class="g-row" data-act="${ACTS.SHELF}:${c}" aria-pressed="${c === garage.cat}"><span class="g-name">${SHELF_LABELS[c]}</span><span class="g-sub">${esc(garage.pickedName(c))}</span><span class="g-dot">${garage.changed(c) ? '●' : ''}</span></button>`,
       )
       .join('');
     const choices = garage
       .choices()
       .map(
         (ch, i) =>
-          `<button type="button" class="g-part" data-act="pick:${i}" aria-pressed="${ch.picked}"${ch.locked ? ' disabled' : ''}><kbd>${i + 1}</kbd>${ch.swatch ? `<span class="g-swatch" style="background:${ch.swatch}" aria-hidden="true"></span>` : ''}<span class="g-txt"><span class="g-ttl">${esc(ch.name)}</span><span class="g-help">${esc(ch.help)}</span></span><span class="g-price">${ch.price}</span></button>`,
+          `<button type="button" class="g-part" data-act="${ACTS.PICK}:${i}" aria-pressed="${ch.picked}"${ch.locked ? ' disabled' : ''}><kbd>${i + 1}</kbd>${ch.swatch ? `<span class="g-swatch" style="background:${ch.swatch}" aria-hidden="true"></span>` : ''}<span class="g-txt"><span class="g-ttl">${esc(ch.name)}</span><span class="g-help">${esc(ch.help)}</span></span><span class="g-price">${ch.price}</span></button>`,
       )
       .join('');
     const stats = garage
@@ -129,8 +132,8 @@ export class GarageHud {
   <div class="g-list">${choices}</div>
   <div class="g-fill"></div>
   <div class="g-bill"><span>${jobs ? jobs + (jobs === 1 ? ' job on the bill' : ' jobs on the bill') : 'Nothing picked yet'}</span><b class="${over ? 'over' : ''}">${fmtKr(kr)}</b></div>
-  <div class="g-actions"><button type="button" data-act="undo"${jobs ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="pay"${!jobs || over ? ' disabled' : ''}>Betala &amp; montera</button></div>
-  <div class="g-leave"><button type="button" class="g-close" data-act="out">Kliv ur</button><button type="button" class="g-close" data-act="close">Nä, dä får va</button></div>
+  <div class="g-actions"><button type="button" data-act="${ACTS.UNDO}"${jobs ? '' : ' disabled'}>Ångra</button><button type="button" class="g-pay" data-act="${ACTS.PAY}"${!jobs || over ? ' disabled' : ''}>Betala &amp; montera</button></div>
+  <div class="g-leave"><button type="button" class="g-close" data-act="${ACTS.OUT}">Kliv ur</button><button type="button" class="g-close" data-act="${ACTS.CLOSE}">Nä, dä får va</button></div>
 </section>
 <section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note"><kbd>T</kbd>${esc(note)}</p>` : ''}</section>
 <div class="g-keys">${KEYS}</div>`;

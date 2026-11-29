@@ -14,25 +14,33 @@ import {
   gripShare,
   hasLimiterSwitch,
   topSpeedOf,
+  UPGRADE_ORDER,
   type Upgrade,
 } from './sim/upgrades';
-import type { LiftJob, LiftOffer, Skroten } from './skroten';
+import { LIFT_JOBS, type LiftJob, type LiftOffer, type Skroten } from './skroten';
 import type { GameState } from './state';
 
-export type GarageShelf = 'fix' | Upgrade | 'paint' | 'special' | 'decal';
-export const GARAGE_TABS = [
-  { id: 'work', label: 'Verkstan', cats: ['fix', 'engine', 'springs', 'body'] },
-  { id: 'paint', label: 'Lack & dekor', cats: ['paint', 'special', 'decal'] },
-] as const satisfies readonly { id: string; label: string; cats: readonly GarageShelf[] }[];
-export type GarageTab = (typeof GARAGE_TABS)[number]['id'];
+/** The garage's shelves besides the upgrades, which are a shelf each under their own names (sim/upgrades.ts). */
+export const GARAGE_SHELVES = { FIX: 'fix', PAINT: 'paint', SPECIAL: 'special', DECAL: 'decal' } as const;
+export type GarageShelf = (typeof GARAGE_SHELVES)[keyof typeof GARAGE_SHELVES] | Upgrade;
+export const GARAGE_TAB_IDS = { WORK: 'work', PAINT: 'paint' } as const;
+export type GarageTab = (typeof GARAGE_TAB_IDS)[keyof typeof GARAGE_TAB_IDS];
+export const GARAGE_TABS: readonly { id: GarageTab; label: string; cats: readonly GarageShelf[] }[] = [
+  { id: GARAGE_TAB_IDS.WORK, label: 'Verkstan', cats: [GARAGE_SHELVES.FIX, ...UPGRADE_ORDER] },
+  {
+    id: GARAGE_TAB_IDS.PAINT,
+    label: 'Lack & dekor',
+    cats: [GARAGE_SHELVES.PAINT, GARAGE_SHELVES.SPECIAL, GARAGE_SHELVES.DECAL],
+  },
+];
 export const SHELF_LABELS: Readonly<Record<GarageShelf, string>> = {
-  fix: 'Laga',
+  [GARAGE_SHELVES.FIX]: 'Laga',
   engine: 'Motor',
   springs: 'Fjädring',
   body: 'Kaross',
-  paint: 'Lack',
-  special: 'Speciallack',
-  decal: 'Dekor',
+  [GARAGE_SHELVES.PAINT]: 'Lack',
+  [GARAGE_SHELVES.SPECIAL]: 'Speciallack',
+  [GARAGE_SHELVES.DECAL]: 'Dekor',
 };
 const MANY_DONE = '”Klart! Den känner du knappt igen. Snuten inte heller, hoppas ja.”';
 const KMH_PER_MS = 3.6;
@@ -83,8 +91,8 @@ export class Garage {
     decal: null as Decal | null,
   };
   private said: string | null = null;
-  tab: GarageTab = 'work';
-  cat: GarageShelf = 'fix';
+  tab: GarageTab = GARAGE_TAB_IDS.WORK;
+  cat: GarageShelf = GARAGE_SHELVES.FIX;
   version = 0; // goes up whenever what the HUD draws changes
   turn = 0; // rad: how far the turntable has turned the car's model from the way the car faces; the car itself doesn't turn
 
@@ -106,8 +114,8 @@ export class Garage {
     if (typeof offer === 'string') return false;
     this.c = c;
     this.load(offer);
-    this.tab = 'work';
-    this.cat = offer.fixKr ? 'fix' : 'engine';
+    this.tab = GARAGE_TAB_IDS.WORK;
+    this.cat = offer.fixKr ? GARAGE_SHELVES.FIX : 'engine';
     this.said = null;
     this.turn = 0;
     this.version++;
@@ -173,10 +181,10 @@ export class Garage {
   /** The shelf has a pick that isn't on the car yet. */
   changed(cat: GarageShelf): boolean {
     const w = this.want;
-    if (cat === 'fix') return w.fix;
-    if (cat === 'paint' || cat === 'special')
-      return w.paint !== this.own.color && this.isSpecial(w.paint) === (cat === 'special');
-    if (cat === 'decal') return w.decal !== this.own.decal;
+    if (cat === GARAGE_SHELVES.FIX) return w.fix;
+    if (cat === GARAGE_SHELVES.PAINT || cat === GARAGE_SHELVES.SPECIAL)
+      return w.paint !== this.own.color && this.isSpecial(w.paint) === (cat === GARAGE_SHELVES.SPECIAL);
+    if (cat === GARAGE_SHELVES.DECAL) return w.decal !== this.own.decal;
     return w.mods[cat] !== this.c?.mods[cat];
   }
 
@@ -248,9 +256,10 @@ export class Garage {
     const c = this.c,
       o = this.offer;
     if (!c || !o) return '';
-    const price = (cat: 'paint' | 'special') => fmtKr(o.paints.find(p => p.special === (cat === 'special'))?.kr ?? 0);
+    const price = (cat: typeof GARAGE_SHELVES.PAINT | typeof GARAGE_SHELVES.SPECIAL) =>
+      fmtKr(o.paints.find(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))?.kr ?? 0);
     switch (this.cat) {
-      case 'fix':
+      case GARAGE_SHELVES.FIX:
         return o.fixKr
           ? '”Den där ' + this.g.carName(c) + ' ä allt tilltufsad. ' + fmtKr(o.fixKr) + ', så blir den som ny.”'
           : '”Fin ' + this.g.carName(c) + '! Va ska ja göra mä den?”';
@@ -262,11 +271,11 @@ export class Garage {
         return '”Sportfjädring, så ligger ho som klistrad på vägen.”';
       case 'body':
         return '”Lite extra plåt i dörrarna, så tål ho en smäll.”';
-      case 'paint':
-        return '”Vicken färg ska den ha? ' + price('paint') + ', vilken du vill.”';
-      case 'special':
-        return '”Dom här har ingen annan. ' + price('special') + ', å du blir ensam i stan om färgen.”';
-      case 'decal':
+      case GARAGE_SHELVES.PAINT:
+        return '”Vicken färg ska den ha? ' + price(GARAGE_SHELVES.PAINT) + ', vilken du vill.”';
+      case GARAGE_SHELVES.SPECIAL:
+        return '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”';
+      case GARAGE_SHELVES.DECAL:
         return o.decals.length
           ? '”Lite dekor? Ja målar för hand, så den blir som ingen annans.”'
           : '”På en traktor? Dä finns ju ingen plåt å måla på.”';
@@ -341,14 +350,14 @@ export class Garage {
       w = this.want,
       out: { job: LiftJob; kr: number }[] = [];
     if (!o || !c) return out;
-    if (w.fix && o.fixKr) out.push({ job: { kind: 'fix', kr: o.fixKr }, kr: o.fixKr });
+    if (w.fix && o.fixKr) out.push({ job: { kind: LIFT_JOBS.FIX, kr: o.fixKr }, kr: o.fixKr });
     for (const u of o.upgrades)
-      if (w.mods[u.upgrade] && !u.fitted) out.push({ job: { kind: 'upgrade', upgrade: u.upgrade }, kr: u.kr });
+      if (w.mods[u.upgrade] && !u.fitted) out.push({ job: { kind: LIFT_JOBS.UPGRADE, upgrade: u.upgrade }, kr: u.kr });
     const paint = o.paints.find(p => p.paint === w.paint);
-    if (w.paint !== this.own.color && paint) out.push({ job: { kind: 'paint', paint: w.paint }, kr: paint.kr });
+    if (w.paint !== this.own.color && paint) out.push({ job: { kind: LIFT_JOBS.PAINT, paint: w.paint }, kr: paint.kr });
     if (w.decal !== this.own.decal)
       out.push({
-        job: { kind: 'decal', decal: w.decal },
+        job: { kind: LIFT_JOBS.DECAL, decal: w.decal },
         kr: w.decal ? (o.decals.find(d => d.decal === w.decal)?.kr ?? 0) : 0,
       });
     return out;
@@ -375,7 +384,7 @@ export class Garage {
       locked: false,
       ...extra,
     });
-    if (cat === 'fix') {
+    if (cat === GARAGE_SHELVES.FIX) {
       if (!o.fixKr) return [{ choice: choice('Hel', 'Not a dent on it', 'Fitted', true), set: () => {} }];
       return [
         {
@@ -392,9 +401,9 @@ export class Garage {
         },
       ];
     }
-    if (cat === 'paint' || cat === 'special') {
+    if (cat === GARAGE_SHELVES.PAINT || cat === GARAGE_SHELVES.SPECIAL) {
       return o.paints
-        .filter(p => p.special === (cat === 'special'))
+        .filter(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))
         .map(p => {
           const own = p.paint === this.own.color;
           return {
@@ -413,7 +422,7 @@ export class Garage {
           };
         });
     }
-    if (cat === 'decal') {
+    if (cat === GARAGE_SHELVES.DECAL) {
       const none: Choice = {
         choice: choice(
           'Ingen',

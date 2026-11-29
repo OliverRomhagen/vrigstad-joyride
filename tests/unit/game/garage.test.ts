@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Car } from '../../../src/game/cars';
 import { DECAL_KR, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '../../../src/game/economy';
-import { Garage } from '../../../src/game/garage';
+import { GARAGE_SHELVES, GARAGE_TAB_IDS, GARAGE_TABS, Garage } from '../../../src/game/garage';
 import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
 import { noMods } from '../../../src/game/sim/upgrades';
 import { type CarType, specFor } from '../../../src/game/sim/vehicle-spec';
-import { Skroten } from '../../../src/game/skroten';
+import { LIFT_JOBS, Skroten } from '../../../src/game/skroten';
 import { newGameState } from '../../../src/game/state';
 
 const LIFT = { x: 50, z: 0 };
@@ -53,7 +53,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
   const garage = new Garage({ skroten, game, wallet, carName: () => 'Volvo 240' });
   // picks the choice named `name` on shelf `cat`
   const pick = (cat: Parameters<Garage['setShelf']>[0], name: string) => {
-    garage.setTab(cat === 'paint' || cat === 'special' || cat === 'decal' ? 'paint' : 'work');
+    garage.setTab(GARAGE_TABS.find(t => t.cats.includes(cat))!.id);
     garage.setShelf(cat);
     const i = garage.choices().findIndex(c => c.name === name);
     expect(i, name + ' on ' + cat).toBeGreaterThanOrEqual(0);
@@ -77,8 +77,8 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
       own = t.car.color,
       other = specFor('volvo').cols[1]!;
     t.skroten.open();
-    t.garage.setTab('paint');
-    t.garage.setShelf('paint');
+    t.garage.setTab(GARAGE_TAB_IDS.PAINT);
+    t.garage.setShelf(GARAGE_SHELVES.PAINT);
     t.garage.pick(t.garage.choices().findIndex(c => c.swatch === other));
     expect(t.car.color).toBe(other);
     expect(t.garage.bill()).toEqual({ jobs: 1, kr: RESPRAY_KR });
@@ -93,8 +93,8 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
     t.skroten.open();
     t.pick('engine', 'Trimma motorn');
     t.pick('springs', 'Sportfjädring');
-    t.pick('special', special.name);
-    t.pick('decal', 'Flammor');
+    t.pick(GARAGE_SHELVES.SPECIAL, special.name);
+    t.pick(GARAGE_SHELVES.DECAL, 'Flammor');
     const kr = UPGRADE_KR.engine + UPGRADE_KR.springs + SPECIAL_PAINT_KR + DECAL_KR;
     expect(t.garage.bill()).toEqual({ jobs: 4, kr });
     expect(t.garage.pay()).toBe(true);
@@ -103,7 +103,7 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
     expect(t.car.color).toBe(special.paint);
     expect(t.car.decal).toBe('flames');
     expect(t.garage.bill().jobs).toBe(0);
-    t.garage.setTab('work');
+    t.garage.setTab(GARAGE_TAB_IDS.WORK);
     t.garage.setShelf('engine');
     expect(t.garage.choices()[0]).toMatchObject({ name: 'Standard', locked: true }); // an upgrade doesn't come off again
     expect(t.garage.choices()[1]!.price).toBe('Fitted');
@@ -124,8 +124,8 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
       own = t.car.color,
       other = specFor('volvo').cols[1]!;
     t.skroten.open();
-    t.garage.setTab('paint');
-    t.garage.setShelf('paint');
+    t.garage.setTab(GARAGE_TAB_IDS.PAINT);
+    t.garage.setShelf(GARAGE_SHELVES.PAINT);
     t.garage.pick(t.garage.choices().findIndex(c => c.swatch === other));
     expect(t.skroten.open()).toBe(true); // E again, through the lift
     t.garage.close();
@@ -135,7 +135,7 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
   it('shows the new price, and takes nothing, when the car is knocked while the garage is open', () => {
     const t = onLift({ car: { dmg: 40 }, kr: 5000 });
     t.skroten.open();
-    t.pick('fix', 'Laga');
+    t.pick(GARAGE_SHELVES.FIX, 'Laga');
     const billed = t.garage.bill().kr;
     t.car.dmg = 80;
     expect(t.garage.pay()).toBe(false);
@@ -151,7 +151,7 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
   it('takes every pick back off with Ångra', () => {
     const t = onLift();
     t.skroten.open();
-    t.pick('decal', 'Rallyränder');
+    t.pick(GARAGE_SHELVES.DECAL, 'Rallyränder');
     t.pick('engine', 'Trimma motorn');
     t.garage.undo();
     expect(t.car.decal).toBe(null);
@@ -161,7 +161,7 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
   it('closes when the car leaves the lift or the police come, and puts its look back', () => {
     const t = onLift();
     t.skroten.open();
-    t.pick('decal', 'Flammor');
+    t.pick(GARAGE_SHELVES.DECAL, 'Flammor');
     t.car.x = 0;
     t.garage.settle();
     expect(t.garage.isOpen).toBe(false);
@@ -212,8 +212,8 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
   it('offers a tractor no decals, which has no panels for one', () => {
     const t = onLift({ type: 'traktor' });
     t.skroten.open();
-    t.garage.setTab('paint');
-    t.garage.setShelf('decal');
+    t.garage.setTab(GARAGE_TAB_IDS.PAINT);
+    t.garage.setShelf(GARAGE_SHELVES.DECAL);
     expect(t.garage.choices().map(c => c.name)).toEqual(['Ingen']);
   });
 });
@@ -221,8 +221,8 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
 describe('Skroten.liftJob', () => {
   it('sprays no paint off his menus, and none the car already has', () => {
     const t = onLift({ kr: 1000 });
-    expect(t.skroten.liftJob(t.car, { kind: 'paint', paint: '#123456' })).toBe(false);
-    expect(t.skroten.liftJob(t.car, { kind: 'paint', paint: t.car.color })).toBe(false);
+    expect(t.skroten.liftJob(t.car, { kind: LIFT_JOBS.PAINT, paint: '#123456' })).toBe(false);
+    expect(t.skroten.liftJob(t.car, { kind: LIFT_JOBS.PAINT, paint: t.car.color })).toBe(false);
     expect(t.wallet.kr).toBe(1000);
   });
 
@@ -230,7 +230,7 @@ describe('Skroten.liftJob', () => {
     const t = onLift({ kr: 1000 });
     t.police.stars = 2;
     expect(t.skroten.liftOffer(t.car)).toContain('snuten');
-    expect(t.skroten.liftJob(t.car, { kind: 'upgrade', upgrade: 'engine' })).toBe(false);
+    expect(t.skroten.liftJob(t.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(false);
     expect(t.car.mods.engine).toBe(false);
   });
 });

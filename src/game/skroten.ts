@@ -52,11 +52,12 @@ const DECAL_OFF = '”Bort mä den. Dä kostar inget.”';
 const specialDone = (name: string) => '”' + name + '! Den kommer folk å prata om.”';
 
 /** One job on the lift, as the lab garage (#3) asks for it; the lift's menus offer the same jobs. */
+export const LIFT_JOBS = { FIX: 'fix', UPGRADE: 'upgrade', PAINT: 'paint', DECAL: 'decal' } as const;
 export type LiftJob =
-  | { kind: 'fix'; kr: number } // kr: the price on the bill; a changed price isn't charged
-  | { kind: 'upgrade'; upgrade: Upgrade }
-  | { kind: 'paint'; paint: string }
-  | { kind: 'decal'; decal: Decal | null };
+  | { kind: typeof LIFT_JOBS.FIX; kr: number } // kr: the price on the bill; a changed price isn't charged
+  | { kind: typeof LIFT_JOBS.UPGRADE; upgrade: Upgrade }
+  | { kind: typeof LIFT_JOBS.PAINT; paint: string }
+  | { kind: typeof LIFT_JOBS.DECAL; decal: Decal | null };
 
 /** Everything the lift sells for a car, with its prices, for the lab garage (#3) to draw. */
 export interface LiftOffer {
@@ -389,9 +390,9 @@ export class Skroten {
 
   /** Does one job on c and takes its price, as the lift's menus do, asked again now: for the lab garage (#3). True when it was done. */
   liftJob(c: Car, job: LiftJob): boolean {
-    if (job.kind === 'fix') return this.repair(c, job.kr);
-    if (job.kind === 'upgrade') return this.upgrade(c, job.upgrade);
-    if (job.kind === 'paint') {
+    if (job.kind === LIFT_JOBS.FIX) return this.repair(c, job.kr);
+    if (job.kind === LIFT_JOBS.UPGRADE) return this.upgrade(c, job.upgrade);
+    if (job.kind === LIFT_JOBS.PAINT) {
       const { paint } = job,
         special = WORKSHOP_PAINTS.find(p => p.paint === paint);
       if (paint === c.color || (!special && !otherPaints(c).includes(paint))) return false;
