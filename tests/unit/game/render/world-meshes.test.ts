@@ -131,8 +131,18 @@ describe('houses per chunk', () => {
     const shells = meshes.filter(m => m.userData[INK_FLAG]);
     expect(shells).toHaveLength(2);
     // a chunk may hold one house: the toon style keeps its lines at any distance all the same
-    for (const m of shells)
+    for (const m of shells) {
       expect(m.userData).toMatchObject({ [INK_NO_FEET_FLAG]: true, [INK_ANY_DISTANCE_FLAG]: true });
+      expect([m.castShadow, m.receiveShadow]).toEqual([true, true]); // every chunk, as the one mesh did
+    }
+  });
+
+  it('adds no window skin for a chunk whose only house is too small for windows', () => {
+    // a 5 m shed, under the 40 m² that gets trim and windows, alone in the chunk east of a house
+    const shed = { p: square(20 + WORLD_CHUNK_M, 20, 5), h: 3, k: BuildingKind.OTHER },
+      meshes = build([houses[0], shed]),
+      perMaterial = [...new Set(meshes.map(m => m.material))].map(k => meshes.filter(m => m.material === k).length);
+    expect(perMaterial).toEqual([2, 1, 2]); // shells and board seams for both, the window skin for the house alone
   });
 
   it('gives each house the colour it had in data order, whichever chunk it is in', () => {

@@ -238,7 +238,7 @@ test('two meshes that share a geometry each get their own lines, with and withou
 });
 
 test('ink lines stay on far-off parts of a mesh, and are pulled towards the camera to show over the faces beside them', () => {
-  // the village shells are one mesh at the origin with world-coordinate vertices: scaling lines about it moved them
+  // the village shells' meshes are at the origin with world-coordinate vertices: scaling lines about it moved them
   const scene = new THREE.Scene(),
     shells = new THREE.Mesh(box.clone().translate(900, 0, 0), new THREE.MeshLambertMaterial());
   shells.userData[INK_FLAG] = true;
@@ -429,6 +429,20 @@ test("a small thing's ink is drawn only near the camera, less far on a touch scr
       expect(lines().visible).toBe(drawn);
     }
   }
+});
+
+test('a mesh that joins an inked group later, as a car model does once it loads, gets its ink then', () => {
+  const scene = new THREE.Scene(),
+    car = new THREE.Group(),
+    style = new ToonStyle({ render: () => {} });
+  car.userData[INK_FLAG] = true;
+  scene.add(car);
+  style.render(scene, camera);
+  const model = new THREE.Mesh(box, new THREE.MeshStandardMaterial());
+  car.add(model);
+  style.render(scene, camera);
+  style.render(scene, camera);
+  expect(model.children.filter(o => o instanceof THREE.LineSegments)).toHaveLength(1);
 });
 
 test("a lone house's chunk of the village's ink is drawn from any distance, though the chunk is small", () => {
