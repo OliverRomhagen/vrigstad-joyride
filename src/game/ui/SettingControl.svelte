@@ -21,18 +21,20 @@ const settings = $derived.by(getSettings());
         step={setting.step}
         value={settings.get(setting)}
         aria-describedby="setting-{setting.id}-help"
+        disabled={!settings.isAvailable(setting)}
         onchange={e => settings.set(setting, e.currentTarget.valueAsNumber)}
       >
     {:else}
+      <!-- biome-ignore-start lint/a11y/useAriaPropsForRole: a native checkbox's checked is its state; ARIA in HTML forbids aria-checked on it -->
       <input
         id="setting-{setting.id}"
         type="checkbox"
         role="switch"
         bind:checked={() => settings.get(setting), on => settings.set(setting, on)}
-        aria-checked={settings.get(setting)}
         aria-describedby="setting-{setting.id}-help"
         disabled={!settings.isAvailable(setting)}
       >
+      <!-- biome-ignore-end lint/a11y/useAriaPropsForRole: the switch above -->
     {/if}
   </label>
   <p class="help" id="setting-{setting.id}-help">{setting.help}</p>

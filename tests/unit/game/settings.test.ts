@@ -13,7 +13,12 @@ function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: 
     put = (key: string, v: unknown) => map.set(key, typeof v === 'string' ? v : JSON.stringify(v));
   if (saved !== undefined) put(SETTINGS_KEY, saved);
   if (legacy !== undefined) put(LEGACY_SETTINGS_KEY, legacy);
-  return { saved: map, getItem: k => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v) };
+  return {
+    saved: map,
+    getItem: k => map.get(k) ?? null,
+    setItem: (k, v) => void map.set(k, v),
+    removeItem: k => void map.delete(k),
+  };
 }
 
 describe('Settings', () => {
@@ -65,6 +70,23 @@ describe('Settings', () => {
     expect(graphicsOnly.get(SETTINGS.OUTLINES)).toBe(false);
   });
 
+  it('moves what the first pause menu saved to the new entry once, and drops the old entry', () => {
+    const saved = storage(undefined, { lookSpeed: 2, invertY: true });
+    new Settings(saved);
+    expect(saved.saved.has(LEGACY_SETTINGS_KEY)).toBe(false);
+    const next = new Settings(saved);
+    expect(next.get(SETTINGS.LOOK_SPEED)).toBe(2);
+    expect(next.get(SETTINGS.INVERT_LOOK)).toBe(true);
+  });
+
+  it('leaves both entries alone when the new one is of a later shape', () => {
+    const later = JSON.stringify({ version: 2, values: { 'look-speed': 0.5 } }),
+      saved = storage(later, { lookSpeed: 2 });
+    new Settings(saved);
+    expect(saved.saved.get(SETTINGS_KEY)).toBe(later);
+    expect(saved.saved.has(LEGACY_SETTINGS_KEY)).toBe(true);
+  });
+
   it('saves a change, and the next page load reads it back', () => {
     const saved = storage(),
       first = new Settings(saved);
@@ -110,12 +132,16 @@ describe('Settings', () => {
     expect(settings.reloadPending).toBe(false);
   });
 
-  it('makes Outlines unavailable while the cel-shaded style, whose ink it is, is off', () => {
+  it('makes Outlines unavailable while the page has the cel-shaded style, whose ink it is, off', () => {
     const settings = new Settings(null);
     expect(settings.isAvailable(SETTINGS.OUTLINES)).toBe(true);
     expect(settings.isAvailable(SETTINGS.CEL_SHADED)).toBe(true); // requires nothing
-    settings.set(SETTINGS.CEL_SHADED, false);
-    expect(settings.isAvailable(SETTINGS.OUTLINES)).toBe(false);
+    settings.set(SETTINGS.CEL_SHADED, false); // still drawn cel-shaded, with its ink, until the reload
+    expect(settings.isAvailable(SETTINGS.OUTLINES)).toBe(true);
+    const plain = new Settings(storage({ version: 1, values: { 'cel-shaded': false } }));
+    expect(plain.isAvailable(SETTINGS.OUTLINES)).toBe(false);
+    plain.set(SETTINGS.CEL_SHADED, true); // no ink to switch until the reload
+    expect(plain.isAvailable(SETTINGS.OUTLINES)).toBe(false);
   });
 
   it('keeps going when the browser refuses to read or to save', () => {
@@ -127,6 +153,7 @@ describe('Settings', () => {
         setItem: () => {
           throw new Error('QuotaExceededError');
         },
+        removeItem: () => {},
       },
       settings = new Settings(refused);
     expect(settings.get(SETTINGS.LOOK_SPEED)).toBe(1);

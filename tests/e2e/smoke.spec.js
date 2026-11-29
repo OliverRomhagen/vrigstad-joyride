@@ -297,12 +297,15 @@ test.describe('game (index.html)', () => {
     await expect(celShaded).toBeChecked();
     await expect(page.getByRole('button', { name: 'Reload to apply' })).toBeHidden();
     await celShaded.uncheck();
-    await expect(page.getByRole('switch', { name: /Outlines/ })).toBeDisabled(); // the ink is the cel-shaded style's
+    // the ink is the cel-shaded style's, and it's still drawn until the reload
+    await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
     // the houses are built for one look or the other; wait for the new page's load, not the old one's
     await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload to apply' }).click()]);
     await page.locator('#go').click();
     await frames(page, 3);
     expect(await state(page)).toMatchObject({ started: true, styled: false }); // the plain look, saved across the reload
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(page.getByRole('switch', { name: /Outlines/ })).toBeDisabled(); // no ink in the plain look
     expect(errors).toEqual([]);
   });
 

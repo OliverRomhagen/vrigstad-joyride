@@ -22,8 +22,8 @@ interface SettingBase {
   readonly group: SettingGroup;
   /** The game reads it only as the page loads, so a change takes a reload (what it decides is built once, at load). */
   readonly needsReload: boolean;
-  /** The id of a setting this one only does anything under: the menu disables it while that one is off. */
-  readonly requires?: string;
+  /** A switch this setting only does anything under: the menu disables it while that one is off. */
+  readonly requires?: ToggleDef;
 }
 
 interface ToggleDef extends SettingBase {
@@ -84,7 +84,7 @@ export const SETTINGS = {
     group: SETTING_GROUPS.GRAPHICS,
     default: true,
     needsReload: false,
-    requires: CEL_SHADED.id, // the ink is the cel-shaded style's
+    requires: CEL_SHADED, // the ink is the cel-shaded style's
   },
 } as const satisfies Record<string, SettingDef>;
 
@@ -101,7 +101,7 @@ const VERSION = 1;
 export const LEGACY_SETTINGS_KEY = 'joyride.settings';
 
 /** What the store needs of localStorage, so a test can pass a stub. */
-export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /**
  * The settings' values: read from `storage` once, saved there on every change. A value it can't read (no storage,
@@ -116,12 +116,14 @@ export class Settings {
   private readonly listeners = new Map<SettingId, ((value: boolean | number) => void)[]>();
 
   constructor(private readonly storage: SettingsStorage | null) {
-    for (const [id, value] of Object.entries(read(storage))) {
+    const { values, fromLegacy } = read(storage);
+    for (const [id, value] of Object.entries(values)) {
       const setting = byId(id),
         valid = setting && accept(setting, value);
       if (setting && valid !== undefined) this.write(setting, valid);
     }
     this.loaded = $state.snapshot(this.values);
+    if (fromLegacy) this.save({ dropLegacy: true }); // moved to this entry once, so the old one isn't read again
   }
 
   get<S extends Setting>(setting: S): SettingValue<S> {
@@ -137,9 +139,14 @@ export class Settings {
     for (const listener of this.listeners.get(setting.id) ?? []) listener(valid);
   }
 
-  /** Whether a setting does anything: the one it requires, if any, is on. */
+  /** Whether a setting does anything: the one it requires, if any, is on, as the page has it. */
   isAvailable(setting: SettingDef): boolean {
-    return !setting.requires || this.values[setting.requires as SettingId] !== false;
+    const required = setting.requires;
+    if (!required) return true;
+    // one that waits for a reload is what the page loaded with until then: the cel-shaded style switched off still
+    // draws its ink, so Outlines still works
+    const values = required.needsReload ? this.loaded : this.values;
+    return values[required.id as SettingId] !== false;
   }
 
   /** Calls `listener` with the new value whenever `setting` changes; for a setting the game can change while it runs. */
@@ -163,9 +170,10 @@ export class Settings {
     (this.values as Record<SettingId, boolean | number>)[setting.id] = value;
   }
 
-  private save() {
+  private save({ dropLegacy = false } = {}) {
     try {
       this.storage?.setItem(SETTINGS_KEY, JSON.stringify({ version: VERSION, values: this.values }));
+      if (dropLegacy) this.storage?.removeItem(LEGACY_SETTINGS_KEY); // only once its values are saved here
     } catch (err) {
       console.warn('Settings: not saved', err);
     }
@@ -186,17 +194,19 @@ function accept(setting: SettingDef, value: unknown): boolean | number | undefin
 }
 
 // the saved values, by id: from an entry of this version, with the first pause menu's entry filling the ids it lacks
-// (an entry saved before look speed moved here holds only the graphics); nothing from anything else
-function read(storage: SettingsStorage | null): Record<string, unknown> {
+// (an entry saved before look speed moved here holds only the graphics); nothing from anything else. `fromLegacy`:
+// the first pause menu's entry was read, so it can be moved here
+function read(storage: SettingsStorage | null): { values: Record<string, unknown>; fromLegacy: boolean } {
   try {
     const saved = parse(storage?.getItem(SETTINGS_KEY)),
       legacy = parse(storage?.getItem(LEGACY_SETTINGS_KEY)),
       values = saved?.version === VERSION && saved.values && typeof saved.values === 'object' ? saved.values : null;
-    if (saved && !values) return {}; // a later or broken shape: the defaults, rather than half of what it says
+    // a later or broken shape: the defaults, rather than half of what it says, and neither entry is touched
+    if (saved && !values) return { values: {}, fromLegacy: false };
     const old = legacy ? { [SETTINGS.LOOK_SPEED.id]: legacy.lookSpeed, [SETTINGS.INVERT_LOOK.id]: legacy.invertY } : {};
-    return { ...old, ...values };
+    return { values: { ...old, ...values }, fromLegacy: !!legacy };
   } catch {
-    return {}; // storage can be blocked (private modes, embeds): the defaults still work
+    return { values: {}, fromLegacy: false }; // storage can be blocked (private modes, embeds): the defaults still work
   }
 }
 
