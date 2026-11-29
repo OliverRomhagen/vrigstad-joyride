@@ -68,3 +68,22 @@ export function steadyShadowCentre(
   out.z = fz + rz * sa + uz * sb + sunDir.z * w;
   return out;
 }
+
+/** How far the sun turns before its shadows follow (degrees): at the game's pace, about once a second. */
+export const SHADOW_SUN_STEP_DEG = 0.25;
+const STEP_COS = Math.cos((SHADOW_SUN_STEP_DEG * Math.PI) / 180);
+
+/**
+ * Moves `shadowSun`, the direction the shadows are cast from, to `sunDir` once the two are more than
+ * SHADOW_SUN_STEP_DEG apart, and otherwise leaves it. As the time of day turns the sun, a shadow image turned with it
+ * every frame slides its pixels over the ground, and every edge flickers with nothing moving; turned in steps, the
+ * edges hold still between them. A zero `shadowSun` (before the first frame) takes `sunDir` at once, and so does a jump
+ * of the clock. Both are normalised. Returns whether it moved.
+ */
+export function stepShadowSun(shadowSun: Vec3, sunDir: Vec3): boolean {
+  if (shadowSun.x * sunDir.x + shadowSun.y * sunDir.y + shadowSun.z * sunDir.z >= STEP_COS) return false;
+  shadowSun.x = sunDir.x;
+  shadowSun.y = sunDir.y;
+  shadowSun.z = sunDir.z;
+  return true;
+}

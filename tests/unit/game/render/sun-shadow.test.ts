@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { SHADOW_AHEAD_M, shadowFocus, steadyShadowCentre } from '../../../../src/game/render/sun-shadow';
+import {
+  SHADOW_AHEAD_M,
+  SHADOW_SUN_STEP_DEG,
+  shadowFocus,
+  steadyShadowCentre,
+  stepShadowSun,
+} from '../../../../src/game/render/sun-shadow';
 
 const SUN = new THREE.Vector3(-0.55, 0.75, 0.37).normalize(); // the game's sun at its default hour (render/stage.ts)
 const TEXEL_M = 220 / 2048; // the game's shadow box over its map
@@ -106,4 +112,22 @@ test('the focus is SHADOW_AHEAD_M ahead of the player, away from the camera, how
     expect(Math.atan2(f.z - 20, f.x - 10)).toBeCloseTo(away, 9);
     expect(f.y).toBe(3);
   }
+});
+
+test('the shadows follow the sun only once it has turned a step, and at once from nothing or after a jump', () => {
+  const sunAt = (deg: number) => {
+    const a = (deg * Math.PI) / 180;
+    return new THREE.Vector3(Math.cos(a), Math.sin(a), 0.3).normalize();
+  };
+  const shadowSun = { x: 0, y: 0, z: 0 };
+  expect(stepShadowSun(shadowSun, sunAt(30))).toBe(true); // the first frame
+  const first = { ...shadowSun };
+  expect(stepShadowSun(shadowSun, sunAt(30 + SHADOW_SUN_STEP_DEG * 0.8))).toBe(false);
+  expect(shadowSun).toEqual(first);
+  const past = sunAt(30 + SHADOW_SUN_STEP_DEG * 1.2);
+  expect(stepShadowSun(shadowSun, past)).toBe(true);
+  expect(shadowSun).toEqual({ x: past.x, y: past.y, z: past.z });
+  const jumped = sunAt(70); // `time 16:30` in the console
+  expect(stepShadowSun(shadowSun, jumped)).toBe(true);
+  expect(shadowSun).toEqual({ x: jumped.x, y: jumped.y, z: jumped.z });
 });

@@ -6,10 +6,11 @@ import { clamp, wrap } from '../../world/math';
 import type { GameState, ViewState } from '../state';
 import type { Sky } from './sky';
 import { SUN_DIR } from './stage';
-import { shadowFocus, steadyShadowCentre } from './sun-shadow';
+import { shadowFocus, steadyShadowCentre, stepShadowSun } from './sun-shadow';
 
 type Point = { x: number; z: number };
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
+const _shadowSun = { x: 0, y: 0, z: 0 }; // where the shadows are cast from: SUN_DIR, followed in steps (render/sun-shadow.ts)
 
 // camera shake on a crash: a jolt that dies away, bigger for a harder hit; none with reduced motion
 const SHAKE_S = 0.45,
@@ -101,8 +102,16 @@ export class CameraRig {
     const box = sun.shadow.camera,
       map = sun.shadow.mapSize,
       target = sun.target.position;
-    steadyShadowCentre(target, target, _focus, SUN_DIR, (box.right - box.left) / map.x, (box.top - box.bottom) / map.y);
-    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 400);
+    stepShadowSun(_shadowSun, SUN_DIR);
+    steadyShadowCentre(
+      target,
+      target,
+      _focus,
+      _shadowSun,
+      (box.right - box.left) / map.x,
+      (box.top - box.bottom) / map.y,
+    );
+    sun.position.set(target.x + _shadowSun.x * 400, target.y + _shadowSun.y * 400, target.z + _shadowSun.z * 400);
     skyDome.update(camera.position, now / 1000, dt);
     sun.intensity = this.g.sunIntensity * skyDome.sunFactor; // also centres the dome; the time of day sets the base, a cloud in front of the sun takes some away
   }

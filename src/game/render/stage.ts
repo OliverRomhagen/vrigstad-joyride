@@ -40,6 +40,7 @@ export function gameLights(shadowHalfM: number) {
   sun.shadow.bias = -0.0006;
   // m: about half a texel of the shadow box, so a smaller box gets a smaller bias and shadows stay on the feet; 0.05 in the game's
   sun.shadow.normalBias = (0.05 * shadowHalfM) / GAME_SHADOW_M;
+  sun.shadow.radius = 1.75; // texels the edge is blurred over: three's 1 shows the 2048 map's steps (about 11 cm in the game), and a wider blur costs nothing, as it takes the same five samples
   return { hemi, sun };
 }
 
