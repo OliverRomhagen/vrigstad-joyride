@@ -90,7 +90,7 @@ export class StreetLights {
       p = new THREE.Vector3(),
       s = new THREE.Vector3(),
       up = new THREE.Vector3(0, 1, 0),
-      black = new THREE.Color(0, 0, 0);
+      black = col(0x000000);
     const haloPosition = new Float32Array(n * 3);
     emitters.forEach((e, i) => {
       const g = groundAt(e.x, e.z);
