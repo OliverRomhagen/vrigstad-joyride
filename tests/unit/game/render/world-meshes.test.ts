@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { inkEdges } from '../../../../src/game/render/ink-edges';
-import { INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
+import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
 import { finishOf } from '../../../../src/game/render/toon-style';
 import {
   addBuildings,
@@ -10,6 +10,7 @@ import {
   WINDOW_H_M,
   WINDOW_SILL_M,
 } from '../../../../src/game/render/world-meshes';
+import { WORLD_CHUNK_M } from '../../../../src/world/chunks';
 import { BuildingKind, type WorldData } from '../../../../src/world/data';
 import { Heightfield } from '../../../../src/world/heightfield';
 import { makeWorld, square } from '../../world/fixture';
@@ -88,6 +89,69 @@ describe('house colours and materials', () => {
     const materials = scene.children.filter(o => o instanceof THREE.Mesh).map(o => o.material as THREE.Material);
     expect(materials).toHaveLength(2); // the shells and the window skin
     expect(materials.map(finishOf)).toEqual(['house', 'paint']);
+  });
+});
+
+describe('houses per chunk', () => {
+  // two timber houses a chunk apart, and a third beside the first
+  const houses = [
+    { p: square(20, 20, 10), h: 5, k: BuildingKind.OTHER },
+    { p: square(20 + WORLD_CHUNK_M, 20, 10), h: 5, k: BuildingKind.OTHER },
+    { p: square(40, 20, 10), h: 5, k: BuildingKind.OTHER },
+  ];
+  const build = (b: Building[], pick: <T>(a: readonly T[]) => T = a => a[0]) => {
+    const world = makeWorld({ b }),
+      scene = new THREE.Scene();
+    addBuildings(scene, world, new Heightfield(world), {
+      rnd: () => 0.5,
+      pick,
+      maxAnisotropy: 1,
+      boardSeams: true,
+    });
+    return scene.children.filter(o => o instanceof THREE.Mesh);
+  };
+  const xs = (m: THREE.Mesh) => {
+    const pos = m.geometry.getAttribute('position');
+    return Array.from({ length: pos.count }, (_, i) => pos.getX(i));
+  };
+
+  it('draws the shells, the window skin and the board seams as one mesh each per chunk, bounded by its own houses', () => {
+    const meshes = build(houses);
+    expect(meshes).toHaveLength(6);
+    for (const material of new Set(meshes.map(m => m.material))) {
+      const perChunk = meshes.filter(m => m.material === material);
+      expect(perChunk).toHaveLength(2); // the chunks share each material
+      const [west, east] = perChunk.map(xs);
+      // within the trim's and the skins' reach of the houses: x 20 to 50, and a chunk on from the first
+      expect(Math.min(...west)).toBeGreaterThan(19);
+      expect(Math.max(...west)).toBeLessThan(51);
+      expect(Math.min(...east)).toBeGreaterThan(19 + WORLD_CHUNK_M);
+      expect(Math.max(...east)).toBeLessThan(31 + WORLD_CHUNK_M);
+    }
+    const shells = meshes.filter(m => m.userData[INK_FLAG]);
+    expect(shells).toHaveLength(2);
+    // a chunk may hold one house: the toon style keeps its lines at any distance all the same
+    for (const m of shells)
+      expect(m.userData).toMatchObject({ [INK_NO_FEET_FLAG]: true, [INK_ANY_DISTANCE_FLAG]: true });
+  });
+
+  it('gives each house the colour it had in data order, whichever chunk it is in', () => {
+    // the palette's colours in turn, one per house: the first and the third house share a chunk, the second is alone
+    let rolls = 0;
+    const [west, east] = build(houses, a => a[rolls++ % a.length]).filter(m => m.userData[INK_FLAG]);
+    // the wall colour at the top of the wall of the house whose west wall is at x: a vertex right on its corner
+    const wallRed = (m: THREE.Mesh, x: number) => {
+      const pos = m.geometry.getAttribute('position'),
+        colour = m.geometry.getAttribute('color');
+      for (let i = 0; i < pos.count; i++)
+        if (pos.getX(i) === x && pos.getZ(i) === 20 && pos.getY(i) > 3) return colour.getX(i);
+      return -1;
+    };
+    const red = (hex: string) => new THREE.Color(hex).convertSRGBToLinear().r;
+    // the timber houses' palette: '#9c3a2c', '#9c3a2c', '#a8452f', ...
+    expect(wallRed(west, 20)).toBeCloseTo(red('#9c3a2c'), 5);
+    expect(wallRed(east, 20 + WORLD_CHUNK_M)).toBeCloseTo(red('#9c3a2c'), 5);
+    expect(wallRed(west, 40)).toBeCloseTo(red('#a8452f'), 5);
   });
 });
 

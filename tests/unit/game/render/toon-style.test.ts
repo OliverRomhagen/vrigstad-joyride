@@ -1,17 +1,15 @@
 import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
 import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '../../../../src/game/render/house-materials';
-import { INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
+import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
 import { hasFlakes, setFlakes } from '../../../../src/game/render/paint-flakes';
 import {
   FINISH_LEVELS,
   finishOf,
-  INK_CELL_M,
   INK_NEAR_COARSE_M,
   INK_NEAR_M,
   INK_NEAR_MARGIN_M,
   INK_PULL,
-  inkPieces,
   TOON_FILL_SCALE,
   TOON_LEVELS,
   TOON_SUN_SCALE,
@@ -433,50 +431,22 @@ test("a small thing's ink is drawn only near the camera, less far on a touch scr
   }
 });
 
-test('the lines of a mesh as wide as the village are cut into squares, so the ones out of view are culled', () => {
-  const segments: number[] = [];
-  for (let x = -600; x < 600; x += 10) segments.push(x, 0, 0, x + 5, 0, 0); // a 1.2 km row of short lines
-  const wide = new THREE.BufferGeometry();
-  wide.setAttribute('position', new THREE.Float32BufferAttribute(segments, 3));
-  const pieces = inkPieces(wide);
-  expect(pieces.length).toBe(1200 / INK_CELL_M);
-  expect(pieces.reduce((n, g) => n + g.getAttribute('position').count, 0)).toBe(segments.length / 3); // none lost
-  for (const g of pieces) expect(g.boundingSphere?.radius).toBeLessThanOrEqual(INK_CELL_M);
-  const small = new THREE.EdgesGeometry(box);
-  expect(inkPieces(small)).toEqual([small]); // a car's or a crate's stays one piece
-});
-
-test('a mesh that joins an inked group later, as a car model does once it loads, gets its ink then', () => {
+test("a lone house's chunk of the village's ink is drawn from any distance, though the chunk is small", () => {
   const scene = new THREE.Scene(),
-    car = new THREE.Group(),
-    style = new ToonStyle({ render: () => {} });
-  car.userData[INK_FLAG] = true;
-  scene.add(car);
-  style.render(scene, camera);
-  const model = new THREE.Mesh(box, new THREE.MeshStandardMaterial());
-  car.add(model);
-  style.render(scene, camera);
-  style.render(scene, camera);
-  expect(model.children.filter(o => o instanceof THREE.LineSegments)).toHaveLength(1);
-});
-
-test("a lone house's piece of the village's ink is drawn from any distance, though the piece is small", () => {
-  const scene = new THREE.Scene(),
-    houses = new THREE.BoxGeometry(4, 4, 4).toNonIndexed(),
-    village = new THREE.Mesh(
-      mergeTwo(houses.clone().translate(-500, 0, 75), houses.clone().translate(800, 0, 75)), // each inside one square
-      new THREE.MeshLambertMaterial(),
-    ), // one mesh, its origin at Torget, as the house shells are, with one house in each of two squares
+    house = new THREE.BoxGeometry(4, 4, 4).toNonIndexed().translate(-500, 0, 75), // a few metres across, far from Torget
+    // one chunk of the house shells, its origin at Torget, with one house in it; and the same house as a thing of its own
+    [chunk, shed] = [0, 1].map(() => new THREE.Mesh(house.clone(), new THREE.MeshLambertMaterial())),
     eye = new THREE.PerspectiveCamera(),
     style = new ToonStyle({ render: () => {} });
-  village.userData[INK_FLAG] = true;
-  scene.add(village);
-  eye.position.set(805, 0, 75); // by one house, 1.3 km from the other
+  for (const m of [chunk, shed]) m.userData[INK_FLAG] = true;
+  chunk.userData[INK_ANY_DISTANCE_FLAG] = true;
+  scene.add(chunk, shed);
+  eye.position.set(805, 0, 75); // 1.3 km from the house
   style.render(scene, eye); // builds the lines
   style.render(scene, eye);
-  const pieces = village.children as THREE.LineSegments[];
-  expect(pieces).toHaveLength(2); // cut into squares, each a piece a few metres across
-  for (const l of pieces) expect(l.visible).toBe(true); // left to the camera's culling, not hidden by distance
+  expect(chunk.children).toHaveLength(1);
+  expect(chunk.children[0].visible).toBe(true); // left to the camera's culling, not hidden by distance
+  expect(shed.children[0].visible).toBe(false); // a small thing, past the reach
 });
 
 test('a mesh drawn before its group is flagged gets its ink once the flag is set', () => {
@@ -546,15 +516,3 @@ test('a thing that jumps with the camera, as the player does on a respawn, keeps
   style.render(scene, eye);
   expect(person.children[0].visible).toBe(true);
 });
-
-// two non-indexed geometries' positions as one
-function mergeTwo(a: THREE.BufferGeometry, b: THREE.BufferGeometry) {
-  const pa = a.getAttribute('position').array as Float32Array,
-    pb = b.getAttribute('position').array as Float32Array,
-    out = new Float32Array(pa.length + pb.length);
-  out.set(pa);
-  out.set(pb, pa.length);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(out, 3));
-  return g;
-}
