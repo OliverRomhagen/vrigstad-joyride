@@ -1,7 +1,7 @@
 // Console macros (#584): several lines saved under a name, run with one word. Pure: no DOM, no three.js. The page passes
 // in where the saved ones are kept (localStorage), so the rules run in a unit test with a stub. docs/console.md has more.
 import { BUILT_IN_MACROS } from './built-in-macros';
-import { choice, command, group, optional, rest, word } from './command-args';
+import { arg, choice, command, group, optional, rest, word } from './command-args';
 import { type Commands, isKebabCase, type Outcome, refuse, splitLines } from './commands';
 
 /** Where the saved macros are kept: localStorage in the page. Reading or writing it may throw (blocked storage). */
@@ -28,7 +28,8 @@ export const MACRO_REFUSAL = {
 
 const STORE_KEY = 'joyride.macros';
 /** The macro command's own words, which no macro can be called. */
-const SUBCOMMANDS = ['add', 'list', 'remove'];
+const SUBCOMMAND = { ADD: 'add', LIST: 'list', REMOVE: 'remove' } as const;
+const SUBCOMMANDS: readonly string[] = Object.values(SUBCOMMAND);
 
 /** The macros you saved and the built-in ones, and the `macro` command that adds, lists, removes and runs them. */
 export class Macros {
@@ -90,7 +91,8 @@ export class Macros {
 
   /**
    * Runs a macro's lines in order, with source `script`, and shows each one's answer. A line that isn't done stops it
-   * there, and the answer names the line; a macro that would run itself, directly or through others, is refused.
+   * there, and the answer names the line (`macro-stopped`); a macro that would run itself, directly or through others,
+   * is refused (`macro-loop`), and so is every macro that ran it.
    */
   run(name: string, commands: Pick<Commands, 'executeLines'>): Outcome | string {
     const lines = this.linesOf(name);
@@ -110,8 +112,11 @@ export class Macros {
     }
     const shown = runs.map(r => `> ${r.line}${r.outcome.text ? '\n' + r.outcome.text : ''}`).join('\n');
     const last = runs[runs.length - 1];
-    if (last && !last.outcome.ok)
-      return refuse(MACRO_REFUSAL.STOPPED, `${shown}\nStopped ${name} at line ${runs.length}: ${last.line}`);
+    if (last && !last.outcome.ok) {
+      // a circle is refused one level down, inside a line: hand its name up, so a caller sees the loop
+      const code = last.outcome.code === MACRO_REFUSAL.LOOP ? MACRO_REFUSAL.LOOP : MACRO_REFUSAL.STOPPED;
+      return refuse(code, `${shown}\nStopped ${name} at line ${runs.length}: ${last.line}`);
+    }
     return shown;
   }
 
@@ -127,17 +132,24 @@ export class Macros {
         args: [optional(macroName)],
         run: ({ macro }) => (macro === undefined ? this.list() : this.run(macro, commands)),
         subcommands: {
-          add: command({
+          [SUBCOMMAND.ADD]: command({
             help: 'save lines, split on ;, under a name',
             examples: ['macro add sunset go torget; time dusk; time hold'],
             args: [word('name'), rest('lines')],
             run: ({ name, lines }) => this.add(name.toLowerCase(), lines),
           }),
-          list: command({ help: 'show every macro and its lines', args: [], run: () => this.list() }),
-          remove: command({
+          [SUBCOMMAND.LIST]: command({ help: 'show every macro and its lines', args: [], run: () => this.list() }),
+          [SUBCOMMAND.REMOVE]: command({
             help: 'delete a macro you saved',
             examples: ['macro remove sunset'],
-            args: [choice('macro', () => [...this.saved.keys()].sort())],
+            // any word, so a built-in's name gets its own answer; Tab offers only the saved ones
+            args: [
+              arg(
+                'macro',
+                w => w.toLowerCase(),
+                () => [...this.saved.keys()].sort(),
+              ),
+            ],
             run: ({ macro }) => this.remove(macro),
           }),
         },

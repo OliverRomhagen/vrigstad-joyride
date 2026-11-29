@@ -82,7 +82,7 @@ describe('macros', () => {
     commands.run('macro add a macro b');
     commands.run('macro add b macro a');
     const out = commands.execute('macro a');
-    expect(out).toMatchObject({ ok: false, code: MACRO_REFUSAL.STOPPED });
+    expect(out).toMatchObject({ ok: false, code: MACRO_REFUSAL.LOOP });
     expect(out.text).toContain('a would run itself: a → b → a.');
     commands.run('macro add self macro self');
     expect(commands.execute('macro self').text).toContain('self would run itself: self → self.');
@@ -121,7 +121,8 @@ describe('macros', () => {
         .macros.names()
         .filter(n => !BUILT_IN_MACROS.some(b => b.name === n)),
     ).toEqual(['ok']);
-    expect(setup(memory({ 'joyride.macros': '{not json' })).commands.run('macro list')).not.toContain('error');
+    const broken = setup(memory({ 'joyride.macros': '{not json' })).macros;
+    expect(broken.names()).toEqual(BUILT_IN_MACROS.map(m => m.name).sort());
   });
 
   it("refuses a name that isn't kebab-case, is one of its own words, or is a built-in's, and a macro with no lines", () => {
@@ -137,7 +138,8 @@ describe('macros', () => {
     commands.run('macro add hej echo hej');
     expect(commands.run('macro add hej echo då')).toBe('Replaced hej: 1 line.');
     expect(commands.run('macro hej')).toBe('> echo då\ndå');
-    expect(commands.execute('macro remove noon')).toMatchObject({ ok: false, code: 'usage' });
+    expect(commands.execute('macro remove noon')).toMatchObject({ ok: false, code: MACRO_REFUSAL.BUILT_IN });
+    expect(commands.execute('macro remove nope')).toMatchObject({ ok: false, code: MACRO_REFUSAL.UNKNOWN });
     expect(commands.run('macro remove hej')).toBe('Removed hej.');
   });
 

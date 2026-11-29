@@ -284,7 +284,8 @@ What a hook can rely on, and what it can't yet:
   that must see every run wraps `next()` in `try`.
 - **A command that runs another line** through the registry starts a call of its own, with source `console` unless it
   passes one. Record and Network would take that line as typed by a person and keep it twice. A command that runs lines
-  passes `call.source` on, and the Record hook keeps only the outermost call; both come with the Record hook.
+  passes a source on (`macro` passes `script`, see [Macros](#macros)), and the Record hook keeps only the outermost
+  call; how it tells the outermost call apart comes with the Record hook.
 
 ### Completion
 
@@ -305,10 +306,10 @@ order and shows each line's answer; `macro list` (or `macro` alone) shows them, 
 (`localStorage`, under `joyride.macros`), and with storage blocked they last for the visit.
 
 - **The lines run through the registry** with `commands.executeLines(text, 'script')`, which splits on `;` and stops
-  after the first line that isn't `ok`. `?cmd=` (step 7) uses the same function.
+  after the first line that isn't `ok`. `?cmd=` (step 7) will use the same function.
 - **A line that isn't done stops the macro**, a refusal named `macro-stopped` whose text ends with the line that
   stopped it. A macro can run another, but one that would run itself, directly or in a circle, is refused
-  (`macro-loop`), with the circle named.
+  (`macro-loop`, for it and every macro that ran it), with the circle named.
 - **Hooks see the macro twice over:** the `macro` call with its own source, then each of its lines with source
   `script`. A Record hook keeps one of the two; which, and how it tells a line inside a macro from a bind's, comes with
   it (see Hooks).
