@@ -35,7 +35,7 @@ import { houseFronts } from '../world/furniture/houses';
 import { layoutPlots, propertyLineM } from '../world/plots';
 import { PlotOutlines } from '../world/mesh/plot-outlines';
 import { PlotBoundaries } from '../world/mesh/plot-boundaries';
-import { industrialFences, layoutBoundaries } from '../world/plot-boundaries';
+import { BoundaryIndex, industrialFences, layoutBoundaries } from '../world/plot-boundaries';
 import { treeSpots } from '../world/trees';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
@@ -209,8 +209,10 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
   return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(T.cols)), assetId ?? undefined));
 }
 function removeCar(c: Car) { carMeshes.detach(meshed(c)); fleet.remove(c); }
+let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 const fleet = new Fleet({ roads, buildings, water, half: HALF, rnd, pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => placeCar(meshed(c)), crash: (c, o, impact) => crashes.crash(c, o, impact),
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
+  boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
   rammed: c => { if (c === game.pcar && game.ramCool <= 0) { game.ramCool = 6; wanted.addStar(pickLine(WANTED_LINES) + ' Ramming a police car. That will not help.'); } },
   get player() { return player; }, get inCar() { return game.inCar; } });
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
@@ -333,6 +335,7 @@ const plots = (function () {
   const runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, mailboxes), ...industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, inWater })];
   const draw = new PlotBoundaries(runs, { groundAt }); scene.add(...draw.meshes);
   if (DEBUG_PLOTS) scene.add(new PlotOutlines(layout, groundAt).mesh);
+  boundaryIndex = new BoundaryIndex(runs);
   return { layout, runs, draw, ms: performance.now() - t0 };
 })();
 

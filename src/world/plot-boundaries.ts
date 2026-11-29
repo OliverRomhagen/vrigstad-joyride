@@ -473,3 +473,61 @@ export function industrialFences({
 export function drivewaySurface(plot: Pick<Plot, 'key'>, profile: Profile): 'asphalt' | 'gravel' {
   return hash01(plot.key, 'driveway-surface') < ASPHALT_SHARE[profile] ? 'asphalt' : 'gravel';
 }
+
+/** the boundaries are found by a grid of cells this size (m) */
+const INDEX_CELL_M = 8;
+/** how far a boundary reaches from its line, into its plot (m): about as thick as it is drawn, a hedge's 0.7 m and a little */
+const REACH_M: Record<BoundaryKind, number> = { 0: 0.75, 1: 0.1, 2: 0.1, 3: 0.55, 4: 0.1 };
+
+/** The hedges, fences and walls by where they stand, for what a car drives into. */
+export class BoundaryIndex {
+  /** each piece: its kind and its two ends, flat [kind, ax, az, bx, bz, ...] */
+  private readonly pieces: number[] = [];
+  /** the pieces in each cell, by index into `pieces` / 5 */
+  private readonly cells = new Map<string, number[]>();
+
+  constructor(runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[]) {
+    for (const run of runs)
+      for (let i = 0; i + 3 < run.p.length; i += 2) {
+        const [ax, az, bx, bz] = [run.p[i], run.p[i + 1], run.p[i + 2], run.p[i + 3]],
+          n = this.pieces.length / 5,
+          reach = REACH_M[run.kind];
+        this.pieces.push(run.kind, ax, az, bx, bz);
+        for (
+          let c = Math.floor((Math.min(ax, bx) - reach) / INDEX_CELL_M);
+          c <= Math.floor((Math.max(ax, bx) + reach) / INDEX_CELL_M);
+          c++
+        )
+          for (
+            let r = Math.floor((Math.min(az, bz) - reach) / INDEX_CELL_M);
+            r <= Math.floor((Math.max(az, bz) + reach) / INDEX_CELL_M);
+            r++
+          ) {
+            const key = `${c},${r}`,
+              cell = this.cells.get(key);
+            if (cell) cell.push(n);
+            else this.cells.set(key, [n]);
+          }
+      }
+  }
+
+  /**
+   * The kinds a circle at (x, z) of radius `r` touches, as bits: 1 << BoundaryKind. Measured from the line either side,
+   * though a boundary stands on its plot's side of it.
+   */
+  touching(x: number, z: number, r: number) {
+    // shortcut: a hedge counts 0.75 m out on its street side too, which nobody feels in a car; measure from its middle if
+    // a person on foot ever walks along one
+    let kinds = 0;
+    for (let c = Math.floor((x - r) / INDEX_CELL_M); c <= Math.floor((x + r) / INDEX_CELL_M); c++)
+      for (let row = Math.floor((z - r) / INDEX_CELL_M); row <= Math.floor((z + r) / INDEX_CELL_M); row++)
+        for (const n of this.cells.get(`${c},${row}`) ?? []) {
+          const k = n * 5,
+            kind = this.pieces[k] as BoundaryKind;
+          if (kinds & (1 << kind)) continue;
+          const [ax, az, bx, bz] = [this.pieces[k + 1], this.pieces[k + 2], this.pieces[k + 3], this.pieces[k + 4]];
+          if (segmentDistance(x, z, ax, az, bx, bz) < r + REACH_M[kind]) kinds |= 1 << kind;
+        }
+    return kinds;
+  }
+}

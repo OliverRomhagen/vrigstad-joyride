@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  boundaryKeep,
   type Car,
   type CarForSale,
   type CarMode,
@@ -14,6 +15,7 @@ import { UPGRADES } from '../../../src/game/sim/upgrades';
 import { type CarType, specFor } from '../../../src/game/sim/vehicle-spec';
 import { BuildingIndex } from '../../../src/world/buildings';
 import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '../../../src/world/data';
+import { BoundaryIndex, BoundaryKind } from '../../../src/world/plot-boundaries';
 import { makeRnd } from '../../../src/world/random';
 import { RoadNetwork } from '../../../src/world/roads';
 import { Water } from '../../../src/world/water';
@@ -31,7 +33,11 @@ function car(type: CarType, x: number, z: number, h: number, mode: CarMode): Car
   return newCar(type, x, z, h, mode, T, T.cols[0]!);
 }
 
-function fleet(world: Partial<WorldData> = { r: [MAIN_ROAD] }, canPark = (_x: number, _z: number) => true) {
+function fleet(
+  world: Partial<WorldData> = { r: [MAIN_ROAD] },
+  canPark = (_x: number, _z: number) => true,
+  boundariesTouching = (_x: number, _z: number, _r: number) => 0,
+) {
   const data = makeWorld({ size: SIZE_M, ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
   const base = makeRnd(1);
@@ -68,6 +74,7 @@ function fleet(world: Partial<WorldData> = { r: [MAIN_ROAD] }, canPark = (_x: nu
       log.rammed.push(o);
     },
     canPark,
+    boundariesTouching,
     player,
     inCar: false,
   });
@@ -445,5 +452,39 @@ describe("Skroten's lot", () => {
     const sold = cars.cars.pop()!;
     cars.replaceSold(sold, { x: 0, z: 0 });
     expect(cars.cars.length).toBe(1);
+  });
+});
+
+describe('hedges, fences and walls round the plots', () => {
+  // a hedge across the main road at z 700, and a stone wall along its middle from z 600 to 500
+  const index = new BoundaryIndex([
+    { kind: BoundaryKind.HEDGE, p: [-20, 700, 20, 700] },
+    { kind: BoundaryKind.WALL, p: [0, 600, 0, 500] },
+  ]);
+  const touching = (x: number, z: number, r: number) => index.touching(x, z, r);
+
+  it('lets a car through a hedge, losing a little speed, never pushed out', () => {
+    const { cars, log } = fleet(undefined, undefined, touching);
+    const c = car('volvo', 0, 720, 0, 'player');
+    c.v = 14; // 50 km/h, north, on the throttle through the hedge at z 700
+    driveFor(cars, c, 2, 1, 0, false);
+    const free = car('volvo', 300, 720, 0, 'player');
+    free.v = 14;
+    driveFor(cars, free, 2, 1, 0, false);
+    expect(c.z).toBeLessThan(690); // through
+    expect(c.v).toBeLessThan(free.v);
+    expect(c.v).toBeGreaterThan(free.v * 0.85);
+    expect(log.crashes).toEqual([]);
+  });
+
+  it('keeps more of a car’s speed along a hedge than another car or a house would, and the hardest kind wins', () => {
+    const body = (z: number) => car('volvo', 0, z, 0, 'player');
+    const inHedge = boundaryKeep(body(700), touching),
+      onWall = boundaryKeep(body(550), touching);
+    expect(inHedge).toBeGreaterThan(0.05); // car against car
+    expect(inHedge).toBeLessThan(1);
+    expect(onWall).toBeLessThan(inHedge); // a stone wall is harder
+    expect(onWall).toBeGreaterThan(0.05);
+    expect(boundaryKeep(body(800), touching)).toBe(1);
   });
 });

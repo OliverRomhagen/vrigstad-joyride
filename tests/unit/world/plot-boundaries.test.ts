@@ -3,6 +3,7 @@ import { BuildingIndex } from '../../../src/world/buildings';
 import { BuildingKind, LandUse, type Road, RoadClass } from '../../../src/world/data';
 import { Heightfield } from '../../../src/world/heightfield';
 import {
+  BoundaryIndex,
   BoundaryKind,
   type BoundaryRun,
   drivewaySurface,
@@ -174,5 +175,25 @@ describe('drivewaySurface', () => {
     expect(asphalt('centre')).toBeGreaterThan(0.5);
     expect(asphalt('outskirts')).toBeLessThan(0.25);
     expect(drivewaySurface(plots[7], 'centre')).toBe(drivewaySurface(plots[7], 'centre'));
+  });
+});
+
+describe('BoundaryIndex', () => {
+  // a hedge along z = 0 from x 0 to 20, and a picket fence along x = 30, from z -10 to 10
+  const index = new BoundaryIndex([
+    { kind: BoundaryKind.HEDGE, p: [0, 0, 10, 0, 20, 0] },
+    { kind: BoundaryKind.PICKET, p: [30, -10, 30, 10] },
+  ]);
+
+  it('tells which kinds a circle touches, as bits, out to how thick each is', () => {
+    expect(index.touching(15, 1, 0.5)).toBe(1 << BoundaryKind.HEDGE); // 1 m off a hedge 0.75 m thick
+    expect(index.touching(15, 1.5, 0.5)).toBe(0);
+    expect(index.touching(30.5, 0, 0.5)).toBe(1 << BoundaryKind.PICKET);
+    expect(index.touching(30.7, 0, 0.5)).toBe(0); // a fence is thin
+    expect(index.touching(25, 0, 6)).toBe((1 << BoundaryKind.HEDGE) | (1 << BoundaryKind.PICKET));
+  });
+
+  it('finds nothing past the ends of a run', () => {
+    expect(index.touching(22, 0, 0.5)).toBe(0);
   });
 });
