@@ -94,6 +94,15 @@ test('grain=off allocates no overlay and preserves Start', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// A test of its own: each page load costs CI seconds of software WebGL (AGENTS.md, Tests)
+test('grain is on with ?lab=grain, the lab experiment beside the older ?grain=on', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.goto('/index.html?lab=grain');
+  await expect(layer(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('grain is absent by default and reduced motion keeps an enabled texture static', async ({ page }) => {
   await page.goto('/index.html');
   await expect(layer(page)).toHaveCount(0);

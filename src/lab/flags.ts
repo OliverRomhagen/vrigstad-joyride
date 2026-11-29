@@ -26,6 +26,11 @@ export const LAB_EXPERIMENTS = [
     name: "Driver's view",
     cost: "A small download; in the driver's seat (V in a car), a simple interior of a few dozen meshes",
   },
+  {
+    id: 'grain',
+    name: 'ISO 800 film grain',
+    cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];
