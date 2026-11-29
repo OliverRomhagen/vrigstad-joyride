@@ -1,6 +1,6 @@
 import '../three-legacy';
 import * as THREE from 'three';
-import { WORLD_CHUNK_M } from '../chunks';
+import { chunkCorner, chunkKeyAt, WORLD_CHUNK_M } from '../chunks';
 import { Surface } from '../data';
 import { Part, type Soup, type StreetscapeLayout } from '../streetscape';
 import { worldUv } from './road-ribbons';
@@ -85,11 +85,11 @@ export function batchByChunk(
   const n = soup.part.length;
   for (let t = 0; t < n; t++) {
     const o = t * 9;
-    const cx = Number.isFinite(chunkM) ? Math.floor((soup.pos[o] + soup.pos[o + 3] + soup.pos[o + 6]) / 3 / chunkM) : 0;
-    const cz = Number.isFinite(chunkM)
-      ? Math.floor((soup.pos[o + 2] + soup.pos[o + 5] + soup.pos[o + 8]) / 3 / chunkM)
-      : 0;
-    const k = cx + ',' + cz;
+    const k = chunkKeyAt(
+      (soup.pos[o] + soup.pos[o + 3] + soup.pos[o + 6]) / 3,
+      (soup.pos[o + 2] + soup.pos[o + 5] + soup.pos[o + 8]) / 3,
+      chunkM,
+    );
     let list = chunks.get(k);
     if (!list) {
       list = [];
@@ -100,9 +100,7 @@ export function batchByChunk(
   const meshes: THREE.Mesh[] = [];
   const c = new THREE.Color();
   for (const [k, list] of [...chunks.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const [cx, cz] = k.split(',').map(Number);
-    const ox = cx * (Number.isFinite(chunkM) ? chunkM : 0);
-    const oz = cz * (Number.isFinite(chunkM) ? chunkM : 0);
+    const [ox, oz] = chunkCorner(k, chunkM);
     const pos = new Float32Array(list.length * 9);
     const col = colour ? new Float32Array(list.length * 9) : null;
     list.forEach((t, i) => {
