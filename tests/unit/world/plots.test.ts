@@ -104,12 +104,16 @@ describe('layoutPlots', () => {
     expect(bounds(plots([house(0, 10)], [STREET], {}, stream)[0]).z1).toBeLessThanOrEqual(21.5 + 0.01);
   });
 
-  it('keeps the outline from crossing itself on the inside of a gentle bend', () => {
+  it('keeps the outline from crossing itself on the inside of a gentle bend, a short segment beside it or not', () => {
     for (const deg of [15, 20, 25, 29]) {
       const a = (deg * Math.PI) / 180;
       const bend: Road = { ...STREET, p: [-200, 0, 0, 0, 200 * Math.cos(a), 200 * Math.sin(a)] };
-      const [p] = plots([house(-12, 8, 8, 8)], [bend]);
-      expect(selfCrossings(p.outline), `${deg}°`).toBe(0);
+      expect(selfCrossings(plots([house(-12, 8, 8, 8)], [bend])[0].outline), `${deg}°`).toBe(0);
+      // the bend, 10 m of street, and the same bend again: 2 × deg turned over 10 m
+      const [cx, cz] = [10 * Math.cos(a), 10 * Math.sin(a)];
+      const b = 2 * a;
+      const twice: Road = { ...STREET, p: [-200, 0, 0, 0, cx, cz, cx + 200 * Math.cos(b), cz + 200 * Math.sin(b)] };
+      expect(selfCrossings(plots([house(-12, 8, 8, 8)], [twice])[0].outline), `${deg}° twice`).toBe(0);
     }
   });
 

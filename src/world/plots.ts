@@ -43,9 +43,10 @@ const GARAGE_MIN_DEPTH_M = 4.5;
 /** a driveway shorter than this (m) is none: the house stands at the carriageway's edge */
 const MIN_DRIVEWAY_M = 1;
 /**
- * the direction out from a street turns towards a bend's bisector within this of its vertex (m), or within the offset
- * times the bend's angle, if that's further: an edge `v` out on the inside of a bend turns through the angle over the
- * blend's 2 × length, and runs backwards where it turns faster than 1/v a metre
+ * the direction out from a street at a point is that of the chord between the points this far (m) back and ahead along
+ * it, or as far as the offset, if that's further: the chord's direction is the street's own averaged over the window, so
+ * it turns smoothly however short the segments, and no faster than about 1/L a metre, so an edge `v` ≤ L out on the
+ * inside of a bend never doubles back
  */
 const BEND_BLEND_M = 6;
 /** a street turning more than this at a vertex (rad) is a corner, which no plot reaches round */
@@ -184,10 +185,23 @@ function samples(a: number, b: number, stepM: number) {
   return Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 }
 
+/** The point `s` metres along the polyline, clamped to its ends; written into `out`. */
+function pointAlong(q: readonly Point[], arcs: readonly number[], s: number, out: Pt): Pt {
+  let i = 1;
+  while (i < q.length - 1 && arcs[i] < s) i++;
+  const segmentM = arcs[i] - arcs[i - 1] || 1;
+  const t = Math.max(0, Math.min(1, (s - arcs[i - 1]) / segmentM));
+  out.x = q[i - 1][0] + (q[i][0] - q[i - 1][0]) * t;
+  out.z = q[i - 1][1] + (q[i][1] - q[i - 1][1]) * t;
+  return out;
+}
+const _back: Pt = { x: 0, z: 0 };
+const _ahead: Pt = { x: 0, z: 0 };
+
 /**
- * The point `s` metres along the polyline and `rightM` out to its right (negative: left). Near a vertex (BEND_BLEND_M,
- * or further for a far offset at a sharp bend) the direction out turns towards the vertex's bisector, so offset edges
- * have no spikes at the bends, and a deep edge on a bend's inside doesn't double back.
+ * The point `s` metres along the polyline and `rightM` out to its right (negative: left), out along the normal of the
+ * chord from BEND_BLEND_M (or |rightM|, if further) back to as far ahead, so offset edges round the bends instead of
+ * spiking or doubling back on their insides.
  */
 function offsetPoint(
   q: readonly Point[],
@@ -196,37 +210,13 @@ function offsetPoint(
   rightM: number,
   out: Pt = { x: 0, z: 0 },
 ) {
-  let i = 1;
-  while (i < q.length - 1 && arcs[i] < s) i++;
-  // the point s along segment i - 1 to i (clamped to the line's ends) and the segment's direction
-  const segmentM = arcs[i] - arcs[i - 1] || 1;
-  const t = Math.max(0, Math.min(1, (s - arcs[i - 1]) / segmentM));
-  const sx = (q[i][0] - q[i - 1][0]) / segmentM;
-  const sz = (q[i][1] - q[i - 1][1]) / segmentM;
-  const x = q[i - 1][0] + sx * segmentM * t;
-  const z = q[i - 1][1] + sz * segmentM * t;
-  const fromStartM = s - arcs[i - 1];
-  const toEndM = arcs[i] - s;
-  const vertex = fromStartM < toEndM ? i - 1 : i;
-  let tx = sx;
-  let tz = sz;
-  if (vertex > 0 && vertex < q.length - 1) {
-    const [a, b, c] = [q[vertex - 1], q[vertex], q[vertex + 1]];
-    const ab = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const bc = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
-    const [ux, uz, wx, wz] = [(b[0] - a[0]) / ab, (b[1] - a[1]) / ab, (c[0] - b[0]) / bc, (c[1] - b[1]) / bc];
-    const bendRad = Math.acos(Math.max(-1, Math.min(1, ux * wx + uz * wz)));
-    // at most half of either segment: past their middles the next vertex's blend takes over, and a longer blend would
-    // still be turned part of the way there, so the direction would snap at the middle of a short segment
-    const blendM = Math.min(Math.max(BEND_BLEND_M, Math.abs(rightM) * bendRad), ab / 2, bc / 2);
-    const share = 1 - Math.min(fromStartM, toEndM) / blendM; // 1 at the vertex, 0 from blendM away
-    if (share > 0) {
-      // towards the vertex's bisector: its two segments' unit directions added
-      tx += (share * (ux + wx - 2 * sx)) / 2;
-      tz += (share * (uz + wz - 2 * sz)) / 2;
-    }
-  }
+  const windowM = Math.max(BEND_BLEND_M, Math.abs(rightM));
+  pointAlong(q, arcs, s - windowM, _back);
+  pointAlong(q, arcs, s + windowM, _ahead);
+  const tx = _ahead.x - _back.x;
+  const tz = _ahead.z - _back.z;
   const length = Math.hypot(tx, tz) || 1;
+  const { x, z } = pointAlong(q, arcs, s, out);
   out.x = x - (tz / length) * rightM;
   out.z = z + (tx / length) * rightM;
   return out;
