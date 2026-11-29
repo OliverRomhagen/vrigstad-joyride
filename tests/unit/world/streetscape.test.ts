@@ -18,7 +18,7 @@ import { ParkingMesh, parkingSurfaces } from '../../../src/world/mesh/parking-me
 import { SidewalkMesh } from '../../../src/world/mesh/sidewalk-mesh';
 import { polygonArea, segmentDistance } from '../../../src/world/polygon';
 import { resample, ribbonEdges } from '../../../src/world/polyline';
-import { RoadNetwork, roadLiftM } from '../../../src/world/roads';
+import { RoadNetwork, ribbonLiftM, roadLiftM } from '../../../src/world/roads';
 import {
   buildStreetscape,
   CURB_TOP_M,
@@ -149,6 +149,22 @@ describe('buildStreetscape: cross-sections', () => {
       }
     }
     expect(checked).toBeGreaterThan(100);
+  });
+
+  it("stands the curb on a paved road's ribbon, which sits lower than an asphalt one (#399)", () => {
+    const pavedStreet = street(curve, { sf: Surface.PAVING });
+    const paved = build({ r: [pavedStreet] });
+    const lift = ribbonLiftM(pavedStreet);
+    expect(lift).toBeLessThan(roadLiftM(RoadClass.STREET));
+    let checked = 0;
+    for (const { v, part } of triangles(paved.layout.surface)) {
+      if (part !== Part.CURB_FACE) continue;
+      // the curb face's lowest vertex is on the ribbon's edge: none of it may float above the ribbon
+      const y = Math.min(...v.map(p => p[1] - paved.heightfield.heightAt(p[0], p[2])));
+      expect(y).toBeCloseTo(lift, 9);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(40);
   });
 
   it('ends a strip that has nowhere to go with a ramp down to a lowered curb', () => {

@@ -17,11 +17,32 @@ const house = (x: number, z: number, side = 10, depth = side): Building => ({
   k: BuildingKind.OTHER,
 });
 
-function plots(b: Building[], r: Road[] = [STREET], extra: Parameters<typeof makeWorld>[0] = {}) {
+function plots(
+  b: Building[],
+  r: Road[] = [STREET],
+  extra: Parameters<typeof makeWorld>[0] = {},
+  inWater?: (x: number, z: number) => boolean,
+) {
   const data = makeWorld({ size: 1000, b, r, ...extra });
   const roads = new RoadNetwork(data, new Heightfield(data));
   const fronts = houseFronts(data, roads, () => true);
-  return layoutPlots({ data, roads, buildings: new BuildingIndex(data), fronts, frontEdgeM: () => FRONT_M });
+  return layoutPlots({ data, roads, buildings: new BuildingIndex(data), fronts, frontEdgeM: () => FRONT_M, inWater });
+}
+
+/** How many times a closed outline, flat [x, z, ...], crosses itself (pieces that share an end don't count). */
+function selfCrossings(p: readonly number[]) {
+  const n = p.length / 2;
+  const at = (i: number) => [p[(i % n) * 2], p[(i % n) * 2 + 1]];
+  const cross = (o: number[], a: number[], b: number[]) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  let count = 0;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const [a, b, c, d] = [at(i), at(i + 1), at(j), at(j + 1)];
+      if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) count++;
+    }
+  return count;
 }
 
 const bounds = (p: Plot) => polygonBounds(p.outline);
@@ -75,6 +96,62 @@ describe('layoutPlots', () => {
     const [p, ...rest] = plots([house(0, 10, 12, 10), house(16, 10, 6, 8)]);
     expect(rest).toEqual([]);
     expect(bounds(p).x1).toBeCloseTo(24, 6); // the house's side at x = 12, plus SIDE_REACH_M
+  });
+
+  it('stops at a stream narrower than the step between two of its edge points', () => {
+    // a 2.2 m stream 1.5 m behind the back wall (z = 20): the back edge's points, up to 4 m apart, could step over it
+    const stream = (_x: number, z: number) => z > 21.5 && z < 23.7;
+    expect(bounds(plots([house(0, 10)], [STREET], {}, stream)[0]).z1).toBeLessThanOrEqual(21.5 + 0.01);
+  });
+
+  it('keeps the outline from crossing itself on the inside of a gentle bend, a short segment beside it or not', () => {
+    for (const deg of [15, 20, 25, 29]) {
+      const a = (deg * Math.PI) / 180;
+      const bend: Road = { ...STREET, p: [-200, 0, 0, 0, 200 * Math.cos(a), 200 * Math.sin(a)] };
+      expect(selfCrossings(plots([house(-12, 8, 8, 8)], [bend])[0].outline), `${deg}°`).toBe(0);
+      // the bend, 10 m of street, and the same bend again: 2 × deg turned over 10 m
+      const [cx, cz] = [10 * Math.cos(a), 10 * Math.sin(a)];
+      const b = 2 * a;
+      const twice: Road = { ...STREET, p: [-200, 0, 0, 0, cx, cz, cx + 200 * Math.cos(b), cz + 200 * Math.sin(b)] };
+      expect(selfCrossings(plots([house(-12, 8, 8, 8)], [twice])[0].outline), `${deg}° twice`).toBe(0);
+    }
+  });
+
+  it('runs a generated driveway to a garage beside the house, not through it', () => {
+    // a 12 m × 10 m house, a 6 m × 8 m garage 3 m to its right (x 15 to 21), and a neighbour on the left
+    const [p] = plots([house(0, 10, 12, 10), house(15, 10, 6, 8), house(-22, 10)]);
+    const [x0, z0, x1, z1] = p.driveway!.p;
+    expect(x0).toBeCloseTo(18, 6); // the garage's middle
+    expect(x1).toBeCloseTo(18, 6);
+    expect(z1).toBeCloseTo(10, 6); // its door, on the street side
+    expect(z0).toBeLessThan(z1);
+  });
+
+  it('keeps a deep edge smooth along a street curving through many short segments', () => {
+    // a street turning 6° every 8 m, its centre line bending towards the house's side; the back edge's points, 4 m apart
+    // along the street, would step back at each segment's middle if the direction out snapped there
+    const pts = [-200, 0, 0, 0];
+    let [x, z, h] = [0, 0, 0];
+    for (let i = 0; i < 10; i++) {
+      h += (6 * Math.PI) / 180;
+      [x, z] = [x + 8 * Math.cos(h), z + 8 * Math.sin(h)];
+      pts.push(x, z);
+    }
+    pts.push(x + 200 * Math.cos(h), z + 200 * Math.sin(h));
+    const [p] = plots([house(-4, 8, 8, 8)], [{ ...STREET, p: pts }]);
+    const n = p.outline.length / 4; // the back edge is the outline's second half
+    const back = p.outline.slice(2 * n);
+    const gaps = [];
+    for (let i = 2; i < back.length; i += 2) gaps.push(Math.hypot(back[i] - back[i - 2], back[i + 1] - back[i - 1]));
+    expect(Math.min(...gaps)).toBeGreaterThan(1); // no point stepping back onto, or past, the one before
+    expect(selfCrossings(p.outline)).toBe(0);
+  });
+
+  it('leads no driveway to a garden shed too small for a car', () => {
+    // a 2 m × 2.5 m shed 3 m to the right of the house, at the back: the driveway goes beside the house instead
+    const [p] = plots([house(0, 10, 12, 10), house(15, 16, 2, 2.5), house(-22, 10)]);
+    expect(p.driveway!.p[0]).not.toBeCloseTo(16, 1);
+    expect(p.driveway!.p[3]).toBeCloseTo(15, 6); // the house's mid-depth
   });
 
   it('runs a driveway beside the house on the side with more room, from the carriageway to its middle', () => {

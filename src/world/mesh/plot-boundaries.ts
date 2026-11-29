@@ -269,6 +269,42 @@ function pieces(p: readonly number[], maxM: number) {
   return out;
 }
 
+/** A fence's panel between two posts, picket, board or chain-link, which a car can knock off; the posts stay. */
+export interface FencePanel {
+  kind: BoundaryKind;
+  /** its middle across the ground */
+  x: number;
+  z: number;
+  /** its bottom edge, sunk a little into the ground (m) */
+  baseY: number;
+  /** the turn about the vertical that lays its length along its own x, as three.js's rotation.y */
+  rotationY: number;
+  lengthM: number;
+  heightM: number;
+}
+
+/** a quad in a Soup is two triangles, six vertices */
+const QUAD_VERTICES = 6;
+
+/** A run of vertices in a chunk's mesh that belongs to one panel: its quad, or a chain-link's top rail. */
+interface PanelPart {
+  soup: Soup;
+  /** the chunk's mesh, once it is built from `soup` */
+  mesh: THREE.Mesh | null;
+  start: number;
+  count: number;
+  /** what its vertices held while the panel is detached */
+  held: Float32Array | null;
+}
+
+/** Takes a detached panel's object out of the scene and frees its geometries; the materials are the chunks'. */
+function disposeObject(object: THREE.Object3D) {
+  object.removeFromParent();
+  object.traverse(o => {
+    if (o instanceof THREE.Mesh) o.geometry.dispose();
+  });
+}
+
 export interface PlotBoundariesOptions {
   /** the ground under (x, z), the same people stand on */
   groundAt(x: number, z: number): number;
@@ -278,7 +314,8 @@ export interface PlotBoundariesOptions {
 /**
  * The hedges, fences and walls on the plots' edges. In each CHUNK_M chunk, one vertex-coloured mesh holds the boxes
  * (hedges, walls, fence posts) and one the fences' panels, a textured plane each piece, see-through between the pickets.
- * They cast and take shadows. Nothing collides with them yet. Adds nothing to a scene; dispose() frees every geometry,
+ * They cast and take shadows. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
+ * under ?lab=rapier. Adds nothing to a scene; dispose() frees every geometry,
  * the materials and the texture.
  */
 export class PlotBoundaries {
@@ -300,6 +337,10 @@ export class PlotBoundaries {
     }),
   };
   readonly triangles: number;
+  /** the picket, board and chain-link fences' panels, in the order `detach` and `reattach` take them */
+  readonly panels: FencePanel[] = [];
+  /** each panel's parts, and its object of its own while it is detached */
+  private readonly panelSlots: { parts: PanelPart[]; object: THREE.Object3D | null }[] = [];
 
   constructor(runs: readonly BoundaryRun[], { groundAt, colours = BOUNDARY_COLOURS }: PlotBoundariesOptions) {
     const chunks = new Map<string, { boxes: Soup; panels: Soup; chain: Soup }>();
@@ -354,10 +395,27 @@ export class PlotBoundaries {
           const [v0, v1] = band === undefined ? [0, (y1 - y0) / REPEAT_M[run.kind]] : [band / 2, (band + 1) / 2];
           [uv[0], uv[1], uv[2], uv[3], uv[4], uv[5], uv[6], uv[7]] = [u0, v0, u1, v0, u1, v1, u0, v1];
           const soup = chainLink ? chunk.chain : chunk.panels;
+          const panelPart: PanelPart = { soup, mesh: null, start: soup.vertices, count: QUAD_VERTICES, held: null };
+          this.panels.push({
+            kind: run.kind,
+            x: (ax + bx) / 2,
+            z: (az + bz) / 2,
+            baseY: y0,
+            rotationY: Math.atan2(-tz, tx), // three turns x to (cos a, 0, -sin a)
+            lengthM: length,
+            heightM: y1 - y0,
+          });
+          this.panelSlots.push({ parts: [panelPart], object: null });
           soup.quad(corners(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az), -tz, 0, tx, shade, uv);
           alongM += length;
           top.copy(shade).multiplyScalar(POST_DARKER);
-          if (chainLink) box(chunk.boxes, ax, az, bx, bz, TOP_RAIL_M, y1 - TOP_RAIL_M, y1, top, false);
+          if (chainLink) {
+            // the top rail goes with its panel when a car knocks it off, or it would hang in the air
+            const start = chunk.boxes.vertices;
+            box(chunk.boxes, ax, az, bx, bz, TOP_RAIL_M, y1 - TOP_RAIL_M, y1, top, false);
+            const rail = { soup: chunk.boxes, mesh: null, start, count: chunk.boxes.vertices - start, held: null };
+            this.panelSlots[this.panelSlots.length - 1].parts.push(rail);
+          }
           const post = (x: number, z: number) =>
             box(
               chunk.boxes,
@@ -379,6 +437,7 @@ export class PlotBoundaries {
       });
     }
     let triangles = 0;
+    const meshBySoup = new Map<Soup, THREE.Mesh>();
     for (const chunk of chunks.values())
       for (const [soup, material] of [
         [chunk.boxes, this.materials.boxes],
@@ -395,6 +454,7 @@ export class PlotBoundaries {
           geometry.setAttribute('uv', new THREE.BufferAttribute(soup.uv.slice(0, soup.vertices * 2), 2));
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, material);
+        meshBySoup.set(soup, mesh);
         // the chain-link's shadow would be a solid block at the shadow map's resolution: its posts and rail cast one
         mesh.castShadow = material !== this.materials.chain;
         mesh.receiveShadow = true;
@@ -402,9 +462,69 @@ export class PlotBoundaries {
         triangles += soup.vertices / 3;
       }
     this.triangles = triangles;
+    for (const slot of this.panelSlots) for (const part of slot.parts) part.mesh = meshBySoup.get(part.soup) ?? null;
+  }
+
+  /**
+   * Takes panel i out of its chunk's meshes and gives it back as an object of its own, its origin at the middle of its
+   * bottom edge and its length along its x, for the caller to add to a scene and move; null if it is out already.
+   */
+  detach(i: number): THREE.Object3D | null {
+    const slot = this.panelSlots[i],
+      panel = this.panels[i];
+    if (!slot || slot.object || slot.parts.some(part => !part.mesh)) return null;
+    const toLocal = new THREE.Matrix4()
+      .makeRotationY(panel.rotationY)
+      .setPosition(panel.x, panel.baseY, panel.z)
+      .invert();
+    const meshes = slot.parts.map(part => {
+      const chunkMesh = part.mesh as THREE.Mesh,
+        source = chunkMesh.geometry,
+        local = new THREE.BufferGeometry();
+      for (const name of ['position', 'normal', 'color', 'uv'] as const) {
+        const attribute = source.getAttribute(name) as THREE.BufferAttribute | undefined; // the boxes have no uv
+        if (!attribute) continue;
+        const n = attribute.itemSize;
+        local.setAttribute(
+          name,
+          new THREE.BufferAttribute(attribute.array.slice(part.start * n, (part.start + part.count) * n), n),
+        );
+      }
+      local.applyMatrix4(toLocal);
+      // folded to one point, its vertices draw nothing until the panel goes back
+      const position = source.getAttribute('position') as THREE.BufferAttribute,
+        a = part.start * 3,
+        b = a + part.count * 3;
+      part.held = position.array.slice(a, b) as Float32Array;
+      for (let k = a + 3; k < b; k++) position.array[k] = position.array[a + (k % 3)];
+      position.needsUpdate = true;
+      const mesh = new THREE.Mesh(local, chunkMesh.material);
+      mesh.castShadow = chunkMesh.castShadow;
+      mesh.receiveShadow = true;
+      return mesh;
+    });
+    slot.object = meshes.length === 1 ? meshes[0] : new THREE.Group().add(...meshes);
+    return slot.object;
+  }
+
+  /** Puts panel i back in its chunk's meshes, and takes its own object out of the scene; false if it wasn't out. */
+  reattach(i: number) {
+    const slot = this.panelSlots[i];
+    if (!slot?.object) return false;
+    for (const part of slot.parts) {
+      if (!part.mesh || !part.held) continue;
+      const position = part.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+      (position.array as Float32Array).set(part.held, part.start * 3);
+      position.needsUpdate = true;
+      part.held = null;
+    }
+    disposeObject(slot.object);
+    slot.object = null;
+    return true;
   }
 
   dispose() {
+    for (const slot of this.panelSlots) if (slot.object) disposeObject(slot.object);
     for (const mesh of this.meshes) mesh.geometry.dispose();
     this.materials.boxes.dispose();
     for (const material of [this.materials.panels, this.materials.chain]) {

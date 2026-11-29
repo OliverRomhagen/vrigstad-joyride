@@ -5,7 +5,7 @@ import { BuildingIndex } from '../../../src/world/buildings';
 import { ROAD_WIDTH_M, RoadUse, type WorldData } from '../../../src/world/data';
 import { houseFronts } from '../../../src/world/furniture/houses';
 import { Heightfield } from '../../../src/world/heightfield';
-import { layoutPlots, propertyLineM } from '../../../src/world/plots';
+import { DrivewaySource, layoutPlots, propertyLineM } from '../../../src/world/plots';
 import { pointInPolygon, polygonBounds, segmentDistance } from '../../../src/world/polygon';
 import { RoadNetwork } from '../../../src/world/roads';
 import { classifyStreetscape, sideSpecOf } from '../../../src/world/streetscape-rules';
@@ -15,7 +15,6 @@ const roads = new RoadNetwork(D, new Heightfield(D));
 const buildings = new BuildingIndex(D);
 const sides = classifyStreetscape(D, roads, buildings);
 const fronts = houseFronts(D, roads, () => true);
-const t0 = performance.now();
 const plots = layoutPlots({
   data: D,
   roads,
@@ -23,7 +22,6 @@ const plots = layoutPlots({
   fronts,
   frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(sides[ri], side), roads.lines[ri].c),
 });
-const buildMs = performance.now() - t0;
 
 describe('the plots on the real map', () => {
   it('gives nearly every house that fronts a street a plot and a driveway, and says how many are mapped', () => {
@@ -32,8 +30,10 @@ describe('the plots on the real map', () => {
     const withDriveway = plots.filter(p => p.driveway);
     expect(withDriveway.length).toBeGreaterThan(0.95 * plots.length);
     // houses.ts ties only two of the 22 mapped driveways to a house; the rest are generated
-    expect(plots.filter(p => p.driveway?.source === 'mapped').length).toBe(fronts.filter(f => f.atDriveway).length);
-    expect(buildMs).toBeLessThan(400); // the budget in the game is #401's 40 ms; this only catches a runaway
+    expect(plots.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length).toBe(
+      fronts.filter(f => f.atDriveway).length,
+    );
+    // the build time isn't asserted: a cold run depends on the machine; #401's 40 ms budget is measured in the game (#608)
   });
 
   it('puts every house inside its own plot', () => {
