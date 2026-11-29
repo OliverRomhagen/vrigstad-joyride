@@ -57,6 +57,8 @@ const PROP_LEAVE_MARGIN_M = 20;
 const MOVER_TOUCH_M = 0.1;
 /** a mover's outline is looked at every this far along it, for what it meets (m) */
 const MOVER_SAMPLE_M = 0.25;
+/** a knocked prop goes back on its stand only when no car or loose prop is within this of where it will stand (m) */
+const STAND_CLEAR_M = 0.5;
 /** props are found by a grid of cells this size (m) */
 const PROP_CELL_M = 16;
 /** cell keys are numbers: (column + offset) * stride + row + offset, for any column and row within ±offset */
@@ -781,11 +783,7 @@ export class PhysicsWorld {
   /** Knocks prop i loose if it's anchored and within `margin` of the car's capsule at (x, z), along (ux, uz). */
   private loosenIfNear(i: number, x: number, z: number, ux: number, uz: number, car: Target, margin: number) {
     if (!this.propBodies[i] || this.looseByProp[i]) return;
-    const px = this.stand[i * 4],
-      pz = this.stand[i * 4 + 2],
-      along = Math.max(-car.spine, Math.min(car.spine, (px - x) * ux + (pz - z) * uz)),
-      gap = Math.hypot(px - (x + ux * along), pz - (z + uz * along)) - car.radius - this.reachByProp[i];
-    if (gap < margin) this.setLoose(i);
+    if (this.gapToCar(i, x, z, ux, uz, car) < margin) this.setLoose(i);
   }
 
   /**
@@ -861,6 +859,48 @@ export class PhysicsWorld {
   }
 
   /**
+   * How far prop i's stand is from a car's capsule across the ground (m), below zero when they overlap: the capsule's
+   * middle at (x, z), its length along (ux, uz).
+   */
+  private gapToCar(i: number, x: number, z: number, ux: number, uz: number, car: Target) {
+    const px = this.stand[i * 4],
+      pz = this.stand[i * 4 + 2],
+      along = Math.max(-car.spine, Math.min(car.spine, (px - x) * ux + (pz - z) * uz));
+    return Math.hypot(px - (x + ux * along), pz - (z + uz * along)) - car.radius - this.reachByProp[i];
+  }
+
+  /**
+   * Whether prop i's stand is free for it to go back on: no car's body and no other loose prop within STAND_CLEAR_M of
+   * where it will stand. Anchored inside a car's capsule it would be thrown out when the car next moves, and touching a
+   * loose prop it would be knocked loose again at once.
+   */
+  private standIsClear(i: number) {
+    const x = this.stand[i * 4],
+      top = this.stand[i * 4 + 1] + this.props[i].heightM / 2,
+      z = this.stand[i * 4 + 2];
+    for (const t of this.targets.values()) {
+      // the player, whose distance respawnFarAway has checked, and the people, who a prop anchored among them doesn't push
+      if (Number.isNaN(t.angle)) continue;
+      // where the car is to be at the end of this frame, as loosenAhead reads its capsule
+      const ux = Math.sin(t.angle),
+        uz = Math.cos(t.angle);
+      if (this.gapToCar(i, t.x + ux * t.ahead, t.z + uz * t.ahead, ux, uz, t) < STAND_CLEAR_M) return false;
+    }
+    for (const j of this.loosened) {
+      const other = j === i ? null : this.propBodies[j];
+      if (!other) continue;
+      const at = other.translation();
+      // across the ground and up: one lying on a roof over the stand isn't in its way
+      if (
+        Math.hypot(at.x - x, at.z - z) < this.reachByProp[i] + this.reachByProp[j] + STAND_CLEAR_M &&
+        at.y - this.reachByProp[j] < top + STAND_CLEAR_M
+      )
+        return false;
+    }
+    return true;
+  }
+
+  /**
    * Puts prop i in the world, anchored exactly where it is drawn, as a mailbox on its post: fixed, so it neither settles
    * nor tips on a slope, until a car reaches it (`loosenAhead`) or a loose prop touches it (`loosenTouched`). One that
    * `moves` is anchored to a kinematic body instead, which the world takes along its path (`moveMover`).
@@ -908,8 +948,9 @@ export class PhysicsWorld {
   };
 
   /**
-   * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player is far from, and
-   * every target knocked PHYSICS.TARGET_RESET_S ago.
+   * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player is far from and
+   * whose stand is free (`standIsClear`), and every target knocked PHYSICS.TARGET_RESET_S ago with nothing near its
+   * stand (`standClear`); one that isn't put back is tried again at the next check.
    */
   private respawnFarAway() {
     const { R, loosened } = this,
@@ -927,6 +968,7 @@ export class PhysicsWorld {
         const t = body.translation();
         if (Math.hypot(t.x - this.viewerX, t.z - this.viewerZ) < far) continue;
         if (Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < far) continue; // nor where it reappears
+        if (!this.standIsClear(i)) continue; // nor inside a car or a loose prop that is on its stand
       }
       // back on its stand: one that moves, where its path has got to, and on along it from the next step
       body.setBodyType(p.moves ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Fixed, false);
