@@ -41,7 +41,7 @@ import { crownRadiusM, placeVegetation, VegetationContext } from '../world/veget
 import { VEGETATION_PALETTE } from '../world/vegetation-palette';
 import { classifyStreetscape, sideSpecOf } from '../world/streetscape-rules';
 import { houseFronts } from '../world/furniture/houses';
-import { layoutPlots, propertyLineM } from '../world/plots';
+import { DrivewaySource, layoutPlots, propertyLineM } from '../world/plots';
 import { PlotOutlines } from '../world/mesh/plot-outlines';
 import { treeSpots } from '../world/trees';
 import { layoutShore } from '../world/shore';
@@ -214,7 +214,7 @@ if (new URLSearchParams(location.search).get('debug') === 'plots') {
   const t0 = performance.now(), fronts = houseFronts(D, roads, () => true);
   const plots = layoutPlots({ data: D, roads, buildings, fronts, inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(street.sides[ri], side), R[ri].c) });
   scene.add(new PlotOutlines(plots, groundAt).mesh);
-  console.info(`Plots: ${plots.length} for ${fronts.length} houses, ${plots.filter(p => p.driveway?.source === 'mapped').length} mapped driveways, ${(performance.now() - t0).toFixed(0)} ms`);
+  console.info(`Plots: ${plots.length} for ${fronts.length} houses, ${plots.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length} mapped driveways, ${(performance.now() - t0).toFixed(0)} ms`);
 }
 
 // ---------- cars ----------

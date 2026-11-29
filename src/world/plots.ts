@@ -49,11 +49,15 @@ const OUTBUILDING_MAX_M2 = 70;
 const OUTBUILDING_REACH_M = 8;
 const OUTBUILDING_RATIO = 2;
 
+/** Where a driveway came from: mapped in OSM, or generated here. */
+export const DrivewaySource = { MAPPED: 'mapped', INFERRED: 'inferred' } as const;
+export type DrivewaySource = (typeof DrivewaySource)[keyof typeof DrivewaySource];
+
 export interface Driveway {
   /** centre line from the carriageway's edge to the house, flat [x, z, ...] */
   p: number[];
   widthM: number;
-  source: 'mapped' | 'inferred';
+  source: DrivewaySource;
 }
 
 export interface Plot {
@@ -467,7 +471,7 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     let nearestM = OUTBUILDING_REACH_M;
     for (const p of plots) {
       const d = outlineDistance(p.outline, f.x, f.z);
-      if (d < nearestM && p.driveway?.source !== 'mapped') [nearest, nearestM] = [p, d];
+      if (d < nearestM && p.driveway?.source !== DrivewaySource.MAPPED) [nearest, nearestM] = [p, d];
     }
     if (nearest) nearest.driveway = mappedDriveway(f.drivewayRi, f.ri, inp);
   }
@@ -479,7 +483,11 @@ function mappedDriveway(ri: number, streetRi: number, { data, roads }: Pick<Plot
   const { p } = roads.lines[ri];
   const street = roads.lines[streetRi].p;
   const fromStreet = project(street, ...p[0]).d <= project(street, ...p[p.length - 1]).d;
-  return { p: (fromStreet ? p : [...p].reverse()).flat(), widthM: data.r[ri].w ?? DRIVEWAY_WIDTH_M, source: 'mapped' };
+  return {
+    p: (fromStreet ? p : [...p].reverse()).flat(),
+    widthM: data.r[ri].w ?? DRIVEWAY_WIDTH_M,
+    source: DrivewaySource.MAPPED,
+  };
 }
 
 /** The house's mapped driveway; else one along the side of the house with more room, or straight to its front. */
@@ -502,5 +510,5 @@ function driveway(
   if (vEnd - vStart < MIN_DRIVEWAY_M) return null;
   const a = toWorld(s, vStart);
   const b = toWorld(s, vEnd);
-  return { p: [a.x, a.z, b.x, b.z], widthM: DRIVEWAY_WIDTH_M, source: 'inferred' };
+  return { p: [a.x, a.z, b.x, b.z], widthM: DRIVEWAY_WIDTH_M, source: DrivewaySource.INFERRED };
 }

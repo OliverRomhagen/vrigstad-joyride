@@ -1,7 +1,10 @@
 import '../three-legacy';
 import * as THREE from 'three';
-import type { Plot } from '../plots';
+import { DrivewaySource, type Plot } from '../plots';
 import { SOURCE_TINTS } from './sidewalk-mesh';
+
+/** a driveway's tint in SOURCE_TINTS: mapped green, inferred red, as street furniture's OSM and procedural */
+const SOURCE_INDEX: Record<DrivewaySource, number> = { [DrivewaySource.MAPPED]: 0, [DrivewaySource.INFERRED]: 2 };
 
 /** the plots' outlines, sRGB, a blue that stands out from grass and walls; driveways take the source tints, mapped green and inferred red */
 const PLOT_COLOUR = 0x2f6bff;
@@ -45,7 +48,7 @@ export class PlotOutlines {
         const length = Math.hypot(bx - ax, bz - az) || 1;
         const nx = (-(bz - az) / length) * (d.widthM / 2);
         const nz = ((bx - ax) / length) * (d.widthM / 2);
-        const tint = SOURCE_TINTS[d.source === 'mapped' ? 0 : 2];
+        const tint = SOURCE_TINTS[SOURCE_INDEX[d.source]];
         add([ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz], tint);
       }
     }
