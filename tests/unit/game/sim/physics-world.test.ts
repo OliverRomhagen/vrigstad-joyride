@@ -344,6 +344,24 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('puts back a mailbox traffic knocked over while the player drives another car', () => {
+    const w = world(flat, [mailbox(10, 0)]),
+      c = car(0),
+      mine = car(-50, 20);
+    for (let i = 0; i < 60; i++) {
+      c.x += 15 * PHYSICS_STEP_S;
+      w.follow([c, mine], null, mine, mine);
+      w.step(PHYSICS_STEP_S);
+    }
+    expect(w.loosened).toEqual([0]);
+    c.x = 500;
+    mine.x = -500;
+    w.follow([c, mine], null, mine, mine);
+    for (let i = 0; i < 100 * 60; i++) w.step(PHYSICS_STEP_S);
+    expect(w.loosened).toEqual([]);
+    w.dispose();
+  });
+
   it('puts the oldest props the player knocked over back once more than PHYSICS.PROPS_KEPT_MAX lie down', () => {
     const was = PHYSICS.PROPS_KEPT_MAX;
     PHYSICS.PROPS_KEPT_MAX = 1;

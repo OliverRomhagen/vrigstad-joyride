@@ -995,10 +995,10 @@ export class PhysicsWorld {
 
   /**
    * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player didn't knock over
-   * (`keptByProp`), that the player is far from and
-   * whose stand is free of cars and of the loose props that stay down, and every target knocked PHYSICS.TARGET_RESET_S
-   * ago with nothing near its stand (`standClear`); one that isn't put back is tried again at the next check. Props that
-   * lie on each other's stands go back together: waiting for each other, they never would.
+   * (`keptByProp`), that the player is far from and whose stand is free of cars and of the loose props that stay down,
+   * and every target knocked PHYSICS.TARGET_RESET_S ago with nothing near its stand (`standClear`); one that isn't put
+   * back is tried again at the next check. Props that lie on each other's stands go back together: waiting for each
+   * other, they never would.
    */
   private respawnFarAway() {
     const { R, loosened, goesBackByProp } = this,
@@ -1161,7 +1161,7 @@ export class PhysicsWorld {
   private setLoose(i: number, byPlayer = false) {
     if (this.looseByProp[i]) return;
     this.looseByProp[i] = 1;
-    this.keptByProp[i] = byPlayer ? 1 : 0;
+    this.keptByProp[i] = byPlayer && !this.props[i].isTarget ? 1 : 0; // a target stands up by its own rule
     this.hasPrev[i] = 0; // its first step starts from where it stood
     this.looseAtStepByProp[i] = this.stepCount;
     this.loosened.push(i);
