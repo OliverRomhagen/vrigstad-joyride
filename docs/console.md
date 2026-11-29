@@ -212,9 +212,11 @@ commands.register('go', command({
   page: a module that registers commands calls its register function in a unit test (`registerWalletCommands` in
   `tests/unit/game/economy.test.ts`), which catches it in seconds. `details` (a few lines), `examples` (whole lines, each starting
   with the command's name or an alias) and a line per argument (`described(int('speed'), 'km/h')`) are optional.
-  `help <command>` shows all of it, and so does `<command> --help` or `-h`, which the registry answers for every
-  command before it runs: no command handles `--help` itself. Only `--help` or `-h` on its own after the name counts
-  (`kr 3 --help` runs `kr`), so no command can take `-h` as its only value. Like an unknown command, the answer doesn't
+  `help <command>` shows all of it, with the words each argument takes when it has a set of them (a `choice()` or a
+  `toggle()`; up to 30, else how many; an `either()` leaves them to its usage line): `- paint (optional): blå, röd`.
+  So does `<command> --help` or `-h`, which the registry answers for every command before it runs: no command handles
+  `--help` itself. Only `--help` or `-h` on its own after the name counts (`kr 3 --help` runs `kr`), so no command can
+  take `-h` as its only value. Like an unknown command, the answer doesn't
   pass through the hooks: it changes nothing.
 - **A command is thin.** It reads its arguments and calls the module's own API, and the rule lives in the module,
   where a unit test reaches it without the console. `run` returns one line to show (English: it is UI text), or '',

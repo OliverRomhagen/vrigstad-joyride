@@ -15,6 +15,8 @@ export interface Arg<N extends string, T> {
   readonly help?: string;
   /** what the usage line shows in place of the name: an either() lists its few words, `hour|dawn|noon|dusk|night` */
   readonly usage?: string;
+  /** the words help names, when they aren't simply `choices` */
+  options?(): readonly string[];
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: the value type varies by argument; ArgValues reads each one back
@@ -218,7 +220,11 @@ export function command<const A extends readonly AnyArg[]>(spec: TypedCommand<A>
     return a.optional ? `[${n}]` : `<${n}>`;
   };
   const usage = args.map(shown).join(' ');
-  const params = args.flatMap(a => (a.help ? [{ shown: shown(a), help: a.help }] : []));
+  const params = args.flatMap(a => {
+    // an either's usage line already lists its words, and they aren't all it takes (`16:30` as well as `dusk`)
+    const options = a.options ?? (a.usage ? undefined : a.choices);
+    return a.help || options ? [{ name: a.usage ?? a.name, optional: a.optional, help: a.help, options }] : [];
+  });
   return {
     help: spec.help,
     details: spec.details,

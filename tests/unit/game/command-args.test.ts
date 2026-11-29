@@ -140,10 +140,50 @@ describe('command', () => {
       }),
     );
     expect(c.run('t --help')).toBe(
-      't <place> [speed]: go somewhere\n  <place>: a place on the map\n  [speed]: km/h\n' +
+      't <place> [speed]: go somewhere\n  - place: skroten, Slättsjön, torget (a place on the map)\n  - speed (optional): km/h\n' +
         'In the car if you are in one.\nExamples:\n  t torget\n  t skroten 40',
     );
     expect(command({ help: 'x', args: [word('who')], run: () => '' }).params).toBeUndefined();
+  });
+
+  it("names an argument's words in help, described or not, read when help is shown", () => {
+    const models = ['volvo240', 'amazon'];
+    const c = withCommand(
+      command({ help: 'park a car', args: [choice('model', () => models), optional(toggle('owned'))], run: () => '' }),
+    );
+    expect(c.run('help t')).toBe(
+      't <model> [owned]: park a car\n  - model: amazon, volvo240\n  - owned (optional): off, on',
+    );
+    models.push('saab900');
+    expect(c.run('t --help')).toContain('- model: amazon, saab900, volvo240');
+  });
+
+  it('lists 30 words in help, counts more than that, and leaves an either to its usage line', () => {
+    const keys = Array.from({ length: 30 }, (_, i) => `key-${i + 10}`);
+    const when = either('when', int('hour'), choice('moment', ['dusk']));
+    const c = withCommand(
+      command({
+        help: 'set one',
+        args: [
+          described(
+            choice('key', () => keys),
+            'a tunable',
+          ),
+          optional(when),
+        ],
+        run: () => '',
+      }),
+    );
+    expect(c.run('t --help')).toBe('t <key> [hour|dusk]: set one\n  - key: ' + keys.join(', ') + ' (a tunable)');
+    keys.push('key-40');
+    expect(c.run('t --help')).toBe('t <key> [hour|dusk]: set one\n  - key: 31 choices, Tab lists them (a tunable)');
+  });
+
+  it("names an argument's own options in help when it has them, and still offers all its choices to Tab", () => {
+    const model = { ...choice('model', ['amazon', 'röd']), options: () => ['amazon'] };
+    const c = withCommand(command({ help: 'park a car', args: [optional(model)], run: () => '' }));
+    expect(c.run('t --help')).toBe('t [model]: park a car\n  - model (optional): amazon');
+    expect(c.complete('t ')).toEqual(['amazon', 'röd']);
   });
 
   it('keeps an optional argument optional whichever way round described() is used', () => {
@@ -248,7 +288,7 @@ describe('group', () => {
       'tune <get|set> …: gameplay numbers\n  tune get <key>: show a number\n  tune set <key> <value>: change a number';
     expect(c.run('tune --help')).toBe(groupHelp);
     expect(c.run('help tune')).toBe(groupHelp);
-    const setHelp = 'tune set <key> <value>: change a number\nExamples:\n  tune set grip 8';
+    const setHelp = 'tune set <key> <value>: change a number\n  - key: grip, speed\nExamples:\n  tune set grip 8';
     expect(c.run('tune set --help')).toBe(setHelp);
     expect(c.run('help tune set')).toBe(setHelp);
     expect(c.run('help tune fly')).toBe('No command called tune fly. Usage: help [command]');
@@ -342,7 +382,7 @@ describe('a group that runs by itself', () => {
     expect(c.run('fuel fill 2')).toBe('Too many words. Usage: fuel fill');
     expect(c.usageFor('fuel ')).toBe('fuel [litres|half] | <fill> …');
     expect(c.run('help fuel')).toBe(
-      'fuel [litres|half] | <fill> …: show or set the fuel\n  [litres|half]: L\n  fuel fill: fill the tank\nExamples:\n  fuel\n  fuel 30\n  fuel fill',
+      'fuel [litres|half] | <fill> …: show or set the fuel\n  - litres|half (optional): L\n  fuel fill: fill the tank\nExamples:\n  fuel\n  fuel 30\n  fuel fill',
     );
   });
 

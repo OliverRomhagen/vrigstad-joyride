@@ -16,10 +16,13 @@ export interface Call {
   readonly source: CallSource;
 }
 
-/** One argument as help shows it: `<place>`, and what it is. */
+/** One argument as help shows it: `- paint (optional): blå, röd`. */
 export interface ParamHelp {
-  readonly shown: string;
-  readonly help: string;
+  readonly name: string;
+  readonly optional?: boolean;
+  readonly help?: string;
+  /** the words it takes, read each time help is shown, since the set can change while the game runs */
+  options?(): readonly string[];
 }
 
 export interface Command {
@@ -309,7 +312,7 @@ export class Commands {
     const subs = Object.entries(cmd.subcommands ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
     return [
       `${usage({ path, cmd })}: ${cmd.help}${aka}`,
-      ...(cmd.params ?? []).map(p => `  ${p.shown}: ${p.help}`),
+      ...(cmd.params ?? []).map(p => paramLine(p)),
       ...subs.map(([n, sub]) => `  ${usage({ path: `${path} ${n}`, cmd: sub })}: ${sub.help}`),
       ...(cmd.details ? [cmd.details] : []),
       ...(cmd.examples?.length ? ['Examples:', ...cmd.examples.map(e => `  ${e}`)] : []), // one a line: an example may hold a comma
@@ -360,6 +363,20 @@ function onceOnly(found: Found, call: Call): () => Outcome {
     }
     return outcome;
   };
+}
+
+// help names an argument's words up to this many; past it, a list that long is no help, and Tab finds them
+const OPTIONS_IN_HELP = 30;
+
+/** An argument's line in `help <command>`: its words, then what it is: `- place: kiosk, torget (a place on the map)`. */
+function paramLine({ name, optional, help, options }: ParamHelp) {
+  const all = options?.() ?? [];
+  const words =
+    all.length > OPTIONS_IN_HELP
+      ? `${all.length} choices, Tab lists them`
+      : [...all].sort((a, b) => a.localeCompare(b, 'sv')).join(', ');
+  const text = words && help ? `${words} (${help})` : words || help;
+  return `  - ${name}${optional ? ' (optional)' : ''}${text ? ': ' + text : ''}`;
 }
 
 function usage({ path, cmd }: Pick<Found, 'path' | 'cmd'>) {
