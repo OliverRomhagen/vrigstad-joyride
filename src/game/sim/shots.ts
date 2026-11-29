@@ -538,7 +538,6 @@ function at(s: Shot, out: ShotHit) {
   out.target = -1;
 }
 
-// the ground as drawn, for a shot a world's ray cast let through: that ground is coarser, and has no curbs
 /**
  * With a world's ray cast: what the line from (x0, y0, z0) to (x1, y1, z1) meets first, the ground as drawn included.
  * The cast's own ground is coarser and can lie below it (by the water, between its samples), so a line that passes
