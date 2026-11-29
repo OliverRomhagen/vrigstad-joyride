@@ -139,6 +139,16 @@ describe('placeVegetation', () => {
     }
   });
 
+  it('grows nothing on a pavement or a car park, and keeps a town shrub off the square with its tree', () => {
+    // the streetscape paves the whole north-west quarter
+    const paved = { surfaceAt: (x: number, z: number) => (x < 0 && z < 0 ? 0.2 : null) };
+    const { layout: onStreet } = setUp({}, { street: paved });
+    expect(onStreet.rejected[VegetationCheck.PAVED]).toBeGreaterThan(0);
+    for (const p of onStreet.placements) expect(p.x < 0 && p.z < 0).toBe(false);
+    for (const p of of(VegetationContext.TOWN_GREEN).filter(s => s.kind === VegetationKind.SHRUBS))
+      expect(Math.hypot(p.x + 60, p.z + 120)).toBeGreaterThan(35);
+  });
+
   it('keeps new crowns apart', () => {
     for (const a of trees)
       for (const b of trees)

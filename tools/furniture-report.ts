@@ -11,11 +11,11 @@ import { furnitureExclusions, placeFurniture } from '../src/world/furniture/plac
 import { Heightfield } from '../src/world/heightfield';
 import { makeRnd } from '../src/world/random';
 import { RoadNetwork } from '../src/world/roads';
-import { buildStreetscape } from '../src/world/streetscape';
+import { buildStreetscape, StreetscapeIndex } from '../src/world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../src/world/streetscape-overrides';
 import { classifyStreetscape } from '../src/world/streetscape-rules';
 import { treeSpots } from '../src/world/trees';
-import { placeVegetation, VegetationContext, VegetationKind } from '../src/world/vegetation';
+import { placeVegetation, TreeArchetype, VegetationContext, VegetationKind } from '../src/world/vegetation';
 import { Water } from '../src/world/water';
 
 export function report() {
@@ -93,9 +93,18 @@ export function report() {
 
   // the town trees and riverside greenery (#250) come after the furniture, which their trunks keep clear of
   const t1 = performance.now();
-  const v = placeVegetation({ data: D, roads, buildings, heightfield, water, trees, furniture: f.placements });
+  const v = placeVegetation({
+    data: D,
+    roads,
+    buildings,
+    heightfield,
+    water,
+    trees,
+    furniture: f.placements,
+    street: new StreetscapeIndex(layout, D, heightfield),
+  });
   const vegMs = performance.now() - t1;
-  const count = (context: string, kind: string, archetype?: string) =>
+  const count = (context: VegetationContext, kind: VegetationKind, archetype?: TreeArchetype) =>
     v.placements.filter(p => p.context === context && p.kind === kind && (!archetype || p.archetype === archetype))
       .length;
   console.log(
@@ -104,7 +113,9 @@ export function report() {
       `mapped trees: ${D.t?.length ? D.t.length / 2 : 0} (street trees draw them; none generated here)`,
       ...Object.values(VegetationContext).map(
         c =>
-          `${c}: trees ${count(c, VegetationKind.TREE)} (broad ${count(c, VegetationKind.TREE, 'broad')}, dense ${count(c, VegetationKind.TREE, 'dense')}, light ${count(c, VegetationKind.TREE, 'light')}), shrub clusters ${count(c, VegetationKind.SHRUBS)}`,
+          `${c}: trees ${count(c, VegetationKind.TREE)} (${Object.values(TreeArchetype)
+            .map(a => `${a} ${count(c, VegetationKind.TREE, a)}`)
+            .join(', ')}), shrub clusters ${count(c, VegetationKind.SHRUBS)}`,
       ),
       'rejected: ' +
         Object.entries(v.rejected)

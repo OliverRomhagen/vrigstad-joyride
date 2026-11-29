@@ -17,7 +17,7 @@ import { WaterSurface } from '../world/mesh/water-surface';
 import { makeRnd } from '../world/random';
 import { BridgeMesh } from '../world/mesh/bridge-mesh';
 import { RoadNetwork } from '../world/roads';
-import { buildStreetscape } from '../world/streetscape';
+import { buildStreetscape, StreetscapeIndex } from '../world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
 import { classifyStreetscape } from '../world/streetscape-rules';
 import { LEGACY_LIGHT } from '../world/three-legacy';
@@ -269,7 +269,7 @@ const vegetationMat = (function () {
   const roads = new RoadNetwork(D, heightfield), buildings = new BuildingIndex(D);
   const water = new Water(D, roads, { bodies: waterBodies, ground: unexaggerated }), trees = forestSpots.slice();
   for (const t of street.trees) trees.push(t.x, t.z, 0.75);
-  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees });
+  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees, street: new StreetscapeIndex(street, D, heightfield) });
   const draw = new VegetationRenderer(placements, { groundAt: hAt, colour: t => new THREE.Color(VEGETATION_PALETTE[t]), forceLevel: DetailLevel.FAR, castShadows: false });
   scene.add(...draw.meshes);
   return draw.material;

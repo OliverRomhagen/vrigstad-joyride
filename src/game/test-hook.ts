@@ -49,7 +49,7 @@ export interface TestHookDeps {
   debugFurniture: boolean;
   vegetation: {
     layout: VegetationLayout;
-    draw: Pick<VegetationRenderer, 'drawn' | 'triangles' | 'visible' | 'chunkCount'>;
+    draw: Pick<VegetationRenderer, 'kept' | 'triangles' | 'visible' | 'chunkCount'>;
     quality: string;
     ms: number;
   };
@@ -114,7 +114,7 @@ export function installTestHook(g: TestHookDeps) {
         openGrass: trees(VegetationContext.OPEN_GRASS),
       },
       shrubs: layout.placements.filter(p => p.kind === VegetationKind.SHRUBS).length,
-      drawn: draw.drawn, // after the quality's thinning
+      drawn: draw.kept.length, // after the quality's thinning
       quality,
       chunks: draw.chunkCount,
       visible: draw.visible, // chunks at each level

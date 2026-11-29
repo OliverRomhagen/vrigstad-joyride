@@ -61,8 +61,8 @@ const modelKey = (archetype: TreeArchetype | null, template: number) => `${arche
 
 export class VegetationRenderer {
   readonly meshes: THREE.Mesh[] = [];
-  /** how many placements are drawn after the quality's thinning */
-  readonly drawn: number;
+  /** the placements drawn after the quality's thinning */
+  readonly kept: readonly VegetationPlacement[];
   /** triangles in every chunk at each level */
   readonly triangles: [number, number, number] = [0, 0, 0];
   private readonly chunks: Chunk[] = [];
@@ -82,7 +82,7 @@ export class VegetationRenderer {
     this.forced = options.forceLevel ?? null;
     // thinning by each placement's own hash, so the same ones go every time
     const kept = placements.filter(p => hash01(p.id, 'quality') < quality.keep[p.priority]);
-    this.drawn = kept.length;
+    this.kept = kept;
 
     const model = (p: VegetationPlacement, level: DetailLevel) => {
       const key = modelKey(p.archetype, p.template);

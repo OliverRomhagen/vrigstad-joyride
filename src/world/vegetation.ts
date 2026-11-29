@@ -67,6 +67,8 @@ export const VegetationCheck = {
   FURNITURE: 'furniture',
   TREE: 'tree',
   SPACING: 'spacing',
+  /** on a pavement, a verge or a car park */
+  PAVED: 'paved',
 } as const;
 export type VegetationCheck = (typeof VegetationCheck)[keyof typeof VegetationCheck];
 
@@ -81,6 +83,8 @@ export interface VegetationInput {
   trees: readonly number[];
   /** street furniture, which trunks keep clear of */
   furniture?: readonly { x: number; z: number }[];
+  /** the streetscape's raised strips and car parks (#187), which nothing grows through */
+  street?: { surfaceAt(x: number, z: number): number | null };
 }
 
 export interface VegetationLayout {
@@ -280,6 +284,7 @@ export function placeVegetation(input: VegetationInput): VegetationLayout {
     if (water.inWater(c.x, c.z) || waterDistance(c.x, c.z, 2) < (tree ? TREE_WATER_M : SHRUB_WATER_M))
       return VegetationCheck.WATER;
     if (roadTooNear(c)) return VegetationCheck.ROAD;
+    if (input.street && input.street.surfaceAt(c.x, c.z) !== null) return VegetationCheck.PAVED;
     if (within(junctions, c.x, c.z, JUNCTION_M)) return VegetationCheck.JUNCTION;
     if (within(crossings, c.x, c.z, tree ? CROSSING_TREE_M : CROSSING_SHRUB_M)) return VegetationCheck.CROSSING;
     probe.x = c.x;
@@ -420,7 +425,10 @@ function townGreen(
         const id = `${key}:s`;
         const a = hash01(id, 'angle') * Math.PI * 2;
         const d = first.r * (0.5 + hash01(id, 'd') * 0.4);
-        out.push(candidate(id, VegetationContext.TOWN_GREEN, x + Math.cos(a) * d, z + Math.sin(a) * d, null, 0));
+        const sx = x + Math.cos(a) * d;
+        const sz = z + Math.sin(a) * d;
+        // kept with its tree: off the square and out of zoned land, as the tree is
+        if (isTownGreen(sx, sz)) out.push(candidate(id, VegetationContext.TOWN_GREEN, sx, sz, null, 0));
       }
     }
 }

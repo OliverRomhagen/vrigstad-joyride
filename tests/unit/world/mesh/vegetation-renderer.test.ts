@@ -83,9 +83,9 @@ describe('VegetationRenderer', () => {
   it('keeps every landmark tree at low quality, thins the rest the same way every time', () => {
     const landmarks = PLACEMENTS.filter(p => p.priority === VegetationPriority.LANDMARK).length;
     const low = new VegetationRenderer(PLACEMENTS, { ...options, quality: VegetationQuality.LOW });
-    expect(low.drawn).toBeLessThan(PLACEMENTS.length);
-    expect(low.drawn).toBeGreaterThanOrEqual(landmarks);
-    expect(new VegetationRenderer(PLACEMENTS, { ...options, quality: VegetationQuality.LOW }).drawn).toBe(low.drawn);
+    expect(low.kept.length).toBeLessThan(PLACEMENTS.length);
+    expect(low.kept.filter(p => p.priority === VegetationPriority.LANDMARK).length).toBe(landmarks);
+    expect(new VegetationRenderer(PLACEMENTS, { ...options, quality: VegetationQuality.LOW }).kept).toEqual(low.kept);
     const far = low.meshes.filter(m => !(m instanceof THREE.InstancedMesh));
     const count = (q: VegetationQuality) =>
       new VegetationRenderer(PLACEMENTS, { ...options, quality: q }).triangles[DetailLevel.FAR];
