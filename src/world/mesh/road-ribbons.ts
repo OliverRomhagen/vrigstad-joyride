@@ -2,7 +2,8 @@ import '../three-legacy';
 import * as THREE from 'three';
 import { ROAD_WIDTH_M, type Surface, surfaceOf } from '../data';
 import type { Heightfield } from '../heightfield';
-import { resample, ribbonEdges, STEP_M } from '../polyline';
+import { clamp } from '../math';
+import { arcLengths, polylineLength, resample, ribbonEdges, STEP_M } from '../polyline';
 import { nodeKey, type Point, type RoadNetwork, ribbonLiftM, SOFTNESS } from '../roads';
 
 export interface RoadRibbonOptions {
@@ -25,6 +26,12 @@ export interface RoadRibbonOptions {
  * length at every junction whatever the sampling.
  */
 export const SURFACE_BLEND_M = 4;
+/**
+ * a softer road that crosses a harder one at an angle comes out from under it further along: half its width over the
+ * sine of the angle. Below this sine (about 17°) the angle stops counting, so a nearly parallel road doesn't push the
+ * fade far down the softer one
+ */
+const MIN_CROSSING_SIN = 0.3;
 /** bridge roads are cut every metre, so the ribbon follows the deck's crest (m) */
 const BRIDGE_STEP_M = 1;
 
@@ -62,7 +69,7 @@ export class RoadRibbons {
     this.surfaceColours = surfaceColours;
     const positions: number[][] = Array.from({ length: CENTRE_LINE + 1 }, () => []);
     const colours: number[][] = Array.from({ length: CENTRE_LINE }, () => []);
-    /** `alongByVertex`, when given, gets each pushed vertex's distance along the road (m); returns the road's length */
+    /** `alongByVertex`, when given, gets each pushed vertex's distance along the road (m) */
     const ribbon = (
       ri: number,
       out: number[],
@@ -75,12 +82,10 @@ export class RoadRibbons {
       const q = resample(points, onBridge ? BRIDGE_STEP_M : STEP_M);
       const y = (x: number, z: number) =>
         (onBridge ? heightOf?.(ri, x, z, lift) : undefined) ?? heightfield.heightAt(x, z) + lift;
+      const alongs = arcLengths(q);
       let pl: number[] = [];
       let pr: number[] = [];
-      let along = 0;
-      let before = 0;
       for (let i = 0; i < q.length; i++) {
-        if (i > 0) along += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]);
         const { lx, lz, rx, rz } = ribbonEdges(q, i, width);
         const l = [lx, y(lx, lz), lz];
         const r = [rx, y(rx, rz), rz];
@@ -105,13 +110,13 @@ export class RoadRibbons {
             pr[1],
             pr[2],
           );
+          const before = alongs[i - 1],
+            along = alongs[i];
           alongByVertex?.push(before, along, along, before, along, before); // pl, l, r, pl, r, pr
         }
         pl = l;
         pr = r;
-        before = along;
       }
-      return along;
     };
     const { lines } = roads;
     const surfaceByRoad = lines.map(r => surfaceOf(r));
@@ -125,9 +130,27 @@ export class RoadRibbons {
         else if (!list.includes(ri)) list.push(ri);
       }
     });
-    // what road ri fades in from at its end p: the hardest other surface there, if harder than ri's, and how far from p
-    // the widest road of that surface reaches (m), where ri comes out from under it
-    const fadeFrom = (ri: number, p: Point) => {
+    // how far along a road leaving p towards `next` it comes out from under road o (m). One that ends at p stops there,
+    // with no cap: 0. One that passes through: half its width, over the sine of the angle the two cross at
+    const edgeOf = (o: number, key: string, p: Point, next: Point) => {
+      const q = lines[o].p,
+        last = q.length - 1,
+        closed = nodeKey(q[0]) === nodeKey(q[last]),
+        j = q.findIndex(v => nodeKey(v) === key);
+      if (!closed && (j === 0 || j === last)) return 0;
+      // o's way through p, from the vertex before it to the one after (round the join, on a closed road)
+      const a = j === 0 || j === last ? q[last - 1] : q[j - 1],
+        b = j === 0 || j === last ? q[1] : q[j + 1],
+        ox = b[0] - a[0],
+        oz = b[1] - a[1],
+        dx = next[0] - p[0],
+        dz = next[1] - p[1],
+        sin = Math.abs(ox * dz - oz * dx) / (Math.hypot(ox, oz) * Math.hypot(dx, dz) || 1);
+      return ROAD_WIDTH_M[lines[o].c] / 2 / Math.max(sin, MIN_CROSSING_SIN);
+    };
+    // what road ri fades in from at its end p, leaving towards `next`: the hardest other surface there, if harder than
+    // ri's, and how far along ri from p the widest road of that surface reaches (m), where ri comes out from under it
+    const fadeFrom = (ri: number, p: Point, next: Point) => {
       const mine = SOFTNESS[surfaceByRoad[ri]];
       let from: Surface | null = null;
       let edgeM = 0;
@@ -139,10 +162,7 @@ export class RoadRibbons {
           from = surfaceByRoad[o];
           edgeM = 0;
         }
-        // a road that ends here stops at the node, with no cap, so ri comes out from under it there, not half its width on
-        const q = lines[o].p,
-          endsHere = nodeKey(q[0]) === key || nodeKey(q[q.length - 1]) === key;
-        edgeM = Math.max(edgeM, endsHere ? 0 : ROAD_WIDTH_M[lines[o].c] / 2);
+        edgeM = Math.max(edgeM, edgeOf(o, key, p, next));
       }
       return from === null ? null : { colour: this.linear(from), edgeM };
     };
@@ -153,14 +173,15 @@ export class RoadRibbons {
         surface = surfaceByRoad[ri],
         own = this.linear(surface),
         lift = ribbonLiftM(r);
-      const start = fadeFrom(ri, r.p[0]),
-        end = fadeFrom(ri, r.p[r.p.length - 1]);
+      const last = r.p.length - 1,
+        start = fadeFrom(ri, r.p[0], r.p[1]),
+        end = fadeFrom(ri, r.p[last], r.p[last - 1]);
       if (!start && !end) {
         const from = out.length;
         ribbon(ri, out, r.p, ROAD_WIDTH_M[r.c], lift);
         for (let k = from; k < out.length; k += 3) colours[r.c].push(own.r, own.g, own.b);
       } else {
-        const length = pathLength(r.p);
+        const length = polylineLength(r.p);
         const cuts = [
           ...(start ? [start.edgeM, start.edgeM + SURFACE_BLEND_M] : []),
           ...(end ? [length - end.edgeM - SURFACE_BLEND_M, length - end.edgeM] : []),
@@ -169,8 +190,8 @@ export class RoadRibbons {
         ribbon(ri, out, cutAt(r.p, cuts), ROAD_WIDTH_M[r.c], lift, alongByVertex);
         for (const along of alongByVertex) {
           mixed.copy(own);
-          if (start) mixed.lerpColors(start.colour, mixed, clamp01((along - start.edgeM) / SURFACE_BLEND_M));
-          if (end) mixed.lerpColors(end.colour, mixed, clamp01((length - end.edgeM - along) / SURFACE_BLEND_M));
+          if (start) mixed.lerpColors(start.colour, mixed, clamp((along - start.edgeM) / SURFACE_BLEND_M, 0, 1));
+          if (end) mixed.lerpColors(end.colour, mixed, clamp((length - end.edgeM - along) / SURFACE_BLEND_M, 0, 1));
           colours[r.c].push(mixed.r, mixed.g, mixed.b);
         }
       }
@@ -227,15 +248,6 @@ export class RoadRibbons {
     }
   }
 }
-
-const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
-
-const pathLength = (points: readonly Point[]) => {
-  let length = 0;
-  for (let i = 1; i < points.length; i++)
-    length += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
-  return length;
-};
 
 /** The polyline with a vertex added at each of the distances along it (m) that falls strictly inside it. */
 export function cutAt(points: readonly Point[], alongs: readonly number[]): Point[] {
