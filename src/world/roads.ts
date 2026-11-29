@@ -1,4 +1,4 @@
-import { ROAD_WIDTH_M, RoadClass, type WorldData } from './data';
+import { ROAD_WIDTH_M, RoadClass, Surface, surfaceOf, type WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { segmentDistance } from './polygon';
 
@@ -8,6 +8,8 @@ export interface RoadLine {
   p: Point[];
   c: RoadClass;
   n: string;
+  /** surface=*, when mapped: read it through surfaceOf (#399) */
+  sf?: Surface;
 }
 
 export interface NearestRoad {
@@ -29,6 +31,33 @@ const ROAD_LIFT_STEP_M = 0.03;
 
 /** Height of each road class's ribbon above the terrain (m); groundAt puts people and cars on top of it. */
 export const roadLiftM = (c: RoadClass) => ROAD_LIFT_M - c * ROAD_LIFT_STEP_M;
+
+/**
+ * how soft each surface is: the softer of two roads that meet sits lower, so the harder one draws on top. The ground
+ * texture paints in the same order
+ */
+export const SOFTNESS: Readonly<Record<Surface, number>> = {
+  [Surface.UNKNOWN]: 0,
+  [Surface.ASPHALT]: 0,
+  [Surface.CONCRETE]: 0,
+  [Surface.PAVING]: 1,
+  [Surface.GRAVEL]: 2,
+  [Surface.UNPAVED]: 3,
+  [Surface.GRASS]: 3,
+};
+/**
+ * each step of SOFTNESS lowers a ribbon this far below its class's lift (m): roads of one class share a mesh and a
+ * polygon offset, so without it two surfaces meeting at a node fight where their ends overlap. 3 steps stay under the
+ * 3 cm between classes, so a bigger class still draws on top
+ */
+const SURFACE_LIFT_STEP_M = 0.006;
+
+/**
+ * Height of a road's ribbon above the terrain (m): its class's lift, less a little for a softer surface. Everything that
+ * meets the ribbon (the streetscape, groundAt) uses it, so they stay level with it
+ */
+export const ribbonLiftM = (road: Pick<RoadLine, 'c' | 'sf'>) =>
+  roadLiftM(road.c) - SOFTNESS[surfaceOf(road)] * SURFACE_LIFT_STEP_M;
 
 /** Key of a junction: road vertices within half a metre of each other share one. */
 export const nodeKey = (p: Point) => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
@@ -59,7 +88,7 @@ export class RoadNetwork {
     this.lines = data.r.map(r => {
       const p: Point[] = [];
       for (let i = 0; i < r.p.length; i += 2) p.push([r.p[i], r.p[i + 1]]);
-      return { p, c: r.c, n: r.n };
+      return r.sf ? { p, c: r.c, n: r.n, sf: r.sf } : { p, c: r.c, n: r.n };
     });
 
     this.lines.forEach((r, ri) => {
@@ -147,9 +176,9 @@ export class RoadNetwork {
     const list = this.grid.get(cellKey(x, z));
     if (list) {
       for (let i = 0; i < list.length; i += 5) {
-        const c = this.lines[list[i + 4]].c;
-        const d = segmentDistance(x, z, list[i], list[i + 1], list[i + 2], list[i + 3]) - ROAD_WIDTH_M[c] / 2;
-        if (d < 1) lift = Math.max(lift, roadLiftM(c) * Math.min(1, 1 - d));
+        const road = this.lines[list[i + 4]];
+        const d = segmentDistance(x, z, list[i], list[i + 1], list[i + 2], list[i + 3]) - ROAD_WIDTH_M[road.c] / 2;
+        if (d < 1) lift = Math.max(lift, ribbonLiftM(road) * Math.min(1, 1 - d));
       }
     }
     return this.heightfield.heightAt(x, z) + lift;

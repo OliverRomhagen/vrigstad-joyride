@@ -1,7 +1,7 @@
 // Shots (#17, lab: pickadoll): the weapons, how a shot flies and what it hits. A proof of concept for trying weapons
 // and ammo side by side: the weapon decides how a shot is delivered, the ammo (./ammo.ts) what it does on landing.
 // Plain data and functions: no three.js, no DOM.
-import type { CarMode } from '../cars';
+import { CarMode } from '../cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
 import { SurfaceKind } from './physics-world';
@@ -462,7 +462,7 @@ export function slideCar(
   dz: number,
   knockbackNs: number,
 ): boolean {
-  if (c.mode !== 'parked' || knockbackNs < CAR_HOLD_NS) return false;
+  if (c.mode !== CarMode.PARKED || knockbackNs < CAR_HOLD_NS) return false;
   c.x += dx * knockbackNs * CAR_SLIDE_M_PER_NS;
   c.z += dz * knockbackNs * CAR_SLIDE_M_PER_NS;
   return true;
