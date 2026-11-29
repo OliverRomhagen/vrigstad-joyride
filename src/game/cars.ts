@@ -6,7 +6,7 @@ import { ROAD_WIDTH_M as ROAD_W } from '../world/data';
 import { clamp, wrap } from '../world/math';
 import { nodeKey, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
-import { choice, command, described, optional } from './command-args';
+import { choice, command, optional } from './command-args';
 import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
@@ -271,14 +271,13 @@ export class Fleet {
     commands.register(
       'car',
       command({
-        help: 'park a car next to you: of that model, in that paint, or a random one of either',
+        help: 'park a car next to you',
+        details: 'What you leave out is random, and a paint can stand alone: a random car in that paint.',
         examples: ['car', 'car volvo240', 'car guldmetallic', 'car traktor guldmetallic'],
         args: [
-          described(
-            optional(choice('model', () => [...ids, ...names])),
-            'a car type or one of its models, or a paint for a random car',
-          ),
-          described(optional(choice('paint', names)), 'a paint by name; left out, one of the car’s own'),
+          // the first word can be a paint, but help names the paints once, at the second
+          optional({ ...choice('model', () => [...ids, ...names]), options: () => ids }),
+          optional(choice('paint', names)),
         ],
         run: ({ model: first, paint: second }) => {
           if (this.g.inCar) return 'Get out of the car first.';
