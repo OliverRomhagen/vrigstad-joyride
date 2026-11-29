@@ -29,7 +29,9 @@ const TALK_M = 3; // how close you stand to talk to him
 const SALE_REACH_M = 5; // his price stays on the plate while you stand this close to the car; a little over the reach to get in
 const NO_POLICE = OWNER_SAYS + '”En polisbil? Ä du inte klok? Den rör ja inte.”';
 const CHASED = OWNER_SAYS + '”Inte mä snuten i hälarna! Kom tebaks när du ä av mä dom.”';
-const SHORT = (kr: number) => OWNER_SAYS + '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
+/** Plåt-Pelle's line when the wallet is short, without his name: the garage says it over the shelf. */
+export const shortLine = (kr: number) => '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
+const SHORT = (kr: number) => OWNER_SAYS + shortLine(kr);
 const UPGRADE_NAMES: Readonly<Record<Upgrade, string>> = {
   engine: 'Trimma motorn',
   springs: 'Sportfjädring',
