@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Car } from '../../../src/game/cars';
+import { type Car, CarMode } from '../../../src/game/cars';
 import type { Cat } from '../../../src/game/cats';
 import { Crashes } from '../../../src/game/crashes';
 import { noMods } from '../../../src/game/sim/upgrades';
@@ -8,14 +8,14 @@ import { newGameState } from '../../../src/game/state';
 const HARD_MS = 27; // 20 m/s over CRASH_MIN_MS: 45 damage, and it hurts the driver
 // only what a crash reads of a car
 const car = (o: Partial<Car> = {}) =>
-  ({ x: 0, z: 0, v: 0, mode: 'parked', dmg: 0, hitAt: -9, mods: noMods(), ...o }) as Car;
+  ({ x: 0, z: 0, v: 0, mode: CarMode.PARKED, dmg: 0, hitAt: -9, mods: noMods(), ...o }) as Car;
 
 function crashes(o: { cat?: boolean; viewer?: { x: number; z: number }; god?: boolean } = {}) {
   const game = newGameState(),
     toasts: string[] = [],
     hurts: number[] = [],
     shakes: number[] = [];
-  const pcar = car({ mode: 'player' });
+  const pcar = car({ mode: CarMode.PLAYER });
   game.inCar = true;
   game.pcar = pcar;
   const owned = o.cat ? ({ name: 'Måns', ride: pcar } as unknown as Cat) : null;
@@ -78,7 +78,7 @@ describe('Crashes.crash', () => {
   it('tells you a police car is wrecked only when it happens near the camera', () => {
     const near = crashes(),
       far = crashes({ viewer: { x: 500, z: 0 } });
-    for (const t of [near, far]) t.c.crash(car({ mode: 'police', dmg: 90 }), null, HARD_MS);
+    for (const t of [near, far]) t.c.crash(car({ mode: CarMode.POLICE, dmg: 90 }), null, HARD_MS);
     expect(near.toasts).toHaveLength(1);
     expect(near.toasts[0]).toMatch(/^”.+” The police car is wrecked\.$/); // your line, then what happened
     expect(far.toasts).toEqual([]);

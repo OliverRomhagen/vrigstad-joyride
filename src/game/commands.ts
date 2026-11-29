@@ -5,8 +5,8 @@
 /** Who may run a command: `dev` only in dev mode (the default), `player` always. */
 export type Access = 'dev' | 'player';
 
-/** Where a line came from, so a hook can tell a typed line from a script or a test. */
-export type CallSource = 'console' | 'url' | 'script' | 'panel' | 'test';
+/** Where a line came from, so a hook can tell a typed line from a script or a test; `input` is a key, a touch or a gamepad button. */
+export type CallSource = 'console' | 'input' | 'url' | 'script' | 'panel' | 'test';
 
 /** One run of a command, as the command and the hooks see it. */
 export interface Call {
@@ -39,20 +39,65 @@ export interface Command {
   aliases?: readonly string[];
   /**
    * Commands under this one, by name: `tune set …` runs `set` with the words after it. A word that names none runs this
-   * command's own `run` (group() refuses it). They share its access; help, `--help`, Tab and the usage line reach them.
+   * command's own `run` (a group() without one refuses it). They share its access; help, `--help`, Tab and the usage line reach them.
    */
   subcommands?: Readonly<Record<string, Command>>;
   /** The words that fit at argument `index` (0 is the first after the name), given the arguments before it. */
   complete?(index: number, before: readonly string[]): readonly string[];
-  /** Runs the command with the words after its name; returns the line to show. Throw a UsageError for bad arguments. */
-  run(args: string[], call: Call): string;
+  /**
+   * Runs the command with the words after its name; returns the line to show, which means it was done, or `refuse(…)`
+   * when the game's rules said no. Throw a UsageError for bad arguments.
+   */
+  run(args: string[], call: Call): string | Outcome;
+}
+
+/** What a run came to: `ok` with the line to show, or not `ok` with which refusal it was and the reason to show. */
+export type Outcome =
+  | { readonly ok: true; readonly text: string }
+  | {
+      readonly ok: false;
+      readonly text: string;
+      /**
+       * Which refusal it was: a kebab-case name that code matches on (`too-fast`), so a tutorial, a sound or a test
+       * never compares the sentence, which stays free to be reworded. Every refusal has one.
+       */
+      readonly code: string;
+    };
+
+/** The refusals the registry gives itself; a command names its own (`no-car-in-reach`). */
+export const REFUSAL = {
+  /** no command by that name */
+  UNKNOWN_COMMAND: 'unknown-command',
+  /** the command needs dev mode */
+  NOT_ALLOWED: 'not-allowed',
+  /** arguments the command can't use: the text is its usage line */
+  USAGE: 'usage',
+  /** a hook answered without running the command, with a line or an Outcome that named no refusal of its own */
+  HOOK: 'hook',
+  /** the command, or a hook inside this one, threw, and a hook caught the error and answered with a line or an Outcome */
+  ERROR: 'error',
+} as const;
+
+/**
+ * The outcome of a command that understood its line but didn't do it: `return refuse('no-car-in-reach', 'No car in
+ * reach.')`, the refusal's name and the reason to show. Returned, not thrown: the rule that says no is a plain
+ * function that other code calls too.
+ */
+export function refuse(code: string, reason: string): Outcome {
+  // typeof first: test() would read a missing code as the word "undefined", which is kebab-case
+  if (typeof code !== 'string' || !NAME.test(code)) throw new Error('refusal codes are kebab-case: ' + code);
+  return { ok: false, text: reason, code };
 }
 
 /**
  * Wraps every run, for logging, recording or refusing: return `next()` to run the command (and the hooks inside this
- * one), or a line of your own to stop it. The first hook added is the outermost.
+ * one), or a line or `refuse(…)` of your own to stop it, which counts as a refusal (`hook`, or the name you gave).
+ * `next()` gives the Outcome, so a hook can keep only the runs that were done. A hook that ran the command and returns
+ * a line, or an Outcome, changes only what is shown: whether it was done, and its refusal's name, stay what `next()`
+ * said. One that catches an error from `next()` (the command's, or an inner hook's) and answers, with a line or an
+ * Outcome, gives an `error`, not a refusal of its own. The first hook added is the outermost.
  */
-export type Hook = (call: Call, next: () => string) => string;
+export type Hook = (call: Call, next: () => Outcome) => Outcome | string;
 
 /** Thrown by a command for arguments it can't use; the console shows its usage line. */
 export class UsageError extends Error {}
@@ -63,6 +108,8 @@ export interface CommandsOptions {
 }
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/; // kebab-case, as every name people type is (AGENTS.md, Naming)
+/** Whether a name is kebab-case, as every name people type is: `dusk-torget`. */
+export const isKebabCase = (name: string) => NAME.test(name);
 /** The longest a command's one line of help can be, so `help` stays a list you can read. */
 export const HELP_MAX = 80;
 const HELP_FLAGS = ['--help', '-h'];
@@ -127,42 +174,78 @@ export class Commands {
     return [...this.byName.keys()].filter(n => this.canRun(this.byName.get(n) as Command)).sort();
   }
 
-  /** Runs one line; returns what to show, or '' for an empty line. */
+  /** Runs one line; returns what to show, or '' for an empty line. For whether it was done, see execute(). */
   run(line: string, source: CallSource = 'console'): string {
+    return this.execute(line, source).text;
+  }
+
+  /**
+   * Runs one line; returns what it came to. Not `ok`: a refusal, by the command or by a hook, arguments the command
+   * can't use, an unknown command, and one that isn't allowed here. Everything else is `ok`, an empty line and an
+   * answer to --help included.
+   */
+  execute(line: string, source: CallSource = 'console'): Outcome {
     const [typed, ...args] = line.trim().split(/\s+/).filter(Boolean);
-    if (!typed) return '';
+    if (!typed) return done('');
     const name = this.resolve(typed.toLowerCase());
     const cmd = name === undefined ? undefined : this.byName.get(name);
-    if (!cmd || name === undefined) return `Unknown command: ${typed}. Type help for the list.`;
-    if (!this.canRun(cmd)) return `${name} works in dev mode only (?dev).`;
+    if (!cmd || name === undefined)
+      return refuse(REFUSAL.UNKNOWN_COMMAND, `Unknown command: ${typed}. Type help for the list.`);
+    if (!this.canRun(cmd)) return refuse(REFUSAL.NOT_ALLOWED, `${name} works in dev mode only (?dev).`);
     const found = descend(name, cmd, args);
     // every command answers --help the same way, before it runs, so none can forget to
-    if (found.args.length === 1 && HELP_FLAGS.includes(found.args[0])) return this.helpFor(found);
+    if (found.args.length === 1 && HELP_FLAGS.includes(found.args[0])) return done(this.helpFor(found));
     const call: Call = { name, args, source };
-    let ran = false,
-      answer = '',
-      failure: { err: unknown } | undefined;
-    // runs the command once, however many times the hooks call next(): a second call gets the same line back, or the
-    // same error, so a hook that retries can't run a command that threw halfway a second time
-    const inner = () => {
-      if (ran) {
-        if (failure) throw failure.err;
-        return answer;
-      }
-      ran = true;
-      try {
-        answer = found.cmd.run(found.args, call);
-      } catch (err) {
-        if (!(err instanceof UsageError)) {
-          failure = { err };
-          throw err;
-        }
-        answer = `${err.message ? err.message + ' ' : ''}Usage: ${usage(found)}`;
-      }
-      return answer;
-    };
-    // the first hook is the outermost: fold from the last one in
-    const chain = this.hooks.reduceRight<() => string>((next, hook) => () => hook(call, next), inner);
+    return this.throughHooks(call, onceOnly(found, call));
+  }
+
+  /**
+   * Runs a text of lines split on `;`, in order, each as execute() runs one, and stops after the first that isn't `ok`.
+   * Gives back each line it ran with what it came to, the one that stopped it last. Empty lines are skipped.
+   */
+  executeLines(text: string, source: CallSource): LineRun[] {
+    const runs: LineRun[] = [];
+    for (const line of splitLines(text)) {
+      const outcome = this.execute(line, source);
+      runs.push({ line, outcome });
+      if (!outcome.ok) break;
+    }
+    return runs;
+  }
+
+  /**
+   * Runs `inner` inside every hook; the first hook added is the outermost. What a hook that never called next()
+   * returns, a line or an Outcome, stopped the command, so it is a refusal. What one that did call it returns only
+   * changes what is shown: the command ran, and saying it didn't would have E tell you "no" after it got you into the
+   * car.
+   */
+  private throughHooks(call: Call, inner: () => Outcome): Outcome {
+    // fold from the last hook in, so the first is the outermost
+    const chain = this.hooks.reduceRight<() => Outcome>(
+      (next, hook) => () => {
+        let inside: Outcome | undefined;
+        let crashed = false;
+        const answer = hook(call, () => {
+          try {
+            inside = next();
+          } catch (err) {
+            crashed = true;
+            throw err;
+          }
+          return inside;
+        });
+        const text = typeof answer === 'string' ? answer : answer.text;
+        // whatever a hook returns, whether the command was done is what next() said, so only the text can change
+        if (inside) return { ...inside, text };
+        // one that caught the command's error ran it, and it wasn't done: not a refusal of the hook's own
+        if (crashed) return refuse(REFUSAL.ERROR, text);
+        // one that never called next() stopped the command, so it refused, whatever it says: its own refusal's name, if
+        // it gave one, else `hook`
+        const code = typeof answer !== 'string' && !answer.ok ? answer.code : undefined;
+        return refuse(code ?? REFUSAL.HOOK, text);
+      },
+      inner,
+    );
     return chain();
   }
 
@@ -180,9 +263,10 @@ export class Commands {
     if (!cmd || name === undefined || !this.canRun(cmd)) return [];
     // the words before the cursor that name a subcommand lead to it; the cursor's word may be one
     const found = descend(name, cmd, words.slice(1));
-    if (found.cmd.subcommands) return found.args.length ? [] : fits(Object.keys(found.cmd.subcommands)).sort();
+    // a group offers its subcommands for the first word, and what its own arguments offer when it runs by itself
     const before = found.args;
-    return fits(found.cmd.complete?.(before.length, before) ?? []).sort();
+    const below = found.cmd.subcommands && before.length === 0 ? Object.keys(found.cmd.subcommands) : [];
+    return fits([...below, ...(found.cmd.complete?.(before.length, before) ?? [])]).sort();
   }
 
   /** The usage line of the command a line starts with (`go <place> [speed]`), for the hint under the input. */
@@ -233,6 +317,51 @@ export class Commands {
   }
 }
 
+/** One line of a text that executeLines() ran, and what it came to. */
+export interface LineRun {
+  readonly line: string;
+  readonly outcome: Outcome;
+}
+
+/** The lines of a text split on `;`, trimmed, without the empty ones: `go torget; time dusk` is two lines. */
+export function splitLines(text: string): string[] {
+  return text
+    .split(';')
+    .map(l => l.trim())
+    .filter(Boolean);
+}
+
+function done(text: string): Outcome {
+  return { ok: true, text };
+}
+
+/**
+ * The run of one command, as the hooks call it: it runs once, however many times they call next(). A second call gets
+ * the same outcome back, or the same error, so a hook that retries can't run a command that threw halfway a second
+ * time. Arguments the command can't use come back as a refusal with its usage line.
+ */
+function onceOnly(found: Found, call: Call): () => Outcome {
+  let outcome: Outcome | undefined, failure: { err: unknown } | undefined;
+  return () => {
+    if (failure) throw failure.err;
+    if (outcome) return outcome;
+    try {
+      const answer = found.cmd.run(found.args, call);
+      // an Outcome the command built itself is checked as refuse() checks one: a refusal needs its kebab-case name
+      // (a bad one throws, as a bug in the command), and a done run carries none
+      outcome =
+        typeof answer === 'string' ? done(answer) : answer.ok ? done(answer.text) : refuse(answer.code, answer.text);
+    } catch (err) {
+      if (!(err instanceof UsageError)) {
+        failure = { err };
+        throw err;
+      }
+      outcome = refuse(REFUSAL.USAGE, `${err.message ? err.message + ' ' : ''}Usage: ${usage(found)}`);
+    }
+    return outcome;
+  };
+}
+
 function usage({ path, cmd }: Pick<Found, 'path' | 'cmd'>) {
   return `${path} ${cmd.usage ?? ''}`.trimEnd();
 }
@@ -241,9 +370,12 @@ function usage({ path, cmd }: Pick<Found, 'path' | 'cmd'>) {
 function descend(path: string, cmd: Command, args: string[]): Found {
   let found: Found = { path, cmd, args };
   for (;;) {
-    const sub = found.args[0] && found.cmd.subcommands?.[found.args[0].toLowerCase()];
+    // its own names only: `constructor` and `__proto__` are on every object, and are no subcommands
+    const word = found.args[0]?.toLowerCase(),
+      subs = found.cmd.subcommands;
+    const sub = word !== undefined && subs && Object.hasOwn(subs, word) ? subs[word] : undefined;
     if (!sub) return found;
-    found = { path: `${found.path} ${found.args[0].toLowerCase()}`, cmd: sub, args: found.args.slice(1) };
+    found = { path: `${found.path} ${word}`, cmd: sub, args: found.args.slice(1) };
   }
 }
 
