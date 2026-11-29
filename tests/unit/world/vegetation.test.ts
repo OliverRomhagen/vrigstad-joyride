@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest';
+import { BuildingIndex } from '../../../src/world/buildings';
+import { LandUse, RoadClass, WaterwayKind, type WorldData } from '../../../src/world/data';
+import { Heightfield } from '../../../src/world/heightfield';
+import { RoadNetwork } from '../../../src/world/roads';
+import {
+  placeVegetation,
+  TEMPLATES,
+  TreeArchetype,
+  VegetationCheck,
+  VegetationContext,
+  type VegetationInput,
+  VegetationKind,
+  VegetationPriority,
+} from '../../../src/world/vegetation';
+import { Water } from '../../../src/world/water';
+import { makeValley, square } from './fixture';
+
+// Torget's label at (-60, -120): no road draws it, so it is the fallback circle round the label. A river runs along
+// z = 0, a street crosses it at x = 120, a grass area lies at the south-west, a house and a garden at the north-east.
+const RIVER = { k: WaterwayKind.RIVER, p: [-200, 0, 200, 0] };
+const CROSSING_ROAD = { c: RoadClass.STREET, n: 'Bron', p: [120, -200, 120, 200] };
+const SIDE_ROAD = { c: RoadClass.STREET, n: 'Gatan', p: [120, -150, -180, -150] };
+const GRASS = square(-170, 60, 80);
+const GARDEN = square(40, -110, 50);
+const HOUSE = square(55, -95, 12);
+
+function setUp(overrides: Partial<WorldData> = {}, extra: Partial<VegetationInput> = {}) {
+  const data = makeValley({
+    ww: [RIVER],
+    r: [CROSSING_ROAD, SIDE_ROAD],
+    l: [
+      { k: LandUse.GRASS, p: GRASS },
+      { k: LandUse.RESIDENTIAL, p: GARDEN },
+    ],
+    b: [{ p: HOUSE, h: 4, k: 0 } as WorldData['b'][number]],
+    labels: [{ t: 'Torget', x: -60, z: -120, k: 'p' }],
+    ...overrides,
+  });
+  const heightfield = new Heightfield(data);
+  const roads = new RoadNetwork(data, heightfield);
+  const buildings = new BuildingIndex(data);
+  const water = new Water(data, roads);
+  const input: VegetationInput = { data, roads, buildings, heightfield, water, trees: [], ...extra };
+  return { input, water, layout: placeVegetation(input) };
+}
+
+const edgeDistance = (x: number, ax: number, az: number, bx: number, bz: number, z: number) => {
+  const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+  return Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t);
+};
+
+describe('placeVegetation', () => {
+  const { input, water, layout } = setUp();
+  const { placements } = layout;
+  const of = (context: string) => placements.filter(p => p.context === context);
+  const trees = placements.filter(p => p.kind === VegetationKind.TREE);
+
+  it('is the same every time and whatever order the data comes in', () => {
+    expect(placeVegetation(input)).toEqual(layout);
+    const reversed = setUp({ l: input.data.l.slice().reverse(), r: input.data.r.slice().reverse() });
+    expect(reversed.layout.placements).toEqual(placements);
+    expect(placements.map(p => p.id)).toEqual(placements.map(p => p.id).sort());
+  });
+
+  it('plants trees and shrubs on both banks, in zones away from the water, never in it', () => {
+    const river = of(VegetationContext.RIVERSIDE);
+    expect(river.filter(p => p.z < 0).length).toBeGreaterThan(10);
+    expect(river.filter(p => p.z > 0).length).toBeGreaterThan(10);
+    const half = water.bodies.courses[0].half[0];
+    for (const p of river) {
+      expect(water.inWater(p.x, p.z)).toBe(false);
+      const fromWater = Math.abs(p.z) - half;
+      expect(fromWater).toBeGreaterThan(p.kind === VegetationKind.TREE ? 3 : 1);
+      expect(fromWater).toBeLessThan(25 + 6);
+      // the young trees stand on the near bank, the mature ones behind it
+      if (p.priority === VegetationPriority.LANDMARK) expect(fromWater).toBeGreaterThan(7);
+    }
+  });
+
+  it('leaves view gaps along each bank', () => {
+    for (const side of [-1, 1]) {
+      const xs = of(VegetationContext.RIVERSIDE)
+        .filter(p => Math.sign(p.z) === side)
+        .map(p => p.x)
+        .sort((a, b) => a - b);
+      const widest = Math.max(...xs.slice(1).map((x, i) => x - xs[i]));
+      expect(widest).toBeGreaterThan(10);
+    }
+  });
+
+  it('keeps trunks off the carriageway, out of junctions and clear of the bridge', () => {
+    for (const p of trees) {
+      expect(Math.abs(p.x - 120) - 5.5 / 2).toBeGreaterThanOrEqual(3);
+      expect(edgeDistance(p.x, 120, -150, -180, -150, p.z) - 5.5 / 2).toBeGreaterThanOrEqual(3);
+      expect(Math.hypot(p.x - 120, p.z + 150)).toBeGreaterThanOrEqual(10);
+      expect(Math.hypot(p.x - 120, p.z)).toBeGreaterThanOrEqual(12);
+    }
+    expect(layout.rejected[VegetationCheck.ROAD]).toBeGreaterThan(0);
+  });
+
+  it('puts town trees round Torget, outside the square, the gardens and the water', () => {
+    const town = of(VegetationContext.TOWN_GREEN);
+    expect(town.filter(p => p.kind === VegetationKind.TREE).length).toBeGreaterThan(5);
+    for (const p of town) {
+      expect(Math.hypot(p.x + 60, p.z + 120)).toBeGreaterThan(35);
+      expect(Math.abs(p.z)).toBeGreaterThan(25);
+      expect(p.x > 40 && p.x < 90 && p.z > -110 && p.z < -60).toBe(false);
+    }
+  });
+
+  it('plants a grass area only along its edge', () => {
+    const grass = of(VegetationContext.OPEN_GRASS);
+    expect(grass.length).toBeGreaterThan(4);
+    for (const p of grass) {
+      const inset = Math.min(p.x + 170, -90 - p.x, p.z - 60, 140 - p.z);
+      expect(inset).toBeGreaterThan(2);
+      expect(inset).toBeLessThan(6);
+    }
+  });
+
+  it('keeps clear of the trees and furniture already there', () => {
+    const t = trees[0];
+    const { layout: moved } = setUp({}, { trees: [t.x, t.z, 1], furniture: [{ x: trees[1].x, z: trees[1].z }] });
+    expect(moved.placements.some(p => p.id === t.id)).toBe(false);
+    expect(moved.placements.some(p => p.id === trees[1].id)).toBe(false);
+    expect(moved.rejected[VegetationCheck.TREE]).toBeGreaterThan(0);
+    expect(moved.rejected[VegetationCheck.FURNITURE]).toBeGreaterThan(0);
+  });
+
+  it('gives trees an archetype and a template, and shrubs neither a crown nor a lean', () => {
+    const kinds = new Set(trees.map(p => p.archetype));
+    expect(kinds).toEqual(new Set(Object.values(TreeArchetype)));
+    for (const p of placements) {
+      expect(p.template).toBeGreaterThanOrEqual(0);
+      expect(p.template).toBeLessThan(TEMPLATES);
+      if (p.kind === VegetationKind.SHRUBS)
+        expect([p.archetype, p.lean, p.priority]).toEqual([null, 0, VegetationPriority.SHRUBS]);
+    }
+  });
+
+  it('grows nothing on a pavement or a car park, and keeps a town shrub off the square with its tree', () => {
+    // the streetscape paves the whole north-west quarter
+    const paved = { surfaceAt: (x: number, z: number) => (x < 0 && z < 0 ? 0.2 : null) };
+    const { layout: onStreet } = setUp({}, { street: paved });
+    expect(onStreet.rejected[VegetationCheck.PAVED]).toBeGreaterThan(0);
+    for (const p of onStreet.placements) expect(p.x < 0 && p.z < 0).toBe(false);
+    for (const p of of(VegetationContext.TOWN_GREEN).filter(s => s.kind === VegetationKind.SHRUBS))
+      expect(Math.hypot(p.x + 60, p.z + 120)).toBeGreaterThan(35);
+  });
+
+  it('keeps new crowns apart', () => {
+    for (const a of trees)
+      for (const b of trees)
+        if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.8 * 2.5 * 0.85 * 2 - 1e-9);
+  });
+});
