@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ROAD_WIDTH_M, RoadClass } from '../../../src/world/data';
-import { nodeKey, RoadNetwork, roadLiftM } from '../../../src/world/roads';
+import { ROAD_WIDTH_M, RoadClass, Surface } from '../../../src/world/data';
+import { nodeKey, RoadNetwork, ribbonLiftM, roadLiftM } from '../../../src/world/roads';
 import { makeWorld } from './fixture';
 
 const terrainAt = (heightM: number) => ({ heightAt: () => heightM });
@@ -86,6 +86,15 @@ describe('forEachSegmentNear', () => {
     const none = new Set<number>();
     roads.forEachSegmentNear(-150, 0, 10, (_ax, _az, _bx, _bz, ri) => none.add(ri));
     expect(none.size).toBe(0);
+  });
+});
+
+describe('groundAt on a softer surface (#399)', () => {
+  it('stands on the lowered ribbon, not the class lift', () => {
+    const gravel = { ...MAIN_ROAD, sf: Surface.GRAVEL };
+    const roads = new RoadNetwork(makeWorld({ r: [gravel] }), terrainAt(3));
+    expect(ribbonLiftM(gravel)).toBeLessThan(roadLiftM(RoadClass.PRIMARY));
+    expect(roads.groundAt(0, 0)).toBe(3 + ribbonLiftM(gravel));
   });
 });
 
