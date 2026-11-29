@@ -33,7 +33,7 @@ const waiting = $derived(names.format(settings.waitingForReload.map(s => s.label
 {#if settings.reloadPending}
   <p class="note" id="settings-reload-note">{waiting}: applies when the page reloads, and the game starts over.</p>
   <button type="button" class="reload" aria-describedby="settings-reload-note" onclick={reload}>
-    <RotateCw size={14} aria-hidden="true" />
+    <RotateCw size="1em" aria-hidden="true" />
     Reload to apply
   </button>
 {/if}
