@@ -11,6 +11,7 @@ import Play from '@lucide/svelte/icons/play';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Tractor from '@lucide/svelte/icons/tractor';
+import { EVADE_DIST_M, EVADE_S } from '#game/police';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
 import { DISCORD_URL, GAME_URL, MAP_URL, SOURCE_URL } from '#lib/site';
@@ -32,7 +33,7 @@ const FEATURES = [
   {
     icon: Siren,
     title: 'Police with patience',
-    text: 'Up to three stars, one police car each. Lose them for 18 seconds and they go back to their coffee.',
+    text: `Up to three stars, one police car each. Lose them for ${EVADE_S} seconds and they go back to their coffee.`,
   },
   {
     icon: House,
@@ -145,7 +146,8 @@ let heroStars = $state(0);
         <p class="kicker">Getaway · the real map</p>
         <h2>You just took <em>a Volvo 240</em></h2>
         <p class="lede">
-          The owner saw. Stay 170 m clear of every police car for 18 seconds and they give up. Get rammed and you're
+          The owner saw. Stay {EVADE_DIST_M} m clear of every police car for {EVADE_S} seconds and they give up. Get
+          rammed and you're
           <i lang="sv">gripen</i>. This is the real street map of Vrigstad, from OpenStreetMap.
         </p>
         <div class="stage"><Getaway /></div>
@@ -342,7 +344,7 @@ nav {
   color: var(--dim);
   margin-top: 6px;
 }
-/* Three stars on the hero: blue lights at the window's edges. The two sides flash 2.5 times a second together, under WCAG
+/* Three stars on the hero: blue lights at the window's edges. The two sides alternate, 2.5 flashes a second in all, under WCAG
    2.3.1's three, and hold still with reduced motion. */
 .sirens::before,
 .sirens::after {
