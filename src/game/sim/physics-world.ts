@@ -54,6 +54,11 @@ export interface PropSpec {
    * in the prop's own frame (z its front, as the model's), half `hx` by `hy` by `hz` across, and weighs `massKg`.
    */
   parts?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number; massKg: number }[];
+  /**
+   * Round, lying on its side: a cylinder `heightM` across and `widthM` long, its axis along its own x, so it rolls once
+   * knocked, slowed by PHYSICS.ROLL_DAMPING_PER_S. A round bale.
+   */
+  round?: true;
 }
 
 /** Where a prop is: its middle and its rotation as a quaternion. */
@@ -93,9 +98,28 @@ interface Target {
   ahead: number;
   /** the body it steers, so the loops over the targets need no map entries */
   body: Body;
+  /** which way it moves across the ground this frame, a unit vector; 0, 0 when it stands still */
+  dirX: number;
+  dirZ: number;
+  /** what the props it pushed have pushed back, against its move, since `takePushBack` last read it (N·s) */
+  pushBackNs: number;
 }
 
 const _v = { x: 0, y: 0, z: 0 };
+const _f = { x: 0, y: 0, z: 0 };
+/** a prop tells of the touches it starts, which knock others loose, and of the forces in them, which slow a car */
+const PROP_EVENTS = (R: Rapier) => R.ActiveEvents.COLLISION_EVENTS | R.ActiveEvents.CONTACT_FORCE_EVENTS;
+
+/**
+ * A car's speed (m/s) once the props it pushed have pushed back `pushBackNs` against its move (N·s), the car weighing
+ * `carKg`: slowed toward a stop, never turned round.
+ */
+export function speedAfterPushBack(v: number, pushBackNs: number, carKg: number) {
+  const slowed = Math.abs(v) - pushBackNs / carKg;
+  return slowed <= 0 ? 0 : Math.sign(v) * slowed;
+}
+/** a quarter turn about z, which lays Rapier's upright cylinder along x */
+const Z_TO_X = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
 const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it's given, so one serves every call
 
 /**
@@ -134,6 +158,8 @@ export class PhysicsWorld {
   private readonly ray: InstanceType<Rapier['Ray']>;
   private readonly propCells = new Map<number, number[]>();
   private readonly carBodies = new Map<CarBody, Body>();
+  /** the car each car's collider belongs to, by the collider's handle */
+  private readonly carByCollider = new Map<number, CarBody>();
   private readonly playerBody: Body;
   private readonly seen = new Set<CarBody>();
   private readonly targets = new Map<Body, Target>();
@@ -213,13 +239,14 @@ export class PhysicsWorld {
         );
         // a capsule lies along the body's z, and the body turns so that z points where the car does; a model whose body
         // sits off its origin has its capsule that far along z too
-        this.world.createCollider(
+        const collider = this.world.createCollider(
           R.ColliderDesc.capsule(half, r)
             .setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 })
             .setTranslation(0, 0, ahead),
           body,
         );
         this.carBodies.set(car, body);
+        this.carByCollider.set(collider.handle, car);
       }
       // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there
       const target = this.aim(body, car.x, this.heightAt(car.x, car.z) + r, car.z, Math.PI - car.h);
@@ -233,6 +260,7 @@ export class PhysicsWorld {
     for (const car of this.carBodies.keys()) {
       const body = this.carBodies.get(car);
       if (body && !seen.has(car)) {
+        for (let k = 0; k < body.numColliders(); k++) this.carByCollider.delete(body.collider(k).handle);
         this.world.removeRigidBody(body);
         this.carBodies.delete(car);
         this.targets.delete(body);
@@ -257,6 +285,13 @@ export class PhysicsWorld {
     }
     // Each car and the player cover this frame's move evenly over its steps: Rapier gives a kinematic body the whole
     // move in the first step it's told of, so at 30 fps a car would hit a mailbox at twice its speed, then stand still.
+    for (const t of this.targets.values()) {
+      const dx = t.moving ? t.x - t.fromX : 0,
+        dz = t.moving ? t.z - t.fromZ : 0,
+        d = Math.hypot(dx, dz);
+      t.dirX = d > 0 ? dx / d : 0;
+      t.dirZ = d > 0 ? dz / d : 0;
+    }
     for (let k = 1; k <= steps; k++) {
       const f = k / steps;
       for (const t of this.targets.values()) {
@@ -276,6 +311,7 @@ export class PhysicsWorld {
       }
       this.world.step(this.events);
       this.events.drainCollisionEvents(this.loosenTouched);
+      this.events.drainContactForceEvents(this.addPushBack);
       if (++this.stepCount % RESPAWN_CHECK_STEPS === 0) this.respawnFarAway();
     }
     if (steps > 0)
@@ -296,6 +332,19 @@ export class PhysicsWorld {
     let n = 0;
     for (const i of this.loosened) if (this.isAwake(i)) n++;
     return n;
+  }
+
+  /**
+   * How hard the props `car` pushed have pushed back against its move since this was last asked, and forgets it (N·s):
+   * the impulse it handed them, along its way. Rapier moves the cars as the game says, so the game takes this off its speed.
+   */
+  takePushBack(car: CarBody) {
+    const body = this.carBodies.get(car),
+      t = body && this.targets.get(body);
+    if (!t) return 0;
+    const ns = t.pushBackNs;
+    t.pushBackNs = 0;
+    return ns;
   }
 
   /** Whether prop i has been knocked loose and isn't back on its stand. Until then it stands, anchored, where it is drawn. */
@@ -377,6 +426,9 @@ export class PhysicsWorld {
         spine: 0,
         ahead: 0,
         body,
+        dirX: 0,
+        dirZ: 0,
+        pushBackNs: 0,
       };
       this.targets.set(body, t);
       _v.x = x;
@@ -512,9 +564,13 @@ export class PhysicsWorld {
         .setRotation(yaw(p.rotationY)),
     );
     const collider = this.world.createCollider(
-      R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
+      (p.round
+        ? R.ColliderDesc.cylinder(p.widthM / 2, p.heightM / 2).setRotation(Z_TO_X) // Rapier's cylinder stands along y
+        : R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
+      )
         .setMass(p.massKg)
-        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+        .setActiveEvents(PROP_EVENTS(R))
+        .setContactForceEventThreshold(0),
       body,
     );
     this.propByCollider.set(collider.handle, i);
@@ -523,7 +579,8 @@ export class PhysicsWorld {
         R.ColliderDesc.cuboid(part.hx, part.hy, part.hz)
           .setTranslation(part.x, part.y, part.z)
           .setMass(part.massKg)
-          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+          .setActiveEvents(PROP_EVENTS(R))
+          .setContactForceEventThreshold(0),
         body,
       );
       this.propByCollider.set(extra.handle, i);
@@ -541,6 +598,26 @@ export class PhysicsWorld {
       if (this.looseByProp[i]) this.setLoose(j);
       else if (this.looseByProp[j]) this.setLoose(i);
     }
+  };
+
+  /**
+   * A car and a prop pushed on each other this step: what the prop took, along the car's move, is held against the car.
+   * Rapier's sign for the force depends on which collider it lists first, so the side the prop is on decides it.
+   */
+  private readonly addPushBack = (e: InstanceType<Rapier['TempContactForceEvent']>) => {
+    const a = e.collider1(),
+      b = e.collider2(),
+      car = this.carByCollider.get(a) ?? this.carByCollider.get(b),
+      i = this.propByCollider.get(a) ?? this.propByCollider.get(b),
+      body = car && this.carBodies.get(car),
+      t = body && this.targets.get(body),
+      prop = i === undefined ? null : this.propBodies[i];
+    if (!t || !prop || (t.dirX === 0 && t.dirZ === 0)) return;
+    const f = e.totalForce(_f),
+      along = Math.abs(f.x * t.dirX + f.z * t.dirZ) * PHYSICS_STEP_S,
+      at = prop.translation(),
+      ahead = (at.x - t.x) * t.dirX + (at.z - t.z) * t.dirZ;
+    t.pushBackNs += ahead >= 0 ? along : -along; // one it backs into, or that hits it from behind, pushes it on
   };
 
   /**
@@ -601,6 +678,11 @@ export class PhysicsWorld {
     const body = this.propBodies[i];
     if (!body) return;
     body.setBodyType(this.R.RigidBodyType.Dynamic, true);
+    if (this.props[i].round) {
+      // a car moved by the game can't be pushed back, so it hands a bale its own speed; this lets it roll a few metres, slowly
+      body.setLinearDamping(PHYSICS.ROLL_DAMPING_PER_S);
+      body.setAngularDamping(PHYSICS.ROLL_DAMPING_PER_S);
+    }
     body.enableCcd(true); // thrown at 20 to 40 m/s, it would pass through a wall, which is one triangle thick
   }
 }
