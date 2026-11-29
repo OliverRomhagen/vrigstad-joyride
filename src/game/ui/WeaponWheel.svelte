@@ -1,7 +1,7 @@
 <script lang="ts">
-// The pickadoll lab's weapon wheel (#526): a ring of slots round the middle while Q or the weapon button is held; the
-// slot pointed at lights up, and the middle names it. What it shows is in ./weapon-wheel.svelte.ts, which the lab
-// drives.
+// The weapon wheel (#526): a ring of slots round the middle while Q or the weapon button is held; the
+// slot pointed at lights up, and the middle names it. What it shows is in ./weapon-wheel.svelte.ts, which the weapons
+// (../pickadoll.ts) drive.
 import type { WeaponWheel } from './weapon-wheel.svelte';
 
 const { wheel }: { wheel: WeaponWheel } = $props();

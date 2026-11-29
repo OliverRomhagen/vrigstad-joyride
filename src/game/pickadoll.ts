@@ -70,7 +70,7 @@ import {
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import type { GameState, ViewState } from './state';
-import { type AmmoLabel, LabHud } from './ui/lab-hud.svelte';
+import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
 import { WeaponWheel } from './ui/weapon-wheel.svelte';
 
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
@@ -283,7 +283,7 @@ export class Pickadoll {
   private readonly scope: HTMLElement; // the scope's dark edge and cross, over the view
   private isScoped = false; // looking through the scope: its edge shows and you are hidden
   private readonly world: ShotWorld & { cars: RenderedCar[] };
-  private readonly hud: LabHud; // the Fire, Aim, weapon and ammo buttons
+  private readonly hud: WeaponHud; // the Fire, Aim, weapon and ammo buttons
   private weapon = START_WEAPON;
   private chosenAmmo = 0; // the ammo picked last, in AMMOS; a weapon that doesn't fire it fires its own (ammo)
   private readonly trigger: Control; // held while the trigger is down
@@ -357,7 +357,7 @@ export class Pickadoll {
     if (g.player.mesh.arms) g.fx.giveGun(g.player.mesh.arms[1]);
     g.fx.holsterGun(true);
     this.wheel = new WeaponWheel(g.$('stage'));
-    this.hud = new LabHud(
+    this.hud = new WeaponHud(
       {
         pad: g.$('pad'),
         plates: g.$('tr'),

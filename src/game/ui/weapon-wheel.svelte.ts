@@ -1,5 +1,5 @@
-// The weapon wheel (#526, lab: pickadoll): a ring of slots over the middle of the view, each a weapon and its ammo
-// (../sim/loadout.ts). It only shows: the lab (../pickadoll.ts) opens it, says which slot is pointed at and carries out
+// The weapon wheel (#526): a ring of slots over the middle of the view, each a weapon and its ammo
+// (../sim/loadout.ts). It only shows: the weapons (../pickadoll.ts) open it, say which slot is pointed at and carry out
 // the pick. This holds what the wheel shows, and ./WeaponWheel.svelte draws it.
 import type { LucideIcon } from '@lucide/svelte';
 import { mount } from 'svelte';
