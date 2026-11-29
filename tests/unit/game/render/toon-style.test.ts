@@ -445,6 +445,49 @@ test('a mesh that joins an inked group later, as a car model does once it loads,
   expect(model.children.filter(o => o instanceof THREE.LineSegments)).toHaveLength(1);
 });
 
+test('with the ink off, a mesh that turns up gets no lines until the ink is back on', () => {
+  const scene = new THREE.Scene(),
+    car = new THREE.Group(),
+    style = new ToonStyle({ render: () => {} }),
+    eye = new THREE.PerspectiveCamera(),
+    lines = (mesh: THREE.Mesh) => mesh.children.filter(o => o instanceof THREE.LineSegments);
+  car.userData[INK_FLAG] = true;
+  scene.add(car);
+  style.ink = false;
+  const model = new THREE.Mesh(box, new THREE.MeshStandardMaterial());
+  car.add(model);
+  style.render(scene, eye);
+  expect(lines(model)).toHaveLength(0);
+  style.ink = true;
+  eye.position.set(0, 0, INK_NEAR_M + 40);
+  eye.updateMatrixWorld();
+  style.render(scene, eye);
+  expect(lines(model)).toHaveLength(1);
+  expect(lines(model)[0].visible).toBe(false); // judged by distance in the frame it's built: too far
+});
+
+test("a small thing's ink is judged again on the first frame back on, after the camera moved while it was off", () => {
+  const scene = new THREE.Scene(),
+    crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    style = new ToonStyle({ render: () => {} }),
+    eye = new THREE.PerspectiveCamera();
+  crate.userData[INK_FLAG] = true;
+  scene.add(crate);
+  eye.position.set(0, 0, 5);
+  eye.updateMatrixWorld();
+  style.render(scene, eye);
+  const lines = crate.children[0];
+  expect(lines.visible).toBe(true);
+  style.ink = false;
+  eye.position.set(0, 0, INK_NEAR_M + 40);
+  eye.updateMatrixWorld();
+  style.render(scene, eye);
+  expect(lines.visible).toBe(true); // not judged while the ink is off
+  style.ink = true;
+  style.render(scene, eye);
+  expect(lines.visible).toBe(false);
+});
+
 test("a lone house's chunk of the village's ink is drawn from any distance, though the chunk is small", () => {
   const scene = new THREE.Scene(),
     house = new THREE.BoxGeometry(4, 4, 4).toNonIndexed().translate(-500, 0, 75), // a few metres across, far from Torget
