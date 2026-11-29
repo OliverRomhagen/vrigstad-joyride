@@ -17,7 +17,7 @@ import {
   UPGRADE_ORDER,
   type Upgrade,
 } from './sim/upgrades';
-import { LIFT_JOBS, type LiftJob, type LiftOffer, type Skroten } from './skroten';
+import { LIFT_JOBS, type LiftJob, type LiftOffer, type Skroten, shortLine } from './skroten';
 import type { GameState } from './state';
 
 /** The garage's shelves besides the upgrades, which are a shelf each under their own names (sim/upgrades.ts). */
@@ -238,7 +238,7 @@ export class Garage {
       return false;
     }
     if (kr > this.g.wallet.kr) {
-      this.said = '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
+      this.said = shortLine(kr);
       this.version++;
       return false;
     }
@@ -259,7 +259,7 @@ export class Garage {
   line(): string {
     if (this.said) return this.said;
     const { kr } = this.bill();
-    if (kr > this.g.wallet.kr) return '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
+    if (kr > this.g.wallet.kr) return shortLine(kr);
     const c = this.c,
       o = this.offer;
     if (!c || !o) return '';
