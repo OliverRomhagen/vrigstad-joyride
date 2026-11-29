@@ -1,22 +1,24 @@
 // Shots through Rapier (#54 step 4, with ?lab=rapier and ?lab=pickadoll): the weapons ask the physics world's ray
 // casts what a shot meets, in place of their own checks along its path. Pure: no three.js, no DOM.
 import type { CarBody } from './car-body';
-import { newSegmentHit, type PhysicsWorld } from './physics-world';
+import { newSegmentHit, type PersonBody, type PhysicsWorld } from './physics-world';
 import type { ShotHit, ShotWorld } from './shots';
 
 /**
  * A ray cast for `world` (ShotWorld.cast), through `physics`. A car or a person it meets is given as its index in
  * world.cars or world.people, as the weapons' own checks give it; one that isn't in those lists, such as a car that
- * was taken out of them this frame, is passed through. `firedFrom` is the car the shots leave, which they pass through.
+ * was taken out of them this frame, is passed through, and so is world.passCar, the car a shot left.
  */
 export function physicsCast(
   physics: Pick<PhysicsWorld, 'castSegment'>,
-  world: Pick<ShotWorld, 'people' | 'cars'>,
-  firedFrom: () => CarBody | null,
+  world: Pick<ShotWorld, 'people' | 'cars' | 'passCar'>,
 ): NonNullable<ShotWorld['cast']> {
-  const seg = newSegmentHit();
+  const seg = newSegmentHit(),
+    // asked by the cast of each car and person it comes to, so it looks past one the lists leave out
+    inLists = (thing: CarBody | PersonBody) =>
+      world.cars.includes(thing as CarBody) || (world.people as readonly object[]).includes(thing);
   return (x0, y0, z0, x1, y1, z1, out: ShotHit) => {
-    if (!physics.castSegment(x0, y0, z0, x1, y1, z1, firedFrom(), seg)) return null;
+    if (!physics.castSegment(x0, y0, z0, x1, y1, z1, world.passCar ?? null, seg, inLists)) return null;
     let target = -1;
     if (seg.car) target = world.cars.indexOf(seg.car);
     else if (seg.person) target = world.people.indexOf(seg.person);

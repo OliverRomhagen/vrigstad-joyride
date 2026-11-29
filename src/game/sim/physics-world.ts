@@ -25,8 +25,11 @@ const WALL_FOOT_M = 1;
 const PLAYER_HALF_HEIGHT_M = 0.5;
 /** a car or the player that moves further than this in one frame was put there, not driven: it jumps, unswept (m) */
 const TELEPORT_M = 8;
-/** people further than this from the player aren't in the world: as far as the weapons' line of sight reaches (m) */
-const PERSON_JOIN_M = 160;
+/**
+ * people further than this from the player aren't in the world: past NPC_FAR in pedestrians.ts (250 m), where the
+ * crowd ends, so everyone a scope can see (420 m) and a shot can reach is in it; at most 42 people (m)
+ */
+const PERSON_JOIN_M = 260;
 /**
  * the props this near the player join the world, anchored, so a shot meets them: a shot further off passes through one
  * no car has been near. Short of the line of sight, as each one joined stays (m)
@@ -216,10 +219,20 @@ export class PhysicsWorld {
   private readonly seen = new Set<object>();
   /** the collider a ray cast passes through: the car the shot was fired from */
   private skipCollider = -1;
+  /** the cars and people a ray cast may stop at; undefined: all of them */
+  private castHittable: ((thing: CarBody | PersonBody) => boolean) | undefined;
   // what a ray cast can meet: not the car fired from, nor someone knocked down this frame, whose capsule only leaves at
-  // the next followPeople: the second pellet of a shotgun's spread would stop at it
-  private readonly castable = (c: { handle: number }) =>
-    c.handle !== this.skipCollider && !this.personByCollider.get(c.handle)?.down;
+  // the next followPeople (the second pellet of a shotgun's spread would stop at it), nor a car or person castHittable
+  // leaves out, so the cast looks past them to what is behind
+  private readonly castable = (c: { handle: number }) => {
+    if (c.handle === this.skipCollider) return false;
+    const person = this.personByCollider.get(c.handle),
+      hittable = this.castHittable;
+    if (person) return !person.down && (!hittable || hittable(person));
+    if (!hittable) return true;
+    const car = this.carByCollider.get(c.handle);
+    return !car || hittable(car);
+  };
   /** where the props near the player were last looked for */
   private joinedAtX = Number.NaN;
   /** the player is in a car, their body parked under the origin: not near anything there */
@@ -536,7 +549,8 @@ export class PhysicsWorld {
 
   /**
    * What the line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`; false when it meets nothing. The
-   * player is passed through, and so is `skip`, the car a shot is fired from. Reads the world as the last step left it.
+   * player is passed through, and so is `skip`, the car a shot is fired from, and any car or person `hittable` says
+   * no to. Reads the world as the last step left it.
    */
   castSegment(
     x0: number,
@@ -547,6 +561,7 @@ export class PhysicsWorld {
     z1: number,
     skip: CarBody | null,
     out: SegmentHit,
+    hittable?: (thing: CarBody | PersonBody) => boolean,
   ) {
     const dx = x1 - x0,
       dy = y1 - y0,
@@ -562,6 +577,7 @@ export class PhysicsWorld {
     ray.dir.z = dz / len;
     const skipBody = skip && this.carBodies.get(skip);
     this.skipCollider = skipBody ? skipBody.collider(0).handle : -1;
+    this.castHittable = hittable;
     const hit = this.world.castRayAndGetNormal(
       ray,
       len,
