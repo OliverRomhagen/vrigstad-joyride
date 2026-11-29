@@ -41,6 +41,10 @@ describe('url command', () => {
     expect(page.loaded).toBe('?at=1,2&tune=driving.grip:8%26x');
   });
 
+  it('lists the parameters when the address holds a % that is not an escape', () => {
+    expect(setup('?dev&x=%').commands.run('url').split('\n')[0]).toBe('Now: ?dev&x=%');
+  });
+
   it('refuses a word that is not key=value, and a parameter the game does not read, without loading', () => {
     const { commands, page } = setup('?dev');
     expect(commands.execute('url toon')).toMatchObject({ ok: false, code: 'usage' });

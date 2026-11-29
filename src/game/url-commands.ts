@@ -40,7 +40,7 @@ function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'cloudSoft', help: 'cloud softness, 0.3 to 3' },
     { key: 'wind', help: 'wind from degrees, in m/s: 250,7' },
     { key: 'sunrays', values: ['off'], help: 'no sunlight streaks or sun disc' },
-    { key: 'grain', values: ['on'], help: 'the ISO 800 film grain' },
+    { key: 'grain', values: ['on', 'iso800'], help: 'the ISO 800 film grain' },
     {
       key: 'debug',
       values: ['streetscape', 'furniture', 'coords'],
@@ -55,6 +55,15 @@ function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
 
 /** A value as withParam writes it: encoded, but with the commas and colons that `at`, `wind` and `tune` use kept. */
 const encoded = (value: string) => encodeURIComponent(value).replace(/%2C/gi, ',').replace(/%3A/gi, ':');
+
+/** A query string as people read it: decoded, or as it is when it holds a `%` that isn't an escape. */
+function readable(search: string): string {
+  try {
+    return decodeURIComponent(search);
+  } catch {
+    return search;
+  }
+}
 
 /** Adds `url`: alone it lists the parameters, with `key=value` words it loads the page again with them. */
 export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: UrlCommandDeps): void {
@@ -73,7 +82,7 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
       const now = deps.search();
       if (!words.length)
         return [
-          now ? 'Now: ' + decodeURIComponent(now) : 'No URL parameters now.',
+          now ? 'Now: ' + readable(now) : 'No URL parameters now.',
           ...params.map(p => `${p.key}=${p.values?.join('|') ?? '…'}: ${p.help}`),
         ].join('\n');
       let next = now;
@@ -90,7 +99,7 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
       }
       if (!set.has('at')) next = withParam(next, 'at', deps.at());
       deps.reload(next);
-      return `Loading the page again with ${decodeURIComponent(next) || 'no parameters'}…`;
+      return `Loading the page again with ${next || 'no parameters'}…`;
     },
   });
 }
