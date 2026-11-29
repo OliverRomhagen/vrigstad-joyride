@@ -272,7 +272,7 @@ export class Fleet {
       'car',
       command({
         help: 'park a car next to you',
-        details: 'Optional arguments are randomized if left out. A paint can stand alone: a random car in that paint.',
+        details: 'Optional arguments are randomized if left out.',
         examples: ['car', 'car volvo240', 'car guldmetallic', 'car traktor guldmetallic'],
         args: [
           // the first word can be a paint, but help names the paints once, at the second
