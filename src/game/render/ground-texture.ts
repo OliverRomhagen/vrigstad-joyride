@@ -231,13 +231,16 @@ export class GroundTexture {
     ctx.restore();
   }
 
-  /** Bakes a soft shadow under every tree into the texture (the minimap shows them too); `spots` is x, z, scale per tree. */
-  bakeTreeShadows(spots: readonly number[], blobTex: CanvasImageSource) {
+  /**
+   * Bakes a soft shadow under every tree into the texture (the minimap shows them too); `spots` is x, z, scale per
+   * tree, and a shadow's radius is `radiusM` at scale 1.
+   */
+  bakeTreeShadows(spots: readonly number[], blobTex: CanvasImageSource, alpha = 0.5, radiusM = 3.4) {
     const { ctx, K, P } = this,
       N = spots.length / 3;
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = alpha;
     for (let i = 0; i < N; i++) {
-      const r = 3.4 * spots[i * 3 + 2] * K;
+      const r = radiusM * spots[i * 3 + 2] * K;
       ctx.drawImage(blobTex, P(spots[i * 3]) - r, P(spots[i * 3 + 1]) - r, r * 2, r * 2);
     }
     ctx.globalAlpha = 1;

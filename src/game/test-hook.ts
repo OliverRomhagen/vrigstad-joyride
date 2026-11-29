@@ -4,8 +4,10 @@
 import type { BridgeIndex } from '../world/bridges';
 import { FURNITURE } from '../world/furniture/definitions';
 import type { FurnitureLayout } from '../world/furniture/placement';
+import type { VegetationRenderer } from '../world/mesh/vegetation-renderer';
 import type { ShoreLayout } from '../world/shore';
 import type { StreetscapeLayout } from '../world/streetscape';
+import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
 import type { WaterBodies } from '../world/water-shapes';
 import { type Car, CarMode } from './cars';
 import type { Health } from './health';
@@ -45,6 +47,12 @@ export interface TestHookDeps {
   };
   furniture: { layout: FurnitureLayout; draw: { meshes: readonly unknown[]; triangles: number }; ms: number };
   debugFurniture: boolean;
+  vegetation: {
+    layout: VegetationLayout;
+    draw: Pick<VegetationRenderer, 'drawn' | 'triangles' | 'visible' | 'chunkCount'>;
+    quality: string;
+    ms: number;
+  };
   water: {
     bodies: Pick<WaterBodies, 'lakes' | 'courses' | 'levelAt'>;
     surface: { meshes: readonly unknown[]; triangles: number };
@@ -92,6 +100,26 @@ export function installTestHook(g: TestHookDeps) {
       triangles: draw.triangles,
       buildMs: Math.round(ms),
       debug: g.debugFurniture,
+    };
+  }
+  function vegetationState() {
+    const { layout, draw, quality, ms } = g.vegetation;
+    const trees = (context: string) =>
+      layout.placements.filter(p => p.context === context && p.kind === VegetationKind.TREE).length;
+    const [near, medium, far] = draw.triangles;
+    return {
+      inferred: {
+        townGreen: trees(VegetationContext.TOWN_GREEN),
+        riverside: trees(VegetationContext.RIVERSIDE),
+        openGrass: trees(VegetationContext.OPEN_GRASS),
+      },
+      shrubs: layout.placements.filter(p => p.kind === VegetationKind.SHRUBS).length,
+      drawn: draw.drawn, // after the quality's thinning
+      quality,
+      chunks: draw.chunkCount,
+      visible: draw.visible, // chunks at each level
+      triangles: { near, medium, far }, // in every chunk, were all at that level
+      buildMs: Math.round(ms),
     };
   }
   function streetscapeState() {
@@ -219,6 +247,7 @@ export function installTestHook(g: TestHookDeps) {
         sunStreaks: g.sunStreaks?.state() ?? null,
         streetscape: streetscapeState(),
         furniture: furnitureState(),
+        vegetation: vegetationState(),
         water: waterState(),
         bridges: bridgeState(),
       };

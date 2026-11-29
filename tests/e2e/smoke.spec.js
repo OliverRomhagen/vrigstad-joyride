@@ -179,6 +179,27 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // Torget at low quality in the debug view: the rules put trees round Torget and on the banks whatever the quality (#250)
+  test('grows town trees and riverside greenery, also at low quality in the debug view', async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.goto('/index.html?veg=low&debug=vegetation&at=-8.9,30.1,0,0.15');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    const { vegetation: v } = await state(page);
+    expect(v.inferred.townGreen).toBeGreaterThan(0);
+    expect(v.inferred.riverside).toBeGreaterThan(0);
+    expect(v.shrubs).toBeGreaterThan(0);
+    expect(v.quality).toBe('low');
+    expect(v.drawn).toBeLessThan(v.inferred.townGreen + v.inferred.riverside + v.inferred.openGrass + v.shrubs);
+    expect(v.chunks).toBeGreaterThan(0);
+    await page.locator('#go').click();
+    await frames(page, 5);
+    // the chunk round Torget is near the camera, so it shows its near level
+    expect((await state(page)).vegetation.visible.near).toBeGreaterThan(0);
+    await page.screenshot({ path: testInfo.outputPath('game-vegetation-debug.png') });
+    expect(errors).toEqual([]);
+  });
+
   // The sky with each kind of query, one page load per test: each load renders in software WebGL, so three in one test
   // ran into the timeout on CI. The sky is a full-screen shader, so the page is kept small. Cloudy skies must drift,
   // and let through at least minSun of the sunlight.

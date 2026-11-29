@@ -97,6 +97,9 @@ const CROWN_RADIUS_M: Record<TreeArchetype, number> = {
   [TreeArchetype.LIGHT]: 2.5,
 };
 const SHRUB_RADIUS_M = 1.1;
+/** A placement's crown or cluster radius (m). */
+export const crownRadiusM = (p: Pick<VegetationPlacement, 'archetype' | 'scale'>) =>
+  (p.archetype ? CROWN_RADIUS_M[p.archetype] : SHRUB_RADIUS_M) * p.scale;
 const SCALE_MIN = 0.85;
 const SCALE_SPREAD = 0.4;
 const LEAN_MAX_RAD = (4 * Math.PI) / 180;
@@ -346,7 +349,7 @@ function candidate(
       : archetype === TreeArchetype.LIGHT
         ? VegetationPriority.YOUNG
         : VegetationPriority.LANDMARK,
-    r: (archetype ? CROWN_RADIUS_M[archetype] : SHRUB_RADIUS_M) * scale,
+    r: crownRadiusM({ archetype, scale }),
     buildingM: archetype ? Math.max(buildingM, TREE_BUILDING_M) : Math.max(buildingM, SHRUB_BUILDING_M),
   };
 }
