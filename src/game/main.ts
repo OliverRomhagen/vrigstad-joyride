@@ -89,7 +89,7 @@ import { buildStage, SUN_DIR, setUpRenderer } from './render/stage';
 import { ToonStyle } from './render/toon-style';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
-import { type CarType, specFor, VEHICLE_SPECS } from './sim/vehicle-spec';
+import { type CarType, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';   // statically, though it's ?lab=rapier's: it must register before ?tune= applies
@@ -417,7 +417,7 @@ function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : 
 places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = game.inCar ? game.pcar : null;
   if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.vh = c.h; placeCar(meshed(c)); } else { player.x = x; player.z = z; player.speed = 0; } return 'You are at ' + name + '.'; },
   yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {});   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
-fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName(Object.entries(VEHICLE_SPECS).flatMap(([t, s]) => t === 'polis' ? [] : s.cols)), () => view.camYaw, c => carName(c));   // car [model] [paint]
+fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c));   // car [model] [paint]
 debugOverlay?.registerCommands(commands);
 registerDayCommands(commands, dayClock, dayPace, () => daylight.apply(skyAt(dayClock, sky)));   // time <hour>
 

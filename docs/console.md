@@ -211,7 +211,7 @@ commands.register('go', command({
   does, and `register` refuses a command without it. Commands register at start-up, so a refused one stops the whole
   page: a module that registers commands calls its register function in a unit test (`registerWalletCommands` in
   `tests/unit/game/economy.test.ts`), which catches it in seconds. `details` (a few lines), `examples` (whole lines, each starting
-  with the command's name or an alias) and a line per argument (`described(int('speed'), 'km/h')`) are optional.
+  with the command's name or an alias) and what an argument is (`described(int('speed'), 'km/h')`) are optional.
   `help <command>` shows all of it, with the words each argument takes when it has a set of them (a `choice()` or a
   `toggle()`; up to 30, else how many; an `either()` leaves them to its usage line): `- paint (optional): blå|röd`.
   So does `<command> --help` or `-h`, which the registry answers for every command before it runs: no command handles
