@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BridgeIndex } from '../../../../src/world/bridges';
 import { ROAD_WIDTH_M, RoadClass, Surface } from '../../../../src/world/data';
-import { RoadRibbons, TILE_M } from '../../../../src/world/mesh/road-ribbons';
+import { clamp } from '../../../../src/world/math';
+import { cutAt, RoadRibbons, SURFACE_BLEND_M, TILE_M } from '../../../../src/world/mesh/road-ribbons';
 import { type Point, RoadNetwork, ribbonLiftM, roadLiftM } from '../../../../src/world/roads';
 import { makeWorld } from '../fixture';
 
@@ -152,10 +153,10 @@ describe('RoadRibbons after the move to polyline.ts', () => {
 });
 
 describe('RoadRibbons by surface (#399)', () => {
-  // two streets in one class mesh: a mapped paving one and an untagged one, which surfaceOf makes asphalt
+  // two streets in one class mesh, apart: a mapped paving one and an untagged one, which surfaceOf makes asphalt
   const lines = [
     { c: RoadClass.STREET, n: '', p: [0, 0, 30, 0], sf: Surface.PAVING },
-    { c: RoadClass.STREET, n: '', p: [30, 0, 30, 30] },
+    { c: RoadClass.STREET, n: '', p: [40, 0, 40, 30] },
   ];
   const ribbons = new RoadRibbons(new RoadNetwork(makeWorld({ r: lines }), terrainAt(0)), terrainAt(0), {
     asphalt: new THREE.Texture(),
@@ -204,6 +205,166 @@ describe('RoadRibbons by surface (#399)', () => {
     for (let i = 0; i < pos.count; i++) {
       expect(uv.getX(i)).toBeCloseTo(pos.getX(i) / TILE_M, 5);
       expect(uv.getY(i)).toBeCloseTo(pos.getZ(i) / TILE_M, 5);
+    }
+  });
+});
+
+describe('RoadRibbons where the surface changes (#399)', () => {
+  // a gravel track leaving the middle of an asphalt street, north from (0, 0), and a second street continuing the first.
+  // The track's second node is 2 m past the street's edge, so a sampled vertex falls inside the fade
+  const edgeM = ROAD_WIDTH_M[RoadClass.STREET] / 2;
+  const lines = [
+    { c: RoadClass.STREET, n: '', p: [-30, 0, 0, 0, 30, 0] },
+    { c: RoadClass.TRACK, n: '', p: [0, 0, 0, -(edgeM + 2), 0, -30] },
+    { c: RoadClass.STREET, n: '', p: [30, 0, 60, 0] },
+  ];
+  const ribbons = new RoadRibbons(new RoadNetwork(makeWorld({ r: lines }), terrainAt(0)), terrainAt(0), {
+    asphalt: new THREE.Texture(),
+    surfaceColours: SURFACE_COLOURS,
+    centreLineColour: 0xffffff,
+  });
+  const meshOf = (c: RoadClass) =>
+    ribbons.meshes.find(m => m.geometry.getAttribute('color') && m.renderOrder === 6 - c)!;
+  const colourAt = (m: THREE.Mesh, i: number) => {
+    const col = m.geometry.getAttribute('color');
+    return new THREE.Color(col.getX(i), col.getY(i), col.getZ(i));
+  };
+  const asphalt = ribbons.surfaceColour(Surface.ASPHALT, new THREE.Color()),
+    gravel = ribbons.surfaceColour(Surface.GRAVEL, new THREE.Color());
+  const expectColour = (c: THREE.Color, want: THREE.Color) => {
+    for (const k of ['r', 'g', 'b'] as const) expect(c[k]).toBeCloseTo(want[k], 5);
+  };
+
+  it('fades the softer road in from the harder road’s edge over SURFACE_BLEND_M, and no further', () => {
+    const track = meshOf(RoadClass.TRACK),
+      pos = track.geometry.getAttribute('position');
+    const seen = new Set<string>();
+    for (let i = 0; i < pos.count; i++) {
+      const along = -pos.getZ(i), // the track runs north from the junction, towards -z
+        t = Math.min(1, Math.max(0, (along - edgeM) / SURFACE_BLEND_M));
+      expectColour(colourAt(track, i), new THREE.Color().lerpColors(asphalt, gravel, t));
+      for (const [name, at] of [
+        ['edge', edgeM],
+        ['inside', edgeM + 2],
+        ['end', edgeM + SURFACE_BLEND_M],
+      ] as const)
+        if (Math.abs(along - at) < 1e-4) seen.add(name);
+    }
+    // a vertex at each end of the fade, whatever the sampling, and the one in the middle of it
+    expect([...seen].sort()).toEqual(['edge', 'end', 'inside']);
+  });
+
+  it('cuts a polyline at the distances that fall inside it, and nowhere else', () => {
+    expect(
+      cutAt(
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+        [-1, 0, 4, 10, 15, 25],
+      ),
+    ).toEqual([
+      [0, 0],
+      [4, 0],
+      [10, 0],
+      [10, 5],
+      [10, 10],
+    ]);
+  });
+
+  it('starts the fade at the node where the harder road ends there, as a street turns to paving', () => {
+    // two streets end to end at x = 0: asphalt to the west, paving to the east. The asphalt ribbon stops at the node
+    const turn = new RoadRibbons(
+      new RoadNetwork(
+        makeWorld({
+          r: [
+            { c: RoadClass.STREET, n: '', p: [-30, 0, 0, 0] },
+            { c: RoadClass.STREET, n: '', p: [0, 0, 2, 0, 30, 0], sf: Surface.PAVING },
+          ],
+        }),
+        terrainAt(0),
+      ),
+      terrainAt(0),
+      { asphalt: new THREE.Texture(), surfaceColours: SURFACE_COLOURS, centreLineColour: 0xffffff },
+    );
+    const paving = turn.surfaceColour(Surface.PAVING, new THREE.Color()),
+      mesh = turn.meshes.find(m => m.geometry.getAttribute('color'))!,
+      pos = mesh.geometry.getAttribute('position');
+    let checked = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      if (x <= 1e-6) continue; // the asphalt street's own vertices
+      expectColour(colourAt(mesh, i), new THREE.Color().lerpColors(asphalt, paving, Math.min(1, x / SURFACE_BLEND_M)));
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  // the gravel track's colour at each of its vertices, by how far along (dx, dz) from the node at (0, 0) it lies
+  const trackFade = (
+    r: { c: RoadClass; n: string; p: number[]; sf?: Surface }[],
+    [dx, dz]: Point,
+    skip?: (ri: number) => boolean,
+  ) => {
+    const built = new RoadRibbons(new RoadNetwork(makeWorld({ r }), terrainAt(0)), terrainAt(0), {
+      asphalt: new THREE.Texture(),
+      surfaceColours: SURFACE_COLOURS,
+      centreLineColour: 0xffffff,
+      skip,
+    });
+    const mesh = built.meshes.find(m => m.geometry.getAttribute('color') && m.renderOrder === 6 - RoadClass.TRACK)!,
+      pos = mesh.geometry.getAttribute('position');
+    return Array.from({ length: pos.count }, (_, i) => ({
+      along: pos.getX(i) * dx + pos.getZ(i) * dz,
+      colour: colourAt(mesh, i),
+    }));
+  };
+
+  it('starts the fade further along a track that leaves the street at an angle, where it comes out from under it', () => {
+    // north-east at 30° to the street: the track's centre leaves the street's edge half its width / sin 30° along
+    const s = Math.sin(Math.PI / 6),
+      c = Math.cos(Math.PI / 6),
+      startM = edgeM / s;
+    const fade = trackFade(
+      [
+        { c: RoadClass.STREET, n: '', p: [-30, 0, 0, 0, 30, 0] },
+        { c: RoadClass.TRACK, n: '', p: [0, 0, 30 * c, -30 * s] },
+      ],
+      [c, -s],
+    );
+    for (const { along, colour } of fade)
+      expectColour(
+        colour,
+        new THREE.Color().lerpColors(asphalt, gravel, clamp((along - startM) / SURFACE_BLEND_M, 0, 1)),
+      );
+    expect(fade.some(v => Math.abs(v.along - startM) < 1e-4)).toBe(true);
+  });
+
+  it('fades from the hardest surface at the node, and leaves out the roads that draw no ribbon', () => {
+    const roadsHere = [
+      { c: RoadClass.STREET, n: '', p: [-30, 0, 0, 0, 30, 0], sf: Surface.PAVING },
+      { c: RoadClass.SERVICE, n: '', p: [0, 0, 0, 30] }, // asphalt, harder than the paving, ending at the node
+      { c: RoadClass.TRACK, n: '', p: [0, 0, 0, -30] },
+    ];
+    // the asphalt service road ends at the node, so the fade starts there, from asphalt
+    for (const { along, colour } of trackFade(roadsHere, [0, -1]))
+      expectColour(colour, new THREE.Color().lerpColors(asphalt, gravel, clamp(along / SURFACE_BLEND_M, 0, 1)));
+    // with the service road skipped, as a footbridge is, it fades from the paving street's edge instead
+    const paving = ribbons.surfaceColour(Surface.PAVING, new THREE.Color());
+    for (const { along, colour } of trackFade(roadsHere, [0, -1], ri => ri === 1))
+      expectColour(
+        colour,
+        new THREE.Color().lerpColors(paving, gravel, clamp((along - edgeM) / SURFACE_BLEND_M, 0, 1)),
+      );
+  });
+
+  it('leaves the harder road, and roads meeting one of their own surface, as they are', () => {
+    const streets = meshOf(RoadClass.STREET),
+      n = streets.geometry.getAttribute('color').count;
+    for (let i = 0; i < n; i++) {
+      const c = colourAt(streets, i);
+      for (const k of ['r', 'g', 'b'] as const) expect(c[k]).toBeCloseTo(asphalt[k], 6); // stored as float32
     }
   });
 });
