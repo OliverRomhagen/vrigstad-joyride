@@ -347,6 +347,73 @@ describe('PhysicsWorld', () => {
     }
   });
 
+  it('leaves a knocked mailbox down while a car stands on its stand, and puts it back once the car has gone', () => {
+    const w = world(flat, [mailbox(10, 0)]),
+      c = car(0),
+      viewer = { x: 500, z: 0 }; // the player is far from it all along
+    for (let i = 0; i < 60; i++) {
+      c.x += 15 * PHYSICS_STEP_S;
+      w.follow([c], null, viewer);
+      w.step(PHYSICS_STEP_S);
+    }
+    expect(w.loosened).toEqual([0]);
+    const seconds = (s: number) => {
+      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+    };
+    // parked across the stand, heading east: its body reaches from x 7.6 to 12.4, and 0.875 m either side of z 0.5
+    c.x = 10;
+    c.z = 0.5;
+    w.follow([c], null, viewer);
+    seconds(120);
+    expect(w.loosened).toEqual([0]);
+    // beside the stand, its side 0.3 m from the mailbox's corner: still too near
+    c.z = 0.875 + Math.hypot(0.17, 0.1) + 0.3;
+    w.follow([c], null, viewer);
+    w.step(PHYSICS_STEP_S);
+    seconds(2);
+    expect(w.loosened).toEqual([0]);
+    c.z = 4; // a lane away
+    w.follow([c], null, viewer);
+    w.step(PHYSICS_STEP_S);
+    seconds(2);
+    expect(w.loosened).toEqual([]);
+    const p = w.propPose(0, pose());
+    expect([p.x, p.y, p.z]).toEqual([10, expect.closeTo(0.65, 5), 0]);
+    w.dispose();
+  });
+
+  it('leaves a knocked mailbox down while another knocked prop lies on its stand, until that one goes back', () => {
+    // two mailboxes 30 m apart, each knocked by a car of its own: the first at once, the second a minute later
+    const w = world(flat, [mailbox(10, 0), mailbox(10, 30)]),
+      viewer = { x: 500, z: 0 };
+    const knock = (z: number) => {
+      const c = car(0, z);
+      for (let i = 0; i < 60; i++) {
+        c.x += 15 * PHYSICS_STEP_S;
+        w.follow([c], null, viewer);
+        w.step(PHYSICS_STEP_S);
+      }
+      w.follow([], null, viewer); // and it is gone
+    };
+    const seconds = (s: number) => {
+      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+    };
+    knock(0);
+    seconds(59);
+    knock(30);
+    expect([...w.loosened].sort()).toEqual([0, 1]);
+    // the second is laid on the first one's stand: there is no way to aim a knocked mailbox, so its body is moved by hand
+    const second = (w as unknown as { propBodies: { setTranslation(v: object, wake: boolean): void }[] }).propBodies[1];
+    second.setTranslation({ x: 10.2, y: 0.3, z: 0.1 }, true);
+    seconds(39); // 100 s since the first knock, 40 since the second: the first is due, and its stand is taken
+    expect([...w.loosened].sort()).toEqual([0, 1]);
+    seconds(55); // 95 s since the second knock: it went back to its own stand, and the first followed at the next check
+    expect(w.loosened).toEqual([]);
+    const p = w.propPose(0, pose());
+    expect([p.x, p.y, p.z]).toEqual([10, expect.closeTo(0.65, 5), 0]);
+    w.dispose();
+  });
+
   it("gives a prop more boxes on the same body, turned with it: a lamp's arm", () => {
     // a 6 m pole at (10, 0) facing +x (rotationY π/2), with a 1.2 m arm at the top reaching towards +x
     const lamp: PropSpec = {
