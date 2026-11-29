@@ -15,8 +15,6 @@ export const PHYSICS = {
   PROP_RESPAWN_M: 100,
   // a bale hit at 90 km/h rolls about 10 m, slowly, not across the field: by feel
   ROLL_DAMPING_PER_S: 2,
-  // what a knocked prop takes from a car's speed is its push back over this: a family car, every car alike for now
-  CAR_MASS_KG: 1500,
 };
 
 /** Adds the physics numbers to the registry, as `physics.*`. */
@@ -50,13 +48,6 @@ export function registerPhysicsTunables(t: Tunables): void {
       min: 0,
       max: 20,
       help: 'how fast a knocked round bale loses its speed and spin; applies from the next knock',
-    },
-    CAR_MASS_KG: {
-      name: 'car-mass',
-      unit: 'kg',
-      min: 100,
-      max: 100_000,
-      help: 'how heavy a car is to what it knocks over: lighter, a bale stops it sooner',
     },
   });
 }

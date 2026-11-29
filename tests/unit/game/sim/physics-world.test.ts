@@ -8,7 +8,6 @@ import {
   type PhysicsWorldOptions,
   type PropPose,
   type PropSpec,
-  speedAfterPushBack,
 } from '../../../../src/game/sim/physics-world';
 import { BuildingKind } from '../../../../src/world/data';
 import { makeWorld, square } from '../../world/fixture';
@@ -72,32 +71,20 @@ const bale = (): PropSpec => ({
   massKg: 700,
   round: true,
 });
-const post = (): PropSpec => ({ ...mailbox(10, 0), widthM: 0.12, depthM: 0.12, heightM: 1.05, massKg: 3 });
-// a car coasting east from x 0 at 25 m/s (90 km/h) into `prop`, for 6 s, slowed by what pushes back as the lab slows it
-function coastInto(prop: PropSpec) {
+// a car driving east from x 0 at 25 m/s (90 km/h) into `prop`, stopping once its front is past where the prop stood,
+// then 6 s for the prop to settle: the game's cars aren't slowed by what they hit here
+function driveInto(prop: PropSpec) {
   const w = world(flat, [prop]),
-    c = { ...car(0), v: 25 },
-    speeds: number[] = [];
+    c = car(0);
   for (let k = 0; k < 360; k++) {
-    c.x += c.v / 60;
+    if (c.x < 8) c.x += 25 / 60;
     w.follow([c], null, c);
     w.step(1 / 60);
-    c.v = speedAfterPushBack(c.v, w.takePushBack(c), PHYSICS.CAR_MASS_KG);
-    speeds.push(c.v);
   }
   const p = w.propPose(0, pose());
   w.dispose();
-  return { speeds, prop: p };
+  return p;
 }
-
-describe('speedAfterPushBack', () => {
-  it('slows a car by the push back over its mass, toward a stop, never turning it round', () => {
-    expect(speedAfterPushBack(20, 15_000, 1500)).toBeCloseTo(10);
-    expect(speedAfterPushBack(-20, 15_000, 1500)).toBeCloseTo(-10);
-    expect(speedAfterPushBack(5, 15_000, 1500)).toBe(0);
-    expect(speedAfterPushBack(10, 0, 1500)).toBe(10);
-  });
-});
 
 describe('PhysicsWorld', () => {
   it('lays the ground where the terrain is, both ways round', () => {
@@ -525,35 +512,12 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
-  it('slows a car hard on a round bale at 90 km/h, and rolls the bale on a little way, slowly, until it stops', () => {
-    const { speeds, prop } = coastInto(bale());
-    expect(Math.min(...speeds.slice(0, 60))).toBeLessThan(15); // the knock takes a good part of its speed
+  it('rolls a round bale hit at 90 km/h on a little way, slowly, until it stops', () => {
+    const prop = driveInto(bale());
     expect(prop.x - 10).toBeGreaterThan(5); // it rolled on
     expect(prop.x - 10).toBeLessThan(25); // but not across the field
     expect(Math.abs(prop.z)).toBeLessThan((prop.x - 10) / 3); // mostly along the car's way, round side first
     expect(prop.y).toBeCloseTo(0.6, 1); // on its side still
-  });
-
-  it('lets a car through a roadside post with next to no loss of speed', () => {
-    const { speeds } = coastInto(post());
-    expect(speeds[speeds.length - 1]).toBeGreaterThan(24);
-  });
-
-  it("keeps the push back for the car that pushed, and forgets it once it's read", () => {
-    const w = world(flat, [bale()]),
-      c = car(0),
-      parked = car(-50, 30);
-    let pushed = 0;
-    for (let k = 0; k < 60; k++) {
-      c.x += 25 / 60;
-      w.follow([c, parked], null, c);
-      w.step(1 / 60);
-      pushed += w.takePushBack(c);
-      expect(w.takePushBack(parked)).toBe(0);
-    }
-    expect(pushed).toBeGreaterThan(1000);
-    expect(w.takePushBack(c)).toBe(0);
-    w.dispose();
   });
 
   it('brings a pyramid of bales down when a car knocks one at its foot loose', () => {
