@@ -29,7 +29,7 @@ export interface TestHookDeps {
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // ?lab=rapier's world, once it has loaded (#54)
-  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and the flavour
+  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;
