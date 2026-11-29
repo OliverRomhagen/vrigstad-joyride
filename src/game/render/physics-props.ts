@@ -16,43 +16,43 @@ export interface PhysicsPropsDeps {
   /** the placement behind each of the world's props, in the same order */
   placements: readonly FurniturePlacement[];
   /** each prop's height (m): the body's middle is this far above the model's foot */
-  heights: readonly number[];
+  heightByProp: readonly number[];
 }
 
 export class PhysicsProps {
   private readonly g: PhysicsPropsDeps;
-  private readonly drawn: (THREE.Object3D | null)[];
+  private readonly modelByProp: (THREE.Object3D | null)[];
   /** the props drawn on their own, by index */
   private readonly detached: number[] = [];
 
   constructor(g: PhysicsPropsDeps) {
     this.g = g;
-    this.drawn = g.placements.map(() => null);
+    this.modelByProp = g.placements.map(() => null);
   }
 
   /** Moves every knocked prop's model to its body, taking it out of its batch the first time it leaves its stand. */
   update() {
-    const { scene, furniture, world, placements, heights } = this.g;
+    const { scene, furniture, world, placements, heightByProp } = this.g;
     // back on its stand: back in its batch
     for (let k = this.detached.length - 1; k >= 0; k--) {
       const i = this.detached[k];
       if (world.isLoose(i)) continue;
       furniture.reattach(placements[i]);
-      this.drawn[i] = null;
+      this.modelByProp[i] = null;
       this.detached.splice(k, 1);
     }
     for (const i of world.loosened) {
-      let model = this.drawn[i];
+      let model = this.modelByProp[i];
       if (!model) {
         model = furniture.detach(placements[i]);
         if (!model) continue;
         scene.add(model);
-        this.drawn[i] = model;
+        this.modelByProp[i] = model;
         this.detached.push(i);
       } else if (!world.isAwake(i)) continue;
       const p = world.propPose(i, _pose);
       model.quaternion.set(p.qx, p.qy, p.qz, p.qw);
-      _v.set(0, -heights[i] / 2, 0).applyQuaternion(model.quaternion);
+      _v.set(0, -heightByProp[i] / 2, 0).applyQuaternion(model.quaternion);
       model.position.set(p.x + _v.x, p.y + _v.y, p.z + _v.z);
     }
   }

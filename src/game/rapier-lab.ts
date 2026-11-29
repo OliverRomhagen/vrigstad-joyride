@@ -129,7 +129,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     furniture: g.furniture,
     world,
     placements,
-    heights: specs.map(s => s.heightM),
+    heightByProp: specs.map(s => s.heightM),
   });
   const now = () => performance.now();
   // An experiment that fails only warns (AGENTS.md, Lab experiments), also once it runs: an error thrown here would end

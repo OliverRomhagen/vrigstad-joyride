@@ -107,12 +107,12 @@ export class PhysicsWorld {
   private readonly heightAt: (x: number, z: number) => number;
   private readonly props: readonly PropSpec[];
   /** each prop's reach from its middle across the ground: half its footprint's diagonal (m) */
-  private readonly propReach: Float64Array;
+  private readonly reachByProp: Float64Array;
   private readonly propBodies: (Body | null)[];
   /** whether each prop has been knocked loose: anchored where it stands until a car touches it */
-  private readonly loose: Uint8Array;
+  private readonly looseByProp: Uint8Array;
   /** the step each loose prop was knocked at */
-  private readonly looseAtStep: Uint32Array;
+  private readonly looseAtStepByProp: Uint32Array;
   /** where the player is, on foot or in a car: a prop in sight of it isn't put back */
   private viewerX = 0;
   private viewerZ = 0;
@@ -133,10 +133,10 @@ export class PhysicsWorld {
     this.R = R;
     this.heightAt = (x, z) => heightfield.heightAt(x, z);
     this.props = props;
-    this.propReach = Float64Array.from(props, p => Math.hypot(p.widthM, p.depthM) / 2);
+    this.reachByProp = Float64Array.from(props, p => Math.hypot(p.widthM, p.depthM) / 2);
     this.propBodies = props.map(() => null);
-    this.loose = new Uint8Array(props.length);
-    this.looseAtStep = new Uint32Array(props.length);
+    this.looseByProp = new Uint8Array(props.length);
+    this.looseAtStepByProp = new Uint32Array(props.length);
     props.forEach((p, i) => {
       const key = cellKey(Math.floor(p.x / PROP_CELL_M), Math.floor(p.z / PROP_CELL_M)),
         cell = this.propCells.get(key);
@@ -278,13 +278,13 @@ export class PhysicsWorld {
 
   /** Whether prop i has been knocked loose and isn't back on its stand. Until then it stands, anchored, where it is drawn. */
   isLoose(i: number) {
-    return this.loose[i] === 1;
+    return this.looseByProp[i] === 1;
   }
 
   /** Whether prop i is loose and awake: moving, or settling. A sleeping prop stays where it last came to rest. */
   isAwake(i: number) {
     const body = this.propBodies[i];
-    return !!body && this.loose[i] === 1 && !body.isSleeping(); // an anchored body never says it sleeps
+    return !!body && this.looseByProp[i] === 1 && !body.isSleeping(); // an anchored body never says it sleeps
   }
 
   /** Writes where prop i is into `out`: where Rapier has it, or where it stands if it hasn't joined. */
@@ -424,10 +424,10 @@ export class PhysicsWorld {
         const cell = this.propCells.get(cellKey(c, r));
         if (!cell) continue;
         for (const i of cell) {
-          if (!this.propBodies[i] || this.loose[i]) continue;
+          if (!this.propBodies[i] || this.looseByProp[i]) continue;
           const p = this.props[i],
             along = Math.max(-car.spine, Math.min(car.spine, (p.x - x) * ux + (p.z - z) * uz)),
-            gap = Math.hypot(p.x - (x + ux * along), p.z - (z + uz * along)) - car.radius - this.propReach[i];
+            gap = Math.hypot(p.x - (x + ux * along), p.z - (z + uz * along)) - car.radius - this.reachByProp[i];
           if (gap < margin) this.setLoose(i);
         }
       }
@@ -472,8 +472,8 @@ export class PhysicsWorld {
     const i = this.propByCollider.get(a),
       j = this.propByCollider.get(b);
     if (i !== undefined && j !== undefined) {
-      if (this.loose[i]) this.setLoose(j);
-      else if (this.loose[j]) this.setLoose(i);
+      if (this.looseByProp[i]) this.setLoose(j);
+      else if (this.looseByProp[j]) this.setLoose(i);
     }
   };
 
@@ -485,7 +485,7 @@ export class PhysicsWorld {
     for (let k = loosened.length - 1; k >= 0; k--) {
       const i = loosened[k],
         body = this.propBodies[i];
-      if (!body || this.looseAtStep[i] > due) continue;
+      if (!body || this.looseAtStepByProp[i] > due) continue;
       const t = body.translation(),
         p = this.props[i];
       if (Math.hypot(t.x - this.viewerX, t.z - this.viewerZ) < far) continue;
@@ -496,15 +496,15 @@ export class PhysicsWorld {
       _v.z = p.z;
       body.setTranslation(_v, false);
       body.setRotation(yaw(p.rotationY), false);
-      this.loose[i] = 0;
+      this.looseByProp[i] = 0;
       loosened.splice(k, 1);
     }
   }
 
   private setLoose(i: number) {
-    if (this.loose[i]) return;
-    this.loose[i] = 1;
-    this.looseAtStep[i] = this.stepCount;
+    if (this.looseByProp[i]) return;
+    this.looseByProp[i] = 1;
+    this.looseAtStepByProp[i] = this.stepCount;
     this.loosened.push(i);
     const body = this.propBodies[i];
     if (!body) return;
