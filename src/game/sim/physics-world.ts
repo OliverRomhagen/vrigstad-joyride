@@ -113,6 +113,8 @@ export class PhysicsWorld {
   private readonly propBodies: (Body | null)[];
   /** whether each prop has been knocked loose: anchored where it stands until a car touches it */
   private readonly looseByProp: Uint8Array;
+  /** 1 while `respawnFarAway` is putting the prop back, within one check; 0 otherwise */
+  private readonly goesBackByProp: Uint8Array;
   /** the step each loose prop was knocked at */
   private readonly looseAtStepByProp: Uint32Array;
   /** where the player is, on foot or in a car: a prop in sight of it isn't put back */
@@ -138,6 +140,7 @@ export class PhysicsWorld {
     this.reachByProp = Float64Array.from(props, p => Math.hypot(p.widthM, p.depthM) / 2);
     this.propBodies = props.map(() => null);
     this.looseByProp = new Uint8Array(props.length);
+    this.goesBackByProp = new Uint8Array(props.length);
     this.looseAtStepByProp = new Uint32Array(props.length);
     props.forEach((p, i) => {
       const key = cellKey(Math.floor(p.x / PROP_CELL_M), Math.floor(p.z / PROP_CELL_M)),
@@ -443,12 +446,10 @@ export class PhysicsWorld {
   }
 
   /**
-   * Whether prop i's stand is free for it to go back on: no car's body and no other loose prop within STAND_CLEAR_M of
-   * where it will stand. Anchored inside a car's capsule it would be thrown out when the car next moves, and touching a
-   * loose prop it would be knocked loose again at once.
+   * Whether no car's body is within STAND_CLEAR_M of where prop i will stand: anchored inside a car's capsule it would be
+   * thrown out when the car next moves.
    */
-  private standIsClear(i: number) {
-    const p = this.props[i];
+  private standIsClearOfCars(i: number) {
     for (const t of this.targets.values()) {
       if (Number.isNaN(t.angle)) continue; // the player, whose distance respawnFarAway has checked
       // where the car is to be at the end of this frame, as loosenAhead reads its capsule
@@ -456,8 +457,17 @@ export class PhysicsWorld {
         uz = Math.cos(t.angle);
       if (this.gapToCar(i, t.x + ux * t.ahead, t.z + uz * t.ahead, ux, uz, t) < STAND_CLEAR_M) return false;
     }
+    return true;
+  }
+
+  /**
+   * Whether no loose prop that stays down lies within STAND_CLEAR_M of where prop i will stand: touching one, it would be
+   * knocked loose again at once. One that goes back in the same check (`goesBackByProp`) is out of the way by then.
+   */
+  private standIsClearOfProps(i: number) {
+    const p = this.props[i];
     for (const j of this.loosened) {
-      const other = j === i ? null : this.propBodies[j];
+      const other = j === i || this.goesBackByProp[j] ? null : this.propBodies[j];
       if (!other) continue;
       const at = other.translation();
       // across the ground and up: one lying on a roof over the stand isn't in its way
@@ -516,21 +526,43 @@ export class PhysicsWorld {
 
   /**
    * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player is far from and
-   * whose stand is free (`standIsClear`); one that isn't put back is tried again at the next check.
+   * whose stand is free of cars and of the loose props that stay down; one that isn't put back is tried again at the
+   * next check. Props that lie on each other's stands go back together: waiting for each other, they never would.
    */
   private respawnFarAway() {
-    const { R, loosened } = this,
+    const { R, loosened, goesBackByProp } = this,
       due = this.stepCount - PHYSICS.PROP_RESPAWN_S / PHYSICS_STEP_S,
       far = PHYSICS.PROP_RESPAWN_M;
-    for (let k = loosened.length - 1; k >= 0; k--) {
-      const i = loosened[k],
-        body = this.propBodies[i];
+    // first the ones that may go back, whatever lies on their stands
+    let waiting = 0;
+    for (const i of loosened) {
+      const body = this.propBodies[i];
       if (!body || this.looseAtStepByProp[i] > due) continue;
       const t = body.translation(),
         p = this.props[i];
       if (Math.hypot(t.x - this.viewerX, t.z - this.viewerZ) < far) continue;
       if (Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < far) continue; // nor where it reappears
-      if (!this.standIsClear(i)) continue; // nor inside a car or a loose prop that is on its stand
+      if (!this.standIsClearOfCars(i)) continue; // nor inside a car that is on its stand
+      goesBackByProp[i] = 1;
+      waiting++;
+    }
+    // then not the ones with a prop that stays down on their stand; each one that stays may hold back another
+    for (let held = true; held && waiting > 0; ) {
+      held = false;
+      for (const i of loosened)
+        if (goesBackByProp[i] && !this.standIsClearOfProps(i)) {
+          goesBackByProp[i] = 0;
+          waiting--;
+          held = true;
+        }
+    }
+    if (!waiting) return;
+    for (let k = loosened.length - 1; k >= 0; k--) {
+      const i = loosened[k],
+        body = this.propBodies[i],
+        p = this.props[i];
+      if (!body || !goesBackByProp[i]) continue;
+      goesBackByProp[i] = 0;
       body.setBodyType(R.RigidBodyType.Fixed, false);
       _v.x = p.x;
       _v.y = p.baseY + p.heightM / 2;
