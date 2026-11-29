@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import type { WorldData } from '../world/data';
 import type { FurnitureKind, FurnitureModelId } from '../world/furniture/definitions';
 import type { FurniturePlacement } from '../world/furniture/placement';
+import type { PlotBoundaries } from '../world/mesh/plot-boundaries';
 import { FURNITURE_MODELS, type StreetFurniture } from '../world/mesh/street-furniture';
+import { BoundaryKind } from '../world/plot-boundaries';
 import { PhysicsProps } from './render/physics-props';
 import type { CarBody } from './sim/car-body';
 import { PhysicsWorld, type PhysicsWorldOptions, type PropSpec, type Rapier } from './sim/physics-world';
@@ -18,6 +20,10 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'waste-bin': 15,
   'street-lamp': 120, // a steel pole, which on a real road is built to break away from its foot when a car hits it
 };
+/** a fence's panel between two posts, by its kind (kg): pickets on two rails, or close boards */
+const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = { [BoundaryKind.PICKET]: 15, [BoundaryKind.BOARD]: 30 };
+/** a panel collides as a board this thick (m): its pickets or boards and their rails */
+const PANEL_THICK_M = 0.1;
 /**
  * A street lamp collides as its pole, this thick (m), with its arm and head as a second box at the top: one box round
  * the whole model would reach out to the end of the arm, and a pole alone lets a fallen lamp lie with its arm in the ground.
@@ -34,6 +40,8 @@ export interface RapierLabDeps {
   groundAt(x: number, z: number): number;
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
+  /** the picket and board fences round the plots, whose panels a car knocks off (#401) */
+  fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
   cars: readonly CarBody[];
   player: { x: number; z: number };
   inCar(): boolean;
@@ -87,7 +95,8 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   const loadMs = performance.now() - t0;
 
   const placements: FurniturePlacement[] = [],
-    specs: PropSpec[] = [];
+    specs: PropSpec[] = [],
+    panelByProp: number[] = []; // the fence panel behind each prop after the furniture, by its index in g.fences.panels
   for (const p of g.placements) {
     const massKg = PROP_MASS_KG[p.kind];
     if (massKg === undefined) continue;
@@ -121,14 +130,35 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
         : undefined,
     });
   }
+  const furnitureProps = specs.length;
+  g.fences.panels.forEach((panel, k) => {
+    const massKg = PANEL_MASS_KG[panel.kind];
+    if (massKg === undefined) return;
+    panelByProp.push(k);
+    specs.push({
+      x: panel.x,
+      z: panel.z,
+      rotationY: panel.rotationY,
+      baseY: panel.baseY,
+      widthM: panel.lengthM,
+      depthM: PANEL_THICK_M,
+      heightM: panel.heightM,
+      massKg,
+    });
+  });
   const t1 = performance.now();
   const world = new PhysicsWorld(R, { data: g.data, heightfield: g.heightfield, props: specs });
   const buildMs = performance.now() - t1;
   const draw = new PhysicsProps({
     scene: g.scene,
-    furniture: g.furniture,
     world,
-    placements,
+    // the furniture first, then the fence panels
+    detach: i =>
+      i < furnitureProps ? g.furniture.detach(placements[i]) : g.fences.detach(panelByProp[i - furnitureProps]),
+    reattach: i => {
+      if (i < furnitureProps) g.furniture.reattach(placements[i]);
+      else g.fences.reattach(panelByProp[i - furnitureProps]);
+    },
     heightByProp: specs.map(s => s.heightM),
   });
   const now = () => performance.now();

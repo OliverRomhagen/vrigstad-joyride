@@ -24,6 +24,8 @@ const BOUNDARY_COLOURS: BoundaryColours = {
 
 /** side of a batching chunk (m), the same chunking as the streetscape's */
 const CHUNK_M = 250;
+/** a quad in a Soup is two triangles, six vertices */
+const PANEL_VERTICES = 6;
 /**
  * each kind's run is cut into pieces at most this long (m): a hedge's and a wall's each get their own height and shade,
  * and a picket or chain-link fence has a post at each end of its pieces; a board fence's posts are behind its boards, so it shows
@@ -269,6 +271,20 @@ function pieces(p: readonly number[], maxM: number) {
   return out;
 }
 
+/** A picket or board fence's panel between two posts, which a car can knock off; the posts stay. */
+export interface FencePanel {
+  kind: BoundaryKind;
+  /** its middle across the ground */
+  x: number;
+  z: number;
+  /** its bottom edge, sunk a little into the ground (m) */
+  baseY: number;
+  /** the turn about the vertical that lays its length along its own x, as three.js's rotation.y */
+  rotationY: number;
+  lengthM: number;
+  heightM: number;
+}
+
 export interface PlotBoundariesOptions {
   /** the ground under (x, z), the same people stand on */
   groundAt(x: number, z: number): number;
@@ -278,7 +294,8 @@ export interface PlotBoundariesOptions {
 /**
  * The hedges, fences and walls on the plots' edges. In each CHUNK_M chunk, one vertex-coloured mesh holds the boxes
  * (hedges, walls, fence posts) and one the fences' panels, a textured plane each piece, see-through between the pickets.
- * They cast and take shadows. Nothing collides with them yet. Adds nothing to a scene; dispose() frees every geometry,
+ * They cast and take shadows. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
+ * under ?lab=rapier. Adds nothing to a scene; dispose() frees every geometry,
  * the materials and the texture.
  */
 export class PlotBoundaries {
@@ -300,6 +317,15 @@ export class PlotBoundaries {
     }),
   };
   readonly triangles: number;
+  /** the picket and board fences' panels, in the order `detach` and `reattach` take them */
+  readonly panels: FencePanel[] = [];
+  /** where each panel's six vertices are in its chunk's mesh, and what they held while it is detached */
+  private readonly panelSlots: {
+    mesh: THREE.Mesh | null;
+    start: number;
+    held: Float32Array | null;
+    object: THREE.Mesh | null;
+  }[] = [];
 
   constructor(runs: readonly BoundaryRun[], { groundAt, colours = BOUNDARY_COLOURS }: PlotBoundariesOptions) {
     const chunks = new Map<string, { boxes: Soup; panels: Soup; chain: Soup }>();
@@ -307,6 +333,7 @@ export class PlotBoundaries {
     const shade = new THREE.Color();
     const top = new THREE.Color();
     const uv = new Array<number>(8);
+    const soupByPanel: Soup[] = [];
     for (const run of runs) {
       const key = `${Math.floor(run.p[0] / CHUNK_M)},${Math.floor(run.p[1] / CHUNK_M)}`;
       const chunk = chunks.get(key) ?? { boxes: new Soup(), panels: new Soup(), chain: new Soup() };
@@ -354,6 +381,19 @@ export class PlotBoundaries {
           const [v0, v1] = band === undefined ? [0, (y1 - y0) / REPEAT_M[run.kind]] : [band / 2, (band + 1) / 2];
           [uv[0], uv[1], uv[2], uv[3], uv[4], uv[5], uv[6], uv[7]] = [u0, v0, u1, v0, u1, v1, u0, v1];
           const soup = chainLink ? chunk.chain : chunk.panels;
+          if (!chainLink) {
+            this.panels.push({
+              kind: run.kind,
+              x: (ax + bx) / 2,
+              z: (az + bz) / 2,
+              baseY: y0,
+              rotationY: Math.atan2(-tz, tx), // three turns x to (cos a, 0, -sin a)
+              lengthM: length,
+              heightM: y1 - y0,
+            });
+            this.panelSlots.push({ mesh: null, start: soup.vertices, held: null, object: null });
+            soupByPanel.push(soup);
+          }
           soup.quad(corners(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az), -tz, 0, tx, shade, uv);
           alongM += length;
           top.copy(shade).multiplyScalar(POST_DARKER);
@@ -379,6 +419,7 @@ export class PlotBoundaries {
       });
     }
     let triangles = 0;
+    const meshBySoup = new Map<Soup, THREE.Mesh>();
     for (const chunk of chunks.values())
       for (const [soup, material] of [
         [chunk.boxes, this.materials.boxes],
@@ -395,6 +436,7 @@ export class PlotBoundaries {
           geometry.setAttribute('uv', new THREE.BufferAttribute(soup.uv.slice(0, soup.vertices * 2), 2));
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, material);
+        meshBySoup.set(soup, mesh);
         // the chain-link's shadow would be a solid block at the shadow map's resolution: its posts and rail cast one
         mesh.castShadow = material !== this.materials.chain;
         mesh.receiveShadow = true;
@@ -402,9 +444,62 @@ export class PlotBoundaries {
         triangles += soup.vertices / 3;
       }
     this.triangles = triangles;
+    soupByPanel.forEach((soup, i) => {
+      this.panelSlots[i].mesh = meshBySoup.get(soup) ?? null;
+    });
+  }
+
+  /**
+   * Takes panel i out of its chunk's mesh and gives it back as a mesh of its own, its origin at the middle of its bottom
+   * edge and its length along its x, for the caller to add to a scene and move; null if it is out already.
+   */
+  detach(i: number): THREE.Object3D | null {
+    const slot = this.panelSlots[i],
+      panel = this.panels[i];
+    if (!slot?.mesh || slot.held) return null;
+    const source = slot.mesh.geometry,
+      position = source.getAttribute('position') as THREE.BufferAttribute,
+      a = slot.start * 3,
+      b = a + PANEL_VERTICES * 3;
+    slot.held = position.array.slice(a, b) as Float32Array;
+    const local = new THREE.BufferGeometry(),
+      toLocal = new THREE.Matrix4().makeRotationY(panel.rotationY).setPosition(panel.x, panel.baseY, panel.z).invert();
+    for (const name of ['position', 'normal', 'color', 'uv'] as const) {
+      const attribute = source.getAttribute(name) as THREE.BufferAttribute,
+        n = attribute.itemSize;
+      local.setAttribute(
+        name,
+        new THREE.BufferAttribute(attribute.array.slice(slot.start * n, (slot.start + PANEL_VERTICES) * n), n),
+      );
+    }
+    local.applyMatrix4(toLocal);
+    // folded to one point, the six vertices draw nothing until the panel goes back
+    for (let k = a + 3; k < b; k++) position.array[k] = position.array[a + (k % 3)];
+    position.needsUpdate = true;
+    slot.object = new THREE.Mesh(local, this.materials.panels);
+    slot.object.castShadow = slot.object.receiveShadow = true;
+    return slot.object;
+  }
+
+  /** Puts panel i back in its chunk's mesh, and takes its own mesh out of the scene; false if it wasn't out. */
+  reattach(i: number) {
+    const slot = this.panelSlots[i];
+    if (!slot?.mesh || !slot.held) return false;
+    const position = slot.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    (position.array as Float32Array).set(slot.held, slot.start * 3);
+    position.needsUpdate = true;
+    slot.held = null;
+    slot.object?.removeFromParent();
+    slot.object?.geometry.dispose();
+    slot.object = null;
+    return true;
   }
 
   dispose() {
+    for (const slot of this.panelSlots) {
+      slot.object?.removeFromParent();
+      slot.object?.geometry.dispose();
+    }
     for (const mesh of this.meshes) mesh.geometry.dispose();
     this.materials.boxes.dispose();
     for (const material of [this.materials.panels, this.materials.chain]) {

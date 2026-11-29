@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PlotBoundaries } from '../../../../src/world/mesh/plot-boundaries';
 import { BoundaryKind, type BoundaryRun } from '../../../../src/world/plot-boundaries';
@@ -62,6 +63,51 @@ describe('PlotBoundaries', () => {
     const uv = panels[0].geometry.getAttribute('uv');
     const us = Array.from({ length: uv.count }, (_, i) => uv.getX(i));
     expect(Math.max(...us)).toBeCloseTo(2 / 0.15, 6);
+    draw.dispose();
+  });
+
+  it("takes a fence's panel out of its chunk as a mesh of its own, standing where it stood, and puts it back", () => {
+    // a picket fence heading north-east, on ground that rises to the east, and a hedge, which has no panels
+    const groundAt = (x: number) => 0.1 * x;
+    const draw = new PlotBoundaries(
+      [run(BoundaryKind.PICKET, [10, 10, 13, 7, 16, 4]), run(BoundaryKind.HEDGE, [0, 0, 4.8, 0])],
+      { groundAt },
+    );
+    expect(draw.panels.length).toBe(4); // two 2.4 m pieces a stretch
+    const panel = draw.panels[1],
+      chunk = draw.meshes.find(m => m.material === draw.materials.panels)!,
+      position = chunk.geometry.getAttribute('position'),
+      before = Array.from(position.array);
+    const object = draw.detach(1) as THREE.Mesh;
+    expect(object).not.toBeNull();
+    expect(draw.detach(1)).toBeNull(); // out already
+    // placed as the physics props place it, at its foot and turned rotationY, its vertices are where they were
+    object.position.set(panel.x, panel.baseY, panel.z);
+    object.rotation.y = panel.rotationY;
+    object.updateMatrixWorld();
+    const local = object.geometry.getAttribute('position'),
+      v = new THREE.Vector3(),
+      drawn = Array.from({ length: 6 }, (_, k) => [before[18 + k * 3], before[19 + k * 3], before[20 + k * 3]]);
+    for (let k = 0; k < 6; k++) {
+      v.fromBufferAttribute(local, k).applyMatrix4(object.matrixWorld);
+      expect([v.x, v.y, v.z].map(n => +n.toFixed(4))).toEqual(drawn[k].map(n => +n.toFixed(4)));
+    }
+    // its length lies along its own x, its foot at y 0
+    const xs = Array.from({ length: 6 }, (_, k) => local.getX(k)),
+      ys = Array.from({ length: 6 }, (_, k) => local.getY(k));
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(panel.lengthM, 4);
+    expect(Math.min(...ys)).toBeCloseTo(0, 4);
+    expect(Math.max(...ys)).toBeCloseTo(panel.heightM, 4);
+    // the chunk draws nothing where it was, and the other panel as before
+    const moved = Array.from(position.array);
+    expect(new Set(moved.slice(18, 36).map((n, k) => `${k % 3}:${n}`)).size).toBe(3);
+    expect(moved.slice(0, 18)).toEqual(before.slice(0, 18));
+    const scene = new THREE.Scene();
+    scene.add(object);
+    expect(draw.reattach(1)).toBe(true);
+    expect(Array.from(position.array)).toEqual(before);
+    expect(object.parent).toBeNull();
+    expect(draw.reattach(1)).toBe(false);
     draw.dispose();
   });
 });

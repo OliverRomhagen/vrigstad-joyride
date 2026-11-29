@@ -69,6 +69,7 @@ And by eye: does a mailbox you drive into look and feel right? Screenshots or a 
   - The page with the flag off grows 3.8 to 4.5 KB compressed.
 - **Tunable while you play:** with `?dev&lab=rapier`, the console's `tune` changes `physics.gravity`, `physics.prop-join-distance`, `physics.prop-respawn-time` and `physics.prop-respawn-distance` at once (`src/game/sim/physics-tunables.ts`), and `?tune=physics.gravity:3` sets one at load. These are the first numbers a sandbox mode would hand to players.
 - **By eye:** a Volvo at 60 km/h throws a mailbox several metres, turning over. Traffic knocks over the odd mailbox too.
+- **Fences (#401):** the panels of the picket and board fences round the plots (15 and 30 kg, 2.4 m each) are props as well, boxes 0.1 m thick; a car knocks one off and the posts stay. Hedges, stone walls and the chain-link only slow a car down (ARCHITECTURE.md, Plots and driveways).
 
 ## Known limits of the trial
 
