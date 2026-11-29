@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177, #283); main.ts passes in how a car is made with its meshes (addCar) and placed (placeCar), what a crash does to you and what ramming the police does. No three.js or DOM here.
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
 import type { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W } from '../world/data';
+import { ROAD_WIDTH_M as ROAD_W, Surface, surfaceOf } from '../world/data';
 import { clamp, wrap } from '../world/math';
 import { nodeKey, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
@@ -10,6 +10,7 @@ import { choice, command, described } from './command-args';
 import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
+import { Drivetrain, newV5State, stepV5, type TireGround, tireGround, type V5State, wheelSpot } from './sim/drive-v5';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
@@ -65,6 +66,9 @@ const FLAT_NAMES = {
 const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation per car per frame
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
+const _wheel = { x: 0, z: 0 },
+  _ground: TireGround[] = [0, 1, 2, 3].map(() => ({ mu: 0, rr: 0 })); // the V5 model's wheels' ground, each frame
+const ON_ROAD_M = 0.6; // nearestRoad's distance past a road's edge that still counts as on it
 
 // Traffic
 const TRAFFIC_LIMIT_MS = [13.9, 11, 8.3] as const; // speed limit (m/s) on a primary road, a secondary one and a street (RoadClass); traffic drives on no other
@@ -237,6 +241,47 @@ export function registerFlatTyreCommand(commands: Pick<Commands, 'register'>, ca
   );
 }
 
+// ?lab=drive-v5's console words: the two driving models, and `stock` for a car's own drivetrain
+const DRIVE_MODELS = ['v5', 'classic'] as const,
+  STOCK = 'stock';
+
+/**
+ * ?lab=drive-v5's console commands: `drive-model` switches the car you drive between the old model and V5 while you
+ * play, for an A/B test, and `drivetrain` gives it another drivetrain, to compare the three on one car.
+ */
+export function registerDriveV5Commands(
+  commands: Pick<Commands, 'register'>,
+  fleet: Pick<Fleet, 'driveV5' | 'v5Of'>,
+  car: () => Car | null,
+): void {
+  commands.register(
+    'drive-model',
+    command({
+      help: 'the driving model of the car you drive: v5, or the classic one',
+      examples: ['drive-model classic', 'drive-model v5'],
+      args: [choice('model', DRIVE_MODELS)],
+      run: ({ model }) => {
+        fleet.driveV5 = model === 'v5';
+        return `Driving model: ${model}.`;
+      },
+    }),
+  );
+  commands.register(
+    'drivetrain',
+    command({
+      help: 'give the car you drive another drivetrain (V5 model), or its own back with stock',
+      examples: ['drivetrain rwd', 'drivetrain stock'],
+      args: [choice('drive', [...Object.values(Drivetrain), STOCK])],
+      run: ({ drive }) => {
+        const c = car();
+        if (!c) return 'Get in a car first.';
+        fleet.v5Of(c).drive = drive === STOCK ? null : drive;
+        return `Drivetrain: ${drive}.`;
+      },
+    }),
+  );
+}
+
 /** Every car in the village: parked, in traffic, the police's and yours. */
 export class Fleet {
   readonly cars: Car[] = [];
@@ -245,6 +290,9 @@ export class Fleet {
   // already replaced
   private readonly noReplacement = new WeakSet<Car>();
   private readonly collideBuildings = (o: Point, r: number) => this.g.buildings.collide(o, r); // once, not a bind per car per frame
+  /** ?lab=drive-v5: the car you drive moves on the V5 model (sim/drive-v5.ts); the console's drive-model switches it while you play */
+  driveV5 = false;
+  private readonly v5 = new WeakMap<Car, V5State>();
 
   constructor(g: FleetDeps) {
     this.g = g;
@@ -468,8 +516,7 @@ export class Fleet {
   }
   // shared driving model for the player and the police; only the player passes canDrift
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
-    const { roads, water, half: HALF, crash, rammed, placeCar } = this.g,
-      cars = this.cars;
+    const { roads, water } = this.g;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
     const pull = c.flat === NO_FLAT ? 0 : (RIGHT_WHEELS.includes(c.flat) ? 1 : -1) * DRIVING.FLAT_PULL; // a flat tyre drags the car towards its side
     c.st = approach(c.st, clamp(steer + pull, -1, 1), steerResponseOf(c), dt); // weight: speed and heading answer a little late
@@ -477,9 +524,13 @@ export class Fleet {
       thr = c.thr = 0;
       c.boost = 0;
     } // the engine is dead: it only rolls to a stop
+    if (canDrift && this.driveV5) {
+      this.stepV5(c, thr, brake, dt);
+      return this.collide(c, dt);
+    }
     const acc = accelOf(c),
       top = topSpeedOf(c); // with Plåt-Pelle's engine tune
-    const road = roads.nearestRoad(c.x, c.z).d < 0.6;
+    const road = roads.nearestRoad(c.x, c.z).d < ON_ROAD_M;
     c.wet = water.inWater(c.x, c.z);
     if (c.drift) {
       if (!brake || c.v < DRIVING.DRIFT_KEEP_V || c.wet) {
@@ -566,6 +617,51 @@ export class Fleet {
     } // gripping, the car turns about its rear axle; sliding, the rear swings out instead
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
+    this.collide(c, dt);
+  }
+
+  /** The V5 model's car you drive: Space is the handbrake, back the foot brake and then reverse (sim/drive-v5.ts). */
+  private stepV5(c: Car, thr: number, handbrake: boolean, dt: number) {
+    const { roads, water } = this.g,
+      s = this.v5Of(c);
+    c.wet = water.inWater(c.x, c.z);
+    for (let i = 0; i < 4; i++) {
+      wheelSpot(c, s, i, _wheel);
+      const near = roads.nearestRoad(_wheel.x, _wheel.z),
+        surface = near.d < ON_ROAD_M ? surfaceOf(roads.lines[near.ri]) : Surface.GRASS;
+      tireGround(surface, water.inWater(_wheel.x, _wheel.z), c.flat === i, _ground[i]);
+    }
+    stepV5(
+      c,
+      s,
+      {
+        thr,
+        steer: c.st,
+        handbrake,
+        topMs: topSpeedOf(c) * topSpeedShare(c.dmg),
+        accMs2: accelOf(c),
+        gripScale: 1 + (gripShare(c.mods) - 1) / 4, // sport springs: a quarter of the old model's gain, as this one's grip is the tyres' whole budget
+      },
+      _ground,
+      dt,
+    );
+    c.loose = c.boost = c.charge = 0; // the old model's slide, turbo and its charge: this one has none
+  }
+
+  /** The V5 model's state of car c, made the first time it's asked for: the console and the telemetry read it. */
+  v5Of(c: Car): V5State {
+    let s = this.v5.get(c);
+    if (!s) {
+      s = newV5State(c.v);
+      this.v5.set(c, s);
+    }
+    return s;
+  }
+
+  /** Keeps a moved car inside the map, out of the walls and the other cars, with what each hit does. */
+  private collide(c: Car, dt: number) {
+    const { half: HALF, crash, rammed, placeCar } = this.g,
+      cars = this.cars;
     c.x = clamp(c.x, -HALF + 4, HALF - 4);
     c.z = clamp(c.z, -HALF + 4, HALF - 4);
     const vx = Math.sin(c.vh) * c.v,
@@ -578,6 +674,7 @@ export class Fleet {
         L = Math.hypot(nx, nz);
       if (L > 1e-6) crash(c, null, impactSpeed(vx, vz, nx / L, nz / L));
       c.v *= 0.02 ** dt;
+      c.yr *= 0.02 ** dt; // the V5 model carries the yaw rate between frames; the old one sets it anew each frame
       c.drift = c.loose = c.boost = 0;
     } // a wall ends the slide, and the turbo with it (charged or firing)
     for (const o of cars) {

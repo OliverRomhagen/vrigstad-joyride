@@ -323,6 +323,25 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=drive-v5 drives the car you are in on tyres and a drivetrain, with its telemetry', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?lab=drive-v5');
+    await page.locator('#go').click();
+    await getInParkedCar(page);
+    // the telemetry panel shows once its module has loaded: a failed import() only warns, so wait for the panel itself
+    const telemetry = page.locator('#drive-telemetry');
+    await expect(telemetry).toBeVisible({ timeout: 30_000 });
+    await expect(telemetry).toContainText('V5 RWD'); // the Volvo 240's drivetrain
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).speed, { timeout: 60_000 }).toBeGreaterThan(3);
+    await page.keyboard.up('KeyW');
+    await page.screenshot({ path: testInfo.outputPath('drive-v5.png') });
+    expect(errors).toEqual([]);
+  });
+
   test('the pause menu turns the cel-shaded style off after a reload, and the choice is kept', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     const errors = watchErrors(page);

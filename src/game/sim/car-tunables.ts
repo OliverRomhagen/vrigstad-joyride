@@ -2,6 +2,7 @@
 // in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
 // Pure: no DOM, no three.js.
 import { DRIVING } from '../cars';
+import { DRIVE_V5 } from './drive-v5';
 import { STEERING } from './handling';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
@@ -117,6 +118,106 @@ export function registerCarTunables(t: Tunables): void {
     },
   });
   for (const type of Object.keys(VEHICLE_SPECS) as CarType[]) registerType(t, type);
+  registerDriveV5(t);
+}
+
+// The V5 model's numbers (drive-v5.ts, ?lab=drive-v5): registered with the rest, so ?tune= reaches them at load.
+function registerDriveV5(t: Tunables): void {
+  const share = (help: string) => ({ unit: 'share', min: 0, max: 1, help });
+  t.addFields('drive-v5', DRIVE_V5, {
+    MU: { name: 'grip', unit: 'μ', min: 0.3, max: 2, help: 'peak tyre grip on dry asphalt' },
+    SLIDE_GRIP: { name: 'slide-grip', ...share('of the peak grip a sliding tyre keeps: what holds a drift') },
+    SLIDE_FALLOFF: {
+      name: 'slide-falloff',
+      unit: 'peak slips',
+      min: 0.1,
+      max: 5,
+      help: 'how soon past the peak the grip falls to the slide grip',
+    },
+    PEAK_SLIP_RATIO: {
+      name: 'peak-slip-ratio',
+      unit: 'ratio',
+      min: 0.03,
+      max: 0.4,
+      help: 'wheelspin at peak traction',
+    },
+    PEAK_SLIP_ANGLE: {
+      name: 'peak-slip-angle',
+      unit: 'rad',
+      min: 0.03,
+      max: 0.5,
+      help: 'tyre slip angle at peak grip',
+    },
+    LOAD_EXP: {
+      name: 'load-sensitivity',
+      unit: 'exponent',
+      min: 0.5,
+      max: 1,
+      help: 'grip grows with load to this power: below 1, weight transfer costs grip',
+    },
+    CG_HEIGHT_M: {
+      name: 'cg-height',
+      unit: 'm',
+      min: 0,
+      max: 1.5,
+      help: 'how much weight moves when the car speeds up, brakes or turns',
+    },
+    TRANSFER_S: {
+      name: 'transfer-lag',
+      unit: 's',
+      min: 0.01,
+      max: 0.5,
+      help: 'for the weight to follow the acceleration: the springs',
+    },
+    LAUNCH: { name: 'launch', unit: '×', min: 0.3, max: 3, help: "first gear's pull over the car's acceleration" },
+    ENGINE_BRAKE: { name: 'engine-brake', ...share('of peak torque that holds the car back off the throttle') },
+    BRAKE_G: { name: 'brake', unit: 'g', min: 0.2, max: 2, help: 'foot brake at full pedal' },
+    HB_NM: { name: 'handbrake-torque', unit: 'N·m', min: 0, max: 5000, help: 'on each rear wheel' },
+    HB_IN_S: { name: 'handbrake-in', unit: 's', min: 0.01, max: 1, help: 'for the handbrake to bite fully' },
+    HB_OUT_S: { name: 'handbrake-out', unit: 's', min: 0.01, max: 1, help: 'for the handbrake to let go' },
+    HB_GRIP: { name: 'handbrake-grip', ...share("of the rear's grip left at full handbrake") },
+    AWD_SHIFT: {
+      name: 'awd-shift',
+      unit: '×',
+      min: 0,
+      max: 5,
+      help: 'how far AWD moves torque from the axle that slips more',
+    },
+    STEER_FADE_MS: {
+      name: 'steer-fade-speed',
+      unit: 'm/s',
+      min: 5,
+      max: 80,
+      help: 'the speed at which the lock has halved',
+    },
+    COUNTER_ALIGN: { name: 'counter-align', ...share("of the front axle's slide the front wheels turn into") },
+    COUNTER_ASSIST: {
+      name: 'counter-assist',
+      unit: 'rad/s²',
+      min: 0,
+      max: 10,
+      help: 'nose swing back when you counter-steer a slide',
+    },
+    DRIFT_DAMP: { name: 'drift-damp', unit: '1/s', min: 0, max: 10, help: "how much a drift's angle resists changing" },
+    SPIN_SAFE_RAD: {
+      name: 'spin-safe',
+      unit: 'rad',
+      min: 0.1,
+      max: 1.5,
+      help: 'drift angle where the spin damping starts',
+    },
+    SPIN_MAX_RAD: {
+      name: 'spin-max',
+      unit: 'rad',
+      min: 0.2,
+      max: 2,
+      help: 'drift angle where the spin damping is full',
+    },
+    SPIN_DAMP: { name: 'spin-damp', unit: '1/s', min: 0, max: 20, help: 'how hard a spin is damped' },
+    GRAVEL_MU: { name: 'gravel-grip', unit: 'μ', min: 0.1, max: 1.5, help: 'peak tyre grip on gravel' },
+    GRASS_MU: { name: 'grass-grip', unit: 'μ', min: 0.1, max: 1.5, help: 'peak tyre grip on grass' },
+    GRASS_RR: { name: 'grass-drag', ...share('of the load that grass holds back as rolling resistance') },
+  });
 }
 
 const SPEC: Record<'max' | 'acc' | 'off', TunableSpec & { name: string }> = {

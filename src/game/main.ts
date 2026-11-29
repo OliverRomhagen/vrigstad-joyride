@@ -45,7 +45,7 @@ import { treeSpots } from '../world/trees';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
 import { WaterBodies } from '../world/water-shapes';
-import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } from './cars';
+import { type Car, CarMode, Fleet, newCar, registerDriveV5Commands, registerFlatTyreCommand, TURBO_AT } from './cars';
 import { CatColony } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
@@ -489,6 +489,16 @@ if (celShaded) {
   toonStyle.ink = settings.get(SETTINGS.OUTLINES);
   settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; });
   loop.drawThrough(toonStyle);
+}
+// ?lab=drive-v5: the car you drive moves on four tyres and a drivetrain (src/game/sim/drive-v5.ts); the console's drive-model
+// switches back to the old model for an A/B test, drivetrain swaps FWD, RWD and AWD, and the telemetry shows each tyre
+if (lab.on('drive-v5')) {
+  fleet.driveV5 = true;
+  registerDriveV5Commands(commands, fleet, () => (game.inCar ? game.pcar : null));
+  import('./presentation/drive-telemetry').then(m => {
+    const telemetry = m.startDriveTelemetry($('stage'), commands);
+    loop.addFrameUpdate(() => { const c = game.inCar && fleet.driveV5 ? game.pcar : null; telemetry(performance.now(), c, c ? fleet.v5Of(c) : null); });
+  }).catch(err => console.warn('Lab: drive-v5 failed', err));
 }
 // ?lab=rapier runs a Rapier world beside the game's own collisions, where a car knocks mailboxes and bins over (#54, src/game/rapier-lab.ts)
 let rapierLab: RapierLabState | null = null;
