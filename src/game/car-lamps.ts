@@ -31,6 +31,7 @@ export type LightsMode = (typeof LightsMode)[keyof typeof LightsMode];
 export const lightsModeOf = (param: string | null): LightsMode =>
   param === LightsMode.ON || param === LightsMode.OFF ? param : LightsMode.AUTO;
 
+const _sun = { x: 0, y: 1, z: 0, elevationDeg: 90 }; // lightLevel runs every frame: sunAt writes here rather than allocate
 const smoothstep = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -38,7 +39,7 @@ const smoothstep = (a: number, b: number, x: number) => {
 /** 0 by day … 1 fully dark, from the clock's sun and its night skip, or forced by the mode. */
 export function lightLevel(clock: Pick<DayClock, 'hour' | 'night'>, mode: LightsMode): number {
   if (mode !== LightsMode.AUTO) return mode === LightsMode.ON ? 1 : 0;
-  const e = sunAt(SEASON_DAY, clock.hour).elevationDeg;
+  const e = sunAt(SEASON_DAY, clock.hour, _sun).elevationDeg;
   return Math.max(smoothstep(DARK_START_DEG, DARK_FULL_DEG, e), NIGHT_DARK * Math.sin(Math.PI * clock.night));
 }
 
