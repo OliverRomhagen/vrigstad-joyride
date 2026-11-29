@@ -415,6 +415,53 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("puts knocked mailboxes back together when they lie on each other's stands, once none of them must stay down", () => {
+    // three mailboxes 30 m apart, each knocked by a car of its own: two at once, the third a minute later
+    const w = world(flat, [mailbox(10, 0), mailbox(10, 30), mailbox(10, 60)]),
+      viewer = { x: 500, z: 0 };
+    const knock = (z: number) => {
+      const c = car(0, z);
+      for (let i = 0; i < 60; i++) {
+        c.x += 15 * PHYSICS_STEP_S;
+        w.follow([c], null, viewer);
+        w.step(PHYSICS_STEP_S);
+      }
+      w.follow([], null, viewer); // and it is gone
+    };
+    const seconds = (s: number) => {
+      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+    };
+    knock(0);
+    knock(30);
+    seconds(58);
+    knock(60);
+    expect(w.loosened).toEqual([0, 1, 2]);
+    // the first two are laid on each other's stands, and the third on the second one's, 30 m from the first one's:
+    // bodies moved by hand, as above
+    const bodies = (w as unknown as { propBodies: { setTranslation(v: object, wake: boolean): void }[] }).propBodies;
+    bodies[0].setTranslation({ x: 10.3, y: 0.3, z: 29.9 }, true);
+    bodies[1].setTranslation({ x: 10.1, y: 0.3, z: 0 }, true);
+    bodies[2].setTranslation({ x: 9.6, y: 0.3, z: 30.2 }, true);
+    // 100 s since the first two were knocked, 40 since the third. The third stays down, on the second one's stand, so the
+    // second stays; and so the first stays too, though the only prop on its stand, the second, was due like itself
+    seconds(39);
+    // in the order they were knocked: one put back and knocked loose again by what lay on its stand would be last
+    expect(w.loosened).toEqual([0, 1, 2]);
+    seconds(55); // 95 s since the third was knocked: all three went back in the one check
+    expect(w.loosened).toEqual([]);
+    for (const [i, z] of [
+      [0, 0],
+      [1, 30],
+      [2, 60],
+    ]) {
+      const p = w.propPose(i, pose());
+      expect([p.x, p.y, p.z]).toEqual([10, expect.closeTo(0.65, 5), z]);
+    }
+    seconds(5); // and they stay: none was put back touching another
+    expect(w.loosened).toEqual([]);
+    w.dispose();
+  });
+
   it("gives a prop more boxes on the same body, turned with it: a lamp's arm", () => {
     // a 6 m pole at (10, 0) facing +x (rotationY π/2), with a 1.2 m arm at the top reaching towards +x
     const lamp: PropSpec = {
