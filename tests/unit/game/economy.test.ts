@@ -7,12 +7,16 @@ import {
   fine,
   newWallet,
   pay,
+  REPAIR_MIN_KR,
   registerWalletCommands,
+  repairPrice,
   SCRAP_KR,
   START_KR,
+  salePrice,
   TRISS_KR,
   TRISS_PLAN,
   TRISS_TICKETS,
+  TYRE_KR,
   trissPrize,
 } from '../../../src/game/economy';
 import { DMG_MAX } from '../../../src/game/health';
@@ -116,8 +120,44 @@ describe('what Skroten pays for a car', () => {
     expect(carPrice('volvo', 'volvo240', DMG_MAX)).toBe(SCRAP_KR);
   });
 
+  it('takes a tyre off for a flat, never below the scrap price', () => {
+    expect(carPrice('volvo', 'volvo240', DMG_MAX / 2, true)).toBe(450 - TYRE_KR);
+    expect(carPrice('volvo', 'volvo240', DMG_MAX, true)).toBe(SCRAP_KR);
+  });
+
   it('never buys a police car', () => {
     expect(carPrice('polis', 'xc70-police', 0)).toBeNull();
     expect(carPrice('polis', undefined, 0)).toBeNull();
+  });
+});
+
+describe('what Plåt-Pelle asks for a car on his lot', () => {
+  it('asks two and a half times what Skroten pays for one whole, in round hundreds, and never sells a police car', () => {
+    expect(salePrice('volvo', 'volvo240')).toBe(2000);
+    expect(salePrice('saab', 'saab900')).toBe(2500);
+    expect(salePrice('volvo', 'impala1970')).toBe(4000);
+    expect(salePrice('epa', 'duett-epa')).toBe(1500);
+    expect(salePrice('saab', undefined)).toBe(2500); // by type when the model has no price
+    expect(salePrice('polis', undefined)).toBeNull();
+  });
+});
+
+describe('what Plåt-Pelle asks to mend a car', () => {
+  it('asks up to half what Skroten pays for one whole, by the damage, in round tens', () => {
+    expect(repairPrice('volvo', 'volvo240', DMG_MAX)).toBe(400);
+    expect(repairPrice('volvo', 'volvo240', DMG_MAX / 2)).toBe(200);
+    expect(repairPrice('volvo', 'impala1970', DMG_MAX / 2)).toBe(400);
+  });
+
+  it('asks nothing for a whole car, at least the smallest price for a scratch, and never mends a police car', () => {
+    expect(repairPrice('volvo', 'volvo240', 0)).toBe(0);
+    expect(repairPrice('volvo', 'volvo240', 1)).toBe(REPAIR_MIN_KR);
+    expect(repairPrice('polis', 'xc70-police', 50)).toBeNull();
+  });
+
+  it('adds a tyre for a flat, alone or on top of the damage, and still never mends a police car', () => {
+    expect(repairPrice('volvo', 'volvo240', 0, true)).toBe(TYRE_KR);
+    expect(repairPrice('volvo', 'volvo240', DMG_MAX / 2, true)).toBe(200 + TYRE_KR);
+    expect(repairPrice('polis', 'xc70-police', 0, true)).toBeNull();
   });
 });
