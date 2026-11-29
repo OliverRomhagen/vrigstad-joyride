@@ -137,7 +137,7 @@ describe('the shooting range', () => {
   it('lets a shot from the firing line knock a target, and stops one that misses at the bank', () => {
     const w = rangeWorld();
     const world: ShotWorld = { groundAt, collide: () => false, people: [], cars: [] };
-    world.cast = physicsCast(w, world, () => null);
+    world.cast = physicsCast(w, world);
     const weapon = WEAPONS.findIndex(x => x.id === WeaponId.PICKADOLL);
     const fire = (x: number, pitch: number) => fireFrom(x, RANGE_Z, pitch, Math.PI); // south
     const fireFrom = (x: number, z: number, pitch: number, yaw: number) => {
