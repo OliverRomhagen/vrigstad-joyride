@@ -26,15 +26,17 @@ export function shadowFocus(out: Vec3, x: number, z: number, y: number, camX: nu
 }
 
 /**
- * Writes into `out` where the shadow box goes from `from`, its centre now, towards `focus` without its pixels sliding:
+ * Writes into `out` where the shadow box goes from `from`, a point of its pixel grid (its centre now, or the game's pivot), towards `focus` without its pixels sliding:
  * across the sun's view only in whole texels, along the sun freely: `texelX` is a texel's width (m) along the image's
  * x, the shadow camera's right, and `texelY` its height along the image's y. `out` may be `from`. `sunDir` points to the sun
  * and is normalised. The shadow camera looks along -sunDir with three's default up (0, 1, 0), so its axes are
  * right = up × sunDir and up' = sunDir × right.
  *
- * The steps are counted from the box's own centre, not from a fixed point such as the world's origin: as the time of
- * day turns the sun, a grid fixed to the origin would turn about it and slide under a player far from it, so shadows
- * would crawl with nobody moving. Counted from the box, they turn about the box, and the slide stays small near it.
+ * The steps are counted from `from`, and the grid turns about it as the time of day turns the sun: a grid counted from a
+ * fixed point such as the world's origin would turn about that and slide under a player far from it, so shadows would
+ * crawl with nobody moving. The game counts from a point at the player (camera-rig.ts), moved there by this function
+ * too, so the pixels under the player's feet hold still; counted from the box's centre, 50 m ahead, they slid about
+ * two pixels a second (#695).
  */
 export function steadyShadowCentre(
   out: Vec3,
@@ -69,8 +71,11 @@ export function steadyShadowCentre(
   return out;
 }
 
-/** How far the sun turns before its shadows follow (degrees): at the game's pace, about once a second. */
-export const SHADOW_SUN_STEP_DEG = 0.25;
+/**
+ * How far the sun turns before its shadows follow (degrees): at the game's pace, about every 0.4 s. Small enough that the
+ * tip of a long evening shadow moves about one pixel of the image at a time; 0.25 made it jump 2 to 4.
+ */
+export const SHADOW_SUN_STEP_DEG = 0.1;
 const STEP_COS = Math.cos((SHADOW_SUN_STEP_DEG * Math.PI) / 180);
 
 /**

@@ -9,8 +9,10 @@ import { SUN_DIR } from './stage';
 import { shadowFocus, steadyShadowCentre, stepShadowSun } from './sun-shadow';
 
 type Point = { x: number; z: number };
+const _player = { x: 0, y: 0, z: 0 }; // the player's feet, for the shadow's pivot: no allocation per frame
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
 const _shadowSun = { x: 0, y: 0, z: 0 }; // where the shadows are cast from: SUN_DIR, followed in steps (render/sun-shadow.ts)
+const _pivot = { x: Number.NaN, y: 0, z: 0 }; // a point of the shadow image's pixel grid at the player, which the image turns about as the sun turns
 
 // camera shake on a crash: a jolt that dies away, bigger for a harder hit; none with reduced motion
 const SHAKE_S = 0.45,
@@ -103,14 +105,16 @@ export class CameraRig {
       map = sun.shadow.mapSize,
       target = sun.target.position;
     stepShadowSun(_shadowSun, SUN_DIR);
-    steadyShadowCentre(
-      target,
-      target,
-      _focus,
-      _shadowSun,
-      (box.right - box.left) / map.x,
-      (box.top - box.bottom) / map.y,
-    );
+    // the grid is counted from a point at the player, not from the box's centre 50 m ahead: as the sun turns, the image
+    // then turns about the player, and the pixels under their feet hold still (#695)
+    if (Number.isNaN(_pivot.x)) Object.assign(_pivot, { x: T.x, y: ty, z: T.z });
+    _player.x = T.x;
+    _player.y = ty;
+    _player.z = T.z;
+    const texelX = (box.right - box.left) / map.x,
+      texelY = (box.top - box.bottom) / map.y;
+    steadyShadowCentre(_pivot, _pivot, _player, _shadowSun, texelX, texelY);
+    steadyShadowCentre(target, _pivot, _focus, _shadowSun, texelX, texelY);
     sun.position.set(target.x + _shadowSun.x * 400, target.y + _shadowSun.y * 400, target.z + _shadowSun.z * 400);
     skyDome.update(camera.position, now / 1000, dt);
     sun.intensity = this.g.sunIntensity * skyDome.sunFactor; // also centres the dome; the time of day sets the base, a cloud in front of the sun takes some away

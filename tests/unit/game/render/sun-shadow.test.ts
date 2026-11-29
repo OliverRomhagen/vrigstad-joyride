@@ -131,3 +131,28 @@ test('the shadows follow the sun only once it has turned a step, and at once fro
   expect(stepShadowSun(shadowSun, jumped)).toBe(true);
   expect(shadowSun).toEqual({ x: jumped.x, y: jumped.y, z: jumped.z });
 });
+
+test('with the box 50 m ahead, a turning sun holds the pixels still at the player only when the grid turns about them', () => {
+  const player = new THREE.Vector3(800, 0, -600),
+    focus = shadowFocus(new THREE.Vector3(), player.x, player.z, 0, player.x, player.z + 6) as THREE.Vector3,
+    turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.0046 / 60); // the day's pace, a frame at 60 fps
+  const slide = (aboutPlayer: boolean) => {
+    const sun = SUN.clone(),
+      pivot = player.clone(),
+      box = steadyShadowCentre(new THREE.Vector3(), pivot, focus, sun, TEXEL_M, TEXEL_M) as THREE.Vector3,
+      start = inShadowImage(player, box, sun);
+    let worst = 0;
+    for (let frame = 0; frame < 60; frame++) {
+      sun.applyQuaternion(turn);
+      if (aboutPlayer) {
+        steadyShadowCentre(pivot, pivot, player, sun, TEXEL_M, TEXEL_M);
+        steadyShadowCentre(box, pivot, focus, sun, TEXEL_M, TEXEL_M);
+      } else steadyShadowCentre(box, box, focus, sun, TEXEL_M, TEXEL_M);
+      const [a, b] = inShadowImage(player, box, sun);
+      worst = Math.max(worst, offWhole(a - start[0]), offWhole(b - start[1])); // a whole texel lands on the same grid
+    }
+    return worst;
+  };
+  expect(slide(false)).toBeGreaterThan(0.4); // about 2 texels in this second, turning about the box's centre, so every fraction
+  expect(slide(true)).toBeLessThan(0.01);
+});
