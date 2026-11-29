@@ -8,8 +8,9 @@ import type { CarType } from '../sim/vehicle-spec';
 const TEXT_EVERY_MS = 125;
 const DEG = 180 / Math.PI;
 
+// bottom left, clear of the speed and the minimap; on a touch screen it sits over the stick: `telemetry off` hides it
 const CSS = `
-#drive-telemetry { position: absolute; right: 8px; top: 38%; z-index: 40; pointer-events: none; white-space: pre;
+#drive-telemetry { position: absolute; left: 8px; bottom: 8px; z-index: 40; pointer-events: none; white-space: pre;
   font: 500 10px/1.3 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums;
   color: var(--ink); background: var(--hud); border-radius: 4px; padding: 4px 6px; }
 `;

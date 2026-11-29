@@ -302,10 +302,12 @@ export function stepV5(c: V5Car, s: V5State, input: V5Input, ground: readonly Ti
     const front = spec.drive === Drivetrain.AWD ? awdFront(s, spec) : spec.frontTorque;
     const ratio = s.gear < 0 ? -(REDLINE * WHEEL_R_M) / REVERSE_MS : GEARS[s.gear - 1] * final;
     const driveSpin = ((s.spin[0] + s.spin[1]) / 2) * front + ((s.spin[2] + s.spin[3]) / 2) * (1 - front),
-      x = Math.abs(driveSpin * ratio) / REDLINE;
+      x = Math.abs(driveSpin * ratio) / REDLINE,
+      // the gearbox shifts by the car's speed, not the engine's: a burnout stays in its gear instead of shifting up
+      roadX = Math.abs((speed / WHEEL_R_M) * ratio) / REDLINE;
     if (s.shiftT > 0) s.shiftT -= sdt;
-    else if (s.gear > 0 && x > SHIFT_UP && s.gear < GEARS.length) shift(s, 1);
-    else if (s.gear > 1 && x < SHIFT_DOWN) shift(s, -1);
+    else if (s.gear > 0 && roadX > SHIFT_UP && s.gear < GEARS.length) shift(s, 1);
+    else if (s.gear > 1 && roadX < SHIFT_DOWN) shift(s, -1);
     s.rpm = Math.max(IDLE, x) * REDLINE * (30 / Math.PI);
     const forward = s.gear > 0,
       driving = forward ? input.thr > 0 : input.thr < 0,
