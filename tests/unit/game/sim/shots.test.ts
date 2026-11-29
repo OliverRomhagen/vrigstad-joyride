@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CarMode } from '../../../../src/game/cars';
 import {
   aimAt,
   aimAtMoving,
@@ -545,21 +546,21 @@ describe('knockbackOf', () => {
 
 describe('slideCar', () => {
   it('slides a parked car along a push that beats its brakes', () => {
-    const c = { x: 10, z: 5, mode: 'parked' as const };
+    const c = { x: 10, z: 5, mode: CarMode.PARKED };
     expect(slideCar(c, 0, -1, 120)).toBe(true);
     expect(c.x).toBe(10);
     expect(c.z).toBeCloseTo(5 - 120 * 0.0035); // 0.0035 m an N·s
   });
 
   it("holds a parked car against a pistol's push: the shot only marks it", () => {
-    const c = { x: 10, z: 5, mode: 'parked' as const };
+    const c = { x: 10, z: 5, mode: CarMode.PARKED };
     const pickadoll = WEAPONS.find(w => w.id === WeaponId.PICKADOLL)!;
     expect(slideCar(c, 0, -1, knockbackOf(pickadoll))).toBe(false);
     expect(c).toEqual({ x: 10, z: 5, mode: 'parked' });
   });
 
   it('leaves a car that drives where its driving puts it', () => {
-    const c = { x: 10, z: 5, mode: 'ai' as const };
+    const c = { x: 10, z: 5, mode: CarMode.AI };
     expect(slideCar(c, 1, 0, 500)).toBe(false);
     expect(c).toMatchObject({ x: 10, z: 5 });
   });
