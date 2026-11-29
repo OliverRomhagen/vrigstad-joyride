@@ -26,6 +26,11 @@ export const LAB_EXPERIMENTS = [
     name: "Driver's view",
     cost: "A small download; in the driver's seat (V in a car), a simple interior of a few dozen meshes",
   },
+  {
+    id: 'rapier',
+    name: 'Rapier physics',
+    cost: 'Downloads the Rapier physics engine (about 1.65 MB compressed) and steps a physics world every frame',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];
