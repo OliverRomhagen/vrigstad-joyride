@@ -166,6 +166,19 @@ describe('forEachBuilding', () => {
   });
 });
 
+describe('forEachBuilding centre', () => {
+  it("gives the middle of the footprint's bounds, wherever its corners crowd", () => {
+    // an L, 20 m by 10 m, with five of its six corners in its west half
+    const centres: { x: number; z: number }[] = [];
+    forEachBuilding(
+      makeWorld({ b: [{ p: [0, 0, 20, 0, 20, 4, 6, 4, 6, 10, 0, 10], h: 3, k: BuildingKind.OTHER }] }),
+      { heightAt: () => 0 },
+      s => centres.push(s.centre),
+    );
+    expect(centres).toEqual([{ x: 10, z: 5 }]);
+  });
+});
+
 describe('BuildingIndex barriers', () => {
   it('pushes out from a barrier as from a wall, and reports the hit', () => {
     const index = new BuildingIndex(makeWorld());
