@@ -210,6 +210,32 @@ describe('StreetFurniture', () => {
     f.dispose();
   });
 
+  it("keeps a detached placement's debug tint, on a material of its own that goes when it is put back", () => {
+    const f = new StreetFurniture(placements, { groundAt: () => 0, debugSources: true }),
+      lamps = f.meshes.find(m => m.name === 'furniture:lamp-arm')!,
+      tint = new THREE.Color();
+    lamps.getColorAt(0, tint);
+    const part = f.detach(placements[0])!.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+    expect(part.material).not.toBe(lamps.material);
+    expect(part.material.color.equals(tint)).toBe(true);
+    let freed = false;
+    part.material.addEventListener('dispose', () => {
+      freed = true;
+    });
+    f.reattach(placements[0]);
+    expect(freed).toBe(true);
+    f.dispose();
+  });
+
+  it('takes what is still detached out of the scene when it is disposed', () => {
+    const f = new StreetFurniture(placements, { groundAt: () => 0 }),
+      scene = new THREE.Scene(),
+      lamp = f.detach(placements[0])!;
+    scene.add(lamp);
+    f.dispose();
+    expect(lamp.parent).toBeNull();
+  });
+
   it('frees every geometry and material it made', () => {
     const f = new StreetFurniture(placements, { groundAt: () => 0 });
     const disposed = new Set<object>();
