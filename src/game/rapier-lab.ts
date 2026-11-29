@@ -154,17 +154,26 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     furniture: g.furniture,
     world,
     placements,
-    heights: specs.map(s => s.heightM),
+    heightByProp: specs.map(s => s.heightM),
   });
   const range = new ShootingRangeMeshes({ scene: g.scene, groundAt: g.groundAt, boxGeo, paintMat, world, targets });
   const now = () => performance.now();
+  // An experiment that fails only warns (AGENTS.md, Lab experiments), also once it runs: an error thrown here would end
+  // every frame before the camera, the HUD and the drawing, so the first one stops the physics, and the game plays on
+  let failed = false;
   g.addFrameUpdate(dt => {
-    const viewer = g.playerCar() ?? g.player;
-    world.follow(g.cars, g.inCar() ? null : g.player, viewer);
-    if (g.people) world.followPeople(g.people, viewer);
-    world.step(dt, now);
-    draw.update();
-    range.update();
+    if (failed) return;
+    try {
+      const viewer = g.playerCar() ?? g.player;
+      world.follow(g.cars, g.inCar() ? null : g.player, viewer);
+      if (g.people) world.followPeople(g.people, viewer);
+      world.step(dt, now);
+      draw.update();
+      range.update();
+    } catch (err) {
+      failed = true;
+      console.warn('Lab: rapier failed, and has stopped', err);
+    }
   });
   console.info(
     `Lab: rapier ready in ${Math.round(loadMs)} ms, its world built in ${Math.round(buildMs)} ms, ${specs.length} props`,
@@ -180,7 +189,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return world.loosened.length;
     },
     get awake() {
-      return world.awakeProps;
+      return failed ? 0 : world.awakeProps; // asks Rapier, which may not answer once it has failed
     },
     get stepMs() {
       return world.stepMs;
