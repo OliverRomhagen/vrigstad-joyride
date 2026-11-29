@@ -47,15 +47,16 @@ export class PhysicsProps {
     for (const i of world.loosened) {
       if (i >= placements.length) continue; // not street furniture: the shooting range's targets, drawn by their own
       let model = this.modelByProp[i];
+      const awake = world.isAwake(i); // asked once: each ask is a call into Rapier
       if (!model) {
         model = furniture.detach(placements[i]);
         if (!model) continue;
         scene.add(model);
         this.modelByProp[i] = model;
         this.detached.push(i);
-      } else if (!world.isAwake(i) && !this.propAwakeWhenDrawn[i]) continue;
+      } else if (!awake && !this.propAwakeWhenDrawn[i]) continue;
       // once more the frame it falls asleep: the last frame drew it blended, a little short of where it rests
-      this.propAwakeWhenDrawn[i] = world.isAwake(i) ? 1 : 0;
+      this.propAwakeWhenDrawn[i] = awake ? 1 : 0;
       const p = world.drawnPose(i, _pose);
       model.quaternion.set(p.qx, p.qy, p.qz, p.qw);
       _v.set(0, -heightByProp[i] / 2, 0).applyQuaternion(model.quaternion);
