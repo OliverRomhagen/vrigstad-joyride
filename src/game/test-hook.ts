@@ -14,6 +14,7 @@ import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { Sky } from './render/sky';
+import type { StreetLights } from './render/street-lights';
 import type { SunStreaks } from './render/sun-streaks';
 import type { GameState, ViewState } from './state';
 
@@ -74,7 +75,12 @@ export interface TestHookDeps {
   build: string; // the commit the page was built from (vite.config.ts)
   readonly fps: boolean; // the console's frame times show
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
-  readonly lights: { readonly mode: string; readonly dark: number; readonly glow: number }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps
+  readonly lights: {
+    readonly mode: string;
+    readonly dark: number;
+    readonly glow: number;
+    readonly street: Pick<StreetLights, 'on' | 'total' | 'cycling' | 'dead'>;
+  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 
@@ -260,7 +266,17 @@ export function installTestHook(g: TestHookDeps) {
         hour: g.day.hour,
         night: g.day.night,
         sunLight: g.day.sunLight,
-        lights: { mode: g.lights.mode, dark: g.lights.dark, glow: g.lights.glow },
+        lights: {
+          mode: g.lights.mode,
+          dark: g.lights.dark,
+          glow: g.lights.glow,
+          street: {
+            on: g.lights.street.on,
+            total: g.lights.street.total,
+            cycling: g.lights.street.cycling,
+            dead: g.lights.street.dead,
+          },
+        },
         sunStreaks: g.sunStreaks?.state() ?? null,
         streetscape: streetscapeState(),
         furniture: furnitureState(),
