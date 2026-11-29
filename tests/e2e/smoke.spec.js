@@ -179,6 +179,27 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // Torget at low quality in the debug view: the rules put trees round Torget and on the banks whatever the quality (#250)
+  test('grows town trees and riverside greenery, also at low quality in the debug view', async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.goto('/index.html?veg=low&debug=vegetation&at=-8.9,30.1,0,0.15');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    const { vegetation: v } = await state(page);
+    expect(v.inferred.townGreen).toBeGreaterThan(0);
+    expect(v.inferred.riverside).toBeGreaterThan(0);
+    expect(v.shrubs).toBeGreaterThan(0);
+    expect(v.quality).toBe('low');
+    expect(v.drawn).toBeLessThan(v.inferred.townGreen + v.inferred.riverside + v.inferred.openGrass + v.shrubs);
+    expect(v.chunks).toBeGreaterThan(0);
+    await page.locator('#go').click();
+    await frames(page, 5);
+    // the chunk round Torget is near the camera, so it shows its near level
+    expect((await state(page)).vegetation.visible.near).toBeGreaterThan(0);
+    await page.screenshot({ path: testInfo.outputPath('game-vegetation-debug.png') });
+    expect(errors).toEqual([]);
+  });
+
   // The sky with each kind of query, one page load per test: each load renders in software WebGL, so three in one test
   // ran into the timeout on CI. The sky is a full-screen shader, so the page is kept small. Cloudy skies must drift,
   // and let through at least minSun of the sunlight.
@@ -707,7 +728,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?dev, the console opens with §, its keys never move the player, Tab completes, kr and mynt add money, tune set changes a tunable, stars and god work, adopt cat gives you a cat, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
+  test('with ?dev, the console opens with §, its keys never move the player, Tab completes, kr and mynt add money, tune set changes a tunable, stars and god work, coords shows where you stand, adopt cat gives you a cat, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
     page,
   }) => {
     await page.goto('/index.html');
@@ -758,6 +779,12 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ stars: 2 });
     await expect(await run('stars 0')).toHaveText('Not wanted.');
     await expect(await run('god')).toHaveText('God mode on.');
+    await expect(page.locator('#coords')).toBeHidden(); // #637: the coordinates line, off until asked for
+    await expect(await run('coords on')).toHaveText(/^Coordinates on/);
+    await expect(page.locator('#coords span')).toHaveText(/^x -?\d+\.\d {2}z -?\d+\.\d {2}[NESW]{1,2} \d+°$/);
+    await expect(await run('coords')).toHaveText(/\/index\.html\?dev&at=-?\d+\.\d,-?\d+\.\d,-?\d+\.\d\d,\d\.\d\d$/);
+    await expect(await run('coords off')).toHaveText('Coordinates off.');
+    await expect(page.locator('#coords')).toBeHidden();
     await expect(await run('adopt --help')).toHaveText(
       'adopt <cat>: adopt a new random pet of that kind\nExamples:\n  adopt cat',
     ); // every command answers --help
