@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Commands } from '../../../src/game/commands';
-import { EMOTES, type Emoting, registerEmoteCommand, startEmote, stepEmote } from '../../../src/game/emotes';
+import {
+  EMOTES,
+  type EmoteRefusal,
+  type Emoting,
+  registerEmoteCommand,
+  startEmote,
+  stepEmote,
+} from '../../../src/game/emotes';
 
 const onFoot = (): Emoting => ({ emote: null });
 
@@ -37,10 +44,11 @@ describe('emotes', () => {
 
   it('the console plays an emote by its name under emote, for players too, and says why when you cannot', () => {
     const p = onFoot();
-    let why: string | null = 'Get out of the car first.';
+    let why: EmoteRefusal | null = { code: 'in-car', text: 'Get out of the car first.' };
     const commands = new Commands({ allowed: access => access === 'player' });
     registerEmoteCommand(commands, p, () => why);
     expect(commands.run('emote twerk')).toBe('Get out of the car first.');
+    expect(commands.execute('emote twerk')).toMatchObject({ ok: false, code: 'in-car' });
     expect(p.emote).toBeNull();
     why = null;
     expect(commands.run('emote twerk')).toBe('Twerk.');

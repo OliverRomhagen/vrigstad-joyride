@@ -74,7 +74,7 @@ import { KIOSK, type Place, Places } from './places';
 import { flipLimiter } from './sim/upgrades';
 import { CAT_SCRATCH_HP, canHurt, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
 import { HOME } from './player';
-import { type Emoting, registerEmoteCommand } from './emotes';
+import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
 import { PlayerPose } from './render/player-pose';
 import { Wanted } from './police';
 import { Ragdolls } from './ragdolls';
@@ -319,7 +319,7 @@ const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, ph
 collide(player, 0.6); scene.add(player.mesh);
 const playerPose = new PlayerPose(player.mesh);   // walking, jumping and emotes (src/game/render/player-pose.ts)
 // why you can't start an emote now (src/game/emotes.ts), or null: the states the loop stops one in, and wading, where sit would sink your head
-function whyCantEmote() { return game.inCar ? 'Get out of the car first.' : places.inside ? 'Come out of the house first.' : inWater(player.x, player.z) ? 'Not in the water.' : game.titleCardT > 0 || player.y > player.floor ? 'Not now.' : null; }   // in the air; standing on a car is fine (#451)
+function whyCantEmote(): EmoteRefusal | null { return game.inCar ? { code: EMOTE_REFUSAL.IN_CAR, text: 'Get out of the car first.' } : places.inside ? { code: EMOTE_REFUSAL.INDOORS, text: 'Come out of the house first.' } : player.floor === 0 && inWater(player.x, player.z) ? { code: EMOTE_REFUSAL.IN_WATER, text: 'Not in the water.' } : game.titleCardT > 0 || player.y > player.floor ? { code: EMOTE_REFUSAL.NOT_NOW, text: 'Not now.' } : null; }   // in the air; standing on a car is fine, in the lake too (#451)
 const jumpOk = () => !game.inCar && !places.inside && game.titleCardT <= 0;   // queue only where a jump can start, so a press inside a safehouse or under Gripen! can't fire as it ends
 const health = newHealth();
 const wallet = newWallet();

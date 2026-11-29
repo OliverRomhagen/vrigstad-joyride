@@ -1,7 +1,7 @@
 // Emotes (#296): short animations the player plays on foot. A fixed list, so multiplayer can later send just the id.
 // No three.js or DOM here; how each one looks is src/game/render/player-pose.ts.
 import { choice, command } from './command-args';
-import type { Commands } from './commands';
+import { type Commands, refuse } from './commands';
 
 /** Every emote. `secs` is how long it plays; 0 loops until you move. */
 export const EMOTES = [
@@ -16,13 +16,26 @@ export const EMOTES = [
 ] as const;
 export type EmoteId = (typeof EMOTES)[number]['id'];
 
+/** Why an emote can't start, by name (`outcome.code`), beside the sentence shown. */
+export const EMOTE_REFUSAL = {
+  IN_CAR: 'in-car',
+  INDOORS: 'indoors',
+  IN_WATER: 'in-water',
+  NOT_NOW: 'not-now',
+} as const;
+export interface EmoteRefusal {
+  code: (typeof EMOTE_REFUSAL)[keyof typeof EMOTE_REFUSAL];
+  text: string;
+}
+
 /** The emote playing, if any: which one and for how long (s). */
 export interface Emoting {
   emote: { id: EmoteId; t: number } | null;
 }
 
 /** How long an emote plays (s); 0 loops until you move. */
-export const emoteSecs = (id: EmoteId) => EMOTES.find(m => m.id === id)!.secs;
+export const emoteSecs = (id: EmoteId) => SECS[id];
+const SECS = Object.fromEntries(EMOTES.map(e => [e.id, e.secs])) as Record<EmoteId, number>; // built once: read every frame
 
 export function startEmote(p: Emoting, id: EmoteId) {
   p.emote = { id, t: 0 };
@@ -39,7 +52,11 @@ export function stepEmote(p: Emoting, dt: number, stop: boolean) {
 
 /** The console's `emote <name>`: `emote dance`, `emote kiss`, … Tab completes the name. `player` access, so it stays open to
  *  everyone once the console opens outside dev mode. `whyCant` says why you can't emote now, or null. */
-export function registerEmoteCommand(commands: Pick<Commands, 'register'>, p: Emoting, whyCant: () => string | null) {
+export function registerEmoteCommand(
+  commands: Pick<Commands, 'register'>,
+  p: Emoting,
+  whyCant: () => EmoteRefusal | null,
+) {
   commands.register(
     'emote',
     command({
@@ -55,7 +72,7 @@ export function registerEmoteCommand(commands: Pick<Commands, 'register'>, p: Em
       ],
       run: ({ emote }) => {
         const no = whyCant();
-        if (no) return no;
+        if (no) return refuse(no.code, no.text);
         startEmote(p, emote);
         return `${EMOTES.find(e => e.id === emote)!.label}.`;
       },
