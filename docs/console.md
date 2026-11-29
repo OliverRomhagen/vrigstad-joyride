@@ -213,7 +213,7 @@ commands.register('go', command({
   `tests/unit/game/economy.test.ts`), which catches it in seconds. `details` (a few lines), `examples` (whole lines, each starting
   with the command's name or an alias) and a line per argument (`described(int('speed'), 'km/h')`) are optional.
   `help <command>` shows all of it, with the words each argument takes when it has a set of them (a `choice()` or a
-  `toggle()`; up to 30, else how many; an `either()` leaves them to its usage line): `- paint (optional): blå, röd`.
+  `toggle()`; up to 30, else how many; an `either()` leaves them to its usage line): `- paint (optional): blå|röd`.
   So does `<command> --help` or `-h`, which the registry answers for every command before it runs: no command handles
   `--help` itself. Only `--help` or `-h` on its own after the name counts (`kr 3 --help` runs `kr`), so no command can
   take `-h` as its only value. Like an unknown command, the answer doesn't

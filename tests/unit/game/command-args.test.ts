@@ -140,7 +140,7 @@ describe('command', () => {
       }),
     );
     expect(c.run('t --help')).toBe(
-      't <place> [speed]: go somewhere\n  - place: skroten, Slättsjön, torget (a place on the map)\n  - speed (optional): km/h\n' +
+      't <place> [speed]: go somewhere\n  - place: skroten|Slättsjön|torget (a place on the map)\n  - speed (optional): km/h\n' +
         'In the car if you are in one.\nExamples:\n  t torget\n  t skroten 40',
     );
     expect(command({ help: 'x', args: [word('who')], run: () => '' }).params).toBeUndefined();
@@ -152,10 +152,10 @@ describe('command', () => {
       command({ help: 'park a car', args: [choice('model', () => models), optional(toggle('owned'))], run: () => '' }),
     );
     expect(c.run('help t')).toBe(
-      't <model> [owned]: park a car\n  - model: amazon, volvo240\n  - owned (optional): off, on',
+      't <model> [owned]: park a car\n  - model: amazon|volvo240\n  - owned (optional): off|on',
     );
     models.push('saab900');
-    expect(c.run('t --help')).toContain('- model: amazon, saab900, volvo240');
+    expect(c.run('t --help')).toContain('- model: amazon|saab900|volvo240');
   });
 
   it('lists 30 words in help, counts more than that, and leaves an either to its usage line', () => {
@@ -174,7 +174,7 @@ describe('command', () => {
         run: () => '',
       }),
     );
-    expect(c.run('t --help')).toBe('t <key> [hour|dusk]: set one\n  - key: ' + keys.join(', ') + ' (a tunable)');
+    expect(c.run('t --help')).toBe('t <key> [hour|dusk]: set one\n  - key: ' + keys.join('|') + ' (a tunable)');
     keys.push('key-40');
     expect(c.run('t --help')).toBe('t <key> [hour|dusk]: set one\n  - key: 31 choices, Tab lists them (a tunable)');
   });
@@ -288,7 +288,7 @@ describe('group', () => {
       'tune <get|set> …: gameplay numbers\n  tune get <key>: show a number\n  tune set <key> <value>: change a number';
     expect(c.run('tune --help')).toBe(groupHelp);
     expect(c.run('help tune')).toBe(groupHelp);
-    const setHelp = 'tune set <key> <value>: change a number\n  - key: grip, speed\nExamples:\n  tune set grip 8';
+    const setHelp = 'tune set <key> <value>: change a number\n  - key: grip|speed\nExamples:\n  tune set grip 8';
     expect(c.run('tune set --help')).toBe(setHelp);
     expect(c.run('help tune set')).toBe(setHelp);
     expect(c.run('help tune fly')).toBe('No command called tune fly. Usage: help [command]');

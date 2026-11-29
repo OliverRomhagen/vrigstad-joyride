@@ -16,7 +16,7 @@ export interface Call {
   readonly source: CallSource;
 }
 
-/** One argument as help shows it: `- paint (optional): blå, röd`. */
+/** One argument as help shows it: `- paint (optional): blå|röd`. */
 export interface ParamHelp {
   readonly name: string;
   readonly optional?: boolean;
@@ -368,13 +368,13 @@ function onceOnly(found: Found, call: Call): () => Outcome {
 // help names an argument's words up to this many; past it, a list that long is no help, and Tab finds them
 const OPTIONS_IN_HELP = 30;
 
-/** An argument's line in `help <command>`: its words, then what it is: `- place: kiosk, torget (a place on the map)`. */
+/** An argument's line in `help <command>`: its words, then what it is: `- place: kiosk|torget (a place on the map)`. */
 function paramLine({ name, optional, help, options }: ParamHelp) {
   const all = options?.() ?? [];
   const words =
     all.length > OPTIONS_IN_HELP
       ? `${all.length} choices, Tab lists them`
-      : [...all].sort((a, b) => a.localeCompare(b, 'sv')).join(', ');
+      : [...all].sort((a, b) => a.localeCompare(b, 'sv')).join('|');
   const text = words && help ? `${words} (${help})` : words || help;
   return `  - ${name}${optional ? ' (optional)' : ''}${text ? ': ' + text : ''}`;
 }

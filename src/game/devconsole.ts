@@ -168,7 +168,17 @@ export class DevConsole {
 
   private print(text: string, cls?: string) {
     const li = document.createElement('li');
-    li.textContent = text; // textContent: command output is never HTML
+    // as text, never HTML. A list of options (`amazon|xc70`) has no spaces to wrap at: it wraps after a bar, and only there
+    for (const part of text.split(/([^\s|]+\|)/)) {
+      if (!part.endsWith('|')) {
+        li.append(part);
+        continue;
+      }
+      const option = document.createElement('span');
+      option.className = 'option';
+      option.textContent = part;
+      li.append(option, document.createElement('wbr'));
+    }
     if (cls) {
       li.className = cls;
       li.setAttribute('aria-hidden', 'true');
