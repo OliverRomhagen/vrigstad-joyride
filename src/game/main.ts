@@ -46,6 +46,7 @@ import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
 import { WaterBodies } from '../world/water-shapes';
 import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } from './cars';
+import { lampState, lampsOff } from './car-lamps';
 import { CatColony } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
@@ -213,7 +214,9 @@ ground.bakeTreeShadows(allTreeSpots, blobTex);
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
 const bodyMotion = new BodyMotion();
-const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => bodyMotion.addNode(c as RenderedCar, body));
+// car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck; dark is 0 until the dusk glow
+const lamps = lampsOff();
+const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => bodyMotion.addNode(c as RenderedCar, body), c => lampState(c as RenderedCar, 0, game.clockS, lamps));
 const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit?.reclip(c) });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
 const placeCar = carMeshes.placeCar.bind(carMeshes);
@@ -493,12 +496,12 @@ if (celShaded) {
 // ?lab=rapier runs a Rapier world beside the game's own collisions, where a car knocks mailboxes and bins over (#54, src/game/rapier-lab.ts)
 let rapierLab: RapierLabState | null = null;
 if (lab.on('rapier')) import('./rapier-lab').then(m => m.startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw,
-  cars, player, inCar: () => game.inCar, playerCar: () => game.pcar, addFrameUpdate: update => loop.addFrameUpdate(update) })).then(s => { rapierLab = s; }).catch(err => console.warn('Lab: rapier failed', err));
+  cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addFrameUpdate: update => loop.addFrameUpdate(update) })).then(s => { rapierLab = s; }).catch(err => console.warn('Lab: rapier failed', err));
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {
   pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, get god() { return health.god; }, player, world: { groundAt, collide }, crowd, cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718) }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get inside() { return !!places.inside; } });
+    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718) }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; } });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 loop.start();
 

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { BridgeIndex } from '../../world/bridges';
 import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '../../world/buildings';
+import { ChunkLists } from '../../world/chunks';
 import { Surface, type WorldData } from '../../world/data';
 import type { Heightfield } from '../../world/heightfield';
 import { BridgeMesh } from '../../world/mesh/bridge-mesh';
@@ -23,7 +24,7 @@ import { col } from '../../world/three-legacy';
 import { GAME_WATER } from '../../world/water-palette';
 import type { WaterBodies } from '../../world/water-shapes';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
-import { INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import { mergeGeo } from './models';
 import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-frames';
 
@@ -205,7 +206,8 @@ export interface BuildingMeshOptions {
   windowFramesM?: number;
 }
 /**
- * The house shells in their colours with their trim, and one mesh of windows. Rolls rnd() once or twice per house, in data
+ * The house shells in their colours with their trim, their windows and their board seams, each as one mesh per chunk
+ * of the world (world/chunks.ts), so the houses out of view are culled. Rolls rnd() once or twice per house, in data
  * order. Returns the 3D window frames, for the frame loop to `update` with the camera's position, or null without them.
  */
 export function addBuildings(
@@ -265,11 +267,13 @@ export function addBuildings(
       c2 = new THREE.Color(),
       c3 = new THREE.Color(),
       paint = { wall: c, wallFoot: c3, roof: c2 };
-    const wp: number[] = [],
+    // the window skin and the board seams' skin, per chunk: the house being built adds to its chunk's (wp, wu, bp, bu)
+    const skins = new ChunkLists<{ wp: number[]; wu: number[]; bp: number[]; bu: number[] }>();
+    let wp: number[] = [], // the window skin's positions and uvs
       wu: number[] = [],
-      frames: number[] = [], // each window's centre, facing and size, for WindowFrames
       bp: number[] = [], // the board seams' skin, its positions and uvs
-      bu: number[] = [],
+      bu: number[] = [];
+    const frames: number[] = [], // each window's centre, facing and size, for WindowFrames
       WHITE = col('#f1efe8'),
       PLINTH = col('#5b5d5b');
     const house = ['#9c3a2c', '#9c3a2c', '#a8452f', '#e8e2d2', '#e8e2d2', '#d9b65a', '#cfc8b8', '#8d9a8f'],
@@ -417,6 +421,9 @@ export function addBuildings(
       }
     };
     const details = (shape: BuildingShape, emit: EmitVertex) => {
+      const chunk = skins.at(shape.centre.x, shape.centre.z);
+      if (!chunk.length) chunk.push({ wp: [], wu: [], bp: [], bu: [] });
+      ({ wp, wu, bp, bu } = chunk[0]);
       if (!trimmed(shape)) {
         if (boarded(shape)) untrimmedSeams(shape);
         return;
@@ -615,30 +622,34 @@ export function addBuildings(
       colours,
       extra: details,
       wallDrop,
-    }).mesh;
-    shells.userData[INK_FLAG] = true; // the toon style inks the houses' corners and roof edges too
-    shells.userData[INK_NO_FEET_FLAG] = true; // but not their feet: the walls' in the ground, the corner boards' on the plinth
-    scene.add(shells);
+    }).meshes;
+    for (const mesh of shells) {
+      mesh.userData[INK_FLAG] = true; // the toon style inks the houses' corners and roof edges too
+      mesh.userData[INK_NO_FEET_FLAG] = true; // but not their feet: the walls' in the ground, the corner boards' on the plinth
+      mesh.userData[INK_ANY_DISTANCE_FLAG] = true; // a chunk with one house in it is a piece of the village, not a small thing
+      scene.add(mesh);
+    }
     // the window skin: the trim is in the shells now (#413)
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
-    sg.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2));
-    sg.computeVertexNormals();
-    const skin = new THREE.Mesh(
-      sg,
-      new THREE.MeshLambertMaterial({
-        map: winTex,
-        alphaTest: 0.5,
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -2,
-      }),
-    );
-    skin.receiveShadow = true;
-    scene.add(skin);
+    const skinMat = new THREE.MeshLambertMaterial({
+      map: winTex,
+      alphaTest: 0.5,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
+    });
+    for (const [chunk] of skins.all) {
+      if (!chunk.wp.length) continue;
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(chunk.wp, 3));
+      sg.setAttribute('uv', new THREE.Float32BufferAttribute(chunk.wu, 2));
+      sg.computeVertexNormals();
+      const skin = new THREE.Mesh(sg, skinMat);
+      skin.receiveShadow = true;
+      scene.add(skin);
+    }
     const near = frames.length ? new WindowFrames(scene, new Float32Array(frames), { radiusM: windowFramesM }) : null;
-    if (bp.length) {
+    if (boardSeams) {
       // the seams: a dark line at one edge of each board, half transparent so it darkens any wall colour, unlit so the
       // toon style leaves it alone; its mips fade it out with distance instead of shimmering
       const cv = document.createElement('canvas');
@@ -652,25 +663,26 @@ export function addBuildings(
       t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = maxAnisotropy;
-      const bg = new THREE.BufferGeometry();
-      bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3));
-      bg.setAttribute('uv', new THREE.Float32BufferAttribute(bu, 2));
-      // one mesh for the village, sorted by its origin at Torget: drawn first among the transparent things instead, so
-      // smoke, drift sprites and the place markers in front of a house stay in front of its seams
-      const seams = new THREE.Mesh(
-        bg,
-        new THREE.MeshBasicMaterial({
-          map: t,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }),
-      );
-      seams.renderOrder = -1;
-      scene.add(seams);
+      const seamMat = new THREE.MeshBasicMaterial({
+        map: t,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      for (const [chunk] of skins.all) {
+        if (!chunk.bp.length) continue;
+        const bg = new THREE.BufferGeometry();
+        bg.setAttribute('position', new THREE.Float32BufferAttribute(chunk.bp, 3));
+        bg.setAttribute('uv', new THREE.Float32BufferAttribute(chunk.bu, 2));
+        // drawn first among the transparent things, not sorted in among them by its chunk's distance, so smoke, drift
+        // sprites and the place markers in front of a house stay in front of its seams
+        const seams = new THREE.Mesh(bg, seamMat);
+        seams.renderOrder = -1;
+        scene.add(seams);
+      }
     }
     return near;
   })();
