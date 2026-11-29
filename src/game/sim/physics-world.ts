@@ -12,6 +12,7 @@ import { PHYSICS } from './physics-tunables';
 
 export type Rapier = typeof RAPIER;
 type Body = InstanceType<Rapier['RigidBody']>;
+type Collider = InstanceType<Rapier['Collider']>;
 /** the terrain's elevation grid, which its drawn mesh is built from (src/world/mesh/terrain.ts) */
 type Ground = Pick<Heightfield, 'samples' | 'sampleCoord' | 'sampleHeight' | 'heightAt'>;
 
@@ -187,10 +188,16 @@ interface Target {
   driven: boolean;
   /** the body it steers, so the loops over the targets need no map entries */
   body: Body;
+  /** one of the people, who push what is loose but knock nothing loose, so keep no prop in the world */
+  person: boolean;
 }
 
 const _v = { x: 0, y: 0, z: 0 };
 const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it's given, so one serves every call
+// where a body is and how it is turned, read into these: without one, Rapier makes a new object on every read, and
+// these are read every step for every loose prop, and every frame for every one drawn
+const _at = { x: 0, y: 0, z: 0 },
+  _turn = { x: 0, y: 0, z: 0, w: 1 };
 
 /**
  * One Rapier world for the village. `follow` moves the cars and the player to where the game put them and brings the
@@ -256,12 +263,17 @@ export class PhysicsWorld {
   private readonly ray: InstanceType<Rapier['Ray']>;
   private readonly propCells = new Map<number, number[]>();
   private readonly carBodies = new Map<CarBody, Body>();
+  /** each car's capsule, for a ray cast to pass through without asking JavaScript */
+  private readonly carColliders = new Map<CarBody, Collider>();
   private readonly carByCollider = new Map<number, CarBody>();
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
   private readonly groundCollider: number;
   private readonly seen = new Set<object>();
+  /** where the knocked props were at the start of the last leaveFar, x then z, and how many (looseNear) */
+  private looseAt = new Float64Array(64);
+  private looseAtCount = 0;
   /** the collider a ray cast passes through: the car the shot was fired from */
   private skipCollider = -1;
   /** the cars and people a ray cast may stop at; undefined: all of them */
@@ -405,6 +417,7 @@ export class PhysicsWorld {
           body,
         );
         this.carBodies.set(car, body);
+        this.carColliders.set(car, collider);
         this.carByCollider.set(collider.handle, car);
       }
       // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there
@@ -423,6 +436,7 @@ export class PhysicsWorld {
         this.carByCollider.delete(body.collider(0).handle);
         this.world.removeRigidBody(body);
         this.carBodies.delete(car);
+        this.carColliders.delete(car);
         this.targets.delete(body);
       }
     }
@@ -461,7 +475,7 @@ export class PhysicsWorld {
         this.personBodies.set(p, body);
         this.personByCollider.set(collider.handle, p);
       }
-      this.aim(body, p.x, y, p.z, Number.NaN);
+      this.aim(body, p.x, y, p.z, Number.NaN, true);
     }
     for (const p of this.personBodies.keys()) {
       const body = this.personBodies.get(p);
@@ -599,8 +613,8 @@ export class PhysicsWorld {
       out.qw = q.w;
       return out;
     }
-    const t = body.translation(),
-      q = body.rotation();
+    const t = body.translation(_at),
+      q = body.rotation(_turn);
     out.x = t.x;
     out.y = t.y;
     out.z = t.z;
@@ -686,19 +700,24 @@ export class PhysicsWorld {
     ray.dir.x = dx / len;
     ray.dir.y = dy / len;
     ray.dir.z = dz / len;
-    const skipBody = skip && this.carBodies.get(skip);
-    this.skipCollider = skipBody ? skipBody.collider(0).handle : -1;
+    const skipCollider = skip ? this.carColliders.get(skip) : undefined;
+    this.skipCollider = skipCollider ? skipCollider.handle : -1;
     this.castHittable = hittable;
-    const hit = this.world.castRayAndGetNormal(
-      ray,
-      len,
-      true,
-      undefined,
-      undefined,
-      undefined,
-      this.playerBody,
-      this.castable,
-    );
+    // Rapier's own exclusions leave out the player and the car fired from, with no call back into JavaScript for each
+    // collider it considers. Only when the first thing met is to be looked past (someone down, or not in the caller's
+    // lists), which is rare, is the cast run again with the filter
+    let hit = this.world.castRayAndGetNormal(ray, len, true, undefined, undefined, skipCollider, this.playerBody);
+    if (hit && !this.castable(hit.collider))
+      hit = this.world.castRayAndGetNormal(
+        ray,
+        len,
+        true,
+        undefined,
+        undefined,
+        skipCollider,
+        this.playerBody,
+        this.castable,
+      );
     if (!hit) return false;
     const t = hit.timeOfImpact,
       h = hit.collider.handle;
@@ -742,7 +761,7 @@ export class PhysicsWorld {
    * respawn would cross the village at thousands of m/s and launch whatever it touched. One told of for the first time
    * is put there for the same reason: the player's body waits far below the ground until then.
    */
-  private aim(body: Body, x: number, y: number, z: number, angle: number) {
+  private aim(body: Body, x: number, y: number, z: number, angle: number, person = false) {
     let t = this.targets.get(body);
     if (!t) {
       t = {
@@ -760,6 +779,7 @@ export class PhysicsWorld {
         ahead: 0,
         driven: false,
         body,
+        person,
       };
       this.targets.set(body, t);
       _v.x = x;
@@ -948,7 +968,7 @@ export class PhysicsWorld {
     for (const j of this.loosened) {
       const other = j === i || this.goesBackByProp[j] ? null : this.propBodies[j];
       if (!other) continue;
-      const at = other.translation();
+      const at = other.translation(_at);
       // across the ground and up: one lying on a roof over the stand isn't in its way. The loose one by all its body may
       // reach from its middle, as it lies any way round: a fallen lamp's pole can lie across a stand 3 m from its middle.
       // That takes in stands beside it that it doesn't touch, which then wait for it for nothing
@@ -1032,7 +1052,7 @@ export class PhysicsWorld {
         if (!this.standClear(i)) continue; // tried again a second later
       } else {
         if (this.keptByProp[i]) continue; // the player knocked it over: it stays down
-        const t = body.translation();
+        const t = body.translation(_at);
         if (Math.hypot(t.x - this.viewerX, t.z - this.viewerZ) < far) continue;
         if (Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < far) continue; // nor where it reappears
         if (!this.standIsClearOfCars(i)) continue; // nor inside a car that is on its stand
@@ -1102,7 +1122,7 @@ export class PhysicsWorld {
     for (const j of this.loosened) {
       const body = this.propBodies[j];
       if (j === i || !body) continue;
-      const at = body.translation();
+      const at = body.translation(_at);
       if (Math.hypot(at.x - x, at.z - z) < TARGET_CLEAR_PROP_M) return false;
     }
     return true;
@@ -1116,8 +1136,8 @@ export class PhysicsWorld {
       this.hasPrev[i] = 0; // at rest: drawn where it lies, and nothing read from Rapier for it
       return;
     }
-    const t = body.translation(),
-      q = body.rotation(),
+    const t = body.translation(_at),
+      q = body.rotation(_turn),
       k = i * 7,
       p = this.prevPose;
     p[k] = t.x;
@@ -1139,6 +1159,7 @@ export class PhysicsWorld {
       keepM = PHYSICS.PROP_JOIN_M + PROP_LEAVE_MARGIN_M,
       shotKeepM = PROP_SHOT_JOIN_M + PROP_LEAVE_MARGIN_M,
       forShots = !Number.isNaN(this.joinedAtX); // the weapons lab keeps the props near the player in the world
+    this.readLooseAt();
     for (let k = joined.length - 1; k >= 0; k--) {
       const i = joined[k],
         p = props[i],
@@ -1148,7 +1169,7 @@ export class PhysicsWorld {
       if (forShots && Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < shotKeepM) continue;
       let near = false;
       for (const t of this.targets.values())
-        if (!(t.body === this.playerBody && this.playerAway) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
+        if (!t.person && !(t.body === this.playerBody && this.playerAway) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
           near = true;
           break;
         }
@@ -1162,14 +1183,25 @@ export class PhysicsWorld {
     }
   }
 
-  /** Whether a knocked prop lies within PHYSICS.PROP_JOIN_M of (x, z). */
-  private looseNear(x: number, z: number) {
+  /** Reads where each knocked prop is into looseAt, x then z, once for a whole leaveFar: not once per joined prop. */
+  private readLooseAt() {
+    let n = 0;
+    if (this.looseAt.length < this.loosened.length * 2) this.looseAt = new Float64Array(this.loosened.length * 4);
     for (const j of this.loosened) {
       const body = this.propBodies[j];
       if (!body) continue;
-      const at = body.translation();
-      if (Math.hypot(at.x - x, at.z - z) < PHYSICS.PROP_JOIN_M) return true;
+      const at = body.translation(_at);
+      this.looseAt[n++] = at.x;
+      this.looseAt[n++] = at.z;
     }
+    this.looseAtCount = n / 2;
+  }
+
+  /** Whether a knocked prop lies within PHYSICS.PROP_JOIN_M of (x, z), as readLooseAt last found them. */
+  private looseNear(x: number, z: number) {
+    const at = this.looseAt;
+    for (let k = 0; k < this.looseAtCount; k++)
+      if (Math.hypot(at[k * 2] - x, at[k * 2 + 1] - z) < PHYSICS.PROP_JOIN_M) return true;
     return false;
   }
 
