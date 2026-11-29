@@ -27,6 +27,8 @@ const TELEPORT_M = 8;
 // gravity, and how near and how far for the props, are in PHYSICS (physics-tunables.ts), so the console can change them
 /** the knocked props are checked for respawning once every this many steps: a second */
 const RESPAWN_CHECK_STEPS = 60;
+/** a knocked prop goes back on its stand only when no car or loose prop is within this of where it will stand (m) */
+const STAND_CLEAR_M = 0.5;
 /** props are found by a grid of cells this size (m) */
 const PROP_CELL_M = 16;
 /** cell keys are numbers: (column + offset) * stride + row + offset, for any column and row within ±offset */
@@ -425,12 +427,47 @@ export class PhysicsWorld {
         if (!cell) continue;
         for (const i of cell) {
           if (!this.propBodies[i] || this.looseByProp[i]) continue;
-          const p = this.props[i],
-            along = Math.max(-car.spine, Math.min(car.spine, (p.x - x) * ux + (p.z - z) * uz)),
-            gap = Math.hypot(p.x - (x + ux * along), p.z - (z + uz * along)) - car.radius - this.reachByProp[i];
-          if (gap < margin) this.setLoose(i);
+          if (this.gapToCar(i, x, z, ux, uz, car) < margin) this.setLoose(i);
         }
       }
+  }
+
+  /**
+   * How far prop i's stand is from a car's capsule across the ground (m), below zero when they overlap: the capsule's
+   * middle at (x, z), its length along (ux, uz).
+   */
+  private gapToCar(i: number, x: number, z: number, ux: number, uz: number, car: Target) {
+    const p = this.props[i],
+      along = Math.max(-car.spine, Math.min(car.spine, (p.x - x) * ux + (p.z - z) * uz));
+    return Math.hypot(p.x - (x + ux * along), p.z - (z + uz * along)) - car.radius - this.reachByProp[i];
+  }
+
+  /**
+   * Whether prop i's stand is free for it to go back on: no car's body and no other loose prop within STAND_CLEAR_M of
+   * where it will stand. Anchored inside a car's capsule it would be thrown out when the car next moves, and touching a
+   * loose prop it would be knocked loose again at once.
+   */
+  private standIsClear(i: number) {
+    const p = this.props[i];
+    for (const t of this.targets.values()) {
+      if (Number.isNaN(t.angle)) continue; // the player, whose distance respawnFarAway has checked
+      // where the car is to be at the end of this frame, as loosenAhead reads its capsule
+      const ux = Math.sin(t.angle),
+        uz = Math.cos(t.angle);
+      if (this.gapToCar(i, t.x + ux * t.ahead, t.z + uz * t.ahead, ux, uz, t) < STAND_CLEAR_M) return false;
+    }
+    for (const j of this.loosened) {
+      const other = j === i ? null : this.propBodies[j];
+      if (!other) continue;
+      const at = other.translation();
+      // across the ground and up: one lying on a roof over the stand isn't in its way
+      if (
+        Math.hypot(at.x - p.x, at.z - p.z) < this.reachByProp[i] + this.reachByProp[j] + STAND_CLEAR_M &&
+        at.y - this.reachByProp[j] < p.baseY + p.heightM + STAND_CLEAR_M
+      )
+        return false;
+    }
+    return true;
   }
 
   /**
@@ -477,7 +514,10 @@ export class PhysicsWorld {
     }
   };
 
-  /** Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player is far from. */
+  /**
+   * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player is far from and
+   * whose stand is free (`standIsClear`); one that isn't put back is tried again at the next check.
+   */
   private respawnFarAway() {
     const { R, loosened } = this,
       due = this.stepCount - PHYSICS.PROP_RESPAWN_S / PHYSICS_STEP_S,
@@ -490,6 +530,7 @@ export class PhysicsWorld {
         p = this.props[i];
       if (Math.hypot(t.x - this.viewerX, t.z - this.viewerZ) < far) continue;
       if (Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < far) continue; // nor where it reappears
+      if (!this.standIsClear(i)) continue; // nor inside a car or a loose prop that is on its stand
       body.setBodyType(R.RigidBodyType.Fixed, false);
       _v.x = p.x;
       _v.y = p.baseY + p.heightM / 2;
