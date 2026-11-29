@@ -295,7 +295,10 @@ const SLOPE_STEP_M = 0.5; // the ground's slope where a shot lands is read over 
 // path crosses it; the line of sight reaches 420 m, so it looks less often, a curb's length being what it can miss (m)
 const DRAWN_GROUND_STEP_M = STEP_M,
   SIGHT_DRAWN_GROUND_STEP_M = 1,
-  CROSSING_HALVINGS = 8; // to within 1/256 of a step
+  CROSSING_HALVINGS = 8, // to within 1/256 of a step
+  // a shot's step (2 m at most) with both ends this far above the ground as drawn is taken not to dip under it between
+  // them: more than a curb or a road lift, and than Rapier's ground is off by. Most of a flight then costs two reads (m)
+  STEP_CLEAR_OF_GROUND_M = 1;
 const AIM_ROUNDS = 4; // aimAtMoving: the drift and the time in the air settle each other in this many rounds
 export const SHOTS_MAX = 256; // in the air at once
 
@@ -417,7 +420,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotHit 
     s.z += s.vz * h;
     s.ageS += h;
     const hit = cast
-      ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M)
+      ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M, STEP_CLEAR_OF_GROUND_M)
       : hitAt(s, world, out);
     if (hit) {
       hit.fliesOn = bounce(s, hit);
@@ -539,7 +542,8 @@ function at(s: Shot, out: ShotHit) {
 /**
  * With a world's ray cast: what the line from (x0, y0, z0) to (x1, y1, z1) meets first, the ground as drawn included.
  * The cast's own ground is coarser and can lie below it (by the water, between its samples), so a line that passes
- * under the drawn ground before the cast's hit lands there instead. The drawn ground is looked for every `stepM`.
+ * under the drawn ground before the cast's hit lands there instead. The drawn ground is looked for every `stepM`, unless
+ * both ends are `clearM` above it (0: always looked for).
  */
 function castOrGround(
   cast: NonNullable<ShotWorld['cast']>,
@@ -552,9 +556,11 @@ function castOrGround(
   world: ShotWorld,
   out: ShotHit,
   stepM: number,
+  clearM: number,
 ): ShotHit | null {
-  const hit = cast(x0, y0, z0, x1, y1, z1, out),
-    len = Math.hypot(x1 - x0, y1 - y0, z1 - z0),
+  const hit = cast(x0, y0, z0, x1, y1, z1, out);
+  if (clearM > 0 && Math.min(y0, y1) > Math.max(world.groundAt(x0, z0), world.groundAt(x1, z1)) + clearM) return hit;
+  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0),
     // how far along the line the cast's hit is, as a share of it: the drawn ground counts only before it
     hitT = hit && len > 1e-6 ? Math.hypot(out.x - x0, out.y - y0, out.z - z0) / len : 1,
     t = groundCrossing(x0, y0, z0, x1, y1, z1, world, hitT, Math.max(1, Math.ceil((len * hitT) / stepM)));
@@ -762,6 +768,7 @@ export function sight(
       world,
       out,
       SIGHT_DRAWN_GROUND_STEP_M,
+      0, // a line hundreds of metres long can pass over a rise between its ends
     );
     if (met) return true;
     return miss(x, y, z, dx, dy, dz, toM, out);

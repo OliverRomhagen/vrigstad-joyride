@@ -86,6 +86,21 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('lets a prop leave with someone standing beside it, as people knock nothing loose', () => {
+    const w = world(flat, [mailbox(10, 0)]),
+      c = car(8, 0);
+    w.follow([c], null, c);
+    c.x += 1; // the car comes near: the mailbox joins, anchored
+    w.follow([c], null, c);
+    expect(w.joined).toEqual([0]);
+    c.x = -90; // it drives off, and someone stands at the mailbox, 100 m from it
+    w.follow([c], null, c);
+    w.followPeople([{ x: 10.6, z: 0, scale: 1 }], c);
+    for (let i = 0; i < 60; i++) w.step(PHYSICS_STEP_S);
+    expect(w.joined).toEqual([]);
+    w.dispose();
+  });
+
   it('takes a prop out of the world again once no car is near it, and keeps one that was knocked', () => {
     const w = world(flat, [mailbox(10, 0), mailbox(10, 15)]),
       c = car(8, 7.5);
