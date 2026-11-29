@@ -8,7 +8,14 @@ import type { FurniturePlacement } from '../world/furniture/placement';
 import { FURNITURE_MODELS, type StreetFurniture } from '../world/mesh/street-furniture';
 import { PhysicsProps } from './render/physics-props';
 import type { CarBody } from './sim/car-body';
-import { PhysicsWorld, type PhysicsWorldOptions, type PropSpec, type Rapier } from './sim/physics-world';
+import { PHYSICS } from './sim/physics-tunables';
+import {
+  PhysicsWorld,
+  type PhysicsWorldOptions,
+  type PropSpec,
+  type Rapier,
+  speedAfterPushBack,
+} from './sim/physics-world';
 
 /** what a car can knock over, and what each weighs (kg) */
 const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
@@ -34,7 +41,8 @@ export interface RapierLabDeps {
   groundAt(x: number, z: number): number;
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
-  cars: readonly CarBody[];
+  /** `v`, each car's speed (m/s), is slowed by what it knocks over */
+  cars: readonly (CarBody & { v: number })[];
   player: { x: number; z: number };
   inCar(): boolean;
   /** the car the player drives, while in one */
@@ -140,6 +148,8 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     try {
       world.follow(g.cars, g.inCar() ? null : g.player, g.playerCar() ?? g.player);
       world.step(dt, now);
+      // a car moved by the game feels what it hit only here: a heavy prop takes a good part of its speed, a mailbox next to none
+      for (const car of g.cars) car.v = speedAfterPushBack(car.v, world.takePushBack(car), PHYSICS.CAR_MASS_KG);
       draw.update();
     } catch (err) {
       failed = true;
