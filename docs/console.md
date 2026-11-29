@@ -372,6 +372,12 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    `lab on <experiment>` and `lab off <experiment>`. The game reads the flags once, at page load, so a switch
    rewrites the `lab` parameter in the address, sets `at` to where you stand and look, leaves every other parameter
    as it was written, and loads the page again. You start on foot at the same spot; the rest of the game starts over. `LabFlags` stays the one place gameplay asks.
+
+   **URL parameters** get the same treatment from `url` (`src/game/url-commands.ts`): alone it lists every parameter the
+   game reads, with its values and what it does, and `url clouds=clear time=18` sets them (`clouds=` removes one), adds
+   `at=` unless you give it, and loads the page again. A parameter the game doesn't read is refused, so a typo doesn't
+   reload for nothing. Tab completes `key=value` for a parameter with set values, and stops after `key=` for a free one.
+   The list is in that file: add a parameter there when you add one to the game.
 4. **Tabs, panels and the Log tab.** The console box gets the panel contract (see [Panels and
    plugins](#panels-and-plugins)), and the Dev tab and a Log tab are its first two panels. The Log is a small `Log` in
    sim code (a ring buffer of `{ level, text, at }`) that any module writes to; warnings that go to `console.warn`

@@ -65,7 +65,8 @@
         "!src/game/devconsole.ts",
         "!src/game/confetti.ts",
         "!src/game/coords-line.ts",
-        "!src/game/pickadoll.ts"
+        "!src/game/pickadoll.ts",
+        "!src/game/url-commands.ts"
       ],
       "plugins": [
         // Rule 2: a listener on any object, such as an element passed in, which noRestrictedGlobals can't see.

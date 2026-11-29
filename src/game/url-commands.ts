@@ -1,0 +1,96 @@
+// The console's way to the URL parameters (#218): `url` lists what `?` can switch, and `url clouds=clear time=18` loads
+// the page again with them, since the game reads them once, at page load. As `lab` does (src/lab/lab-commands.ts), it
+// keeps every other parameter as written and adds `at=`, so the page starts where you stand. No DOM here: the page hands
+// in its query string, where you are and how to reload. docs/console.md.
+
+import { withParam } from '../lab/flags';
+import { CLOUD_COVERS } from '../world/clouds';
+import { type Commands, UsageError } from './commands';
+import { DAWN_H, DUSK_H } from './day-cycle';
+
+export interface UrlCommandDeps {
+  /** the page's query string now: `location.search` */
+  search(): string;
+  /** where you stand and look, as `?at=` reads it, so the page loads with you there again */
+  at(): string;
+  /** loads the page again with this query string, '' for none */
+  reload(search: string): void;
+  /** the ids `?vehicle=` takes */
+  vehicleIds: readonly string[];
+}
+
+/** A URL parameter the game reads, for `url`'s list and Tab: the values it takes (left out when free) and what it does. */
+interface UrlParam {
+  readonly key: string;
+  readonly values?: readonly string[];
+  readonly help: string;
+}
+
+/** What `?` can switch, read at page load in main.ts and the modules it names. Add one here when you add a parameter. */
+function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
+  return [
+    { key: 'dev', values: ['1'], help: 'dev mode: this console, fps, tune' },
+    { key: 'lab', help: 'lab experiments, comma-separated: the lab command lists them' },
+    { key: 'at', help: 'start at x,z[,yaw[,pitch]]: coords gives yours' },
+    { key: 'time', help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}` },
+    { key: 'cycle', values: ['off'], help: 'hold the clock' },
+    { key: 'clouds', values: [...CLOUD_COVERS, 'off'], help: 'cloud cover' },
+    { key: 'cloudQuality', values: ['low', 'high'], help: 'cloud detail' },
+    { key: 'cloudSeed', help: 'which clouds: a whole number' },
+    { key: 'cloudSoft', help: 'cloud softness, 0.3 to 3' },
+    { key: 'wind', help: 'wind from degrees, in m/s: 250,7' },
+    { key: 'sunrays', values: ['off'], help: 'no sunlight streaks or sun disc' },
+    { key: 'grain', values: ['on'], help: 'the ISO 800 film grain' },
+    {
+      key: 'debug',
+      values: ['streetscape', 'furniture', 'coords'],
+      help: 'tint by evidence or source, or show coords',
+    },
+    { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
+    { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
+    { key: 'seed', help: 'the trisslott seed: a whole number' },
+    { key: 'capture', values: ['1'], help: 'the camera hook the trailer rig uses' },
+  ];
+}
+
+/** A value as withParam writes it: encoded, but with the commas and colons that `at`, `wind` and `tune` use kept. */
+const encoded = (value: string) => encodeURIComponent(value).replace(/%2C/gi, ',').replace(/%3A/gi, ':');
+
+/** Adds `url`: alone it lists the parameters, with `key=value` words it loads the page again with them. */
+export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: UrlCommandDeps): void {
+  const params = urlParams(deps.vehicleIds);
+  const keys = new Set(params.map(p => p.key));
+  commands.register('url', {
+    usage: '[key=value …]',
+    help: 'set URL parameters and load the page again (key= removes one)',
+    details:
+      'Alone, it lists them. Parameters you leave out stay as they are, and at= is set to where you stand unless you give it. ' +
+      'A value replaces the old one: lab=toon,cockpit sets the whole list.',
+    examples: ['url', 'url clouds=clear time=18', 'url clouds= cycle=off'],
+    // key=value for a parameter with set values, key= for a free one: Tab leaves no space after the =
+    complete: () => params.flatMap(p => (p.values ? p.values.map(v => `${p.key}=${v}`) : [`${p.key}=`])),
+    run: words => {
+      const now = deps.search();
+      if (!words.length)
+        return [
+          now ? 'Now: ' + decodeURIComponent(now) : 'No URL parameters now.',
+          ...params.map(p => `${p.key}=${p.values?.join('|') ?? '…'}: ${p.help}`),
+        ].join('\n');
+      let next = now;
+      const set = new Set<string>();
+      for (const word of words) {
+        const eq = word.indexOf('=');
+        if (eq < 1) throw new UsageError(`Not key=value: ${word}.`);
+        const key = word.slice(0, eq),
+          value = word.slice(eq + 1);
+        // a typo would load the page again for nothing
+        if (!keys.has(key)) throw new UsageError(`No URL parameter called ${key}. Type url for the list.`);
+        next = withParam(next, key, value ? encoded(value) : null);
+        set.add(key);
+      }
+      if (!set.has('at')) next = withParam(next, 'at', deps.at());
+      deps.reload(next);
+      return `Loading the page again with ${decodeURIComponent(next) || 'no parameters'}…`;
+    },
+  });
+}
