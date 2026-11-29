@@ -103,7 +103,10 @@ export class CameraRig {
         view.lookOff = 0;
         camera.layers.set(SHOWROOM_LAYER);
       }
-      view.camYaw += wrap(game.pcar.h + SHOWROOM_SIDE - view.camYaw) * Math.min(1, dt * 4);
+      const side = game.pcar.h + SHOWROOM_SIDE;
+      if (this.g.calmMotion.matches)
+        view.camYaw = wrap(side); // reduced motion: there at once, no swing round the car
+      else view.camYaw += wrap(side - view.camYaw) * Math.min(1, dt * 4);
       dist = SHOWROOM_DIST_M;
       lookY = SHOWROOM_LOOK_M;
       this.showing = true;
@@ -117,7 +120,7 @@ export class CameraRig {
       if (this.showing) this.leaveShowroom(); // out of the car with the garage open, as a sale or a respawn does
       dist = this.g.inside ? 15 : 6.2;
     }
-    if (game.started) dist *= view.zoom;
+    if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
     const cp = Math.cos(view.camPitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;

@@ -143,9 +143,21 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
     expect(t.car.dmg).toBe(80);
     const rebilled = t.garage.bill().kr;
     expect(rebilled).toBeGreaterThan(billed); // the bill now says what it costs
+    expect(t.garage.line()).toContain('smäll till'); // and he says why, rather than nothing happening
     expect(t.garage.pay()).toBe(true);
     expect(t.wallet.kr).toBe(5000 - rebilled);
     expect(t.car.dmg).toBe(0);
+  });
+
+  it('pays the rest of the bill when the car is knocked but the repair isn’t on it', () => {
+    const t = onLift({ car: { dmg: 40 }, kr: 5000 });
+    t.skroten.open();
+    t.pick('engine', 'Trimma motorn');
+    t.car.dmg = 80;
+    expect(t.garage.pay()).toBe(true);
+    expect(t.wallet.kr).toBe(5000 - UPGRADE_KR.engine);
+    expect(t.car.mods.engine).toBe(true);
+    expect(t.car.dmg).toBe(80);
   });
 
   it('takes every pick back off with Ångra', () => {

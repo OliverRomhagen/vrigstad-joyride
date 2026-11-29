@@ -110,7 +110,9 @@ export class Showroom {
     }
     this.room.visible = !!car;
     if (!car) return;
-    car.traverse(enableShowroom); // every frame: a decal tried on hangs a new mesh on the car
+    // every frame, not only on a pick: a decal tried on, the model still loading when the garage opened, its glass's cracks
+    // and the toon style's ink all hang new meshes on the car, some deep inside it, when they're ready
+    car.traverse(enableShowroom);
     const { x, z } = car.position;
     this.room.position.set(x, groundAt(x, z), z);
     this.plate.rotation.y = -yaw;

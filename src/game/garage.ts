@@ -215,18 +215,25 @@ export class Garage {
 
   /** Pays for every pick: Skroten does each job, asked again now. False when nothing was done. */
   pay(): boolean {
-    const c = this.c,
-      jobs = this.jobs(),
-      kr = jobs.reduce((s, j) => s + j.kr, 0);
-    if (!c || !jobs.length) return false;
-    // asked again first: a knock while the garage was open changes the repair, so show the new bill instead of charging it
+    const c = this.c;
+    if (!c || !this.jobs().length) return false;
+    // asked again first: a knock while the garage was open changes the repair. With the repair on the bill, he says the new
+    // price and charges nothing, so the next Betala pays what the bill now says; without it, the rest is paid as billed
     const fresh = this.g.skroten.liftOffer(c);
     if (typeof fresh === 'string') {
       this.close();
       return false;
     }
-    if (fresh.fixKr !== this.offer?.fixKr) {
-      this.offer = fresh;
+    const repriced = fresh.fixKr !== this.offer?.fixKr;
+    this.offer = fresh;
+    if (repriced && this.want.fix) {
+      this.said = '”Den har visst fått en smäll till. Nu blir lagningen ' + fmtKr(fresh.fixKr) + '.”';
+      this.version++;
+      return false;
+    }
+    const jobs = this.jobs(),
+      kr = jobs.reduce((s, j) => s + j.kr, 0);
+    if (!jobs.length) {
       this.version++;
       return false;
     }

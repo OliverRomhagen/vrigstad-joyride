@@ -29,9 +29,16 @@ export class GarageHud {
   private drawnKr = -1;
   private wasOpen = false;
   private relock = false; // the mouse was locked when the garage opened: take it back when it closes
+  // what each draw rebuilds; display: contents, so its plates are still the grid's items. The live line stays outside it,
+  // the same node throughout, so a screen reader reads Plåt-Pelle only when what he says changes, not on every redraw
+  private readonly view: HTMLElement;
+  private readonly live: HTMLElement;
 
   constructor(g: GarageHudDeps) {
     this.g = g;
+    g.root.innerHTML = '<div class="g-view"></div><p class="g-live" aria-live="polite"></p>';
+    this.view = g.root.firstElementChild as HTMLElement;
+    this.live = g.root.lastElementChild as HTMLElement;
     g.root.addEventListener('click', this.runAction);
   }
 
@@ -46,6 +53,7 @@ export class GarageHud {
         this.g.lockCursor();
       }
       root.hidden = !open;
+      if (!open) this.live.textContent = ''; // so his first line is read again next time it opens
       body.classList.toggle('in-garage', open);
       this.wasOpen = open;
       this.drawn = -1;
@@ -122,13 +130,16 @@ export class GarageHud {
         return `<div class="g-stat"><span>${s.label}</span><div class="g-bar"><i style="width:${hi}%" class="${s.better ? 'up' : 'down'}"></i><i style="width:${lo}%"></i></div><span class="g-val">${s.from}${changed ? ` <em class="${s.better ? 'up' : 'down'}">→ ${s.to}</em>` : ''}</span></div>`;
       })
       .join('');
-    const note = garage.note();
-    root.innerHTML = `
+    const note = garage.note(),
+      line = 'Plåt-Pelle: ' + garage.line(),
+      focused = root.ownerDocument.activeElement,
+      refocus = focused instanceof HTMLElement && root.contains(focused) ? focused.dataset.act : undefined;
+    this.view.innerHTML = `
 <header class="g-top"><div class="g-sign">Skroten · Verkstan<small>Plåt-Pelle’s lift</small></div><div class="g-car plate"><b>${esc(carName())}</b></div><div class="g-kr plate">${fmtKr(wallet.kr)}</div></header>
 <div class="g-tabs" role="tablist" aria-label="Verkstan">${tabs}</div>
 <nav class="g-nav plate" aria-label="Shelves">${shelves}</nav>
 <section class="g-parts plate" aria-label="Parts">
-  <p class="g-pelle" aria-live="polite">Plåt-Pelle: ${esc(garage.line())}</p>
+  <p class="g-pelle" aria-hidden="true">${esc(line)}</p>
   <div class="g-list">${choices}</div>
   <div class="g-fill"></div>
   <div class="g-bill"><span>${jobs ? jobs + (jobs === 1 ? ' job on the bill' : ' jobs on the bill') : 'Nothing picked yet'}</span><b class="${over ? 'over' : ''}">${fmtKr(kr)}</b></div>
@@ -137,5 +148,11 @@ export class GarageHud {
 </section>
 <section class="g-stats plate" aria-label="What it does to the car">${stats}${note ? `<p class="g-note"><kbd>T</kbd>${esc(note)}</p>` : ''}</section>
 <div class="g-keys">${KEYS}</div>`;
+    if (this.live.textContent !== line) this.live.textContent = line;
+    // the button you were on is a new node now: focus it again, so Tab carries on from there instead of from the top
+    if (refocus)
+      this.view
+        .querySelector<HTMLElement>(`[data-act="${CSS.escape(refocus)}"]:not(:disabled)`)
+        ?.focus({ preventScroll: true });
   }
 }
