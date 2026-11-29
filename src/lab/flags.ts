@@ -29,7 +29,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'garage',
     name: 'Plåt-Pelle’s garage',
-    cost: 'Nothing until you open it on the lift: one more screen of DOM, loaded then',
+    cost: 'A small download and the showroom’s meshes at page load; one more screen of DOM when you open it on the lift',
   },
 ] as const satisfies readonly LabExperiment[];
 

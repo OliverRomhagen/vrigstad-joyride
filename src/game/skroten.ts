@@ -384,7 +384,7 @@ export class Skroten {
         ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
         ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
       ],
-      decals: c.type === 'traktor' ? [] : DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })),
+      decals: takesDecal(c.type) ? DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })) : [],
     };
   }
 
@@ -402,7 +402,7 @@ export class Skroten {
       });
     }
     const { decal } = job;
-    if (decal === c.decal || (decal && (c.type === 'traktor' || c.type === 'polis'))) return false;
+    if (decal === c.decal || (decal && !takesDecal(c.type))) return false; // a police car is turned away before any job (refusesLift)
     return this.work(c, decal ? DECAL_KR : 0, () => {
       c.decal = decal;
       return decal ? DECAL_DONE[decal] : DECAL_OFF;
