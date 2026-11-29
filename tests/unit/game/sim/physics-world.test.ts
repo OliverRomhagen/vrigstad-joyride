@@ -462,6 +462,49 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("leaves a knocked mailbox down while a fallen lamp's pole lies across its stand, the lamp's middle 2 m away", () => {
+    // a mailbox, and 30 m off a 6 m lamp with its arm, each knocked by a car of its own: the lamp a minute later
+    const lamp: PropSpec = {
+      ...mailbox(10, 30),
+      widthM: 0.2,
+      depthM: 0.2,
+      heightM: 6,
+      parts: [{ x: 0, y: 2.85, z: 0.6, hx: 0.15, hy: 0.15, hz: 0.6, massKg: 18 }],
+    };
+    const w = world(flat, [mailbox(10, 0), lamp]),
+      viewer = { x: 500, z: 0 };
+    const knock = (z: number) => {
+      const c = car(0, z);
+      for (let i = 0; i < 60; i++) {
+        c.x += 15 * PHYSICS_STEP_S;
+        w.follow([c], null, viewer);
+        w.step(PHYSICS_STEP_S);
+      }
+      w.follow([], null, viewer); // and it is gone
+    };
+    const seconds = (s: number) => {
+      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+    };
+    knock(0);
+    seconds(59);
+    knock(30);
+    expect(w.loosened).toEqual([0, 1]);
+    // the lamp is laid on its side along x, its middle 2 m east of the mailbox's stand and its pole across it: its body
+    // is moved by hand, as above
+    type Body = { setTranslation(v: object, wake: boolean): void; setRotation(q: object, wake: boolean): void };
+    const fallen = (w as unknown as { propBodies: Body[] }).propBodies[1];
+    fallen.setTranslation({ x: 12, y: 0.15, z: 0 }, true);
+    fallen.setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }, true);
+    seconds(39); // 100 s since the mailbox was knocked, 40 since the lamp: the mailbox is due, and the lamp lies on its stand
+    // in the order they were knocked: a mailbox put back and knocked loose again by the lamp would be last
+    expect(w.loosened).toEqual([0, 1]);
+    seconds(55); // 95 s since the lamp was knocked: both went back
+    expect(w.loosened).toEqual([]);
+    const p = w.propPose(0, pose());
+    expect([p.x, p.y, p.z]).toEqual([10, expect.closeTo(0.65, 5), 0]);
+    w.dispose();
+  });
+
   it("gives a prop more boxes on the same body, turned with it: a lamp's arm", () => {
     // a 6 m pole at (10, 0) facing +x (rotationY π/2), with a 1.2 m arm at the top reaching towards +x
     const lamp: PropSpec = {
