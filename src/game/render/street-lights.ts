@@ -1,5 +1,5 @@
 // The street lamps lit in the dark (#144 §9.4): the luminaire glass glows sodium orange, a soft pool of light lies on the
-// ground under each lamp, and a halo hangs round each lit head. Pools and halos are one draw call each for every lamp,
+// ground under each lamp, and a halo hangs just under each lit head. Pools and halos are one draw call each for every lamp,
 // placed once; only their colours change, as street-lamps.ts switches each lamp on, warms it up or lets it fail. By day
 // update() returns after one comparison. Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
@@ -14,7 +14,9 @@ const LAMP_COLOUR = col(0xffb35c),
 /** how strongly a full pool adds to the ground under it: low, so the asphalt stays asphalt */
 const POOL_STRENGTH = 0.32;
 /** a halo's size (m), shrinking with distance */
-const HALO_M = 2.4;
+const HALO_M = 1.4;
+/** how far under the glass a halo's middle hangs (m): centred on the thin head, half of it would glow above it, against the sky, as if the lamp lit upwards */
+const HALO_DROP_M = 0.45;
 /** pools lie this far over the ground (m), and are drawn in front of the roads and pavements by the polygon offset */
 const POOL_LIFT_M = 0.04;
 
@@ -97,7 +99,7 @@ export class StreetLights {
       q.setFromUnitVectors(up, normalAt(e.x, e.z));
       this.pools.setMatrixAt(i, m.compose(p.set(e.x, g + POOL_LIFT_M, e.z), q, s.set(across, 1, across)));
       this.pools.setColorAt(i, black);
-      haloPosition.set([e.x, g + e.y, e.z], i * 3);
+      haloPosition.set([e.x, g + e.y - HALO_DROP_M, e.z], i * 3);
     });
     this.pools.instanceColor?.setUsage(THREE.DynamicDrawUsage);
     this.pools.computeBoundingSphere();

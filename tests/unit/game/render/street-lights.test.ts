@@ -22,7 +22,7 @@ function build(count = 3) {
 }
 
 describe('StreetLights (#144 §9.4)', () => {
-  it('lays a pool under each lamp, as wide as its cone reaches, and hangs a halo at its head', () => {
+  it('lays a pool under each lamp, as wide as its cone reaches, and hangs a halo under its head', () => {
     const { pools, halos } = build();
     const m = new THREE.Matrix4(),
       p = new THREE.Vector3(),
@@ -33,7 +33,7 @@ describe('StreetLights (#144 §9.4)', () => {
     expect(p.x).toBe(35);
     expect(p.y).toBeCloseTo(2.04, 5);
     expect(s.x).toBe(18); // 2·tan 60°·6.4 m is 22 m, capped at the lamp's reach
-    expect(halos.geometry.getAttribute('position').getY(1)).toBeCloseTo(8.4, 5);
+    expect(halos.geometry.getAttribute('position').getY(1)).toBeCloseTo(8.4 - 0.45, 5); // under the glass, not round it
   });
 
   it('shows nothing by day, and lights glass, pools and halos in the dark, warming up to orange', () => {
