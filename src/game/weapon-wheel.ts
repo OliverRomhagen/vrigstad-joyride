@@ -1,13 +1,14 @@
 // The weapon wheel (#526, lab: pickadoll): a ring of slots over the middle of the view, each a weapon and its ammo
 // (./sim/loadout.ts). It only draws: the lab (./pickadoll.ts) opens it, says which slot is pointed at and carries out
 // the pick. A page module: it uses the DOM.
-import { createElement, type IconNode } from 'lucide';
+import type { LucideIcon } from '@lucide/svelte';
+import { iconSvg } from './ui/icon';
 
 /** One slot as the wheel shows it. */
 export interface WheelSlot {
   name: string; // the weapon's, or Hands
   ammo: string | null; // the ammo's name, null on Hands
-  icon: IconNode;
+  icon: LucideIcon;
 }
 
 /** The ring of slots, built once and shown while Q or the weapon button is held. */
@@ -50,7 +51,7 @@ export class WeaponWheel {
       name.textContent = v.name;
       const ammo = document.createElement('small');
       ammo.textContent = v.ammo ?? '';
-      slot.append(createElement(v.icon, { 'aria-hidden': 'true' }), name, ammo);
+      slot.append(iconSvg(v.icon), name, ammo);
       return slot;
     });
     this.ring.replaceChildren(...this.slots);

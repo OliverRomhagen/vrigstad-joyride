@@ -6,7 +6,12 @@
 // ./render/shot-fx.ts; this file reads the controls, shows the two HUD buttons and carries out each hit's effects on
 // the world. A page module: it uses the DOM.
 
-import { createElement, Egg, Hand, type IconNode, Music, Triangle, Zap } from 'lucide';
+import type { LucideIcon } from '@lucide/svelte';
+import Egg from '@lucide/svelte/icons/egg';
+import Hand from '@lucide/svelte/icons/hand';
+import Music from '@lucide/svelte/icons/music';
+import Triangle from '@lucide/svelte/icons/triangle';
+import Zap from '@lucide/svelte/icons/zap';
 import type { Object3D } from 'three';
 import { clamp, wrap } from '../world/math';
 import type { Rnd } from '../world/random';
@@ -65,6 +70,7 @@ import {
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import type { GameState, ViewState } from './state';
+import { iconSvg } from './ui/icon';
 import { WeaponWheel } from './weapon-wheel';
 
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
@@ -102,7 +108,7 @@ const LAB_KEYS = {
   HOLSTER: { code: 'KeyH', label: 'H' },
 } as const;
 // each ammo's icon, beside its name on the ammo button, so a glance tells which one is loaded: Lucide, as in the wiki
-const AMMO_ICONS: Record<AmmoId, IconNode> = {
+const AMMO_ICONS: Record<AmmoId, LucideIcon> = {
   [AmmoId.GEGGA]: Egg,
   [AmmoId.PANG]: Zap,
   [AmmoId.DANS]: Music,
@@ -496,11 +502,11 @@ export class Pickadoll {
   }
 
   private drawHud() {
-    const label = (button: HTMLButtonElement, key: string, name: string, icon?: IconNode) => {
+    const label = (button: HTMLButtonElement, key: string, name: string, icon?: LucideIcon) => {
       const kbd = document.createElement('kbd');
       kbd.setAttribute('aria-hidden', 'true');
       kbd.textContent = key;
-      button.replaceChildren(kbd, ...(icon ? [createElement(icon, { 'aria-hidden': 'true' })] : []), name);
+      button.replaceChildren(kbd, ...(icon ? [iconSvg(icon)] : []), name);
     };
     label(this.weaponButton, LAB_KEYS.WEAPON.label, this.weaponName);
     this.weaponButton.setAttribute('aria-label', 'Weapon: ' + this.weaponName);
