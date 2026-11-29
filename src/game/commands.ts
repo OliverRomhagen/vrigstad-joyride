@@ -108,6 +108,8 @@ export interface CommandsOptions {
 }
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/; // kebab-case, as every name people type is (AGENTS.md, Naming)
+/** Whether a name is kebab-case, as every name people type is: `dusk-torget`. */
+export const isKebabCase = (name: string) => NAME.test(name);
 /** The longest a command's one line of help can be, so `help` stays a list you can read. */
 export const HELP_MAX = 80;
 const HELP_FLAGS = ['--help', '-h'];
@@ -195,6 +197,20 @@ export class Commands {
     if (found.args.length === 1 && HELP_FLAGS.includes(found.args[0])) return done(this.helpFor(found));
     const call: Call = { name, args, source };
     return this.throughHooks(call, onceOnly(found, call));
+  }
+
+  /**
+   * Runs a text of lines split on `;`, in order, each as execute() runs one, and stops after the first that isn't `ok`.
+   * Gives back each line it ran with what it came to, the one that stopped it last. Empty lines are skipped.
+   */
+  executeLines(text: string, source: CallSource): LineRun[] {
+    const runs: LineRun[] = [];
+    for (const line of splitLines(text)) {
+      const outcome = this.execute(line, source);
+      runs.push({ line, outcome });
+      if (!outcome.ok) break;
+    }
+    return runs;
   }
 
   /**
@@ -299,6 +315,20 @@ export class Commands {
       ...(cmd.examples?.length ? ['Examples:', ...cmd.examples.map(e => `  ${e}`)] : []), // one a line: an example may hold a comma
     ].join('\n');
   }
+}
+
+/** One line of a text that executeLines() ran, and what it came to. */
+export interface LineRun {
+  readonly line: string;
+  readonly outcome: Outcome;
+}
+
+/** The lines of a text split on `;`, trimmed, without the empty ones: `go torget; time dusk` is two lines. */
+export function splitLines(text: string): string[] {
+  return text
+    .split(';')
+    .map(l => l.trim())
+    .filter(Boolean);
 }
 
 function done(text: string): Outcome {
