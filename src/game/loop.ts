@@ -247,7 +247,7 @@ export class GameLoop {
       // in the air over the ground or over the car you stand on (#451); moving, jumping, Gripen! or Däckad! and a
       // safehouse end an emote at once (#296)
       const air = player.y > player.floor;
-      stepEmote(player, dt, player.speed > 0 || air || game.titleCardT > 0 || !!places.inside);
+      stepEmote(player, dt, player.speed > 0 || air || wetNow || game.titleCardT > 0 || !!places.inside);
       const e = player.emote,
         at = e ? g.pose.emote(e.id, e.t) : g.pose.walk(player.phase, air),
         lift = player.y + at.lift,
