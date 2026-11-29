@@ -113,7 +113,7 @@ export class CarMeshes {
     this.g.repainted(c);
   }
   /**
-   * Lights the procedural cars' rear lamps from what `lampsOf` says (car-lamps.ts), once a frame. A car showing its model
+   * Lights the procedural cars' rear and head lamps from what `lampsOf` says (car-lamps.ts), once a frame. A car showing its model
    * lights the model's lamps instead (VehicleVisuals).
    */
   updateLamps(cars: readonly RenderedCar[], lampsOf: (c: Car) => LampState) {
