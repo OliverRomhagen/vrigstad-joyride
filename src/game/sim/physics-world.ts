@@ -27,7 +27,10 @@ const TELEPORT_M = 8;
 // gravity, and how near and how far for the props, are in PHYSICS (physics-tunables.ts), so the console can change them
 /** the knocked props are checked for respawning once every this many steps: a second */
 const RESPAWN_CHECK_STEPS = 60;
-/** a knocked prop goes back on its stand only when no car or loose prop is within this of where it will stand (m) */
+/**
+ * a knocked prop goes back on its stand only when no car, and no loose prop that stays down, is within this of where it
+ * will stand (m)
+ */
 const STAND_CLEAR_M = 0.5;
 /** props are found by a grid of cells this size (m) */
 const PROP_CELL_M = 16;
@@ -113,7 +116,7 @@ export class PhysicsWorld {
   private readonly propBodies: (Body | null)[];
   /** whether each prop has been knocked loose: anchored where it stands until a car touches it */
   private readonly looseByProp: Uint8Array;
-  /** 1 while `respawnFarAway` is putting the prop back, within one check; 0 otherwise */
+  /** 1 while `respawnFarAway` holds that the prop may go back, within one check; 0 otherwise */
   private readonly goesBackByProp: Uint8Array;
   /** the step each loose prop was knocked at */
   private readonly looseAtStepByProp: Uint32Array;
@@ -534,7 +537,7 @@ export class PhysicsWorld {
       due = this.stepCount - PHYSICS.PROP_RESPAWN_S / PHYSICS_STEP_S,
       far = PHYSICS.PROP_RESPAWN_M;
     // first the ones that may go back, whatever lies on their stands
-    let waiting = 0;
+    let goingBack = 0;
     for (const i of loosened) {
       const body = this.propBodies[i];
       if (!body || this.looseAtStepByProp[i] > due) continue;
@@ -544,19 +547,19 @@ export class PhysicsWorld {
       if (Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < far) continue; // nor where it reappears
       if (!this.standIsClearOfCars(i)) continue; // nor inside a car that is on its stand
       goesBackByProp[i] = 1;
-      waiting++;
+      goingBack++;
     }
     // then not the ones with a prop that stays down on their stand; each one that stays may hold back another
-    for (let held = true; held && waiting > 0; ) {
+    for (let held = true; held && goingBack > 0; ) {
       held = false;
       for (const i of loosened)
         if (goesBackByProp[i] && !this.standIsClearOfProps(i)) {
           goesBackByProp[i] = 0;
-          waiting--;
+          goingBack--;
           held = true;
         }
     }
-    if (!waiting) return;
+    if (!goingBack) return;
     for (let k = loosened.length - 1; k >= 0; k--) {
       const i = loosened[k],
         body = this.propBodies[i],
