@@ -80,9 +80,9 @@ const STUCK_S = 6,
  * What a car keeps of its speed each second it is in a hedge, fence or wall round a plot, by BoundaryKind: hedge, picket
  * fence, board fence, stone wall, chain-link. Far gentler than another car (0.05) or a house (0.02), and it is never
  * pushed out, so a garden is a shortcut that costs something, not a wall. Coasting through a hedge, a car loses about a
- * third of its speed at 90 km/h and half at 50, and all but stops at 30; on the throttle, less.
+ * quarter of its speed at 90 km/h, 40 % at 50 and two thirds at 30; on the throttle, less.
  */
-const BOUNDARY_KEEP_PER_S = [0.3, 0.65, 0.55, 0.2, 0.5] as const;
+const BOUNDARY_KEEP_PER_S = [0.4, 0.65, 0.55, 0.2, 0.5] as const;
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
 const PARKED_CARS = 58; // parked when the village is built
 const SPAWN_CLEAR_M = 7; // a new car, parked or in traffic, appears at least this far from every other car (#409)

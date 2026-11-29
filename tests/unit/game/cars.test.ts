@@ -503,7 +503,7 @@ describe('hedges, fences and walls round the plots', () => {
     driveFor(cars, free, 2, 1, 0, false);
     expect(c.z).toBeLessThan(690); // through
     expect(c.v).toBeLessThan(free.v);
-    expect(c.v).toBeGreaterThan(free.v * 0.75); // on the throttle: it keeps about 0.83
+    expect(c.v).toBeGreaterThan(free.v * 0.75); // on the throttle, it keeps most
     expect(log.crashes).toEqual([]);
   });
 
