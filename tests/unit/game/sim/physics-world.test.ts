@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CarBody } from '../../../../src/game/sim/car-body';
+import { PHYSICS } from '../../../../src/game/sim/physics-tunables';
 import {
   PHYSICS_STEP_S,
   PhysicsWorld,
@@ -157,17 +158,65 @@ describe('PhysicsWorld', () => {
     expect(at20).toBeLessThan(at60 * 1.6);
   });
 
-  it('lets the player walk past a mailbox, and push one that is already down', () => {
+  it('lets the player walk into a mailbox that stands, and leaves it standing', () => {
     const w = world(flat, [mailbox(10, 0)]),
-      c = car(0);
+      c = car(0),
+      player = { x: 9.3, z: 0 };
     for (let i = 0; i < 6; i++) {
-      c.x += 0.5;
-      w.follow([c], { x: 9.3, z: 0 }, { x: 9.3, z: 0 }); // the car brings it into the world; the player stands touching it
+      c.x += 0.5; // the car brings it into the world
+      player.x += 0.02; // the player walks into it
+      w.follow([c], player, player);
       w.step(PHYSICS_STEP_S);
     }
     expect(w.joined).toEqual([0]);
     expect(w.loosened).toEqual([]);
+    expect(w['playerBody'].translation().x).toBeCloseTo(player.x); // and the player's body was there to try
     w.dispose();
+  });
+
+  it("puts the player's body where the player stands the first time it hears of them, not a sweep up from below", () => {
+    const w = world(flat),
+      player = { x: 20, z: 5 };
+    w.follow([], player, player);
+    const at = w['playerBody'].translation();
+    expect([at.x, at.z]).toEqual([20, 5]);
+    expect(at.y).toBeCloseTo(0.9); // a person 1.8 m tall, standing on the ground
+    // the first step it takes moves its body that step's length, not the 1000 m up from where it waited
+    player.x += 0.05;
+    w.follow([], player, player);
+    w.step(PHYSICS_STEP_S);
+    expect(Math.hypot(w['playerBody'].linvel().x, w['playerBody'].linvel().y)).toBeLessThan(5);
+    w.dispose();
+  });
+
+  it("lays a car's capsule where its body is, ahead of its origin on a model whose body is off-centre", () => {
+    const w = world(flat),
+      c = car(0);
+    c.T.bodyAheadM = 0.5;
+    w.follow([c], null, c);
+    w.step(PHYSICS_STEP_S); // ray casts read the broad phase, which a step builds
+    const y = c.T.widthM / 2; // the capsule's middle
+    // facing east: its nose is half its length ahead of the body's middle, its tail as far behind
+    expect(10 - (w.castRay(10, y, 0, -1, 0, 0, 20) ?? 0)).toBeCloseTo(0.5 + c.T.lengthM / 2, 2);
+    expect(-10 + (w.castRay(-10, y, 0, 1, 0, 0, 20) ?? 0)).toBeCloseTo(0.5 - c.T.lengthM / 2, 2);
+    w.dispose();
+  });
+
+  it("brings a prop into the world by how near the car's body is, not its middle", () => {
+    const joinM = PHYSICS.PROP_JOIN_M;
+    PHYSICS.PROP_JOIN_M = 4;
+    try {
+      // 6 m ahead of the car's middle once it has moved, 3.6 m from its nose
+      const w = world(flat, [mailbox(6.5, 0)]),
+        c = car(0);
+      w.follow([c], null, c);
+      c.x += 0.5;
+      w.follow([c], null, c);
+      expect(w.joined).toEqual([0]);
+      w.dispose();
+    } finally {
+      PHYSICS.PROP_JOIN_M = joinM;
+    }
   });
 
   it('turns a car that has just come into the world the way it faces, before it ever moves', () => {
