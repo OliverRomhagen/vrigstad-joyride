@@ -307,6 +307,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=rapier loads Rapier as a file of its own and builds its world without errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const fetched = [];
+    page.on('request', r => fetched.push(new URL(r.url()).pathname));
+    await page.goto('/index.html?lab=rapier');
+    await page.locator('#go').click();
+    // a failed load only warns, so wait for the world itself: without this, the default game would pass
+    await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect(fetched).toContain('/vendor/rapier.mjs');
+    const before = (await state(page)).rapier.steps;
+    await frames(page, 10);
+    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world is stepped every frame
+    expect(errors).toEqual([]);
+  });
+
   test('the pause menu turns the cel-shaded style off after a reload, and the choice is kept', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     const errors = watchErrors(page);
@@ -871,6 +887,29 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).lab).toEqual(['hello']);
     const there = await state(page);
     expect(Math.hypot(there.x - here.x, there.z - here.z)).toBeLessThan(0.5);
+    expect(errors).toEqual([]);
+  });
+
+  // A test of its own, as the lab's: it loads the page a second time, to see the macro kept.
+  test('macro add saves console lines that macro <name> runs, still there after a reload (#584)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const start = async () => {
+      await page.goto('/index.html?dev');
+      await page.locator('#go').click();
+      await page.keyboard.press('Backquote');
+    };
+    const run = async line => {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    };
+    await start();
+    await run('macro add away go skroten; stars 0');
+    await expect(page.locator('#devcon li').last()).toHaveText('Saved away: 2 lines.');
+    await start();
+    await run('macro away');
+    await expect(page.locator('#devcon li').last()).toContainText('You are at Skroten.');
+    await expect(page.locator('#devcon li').last()).toContainText('> stars 0');
     expect(errors).toEqual([]);
   });
 
