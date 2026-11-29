@@ -3,18 +3,30 @@
 import { choice, command } from './command-args';
 import { type Commands, refuse } from './commands';
 
+/** Every emote's id: the word typed after `emote` in the console, and what multiplayer will send. */
+export const EmoteId = {
+  DANCE: 'dance',
+  KISS: 'kiss',
+  FINGER: 'finger',
+  TWERK: 'twerk',
+  WAVE: 'wave',
+  SHRUG: 'shrug',
+  GRODORNA: 'grodorna',
+  SIT: 'sit',
+} as const;
+export type EmoteId = (typeof EmoteId)[keyof typeof EmoteId];
+
 /** Every emote. `secs` is how long it plays; 0 loops until you move. */
 export const EMOTES = [
-  { id: 'dance', label: 'Dance', secs: 0 },
-  { id: 'kiss', label: 'Blow a kiss', secs: 1.6 },
-  { id: 'finger', label: 'The finger', secs: 2.5 },
-  { id: 'twerk', label: 'Twerk', secs: 0 },
-  { id: 'wave', label: 'Wave', secs: 2 },
-  { id: 'shrug', label: 'Shrug', secs: 1.2 },
-  { id: 'grodorna', label: 'Små grodorna', secs: 0 },
-  { id: 'sit', label: 'Sit down', secs: 0 },
+  { id: EmoteId.DANCE, label: 'Dance', secs: 0 },
+  { id: EmoteId.KISS, label: 'Blow a kiss', secs: 1.6 },
+  { id: EmoteId.FINGER, label: 'The finger', secs: 2.5 },
+  { id: EmoteId.TWERK, label: 'Twerk', secs: 0 },
+  { id: EmoteId.WAVE, label: 'Wave', secs: 2 },
+  { id: EmoteId.SHRUG, label: 'Shrug', secs: 1.2 },
+  { id: EmoteId.GRODORNA, label: 'Små grodorna', secs: 0 },
+  { id: EmoteId.SIT, label: 'Sit down', secs: 0 },
 ] as const;
-export type EmoteId = (typeof EMOTES)[number]['id'];
 
 /** Why an emote can't start, by name (`outcome.code`), beside the sentence shown. */
 export const EMOTE_REFUSAL = {

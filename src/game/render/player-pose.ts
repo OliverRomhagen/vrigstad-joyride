@@ -2,7 +2,7 @@
 // walk phase or the emote and its time, writes the limbs, and says how the loop should lift, lean and turn the body.
 // Angles are radians. An arm or leg turned +x swings forward; the right arm turned +z (the left −z) swings out to the side.
 import * as THREE from 'three';
-import { type EmoteId, emoteSecs } from '../emotes';
+import { EmoteId, emoteSecs } from '../emotes';
 import { boxGeo, type Person, paintMat, SKIN } from './models';
 
 /** How the loop places the body: `lift` (m) on top of the jump, `lean` forward (−) or back (+), `twist` added to the heading. */
@@ -46,15 +46,15 @@ export class PlayerPose {
 
   /** `t` s into the emote. Loops repeat on their own beat; the others ease in and out over their length in EMOTES. */
   emote(id: EmoteId, t: number) {
-    this.finger.visible = id === 'finger';
+    this.finger.visible = id === EmoteId.FINGER;
     const ease = Math.min(1, t / 0.25);
     switch (id) {
-      case 'dance': {
+      case EmoteId.DANCE: {
         const s = Math.sin(TAU * 2 * t); // two beats a second
         this.limbs(0.25 * s, -0.25 * s, 2.5 + 0.5 * s, -0.35, 2.5 - 0.5 * s, 0.35);
         return this.body(0.06 * Math.abs(s), 0, 0.35 * Math.cos(TAU * t));
       }
-      case 'kiss': {
+      case EmoteId.KISS: {
         // the hand to the mouth, a beat, then flung up, forward and out as the body turns into it, and lowered again by the
         // end of its 1.6 s. The arm has no elbow, so it shortens to reach the lips (0.36 m from the shoulder): a bent arm, seen end on
         const mouth = ramp(t, 0, 0.4),
@@ -71,26 +71,26 @@ export class PlayerPose {
         );
         return this.body(0.03 * fling * held, (-0.07 * mouth + 0.15 * fling) * held, 0.15 * fling * held);
       }
-      case 'finger': {
+      case EmoteId.FINGER: {
         this.limbs(0, 0, -0.2, -0.4 * ease, ease * (2.5 + 0.1 * Math.sin(8 * t)), 0); // up and forward, so the finger points up
         return this.body(0, 0.08 * ease, 0);
       }
-      case 'twerk': {
+      case EmoteId.TWERK: {
         // leaning forward from the feet with the legs turned back near upright; the hips then sit 0.1 m low, so lift them
         const s = Math.sin(TAU * 3 * t);
         this.limbs(0.55 + 0.1 * s, 0.55 - 0.1 * s, 0.9, -0.1, 0.9, 0.1);
         return this.body(0.1 + 0.04 * Math.abs(s), -0.5, 0.15 * s);
       }
-      case 'wave': {
+      case EmoteId.WAVE: {
         this.limbs(0, 0, 0, 0, 0, ease * (2.7 + 0.35 * Math.sin(10 * t)));
         return this.body(0, 0, 0);
       }
-      case 'shrug': {
-        const b = Math.sin((Math.PI * t) / emoteSecs('shrug')); // up and down again over its length
+      case EmoteId.SHRUG: {
+        const b = Math.sin((Math.PI * t) / emoteSecs(EmoteId.SHRUG)); // up and down again over its length
         this.limbs(0, 0, 0.5 * b, -0.6 * b, 0.5 * b, 0.6 * b);
         return this.body(0.03 * b, 0, 0);
       }
-      case 'grodorna': {
+      case EmoteId.GRODORNA: {
         // the midsummer frog hop: hands up as ears, then behind as a tail ("inga öron, inga svansar har de")
         const ears = t % 2.4 < 1.2,
           flap = 0.2 * Math.sin(12 * t);
@@ -100,7 +100,7 @@ export class PlayerPose {
         this.m.legs[1].rotation.z = 0.25;
         return this.body(0.22 * Math.abs(Math.sin(TAU * t)), -0.15, 0);
       }
-      case 'sit': {
+      case EmoteId.SIT: {
         // on the ground: legs out in front, the hips down at 0.1 m, leaning back on the hands
         const e = Math.min(1, t / 0.4);
         this.limbs(1.5 * e, 1.5 * e, -0.5 * e, -0.2 * e, -0.5 * e, 0.2 * e);

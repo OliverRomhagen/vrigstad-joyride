@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Commands } from '../../../src/game/commands';
 import {
   EMOTES,
+  EmoteId,
   type EmoteRefusal,
   type Emoting,
   registerEmoteCommand,
@@ -14,7 +15,7 @@ const onFoot = (): Emoting => ({ emote: null });
 describe('emotes', () => {
   it('a dance loops until something stops it, and then stops at once', () => {
     const p = onFoot();
-    startEmote(p, 'dance');
+    startEmote(p, EmoteId.DANCE);
     for (let i = 0; i < 600; i++) stepEmote(p, 1 / 60, false); // 10 s
     expect(p.emote?.id).toBe('dance');
     stepEmote(p, 1 / 60, true);
@@ -23,7 +24,7 @@ describe('emotes', () => {
 
   it('blowing a kiss plays for 1.6 s and then ends by itself', () => {
     const p = onFoot();
-    startEmote(p, 'kiss');
+    startEmote(p, EmoteId.KISS);
     stepEmote(p, 1.5, false);
     expect(p.emote).toEqual({ id: 'kiss', t: 1.5 });
     stepEmote(p, 0.2, false);
@@ -32,9 +33,9 @@ describe('emotes', () => {
 
   it('a new emote replaces the one playing, from its start', () => {
     const p = onFoot();
-    startEmote(p, 'dance');
+    startEmote(p, EmoteId.DANCE);
     stepEmote(p, 3, false);
-    startEmote(p, 'wave');
+    startEmote(p, EmoteId.WAVE);
     expect(p.emote).toEqual({ id: 'wave', t: 0 });
   });
 
