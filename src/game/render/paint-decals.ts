@@ -17,7 +17,7 @@ export interface Panel {
 
 /**
  * A model's windows, in the car's frame: `box` holds them all, and `covers` tells whether glass lies over the point `at`, seen from
- * the way `toward` (a unit vector), as a projector paints. A model's body runs on under its glass, so a decal is cut away there.
+ * the way `toward` (a unit vector): the way the panels a decal paints face. A model's body runs on under its glass, so a decal is cut away there.
  */
 export interface Glass {
   box: THREE.Box3;
