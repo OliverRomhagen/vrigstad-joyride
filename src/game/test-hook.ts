@@ -74,6 +74,7 @@ export interface TestHookDeps {
   build: string; // the commit the page was built from (vite.config.ts)
   readonly fps: boolean; // the console's frame times show
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
+  readonly lights: { readonly mode: string; readonly dark: number; readonly glow: number }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 
@@ -208,6 +209,9 @@ export function installTestHook(g: TestHookDeps) {
           awake: g.rapier.awake,
           stepMs: g.rapier.stepMs,
           steps: g.rapier.steps,
+          people: g.rapier.people,
+          targets: g.rapier.targets,
+          targetsDown: g.rapier.targetsDown,
         },
         pickadoll: g.pickadoll,
         x: player.x,
@@ -256,6 +260,7 @@ export function installTestHook(g: TestHookDeps) {
         hour: g.day.hour,
         night: g.day.night,
         sunLight: g.day.sunLight,
+        lights: { mode: g.lights.mode, dark: g.lights.dark, glow: g.lights.glow },
         sunStreaks: g.sunStreaks?.state() ?? null,
         streetscape: streetscapeState(),
         furniture: furnitureState(),

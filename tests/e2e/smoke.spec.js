@@ -392,6 +392,26 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=rapier,pickadoll sends shots through Rapier, and they land', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?lab=rapier,pickadoll');
+    await page.locator('#go').click();
+    // both load behind their flags, and a failure only warns: wait until the shots ask Rapier
+    await expect
+      .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
+      .toBe(true);
+    expect((await state(page)).rapier).toMatchObject({ targets: 7, targetsDown: 0 }); // the range's, standing (#545)
+    await frames(page, 3);
+    await page.keyboard.press('KeyH'); // you start on Hands: H takes out the pickadoll
+    await expect.poll(async () => (await state(page)).pickadoll.holstered).toBe(false);
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(0);
+    await page.keyboard.up('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(0); // the ray cast met something
+    expect(errors).toEqual([]);
+  });
+
   test('the wheel zooms the camera, and the browser zoom is blocked', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/index.html');
@@ -468,6 +488,11 @@ test.describe('game (index.html)', () => {
     } = await state(page);
     expect(wheels.some(w => Math.abs(w.spin) > 0.1)).toBe(true);
     expect(wheels.slice(2).every(w => w.steer === 0)).toBe(true); // only the front wheels steer
+    // its lamps (#304): dipped headlights once someone drives it, and the brake lights while Space is held
+    expect((await state(page)).activeVehicle.lamps).toMatchObject({ head: 'run', reverse: 'off', hazard: 'off' });
+    await page.keyboard.down('Space');
+    await expect.poll(async () => (await state(page)).activeVehicle.lamps.rear).toBe('full');
+    await page.keyboard.up('Space');
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-in-volvo.png') });
 
@@ -599,6 +624,17 @@ test.describe('game (index.html)', () => {
     await page.mouse.move(400, 300, { steps: 5 });
     await page.mouse.up();
     await expect.poll(async () => (await state(page)).yaw).toBeGreaterThan(yaw);
+    expect(errors).toEqual([]);
+  });
+
+  test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/index.html?lights=on');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
+    await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
+    await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
     expect(errors).toEqual([]);
   });
 
