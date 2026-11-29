@@ -25,7 +25,7 @@ export interface TestHookDeps {
   cars: readonly Car[];
   labs: readonly string[]; // the lab experiments switched on
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
-  readonly styled: boolean; // frames are drawn through a style: the cel-shaded one, from the first frame (#206)
+  readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and the flavour
   readonly stars: number;
