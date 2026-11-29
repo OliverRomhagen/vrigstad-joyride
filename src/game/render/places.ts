@@ -94,7 +94,7 @@ function kiosk(
   const { x, z } = KIOSK;
   const m = new THREE.Mesh(
     boxGeo([
-      [3, 2.3, 2.2, 0, 1.15, 0, WHITE],
+      [KIOSK.w, KIOSK.heightM, KIOSK.d, 0, KIOSK.heightM / 2, 0, WHITE],
       [3.5, 0.18, 3, 0, 2.39, 0.25, RED],
       [1.9, 0.9, 0.06, 0, 1.55, 1.1, glass],
       [2.2, 0.1, 0.5, 0, 1.05, 1.3, '#7a4a3c'],

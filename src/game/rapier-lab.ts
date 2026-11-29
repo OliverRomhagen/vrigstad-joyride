@@ -6,6 +6,7 @@ import type { WorldData } from '../world/data';
 import type { FurnitureKind, FurnitureModelId } from '../world/furniture/definitions';
 import type { FurniturePlacement } from '../world/furniture/placement';
 import { FURNITURE_MODELS, type StreetFurniture } from '../world/mesh/street-furniture';
+import { KIOSK } from './places';
 import { boxGeo, paintMat } from './render/models';
 import { PhysicsProps } from './render/physics-props';
 import { ShootingRangeMeshes } from './render/shooting-range';
@@ -46,6 +47,8 @@ export interface RapierLabDeps {
   cars: readonly CarBody[];
   /** the pedestrians, with ?lab=pickadoll: the ones near the player join the world, for shots to hit. Null without */
   people: readonly PersonBody[] | null;
+  /** builds the shooting range by Stockarydsvägen (#545), its targets, bank and pavilion: with ?lab=pickadoll, whose weapons it is for */
+  range: boolean;
   player: { x: number; z: number };
   inCar(): boolean;
   /** the car the player drives, while in one */
@@ -75,8 +78,8 @@ export interface RapierLabState {
   /** the shooting range's targets (#545), and how many are down right now */
   readonly targets: number;
   readonly targetsDown: number;
-  /** the world itself, for the weapons' ray casts (?lab=pickadoll); not for the test hook */
-  world: PhysicsWorld;
+  /** the world itself, for the weapons' ray casts (?lab=pickadoll), null once it has failed; not for the test hook */
+  readonly world: PhysicsWorld | null;
 }
 
 /** A model's size: across, front to back and up from its foot (m), from its own geometry, as a stand's width depends on its boxes. */
@@ -140,13 +143,13 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     });
   }
   // the shooting range's targets go after the street furniture, so the furniture's indices match its placements
-  const targets = targetSpecs(g.groundAt).map(t => specs.push(t) - 1);
+  const targets = g.range ? targetSpecs(g.groundAt).map(t => specs.push(t) - 1) : [];
   const t1 = performance.now();
   const world = new PhysicsWorld(R, {
     data: g.data,
     heightfield: g.heightfield,
     props: specs,
-    blocks: rangeBlocks(g.groundAt),
+    blocks: [...(g.range ? rangeBlocks(g.groundAt) : []), kioskBlock(g.heightfield)],
   });
   const buildMs = performance.now() - t1;
   const draw = new PhysicsProps({
@@ -156,7 +159,9 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     placements,
     heightByProp: specs.map(s => s.heightM),
   });
-  const range = new ShootingRangeMeshes({ scene: g.scene, groundAt: g.groundAt, boxGeo, paintMat, world, targets });
+  const range = g.range
+    ? new ShootingRangeMeshes({ scene: g.scene, groundAt: g.groundAt, boxGeo, paintMat, world, targets })
+    : null;
   const now = () => performance.now();
   // An experiment that fails only warns (AGENTS.md, Lab experiments), also once it runs: an error thrown here would end
   // every frame before the camera, the HUD and the drawing, so the first one stops the physics, and the game plays on
@@ -169,7 +174,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       if (g.people) world.followPeople(g.people, viewer);
       world.step(dt, now);
       draw.update();
-      range.update();
+      range?.update();
     } catch (err) {
       failed = true;
       console.warn('Lab: rapier failed, and has stopped', err);
@@ -206,6 +211,17 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       for (const i of targets) if (world.isLoose(i)) n++;
       return n;
     },
-    world,
+    get world() {
+      return failed ? null : world; // stopped: the weapons go back to their own checks
+    },
   };
+}
+
+/**
+ * The kiosk on Torget as a box, so a shot stops at it as it does without Rapier, where it is a footprint in the game's
+ * collisions: its middle and half its size (m), up to the top of its walls. It stands on the terrain, as it is drawn.
+ */
+function kioskBlock(terrain: RapierLabDeps['heightfield']) {
+  const { x, z, w, d, heightM } = KIOSK;
+  return { x, y: terrain.heightAt(x, z) + heightM / 2, z, hx: w / 2, hy: heightM / 2, hz: d / 2 };
 }
