@@ -585,24 +585,38 @@ function groundCrossing(
   maxT: number,
   steps: number,
 ): number | null {
-  const under = (t: number) => y0 + (y1 - y0) * t <= world.groundAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
-  if (under(0)) return 0;
+  if (underGround(x0, y0, z0, x1, y1, z1, world, 0)) return 0;
   let above = 0;
   for (let i = 1; i <= steps; i++) {
     const t = (maxT * i) / steps;
-    if (!under(t)) {
+    if (!underGround(x0, y0, z0, x1, y1, z1, world, t)) {
       above = t;
       continue;
     }
     let below = t;
     for (let k = 0; k < CROSSING_HALVINGS; k++) {
       const mid = (above + below) / 2;
-      if (under(mid)) below = mid;
+      if (underGround(x0, y0, z0, x1, y1, z1, world, mid)) below = mid;
       else above = mid;
     }
     return below;
   }
   return null;
+}
+
+// whether the point `t` of the way along the line is at or under the ground as drawn: a function of its own, not a
+// closure, as it runs on every cast step of every shot and makes no garbage that way
+function underGround(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  world: Pick<ShotWorld, 'groundAt'>,
+  t: number,
+) {
+  return y0 + (y1 - y0) * t <= world.groundAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
 }
 
 // a shot `up` metres above the ground, at or below it: back along its path, at most the `stepM` it last moved, to
