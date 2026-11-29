@@ -7,7 +7,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { type BuildingShape, forEachBuilding } from '../../world/buildings';
 import type { WorldData } from '../../world/data';
 import type { Heightfield } from '../../world/heightfield';
-import { type CarBody, PERSON_RADIUS_M } from './car-body';
+import { bodyRadius, bodyReach, type CarBody, PERSON_RADIUS_M, spineAhead, spineHalf } from './car-body';
 import { PHYSICS } from './physics-tunables';
 
 export type Rapier = typeof RAPIER;
@@ -155,6 +155,8 @@ interface Target {
   /** a car's capsule: its radius and half its straight part, for finding the props it is about to hit (m); 0 for the player */
   radius: number;
   spine: number;
+  /** how far the middle of a car's capsule lies ahead of its origin, along its length (m): car-body.ts's spineAhead */
+  ahead: number;
   /** the body it steers, so the loops over the targets need no map entries */
   body: Body;
 }
@@ -176,12 +178,12 @@ export class PhysicsWorld {
   private readonly heightAt: (x: number, z: number) => number;
   private readonly props: readonly PropSpec[];
   /** each prop's reach from its middle across the ground: half its footprint's diagonal (m) */
-  private readonly propReach: Float64Array;
+  private readonly reachByProp: Float64Array;
   private readonly propBodies: (Body | null)[];
   /** whether each prop has been knocked loose: anchored where it stands until a car touches it */
-  private readonly loose: Uint8Array;
+  private readonly looseByProp: Uint8Array;
   /** the step each loose prop was knocked at */
-  private readonly looseAtStep: Uint32Array;
+  private readonly looseAtStepByProp: Uint32Array;
   /** each loose prop's pose before the last step, 7 numbers a prop (x, y, z, qx, qy, qz, qw), for drawnPose */
   private readonly prevPose: Float64Array;
   private readonly hasPrev: Uint8Array;
@@ -220,12 +222,12 @@ export class PhysicsWorld {
     this.R = R;
     this.heightAt = (x, z) => heightfield.heightAt(x, z);
     this.props = props;
-    this.propReach = Float64Array.from(props, p => Math.hypot(p.widthM, p.depthM) / 2);
+    this.reachByProp = Float64Array.from(props, p => Math.hypot(p.widthM, p.depthM) / 2);
     this.propBodies = props.map(() => null);
-    this.loose = new Uint8Array(props.length);
+    this.looseByProp = new Uint8Array(props.length);
     this.prevPose = new Float64Array(props.length * 7);
     this.hasPrev = new Uint8Array(props.length);
-    this.looseAtStep = new Uint32Array(props.length);
+    this.looseAtStepByProp = new Uint32Array(props.length);
     props.forEach((p, i) => {
       const key = cellKey(Math.floor(p.x / PROP_CELL_M), Math.floor(p.z / PROP_CELL_M)),
         cell = this.propCells.get(key);
@@ -278,15 +280,20 @@ export class PhysicsWorld {
     for (const car of cars) {
       seen.add(car);
       let body = this.carBodies.get(car);
-      const r = car.T.widthM / 2,
-        half = Math.max(0.01, car.T.lengthM / 2 - r);
+      // the capsule the game's own collisions give the car (car-body.ts), so the two agree on where its body is
+      const r = bodyRadius(car),
+        half = Math.max(0.01, spineHalf(car)),
+        ahead = spineAhead(car);
       if (!body) {
         body = this.world.createRigidBody(
           R.RigidBodyDesc.kinematicPositionBased().setTranslation(car.x, this.heightAt(car.x, car.z) + r, car.z),
         );
-        // a capsule lies along the body's z, and the body turns so that z points where the car does
+        // a capsule lies along the body's z, and the body turns so that z points where the car does; a model whose body
+        // sits off its origin has its capsule that far along z too
         const collider = this.world.createCollider(
-          R.ColliderDesc.capsule(half, r).setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }),
+          R.ColliderDesc.capsule(half, r)
+            .setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 })
+            .setTranslation(0, 0, ahead),
           body,
         );
         this.carBodies.set(car, body);
@@ -296,7 +303,10 @@ export class PhysicsWorld {
       const target = this.aim(body, car.x, this.heightAt(car.x, car.z) + r, car.z, Math.PI - car.h);
       target.radius = r;
       target.spine = half;
-      if (target.moving) this.joinNear(car.x, car.z); // a parked car has joined what is near it already
+      target.ahead = ahead;
+      // a parked car has joined what is near it already. Near is from the car's body, not its middle: a long car's
+      // nose would otherwise be past a prop before a short join distance brought it into the world
+      if (target.moving) this.joinNear(car.x, car.z, PHYSICS.PROP_JOIN_M + bodyReach(car));
     }
     for (const car of this.carBodies.keys()) {
       const body = this.carBodies.get(car);
@@ -420,13 +430,13 @@ export class PhysicsWorld {
 
   /** Whether prop i has been knocked loose and isn't back on its stand. Until then it stands, anchored, where it is drawn. */
   isLoose(i: number) {
-    return this.loose[i] === 1;
+    return this.looseByProp[i] === 1;
   }
 
   /** Whether prop i is loose and awake: moving, or settling. A sleeping prop stays where it last came to rest. */
   isAwake(i: number) {
     const body = this.propBodies[i];
-    return !!body && this.loose[i] === 1 && !body.isSleeping(); // an anchored body never says it sleeps
+    return !!body && this.looseByProp[i] === 1 && !body.isSleeping(); // an anchored body never says it sleeps
   }
 
   /** Writes where prop i is into `out`: where Rapier has it, or where it stands if it hasn't joined. */
@@ -463,7 +473,7 @@ export class PhysicsWorld {
    */
   drawnPose(i: number, out: PropPose) {
     this.propPose(i, out);
-    if (!this.loose[i] || !this.hasPrev[i]) return out;
+    if (!this.looseByProp[i] || !this.hasPrev[i]) return out;
     const a = this.carry / PHYSICS_STEP_S,
       b = 1 - a,
       p = this.prevPose,
@@ -573,19 +583,39 @@ export class PhysicsWorld {
   }
 
   dispose() {
+    this.events.free(); // the queue is Rapier's memory too, and the world doesn't own it
     this.world.free();
   }
 
   /**
    * Where `body` is to be at the end of this frame's steps; `angle` about the vertical, NaN to leave it unturned. One
    * that hasn't moved stays still, and one moved further than TELEPORT_M jumps there at once: swept over the steps, a
-   * respawn would cross the village at thousands of m/s and launch whatever it touched.
+   * respawn would cross the village at thousands of m/s and launch whatever it touched. One told of for the first time
+   * is put there for the same reason: the player's body waits far below the ground until then.
    */
   private aim(body: Body, x: number, y: number, z: number, angle: number) {
     let t = this.targets.get(body);
     if (!t) {
-      t = { x, y, z, angle, fromX: x, fromY: y, fromZ: z, fromAngle: angle, moving: false, radius: 0, spine: 0, body };
+      t = {
+        x,
+        y,
+        z,
+        angle,
+        fromX: x,
+        fromY: y,
+        fromZ: z,
+        fromAngle: angle,
+        moving: false,
+        radius: 0,
+        spine: 0,
+        ahead: 0,
+        body,
+      };
       this.targets.set(body, t);
+      _v.x = x;
+      _v.y = y;
+      _v.z = z;
+      body.setTranslation(_v, true);
       // turned as it starts: it only turns as it moves after this, so a parked car would keep a capsule along z
       if (!Number.isNaN(angle)) body.setRotation(yaw(angle), true);
       return t;
@@ -633,11 +663,13 @@ export class PhysicsWorld {
    * move in one step, so the prop is loose the step before the car reaches it.
    */
   private loosenAhead(x: number, z: number, angle: number, car: Target, margin: number) {
-    // the capsule's z axis, turned by `angle` about the vertical, is (sin angle, cos angle)
+    // the capsule's z axis, turned by `angle` about the vertical, is (sin angle, cos angle); its middle is `ahead` along it
     const ux = Math.sin(angle),
       uz = Math.cos(angle),
-      reach = car.spine + car.radius + margin,
-      c0 = Math.floor((x - reach - 2) / PROP_CELL_M),
+      reach = car.spine + car.radius + margin;
+    x += ux * car.ahead;
+    z += uz * car.ahead;
+    const c0 = Math.floor((x - reach - 2) / PROP_CELL_M),
       c1 = Math.floor((x + reach + 2) / PROP_CELL_M),
       r0 = Math.floor((z - reach - 2) / PROP_CELL_M),
       r1 = Math.floor((z + reach + 2) / PROP_CELL_M);
@@ -646,10 +678,10 @@ export class PhysicsWorld {
         const cell = this.propCells.get(cellKey(c, r));
         if (!cell) continue;
         for (const i of cell) {
-          if (!this.propBodies[i] || this.loose[i]) continue;
+          if (!this.propBodies[i] || this.looseByProp[i]) continue;
           const p = this.props[i],
             along = Math.max(-car.spine, Math.min(car.spine, (p.x - x) * ux + (p.z - z) * uz)),
-            gap = Math.hypot(p.x - (x + ux * along), p.z - (z + uz * along)) - car.radius - this.propReach[i];
+            gap = Math.hypot(p.x - (x + ux * along), p.z - (z + uz * along)) - car.radius - this.reachByProp[i];
           if (gap < margin) this.setLoose(i);
         }
       }
@@ -694,8 +726,8 @@ export class PhysicsWorld {
     const i = this.propByCollider.get(a),
       j = this.propByCollider.get(b);
     if (i !== undefined && j !== undefined) {
-      if (this.loose[i]) this.setLoose(j);
-      else if (this.loose[j]) this.setLoose(i);
+      if (this.looseByProp[i]) this.setLoose(j);
+      else if (this.looseByProp[j]) this.setLoose(i);
     }
   };
 
@@ -712,7 +744,7 @@ export class PhysicsWorld {
       const i = loosened[k],
         body = this.propBodies[i],
         p = this.props[i];
-      if (!body || this.looseAtStep[i] > (p.isTarget ? targetDue : due)) continue;
+      if (!body || this.looseAtStepByProp[i] > (p.isTarget ? targetDue : due)) continue;
       if (p.isTarget) {
         if (!this.standClear(i)) continue; // tried again a second later
       } else {
@@ -726,7 +758,7 @@ export class PhysicsWorld {
       _v.z = p.z;
       body.setTranslation(_v, false);
       body.setRotation(yaw(p.rotationY), false);
-      this.loose[i] = 0;
+      this.looseByProp[i] = 0;
       this.hasPrev[i] = 0;
       loosened.splice(k, 1);
     }
@@ -783,7 +815,7 @@ export class PhysicsWorld {
       const i = joined[k],
         p = props[i],
         body = this.propBodies[i];
-      if (!body || p.isTarget || this.loose[i]) continue;
+      if (!body || p.isTarget || this.looseByProp[i]) continue;
       if (this.looseNear(p.x, p.z)) continue; // a knocked prop beside it would slide through where it stood
       if (forShots && Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < shotKeepM) continue;
       let near = false;
@@ -814,10 +846,10 @@ export class PhysicsWorld {
   }
 
   private setLoose(i: number) {
-    if (this.loose[i]) return;
-    this.loose[i] = 1;
+    if (this.looseByProp[i]) return;
+    this.looseByProp[i] = 1;
     this.hasPrev[i] = 0; // its first step starts from where it stood
-    this.looseAtStep[i] = this.stepCount;
+    this.looseAtStepByProp[i] = this.stepCount;
     this.loosened.push(i);
     const body = this.propBodies[i];
     if (!body) return;

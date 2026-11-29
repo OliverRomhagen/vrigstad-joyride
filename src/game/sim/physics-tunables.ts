@@ -24,9 +24,9 @@ export function registerPhysicsTunables(t: Tunables): void {
     PROP_JOIN_M: {
       name: 'prop-join-distance',
       unit: 'm',
-      min: 2,
+      min: 4, // a prop joins a frame before the car reaches it: at top speed and 20 fps a frame's move is over 2 m
       max: 60,
-      help: 'how near a moving car brings street furniture into the physics world',
+      help: "how near a moving car's body brings street furniture into the physics world",
     },
     PROP_RESPAWN_S: {
       name: 'prop-respawn-time',

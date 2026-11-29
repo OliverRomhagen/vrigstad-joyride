@@ -225,10 +225,18 @@ export class StreetFurniture {
   private readonly batches: { list: readonly FurniturePlacement[]; meshes: THREE.InstancedMesh[] }[] = [];
   /** where each placement is drawn, built by the first `detach`: only ?lab=rapier asks, so the game doesn't hold it */
   private slots: Map<FurniturePlacement, [mesh: THREE.InstancedMesh, index: number][]> | null = null;
-  /** each detached placement's object, and the slots and matrices it had in its batch, for `reattach` */
+  /**
+   * each detached placement's object, and the slots and matrices it had in its batch, for `reattach`; `tints` are the
+   * materials made for it alone, to free when it goes back
+   */
   private readonly detached = new Map<
     FurniturePlacement,
-    { object: THREE.Object3D; slots: [mesh: THREE.InstancedMesh, index: number][]; matrices: THREE.Matrix4[] }
+    {
+      object: THREE.Object3D;
+      slots: [mesh: THREE.InstancedMesh, index: number][];
+      matrices: THREE.Matrix4[];
+      tints: THREE.Material[];
+    }
   >();
 
   constructor(placements: readonly FurniturePlacement[], { groundAt, debugSources = false }: StreetFurnitureOptions) {
@@ -303,12 +311,21 @@ export class StreetFurniture {
     if (!slots) return null;
     this.slots.delete(p);
     const group = new THREE.Group(),
-      matrices: THREE.Matrix4[] = [];
+      matrices: THREE.Matrix4[] = [],
+      tints: THREE.Material[] = [];
     for (const [mesh, i] of slots) {
       const m = new THREE.Matrix4();
       mesh.getMatrixAt(i, m);
       matrices.push(m.clone());
-      const part = new THREE.Mesh(mesh.geometry, mesh.material);
+      let material = mesh.material as THREE.Material;
+      if (mesh.instanceColor) {
+        // ?debug=furniture's tint is the instance's colour, which a Mesh has none of: a material of its own carries it
+        const tinted = (material as THREE.MeshLambertMaterial).clone();
+        mesh.getColorAt(i, tinted.color);
+        tints.push(tinted);
+        material = tinted;
+      }
+      const part = new THREE.Mesh(mesh.geometry, material);
       part.castShadow = mesh.castShadow;
       part.receiveShadow = mesh.receiveShadow;
       group.add(part);
@@ -316,7 +333,7 @@ export class StreetFurniture {
       mesh.setMatrixAt(i, m.makeScale(0, 0, 0)); // gone from the batch: a zero-size instance draws nothing
       mesh.instanceMatrix.needsUpdate = true;
     }
-    this.detached.set(p, { object: group, slots, matrices });
+    this.detached.set(p, { object: group, slots, matrices, tints });
     return group;
   }
 
@@ -331,10 +348,17 @@ export class StreetFurniture {
     });
     this.slots?.set(p, d.slots);
     d.object.removeFromParent();
+    for (const tint of d.tints) tint.dispose();
     return true;
   }
 
   dispose() {
+    // the detached objects draw the batches' geometry, which goes below: out of the scene with them
+    for (const d of this.detached.values()) {
+      d.object.removeFromParent();
+      for (const tint of d.tints) tint.dispose();
+    }
+    this.detached.clear();
     for (const mesh of this.meshes) {
       mesh.geometry.dispose();
       mesh.dispose();
