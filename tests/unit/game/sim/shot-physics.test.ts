@@ -55,7 +55,6 @@ function setUp(o: { people?: PersonBody[]; cars?: CarBody[]; props?: PropSpec[] 
   const people = o.people ?? [],
     cars = o.cars ?? [];
   const player = { x: 0, z: 0 };
-  let firedFrom: CarBody | null = null;
   physics.follow(cars, player, player);
   physics.followPeople(people, player);
   physics.step(PHYSICS_STEP_S); // ray casts see what a step has put in place
@@ -65,12 +64,12 @@ function setUp(o: { people?: PersonBody[]; cars?: CarBody[]; props?: PropSpec[] 
     people,
     cars,
   };
-  world.cast = physicsCast(physics, world, () => firedFrom);
+  world.cast = physicsCast(physics, world);
   return {
     physics,
     world,
     fireFrom(c: CarBody | null) {
-      firedFrom = c;
+      world.passCar = c;
     },
   };
 }
@@ -124,12 +123,22 @@ describe('shots through the physics world', () => {
     const own = car(0, 0),
       other = car(0, -20);
     const { physics, world, fireFrom } = setUp({ cars: [own, other] });
-    fireFrom(own);
-    world.cars = [other]; // the weapons leave the car you sit in out of their list, too
+    fireFrom(own); // the car stays in the weapons' list, which every car is in
     const hit = fly(shot(0, 0), world);
     expect(hit.kind).toBe('car');
-    expect(hit.target).toBe(0);
+    expect(hit.target).toBe(1);
     expect(hit.z).toBeGreaterThan(-20); // its rear, not its middle
+    physics.dispose();
+  });
+
+  it('holds everyone the crowd has, so a scope sees someone 200 m off', () => {
+    const { physics, world } = setUp({ people: [person(0, -200)] });
+    world.collide = () => false;
+    expect(physics.people).toBe(1);
+    const out = newHit();
+    // past the house, which stands from z = -25 to -35: the line runs above its 5 m roof
+    expect(sight(0, 1.2, -40, 0, 0, -1, 0.5, 420, world, out)).toBe(true);
+    expect(out.kind).toBe('person');
     physics.dispose();
   });
 
@@ -200,6 +209,11 @@ describe('shots through the physics world', () => {
     const { physics, world } = setUp({ cars: [other] });
     world.cars = []; // say, the car you just got out of, still in the physics world this frame
     expect(fly(shot(), world).kind).toBe('wall');
+    // one ray cast all the way: it looks past the car to the wall behind, not stopping at the car and missing
+    const out = newHit();
+    expect(sight(0, 1.2, 0, 0, 0, -1, 0.5, 100, world, out)).toBe(true);
+    expect(out.kind).toBe('wall');
+    expect(out.z).toBeCloseTo(-25, 1);
     physics.dispose();
   });
 

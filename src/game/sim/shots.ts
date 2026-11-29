@@ -291,6 +291,11 @@ const PERSON_TALL_M = 1.85; // a standard person, to the top of the head
 const CAR_TALL_M = 1.5;
 const WALL_PROBE_M = 0.05; // the radius of the circle that feels for a wall
 const SLOPE_STEP_M = 0.5; // the ground's slope where a shot lands is read over this distance
+// with a ray cast, the ground as drawn is looked for this often along a shot's path, then narrowed down to where the
+// path crosses it; the line of sight reaches 420 m, so it looks less often, a curb's length being what it can miss (m)
+const DRAWN_GROUND_STEP_M = STEP_M,
+  SIGHT_DRAWN_GROUND_STEP_M = 1,
+  CROSSING_HALVINGS = 8; // to within 1/256 of a step
 const AIM_ROUNDS = 4; // aimAtMoving: the drift and the time in the air settle each other in this many rounds
 export const SHOTS_MAX = 256; // in the air at once
 
@@ -317,6 +322,8 @@ export interface ShotWorld {
   /** who stands in the way: `scale` is their size, 1 for the standard person; `down` ones lie on the ground and aren't hit */
   people: readonly { x: number; z: number; scale: number; down?: boolean }[];
   cars: readonly CarBody[];
+  /** the car in `cars` whose body is passed through: the one a shot left, which stepShot keeps only until it first bounces; null for none */
+  passCar?: CarBody | null;
   /**
    * What the straight line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`, or null: a physics world's
    * ray cast (?lab=rapier, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
@@ -378,6 +385,16 @@ const _probe = { x: 0, z: 0 },
 
 /** Moves a shot on by dt seconds. Returns what it hit, 'gone' when it ran out of range, or null while it still flies. */
 export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotHit | 'gone' | null {
+  const { passCar } = world;
+  if (!s.bounced || !passCar) return moveShot(s, dt, world, out);
+  // a shot passes through the car it left only until it first bounces: a ricochet can come back and hit it
+  world.passCar = null;
+  const hit = moveShot(s, dt, world, out);
+  world.passCar = passCar;
+  return hit;
+}
+
+function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotHit | 'gone' | null {
   const fuseS = WEAPONS[s.weapon].fuseS;
   out.wentOff = false;
   if (s.lying) {
@@ -399,7 +416,9 @@ export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): S
     s.y += s.vy * h;
     s.z += s.vz * h;
     s.ageS += h;
-    const hit = cast ? (cast(x0, y0, z0, s.x, s.y, s.z, out) ?? groundBelow(s, world, out)) : hitAt(s, world, out);
+    const hit = cast
+      ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M)
+      : hitAt(s, world, out);
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
@@ -471,6 +490,7 @@ function hitAt(
     for (let k = 0, n = cars ? cars.length : world.cars.length; k < n; k++) {
       const i = cars ? cars[k] : k,
         c = world.cars[i];
+      if (c === world.passCar) continue;
       if (Math.abs(c.x - s.x) > c.T.lengthM || Math.abs(c.z - s.z) > c.T.lengthM) continue;
       nearestOnSpine(c, s.x, s.z, _onCar);
       const ex = s.x - _onCar.x,
@@ -516,11 +536,73 @@ function at(s: Shot, out: ShotHit) {
 }
 
 // the ground as drawn, for a shot a world's ray cast let through: that ground is coarser, and has no curbs
-function groundBelow(s: Shot, world: ShotWorld, out: ShotHit): ShotHit | null {
-  const up = s.y - world.groundAt(s.x, s.z);
-  if (up > 0) return null;
-  at(s, out);
-  return onGround(s, world, out, up, CAST_STEP_M);
+/**
+ * With a world's ray cast: what the line from (x0, y0, z0) to (x1, y1, z1) meets first, the ground as drawn included.
+ * The cast's own ground is coarser and can lie below it (by the water, between its samples), so a line that passes
+ * under the drawn ground before the cast's hit lands there instead. The drawn ground is looked for every `stepM`.
+ */
+function castOrGround(
+  cast: NonNullable<ShotWorld['cast']>,
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  world: ShotWorld,
+  out: ShotHit,
+  stepM: number,
+): ShotHit | null {
+  const hit = cast(x0, y0, z0, x1, y1, z1, out),
+    len = Math.hypot(x1 - x0, y1 - y0, z1 - z0),
+    // how far along the line the cast's hit is, as a share of it: the drawn ground counts only before it
+    hitT = hit && len > 1e-6 ? Math.hypot(out.x - x0, out.y - y0, out.z - z0) / len : 1,
+    t = groundCrossing(x0, y0, z0, x1, y1, z1, world, hitT, Math.max(1, Math.ceil((len * hitT) / stepM)));
+  if (t === null) return hit;
+  const dx = x1 - x0,
+    dz = z1 - z0,
+    flat = Math.hypot(dx, dz);
+  out.x = x0 + dx * t;
+  out.z = z0 + dz * t;
+  // straight down, the way along the ground is any: north, as a burst's
+  out.dx = flat > 1e-6 ? dx / flat : 0;
+  out.dz = flat > 1e-6 ? dz / flat : -1;
+  return groundHit(world, out);
+}
+
+/**
+ * Where, as a share of the way from (x0, y0, z0) to (x1, y1, z1) and no further than `maxT`, the line first reaches
+ * the ground as drawn, or null: looked at in `steps` even steps, then narrowed down by halving the step it crossed in.
+ */
+function groundCrossing(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  world: ShotWorld,
+  maxT: number,
+  steps: number,
+): number | null {
+  const under = (t: number) => y0 + (y1 - y0) * t <= world.groundAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
+  if (under(0)) return 0;
+  let above = 0;
+  for (let i = 1; i <= steps; i++) {
+    const t = (maxT * i) / steps;
+    if (!under(t)) {
+      above = t;
+      continue;
+    }
+    let below = t;
+    for (let k = 0; k < CROSSING_HALVINGS; k++) {
+      const mid = (above + below) / 2;
+      if (under(mid)) below = mid;
+      else above = mid;
+    }
+    return below;
+  }
+  return null;
 }
 
 // a shot `up` metres above the ground, at or below it: back along its path, at most the `stepM` it last moved, to
@@ -529,6 +611,11 @@ function onGround(s: Shot, world: ShotWorld, out: ShotHit, up: number, stepM: nu
   const pastS = s.vy < 0 ? Math.min(up / s.vy, stepM / (Math.hypot(s.vx, s.vy, s.vz) || 1)) : 0;
   out.x = s.x - s.vx * pastS;
   out.z = s.z - s.vz * pastS;
+  return groundHit(world, out);
+}
+
+// `out` on the ground at its x and z, facing the way the ground does there
+function groundHit(world: Pick<ShotWorld, 'groundAt'>, out: ShotHit): ShotHit {
   out.y = world.groundAt(out.x, out.z);
   // the way the ground faces there: on a slope a shot bounces off the slope, not off level ground
   const d = SLOPE_STEP_M,
@@ -649,9 +736,20 @@ export function sight(
   s.vy = dy;
   s.vz = dz;
   if (world.cast) {
-    // one straight line, which the ray cast follows to what it meets first
-    if (world.cast(x + dx * fromM, y + dy * fromM, z + dz * fromM, x + dx * toM, y + dy * toM, z + dz * toM, out))
-      return true;
+    // one straight line, which the ray cast follows to what it meets first, and the ground as drawn, as a shot does
+    const met = castOrGround(
+      world.cast,
+      x + dx * fromM,
+      y + dy * fromM,
+      z + dz * fromM,
+      x + dx * toM,
+      y + dy * toM,
+      z + dz * toM,
+      world,
+      out,
+      SIGHT_DRAWN_GROUND_STEP_M,
+    );
+    if (met) return true;
     return miss(x, y, z, dx, dy, dz, toM, out);
   }
   // only who and what stands near the line can be met: found once, so each step along it tests a few, not everyone
@@ -666,7 +764,7 @@ export function sight(
   }
   for (let i = 0; i < world.cars.length; i++) {
     const c = world.cars[i];
-    if (offLine(c.x, c.z, ax, az, bx, bz) <= c.T.lengthM * SIGHT_CAR_REACH) _nearCars.push(i);
+    if (c !== world.passCar && offLine(c.x, c.z, ax, az, bx, bz) <= c.T.lengthM * SIGHT_CAR_REACH) _nearCars.push(i);
   }
   for (let d = fromM; d <= toM; d += STEP_M) {
     s.x = x + dx * d;
@@ -753,7 +851,7 @@ export function assistTarget(
   x: number,
   z: number,
   yaw: number,
-  world: Pick<ShotWorld, 'people' | 'cars'>,
+  world: Pick<ShotWorld, 'people' | 'cars' | 'passCar'>,
   coneRad: number,
   rangeM: number,
 ): { x: number; z: number } | null {
@@ -762,7 +860,7 @@ export function assistTarget(
   for (let pass = 0; pass < 2; pass++) {
     const list: readonly { x: number; z: number; down?: boolean }[] = pass ? world.cars : world.people;
     for (const t of list) {
-      if (t.down) continue;
+      if (t.down || t === world.passCar) continue;
       const d = Math.hypot(t.x - x, t.z - z);
       if (d > rangeM || d < 1) continue;
       const to = Math.atan2(t.x - x, -(t.z - z)),

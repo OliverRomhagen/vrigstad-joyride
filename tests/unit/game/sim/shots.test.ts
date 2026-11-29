@@ -7,6 +7,7 @@ import {
   blastPush,
   flightPath,
   GRAVITY_MS2,
+  HitKind,
   MUZZLE_M,
   newHit,
   type Shot,
@@ -57,6 +58,59 @@ function fly(s: Shot, w: ShotWorld, dt = 1 / 60) {
   }
   throw new Error('still flying after 10 s');
 }
+
+describe('the ground as drawn, with a ray cast', () => {
+  // a cast that meets ground `belowM` under the drawn ground at the end of every line it is given, as Rapier's
+  // coarser ground can lie by the water, or meets whatever `hit` says first
+  const deepGround =
+    (belowM: number): NonNullable<ShotWorld['cast']> =>
+    (_x0, _y0, _z0, x1, y1, z1, out) => {
+      if (y1 > -belowM) return null;
+      Object.assign(out, { kind: HitKind.GROUND, target: -1, x: x1, y: -belowM, z: z1, nx: 0, ny: 1, nz: 0 });
+      return out;
+    };
+
+  it("lands a shot on the ground as drawn, not on the cast's ground below it", () => {
+    const s = { ...shot(), vy: -60 }; // steep, so one cast step crosses the drawn ground and meets the deeper one
+    expect(fly(s, world({ cast: deepGround(0.3) }))).toMatchObject({ kind: 'ground', y: 0 });
+  });
+
+  it('stops the line of sight at a rise in the ground as drawn, before what the cast sees beyond it', () => {
+    const rise = (_x: number, z: number) => (z < -19 && z > -21 ? 2 : 0);
+    const person: NonNullable<ShotWorld['cast']> = (x0, y0, z0, x1, y1, z1, out) => {
+      const t = (-50 - z0) / (z1 - z0); // someone the cast sees at z = -50
+      if (t < 0 || t > 1) return null;
+      Object.assign(out, { kind: HitKind.PERSON, target: 0, x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, z: -50 });
+      return out;
+    };
+    const out = newHit();
+    expect(sight(0, 1.2, 0, 0, 0, -1, 0.5, 100, world({ groundAt: rise, cast: person }), out)).toBe(true);
+    expect(out.kind).toBe('ground');
+    expect(out.z).toBeCloseTo(-19, 1);
+  });
+});
+
+describe('the car a shot left', () => {
+  const own = { x: 0, z: 0, h: 0, T };
+
+  it('passes through it, and hits it once it no longer passes', () => {
+    expect(fly(shot(), world({ cars: [own], passCar: own }))).toMatchObject({ kind: 'wall' });
+    expect(fly(shot(), world({ cars: [own] }))).toMatchObject({ kind: 'car' });
+  });
+
+  it('stops passing through it once the shot has bounced, as a ricochet coming back', () => {
+    const back = { ...shot(), bounced: 1 };
+    expect(fly(back, world({ cars: [own], passCar: own }))).toMatchObject({ kind: 'car' });
+    // and the world still passes through it for the next shot, which hasn't bounced
+    expect(fly(shot(), world({ cars: [own], passCar: own }))).toMatchObject({ kind: 'wall' });
+  });
+
+  it('is left out of the aim assist', () => {
+    const ahead = { x: 0, z: -10, h: 0, T };
+    expect(assistTarget(0, 0, 0, world({ cars: [ahead], passCar: ahead }), 0.5, 50)).toBeNull();
+    expect(assistTarget(0, 0, 0, world({ cars: [ahead] }), 0.5, 50)).toBe(ahead);
+  });
+});
 
 describe('aimShot', () => {
   it('fires north at yaw 0 and east at a quarter turn, at the muzzle speed', () => {
