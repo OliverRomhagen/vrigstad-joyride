@@ -12,7 +12,7 @@ import { PHYSICS } from './physics-tunables';
 
 export type Rapier = typeof RAPIER;
 type Body = InstanceType<Rapier['RigidBody']>;
-type Collider = InstanceType<Rapier['Collider']>;
+type CastHit = NonNullable<ReturnType<RAPIER.World['castRayAndGetNormal']>>;
 /** the terrain's elevation grid, which its drawn mesh is built from (src/world/mesh/terrain.ts) */
 type Ground = Pick<Heightfield, 'samples' | 'sampleCoord' | 'sampleHeight' | 'heightAt'>;
 
@@ -218,8 +218,10 @@ export class PhysicsWorld {
   private readonly ray: InstanceType<Rapier['Ray']>;
   private readonly propCells = new Map<number, number[]>();
   private readonly carBodies = new Map<CarBody, Body>();
-  /** each car's capsule, for a ray cast to pass through without asking JavaScript */
-  private readonly carColliders = new Map<CarBody, Collider>();
+  /** each car's capsule's handle, for a ray cast to pass through without asking JavaScript */
+  private readonly carColliders = new Map<CarBody, number>();
+  /** the last ray cast's hit, which the next one writes into instead of making a new one */
+  private castHit: CastHit | undefined;
   private readonly carByCollider = new Map<number, CarBody>();
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
@@ -236,13 +238,13 @@ export class PhysicsWorld {
   // what a ray cast can meet: not the car fired from, nor someone knocked down this frame, whose capsule only leaves at
   // the next followPeople (the second pellet of a shotgun's spread would stop at it), nor a car or person castHittable
   // leaves out, so the cast looks past them to what is behind
-  private readonly castable = (c: { handle: number }) => {
-    if (c.handle === this.skipCollider) return false;
-    const person = this.personByCollider.get(c.handle),
+  private readonly castable = (handle: number) => {
+    if (handle === this.skipCollider) return false;
+    const person = this.personByCollider.get(handle),
       hittable = this.castHittable;
     if (person) return !person.down && (!hittable || hittable(person));
     if (!hittable) return true;
-    const car = this.carByCollider.get(c.handle);
+    const car = this.carByCollider.get(handle);
     return !car || hittable(car);
   };
   /** where the props near the player were last looked for */
@@ -344,7 +346,7 @@ export class PhysicsWorld {
           body,
         );
         this.carBodies.set(car, body);
-        this.carColliders.set(car, collider);
+        this.carColliders.set(car, collider.handle);
         this.carByCollider.set(collider.handle, car);
       }
       // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there
@@ -589,24 +591,45 @@ export class PhysicsWorld {
     ray.dir.x = dx / len;
     ray.dir.y = dy / len;
     ray.dir.z = dz / len;
-    const skipCollider = skip ? this.carColliders.get(skip) : undefined;
-    this.skipCollider = skipCollider ? skipCollider.handle : -1;
+    this.skipCollider = (skip && this.carColliders.get(skip)) ?? -1;
     this.castHittable = hittable;
-    // Rapier's own exclusions leave out the player and the car fired from, with no call back into JavaScript for each
-    // collider it considers. Only when the first thing met is to be looked past (someone down, or not in the caller's
-    // lists), which is rare, is the cast run again with the filter
-    let hit = this.world.castRayAndGetNormal(ray, len, true, undefined, undefined, skipCollider, this.playerBody);
-    if (hit && !this.castable(hit.collider))
-      hit = this.world.castRayAndGetNormal(
+    // Through the broad phase, not World.castRayAndGetNormal: that one hands Rapier a new JavaScript closure on every
+    // cast, filter or not, which it then calls for every collider it considers. Here Rapier's own exclusions leave out
+    // the player and the car fired from, and the hit is written into the last one. Only when the first thing met is to
+    // be looked past (someone down, or not in the caller's lists), which is rare, is the cast run again with the filter
+    const { world } = this,
+      player = this.playerBody.handle,
+      skipped = this.skipCollider < 0 ? undefined : this.skipCollider;
+    let hit = world.broadPhase.castRayAndGetNormal(
+      world.narrowPhase,
+      world.bodies,
+      world.colliders,
+      ray,
+      len,
+      true,
+      undefined,
+      undefined,
+      skipped,
+      player,
+      undefined,
+      this.castHit,
+    );
+    if (hit && !this.castable(hit.collider.handle))
+      hit = world.broadPhase.castRayAndGetNormal(
+        world.narrowPhase,
+        world.bodies,
+        world.colliders,
         ray,
         len,
         true,
         undefined,
         undefined,
-        skipCollider,
-        this.playerBody,
+        skipped,
+        player,
         this.castable,
+        this.castHit,
       );
+    if (hit) this.castHit = hit;
     if (!hit) return false;
     const t = hit.timeOfImpact,
       h = hit.collider.handle;
