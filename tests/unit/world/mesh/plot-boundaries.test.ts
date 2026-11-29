@@ -110,4 +110,30 @@ describe('PlotBoundaries', () => {
     expect(draw.reattach(1)).toBe(false);
     draw.dispose();
   });
+
+  it("takes a chain-link panel out with its top rail, so the rail doesn't hang in the air, and puts both back", () => {
+    const draw = new PlotBoundaries([run(BoundaryKind.MESH, [0, 0, 2.5, 0])], { groundAt: () => 0 });
+    expect(draw.panels.map(p => p.kind)).toEqual([BoundaryKind.MESH]);
+    const chain = draw.meshes.find(m => m.material === draw.materials.chain)!,
+      boxes = draw.meshes.find(m => m.material === draw.materials.boxes)!,
+      before = [chain, boxes].map(m => Array.from(m.geometry.getAttribute('position').array));
+    const object = draw.detach(0)!;
+    const parts: THREE.Mesh[] = [];
+    object.traverse(o => {
+      if (o instanceof THREE.Mesh) parts.push(o);
+    });
+    expect(parts.map(m => m.material)).toEqual([draw.materials.chain, draw.materials.boxes]);
+    expect(parts[0].castShadow).toBe(false); // as the chain-link in its chunk
+    const rail = parts[1].geometry.getAttribute('position'),
+      railYs = Array.from({ length: rail.count }, (_, k) => rail.getY(k));
+    expect(Math.min(...railYs)).toBeGreaterThan(draw.panels[0].heightM - 0.1); // the rail, at the top
+    // the posts stay in the chunk: only the rail's vertices moved
+    const boxesNow = Array.from(boxes.geometry.getAttribute('position').array);
+    const moved = boxesNow.filter((n, k) => n !== before[1][k]).length;
+    expect(moved).toBeGreaterThan(0);
+    expect(moved).toBeLessThanOrEqual(rail.count * 3);
+    expect(draw.reattach(0)).toBe(true);
+    expect([chain, boxes].map(m => Array.from(m.geometry.getAttribute('position').array))).toEqual(before);
+    draw.dispose();
+  });
 });

@@ -488,15 +488,19 @@ describe('PhysicsWorld', () => {
   });
 
   it("knocks a fence's panel off when a car drives through it, at its middle or near one end", () => {
-    for (const z of [0, 0.9]) {
-      // a 2.4 m picket panel across the road at x 10, its length along z
+    for (const [z, heightM, massKg] of [
+      [0, 1.05, 15], // a picket panel
+      [0.9, 1.05, 15],
+      [0, 2.6, 20], // a chain-link panel and its rail, tall and light
+    ]) {
+      // a 2.4 m panel across the road at x 10, its length along z
       const panel: PropSpec = {
           ...mailbox(10, 0),
           rotationY: Math.PI / 2,
           widthM: 2.4,
           depthM: 0.1,
-          heightM: 1.05,
-          massKg: 15,
+          heightM,
+          massKg,
         },
         w = world(flat, [panel]),
         c = car(0, z);

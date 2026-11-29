@@ -20,8 +20,12 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'waste-bin': 15,
   'street-lamp': 120, // a steel pole, which on a real road is built to break away from its foot when a car hits it
 };
-/** a fence's panel between two posts, by its kind (kg): pickets on two rails, or close boards */
-const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = { [BoundaryKind.PICKET]: 15, [BoundaryKind.BOARD]: 30 };
+/** a fence's panel between two posts, by its kind (kg): pickets on two rails, close boards, or chain-link and its top rail */
+const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
+  [BoundaryKind.PICKET]: 15,
+  [BoundaryKind.BOARD]: 30,
+  [BoundaryKind.MESH]: 20,
+};
 /** a panel collides as a board this thick (m): its pickets or boards and their rails */
 const PANEL_THICK_M = 0.1;
 /**
