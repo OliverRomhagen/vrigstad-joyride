@@ -18,7 +18,7 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'waste-bin': 15,
   'street-lamp': 120, // a steel pole, which on a real road is built to break away from its foot when a car hits it
   'roadside-post': 3, // a hollow plastic post, made to give way
-  'silage-bale': 700, // wrapped grass, about 1.2 m across
+  'silage-bale': 700, // wrapped grass, 1.5 m across and 1.3 m long
 };
 /**
  * A street lamp collides as its pole, this thick (m), with its arm and head as a second box at the top: one box round
