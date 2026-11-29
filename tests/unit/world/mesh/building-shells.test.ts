@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { WORLD_CHUNK_M } from '../../../../src/world/chunks';
 import { BuildingKind } from '../../../../src/world/data';
 import { Heightfield } from '../../../../src/world/heightfield';
 import { BuildingShellsByMaterial, PaintedBuildingShells } from '../../../../src/world/mesh/building-shells';
@@ -15,7 +16,7 @@ describe('PaintedBuildingShells', () => {
       material,
       colours: () => ({ wall: grey, wallFoot: grey, roof: grey }),
     });
-    const shellVertices = plain.mesh.geometry.getAttribute('position').count;
+    const shellVertices = plain.meshes[0].geometry.getAttribute('position').count;
     const shells = new PaintedBuildingShells(world, new Heightfield(world), {
       material,
       colours: () => ({ wall: grey, wallFoot: grey, roof: grey }),
@@ -25,8 +26,8 @@ describe('PaintedBuildingShells', () => {
         emit(1, 7, 1, red);
       },
     });
-    const pos = shells.mesh.geometry.getAttribute('position');
-    const colour = shells.mesh.geometry.getAttribute('color');
+    const pos = shells.meshes[0].geometry.getAttribute('position');
+    const colour = shells.meshes[0].geometry.getAttribute('color');
     expect(pos.count).toBe(shellVertices + 3);
     expect([pos.getX(shellVertices), pos.getY(shellVertices), pos.getZ(shellVertices)]).toEqual([1, 6, 1]);
     expect([colour.getX(shellVertices + 2), colour.getY(shellVertices + 2), colour.getZ(shellVertices + 2)]).toEqual([
@@ -34,6 +35,49 @@ describe('PaintedBuildingShells', () => {
     ]);
     expect(colour.getX(0)).toBe(0.5);
     plain.dispose();
+    shells.dispose();
+  });
+
+  it("builds one mesh per chunk of the world, each building whole in its centre's chunk, with what extra emits for it", () => {
+    const side = 10;
+    const buildings = [
+      { p: square(20, 20, side), h: 5, k: BuildingKind.OTHER },
+      // across the chunk edge at x = WORLD_CHUNK_M, its centre 1 m inside the first chunk
+      { p: square(WORLD_CHUNK_M - side / 2 - 1, 20, side), h: 5, k: BuildingKind.OTHER },
+      // the same, its centre 1 m into the next chunk east
+      { p: square(WORLD_CHUNK_M - side / 2 + 1, 60, side), h: 5, k: BuildingKind.OTHER },
+      // west of the origin: the chunk from -WORLD_CHUNK_M to 0
+      { p: square(-30, 20, side), h: 5, k: BuildingKind.OTHER },
+    ];
+    const world = makeWorld({ b: buildings });
+    const grey = new THREE.Color(0.5, 0.5, 0.5);
+    const shells = new PaintedBuildingShells(world, new Heightfield(world), {
+      material: new THREE.MeshBasicMaterial({ vertexColors: true }),
+      colours: () => ({ wall: grey, wallFoot: grey, roof: grey }),
+      // a marker over each building's first corner, 100 m up
+      extra: ({ outline }, emit) => {
+        for (let i = 0; i < 3; i++) emit(outline[0].x, 100, outline[0].z, grey);
+      },
+    });
+    // each mesh's extent along x, and the x of the markers in it
+    const chunks = shells.meshes.map(mesh => {
+      const pos = mesh.geometry.getAttribute('position');
+      const xs = Array.from({ length: pos.count }, (_, i) => pos.getX(i));
+      const markers = new Set(xs.filter((_, i) => pos.getY(i) === 100));
+      expect(mesh.geometry.getAttribute('color').count).toBe(pos.count);
+      return { min: Math.min(...xs), max: Math.max(...xs), markers: [...markers] };
+    });
+    // in the order their first building comes in the data
+    expect(chunks).toEqual([
+      { min: 20, max: WORLD_CHUNK_M + side / 2 - 1, markers: [20, WORLD_CHUNK_M - side / 2 - 1] },
+      { min: WORLD_CHUNK_M - side / 2 + 1, max: WORLD_CHUNK_M + side / 2 + 1, markers: [WORLD_CHUNK_M - side / 2 + 1] },
+      { min: -30, max: -20, markers: [-30] },
+    ]);
+    // each mesh is bounded by its own houses, so the camera culls it on its own
+    for (const mesh of shells.meshes) {
+      mesh.geometry.computeBoundingSphere();
+      expect(mesh.geometry.boundingSphere?.radius).toBeLessThan(WORLD_CHUNK_M);
+    }
     shells.dispose();
   });
 });
@@ -58,7 +102,7 @@ describe('shell winding', () => {
     const mesh = new PaintedBuildingShells(world, new Heightfield(world), {
       material: new THREE.MeshBasicMaterial(),
       colours,
-    }).mesh;
+    }).meshes[0];
     const positions = mesh.geometry.getAttribute('position');
     const centre = new THREE.Vector3(5, 0, 5);
     const corner1 = new THREE.Vector3();
