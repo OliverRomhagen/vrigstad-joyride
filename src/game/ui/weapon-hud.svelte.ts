@@ -1,10 +1,11 @@
 // The weapons' buttons (#17): Fire and Aim at the front of the touch pad, and the weapon and ammo plates at the top
 // right. The weapons (../pickadoll.ts) set what they show here, and pass in what each one does;
-// ./FireAimButtons.svelte and ./WeaponPlates.svelte draw them.
+// ./FireAimButtons.svelte, ./WeaponButton.svelte and ./AmmoButton.svelte draw them.
 import type { LucideIcon } from '@lucide/svelte';
 import { mount } from 'svelte';
+import AmmoButton from './AmmoButton.svelte';
 import FireAimButtons from './FireAimButtons.svelte';
-import WeaponPlates from './WeaponPlates.svelte';
+import WeaponButton from './WeaponButton.svelte';
 
 /** The letters on the buttons, which they also announce as their shortcuts. */
 export interface WeaponKeyLabels {
@@ -46,6 +47,7 @@ export class WeaponHud {
     this.ammo = $state.raw(ammo); // replaced whole, never changed in place
     deps.pad.classList.add('lab'); // four buttons: index.html stacks them on a narrow phone
     mount(FireAimButtons, { target: deps.pad, anchor: deps.pad.firstChild ?? undefined, props: { hud: this, deps } });
-    mount(WeaponPlates, { target: deps.plates, props: { hud: this, deps } });
+    mount(WeaponButton, { target: deps.plates, props: { hud: this, deps } });
+    mount(AmmoButton, { target: deps.plates, props: { hud: this, deps } }); // after the weapon's, as mount appends
   }
 }
