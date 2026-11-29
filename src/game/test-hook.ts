@@ -7,7 +7,7 @@ import type { FurnitureLayout } from '../world/furniture/placement';
 import type { ShoreLayout } from '../world/shore';
 import type { StreetscapeLayout } from '../world/streetscape';
 import type { WaterBodies } from '../world/water-shapes';
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
 import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { Sky } from './render/sky';
@@ -22,8 +22,10 @@ export interface TestHookDeps {
   health: Health;
   cars: readonly Car[];
   labs: readonly string[]; // the lab experiments switched on
-  readonly styled: boolean; // frames are drawn through a style (?lab=toon), which loads after the page
+  readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
+  readonly styled: boolean; // frames are drawn through a style: the cel-shaded one, from the first frame (#206)
   readonly ragdolls: number; // people knocked over right now
+  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and the flavour
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;
@@ -162,12 +164,16 @@ export function installTestHook(g: TestHookDeps) {
         displayCar = g.displayCar;
       return {
         started: game.started,
+        paused: game.paused,
         lab: g.labs,
+        cockpit: g.cockpit,
         styled: g.styled,
         ragdolls: g.ragdolls,
+        pickadoll: g.pickadoll,
         x: player.x,
         z: player.z,
         y: player.y,
+        floor: player.floor, // how high what you stand on is: a car's top on a car (#451)
         yaw: view.camYaw,
         zoom: view.zoom,
         inCar: game.inCar,
@@ -192,6 +198,7 @@ export function installTestHook(g: TestHookDeps) {
         hp: health.hp,
         carDmg: game.pcar ? game.pcar.dmg : null,
         carCrack: game.pcar ? g.crackShown(game.pcar) : null,
+        carAt: game.pcar ? { x: game.pcar.x, z: game.pcar.z, h: game.pcar.h } : null, // where the car you drive stands, and its heading
         carMods: game.pcar ? { ...game.pcar.mods } : null, // Plåt-Pelle's upgrades on the car you drive
         carColor: game.pcar ? game.pcar.color : null,
         carDecal: game.pcar ? game.pcar.decal : null,
@@ -204,7 +211,7 @@ export function installTestHook(g: TestHookDeps) {
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
         forSale: cars.filter(c => c.saleKr).map(c => ({ x: c.x, z: c.z, h: c.h, kr: c.saleKr })), // Skroten's lot
-        traffic: cars.filter(c => c.mode === 'ai').map(c => ({ type: c.type, vehicle: vehicleVisuals.state(c) })),
+        traffic: cars.filter(c => c.mode === CarMode.AI).map(c => ({ type: c.type, vehicle: vehicleVisuals.state(c) })),
         clouds: skyDome.state(),
         hour: g.day.hour,
         night: g.day.night,

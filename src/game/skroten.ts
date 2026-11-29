@@ -1,13 +1,12 @@
 // Skroten buys the car you drive in (#76): drive onto its ring, press E, and Plåt-Pelle makes an offer by the car's model and damage.
-// He mends and upgrades the car you drive onto the workshop's lift, and sells the cars on his lot: press E by one for his price. Neither with the police after you, and he never buys a police car.
+// He mends, upgrades and paints the car you drive onto the workshop's lift (special paints and decals too), and sells the cars on his lot: press E by one for his price. Neither with the police after you, and he never buys a police car.
 // On foot you can talk to him. main.ts passes in the menu plate, the wallet and what happens to the car. No three.js or DOM here.
-import type { Car, CarForSale } from './cars';
+import { type Car, type CarForSale, NO_FLAT } from './cars';
 import {
   carPrice,
   DECAL_KR,
   earn,
   fmtKr,
-  lotPrice,
   pay,
   RESPRAY_KR,
   repairPrice,
@@ -18,7 +17,7 @@ import {
 } from './economy';
 import type { MenuItem } from './pets';
 import { tooFastToGetOut } from './player';
-import { DECAL_NAMES, DECAL_ORDER, type Decal, isDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
+import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
 import { UPGRADE_ORDER, UPGRADES, type Upgrade } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
 import { LIFT_RING_M, OWNER_UV, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
@@ -28,9 +27,9 @@ const OWNER_SAYS = 'Plåt-Pelle: ';
 const OWNER_AT = yardToWorld(OWNER_UV.u, OWNER_UV.v);
 const TALK_M = 3; // how close you stand to talk to him
 const SALE_REACH_M = 5; // his price stays on the plate while you stand this close to the car; a little over the reach to get in
-const LOT_WRECK = OWNER_SAYS + '”Den där ä ju kaputt! Den får ja laga först. Kom tebaks sen.”';
 const NO_POLICE = OWNER_SAYS + '”En polisbil? Ä du inte klok? Den rör ja inte.”';
 const CHASED = OWNER_SAYS + '”Inte mä snuten i hälarna! Kom tebaks när du ä av mä dom.”';
+const SHORT = (kr: number) => OWNER_SAYS + '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
 const UPGRADE_NAMES: Readonly<Record<Upgrade, string>> = {
   engine: 'Trimma motorn',
   springs: 'Sportfjädring',
@@ -42,12 +41,12 @@ const UPGRADE_DONE: Readonly<Record<Upgrade, string>> = {
   body: '”Ja har svetsat in lite extra plåt. Nu tål ho en smäll.”',
 };
 const DECAL_DONE: Readonly<Record<Decal, string>> = {
-  flames: '”Flammor! Nu ser den snabb ut, i alla fall.”',
-  stripes: '”Rallyränder. Nu ä dä bara å hitta en grusväg.”',
-  'rally-number': '”Sextinie. Dä va mitt nummer när ja körde folkrace. Fniss.”',
+  [DECALS.FLAMES]: '”Flammor! Nu ser den snabb ut, i alla fall.”',
+  [DECALS.STRIPES]: '”Rallyränder. Nu ä dä bara å hitta en grusväg.”',
+  [DECALS.RALLY_NUMBER]: '”Sextinie. Dä va mitt nummer när ja körde folkrace. Hehe.”',
 };
 const EPA_TUNED =
-  '”En trimmad EPA? Dä har ja aldrig gjort förut. Aldrig nånsin. Å knappen under ratten har du inte fått av mej.” Press T (or Limiter) to flip it.';
+  '”En trimmad EPA? Dä har ja aldrig gjort förut. Aldrig nånsin. Å knappen under ratten har du inte fått av mej.”'; // the key for the switch is on the speed plate (prompt.ts)
 const RESPRAY_DONE = '”Snyggt! Som från fabriken.”';
 const DECAL_OFF = '”Bort mä den. Dä kostar inget.”';
 const specialDone = (name: string) => '”' + name + '! Den kommer folk å prata om.”';
@@ -95,9 +94,19 @@ export interface SkrotenDeps {
   liftAt: { readonly x: number; readonly z: number } | null; // the middle of the workshop's lift bay; null with no workshop
   modelId(c: Car): string | undefined; // the model the car wears, if it has one
   carName(c: Car): string;
+  warmPaint(c: Car): void; // gets the drawing ready for his special paints on c, while he offers them, so buying one doesn't stall
   wallet: Wallet; // the HUD shows whatever it holds
   sellCar(c: Car): void; // puts you on foot beside the car, and takes the car away
+  getOut(): void; // puts you on foot beside the car you drive
   garage?(c: Car): boolean; // ?lab=garage: opens the garage instead of the lift's menus; false while its code loads
+}
+
+// one choice on a lift menu: its key, its line, its price, and the job, which says what he says
+interface LiftChoice {
+  key: string;
+  label: string;
+  kr: number;
+  done: () => string;
 }
 
 /** Skroten's offer and the sale. */
@@ -112,7 +121,7 @@ export class Skroten {
   // what Skroten pays for c, or the reason it won't buy it
   private offer(c: Car): number | string {
     if (this.g.stars) return CHASED;
-    return carPrice(c.type, this.g.modelId(c), c.dmg) ?? NO_POLICE;
+    return carPrice(c.type, this.g.modelId(c), c.dmg, c.flat !== NO_FLAT) ?? NO_POLICE;
   }
 
   // why Plåt-Pelle won't touch c on the lift, or null when he will
@@ -121,9 +130,9 @@ export class Skroten {
     return repairPrice(c.type, this.g.modelId(c), 0) === null ? NO_POLICE : null;
   }
 
-  // what he asks to mend c: 0 for a whole car
+  // what he asks to mend c, a flat tyre included: 0 for a whole car
   private repairKr(c: Car) {
-    return repairPrice(c.type, this.g.modelId(c), c.dmg) ?? 0;
+    return repairPrice(c.type, this.g.modelId(c), c.dmg, c.flat !== NO_FLAT) ?? 0;
   }
 
   // the car you drive stands on the lift
@@ -181,12 +190,12 @@ export class Skroten {
     return true;
   };
 
-  // the lift's menu: mending, the upgrades the car hasn't got, and a respray; it comes back after each job, for the next
+  // the lift's menu: mending, the upgrades the car hasn't got, a respray, his special paints and decals; it comes back after each job, for the next
   private openLift(c: Car) {
     const { openMenu, toast, carName } = this.g,
       no = this.refusesLift(c);
     if (no) {
-      toast(no, 3.5);
+      if (c.dmg > 0 || c.flat !== NO_FLAT) toast(no, 3.5); // a whole car: E gets you out, as the prompt says, without a word every time
       return false;
     }
     if (this.g.garage?.(c)) return true; // the lab garage (#3) shows the same jobs on its own screen
@@ -197,112 +206,126 @@ export class Skroten {
       if (!c.mods[u])
         items.push([u, UPGRADE_NAMES[u] + ' <small>' + fmtKr(UPGRADE_KR[u]) + ' · ' + upgradeHelp(u, c) + '</small>']);
     if (otherPaints(c).length) items.push(['paint', 'Lacka om <small>' + fmtKr(RESPRAY_KR) + '</small>']);
-    if (c.type !== 'polis')
-      items.push(['special', 'Speciallack <small>' + fmtKr(SPECIAL_PAINT_KR) + ' · only here</small>']);
-    if (c.type !== 'polis' && c.type !== 'traktor')
-      items.push(['decal', 'Dekor <small>' + fmtKr(DECAL_KR) + ' · only here</small>']); // a tractor has no panels to paint them on
-    items.push(['no', 'Nä, dä får va']);
+    items.push(['special', 'Speciallack <small>' + fmtKr(SPECIAL_PAINT_KR) + ' · bara här</small>']);
+    if (takesDecal(c.type)) items.push(['decal', 'Dekor <small>' + fmtKr(DECAL_KR) + ' · bara här</small>']); // a tractor has no panels to paint them on
+    items.push(['out', 'Kliv ur'], ['no', 'Nä, dä får va']); // E on the lift opens this menu, so getting out is on it
     openMenu(
       'skrot-lift',
       OWNER_SAYS +
-        (fix
-          ? '”Den där ' + carName(c) + ' ä allt tilltufsad. ' + fmtKr(fix) + ', så blir den som ny.”'
-          : '”Fin ' + carName(c) + '! Va ska ja göra mä den?”'),
+        (!fix
+          ? '”Fin ' + carName(c) + '! Va ska ja göra mä den?”'
+          : c.dmg <= 0
+            ? '”Punka, va? ' + fmtKr(fix) + ' för ett nytt däck, så rullar den rakt igen.”'
+            : '”Den där ' +
+              carName(c) +
+              ' ä allt tilltufsad' +
+              (c.flat === NO_FLAT ? '' : ', å punka på köpet') +
+              '. ' +
+              fmtKr(fix) +
+              ', så blir den som ny.”'),
       items,
       k => {
         if (k === 'paint') this.openPaint(c);
         else if (k === 'special') this.openSpecialPaint(c);
         else if (k === 'decal') this.openDecal(c);
-        else if (k === 'fix' ? this.repair(c, fix) : isUpgrade(k) && this.upgrade(c, k)) this.openLift(c);
+        else if (k === 'out') {
+          if (this.readyOnLift(c)) this.g.getOut(); // as E asks: the menu's stay() runs only now and then
+        } else if (k === 'fix' ? this.repair(c, fix) : isUpgrade(k) && this.upgrade(c, k)) this.openLift(c);
       },
-      () => this.onLift(c) && !tooFastToGetOut(c),
+      () => this.readyOnLift(c),
     );
     return true;
   }
 
   private openPaint(c: Car) {
-    const { openMenu } = this.g,
-      paints = otherPaints(c);
-    openMenu(
+    this.openChoices(
+      c,
       'skrot-paint',
-      OWNER_SAYS + '”Vicken färg ska den ha? ' + fmtKr(RESPRAY_KR) + ', vilken du vill.”',
-      [...paints.map((p, i): MenuItem => ['p' + i, swatch(p) + paintName(p)]), ['no', 'Nä, den ä fin som den ä']],
-      k => {
-        const p = k.startsWith('p') ? paints[Number(k.slice(1))] : undefined;
-        if (!p) {
-          if (k === 'no') this.openLift(c); // back to the lift's menu
-          return;
-        }
-        if (
-          this.work(c, RESPRAY_KR, () => {
-            c.color = p;
-            return RESPRAY_DONE;
-          })
-        )
-          this.openLift(c);
-      },
-      () => this.onLift(c) && !tooFastToGetOut(c),
+      '”Vicken färg ska den ha? ' + fmtKr(RESPRAY_KR) + ', vilken du vill.”',
+      otherPaints(c).map((p, i) => ({
+        key: 'p' + i,
+        label: swatch(p) + paintName(p),
+        kr: RESPRAY_KR,
+        done: () => {
+          c.color = p;
+          return RESPRAY_DONE;
+        },
+      })),
+      'Nä, den ä fin som den ä',
     );
   }
 
   // his special paints, which only this lift sells
   private openSpecialPaint(c: Car) {
-    const paints = WORKSHOP_PAINTS.filter(p => p.paint !== c.color);
-    this.g.openMenu(
+    this.g.warmPaint(c);
+    this.openChoices(
+      c,
       'skrot-special',
-      OWNER_SAYS + '”Dom här har ingen annan. ' + fmtKr(SPECIAL_PAINT_KR) + ', å du blir ensam i stan om färgen.”',
-      [...paints.map(({ paint, name }, i): MenuItem => ['p' + i, swatch(paint) + name]), ['no', 'Nä, inte idag']],
-      k => {
-        const p = k.startsWith('p') ? paints[Number(k.slice(1))] : undefined;
-        if (!p) {
-          if (k === 'no') this.openLift(c); // back to the lift's menu
-          return;
-        }
-        const done = () => {
-          c.color = p.paint;
-          return specialDone(p.name);
-        };
-        if (this.work(c, SPECIAL_PAINT_KR, done)) this.openLift(c);
-      },
-      () => this.onLift(c) && !tooFastToGetOut(c),
+      '”Specialfäääj! De kan du inte hitta nån annanstans. ' +
+        fmtKr(SPECIAL_PAINT_KR) +
+        ', å du får det fräsigaste åket i stan.”',
+      WORKSHOP_PAINTS.filter(p => p.paint !== c.color).map(({ paint, name }, i) => ({
+        key: 'p' + i,
+        label: swatch(paint) + name,
+        kr: SPECIAL_PAINT_KR,
+        done: () => {
+          c.color = paint;
+          return specialDone(name);
+        },
+      })),
+      'Nä, inte idag',
     );
   }
 
   // his decals, and taking one off for free
   private openDecal(c: Car) {
-    const decals = DECAL_ORDER.filter(d => d !== c.decal);
-    this.g.openMenu(
+    const put = (decal: Decal | null) => () => {
+      c.decal = decal;
+      return decal ? DECAL_DONE[decal] : DECAL_OFF;
+    };
+    const choices: LiftChoice[] = DECAL_ORDER.filter(d => d !== c.decal).map(d => ({
+      key: d,
+      label: DECAL_NAMES[d],
+      kr: DECAL_KR,
+      done: put(d),
+    }));
+    if (c.decal) choices.push({ key: 'off', label: 'Ta bort dekoren <small>gratis</small>', kr: 0, done: put(null) });
+    this.openChoices(
+      c,
       'skrot-decal',
-      OWNER_SAYS + '”Lite dekor? ' + fmtKr(DECAL_KR) + '. Ja målar för hand, så den blir som ingen annans.”',
-      [
-        ...decals.map((d): MenuItem => [d, DECAL_NAMES[d]]),
-        ...(c.decal ? [['off', 'Ta bort dekoren <small>free</small>'] as MenuItem] : []),
-        ['no', 'Nä, inte idag'],
-      ],
-      k => {
-        const decal = isDecal(k) ? k : k === 'off' ? null : undefined;
-        if (decal === undefined) {
-          if (k === 'no') this.openLift(c); // back to the lift's menu
-          return;
-        }
-        const done = () => {
-          c.decal = decal;
-          return decal ? DECAL_DONE[decal] : DECAL_OFF;
-        };
-        if (this.work(c, decal ? DECAL_KR : 0, done)) this.openLift(c);
-      },
-      () => this.onLift(c) && !tooFastToGetOut(c),
+      '”Lite dekor? ' + fmtKr(DECAL_KR) + '. Ja målar för hand, så den blir som ingen annans.”',
+      choices,
+      'Nä, inte idag',
     );
+  }
+
+  // one of the lift's smaller menus: a job per choice, then back to the lift's menu, as `no` goes back without one
+  private openChoices(c: Car, kind: string, says: string, choices: readonly LiftChoice[], no: string) {
+    this.g.openMenu(
+      kind,
+      OWNER_SAYS + says,
+      [...choices.map((ch): MenuItem => [ch.key, ch.label]), ['no', no]],
+      k => {
+        const ch = choices.find(x => x.key === k);
+        if (ch ? this.work(c, ch.kr, ch.done) : k === 'no') this.openLift(c);
+      },
+      () => this.readyOnLift(c),
+    );
+  }
+
+  // the car stands still on the lift: what keeps its menus open, and what a job or getting out asks first
+  private readyOnLift(c: Car) {
+    return this.onLift(c) && !tooFastToGetOut(c);
   }
 
   // each job is checked and priced again at the moment of paying: stars can come while the menu is open, and the car can drive off
   // before it closes. `done` does the job once it's paid for, and says what he says. True when it was done.
   private work(c: Car, kr: number, done: () => string): boolean {
     const { toast, wallet } = this.g;
-    if (!this.onLift(c) || tooFastToGetOut(c)) return false;
+    if (!this.readyOnLift(c)) return false;
     const no = this.refusesLift(c);
     if (no) toast(no, 3.5);
-    else if (!pay(wallet, kr)) toast(OWNER_SAYS + '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”', 3.5);
+    else if (!pay(wallet, kr)) toast(SHORT(kr), 3.5);
     else {
       toast(OWNER_SAYS + done() + (kr ? ' −' + fmtKr(kr) + '.' : ''), 4);
       return true;
@@ -321,6 +344,7 @@ export class Skroten {
       !!kr &&
       this.work(c, kr, () => {
         c.dmg = 0;
+        c.flat = NO_FLAT; // a burst tyre too: a mended car drives straight
         return '”Så där! Som ny. Nästan.”';
       })
     );
@@ -337,7 +361,7 @@ export class Skroten {
   }
 
   /** The car you drive stands on the lift, and Plåt-Pelle would work on it: his price to mend it (0 for a whole car), else null. */
-  lift(): number | null {
+  liftRepairKr(): number | null {
     const c = this.g.game.pcar;
     return this.onLift(c) && !this.refusesLift(c) ? this.repairKr(c) : null;
   }
@@ -411,11 +435,7 @@ export class Skroten {
       toast(CHASED, 3.5);
       return;
     }
-    const kr = lotPrice(c.saleKr, c.dmg);
-    if (kr === null) {
-      toast(LOT_WRECK, 3.5);
-      return;
-    }
+    const kr = c.saleKr;
     openMenu(
       'skrot-buy',
       OWNER_SAYS + '”Den där ' + carName(c) + '? ' + fmtKr(kr) + ', å den ä din.”',
@@ -426,12 +446,12 @@ export class Skroten {
       k => {
         if (k === 'buy') this.buy(c);
       },
-      () => this.byForSale(c),
+      () => this.standsByCar(c),
     );
   };
 
   // you stand on foot by the car for sale, with no police after you: what keeps his menu open
-  private byForSale(c: Car) {
+  private standsByCar(c: Car) {
     const { game, player, stars } = this.g;
     return !game.inCar && !stars && c.saleKr > 0 && Math.hypot(player.x - c.x, player.z - c.z) < SALE_REACH_M;
   }
@@ -440,15 +460,16 @@ export class Skroten {
   private buy(c: Car) {
     const { stars, toast, wallet } = this.g;
     if (!c.saleKr) return;
-    if (!stars && !this.byForSale(c)) return; // walked off or got in: no sale, and no word
-    const kr = lotPrice(c.saleKr, c.dmg); // a crash can come while the menu is open
-    if (stars) toast(CHASED, 3.5);
-    else if (kr === null) toast(LOT_WRECK, 3.5);
-    else if (!pay(wallet, kr)) toast(OWNER_SAYS + '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”', 3.5);
+    if (!stars && !this.standsByCar(c)) return; // walked off or got in: no sale, and no word
+    if (stars) {
+      toast(CHASED, 3.5);
+      return;
+    }
+    const kr = c.saleKr;
+    if (!pay(wallet, kr)) toast(SHORT(kr), 3.5);
     else {
       c.saleKr = 0;
       c.owned = true;
-      c.bought = true;
       toast(OWNER_SAYS + '”Affärer ä affärer! Den ä din nu. Kör försiktigt.” −' + fmtKr(kr) + '.', 4);
     }
   }
@@ -480,8 +501,8 @@ function upgradeHelp(u: Upgrade, c: Car) {
   return pct(1 - UPGRADES.BODY_DAMAGE) + ' less crash damage';
 }
 
-// the colours a respray can give c: its type's other paints; none for a police car
-const otherPaints = (c: Car) => (c.type === 'polis' ? [] : c.T.cols.filter(p => p !== c.color));
+// the colours a respray can give c: its type's other paints (he turns police cars away before this: refusesLift)
+const otherPaints = (c: Car) => c.T.cols.filter(p => p !== c.color);
 
 /** A paint's name in Swedish, as Plåt-Pelle would say it: from its hue and how light it is. `paint` is #rrggbb. */
 export function paintName(paint: string): string {

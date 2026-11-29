@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { makeRnd } from '../../world/random';
 import type { Car } from '../cars';
-import type { Decal } from '../sim/paint-jobs';
+import { DECALS, type Decal } from '../sim/paint-jobs';
 import type { CarType } from '../sim/vehicle-spec';
 import type { BodyMotion } from './body-motion';
 import { INK_FLAG } from './ink-flag';
@@ -33,12 +33,13 @@ export interface CarMeshesDeps {
   groundAt: (x: number, z: number) => number;
   normalAt: (x: number, z: number) => THREE.Vector3;
   carGeo: (type: CarType, color: string) => THREE.BufferGeometry; // the procedural body, cached by type and colour
-  carMat: THREE.Material;
+  carMat(paint: string): THREE.Material | THREE.Material[]; // the procedural body's, by its paint: a metallic one shines (models.ts carMatFor)
   blob: (parent: THREE.Object3D, w: number, l: number) => THREE.Mesh; // the soft shadow under it
   barGeo: THREE.BufferGeometry; // the police light bar; loop.ts blinks barMat
   barMat: THREE.Material;
   vehicleVisuals: VehicleVisuals;
   bodyMotion: BodyMotion;
+  repainted(c: RenderedCar): void; // after a respray or a decal: the driver's view clips the new paint and decal (Cockpit.reclip)
 }
 
 /** Makes, places and disposes the meshes of every car. It never adds a car to the list or removes one: the Fleet does (#297). */
@@ -71,9 +72,10 @@ export class CarMeshes {
   private repaint(c: RenderedCar, look: Look) {
     const { carGeo, vehicleVisuals } = this.g,
       recolour = look.paint !== c.color,
-      redecal = look.decal !== c.decal || (recolour && c.decal === 'stripes');
+      redecal = look.decal !== c.decal || (recolour && c.decal === DECALS.STRIPES);
     if (recolour) {
       c.body.geometry = carGeo(c.type, c.color);
+      c.body.material = this.g.carMat(c.color);
       vehicleVisuals.paint(c, c.color);
     }
     if (redecal) {
@@ -85,6 +87,7 @@ export class CarMeshes {
     }
     look.paint = c.color;
     look.decal = c.decal;
+    this.g.repainted(c);
   }
   /** Which model a new car of this type wears, if one: rolled from the meshes' own stream. */
   pickModel(type: CarType): VehicleId | undefined {
@@ -94,7 +97,7 @@ export class CarMeshes {
   attach(car: Car, assetId: VehicleId | undefined): RenderedCar {
     const { scene, carGeo, carMat, blob, barGeo, barMat, vehicleVisuals, bodyMotion } = this.g;
     const { type, T, color } = car,
-      fallback = new THREE.Mesh(carGeo(type, color), carMat),
+      fallback = new THREE.Mesh(carGeo(type, color), carMat(color)),
       mesh = new THREE.Group();
     fallback.castShadow = true;
     mesh.add(fallback);

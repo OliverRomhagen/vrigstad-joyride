@@ -64,7 +64,7 @@ type Choice = { choice: GarageChoice; set(): void };
 
 /** What the garage reads from the rest of the game. */
 export interface GarageDeps {
-  skroten: Pick<Skroten, 'liftOffer' | 'liftJob' | 'lift'>;
+  skroten: Pick<Skroten, 'liftOffer' | 'liftJob' | 'liftRepairKr'>;
   game: Pick<GameState, 'pcar'>;
   wallet: Wallet;
   carName(c: Car): string;
@@ -132,7 +132,7 @@ export class Garage {
   /** Every frame: closes once the car leaves the lift, drives off, or the police come (he won't work then). */
   settle() {
     const c = this.c;
-    if (c && (this.g.game.pcar !== c || this.g.skroten.lift() === null || tooFastToGetOut(c))) this.close();
+    if (c && (this.g.game.pcar !== c || this.g.skroten.liftRepairKr() === null || tooFastToGetOut(c))) this.close();
   }
 
   setTab(id: GarageTab) {

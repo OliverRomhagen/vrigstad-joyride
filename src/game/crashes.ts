@@ -2,7 +2,7 @@
 // hear and feel: a line, the hurt, the camera's jolt. Also what you say to your cat while it rides along.
 // Moved from src/game/main.ts (#177); main.ts passes in the HUD's toast, the player's hurt and the camera's shake.
 import { makeRnd } from '../world/random';
-import type { Car } from './cars';
+import { type Car, CarMode } from './cars';
 import type { Cat } from './cats';
 import { crashCars, crashDamage, driverHurt, smokeLevel } from './health';
 import type { GameState } from './state';
@@ -59,11 +59,14 @@ export class Crashes {
     return colony.owned && colony.owned.ride === game.pcar ? colony.owned : null;
   };
 
+  // the car you drive in god mode, and Plåt-Pelle's cars for sale: he sells them as new, so a dented one never comes cheap
+  private spared = (k: Car) => k.saleKr > 0 || (this.g.god && k === this.g.game.pcar);
+
   // one hit: both cars take the damage, and the player too if they're in one; the glass cracks in updateSmoke
   crash = (c: Car, o: Car | null, impact: number) => {
-    const { game, toast, hurtPlayer, shake, viewer, god } = this.g,
+    const { game, toast, hurtPlayer, shake, viewer } = this.g,
       { catAboard, pickLine } = this;
-    const hits = crashCars(game.clockS, impact, c, o, god ? game.pcar : null);
+    const hits = crashCars(game.clockS, impact, c, o, this.spared);
     if (!hits.length) return;
     let said = false; // one line per crash: wrecked, then smoke, then the crash itself
     for (const { car: k, wrecked: w, smokeUp } of hits) {
@@ -75,7 +78,7 @@ export class Crashes {
           4,
         );
         said = true;
-      } else if (w && k.mode === 'police' && Math.hypot(k.x - viewer.x, k.z - viewer.z) < POLICE_WRECK_SEEN_M) {
+      } else if (w && k.mode === CarMode.POLICE && Math.hypot(k.x - viewer.x, k.z - viewer.z) < POLICE_WRECK_SEEN_M) {
         toast(pickLine(POLICE_WRECK_LINES) + ' The police car is wrecked.', 3);
         said = true;
       } else if (smokeUp && k === game.pcar) {

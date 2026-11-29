@@ -27,10 +27,10 @@ import {
   yardToWorld,
 } from '../skroten-yard';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
-import { SKROT_COLOUR } from './places';
-import { BODY_NODE, CIVILIAN_CAR_TYPES, VEHICLES } from './vehicle-registry';
+import { ringMaterial, SKROT_COLOUR } from './places';
+import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
-const LIFT_RING_LIFT_M = 0.02; // the lift's ring stands this far off the floor
+const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
 const PANEL_M = 3; // a sheet of the fence, and the gap between its posts
 const SELLS_MIN_W_M = 1.5; // the SÄLJER BILAR board is left out where the fence leaves it less room than this
 const FENCE_COLOURS = ['#8b8f91', '#9a6a4a', '#6f7c86', '#a3a7a3', '#7e4a30', '#86847a'];
@@ -200,7 +200,7 @@ export class SkrotenMeshes {
     let lowerTop = 0;
     for (const w of layout.yardCars) {
       const geo = carGeo(simpleType(w.model), w.colour),
-        y = standY(w.u, w.v) - (w.wrecked ? WRECK_SINK_M : 0),
+        y = standY(w.u, w.v) - WRECK_SINK_M, // all wrecks: the cars for sale are fleet cars
         squash = w.stack === 1 ? STACK_SQUASH : 1;
       if (w.stack === 1) {
         geo.computeBoundingBox();
@@ -368,23 +368,17 @@ export class SkrotenMeshes {
           const def = VEHICLES.find(v => v.id === id);
           if (!def) throw new Error('no model ' + id);
           const parts = flatten((await carModel(def)).clone(true)); // flatten updates its matrices: leave the shared one be
-          // the wrecks' paint is patched with rust and dirtier low down; the cars for sale keep theirs clean
-          for (const [cars, paintGeo] of [
-            [yardCars.filter(w => !w.wrecked), parts.paint],
-            [yardCars.filter(w => w.wrecked), rusted(parts.paint)],
-          ] as const) {
-            if (!cars.length) continue;
-            const body = new THREE.InstancedMesh(paintGeo, paint, cars.length),
-              trim = new THREE.InstancedMesh(parts.rest, paintMat, cars.length);
-            cars.forEach((w, i) => {
-              const m = placing(w.u, standY(w.u, w.v) - (w.wrecked ? WRECK_SINK_M : 0), w.v, w.turn, w.tilt, w.pitch);
-              body.setMatrixAt(i, m);
-              trim.setMatrixAt(i, m);
-              body.setColorAt(i, colour.set(w.colour).convertSRGBToLinear());
-            });
-            body.castShadow = trim.castShadow = body.receiveShadow = trim.receiveShadow = true;
-            group.add(body, trim);
-          }
+          // every one a wreck (the cars for sale are fleet cars): its paint patched with rust and dirtier low down
+          const body = new THREE.InstancedMesh(rusted(parts.paint), paint, yardCars.length),
+            trim = new THREE.InstancedMesh(parts.rest, paintMat, yardCars.length);
+          yardCars.forEach((w, i) => {
+            const m = placing(w.u, standY(w.u, w.v) - WRECK_SINK_M, w.v, w.turn, w.tilt, w.pitch);
+            body.setMatrixAt(i, m);
+            trim.setMatrixAt(i, m);
+            body.setColorAt(i, colour.set(w.colour).convertSRGBToLinear());
+          });
+          body.castShadow = trim.castShadow = body.receiveShadow = trim.receiveShadow = true;
+          group.add(body, trim);
         }),
       );
     } catch (e) {
@@ -428,15 +422,11 @@ function liftRing(ws: Workshop) {
   geo.rotateX(-Math.PI / 2);
   // each corner on the floor, which slopes (some 8 % along the bay): a flat ring would sink in at one end and float at the other
   const pos = geo.getAttribute('position');
-  for (let i = 0; i < pos.count; i++) pos.setY(i, bx * pos.getX(i) + cz * pos.getZ(i) + LIFT_RING_LIFT_M);
+  for (let i = 0; i < pos.count; i++) pos.setY(i, bx * pos.getX(i) + cz * pos.getZ(i) + LIFT_RING_FLOAT_M);
   geo.computeVertexNormals();
   const ring = new THREE.Mesh(
     geo,
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color(SKROT_COLOUR).convertSRGBToLinear(),
-      transparent: true,
-      opacity: 0.8,
-      depthWrite: false,
+    Object.assign(ringMaterial(SKROT_COLOUR), {
       polygonOffset: true, // drawn over the floor it lies on, even far off where depth is coarse
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
@@ -448,8 +438,9 @@ function liftRing(ws: Workshop) {
 }
 
 /** Plåt-Pelle: blue overalls, a red cap with a peak, and a grey beard. Standing at the origin, facing −z. */
-function platPelle(): Person {
-  const owner = personParts('#2f4f7f', '#2f4f7f', '#b8322a');
+export function platPelle(): Person {
+  // a real shadow, unlike the pedestrians: he stands still, close up, among things that all cast one, and it's 3 draw calls
+  const owner = personParts('#2f4f7f', '#2f4f7f', '#b8322a', false, true);
   owner.add(
     new THREE.Mesh(
       boxGeo([
@@ -885,7 +876,7 @@ function flatten(root: THREE.Object3D) {
   };
   root.traverse(n => {
     if (!(n instanceof THREE.Mesh)) return;
-    const isPaint = !!body && under(n, body) && (n === body || n.name.startsWith(BODY_NODE + '_')), // as VehicleVisuals.paint picks it
+    const isPaint = !!body && under(n, body) && isPaintedPanel(n.name), // as VehicleVisuals.paint picks it
       src = n.geometry as THREE.BufferGeometry,
       idx = src.index,
       P = src.attributes.position!,

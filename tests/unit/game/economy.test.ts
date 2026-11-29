@@ -5,7 +5,6 @@ import {
   earn,
   FINE_PER_STAR_KR,
   fine,
-  lotPrice,
   newWallet,
   pay,
   REPAIR_MIN_KR,
@@ -17,6 +16,7 @@ import {
   TRISS_KR,
   TRISS_PLAN,
   TRISS_TICKETS,
+  TYRE_KR,
   trissPrize,
 } from '../../../src/game/economy';
 import { DMG_MAX } from '../../../src/game/health';
@@ -120,6 +120,11 @@ describe('what Skroten pays for a car', () => {
     expect(carPrice('volvo', 'volvo240', DMG_MAX)).toBe(SCRAP_KR);
   });
 
+  it('takes a tyre off for a flat, never below the scrap price', () => {
+    expect(carPrice('volvo', 'volvo240', DMG_MAX / 2, true)).toBe(450 - TYRE_KR);
+    expect(carPrice('volvo', 'volvo240', DMG_MAX, true)).toBe(SCRAP_KR);
+  });
+
   it('never buys a police car', () => {
     expect(carPrice('polis', 'xc70-police', 0)).toBeNull();
     expect(carPrice('polis', undefined, 0)).toBeNull();
@@ -135,27 +140,6 @@ describe('what Plåt-Pelle asks for a car on his lot', () => {
     expect(salePrice('saab', undefined)).toBe(2500); // by type when the model has no price
     expect(salePrice('polis', undefined)).toBeNull();
   });
-
-  it('asks less for one that got knocked about, rounded up to hundreds, and sells no wreck', () => {
-    expect(lotPrice(2000, 0)).toBe(2000);
-    expect(lotPrice(2000, 30)).toBe(1500); // 100 + 1 900 × 0.7 = 1 430
-    expect(lotPrice(2000, 99)).toBe(2 * SCRAP_KR); // 119
-    expect(lotPrice(2000, DMG_MAX)).toBeNull();
-  });
-
-  it('always asks more than Skroten pays for the same car, so nothing is bought and sold back at a profit', () => {
-    for (const [type, model] of [
-      ['volvo', 'volvo240'],
-      ['saab', 'saab900'],
-      ['volvo', 'xc70'],
-      ['volvo', 'impala1970'],
-      ['saab', 'micra-k11'],
-      ['epa', 'duett-epa'],
-      ['traktor', undefined],
-    ] as const)
-      for (let dmg = 0; dmg < DMG_MAX; dmg++)
-        expect(lotPrice(salePrice(type, model)!, dmg)!).toBeGreaterThan(carPrice(type, model, dmg)!);
-  });
 });
 
 describe('what Plåt-Pelle asks to mend a car', () => {
@@ -169,5 +153,11 @@ describe('what Plåt-Pelle asks to mend a car', () => {
     expect(repairPrice('volvo', 'volvo240', 0)).toBe(0);
     expect(repairPrice('volvo', 'volvo240', 1)).toBe(REPAIR_MIN_KR);
     expect(repairPrice('polis', 'xc70-police', 50)).toBeNull();
+  });
+
+  it('adds a tyre for a flat, alone or on top of the damage, and still never mends a police car', () => {
+    expect(repairPrice('volvo', 'volvo240', 0, true)).toBe(TYRE_KR);
+    expect(repairPrice('volvo', 'volvo240', DMG_MAX / 2, true)).toBe(200 + TYRE_KR);
+    expect(repairPrice('polis', 'xc70-police', 0, true)).toBeNull();
   });
 });

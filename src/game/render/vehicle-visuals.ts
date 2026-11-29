@@ -1,13 +1,39 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { Decal } from '../sim/paint-jobs';
-import { decalMeshes, disposeDecal, type Panel } from './paint-decals';
-import { BODY_NODE, type VehicleId, vehicleDefinition, WHEEL_NODES } from './vehicle-registry';
+import { DECALS, type Decal, isMetallicPaint } from '../sim/paint-jobs';
+import { decalMeshes, disposeDecal, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
+import { METALLIC_FINISH, setFlakes } from './paint-flakes';
+import {
+  BEACON_PARTS,
+  BODY_NODE,
+  COCKPIT_NODE,
+  GLASS_PREFIX,
+  isPaintedPanel,
+  type VehicleId,
+  vehicleDefinition,
+  WHEEL_NODES,
+} from './vehicle-registry';
 
-type Car = { mesh: THREE.Object3D; x: number; z: number; h: number };
+type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: number; flat?: number }; // flat: the burst tyre, as on the sim's Car
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
-type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean };
+type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; y: number }; // y: the pivot's height with the tyre whole
+type Finish = { metalness: number; roughness: number };
+
+// how far up the model's sides its paint shows, cast against all of the model but its glass and, while you sit in it, the
+// driver's view's interior, whose seats a ray through a thin or open door would hit before the paint
+function sideSpan(root: THREE.Object3D, frame: THREE.Object3D): SideSpan {
+  const cabin = new Set<THREE.Object3D>();
+  root.getObjectByName(COCKPIT_NODE)?.traverse(o => cabin.add(o));
+  const solid: THREE.Object3D[] = [],
+    paint = new Set<THREE.Object3D>();
+  root.traverse(node => {
+    if (!(node instanceof THREE.Mesh) || node.name.startsWith(GLASS_PREFIX) || cabin.has(node)) return;
+    solid.push(node);
+    if (isPaintedPanel(node.name)) paint.add(node);
+  });
+  return sideSpanByRays(solid, paint, frame.matrixWorld);
+}
 type View = {
   car: Car;
   definition: Definition;
@@ -28,12 +54,42 @@ type View = {
   decal: Decal | null; // Plåt-Pelle's decal, and its meshes on the loaded model's body
   decals: THREE.Mesh[];
 };
-const GLASS_NODE = 'glass'; // a model's windows are the nodes named glass…; a decal stays off them
 const DETAIL_RANGE_M = 120,
   DETAIL_KEEP_M = 15, // a detailed car keeps its model until it is this much further away than the next candidate, so it doesn't pop back and forth
   DETAIL_CAP_COARSE = 3,
   DETAIL_CAP_DESKTOP = 8,
-  REFRESH_SECONDS = 0.35;
+  REFRESH_SECONDS = 0.35,
+  // a part casts a shadow only if it has this much surface (m²): the body, the bumpers, the trim; not lamps, grilles,
+  // rims or beacons, whose shadows are a texel or two at the game's shadow resolution (about 0.1 m) but cost a draw call
+  // each. Area, not size: a part merged per material (tools/vehicle-parts.ts) spans the whole car however small it is.
+  SHADOW_MIN_AREA_M2 = 1,
+  FLAT_SQUASH = 0.7; // a flat tyre's height, as a share of a whole one; it sinks to keep touching the ground
+const areas = new WeakMap<THREE.BufferGeometry, number>(),
+  _a = new THREE.Vector3(),
+  _b = new THREE.Vector3(),
+  _c = new THREE.Vector3();
+/** A geometry's surface area in its own units, once per geometry: the models' clones share theirs. */
+function surfaceArea(geometry: THREE.BufferGeometry) {
+  let area = areas.get(geometry);
+  if (area !== undefined) return area;
+  const position = geometry.attributes.position!,
+    index = geometry.index,
+    count = index ? index.count : position.count;
+  area = 0;
+  for (let i = 0; i + 2 < count; i += 3) {
+    _a.fromBufferAttribute(position, index ? index.getX(i) : i);
+    _b.fromBufferAttribute(position, index ? index.getX(i + 1) : i + 1).sub(_a);
+    _c.fromBufferAttribute(position, index ? index.getX(i + 2) : i + 2).sub(_a);
+    area += _b.cross(_c).length() / 2;
+  }
+  areas.set(geometry, area);
+  return area;
+}
+/** The body and the tyres always cast; glass never does (a car's shadow is its shell); other parts by their area. */
+function castsShadow(node: THREE.Mesh) {
+  if (node.name === BODY_NODE || (WHEEL_NODES as readonly string[]).includes(node.name)) return true;
+  return !node.name.startsWith('glass_') && surfaceArea(node.geometry) >= SHADOW_MIN_AREA_M2;
+}
 // Rendering owns resource lifetime; no simulation or gameplay rules are mutated.
 export class VehicleVisuals {
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -77,7 +133,7 @@ export class VehicleVisuals {
           spin.add(node);
           pivot.add(spin);
           root.add(pivot);
-          view.wheels.push({ pivot, spin, front: i < 2 });
+          view.wheels.push({ pivot, spin, front: i < 2, y: pivot.position.y });
         }
         const body = root.getObjectByName(BODY_NODE)!,
           sprung = new THREE.Group();
@@ -86,9 +142,9 @@ export class VehicleVisuals {
         root.add(sprung);
         root.traverse(node => {
           if (!(node instanceof THREE.Mesh)) return;
-          node.castShadow = !this.coarse;
+          node.castShadow = !this.coarse && castsShadow(node);
           node.receiveShadow = true;
-          if (view.definition.police && /^lamp_(blue_module|police_grille)/.test(node.name)) {
+          if (view.definition.police && BEACON_PARTS.test(node.name)) {
             node.material = node.material.clone();
             view.materials.add(node.material);
             node.material.emissive.set(0x176cff).convertSRGBToLinear();
@@ -121,14 +177,23 @@ export class VehicleVisuals {
     view.color = color;
     if (!view.root) return;
     const body = view.root.getObjectByName(BODY_NODE);
+    const metallic = isMetallicPaint(color);
     const recolor = (material: THREE.MeshStandardMaterial) => {
-      const m = view.materials.has(material) ? material : material.clone();
+      // the driver's view's clipped clone is the cockpit's own (cockpit.ts): recoloured where it is, as a clone would keep a
+      // copy of its clip planes, frozen where the cut was, and the cockpit disposes it and repaints these when you leave
+      const clipped = !!material.clippingPlanes?.length,
+        m = clipped || view.materials.has(material) ? material : material.clone();
       m.color.set(color).convertSRGBToLinear();
-      view.materials.add(m);
+      m.userData.paintFinish ??= { metalness: m.metalness, roughness: m.roughness }; // the model's own, for any other paint
+      const base = m.userData.paintFinish as Finish;
+      m.metalness = metallic ? METALLIC_FINISH.metalness : base.metalness;
+      m.roughness = metallic ? METALLIC_FINISH.roughness : base.roughness;
+      setFlakes(m, metallic);
+      if (!clipped) view.materials.add(m);
       return m;
     };
     body?.traverse(node => {
-      if (!(node instanceof THREE.Mesh) || (node !== body && !node.name.startsWith(BODY_NODE + '_'))) return;
+      if (!(node instanceof THREE.Mesh) || !isPaintedPanel(node.name)) return;
       node.material = Array.isArray(node.material) ? node.material.map(recolor) : recolor(node.material);
     });
   }
@@ -157,18 +222,25 @@ export class VehicleVisuals {
       const toFrame = frame.matrixWorld.clone().invert(),
         panels: Panel[] = [];
       body.traverse(node => {
-        if (!(node instanceof THREE.Mesh) || (node !== body && !node.name.startsWith(BODY_NODE + '_'))) return;
+        if (!(node instanceof THREE.Mesh) || !isPaintedPanel(node.name)) return;
         panels.push({ geometry: node.geometry, toFrame: toFrame.clone().multiply(node.matrixWorld) });
       });
       const glass = new THREE.Box3(),
         part = new THREE.Box3();
       root.traverse(node => {
-        if (!(node instanceof THREE.Mesh) || !node.name.startsWith(GLASS_NODE)) return;
+        if (!(node instanceof THREE.Mesh) || !node.name.startsWith(GLASS_PREFIX)) return;
         node.geometry.boundingBox ?? node.geometry.computeBoundingBox();
         glass.union(part.copy(node.geometry.boundingBox!).applyMatrix4(toFrame.clone().multiply(node.matrixWorld)));
       });
       const toBody = toFrame.clone().multiply(body.matrixWorld).invert();
-      view.decals = decalMeshes(view.decal, view.color ?? '#ffffff', panels, glass.isEmpty() ? null : glass);
+      view.decals = decalMeshes(
+        view.decal,
+        view.color ?? '#ffffff',
+        panels,
+        glass.isEmpty() ? null : glass,
+        view.decal === DECALS.RALLY_NUMBER ? sideSpan(root, frame) : null, // only the number is sized by its door
+        'rallyNumber' in view.definition ? view.definition.rallyNumber : undefined,
+      );
       for (const m of view.decals) {
         m.geometry.applyMatrix4(toBody); // into the geometry, not the mesh's transform, which can't hold a shear
         body.add(m);
@@ -219,8 +291,12 @@ export class VehicleVisuals {
         ? -Math.max(-0.6, Math.min(0.6, Math.atan((view.definition.wheelbase * dh) / advance)))
         : 0;
     if (distance < 20) view.travel += advance;
-    for (const w of view.wheels) {
+    for (let i = 0; i < view.wheels.length; i++) {
+      const w = view.wheels[i]!,
+        squash = i === car.flat ? FLAT_SQUASH : 1; // wheels are in WHEEL_NODES' order, the same as Car.flat's WHEEL
       w.pivot.rotation.y = w.front ? steering : 0;
+      w.pivot.scale.y = squash;
+      w.pivot.position.y = w.y - (1 - squash) * view.definition.radius;
       w.spin.rotation.x = -view.travel / view.definition.radius;
     }
     view.x = car.x;
@@ -237,10 +313,12 @@ export class VehicleVisuals {
       this.views.sort((a, b) => a.distance - b.distance);
       let count = 0;
       for (const view of this.views) {
+        // a car for sale on Skroten's lot always shows its model, outside the cap: it's what you're asked to pay for, and the
+        // lot's cars would fill the cap between them and leave the car you came in as a box
         view.selected =
           view.status !== 'failed' &&
           view.distance < DETAIL_RANGE_M &&
-          count++ < (this.coarse ? DETAIL_CAP_COARSE : DETAIL_CAP_DESKTOP);
+          (!!view.car.saleKr || count++ < (this.coarse ? DETAIL_CAP_COARSE : DETAIL_CAP_DESKTOP));
         if (view.selected) this.loadModel(view);
         this.updateVisibility(view);
       }
@@ -273,6 +351,7 @@ export class VehicleVisuals {
             spin: w.spin.rotation.x,
           })),
           fallback: view.fallback.visible,
+          decals: view.decals.length, // the decal's meshes built on the model: an empty projection would show nothing
         }
       : null;
   }

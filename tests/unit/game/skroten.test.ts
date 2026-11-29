@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Car } from '../../../src/game/cars';
-import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '../../../src/game/economy';
+import { type Car, NO_FLAT, WHEEL } from '../../../src/game/cars';
+import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '../../../src/game/economy';
 import type { MenuItem } from '../../../src/game/pets';
 import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
 import { noMods } from '../../../src/game/sim/upgrades';
@@ -28,6 +28,7 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
     mods: noMods(),
     decal: null,
     dmg: 0,
+    flat: NO_FLAT,
     x: 0,
     z: 0,
     v: 0,
@@ -48,11 +49,16 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
     liftAt: LIFT,
     modelId: () => o.model,
     carName: () => 'Volvo 240',
+    warmPaint: c => void calls.push('warm ' + c.type),
     wallet,
     sellCar: c => {
       calls.push('sold ' + c.type);
       game.inCar = false;
       game.pcar = null;
+    },
+    getOut: () => {
+      calls.push('out');
+      game.inCar = false;
     },
   };
   return {
@@ -83,6 +89,14 @@ describe('Skroten', () => {
     expect(t.wallet.kr).toBe(450);
     expect(t.calls[0]).toBe('sold volvo');
     expect(t.game.inCar).toBe(false);
+  });
+
+  it('offers a tyre less for a car with a flat', () => {
+    const t = skroten({ model: 'volvo240', car: { dmg: 50, flat: WHEEL.REAR_LEFT } });
+    t.s.open();
+    expect(t.menu()!.title).toContain(fmtKr(450 - TYRE_KR));
+    t.choose('sell');
+    expect(t.wallet.kr).toBe(450 - TYRE_KR);
   });
 
   it('keeps the car when you say no', () => {
@@ -177,7 +191,7 @@ describe('Plåt-Pelle mends the car on the lift', () => {
   it('names his price for the damage, and mends the car once you pay', () => {
     const t = skroten({ model: 'volvo240', car: { dmg: 50 }, kr: 500 });
     t.driveOntoLift();
-    expect(t.s.lift()).toBe(200);
+    expect(t.s.liftRepairKr()).toBe(200);
     expect(t.s.open()).toBe(true);
     expect(t.menu()!.kind).toBe('skrot-lift');
     expect(t.menu()!.title).toContain(fmtKr(200));
@@ -186,6 +200,25 @@ describe('Plåt-Pelle mends the car on the lift', () => {
     expect(t.wallet.kr).toBe(300);
     expect(t.game.inCar).toBe(true);
     expect(t.menu()!.items.map(([k]) => k)).not.toContain('fix'); // the menu comes back, for an upgrade
+  });
+
+  it('puts a new tyre on a flat, with or without damage, and the car drives straight again', () => {
+    const t = skroten({ model: 'volvo240', car: { dmg: 0, flat: 1 }, kr: 500 });
+    t.driveOntoLift();
+    expect(t.s.liftRepairKr()).toBe(TYRE_KR);
+    expect(t.s.open()).toBe(true);
+    expect(t.menu()!.title).toContain('däck');
+    t.choose('fix');
+    expect(t.g.game.pcar!.flat).toBe(NO_FLAT);
+    expect(t.wallet.kr).toBe(500 - TYRE_KR);
+    const both = skroten({ model: 'volvo240', car: { dmg: 50, flat: 2 }, kr: 1000 });
+    both.driveOntoLift();
+    expect(both.s.liftRepairKr()).toBe(200 + TYRE_KR);
+    both.s.open();
+    expect(both.menu()!.title).toContain('tilltufsad, å punka på köpet');
+    both.choose('fix');
+    expect(both.g.game.pcar).toMatchObject({ dmg: 0, flat: NO_FLAT });
+    expect(both.wallet.kr).toBe(1000 - 200 - TYRE_KR);
   });
 
   it('names the new price instead of taking it when the car took more damage with the menu open', () => {
@@ -235,7 +268,7 @@ describe('Plåt-Pelle mends the car on the lift', () => {
     ] as const) {
       const t = skroten({ ...o, kr: 1000 } as Parameters<typeof skroten>[0]);
       t.driveOntoLift();
-      expect(t.s.lift()).toBeNull();
+      expect(t.s.liftRepairKr()).toBeNull();
       expect(t.s.open()).toBe(false);
       expect(t.menu()).toBeNull();
       expect(t.calls.at(-1)).toContain(says);
@@ -245,7 +278,7 @@ describe('Plåt-Pelle mends the car on the lift', () => {
   it('offers nothing off the lift, keeps the menu only while the car stands on it, and mends none that left', () => {
     const t = skroten({ car: { dmg: 50 }, kr: 500 });
     t.leaveRing();
-    expect(t.s.lift()).toBeNull();
+    expect(t.s.liftRepairKr()).toBeNull();
     expect(t.s.open()).toBe(false);
     t.driveOntoLift();
     t.s.open();
@@ -264,10 +297,36 @@ describe('Plåt-Pelle upgrades the car on the lift', () => {
   it('lists the upgrades and a respray for a whole car, and nothing to mend', () => {
     const t = skroten({ kr: 0 });
     t.driveOntoLift();
-    expect(t.s.lift()).toBe(0);
+    expect(t.s.liftRepairKr()).toBe(0);
     expect(t.s.open()).toBe(true);
     expect(t.menu()!.title).toBe('Plåt-Pelle: ”Fin Volvo 240! Va ska ja göra mä den?”');
-    expect(keys(t)).toEqual(['engine', 'springs', 'body', 'paint', 'special', 'decal', 'no']);
+    expect(keys(t)).toEqual(['engine', 'springs', 'body', 'paint', 'special', 'decal', 'out', 'no']);
+  });
+
+  it('opens nothing and says nothing for a whole police car or with the police after you, so E gets you out', () => {
+    for (const o of [{ car: { type: 'polis' } }, { stars: 1 }] as const) {
+      const t = skroten({ ...o, car: { dmg: 0, ...('car' in o ? o.car : {}) }, kr: 1000 });
+      t.driveOntoLift();
+      expect(t.s.liftRepairKr()).toBeNull();
+      expect(t.s.open()).toBe(false);
+      expect(t.menu()).toBeNull();
+      expect(t.calls).toEqual([]);
+    }
+  });
+
+  it('gets you out from the menu, since E on the lift opens it instead', () => {
+    const t = skroten({ kr: 0 });
+    t.driveOntoLift();
+    t.s.open();
+    t.choose('out');
+    expect(t.calls).toEqual(['out']);
+    expect(t.game.inCar).toBe(false);
+    const rolling = skroten({ kr: 0 });
+    rolling.driveOntoLift();
+    rolling.s.open();
+    rolling.g.game.pcar!.v = 10; // picked before the menu noticed the car moving
+    rolling.choose('out');
+    expect(rolling.calls).toEqual([]);
   });
 
   it('fits an upgrade once you pay, and leaves it off the menu after', () => {
@@ -278,11 +337,11 @@ describe('Plåt-Pelle upgrades the car on the lift', () => {
     expect(t.g.game.pcar!.mods).toEqual({ engine: true, springs: false, body: false });
     expect(t.wallet.kr).toBe(2000 - UPGRADE_KR.engine);
     expect(t.calls.at(-1)).toContain('Nu går ho!');
-    expect(keys(t)).toEqual(['springs', 'body', 'paint', 'special', 'decal', 'no']);
+    expect(keys(t)).toEqual(['springs', 'body', 'paint', 'special', 'decal', 'out', 'no']);
     t.choose('body');
     t.choose('springs');
     expect(t.g.game.pcar!.mods).toEqual({ engine: true, springs: true, body: true });
-    expect(keys(t)).toEqual(['paint', 'special', 'decal', 'no']);
+    expect(keys(t)).toEqual(['paint', 'special', 'decal', 'out', 'no']);
   });
 
   it('fits nothing once the police are after you, and closes the menu after a refused job', () => {
@@ -350,6 +409,7 @@ describe("Plåt-Pelle's limited paint jobs", () => {
   it('sprays one of his special paints, which no car comes in', () => {
     const t = onLift(1000);
     t.choose('special');
+    expect(t.calls).toContain('warm volvo'); // the drawing gets ready while he offers them
     expect(t.menu()!.kind).toBe('skrot-special');
     expect(t.menu()!.items.map(([, label]) => label.replace(/<[^>]+>/g, ''))).toEqual([
       ...WORKSHOP_PAINTS.map(p => p.name),
@@ -361,6 +421,16 @@ describe("Plåt-Pelle's limited paint jobs", () => {
     expect(t.menu()!.kind).toBe('skrot-lift');
     t.choose('special');
     expect(t.menu()!.items).toHaveLength(WORKSHOP_PAINTS.length); // the paint it has is left out
+  });
+
+  it('resprays a specially painted car in any of its stock colours, which takes the special paint off', () => {
+    const t = onLift(1000);
+    t.choose('special');
+    t.choose('p0');
+    t.choose('paint');
+    expect(t.menu()!.items).toHaveLength(specFor('volvo').cols.length + 1); // every stock colour, and no
+    t.choose('p0');
+    expect(t.g.game.pcar!.color).toBe(specFor('volvo').cols[0]);
   });
 
   it('paints a decal on, swaps it for another, and takes it off for free', () => {
@@ -433,26 +503,12 @@ describe('Skroten sells the cars on its lot', () => {
   // you stand on foot `away` m from a Volvo on the lot that costs 2 000, with `kr` in your pocket
   function lot(o: { kr?: number; stars?: number; away?: number } = {}) {
     const t = skroten({ kr: o.kr ?? 5000, stars: o.stars }),
-      car = { type: 'volvo', x: 0, z: 0, saleKr: 2000, owned: false, dmg: 0 } as Car;
+      car = { type: 'volvo', x: 0, z: 0, saleKr: 2000, owned: false, dmg: 0, flat: NO_FLAT } as Car;
     t.game.inCar = false;
     t.game.pcar = null;
     Object.assign(t.g.player, { x: o.away ?? 2, z: 0 });
     return { ...t, car };
   }
-
-  it('asks less for a car that got knocked about, and sells no wreck', () => {
-    const dented = lot();
-    dented.car.dmg = 30;
-    dented.s.offerCar(dented.car);
-    dented.choose('buy');
-    expect(dented.wallet.kr).toBe(5000 - 1500);
-    const wreck = lot();
-    wreck.car.dmg = 100;
-    wreck.s.offerCar(wreck.car);
-    expect(wreck.menu()).toBeNull();
-    expect(wreck.calls.at(-1)).toContain('kaputt');
-    expect(wreck.car.owned).toBe(false);
-  });
 
   it('sells nothing to someone who walked off, and closes the menu once the police are after you', () => {
     const away = lot();
@@ -475,7 +531,6 @@ describe('Skroten sells the cars on its lot', () => {
     t.choose('buy');
     expect(t.wallet.kr).toBe(3000);
     expect(t.car.owned).toBe(true);
-    expect(t.car.bought).toBe(true);
     expect(t.car.saleKr).toBe(0);
     expect(t.calls[0]).toContain('Den ä din nu');
   });
@@ -525,7 +580,6 @@ describe('Skroten sells the cars on its lot', () => {
       pitch: 0,
       model,
       colour: '#1f3b6a',
-      wrecked: false,
       stack: 0,
     });
     const types: Record<string, 'volvo' | 'saab'> = { volvo240: 'volvo', saab900: 'saab', impala1970: 'volvo' },

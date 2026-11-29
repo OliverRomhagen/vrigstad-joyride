@@ -44,8 +44,10 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
     liftAt: LIFT,
     modelId: () => undefined,
     carName: () => 'Volvo 240',
+    warmPaint: () => {},
     wallet,
     sellCar: () => {},
+    getOut: () => {},
     garage: c => garage.open(c),
   });
   const garage = new Garage({ skroten, game, wallet, carName: () => 'Volvo 240' });
