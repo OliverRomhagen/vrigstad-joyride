@@ -64,6 +64,7 @@
         "!src/game/capture-hook.ts",
         "!src/game/devconsole.ts",
         "!src/game/confetti.ts",
+        "!src/game/coords-line.ts",
         "!src/game/pickadoll.ts",
         "!src/game/garage-hud.ts"
       ],
