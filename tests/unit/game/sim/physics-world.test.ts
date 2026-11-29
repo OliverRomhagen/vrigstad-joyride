@@ -555,4 +555,41 @@ describe('PhysicsWorld', () => {
     expect(w.takePushBack(c)).toBe(0);
     w.dispose();
   });
+
+  it('brings a pyramid of bales down when a car knocks one at its foot loose', () => {
+    // 4 + 3 + 2 + 1 bales 1.5 m across, a row along x from x 10, 0.12 m apart, each above in the groove of two under it
+    const d = 1.5,
+      step = d + 0.12,
+      layer = Math.sqrt(d ** 2 - (step / 2) ** 2),
+      props: PropSpec[] = [];
+    for (let k = 0; k < 4; k++)
+      for (let i = 0; i < 4 - k; i++)
+        props.push({
+          ...bale(),
+          x: 10 + (i + k / 2) * step,
+          z: 0,
+          rotationY: Math.PI / 2,
+          depthM: d,
+          heightM: d,
+          widthM: 1.3,
+          baseY: k * layer,
+        });
+    const w = world(flat, props),
+      c = car(0, 0);
+    // stood still with the car near, the pyramid stands: anchored, nothing slides or settles
+    for (let k = 0; k < 30; k++) {
+      c.x += 0.001;
+      w.follow([c], null, c);
+      w.step(1 / 60);
+    }
+    expect(w.loosened).toEqual([]);
+    for (let t = 0; t < 3; t += 1 / 60) {
+      if (c.x < 8) c.x += 10 / 60; // into the foot at 36 km/h, then stops
+      w.follow([c], null, c);
+      w.step(1 / 60);
+    }
+    expect(w.isLoose(9)).toBe(true); // the top one too
+    expect(w.propPose(9, pose()).y).toBeLessThan(3 * layer + d / 2 - 0.5); // and it has come down
+    w.dispose();
+  });
 });

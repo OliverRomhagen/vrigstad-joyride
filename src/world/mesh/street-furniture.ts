@@ -200,10 +200,29 @@ function roadsidePost(): FurnitureModel {
   };
 }
 
-/** A wrapped round silage bale lying on its side, about 1.2 m across and long, its axis along x. */
+/** a round bale's size (m): across, end to end, and how round its edges are */
+const BALE_DIAMETER_M = 1.5,
+  BALE_LENGTH_M = 1.3,
+  BALE_EDGE_M = 0.15;
+
+/** A wrapped round silage bale lying on its side, its edges rounded as the wrap pulls them, its axis along x. */
 function silageBale(wrap: number): FurnitureModel {
+  const r = BALE_DIAMETER_M / 2,
+    h = BALE_LENGTH_M / 2,
+    e = BALE_EDGE_M,
+    // the profile turned round the axis: from the middle of one end out, round the edge, along the side and back in
+    profile = [
+      [0, -h],
+      [r - e, -h],
+      [r - e + e * Math.sin(Math.PI / 4), -h + e - e * Math.cos(Math.PI / 4)],
+      [r, -h + e],
+      [r, h - e],
+      [r - e + e * Math.sin(Math.PI / 4), h - e + e * Math.cos(Math.PI / 4)],
+      [r - e, h],
+      [0, h],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
   return {
-    body: merge([[new THREE.CylinderGeometry(0.6, 0.6, 1.2, 14).rotateZ(Math.PI / 2).translate(0, 0.6, 0), wrap]]),
+    body: merge([[new THREE.LatheGeometry(profile, 12).rotateZ(Math.PI / 2).translate(0, r, 0), wrap]]),
   };
 }
 
@@ -302,7 +321,7 @@ export class StreetFurniture {
         mesh.name = `furniture:${id}${shadows ? '' : ':glass'}`;
         list.forEach((p, i) => {
           q.setFromAxisAngle(up, p.rotationY);
-          mesh.setMatrixAt(i, m.compose(v.set(p.x, groundAt(p.x, p.z), p.z), q, s.setScalar(p.scale)));
+          mesh.setMatrixAt(i, m.compose(v.set(p.x, groundAt(p.x, p.z) + (p.liftM ?? 0), p.z), q, s.setScalar(p.scale)));
           if (debugSources) mesh.setColorAt(i, tint.set(SOURCE_TINTS[SOURCE_INDEX[p.source]]).convertSRGBToLinear());
         });
         mesh.castShadow = shadows;

@@ -30,6 +30,8 @@ export interface FurniturePlacement {
   rotationY: number;
   scale: number;
   source: FurnitureSource;
+  /** raised this far above the ground under it (m): a bale stacked on others. Missing for what stands on the ground */
+  liftM?: number;
 }
 
 export interface FurnitureInput {
@@ -528,11 +530,24 @@ export class Placer {
     }
     this.occupy(c);
     this.placements.push(c);
+    this.count(c);
+    return true;
+  }
+
+  /**
+   * Accepts a candidate that rests on others placed already, unchecked: a bale on a pyramid's foot, which the foot's own
+   * checks cleared the ground for.
+   */
+  placeStacked(c: Candidate) {
+    this.placements.push(c);
+    this.count(c);
+  }
+
+  private count(c: Candidate) {
     const counts =
       this.generated[c.origin] ?? (Object.fromEntries(KINDS.map(k => [k, 0])) as Record<FurnitureKind, number>);
     counts[c.kind]++;
     this.generated[c.origin] = counts;
-    return true;
   }
 }
 

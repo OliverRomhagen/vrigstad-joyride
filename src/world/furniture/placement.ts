@@ -4,7 +4,7 @@
 // The steps: mapped objects, override additions, lamps (lamps.ts), benches (seats.ts), bins (bins.ts), what the houses
 // have at their street (homes.ts, #305), posts along the country roads (posts.ts, #305), bales in the fields (bales.ts, #305), override edits.
 import { FurnitureCode, RoadClass } from '../data';
-import { baleCandidates } from './bales';
+import { placeBales } from './bales';
 import { placeBins, TORGET_BINS } from './bins';
 import type { TorgetArea } from './context';
 import { FURNITURE, type FurnitureKind, SHORT_LAMP_EMITTER, SHORT_LAMP_MODEL } from './definitions';
@@ -61,7 +61,7 @@ export function placeFurniture(input: FurnitureInput): FurnitureLayout {
   placeBins(placer, torgetBenches, busBins);
   placeHomeItems(placer);
   for (const c of postCandidates(placer).sort(byOrder)) placer.tryPlace(c);
-  for (const c of baleCandidates(placer).sort(byOrder)) placer.tryPlace(c);
+  placeBales(placer);
   return {
     placements: applyOverrideEdits(placer.placements, input.overrides ?? []),
     torget: placer.torget,
@@ -109,7 +109,7 @@ function overrideAddition(o: Extract<FurnitureOverride, { op: 'add' }>): Furnitu
 /** Override removals and moves of generated objects, then the placements as plain data, sorted by kind and id. */
 function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: readonly FurnitureOverride[]) {
   let result = placed.map(
-    ({ id, kind, modelId, x, z, rotationY, scale, source }): FurniturePlacement => ({
+    ({ id, kind, modelId, x, z, rotationY, scale, source, liftM }): FurniturePlacement => ({
       id,
       kind,
       modelId,
@@ -118,6 +118,7 @@ function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: re
       rotationY,
       scale,
       source,
+      ...(liftM ? { liftM } : {}), // only on what is lifted, so the rest compare as they did
     }),
   );
   for (const o of overrides) {

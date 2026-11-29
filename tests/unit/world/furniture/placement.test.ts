@@ -20,6 +20,7 @@ import { FURNITURE } from '../../../../src/world/furniture/definitions';
 import type { FurnitureOverride } from '../../../../src/world/furniture/overrides';
 import {
   type FurnitureInput,
+  type FurniturePlacement,
   lampEmitters,
   placeFurniture,
   TORGET_TARGETS,
@@ -537,26 +538,60 @@ describe('placeFurniture: bales in the fields (#305)', () => {
   // a 300 m square field, 10 ha, away from any road
   const FIELD = { k: LandUse.FARMLAND, p: [-150, -150, 150, -150, 150, 150, -150, 150] };
 
-  it('lays short rows of bales inside a field, a row per 3 ha, each of one wrap', () => {
-    const { placements } = place({ world: { l: [FIELD] } });
-    const bales = kinds(placements, 'silage-bale');
-    const rows = new Map<string, typeof bales>();
+  // the bales in the field, by row: field and row from the id
+  const rowsOf = (bales: FurniturePlacement[]) => {
+    const rows = new Map<string, FurniturePlacement[]>();
     for (const b of bales) {
       const row = b.id.split(':').slice(2, 4).join(':');
       rows.set(row, [...(rows.get(row) ?? []), b]);
     }
-    expect(rows.size).toBe(3);
-    for (const row of rows.values()) {
-      expect(row.length).toBeGreaterThanOrEqual(3);
-      expect(row.length).toBeLessThanOrEqual(6);
+    return [...rows.values()];
+  };
+
+  it('lays short rows of bales inside a field, a row per 3 ha, each of one wrap, or now and then a pyramid', () => {
+    const { placements } = place({ world: { l: [FIELD] } });
+    const bales = kinds(placements, 'silage-bale');
+    const rows = rowsOf(bales);
+    expect(rows.length).toBe(3);
+    for (const row of rows) {
       expect(new Set(row.map(b => b.modelId)).size).toBe(1);
-      for (let i = 1; i < row.length; i++)
-        expect(Math.hypot(row[i].x - row[i - 1].x, row[i].z - row[i - 1].z)).toBeCloseTo(1.5, 6);
+      const ground = row.filter(b => !b.liftM);
+      if (ground.length === row.length) {
+        expect(row.length).toBeGreaterThanOrEqual(3);
+        expect(row.length).toBeLessThanOrEqual(6);
+        for (let i = 1; i < row.length; i++)
+          expect(Math.hypot(row[i].x - row[i - 1].x, row[i].z - row[i - 1].z)).toBeCloseTo(1.8, 6);
+      } else expect([ground.length, row.length]).toEqual([4, 10]); // a pyramid: 4 + 3 + 2 + 1
     }
     for (const b of bales) {
       expect(Math.abs(b.x)).toBeLessThanOrEqual(150 - 12);
       expect(Math.abs(b.z)).toBeLessThanOrEqual(150 - 12);
     }
+  });
+
+  it('stacks a pyramid of bales four at its foot, each above lying in the groove of the two under it', () => {
+    const pyramid = rowsOf(kinds(place({ world: { l: [FIELD] } }).placements, 'silage-bale')).find(r =>
+      r.some(b => b.liftM),
+    );
+    expect(pyramid).toBeDefined();
+    const { depthM: diameter } = FURNITURE['silage-bale'],
+      middle = (b: FurniturePlacement) => [b.x, (b.liftM ?? 0) + diameter / 2, b.z],
+      layers = new Map<number, FurniturePlacement[]>();
+    for (const b of pyramid ?? []) {
+      const lift = Math.round((b.liftM ?? 0) * 1000);
+      layers.set(lift, [...(layers.get(lift) ?? []), b]);
+    }
+    expect([...layers.values()].map(l => l.length)).toEqual([4, 3, 2, 1]);
+    const byHeight = [...layers.keys()].sort((a, b) => a - b).map(k => layers.get(k) ?? []);
+    for (let layer = 1; layer < byHeight.length; layer++)
+      for (const b of byHeight[layer]) {
+        // touching exactly two below it, each a diameter away, middle to middle
+        const touching = byHeight[layer - 1].filter(
+          u => Math.abs(Math.hypot(...middle(b).map((v, k) => v - middle(u)[k])) - diameter) < 1e-6,
+        );
+        expect(touching.length).toBe(2);
+        expect(b.rotationY).toBe(byHeight[0][0].rotationY);
+      }
   });
 
   it('puts none outside farmland, and the same ones every time', () => {

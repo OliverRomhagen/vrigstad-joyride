@@ -181,9 +181,9 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
   'silage-bale': {
     kind: 'silage-bale',
     modelId: 'silage-bale-white',
-    widthM: 1.2,
-    depthM: 1.2,
-    heightM: 1.2,
+    widthM: 1.3,
+    depthM: 1.5,
+    heightM: 1.5,
     clearanceM: 0.1,
     carriagewayClearanceM: 3,
     treeClearanceM: 1,

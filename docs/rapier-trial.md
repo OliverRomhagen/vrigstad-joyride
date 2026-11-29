@@ -69,7 +69,7 @@ And by eye: does a mailbox you drive into look and feel right? Screenshots or a 
   - The page with the flag off grows 3.8 to 4.5 KB compressed.
 - **Tunable while you play:** with `?dev&lab=rapier`, the console's `tune` changes `physics.gravity`, `physics.prop-join-distance`, `physics.prop-respawn-time` and `physics.prop-respawn-distance` at once (`src/game/sim/physics-tunables.ts`), and `?tune=physics.gravity:3` sets one at load. These are the first numbers a sandbox mode would hand to players.
 - **By eye:** a Volvo at 60 km/h throws a mailbox several metres, turning over. Traffic knocks over the odd mailbox too.
-- **Bales and posts (#305):** the roadside posts (3 kg) and the silage bales (700 kg) are props too. A bale is a cylinder lying on its side, so it rolls, and `physics.roll-damping` (2 per second, on its speed and its spin) makes it roll a few metres, slowly, rather than across the field: hit at 90 km/h, it rolls on 10 to 15 m.
+- **Bales and posts (#305):** the roadside posts (3 kg) and the silage bales (700 kg) are props too. A bale (1.5 m across, 1.3 m long) is a cylinder lying on its side, so it rolls, and `physics.roll-damping` (2 per second, on its speed and its spin) makes it roll a few metres, slowly, rather than across the field: hit at 90 km/h, it rolls on 10 to 15 m. About a third of the rows are pyramids, 4 + 3 + 2 + 1 bales: each upper bale is anchored on the ones under it until a knocked one touches it, so knocking one at the foot brings the pile down.
 
 ## Known limits of the trial
 

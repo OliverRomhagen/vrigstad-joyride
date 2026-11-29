@@ -110,7 +110,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       x: p.x,
       z: p.z,
       rotationY: p.rotationY,
-      baseY: g.groundAt(p.x, p.z),
+      baseY: g.groundAt(p.x, p.z) + (p.liftM ?? 0), // a bale on a pyramid lies on those under it
       widthM: (isLamp ? LAMP_POLE_M : size.widthM) * s,
       depthM: (isLamp ? LAMP_POLE_M : size.depthM) * s,
       heightM,
