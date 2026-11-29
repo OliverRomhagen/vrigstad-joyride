@@ -6,7 +6,7 @@ import { clamp, wrap } from '../../world/math';
 import type { GameState, ViewState } from '../state';
 import type { Sky } from './sky';
 import { SUN_DIR } from './stage';
-import { shadowFocus, steadyShadowCentre, stepShadowSun } from './sun-shadow';
+import { placeShadowBox, shadowFocus, stepShadowSun } from './sun-shadow';
 
 type Point = { x: number; z: number };
 const _player = { x: 0, y: 0, z: 0 }; // the player's feet, for the shadow's pivot: no allocation per frame
@@ -111,10 +111,15 @@ export class CameraRig {
     _player.x = T.x;
     _player.y = ty;
     _player.z = T.z;
-    const texelX = (box.right - box.left) / map.x,
-      texelY = (box.top - box.bottom) / map.y;
-    steadyShadowCentre(_pivot, _pivot, _player, _shadowSun, texelX, texelY);
-    steadyShadowCentre(target, _pivot, _focus, _shadowSun, texelX, texelY);
+    placeShadowBox(
+      target,
+      _pivot,
+      _player,
+      _focus,
+      _shadowSun,
+      (box.right - box.left) / map.x,
+      (box.top - box.bottom) / map.y,
+    );
     sun.position.set(target.x + _shadowSun.x * 400, target.y + _shadowSun.y * 400, target.z + _shadowSun.z * 400);
     skyDome.update(camera.position, now / 1000, dt);
     sun.intensity = this.g.sunIntensity * skyDome.sunFactor; // also centres the dome; the time of day sets the base, a cloud in front of the sun takes some away

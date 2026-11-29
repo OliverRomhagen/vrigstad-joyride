@@ -92,3 +92,21 @@ export function stepShadowSun(shadowSun: Vec3, sunDir: Vec3): boolean {
   shadowSun.z = sunDir.z;
   return true;
 }
+
+/**
+ * Places the shadow box at `box`, centred near `focus` (SHADOW_AHEAD_M ahead of the player), in whole pixels counted
+ * from `pivot`, which it first moves to the player in whole pixels. The image then turns about the player as the sun
+ * turns, and the pixels under their feet hold still. `pivot` starts as the player's position.
+ */
+export function placeShadowBox(
+  box: Vec3,
+  pivot: Vec3,
+  player: Vec3,
+  focus: Vec3,
+  sunDir: Vec3,
+  texelX: number,
+  texelY: number,
+): Vec3 {
+  steadyShadowCentre(pivot, pivot, player, sunDir, texelX, texelY);
+  return steadyShadowCentre(box, pivot, focus, sunDir, texelX, texelY);
+}

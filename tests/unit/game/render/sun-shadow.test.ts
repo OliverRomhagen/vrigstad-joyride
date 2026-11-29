@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
 import {
+  placeShadowBox,
   SHADOW_AHEAD_M,
   SHADOW_SUN_STEP_DEG,
   shadowFocus,
@@ -135,24 +136,31 @@ test('the shadows follow the sun only once it has turned a step, and at once fro
 test('with the box 50 m ahead, a turning sun holds the pixels still at the player only when the grid turns about them', () => {
   const player = new THREE.Vector3(800, 0, -600),
     focus = shadowFocus(new THREE.Vector3(), player.x, player.z, 0, player.x, player.z + 6) as THREE.Vector3,
-    turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.0046 / 60); // the day's pace, a frame at 60 fps
+    // the day's pace, a frame at 60 fps: the sun swings round and sinks at once
+    turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0.3, 1, 0.2).normalize(), 0.0046 / 60);
   const slide = (aboutPlayer: boolean) => {
     const sun = SUN.clone(),
-      pivot = player.clone(),
-      box = steadyShadowCentre(new THREE.Vector3(), pivot, focus, sun, TEXEL_M, TEXEL_M) as THREE.Vector3,
-      start = inShadowImage(player, box, sun);
+      shadowSun = new THREE.Vector3(),
+      pivot = player.clone().add(new THREE.Vector3(0.37, 0.2, -0.61).multiplyScalar(TEXEL_M)), // off the player's grid
+      box = new THREE.Vector3();
+    stepShadowSun(shadowSun, sun);
+    placeShadowBox(box, pivot, player, focus, shadowSun, TEXEL_M, TEXEL_M);
+    const start = inShadowImage(player, box, shadowSun);
     let worst = 0;
-    for (let frame = 0; frame < 60; frame++) {
+    for (let frame = 0; frame < 600; frame++) {
       sun.applyQuaternion(turn);
       if (aboutPlayer) {
-        steadyShadowCentre(pivot, pivot, player, sun, TEXEL_M, TEXEL_M);
-        steadyShadowCentre(box, pivot, focus, sun, TEXEL_M, TEXEL_M);
-      } else steadyShadowCentre(box, box, focus, sun, TEXEL_M, TEXEL_M);
-      const [a, b] = inShadowImage(player, box, sun);
+        stepShadowSun(shadowSun, sun);
+        placeShadowBox(box, pivot, player, focus, shadowSun, TEXEL_M, TEXEL_M);
+      } else {
+        shadowSun.copy(sun);
+        steadyShadowCentre(box, box, focus, shadowSun, TEXEL_M, TEXEL_M);
+      }
+      const [a, b] = inShadowImage(player, box, shadowSun);
       worst = Math.max(worst, offWhole(a - start[0]), offWhole(b - start[1])); // a whole texel lands on the same grid
     }
     return worst;
   };
-  expect(slide(false)).toBeGreaterThan(0.4); // about 2 texels in this second, turning about the box's centre, so every fraction
-  expect(slide(true)).toBeLessThan(0.01);
+  expect(slide(false)).toBeGreaterThan(0.4); // about 2 texels a second, turning about the box's centre, so every fraction
+  expect(slide(true)).toBeLessThan(0.05); // the pivot is up to half a texel off the player, so a hair of turn is left
 });
