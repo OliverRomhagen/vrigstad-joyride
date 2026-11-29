@@ -5,7 +5,7 @@ import { BuildingIndex } from '../../../src/world/buildings';
 import { ROAD_WIDTH_M, RoadUse, type WorldData } from '../../../src/world/data';
 import { houseFronts } from '../../../src/world/furniture/houses';
 import { Heightfield } from '../../../src/world/heightfield';
-import { layoutPlots, propertyLineM } from '../../../src/world/plots';
+import { DrivewaySource, layoutPlots, propertyLineM } from '../../../src/world/plots';
 import { pointInPolygon, polygonBounds, segmentDistance } from '../../../src/world/polygon';
 import { RoadNetwork } from '../../../src/world/roads';
 import { classifyStreetscape, sideSpecOf } from '../../../src/world/streetscape-rules';
@@ -32,7 +32,9 @@ describe('the plots on the real map', () => {
     const withDriveway = plots.filter(p => p.driveway);
     expect(withDriveway.length).toBeGreaterThan(0.95 * plots.length);
     // houses.ts ties only two of the 22 mapped driveways to a house; the rest are generated
-    expect(plots.filter(p => p.driveway?.source === 'mapped').length).toBe(fronts.filter(f => f.atDriveway).length);
+    expect(plots.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length).toBe(
+      fronts.filter(f => f.atDriveway).length,
+    );
     expect(buildMs).toBeLessThan(400); // the budget in the game is #401's 40 ms; this only catches a runaway
   });
 

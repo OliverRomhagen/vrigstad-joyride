@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PlotOutlines } from '../../../../src/world/mesh/plot-outlines';
-import type { Plot } from '../../../../src/world/plots';
+import { DrivewaySource, type Plot } from '../../../../src/world/plots';
 
 const plot: Plot = {
   key: 'h0.0',
@@ -8,7 +8,7 @@ const plot: Plot = {
   side: 1,
   outline: [0, 5, 4, 5, 4, 9, 0, 9],
   house: [1, 6, 3, 6, 3, 8, 1, 8],
-  driveway: { p: [2, 2, 2, 6], widthM: 2, source: 'inferred' },
+  driveway: { p: [2, 2, 2, 6], widthM: 2, source: DrivewaySource.INFERRED },
 };
 
 describe('PlotOutlines', () => {
