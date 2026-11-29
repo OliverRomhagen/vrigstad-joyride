@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -63,5 +64,6 @@ export default defineConfig({
   define: { __BUILD__: JSON.stringify(buildStamp()) },
   // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
   build: { outDir: '../dist', rolldownOptions: { output: { comments: { legal: true } } } },
-  plugins: [viteSingleFile(), fontsAsFiles(), rapierAsFile()],
+  // Svelte for the DOM UI over the canvas (src/game/ui/, #51), never for the scene (ARCHITECTURE.md)
+  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile()],
 });
