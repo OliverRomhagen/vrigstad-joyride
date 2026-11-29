@@ -233,13 +233,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls are on for everyone, without a lab flag', async ({ page }) => {
+  test('ragdolls and the cel-shaded style are on for everyone, and their old lab flags are ignored', async ({
+    page,
+  }, testInfo) => {
     const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
-    // One page load: the old lab flag is ignored, so ragdolls are on without it and the lab list stays empty.
-    await page.goto('/index.html?lab=ragdoll');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
+    // One page load for both retired flags: neither shows up as an experiment, nor switches its feature off.
+    await page.goto('/index.html?lab=ragdoll,toon');
     await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
+    expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
+    await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
+    expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
     expect(errors).toEqual([]);
   });
 
@@ -257,7 +262,7 @@ test.describe('game (index.html)', () => {
     // Start and the HUD come before the fleet details, so a fleet failure can't hide a broken Start.
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
-    expect(await state(page)).toMatchObject({ started: true });
+    expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -340,19 +345,6 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(hits);
     await page.keyboard.up('KeyX');
-    expect(errors).toEqual([]);
-  });
-
-  test('?lab=toon draws the cel-shaded style without errors', async ({ page }, testInfo) => {
-    const errors = watchErrors(page);
-    await page.goto('/index.html?lab=toon');
-    await page.locator('#go').click();
-    expect(await state(page)).toMatchObject({ started: true, lab: ['toon'] });
-    // the style loads behind its flag, and a failure to load only warns: without this, the default look would pass
-    await expect.poll(async () => (await state(page)).styled).toBe(true);
-    await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
-    expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
-    await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
     expect(errors).toEqual([]);
   });
 
@@ -745,6 +737,12 @@ test.describe('game (index.html)', () => {
     };
     await expect(await run('adopt dog')).toHaveText('No pet called dog. Usage: adopt <cat>');
     await expect(await run('adopt cat')).toHaveText('Adopted a cat.');
+    // a player action by command, without its key (#366): enter and exit do what E does at a car
+    await expect(await run('car volvo240')).toHaveText('Parked a Volvo 240 next to you.');
+    await expect(await run('enter')).toHaveText('You are in the Volvo 240.');
+    expect(await state(page)).toMatchObject({ inCar: true });
+    await expect(await run('exit')).toHaveText('You got out of the Volvo 240.');
+    expect(await state(page)).toMatchObject({ inCar: false });
     const setLine = await run('tune set driving.grip 8'); // the tunables (#357)
     await expect(setLine).toHaveText(/^driving\.grip = 8 1\/s \(was [\d.]+\)$/);
     const was = (await setLine.textContent()).match(/was ([\d.]+)/)[1];
@@ -866,7 +864,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Plåt-Pelle mends, tunes and resprays a car on the lift in his workshop', async ({ page }, testInfo) => {
+  test('Plåt-Pelle mends, tunes, resprays and paints flames on a car on the lift', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/index.html?dev');
@@ -911,6 +909,13 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kr')).toHaveText('710 riksdaler');
     expect((await state(page)).carColor).not.toBe(carColor);
     await page.screenshot({ path: testInfo.outputPath('game-skroten-resprayed.png') });
+    // and flames, which only the workshop paints
+    await page.locator('#kmenu button', { hasText: 'Dekor' }).click();
+    await page.locator('#kmenu button', { hasText: 'Flammor' }).click();
+    await expect(page.locator('#kr')).toHaveText('210 riksdaler');
+    expect((await state(page)).carDecal).toBe('flames');
+    await expect.poll(async () => (await state(page)).activeVehicle?.status).toBe('loaded');
+    expect((await state(page)).activeVehicle.decals).toBeGreaterThan(0); // projected onto the model, not only set on the car
     await page.locator('#kmenu button', { hasText: 'Kliv ur' }).click(); // E on the lift opens the menu, so getting out is on it
     await expect.poll(async () => (await state(page)).inCar).toBe(false);
     expect(errors).toEqual([]);
