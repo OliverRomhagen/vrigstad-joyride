@@ -71,7 +71,7 @@ import {
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import type { GameState, ViewState } from './state';
 import { iconSvg } from './ui/icon';
-import { WeaponWheel } from './weapon-wheel';
+import { WeaponWheel } from './ui/weapon-wheel.svelte';
 
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
 // The shot still leaves from you, not from the camera, so something close beside you can be in its way
