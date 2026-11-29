@@ -40,6 +40,13 @@ body { isolation: isolate; }
 #sign { background: var(--sign); color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 3px 10px 4px; max-width: 100%;
   font-family: var(--display); font-weight: 600; font-size: 18px; letter-spacing: .02em; line-height: 1.15; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
 #sign small { display: block; font: 500 11px var(--body); opacity: .85; letter-spacing: 0; }
+/* where you stand (?debug=coords, the console's coords): quieter than the sign, a tap copies a link to the spot */
+#coords { border: 0; padding: 2px 7px 3px; max-width: 100%; text-align: left; cursor: pointer; pointer-events: auto; background: rgba(16, 22, 20, .55); color: rgba(244, 241, 230, .8);
+  font: 500 11px/1.3 var(--body); font-variant-numeric: tabular-nums; white-space: pre-wrap; }
+#coords small { display: block; font-size: 10px; opacity: .8; }
+#coords small:empty { display: none; }
+@media (hover: hover) { #coords:hover { color: var(--ink); } }
+#coords:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 #tr { grid-area: tr; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 #stars { padding: 2px 10px 4px; font-size: 26px; line-height: 1; letter-spacing: 3px; color: var(--dim); }
@@ -147,11 +154,8 @@ body { isolation: isolate; }
 #pets kbd, #menu kbd, .lab-weapon kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
 @media (pointer: coarse) { #pets kbd, #menu kbd, .lab-weapon kbd { display: none; } #pets, #menu, .lab-weapon { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
 #pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(12, 18, 16, .55); }
-#pause > div { width: min(100%, 320px); padding: 16px 20px 20px; border-top: 6px solid var(--gold); }
+#pause > div { width: min(100%, 340px); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 20px; border-top: 6px solid var(--gold); }
 #pause h2 { margin: 0 0 10px; font: 700 34px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
-#pause label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
-#pause input[type=range] { flex: 1; max-width: 150px; accent-color: var(--gold); }
-#pause input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--gold); }
 #resume { margin-top: 18px; width: 100%; padding: 10px; border: 0; border-radius: 4px; background: var(--gold); color: #1a1a14; cursor: pointer;
   font: 700 20px var(--display); letter-spacing: .06em; text-transform: uppercase; }
 #resume:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
@@ -165,7 +169,7 @@ body { isolation: isolate; }
   <canvas id="gl" tabindex="0" aria-label="Game view: Vrigstad at street level"></canvas>
   <div id="fail" hidden>This game needs WebGL, which this browser or view does not provide.</div>
   <div id="ui">
-    <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div></div>
+    <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
     <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="kr" class="plate"></div><div id="count" class="plate">Cars stolen: 0</div><div id="triss" class="plate" hidden></div><div id="treats" class="plate" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu</button></div>
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
@@ -184,8 +188,7 @@ body { isolation: isolate; }
   <!-- after the title card, so it paints over a Gripen! card that is up when the game pauses -->
   <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden><div class="plate">
     <h2 id="pause-t">Paused</h2>
-    <label>Look speed <input type="range" id="look-speed" step="0.05"></label>
-    <label>Invert look up/down <input type="checkbox" id="invert-y"></label>
+    <div id="pause-settings"></div>
     <button type="button" id="resume">Resume</button>
   </div></div>
   <div id="intro">

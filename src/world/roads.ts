@@ -33,8 +33,8 @@ const ROAD_LIFT_STEP_M = 0.03;
 export const roadLiftM = (c: RoadClass) => ROAD_LIFT_M - c * ROAD_LIFT_STEP_M;
 
 /**
- * how soft each surface is: the softer of two roads that meet sits lower, so the harder one draws on top. The ground
- * texture paints in the same order
+ * how soft each surface is: the softer of two roads that meet sits lower, so the harder one draws on top, and fades in
+ * from the harder one's colour (RoadRibbons); equal ones don't fade. The ground texture paints in the same order
  */
 export const SOFTNESS: Readonly<Record<Surface, number>> = {
   [Surface.UNKNOWN]: 0,
