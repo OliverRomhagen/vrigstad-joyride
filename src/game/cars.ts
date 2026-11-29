@@ -7,7 +7,7 @@ import { clamp, wrap } from '../world/math';
 import { nodeKey, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
 import { choice, command, optional } from './command-args';
-import type { Commands } from './commands';
+import { type Commands, UsageError } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
@@ -272,7 +272,7 @@ export class Fleet {
       'car',
       command({
         help: 'park a car next to you',
-        details: 'What you leave out is random, and a paint can stand alone: a random car in that paint.',
+        details: 'Optional arguments are randomized if left out. A paint can stand alone: a random car in that paint.',
         examples: ['car', 'car volvo240', 'car guldmetallic', 'car traktor guldmetallic'],
         args: [
           // the first word can be a paint, but help names the paints once, at the second
@@ -282,7 +282,7 @@ export class Fleet {
         run: ({ model: first, paint: second }) => {
           if (this.g.inCar) return 'Get out of the car first.';
           const isModel = first === undefined || models.has(first); // the names never overlap, so one word is whichever it names
-          if (!isModel && second !== undefined) return 'Give the model first, then the paint.';
+          if (!isModel && second !== undefined) throw new UsageError('Give the model first, then the paint.');
           const id = isModel && first !== undefined ? first : this.g.pick(ids),
             type = models.get(id)!, // choice() only gives back a name from the list
             named = isModel ? second : first,

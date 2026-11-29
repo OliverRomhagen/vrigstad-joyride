@@ -527,7 +527,7 @@ describe('the car command', () => {
   it('wants the model before the paint', () => {
     const { log, c } = withCommand();
     expect(c.run('car guldmetallic volvo240')).toContain('No paint called volvo240.');
-    expect(c.run('car guldmetallic röd')).toBe('Give the model first, then the paint.');
+    expect(c.run('car guldmetallic röd')).toBe('Give the model first, then the paint. Usage: car [model] [paint]');
     expect(log.models).toEqual([]);
   });
 
