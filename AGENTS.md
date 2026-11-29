@@ -108,12 +108,13 @@ An experiment is work that ships switched off for everyone, until a player opts 
 Claude Code's built-in `/code-review` checks a change against this file, so these rules apply to it as much as to a review by hand:
 
 - Start with the problem the PR solves, in one line, and ask whether this is the best way to solve it. A better alternative is the first finding: what it is, why it's better, and the rough cost to switch. If the approach holds, say so in one line. An alternative that widens the issue's scope is a follow-up.
+- When the PR answers Yes to "Does this need to be playtested before merge?", ask the person you're reviewing for before you draft anything: "Reviewing PR #n: it changes player experience and needs a playtest before merge. Did you playtest it?" Put their answer in the review as one line: "Playtested", with what they tried if they say, or "Not playtested". Don't answer for them: running the page yourself isn't a playtest.
 - Read the earlier reviews first. A point stays open until the current head fixes it; credit the fix when it's there.
 - Every finding has its file:line and the code or input that triggers it. A claim you couldn't confirm is marked **unverified**, or dropped; a check you couldn't run (not playable headless, code not on the branch) is **not assessed**, never passed.
 - Split the findings into **before merging** and **follow-ups**. A one-line fix goes inline as a suggestion block.
 - An agent posts the review only when asked.
 
-The automated review on each PR (Workflow, above) follows `.github/claude-review.md` instead where the two differ: it posts by itself, reports only findings and a short summary, and labels each finding by its kind rather than splitting them.
+The automated review on each PR (Workflow, above) follows `.github/claude-review.md` instead where the two differ: it posts by itself, reports only findings and a short summary, labels each finding by its kind rather than splitting them, and skips the playtest question, as it has no one to ask.
 
 ### Claude Code in this repo
 

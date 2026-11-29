@@ -13,6 +13,10 @@ Closes #
 
 <!-- What you ran or played, on which device, and what you didn't test (e.g. "not played on a phone"). -->
 
+## Does this need to be playtested before merge?
+
+<!-- Yes or No. Yes if it changes what players see or feel: visuals, driving feel, controls, the HUD, a new place or minigame, or a fix to any of these. -->
+
 ## Pics or it didn't happen
 
 <!-- Screenshots or a short clip of the change in the game or map. Remove this section if nothing visible changed. -->
