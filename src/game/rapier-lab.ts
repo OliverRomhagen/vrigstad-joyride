@@ -160,7 +160,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return world.loosened.length;
     },
     get awake() {
-      return world.awakeProps;
+      return failed ? 0 : world.awakeProps; // asks Rapier, which may not answer once it has failed
     },
     get stepMs() {
       return world.stepMs;

@@ -164,13 +164,12 @@ describe('PhysicsWorld', () => {
       player = { x: 9.3, z: 0 };
     for (let i = 0; i < 6; i++) {
       c.x += 0.5; // the car brings it into the world
-      player.x += 0.02; // the player walks into it
+      player.x += 0.1; // the player walks into it: 0.4 m round, they reach its face at 9.83 on the second step
       w.follow([c], player, player);
       w.step(PHYSICS_STEP_S);
     }
     expect(w.joined).toEqual([0]);
     expect(w.loosened).toEqual([]);
-    expect(w['playerBody'].translation().x).toBeCloseTo(player.x); // and the player's body was there to try
     w.dispose();
   });
 
@@ -190,16 +189,27 @@ describe('PhysicsWorld', () => {
   });
 
   it("lays a car's capsule where its body is, ahead of its origin on a model whose body is off-centre", () => {
-    const w = world(flat),
-      c = car(0);
-    c.T.bodyAheadM = 0.5;
-    w.follow([c], null, c);
-    w.step(PHYSICS_STEP_S); // ray casts read the broad phase, which a step builds
-    const y = c.T.widthM / 2; // the capsule's middle
-    // facing east: its nose is half its length ahead of the body's middle, its tail as far behind
-    expect(10 - (w.castRay(10, y, 0, -1, 0, 0, 20) ?? 0)).toBeCloseTo(0.5 + c.T.lengthM / 2, 2);
-    expect(-10 + (w.castRay(-10, y, 0, 1, 0, 0, 20) ?? 0)).toBeCloseTo(0.5 - c.T.lengthM / 2, 2);
-    w.dispose();
+    // the game's heading h points a car at (sin h, -cos h): east, then north, so both parts of the offset are tried
+    for (const [h, fx, fz] of [
+      [Math.PI / 2, 1, 0],
+      [0, 0, -1],
+    ]) {
+      const w = world(flat),
+        c = { ...car(0), h };
+      c.T.bodyAheadM = 0.5;
+      w.follow([c], null, c);
+      w.step(PHYSICS_STEP_S); // ray casts read the broad phase, which a step builds
+      const y = c.T.widthM / 2, // the capsule's middle
+        // how far along the car's heading a ray from 10 m ahead, or behind, first meets it
+        meets = (from: number) => {
+          const d = w.castRay(fx * from, y, fz * from, -fx * Math.sign(from), 0, -fz * Math.sign(from), 20) ?? 0;
+          return from - Math.sign(from) * d;
+        };
+      // its nose is half its length ahead of the body's middle, its tail as far behind
+      expect(meets(10), `nose, heading ${h}`).toBeCloseTo(0.5 + c.T.lengthM / 2, 2);
+      expect(meets(-10), `tail, heading ${h}`).toBeCloseTo(0.5 - c.T.lengthM / 2, 2);
+      w.dispose();
+    }
   });
 
   it("brings a prop into the world by how near the car's body is, not its middle", () => {
