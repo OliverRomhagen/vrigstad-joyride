@@ -479,7 +479,11 @@ export function slideCar(
  * Whether a shot splits now, by its weapon's scatter: near a person standing or a car, or at the top of a lob, where it
  * turned to fall this step of dt seconds. Never a shot that is itself one a scatter made.
  */
-export function shouldScatter(s: Shot, world: Pick<ShotWorld, 'groundAt' | 'people' | 'cars'>, dt: number): boolean {
+export function shouldScatter(
+  s: Shot,
+  world: Pick<ShotWorld, 'groundAt' | 'people' | 'cars' | 'passCar'>,
+  dt: number,
+): boolean {
   const { scatterNearM } = WEAPONS[s.weapon];
   if (!scatterNearM || s.scattered || s.lying) return false;
   const up = s.y - world.groundAt(s.x, s.z);
@@ -487,7 +491,10 @@ export function shouldScatter(s: Shot, world: Pick<ShotWorld, 'groundAt' | 'peop
   if (up > SCATTER_ABOVE_M) return false;
   for (const p of world.people)
     if (!p.down && Math.hypot(p.x - s.x, p.z - s.z) <= scatterNearM + PERSON_RADIUS_M * p.scale) return true;
-  for (const c of world.cars) if (Math.hypot(c.x - s.x, c.z - s.z) <= scatterNearM + c.T.lengthM / 2) return true;
+  // not by the car it left, which it passes through until it bounces: fired from a car, it would split at once
+  for (const c of world.cars)
+    if ((s.bounced || c !== world.passCar) && Math.hypot(c.x - s.x, c.z - s.z) <= scatterNearM + c.T.lengthM / 2)
+      return true;
   return false;
 }
 

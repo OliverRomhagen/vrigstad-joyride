@@ -595,6 +595,12 @@ describe("the Ärtpuffra's scatter", () => {
     expect(shouldScatter(pea({ y: 8, vy: -5 }), car, 1 / 60)).toBe(false); // 8 m up, falling fast: not the top of a lob
   });
 
+  it('flies on from the car it was fired from, and splits by it once it has bounced back', () => {
+    const own = { x: 0, z: 0, h: 0, T };
+    expect(shouldScatter(pea(), world({ cars: [own], passCar: own }), 1 / 60)).toBe(false);
+    expect(shouldScatter(pea({ bounced: 1 }), world({ cars: [own], passCar: own }), 1 / 60)).toBe(true);
+  });
+
   it('never splits a pea lying still', () => {
     expect(shouldScatter(pea({ lying: true }), world({ people: [{ x: 0, z: -2, scale: 1 }] }), 1 / 60)).toBe(false);
   });
