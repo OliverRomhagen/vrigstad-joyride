@@ -6,6 +6,8 @@ import type { RoadNetwork } from '../world/roads';
 import { atParam, type CoordsView, nearestStreet, spotLine, type Viewpoint } from './sim/coords';
 
 const COPIED_S = 1.4; // the line says Copied this long (s)
+const CANT_COPY_S = 6; // and that it can't copy this long: a sentence to read, not a word (s)
+const CANT_COPY = 'Can’t copy here: add ?dev and type coords in the console';
 
 export interface CoordsLineDeps {
   /** the button under the minimap, with a span for the spot and a small for the street */
@@ -25,6 +27,7 @@ export class CoordsLine implements CoordsView {
   private readonly spotEl: HTMLElement;
   private readonly streetEl: HTMLElement;
   private copying = false;
+  private copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(d: CoordsLineDeps) {
     this.d = d;
@@ -64,19 +67,21 @@ export class CoordsLine implements CoordsView {
   private copy() {
     // give the keys back to the game: a focused button would take the next Space as another press
     this.d.el.blur();
-    const done = (said: string) => {
+    const done = (said: string, forS: number) => {
       this.copying = true;
       this.write(said, '');
-      setTimeout(() => {
+      // one timer: a second press starts its own wait, and the first press's timer doesn't cut it short
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => {
         this.copying = false;
         this.update();
-      }, COPIED_S * 1000);
+      }, forS * 1000);
     };
     const { clipboard } = this.d;
-    if (!clipboard) return done('Can’t copy here: add ?dev and type coords in the console');
+    if (!clipboard) return done(CANT_COPY, CANT_COPY_S);
     clipboard.writeText(this.link()).then(
-      () => done('Copied'),
-      () => done('Can’t copy here: add ?dev and type coords in the console'),
+      () => done('Copied', COPIED_S),
+      () => done(CANT_COPY, CANT_COPY_S),
     );
   }
 }

@@ -74,7 +74,8 @@ export function registerCoordsCommands(commands: Pick<Commands, 'register'>, vie
     'coords',
     command({
       help: 'give a link to where you stand, or show or hide the line under the minimap',
-      details: 'The link has ?at=x,z,yaw,pitch: opening it starts you there, facing the same way.',
+      details:
+        'The link has ?at=x,z,yaw,pitch: opening it starts you there on foot, facing the same way, also when copied from a car.',
       examples: ['coords', 'coords on', 'coords off'],
       args: [optional(toggle('line'))],
       run: ({ line }) => {
