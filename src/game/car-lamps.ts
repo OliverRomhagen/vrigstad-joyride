@@ -31,6 +31,9 @@ export type LightsMode = (typeof LightsMode)[keyof typeof LightsMode];
 export const lightsModeOf = (param: string | null): LightsMode =>
   param === LightsMode.ON || param === LightsMode.OFF ? param : LightsMode.AUTO;
 
+/** Whether a car type has lamps to light: the tractor has none, on its procedural body or its model. */
+export const hasLamps = (type: string) => type !== 'traktor';
+
 const _sun = { x: 0, y: 1, z: 0, elevationDeg: 90 }; // lightLevel runs every frame: sunAt writes here rather than allocate
 const smoothstep = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);

@@ -215,7 +215,7 @@ ground.bakeTreeShadows(allTreeSpots, blobTex);
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
 const bodyMotion = new BodyMotion();
-// car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck; dark is 0 until the dusk glow
+// car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck, and full lights and a glow in the dark
 // ?lights=on|off forces the dark or the day for the lamps; dark is lightLevel's, set once a frame in updateVehicles; the procedural lamps and the glow are updated in updateBodies, once traffic has moved, so the glow doesn't trail a frame behind
 const lightsMode = lightsModeOf(dayQs.get('lights'));
 let dark = 0;
@@ -258,7 +258,7 @@ function carName(c: Car) { return vehicleVisuals.definition(meshed(c))?.name || 
 (function () { const o = { x: HOME.x + 7, z: HOME.z + 3 }; collide(o, 2.6); displayCar = addCar(selectedVehicle?.archetype || 'volvo', o.x, o.z, 0.6, CarMode.PARKED, selectedVehicle?.id ?? 'volvo240'); })();
 fleet.parkCars();   // parked cars along streets and driveways
 for (let i = 0; i < 18; i++) spawnTraffic(null);
-// Skroten's cars for sale (src/game/skroten.ts): real cars on its lot, in the paint the yard gave them, so they roll nothing
+// Skroten's cars for sale (src/game/skroten.ts): real cars on its lot, in the paint the yard gave them; only the tractor rolls, once, for its model
 fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 
 // ---------- camera: follows you, shakes on a crash; the sun and sky follow it (src/game/render/camera-rig.ts) ----------
