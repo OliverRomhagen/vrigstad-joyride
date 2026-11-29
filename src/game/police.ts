@@ -49,7 +49,7 @@ export interface WantedDeps {
   showEvading(on: boolean): void; // the stars show that you're getting away
   caught(stars: number): void; // Gripen! with this many stars: back to Torget; the stars are already cleared
   readonly lyingLow: boolean; // inside a safehouse
-  readonly god: boolean; // god mode: they chase you, but can't catch you
+  readonly god: boolean; // god mode: crimes add no stars, and the police chase you but can't catch you
 }
 
 /** The wanted level and the police cars that come with it. */
@@ -65,7 +65,9 @@ export class Wanted {
     this.g = g;
   }
 
+  /** A crime: one more star, up to MAX_STARS. God mode is out of the law's reach, so a crime adds none; `setStars` still sets them. */
   addStar(msg?: string) {
+    if (this.g.god && this.stars) return;
     if (this.stars < MAX_STARS) this.stars++;
     this.evade = 0;
     this.g.drawStars();

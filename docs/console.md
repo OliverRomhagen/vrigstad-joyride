@@ -99,18 +99,20 @@ they change never touch the DOM, so every step below runs in a unit test.
 6. **The next frame**, `Fleet.drive` reads `DRIVING.GRIP` as always: the car corners differently, and nothing in the
    driving model knows a console exists. The box shows `driving.grip = 8 1/s (was 12)`.
 
-### `god`: one flag, three rules
+### `god`: one flag, four rules
 
 1. `registerHealthCommands` (`src/game/health.ts`) registered `god` with one optional argument, `toggle('mode')`, so
    `god`, `god on` and `god nej` all parse, and Tab offers `on` and `off`.
 2. Its `run` sets `Health.god`, fills the health up when it switches on, and redraws the health bar. That is all
    the command does.
-3. Three rules read the flag, each in its own module: `canHurt` in `health.ts` takes no health, `crashCars` spares the
-   car you drive (`crashes.ts` passes it in), and `Wanted.update` in `police.ts` never starts a catch. `main.ts` hands
-   the flag to the last two as `get god()`, so neither reads the `Health` state itself.
+3. Four rules read the flag, each in its own module: `canHurt` in `health.ts` takes no health, `crashCars` spares the
+   car you drive (`crashes.ts` passes it in), `Wanted.update` in `police.ts` never starts a catch, and `Wanted.addStar`
+   adds no star (or toast) for a crime. `main.ts` hands the flag to the last three as `get god()`, so none reads the
+   `Health` state itself. A typed `stars <n>` (`Wanted.setStars`) still sets the stars, so `god on; stars 3` gives a
+   chase you can't lose, and switching god mode on keeps the stars you already have.
 
 A command stays thin: the rules, and their unit tests, live in the modules. Another source that sets god mode, such
-as a cheat code or a lab flag, sets the same field and gets the same three rules.
+as a cheat code or a lab flag, sets the same field and gets the same four rules.
 
 ### A hook: the Log, in a few lines
 

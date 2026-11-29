@@ -173,7 +173,7 @@ describe('god mode', () => {
   it('lets the police chase you but never catch you', () => {
     const { w, world } = wanted();
     world.god = true;
-    w.addStar();
+    w.setStars(1);
     w.update(0.01, target, 0);
     w.police[0].x = 5;
     run(w, 3);
@@ -182,6 +182,34 @@ describe('god mode', () => {
     world.god = false;
     run(w, 2, 0, () => world.caught > 0);
     expect(world.caught).toBe(1);
+  });
+
+  it('adds no star for a crime, and no toast', () => {
+    const { w, world, toasts } = wanted();
+    w.setStars(1);
+    world.god = true;
+    w.addStar('Car theft!');
+    w.addStar('You rammed the police!');
+    expect(w.stars).toBe(1);
+    expect(toasts).toEqual([]);
+  });
+
+  it('still lets the console set the stars', () => {
+    const { w, world } = wanted(),
+      c = new Commands();
+    w.registerCommands(c);
+    world.god = true;
+    expect(c.run('stars 3')).toBe('Wanted: 3 stars.');
+    expect(w.stars).toBe(3);
+  });
+
+  it('keeps the stars you had when it switches on', () => {
+    const { w, world } = wanted();
+    w.addStar();
+    w.addStar();
+    world.god = true;
+    w.addStar();
+    expect(w.stars).toBe(2);
   });
 });
 
