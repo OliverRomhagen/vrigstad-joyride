@@ -926,6 +926,29 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // A test of its own, as the lab's: it loads the page a second time, to see the macro kept.
+  test('macro add saves console lines that macro <name> runs, still there after a reload (#584)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const start = async () => {
+      await page.goto('/index.html?dev');
+      await page.locator('#go').click();
+      await page.keyboard.press('Backquote');
+    };
+    const run = async line => {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    };
+    await start();
+    await run('macro add away go skroten; stars 0');
+    await expect(page.locator('#devcon li').last()).toHaveText('Saved away: 2 lines.');
+    await start();
+    await run('macro away');
+    await expect(page.locator('#devcon li').last()).toContainText('You are at Skroten.');
+    await expect(page.locator('#devcon li').last()).toContainText('> stars 0');
+    expect(errors).toEqual([]);
+  });
+
   test('Skroten buys the car you drive onto its ring', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.goto('/index.html?dev');
