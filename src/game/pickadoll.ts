@@ -18,6 +18,8 @@ import type { RenderedCar } from './render/car-meshes';
 import type { Person } from './render/models';
 import { GEGGA, type ShotFx } from './render/shot-fx';
 import { pushBodyOut } from './sim/car-body';
+import type { PhysicsWorld } from './sim/physics-world';
+import { physicsCast } from './sim/shot-physics';
 import {
   aimAtMoving,
   aimShot,
@@ -26,6 +28,7 @@ import {
   flightPath,
   HIT_FLAVOURS,
   type HitFlavour,
+  HitKind,
   MUZZLE_M,
   newHit,
   SHOTS_MAX,
@@ -74,6 +77,10 @@ const PULL_KEEP_S = 0.12; // a click this long before the weapon is ready still 
 const HANDS = 'hands',
   HANDS_NAME = 'Hands';
 const INTRO_AFTER_S = 5.5; // the lab's own line comes this long after Start, once the start line is gone
+// with ?lab=rapier, a shot knocks street furniture over: this hard for each point of the weapon's power (N·s), so the
+// pickadoll's sends a 12 kg mailbox off at about 3 m/s
+const KNOCK_NS_PER_POWER = 40,
+  KNOCK_UP = 0.3; // and this much of it upwards, so the prop tips rather than slides
 // pang: a hit throws people and shoves cars
 const PANG_THROW_MS = 5, // a person leaves at this, plus PANG_THROW_PER_POWER_MS for each point of the weapon's power
   PANG_THROW_PER_POWER_MS = 2.5,
@@ -148,14 +155,17 @@ export interface PickadollDeps {
   readonly inside: boolean; // in a safehouse
   toast(msg: string, secs?: number): void;
   hurtPlayer(n: number): void;
+  /** ?lab=rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
+  readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp'> | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
 }
 
 /** The lab's weapons: built once, stepped every frame. */
 export class Pickadoll {
   private readonly g: PickadollDeps;
-  private readonly shots: (Shot & { seed: number; flavour: HitFlavour })[] = [];
-  private readonly spareShots: (Shot & { seed: number; flavour: HitFlavour })[] = []; // landed, to be fired again
+  // `from`: the car a shot was fired from, which it passes through until it first bounces
+  private readonly shots: (Shot & { seed: number; flavour: HitFlavour; from: RenderedCar | null })[] = [];
+  private readonly spareShots: (Shot & { seed: number; flavour: HitFlavour; from: RenderedCar | null })[] = []; // landed, to be fired again
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
   private readonly spikes: Spike[] = [];
   private readonly spikeWorld: { -readonly [K in keyof SpikeWorld]: SpikeWorld[K] };
@@ -215,6 +225,8 @@ export class Pickadoll {
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private ready = false;
+  private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
+  private sittingIn: RenderedCar | null = null; // the car you sit in this frame, which the aim and your blasts pass by
   /** shots fired and hits landed so far, for the test hook */
   fired = 0;
   hits = 0;
@@ -432,6 +444,7 @@ export class Pickadoll {
       holstered: this.holstered,
       spikes: this.spikes.length,
       limping: this.limping.length,
+      throughPhysics: !!this.world.cast, // ?lab=rapier's ray casts find the hits
     };
   }
 
@@ -454,10 +467,17 @@ export class Pickadoll {
         );
     }
     this.coolS -= dt;
-    // every car but the one you sit in can be hit
+    // every car can be hit; a shot passes through the one it left (world.passCar), and the aim through yours
     const cars = this.world.cars;
     cars.length = 0;
-    for (const c of this.g.cars) if (c !== car) cars.push(c);
+    for (const c of this.g.cars) cars.push(c);
+    this.sittingIn = car;
+    this.world.passCar = car;
+    const { physics } = this.g;
+    if (physics !== this.castThrough) {
+      this.castThrough = physics;
+      this.world.cast = physics ? physicsCast(physics, this.world) : undefined;
+    }
 
     // The line of sight is read from the camera as the last frame left it. On the first frame after Start that is
     // still the intro's, circling far off, so the lab waits one frame
@@ -510,7 +530,7 @@ export class Pickadoll {
     let tx = this.aimHit.x,
       ty = this.aimHit.y,
       tz = this.aimHit.z,
-      onTarget = seen && (this.aimHit.kind === 'person' || this.aimHit.kind === 'car');
+      onTarget = seen && (this.aimHit.kind === HitKind.PERSON || this.aimHit.kind === HitKind.CAR);
     // not through a scope: its view is far narrower than the cone, and the shot would go to someone you can't see
     if (coarse && !onTarget && !this.isScoped) {
       const t = assistTarget(
@@ -587,8 +607,9 @@ export class Pickadoll {
 
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i],
-        { x, y, z } = s, // where it was when the frame began
-        hit = stepShot(s, dt, this.world, this.hit);
+        { x, y, z } = s; // where it was when the frame began
+      this.world.passCar = s.from;
+      const hit = stepShot(s, dt, this.world, this.hit);
       if (!hit) continue;
       if (hit !== 'gone') {
         this.land(s, hit);
@@ -699,7 +720,7 @@ export class Pickadoll {
       cvz = this.carVz;
     for (let i = 0; i < weapon.pellets && this.shots.length < SHOTS_MAX; i++) {
       // a shot that has landed is used again, so firing makes no garbage once the pool has grown
-      const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, flavour };
+      const s = this.spareShots.pop() ?? { ...this.flown, seed: 0, flavour, from: null };
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
       s.vx += cvx;
       s.vz += cvz;
@@ -709,6 +730,7 @@ export class Pickadoll {
       s.ageS = s.bounced = s.lifeS = 0;
       s.lying = false;
       s.weapon = this.weapon;
+      s.from = car;
       s.seed = rnd();
       s.flavour = flavour;
       this.shots.push(s);
@@ -728,11 +750,15 @@ export class Pickadoll {
       fx.drawSpikes(this.spikes);
       return;
     }
-    const person = hit.kind === 'person' ? crowd.npcs[hit.target] : null,
-      car = hit.kind === 'car' ? this.world.cars[hit.target] : null;
+    const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null,
+      car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null;
     if (person) this.hitPerson(person, s.flavour, hit.dx, hit.dz, hit.y, weapon.power, weapon.splatM, colour, s.seed);
     else if (car) this.hitCar(car, s.flavour, hit, weapon.power, weapon.splatM, colour, s.seed);
-    else fx.splat(hit, s.flavour === 'gegga' ? weapon.splatM : weapon.splatM * SCUFF_K, colour, s.seed);
+    else if (hit.kind === HitKind.PROP) {
+      // knocked over, with no splat: a mark left in the air where it stood would hang there
+      const k = weapon.power * KNOCK_NS_PER_POWER;
+      this.g.physics?.knockProp(hit.target, hit.x, hit.y, hit.z, hit.dx * k, k * KNOCK_UP, hit.dz * k);
+    } else fx.splat(hit, s.flavour === 'gegga' ? weapon.splatM : weapon.splatM * SCUFF_K, colour, s.seed);
     if (person || car) this.mark();
     if (!weapon.blastM) return;
     const { push } = this;
@@ -753,7 +779,7 @@ export class Pickadoll {
     }
     if (s.flavour === 'pang')
       for (const c of this.world.cars)
-        if (c !== car && blastPush(hit.x, hit.z, weapon.blastM, c.x, c.z, push))
+        if (c !== car && c !== this.sittingIn && blastPush(hit.x, hit.z, weapon.blastM, c.x, c.z, push))
           this.shoveCar(c, push.dx, push.dz, weapon.power * BLAST_SHARE);
     if (s.flavour === 'gegga')
       for (let i = 0; i < BLAST_DROPS; i++) {
@@ -762,7 +788,7 @@ export class Pickadoll {
           x = hit.x + Math.cos(a) * reach,
           z = hit.z + Math.sin(a) * reach;
         fx.splat(
-          { kind: 'ground', x, y: this.g.world.groundAt(x, z), z, nx: 0, ny: 1, nz: 0 },
+          { kind: HitKind.GROUND, x, y: this.g.world.groundAt(x, z), z, nx: 0, ny: 1, nz: 0 },
           weapon.splatM * (DROP_SIZE_K[0] + rnd() * (DROP_SIZE_K[1] - DROP_SIZE_K[0])),
           colour,
           rnd(),
