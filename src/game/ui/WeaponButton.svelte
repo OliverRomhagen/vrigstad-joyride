@@ -2,8 +2,8 @@
 // The weapon plate, at the top right: a tap steps on to the next weapon, and a hold opens the wheel, which a drag then
 // points into. A click from the keyboard (Enter or Space on the focused button) has no pointer, and steps on. The
 // button takes the touch whole (touch-action in index.html), so a drag isn't taken for a pan and cancelled; a cancel,
-// or the capture lost some other way, closes the wheel and picks nothing. Styled with the HUD's other plates in
-// index.html.
+// or the capture lost some other way, closes the wheel and picks nothing.
+import HudPlate from './HudPlate.svelte';
 import type { WeaponHud, WeaponHudDeps } from './weapon-hud.svelte';
 
 const { hud, deps }: { hud: WeaponHud; deps: WeaponHudDeps } = $props();
@@ -38,10 +38,9 @@ function stepWeapon(e: MouseEvent) {
 }
 </script>
 
-<button
-  type="button"
-  class="plate lab-weapon"
-  aria-keyshortcuts={deps.keys.weapon}
+<HudPlate
+  key={deps.keys.weapon}
+  class="lab-weapon"
   aria-label="Weapon: {hud.weapon}"
   onpointerdown={holdWheel}
   onpointermove={pointWheel}
@@ -50,5 +49,5 @@ function stepWeapon(e: MouseEvent) {
   onlostpointercapture={letGoWheel}
   onclick={stepWeapon}
 >
-  <kbd aria-hidden="true">{deps.keys.weapon}</kbd>{hud.weapon}
-</button>
+  {hud.weapon}
+</HudPlate>
