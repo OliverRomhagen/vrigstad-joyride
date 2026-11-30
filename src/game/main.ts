@@ -18,7 +18,7 @@ import type { Cockpit } from './render/cockpit';
 import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
-import type { RapierDrive } from './rapier-drive';
+import { GROUND_TO_CENTRE_M, type RapierDrive } from './rapier-drive';
 import type { RapierLabState } from './rapier-lab';
 import type { Rapier } from './sim/physics-world';
 import { LabFlags } from '../lab/flags';
@@ -509,13 +509,16 @@ let rapierDrive: RapierDrive | null = null;
 if (lab.on('rapier-drive')) Promise.all([import('./rapier-drive'), import(/* @vite-ignore */ new URL('vendor/rapier.mjs', document.baseURI).href) as Promise<{ default: Rapier }>])
   .then(async ([m, rapier]) => { await rapier.default.init(); rapierDrive = m.makeRapierDrive(rapier.default, { heightAt: hAt, half: HALF, samples: heightfield.samples, buildings: D.b }); })
   .catch(err => console.warn('Lab: rapier-drive failed', err));
-// the Rapier car's model: placed on the ground, then turned by the body's own tilt (a roll shows); the model's forward is
-// the body's backward, so it's turned half a turn about y (the body's +z is the car's forward, the model's −z)
+// the Rapier car's model: the body's own pose, so a roll shows and the model stays on what it rolled onto. The model's
+// forward is the body's backward (the body's +z is the car's forward, the model's −z): it's turned half a turn about y
 const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const _down = new THREE.Vector3();
 function placeRapierCar(c: Car) {
-  placeCar(meshed(c));
-  const q = rapierDrive!.rotation();
-  meshed(c).mesh.quaternion.set(q.x, q.y, q.z, q.w).multiply(_flip);
+  const { position: p, rotation: r } = rapierDrive!.pose();
+  const m = meshed(c).mesh;
+  const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+  m.quaternion.copy(q).multiply(_flip);
+  m.position.copy(_down.set(0, -GROUND_TO_CENTRE_M, 0).applyQuaternion(q)).add(_down.set(p.x, p.y, p.z));
 }
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, half: HALF, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },

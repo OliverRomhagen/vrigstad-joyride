@@ -14,6 +14,8 @@ const MASS_KG = 1200; // shortcut: one mass for every car type, tune by feel
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
+/** how far the model's origin (where it rests on the ground) is below the body's centre, when it's level (m) */
+export const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 // Rapier's brake input is not a force in newtons: 150 gives about 18 m/s² (the existing model's BRAKE_MS2 is 21). Measured, not derived.
 const BRAKE = 150;
 // the rear's sideways grip while a slide runs (1 is normal): 0.25 is the value that slides without spinning out at full
@@ -143,9 +145,13 @@ export class RapierDrive {
     c.st = steer;
   }
 
-  /** The body's orientation as Rapier has it (x, y, z, w): the car's tilt on a slope or a roll, which the model shows. */
-  rotation() {
-    return (this.body as RAPIER.RigidBody).rotation();
+  /**
+   * The body's position and orientation as Rapier has them. The model's origin is GROUND_TO_CENTRE_M below the body's
+   * centre along the body's own down, so a rolled car's model turns with its body (main.ts places it with this).
+   */
+  pose() {
+    const body = this.body as RAPIER.RigidBody;
+    return { position: body.translation(), rotation: body.rotation() };
   }
 
   // only the unit test reads it, to check the terrain's orientation: a ray dropped from far above
