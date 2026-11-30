@@ -7,7 +7,7 @@ Closes #
 
 ## Not done
 
-<!-- What this PR deliberately leaves out, or follow-ups. "Nothing" is a fine answer. A follow-up someone should still do links its issue (#n), new or existing, before the merge. -->
+<!-- What this PR deliberately leaves out, or follow-ups. "Nothing" is a fine answer. A follow-up someone should still do links its issue (#n), new or existing, before the merge, with no "fixes" or "closes" before it. -->
 
 ## How it was tested
 
