@@ -1,10 +1,10 @@
 // The marketing page's getaway: a small top-down chase on the real map. It reads the same processed map data as the game,
 // and borrows the game's Volvo numbers, evade rule and street lookup, but none of its driving: this is a toy, not the
 // simulation. Browser only: it paints into a canvas and reads the keyboard and the pointer.
-import { EVADE_S } from '#game/police';
+import { EVADE_S, EVADE_SHOW_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
-import { clamp } from '#world/math';
+import { clamp, wrap } from '#world/math';
 import { segmentDistance } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { RoadNetwork } from '#world/roads';
@@ -40,8 +40,7 @@ const COAST_DRAG_PER_S = 1.2; // the share of its speed the car loses each secon
 const BOG_DOWN_MS2 = 20; // how fast a car over the off-road limit slows to it
 const GRIP_FULL_MS = 5; // below this the steering fades towards a standstill
 const GRIP_HALF_MS = 30; // the steering halves again at this speed, so a fast car doesn't turn on a coin
-const POLICE_MAX_MS = 35; // a little slower than a Volvo flat out, so a clean line gets away
-const POLICE_ACC_MS2 = 9;
+const POLIS = VEHICLE_SPECS.polis; // a little slower than a Volvo flat out, so a clean line gets away
 const POLICE_LEAD_MAX_S = 1.2; // police aim this far ahead of you, in seconds of your speed, at most
 const POLICE_LEAD_PER_M = 1 / 40; // and this much lead per metre of distance, so a near one goes for you, not ahead
 const POLICE_PROBE_M = 9; // how far ahead the police look for a house in the way
@@ -49,7 +48,6 @@ const POLICE_SPAWN_SPEED_MS = 10;
 const SPAWN_TRIES = 400; // tries at a spawn spot, the first SPAWN_ROAD_TRIES on a road only
 const SPAWN_ROAD_TRIES = 200;
 const SPAWN_EDGE_M = 20; // police don't spawn this close to the map's edge
-const POLICE_OFFROAD = 0.6;
 const POLICE_TURN_RAD_S = 1.6;
 const SPAWN_DIST_M = [110, 160];
 const STREET_REACH_M = 20; // the street sign names the nearest named road this close
@@ -98,7 +96,7 @@ function path(lines: readonly number[][], close: boolean) {
 // Turns toward an angle at a limited rate; returns the new heading.
 function turnToward(heading: number, target: number, maxStep: number) {
   let d = target - heading;
-  d = Math.atan2(Math.sin(d), Math.cos(d));
+  d = wrap(d);
   return heading + clamp(d, -maxStep, maxStep);
 }
 
@@ -360,7 +358,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
         tz = player.z + (pointer.y - viewH / 2) / zoom;
       const dist = Math.hypot(tx - player.x, tz - player.z);
       let d = Math.atan2(tz - player.z, tx - player.x) - player.heading;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
+      d = wrap(d);
       steer = clamp(d * 2, -1, 1);
       throttle = dist > 10 ? 1 : 0;
     } else {
@@ -394,8 +392,8 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
       }
     }
     p.heading = turnToward(p.heading, aim, POLICE_TURN_RAD_S * dt);
-    const max = POLICE_MAX_MS * (onRoad(p.x, p.z) ? 1 : POLICE_OFFROAD);
-    p.speed = Math.min(max, p.speed + POLICE_ACC_MS2 * dt);
+    const max = POLIS.max * (onRoad(p.x, p.z) ? 1 : POLIS.off);
+    p.speed = Math.min(max, p.speed + POLIS.acc * dt);
     if (p.speed > max) p.speed = Math.max(max, p.speed - BOG_DOWN_MS2 * dt);
     move(p, dt);
   }
@@ -419,7 +417,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
         return;
       }
       if (step === 'star') setStars(hud.stars + 1);
-      hud.evading = chase.evadeS > 0;
+      hud.evading = chase.evadeS > EVADE_SHOW_S;
       hud.kmh = Math.round(Math.abs(player.speed) * 3.6);
       hud.time = chase.evadeS > 0 ? `Out of sight ${Math.ceil(EVADE_S - chase.evadeS)} s` : formatTime(elapsed);
       streetTimer -= dt;

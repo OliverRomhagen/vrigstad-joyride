@@ -1,5 +1,4 @@
-// The getaway's chase rules (#170): caught, free, or one more star. Plain data, apart from the canvas and the keys, so a
-// unit test can drive them; the escape is the game's own (EVADE_DIST_M for EVADE_S, police.ts).
+// The getaway's chase rules (#170): caught, free, or one more star. Plain data, so a unit test can drive them; the escape is the game's own (EVADE_DIST_M for EVADE_S, police.ts).
 import { EVADE_DIST_M, EVADE_S, MAX_STARS } from '#game/police';
 
 /** a police car this close (m) catches you */

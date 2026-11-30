@@ -11,7 +11,9 @@ import Play from '@lucide/svelte/icons/play';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
 import Tractor from '@lucide/svelte/icons/tractor';
+import { SAFE_S, SAFE_SEEN_M, SAFEHOUSES } from '#game/places';
 import { EVADE_DIST_M, EVADE_S } from '#game/police';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
 import { DISCORD_URL, GAME_URL, MAP_URL, SOURCE_URL } from '#lib/site';
@@ -38,12 +40,12 @@ const FEATURES = [
   {
     icon: House,
     title: 'Safehouses',
-    text: 'Three houses around the village. Get inside with no police within 60 m, lie low for a minute, and the stars are gone.',
+    text: `${SAFEHOUSES.length} houses around the village. Get inside with no police within ${SAFE_SEEN_M} m, lie low for ${SAFE_S} seconds, and the stars are gone.`,
   },
   {
     icon: Tractor,
     title: 'The EPA-traktor',
-    text: 'A car legally limited to 30 km/h, a Swedish rural classic. Perfect for getaways, if nobody is chasing you.',
+    text: `A car legally limited to ${Math.round(VEHICLE_SPECS.epa.max * 3.6)} km/h, a Swedish rural classic. Perfect for getaways, if nobody is chasing you.`,
   },
   {
     icon: Cat,
