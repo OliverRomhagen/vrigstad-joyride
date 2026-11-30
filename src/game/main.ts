@@ -435,7 +435,16 @@ registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
 // the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
-registerBuilderCommands(commands, { base: data as unknown as WorldData, caller: () => (game.inCar && game.pcar ? game.pcar : player) });
+registerBuilderCommands(commands, {
+  base: data as unknown as WorldData,
+  caller: () => (game.inCar && game.pcar ? game.pcar : player),
+  // the dev server (vite.config.ts) writes the edit; a build without it, such as a preview, answers 404 and says so here
+  save: edit => {
+    fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(edit) })
+      .then(async r => console.info(r.ok ? 'Builder: saved to src/world/edits.ts' : `Builder: save failed: ${await r.text()}`))
+      .catch(err => console.warn('Builder: save failed', err));
+  },
+});
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });

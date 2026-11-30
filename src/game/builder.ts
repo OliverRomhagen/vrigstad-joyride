@@ -1,8 +1,8 @@
-// The builder's console commands (#779, slice 3): pick the building nearest you, then print the edit that changes it,
-// ready to paste into BUILDING_EDITS in src/world/edits.ts. Dev mode only. A saved edit shows after the next reload:
-// the live preview would need the building meshes rebuilt, which slice 4 may do.
+// The builder's console commands (#779): pick the building nearest you, print the edit that changes it, and save it to
+// src/world/edits.ts. Dev mode only. A saved edit shows after the page reloads: the live preview would need the building
+// meshes rebuilt.
 import type { Building, WorldData } from '../world/data';
-import { type BuildingEdit, buildingKey } from '../world/edits';
+import { type BuildingEdit, buildingKey, editLine } from '../world/edits';
 import type { Commands } from './commands';
 import { UsageError } from './commands';
 
@@ -29,31 +29,34 @@ export function nearestBuilding(buildings: readonly Building[], x: number, z: nu
   return best;
 }
 
-/** The edit as the line to paste into BUILDING_EDITS, so a reviewer reads it as it will be saved. */
-export function editLine(edit: BuildingEdit): string {
-  const at = `[${edit.at[0]}, ${edit.at[1]}]`;
-  const note = `'${edit.note.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`; // a quote in the note must not break the pasted line
-  return edit.op === 'recolour'
-    ? `{ op: 'recolour', at: ${at}, colour: '${edit.colour}', note: ${note} },`
-    : `{ op: 'translate', at: ${at}, dx: ${edit.dx}, dz: ${edit.dz}, note: ${note} },`;
-}
-
-/** `build near`, then `build move <dx> <dz> [note]` or `build colour <#hex> [note]`, each printing its edit line. */
+/**
+ * `build near`, then `build move <dx> <dz> [note]` or `build colour <#hex> [note]`, each printing its edit line; `build save`
+ * sends the last one to the repo through `save` (the page's dev server writes it).
+ */
 export function registerBuilderCommands(
   commands: Pick<Commands, 'register'>,
-  deps: { base: WorldData; caller(): { x: number; z: number } },
+  deps: {
+    base: WorldData;
+    caller(): { x: number; z: number };
+    save(edit: BuildingEdit): void;
+  },
 ): void {
   let selected: NearestBuilding | null = null;
+  let lastEdit: BuildingEdit | null = null;
   const needSelection = (): NearestBuilding => {
     if (!selected) throw new UsageError('Pick a building first: build near');
     return selected;
   };
   const noteFrom = (words: string[]) => words.join(' ') || 'builder edit';
+  const print = (edit: BuildingEdit) => {
+    lastEdit = edit;
+    return editLine(edit) + '\n(build save writes it to src/world/edits.ts)';
+  };
   commands.register('build', {
-    usage: 'near | move <dx> <dz> [note] | colour <#hex> [note]',
-    help: 'pick the building nearest you, then print the edit that changes it',
-    examples: ['build near', 'build move 2 0 moved to the plot line', 'build colour #c8a060 survey 2026'],
-    run: () => 'Use build near, build move or build colour.',
+    usage: 'near | move <dx> <dz> [note] | colour <#hex> [note] | save',
+    help: 'pick the building nearest you, then print or save the edit that changes it',
+    examples: ['build near', 'build move 2 0 moved to the plot line', 'build colour #c8a060 survey 2026', 'build save'],
+    run: () => 'Use build near, build move, build colour or build save.',
     subcommands: {
       near: {
         help: 'select the building nearest you',
@@ -73,7 +76,7 @@ export function registerBuilderCommands(
           const [dx, dz] = [Number(a[0]), Number(a[1])];
           if (!Number.isFinite(dx) || !Number.isFinite(dz)) throw new UsageError('build move needs two numbers: dx dz');
           const at = key.split(',').map(Number) as [number, number];
-          return editLine({ op: 'translate', at, dx, dz, note: noteFrom(a.slice(2)) });
+          return print({ op: 'translate', at, dx, dz, note: noteFrom(a.slice(2)) });
         },
       },
       colour: {
@@ -83,7 +86,16 @@ export function registerBuilderCommands(
           const { key } = needSelection();
           if (!/^#[0-9a-f]{6}$/i.test(a[0] ?? '')) throw new UsageError('build colour needs a colour like #c8a060');
           const at = key.split(',').map(Number) as [number, number];
-          return editLine({ op: 'recolour', at, colour: a[0], note: noteFrom(a.slice(1)) });
+          return print({ op: 'recolour', at, colour: a[0], note: noteFrom(a.slice(1)) });
+        },
+      },
+      save: {
+        help: 'save the last printed edit to src/world/edits.ts (the page reloads)',
+        run: () => {
+          if (!lastEdit) throw new UsageError('Nothing to save yet: build move or build colour first.');
+          deps.save(lastEdit);
+          lastEdit = null;
+          return 'Saving. The page reloads when the file is written.';
         },
       },
     },

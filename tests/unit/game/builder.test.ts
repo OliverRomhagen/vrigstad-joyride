@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { editLine, nearestBuilding } from '../../../src/game/builder';
+import { nearestBuilding } from '../../../src/game/builder';
 import type { Building } from '../../../src/world/data';
+import { editLine } from '../../../src/world/edits';
 import { square } from '../world/fixture';
 
 const at = (x0: number, z0: number): Building => ({ p: square(x0, z0, 10), h: 6, k: 0 });

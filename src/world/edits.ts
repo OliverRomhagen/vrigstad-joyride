@@ -1,6 +1,6 @@
 // Builder edits (#779): fixes to the village made with the dev-mode builder and kept in the repo, applied to the base data
 // before the game and the map read it. Mapping it in OSM is the better fix for anything OSM can say; an entry here says
-// what isn't in OSM yet. The edit list itself arrives with the slice that reads it (#779, slice 2).
+// what isn't in OSM yet. The builder's save writes new entries above BUILDER_MARKER (see insertBuildingEdit).
 import type { Building, WorldData } from './data';
 
 /** A building is named by where its base footprint's centre is, to half a metre (the data has no building ids yet). */
@@ -8,8 +8,13 @@ export type BuildingEdit =
   | { op: 'recolour'; at: readonly [number, number]; colour: string; note: string }
   | { op: 'translate'; at: readonly [number, number]; dx: number; dz: number; note: string };
 
+/** The line the builder's save inserts new edits above. Keep it inside the array, and keep its text unchanged. */
+export const BUILDER_MARKER = '// builder: new edits are added above this line';
+
 /** The builder's saved edits. Ships empty: an entry comes from the dev-mode builder, through a PR. */
-export const BUILDING_EDITS: readonly BuildingEdit[] = [];
+export const BUILDING_EDITS: readonly BuildingEdit[] = [
+  // builder: new edits are added above this line
+];
 
 /** The world with the building edits applied; `unmatched` lists edits that no building answered to, for the page to warn about. */
 export function withBuildingEdits(
@@ -70,4 +75,47 @@ export function applyBuildingEdits(
     }
   }
   return { buildings: out, unmatched };
+}
+
+/** The edit as the line to paste into BUILDING_EDITS, so a reviewer reads it as it will be saved. */
+export function editLine(edit: BuildingEdit): string {
+  const at = `[${edit.at[0]}, ${edit.at[1]}]`;
+  const note = `'${edit.note.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`; // a quote in the note must not break the pasted line
+  return edit.op === 'recolour'
+    ? `{ op: 'recolour', at: ${at}, colour: '${edit.colour}', note: ${note} },`
+    : `{ op: 'translate', at: ${at}, dx: ${edit.dx}, dz: ${edit.dz}, note: ${note} },`;
+}
+
+const MAX_SHIFT_M = 500; // a move further than this is a typo, not a fix
+const MAX_NOTE = 200;
+
+/** Checks a save request's body before anything is written to the repo. Throws with the reason when it's not a valid edit. */
+export function parseBuildingEdit(input: unknown): BuildingEdit {
+  const e = input as Record<string, unknown>;
+  const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  if (!e || typeof e !== 'object') throw new Error('an edit is an object');
+  if (!Array.isArray(e.at) || e.at.length !== 2 || !finite(e.at[0]) || !finite(e.at[1]))
+    throw new Error('at is [x, z]');
+  if (typeof e.note !== 'string' || e.note.length > MAX_NOTE)
+    throw new Error(`note is text, at most ${MAX_NOTE} characters`);
+  const at = [e.at[0], e.at[1]] as [number, number];
+  if (e.op === 'recolour') {
+    if (typeof e.colour !== 'string' || !/^#[0-9a-f]{6}$/i.test(e.colour)) throw new Error('colour is #rrggbb');
+    return { op: 'recolour', at, colour: e.colour, note: e.note };
+  }
+  if (e.op === 'translate') {
+    if (!finite(e.dx) || !finite(e.dz)) throw new Error('dx and dz are numbers');
+    if (Math.abs(e.dx as number) > MAX_SHIFT_M || Math.abs(e.dz as number) > MAX_SHIFT_M)
+      throw new Error(`a move is at most ${MAX_SHIFT_M} m`);
+    return { op: 'translate', at, dx: e.dx as number, dz: e.dz as number, note: e.note };
+  }
+  throw new Error('op is recolour or translate');
+}
+
+/** The source with the edit's line inserted just above BUILDER_MARKER, indented like the list. Throws when the marker is gone. */
+export function insertBuildingEdit(source: string, edit: BuildingEdit): string {
+  const marker = source.indexOf(BUILDER_MARKER);
+  if (marker < 0) throw new Error('edits.ts has no builder marker');
+  const lineStart = source.lastIndexOf('\n', marker) + 1;
+  return source.slice(0, lineStart) + `  ${editLine(edit)}\n` + source.slice(lineStart);
 }

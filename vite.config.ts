@@ -1,9 +1,10 @@
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { insertBuildingEdit, parseBuildingEdit } from './src/world/edits';
 
 // The commit a page is built from, shown by the console's fps and in the test hook, so a bug report or a preview
 // screenshot says which build it was. A PR's preview builds GitHub's temporary merge commit, which no one can look
@@ -57,6 +58,37 @@ function rapierAsFile(): Plugin {
   };
 }
 
+// The builder's save (#779, slice 4): the dev server only, so no built page can write to the repo. The game posts one
+// edit; the server checks it, and inserts it above the marker in src/world/edits.ts. Vite then reloads the page.
+function builderSave(): Plugin {
+  const file = fileURLToPath(new URL('./src/world/edits.ts', import.meta.url));
+  return {
+    name: 'builder-save',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__builder/edit', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('POST only');
+          return;
+        }
+        let body = '';
+        req.on('data', chunk => (body += chunk));
+        req.on('end', () => {
+          try {
+            const edit = parseBuildingEdit(JSON.parse(body));
+            writeFileSync(file, insertBuildingEdit(readFileSync(file, 'utf8'), edit));
+            res.end('saved');
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(err instanceof Error ? err.message : String(err));
+          }
+        });
+      });
+    },
+  };
+}
+
 // The pages live in src/ (index.html is the game, map.html the map). Each page builds to one file in dist/, with
 // everything but the fonts and Rapier inlined, which CI deploys to GitHub Pages (.github/workflows/pages.yml).
 export default defineConfig({
@@ -65,5 +97,5 @@ export default defineConfig({
   // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
   build: { outDir: '../dist', rolldownOptions: { output: { comments: { legal: true } } } },
   // Svelte for the DOM UI over the canvas (src/game/ui/, #51), never for the scene (ARCHITECTURE.md)
-  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile()],
+  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile(), builderSave()],
 });
