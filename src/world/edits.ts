@@ -114,8 +114,38 @@ export function parseBuildingEdit(input: unknown): BuildingEdit {
 
 /** The source with the edit's line inserted just above BUILDER_MARKER, indented like the list. Throws when the marker is gone. */
 export function insertBuildingEdit(source: string, edit: BuildingEdit): string {
-  const marker = source.indexOf(BUILDER_MARKER);
+  // the marker's line inside the list, with its indent; the bare text also appears in the constant that names it
+  const marker = source.indexOf(`  ${BUILDER_MARKER}`);
   if (marker < 0) throw new Error('edits.ts has no builder marker');
   const lineStart = source.lastIndexOf('\n', marker) + 1;
   return source.slice(0, lineStart) + `  ${editLine(edit)}\n` + source.slice(lineStart);
+}
+
+/** Inserts several edits, in order, above the marker: the whole save is one write, so the page reloads once. */
+export function insertBuildingEdits(source: string, edits: readonly BuildingEdit[]): string {
+  return edits.reduce((text, edit) => insertBuildingEdit(text, edit), source);
+}
+
+/** Checks a whole save before anything is written. Each edit is checked as parseBuildingEdit checks it. */
+export function parseBuildingEdits(input: unknown): BuildingEdit[] {
+  if (!Array.isArray(input)) throw new Error('send a list of edits');
+  if (input.length > MAX_SAVE_EDITS) throw new Error(`save at most ${MAX_SAVE_EDITS} edits at once`);
+  return input.map(parseBuildingEdit);
+}
+const MAX_SAVE_EDITS = 200;
+
+/**
+ * Adds an edit to the pending list of a builder session. A second move of the same building adds to its offset, a second
+ * colour replaces the first, and a move that comes back to zero is dropped, so the saved file shows the net change only.
+ */
+export function mergePendingEdit(pending: readonly BuildingEdit[], edit: BuildingEdit): BuildingEdit[] {
+  const same = (e: BuildingEdit) => e.op === edit.op && e.at[0] === edit.at[0] && e.at[1] === edit.at[1];
+  const prev = pending.find(same);
+  if (!prev) return [...pending, edit];
+  if (edit.op === 'recolour') return pending.map(e => (e === prev ? edit : e));
+  const old = prev as Extract<BuildingEdit, { op: 'translate' }>;
+  const dx = old.dx + edit.dx;
+  const dz = old.dz + edit.dz;
+  if (dx === 0 && dz === 0) return pending.filter(e => e !== prev);
+  return pending.map(e => (e === prev ? { ...old, dx, dz } : e));
 }

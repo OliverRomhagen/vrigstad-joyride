@@ -3,6 +3,7 @@
 // meshes rebuilt.
 import type { Building, WorldData } from '../world/data';
 import { type BuildingEdit, buildingKey, editLine } from '../world/edits';
+import { pointInPolygon } from '../world/polygon';
 import type { Commands } from './commands';
 import { UsageError } from './commands';
 
@@ -29,6 +30,43 @@ export function nearestBuilding(buildings: readonly Building[], x: number, z: nu
   return best;
 }
 
+/** The building whose footprint holds the ground point (x, z), or null on the open ground. */
+export function buildingAt(buildings: readonly Building[], x: number, z: number): NearestBuilding | null {
+  for (let index = 0; index < buildings.length; index++) {
+    const building = buildings[index];
+    if (pointInPolygon(building.p, x, z)) return { index, building, key: buildingKey(building.p) };
+  }
+  return null;
+}
+
+/**
+ * The house the view ray meets first: the ray is walked in steps, and the first point inside a footprint at wall height
+ * is the house. Null when the ray reaches open ground, or nothing within maxM. Walking the ray, not the ground point,
+ * is what makes a click on a wall pick that house.
+ */
+export function buildingOnRay(
+  buildings: readonly Building[],
+  origin: { x: number; y: number; z: number },
+  dir: { x: number; y: number; z: number },
+  groundAt: (x: number, z: number) => number,
+  maxM = 300,
+  stepM = 0.5,
+): NearestBuilding | null {
+  for (let t = 0; t <= maxM; t += stepM) {
+    const x = origin.x + dir.x * t;
+    const y = origin.y + dir.y * t;
+    const z = origin.z + dir.z * t;
+    const ground = groundAt(x, z);
+    const hit = buildingAt(buildings, x, z);
+    if (hit) {
+      if (y >= ground - 0.2 && y <= ground + hit.building.h + 4) return hit; // 4 m above the walls: the roof and a chimney
+    } else if (y < ground) {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * `build near`, then `build move <dx> <dz> [note]` or `build colour <#hex> [note]`, each printing its edit line; `build save`
  * sends the last one to the repo through `save` (the page's dev server writes it).
@@ -38,7 +76,9 @@ export function registerBuilderCommands(
   deps: {
     base: WorldData;
     caller(): { x: number; z: number };
-    save(edit: BuildingEdit): void;
+    save(edits: BuildingEdit[]): void;
+    /** `build` with no words: opens or closes the build mode (build-mode.ts) */
+    toggleMode(): string;
   },
 ): void {
   let selected: NearestBuilding | null = null;
@@ -56,7 +96,7 @@ export function registerBuilderCommands(
     usage: 'near | move <dx> <dz> [note] | colour <#hex> [note] | save',
     help: 'pick the building nearest you, then print or save the edit that changes it',
     examples: ['build near', 'build move 2 0 moved to the plot line', 'build colour #c8a060 survey 2026', 'build save'],
-    run: () => 'Use build near, build move, build colour or build save.',
+    run: () => deps.toggleMode(),
     subcommands: {
       near: {
         help: 'select the building nearest you',
@@ -93,7 +133,7 @@ export function registerBuilderCommands(
         help: 'save the last printed edit to src/world/edits.ts (the page reloads)',
         run: () => {
           if (!lastEdit) throw new UsageError('Nothing to save yet: build move or build colour first.');
-          deps.save(lastEdit);
+          deps.save([lastEdit]);
           lastEdit = null;
           return 'Saving. The page reloads when the file is written.';
         },

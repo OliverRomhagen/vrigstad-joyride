@@ -26,8 +26,9 @@ import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
 import { BridgeIndex } from '../world/bridges';
 import { BuildingIndex } from '../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '../world/data';
-import { withBuildingEdits } from '../world/edits';
+import { type BuildingEdit, withBuildingEdits } from '../world/edits';
 import { registerBuilderCommands } from './builder';
+import { BuildMode } from './build-mode';
 import { Heightfield } from '../world/heightfield';
 import { clamp, wrap } from '../world/math';
 import { col } from '../world/three-legacy';
@@ -435,15 +436,24 @@ registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
 // the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
+// the dev server (vite.config.ts) writes the edits in one request, so the page reloads once; a build without it, such as a preview, answers 404
+const saveBuildingEdits = (edits: BuildingEdit[]) => {
+  fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(edits) })
+    .then(async r => console.info(r.ok ? `Builder: saved ${edits.length} edit(s) to src/world/edits.ts` : `Builder: save failed: ${await r.text()}`))
+    .catch(err => console.warn('Builder: save failed', err));
+};
+// the build mode (#779): `build` opens it; the panel is in index.html
+const buildMode = new BuildMode({
+  base: data as unknown as WorldData, scene, camera, canvas, panel: $('build-panel'),
+  groundHere: () => groundAt(player.x, player.z), groundAt, save: saveBuildingEdits,
+  freeMouse: () => { if (document.pointerLockElement) document.exitPointerLock(); },
+  closeConsole: () => devcon.close(),
+});
 registerBuilderCommands(commands, {
   base: data as unknown as WorldData,
   caller: () => (game.inCar && game.pcar ? game.pcar : player),
-  // the dev server (vite.config.ts) writes the edit; a build without it, such as a preview, answers 404 and says so here
-  save: edit => {
-    fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(edit) })
-      .then(async r => console.info(r.ok ? 'Builder: saved to src/world/edits.ts' : `Builder: save failed: ${await r.text()}`))
-      .catch(err => console.warn('Builder: save failed', err));
-  },
+  save: saveBuildingEdits,
+  toggleMode: () => buildMode.toggle(),
 });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
@@ -466,7 +476,7 @@ $('menu').addEventListener('click', () => pause.open());
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || !!garageHud?.takeKey(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code),
-  get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || inGarage(); }, get consoleOpen() { return devcon.isOpen; },
+  get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || inGarage() || buildMode.active; }, get consoleOpen() { return devcon.isOpen; },
   action: () => { player.emote = null; action(); }, respawn: () => respawn(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit?.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296)
   jump: () => { if (jumpOk()) game.jumpQ = true; },   // queue only where a jump can start (see jumpOk)
   look: (dx, dy) => { if (game.paused) return; // a drag that began before the pause would turn the camera all at once on Resume

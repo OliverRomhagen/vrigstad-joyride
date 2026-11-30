@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { insertBuildingEdit, parseBuildingEdit } from './src/world/edits';
+import { insertBuildingEdits, parseBuildingEdits } from './src/world/edits';
 
 // The commit a page is built from, shown by the console's fps and in the test hook, so a bug report or a preview
 // screenshot says which build it was. A PR's preview builds GitHub's temporary merge commit, which no one can look
@@ -76,9 +76,9 @@ function builderSave(): Plugin {
         req.on('data', chunk => (body += chunk));
         req.on('end', () => {
           try {
-            const edit = parseBuildingEdit(JSON.parse(body));
-            writeFileSync(file, insertBuildingEdit(readFileSync(file, 'utf8'), edit));
-            res.end('saved');
+            const edits = parseBuildingEdits(JSON.parse(body));
+            writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), edits));
+            res.end(`saved ${edits.length}`);
           } catch (err) {
             res.statusCode = 400;
             res.end(err instanceof Error ? err.message : String(err));
