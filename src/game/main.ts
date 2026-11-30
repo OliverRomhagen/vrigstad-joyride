@@ -69,7 +69,7 @@ import { CashRain } from './cash-rain';
 import { Confetti } from './confetti';
 import { consoleOwnsKey, DevConsole } from './devconsole';
 import { newWallet, registerWalletCommands, TRISS_KR } from './economy';
-import { carsForSale, Skroten } from './skroten';
+import { carsForSale, paintsByName, Skroten } from './skroten';
 import { Garage } from './garage';
 import { GarageHud } from './garage-hud';
 import { Showroom } from './render/showroom';
@@ -437,7 +437,7 @@ function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : 
 places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = game.inCar ? game.pcar : null;
   if (c) { c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.vh = c.h; placeCar(meshed(c)); } else { player.x = x; player.z = z; player.speed = 0; } return 'You are at ' + name + '.'; },
   yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {});   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
-fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, () => view.camYaw, c => carName(c));   // car <model>
+fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c));   // car [model] [paint]
 debugOverlay?.registerCommands(commands);
 registerDayCommands(commands, dayClock, dayPace, () => daylight.apply(skyAt(dayClock, sky)));   // time <hour>
 
@@ -450,15 +450,16 @@ $('menu').addEventListener('click', () => pause.open());
 // the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || garageHud.takeKey(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code),
   get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || inGarage(); }, get consoleOpen() { return devcon.isOpen; },
-  action: () => { player.emote = null; action(); }, respawn: () => respawn(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit?.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296)
+  action: () => { player.emote = null; action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit?.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296)
   jump: () => { if (jumpOk()) game.jumpQ = true; },   // queue only where a jump can start (see jumpOk)
   look: (dx, dy) => { if (game.paused) return; // a drag that began before the pause would turn the camera all at once on Resume
+    if (pickadoll?.wheelLook(dx, dy)) return;   // the lab's weapon wheel points with the raw move: up is up, whatever invert Y says
     const lookSpeed = settings.get(SETTINGS.LOOK_SPEED); dx *= lookSpeed; dy *= settings.get(SETTINGS.INVERT_LOOK) ? -lookSpeed : lookSpeed;
     if (inGarage()) { garage.spin(dx); view.camPitch = clamp(view.camPitch + dy * 0.002, 0.1, 0.5); return; }   // turn the car, tilt the camera a little
     if (pickadoll?.aimLook(dx, dy)) return;
     if (game.inCar) { view.lookOff = wrap(view.lookOff + dx * 0.006); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * 0.006);
     view.camPitch = clamp(view.camPitch + dy * 0.004, 0.06, 1.25); },
-  zoom: f => cameraRig.zoom(f),
+  zoom: f => { if (!pickadoll?.zoomScope(f)) cameraRig.zoom(f); },   // through the lab's scope, the wheel zooms the scope
   lockLost: () => { if (!devcon.isOpen) pause.open(true); }, pause: () => pause.open() });
 const { keys, joy } = input;
 
@@ -484,7 +485,7 @@ const drivers = new ShoutingDrivers({ scene, groundAt, personParts, pick }), dri
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => !kmenu.hidden || inGarage(), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { $('count').textContent = 'Cars stolen: ' + game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
-const { nearestCar, action, respawn, busted, knockedOut } = actions;
+const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
 new Macros(() => localStorage).registerCommands(commands);
@@ -526,7 +527,7 @@ if (lab.on('rapier')) import('./rapier-lab').then(m => m.startRapierLab({ scene,
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {
   pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, get god() { return health.god; }, player, world: { groundAt, collide }, crowd, cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718) }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; } });
+    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get consoleOpen() { return devcon.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 loop.start();
 
