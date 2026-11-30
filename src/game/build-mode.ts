@@ -19,6 +19,8 @@ export interface BuildModeDeps {
   /** the world stops while building: traffic, police and the player stand still; the camera is ours */
   setPaused(on: boolean): void;
   save(edits: BuildingEdit[]): void;
+  /** opens a draft PR with the saved edits, as the developer's own GitHub account; resolves with a line to show */
+  publish(): Promise<string>;
   /** leaves the mouse lock, so the cursor is free in build mode */
   freeMouse(): void;
   /** the dev console takes the typed keys, so it closes when build mode opens */
@@ -81,7 +83,9 @@ export class BuildMode {
     kind: HTMLSelectElement;
     add: HTMLButtonElement;
     turn: HTMLButtonElement;
+    publish: HTMLButtonElement;
   };
+  private publishArmed = false; // the first click asks, the second opens the PR
 
   constructor(private readonly d: BuildModeDeps) {
     const q = <T extends HTMLElement>(sel: string) => d.panel.querySelector(sel) as T;
@@ -94,7 +98,9 @@ export class BuildMode {
       kind: q('#bp-kind'),
       add: q('#bp-add'),
       turn: q('#bp-turn'),
+      publish: q('#bp-publish'),
     };
+    this.ui.publish.addEventListener('click', () => this.publish());
     this.ui.colour.addEventListener('input', () => this.paint(this.ui.colour.value));
     this.ui.add.addEventListener('click', () => this.addHere());
     this.ui.turn.addEventListener('click', () => this.turn());
@@ -403,6 +409,26 @@ export class BuildMode {
     this.d.save(this.pending);
     this.pending = [];
     this.refresh();
+  }
+
+  /** Two clicks: the first asks, the second opens a draft PR with the saved edits (not the unsaved ones). */
+  private async publish() {
+    if (!this.publishArmed) {
+      this.publishArmed = true;
+      this.ui.publish.textContent = 'Click again to open the PR';
+      return;
+    }
+    this.publishArmed = false;
+    this.ui.publish.disabled = true;
+    this.ui.publish.textContent = 'Opening the PR…';
+    try {
+      this.ui.title.textContent = await this.d.publish();
+    } catch (err) {
+      this.ui.title.textContent = `Publish failed: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      this.ui.publish.disabled = false;
+      this.ui.publish.textContent = 'Publish PR';
+    }
   }
 
   private discard() {

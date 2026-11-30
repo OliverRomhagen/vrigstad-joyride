@@ -15,7 +15,7 @@ describe('insertBuildingEdit on the real edits.ts', () => {
       colour: '#000000',
       note: 'test',
     });
-    const open = out.indexOf('export const BUILDING_EDITS');
+    const open = out.indexOf('const BUILDING_EDITS');
     const line = out.indexOf("{ op: 'recolour', at: [1, 2]");
     const close = out.indexOf('];', open);
     expect(line).toBeGreaterThan(open);

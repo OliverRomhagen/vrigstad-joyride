@@ -447,6 +447,13 @@ const buildMode = new BuildMode({
   base: data as unknown as WorldData, scene, camera, canvas, panel: $('build-panel'),
   focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
   groundAt, save: saveBuildingEdits, setPaused: on => { game.paused = on; },
+  publish: async () => {
+    // the dev server runs the git and gh commands as the developer's own accounts (tools/builder-publish.mjs)
+    const r = await fetch('/__builder/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const text = await r.text();
+    if (!r.ok) throw new Error(text);
+    return `PR opened: ${JSON.parse(text).url}`;
+  },
   freeMouse: () => { if (document.pointerLockElement) document.exitPointerLock(); },
   closeConsole: () => devcon.close(),
 });

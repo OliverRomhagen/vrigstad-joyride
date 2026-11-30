@@ -5,6 +5,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { insertBuildingEdits, parseBuildingEdits } from './src/world/edits';
+import { publishBuilderEdits } from './tools/builder-publish';
 
 // The commit a page is built from, shown by the console's fps and in the test hook, so a bug report or a preview
 // screenshot says which build it was. A PR's preview builds GitHub's temporary merge commit, which no one can look
@@ -79,6 +80,28 @@ function builderSave(): Plugin {
             const edits = parseBuildingEdits(JSON.parse(body));
             writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), edits));
             res.end(`saved ${edits.length}`);
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(err instanceof Error ? err.message : String(err));
+          }
+        });
+      });
+      // Opens a draft PR with the saved edits, as the developer's own git and gh accounts (tools/builder-publish.mjs)
+      server.middlewares.use('/__builder/publish', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('POST only');
+          return;
+        }
+        let body = '';
+        req.on('data', chunk => (body += chunk));
+        req.on('end', () => {
+          try {
+            const { dryRun = false } = body ? JSON.parse(body) : {};
+            const repo = fileURLToPath(new URL('.', import.meta.url));
+            const out = publishBuilderEdits({ repo, dryRun: dryRun === true });
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(out));
           } catch (err) {
             res.statusCode = 400;
             res.end(err instanceof Error ? err.message : String(err));

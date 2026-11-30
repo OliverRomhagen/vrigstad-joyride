@@ -17,7 +17,7 @@ export type BuildingEdit =
 export const BUILDER_MARKER = '// builder: new edits are added above this line';
 
 /** The builder's saved edits. Ships empty: an entry comes from the dev-mode builder, through a PR. */
-export const BUILDING_EDITS: readonly BuildingEdit[] = [
+const BUILDING_EDITS: readonly BuildingEdit[] = [
   // builder: new edits are added above this line
 ];
 
