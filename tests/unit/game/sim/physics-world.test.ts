@@ -407,27 +407,58 @@ describe('PhysicsWorld', () => {
     for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
   };
 
-  it('leaves a mailbox the player shot over down, and one it knocked over in turn', () => {
-    const w = world(flat, [mailbox(10, 0), mailbox(10, 1)]),
+  it('leaves a mailbox the player shot over down', () => {
+    const w = world(flat, [mailbox(10, 0)]),
       c = car(8, 4);
     w.follow([c], null, c);
-    c.x += 1; // traffic passes: both join, anchored
+    c.x += 1; // traffic passes: it joins, anchored
     w.follow([c], null, c);
-    w.knockProp(0, 10, 1.2, 0, 0, 0, 20); // shot at the top, towards the second
-    for (let i = 0; i < 2 * 60; i++) w.step(PHYSICS_STEP_S);
-    expect([...w.loosened].sort()).toEqual([0, 1]);
+    w.knockProp(0, 10, 1.2, 0, 0, 0, 20);
     awayFor(w, [c], 100);
-    expect([...w.loosened].sort()).toEqual([0, 1]);
+    expect(w.loosened).toEqual([0]);
     w.dispose();
   });
 
-  it('stands a target the player knocked over up again, as targets are never kept', () => {
-    const w = world(flat, [{ ...mailbox(10, 0), isTarget: true }]);
-    w.knockProp(0, 10, 1.2, 0, 0, 0, 20);
-    expect(w.loosened).toEqual([0]);
-    awayFor(w, [], PHYSICS.TARGET_RESET_S + 2);
-    expect(w.loosened).toEqual([]);
-    w.dispose();
+  it('keeps a mailbox down that one the player shot over knocks over in turn', () => {
+    // with room for one kept prop, the second, kept by the chain and the newer, sends the shot one back; were it not
+    // kept, the shot one, still kept and lying on its stand, would hold it down and neither would go back
+    const was = PHYSICS.PROPS_KEPT_MAX;
+    PHYSICS.PROPS_KEPT_MAX = 1;
+    try {
+      const w = world(flat, [mailbox(10, 0), mailbox(10, 1)]),
+        c = car(8, 4);
+      w.follow([c], null, c);
+      c.x += 1; // traffic passes: both join, anchored
+      w.follow([c], null, c);
+      w.knockProp(0, 10, 1.2, 0, 0, 0, 20); // shot at the top: it tips onto the second
+      for (let i = 0; i < 2 * 60; i++) w.step(PHYSICS_STEP_S);
+      expect([...w.loosened].sort()).toEqual([0, 1]);
+      awayFor(w, [c], 100);
+      expect(w.loosened).toEqual([1]);
+      w.dispose();
+    } finally {
+      PHYSICS.PROPS_KEPT_MAX = was;
+    }
+  });
+
+  it("doesn't count a target the player knocked over among the props that stay down", () => {
+    const was = PHYSICS.PROPS_KEPT_MAX;
+    PHYSICS.PROPS_KEPT_MAX = 1;
+    try {
+      const w = world(flat, [mailbox(10, 0), { ...mailbox(30, 0), isTarget: true }]),
+        c = car(8, 4);
+      w.follow([c], null, c);
+      c.x += 1; // the mailbox joins; the target is in the world from the start
+      w.follow([c], null, c);
+      w.knockProp(0, 10, 1.2, 0, 0, 0, 20);
+      w.step(PHYSICS_STEP_S);
+      w.knockProp(1, 30, 1.2, 0, 0, 0, 20); // the newer: counted, it would send the mailbox back
+      awayFor(w, [c], 100);
+      expect(w.loosened).toEqual([0]); // the mailbox stays down; the target stood up by its own rule
+      w.dispose();
+    } finally {
+      PHYSICS.PROPS_KEPT_MAX = was;
+    }
   });
 
   it('leaves a mailbox traffic knocked over down once the player drives into it', () => {
