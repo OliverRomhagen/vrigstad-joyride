@@ -477,6 +477,72 @@ def crosses_raceway(pts):
     return any(segments_cross(pts[i - 1], pts[i], c, d) for i in range(1, len(pts)) for c, d in RACEWAY_SEGS)
 
 
+# Hagabanan's track as a racing line (#117 part 2): the closed loop and the start straight, smoothed through the OSM nodes
+# (centripetal Catmull-Rom, so a corner never overshoots), resampled every TRACK_STEP_M. The raceway's last node repeats its
+# node 3, so the way is a start straight up to that node and then the loop back to it.
+TRACK_STEP_M = 2
+TRACK_CLOSE_M = 0.5
+
+
+def cr_point(p0, p1, p2, p3, t0, t1, t2, t3, u):
+    def lerp(a, b, ta, tb):
+        k = (u - ta) / (tb - ta)
+        return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+    a1 = lerp(p0, p1, t0, t1)
+    a2 = lerp(p1, p2, t1, t2)
+    a3 = lerp(p2, p3, t2, t3)
+    b1 = lerp(a1, a2, t0, t2)
+    b2 = lerp(a2, a3, t1, t3)
+    return lerp(b1, b2, t1, t2)
+
+
+def cr_knots(p0, p1, p2, p3):
+    t = [0.0]
+    for a, b in ((p0, p1), (p1, p2), (p2, p3)):
+        t.append(t[-1] + math.hypot(b[0] - a[0], b[1] - a[1]) ** 0.5)
+    return t
+
+
+def smooth_track(ctrl, closed):
+    """Resamples the curve through `ctrl` every TRACK_STEP_M; a closed loop wraps round, an open line is reflected at its ends."""
+    n = len(ctrl)
+    segs = range(n) if closed else range(n - 1)
+    out = []
+    for k in segs:
+        if closed:
+            p0, p1, p2, p3 = ctrl[(k - 1) % n], ctrl[k], ctrl[(k + 1) % n], ctrl[(k + 2) % n]
+        else:
+            p1, p2 = ctrl[k], ctrl[k + 1]
+            p0 = ctrl[k - 1] if k > 0 else (2 * p1[0] - p2[0], 2 * p1[1] - p2[1])
+            p3 = ctrl[k + 2] if k + 2 < n else (2 * p2[0] - p1[0], 2 * p2[1] - p1[1])
+        t0, t1, t2, t3 = cr_knots(p0, p1, p2, p3)
+        steps = max(1, math.ceil(math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / TRACK_STEP_M))
+        for m in range(steps):
+            out.append(cr_point(p0, p1, p2, p3, t0, t1, t2, t3, t1 + (t2 - t1) * m / steps))
+    if not closed:
+        out.append(ctrl[-1])
+    return out
+
+
+def race_tracks():
+    tracks = []
+    for e in elements:
+        if e.get('tags', {}).get('highway') != 'raceway' or 'geometry' not in e: continue
+        q = geom(e)
+        # the loop closes on the last node that repeats an earlier one: the first such pair's start is where the loop begins
+        pairs = [(a, b) for b in range(len(q)) for a in range(b) if math.hypot(q[a][0] - q[b][0], q[a][1] - q[b][1]) < TRACK_CLOSE_M]
+        if not pairs: continue
+        a = min(p[0] for p in pairs); b = max(p[1] for p in pairs if p[0] == a)
+        loop = [tuple(v) for v in q[a:b]]
+        start = [tuple(v) for v in q[:a + 1]] if a > 0 else []
+        # the eastern lobe (the small track) runs past the world's east edge, and is out of scope (#117 section 11)
+        if any(not (X0 <= x <= X1 and Z0 <= z <= Z1) for x, z in q): continue
+        track = {'i': e['id'], 'loop': flat(smooth_track(loop, True))}
+        if len(start) >= 2: track['start'] = flat(smooth_track(start, False))
+        tracks.append(track)
+    return tracks
+
+
 def point_in(ring, p):
     inside = False
     for i in range(len(ring)):
@@ -645,6 +711,8 @@ for nid in sorted(nodes_by_id):
 
 out = {'bounds': [X0, Z0, X1, Z1], 'nx': NX, 'nz': NZ, 'elev': elev_flat, 'b': buildings, 'r': roads, 'w': water, 'ww': waterways, 'l': land,
        'labels': [{'t': k, 'x': v[0], 'z': v[1], 'k': v[2]} for k, v in labels.items()]}
+rc = race_tracks()
+if rc: out['rc'] = rc
 if parking_areas: out['pa'] = parking_areas
 if parking_spaces: out['ps'] = parking_spaces
 if crossings: out['x'] = crossings

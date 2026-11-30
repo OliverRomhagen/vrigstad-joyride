@@ -237,6 +237,69 @@ describe('tools/process.py world bounds', () => {
   });
 });
 
+describe('tools/process.py motocross track (rc)', () => {
+  // a raceway: a start straight from (1100, 380) to the lap line at (1200, 400), then a 100 m square back to it; node 5
+  // repeats node 1, which is how the script finds the loop. The second, out at x 1600, is past the east edge and left out.
+  const track = way(
+    60,
+    [
+      [1100, 380],
+      [1200, 400],
+      [1300, 400],
+      [1300, 500],
+      [1200, 500],
+      [1200, 400],
+    ],
+    { highway: 'raceway', name: 'Testbanan' },
+  );
+  const outside = way(
+    61,
+    [
+      [1600, 400],
+      [1700, 400],
+      [1700, 500],
+      [1600, 400],
+    ],
+    { highway: 'raceway' },
+  );
+  const r = runProcess([...elements, track, outside]).out.rc ?? [];
+
+  it('writes the track inside the world, and leaves out one past its edge', () => {
+    expect(r.map(t => t.i)).toEqual([60]);
+  });
+
+  it('closes the loop on the lap line, and passes through every OSM node', () => {
+    const loop = r[0].loop;
+    expect(loop.slice(0, 2)).toEqual([1200, 400]);
+    for (const [x, z] of [
+      [1300, 400],
+      [1300, 500],
+      [1200, 500],
+    ]) {
+      const near = Array.from({ length: loop.length / 2 }, (_, k) => Math.hypot(loop[2 * k] - x, loop[2 * k + 1] - z));
+      expect(Math.min(...near)).toBeLessThan(0.2);
+    }
+  });
+
+  it('bulges a little past the sharp corners of a 400 m square', () => {
+    // centripetal curves overshoot a sharp corner: this one is 420 m long where its polygon is 400 m
+    const loop = r[0].loop;
+    let len = 0;
+    for (let k = 0; k < loop.length / 2; k++) {
+      const j = (k + 1) % (loop.length / 2);
+      len += Math.hypot(loop[2 * j] - loop[2 * k], loop[2 * j + 1] - loop[2 * k + 1]);
+    }
+    expect(len).toBeGreaterThan(400);
+    expect(len).toBeLessThan(425);
+  });
+
+  it('runs the start straight from its first node to the lap line', () => {
+    const start = r[0].start ?? [];
+    expect(start.slice(0, 2)).toEqual([1100, 380]);
+    expect(start.slice(-2)).toEqual([1200, 400]);
+  });
+});
+
 describe('tools/process.py street furniture data', () => {
   it('keeps mapped lamps, benches, bins and bus stops, with a bench direction when it parses', () => {
     expect(out.fu).toEqual([

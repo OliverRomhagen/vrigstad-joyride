@@ -148,6 +148,18 @@ export interface WorldData {
   t?: number[];
   /** mapped street furniture and bus stops, sorted by code and id */
   fu?: FurniturePoint[];
+  /** motocross tracks (highway=raceway) inside the world, never roads */
+  rc?: RaceTrack[];
+}
+
+/** A raceway's racing line, smoothed through its OSM nodes (tools/process.py, race_tracks) */
+export interface RaceTrack {
+  /** OSM way id */
+  i: number;
+  /** the closed loop's centre line, resampled every 2 m, flat [x, z, …]; its first point is the lap line */
+  loop: number[];
+  /** the start straight, from the gate to the lap line, flat [x, z, …] */
+  start?: number[];
 }
 
 // Class codes, as tools/process.py assigns them
