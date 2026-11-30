@@ -36,6 +36,11 @@ export const LAB_EXPERIMENTS = [
     name: 'Rapier physics',
     cost: 'Downloads the Rapier physics engine (about 1.65 MB compressed) and steps a physics world every frame',
   },
+  {
+    id: 'webgpu',
+    name: 'WebGPU renderer',
+    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing); the sun streaks, the paint flakes and the ink's pull aren't drawn yet",
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];
