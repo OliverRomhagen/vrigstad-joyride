@@ -20,17 +20,12 @@ import {
   positionLocal,
   pow,
   smoothstep,
-  sRGBTransferEOTF,
-  uniform,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-
-// TSL's node types are loose in three's declarations, so the helpers pass nodes as this
-// biome-ignore lint/suspicious/noExplicitAny: TSL nodes are typed per operation, which these generic helpers can't name
-type N = any;
+import { AS_WRITTEN, followUniform, type TslNode as N } from '../../world/mesh/tsl';
 
 // hash3, vnoise, fbm and billow are sky.ts's GLSL functions of the same names
 const hash3 = Fn(([p0]: [N]) => {
@@ -74,7 +69,7 @@ export function skyNodeMaterial(
   src: Record<string, THREE.IUniform>,
   defines: Record<string, unknown>,
 ): MeshBasicNodeMaterial {
-  const u = (name: string): N => uniform(src[name].value).onRenderUpdate(() => src[name].value);
+  const u = (name: string): N => followUniform(src[name]);
   const top = u('top'),
     hor = u('hor'),
     sunC = u('sunC'),
@@ -164,15 +159,15 @@ export function skyNodeMaterial(
           c.assign(mix(c, cc, a));
         });
       });
-    // the GLSL writes its colours as they are, with no tone mapping or output conversion; on this renderer every
-    // material's output is encoded to sRGB (webgpu-renderer.ts), so the colour is taken back to linear first and comes
-    // out as written. toneMapped is off, as the GLSL has no tone mapping
-    const linear: N = sRGBTransferEOTF(c.add(glow));
-    return vec4(linear, 1.0);
+    // the GLSL writes its colours as they are, with no tone mapping or output conversion: AS_WRITTEN below keeps the
+    // renderer's output step (webgpu-renderer.ts) from encoding them
+    const written: N = c.add(glow);
+    return vec4(written, 1.0);
   });
 
   const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
   material.toneMapped = false;
+  material.userData[AS_WRITTEN] = true;
   material.colorNode = colour() as N;
   return material;
 }

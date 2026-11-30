@@ -143,12 +143,13 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 const lab = LabFlags.fromSearch(location.search);
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
-const canvas = $('gl') as HTMLCanvasElement;
+let canvas = $('gl') as HTMLCanvasElement;
 // ?lab=webgpu (#57): three's WebGPURenderer, on WebGPU or its WebGL 2 fallback; a WebGLRenderer if it can't start.
 // It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two capabilities read
 // below and renderer.info, which come from gpu instead
 let gpu: import('./render/webgpu-renderer').WebGPUStart | null = null;
-if (lab.on('webgpu')) gpu = await import('./render/webgpu-renderer').then(m => m.startWebGPU(canvas, location.search)).catch(err => { console.warn('Lab: webgpu failed', err); return null; });
+// A start that fails may already hold the canvas's context, which a WebGLRenderer can't share, so that one gets a fresh canvas
+if (lab.on('webgpu')) gpu = await import('./render/webgpu-renderer').then(m => m.startWebGPU(canvas, location.search)).catch(err => { console.warn('Lab: webgpu failed', err); const fresh = canvas.cloneNode() as HTMLCanvasElement; canvas.replaceWith(fresh); canvas = fresh; return null; });
 let renderer: THREE.WebGLRenderer;
 try { renderer = gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
@@ -540,7 +541,7 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718) }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; } });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=webgpu: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
-if (gpu) { const hidden = gpu.port(scene, skyDome, waterLook.materials); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); }
+if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------

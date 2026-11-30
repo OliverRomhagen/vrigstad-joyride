@@ -6,65 +6,52 @@
 // ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky and
 // the water, and hides the shaders that have no port yet, so they're listed rather than throwing every frame.
 import * as THREE from 'three';
-import { acesFilmicToneMapping, float, sRGBTransferOETF, vec4 } from 'three/tsl';
-import { ColorSpaceNode, NodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { sRGBTransferOETF, toneMapping, toneMappingExposure, vec4 } from 'three/tsl';
+import { NodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { AS_WRITTEN, type TslNode as N } from '../../world/mesh/tsl';
 import type { WaterMaterial } from '../../world/mesh/water-material';
 import { WaterNodeMaterial } from '../../world/mesh/water-node-material';
+import type { RenderInfo } from '../presentation/debug-overlay';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
 
 const GpuBackend = { WEBGPU: 'webgpu', WEBGL2: 'webgl2' } as const;
 export type GpuBackend = (typeof GpuBackend)[keyof typeof GpuBackend];
 
-/** The part of `renderer.info` the dev overlay reads, in WebGLRenderer's shape: WebGPU's `calls` counts renders, not draws. */
-export interface GpuRenderInfo {
-  render: { calls: number; triangles: number };
-  memory: { geometries: number; textures: number };
-}
-
 export interface WebGPUStart {
   renderer: WebGPURenderer;
   backend: GpuBackend;
   maxAnisotropy: number;
   maxTextureSize: number;
-  info: GpuRenderInfo;
+  /** the part of `renderer.info` the dev overlay reads, in WebGLRenderer's shape: WebGPU's `calls` counts renders, not draws */
+  info: RenderInfo;
   /** sets the output up as WebGLRenderer's, then portScene; handed out here so the page needs no second import() */
   port: typeof portScene;
 }
 
 /**
- * Makes the output what WebGLRenderer makes of the same scene. Two differences, both from the game's r128-era colour
- * pipeline (three-legacy.ts):
+ * Makes the output what WebGLRenderer makes of the same scene, with colour management off (three-legacy.ts).
+ * WebGLRenderer tone-maps and encodes to sRGB in each material, before fog, and not at all in a ShaderMaterial without
+ * them (the sky): the fog and the sky's colours are written in sRGB for that. WebGPURenderer draws the frame into a
+ * buffer and tone-maps and encodes all of it in a pass of its own, after fog, sky included. So each node material does
+ * both here, before fog, with the renderer's tone mapping and its live exposure, and the renderer neither tone-maps nor
+ * converts its output, which also leaves out that extra full-screen pass. A material marked AS_WRITTEN (the sky) is
+ * left as it is.
  *
- * - Colour management is off. WebGLRenderer still decodes sRGB textures then, but WebGPURenderer skips every
- *   conversion, so this runs them as WebGLRenderer's do. A real move would turn colour management on instead (#600).
- * - Where the tone mapping and the sRGB encoding happen. WebGLRenderer does both in each material, before fog, and not
- *   at all in a ShaderMaterial without them (the sky): the fog and the sky's colours are written in sRGB for that.
- *   WebGPURenderer draws the frame into a buffer and tone-maps and encodes all of it in a pass of its own, after fog,
- *   sky included. So each node material gets them here, before fog, and the renderer neither tone-maps nor converts its
- *   output, which also leaves out that extra full-screen pass.
+ * Sampled textures need nothing: both backends upload sRGB textures in sRGB formats, so the GPU decodes them, as it
+ * does for WebGLRenderer. What this doesn't cover: a render into a target of its own (a mirror, a screen) would get the
+ * tone mapping and encoding too, then again on screen. None is drawn with this renderer yet; colour management on
+ * (#600) would end the difference.
  */
 function outputAsWebGLDoes(renderer: WebGPURenderer) {
-  const colourSpace = ColorSpaceNode.prototype as unknown as { setup(this: unknown, builder: unknown): unknown };
-  const convert = colourSpace.setup;
-  colourSpace.setup = function (builder) {
-    const was = THREE.ColorManagement.enabled;
-    THREE.ColorManagement.enabled = true;
-    try {
-      return convert.call(this, builder);
-    } finally {
-      THREE.ColorManagement.enabled = was;
-    }
-  };
-  const exposure = float(renderer.toneMappingExposure);
-  // biome-ignore lint/suspicious/noExplicitAny: TSL's node types can't name the output node three passes in
-  type N = any;
+  const mapping = renderer.toneMapping;
   const material = NodeMaterial.prototype as unknown as {
     setupOutput(this: THREE.Material, builder: unknown, output: N): N;
   };
   const output = material.setupOutput;
   material.setupOutput = function (builder, out) {
-    const rgb: N = this.toneMapped ? acesFilmicToneMapping(out.rgb, exposure) : out.rgb;
+    if (this.userData[AS_WRITTEN]) return output.call(this, builder, out);
+    const rgb: N = this.toneMapped ? toneMapping(mapping, toneMappingExposure as N, out.rgb) : out.rgb;
     const encoded: N = sRGBTransferOETF(rgb);
     return output.call(this, builder, vec4(encoded, out.a));
   };

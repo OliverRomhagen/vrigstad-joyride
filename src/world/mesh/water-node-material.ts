@@ -18,16 +18,13 @@ import {
   sin,
   smoothstep,
   step,
-  uniform,
   vec2,
   vec3,
   vec4,
 } from 'three/tsl';
 import { MeshLambertNodeMaterial, type NodeBuilder } from 'three/webgpu';
+import { followUniform, type TslNode as N } from './tsl';
 import type { WaterMaterial } from './water-material';
-
-// biome-ignore lint/suspicious/noExplicitAny: TSL nodes are typed per operation, which these generic helpers can't name
-type N = any;
 
 // wHash and wNoise are water-material.ts's GLSL functions of the same names
 const wHash = Fn(([p]: [N]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453))).setLayout({
@@ -59,7 +56,7 @@ export class WaterNodeMaterial extends MeshLambertNodeMaterial {
     const full = from.defines?.WATER_FULL !== undefined,
       asWritten = from.defines?.WATER_AS_WRITTEN !== undefined;
     const uni = src.uniforms;
-    const u = (name: string): N => uniform(uni[name].value).onRenderUpdate(() => uni[name].value);
+    const u = (name: string): N => followUniform(uni[name]);
     const time = u('uTime'),
       soft = u('uSoft'),
       edgeW = u('uEdgeW'),
