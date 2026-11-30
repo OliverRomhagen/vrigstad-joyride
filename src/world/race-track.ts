@@ -49,6 +49,8 @@ export class RaceTrackIndex {
   private readonly nzs: number[] = [];
   private readonly lifts: number[] = []; // the height of a table or roller at each sample (m)
   private readonly bermSide: number[] = []; // -1 or 1 where a berm rises on this sample's outer side, else 0
+  private readonly nextAt: number[] = []; // the next and previous samples along the line: a height is interpolated between them
+  private readonly prevAt: number[] = [];
   private readonly bermAmp: number[] = []; // 0 to 1: how far a berm has risen at this sample, easing in and out
 
   constructor(
@@ -79,6 +81,8 @@ export class RaceTrackIndex {
       this.lifts.push(0);
       this.bermSide.push(0);
       this.bermAmp.push(0);
+      this.nextAt.push(base + (closed ? (i + 1) % n : Math.min(n - 1, i + 1)));
+      this.prevAt.push(base + (closed ? (i - 1 + n) % n : Math.max(0, i - 1)));
     }
     for (let i = 0; i < n; i++) {
       const a = closed ? (i - 1 + n) % n : Math.max(0, i - 1);
@@ -209,7 +213,16 @@ export class RaceTrackIndex {
     const base = this.ground.heightAt(x, z) + TRACK_LIFT_M;
     const p = this.nearest(x, z);
     if (p === null) return base;
-    let h = base + this.lifts[p];
+    // the lift is interpolated between this sample and the next along the line, so the height is continuous: a car crossing
+    // a 2 m sample would otherwise see a step and be thrown off a table
+    const t = (x - this.xs[p]) * this.nzs[p] + (z - this.zs[p]) * -this.nxs[p]; // metres along the line from this sample
+    const q = t >= 0 ? this.nextAt[p] : this.prevAt[p];
+    let lift = this.lifts[p];
+    if (q !== p) {
+      const len = Math.hypot(this.xs[q] - this.xs[p], this.zs[q] - this.zs[p]) || 1;
+      lift += (this.lifts[q] - this.lifts[p]) * Math.min(1, Math.abs(t) / len);
+    }
+    let h = base + lift;
     const side = this.bermSide[p];
     if (side !== 0) {
       const l = (x - this.xs[p]) * this.nxs[p] + (z - this.zs[p]) * this.nzs[p]; // how far out, along the normal
