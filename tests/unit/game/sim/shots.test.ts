@@ -485,9 +485,14 @@ describe('aimAt', () => {
     }
   });
 
-  it('fires no higher than it must at a point out of reach, not in a 45° lob', () => {
-    // 10 m/s reaches about 10 m on level ground: at 500 m, the arc that would reach that far is nearly flat
-    expect(aimAt(10, 0, 0, 0, 0, 0, -500, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(Math.atan(100 / (9.8 * 500)));
+  it('fires as far as it can at a point out of reach, so aiming farther never lands nearer', () => {
+    // 10 m/s reaches about 10 m on level ground: at 500 m, or 50 m, it goes at 45°, the pitch that carries farthest
+    expect(aimAt(10, 0, 0, 0, 0, 0, -500, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(Math.PI / 4);
+    expect(aimAt(10, 0, 0, 0, 0, 0, -50, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(Math.PI / 4);
+    // 3 m below, the farthest-carrying pitch is flatter: tan θ = v / √(v² + 2g·3)
+    expect(aimAt(10, 0, 0, 0, 0, -3, -500, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(
+      Math.atan(10 / Math.sqrt(100 + 2 * 9.8 * 3)),
+    );
     // high above, out of reach too: along the line to it
     expect(aimAt(10, 0, 0, 0, 0, 400, -500, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(Math.atan2(400, 500));
   });

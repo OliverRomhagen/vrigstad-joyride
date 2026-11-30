@@ -948,9 +948,10 @@ function miss(x: number, y: number, z: number, dx: number, dy: number, dz: numbe
 
 /**
  * The yaw and pitch that send a shot at `speedMs` from (x, y, z) through (tx, ty, tz), allowing for its drop: the
- * flattest way there. Out of reach it goes no higher than it must: along the line to the point, or, where that is
- * lower, as high as just reaches that far on level ground. The second meets the flattest way at the edge of reach,
- * so the aim doesn't jump as the crosshair crosses it, and the sky gets the line's own pitch, not a 45° lob.
+ * flattest way there. Out of reach it goes as far as it can towards it: at the pitch that reaches farthest at the
+ * point's height (45° on level ground), or along the line to the point where that is steeper. The first meets the
+ * flattest way at the edge of reach, so the aim doesn't jump as the crosshair crosses it; and aiming farther never
+ * lands nearer. The sky is no point: the pickadoll sends a shot at it along the line of sight instead.
  */
 export function aimAt(
   speedMs: number,
@@ -967,13 +968,16 @@ export function aimAt(
     flat = Math.hypot(fx, fz),
     up = ty - y,
     v2 = speedMs * speedMs,
-    reach = v2 * v2 - GRAVITY_MS2 * (GRAVITY_MS2 * flat * flat + 2 * up * v2);
+    reach = v2 * v2 - GRAVITY_MS2 * (GRAVITY_MS2 * flat * flat + 2 * up * v2),
+    below = v2 - 2 * GRAVITY_MS2 * up; // over 0 when the point's height can be reached at all
+  // the pitch that carries farthest at the point's height: tan θ = v / √(v² − 2g·up)
+  const farthest = below > 0 ? Math.atan(speedMs / Math.sqrt(below)) : -Math.PI / 2;
   out.yaw = Math.atan2(fx, -fz);
   out.pitch =
     flat < 0.01
       ? Math.sign(up) * (Math.PI / 2)
       : reach < 0
-        ? Math.max(Math.atan2(up, flat), Math.atan(v2 / (GRAVITY_MS2 * flat)))
+        ? Math.max(Math.atan2(up, flat), farthest)
         : Math.atan((v2 - Math.sqrt(reach)) / (GRAVITY_MS2 * flat));
   return out;
 }
