@@ -10,6 +10,7 @@ import type { StreetscapeLayout } from '../world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
 import type { WaterBodies } from '../world/water-shapes';
 import { type Car, CarMode } from './cars';
+import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
@@ -21,7 +22,7 @@ import type { GameState, ViewState } from './state';
 export interface TestHookDeps {
   game: GameState;
   view: ViewState;
-  player: PlayerState;
+  player: PlayerState & Emoting;
   health: Health;
   cars: readonly Car[];
   labs: readonly string[]; // the lab experiments switched on
@@ -218,6 +219,7 @@ export function installTestHook(g: TestHookDeps) {
         x: player.x,
         z: player.z,
         y: player.y,
+        emote: player.emote ? player.emote.id : null,
         floor: player.floor, // how high what you stand on is: a car's top on a car (#451)
         yaw: view.camYaw,
         zoom: view.zoom,
