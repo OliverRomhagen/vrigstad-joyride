@@ -30,6 +30,8 @@ One store holds what every window shares. Components stay dumb: they draw what t
 | **Panel** | keeps running | console, tune panel, later a log, a minimap settings box | floating; the player moves and resizes it; remembered |
 | **Screen** | paused or blocked | pause menu, map, garage | fixed, full screen or centred; not movable |
 
+In web terms, a panel is a non-modal dialog (`role="dialog"`, the page behind stays usable) and a screen is a modal one (`aria-modal="true"`, as the pause menu is today).
+
 The kiosk menu keeps its look, a prompt in the HUD, but registers with the store like a screen: it is in every "is something open" check, so leaving it out would keep an `||` beside every store query.
 
 ### The store: `Panels` (`src/game/panels.svelte.ts`)
@@ -41,7 +43,8 @@ A class with `$state` fields, like the settings store (`src/game/settings.svelte
 - **Each panel's rectangle,** anchored to the corner it is nearest, so a window resize keeps it in place relative to that corner. Kept inside the screen. Saved in `localStorage` under one key, read with `try/catch`; a missing or broken save gives the defaults.
 - **Who has the input, as separate questions.** Each window registers with flags: it needs the cursor, it takes the keys, it pauses the game, it covers the HUD. The store answers each question on its own (`cursorFree`, `keysTaken`, `paused`, `hudCovered`), so the six checks in `main.ts` keep their different meanings. The window on top of the stack gets keys first, replacing the hand-written key chain.
 - **Focus, not just open.** A panel takes keys only while focus is inside it. A click on the game gives focus and the mouse lock back to the game and leaves the panel open, so you can drive with the tune panel up. Esc closes the focused panel; with none focused, it does what it does today (pause). Today's console is the opposite: it takes every key while open and closes on a click on the game (`devconsole.ts`).
-- **The mouse lock.** The first window that needs the cursor frees the locked mouse; when the last one closes, the lock comes back if it was on before. This replaces the three relock flags (console, pause menu, garage).
+- **The mouse lock.** The first window that needs the cursor frees the locked mouse; when the last one closes, the lock comes back if it was on before. This replaces the three relock flags (console, pause menu, garage), and is what [#335](https://github.com/OliverRomhagen/vrigstad-joyride/issues/335) asks for: `Input` owns the cursor, and windows ask for it through the store.
+- **Freeing the mouse without pausing.** Today the only way out of the lock is Esc, which also pauses the game, so leaving the window for a screenshot stops play. A held key (Alt, say) could free the cursor while held and leave the game running; a click on the game takes the lock back. Browsers only take the lock again after a click or a key press, which this fits. To try in step 1.
 - **Windows that arrive late.** A window can register at any time: the lab garage loads with `import()`.
 
 The geometry (clamping, anchoring, resizing by an edge) is pure functions in `src/game/sim/panel-geometry.ts`, with unit tests. No DOM there.
@@ -64,7 +67,7 @@ Two kinds of "layer" are easy to mix up:
 
 - **What covers what on screen** is the stacking order (`z-index`). All floating panels live in one container, `#panels`, with `isolation: isolate`, so a panel's order number never competes with the rest of the page. The container takes its place among the page's layers from [#668](https://github.com/OliverRomhagen/vrigstad-joyride/issues/668) (`--layer-panels`) once that lands; until then it sits where `#devcon` sits today, last in the page, so nothing changes.
 - **CSS `@layer`** orders which style rule wins. It doesn't move anything on screen, and isn't needed here.
-- The browser's own top layer (`popover`, `<dialog>.showModal()`) is avoided: it covers everything, so the order would be the browser's, not ours.
+- The browser's own top layer (`popover`, `<dialog>.showModal()`) is avoided for panels and screens: it covers everything, so the order would be the browser's, not ours. The exception is a confirmation that must beat everything, such as "leave without saving?" once there is something to save: `showModal()` then gives a focus trap, an inert page behind and Esc for free. (Closing the tab itself can only ask through the browser's own `beforeunload` prompt, which can't be styled.)
 
 ### Look and motion
 
@@ -93,7 +96,15 @@ From a review by the `ux-designer` agent. Keep the input stack (step 1) either w
 - **Better:** one window, so no stacking order, no overlap, no snapping and one saved size. It works the same on a phone.
 - **Costs:** the WoW-style picture, windows you place yourself, waits until a window players see needs it. A drawer can later be split into floating panels.
 
-## Open questions
+Decided: floating panels in fixed corners. The drawer stays in reserve, should floating panels turn out fiddly.
 
-- Floating panels in fixed corners, or the docked drawer?
-- Snapping: none for now; panels stay inside the screen and the phone's safe areas. Revisit with moving.
+## Later
+
+Not in the first stack; written down so the first one leaves room for them.
+
+- **Moving and snapping.** Drag a panel by its title row; near a screen edge or another panel it snaps flush. Snapping is a pure function of the panel, the others and the screen, beside the rest of the geometry, so it is unit-tested like it.
+- **Keeping clear of the HUD.** The minimap, the hearts and the street sign register their rectangles as places a panel won't snap onto or cover.
+- **Panels that stick together.** Panels snapped side by side move as a group, as WoW's chat windows do.
+- **Dropping a panel onto another makes it a tab** of that panel, and dragging a tab out makes it a panel again. Builds on the console's tabs ([#358](https://github.com/OliverRomhagen/vrigstad-joyride/issues/358)).
+- **Named layouts.** Save the current arrangement as "tuning" or "clean" and switch with `panels layout tuning`; a lock stops a stray drag from moving anything.
+- **Cursor shapes.** Which cursor shows when the mouse is free (pointer, grab, a minigame's own) is a set of named cursor kinds (an `as const` map) the store picks from by what is under it. Scope and aim reticles are drawn by the game while the mouse is locked, so they belong to the weapons, not here. Its own issue, when the first custom cursor is needed.
