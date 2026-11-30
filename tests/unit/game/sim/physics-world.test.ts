@@ -169,6 +169,40 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('lays a knocked prop to rest on the pavement it stood on, a curb above the terrain, not on the terrain under it', () => {
+    const CURB_M = 0.15,
+      pavement = (x: number, z: number) => (x > 0 && x < 20 && z > -10 && z < 10 ? CURB_M : 0);
+    // knocks a mailbox over where it stands, at (10, 0), and lets it settle; returns how high it lies, and the world
+    const settle = (groundAt?: (x: number, z: number) => number) => {
+      const w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: flat,
+        groundAt,
+        props: [{ ...mailbox(10, 0), baseY: groundAt ? CURB_M : 0, isTarget: true }],
+      });
+      w.knockProp(0, 10, 1.2, 0, 8, 0, 0); // a push at the top, along x
+      for (let t = 0; t < 3; t += 1 / 60) w.step(1 / 60);
+      return { y: w.propPose(0, pose()).y, w };
+    };
+    // lying on any side, its middle is at least half its thinnest side (0.2 m deep) above what it lies on
+    const onTerrain = settle(),
+      onPavement = settle(pavement);
+    expect(onTerrain.y).toBeLessThan(CURB_M + 0.1);
+    expect(onPavement.y).toBeGreaterThan(CURB_M + 0.1 - 0.01);
+    // and a shot that meets the pavement meets the ground
+    const hit = newSegmentHit();
+    expect(onPavement.w.castSegment(5, 3, 5, 5, -1, 5, null, hit)).toBe(true);
+    expect(hit.y).toBeCloseTo(CURB_M, 2);
+    expect(hit.kind).toBe('ground');
+    // once it is back on its stand, nothing needs the pavement, and it goes: a cast meets the terrain
+    for (let t = 0; t < 120 && onPavement.w.loosened.length; t += 1 / 60) onPavement.w.step(1 / 60);
+    expect(onPavement.w.loosened).toEqual([]);
+    for (let t = 0; t < 2; t += 1 / 60) onPavement.w.step(1 / 60);
+    expect(onPavement.w.castRay(5, 3, 5, 0, -1, 0, 10)).toBeCloseTo(3, 2);
+    onTerrain.w.dispose();
+    onPavement.w.dispose();
+  });
+
   it('lets a prop leave with someone standing beside it, as people knock nothing loose', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(8, 0);
