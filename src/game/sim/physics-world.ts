@@ -1099,7 +1099,10 @@ export class PhysicsWorld {
   /** Whether prop i's stand is free of the cars, the player, the people and the other loose props. */
   private standClear(i: number) {
     const x = this.stand[i * 4],
-      z = this.stand[i * 4 + 2];
+      z = this.stand[i * 4 + 2],
+      // a mover's body reaches past its post along its rail, the moose's 1.5 m, and turns: by its longer side, all round
+      clearPropM =
+        TARGET_CLEAR_PROP_M + (this.props[i].moves ? Math.max(this.moverSpan[i * 2], this.moverSpan[i * 2 + 1]) : 0);
     for (const t of this.targets.values()) {
       if (t.body === this.playerBody && this.playerAway) continue;
       if (Math.hypot(t.x - x, t.z - z) < TARGET_CLEAR_M) return false;
@@ -1108,7 +1111,7 @@ export class PhysicsWorld {
       const body = this.propBodies[j];
       if (j === i || !body) continue;
       const at = body.translation(_at);
-      if (Math.hypot(at.x - x, at.z - z) < TARGET_CLEAR_PROP_M) return false;
+      if (Math.hypot(at.x - x, at.z - z) < clearPropM) return false;
     }
     return true;
   }
