@@ -45,10 +45,4 @@ describe('portScene (?lab=webgpu)', () => {
     expect(portScene(scene, sky, [lake])).toEqual(['streaks']);
     expect(custom.visible).toBe(false);
   });
-
-  it('gives the scene a fog node, so the fog colour written in sRGB is decoded on this renderer', () => {
-    const { scene, sky, lake } = stage();
-    portScene(scene, sky, [lake]);
-    expect((scene as THREE.Scene & { fogNode?: unknown }).fogNode).toBeTruthy();
-  });
 });

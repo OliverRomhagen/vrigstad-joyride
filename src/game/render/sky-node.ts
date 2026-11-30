@@ -164,8 +164,9 @@ export function skyNodeMaterial(
           c.assign(mix(c, cc, a));
         });
       });
-    // the GLSL writes its colours as they are, with no output conversion; this renderer converts every material's
-    // output to sRGB, so the colour is taken back to linear first and comes out as written
+    // the GLSL writes its colours as they are, with no tone mapping or output conversion; on this renderer every
+    // material's output is encoded to sRGB (webgpu-renderer.ts), so the colour is taken back to linear first and comes
+    // out as written. toneMapped is off, as the GLSL has no tone mapping
     const linear: N = sRGBTransferEOTF(c.add(glow));
     return vec4(linear, 1.0);
   });
