@@ -15,6 +15,15 @@ export interface Panel {
   toFrame: THREE.Matrix4;
 }
 
+/**
+ * A model's windows, in the car's frame: `box` holds them all, and `covers` tells whether glass lies over the point `at`, seen from
+ * the way `toward` (a unit vector): the way the panels a decal paints face. A model's body runs on under its glass, so a decal is cut away there.
+ */
+export interface Glass {
+  box: THREE.Box3;
+  covers: (at: THREE.Vector3, toward: THREE.Vector3) => boolean;
+}
+
 const stand = new THREE.Mesh(); // a stand-in for each panel: DecalGeometry reads only a mesh's geometry and matrixWorld
 const FACING = 0.45; // a decal shows fully where its panel faces the projector at least this much (the cosine of the angle)
 const FADE = 0.25; // and fades out over this much less
@@ -23,8 +32,13 @@ const FADE = 0.25; // and fades out over this much less
 const BONNET_FACING = new THREE.Vector3(0, 1, -0.5).normalize();
 const BONNET_FACING_MIN = 0.7;
 const AHEAD = 0.04; // the flames start this share of the car's length ahead of its nose, so their solid roots cover it
-const GLASS_EDGE_M = 0.03; // a decal triangle this near the top or bottom of a model's glass stays: the roof and the bonnet's back edge
-const LIFT_M = 0.006; // a decal stands this far off the paint, so it doesn't flicker into it, yet stays under a model's glass
+// what lies more than this far over a decal's paint counts as over it: a model's glass is laid a few millimetres over the body
+// running on under it, and the panel the decal lies on is nearer than this
+const COVER_SHORT_M = 0.001;
+const GLASS_CELL_M = 0.1; // the windows' triangles are sorted into cells this wide across each projector's view, for the rays
+const UP = new THREE.Vector3(0, 1, 0),
+  RIGHT = new THREE.Vector3(1, 0, 0); // to lay a grid across a projector's way, with whichever lies further from it
+const LIFT_M = 0.006; // a decal stands this far off the paint, so it doesn't flicker into it
 const RALLY_DISC_M = 0.62; // across the rally number's disc
 const NUMBER_AT = 0.45; // where along the car the rally number goes, as a share of its length from the nose
 const RALLY_DISC_FILL = 0.85; // the most of the door's painted height the disc takes, so a shallow door shrinks it rather than cut it
@@ -48,16 +62,15 @@ type Projector = {
 };
 
 /**
- * The meshes of `decal` on `panels`, placed in the car's frame; `paint`, the car's colour, picks the stripes' colour. `glass` is the
- * box of a model's windows in the same frame: a model's body runs on under its glass, so the decal is cut away there. `sideSpan`
- * tells how far up a model's side its paint shows, for the rally number (sideSpanByRays); `numberAt` moves the number on a model
- * that needs it (vehicle-registry.ts rallyNumber).
+ * The meshes of `decal` on `panels`, placed in the car's frame; `paint`, the car's colour, picks the stripes' colour. `glass` is a
+ * model's windows, and the decal is cut away where they cover it. `sideSpan` tells how far up a model's side its paint shows, for
+ * the rally number (sideSpanByRays); `numberAt` moves the number on a model that needs it (vehicle-registry.ts rallyNumber).
  */
 export function decalMeshes(
   decal: Decal,
   paint: string,
   panels: readonly Panel[],
-  glass: THREE.Box3 | null = null,
+  glass: Glass | null = null,
   sideSpan: SideSpan | null = null,
   numberAt?: NumberAt,
 ): THREE.Mesh[] {
@@ -69,7 +82,7 @@ export function decalMeshes(
   }
   if (box.isEmpty()) return [];
   const out: THREE.Mesh[] = [];
-  for (const pr of projectors(decal, paint, box, glass, sideSpan, numberAt)) {
+  for (const pr of projectors(decal, paint, box, glass?.box ?? null, sideSpan, numberAt)) {
     const pieces: THREE.BufferGeometry[] = [];
     for (const p of panels) {
       stand.geometry = p.geometry;
@@ -159,6 +172,106 @@ function projectors(
 export type SideSpan = (z: number, top: number) => { low: number; high: number } | null;
 
 /**
+ * A Glass from rays at the model: a point lies under glass when the outermost thing a ray from it, out along `toward`, meets is one
+ * of the `windows`. `solid` is the rest of the body, so paint over glass (the Saab's roof edge, laid over the windscreen's top) keeps
+ * its decal, and glass laid a few millimetres over paint (the body running on under a windscreen) cuts it; a box of the windows cut
+ * that roof edge out of the rally stripes in a row of notches. Every ray of a projector runs the same way, so the triangles are
+ * sorted once per way into a grid across it, and a ray tests only its own cell's: three's raycast tests every triangle of a mesh,
+ * and at the whole model that froze the game for seconds.
+ */
+export function glassByRays(
+  windows: readonly THREE.Mesh[],
+  solid: readonly THREE.Mesh[],
+  frameToWorld: THREE.Matrix4,
+): Glass | null {
+  const toFrame = frameToWorld.clone().invert(),
+    m = new THREE.Matrix4(),
+    v = new THREE.Vector3(),
+    corners: number[] = [], // every triangle in the car's frame, nine numbers each
+    isWindow: boolean[] = []; // and whether it is a window's
+  const add = (mesh: THREE.Mesh, ofGlass: boolean) => {
+    const pos = mesh.geometry.getAttribute('position'),
+      index = mesh.geometry.getIndex(),
+      n = index ? index.count : pos.count;
+    m.multiplyMatrices(toFrame, mesh.matrixWorld);
+    for (let k = 0; k < n; k++) {
+      v.fromBufferAttribute(pos, index ? index.getX(k) : k).applyMatrix4(m);
+      corners.push(v.x, v.y, v.z);
+      if (k % 3 === 0) isWindow.push(ofGlass);
+    }
+  };
+  for (const w of windows) add(w, true);
+  if (!corners.length) return null;
+  const box = new THREE.Box3().setFromArray(corners);
+  for (const s of solid) add(s, false);
+  const grids = new Map<string, ReturnType<typeof gridAcross>>(),
+    ray = new THREE.Ray(), // from the point outwards, in the car's frame
+    a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    c = new THREE.Vector3(),
+    hit = new THREE.Vector3();
+  return {
+    box,
+    covers: (at, toward) => {
+      if (!ray.set(at, toward).intersectsBox(box)) return false;
+      const key = `${toward.x},${toward.y},${toward.z}`;
+      let grid = grids.get(key);
+      if (!grid) {
+        grid = gridAcross(corners, toward);
+        grids.set(key, grid);
+      }
+      let outermost = COVER_SHORT_M,
+        covered = false;
+      for (const t of grid.cellAt(at)) {
+        a.fromArray(corners, t * 9);
+        b.fromArray(corners, t * 9 + 3);
+        c.fromArray(corners, t * 9 + 6);
+        if (!ray.intersectTriangle(a, b, c, false, hit)) continue;
+        const along = hit.sub(at).dot(toward);
+        if (along > outermost) {
+          outermost = along;
+          covered = isWindow[t]!;
+        }
+      }
+      return covered;
+    },
+  };
+}
+
+// the triangles in `corners` sorted into GLASS_CELL_M cells on a plane across `toward`: a ray along it meets only its cell's
+function gridAcross(corners: readonly number[], toward: THREE.Vector3) {
+  const u = new THREE.Vector3().crossVectors(toward, Math.abs(toward.y) < 0.9 ? UP : RIGHT).normalize(),
+    w = new THREE.Vector3().crossVectors(toward, u),
+    p = new THREE.Vector3(),
+    cells = new Map<string, number[]>(),
+    cellOf = (x: number) => Math.floor(x / GLASS_CELL_M);
+  for (let t = 0; t * 9 < corners.length; t++) {
+    let u0 = Infinity,
+      u1 = -Infinity,
+      w0 = Infinity,
+      w1 = -Infinity;
+    for (let k = 0; k < 3; k++) {
+      p.fromArray(corners, t * 9 + k * 3);
+      const pu = p.dot(u),
+        pw = p.dot(w);
+      u0 = Math.min(u0, pu);
+      u1 = Math.max(u1, pu);
+      w0 = Math.min(w0, pw);
+      w1 = Math.max(w1, pw);
+    }
+    for (let i = cellOf(u0); i <= cellOf(u1); i++)
+      for (let j = cellOf(w0); j <= cellOf(w1); j++) {
+        const key = `${i},${j}`,
+          list = cells.get(key);
+        if (list) list.push(t);
+        else cells.set(key, [t]);
+      }
+  }
+  const none: number[] = [];
+  return { cellAt: (at: THREE.Vector3) => cells.get(`${cellOf(at.dot(u))},${cellOf(at.dot(w))}`) ?? none };
+}
+
+/**
  * A SideSpan from rays at the car's right side, from `top` down: each lands on whatever is in front, so a sill over the body's
  * paint ends the span, and a thin trim strip doesn't. `solid` is every part of the model but its glass; `paint` the painted panels among them.
  */
@@ -196,7 +309,7 @@ function facingOnly(
   g: THREE.BufferGeometry,
   dir: THREE.Vector3,
   min: number,
-  glass: THREE.Box3 | null,
+  glass: Glass | null,
 ): THREE.BufferGeometry | null {
   const pos = g.getAttribute('position'),
     nor = g.getAttribute('normal'),
@@ -215,7 +328,7 @@ function facingOnly(
   };
   const keep: number[] = [];
   for (let i = 0; i + 2 < pos.count; i += 3)
-    if (Math.max(alphaAt(i), alphaAt(i + 1), alphaAt(i + 2)) > 0 && !(glass && underGlass(pos, i, glass)))
+    if (Math.max(alphaAt(i), alphaAt(i + 1), alphaAt(i + 2)) > 0 && !(glass && underGlass(pos, i, glass, dir)))
       keep.push(i, i + 1, i + 2);
   if (!keep.length) {
     g.dispose();
@@ -241,19 +354,20 @@ function facingOnly(
   return f;
 }
 
-// the triangle from vertex i lies within the windows' box, short of its top (the roof) and its bottom (the bonnet and the doors)
-function underGlass(pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, glass: THREE.Box3) {
-  const x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3,
-    y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3,
-    z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
-  return (
-    x > glass.min.x &&
-    x < glass.max.x &&
-    z > glass.min.z &&
-    z < glass.max.z &&
-    y > glass.min.y + GLASS_EDGE_M &&
-    y < glass.max.y - GLASS_EDGE_M
+// the triangle from vertex i lies under the glass, seen from the projector: its middle is covered
+const _mid = new THREE.Vector3();
+function underGlass(
+  pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  i: number,
+  glass: Glass,
+  toward: THREE.Vector3,
+) {
+  _mid.set(
+    (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3,
+    (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3,
+    (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3,
   );
+  return glass.covers(_mid, toward);
 }
 
 // ---------- textures ----------
