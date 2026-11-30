@@ -1,9 +1,16 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { inkEdges } from '../../../../src/game/render/ink-edges';
-import { INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
+import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
 import { finishOf } from '../../../../src/game/render/toon-style';
-import { addBuildings, PLINTH_OUT_M, PLINTH_TOP_M } from '../../../../src/game/render/world-meshes';
+import {
+  addBuildings,
+  PLINTH_OUT_M,
+  PLINTH_TOP_M,
+  WINDOW_H_M,
+  WINDOW_SILL_M,
+} from '../../../../src/game/render/world-meshes';
+import { WORLD_CHUNK_M } from '../../../../src/world/chunks';
 import { BuildingKind, type WorldData } from '../../../../src/world/data';
 import { Heightfield } from '../../../../src/world/heightfield';
 import { makeWorld, square } from '../../world/fixture';
@@ -82,6 +89,79 @@ describe('house colours and materials', () => {
     const materials = scene.children.filter(o => o instanceof THREE.Mesh).map(o => o.material as THREE.Material);
     expect(materials).toHaveLength(2); // the shells and the window skin
     expect(materials.map(finishOf)).toEqual(['house', 'paint']);
+  });
+});
+
+describe('houses per chunk', () => {
+  // two timber houses a chunk apart, and a third beside the first
+  const houses = [
+    { p: square(20, 20, 10), h: 5, k: BuildingKind.OTHER },
+    { p: square(20 + WORLD_CHUNK_M, 20, 10), h: 5, k: BuildingKind.OTHER },
+    { p: square(40, 20, 10), h: 5, k: BuildingKind.OTHER },
+  ];
+  const build = (b: Building[], pick: <T>(a: readonly T[]) => T = a => a[0]) => {
+    const world = makeWorld({ b }),
+      scene = new THREE.Scene();
+    addBuildings(scene, world, new Heightfield(world), {
+      rnd: () => 0.5,
+      pick,
+      maxAnisotropy: 1,
+      boardSeams: true,
+    });
+    return scene.children.filter(o => o instanceof THREE.Mesh);
+  };
+  const xs = (m: THREE.Mesh) => {
+    const pos = m.geometry.getAttribute('position');
+    return Array.from({ length: pos.count }, (_, i) => pos.getX(i));
+  };
+
+  it('draws the shells, the window skin and the board seams as one mesh each per chunk, bounded by its own houses', () => {
+    const meshes = build(houses);
+    expect(meshes).toHaveLength(6);
+    for (const material of new Set(meshes.map(m => m.material))) {
+      const perChunk = meshes.filter(m => m.material === material);
+      expect(perChunk).toHaveLength(2); // the chunks share each material
+      const [west, east] = perChunk.map(xs);
+      // within the trim's and the skins' reach of the houses: x 20 to 50, and a chunk on from the first
+      expect(Math.min(...west)).toBeGreaterThan(19);
+      expect(Math.max(...west)).toBeLessThan(51);
+      expect(Math.min(...east)).toBeGreaterThan(19 + WORLD_CHUNK_M);
+      expect(Math.max(...east)).toBeLessThan(31 + WORLD_CHUNK_M);
+    }
+    const shells = meshes.filter(m => m.userData[INK_FLAG]);
+    expect(shells).toHaveLength(2);
+    // a chunk may hold one house: the toon style keeps its lines at any distance all the same
+    for (const m of shells) {
+      expect(m.userData).toMatchObject({ [INK_NO_FEET_FLAG]: true, [INK_ANY_DISTANCE_FLAG]: true });
+      expect([m.castShadow, m.receiveShadow]).toEqual([true, true]); // every chunk, as the one mesh did
+    }
+  });
+
+  it('adds no window skin for a chunk whose only house is too small for windows', () => {
+    // a 5 m shed, under the 40 m² that gets trim and windows, alone in the chunk east of a house
+    const shed = { p: square(20 + WORLD_CHUNK_M, 20, 5), h: 3, k: BuildingKind.OTHER },
+      meshes = build([houses[0], shed]),
+      perMaterial = [...new Set(meshes.map(m => m.material))].map(k => meshes.filter(m => m.material === k).length);
+    expect(perMaterial).toEqual([2, 1, 2]); // shells and board seams for both, the window skin for the house alone
+  });
+
+  it('gives each house the colour it had in data order, whichever chunk it is in', () => {
+    // the palette's colours in turn, one per house: the first and the third house share a chunk, the second is alone
+    let rolls = 0;
+    const [west, east] = build(houses, a => a[rolls++ % a.length]).filter(m => m.userData[INK_FLAG]);
+    // the wall colour at the top of the wall of the house whose west wall is at x: a vertex right on its corner
+    const wallRed = (m: THREE.Mesh, x: number) => {
+      const pos = m.geometry.getAttribute('position'),
+        colour = m.geometry.getAttribute('color');
+      for (let i = 0; i < pos.count; i++)
+        if (pos.getX(i) === x && pos.getZ(i) === 20 && pos.getY(i) > 3) return colour.getX(i);
+      return -1;
+    };
+    const red = (hex: string) => new THREE.Color(hex).convertSRGBToLinear().r;
+    // the timber houses' palette: '#9c3a2c', '#9c3a2c', '#a8452f', ...
+    expect(wallRed(west, 20)).toBeCloseTo(red('#9c3a2c'), 5);
+    expect(wallRed(east, 20 + WORLD_CHUNK_M)).toBeCloseTo(red('#9c3a2c'), 5);
+    expect(wallRed(west, 40)).toBeCloseTo(red('#a8452f'), 5);
   });
 });
 
@@ -320,5 +400,59 @@ describe('board seams', () => {
     ['a house over 450 m²', { p: square(0, 0, 25), h: 8, k: BuildingKind.OTHER }],
   ])('leaves %s without seams', (_, b) => {
     expect(seamsOf(b)).toBeUndefined();
+  });
+});
+
+describe('3D window frames', () => {
+  it("sit over the painted windows: in the middle of a tile across, and at the window's middle up a storey", () => {
+    const world = makeWorld({ b: [{ p: square(0, 0, 12), h: 6, k: BuildingKind.OTHER }] }),
+      scene = new THREE.Scene(),
+      frames = addBuildings(scene, world, new Heightfield(world), {
+        rnd: () => 0.5,
+        pick: a => a[0],
+        maxAnisotropy: 1,
+        toonWindows: true,
+        windowFramesM: 80,
+      });
+    expect(frames).not.toBeNull();
+    frames?.update(6, 6);
+    const skin = scene.children.find(
+      o => o instanceof THREE.Mesh && (o.material as THREE.MeshLambertMaterial).alphaTest === 0.5,
+    ) as THREE.Mesh;
+    const pos = skin.geometry.getAttribute('position'),
+      uv = skin.geometry.getAttribute('uv'),
+      tri = new THREE.Triangle(),
+      plane = new THREE.Plane(),
+      m = new THREE.Matrix4(),
+      p = new THREE.Vector3(),
+      onPlane = new THREE.Vector3(),
+      bary = new THREE.Vector3();
+    // where on the painted texture a point of the skin is: its uv, from the triangle it lies in
+    const uvAt = (point: THREE.Vector3) => {
+      for (let i = 0; i < pos.count; i += 3) {
+        tri.setFromAttributeAndIndices(pos, i, i + 1, i + 2);
+        tri.getPlane(plane);
+        if (Math.abs(plane.distanceToPoint(point)) > 1e-3) continue;
+        plane.projectPoint(point, onPlane);
+        if (!tri.containsPoint(onPlane)) continue;
+        tri.getBarycoord(onPlane, bary);
+        return [
+          uv.getX(i) * bary.x + uv.getX(i + 1) * bary.y + uv.getX(i + 2) * bary.z,
+          uv.getY(i) * bary.x + uv.getY(i + 1) * bary.y + uv.getY(i + 2) * bary.z,
+        ];
+      }
+      return null;
+    };
+    const count = frames?.mesh.count ?? 0;
+    expect(count).toBe(4 * 3 * 2); // four 12 m walls, three windows each, two storeys
+    for (let i = 0; i < count; i++) {
+      frames?.mesh.getMatrixAt(i, m);
+      p.setFromMatrixPosition(m);
+      const at = uvAt(p);
+      expect(at).not.toBeNull();
+      const [u, v] = at as number[];
+      expect(u - Math.floor(u)).toBeCloseTo(0.5, 3); // the tile's middle, where the window is painted
+      expect(v - Math.floor(v)).toBeCloseTo((WINDOW_SILL_M + WINDOW_H_M / 2) / 2.8, 3); // its middle up a 2.8 m storey
+    }
   });
 });

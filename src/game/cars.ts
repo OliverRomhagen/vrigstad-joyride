@@ -11,6 +11,7 @@ import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
+import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
 import type { CarType, VehicleSpec } from './sim/vehicle-spec';
 
@@ -41,9 +42,26 @@ export const DRIVING = {
   CATCH: 0.8,
   TURBO_ACC: 14,
   TURBO_TOP: 1.2,
+  FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
+  FLAT_TOP: 0.6,
 };
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 const TURBO_S = [0.7, 1.3]; // s each of those boosts lasts
+// a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
+const flatTop = (c: Car) => (c.flat === NO_FLAT ? 1 : DRIVING.FLAT_TOP);
+/** A car's wheels, in the order of its model's wheel nodes (WHEEL_NODES, render/vehicle-registry.ts; a test checks): Car.flat names one. */
+export const WHEEL = { FRONT_LEFT: 0, FRONT_RIGHT: 1, REAR_LEFT: 2, REAR_RIGHT: 3 } as const;
+export type Wheel = (typeof WHEEL)[keyof typeof WHEEL];
+export const NO_FLAT = -1; // Car.flat when every tyre is whole
+const RIGHT_WHEELS: readonly number[] = [WHEEL.FRONT_RIGHT, WHEEL.REAR_RIGHT];
+// the dev console's names for them (`flat front-left`), and `off` for none
+const FLAT_NAMES = {
+  'front-left': WHEEL.FRONT_LEFT,
+  'front-right': WHEEL.FRONT_RIGHT,
+  'rear-left': WHEEL.REAR_LEFT,
+  'rear-right': WHEEL.REAR_RIGHT,
+  off: NO_FLAT,
+} as const;
 const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation per car per frame
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
@@ -52,6 +70,8 @@ const _onC = { x: 0, z: 0 },
 const TRAFFIC_LIMIT_MS = [13.9, 11, 8.3] as const; // speed limit (m/s) on a primary road, a secondary one and a street (RoadClass); traffic drives on no other
 const TRAFFIC_ACC_MS2 = 3,
   TRAFFIC_BRAKE_MS2 = 9; // how fast traffic speeds up to the limit and slows for what's ahead
+// traffic slowing harder than this shows its brake lights (#304): about where a real driver is on the pedal rather than coasting
+const BRAKE_LIGHT_DECEL_MS2 = 2.5;
 const LOOK_CAR_M = 11,
   LOOK_CAR_SIDE_M = 1.7; // a car this far ahead, and this close to the line ahead, stops traffic
 const LOOK_PLAYER_M = 9,
@@ -65,7 +85,8 @@ const PARK_AWAY_TRIES = 300; // tries at a far kerbside spot before giving up
 
 type Point = { x: number; z: number };
 /** Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, or you. */
-export type CarMode = 'parked' | 'idle' | 'ai' | 'police' | 'player';
+export const CarMode = { PARKED: 'parked', IDLE: 'idle', AI: 'ai', POLICE: 'police', PLAYER: 'player' } as const;
+export type CarMode = (typeof CarMode)[keyof typeof CarMode];
 /** A car. `h` is where its nose points and `vh` its line of travel (rad, 0 is north; they differ in a slide), `v` its speed along `vh` (m/s). */
 export interface Car extends Point {
   type: CarType;
@@ -96,9 +117,12 @@ export interface Car extends Point {
   revSteer: number;
   dmg: number; // damage, and the clock (s) of the last hit (health.ts)
   hitAt: number;
-  color: string; // the paint (sRGB), one of T.cols
+  flat: Wheel | typeof NO_FLAT; // the burst tyre (fotanglar burst one, in the pickadoll lab)
+  color: string; // the paint (sRGB): one of T.cols, or one of Plåt-Pelle's special paints (sim/paint-jobs.ts)
+  decal: Decal | null; // his flames, stripes or rally number; only his workshop paints them
   mods: CarMods; // Plåt-Pelle's upgrades (sim/upgrades.ts)
   limiterOff: boolean; // a tuned EPA-traktor's switch under the wheel is on: it drives as fast as a car
+  brk: boolean; // the brake lights (#304): the pedal, or traffic slowing harder than BRAKE_LIGHT_DECEL_MS2; written here, read only by car-lamps.ts
 }
 
 /** A new car standing still at (x, z), nose towards h. `color` is the caller's roll from T.cols, so the world's rolls stay in their order. */
@@ -142,9 +166,12 @@ export function newCar(
     revSteer: 1,
     dmg: 0,
     hitAt: -9,
+    flat: NO_FLAT,
     color,
+    decal: null,
     mods: noMods(),
     limiterOff: false,
+    brk: false,
   };
 }
 /** Where a car or a walker is on the street network: road ri, from vertex a towards a + dir. */
@@ -196,6 +223,24 @@ export interface CarForSale extends Point {
   kr: number;
 }
 
+/** The dev console's `flat <wheel|off>`: bursts a tyre of the car you drive, or mends it, to try the pull and Plåt-Pelle's tyre without fotanglar. */
+export function registerFlatTyreCommand(commands: Pick<Commands, 'register'>, car: () => Car | null): void {
+  commands.register(
+    'flat',
+    command({
+      help: 'burst a tyre of the car you drive, or mend it with off',
+      examples: ['flat front-right', 'flat off'],
+      args: [choice('wheel', Object.keys(FLAT_NAMES) as (keyof typeof FLAT_NAMES)[])],
+      run: ({ wheel }) => {
+        const c = car();
+        if (!c) return 'Get in a car first.';
+        c.flat = FLAT_NAMES[wheel];
+        return c.flat === NO_FLAT ? 'Tyres whole.' : `Flat tyre: ${wheel}.`;
+      },
+    }),
+  );
+}
+
 /** Every car in the village: parked, in traffic, the police's and yours. */
 export class Fleet {
   readonly cars: Car[] = [];
@@ -231,7 +276,7 @@ export class Fleet {
           if (this.g.inCar) return 'Get out of the car first.';
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
-          const c = this.g.addCar(type, o.x, o.z, facing(), 'parked', id === type ? null : id);
+          const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? null : id);
           c.owned = true;
           this.noReplacement.add(c);
           return 'Parked a ' + carName(c) + ' next to you.';
@@ -243,7 +288,7 @@ export class Fleet {
   /** Parks Skroten's cars for sale on its lot, at their asking price. Selling one back to Skroten parks no new car in the village. */
   parkForSale(lot: readonly CarForSale[]) {
     for (const s of lot) {
-      const c = this.g.addCar(s.type, s.x, s.z, s.h, 'parked', s.model === s.type ? null : s.model, s.colour); // the tractor's model is its type: it has none of its own
+      const c = this.g.addCar(s.type, s.x, s.z, s.h, CarMode.PARKED, s.model === s.type ? null : s.model, s.colour); // the tractor's model is its type: it has none of its own
       c.saleKr = s.kr;
       this.noReplacement.add(c);
     }
@@ -310,7 +355,7 @@ export class Fleet {
     if (buildings.collide(o, PARK_CLEAR_M) || water.inWater(ox, oz) || !canPark(ox, oz)) return false;
     if (farFrom && Math.hypot(ox - farFrom.x, oz - farFrom.z) < SPAWN_AWAY_M) return false;
     if (!this.isClear(ox, oz)) return false;
-    this.g.addCar(this.civType(), ox, oz, Math.atan2(dx, -dz) + (side < 0 ? Math.PI : 0), 'parked');
+    this.g.addCar(this.civType(), ox, oz, Math.atan2(dx, -dz) + (side < 0 ? Math.PI : 0), CarMode.PARKED);
     return true;
   }
   // traffic that follows the street network
@@ -359,7 +404,7 @@ export class Fleet {
       if (farFrom && Math.hypot(p[0] - farFrom.x, p[1] - farFrom.z) < SPAWN_AWAY_M) continue;
       if (!this.isClear(p[0], p[1])) continue;
       const type = rnd() < 0.5 ? 'volvo' : rnd() < 0.7 ? 'saab' : 'epa';
-      return Object.assign(this.g.addCar(type, p[0], p[1], 0, 'ai'), { ri, a, dir: 1, t: 0, first: true });
+      return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir: 1, t: 0, first: true });
     }
   }
   updateTraffic(c: TrafficCar, dt: number) {
@@ -400,8 +445,13 @@ export class Fleet {
       c.blocked = 0;
     }
     const target =
-      blocked || wrecked(c) ? 0 : Math.min(c.T.max * topSpeedShare(c.dmg), TRAFFIC_LIMIT_MS[R[c.ri].c as 0 | 1 | 2]);
+      blocked || wrecked(c)
+        ? 0
+        : Math.min(c.T.max * topSpeedShare(c.dmg) * flatTop(c), TRAFFIC_LIMIT_MS[R[c.ri].c as 0 | 1 | 2]);
+    const v0 = c.v;
     c.v += clamp(target - c.v, -TRAFFIC_BRAKE_MS2 * dt, TRAFFIC_ACC_MS2 * dt);
+    // slowing hard, or standing with a foot on the brake behind what holds it up, so a queue shows a row of red
+    c.brk = (dt > 0 && (v0 - c.v) / dt > BRAKE_LIGHT_DECEL_MS2) || (target === 0 && c.v < 0.5);
     c.t += c.v * dt;
     for (let g = 0; c.t >= L && g < 8; g++) {
       c.t -= L;
@@ -426,9 +476,11 @@ export class Fleet {
   // shared driving model for the player and the police; only the player passes canDrift
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
     const { roads, water, half: HALF, crash, rammed, placeCar } = this.g,
-      cars = this.cars;
+      cars = this.cars,
+      v0 = c.v;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
-    c.st = approach(c.st, steer, steerResponseOf(c), dt); // weight: speed and heading answer a little late
+    const pull = c.flat === NO_FLAT ? 0 : (RIGHT_WHEELS.includes(c.flat) ? 1 : -1) * DRIVING.FLAT_PULL; // a flat tyre drags the car towards its side
+    c.st = approach(c.st, clamp(steer + pull, -1, 1), steerResponseOf(c), dt); // weight: speed and heading answer a little late
     if (wrecked(c)) {
       thr = c.thr = 0;
       c.boost = 0;
@@ -483,10 +535,16 @@ export class Fleet {
       if (c.wet) c.boost = 0;
     } // water puts the turbo out
     const max =
-      (c.wet ? 2.5 : top * (road ? 1 : c.T.off)) * (c.boost > 0 ? DRIVING.TURBO_TOP : 1) * topSpeedShare(c.dmg);
+      (c.wet ? 2.5 : top * (road ? 1 : c.T.off)) *
+      (c.boost > 0 ? DRIVING.TURBO_TOP : 1) *
+      topSpeedShare(c.dmg) *
+      flatTop(c);
     if (c.boost > 0 && c.v < max) c.v = Math.min(max, c.v + DRIVING.TURBO_ACC * dt); // only up to the limit, so it never cancels the overspeed braking below
     if (c.v > max) c.v = Math.max(max, c.v - 14 * dt);
     if (c.v < -7) c.v = -7;
+    // what the driver asks for: the brake, or reverse throttle while still rolling forwards (as the counter-throttle above);
+    // not the slowing itself, which off-road drag, water and the speed cap do with no foot on the pedal
+    c.brk = brake || (thr < 0 && v0 > 0.5);
     const s = c.drift ? c.drift * (0.6 + 0.4 * c.st * c.drift) : c.st; // in a drift the nose always swings the drift's way; steering tightens or widens it
     c.yr = yawRate(c.v, s, c.T.handling.wheelbaseM) * (c.drift ? DRIVING.DRIFT_YAW : 1); // rad/s
     const h0 = c.h;
@@ -552,13 +610,13 @@ export class Fleet {
         nx /= L;
         nz /= L;
         const push = apart - d,
-          oh = o.mode === 'ai' ? o.h : o.vh; // traffic steers by h alone
+          oh = o.mode === CarMode.AI ? o.h : o.vh; // traffic steers by h alone
         crash(c, o, impactSpeed(vx - Math.sin(oh) * o.v, vz + Math.cos(oh) * o.v, nx, nz));
         c.x += nx * push;
         c.z += nz * push;
-        if (Math.abs(c.v) > 6 && o.mode === 'police') rammed(c, o);
+        if (Math.abs(c.v) > 6 && o.mode === CarMode.POLICE) rammed(c, o);
         // a parked car gives a little; one for sale on Skroten's lot stands like a wall, as nothing would stop it leaving the yard
-        if ((o.mode === 'parked' || o.mode === 'idle') && !o.saleKr) {
+        if ((o.mode === CarMode.PARKED || o.mode === CarMode.IDLE) && !o.saleKr) {
           o.x -= nx * push * 0.4;
           o.z -= nz * push * 0.4;
           pushBodyOut(o, this.collideBuildings); // or shove by shove it would go through a wall or a fence

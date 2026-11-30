@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
 import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '../../../../src/game/render/house-materials';
-import { INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
+import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
+import { hasFlakes, setFlakes } from '../../../../src/game/render/paint-flakes';
 import {
   FINISH_LEVELS,
   finishOf,
+  INK_NEAR_COARSE_M,
+  INK_NEAR_M,
+  INK_NEAR_MARGIN_M,
   INK_PULL,
   TOON_FILL_SCALE,
   TOON_LEVELS,
@@ -234,7 +238,7 @@ test('two meshes that share a geometry each get their own lines, with and withou
 });
 
 test('ink lines stay on far-off parts of a mesh, and are pulled towards the camera to show over the faces beside them', () => {
-  // the village shells are one mesh at the origin with world-coordinate vertices: scaling lines about it moved them
+  // the village shells' meshes are at the origin with world-coordinate vertices: scaling lines about it moved them
   const scene = new THREE.Scene(),
     shells = new THREE.Mesh(box.clone().translate(900, 0, 0), new THREE.MeshLambertMaterial());
   shells.userData[INK_FLAG] = true;
@@ -301,11 +305,15 @@ test('material arrays, instanced trees and custom materials', () => {
     building = new THREE.Mesh(box, [walls, glass]),
     trees = new THREE.InstancedMesh(box, walls, 4),
     dome = new THREE.Mesh(box, sky),
-    lake = new THREE.Mesh(box, water);
+    lake = new THREE.Mesh(box, water),
+    gold = new THREE.MeshStandardMaterial({ color: '#d9c25a' }),
+    car = new THREE.Mesh(box, gold);
   water.onBeforeCompile = () => {}; // its colour comes from the patched shader, which a toon copy would lose
-  scene.add(building, trees, dome, lake);
-  const renderer = recordingRenderer(scene);
-  new ToonStyle(renderer).render(scene, camera);
+  setFlakes(gold, true); // a metallic paint: its colour is its own, the flakes only add glints
+  scene.add(building, trees, dome, lake, car);
+  const renderer = recordingRenderer(scene),
+    style = new ToonStyle(renderer);
+  style.render(scene, camera);
   const [toonWalls, toonGlass] = renderer.seen.get(building) as THREE.MeshToonMaterial[];
   expect(toonWalls).toBeInstanceOf(THREE.MeshToonMaterial);
   expect(toonGlass).toMatchObject({ transparent: true, opacity: 0.4 });
@@ -313,8 +321,14 @@ test('material arrays, instanced trees and custom materials', () => {
   expect(trees.children).toHaveLength(0);
   expect(renderer.seen.get(dome)).toBe(sky);
   expect(renderer.seen.get(lake)).toBe(water);
+  expect(renderer.seen.get(car)).toBeInstanceOf(THREE.MeshToonMaterial); // goes toon among the other cars
+  expect(hasFlakes(renderer.seen.get(car) as THREE.Material)).toBe(true); // and keeps its sparkle
+  expect((renderer.seen.get(car) as THREE.MeshToonMaterial).color.equals(gold.color)).toBe(true); // in its own paint
   expect(building.material).toEqual([walls, glass]);
   expect(trees.material).toBe(walls);
+  setFlakes(gold, false); // resprayed in a plain paint: its toon copy stops sparkling too
+  style.render(scene, camera);
+  expect(hasFlakes(renderer.seen.get(car) as THREE.Material)).toBe(false);
 });
 
 test('a material swapped into a material array draws as its own toon copy', () => {
@@ -384,4 +398,178 @@ test('cockpit clipping stays on the toon material used for the draw', () => {
   expect(drawn.clipIntersection).toBe(true);
   expect(drawn.clipShadows).toBe(true);
   expect(body.material).toBe(paint);
+});
+
+test("a small thing's ink is drawn only near the camera, less far on a touch screen", () => {
+  const scene = new THREE.Scene(),
+    crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    eye = new THREE.PerspectiveCamera();
+  crate.userData[INK_FLAG] = true;
+  scene.add(crate);
+  const lines = () => crate.children[0] as THREE.LineSegments;
+  for (const [style, near] of [
+    [new ToonStyle({ render: () => {} }), INK_NEAR_M],
+    [new ToonStyle({ render: () => {} }, { coarse: true }), INK_NEAR_COARSE_M],
+  ] as const) {
+    crate.clear();
+    style.render(scene, eye); // builds the lines
+    scene.updateMatrixWorld();
+    // shown inside the cut-off; once shown, kept until past it by the margin, so it doesn't flicker at the cut-off;
+    // once hidden, shown again only inside the cut-off
+    for (const [z, drawn] of [
+      [near - 5, true],
+      [near + INK_NEAR_MARGIN_M - 2, true],
+      [near + INK_NEAR_MARGIN_M + 2, false],
+      [near + 2, false],
+      [near - 5, true],
+    ] as const) {
+      eye.position.set(0, 0, z);
+      eye.updateMatrixWorld();
+      style.render(scene, eye);
+      expect(lines().visible).toBe(drawn);
+    }
+  }
+});
+
+test('a mesh that joins an inked group later, as a car model does once it loads, gets its ink then', () => {
+  const scene = new THREE.Scene(),
+    car = new THREE.Group(),
+    style = new ToonStyle({ render: () => {} });
+  car.userData[INK_FLAG] = true;
+  scene.add(car);
+  style.render(scene, camera);
+  const model = new THREE.Mesh(box, new THREE.MeshStandardMaterial());
+  car.add(model);
+  style.render(scene, camera);
+  style.render(scene, camera);
+  expect(model.children.filter(o => o instanceof THREE.LineSegments)).toHaveLength(1);
+});
+
+test('with the ink off, a mesh that turns up gets no lines until the ink is back on', () => {
+  const scene = new THREE.Scene(),
+    car = new THREE.Group(),
+    style = new ToonStyle({ render: () => {} }),
+    eye = new THREE.PerspectiveCamera(),
+    lines = (mesh: THREE.Mesh) => mesh.children.filter(o => o instanceof THREE.LineSegments);
+  car.userData[INK_FLAG] = true;
+  scene.add(car);
+  style.ink = false;
+  const model = new THREE.Mesh(box, new THREE.MeshStandardMaterial());
+  car.add(model);
+  style.render(scene, eye);
+  expect(lines(model)).toHaveLength(0);
+  style.ink = true;
+  eye.position.set(0, 0, INK_NEAR_M + 40);
+  eye.updateMatrixWorld();
+  style.render(scene, eye);
+  expect(lines(model)).toHaveLength(1);
+  expect(lines(model)[0].visible).toBe(false); // judged by distance in the frame it's built: too far
+});
+
+test("a small thing's ink is judged again on the first frame back on, after the camera moved while it was off", () => {
+  const scene = new THREE.Scene(),
+    crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    style = new ToonStyle({ render: () => {} }),
+    eye = new THREE.PerspectiveCamera();
+  crate.userData[INK_FLAG] = true;
+  scene.add(crate);
+  eye.position.set(0, 0, 5);
+  eye.updateMatrixWorld();
+  style.render(scene, eye);
+  const lines = crate.children[0];
+  expect(lines.visible).toBe(true);
+  style.ink = false;
+  eye.position.set(0, 0, INK_NEAR_M + 40);
+  eye.updateMatrixWorld();
+  style.render(scene, eye);
+  expect(lines.visible).toBe(true); // not judged while the ink is off
+  style.ink = true;
+  style.render(scene, eye);
+  expect(lines.visible).toBe(false);
+});
+
+test("a lone house's chunk of the village's ink is drawn from any distance, though the chunk is small", () => {
+  const scene = new THREE.Scene(),
+    house = new THREE.BoxGeometry(4, 4, 4).toNonIndexed().translate(-500, 0, 75), // a few metres across, far from Torget
+    // one chunk of the house shells, its origin at Torget, with one house in it; and the same house as a thing of its own
+    [chunk, shed] = [0, 1].map(() => new THREE.Mesh(house.clone(), new THREE.MeshLambertMaterial())),
+    eye = new THREE.PerspectiveCamera(),
+    style = new ToonStyle({ render: () => {} });
+  for (const m of [chunk, shed]) m.userData[INK_FLAG] = true;
+  chunk.userData[INK_ANY_DISTANCE_FLAG] = true;
+  scene.add(chunk, shed);
+  eye.position.set(805, 0, 75); // 1.3 km from the house
+  style.render(scene, eye); // builds the lines
+  style.render(scene, eye);
+  expect(chunk.children).toHaveLength(1);
+  expect(chunk.children[0].visible).toBe(true); // left to the camera's culling, not hidden by distance
+  expect(shed.children[0].visible).toBe(false); // a small thing, past the reach
+});
+
+test('a mesh drawn before its group is flagged gets its ink once the flag is set', () => {
+  const scene = new THREE.Scene(),
+    car = new THREE.Group(),
+    model = new THREE.Mesh(box, new THREE.MeshStandardMaterial()),
+    style = new ToonStyle({ render: () => {} });
+  car.add(model);
+  scene.add(car);
+  style.render(scene, camera);
+  expect(model.children).toHaveLength(0);
+  car.userData[INK_FLAG] = true;
+  style.render(scene, camera);
+  style.render(scene, camera);
+  expect(model.children.filter(o => o instanceof THREE.LineSegments)).toHaveLength(1);
+});
+
+test("a thing's ink is judged by its nearest side as drawn: scaled up, it isn't small", () => {
+  const scene = new THREE.Scene(),
+    eye = new THREE.PerspectiveCamera(),
+    style = new ToonStyle({ render: () => {} }),
+    sign = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 4), new THREE.MeshLambertMaterial()), // 10 m across
+    big = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 4), new THREE.MeshLambertMaterial());
+  big.scale.setScalar(10); // 100 m across as drawn, though its geometry is 10
+  for (const m of [sign, big]) m.userData[INK_FLAG] = true;
+  sign.position.set(0, 0, -(INK_NEAR_M + 3)); // its near side 2 m inside the reach, its centre 3 m past it
+  big.position.set(0, 0, 500);
+  scene.add(sign, big);
+  style.render(scene, eye); // builds the lines
+  style.render(scene, eye);
+  expect(sign.children[0].visible).toBe(true);
+  expect(big.children[0].visible).toBe(true); // 450 m to its near side: not a small thing, so not hidden by distance
+  eye.position.set(0, 0, 10); // 8 m further from the sign: past the reach
+  eye.updateMatrixWorld();
+  style.render(scene, eye);
+  expect(sign.children[0].visible).toBe(false);
+});
+
+test('the ink is judged from where the camera is this frame, before three updates it', () => {
+  const scene = new THREE.Scene(),
+    crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    eye = new THREE.PerspectiveCamera(),
+    style = new ToonStyle({ render: () => {} });
+  crate.userData[INK_FLAG] = true;
+  scene.add(crate);
+  eye.position.set(0, 0, 1000);
+  eye.updateMatrixWorld();
+  style.render(scene, eye); // builds the lines, far off
+  style.render(scene, eye);
+  expect(crate.children[0].visible).toBe(false);
+  eye.position.set(0, 0, 5); // a respawn beside it: the camera is moved, its matrix not yet updated
+  style.render(scene, eye);
+  expect(crate.children[0].visible).toBe(true);
+  expect(scene.matrixWorldAutoUpdate).toBe(true); // three's own update is back on after the draw
+});
+
+test('a thing that jumps with the camera, as the player does on a respawn, keeps its ink on that frame', () => {
+  const scene = new THREE.Scene(),
+    person = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    eye = new THREE.PerspectiveCamera(),
+    style = new ToonStyle({ render: () => {} });
+  person.userData[INK_FLAG] = true;
+  scene.add(person);
+  eye.position.set(0, 0, 5);
+  style.render(scene, eye); // builds the lines
+  for (const o of [person, eye]) o.position.x += 1000; // both moved, neither matrix updated yet
+  style.render(scene, eye);
+  expect(person.children[0].visible).toBe(true);
 });
