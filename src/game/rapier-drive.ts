@@ -57,6 +57,7 @@ export class RapierDrive {
   private charge = 0;
   private boost = 0;
   private loose = 0;
+  private brakeSpent = false; // the brake was used up by a slide that ended at low speed, with Space still held
 
   constructor(R: Rapier, deps: RapierDeps) {
     this.R = R;
@@ -89,6 +90,9 @@ export class RapierDrive {
         if (!brake && t >= 0) this.boost = TURBO_S[t];
         this.drift = 0;
         this.loose = DRIVING.RECOVER_S;
+        // a slide that ran out of speed with Space still held: don't brake again until Space is let go, or the car sits
+        // still and ignores the throttle
+        if (brake) this.brakeSpent = true;
       }
     } else if (brake && v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3) {
       this.drift = Math.sign(steer);
@@ -102,7 +106,8 @@ export class RapierDrive {
     const grip = this.drift ? low : this.loose > 0 ? low + (1 - low) * (1 - this.loose / DRIVING.RECOVER_S) ** 2 : 1;
     for (const i of REAR) ctl.setWheelSideFrictionStiffness(i, grip);
     // the brake isn't used while sliding, as in drive()
-    const braking = brake && !this.drift;
+    if (!brake) this.brakeSpent = false;
+    const braking = brake && !this.drift && !this.brakeSpent;
     for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? BRAKE : 0);
     const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (v / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
     for (const i of FRONT) ctl.setWheelSteering(i, s);

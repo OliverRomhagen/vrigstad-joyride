@@ -99,6 +99,17 @@ describe('rapier drive', () => {
     expect(c.drift).toBe(0);
   });
 
+  it('after a hard slide runs out of speed, the throttle still works while Space is held', async () => {
+    const drive = await createRapierDrive(flat);
+    const c = car();
+    for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
+    for (let i = 0; i < 240; i++) drive.step(c, 0.3, 1, true, 1 / 60); // four seconds of full-lock slide with Space
+    const slow = c.v;
+    expect(slow).toBeLessThan(6);
+    for (let i = 0; i < 60; i++) drive.step(c, 1, 0, true, 1 / 60); // Space still held, full throttle
+    expect(c.v).toBeGreaterThan(slow + 1);
+  });
+
   it('with Space held the rear slides under steer, turning faster but not spinning out', async () => {
     const drive = await createRapierDrive(flat);
     const grip = car();
