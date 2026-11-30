@@ -76,12 +76,22 @@ describe('url command', () => {
     expect(page.loaded).toBe('?dev&veg=low&lod=near&lights=on&debug=vegetation&at=10,-20,1.57,0');
   });
 
-  it('takes the hour as the console does, 16:30 as 16.5', () => {
+  it('takes the hour as the console does, 16:30 as 16.5, and refuses one outside the day', () => {
     const { commands, page } = setup('');
     commands.run('url time=16:30 at=0,0');
     expect(page.loaded).toBe('?time=16.5&at=0,0');
-    commands.run('url time=7.25 at=0,0');
+    commands.run('url time=7,25 at=0,0');
     expect(page.loaded).toBe('?time=7.25&at=0,0');
+    page.loaded = undefined;
+    for (const hour of ['16:75', '22', 'dusk'])
+      expect(commands.execute(`url time=${hour}`), hour).toMatchObject({ ok: false, code: 'usage' });
+    expect(page.loaded).toBeUndefined();
+  });
+
+  it('takes a value from a set in any case, and any value for a parameter the game only looks for', () => {
+    const { commands, page } = setup('');
+    commands.run('url grain=ISO800 dev=true at=0,0');
+    expect(page.loaded).toBe('?grain=iso800&dev=true&at=0,0');
   });
 
   it('names every parameter and its values in help, and what loading the page again costs', () => {
@@ -94,8 +104,9 @@ describe('url command', () => {
 });
 
 describe('urlParams', () => {
-  // every `.get('key')` and `.has('key')` with a plain key in the game's, the world's and the lab's code reads the URL:
-  // a parameter added there and not to the list is refused by `url` until someone types it and finds out
+  // a `.get`, `.getAll` or `.has` with a quoted key in the game's, the world's and the lab's code reads the URL: one added
+  // there and not to the list is refused by `url` until someone types it and finds out. A key built at runtime or
+  // passed in a variable isn't seen
   const sources = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap(e =>
       e.isDirectory() ? sources(join(dir, e.name)) : /\.(ts|svelte)$/.test(e.name) ? [join(dir, e.name)] : [],
@@ -106,7 +117,8 @@ describe('urlParams', () => {
     const read = new Set<string>();
     for (const file of ['src/game', 'src/world', 'src/lab'].flatMap(sources)) {
       if (NOT_URL.has(file)) continue;
-      for (const m of readFileSync(file, 'utf8').matchAll(/\.(?:get|has)\('([A-Za-z]+)'\)/g)) read.add(m[1]);
+      for (const m of readFileSync(file, 'utf8').matchAll(/\.(?:get|getAll|has)\(['"]([A-Za-z]+)['"]\)/g))
+        read.add(m[1]);
     }
     const listed = new Set(urlParams([]).map(p => p.key));
     expect([...read].filter(k => !listed.has(k))).toEqual([]);

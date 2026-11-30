@@ -9,7 +9,7 @@ import { DetailLevel } from '../world/mesh/tree-models';
 import { VegetationQuality } from '../world/mesh/vegetation-renderer';
 import { LightsMode } from './car-lamps';
 import { type Commands, UsageError } from './commands';
-import { DAWN_H, DUSK_H } from './day-cycle';
+import { clockTime, DAWN_H, DUSK_H } from './day-cycle';
 
 export interface UrlCommandDeps {
   /** the page's query string now: `location.search` */
@@ -35,7 +35,7 @@ interface UrlParam {
  */
 export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
   return [
-    { key: 'dev', values: ['1'], help: 'dev mode: this console, fps, tune' },
+    { key: 'dev', help: 'dev mode, with any value: this console, fps, tune' },
     { key: 'lab', help: 'lab experiments, comma-separated: the lab command lists them' },
     { key: 'at', help: 'start at x,z[,yaw[,pitch]]: coords gives yours' },
     { key: 'time', help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30` },
@@ -63,18 +63,12 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
-    { key: 'capture', values: ['1'], help: 'the camera hook the trailer rig uses' },
+    { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
   ];
 }
 
 /** A value as withParam writes it: encoded, but with the commas and colons that `at`, `wind` and `tune` use kept. */
 const encoded = (value: string) => encodeURIComponent(value).replace(/%2C/gi, ',').replace(/%3A/gi, ':');
-
-/** `?time=` reads a number: 16:30, as the console's `time` takes it, is 16.5 there; anything else is passed on as typed. */
-function hourValue(value: string): string {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(value);
-  return m ? String(Number(m[1]) + Number(m[2]) / 60) : value;
-}
 
 /** A query string as people read it: decoded, or as it is when it holds a `%` that isn't an escape. */
 function readable(search: string): string {
@@ -89,6 +83,9 @@ function readable(search: string): string {
 export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: UrlCommandDeps): void {
   const params = urlParams(deps.vehicleIds);
   const byKey = new Map(params.map(p => [p.key, p]));
+  // `?time=` reads a plain number, which the game clamps to the day or, unread, starts at 10:00: the hour is checked and
+  // written as the console's `time` takes it, so 16:30 is 16.5 and 22 is refused
+  const hour = clockTime('time');
   commands.register('url', {
     usage: '[key=value …]',
     help: 'set URL parameters and load the page again (key= removes one)',
@@ -116,9 +113,10 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
           param = byKey.get(key);
         // a typo would load the page again for nothing, in the key or in a value from a set
         if (!param) throw new UsageError(`No URL parameter called ${key}. Type url for the list.`);
-        const value = key === 'time' ? hourValue(word.slice(eq + 1)) : word.slice(eq + 1);
+        const typed = word.slice(eq + 1),
+          value = !typed ? '' : key === 'time' ? String(hour.parse(typed)) : param.values ? typed.toLowerCase() : typed;
         if (value && param.values && !param.values.includes(value))
-          throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${value}.`);
+          throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${typed}.`);
         next = withParam(next, key, value ? encoded(value) : null);
         set.add(key);
       }
