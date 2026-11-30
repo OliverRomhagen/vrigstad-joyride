@@ -6,7 +6,7 @@ import { alongEdge } from '../../world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '../../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '../../world/data';
 import { polygonArea as polyArea } from '../../world/polygon';
-import { TRACK_HALF_W_M } from '../../world/race-track';
+import { TRACK_APRON_M, TRACK_HALF_W_M } from '../../world/race-track';
 import { SOFTNESS } from '../../world/roads';
 import { type ShoreLayout, STRETCH_M } from '../../world/shore';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '../../world/water-shapes';
@@ -29,7 +29,6 @@ const WATER_PAINT = '#4d7774',
 // Hagabanan's dirt and the earth verge beside it (#117), painted on the ground and the minimap alike
 const TRACK_DIRT_PAINT = '#7a4a33';
 const TRACK_VERGE_PAINT = '#9a7b5a';
-const TRACK_VERGE_M = 1.5;
 
 const ROAD_PAINT: Record<Surface, string> = {
   [Surface.UNKNOWN]: '#66696a',
@@ -186,7 +185,7 @@ export class GroundTexture {
         ] as const) {
           if (!line) continue;
           ctx.strokeStyle = TRACK_VERGE_PAINT;
-          ctx.lineWidth = 2 * (TRACK_HALF_W_M + TRACK_VERGE_M) * K;
+          ctx.lineWidth = 2 * (TRACK_HALF_W_M + TRACK_APRON_M) * K;
           ctx.beginPath();
           trace(line, closed);
           ctx.stroke();
