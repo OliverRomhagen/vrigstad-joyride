@@ -11,19 +11,20 @@ export interface ChaseTimers {
   evadeS: number;
   starS: number;
 }
-/** What a step of the chase ended in: caught, got away, a star more, or nothing yet. */
-export type ChaseStep = 'caught' | 'free' | 'star' | null;
+/** What a step of the chase ended in: caught, got away, a star more, or nothing yet. An as-const map, so the code reads ChaseStep.CAUGHT. */
+export const ChaseStep = { CAUGHT: 'caught', FREE: 'free', STAR: 'star' } as const;
+export type ChaseStep = (typeof ChaseStep)[keyof typeof ChaseStep] | null;
 
 /** One step of `dt` s, with the nearest police car `nearestM` away and `stars` stars now. Writes into `t`. */
 export function stepChase(t: ChaseTimers, nearestM: number, stars: number, dt: number): ChaseStep {
-  if (nearestM < CATCH_DIST_M) return 'caught';
+  if (nearestM < CATCH_DIST_M) return ChaseStep.CAUGHT;
   if (nearestM > EVADE_DIST_M) {
     t.evadeS += dt;
-    return t.evadeS > EVADE_S ? 'free' : null;
+    return t.evadeS > EVADE_S ? ChaseStep.FREE : null;
   }
   t.evadeS = 0;
   t.starS += dt;
   if (t.starS <= STAR_UP_S || stars >= MAX_STARS) return null;
   t.starS = 0;
-  return 'star';
+  return ChaseStep.STAR;
 }

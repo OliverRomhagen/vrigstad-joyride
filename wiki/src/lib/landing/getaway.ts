@@ -8,11 +8,15 @@ import { clamp, wrap } from '#world/math';
 import { segmentDistance } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { RoadNetwork } from '#world/roads';
-import { type ChaseTimers, stepChase } from './chase';
+import { ChaseStep, type ChaseTimers, stepChase } from './chase';
+
+/** The getaway's phases: waiting to start, running, busted, or free. An as-const map, so the code reads Phase.CAUGHT. */
+export const Phase = { READY: 'ready', RUNNING: 'running', CAUGHT: 'caught', FREE: 'free' } as const;
+export type Phase = (typeof Phase)[keyof typeof Phase];
 
 /** What the page shows around the canvas. The getaway writes it; the page only reads it. */
 export interface GetawayHud {
-  phase: 'ready' | 'running' | 'caught' | 'free';
+  phase: Phase;
   stars: number;
   evading: boolean;
   kmh: number;
@@ -316,7 +320,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
     police.length = 0;
     chase.evadeS = chase.starS = elapsed = streetTimer = 0;
     setStars(1);
-    hud.phase = 'running';
+    hud.phase = Phase.RUNNING;
     hud.evading = false;
     hud.time = formatTime(0);
     // the loop already runs while a getaway does: a second one would double its speed
@@ -332,7 +336,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
     pointer = null;
     keys.clear();
     hud.lasted = formatTime(elapsed);
-    hud.phase = caught ? 'caught' : 'free';
+    hud.phase = caught ? Phase.CAUGHT : Phase.FREE;
   }
 
   // Moves a car, sliding along walls rather than driving through houses.
@@ -411,12 +415,12 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
         nearest = Math.min(nearest, Math.hypot(p.x - player.x, p.z - player.z));
       }
       const step = stepChase(chase, nearest, hud.stars, dt);
-      if (step === 'caught' || step === 'free') {
+      if (step === ChaseStep.CAUGHT || step === ChaseStep.FREE) {
         draw();
-        end(step === 'caught');
+        end(step === ChaseStep.CAUGHT);
         return;
       }
-      if (step === 'star') setStars(hud.stars + 1);
+      if (step === ChaseStep.STAR) setStars(hud.stars + 1);
       hud.evading = chase.evadeS > EVADE_SHOW_S;
       hud.kmh = Math.round(Math.abs(player.speed) * 3.6);
       hud.time = chase.evadeS > 0 ? `Out of sight ${Math.ceil(EVADE_S - chase.evadeS)} s` : formatTime(elapsed);
@@ -506,7 +510,9 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
       },
       { signal },
     );
-  addEventListener('resize', resize, { signal });
+  // the canvas's own box, not the window's: a scrollbar or a font swap can change it without a window resize
+  const sized = new ResizeObserver(resize);
+  sized.observe(canvas);
   // off screen it pauses, so a getaway left running below the fold doesn't end without you
   const seen = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
@@ -521,6 +527,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
     destroy() {
       running = false;
       listen.abort();
+      sized.disconnect();
       seen.disconnect();
     },
   };

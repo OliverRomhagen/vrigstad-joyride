@@ -72,10 +72,14 @@
   color: var(--ink);
   background: transparent;
   cursor: pointer;
-  transition:
-    transform 0.12s,
-    background-color 0.12s,
-    color 0.12s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .landing .btn {
+    transition:
+      transform 0.12s,
+      background-color 0.12s,
+      color 0.12s;
+  }
 }
 @media (hover: hover) {
   .landing .btn:hover {
@@ -103,7 +107,6 @@
   .landing .btn,
   .landing .btn:hover,
   .landing .btn:active {
-    transition: none;
     transform: none;
   }
 }

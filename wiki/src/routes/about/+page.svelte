@@ -331,9 +331,13 @@ nav {
 }
 .wanted b {
   font-weight: 400;
-  transition:
-    color 0.15s,
-    transform 0.15s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wanted b {
+    transition:
+      color 0.15s,
+      transform 0.15s;
+  }
 }
 .wanted b.on {
   color: var(--gold);
@@ -356,7 +360,6 @@ nav {
   width: 26vw;
   pointer-events: none;
   z-index: 50;
-  animation: siren 0.8s steps(2) infinite;
 }
 .sirens::before {
   left: 0;
@@ -365,7 +368,16 @@ nav {
 .sirens::after {
   right: 0;
   background: linear-gradient(-90deg, rgba(31, 95, 168, 0.55), transparent);
-  animation-delay: 0.4s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* step-end: each side is hard on, then off; the 0.4 s delay puts the right side half a cycle behind the left */
+  .sirens::before,
+  .sirens::after {
+    animation: siren 0.8s step-end infinite;
+  }
+  .sirens::after {
+    animation-delay: 0.4s;
+  }
 }
 @keyframes siren {
   50% {
@@ -375,11 +387,7 @@ nav {
 @media (prefers-reduced-motion: reduce) {
   .sirens::before,
   .sirens::after {
-    animation: none;
     opacity: 0.5;
-  }
-  .wanted b {
-    transition: none;
   }
 }
 
