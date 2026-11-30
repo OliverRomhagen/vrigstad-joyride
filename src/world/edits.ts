@@ -3,10 +3,15 @@
 // what isn't in OSM yet. The builder's save writes new entries above BUILDER_MARKER (see insertBuildingEdit).
 import type { Building, WorldData } from './data';
 
-/** A building is named by where its base footprint's centre is, to half a metre (the data has no building ids yet). */
+/**
+ * A house is named by where its footprint's centre is, to half a metre (the data has no building ids yet). An `add` names
+ * the house it makes by the same key, so later edits can change it.
+ */
 export type BuildingEdit =
   | { op: 'recolour'; at: readonly [number, number]; colour: string; note: string }
-  | { op: 'translate'; at: readonly [number, number]; dx: number; dz: number; note: string };
+  | { op: 'translate'; at: readonly [number, number]; dx: number; dz: number; note: string }
+  | { op: 'rotate'; at: readonly [number, number]; turns: number; note: string }
+  | { op: 'add'; at: readonly [number, number]; w: number; d: number; h: number; colour?: string; note: string };
 
 /** The line the builder's save inserts new edits above. Keep it inside the array, and keep its text unchanged. */
 export const BUILDER_MARKER = '// builder: new edits are added above this line';
@@ -38,6 +43,36 @@ export function buildingKey(p: readonly number[]): string {
   return `${Math.round((x / n) * 2) / 2},${Math.round((z / n) * 2) / 2}`;
 }
 
+/** A rectangle footprint centred on (x, z), as a flat [x, z, ...] outline. Its key is (x, z) exactly when x, z are half metres. */
+export function footprintRect(x: number, z: number, w: number, d: number): number[] {
+  const hw = w / 2;
+  const hd = d / 2;
+  return [x - hw, z - hd, x + hw, z - hd, x + hw, z + hd, x - hw, z + hd];
+}
+
+/** The footprint turned by quarter turns around its own centre, so the house stays where it is. */
+export function rotateFootprint(p: readonly number[], turns: number): number[] {
+  const n = p.length / 2;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < p.length; i += 2) {
+    cx += p[i];
+    cz += p[i + 1];
+  }
+  cx /= n;
+  cz /= n;
+  const t = ((turns % 4) + 4) % 4;
+  const out = [...p];
+  for (let i = 0; i < p.length; i += 2) {
+    let dx = p[i] - cx;
+    let dz = p[i + 1] - cz;
+    for (let k = 0; k < t; k++) [dx, dz] = [-dz, dx];
+    out[i] = cx + dx;
+    out[i + 1] = cz + dz;
+  }
+  return out;
+}
+
 export interface AppliedBuildingEdits {
   buildings: Building[];
   /** edits that matched no building: the data changed, or the edit is stale. Warn about them; don't drop them silently. */
@@ -46,7 +81,7 @@ export interface AppliedBuildingEdits {
 
 /**
  * Returns a new building list with the edits applied in order, and the input left as it was. Keys come from the base
- * data, so a second edit to the same building still finds it after the first one moved it.
+ * data, and an added house joins them when it's added, so a second edit to the same house still finds it.
  */
 export function applyBuildingEdits(
   buildings: readonly Building[],
@@ -61,7 +96,17 @@ export function applyBuildingEdits(
   const out = buildings.map(b => ({ ...b }));
   const unmatched: BuildingEdit[] = [];
   for (const edit of edits) {
-    const i = byKey.get(`${edit.at[0]},${edit.at[1]}`);
+    const key = `${edit.at[0]},${edit.at[1]}`;
+    if (edit.op === 'add') {
+      if (byKey.has(key)) {
+        unmatched.push(edit); // a house already stands there
+        continue;
+      }
+      out.push({ p: footprintRect(edit.at[0], edit.at[1], edit.w, edit.d), h: edit.h, k: 0, colour: edit.colour });
+      byKey.set(key, out.length - 1);
+      continue;
+    }
+    const i = byKey.get(key);
     if (i === undefined) {
       unmatched.push(edit);
       continue;
@@ -69,6 +114,11 @@ export function applyBuildingEdits(
     const b = out[i];
     if (edit.op === 'recolour') {
       b.colour = edit.colour;
+    } else if (edit.op === 'rotate') {
+      const turns = ((edit.turns % 4) + 4) % 4;
+      const [cx, cz] = centroid(b.p);
+      if (b.g) b.g = turnRidge(b.g, cx, cz, turns);
+      b.p = rotateFootprint(b.p, turns);
     } else {
       b.p = b.p.map((v, j) => (j % 2 === 0 ? v + edit.dx : v + edit.dz));
       if (b.g) b.g = [b.g[0] + edit.dx, b.g[1] + edit.dz, b.g[2] + edit.dx, b.g[3] + edit.dz, b.g[4]];
@@ -77,17 +127,52 @@ export function applyBuildingEdits(
   return { buildings: out, unmatched };
 }
 
+/** The mean of a footprint's corners: the point the walls turn about, so the roof turns with them. */
+function centroid(p: readonly number[]): [number, number] {
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < p.length; i += 2) {
+    cx += p[i];
+    cz += p[i + 1];
+  }
+  return [cx / (p.length / 2), cz / (p.length / 2)];
+}
+
+/** The roof ridge turned with its house, about the same centre as the walls. */
+function turnRidge(g: NonNullable<Building['g']>, cx: number, cz: number, turns: number): Building['g'] {
+  const turn = (x: number, z: number) => {
+    let dx = x - cx;
+    let dz = z - cz;
+    for (let k = 0; k < turns; k++) [dx, dz] = [-dz, dx];
+    return [cx + dx, cz + dz];
+  };
+  const [ax, az] = turn(g[0], g[1]);
+  const [bx, bz] = turn(g[2], g[3]);
+  return [ax, az, bx, bz, g[4]];
+}
+
 /** The edit as the line to paste into BUILDING_EDITS, so a reviewer reads it as it will be saved. */
 export function editLine(edit: BuildingEdit): string {
   const at = `[${edit.at[0]}, ${edit.at[1]}]`;
   const note = `'${edit.note.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`; // a quote in the note must not break the pasted line
-  return edit.op === 'recolour'
-    ? `{ op: 'recolour', at: ${at}, colour: '${edit.colour}', note: ${note} },`
-    : `{ op: 'translate', at: ${at}, dx: ${edit.dx}, dz: ${edit.dz}, note: ${note} },`;
+  switch (edit.op) {
+    case 'recolour':
+      return `{ op: 'recolour', at: ${at}, colour: '${edit.colour}', note: ${note} },`;
+    case 'rotate':
+      return `{ op: 'rotate', at: ${at}, turns: ${edit.turns}, note: ${note} },`;
+    case 'add': {
+      const colour = edit.colour ? `, colour: '${edit.colour}'` : '';
+      return `{ op: 'add', at: ${at}, w: ${edit.w}, d: ${edit.d}, h: ${edit.h}${colour}, note: ${note} },`;
+    }
+    default:
+      return `{ op: 'translate', at: ${at}, dx: ${edit.dx}, dz: ${edit.dz}, note: ${note} },`;
+  }
 }
 
 const MAX_SHIFT_M = 500; // a move further than this is a typo, not a fix
 const MAX_NOTE = 200;
+const MAX_HOUSE_M = 60; // the widest and deepest a house can be
+const MAX_WALL_M = 30;
 
 /** Checks a save request's body before anything is written to the repo. Throws with the reason when it's not a valid edit. */
 export function parseBuildingEdit(input: unknown): BuildingEdit {
@@ -99,9 +184,10 @@ export function parseBuildingEdit(input: unknown): BuildingEdit {
   if (typeof e.note !== 'string' || e.note.length > MAX_NOTE)
     throw new Error(`note is text, at most ${MAX_NOTE} characters`);
   const at = [e.at[0], e.at[1]] as [number, number];
+  const hex = typeof e.colour === 'string' && /^#[0-9a-f]{6}$/i.test(e.colour);
   if (e.op === 'recolour') {
-    if (typeof e.colour !== 'string' || !/^#[0-9a-f]{6}$/i.test(e.colour)) throw new Error('colour is #rrggbb');
-    return { op: 'recolour', at, colour: e.colour, note: e.note };
+    if (!hex) throw new Error('colour is #rrggbb');
+    return { op: 'recolour', at, colour: e.colour as string, note: e.note };
   }
   if (e.op === 'translate') {
     if (!finite(e.dx) || !finite(e.dz)) throw new Error('dx and dz are numbers');
@@ -109,7 +195,19 @@ export function parseBuildingEdit(input: unknown): BuildingEdit {
       throw new Error(`a move is at most ${MAX_SHIFT_M} m`);
     return { op: 'translate', at, dx: e.dx as number, dz: e.dz as number, note: e.note };
   }
-  throw new Error('op is recolour or translate');
+  if (e.op === 'rotate') {
+    if (![1, 2, 3].includes(e.turns as number)) throw new Error('turns is 1, 2 or 3 quarter turns');
+    return { op: 'rotate', at, turns: e.turns as number, note: e.note };
+  }
+  if (e.op === 'add') {
+    const size = (v: unknown, max: number) => finite(v) && (v as number) >= 2 && (v as number) <= max;
+    if (!size(e.w, MAX_HOUSE_M) || !size(e.d, MAX_HOUSE_M)) throw new Error(`w and d are 2 to ${MAX_HOUSE_M} m`);
+    if (!size(e.h, MAX_WALL_M)) throw new Error(`h is 2 to ${MAX_WALL_M} m`);
+    if (e.colour !== undefined && !hex) throw new Error('colour is #rrggbb');
+    const colour = e.colour === undefined ? undefined : (e.colour as string);
+    return { op: 'add', at, w: e.w as number, d: e.d as number, h: e.h as number, colour, note: e.note };
+  }
+  throw new Error('op is recolour, translate, rotate or add');
 }
 
 /** The source with the edit's line inserted just above BUILDER_MARKER, indented like the list. Throws when the marker is gone. */
@@ -135,14 +233,21 @@ export function parseBuildingEdits(input: unknown): BuildingEdit[] {
 const MAX_SAVE_EDITS = 200;
 
 /**
- * Adds an edit to the pending list of a builder session. A second move of the same building adds to its offset, a second
- * colour replaces the first, and a move that comes back to zero is dropped, so the saved file shows the net change only.
+ * Adds an edit to the pending list of a builder session. A second move of the same house adds to its offset, a second
+ * colour replaces the first, turns add up, and a move or turn that comes back to nothing is dropped, so the saved file
+ * shows the net change only. A new house is always its own entry.
  */
 export function mergePendingEdit(pending: readonly BuildingEdit[], edit: BuildingEdit): BuildingEdit[] {
+  if (edit.op === 'add') return [...pending, edit];
   const same = (e: BuildingEdit) => e.op === edit.op && e.at[0] === edit.at[0] && e.at[1] === edit.at[1];
   const prev = pending.find(same);
   if (!prev) return [...pending, edit];
   if (edit.op === 'recolour') return pending.map(e => (e === prev ? edit : e));
+  if (edit.op === 'rotate') {
+    const turns = ((((prev as { turns: number }).turns + edit.turns) % 4) + 4) % 4;
+    if (turns === 0) return pending.filter(e => e !== prev);
+    return pending.map(e => (e === prev ? { ...edit, turns } : e));
+  }
   const old = prev as Extract<BuildingEdit, { op: 'translate' }>;
   const dx = old.dx + edit.dx;
   const dz = old.dz + edit.dz;

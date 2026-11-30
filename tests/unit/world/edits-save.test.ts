@@ -13,7 +13,9 @@ describe('parseBuildingEdit', () => {
   });
 
   it('refuses what would not be a valid edit, with the reason', () => {
-    expect(() => parseBuildingEdit({ op: 'delete', at: [5, 5], note: '' })).toThrow('op is recolour or translate');
+    expect(() => parseBuildingEdit({ op: 'delete', at: [5, 5], note: '' })).toThrow(
+      'op is recolour, translate, rotate or add',
+    );
     expect(() => parseBuildingEdit({ op: 'recolour', at: [5, 5], colour: 'red', note: '' })).toThrow('#rrggbb');
     expect(() => parseBuildingEdit({ op: 'translate', at: [5, 5], dx: 900, dz: 0, note: '' })).toThrow('at most 500 m');
     expect(() => parseBuildingEdit({ op: 'translate', at: ['5', 5], dx: 0, dz: 0, note: '' })).toThrow('at is [x, z]');

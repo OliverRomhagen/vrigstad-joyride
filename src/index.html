@@ -280,8 +280,9 @@ body.in-garage #gl:active { cursor: grabbing; }
   <div id="build-panel" class="plate" role="region" aria-label="Build mode" hidden>
     <p id="bp-title">Build mode</p>
     <label>Wall colour <input type="color" id="bp-colour" value="#c8a060" disabled></label>
+    <div class="row"><select id="bp-kind" aria-label="House to add"><option value="house">House</option><option value="barn">Barn</option><option value="shop">Shop</option></select><button type="button" id="bp-add">Add here</button><button type="button" id="bp-turn" disabled>Turn (R)</button></div>
     <div class="row"><button type="button" id="bp-save" disabled>Save</button><button type="button" id="bp-discard" disabled>Discard</button><button type="button" id="bp-done">Done</button></div>
-    <p class="help">F picks the house under the crosshair, or click one. Drag it, or nudge with the arrows or WASD (Shift for 2 m).</p>
+    <p class="help">F picks the house under the crosshair, or click one. Drag it, or nudge with the arrows or WASD (Shift for 2 m). Add puts a new house at the crosshair.</p>
   </div>
   <div id="devcon" class="plate" role="dialog" aria-label="Dev console" hidden><ol role="log"></ol><input type="text" aria-label="Command" aria-describedby="devcon-hint" placeholder="help · Tab completes · Esc closes" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="hint" id="devcon-hint" hidden></p></div>
   <div id="hide" class="plate" hidden></div>

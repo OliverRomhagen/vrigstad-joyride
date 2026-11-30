@@ -4,7 +4,7 @@
 // src/world/edits.ts through the dev server. Dev mode only; a page module, so it uses the DOM.
 import * as THREE from 'three';
 import type { WorldData } from '../world/data';
-import { type BuildingEdit, mergePendingEdit } from '../world/edits';
+import { type BuildingEdit, footprintRect, mergePendingEdit, rotateFootprint } from '../world/edits';
 import { buildingOnRay, type NearestBuilding } from './builder';
 
 export interface BuildModeDeps {
@@ -28,6 +28,12 @@ export interface BuildModeDeps {
 const STEP_M = 0.5; // one nudge, and the drag snaps to it
 const BIG_STEP_M = 2; // with Shift
 const DEFAULT_COLOUR = '#c8a060';
+// the houses the panel adds: footprint in metres and wall height. Shapes only; the walls, roof and windows are drawn by the game.
+const KINDS: Record<string, { w: number; d: number; h: number }> = {
+  house: { w: 8, d: 10, h: 6 },
+  barn: { w: 12, d: 20, h: 7 },
+  shop: { w: 6, d: 8, h: 5 },
+};
 const DIST_MIN_M = 8; // the editor camera's distance from its target
 const DIST_MAX_M = 400;
 const DIST_START_M = 60;
@@ -72,6 +78,9 @@ export class BuildMode {
     save: HTMLButtonElement;
     discard: HTMLButtonElement;
     done: HTMLButtonElement;
+    kind: HTMLSelectElement;
+    add: HTMLButtonElement;
+    turn: HTMLButtonElement;
   };
 
   constructor(private readonly d: BuildModeDeps) {
@@ -82,8 +91,13 @@ export class BuildMode {
       save: q('#bp-save'),
       discard: q('#bp-discard'),
       done: q('#bp-done'),
+      kind: q('#bp-kind'),
+      add: q('#bp-add'),
+      turn: q('#bp-turn'),
     };
     this.ui.colour.addEventListener('input', () => this.paint(this.ui.colour.value));
+    this.ui.add.addEventListener('click', () => this.addHere());
+    this.ui.turn.addEventListener('click', () => this.turn());
     this.ui.save.addEventListener('click', () => this.save());
     this.ui.discard.addEventListener('click', () => this.discard());
     this.ui.done.addEventListener('click', () => this.toggle(false));
@@ -176,6 +190,34 @@ export class BuildMode {
     return [dx + this.dragOffset.dx, dz + this.dragOffset.dz];
   }
 
+  /** The quarter turns pending for a house, mod 4. */
+  private turnsFor(key: string): number {
+    let turns = 0;
+    for (const e of this.pending) if (e.op === 'rotate' && `${e.at[0]},${e.at[1]}` === key) turns += e.turns;
+    return turns % 4;
+  }
+
+  /** Puts a new house of the chosen kind at the crosshair, on the half-metre grid, and selects it to move or turn. */
+  private addHere() {
+    this.aim();
+    const g = this.groundHit(this.ray.ray);
+    if (!g) return;
+    const kind = KINDS[this.ui.kind.value] ?? KINDS.house;
+    const at: [number, number] = [snap(g.x), snap(g.z)];
+    const edit: BuildingEdit = { op: 'add', at, ...kind, colour: undefined, note: 'builder add' };
+    this.pending = mergePendingEdit(this.pending, edit);
+    const key = `${at[0]},${at[1]}`;
+    this.select({ index: -1, key, building: { p: footprintRect(at[0], at[1], kind.w, kind.d), h: kind.h, k: 0 } });
+  }
+
+  /** Turns the selected house a quarter round, as a pending edit. */
+  private turn() {
+    if (!this.selected) return;
+    const at = keyPoint(this.selected.key);
+    this.pending = mergePendingEdit(this.pending, { op: 'rotate', at, turns: 1, note: 'builder turn' });
+    this.refresh();
+  }
+
   private colourFor(key: string): string | undefined {
     const e = this.pending.find(p => p.op === 'recolour' && `${p.at[0]},${p.at[1]}` === key);
     return e && e.op === 'recolour' ? e.colour : undefined;
@@ -197,7 +239,7 @@ export class BuildMode {
     const sel = this.selected;
     if (sel) {
       const [dx, dz] = this.offsetFor(sel.key);
-      const p = sel.building.p;
+      const p = rotateFootprint(sel.building.p, this.turnsFor(sel.key));
       const points: THREE.Vector3[] = [];
       for (let i = 0; i < p.length; i += 2) {
         const x = p[i] + dx;
@@ -214,6 +256,7 @@ export class BuildMode {
       : `No house picked · ${unsaved} unsaved change${unsaved === 1 ? '' : 's'}`;
     this.ui.colour.value = (sel && this.colourFor(sel.key)) || DEFAULT_COLOUR;
     this.ui.colour.disabled = !sel;
+    this.ui.turn.disabled = !sel;
     this.ui.save.disabled = unsaved === 0;
     this.ui.discard.disabled = unsaved === 0;
   }
@@ -341,6 +384,9 @@ export class BuildMode {
     if (move) {
       e.preventDefault();
       this.nudge(move[0], move[1]);
+    } else if (e.code === 'KeyR') {
+      e.preventDefault();
+      this.turn();
     } else if (e.code === 'KeyF') {
       e.preventDefault();
       this.aim();

@@ -43,7 +43,9 @@ describe('parseBuildingEdits', () => {
   it('accepts a list of edits and refuses anything else', () => {
     expect(parseBuildingEdits([move(1, 0)])).toHaveLength(1);
     expect(() => parseBuildingEdits({ op: 'translate' })).toThrow('send a list of edits');
-    expect(() => parseBuildingEdits([{ op: 'nope', at: [1, 1], note: '' }])).toThrow('op is recolour or translate');
+    expect(() => parseBuildingEdits([{ op: 'nope', at: [1, 1], note: '' }])).toThrow(
+      'op is recolour, translate, rotate or add',
+    );
   });
 
   it('refuses a save with too many edits', () => {
