@@ -80,8 +80,9 @@ const query = new URLSearchParams(location.search);
 const focus = (query.get('focus') || '').split(',')
   .map(part => (/^\s*-?\d+(\.\d+)?\s*$/.test(part) && Math.abs(Number(part)) <= HALF ? Number(part) : NaN));
 const hasFocus = focus.length === 2 && focus.every(Number.isFinite);
-// ?embed=1: the map is a frame over the game (src/game/map-overlay.ts). M or Esc, or the close button, asks the game to close it.
-if (query.get('embed')) {
+// ?embed=1: the map is a frame over the game (src/game/ui/MapOverlay.svelte). M or Esc, or the close button, asks the game to close it.
+const embedded = query.get('embed') !== null;
+if (embedded) {
   const close = () => parent.postMessage('joyride-map-close', location.origin);
   addEventListener('keydown', e => { if (e.code === 'KeyM' || e.code === 'Escape') close(); });
   document.getElementById('b-close').addEventListener('click', close);
@@ -301,6 +302,13 @@ const labels = D.labels.map(l => { const el = document.createElement('div');
   labelBox.appendChild(el);
   return { el, k: l.k, v: new THREE.Vector3(l.x, hAt(l.x, l.z) + (l.k === 'w' ? 1 : 26), l.z) }; });
 const tmp = new THREE.Vector3();
+// in the game's overlay, a "You are here" label over the pin, so the player can see where they stand (#707)
+if (embedded && hasFocus) {
+  const el = document.createElement('div');
+  el.className = 'lbl you'; el.textContent = 'You are here'; el.appendChild(document.createElement('i'));
+  labelBox.appendChild(el);
+  labels.push({ el, k: 'you', v: new THREE.Vector3(focus[0], focusY + PIN_POST_M + PIN_BALL_R_M * 2, focus[1]) });
+}
 function placeLabels() {
   const w = canvas.clientWidth, h = canvas.clientHeight, taken = [];
   for (const l of labels) {
@@ -382,4 +390,6 @@ if (innerWidth < 700) document.getElementById('legend').open = false;
 
 resize(); applyTheme(); setView(false, hasFocus);
 renderer.shadowMap.needsUpdate = true;
+// the game's overlay shows a card until the map has drawn its first frame, then fades the map in
+if (embedded) requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage('joyride-map-ready', location.origin)));
 })();
