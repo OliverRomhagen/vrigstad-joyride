@@ -69,6 +69,8 @@ export const VegetationCheck = {
   SPACING: 'spacing',
   /** on a pavement, a verge or a car park */
   PAVED: 'paved',
+  /** on Hagabanan's track, or within TRACK_CLEAR_M of it */
+  TRACK: 'track',
 } as const;
 export type VegetationCheck = (typeof VegetationCheck)[keyof typeof VegetationCheck];
 
@@ -85,6 +87,8 @@ export interface VegetationInput {
   furniture?: readonly { x: number; z: number }[];
   /** the streetscape's raised strips and car parks (#187), which nothing grows through */
   street?: { surfaceAt(x: number, z: number): number | null };
+  /** the motocross track (#117): nothing grows on it, or within TRACK_CLEAR_M */
+  track?: { onTrack(x: number, z: number, marginM?: number): boolean };
 }
 
 export interface VegetationLayout {
@@ -178,6 +182,8 @@ const OLD_TREE_SHRUB_M = 1.5;
 const CROWN_SPACING = 0.8;
 /** nothing within this of the world's edge (m) */
 const WORLD_MARGIN_M = 20;
+/** how far from Hagabanan's track's edge nothing grows (m) */
+const TRACK_CLEAR_M = 4;
 /** waterlines are sampled at least this often (m) */
 const WATER_SAMPLE_M = 2;
 
@@ -291,6 +297,7 @@ export function placeVegetation(input: VegetationInput): VegetationLayout {
       return VegetationCheck.WATER;
     if (roadTooNear(c)) return VegetationCheck.ROAD;
     if (input.street && input.street.surfaceAt(c.x, c.z) !== null) return VegetationCheck.PAVED;
+    if (input.track?.onTrack(c.x, c.z, TRACK_CLEAR_M)) return VegetationCheck.TRACK;
     if (within(junctions, c.x, c.z, JUNCTION_M)) return VegetationCheck.JUNCTION;
     if (within(crossings, c.x, c.z, tree ? CROSSING_TREE_M : CROSSING_SHRUB_M)) return VegetationCheck.CROSSING;
     probe.x = c.x;

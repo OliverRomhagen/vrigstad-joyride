@@ -29,6 +29,12 @@ describe('RaceTrackIndex: the dirt', () => {
     expect(index.onTrack(-15, 0)).toBe(true);
   });
 
+  it('keeps a margin off its edge, for trees', () => {
+    // the dirt's edge is 3.5 m from the line; a 4 m margin reaches 7.5 m out
+    expect(index.onTrack(50, 7, 4)).toBe(true);
+    expect(index.onTrack(50, 9, 4)).toBe(false);
+  });
+
   it('puts nothing off the track', () => {
     expect(index.surfaceAt(50, 20)).toBeNull();
   });
