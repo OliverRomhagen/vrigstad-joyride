@@ -47,6 +47,7 @@ interface FurnitureSpot {
 const STEP_M = 0.5; // one nudge, and the drag snaps to it
 const BIG_STEP_M = 2; // with Shift
 const TURN_RAD = Math.PI / 2; // one press of R
+const WHEEL_TURN_RAD_PER_PX = 0.0015; // a wheel notch (about 100 px) is about 0.15 rad, roughly 8°
 const FURNITURE_PICK_M = 2.5; // a click this close to a bench, lamp or bin picks it
 const DEFAULT_COLOUR = '#c8a060';
 // the houses the panel adds: footprint in metres and wall height. Shapes only; the walls, roof and windows are drawn by the game.
@@ -203,6 +204,12 @@ export class BuildMode {
   private wheel(e: WheelEvent) {
     if (!this.active) return;
     e.preventDefault();
+    // with a bench, lamp or bin picked, the wheel turns it, a notch about 8°; otherwise it zooms the camera
+    const s = this.selectedFurniture;
+    if (s) {
+      this.moveFurniture(s, s.x, s.z, s.rotationY + e.deltaY * WHEEL_TURN_RAD_PER_PX);
+      return;
+    }
     const v = this.view;
     v.dist = Math.min(DIST_MAX_M, Math.max(DIST_MIN_M, v.dist * Math.exp(e.deltaY * ZOOM_PER_PX)));
     this.aimCamera();
