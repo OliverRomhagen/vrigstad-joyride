@@ -281,16 +281,15 @@ describe('tools/process.py motocross track (rc)', () => {
     }
   });
 
-  it('bulges a little past the sharp corners of a 400 m square', () => {
-    // centripetal curves overshoot a sharp corner: this one is 420 m long where its polygon is 400 m
+  it('keeps a 400 m square near its length, so its corners bulge only a few metres', () => {
+    // the square's corners bulge about 6 m, and the length stays near its 400 m polygon; the real track is 2.6 m at worst
     const loop = r[0].loop;
+    const n = loop.length / 2;
     let len = 0;
-    for (let k = 0; k < loop.length / 2; k++) {
-      const j = (k + 1) % (loop.length / 2);
-      len += Math.hypot(loop[2 * j] - loop[2 * k], loop[2 * j + 1] - loop[2 * k + 1]);
-    }
-    expect(len).toBeGreaterThan(400);
-    expect(len).toBeLessThan(425);
+    for (let k = 0; k < n; k++)
+      len += Math.hypot(loop[2 * ((k + 1) % n)] - loop[2 * k], loop[2 * ((k + 1) % n) + 1] - loop[2 * k + 1]);
+    expect(len).toBeGreaterThan(395);
+    expect(len).toBeLessThan(415);
   });
 
   it('runs the start straight from its first node to the lap line', () => {

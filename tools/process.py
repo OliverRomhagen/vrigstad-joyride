@@ -478,47 +478,33 @@ def crosses_raceway(pts):
 
 
 # Hagabanan's track as a racing line (#117 part 2): the closed loop and the start straight, smoothed through the OSM nodes
-# (centripetal Catmull-Rom, so a corner never overshoots), resampled every TRACK_STEP_M. The raceway's last node repeats its
-# node 3, so the way is a start straight up to that node and then the loop back to it.
+# and resampled every TRACK_STEP_M. The tangents are a quarter of the neighbouring chord: a full Catmull-Rom bulged up to
+# 4.6 m off the mapped line at the hairpins, and this stays within 2.6 m (tests/unit/tools/process.test.ts). The raceway's
+# last node repeats its node 3, so the way is a start straight up to that node and then the loop back to it.
 TRACK_STEP_M = 2
 TRACK_CLOSE_M = 0.5
-
-
-def cr_point(p0, p1, p2, p3, t0, t1, t2, t3, u):
-    def lerp(a, b, ta, tb):
-        k = (u - ta) / (tb - ta)
-        return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
-    a1 = lerp(p0, p1, t0, t1)
-    a2 = lerp(p1, p2, t1, t2)
-    a3 = lerp(p2, p3, t2, t3)
-    b1 = lerp(a1, a2, t0, t2)
-    b2 = lerp(a2, a3, t1, t3)
-    return lerp(b1, b2, t1, t2)
-
-
-def cr_knots(p0, p1, p2, p3):
-    t = [0.0]
-    for a, b in ((p0, p1), (p1, p2), (p2, p3)):
-        t.append(t[-1] + math.hypot(b[0] - a[0], b[1] - a[1]) ** 0.5)
-    return t
+TRACK_TENSION = 0.25
 
 
 def smooth_track(ctrl, closed):
-    """Resamples the curve through `ctrl` every TRACK_STEP_M; a closed loop wraps round, an open line is reflected at its ends."""
+    """Resamples the cubic Hermite curve through `ctrl` every TRACK_STEP_M; a closed loop wraps round, an open line is reflected at its ends."""
     n = len(ctrl)
-    segs = range(n) if closed else range(n - 1)
+    def at(k):
+        if closed: return ctrl[k % n]
+        if k < 0: return (2 * ctrl[0][0] - ctrl[1][0], 2 * ctrl[0][1] - ctrl[1][1])
+        if k >= n: return (2 * ctrl[-1][0] - ctrl[-2][0], 2 * ctrl[-1][1] - ctrl[-2][1])
+        return ctrl[k]
     out = []
-    for k in segs:
-        if closed:
-            p0, p1, p2, p3 = ctrl[(k - 1) % n], ctrl[k], ctrl[(k + 1) % n], ctrl[(k + 2) % n]
-        else:
-            p1, p2 = ctrl[k], ctrl[k + 1]
-            p0 = ctrl[k - 1] if k > 0 else (2 * p1[0] - p2[0], 2 * p1[1] - p2[1])
-            p3 = ctrl[k + 2] if k + 2 < n else (2 * p2[0] - p1[0], 2 * p2[1] - p1[1])
-        t0, t1, t2, t3 = cr_knots(p0, p1, p2, p3)
+    for k in (range(n) if closed else range(n - 1)):
+        p1, p2 = at(k), at(k + 1)
+        m1 = ((at(k + 1)[0] - at(k - 1)[0]) * TRACK_TENSION, (at(k + 1)[1] - at(k - 1)[1]) * TRACK_TENSION)
+        m2 = ((at(k + 2)[0] - at(k)[0]) * TRACK_TENSION, (at(k + 2)[1] - at(k)[1]) * TRACK_TENSION)
         steps = max(1, math.ceil(math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / TRACK_STEP_M))
         for m in range(steps):
-            out.append(cr_point(p0, p1, p2, p3, t0, t1, t2, t3, t1 + (t2 - t1) * m / steps))
+            t = m / steps
+            h00, h10, h01, h11 = 2 * t**3 - 3 * t**2 + 1, t**3 - 2 * t**2 + t, -2 * t**3 + 3 * t**2, t**3 - t**2
+            out.append((h00 * p1[0] + h10 * m1[0] + h01 * p2[0] + h11 * m2[0],
+                        h00 * p1[1] + h10 * m1[1] + h01 * p2[1] + h11 * m2[1]))
     if not closed:
         out.append(ctrl[-1])
     return out
