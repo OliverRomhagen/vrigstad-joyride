@@ -29,6 +29,8 @@ export class MapOverlay {
   }
 
   private show(): void {
+    // a locked pointer sends every mouse event to the game's canvas, so the map could never be clicked: let it go
+    if (this.g.doc.pointerLockElement) this.g.doc.exitPointerLock();
     const [x, z] = this.g.focus();
     this.view = mount(MapOverlayView, { target: this.g.doc.body, props: { x, z, onClose: () => this.close() } });
   }

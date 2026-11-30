@@ -116,13 +116,16 @@ describe('Input', () => {
   });
 
   it('M opens and closes the map, and while it is open the driving keys do nothing (#707)', () => {
-    const { i, win, calls, game } = input();
+    const { i, win, doc, calls, game } = input();
     fire(win, 'keydown', { code: 'KeyW' });
     fire(win, 'keydown', { code: 'KeyM' });
     expect(calls).toEqual(['map']);
     expect(i.keys.up).toBe(false); // held keys are let go as the map opens
     fire(win, 'keydown', { code: 'KeyW' });
     expect(i.keys.up).toBe(false);
+    // the pointer lock ending while the map is open is not a reason to tell the player to click the game
+    fire(doc, 'pointerlockchange');
+    expect(calls).not.toContain('lockLost');
     fire(win, 'keydown', { code: 'KeyM', repeat: true });
     fire(win, 'keydown', { code: 'KeyM' });
     expect(calls).toEqual(['map', 'map']);

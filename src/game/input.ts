@@ -225,7 +225,7 @@ export class Input {
       try {
         this.eachControl(c => c.drop('mouse'));
       } finally {
-        if (this.g.started && !this.g.menuOpen) this.g.lockLost();
+        if (this.g.started && !this.g.menuOpen && !this.g.mapOpen) this.g.lockLost();
       }
     });
     canvas.addEventListener('pointerdown', e => {
