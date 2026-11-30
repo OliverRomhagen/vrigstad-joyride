@@ -6,8 +6,8 @@ import { ROAD_WIDTH_M as ROAD_W } from '../world/data';
 import { clamp, wrap } from '../world/math';
 import { nodeKey, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
-import { choice, command, optional } from './command-args';
-import { type Commands, UsageError } from './commands';
+import { choice, command, described, optional } from './command-args';
+import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
@@ -256,7 +256,7 @@ export class Fleet {
 
   /**
    * car [model] [paint]: parks a car next to you, already yours, so getting in gives no star: for trying out Skroten, the models and
-   * the paints. Either left out is rolled. `models` maps each model's id to its type; `paints` each paint's name to its colours
+   * the paints. They come in either order, and one left out is rolled. `models` maps each model's id to its type; `paints` each paint's name to its colours
    * (skroten.ts paintsByName); `facing` is the way the car points; `carName` names it in the reply.
    */
   registerCommands(
@@ -272,21 +272,17 @@ export class Fleet {
       'car',
       command({
         help: 'park a car next to you',
-        details: 'Optional arguments are randomized if left out.',
+        details: 'Give both in either order, or one, or neither: what is left out is randomized.',
         examples: ['car', 'car volvo240', 'car guldmetallic', 'car traktor guldmetallic'],
         args: [
-          // the first word can be a paint, but help names the paints once, at the second
-          optional({ ...choice('model', () => [...ids, ...names]), options: () => ids }),
-          optional(choice('paint', names)),
+          optional(described(choice('model', ids), 'traktor is a car type with no models')),
+          optional(choice('paint', names)), // no paint shares a model's name (a test checks), so one word is whichever it names
         ],
-        run: ({ model: first, paint: second }) => {
+        run: ({ model, paint }) => {
           if (this.g.inCar) return 'Get out of the car first.';
-          const isModel = first === undefined || models.has(first); // the names never overlap, so one word is whichever it names
-          if (!isModel && second !== undefined) throw new UsageError('Give the model first, then the paint.');
-          const id = isModel && first !== undefined ? first : this.g.pick(ids),
+          const id = model ?? this.g.pick(ids),
             type = models.get(id)!, // choice() only gives back a name from the list
-            named = isModel ? second : first,
-            choices = named === undefined ? undefined : paints.get(named)!,
+            choices = paint === undefined ? undefined : paints.get(paint)!,
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
             colour = choices && (choices.find(p => own.includes(p)) ?? this.g.pick(choices));
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
@@ -294,7 +290,7 @@ export class Fleet {
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? null : id, colour);
           c.owned = true;
           this.noReplacement.add(c);
-          return 'Parked a ' + carName(c) + (named ? ' in ' + named : '') + ' next to you.';
+          return 'Parked a ' + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.';
         },
       }),
     );

@@ -177,7 +177,9 @@ commands.register('go', command({
   the parsing, the usage line (`<place> [speed]`), the error lines (`No place called gnosjö. Usage: go <place>
   [speed]`, and `place is missing.` for a word left out) and Tab completion. `run` gets the values by name, typed: a
   choice is its own union of words. A choice of up to 8 words lists them in its error (`Pick one of: kiosk, skroten,
-  torget.`), since the console on a phone has no Tab; a longer one, such as the tunables' keys, keeps the short line.
+  torget.`), since the console on a phone has no Tab; a longer one, such as the tunables' keys, keeps the short line,
+  and its help lists them all. An optional argument that can't read a word leaves it to a later one with a set of words
+  (`car röd volvo240`), and Tab offers the words of both.
 - A `choice` given a function reads it on every use, so a list that grows while the game runs (car models, unlocked
   places) completes and parses without registering again. Until its list is ready it returns `[]`, never throws: the
   console reads it when the command is built, and a throw there would stop the page.
@@ -213,7 +215,7 @@ commands.register('go', command({
   `tests/unit/game/economy.test.ts`), which catches it in seconds. `details` (a few lines), `examples` (whole lines, each starting
   with the command's name or an alias) and what an argument is (`described(int('speed'), 'km/h')`) are optional.
   `help <command>` shows all of it, with the words each argument takes when it has a set of them (a `choice()` or a
-  `toggle()`; up to 30, else how many; an `either()` leaves them to its usage line): `- paint (optional): blå|röd`.
+  `toggle()`, however many; an `either()` leaves them to its usage line): `- paint (optional): blå|röd`.
   So does `<command> --help` or `-h`, which the registry answers for every command before it runs: no command handles
   `--help` itself. Only `--help` or `-h` on its own after the name counts (`kr 3 --help` runs `kr`), so no command can
   take `-h` as its only value. Like an unknown command, the answer doesn't
@@ -292,8 +294,8 @@ What a hook can rely on, and what it can't yet:
 ### Completion
 
 `commands.complete(line)` gives the words that could finish the last word of the line: command names first, then the
-command's `complete(index, before)`, which `command()` fills from the arguments' choices. The console's Tab is UI work
-on top of it (below). Only names complete, not aliases, so Tab offers each command once.
+command's `complete(index, before)`, which `command()` fills from the choices of the arguments that `before` leaves free.
+The console's Tab is UI work on top of it (below). Only names complete, not aliases, so Tab offers each command once.
 
 ### Words
 

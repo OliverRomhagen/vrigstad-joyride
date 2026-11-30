@@ -524,18 +524,34 @@ describe('the car command', () => {
     expect(log.colours.at(-1)).toBe(volvoRed);
   });
 
-  it('wants the model before the paint', () => {
+  it('takes the paint before the model too, but not two of either', () => {
     const { log, c } = withCommand();
-    expect(c.run('car guldmetallic volvo240')).toContain('No paint called volvo240.');
-    expect(c.run('car guldmetallic röd')).toBe('Give the model first, then the paint. Usage: car [model] [paint]');
-    expect(log.models).toEqual([]);
+    expect(c.run('car röd volvo240')).toBe('Parked a ' + specFor('volvo').name + ' in röd next to you.');
+    expect(log.models).toEqual(['volvo240']);
+    expect(log.colours).toEqual([volvoRed]);
+    expect(c.run('car guldmetallic röd')).toContain('No model called röd.');
+    expect(c.run('car volvo240 traktor')).toContain('No paint called traktor.');
+    expect(log.models).toHaveLength(1);
+  });
+
+  it('says in help that the order is free, and names the models and the paints apart', () => {
+    expect(withCommand().c.run('help car')).toBe(
+      'car [model] [paint]: park a car next to you\n' +
+        '  - model (optional): traktor|volvo240 (traktor is a car type with no models)\n' +
+        '  - paint (optional): guldmetallic|röd\n' +
+        'Give both in either order, or one, or neither: what is left out is randomized.\n' +
+        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car traktor guldmetallic',
+    );
   });
 
   it('refuses a name it does not know, and Tab offers the models and paints it does', () => {
     const { c } = withCommand();
-    expect(c.run('car lada')).toContain('No model called lada.');
+    expect(c.run('car lada')).toBe(
+      'No model called lada. Pick one of: traktor, volvo240. No paint called lada. Pick one of: guldmetallic, röd. Usage: car [model] [paint]',
+    );
     expect(c.complete('car ')).toEqual(['guldmetallic', 'röd', 'traktor', 'volvo240']);
     expect(c.complete('car volvo240 ')).toEqual(['guldmetallic', 'röd']);
+    expect(c.complete('car röd ')).toEqual(['traktor', 'volvo240']);
   });
 
   it('gets no replacement when it is sold, so the cheat adds no cars to the village', () => {

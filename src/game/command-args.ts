@@ -15,7 +15,7 @@ export interface Arg<N extends string, T> {
   readonly help?: string;
   /** what the usage line shows in place of the name: an either() lists its few words, `hour|dawn|noon|dusk|night` */
   readonly usage?: string;
-  /** the words help names, when they aren't simply `choices` */
+  /** the words as help lists them, when it isn't in `choices`' order: a choice() sorts them, as its error does */
   options?(): readonly string[];
 }
 
@@ -99,9 +99,9 @@ export function choice<N extends string, C extends string>(
   options: readonly C[] | (() => readonly C[]),
 ): Arg<N, C> {
   const list = typeof options === 'function' ? options : () => options;
-  return arg(
+  const parsed = arg(
     name,
-    w => {
+    (w: string) => {
       const all = list(),
         found = all.find(o => o.toLowerCase() === w.toLowerCase());
       if (found === undefined) throw new UsageError(`No ${name} called ${w}.${pickOneOf(all)}`);
@@ -109,6 +109,7 @@ export function choice<N extends string, C extends string>(
     },
     list,
   );
+  return { ...parsed, options: () => sorted(list()) };
 }
 
 /**
@@ -233,27 +234,68 @@ export function command<const A extends readonly AnyArg[]>(spec: TypedCommand<A>
     access: spec.access,
     aliases: spec.aliases,
     usage: usage || undefined,
-    complete: index => {
-      const last = args[args.length - 1];
-      const a = index < args.length ? args[index] : last?.rest ? last : undefined;
-      return a?.choices?.() ?? [];
-    },
+    complete: (index, before) => nextArgs(args, index, before).flatMap(a => a.choices?.() ?? []),
     run: (words, call) => {
+      const given = readWords(args, words);
       const values: Record<string, unknown> = {};
-      for (let i = 0; i < args.length; i++) {
-        const a = args[i];
-        const w = a.rest ? words.slice(i).join(' ') : words[i];
-        if (w === undefined || w === '') {
-          // an either's usage line lists its kinds, not its name, so its name would be a word the line never shows
-          if (!a.optional) throw new UsageError(a.usage ? 'An argument is missing.' : `${a.name} is missing.`);
-          values[a.name] = undefined;
-        } else values[a.name] = a.parse(w);
+      for (const a of args) {
+        // an either's usage line lists its kinds, not its name, so its name would be a word the line never shows
+        if (!given.has(a) && !a.optional)
+          throw new UsageError(a.usage ? 'An argument is missing.' : `${a.name} is missing.`);
+        values[a.name] = given.get(a);
       }
-      const last = args[args.length - 1];
-      if (words.length > args.length && !last?.rest) throw new UsageError('Too many words.');
       return spec.run(values as ArgValues<A>, call);
     },
   };
+}
+
+// The value each argument gets from the words, in order. An optional argument that can't read a word leaves it to a later
+// one with a set of words, so `car röd volvo240` works as well as `car volvo240 röd`. Not to one without: a word() takes
+// any word, and would swallow a misspelt one.
+function readWords(args: readonly AnyArg[], words: readonly string[]): Map<AnyArg, unknown> {
+  const given = new Map<AnyArg, unknown>();
+  for (const [i, w] of words.entries()) {
+    const free = args.filter(a => !given.has(a)),
+      a = free[0];
+    if (!a) throw new UsageError('Too many words.');
+    if (a.rest) {
+      const line = words.slice(i).join(' ');
+      if (line) given.set(a, a.parse(line));
+      break;
+    }
+    const said: string[] = [];
+    let isTaken = false;
+    for (const b of [a, ...(a.optional ? free.slice(1).filter(hasWordSet) : [])]) {
+      try {
+        given.set(b, b.parse(w));
+        isTaken = true;
+        break;
+      } catch (err) {
+        if (!(err instanceof UsageError)) throw err;
+        said.push(err.message);
+      }
+    }
+    if (!isTaken) throw new UsageError(said.join(' '));
+  }
+  return given;
+}
+
+const hasWordSet = (a: AnyArg) => !a.rest && a.choices !== undefined;
+
+// the arguments the word after `before` could be for, for Tab
+function nextArgs(args: readonly AnyArg[], index: number, before: readonly string[]): readonly AnyArg[] {
+  const last = args[args.length - 1];
+  let free: AnyArg[];
+  try {
+    const given = readWords(args, before);
+    free = args.filter(a => !given.has(a));
+  } catch (err) {
+    if (!(err instanceof UsageError)) throw err;
+    free = args.slice(index); // an earlier word is wrong: go by the place in the line
+  }
+  const a = free[0];
+  if (!a) return last?.rest ? [last] : [];
+  return a.optional && !a.rest ? [a, ...free.slice(1).filter(hasWordSet)] : [a];
 }
 
 export interface GroupSpec<A extends readonly AnyArg[] = readonly []> {

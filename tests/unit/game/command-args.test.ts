@@ -152,13 +152,13 @@ describe('command', () => {
       command({ help: 'park a car', args: [choice('model', () => models), optional(toggle('owned'))], run: () => '' }),
     );
     expect(c.run('help t')).toBe(
-      't <model> [owned]: park a car\n  - model: amazon|volvo240\n  - owned (optional): off|on',
+      't <model> [owned]: park a car\n  - model: amazon|volvo240\n  - owned (optional): on|off',
     );
     models.push('saab900');
     expect(c.run('t --help')).toContain('- model: amazon|saab900|volvo240');
   });
 
-  it('lists 30 words in help, counts more than that, and leaves an either to its usage line', () => {
+  it('lists every word in help, however many, and leaves an either to its usage line', () => {
     const keys = Array.from({ length: 30 }, (_, i) => `key-${i + 10}`);
     const when = either('when', int('hour'), choice('moment', ['dusk']));
     const c = withCommand(
@@ -176,14 +176,51 @@ describe('command', () => {
     );
     expect(c.run('t --help')).toBe('t <key> [hour|dusk]: set one\n  - key: ' + keys.join('|') + ' (a tunable)');
     keys.push('key-40');
-    expect(c.run('t --help')).toBe('t <key> [hour|dusk]: set one\n  - key: 31 choices, Tab lists them (a tunable)');
+    expect(c.run('t --help')).toBe('t <key> [hour|dusk]: set one\n  - key: ' + keys.join('|') + ' (a tunable)');
   });
 
-  it("names an argument's own options in help when it has them, and still offers all its choices to Tab", () => {
-    const model = { ...choice('model', ['amazon', 'röd']), options: () => ['amazon'] };
-    const c = withCommand(command({ help: 'park a car', args: [optional(model)], run: () => '' }));
-    expect(c.run('t --help')).toBe('t [model]: park a car\n  - model (optional): amazon');
-    expect(c.complete('t ')).toEqual(['amazon', 'röd']);
+  it('leaves a word an optional argument cannot read to a later one with a set of words, in run and for Tab', () => {
+    const c = withCommand(
+      command({
+        help: 'x',
+        args: [optional(int('n', { max: 9 })), optional(choice('paint', ['blå', 'röd'])), optional(word('who'))],
+        run: ({ n, paint, who }) => `${n} ${paint} ${who}`,
+      }),
+    );
+    expect(c.run('t röd')).toBe('undefined röd undefined');
+    expect(c.run('t röd 3')).toBe('3 röd undefined');
+    expect(c.run('t 3 röd polisen')).toBe('3 röd polisen');
+    // never to a word(), which would take a misspelt one
+    expect(c.run('t rod')).toBe(
+      'n is a whole number. No paint called rod. Pick one of: blå, röd. Usage: t [n] [paint] [who]',
+    );
+    expect(c.run('t röd 3 a b')).toBe('Too many words. Usage: t [n] [paint] [who]');
+    expect(c.complete('t ')).toEqual(['blå', 'röd']);
+    expect(c.complete('t röd ')).toEqual([]);
+  });
+
+  it('reads and completes an optional rest after a skipped or a given argument', () => {
+    const c = withCommand(
+      command({
+        help: 'x',
+        args: [optional(choice('paint', ['röd'])), optional(toggle('fast')), optional(rest('line'))],
+        run: ({ paint, fast, line }) => `${paint} ${fast} ${line}`,
+      }),
+    );
+    expect(c.run('t on röd hej  på dig')).toBe('röd true hej på dig');
+    expect(c.run('t röd on')).toBe('röd true undefined');
+    expect(c.run('t hej')).toContain('No paint called hej.'); // the rest takes no misspelt word either
+    expect(c.complete('t on ')).toEqual(['röd']);
+    expect(c.complete('t on röd hej ')).toEqual([]);
+  });
+
+  it('never skips a required argument', () => {
+    const c = withCommand(
+      command({ help: 'x', args: [choice('place', PLACES), optional(toggle('fast'))], run: () => '' }),
+    );
+    expect(c.run('t on')).toContain('No place called on.');
+    expect(c.complete('t ')).not.toContain('on');
+    expect(c.complete('t nowhere ')).toEqual(['off', 'on']); // a wrong word before it: by the place in the line
   });
 
   it('keeps an optional argument optional whichever way round described() is used', () => {

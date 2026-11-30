@@ -840,6 +840,8 @@ test.describe('game (index.html)', () => {
     await expect(await run('adopt --help')).toHaveText(
       'adopt <cat>: adopt a new random pet of that kind\nExamples:\n  adopt cat',
     ); // every command answers --help
+    await expect((await run('help car')).locator('wbr')).not.toHaveCount(0); // a list of words wraps at its bars
+    await expect((await run('a|b')).locator('wbr')).toHaveCount(0); // and no other line does
     expect(await state(page)).toMatchObject({ ownCat: true });
     await expect(page.locator('#pets')).toBeVisible();
     await expect(await run('adopt cat')).toHaveText('You already have a cat, Kisse. Set it free first (P).');
