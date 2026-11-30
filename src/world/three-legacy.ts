@@ -8,3 +8,11 @@ THREE.ColorManagement.enabled = false;
 // r155 dropped the legacy light units: an r128 light of intensity 0.62 equals 0.62 * LEGACY_LIGHT now.
 // Multiply every light's intensity by it.
 export const LEGACY_LIGHT = Math.PI;
+
+/** An sRGB colour converted to linear, as the game's materials take it. Importing it from here means colour management is already off, so it isn't converted twice. */
+export const col = (c: THREE.ColorRepresentation) => new THREE.Color(c).convertSRGBToLinear();
+/**
+ * An sRGB colour used as written, not converted: the fog, the clear colour and the sky's, which three applies after its
+ * output conversion, and colours for the page's CSS. Everything else takes col() (tools/biome/no-unconverted-colour.grit).
+ */
+export const srgb = (c: THREE.ColorRepresentation) => new THREE.Color(c);
