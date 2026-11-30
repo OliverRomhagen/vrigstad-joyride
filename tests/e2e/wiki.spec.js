@@ -50,7 +50,10 @@ test('wiki: the menu leads to a place with its map, a character in 3D and the ga
 
   // a place: a link that starts the game there, and the game's map in a frame, over the place (not always the spot the
   // game starts at: a page can give a `start` of its own), as its "Open full screen" link opens it
-  await expect(page.getByRole('link', { name: 'Drive here' })).toHaveAttribute('href', /^\/play\/\?at=-?[\d.]+,-?[\d.]+$/);
+  await expect(page.getByRole('link', { name: 'Drive here' })).toHaveAttribute(
+    'href',
+    /^\/play\/\?at=-?[\d.]+,-?[\d.]+$/,
+  );
   const fullMap = await page.getByRole('link', { name: 'Open full screen' }).getAttribute('href');
   expect(fullMap).toMatch(/^\/map\.html\?focus=-?[\d.]+,-?[\d.]+$/);
   await expect(page.locator('.map-embed [role=status]')).toHaveCount(0); // the map's page has loaded in the frame
