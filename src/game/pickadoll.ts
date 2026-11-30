@@ -679,13 +679,16 @@ export class Pickadoll {
       performance.now() - this.wheelDownMs >= WHEEL_HOLD_S * 1000
     )
       this.openWheel();
-    if (this.wheel.open && !ready) {
-      this.wheel.hide(); // a menu or the pause took over: nothing is picked
+    if (this.wheelDownMs >= 0 && !ready) {
+      // a menu or a building took over: nothing is picked, and the wheel doesn't open once it is over
+      if (this.wheel.open) this.wheel.hide();
       this.wheelDownMs = -1;
     }
     const armed = ready && !this.holstered && !this.wheel.open, // the weapon is out and can be used
       aiming = this.aiming;
-    if (!this.trigger.held) this.isTriggerSpent = false;
+    // a pull made while the wheel is open, still held as it closes, doesn't fire: only a fresh one does
+    if (this.wheel.open) this.isTriggerSpent = true;
+    else if (!this.trigger.held) this.isTriggerSpent = false;
     const pulling = this.trigger.held && !this.isTriggerSpent;
     // going over to the shoulder: the crosshair moves to the middle of the screen with the camera
     if (aiming && this.aimK === 0) this.aimPitch = clamp(Math.asin(this.line.dy), -AIM_PITCH_MAX, AIM_PITCH_MAX); // keep looking where you looked
