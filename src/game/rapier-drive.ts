@@ -16,6 +16,8 @@ const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
 // Rapier's brake input is not a force in newtons: 150 gives about 18 m/s² (the existing model's BRAKE_MS2 is 21). Measured, not derived.
 const BRAKE = 150;
+const HANDBRAKE_FRONT = 0.3; // share of BRAKE on the front wheels while Space is held
+const HANDBRAKE_GRIP = 0.3; // rear sideways grip while Space is held (1 is normal)
 const REVERSE_N = MASS_KG * 2.5; // shortcut: reverse is a flat push, not the engine's curve
 const WHEEL_FRICTION = 1000; // shortcut: Rapier's friction slip, a first guess; the feel will say
 const FRONT = [0, 1] as const; // wheel indices, as WHEEL in cars.ts
@@ -72,7 +74,14 @@ export class RapierDrive {
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     const engine = thr > 0 ? thr * MASS_KG * c.T.acc * Math.max(0, 1 - fwd / c.T.max) : thr * REVERSE_N;
     for (const i of REAR) ctl.setWheelEngineForce(i, engine);
-    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, brake ? BRAKE : 0);
+    // Space is a handbrake, the only brake there is: the front brakes lightly and the rear not at all, and the rear
+    // loses sideways grip, so the back breaks loose under steer (shortcut: Rapier's tyres make the slide, not the drift
+    // rules in cars.ts; the values are measured in the handbrake test)
+    for (const i of FRONT) ctl.setWheelBrake(i, brake ? BRAKE * HANDBRAKE_FRONT : 0);
+    for (const i of REAR) {
+      ctl.setWheelBrake(i, 0);
+      ctl.setWheelSideFrictionStiffness(i, brake ? HANDBRAKE_GRIP : 1);
+    }
     this.acc += dt;
     while (this.acc >= STEP_S) {
       ctl.updateVehicle(STEP_S);

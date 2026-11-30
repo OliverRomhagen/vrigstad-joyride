@@ -76,17 +76,36 @@ describe('rapier drive', () => {
     expect(rate).toBeLessThan(1.2 * yawRate(v, 0.5, 2.8));
   });
 
-  it('brakes from 15 m/s to a stop in about a second, without rolling back', async () => {
+  it('the handbrake slows the car without rolling it back', async () => {
     const drive = await createRapierDrive(flat);
     const c = car();
     for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
+    const v0 = c.v;
     let lowest = Infinity;
     for (let i = 0; i < 120; i++) {
-      drive.step(c, 0, 0, true, 1 / 60); // two seconds with Space held
+      drive.step(c, 0, 0, true, 1 / 60); // two seconds with Space held, straight
       lowest = Math.min(lowest, c.v);
     }
-    expect(c.v).toBeLessThan(0.5); // stopped
-    expect(lowest).toBeGreaterThan(-0.2); // and no rolling back past a walking pace
+    expect(c.v).toBeLessThan(0.9 * v0); // slowing
+    expect(c.v).toBeGreaterThan(0.3 * v0); // but not stopping at once
+    expect(lowest).toBeGreaterThan(-0.2); // and never rolling back
+  });
+
+  it('with Space held the rear slides under steer, turning faster but not spinning out', async () => {
+    const drive = await createRapierDrive(flat);
+    const grip = car();
+    for (let i = 0; i < 3000 && grip.v < 15; i++) drive.step(grip, 1, 0, false, 1 / 60);
+    const hGrip0 = grip.h;
+    for (let i = 0; i < 60; i++) drive.step(grip, 0.3, 0.5, false, 1 / 60);
+    const plain = grip.h - hGrip0; // one second, steer right, no Space
+    const slide = car();
+    for (let i = 0; i < 3000 && slide.v < 15; i++) drive.step(slide, 1, 0, false, 1 / 60);
+    const hSlide0 = slide.h;
+    for (let i = 0; i < 60; i++) drive.step(slide, 0.3, 0.5, true, 1 / 60);
+    const turned = slide.h - hSlide0;
+    expect(turned).toBeGreaterThan(1.3 * plain);
+    for (let i = 0; i < 60; i++) drive.step(slide, 0.3, 0.5, true, 1 / 60);
+    expect(Math.abs(slide.h - hSlide0)).toBeLessThan(Math.PI);
   });
 
   it('turns right for a positive steer (heading grows toward +x, east)', async () => {
