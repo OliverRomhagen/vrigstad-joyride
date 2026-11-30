@@ -849,7 +849,7 @@ export class Pickadoll {
     }
     // while the arm is up you keep facing the aim, as aiming does: walking then moves you sideways or back. Otherwise
     // the walk turned you to the way you walk between shots and each shot turned you back, a flicker with a quick weapon
-    if (!car && armed && raised && !aiming) {
+    if (!car && armed && raised && !aiming && !weapon.thrown) {
       player.h = yaw;
       player.mesh.rotation.y = -yaw;
     }
@@ -860,8 +860,10 @@ export class Pickadoll {
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
       if (step === ShotStep.FLYING) {
-        // with the pool full it flies on whole: it would go, and nothing come in its place
-        if (!shouldScatter(s, this.world, dt) || this.shots.length >= SHOTS_MAX) continue;
+        // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less.
+        // It is still in the pool while they go in
+        if (!shouldScatter(s, this.world, dt) || this.shots.length + WEAPONS[s.weapon].scatterInto > SHOTS_MAX)
+          continue;
         this.scatter(s); // it splits where it is, into smaller ones that rain on; it is gone itself
       } else if (step === ShotStep.HIT) {
         const hit = this.hit;
@@ -876,7 +878,7 @@ export class Pickadoll {
           !hit.wentOff &&
           !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)
         )
-          fx.impact(hit, WEAPONS[s.weapon].shotM, this.flightColourOf(s));
+          fx.impact(hit, this.radiusOf(s), this.flightColourOf(s)); // at the size it flew, a scattered pea's smaller
         // a few droplets fly off whatever it hit, in its splat's colour; not off one that went off, nor a fotangel
         if (!hit.wentOff && !effectOf(AMMOS[s.ammo], EffectKind.SPIKES)) fx.spray(hit, this.colourOf(s));
       }
@@ -1030,7 +1032,6 @@ export class Pickadoll {
     this.fired++;
   }
 
-  // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
   // a shot splits where it is into its weapon's scatterInto smaller ones, which keep its ammo and rain on
   private scatter(s: Shot & { seed: number; ammo: number; from: RenderedCar | null }) {
     const { rnd } = this.g;
@@ -1051,6 +1052,7 @@ export class Pickadoll {
     }
   }
 
+  // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
   private land(s: Shot & { seed: number; ammo: number }, hit: ShotHit) {
     const { fx, crowd, rnd } = this.g,
       weapon = WEAPONS[s.weapon],

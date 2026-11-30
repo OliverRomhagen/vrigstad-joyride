@@ -1,6 +1,7 @@
 // Draws the shots (#17, lab: pickadoll): the shots in the air, the splats they leave on the ground, on walls, on cars
 // and on people, and the mark where the next shot would land. The rules are in ../sim/shots.ts.
 import * as THREE from 'three';
+import { AMMOS, AmmoId } from '../sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '../sim/shots';
 import { SPIKES_MAX } from '../sim/spikes';
 
@@ -8,8 +9,13 @@ const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen
 const STUCK_MAX = 80,
   STUCK_MAX_COARSE = 36; // splats on cars and people, each its own mesh
-const SPLAT_ORDER = 1, // splats are drawn after the walls and cars they sit on
-  STUCK_ORDERS = 4096;
+// splats are drawn after the walls and cars they sit on, and after the road layers (src/world/mesh/road-ribbons.ts, to
+// 8; the kerbs and parking, 9), which wrote their depth pulled up to 32 units towards the camera: drawn before them, or
+// pulled less, a splat on a road was painted over. Under the toon style's ink (10)
+const SPLAT_ORDER = 9.5,
+  STUCK_ORDERS = 4096,
+  GROUND_SPLAT_PULL = -36, // polygonOffsetUnits for the splats on the ground and walls: past the centre line's -32
+  STUCK_SPLAT_PULL = -2; // and on cars and people, whose surfaces have none
 const LIFT_M = 0.03; // a splat sits this far off its surface, so the two don't flicker
 const SHOT_R_M = 0.07;
 // a fast shot is its paintball stretched along its flight: motion blur, so it reads as one shot, not dots far apart
@@ -38,6 +44,7 @@ const ARM_M = 0.6, // the player's arm, shoulder to hand (models.ts)
   ARM_HALF_THICK_M = 0.08,
   GUN_GRIP_M = 0.08; // the hand holds the gun this far in from its end
 const SPIKE_M = 0.16;
+const FOTANGEL_COLOUR = AMMOS.find(a => a.id === AmmoId.FOTANGLAR)?.colours[0] ?? '#b4bcc3'; // as it flew
 const SLOPE_STEP_M = 0.5; // the ground's slope under a splat is read over this distance
 const TEX_PX = 128;
 // where a splat lands on a person: on the front, the back or a side of the body's box (m, as personParts builds it)
@@ -141,11 +148,11 @@ export class ShotFx {
       new THREE.MeshBasicMaterial(),
       SHOTS_MAX,
     );
-    this.splats = new THREE.InstancedMesh(this.quad, this.splatMaterial(), max);
+    this.splats = new THREE.InstancedMesh(this.quad, this.splatMaterial(GROUND_SPLAT_PULL), max);
     // a fotangel: a small steel jack, four points whichever way it lies
     this.spikes = new THREE.InstancedMesh(
       new THREE.TetrahedronGeometry(SPIKE_M),
-      new THREE.MeshLambertMaterial({ color: new THREE.Color('#3a4046').convertSRGBToLinear() }),
+      new THREE.MeshLambertMaterial({ color: new THREE.Color(FOTANGEL_COLOUR).convertSRGBToLinear() }),
       SPIKES_MAX,
     );
     this.spikes.count = 0;
@@ -190,7 +197,7 @@ export class ShotFx {
   // The game keeps colour management off (src/world/three-legacy.ts), so every colour here is converted by hand.
   // cut out, not blended: crisp edges, and no sorting against the glass and the water. Unlit: in full sun a lit splat
   // on the ground washed out to pastel, so the colour is drawn as it is (and glows a little at night)
-  private splatMaterial(colour?: string) {
+  private splatMaterial(pullUnits: number, colour?: string) {
     return new THREE.MeshBasicMaterial({
       map: this.texture,
       color: new THREE.Color(colour ?? '#ffffff').convertSRGBToLinear(),
@@ -199,7 +206,7 @@ export class ShotFx {
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      polygonOffsetUnits: pullUnits,
     });
   }
 
@@ -570,7 +577,7 @@ export class ShotFx {
   private stick(colour: string) {
     let material = this.stuckMats.get(colour);
     if (!material) {
-      material = this.splatMaterial(colour);
+      material = this.splatMaterial(STUCK_SPLAT_PULL, colour);
       this.stuckMats.set(colour, material);
     }
     // those on a person or a car that has left the scene go first, so they hold neither a slot nor the dead mesh
@@ -582,7 +589,8 @@ export class ShotFx {
     this.stuck.length = kept;
     if (this.stuck.length >= this.stuckMax) this.stuck.shift()!.removeFromParent();
     const mesh = new THREE.Mesh(this.quad, material);
-    mesh.renderOrder = SPLAT_ORDER + (this.splatted % STUCK_ORDERS) / STUCK_ORDERS; // a later one over an earlier one
+    // a later one over an earlier one, all under the ink
+    mesh.renderOrder = SPLAT_ORDER + (0.5 * (this.splatted % STUCK_ORDERS)) / STUCK_ORDERS;
     this.stuck.push(mesh);
     this.splatted++;
     return mesh;

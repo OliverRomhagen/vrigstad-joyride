@@ -664,6 +664,37 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('keeps a knocked moving target down while a loose prop lies within its reach along its rail', () => {
+    // a board on a post that reaches 2 m ahead of it, as the moose does, and a mailbox knocked down 1.8 m from the post
+    const mover: PropSpec = {
+      ...mailbox(0, 20),
+      widthM: 0.1,
+      depthM: 0.05,
+      isTarget: true,
+      moves: true,
+      parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
+    };
+    const w = world(flat, [mover, mailbox(10, 18)]),
+      bodies = (w as unknown as { propBodies: { setTranslation(v: object, wake: boolean): void }[] }).propBodies;
+    const frames = (n: number) => {
+      for (let k = 0; k < n; k++) {
+        w.followPeople([], { x: 0, z: 15 }); // the player near the range, so the mailbox is in the world for the shots
+        w.moveStanding(0, 0, 0, 20, 0); // held still on its rail
+        w.step(PHYSICS_STEP_S);
+      }
+    };
+    frames(1);
+    w.knockProp(0, 0, 1, 20.1, 0, 0, -10);
+    w.knockProp(1, 10, 1, 18.1, 0, 0, -10);
+    bodies[1].setTranslation({ x: 1.8, y: 0.3, z: 20 }, true); // under where the board would stand
+    frames(360); // the target's reset time, 4 s, and the check once a second after it
+    expect(w.isLoose(0)).toBe(true);
+    bodies[1].setTranslation({ x: 10, y: 0.3, z: 40 }, true); // out of its way
+    frames(90);
+    expect(w.isLoose(0)).toBe(false);
+    w.dispose();
+  });
+
   it('knocks a moving prop loose when it runs into a parked car or a player standing still', () => {
     // a 3 m board running east at 4 m/s along z = 20, its middle from x 0, toward something standing at x 10
     const board: PropSpec = {
