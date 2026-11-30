@@ -17,7 +17,7 @@ Three questions are answered again by every one of them today:
 
 1. **Where is it, and how big?** The console grows with its output; nothing remembers a size.
 2. **What covers what?** Whatever comes later in `src/index.html` is on top; only two elements set a `z-index` ([#668](https://github.com/OliverRomhagen/vrigstad-joyride/issues/668)).
-3. **Who gets the keys and the mouse?** `src/game/main.ts` asks "is something open" in six places, each listing different things (`!kmenu.hidden || pause.isOpen || inGarage()` and shorter versions), and they mean different things: in `actions.ts` "E closes it", in `prompt.ts` "it covers the prompt", in `input.ts` "a control can't be pressed". The order in which modules see a key is a chain written by hand (`devcon.takeKey(e) || pause.key(e) || garageHud?.takeKey(e) || menuKey(e)`). The console, the pause menu and the garage each keep their own flag to lock the mouse again on close, and the map does the same on its own.
+3. **Who gets the keys and the mouse?** `src/game/main.ts` asks "is something open" in six places, each listing different things (`!kmenu.hidden || pause.isOpen || inGarage()` and shorter versions), and they mean different things: in `actions.ts` "E closes it", in `prompt.ts` "it covers the prompt", in `input.ts` "a control can't be pressed". The order in which modules see a key is a chain written by hand (`devcon.takeKey(e) || pause.key(e) || garageHud?.takeKey(e) || menuKey(e)`). The console, the pause menu, the kiosk menu and the garage each keep their own flag to lock the mouse again on close, and the kiosk menu takes over the console's flag when it opens over it. The map in [#766](https://github.com/OliverRomhagen/vrigstad-joyride/pull/766) frees the mouse and never takes it back.
 
 ## The proposal
 
@@ -27,7 +27,7 @@ One store holds what every window shares. Components stay dumb: they draw what t
 
 | Kind | Game behind it | Examples | Placement |
 |---|---|---|---|
-| **Panel** | keeps running | console, tune panel, later a log, a minimap settings box | floating; the player moves and resizes it; remembered |
+| **Panel** | keeps running | console, tune panel, later a log, a minimap settings box | floating in a fixed corner; the player resizes it; remembered |
 | **Screen** | paused or blocked | pause menu, map, garage | fixed, full screen or centred; not movable |
 
 In web terms, a panel is a non-modal dialog (`role="dialog"`, the page behind stays usable) and a screen is a modal one (`aria-modal="true"`, as the pause menu is today).
@@ -40,11 +40,11 @@ A class with `$state` fields, like the settings store (`src/game/settings.svelte
 
 - **Which windows exist.** Each registers once with a `PanelId` (an `as const` map, per AGENTS.md's naming rules), its kind, a default rectangle anchored to a corner, a minimum size, and whether it needs the cursor and the keyboard.
 - **Which are open, and their order.** Opening or clicking a panel brings it to the front. A screen is always above every panel.
-- **Each panel's rectangle,** anchored to the corner it is nearest, so a window resize keeps it in place relative to that corner. Kept inside the screen. Saved in `localStorage` under one key, read with `try/catch`; a missing or broken save gives the defaults.
+- **Each panel's rectangle,** anchored to its corner, so a window resize keeps it in place relative to that corner. Kept inside the screen. Saved in `localStorage` under one key, read with `try/catch`; a missing or broken save gives the defaults.
 - **Who has the input, as separate questions.** Each window registers with flags: it needs the cursor, it takes the keys, it pauses the game, it covers the HUD. The store answers each question on its own (`cursorFree`, `keysTaken`, `paused`, `hudCovered`), so the six checks in `main.ts` keep their different meanings. The window on top of the stack gets keys first, replacing the hand-written key chain.
 - **Focus, not just open.** A panel takes keys only while focus is inside it. A click on the game gives focus and the mouse lock back to the game and leaves the panel open, so you can drive with the tune panel up. Esc closes the focused panel; with none focused, it does what it does today (pause). Today's console is the opposite: it takes every key while open and closes on a click on the game (`devconsole.ts`).
-- **The mouse lock.** The first window that needs the cursor frees the locked mouse; when the last one closes, the lock comes back if it was on before. This replaces the three relock flags (console, pause menu, garage), and is what [#335](https://github.com/OliverRomhagen/vrigstad-joyride/issues/335) asks for: `Input` owns the cursor, and windows ask for it through the store.
-- **Freeing the mouse without pausing.** Today the only way out of the lock is Esc, which also pauses the game, so leaving the window for a screenshot stops play. A held key (Alt, say) could free the cursor while held and leave the game running; a click on the game takes the lock back. Browsers only take the lock again after a click or a key press, which this fits. To try in step 1.
+- **The mouse lock.** The first window that needs the cursor frees the locked mouse; when the last one closes, the lock comes back if it was on before. This replaces the four relock flags (console, pause menu, kiosk menu, garage), and is what [#335](https://github.com/OliverRomhagen/vrigstad-joyride/issues/335) asks for: `Input` owns the cursor, and windows ask for it through the store.
+- **Freeing the mouse without pausing.** Today the only way out of the lock is Esc, which also pauses the game, so leaving the window for a screenshot stops play. A held key (Alt, say) could free the cursor while held and leave the game running; a click on the game takes the lock back. Browsers only take the lock again after a click or a key press, which this fits. Letting go of the key doesn't lock it again, since a browser won't take the lock on a key release. It changes what the player can do, so it is its own PR after step 1.
 - **Windows that arrive late.** A window can register at any time: the lab garage loads with `import()`.
 
 The geometry (clamping, anchoring, resizing by an edge) is pure functions in `src/game/sim/panel-geometry.ts`, with unit tests. No DOM there.
@@ -65,7 +65,7 @@ Screens don't use the frame; they use the store only to register, open, close an
 
 Two kinds of "layer" are easy to mix up:
 
-- **What covers what on screen** is the stacking order (`z-index`). All floating panels live in one container, `#panels`, with `isolation: isolate`, so a panel's order number never competes with the rest of the page. The container takes its place among the page's layers from [#668](https://github.com/OliverRomhagen/vrigstad-joyride/issues/668) (`--layer-panels`) once that lands; until then it sits where `#devcon` sits today, last in the page, so nothing changes.
+- **What covers what on screen** is the stacking order (`z-index`). All floating panels live in one container, `#panels`, with `isolation: isolate`, so a panel's order number never competes with the rest of the page. The container takes its place among the page's layers from [#668](https://github.com/OliverRomhagen/vrigstad-joyride/issues/668) (`--layer-panels`) once that lands; until then it sits where `#devcon` sits today in `src/index.html`: above the HUD and below the pause menu and the intro, so nothing changes.
 - **CSS `@layer`** orders which style rule wins. It doesn't move anything on screen, and isn't needed here.
 - The browser's own top layer (`popover`, `<dialog>.showModal()`) is avoided for panels and screens: it covers everything, so the order would be the browser's, not ours. The exception is a confirmation that must beat everything, such as "leave without saving?" once there is something to save: `showModal()` then gives a focus trap, an inert page behind and Esc for free. (Closing the tab itself can only ask through the browser's own `beforeunload` prompt, which can't be styled.)
 
@@ -78,13 +78,13 @@ Subtle first (AGENTS.md, UI and motion):
 - Grips show a thin line on hover, for pointers that hover only.
 - On a phone (coarse pointer, narrow screen), a panel opens as a sheet across the top, half the screen high, and isn't resized: a sheet at the bottom would cover the joystick and the touch buttons. Dev panels are mostly a desktop tool.
 - While a screen is open (the map, the pause menu), panels are hidden and keep their state, then come back when it closes: closing them would lose a half-typed line.
-- `panels` in the console lists the panels and opens one, since only § has a key today and nothing opens a panel by touch. `panels reset` puts every panel back to its default size. A "Reset window layout" button in the pause menu's settings comes with the first panel players see. A saved size that no longer fits the screen falls back to the default by itself.
+- `panels` in the console lists the panels and opens one, since only the console has a key today (§) and nothing opens a panel by touch. `panels reset` puts every panel back to its default size. A "Reset window layout" button in the pause menu's settings comes with the first panel players see. A saved size that no longer fits the screen falls back to the default by itself.
 
 ## How it is built
 
 A stack, one concern per PR:
 
-1. **The input stack**: the store without layout. The pause menu, the kiosk menu, the garage and the console register with their flags, and `main.ts` asks the store instead of its six checks, its key chain and the three relock flags. No visible change; this is where today's bugs would be, so it lands first.
+1. **The input stack**: the store without layout. The pause menu, the kiosk menu, the garage and the console register with their flags, and `main.ts` asks the store instead of its six checks, its key chain and the four relock flags. No visible change; this is where today's bugs would be, so it lands first.
 2. **The geometry and the frame, with the console on it**: [#386](https://github.com/OliverRomhagen/vrigstad-joyride/issues/386). The console's logic (history, Tab completion, the command runner) stays a plain class; its box becomes content inside `Panel.svelte`, and it moves to focus-based input. A smoke step resizes it and reloads.
 
 After that, [#788](https://github.com/OliverRomhagen/vrigstad-joyride/pull/788) moves the tune panel into the frame, [#766](https://github.com/OliverRomhagen/vrigstad-joyride/pull/766) registers the map as a screen, and [#358](https://github.com/OliverRomhagen/vrigstad-joyride/issues/358) adds tabs inside the console's panel.
