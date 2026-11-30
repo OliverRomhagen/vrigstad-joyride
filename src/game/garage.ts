@@ -132,6 +132,11 @@ export class Garage {
     this.version++;
   }
 
+  /** `c` is on the lift with the repair picked: it's drawn mended, as a picked paint shows, though its damage stays until you pay. */
+  showsMended(c: Car): boolean {
+    return c === this.c && this.want.fix;
+  }
+
   /** Dragging across the screen turns the car on the turntable: `px` pixels, right turns it clockwise seen from above. */
   spin(px: number) {
     if (this.c) this.turn = wrap(this.turn + px * SPIN_RAD_PER_PX);

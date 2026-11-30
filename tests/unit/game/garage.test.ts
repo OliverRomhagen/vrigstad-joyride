@@ -37,18 +37,16 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
       return police.stars;
     },
     openMenu: () => {
-      throw new Error('the lift menu opened instead of the garage');
+      throw new Error('a menu opened on the lift instead of the garage');
     },
     toast: m => void toasts.push(m),
     atSkroten: () => false,
     liftAt: LIFT,
     modelId: () => undefined,
     carName: () => 'Volvo 240',
-    warmPaint: () => {},
     wallet,
     sellCar: () => {},
-    getOut: () => {},
-    garage: c => garage.open(c),
+    openGarage: c => void garage.open(c),
   });
   const garage = new Garage({ skroten, game, wallet, carName: () => 'Volvo 240' });
   // picks the choice named `name` on shelf `cat`
@@ -85,6 +83,30 @@ describe("Plåt-Pelle's garage", () => {
     t.garage.close();
     expect(t.car.color).toBe(own);
     expect(t.wallet.kr).toBe(0);
+  });
+
+  it('shows the car mended once Laga is picked, while its damage and the bill stay until you pay', () => {
+    const t = onLift({ car: { dmg: 40 }, kr: 5000 }),
+      other = onLift({ car: { dmg: 40 } }).car;
+    t.skroten.open();
+    expect(t.garage.showsMended(t.car)).toBe(false);
+    t.pick(GARAGE_SHELVES.FIX, 'Laga');
+    expect(t.garage.showsMended(t.car)).toBe(true);
+    expect(t.garage.showsMended(other)).toBe(false); // only the car on the lift
+    expect(t.car.dmg).toBe(40);
+    const { kr } = t.garage.bill();
+    expect(kr).toBeGreaterThan(0);
+    t.garage.undo();
+    expect(t.garage.showsMended(t.car)).toBe(false);
+    t.pick(GARAGE_SHELVES.FIX, 'Laga');
+    t.garage.close();
+    expect(t.garage.showsMended(t.car)).toBe(false); // left without paying: the damage shows again
+    t.skroten.open();
+    t.pick(GARAGE_SHELVES.FIX, 'Laga');
+    expect(t.garage.pay()).toBe(true);
+    expect(t.wallet.kr).toBe(5000 - kr);
+    expect(t.car.dmg).toBe(0);
+    expect(t.garage.showsMended(t.car)).toBe(false); // mended for real, with nothing left to pick
   });
 
   it('pays one bill for every pick, and Plåt-Pelle does each job', () => {
