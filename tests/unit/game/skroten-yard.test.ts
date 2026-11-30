@@ -124,6 +124,18 @@ describe('Skroten yard', () => {
     expect(ws.props.filter(p => p.kind === 'post')).toHaveLength(2);
   });
 
+  it('gives every outline you collide with a height, for Rapier: the fence above a person, the tyres below one', () => {
+    const y = yardLayout(FOOTPRINTS);
+    expect(y.solids.map(s => s.p)).toEqual(y.outlines);
+    for (const s of y.solids) expect(s.heightM).toBeGreaterThan(0);
+    const fenceRun = y.solids[0]!, // the first run of fence, west of the gate
+      tallest = Math.max(...y.solids.map(s => s.heightM)),
+      lowest = Math.min(...y.solids.map(s => s.heightM));
+    expect(fenceRun.heightM).toBeGreaterThan(1.8);
+    expect(tallest).toBe(6); // the workshop's walls
+    expect(lowest).toBeLessThan(1); // a stack of three tyres
+  });
+
   it('closes the fence at uMax without the hall', () => {
     const y = yardLayout([]);
     expect(y.workshop).toBeNull();

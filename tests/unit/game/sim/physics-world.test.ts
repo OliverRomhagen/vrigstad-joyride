@@ -114,6 +114,28 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("stands a solid up from its outline to its height above the ground, as Skroten's fence and heaps", () => {
+    // a fence 0.3 m thick across x 20, 2.9 m tall, on ground that slopes up to the east
+    const w = new PhysicsWorld(RAPIER, {
+      data: makeWorld({}),
+      heightfield: sloped,
+      props: [],
+      solids: [{ p: [20, -10, 20.3, -10, 20.3, 10, 20, 10], heightM: 2.9 }],
+    });
+    const foot = sloped.heightAt(20, 0);
+    expect(w.castRay(0, foot + 2.5, 0, 1, 0, 0, 100)).toBeCloseTo(20, 2);
+    expect(w.castRay(0, foot + 3.5, 0, 1, 0, 0, 25)).toBeNull(); // over its top, short of where the slope rises to meet the ray
+    expect(w.castRay(0, foot + 2.5, 15, 1, 0, 0, 25)).toBeNull(); // past its end
+    w.dispose();
+  });
+
+  it("leaves out the walls of a building the solids replace, so a shot goes in at Skroten's door", () => {
+    const data = makeWorld({ b: [{ p: square(20, -5, 10), h: 5, k: BuildingKind.OTHER }] });
+    const w = new PhysicsWorld(RAPIER, { data, heightfield: flat, props: [], passable: [0] });
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeNull();
+    w.dispose();
+  });
+
   it('lets a prop leave with someone standing beside it, as people knock nothing loose', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(8, 0);
