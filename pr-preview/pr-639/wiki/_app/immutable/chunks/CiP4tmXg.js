@@ -1,1 +1,0 @@
-import{t as e}from"./8_yvGwEA.js";import"./DT5PDOql.js";var t=e(`/`).replace(/wiki\/$/,``),n=`${t}map.html`;export{n,t};
