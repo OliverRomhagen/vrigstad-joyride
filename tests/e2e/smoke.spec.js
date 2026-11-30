@@ -1055,13 +1055,14 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?lab=garage, the lift opens the garage, where one bill mends and tunes the car', async ({
+  test('the lift opens the garage, where one bill mends and tunes the car, and the retired ?lab=garage flag is ignored', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/index.html?dev&lab=garage');
     await page.locator('#go').click();
+    expect((await state(page)).lab).toEqual([]); // the retired flag is no experiment any more
     await page.keyboard.press('Backquote');
     for (const line of ['kr 3000', 'car volvo240']) {
       await page.keyboard.type(line);

@@ -53,7 +53,7 @@ const RESPRAY_DONE = '”Snyggt! Som från fabriken.”';
 const DECAL_OFF = '”Bort mä den. Dä kostar inget.”';
 const specialDone = (name: string) => '”' + name + '! Den kommer folk å prata om.”';
 
-/** One job on the lift, as the lab garage (#3) asks for it; the lift's menus offer the same jobs. */
+/** One job on the lift, as the garage (#3) asks for it; the lift's menus offer the same jobs. */
 export const LIFT_JOBS = { FIX: 'fix', UPGRADE: 'upgrade', PAINT: 'paint', DECAL: 'decal' } as const;
 export type LiftJob =
   | { kind: typeof LIFT_JOBS.FIX; kr: number } // kr: the price on the bill; a changed price isn't charged
@@ -61,7 +61,7 @@ export type LiftJob =
   | { kind: typeof LIFT_JOBS.PAINT; paint: string }
   | { kind: typeof LIFT_JOBS.DECAL; decal: Decal | null };
 
-/** Everything the lift sells for a car, with its prices, for the lab garage (#3) to draw. */
+/** Everything the lift sells for a car, with its prices, for the garage (#3) to draw. */
 export interface LiftOffer {
   fixKr: number; // what he asks to mend it: 0 for a whole car
   upgrades: readonly { upgrade: Upgrade; name: string; help: string; kr: number; fitted: boolean }[];
@@ -101,7 +101,7 @@ export interface SkrotenDeps {
   wallet: Wallet; // the HUD shows whatever it holds
   sellCar(c: Car): void; // puts you on foot beside the car, and takes the car away
   getOut(): void; // puts you on foot beside the car you drive
-  garage?(c: Car): boolean; // ?lab=garage: opens the garage instead of the lift's menus; false while its code loads
+  garage?(c: Car): boolean; // opens the garage instead of the lift's menus; false while its code loads
 }
 
 // one choice on a lift menu: its key, its line, its price, and the job, which says what he says
@@ -201,7 +201,7 @@ export class Skroten {
       if (c.dmg > 0 || c.flat !== NO_FLAT) toast(no, 3.5); // a whole car: E gets you out, as the prompt says, without a word every time
       return false;
     }
-    if (this.g.garage?.(c)) return true; // the lab garage (#3) shows the same jobs on its own screen
+    if (this.g.garage?.(c)) return true; // the garage (#3) shows the same jobs on its own screen
     const fix = this.repairKr(c),
       items: MenuItem[] = [];
     if (fix) items.push(['fix', 'Laga <small>' + fmtKr(fix) + '</small>']);
@@ -369,7 +369,7 @@ export class Skroten {
     return this.onLift(c) && !this.refusesLift(c) ? this.repairKr(c) : null;
   }
 
-  /** Everything the lift sells for c, or why he won't touch it: for the lab garage (#3). */
+  /** Everything the lift sells for c, or why he won't touch it: for the garage (#3). */
   liftOffer(c: Car): LiftOffer | string {
     const no = this.refusesLift(c);
     if (no) return no;
@@ -390,7 +390,7 @@ export class Skroten {
     };
   }
 
-  /** Does one job on c and takes its price, as the lift's menus do, asked again now: for the lab garage (#3). True when it was done. */
+  /** Does one job on c and takes its price, as the lift's menus do, asked again now: for the garage (#3). True when it was done. */
   liftJob(c: Car, job: LiftJob): boolean {
     if (job.kind === LIFT_JOBS.FIX) return this.repair(c, job.kr);
     if (job.kind === LIFT_JOBS.UPGRADE) return this.upgrade(c, job.upgrade);

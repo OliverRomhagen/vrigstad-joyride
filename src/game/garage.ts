@@ -1,4 +1,4 @@
-// Plåt-Pelle's garage (#3), the lab experiment ?lab=garage: the lift's jobs on one screen, where what you pick shows on the car
+// Plåt-Pelle's garage (#3): the lift's jobs on one screen, where what you pick shows on the car
 // before you pay, and one bill pays for it all. Skroten (skroten.ts) still prices, refuses and does each job; this keeps the
 // choices and the try-on. garage-hud.ts draws it. No three.js or DOM here.
 

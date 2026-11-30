@@ -162,7 +162,7 @@ body { isolation: isolate; }
 @media (pointer: coarse) { #kmenu { bottom: calc(160px + env(safe-area-inset-bottom, 0px)); max-height: calc(100vh - 160px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 160px - 12px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px)); } }   /* above the joystick and the Use button */
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
-/* ?lab=garage (#3): Plåt-Pelle's garage over the canvas (src/game/garage-hud.ts); the plates keep to the edges, the camera circles the car in the middle */
+/* Plåt-Pelle's garage (#3) over the canvas (src/game/garage-hud.ts); the plates keep to the edges, the camera circles the car in the middle */
 body.in-garage #ui, body.in-garage #prompt { visibility: hidden; }
 body.in-garage #gl { cursor: grab; }   /* dragging turns the car on its turntable */
 body.in-garage #gl:active { cursor: grabbing; }

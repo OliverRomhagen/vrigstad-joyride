@@ -62,7 +62,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
   return { skroten, garage, car, game, wallet, toasts, police, pick };
 }
 
-describe("Plåt-Pelle's garage (?lab=garage)", () => {
+describe("Plåt-Pelle's garage", () => {
   it('opens instead of the lift menus, on the shelf to mend a damaged car', () => {
     const t = onLift({ car: { dmg: 40 } });
     expect(t.skroten.open()).toBe(true);

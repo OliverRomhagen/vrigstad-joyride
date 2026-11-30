@@ -1,4 +1,4 @@
-// The lab garage's screen (#3, ?lab=garage): DOM over the canvas that draws Garage (garage.ts) and sends it what you pick.
+// The garage's screen (#3): DOM over the canvas that draws Garage (garage.ts) and sends it what you pick.
 // The camera circles the car meanwhile (render/camera-rig.ts), so the plates keep to the edges and leave the middle to it.
 import { fmtKr, type Wallet } from './economy';
 import { GARAGE_TABS, type Garage, type GarageShelf, type GarageTab, SHELF_LABELS } from './garage';
