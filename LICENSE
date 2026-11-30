@@ -33,6 +33,10 @@ Third-party components keep their own licenses:
   some icons are from Feather, MIT License, as its text says), drawn from
   the npm packages @lucide/svelte (the wiki and the game's menus) and
   lucide (the weapons lab, ?lab=pickadoll).
+- The GitHub and Discord marks on the marketing page: Simple Icons 16.38.1
+  (CC0 1.0, no rights reserved), copied into
+  wiki/src/lib/landing/BrandIcon.svelte. The marks themselves are their
+  owners' trademarks, used only to link to them.
 
 ---
 
