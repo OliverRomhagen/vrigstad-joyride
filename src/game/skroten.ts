@@ -101,7 +101,7 @@ export interface SkrotenDeps {
   wallet: Wallet; // the HUD shows whatever it holds
   sellCar(c: Car): void; // puts you on foot beside the car, and takes the car away
   getOut(): void; // puts you on foot beside the car you drive
-  garage?(c: Car): boolean; // opens the garage instead of the lift's menus; false while its code loads
+  garage(c: Car): boolean; // opens the garage instead of the lift's menus
 }
 
 // one choice on a lift menu: its key, its line, its price, and the job, which says what he says
@@ -201,7 +201,7 @@ export class Skroten {
       if (c.dmg > 0 || c.flat !== NO_FLAT) toast(no, 3.5); // a whole car: E gets you out, as the prompt says, without a word every time
       return false;
     }
-    if (this.g.garage?.(c)) return true; // the garage (#3) shows the same jobs on its own screen
+    if (this.g.garage(c)) return true; // the garage (#3) shows the same jobs on its own screen
     const fix = this.repairKr(c),
       items: MenuItem[] = [];
     if (fix) items.push(['fix', 'Laga <small>' + fmtKr(fix) + '</small>']);

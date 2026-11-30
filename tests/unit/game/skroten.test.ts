@@ -50,6 +50,7 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
     modelId: () => o.model,
     carName: () => 'Volvo 240',
     warmPaint: c => void calls.push('warm ' + c.type),
+    garage: () => false,
     wallet,
     sellCar: c => {
       calls.push('sold ' + c.type);
