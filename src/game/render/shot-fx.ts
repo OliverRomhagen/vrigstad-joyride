@@ -1,6 +1,7 @@
 // Draws the shots (#17, lab: pickadoll): the shots in the air, the splats they leave on the ground, on walls, on cars
 // and on people, and the mark where the next shot would land. The rules are in ../sim/shots.ts.
 import * as THREE from 'three';
+import { AMMOS, AmmoId } from '../sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '../sim/shots';
 import { SPIKES_MAX } from '../sim/spikes';
 
@@ -38,6 +39,7 @@ const ARM_M = 0.6, // the player's arm, shoulder to hand (models.ts)
   ARM_HALF_THICK_M = 0.08,
   GUN_GRIP_M = 0.08; // the hand holds the gun this far in from its end
 const SPIKE_M = 0.16;
+const FOTANGEL_COLOUR = AMMOS.find(a => a.id === AmmoId.FOTANGLAR)?.colours[0] ?? '#b4bcc3'; // as it flew
 const SLOPE_STEP_M = 0.5; // the ground's slope under a splat is read over this distance
 const TEX_PX = 128;
 // where a splat lands on a person: on the front, the back or a side of the body's box (m, as personParts builds it)
@@ -145,7 +147,7 @@ export class ShotFx {
     // a fotangel: a small steel jack, four points whichever way it lies
     this.spikes = new THREE.InstancedMesh(
       new THREE.TetrahedronGeometry(SPIKE_M),
-      new THREE.MeshLambertMaterial({ color: new THREE.Color('#3a4046').convertSRGBToLinear() }),
+      new THREE.MeshLambertMaterial({ color: new THREE.Color(FOTANGEL_COLOUR).convertSRGBToLinear() }),
       SPIKES_MAX,
     );
     this.spikes.count = 0;
