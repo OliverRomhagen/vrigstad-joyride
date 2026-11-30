@@ -10,6 +10,7 @@ import type { Rnd } from '../world/random';
 import { NO_FLAT } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
+import type { Emoting } from './emotes';
 import { damageCar } from './health';
 import { type Control, type Input, MouseButton } from './input';
 import type { Npc } from './pedestrians';
@@ -150,7 +151,7 @@ export interface PickadollDeps {
   game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'titleCardT'>;
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
-  player: PlayerState & { mesh: Person };
+  player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
   cars: readonly RenderedCar[];
@@ -618,12 +619,22 @@ export class Pickadoll {
       this.raisedS = RAISED_S;
       this.fire(car, yaw, pitch);
     }
-    // the stance, drawn over the walk's arm swing: the right arm along the aim, or back for a throw
+    // the stance, drawn over the walk's arm swing or an emote's pose: the right arm along the aim, or back for a throw.
+    // The gun's arm stays out of an emote (#296): its sideways swing and shortened reach would turn or shrink the gun.
+    // Aiming, firing or a throw ends the emote, as E does, since its lean would tip the aim off the crosshair
     this.raisedS -= dt;
     const arms = player.mesh.arms;
     if (arms && !car && armed) {
-      if (this.isWindingUp) arms[1].rotation.x = WIND_UP_RAD;
-      else if (aiming || this.raisedS > 0 || (pulling && !weapon.thrown)) arms[1].rotation.x = Math.PI / 2 + pitch;
+      const stance = this.isWindingUp
+        ? WIND_UP_RAD
+        : aiming || this.raisedS > 0 || (pulling && !weapon.thrown)
+          ? Math.PI / 2 + pitch
+          : null;
+      if (stance !== null) {
+        player.emote = null;
+        arms[1].rotation.set(stance, 0, 0);
+      } else arms[1].rotation.z = 0;
+      arms[1].scale.y = 1;
     }
 
     for (let i = this.shots.length - 1; i >= 0; i--) {

@@ -902,6 +902,31 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ kr: 700 });
   });
 
+  test('with ?dev, the console plays an emote by its name, and walking or E stops it (#296)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/index.html?dev');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('emote dance');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#devcon li').last()).toHaveText('Dance.');
+    await page.keyboard.press('Escape');
+    await frames(page, 30); // a loop: still dancing half a second on
+    expect(await state(page)).toMatchObject({ devcon: false, emote: 'dance' });
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).emote).toBeNull();
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('emote twerk');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    expect(await state(page)).toMatchObject({ emote: 'twerk' });
+    await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
+    expect(await state(page)).toMatchObject({ emote: null });
+    expect(errors).toEqual([]);
+  });
+
   // A test of its own: the console test above is near its time limit in CI, and this one loads the page a second time.
   test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
     const errors = watchErrors(page);
