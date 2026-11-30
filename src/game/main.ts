@@ -134,13 +134,15 @@ const _n = new THREE.Vector3();
 // what a car tilts with: on a bridge deck the uncut ground the deck follows, not the channel bank cut under it
 const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : heightfield).normalAt(x, z, _n);
 
-// ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 // ---------- lab: opt-in experiments, switched on with ?lab=<id>,<id> (src/lab/flags.ts) ----------
-// an experiment's code lives where it belongs, and lab.on('<id>') gates it here or where it's wired in below (#323);
+// an experiment's code lives where it belongs, and lab.on('<id>') gates it where it's wired in below (#323);
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
-// Read before the renderer, which ?lab=webgpu chooses; none starts before the WebGL check below, so none starts behind
-// the fail screen. One that fails to load or start should only warn
+// Read before the renderer, since ?lab=webgpu chooses it: that one starts before the WebGL check below, and if it
+// can't start, the check tests the WebGLRenderer made in its place. Every other experiment starts after the check, so
+// none starts behind the fail screen. One that fails to load or start should only warn.
 const lab = LabFlags.fromSearch(location.search);
+
+// ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 const canvas = $('gl') as HTMLCanvasElement;
 // ?lab=webgpu (#57): three's WebGPURenderer, on WebGPU or its WebGL 2 fallback; a WebGLRenderer if it can't start.
 // It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two capabilities read
