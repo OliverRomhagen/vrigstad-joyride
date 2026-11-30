@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { alongEdge } from '../../world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '../../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '../../world/data';
+import { DEPA_GRAVEL } from '../../world/hagabanan-layout';
 import { polygonArea as polyArea } from '../../world/polygon';
 import { TRACK_HALF_W_M } from '../../world/race-track';
 import { SOFTNESS } from '../../world/roads';
@@ -30,6 +31,7 @@ const WATER_PAINT = '#4d7774',
 const TRACK_DIRT_PAINT = '#7a4a33';
 const TRACK_VERGE_PAINT = '#9a7b5a';
 const TRACK_VERGE_M = 1.5;
+const DEPA_GRAVEL_PAINT = '#a39a88';
 
 const ROAD_PAINT: Record<Surface, string> = {
   [Surface.UNKNOWN]: '#66696a',
@@ -178,6 +180,12 @@ export class GroundTexture {
       ctx.lineWidth = 2 * LAKE_BANK_PAINT_M * K;
       shoreLines();
       ctx.restore();
+      // Hagabanan's depå (#117): gravel round the club's buildings, under the track
+      {
+        const [gx0, gz0, gx1, gz1] = DEPA_GRAVEL;
+        ctx.fillStyle = DEPA_GRAVEL_PAINT;
+        ctx.fillRect((gx0 - x0) * K, (gz0 - z0) * K, (gx1 - gx0) * K, (gz1 - gz0) * K);
+      }
       // Hagabanan's track (#117): a verge of earth either side of the dirt, under the roads (they don't reach it)
       for (const t of D.rc ?? [])
         for (const [line, closed] of [
