@@ -47,7 +47,9 @@ const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing 
   SHOWROOM_REF_HEIGHT_M = 1.56, // the Volvo as measured, roof and mirrors
   SHOWROOM_HEADROOM_M = 1.9, // how tall a car the frame takes at 7 m with room to spare under the tabs
   SHOWROOM_FIT_MIN = 0.85, // a small car comes a little closer, but not so close that the camera looks down on its roof
-  SHOWROOM_FIT_MAX = 1.8, // the room has space for the camera up to here (render/showroom.ts ROOM_R_M)
+  // the camera stays inside the room up to here: tilted all the way up (0.5 rad, main.ts) it stands 1.5 + 11.2 × sin 0.5 =
+  // 6.9 m up, under the 7 m ceiling, and 11 m out, inside its 15 m wall (render/showroom.ts). The tractor is about 1.45
+  SHOWROOM_FIT_MAX = 1.6,
   SHOWROOM_SIDE = -Math.PI / 2 - 0.6, // off the car's right front, as it stood when the garage opened: its paint, rims and nose
   SHOWROOM_PITCH = 0.26; // rad; dragging up and down tilts it a little from here (main.ts)
 
