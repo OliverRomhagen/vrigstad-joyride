@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { RaceTrack } from '../data';
-import { TRACK_HALF_W_M, TRACK_LIFT_M } from '../race-track';
+import { TRACK_HALF_W_M } from '../race-track';
 
 /**
  * The raceway's dirt as one mesh: a strip either side of each racing line, following the terrain. A loop is closed, the
@@ -8,7 +8,7 @@ import { TRACK_HALF_W_M, TRACK_LIFT_M } from '../race-track';
  */
 export function raceTrackMesh(
   tracks: readonly RaceTrack[],
-  ground: { heightAt(x: number, z: number): number },
+  heightAt: (x: number, z: number) => number, // the dirt's height (src/world/race-track.ts), features included
   material: THREE.Material,
 ) {
   const positions: number[] = [];
@@ -31,7 +31,7 @@ export function raceTrackMesh(
       for (const side of [-1, 1]) {
         const px = x - dz * TRACK_HALF_W_M * side,
           pz = z + dx * TRACK_HALF_W_M * side;
-        positions.push(px, ground.heightAt(px, pz) + TRACK_LIFT_M, pz);
+        positions.push(px, heightAt(px, pz), pz);
       }
     }
     const segs = closed ? n : n - 1;
