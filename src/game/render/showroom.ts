@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { SHOWROOM_LAYER } from './camera-rig';
 
-const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 and up to about 12 m off the tractor (camera-rig.ts)
+const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 about 10 m off the tractor, and at most 11.2 m (camera-rig.ts)
   ROOM_H_M = 7,
   PLATE_R_M = 3.1, // a Volvo 240 is 4.8 m long
   PLATE_TOP_M = 0.012, // just over the floor, so the wheels stand on it
@@ -147,7 +147,7 @@ export class Showroom {
     car.quaternion.identity();
     car.updateMatrixWorld(true);
     _box.makeEmpty();
-    car.traverse(measureMesh);
+    car.traverseVisible(measureMesh); // not the parts kept hidden, such as the stand-in body under a car's model
     car.quaternion.copy(_q);
     car.updateMatrixWorld(true);
     this.size.height = _box.isEmpty() ? 0 : _box.max.y - car.position.y;

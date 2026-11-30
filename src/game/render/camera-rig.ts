@@ -60,6 +60,8 @@ export class CameraRig {
   private shakeM = 0;
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
   private showing = false; // the garage's camera was on last frame
+  private fitDist = 0; // m the garage's camera stands off the car, easing after its size
+  private fitLook = 0; // m over the ground it aims at
   private pitchBefore = 0; // the pitch the garage found, given back when it closes
 
   constructor(g: CameraRigDeps) {
@@ -127,8 +129,14 @@ export class CameraRig {
               SHOWROOM_FIT_MAX,
             )
           : 1;
-      dist = SHOWROOM_DIST_M * fit;
-      lookY = SHOWROOM_LOOK_M + Math.max(0, (size?.height ?? 0) - SHOWROOM_REF_HEIGHT_M) / 2;
+      const toDist = SHOWROOM_DIST_M * fit,
+        toLook = SHOWROOM_LOOK_M + Math.max(0, (size?.height ?? 0) - SHOWROOM_REF_HEIGHT_M) / 2;
+      // eases to a new size, such as the model loading after the garage opened, rather than jumping; reduced motion: at once
+      const k = !this.showing || this.g.calmMotion.matches ? 1 : Math.min(1, dt * 4);
+      this.fitDist += (toDist - this.fitDist) * k;
+      this.fitLook += (toLook - this.fitLook) * k;
+      dist = this.fitDist;
+      lookY = this.fitLook;
       this.showing = true;
     } else if (game.inCar && game.pcar) {
       if (this.showing) this.leaveShowroom();
