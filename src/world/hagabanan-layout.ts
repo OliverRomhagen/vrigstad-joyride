@@ -12,11 +12,13 @@ export interface ClubBuilding {
   heightM: number;
   /** the club map's number for it, and the way it sits */
   mapNumber: number;
+  /** false until someone has checked the match against the site or a top-down view; the drone photo doesn't settle it */
+  confirmed: false;
 }
 
 export const CLUB_BUILDINGS: readonly ClubBuilding[] = [
-  { name: 'Klubbstuga', x: 1339, z: 409, heightM: 5.5, mapNumber: 1 },
-  { name: 'Tvättball', x: 1378, z: 350, heightM: 6.5, mapNumber: 3 },
-  { name: 'Raceoffice', x: 1390, z: 511, heightM: 5.5, mapNumber: 4 },
-  { name: 'Maskinhall', x: 1388, z: 528, heightM: 5.5, mapNumber: 5 },
+  { name: 'Klubbstuga', x: 1339, z: 409, heightM: 5.5, mapNumber: 1, confirmed: false },
+  { name: 'Tvättball', x: 1378, z: 350, heightM: 6.5, mapNumber: 3, confirmed: false },
+  { name: 'Raceoffice', x: 1390, z: 511, heightM: 5.5, mapNumber: 4, confirmed: false },
+  { name: 'Maskinhall', x: 1388, z: 528, heightM: 5.5, mapNumber: 5, confirmed: false },
 ];
