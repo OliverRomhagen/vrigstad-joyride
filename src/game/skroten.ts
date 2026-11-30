@@ -29,7 +29,9 @@ const TALK_M = 3; // how close you stand to talk to him
 const SALE_REACH_M = 5; // his price stays on the plate while you stand this close to the car; a little over the reach to get in
 const NO_POLICE = OWNER_SAYS + '”En polisbil? Ä du inte klok? Den rör ja inte.”';
 const CHASED = OWNER_SAYS + '”Inte mä snuten i hälarna! Kom tebaks när du ä av mä dom.”';
-const SHORT = (kr: number) => OWNER_SAYS + '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
+/** Plåt-Pelle's line when the wallet is short, without his name: the garage says it over the shelf. */
+export const shortLine = (kr: number) => '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
+const SHORT = (kr: number) => OWNER_SAYS + shortLine(kr);
 const UPGRADE_NAMES: Readonly<Record<Upgrade, string>> = {
   engine: 'Trimma motorn',
   springs: 'Sportfjädring',
@@ -47,6 +49,25 @@ const DECAL_DONE: Readonly<Record<Decal, string>> = {
 };
 const EPA_TUNED =
   '”En trimmad EPA? Dä har ja aldrig gjort förut. Aldrig nånsin. Å knappen under ratten har du inte fått av mej.”'; // the key for the switch is on the speed plate (prompt.ts)
+const RESPRAY_DONE = '”Snyggt! Som från fabriken.”';
+const DECAL_OFF = '”Bort mä den. Dä kostar inget.”';
+const specialDone = (name: string) => '”' + name + '! Den kommer folk å prata om.”';
+
+/** One job on the lift, as the lab garage (#3) asks for it; the lift's menus offer the same jobs. */
+export const LIFT_JOBS = { FIX: 'fix', UPGRADE: 'upgrade', PAINT: 'paint', DECAL: 'decal' } as const;
+export type LiftJob =
+  | { kind: typeof LIFT_JOBS.FIX; kr: number } // kr: the price on the bill; a changed price isn't charged
+  | { kind: typeof LIFT_JOBS.UPGRADE; upgrade: Upgrade }
+  | { kind: typeof LIFT_JOBS.PAINT; paint: string }
+  | { kind: typeof LIFT_JOBS.DECAL; decal: Decal | null };
+
+/** Everything the lift sells for a car, with its prices, for the lab garage (#3) to draw. */
+export interface LiftOffer {
+  fixKr: number; // what he asks to mend it: 0 for a whole car
+  upgrades: readonly { upgrade: Upgrade; name: string; help: string; kr: number; fitted: boolean }[];
+  paints: readonly { paint: string; name: string; kr: number; special: boolean }[]; // the car type's paints, then his special ones
+  decals: readonly { decal: Decal; name: string; kr: number }[]; // none for a tractor, which has no panels for one
+}
 /** What he says when you talk to him on foot, one after the other. */
 export const OWNER_LINES = [
   '”Tjena! Har du nån bil du vill bli av mä? Kör in den på ringen.”',
@@ -80,6 +101,7 @@ export interface SkrotenDeps {
   wallet: Wallet; // the HUD shows whatever it holds
   sellCar(c: Car): void; // puts you on foot beside the car, and takes the car away
   getOut(): void; // puts you on foot beside the car you drive
+  garage?(c: Car): boolean; // ?lab=garage: opens the garage instead of the lift's menus; false while its code loads
 }
 
 // one choice on a lift menu: its key, its line, its price, and the job, which says what he says
@@ -179,6 +201,7 @@ export class Skroten {
       if (c.dmg > 0 || c.flat !== NO_FLAT) toast(no, 3.5); // a whole car: E gets you out, as the prompt says, without a word every time
       return false;
     }
+    if (this.g.garage?.(c)) return true; // the lab garage (#3) shows the same jobs on its own screen
     const fix = this.repairKr(c),
       items: MenuItem[] = [];
     if (fix) items.push(['fix', 'Laga <small>' + fmtKr(fix) + '</small>']);
@@ -228,7 +251,7 @@ export class Skroten {
         kr: RESPRAY_KR,
         done: () => {
           c.color = p;
-          return '”Snyggt! Som från fabriken.”';
+          return RESPRAY_DONE;
         },
       })),
       'Nä, den ä fin som den ä',
@@ -250,7 +273,7 @@ export class Skroten {
         kr: SPECIAL_PAINT_KR,
         done: () => {
           c.color = paint;
-          return '”' + name + '! Den kommer folk å prata om.”';
+          return specialDone(name);
         },
       })),
       'Nä, inte idag',
@@ -261,7 +284,7 @@ export class Skroten {
   private openDecal(c: Car) {
     const put = (decal: Decal | null) => () => {
       c.decal = decal;
-      return decal ? DECAL_DONE[decal] : '”Bort mä den. Dä kostar inget.”';
+      return decal ? DECAL_DONE[decal] : DECAL_OFF;
     };
     const choices: LiftChoice[] = DECAL_ORDER.filter(d => d !== c.decal).map(d => ({
       key: d,
@@ -344,6 +367,48 @@ export class Skroten {
   liftRepairKr(): number | null {
     const c = this.g.game.pcar;
     return this.onLift(c) && !this.refusesLift(c) ? this.repairKr(c) : null;
+  }
+
+  /** Everything the lift sells for c, or why he won't touch it: for the lab garage (#3). */
+  liftOffer(c: Car): LiftOffer | string {
+    const no = this.refusesLift(c);
+    if (no) return no;
+    return {
+      fixKr: this.repairKr(c),
+      upgrades: UPGRADE_ORDER.map(u => ({
+        upgrade: u,
+        name: UPGRADE_NAMES[u],
+        help: upgradeHelp(u, c),
+        kr: UPGRADE_KR[u],
+        fitted: c.mods[u],
+      })),
+      paints: [
+        ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
+        ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
+      ],
+      decals: takesDecal(c.type) ? DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })) : [],
+    };
+  }
+
+  /** Does one job on c and takes its price, as the lift's menus do, asked again now: for the lab garage (#3). True when it was done. */
+  liftJob(c: Car, job: LiftJob): boolean {
+    if (job.kind === LIFT_JOBS.FIX) return this.repair(c, job.kr);
+    if (job.kind === LIFT_JOBS.UPGRADE) return this.upgrade(c, job.upgrade);
+    if (job.kind === LIFT_JOBS.PAINT) {
+      const { paint } = job,
+        special = WORKSHOP_PAINTS.find(p => p.paint === paint);
+      if (paint === c.color || (!special && !otherPaints(c).includes(paint))) return false;
+      return this.work(c, special ? SPECIAL_PAINT_KR : RESPRAY_KR, () => {
+        c.color = paint;
+        return special ? specialDone(special.name) : RESPRAY_DONE;
+      });
+    }
+    const { decal } = job;
+    if (decal === c.decal || (decal && !takesDecal(c.type))) return false; // a police car is turned away before any job (refusesLift)
+    return this.work(c, decal ? DECAL_KR : 0, () => {
+      c.decal = decal;
+      return decal ? DECAL_DONE[decal] : DECAL_OFF;
+    });
   }
 
   /** The car you drive stands on the ring, and Skroten would make an offer for it. */

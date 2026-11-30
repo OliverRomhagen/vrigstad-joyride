@@ -158,8 +158,12 @@ export class ToonStyle {
     lines.updateWorldMatrix(false, false); // placed now, so its first distance isn't from the origin
   }
   // the scene top down, with whether this object or one above it carries INK_FLAG. Children are read as the walk
-  // reaches them, so the lines addInk gives a mesh are visited, and placed or hidden, in the same frame
+  // reaches them, so the lines addInk gives a mesh are visited, and placed or hidden, in the same frame.
+  // Something hidden isn't drawn, nor is anything under it, so it's skipped: the trees' chunks hold thousands of hidden
+  // meshes (#724). It's swapped on the first frame it shows. A small thing's ink hides itself by distance, so it's
+  // always visited, or it would never show again
   private visit(object: THREE.Object3D, flaggedAbove: boolean) {
+    if (!object.visible && !object.userData[INK_SMALL_FLAG]) return;
     const flagged = flaggedAbove || !!object.userData[INK_FLAG];
     this.swapIn(object, flagged);
     const { children } = object;

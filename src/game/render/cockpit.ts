@@ -302,10 +302,13 @@ export class Cockpit {
     if (this.g.game.inCar) this.on = !this.on;
   };
 
-  /** After the camera rig: in the driver's seat, puts the camera there instead. */
-  update() {
+  /**
+   * After the camera rig: in the driver's seat, puts the camera there instead. `held`: something else has the camera for now
+   * (the lab garage's showroom), so it leaves the seat, and goes back to it once that's over if the view is still on.
+   */
+  update(held = false) {
     const { game } = this.g;
-    const car = this.on && game.inCar && game.pcar ? (game.pcar as RenderedCar) : null;
+    const car = this.on && !held && game.inCar && game.pcar ? (game.pcar as RenderedCar) : null;
     const body = car && this.visibleBody(car);
     if (!car || !body) {
       this.leave();

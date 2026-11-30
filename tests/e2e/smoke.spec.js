@@ -346,7 +346,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=pickadoll fires a shot that lands, switches weapon and hit, and aims through a scope', async ({
+  test('?lab=pickadoll fires a shot that lands, switches weapon and ammo, and aims through a scope', async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -356,7 +356,7 @@ test.describe('game (index.html)', () => {
     // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
     await expect
       .poll(async () => (await state(page)).pickadoll)
-      .toMatchObject({ weapon: 'hands', flavour: 'gegga', holstered: true });
+      .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
     // you start on Hands, where the trigger does nothing; H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
@@ -375,7 +375,7 @@ test.describe('game (index.html)', () => {
       .poll(async () => (await state(page)).pickadoll)
       .toMatchObject({
         weapon: 'pepprapuffra',
-        flavour: 'pang',
+        ammo: 'pang',
         aiming: true,
       });
     await expect(page.locator('#p-aim')).toHaveAttribute('aria-pressed', 'true');
@@ -902,6 +902,31 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ kr: 700 });
   });
 
+  test('with ?dev, the console plays an emote by its name, and walking or E stops it (#296)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/index.html?dev');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('emote dance');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#devcon li').last()).toHaveText('Dance.');
+    await page.keyboard.press('Escape');
+    await frames(page, 30); // a loop: still dancing half a second on
+    expect(await state(page)).toMatchObject({ devcon: false, emote: 'dance' });
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).emote).toBeNull();
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('emote twerk');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    expect(await state(page)).toMatchObject({ emote: 'twerk' });
+    await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
+    expect(await state(page)).toMatchObject({ emote: null });
+    expect(errors).toEqual([]);
+  });
+
   // A test of its own: the console test above is near its time limit in CI, and this one loads the page a second time.
   test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
     const errors = watchErrors(page);
@@ -1027,6 +1052,51 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).activeVehicle.decals).toBeGreaterThan(0); // projected onto the model, not only set on the car
     await page.locator('#kmenu button', { hasText: 'Kliv ur' }).click(); // E on the lift opens the menu, so getting out is on it
     await expect.poll(async () => (await state(page)).inCar).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('with ?lab=garage, the lift opens the garage, where one bill mends and tunes the car', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?dev&lab=garage');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    for (const line of ['kr 3000', 'car volvo240']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyE');
+    await page.keyboard.press('Backquote');
+    for (const line of ['go verkstan', 'damage 60']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#garage')).toBeVisible();
+    await expect(page.locator('#garage .g-pelle')).toContainText('tilltufsad');
+    await page.keyboard.press('Digit2'); // Laga
+    await page.keyboard.press('ArrowDown'); // the engine's shelf
+    await page.keyboard.press('Digit2'); // Trimma motorn
+    await expect(page.locator('#garage .g-bill b')).toHaveText('840 riksdaler');
+    await page.screenshot({ path: testInfo.outputPath('game-garage.png') });
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#garage .g-kr')).toHaveText('2 360 riksdaler');
+    expect(await state(page)).toMatchObject({
+      inCar: true,
+      carDmg: 0,
+      carMods: { engine: true, springs: false, body: false },
+    });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#garage')).toBeHidden();
+    // E on the lift opens the garage again, so its Kliv ur is the way out of the car
+    await page.keyboard.press('KeyE');
+    await page.locator('#garage [data-act="out"]').click();
+    await expect(page.locator('#garage')).toBeHidden();
+    expect(await state(page)).toMatchObject({ inCar: false });
     expect(errors).toEqual([]);
   });
 
