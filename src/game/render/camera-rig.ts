@@ -11,6 +11,9 @@ import { shadowFocus, steadyShadowCentre } from './sun-shadow';
 type Point = { x: number; z: number };
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
 
+/** ?lab=garage: the camera layer the garage draws on, the showroom, the car on the lift and the lights (render/showroom.ts). */
+export const SHOWROOM_LAYER = 1;
+
 // camera shake on a crash: a jolt that dies away, bigger for a harder hit; none with reduced motion
 const SHAKE_S = 0.45,
   SHAKE_MIN_M = 0.08,
@@ -35,7 +38,20 @@ export interface CameraRigDeps {
   rnd(): number; // the shake's own stream, shared with the smoke, since both roll every frame
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion
   readonly sunIntensity: number; // the sun's intensity for the time of day under a clear sky (Daylight.sunIntensity)
+  readonly showroom?: boolean; // ?lab=garage: the garage is open (#3); the camera stands still off the car, in the showroom's layer
+  readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
 }
+const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
+  SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
+  SHOWROOM_REF_LENGTH_M = 4.82,
+  SHOWROOM_REF_HEIGHT_M = 1.56, // the Volvo as measured, roof and mirrors
+  SHOWROOM_HEADROOM_M = 1.9, // how tall a car the frame takes at 7 m with room to spare under the tabs
+  SHOWROOM_FIT_MIN = 0.85, // a small car comes a little closer, but not so close that the camera looks down on its roof
+  // the camera stays inside the room up to here: tilted all the way up (0.5 rad, main.ts) it stands 1.5 + 11.2 × sin 0.5 =
+  // 6.9 m up, under the 7 m ceiling, and 11 m out, inside its 15 m wall (render/showroom.ts). The tractor is about 1.45
+  SHOWROOM_FIT_MAX = 1.6,
+  SHOWROOM_SIDE = -Math.PI / 2 - 0.6, // off the car's right front, as it stood when the garage opened: its paint, rims and nose
+  SHOWROOM_PITCH = 0.26; // rad; dragging up and down tilts it a little from here (main.ts)
 
 /** Places the camera every frame; `shake` jolts it after a crash. */
 export class CameraRig {
@@ -43,6 +59,10 @@ export class CameraRig {
   private shakeT = 0;
   private shakeM = 0;
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
+  private showing = false; // the garage's camera was on last frame
+  private fitDist = 0; // m the garage's camera stands off the car, easing after its size
+  private fitLook = 0; // m over the ground it aims at
+  private pitchBefore = 0; // the pitch the garage found, given back when it closes
 
   constructor(g: CameraRigDeps) {
     this.g = g;
@@ -54,6 +74,15 @@ export class CameraRig {
     if (this.shakeT <= 0 || m > this.shakeM) this.shakeM = m;
     this.shakeT = SHAKE_S;
   };
+
+  // the garage closed: the whole world in the picture again, behind the car, at the pitch it had
+  private leaveShowroom() {
+    const { camera, view } = this.g;
+    camera.layers.set(0);
+    view.lookOff = 0;
+    view.camPitch = this.pitchBefore;
+    this.showing = false;
+  }
 
   /** Multiplies the camera distance by `factor` (above 1 is further out), within ZOOM_MIN..ZOOM_MAX. */
   zoom = (factor: number) => {
@@ -71,23 +100,60 @@ export class CameraRig {
       hop = this.g.calmMotion.matches ? 0 : Math.max(0, (T.y ?? 0) - floor); // reduced motion: hops don't move the view
     this.rise += (floor + HOP_FOLLOW * hop - this.rise) * (1 - Math.exp(-RISE_K * dt));
     let dist: number,
+      lookY = 1.5, // m over the ground the camera aims at
       ty = groundAt(T.x, T.z) + this.rise;
     if (!game.started) {
       view.camYaw = wrap(view.camYaw + dt * 0.07);
       dist = 46;
       view.camPitch = 0.42;
+    } else if (game.inCar && game.pcar && this.g.showroom) {
+      // the camera comes round to the car's front corner as the garage opens and stays there: dragging turns the car on its
+      // turntable instead (render/showroom.ts), and only tilts the camera
+      if (!this.showing) {
+        this.pitchBefore = view.camPitch;
+        view.camPitch = SHOWROOM_PITCH;
+        view.lookOff = 0;
+        camera.layers.set(SHOWROOM_LAYER);
+      }
+      const side = game.pcar.h + SHOWROOM_SIDE;
+      if (this.g.calmMotion.matches)
+        view.camYaw = wrap(side); // reduced motion: there at once, no swing round the car
+      else view.camYaw += wrap(side - view.camYaw) * Math.min(1, dt * 4);
+      // a car taller or longer than the Volvo stands further off, and the camera aims up by half the extra height, so a tall
+      // one's roof stays clear of the tabs at the top of the screen
+      const size = this.g.showroomCar,
+        fit = size?.height
+          ? clamp(
+              Math.max(size.height / SHOWROOM_HEADROOM_M, size.length / SHOWROOM_REF_LENGTH_M),
+              SHOWROOM_FIT_MIN,
+              SHOWROOM_FIT_MAX,
+            )
+          : 1;
+      const toDist = SHOWROOM_DIST_M * fit,
+        toLook = SHOWROOM_LOOK_M + Math.max(0, (size?.height ?? 0) - SHOWROOM_REF_HEIGHT_M) / 2;
+      // eases to a new size, such as the model loading after the garage opened, rather than jumping; reduced motion: at once
+      const k = !this.showing || this.g.calmMotion.matches ? 1 : Math.min(1, dt * 4);
+      this.fitDist += (toDist - this.fitDist) * k;
+      this.fitLook += (toLook - this.fitLook) * k;
+      dist = this.fitDist;
+      lookY = this.fitLook;
+      this.showing = true;
     } else if (game.inCar && game.pcar) {
+      if (this.showing) this.leaveShowroom();
       view.lookIdle += dt;
       if (view.lookIdle > 1.2 && !this.g.dragging) view.lookOff *= 0.02 ** dt;
       view.camYaw += wrap(game.pcar.h - game.pcar.slip * 0.6 + view.lookOff - view.camYaw) * Math.min(1, dt * 4.5);
       dist = 10 + Math.abs(game.pcar.v) * 0.09;
-    } else dist = this.g.inside ? 15 : 6.2;
-    if (game.started) dist *= view.zoom;
+    } else {
+      if (this.showing) this.leaveShowroom(); // out of the car with the garage open, as a sale or a respawn does
+      dist = this.g.inside ? 15 : 6.2;
+    }
+    if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
     const cp = Math.cos(view.camPitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;
     camera.position.set(cx, Math.max(ty + 1.5 + dist * Math.sin(view.camPitch), hAt(cx, cz) + 0.8), cz);
-    camera.lookAt(T.x, ty + 1.5, T.z);
+    camera.lookAt(T.x, ty + lookY, T.z);
     if (this.shakeT > 0) {
       this.shakeT -= dt;
       const k = Math.max(0, this.shakeT / SHAKE_S) ** 2 * this.shakeM * 2; // eases out, so the jolt fades instead of stopping dead

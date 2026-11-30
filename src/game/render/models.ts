@@ -269,6 +269,21 @@ function softCar(t: string, c: string) {
   for (const p of [...lamps(P.len / 2 + 0.07), ...(P.extra ? P.extra(c) : [])]) parts.push(boxPart(p));
   return mergeGeo(parts);
 }
+/**
+ * The procedural car's two rear (`end` 1) or head (`end` -1) lamps, a hair proud of the ones baked into its body, so they
+ * can be lit over them (#304): shared by type. Null for the tractor, which has none.
+ */
+export const lampGeo = (t: string, end: 1 | -1) => {
+  const P = PROFILES[t];
+  if (t === 'traktor' || !P) return null;
+  const z = end * (P.len / 2 + 0.105); // just outside the baked lamps' faces, at len / 2 + 0.07 + 0.03
+  return cached('lamps:' + t + end, () =>
+    boxGeo([
+      [0.36, 0.18, 0.01, -0.6, 0.72, z, '#ffffff'],
+      [0.36, 0.18, 0.01, 0.6, 0.72, z, '#ffffff'],
+    ]),
+  );
+};
 export const geoCache: Record<string, THREE.BufferGeometry> = {};
 // the geometry under `key`, made the first time it is asked for
 const cached = (key: string, make: () => THREE.BufferGeometry) => {
@@ -310,6 +325,7 @@ export const BAR_BLUE = col(0x2f6bff),
   BAR_RED = col(0xff3b30);
 export const barMat = new THREE.MeshBasicMaterial({ color: BAR_BLUE.clone() }),
   barGeo = new THREE.BoxGeometry(1.1, 0.16, 0.3);
+export const SKIN = '#e2b796'; // people's faces and hands
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
   // arms: separate meshes that swing from the shoulder (two more draw calls, so only the player has them)
   hair = hair || '#5a4632';
@@ -319,7 +335,7 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
         (
           [
             [0.5, 0.65, 0.28, 0, 1.13, 0, shirt],
-            [0.27, 0.27, 0.27, 0, 1.62, 0, '#e2b796'],
+            [0.27, 0.27, 0.27, 0, 1.62, 0, SKIN],
             [0.29, 0.1, 0.29, 0, 1.78, 0, hair],
           ] as BoxPart[]
         ).concat(
