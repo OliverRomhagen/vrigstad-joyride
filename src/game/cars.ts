@@ -10,6 +10,7 @@ import type { Water } from '../world/water';
 import { choice, command, described } from './command-args';
 import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
+import { landingKind, stepAir } from './sim/airtime';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
@@ -98,6 +99,9 @@ export interface Car extends Point {
   st: number; // steering and throttle as the car answers them, a little behind the input
   thr: number;
   slip: number; // rad the nose points off the line of travel
+  air: number; // m above the ground under it (sim/airtime.ts); 0 on the ground
+  vy: number; // vertical speed, m/s, up positive
+  airT: number; // s in the air this jump
   drift: number; // the side of a drift (-1 or 1), 0 when not drifting
   charge: number; // s of sliding towards a mini-turbo
   yr: number; // yaw rate (rad/s)
@@ -147,6 +151,9 @@ export function newCar(
     st: 0,
     thr: 0,
     slip: 0,
+    air: 0,
+    vy: 0,
+    airT: 0,
     drift: 0,
     charge: 0,
     yr: 0,
@@ -199,6 +206,8 @@ const DIRT_GRIP = 0.8;
 export interface FleetDeps {
   roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad'>;
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
+  groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
+  canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
@@ -578,6 +587,10 @@ export class Fleet {
       c.vh = c.h;
       c.slip = 0;
     }
+    // airtime (#117 part 3): the ground under the car before it moves, and where it was
+    const lx = c.x,
+      lz = c.z,
+      g0 = this.g.groundAt?.(c.x, c.z) ?? 0;
     if (!c.drift && c.loose <= 0) {
       const p = rearPivotShift(h0, c.h, c.T.handling.rearAxleM, _pivot);
       c.x += p.dx;
@@ -586,6 +599,13 @@ export class Fleet {
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
     clampInside(bounds, c, 4);
+    if (this.g.groundAt && this.g.canLaunch) {
+      const s = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
+      c.air = s.air;
+      c.vy = s.vy;
+      c.airT = s.airT;
+      if (s.landedMs > 0 && landingKind(s.landedMs) === 'crash') this.g.crash(c, null, s.landedMs);
+    }
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,

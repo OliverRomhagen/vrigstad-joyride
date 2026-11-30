@@ -50,6 +50,7 @@ export class RaceTrackIndex {
   private readonly lifts: number[] = []; // the height of a table or roller at each sample (m)
   private readonly bermSide: number[] = []; // -1 or 1 where a berm rises on this sample's outer side, else 0
   private readonly bermAmp: number[] = []; // 0 to 1: how far a berm has risen at this sample, easing in and out
+  private readonly launches: boolean[] = []; // true on a table's take-off ramp: the lip a car can leave the ground from
 
   constructor(
     tracks: readonly RaceTrack[],
@@ -78,6 +79,7 @@ export class RaceTrackIndex {
       this.zs.push(flat[2 * i + 1]);
       this.lifts.push(0);
       this.bermSide.push(0);
+      this.launches.push(false);
       this.bermAmp.push(0);
     }
     for (let i = 0; i < n; i++) {
@@ -167,6 +169,7 @@ export class RaceTrackIndex {
                 ? TABLE_H_M
                 : TABLE_H_M * smooth((span - u) / TABLE_RAMP_DOWN_M);
           this.lifts[at(i)] += h;
+          if (u < TABLE_RAMP_UP_M) this.launches[at(i)] = true;
         }
       } else if (len >= ROLLER_MIN_RUN_M) {
         for (let k = 0; k < run.count; k++) {
@@ -216,6 +219,12 @@ export class RaceTrackIndex {
       if (l * side > 0) h += BERM_H_M * this.bermAmp[p] * Math.min(1, Math.abs(l) / TRACK_HALF_W_M);
     }
     return h;
+  }
+
+  /** True on a take-off lip, where a car can leave the ground (#117 part 3). */
+  launchAt(x: number, z: number) {
+    const p = this.nearest(x, z);
+    return p !== null && this.launches[p];
   }
 
   /** The dirt's height at (x, z) when it's on the track, else null. */

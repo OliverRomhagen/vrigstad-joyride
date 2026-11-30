@@ -85,7 +85,7 @@ export class CarMeshes {
     _r.crossVectors(_f, n);
     _m.makeBasis(_r, n, _f.negate());
     c.mesh.quaternion.setFromRotationMatrix(_m);
-    c.mesh.position.set(c.x, groundAt(c.x, c.z) - (c.wet ? 0.55 : 0), c.z);
+    c.mesh.position.set(c.x, groundAt(c.x, c.z) - (c.wet ? 0.55 : 0) + c.air, c.z); // c.air: off a lip (#117 part 3)
     const look = this.looks.get(c);
     if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
     vehicleVisuals.sync(c);
