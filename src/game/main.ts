@@ -36,7 +36,7 @@ import { makeRnd } from '../world/random';
 import { nodeKey, RoadNetwork } from '../world/roads';
 import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '../world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
-import { FURNITURE_OVERRIDES } from '../world/furniture/overrides';
+import { FURNITURE_OVERRIDES, type FurnitureOverride } from '../world/furniture/overrides';
 import { furnitureExclusions, placeFurniture } from '../world/furniture/placement';
 import { StreetFurniture } from '../world/mesh/street-furniture';
 import { DetailLevel } from '../world/mesh/tree-models';
@@ -437,14 +437,15 @@ if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? g
 registerTunableCommands(commands, tunables);
 // the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
 // the dev server (vite.config.ts) writes the edits in one request, so the page reloads once; a build without it, such as a preview, answers 404
-const saveBuildingEdits = (edits: BuildingEdit[]) => {
-  fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(edits) })
-    .then(async r => console.info(r.ok ? `Builder: saved ${edits.length} edit(s) to src/world/edits.ts` : `Builder: save failed: ${await r.text()}`))
+const saveBuildingEdits = (edits: BuildingEdit[], furnitureEdits: FurnitureOverride[] = []) => {
+  fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buildings: edits, furniture: furnitureEdits }) })
+    .then(async r => console.info(r.ok ? `Builder: saved ${edits.length} house and ${furnitureEdits.length} furniture edit(s)` : `Builder: save failed: ${await r.text()}`))
     .catch(err => console.warn('Builder: save failed', err));
 };
 // the build mode (#779): `build` opens it; the panel is in index.html
 const buildMode = new BuildMode({
   base: data as unknown as WorldData, scene, camera, canvas, panel: $('build-panel'),
+  furniture: () => furniture.layout.placements,
   focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
   groundAt, save: saveBuildingEdits, setPaused: on => { game.paused = on; },
   publish: async () => {

@@ -5,6 +5,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { insertBuildingEdits, parseBuildingEdits } from './src/world/edits';
+import { insertFurnitureEdits, parseFurnitureEdits } from './src/world/furniture/overrides';
 import { publishBuilderEdits } from './tools/builder-publish';
 
 // The commit a page is built from, shown by the console's fps and in the test hook, so a bug report or a preview
@@ -63,6 +64,7 @@ function rapierAsFile(): Plugin {
 // edit; the server checks it, and inserts it above the marker in src/world/edits.ts. Vite then reloads the page.
 function builderSave(): Plugin {
   const file = fileURLToPath(new URL('./src/world/edits.ts', import.meta.url));
+  const overridesFile = fileURLToPath(new URL('./src/world/furniture/overrides.ts', import.meta.url));
   return {
     name: 'builder-save',
     apply: 'serve',
@@ -77,9 +79,14 @@ function builderSave(): Plugin {
         req.on('data', chunk => (body += chunk));
         req.on('end', () => {
           try {
-            const edits = parseBuildingEdits(JSON.parse(body));
-            writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), edits));
-            res.end(`saved ${edits.length}`);
+            // one request for both lists, so the page reloads once: { buildings: [...], furniture: [...] }
+            const { buildings = [], furniture = [] } = JSON.parse(body) as { buildings?: unknown; furniture?: unknown };
+            const houseEdits = parseBuildingEdits(buildings);
+            const furnitureEdits = parseFurnitureEdits(furniture);
+            if (houseEdits.length) writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), houseEdits));
+            if (furnitureEdits.length)
+              writeFileSync(overridesFile, insertFurnitureEdits(readFileSync(overridesFile, 'utf8'), furnitureEdits));
+            res.end(`saved ${houseEdits.length} house and ${furnitureEdits.length} furniture edit(s)`);
           } catch (err) {
             res.statusCode = 400;
             res.end(err instanceof Error ? err.message : String(err));

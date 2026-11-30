@@ -121,7 +121,11 @@ function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: re
   for (const o of overrides) {
     if (o.op === 'remove') result = result.filter(p => p.id !== o.id);
     else if (o.op === 'move')
-      result = result.map(p => (p.id === o.id ? { ...p, x: o.x, z: o.z, source: 'override' as const } : p));
+      result = result.map(p =>
+        p.id === o.id
+          ? { ...p, x: o.x, z: o.z, rotationY: o.rotationY ?? p.rotationY, source: 'override' as const }
+          : p,
+      );
   }
   return result.sort(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),

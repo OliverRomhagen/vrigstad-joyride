@@ -1,14 +1,20 @@
 // The build mode (#779): `build` opens it. The world stops (no traffic, police or player), the camera becomes an editor
-// camera you zoom and pan, and the mouse is free. Pick a house with a click or F (the crosshair), drag it, nudge it with
-// the arrow keys or WASD (Shift for 2 m), and paint it in the panel. Save writes the pending changes to
-// src/world/edits.ts through the dev server. Dev mode only; a page module, so it uses the DOM.
+// camera you zoom and pan, and the mouse is free. Pick a house or a bench, lamp or bin with a click or F (the crosshair),
+// drag it, nudge it with the arrow keys or WASD (Shift for 2 m), turn it with R, paint a house in the panel, or add one
+// from the catalogue. Save writes the pending changes to src/world/edits.ts and src/world/furniture/overrides.ts through
+// the dev server. Dev mode only; a page module, so it uses the DOM.
 import * as THREE from 'three';
 import type { WorldData } from '../world/data';
 import { type BuildingEdit, footprintRect, mergePendingEdit, rotateFootprint } from '../world/edits';
+import type { FurnitureKind } from '../world/furniture/definitions';
+import { CATALOGUE_KINDS, type FurnitureOverride } from '../world/furniture/overrides';
+import type { FurniturePlacement } from '../world/furniture/placer';
 import { buildingOnRay, type NearestBuilding } from './builder';
 
 export interface BuildModeDeps {
   base: WorldData; // the unedited data: keys come from it
+  /** the street furniture the game places, with the saved overrides applied */
+  furniture(): readonly FurniturePlacement[];
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   canvas: HTMLCanvasElement;
@@ -18,7 +24,7 @@ export interface BuildModeDeps {
   groundAt(x: number, z: number): number;
   /** the world stops while building: traffic, police and the player stand still; the camera is ours */
   setPaused(on: boolean): void;
-  save(edits: BuildingEdit[]): void;
+  save(edits: BuildingEdit[], furniture: FurnitureOverride[]): void;
   /** opens a draft PR with the saved edits, as the developer's own GitHub account; resolves with a line to show */
   publish(): Promise<string>;
   /** leaves the mouse lock, so the cursor is free in build mode */
@@ -27,8 +33,19 @@ export interface BuildModeDeps {
   closeConsole(): void;
 }
 
+/** A piece of street furniture as build mode sees it: where it stands now, with its pending moves. */
+interface FurnitureSpot {
+  id: string; // the placement's id, or 'ovr:<key>' for one added this session
+  kind: FurnitureKind;
+  x: number;
+  z: number;
+  rotationY: number;
+}
+
 const STEP_M = 0.5; // one nudge, and the drag snaps to it
 const BIG_STEP_M = 2; // with Shift
+const TURN_RAD = Math.PI / 2; // one press of R
+const FURNITURE_PICK_M = 2.5; // a click this close to a bench, lamp or bin picks it
 const DEFAULT_COLOUR = '#c8a060';
 // the houses the panel adds: footprint in metres and wall height. Shapes only; the walls, roof and windows are drawn by the game.
 const KINDS: Record<string, { w: number; d: number; h: number }> = {
@@ -57,18 +74,24 @@ interface EditorView {
 
 const snap = (v: number) => Math.round(v / STEP_M) * STEP_M;
 const keyPoint = (key: string): [number, number] => key.split(',').map(Number) as [number, number];
+const pointKey = (at: readonly [number, number]) => `${at[0]},${at[1]}`;
 
 export class BuildMode {
   active = false;
-  /** the saved-to-be changes, merged per building */
+  /** the saved-to-be changes to houses, merged per building */
   pending: BuildingEdit[] = [];
+  /** the saved-to-be changes to street furniture: absolute moves, removals and additions */
+  pendingFurniture: FurnitureOverride[] = [];
   private selected: NearestBuilding | null = null;
+  private selectedFurniture: FurnitureSpot | null = null;
+  /** where a dragged bench, lamp or bin is right now, before the drop is recorded */
+  private furnitureDraft: { x: number; z: number } | null = null;
   private drag: { cx: number; cz: number; startX: number; startY: number; anchor: { x: number; y: number } } | null =
     null;
   private look: { mode: 'pan' | 'orbit'; x: number; y: number } | null = null;
   private dragOffset = { dx: 0, dz: 0 };
   private view: EditorView = { tx: 0, ty: 0, tz: 0, yaw: 0, pitch: PITCH_START, dist: DIST_START_M };
-  private ghost: THREE.LineLoop | null = null;
+  private ghost: THREE.Object3D | null = null;
   private readonly ghostMat = new THREE.LineBasicMaterial({ color: 0xffd34d, depthTest: false, transparent: true });
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -130,10 +153,10 @@ export class BuildMode {
       this.d.closeConsole();
       this.aimCamera();
       this.refresh();
-      return 'Build mode on. Wheel zooms, right-drag pans, middle-drag turns. F picks the house under the crosshair, or click one. Drag moves it, arrows or WASD nudge it.';
+      return 'Build mode on. Wheel zooms, right-drag pans, middle-drag turns. F or a click picks a house or a bench, lamp or bin. Drag moves it, arrows or WASD nudge it, R turns it, Delete removes a bench, lamp or bin.';
     }
     this.d.setPaused(false);
-    this.select(null);
+    this.clearSelection();
     return 'Build mode off. Unsaved changes stay until you save or discard them.';
   }
 
@@ -188,7 +211,7 @@ export class BuildMode {
     let dx = 0;
     let dz = 0;
     for (const e of this.pending) {
-      if (e.op === 'translate' && `${e.at[0]},${e.at[1]}` === key) {
+      if (e.op === 'translate' && pointKey(e.at) === key) {
         dx += e.dx;
         dz += e.dz;
       }
@@ -199,50 +222,144 @@ export class BuildMode {
   /** The quarter turns pending for a house, mod 4. */
   private turnsFor(key: string): number {
     let turns = 0;
-    for (const e of this.pending) if (e.op === 'rotate' && `${e.at[0]},${e.at[1]}` === key) turns += e.turns;
+    for (const e of this.pending) if (e.op === 'rotate' && pointKey(e.at) === key) turns += e.turns;
     return turns % 4;
   }
 
-  /** Puts a new house of the chosen kind at the crosshair, on the half-metre grid, and selects it to move or turn. */
+  /** Where a bench, lamp or bin stands once its pending moves are counted, or null when it's been removed. */
+  private spotOf(p: FurniturePlacement): FurnitureSpot | null {
+    let spot: FurnitureSpot = { id: p.id, kind: p.kind, x: p.x, z: p.z, rotationY: p.rotationY };
+    for (const o of this.pendingFurniture) {
+      if (o.op === 'remove' && o.id === p.id) return null;
+      if (o.op === 'move' && o.id === p.id)
+        spot = { ...spot, x: o.x, z: o.z, rotationY: o.rotationY ?? spot.rotationY };
+    }
+    return spot;
+  }
+
+  /** The bench, lamp or bin nearest the ground point, within reach. */
+  private furnitureNear(g: { x: number; z: number }): FurnitureSpot | null {
+    let best: FurnitureSpot | null = null;
+    let bestD2 = FURNITURE_PICK_M * FURNITURE_PICK_M;
+    for (const p of this.d.furniture()) {
+      const spot = this.spotOf(p);
+      if (!spot) continue;
+      const d2 = (spot.x - g.x) ** 2 + (spot.z - g.z) ** 2;
+      if (d2 <= bestD2) {
+        bestD2 = d2;
+        best = spot;
+      }
+    }
+    return best;
+  }
+
+  /** Puts a new house or piece of furniture at the crosshair, on the half-metre grid, and selects it to move or turn. */
   private addHere() {
     this.aim();
     const g = this.groundHit(this.ray.ray);
     if (!g) return;
-    const kind = KINDS[this.ui.kind.value] ?? KINDS.house;
+    const choice = this.ui.kind.value;
+    if (CATALOGUE_KINDS.includes(choice as FurnitureKind)) {
+      this.addFurniture(choice as FurnitureKind, snap(g.x), snap(g.z));
+      return;
+    }
+    const kind = KINDS[choice] ?? KINDS.house;
     const at: [number, number] = [snap(g.x), snap(g.z)];
     const edit: BuildingEdit = { op: 'add', at, ...kind, colour: undefined, note: 'builder add' };
     this.pending = mergePendingEdit(this.pending, edit);
-    const key = `${at[0]},${at[1]}`;
-    this.select({ index: -1, key, building: { p: footprintRect(at[0], at[1], kind.w, kind.d), h: kind.h, k: 0 } });
+    this.select({
+      index: -1,
+      key: pointKey(at),
+      building: { p: footprintRect(at[0], at[1], kind.w, kind.d), h: kind.h, k: 0 },
+    });
   }
 
-  /** Turns the selected house a quarter round, as a pending edit. */
+  private addFurniture(kind: FurnitureKind, x: number, z: number) {
+    const key = `${kind}-${Date.now().toString(36)}`; // unique for each add, and a valid override key
+    this.pendingFurniture = [
+      ...this.pendingFurniture,
+      { op: 'add', key, kind, x, z, rotationY: 0, note: 'builder add' },
+    ];
+    this.selectFurniture({ id: `ovr:${key}`, kind, x, z, rotationY: 0 });
+  }
+
+  /** Records a furniture move as an absolute spot, replacing the earlier move of the same piece. */
+  private moveFurniture(spot: FurnitureSpot, x: number, z: number, rotationY: number) {
+    const rest = this.pendingFurniture.filter(o => !(o.op === 'move' && o.id === spot.id));
+    this.pendingFurniture = [...rest, { op: 'move', id: spot.id, x, z, rotationY, note: 'builder move' }];
+    this.selectFurniture({ ...spot, x, z, rotationY });
+  }
+
+  /** Turns the selected house or piece of furniture a quarter round, as a pending edit. */
   private turn() {
+    if (this.selectedFurniture) {
+      const s = this.selectedFurniture;
+      this.moveFurniture(s, s.x, s.z, s.rotationY + TURN_RAD);
+      return;
+    }
     if (!this.selected) return;
     const at = keyPoint(this.selected.key);
     this.pending = mergePendingEdit(this.pending, { op: 'rotate', at, turns: 1, note: 'builder turn' });
     this.refresh();
   }
 
+  /** Removes the selected bench, lamp or bin. One added this session is just taken back out. */
+  private removeFurniture() {
+    const s = this.selectedFurniture;
+    if (!s) return;
+    if (s.id.startsWith('ovr:')) {
+      const key = s.id.slice(4);
+      this.pendingFurniture = this.pendingFurniture.filter(
+        o => !(o.op === 'add' && o.key === key) && !(o.op === 'move' && o.id === s.id),
+      );
+    } else {
+      this.pendingFurniture = [
+        ...this.pendingFurniture.filter(o => !(o.op === 'move' && o.id === s.id)),
+        { op: 'remove', id: s.id, note: 'builder remove' },
+      ];
+    }
+    this.clearSelection();
+  }
+
   private colourFor(key: string): string | undefined {
-    const e = this.pending.find(p => p.op === 'recolour' && `${p.at[0]},${p.at[1]}` === key);
+    const e = this.pending.find(p => p.op === 'recolour' && pointKey(p.at) === key);
     return e && e.op === 'recolour' ? e.colour : undefined;
   }
 
   private select(hit: NearestBuilding | null) {
     this.selected = hit;
+    this.selectedFurniture = null;
     this.dragOffset = { dx: 0, dz: 0 };
     this.refresh();
   }
 
-  /** Draws the outline of the selected house at its current offset, and updates the panel. */
+  private selectFurniture(spot: FurnitureSpot | null) {
+    this.selectedFurniture = spot;
+    this.selected = null;
+    this.furnitureDraft = null;
+    this.refresh();
+  }
+
+  private clearSelection() {
+    this.selected = null;
+    this.selectedFurniture = null;
+    this.furnitureDraft = null;
+    this.refresh();
+  }
+
+  private unsavedCount() {
+    return this.pending.length + this.pendingFurniture.length;
+  }
+
+  /** Draws the outline of what's selected (a house, or a square on the spot of a bench, lamp or bin), and updates the panel. */
   private refresh() {
     if (this.ghost) {
       this.d.scene.remove(this.ghost);
-      this.ghost.geometry.dispose();
+      this.ghost.traverse(o => (o as THREE.Mesh).geometry?.dispose());
       this.ghost = null;
     }
     const sel = this.selected;
+    const furn = this.selectedFurniture;
     if (sel) {
       const [dx, dz] = this.offsetFor(sel.key);
       const p = rotateFootprint(sel.building.p, this.turnsFor(sel.key));
@@ -253,16 +370,37 @@ export class BuildMode {
         points.push(new THREE.Vector3(x, this.d.groundAt(x, z) + 0.3, z));
       }
       this.ghost = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), this.ghostMat);
+    } else if (furn) {
+      const at = this.furnitureDraft ?? furn;
+      // a square a metre wide on the spot, turned as the piece is (0 faces +z, south)
+      const c = Math.cos(furn.rotationY);
+      const s = Math.sin(furn.rotationY);
+      const corners = [
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+      ].map(([lx, lz]) => {
+        const x = at.x + lx * c + lz * s;
+        const z = at.z - lx * s + lz * c;
+        return new THREE.Vector3(x, this.d.groundAt(x, z) + 0.3, z);
+      });
+      this.ghost = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), this.ghostMat);
+    }
+    if (this.ghost) {
       this.ghost.renderOrder = 10;
       this.d.scene.add(this.ghost);
     }
-    const unsaved = this.pending.length;
+    const unsaved = this.unsavedCount();
+    const count = `${unsaved} unsaved change${unsaved === 1 ? '' : 's'}`;
     this.ui.title.textContent = sel
-      ? `House ${sel.key}${this.colourFor(sel.key) ? ' (painted)' : ''} · ${unsaved} unsaved change${unsaved === 1 ? '' : 's'}`
-      : `No house picked · ${unsaved} unsaved change${unsaved === 1 ? '' : 's'}`;
+      ? `House ${sel.key}${this.colourFor(sel.key) ? ' (painted)' : ''} · ${count}`
+      : furn
+        ? `${furn.kind} · ${count}`
+        : `No house or piece picked · ${count}`;
     this.ui.colour.value = (sel && this.colourFor(sel.key)) || DEFAULT_COLOUR;
     this.ui.colour.disabled = !sel;
-    this.ui.turn.disabled = !sel;
+    this.ui.turn.disabled = !sel && !furn;
     this.ui.save.disabled = unsaved === 0;
     this.ui.discard.disabled = unsaved === 0;
   }
@@ -314,6 +452,14 @@ export class BuildMode {
     }
     if (e.button !== 0) return;
     this.aim(e.clientX, e.clientY);
+    const ground = this.groundHit(this.ray.ray);
+    const spot = ground && this.furnitureNear(ground);
+    if (spot) {
+      // a bench, lamp or bin: it follows the pointer's ground point, snapped, until the button comes up
+      this.selectFurniture(spot);
+      this.furnitureDraft = { x: spot.x, z: spot.z };
+      return;
+    }
     const hit = this.pickAimed();
     if (!hit) {
       // empty ground: a left-drag pans the view, as a right-drag does
@@ -340,6 +486,14 @@ export class BuildMode {
       this.aimCamera();
       return;
     }
+    if (this.furnitureDraft) {
+      this.aim(e.clientX, e.clientY);
+      const g = this.groundHit(this.ray.ray);
+      if (!g) return;
+      this.furnitureDraft = { x: snap(g.x), z: snap(g.z) };
+      this.refresh();
+      return;
+    }
     if (!this.drag || !this.selected) return;
     const { cx, cz, startX, startY, anchor } = this.drag;
     this.aim(anchor.x + e.clientX - startX, anchor.y + e.clientY - startY);
@@ -351,6 +505,14 @@ export class BuildMode {
 
   private pointerUp() {
     this.look = null;
+    if (this.furnitureDraft && this.selectedFurniture) {
+      const s = this.selectedFurniture;
+      const { x, z } = this.furnitureDraft;
+      this.furnitureDraft = null;
+      if (x !== s.x || z !== s.z) this.moveFurniture(s, x, z, s.rotationY);
+      else this.refresh();
+      return;
+    }
     if (!this.drag || !this.selected) return;
     this.drag = null;
     const { dx, dz } = this.dragOffset;
@@ -363,6 +525,11 @@ export class BuildMode {
   }
 
   private nudge(dx: number, dz: number) {
+    if (this.selectedFurniture) {
+      const s = this.selectedFurniture;
+      this.moveFurniture(s, s.x + dx, s.z + dz, s.rotationY);
+      return;
+    }
     if (!this.selected) return;
     const at = keyPoint(this.selected.key);
     this.pending = mergePendingEdit(this.pending, { op: 'translate', at, dx, dz, note: 'builder nudge' });
@@ -397,21 +564,28 @@ export class BuildMode {
     } else if (e.code === 'KeyR') {
       e.preventDefault();
       this.turn();
+    } else if (e.code === 'Delete' || e.code === 'Backspace') {
+      e.preventDefault();
+      this.removeFurniture();
     } else if (e.code === 'KeyF') {
       e.preventDefault();
       this.aim();
-      this.select(this.pickAimed());
+      const ground = this.groundHit(this.ray.ray);
+      const spot = ground && this.furnitureNear(ground);
+      if (spot) this.selectFurniture(spot);
+      else this.select(this.pickAimed());
     }
   }
 
   private save() {
-    if (!this.pending.length) return;
-    this.d.save(this.pending);
+    if (!this.unsavedCount()) return;
+    this.d.save(this.pending, this.pendingFurniture);
     this.pending = [];
+    this.pendingFurniture = [];
     this.refresh();
   }
 
-  /** Two clicks: the first asks, the second opens a draft PR with the saved edits (not the unsaved ones). */
+  /** Two clicks: the first asks, the second opens a draft PR with the saved house edits (not the unsaved ones). */
   private async publish() {
     if (!this.publishArmed) {
       this.publishArmed = true;
@@ -433,6 +607,7 @@ export class BuildMode {
 
   private discard() {
     this.pending = [];
+    this.pendingFurniture = [];
     this.refresh();
   }
 }
