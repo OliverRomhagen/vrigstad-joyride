@@ -1,0 +1,275 @@
+// The test hook: read-only state for the smoke tests (tests/e2e), so they do not have to read pixels. Keep it read-only.
+// Moved from src/game/main.ts (#177).
+
+import type { BridgeIndex } from '../world/bridges';
+import { FURNITURE } from '../world/furniture/definitions';
+import type { FurnitureLayout } from '../world/furniture/placement';
+import type { VegetationRenderer } from '../world/mesh/vegetation-renderer';
+import type { ShoreLayout } from '../world/shore';
+import type { StreetscapeLayout } from '../world/streetscape';
+import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
+import type { WaterBodies } from '../world/water-shapes';
+import { type Car, CarMode } from './cars';
+import type { Emoting } from './emotes';
+import type { Health } from './health';
+import type { PlayerState } from './player';
+import type { RapierLabState } from './rapier-lab';
+import type { Sky } from './render/sky';
+import type { SunStreaks } from './render/sun-streaks';
+import type { GameState, ViewState } from './state';
+
+/** What the smoke tests can read. The getters are read when a test asks. */
+export interface TestHookDeps {
+  game: GameState;
+  view: ViewState;
+  player: PlayerState & Emoting;
+  health: Health;
+  cars: readonly Car[];
+  labs: readonly string[]; // the lab experiments switched on
+  readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
+  readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
+  readonly ragdolls: number; // people knocked over right now
+  readonly rapier: RapierLabState | null; // ?lab=rapier's world, once it has loaded (#54)
+  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
+  readonly stars: number;
+  readonly cats: number;
+  readonly ownCat: boolean;
+  readonly displayCar: Car | null; // the car parked by Torget at the start, ?vehicle= picks it
+  lift: { readonly x: number; readonly z: number; readonly inX: number; readonly inZ: number } | null; // the middle of the lift's bay in Skroten's workshop, and the way in from its door
+  // what the car's model and springs are doing
+  vehicleVisuals: { state(car: Car): unknown };
+  crackShown(car: Car): number; // the crack level its glass shows
+  bodyMotion: { state(car: Car): unknown };
+  skyDome: Pick<Sky, 'state'>;
+  street: { layout: StreetscapeLayout; meshes: readonly unknown[]; tris: number; ms: number };
+  debugStreetscape: boolean;
+  bridges: {
+    index: Pick<BridgeIndex, 'bridges' | 'deckAt'>;
+    draw: { meshes: readonly unknown[]; triangles: number; ms: number };
+    groundAt(x: number, z: number): number;
+  };
+  furniture: { layout: FurnitureLayout; draw: { meshes: readonly unknown[]; triangles: number }; ms: number };
+  debugFurniture: boolean;
+  vegetation: {
+    layout: VegetationLayout;
+    draw: Pick<VegetationRenderer, 'kept' | 'triangles' | 'visible' | 'chunkCount'>;
+    quality: string;
+    ms: number;
+  };
+  water: {
+    bodies: Pick<WaterBodies, 'lakes' | 'courses' | 'levelAt'>;
+    surface: { meshes: readonly unknown[]; triangles: number };
+    props: { meshes: readonly unknown[]; triangles: number };
+    shore: ShoreLayout;
+    terrainTriangles: number;
+    refinedCells: number;
+    buildMs: number;
+    inWater(x: number, z: number): boolean;
+    hAt(x: number, z: number): number;
+  };
+  nearestCar(): Car | null;
+  readonly kr: number; // in your wallet
+  readonly banknotes: number; // in the air or on the ground
+  readonly confetti: number; // confetti pieces still falling
+  readonly devcon: boolean; // the dev console is open
+  build: string; // the commit the page was built from (vite.config.ts)
+  readonly fps: boolean; // the console's frame times show
+  readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
+  readonly lights: { readonly mode: string; readonly dark: number; readonly glow: number }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps
+  sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
+}
+
+/** Puts the hook on `window.__joyride`. */
+export function installTestHook(g: TestHookDeps) {
+  const { game, view, player, health, cars, vehicleVisuals, bodyMotion, skyDome, street } = g;
+  // installed before the first frame, while every car still stands where it was placed: the smallest gap between two (#409). Skroten's
+  // lot is left out of it: its cars stand side by side on purpose, FRESH_GAP_M apart (src/game/skroten-yard.ts)
+  let startGapM = Infinity;
+  for (let i = 0; i < cars.length; i++)
+    for (let j = i + 1; j < cars.length; j++)
+      if (!(cars[i].saleKr && cars[j].saleKr))
+        startGapM = Math.min(startGapM, Math.hypot(cars[i].x - cars[j].x, cars[i].z - cars[j].z));
+  function furnitureState() {
+    const { layout, draw, ms } = g.furniture;
+    const count = (key: 'kind' | 'source', value: string) => layout.placements.filter(p => p[key] === value).length;
+    return {
+      total: layout.placements.length,
+      byKind: Object.fromEntries(Object.keys(FURNITURE).map(k => [k, count('kind', k)])),
+      bySource: {
+        osm: count('source', 'osm'),
+        override: count('source', 'override'),
+        procedural: count('source', 'procedural'),
+      },
+      meshes: draw.meshes.length,
+      triangles: draw.triangles,
+      buildMs: Math.round(ms),
+      debug: g.debugFurniture,
+    };
+  }
+  function vegetationState() {
+    const { layout, draw, quality, ms } = g.vegetation;
+    const trees = (context: string) =>
+      layout.placements.filter(p => p.context === context && p.kind === VegetationKind.TREE).length;
+    const [near, medium, far] = draw.triangles;
+    return {
+      inferred: {
+        townGreen: trees(VegetationContext.TOWN_GREEN),
+        riverside: trees(VegetationContext.RIVERSIDE),
+        openGrass: trees(VegetationContext.OPEN_GRASS),
+      },
+      shrubs: layout.placements.filter(p => p.kind === VegetationKind.SHRUBS).length,
+      drawn: draw.kept.length, // after the quality's thinning
+      quality,
+      chunks: draw.chunkCount,
+      visible: draw.visible, // chunks at each level
+      triangles: { near, medium, far }, // in every chunk, were all at that level
+      buildMs: Math.round(ms),
+    };
+  }
+  function streetscapeState() {
+    const L = street.layout,
+      m = L.sidewalkM,
+      r = (v: number) => Math.round(v);
+    return {
+      sidewalkM: { mapped: r(m.mapped), derived: r(m.derived), inferred: r(m.inferred) },
+      parkingAreas: L.lots.length,
+      crossings: L.crossings,
+      streetTrees: {
+        mapped: L.trees.filter(t => t.source === 'mapped').length,
+        inferred: L.trees.filter(t => t.source === 'inferred').length,
+      },
+      meshes: street.meshes.length,
+      triangles: street.tris,
+      buildMs: Math.round(street.ms),
+      debug: g.debugStreetscape,
+    };
+  }
+  function waterState() {
+    const w = g.water,
+      level = w.bodies.levelAt(player.x, player.z),
+      count = (type: string) => w.shore.stretches.filter(s => s.type === type).length;
+    return {
+      lakes: w.bodies.lakes.length,
+      courses: w.bodies.courses.length,
+      meshes: w.surface.meshes.length + w.props.meshes.length,
+      triangles: w.surface.triangles,
+      propTriangles: w.props.triangles,
+      terrainTriangles: w.terrainTriangles,
+      refinedCells: w.refinedCells,
+      reeds: w.shore.reeds.length / 4,
+      stones: w.shore.stones.length / 4,
+      shore: { stony: count('stony'), reedy: count('reedy'), sandy: count('sandy'), grassy: count('grassy') },
+      buildMs: Math.round(w.buildMs),
+      // at the player: the water's level there (null on dry land), the ground, and whether the game calls it wet
+      level: Number.isNaN(level) ? null : level,
+      ground: w.hAt(player.x, player.z),
+      wet: w.inWater(player.x, player.z),
+    };
+  }
+  function bridgeState() {
+    const { index, draw, groundAt } = g.bridges;
+    const byArchetype: Record<string, number> = { 'road-slab': 0, 'path-steel': 0, 'path-timber': 0 };
+    for (const b of index.bridges) byArchetype[b.archetype]++;
+    const deck = index.deckAt(player.x, player.z);
+    return {
+      count: index.bridges.length,
+      byArchetype,
+      list: index.bridges.map(b => ({
+        key: b.key,
+        archetype: b.archetype,
+        spanM: Math.round(b.spanM * 10) / 10,
+        widthM: Math.round(b.halfWidthM * 20) / 10,
+        riseM: Math.round(b.riseM * 100) / 100,
+        source: b.source,
+      })),
+      onDeck: deck !== null,
+      deckY: deck,
+      groundY: groundAt(player.x, player.z),
+      meshes: draw.meshes.length,
+      triangles: draw.triangles,
+      buildMs: Math.round(draw.ms),
+    };
+  }
+  (window as unknown as { __joyride: unknown }).__joyride = {
+    state: () => {
+      const n = g.nearestCar(),
+        displayCar = g.displayCar;
+      return {
+        started: game.started,
+        paused: game.paused,
+        lab: g.labs,
+        cockpit: g.cockpit,
+        styled: g.styled,
+        ragdolls: g.ragdolls,
+        rapier: g.rapier && {
+          loadMs: Math.round(g.rapier.loadMs),
+          buildMs: Math.round(g.rapier.buildMs),
+          props: g.rapier.props,
+          joined: g.rapier.joined,
+          loose: g.rapier.loose,
+          awake: g.rapier.awake,
+          stepMs: g.rapier.stepMs,
+          steps: g.rapier.steps,
+          people: g.rapier.people,
+          targets: g.rapier.targets,
+          targetsDown: g.rapier.targetsDown,
+        },
+        pickadoll: g.pickadoll,
+        x: player.x,
+        z: player.z,
+        y: player.y,
+        emote: player.emote ? player.emote.id : null,
+        floor: player.floor, // how high what you stand on is: a car's top on a car (#451)
+        yaw: view.camYaw,
+        zoom: view.zoom,
+        inCar: game.inCar,
+        car: game.pcar ? game.pcar.type : null,
+        near: n ? n.mode : null,
+        speed: game.pcar ? game.pcar.v : 0,
+        drift: game.pcar ? game.pcar.drift : 0,
+        boost: game.pcar ? game.pcar.boost : 0,
+        charge: game.pcar ? game.pcar.charge : 0,
+        loose: game.pcar ? game.pcar.loose : 0,
+        flickDir: game.pcar ? game.pcar.flickDir : 0,
+        flickHeld: game.pcar ? game.pcar.flickHeld : 0,
+        stars: g.stars,
+        cats: g.cats,
+        treats: game.treats,
+        kr: g.kr,
+        banknotes: g.banknotes,
+        confetti: g.confetti,
+        devcon: g.devcon,
+        build: g.build,
+        fps: g.fps,
+        hp: health.hp,
+        carDmg: game.pcar ? game.pcar.dmg : null,
+        carCrack: game.pcar ? g.crackShown(game.pcar) : null,
+        carAt: game.pcar ? { x: game.pcar.x, z: game.pcar.z, h: game.pcar.h } : null, // where the car you drive stands, and its heading
+        carMods: game.pcar ? { ...game.pcar.mods } : null, // Plåt-Pelle's upgrades on the car you drive
+        carColor: game.pcar ? game.pcar.color : null,
+        carDecal: game.pcar ? game.pcar.decal : null,
+        ownCat: g.ownCat,
+        vehicle: displayCar ? vehicleVisuals.state(displayCar) : null,
+        nearSelectedVehicle: n === displayCar,
+        activeVehicle: game.pcar ? vehicleVisuals.state(game.pcar) : null,
+        body: game.pcar ? bodyMotion.state(game.pcar) : null,
+        wheelbase: (game.pcar || displayCar)?.T.handling.wheelbaseM ?? 0,
+        startGapM,
+        lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
+        forSale: cars.filter(c => c.saleKr).map(c => ({ x: c.x, z: c.z, h: c.h, kr: c.saleKr })), // Skroten's lot
+        traffic: cars.filter(c => c.mode === CarMode.AI).map(c => ({ type: c.type, vehicle: vehicleVisuals.state(c) })),
+        clouds: skyDome.state(),
+        hour: g.day.hour,
+        night: g.day.night,
+        sunLight: g.day.sunLight,
+        lights: { mode: g.lights.mode, dark: g.lights.dark, glow: g.lights.glow },
+        sunStreaks: g.sunStreaks?.state() ?? null,
+        streetscape: streetscapeState(),
+        furniture: furnitureState(),
+        vegetation: vegetationState(),
+        water: waterState(),
+        bridges: bridgeState(),
+      };
+    },
+  };
+}
