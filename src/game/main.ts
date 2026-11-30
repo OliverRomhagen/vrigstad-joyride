@@ -428,7 +428,7 @@ const trisslott = new Trisslott({ random: trissRnd, pick, now: () => performance
 // ---------- dev console: § in dev mode; each module registers its own commands (src/game/devconsole.ts) ----------
 // before the input, whose pointerdown listener has to come after the console's
 const commands = new Commands();
-const devcon = new DevConsole({ root: $('devcon'), commands, canvas, doc: document, get input() { return input; }, get enabled() { return DEV; }, get menuOpen() { return !kmenu.hidden || pause.isOpen; } });
+const devcon = new DevConsole({ root: $('devcon'), commands, canvas, doc: document, get input() { return input; }, get enabled() { return DEV; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || buildMode.active; } });
 registerWalletCommands(commands, wallet);
 pets.registerCommands(commands);
 wanted.registerCommands(commands);
@@ -445,7 +445,7 @@ const saveBuildingEdits = (edits: BuildingEdit[], furnitureEdits: FurnitureOverr
 };
 // the build mode (#779): `build` opens it; the panel is in index.html
 const buildMode = new BuildMode({
-  base: data as unknown as WorldData, scene, camera, canvas, panel: $('build-panel'),
+  base: data as unknown as WorldData, pickable: () => D, scene, camera, canvas, panel: $('build-panel'),
   furniture: () => furniture.layout.placements,
   // the builder's preview (#779): the furniture as it was at load, with the unsaved edits applied, redrawn in place
   furnitureChanged: pending => {

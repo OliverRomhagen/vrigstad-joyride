@@ -4,8 +4,8 @@
 // from the catalogue. Save writes the pending changes to src/world/edits.ts and src/world/furniture/overrides.ts through
 // the dev server. Dev mode only; a page module, so it uses the DOM.
 import * as THREE from 'three';
-import type { WorldData } from '../world/data';
-import { type BuildingEdit, footprintRect, mergePendingEdit, rotateFootprint } from '../world/edits';
+import type { Building, WorldData } from '../world/data';
+import { type BuildingEdit, buildingKey, footprintRect, mergePendingEdit, rotateFootprint } from '../world/edits';
 import type { FurnitureKind } from '../world/furniture/definitions';
 import { CATALOGUE_KINDS, type FurnitureOverride } from '../world/furniture/overrides';
 import type { FurniturePlacement } from '../world/furniture/placer';
@@ -13,6 +13,8 @@ import { buildingOnRay, type NearestBuilding } from './builder';
 
 export interface BuildModeDeps {
   base: WorldData; // the unedited data: keys come from it
+  /** the houses as the game has them: the unedited data with the saved edits applied, so what's picked is what's seen */
+  pickable(): WorldData;
   /** the street furniture the game places, with the saved overrides applied */
   furniture(): readonly FurniturePlacement[];
   scene: THREE.Scene;
@@ -48,6 +50,7 @@ const STEP_M = 0.5; // one nudge, and the drag snaps to it
 const BIG_STEP_M = 2; // with Shift
 const TURN_RAD = Math.PI / 2; // one press of R
 const WHEEL_TURN_RAD_PER_PX = 0.0015; // a wheel notch (about 100 px) is about 0.15 rad, roughly 8°
+const PICK_RANGE_M = 500; // the camera zooms out to 400 m, so a house in view can be picked
 const FURNITURE_PICK_M = 2.5; // a click this close to a bench, lamp or bin picks it
 const DEFAULT_COLOUR = '#c8a060';
 // the houses the panel adds: footprint in metres and wall height. Shapes only; the walls, roof and windows are drawn by the game.
@@ -112,6 +115,7 @@ export class BuildMode {
     publish: HTMLButtonElement;
   };
   private publishArmed = false; // the first click asks, the second opens the PR
+  private closeArmed = false; // the first Close with unsaved changes asks; the second leaves them
 
   constructor(private readonly d: BuildModeDeps) {
     const q = <T extends HTMLElement>(sel: string) => d.panel.querySelector(sel) as T;
@@ -132,7 +136,7 @@ export class BuildMode {
     this.ui.turn.addEventListener('click', () => this.turn());
     this.ui.save.addEventListener('click', () => this.save());
     this.ui.discard.addEventListener('click', () => this.discard());
-    this.ui.done.addEventListener('click', () => this.toggle(false));
+    this.ui.done.addEventListener('click', () => this.close());
     window.addEventListener('keydown', e => this.key(e));
     d.canvas.addEventListener('pointerdown', e => this.pointerDown(e));
     d.canvas.addEventListener('pointermove', e => this.pointerMove(e));
@@ -447,7 +451,28 @@ export class BuildMode {
   /** The house the aimed ray meets first; keys come from the unedited data. */
   private pickAimed(): NearestBuilding | null {
     const { origin, direction } = this.ray.ray;
-    return buildingOnRay(this.d.base.b, origin, direction, this.d.groundAt);
+    // the saved houses, then the ones added this session; a key is always from the unedited footprint, as the edits name them
+    const saved = this.d.pickable().b;
+    const added: Building[] = this.pending.flatMap(e =>
+      e.op === 'add' ? [{ p: footprintRect(e.at[0], e.at[1], e.w, e.d), h: e.h, k: 0 }] : [],
+    );
+    const world = [...saved, ...added];
+    const hit = buildingOnRay(world, origin, direction, this.d.groundAt, PICK_RANGE_M);
+    if (!hit) return null;
+    const base = this.d.base.b;
+    const key = hit.index < base.length ? buildingKey(base[hit.index].p) : buildingKey(world[hit.index].p);
+    return { index: hit.index, building: hit.building, key };
+  }
+
+  /** Close leaves build mode; with unsaved changes it asks once, the second click leaves them behind. */
+  private close() {
+    if (this.unsavedCount() && !this.closeArmed) {
+      this.closeArmed = true;
+      this.ui.title.textContent = `${this.unsavedCount()} unsaved change(s). Save, or click Close again to leave them.`;
+      return;
+    }
+    this.closeArmed = false;
+    this.toggle(false);
   }
 
   /** Where a ground point sits on screen, in client pixels. */
