@@ -22,8 +22,19 @@
   // The architecture rules in AGENTS.md that a linter can check. Rule 5 is here; rules 2 and 3 are in the overrides.
   "plugins": [
     // Rule 5: seeded randomness in the game and the world. The map page isn't gameplay, and neither are tools and tests.
-    { "path": "./tools/biome/no-math-random.grit", "includes": ["src/**", "!src/map/**"] }
+    { "path": "./tools/biome/no-math-random.grit", "includes": ["src/**", "!src/map/**"] },
+    // Not an architecture rule: with colour management off, a game colour needs converting by hand, or it comes out too
+    // light (#600). Not the map, whose output isn't converted to sRGB, so its colours are right as written;
+    // three-legacy.ts is where the helpers make their colours.
+    {
+      "path": "./tools/biome/no-unconverted-colour.grit",
+      "includes": ["src/**", "!src/map/**", "!src/world/three-legacy.ts"]
+    }
   ],
+  // The wiki's Svelte files whole, markup and styles too, not only the script: Biome formats them (a block's clauses each on
+  // a line of their own) and sees a name the markup uses. Experimental in Biome, so the wiki's own check and build are what
+  // say a formatted component still works.
+  "html": { "experimentalFullSupportEnabled": true, "formatter": { "enabled": true } },
   "overrides": [
     {
       // The two page scripts keep their dense style, so only formatting is off: reformatting the game's main.ts is its own
@@ -53,11 +64,19 @@
         "!src/game/hud.ts",
         "!src/game/input.ts",
         "!src/game/menu.ts",
+        "!src/game/pause-menu.ts",
         "!src/game/loop.ts",
         "!src/game/prompt.ts",
         "!src/game/test-hook.ts",
+        "!src/game/capture-hook.ts",
         "!src/game/devconsole.ts",
         "!src/game/confetti.ts",
+        "!src/game/rapier-lab.ts",
+        "!src/game/coords-line.ts",
+        "!src/game/pickadoll.ts",
+        "!src/game/garage-hud.ts",
+        "!src/game/settings.svelte.ts",
+        "!src/game/ui/**",
         "!src/game/net/tabs-transport.ts",
         "!src/game/net/connectors.ts",
         "!src/game/net/webrtc-transport.ts",

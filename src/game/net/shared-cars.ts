@@ -3,7 +3,7 @@
 // made in, which the seed makes the same everywhere; any other car gets one from the player who first drives it.
 // The driver's client moves the car; the others put it where the driver's snapshots say (mode 'remote'). Where a
 // car was left is told once, and kept, so a player who joins later can be told too. No three.js or DOM here.
-import type { Car } from '../cars';
+import { type Car, CarMode } from '../cars';
 import type { CarLook, CarRef, Snapshot } from './snapshots';
 
 /** Where a shared car was left, or that it is gone (sold). The newest `t` wins. */
@@ -41,7 +41,7 @@ type Drive = { car: Car; since: number }; // a car another player drives, and si
 // cars the others made here (driven out of traffic, a police car, the one Skroten put back): a room's worth, and a
 // limit on what a peer that sends new ids without end can make this player build
 export const MAX_ADDED_CARS = 200;
-const isDriven = (c: Car) => c.mode === 'player' || c.mode === 'remote';
+const isDriven = (c: Car) => c.mode === CarMode.PLAYER || c.mode === CarMode.REMOTE;
 
 /** Which car is which across the players, who drives each, and where the ones nobody drives were left. */
 export class SharedCars {
@@ -156,7 +156,7 @@ export class SharedCars {
     // the same object every frame while they drive one car: this runs for each driver, every frame
     if (drive) drive.since = ref.since;
     else this.drivers.set(peer, { car, since: ref.since });
-    car.mode = 'remote';
+    car.mode = CarMode.REMOTE;
     car.x = s.x;
     car.z = s.z;
     car.h = s.h;
@@ -168,8 +168,8 @@ export class SharedCars {
 
   private release(peer: string, { car: c, since }: Drive) {
     this.drivers.delete(peer);
-    if (c.mode !== 'remote') return; // someone else has it by now
-    c.mode = 'idle';
+    if (c.mode !== CarMode.REMOTE) return; // someone else has it by now
+    c.mode = CarMode.IDLE;
     c.v = 0;
     c.vh = c.h;
     this.g.placeCar(c);
@@ -185,7 +185,7 @@ export class SharedCars {
     if (!drive) return;
     this.release(peer, drive);
     // they can't say where they left it, so every player who saw it remembers
-    if (drive.car.mode === 'idle') this.left(drive.car, now, false);
+    if (drive.car.mode === CarMode.IDLE) this.left(drive.car, now, false);
   }
 
   /** Where other players say cars were left. An older word about a car than the one already known is dropped. */

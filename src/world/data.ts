@@ -89,7 +89,7 @@ export interface KerbPoint {
   kb: Kerb;
 }
 
-/** a mapped street lamp, bench, waste basket or bus stop (#144); way-mapped ones are their middle */
+/** a mapped street lamp, bench, waste basket, bus stop (#144) or street cabinet (#305); way-mapped ones are their middle */
 export interface FurniturePoint {
   /** OSM id: nodes and ways number separately, so it is unique only with `e` */
   i: number;
@@ -172,6 +172,16 @@ export type WaterwayKind = (typeof WaterwayKind)[keyof typeof WaterwayKind];
 /** carriageway width of each road class (m), indexed by RoadClass */
 export const ROAD_WIDTH_M = [9, 7.5, 5.5, 3.5, 2.6, 1.5] as const satisfies Record<RoadClass, number>;
 
+/**
+ * What a road is surfaced with (#399), so its ribbon, the streetscape's patches beside it and the ground texture under it
+ * can't disagree: its surface=* tag when mapped, else by class. In Vrigstad an untagged car road is asphalt, an
+ * untagged track gravel and an untagged path a sandy unpaved one. Surface is declared below; a const read at call time.
+ */
+export function surfaceOf(road: Pick<Road, 'c' | 'sf'>): Surface {
+  if (road.sf) return road.sf;
+  return road.c === RoadClass.TRACK ? Surface.GRAVEL : road.c === RoadClass.PATH ? Surface.UNPAVED : Surface.ASPHALT;
+}
+
 // Streetscape codes (#187), as tools/process.py assigns them. 0 is always "not mapped".
 export const RoadUse = {
   NONE: 0,
@@ -216,5 +226,5 @@ export type CrossingKind = (typeof CrossingKind)[keyof typeof CrossingKind];
 export const Kerb = { UNKNOWN: 0, RAISED: 1, LOWERED: 2, FLUSH: 3, ROLLED: 4 } as const;
 export type Kerb = (typeof Kerb)[keyof typeof Kerb];
 /** street furniture codes (#144), as tools/process.py assigns them; bus stops are context for placement, never drawn */
-export const FurnitureCode = { STREET_LAMP: 0, BENCH: 1, WASTE_BASKET: 2, BUS_STOP: 3 } as const;
+export const FurnitureCode = { STREET_LAMP: 0, BENCH: 1, WASTE_BASKET: 2, BUS_STOP: 3, STREET_CABINET: 4 } as const;
 export type FurnitureCode = (typeof FurnitureCode)[keyof typeof FurnitureCode];

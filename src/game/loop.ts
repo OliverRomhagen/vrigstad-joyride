@@ -3,14 +3,17 @@
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in the modules it steps.
 import type * as THREE from 'three';
 import { clamp } from '../world/math';
-import type { Car, Fleet, TrafficCar } from './cars';
+import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
+import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
 import type { Input } from './input';
 import type { Places } from './places';
-import { hop, type PlayerState, ride, walk } from './player';
+import { type CarHold, carry, carTopAt, holdCar, hop, type PlayerState, ride, standOn, walk } from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
 import type { Person } from './render/models';
+import type { PlayerPose } from './render/player-pose';
+import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import type { GameState, ViewState } from './state';
 
@@ -31,7 +34,8 @@ export interface GameLoopDeps {
   half: number; // half the playable square (m)
   game: GameState;
   view: ViewState;
-  player: PlayerState & { mesh: Person };
+  player: PlayerState & Emoting & { mesh: Person };
+  pose: Pick<PlayerPose, 'walk' | 'emote'>; // the player's arms and legs
   health: Health;
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
@@ -78,18 +82,46 @@ export interface GameLoopDeps {
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
+const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
+
 export class GameLoop {
   private readonly g: GameLoopDeps;
   private last = performance.now();
   private runOverAt = -9; // the player's own cooldown for being run over, apart from the cars' crash cooldowns
+  private stood: Car | null = null; // the car you stood on last frame
+  private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last frame, standing or not, and where it was
+  private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
   private signT = 0;
   private blinkT = 0;
   private laterLine: string | null = null;
+  private style: Pick<ToonStyle, 'render'> | null = null;
+  private readonly frameUpdates: ((dt: number) => void)[] = [];
   /** the police lights' phase, so the minimap blinks with them */
   blink = false;
 
   constructor(g: GameLoopDeps) {
     this.g = g;
+  }
+
+  /**
+   * Draws every frame through a style: the cel-shaded one (#206). Set before the first frame, not later; it's a setter
+   * rather than a dep so the page can leave the style off, which the Graphics setting is for (#402).
+   */
+  drawThrough(style: Pick<ToonStyle, 'render'>) {
+    this.style = style;
+  }
+
+  /**
+   * Runs `update` once every frame, after the cars and the people have moved: ?lab=rapier's world (#54), once it has
+   * loaded. Once a frame, not once a fixed step: #49 gives the sim its own steps.
+   */
+  addFrameUpdate(update: (dt: number) => void) {
+    this.frameUpdates.push(update);
+  }
+
+  /** Whether frames are drawn through a style. */
+  get styled() {
+    return this.style !== null;
   }
 
   // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said
@@ -141,6 +173,7 @@ export class GameLoop {
     const workStart = performance.now();
     const dt = clamp((now - this.last) / 1000, 0, 0.05);
     this.last = now;
+    if (game.paused) return this.draw(); // a resize clears the canvas, so keep drawing
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
       my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
     game.clockS += dt;
@@ -159,7 +192,10 @@ export class GameLoop {
     if (game.inCar && game.pcar) {
       g.drive(game.pcar, my, mx, !!keys.brake, dt, true);
       ride(player, game.pcar);
+      player.emote = null;
+      this.hold.car = this.stood = this.left = null;
     } else {
+      carry(player, this.hold); // the car you're on moved since last frame, and turned (#451)
       walk(
         player,
         dt,
@@ -168,14 +204,18 @@ export class GameLoop {
         view.camYaw,
         {
           run: !!keys.run || joy.on,
-          wet: g.inWater(player.x, player.z),
+          wet: player.floor === 0 && g.inWater(player.x, player.z), // on a car's roof in the lake, you're dry
           still: game.titleCardT > 0 || !!places.inside,
         },
         g.half,
       );
       g.collide(player, 0.5);
+      let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
+      if (places.inside) player.floor = 0;
+      else on = standOn(player, cars, dt, this.left, this.stood);
       if (!places.inside)
         for (const c of cars) {
+          if (c === on || player.y >= carTopAt(c, player.x, player.z) - 0.05) continue; // above its body: stepping off it, say
           if (Math.abs(player.x - c.x) > c.T.lengthM || Math.abs(player.z - c.z) > c.T.lengthM) continue;
           nearestOnSpine(c, player.x, player.z, _onCar);
           const dx = player.x - _onCar.x,
@@ -183,9 +223,11 @@ export class GameLoop {
             d = Math.hypot(dx, dz),
             apart = bodyRadius(c) + PERSON_RADIUS_M;
           if (d < apart && d > 0.01) {
-            player.x += (dx / d) * (apart - d);
-            player.z += (dz / d) * (apart - d);
-            const a = c.mode === 'ai' ? c.h : c.vh,
+            // in the air (just off a car, or a jump that fell short), you slide off its side rather than being thrown clear
+            const out = player.y > player.floor ? Math.min(apart - d, AIR_PUSH_MS * dt) : apart - d;
+            player.x += (dx / d) * out;
+            player.z += (dz / d) * out;
+            const a = c.mode === CarMode.AI ? c.h : c.vh,
               n = runOverHurt(impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d)); // the car's speed towards you
             if (n > 0 && game.clockS - this.runOverAt >= CRASH_COOL_S) {
               this.runOverAt = game.clockS;
@@ -195,21 +237,25 @@ export class GameLoop {
             }
           }
         }
-      const wetNow = g.inWater(player.x, player.z); // after this frame's move: take-off and wading depth follow where the player stands now
+      const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this frame's move: take-off and wading depth follow where the player stands now
       hop(player, dt, jump && !wetNow && !places.inside && game.titleCardT <= 0); // on foot, Space and the touch Brake button jump
-      // walking: arms swing against the legs and the body bobs; in the air: legs apart and both arms up
-      const air = player.y > 0,
-        sw = air ? 0.5 : Math.sin(player.phase) * 0.75,
-        lift = player.y + (air ? 0 : Math.abs(Math.sin(player.phase)) * 0.05),
-        m = player.mesh,
-        arms = m.arms!;
-      m.legs[0].rotation.x = sw;
-      m.legs[1].rotation.x = -sw;
-      arms[0].rotation.x = air ? 2.4 : -sw * 0.8;
-      arms[1].rotation.x = air ? 2.4 : sw * 0.8;
-      m.blob.position.y = 0.06 - lift; // the blob shadow stays on the ground
+      const standing = player.y === player.floor;
+      if (this.stood && on !== this.stood) this.left = this.stood; // stepped off it
+      if (standing && on !== this.left) this.left = null; // landed: on the ground, or on another car
+      this.stood = on && standing ? on : null;
+      holdCar(this.hold, on); // in the air above it or climbing onto it too, so a moving car doesn't drive out from under you
+      // in the air over the ground or over the car you stand on (#451); moving, jumping, Gripen! or Däckad! and a
+      // safehouse end an emote at once (#296)
+      const air = player.y > player.floor;
+      stepEmote(player, dt, player.speed > 0 || air || wetNow || game.titleCardT > 0 || !!places.inside);
+      const e = player.emote,
+        at = e ? g.pose.emote(e.id, e.t) : g.pose.walk(player.phase, air),
+        lift = player.y + at.lift,
+        m = player.mesh;
+      m.blob.position.y = 0.06 - lift; // the blob shadow stays flat on the ground
+      m.blob.rotation.x = -at.lean;
       m.position.set(player.x, g.groundAt(player.x, player.z) - (wetNow ? 0.95 : 0) + lift, player.z);
-      m.rotation.y = -player.h;
+      m.rotation.set(at.lean, -player.h + at.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
     }
     g.updateDriftFx(game.inCar ? game.pcar : null);
     const T = game.inCar && game.pcar ? game.pcar : player;
@@ -217,7 +263,7 @@ export class GameLoop {
     g.updateSmoke(dt, T);
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
-    for (const c of cars) if (c.mode === 'ai') g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
+    for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
     g.updateNpcs(T, dt);
     g.updateCats(T, dt);
     if (g.wanted.update(dt, T, player.speed)) {
@@ -230,6 +276,7 @@ export class GameLoop {
     }
     g.updateDrivers(T, dt);
     g.updateBodies(T, dt);
+    for (const update of this.frameUpdates) update(dt);
 
     g.updateDaylight(dt);
     g.cameraRig.update(T, now, dt);
@@ -251,7 +298,14 @@ export class GameLoop {
       g.drawHealth();
     }
     g.drawMini(T);
-    g.renderer.render(g.scene, g.camera);
+    this.draw();
     g.timeFrame(workStart);
   };
+
+  // through the style when it's on, so pausing keeps the look
+  private draw() {
+    const { scene, camera, renderer } = this.g;
+    if (this.style) this.style.render(scene, camera);
+    else renderer.render(scene, camera);
+  }
 }

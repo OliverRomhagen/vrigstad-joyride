@@ -1,11 +1,13 @@
 import '../three-legacy';
 import * as THREE from 'three';
 import { type BuildingShape, forEachBuilding } from '../buildings';
+import { ChunkMap } from '../chunks';
 import type { Building, WorldData } from '../data';
 import type { Heightfield } from '../heightfield';
 
-// Walls, roofs and spires of every building. The pages build them differently: the game paints each house in one
-// mesh with vertex colours, the map groups them by material so a theme change only recolours the materials.
+// Walls, roofs and spires of every building. The pages build them differently: the game paints each house with vertex
+// colours, in one mesh per chunk of the world, so the houses out of view are culled; the map, which shows the whole
+// village from above, groups them by material so a theme change only recolours the materials.
 
 type Surface = 'wallFoot' | 'wallTop' | 'roof';
 
@@ -17,17 +19,22 @@ const counterClockwise = <T>(points: T[], winding: number) => (winding > 0 ? [..
 
 /**
  * Emits the shell's triangles, three vertices each: walls, then the roof, then the spire. Front faces point out of the
- * building, whichever way round the footprint is listed: an inverted-hull outline needs that (#206).
+ * building, whichever way round the footprint is listed: an inverted-hull outline needs that (#206). The walls stop
+ * `wallDrop` m below the roof's edge.
  */
-function eachShellVertex(shape: BuildingShape, emit: (x: number, y: number, z: number, surface: Surface) => void) {
+function eachShellVertex(
+  shape: BuildingShape,
+  emit: (x: number, y: number, z: number, surface: Surface) => void,
+  wallDrop = 0,
+) {
   const { ring, yAt, sides, outline, base, top, winding } = shape;
   const corners = counterClockwise(ring, winding);
   const m = corners.length;
   for (let i = 0; i < m; i++) {
     const start = corners[i];
     const end = corners[(i + 1) % m];
-    const startTop = yAt(start);
-    const endTop = yAt(end);
+    const startTop = yAt(start) - wallDrop;
+    const endTop = yAt(end) - wallDrop;
     emit(start.x, base, start.z, 'wallFoot');
     emit(end.x, base, end.z, 'wallFoot');
     emit(end.x, endTop, end.z, 'wallTop');
@@ -94,41 +101,53 @@ export interface PaintedShellOptions {
    * them. null leaves that building's shell out, for a caller that draws it itself.
    */
   colours: (shape: BuildingShape) => ShellColours | null;
-  /** called after each building's shell, to add triangles to the same mesh (a chimney) or build details of its own */
+  /** called after each building's shell, to add triangles to its chunk's mesh (a chimney) or build details of its own */
   extra?: (shape: BuildingShape, emit: EmitVertex) => void;
+  /**
+   * how far below the roof's edge a building's walls stop (m), for a caller whose `extra` closes the gap with eaves of its
+   * own: the roof then meets only the eave along its edge, not the wall too, so no crease is left under the eave's top
+   */
+  wallDrop?: (shape: BuildingShape) => number;
 }
 
 /**
- * Every building's shell in one mesh, coloured per vertex. Adds nothing to a scene. `dispose()` frees the geometry it
- * made; the material stays the caller's.
+ * Every building's shell, coloured per vertex, in one mesh per chunk of the world (world/chunks.ts): a building is in
+ * the chunk its `centre` falls in. Adds nothing to a scene. `dispose()` frees the geometry it made; the material stays
+ * the caller's.
  */
 export class PaintedBuildingShells {
-  readonly mesh: THREE.Mesh;
+  /** one mesh per chunk with a building in it */
+  readonly meshes: THREE.Mesh[];
 
   constructor(
     data: WorldData,
     heightfield: Pick<Heightfield, 'heightAt'>,
-    { material, colours, extra }: PaintedShellOptions,
+    { material, colours, extra, wallDrop }: PaintedShellOptions,
   ) {
-    const positions: number[] = [];
-    const vertexColours: number[] = [];
-    const emit: EmitVertex = (x, y, z, c) => {
-      positions.push(x, y, z);
-      vertexColours.push(c.r, c.g, c.b);
-    };
+    // each chunk's vertices: three numbers each in both lists, x, y, z and red, green, blue
+    const chunks = new ChunkMap(() => ({ positions: [] as number[], vertexColours: [] as number[] }));
     forEachBuilding(data, heightfield, shape => {
       const paint = colours(shape);
       if (!paint) return;
-      eachShellVertex(shape, (x, y, z, surface) => {
-        emit(x, y, z, surface === 'roof' ? paint.roof : surface === 'wallTop' ? paint.wall : paint.wallFoot);
-      });
+      const { positions, vertexColours } = chunks.at(shape.centre.x, shape.centre.z);
+      const emit: EmitVertex = (x, y, z, c) => {
+        positions.push(x, y, z);
+        vertexColours.push(c.r, c.g, c.b);
+      };
+      eachShellVertex(
+        shape,
+        (x, y, z, surface) => {
+          emit(x, y, z, surface === 'roof' ? paint.roof : surface === 'wallTop' ? paint.wall : paint.wallFoot);
+        },
+        wallDrop?.(shape),
+      );
       extra?.(shape, emit);
     });
-    this.mesh = shellMesh(positions, material, vertexColours);
+    this.meshes = chunks.all.map(({ positions, vertexColours }) => shellMesh(positions, material, vertexColours));
   }
 
   dispose() {
-    this.mesh.geometry.dispose();
+    for (const mesh of this.meshes) mesh.geometry.dispose();
   }
 }
 

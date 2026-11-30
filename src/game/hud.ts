@@ -2,6 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts passes in what the HUD reads from the rest of the game.
 import type { Label } from '../world/data';
 import type { RoadNetwork } from '../world/roads';
+import { CarMode } from './cars';
 import { fmtKr, TRISS_KR } from './economy';
 import { LOW_HP } from './health';
 import { MAX_STARS } from './police';
@@ -17,12 +18,14 @@ export interface HudDeps {
   ground: HTMLCanvasElement; // the painted ground texture the minimap is cut from
   P(v: number): number; // world x or z (m) to a pixel on `ground`
   K: number; // pixels of `ground` per metre
+  paintBridgeRoads(ctx: CanvasRenderingContext2D): void; // the roads `ground` leaves out under the bridges, in world metres
   roads: Pick<RoadNetwork, 'nearestRoad' | 'lines'>;
   labels: readonly Label[];
-  cars: readonly (Point & { mode: string })[];
+  cars: readonly (Point & { mode: CarMode })[];
   places: readonly (Point & { kind: string })[];
   readonly stars: number;
   readonly pcar: unknown; // the player's car, which the minimap leaves out
+  readonly canChangeView: boolean; // the driver’s view is loaded and the player is in a car
   readonly blink: boolean; // the police lights' phase, so the minimap blinks with them
   readonly kr: number; // in your wallet: the plate follows it, so nothing that spends has to redraw it
 }
@@ -86,6 +89,8 @@ export class Hud {
   update(dt: number) {
     const { $ } = this.g;
     this.drawKr();
+    const viewHidden = !this.g.canChangeView;
+    if ($('p-view').hidden !== viewHidden) $('p-view').hidden = viewHidden;
     if (this.toastT > 0) {
       this.toastT -= dt;
       if (this.toastT <= 0.3) $('toast').style.opacity = '0';
@@ -151,13 +156,18 @@ export class Hud {
     mctx.fillStyle = '#6f9a5e';
     mctx.fillRect(0, 0, MW, MW);
     mctx.drawImage(ground, P(T.x - MR), P(T.z - MR), MR * 2 * K, MR * 2 * K, 0, 0, MW, MW);
+    // the bridge roads over it, in world metres: the same square as the copy above, scaled to the minimap
+    const s = MW / (2 * MR);
+    mctx.setTransform(s, 0, 0, s, (MR - T.x) * s, (MR - T.z) * s);
+    this.g.paintBridgeRoads(mctx);
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
     const q = (v: number) => ((v / MR) * 0.5 + 0.5) * MW;
     for (const c of cars) {
       const dx = c.x - T.x,
         dz = c.z - T.z;
       if (c === pcar || Math.abs(dx) > MR || Math.abs(dz) > MR) continue;
-      mctx.fillStyle = c.mode === 'police' ? (blink ? '#2f6bff' : '#ff3b30') : '#ffffff';
-      const s = c.mode === 'police' ? 12 : 6;
+      mctx.fillStyle = c.mode === CarMode.POLICE ? (blink ? '#2f6bff' : '#ff3b30') : '#ffffff';
+      const s = c.mode === CarMode.POLICE ? 12 : 6;
       mctx.fillRect(q(dx) - s / 2, q(dz) - s / 2, s, s);
     }
     mctx.lineWidth = 3;

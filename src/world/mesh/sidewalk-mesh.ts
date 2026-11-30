@@ -1,8 +1,9 @@
 import '../three-legacy';
 import * as THREE from 'three';
+import { chunkCorner, chunkKeyAt, WORLD_CHUNK_M } from '../chunks';
 import { Surface } from '../data';
 import { Part, type Soup, type StreetscapeLayout } from '../streetscape';
-import { TILE_M } from './road-ribbons';
+import { worldUv } from './road-ribbons';
 
 /** sRGB colours of the streetscape, by part and surface; warm late-summer greys (#187 §9) */
 export interface StreetscapeColours {
@@ -31,8 +32,6 @@ export const STREETSCAPE_COLOURS: StreetscapeColours = {
 /** debug tints by source: mapped, derived, inferred */
 export const SOURCE_TINTS = [0x3fae5a, 0xe0b23a, 0xd0533f] as const;
 
-/** side of a batching chunk (m), the same chunking as #121 */
-const CHUNK_M = 250;
 /** the strongest per-strip lightness variation, as a share (±) */
 const TONE_SHARE = 0.03;
 
@@ -49,6 +48,12 @@ export interface SidewalkMeshOptions {
    * stay the caller's. Without one, a class's patches take the flat `road` colour.
    */
   roadMaterials?: readonly (THREE.Material | undefined)[];
+  /**
+   * the linear colour the ribbons give a surface (RoadRibbons.surfaceColour): the ribbons' materials are white and
+   * vertex-coloured, so the patches drawn with them carry the colour of their own road's surface (#399). Copied into
+   * `out`, which it returns
+   */
+  roadColour?: (surface: Surface, out: THREE.Color) => THREE.Color;
 }
 
 /** The colour of a triangle of the streetscape surface, sRGB. */
@@ -74,17 +79,17 @@ export function batchByChunk(
   soup: Soup,
   material: THREE.Material,
   colour: ((t: number, out: THREE.Color) => void) | null,
-  chunkM = CHUNK_M,
+  chunkM = WORLD_CHUNK_M,
 ) {
   const chunks = new Map<string, number[]>();
   const n = soup.part.length;
   for (let t = 0; t < n; t++) {
     const o = t * 9;
-    const cx = Number.isFinite(chunkM) ? Math.floor((soup.pos[o] + soup.pos[o + 3] + soup.pos[o + 6]) / 3 / chunkM) : 0;
-    const cz = Number.isFinite(chunkM)
-      ? Math.floor((soup.pos[o + 2] + soup.pos[o + 5] + soup.pos[o + 8]) / 3 / chunkM)
-      : 0;
-    const k = cx + ',' + cz;
+    const k = chunkKeyAt(
+      (soup.pos[o] + soup.pos[o + 3] + soup.pos[o + 6]) / 3,
+      (soup.pos[o + 2] + soup.pos[o + 5] + soup.pos[o + 8]) / 3,
+      chunkM,
+    );
     let list = chunks.get(k);
     if (!list) {
       list = [];
@@ -95,9 +100,7 @@ export function batchByChunk(
   const meshes: THREE.Mesh[] = [];
   const c = new THREE.Color();
   for (const [k, list] of [...chunks.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const [cx, cz] = k.split(',').map(Number);
-    const ox = cx * (Number.isFinite(chunkM) ? chunkM : 0);
-    const oz = cz * (Number.isFinite(chunkM) ? chunkM : 0);
+    const [ox, oz] = chunkCorner(k, chunkM);
     const pos = new Float32Array(list.length * 9);
     const col = colour ? new Float32Array(list.length * 9) : null;
     list.forEach((t, i) => {
@@ -137,7 +140,14 @@ export class SidewalkMesh {
 
   constructor(
     layout: Pick<StreetscapeLayout, 'surface' | 'roadPatches' | 'markings'>,
-    { surface, markings, colours = STREETSCAPE_COLOURS, debugSources = false, roadMaterials = [] }: SidewalkMeshOptions,
+    {
+      surface,
+      markings,
+      colours = STREETSCAPE_COLOURS,
+      debugSources = false,
+      roadMaterials = [],
+      roadColour,
+    }: SidewalkMeshOptions,
   ) {
     const s = layout.surface;
     const lin = new Map<number, THREE.Color>();
@@ -169,13 +179,13 @@ export class SidewalkMesh {
       }
       // the ribbon's own material: UVs in the same TILE_M scale, so the asphalt speckle matches. Patches are small and
       // few, so one mesh per class, as the ribbons have
-      for (const m of batchByChunk(patch, material, null, Infinity)) {
-        const pos = m.geometry.getAttribute('position');
-        const uv = new Float32Array(pos.count * 2);
-        for (let i = 0; i < pos.count; i++) {
-          uv[i * 2] = (pos.getX(i) + m.position.x) / TILE_M;
-          uv[i * 2 + 1] = (pos.getZ(i) + m.position.z) / TILE_M;
-        }
+      for (const m of batchByChunk(
+        patch,
+        material,
+        (t, out) => roadColour?.(patch.surface[t], out) ?? out.copy(linear(colours.road)),
+        Infinity,
+      )) {
+        const uv = worldUv(m.geometry.getAttribute('position').array, m.position.x, m.position.z);
         m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
         m.renderOrder = 6 - c;
         this.meshes.push(m);

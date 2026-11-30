@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BuildingIndex } from '../../../../src/world/buildings';
 import {
+  type Building,
+  BuildingKind,
   FurnitureCode,
   type FurniturePoint,
   LandUse,
@@ -148,9 +150,9 @@ describe('placeFurniture: lamps along roads', () => {
     expect(lamps.some(l => l.z > 0) && lamps.some(l => l.z < 0)).toBe(true);
   });
 
-  it('follows context: outskirts get nothing, residential streets lamps only, short ones none', () => {
+  it('follows context: outskirts get no lamps, residential streets lamps only, short ones none', () => {
     const outer = place({ world: { r: [MAIN()] }, profiles: [sides('outskirts')] });
-    expect(outer.placements).toEqual([]);
+    expect(kinds(outer.placements, 'street-lamp')).toEqual([]);
     const res = place({ world: { r: [road(RoadClass.STREET, [-200, 0, 200, 0])] } });
     expect(kinds(res.placements, 'street-lamp').length).toBeGreaterThan(0);
     expect(res.placements.every(p => p.kind === 'street-lamp' && p.modelId === 'lamp-arm-short')).toBe(true);
@@ -357,6 +359,177 @@ describe('placeFurniture: determinism', () => {
     const [, y, armM] = FURNITURE['street-lamp'].emitter!.offset;
     expect(Math.abs(e[0].z)).toBeCloseTo(Math.abs(lamps[0].z) - armM, 6); // the arm reaches over the road
     expect(e[0].y).toBeCloseTo(y, 6);
+  });
+});
+
+describe('placeFurniture: by the houses (#305)', () => {
+  // an eastbound residential street along z = 0; south (+z) is its right
+  const VILLAGATAN = () => road(RoadClass.STREET, [-300, 0, 300, 0], { i: 5000 });
+  // n 10 m houses south of the street, their north walls at z, the first from x = `from` and then every `step` m
+  const houses = (n: number, { z = 15, from = -200, step = 30 } = {}) =>
+    Array.from({ length: n }, (_, k): Building => ({ p: square(from + k * step, z, 10), h: 5, k: BuildingKind.OTHER }));
+  // a mapped driveway from the street's south edge to the north wall at z = 15, along x
+  const driveway = (x: number) =>
+    road(RoadClass.SERVICE, [x, ROAD_WIDTH_M[RoadClass.STREET] / 2, x, 15], { s: RoadUse.DRIVEWAY });
+
+  it('gives each house a mailbox at the street and one or two wheelie bins against its wall, all facing the street', () => {
+    const { placements } = place({ world: { r: [VILLAGATAN()], b: houses(6) } });
+    const mailboxes = kinds(placements, 'mailbox');
+    const bins = kinds(placements, 'wheelie-bin');
+    expect(mailboxes.length).toBe(6);
+    expect(bins.length).toBeGreaterThanOrEqual(6);
+    expect(bins.length).toBeLessThanOrEqual(12);
+    const edge = ROAD_WIDTH_M[RoadClass.STREET] / 2 + 1.4; // no sidewalk: the property line past the verge
+    for (const m of mailboxes) expect(m.z).toBeCloseTo(edge + FURNITURE.mailbox.depthM / 2, 6);
+    for (const b of bins) expect(b.z).toBeCloseTo(15 - 0.25 - FURNITURE['wheelie-bin'].depthM / 2, 6); // back to the north wall at z = 15
+    for (const h of houses(6)) {
+      const atHouse = bins.filter(b => b.x > h.p[0] && b.x < h.p[2]); // in front of its wall, x0 to x0 + 10
+      expect(atHouse.length).toBeGreaterThanOrEqual(1);
+      expect(atHouse.length).toBeLessThanOrEqual(2);
+    }
+    for (const p of [...mailboxes, ...bins]) expect(facing(p.rotationY)[1]).toBeLessThan(-0.9); // turned to the street, -z
+  });
+
+  it('keeps the mailboxes off the sidewalk: past its outer edge', () => {
+    const right = side('present', 1.5);
+    const { placements } = place({
+      world: { r: [VILLAGATAN()], b: houses(3) },
+      profiles: [sides('residential', side(), right)],
+    });
+    const outer = sidewalkCentreM(right, RoadClass.STREET)! + 0.75;
+    for (const p of kinds(placements, 'mailbox'))
+      expect(p.z - FURNITURE[p.kind].depthM / 2).toBeGreaterThanOrEqual(outer);
+  });
+
+  it('stands a street cabinet in the verge every few houses', () => {
+    const { placements } = place({ world: { r: [VILLAGATAN()], b: houses(14, { from: -250, step: 34 }) } });
+    const cabinets = kinds(placements, 'street-cabinet');
+    expect(cabinets.length).toBeGreaterThanOrEqual(2); // every 4 to 6 of 14 houses
+    expect(cabinets.length).toBeLessThanOrEqual(3);
+    expect(cabinets.every(c => c.z > 0)).toBe(true);
+  });
+
+  it('gives houses in the outskirts a shared mailbox stand, and bins at the houses', () => {
+    const { placements } = place({
+      world: { r: [VILLAGATAN()], b: houses(4, { step: 40 }) },
+      profiles: [sides('outskirts')],
+    });
+    expect(kinds(placements, 'mailbox-stand').map(p => p.modelId)).toEqual(['mailbox-stand-4']);
+    expect(kinds(placements, 'mailbox')).toEqual([]);
+    expect(kinds(placements, 'wheelie-bin').length).toBeGreaterThanOrEqual(4); // bins at every house, out here too
+    const lone = place({ world: { r: [VILLAGATAN()], b: houses(2, { step: 40 }) }, profiles: [sides('outskirts')] });
+    expect(kinds(lone.placements, 'mailbox').length).toBe(2); // too few for a stand: one each
+  });
+
+  it('leaves no house in the outskirts without a mailbox: a full stand, then the rest', () => {
+    // eight houses along 140 m: one stand takes six, and the two left over are too few for another
+    const { placements } = place({
+      world: { r: [VILLAGATAN()], b: houses(8, { step: 20 }) },
+      profiles: [sides('outskirts')],
+    });
+    const [stand, ...more] = kinds(placements, 'mailbox-stand');
+    expect(more).toEqual([]);
+    expect(stand.modelId).toBe('mailbox-stand-6');
+    expect(stand.x).toBeCloseTo(-200 + 5 + (5 * 20) / 2, 0); // in the middle of the six it serves, not at the first
+    expect(kinds(placements, 'mailbox').length).toBe(2);
+  });
+
+  it("keeps the bins off a mapped driveway, and inside the wall's ends, wherever the driveway meets the wall", () => {
+    // six houses, each with a driveway: at the middle of its wall, then nearer and nearer its west corner
+    const b = houses(6);
+    const at = [5, 4, 3, 2, 1, 0.5].map((dx, k) => b[k].p[0] + dx);
+    const { placements } = place({ world: { r: [VILLAGATAN(), ...at.map(driveway)], b } });
+    const bins = kinds(placements, 'wheelie-bin');
+    const { widthM } = FURNITURE['wheelie-bin'];
+    b.forEach((h, k) => {
+      const atHouse = bins.filter(p => p.x > h.p[0] && p.x < h.p[2]);
+      expect(atHouse.length).toBeGreaterThanOrEqual(1); // one of them, at least, finds room
+      for (const p of atHouse) {
+        expect(Math.abs(p.x - at[k])).toBeGreaterThan(ROAD_WIDTH_M[RoadClass.SERVICE] / 2 + widthM / 2); // not on it
+        expect(p.x - widthM / 2).toBeGreaterThanOrEqual(h.p[0]);
+        expect(p.x + widthM / 2).toBeLessThanOrEqual(h.p[2]);
+      }
+      if (atHouse.length === 2) expect(Math.abs(atHouse[0].x - atHouse[1].x)).toBeGreaterThan(widthM); // side by side
+    });
+    expect(bins.length).toBeGreaterThan(6); // some house has two
+  });
+
+  it("gives each house of a stand that can't stand a mailbox of its own", () => {
+    // four houses in the outskirts, their middles at x = -195 to -75: the stand would stand at -135, where a tree is
+    const standZ = ROAD_WIDTH_M[RoadClass.STREET] / 2 + 1.4 + FURNITURE['mailbox-stand'].depthM / 2;
+    const { placements } = place({
+      world: { r: [VILLAGATAN()], b: houses(4, { step: 40 }) },
+      profiles: [sides('outskirts')],
+      trees: [-135, standZ, 1],
+    });
+    expect(kinds(placements, 'mailbox-stand')).toEqual([]);
+    expect(kinds(placements, 'mailbox').length).toBe(4);
+  });
+});
+
+describe('placeFurniture: along the country roads (#305)', () => {
+  it('lines an outer primary road with posts on both sides, about every 50 m, facing the road', () => {
+    const { placements } = place({ world: { r: [MAIN()] }, profiles: [sides('outskirts')] });
+    const posts = kinds(placements, 'roadside-post');
+    for (const sgn of [-1, 1]) {
+      const side = posts.filter(p => Math.sign(p.z) === sgn);
+      expect(side.length).toBeGreaterThanOrEqual(10); // 600 m of road
+      const xs = side.map(p => p.x).sort((a, b) => a - b);
+      const gaps = xs.slice(1).map((x, i) => x - xs[i]);
+      for (const gap of gaps) {
+        expect(gap).toBeGreaterThanOrEqual(50 - 2 * 4 - 1e-9);
+        expect(gap).toBeLessThanOrEqual(50 + 2 * 4 + 1e-9);
+      }
+      expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThan(2); // jittered, not all shifted alike
+    }
+    for (const p of posts) {
+      expect(Math.abs(p.z)).toBeCloseTo(ROAD_WIDTH_M[RoadClass.PRIMARY] / 2 + 0.6, 6); // just past the carriageway
+      const [fx, fz] = facing(p.rotationY);
+      expect(Math.abs(fx)).toBeLessThan(1e-9);
+      expect(Math.sign(fz)).toBe(-Math.sign(p.z)); // the reflector to the road
+      expect(p.source).toBe('procedural');
+    }
+  });
+
+  it('puts none in the built-up area, nor along streets and tracks in the outskirts', () => {
+    expect(kinds(place({ world: { r: [MAIN()] } }).placements, 'roadside-post')).toEqual([]); // residential
+    for (const c of [RoadClass.STREET, RoadClass.TRACK]) {
+      const { placements } = place({ world: { r: [road(c, [-300, 0, 300, 0])] }, profiles: [sides('outskirts')] });
+      expect(kinds(placements, 'roadside-post')).toEqual([]);
+    }
+  });
+
+  it('keeps posts out of a farm track’s or service road’s mouth too, but not where a road only continues', () => {
+    for (const c of [RoadClass.SERVICE, RoadClass.TRACK]) {
+      // the main road from x = -300 gets a post about every 50 m from x = -275, so one would stand by x = 25
+      const main = road(RoadClass.PRIMARY, [-300, 0, 25, 0, 300, 0], { i: 1000 }),
+        side = road(c, [25, 0, 25, 200]);
+      const { placements } = place({ world: { r: [main, side] }, profiles: [sides('outskirts'), sides('outskirts')] });
+      const posts = kinds(placements, 'roadside-post');
+      expect(posts.length).toBeGreaterThan(0);
+      for (const p of posts) expect(Math.abs(p.x - 25)).toBeGreaterThanOrEqual(10);
+    }
+    // the main road in two pieces that meet at x = 0, as OSM splits a way: no gap there beyond the usual spacing. The
+    // western piece is 282 m, so its last post stands about 7 m from the join, where a junction keep would drop it
+    const west = road(RoadClass.PRIMARY, [-282, 0, 0, 0], { i: 1001 }),
+      east = road(RoadClass.PRIMARY, [0, 0, 300, 0], { i: 1002 });
+    const split = kinds(
+      place({ world: { r: [west, east] }, profiles: [sides('outskirts'), sides('outskirts')] }).placements,
+      'roadside-post',
+    );
+    const xs = split
+      .filter(p => p.z > 0)
+      .map(p => p.x)
+      .sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeLessThanOrEqual(50 + 2 * 4 + 2 * 2 + 1e-9);
+  });
+
+  it('keeps posts out of a side road’s mouth', () => {
+    const side = road(RoadClass.STREET, [0, 0, 0, 200]);
+    const { placements } = place({ world: { r: [MAIN(), side] }, profiles: [sides('outskirts'), sides('outskirts')] });
+    const posts = kinds(placements, 'roadside-post');
+    expect(posts.length).toBeGreaterThan(0);
+    for (const p of posts) expect(Math.hypot(p.x, p.z)).toBeGreaterThanOrEqual(10);
   });
 });
 
