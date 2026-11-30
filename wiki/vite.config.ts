@@ -31,7 +31,7 @@ export default defineConfig({
     }),
     sveltekit({
       // its own folder, not dist/: the adapter empties its output, and the game's build fills dist/. CI copies it into dist/ after
-      // the game's build, so one deploy serves both: the game at the root, the wiki at wiki/ and the marketing page at about/.
+      // the game's build, so one deploy serves both: the marketing page at the root, the game at play/ and the wiki at wiki/.
       adapter: adapter({ pages: '../dist-site', assets: '../dist-site' }),
       extensions: ['.svelte', '.md', '.svx'],
       // served next to the game on GitHub Pages: BASE_PATH=/vrigstad-joyride npm run build

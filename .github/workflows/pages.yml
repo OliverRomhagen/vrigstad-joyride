@@ -50,10 +50,10 @@ jobs:
           folder: site
           branch: gh-pages
           # one pattern per line; the site's pages too when it didn't build, so the live site keeps the last one that did
-          clean-exclude: ${{ steps.wiki.outcome == 'failure' && fromJSON('"pr-preview\nwiki\nabout\nabout.html\n_app"') || 'pr-preview' }}
+          clean-exclude: ${{ steps.wiki.outcome == 'failure' && fromJSON('"pr-preview\nindex.html\nwiki\nabout\nabout.html\n_app"') || 'pr-preview' }}
           # The default force push would drop a preview pushed to gh-pages since the checkout; rebase onto it instead
           force: false
       - if: steps.wiki.outcome == 'failure'
         run: |
-          echo "::error::The site didn't build (see its step above). The game is deployed; the live site keeps the last wiki and about page that built."
+          echo "::error::The site didn't build (see its step above). The game is deployed; the live site keeps the last front page, wiki and about page that built."
           exit 1
