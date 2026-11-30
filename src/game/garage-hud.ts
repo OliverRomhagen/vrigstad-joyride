@@ -13,7 +13,7 @@ export interface GarageHudDeps {
   carName(): string; // the car on the lift
   freeCursor(): boolean; // lets go of a locked mouse, so you can click round the screen; true when it was locked
   lockCursor(): void; // takes the mouse back
-  getOut(): void; // puts you on foot beside the car, as Kliv ur on the lift's menu does
+  getOut(): void; // puts you on foot beside the car: the garage's Kliv ur, since E on the lift opens the garage
 }
 
 // what a button on the screen does, as its data-act says: `<act>` or `<act>:<argument>`

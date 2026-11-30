@@ -3,7 +3,7 @@
 // choices and the try-on. garage-hud.ts draws it. No three.js or DOM here.
 
 import { wrap } from '../world/math';
-import type { Car } from './cars';
+import { type Car, NO_FLAT } from './cars';
 import { fmtKr, type Wallet } from './economy';
 import { tooFastToGetOut } from './player';
 import type { Decal } from './sim/paint-jobs';
@@ -272,9 +272,17 @@ export class Garage {
       fmtKr(o.paints.find(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))?.kr ?? 0);
     switch (this.cat) {
       case GARAGE_SHELVES.FIX:
-        return o.fixKr
-          ? '”Den där ' + this.g.carName(c) + ' ä allt tilltufsad. ' + fmtKr(o.fixKr) + ', så blir den som ny.”'
-          : '”Fin ' + this.g.carName(c) + '! Va ska ja göra mä den?”';
+        if (!o.fixKr) return '”Fin ' + this.g.carName(c) + '! Va ska ja göra mä den?”';
+        if (c.dmg <= 0) return '”Punka, va? ' + fmtKr(o.fixKr) + ' för ett nytt däck, så rullar den rakt igen.”';
+        return (
+          '”Den där ' +
+          this.g.carName(c) +
+          ' ä allt tilltufsad' +
+          (c.flat === NO_FLAT ? '' : ', å punka på köpet') +
+          '. ' +
+          fmtKr(o.fixKr) +
+          ', så blir den som ny.”'
+        );
       case 'engine':
         return c.type === 'epa'
           ? '”En trimmad EPA? Dä har ja aldrig gjort förut. Aldrig nånsin.”'

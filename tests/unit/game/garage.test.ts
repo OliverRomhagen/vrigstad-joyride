@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Car } from '../../../src/game/cars';
+import { type Car, NO_FLAT } from '../../../src/game/cars';
 import { DECAL_KR, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '../../../src/game/economy';
 import { GARAGE_SHELVES, GARAGE_TAB_IDS, GARAGE_TABS, Garage } from '../../../src/game/garage';
 import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
@@ -23,6 +23,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
     decal: null,
     limiterOff: false,
     dmg: 0,
+    flat: NO_FLAT,
     x: LIFT.x + 1,
     z: LIFT.z,
     v: 0,
@@ -83,6 +84,18 @@ describe("Plåt-Pelle's garage", () => {
     t.garage.close();
     expect(t.car.color).toBe(own);
     expect(t.wallet.kr).toBe(0);
+  });
+
+  it('names a flat tyre on the mending shelf, alone or with the damage', () => {
+    const flat = onLift({ car: { dmg: 0, flat: 1 } });
+    flat.skroten.open();
+    expect(flat.garage.line()).toContain('Punka, va?');
+    const both = onLift({ car: { dmg: 40, flat: 2 } });
+    both.skroten.open();
+    expect(both.garage.line()).toContain('tilltufsad, å punka på köpet');
+    const dented = onLift({ car: { dmg: 40 } });
+    dented.skroten.open();
+    expect(dented.garage.line()).not.toContain('punka');
   });
 
   it('shows the car mended once Laga is picked, while its damage and the bill stay until you pay', () => {
