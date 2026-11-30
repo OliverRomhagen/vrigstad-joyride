@@ -33,6 +33,9 @@ export interface Sky {
   light: number; // ambient and sky brightness, 1 at midday
 }
 
+/** `?cycle=`: `off` holds the clock at the hour the day starts at. */
+export const CycleSetting = { OFF: 'off' } as const;
+
 export function makeClock(hour = START_H): DayClock {
   return { hour: clamp(Number.isFinite(hour) ? hour : START_H, DAWN_H, DUSK_H), night: 0 };
 }

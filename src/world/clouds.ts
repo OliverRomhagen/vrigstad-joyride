@@ -50,6 +50,10 @@ const CLOUD_EVOLVE_PER_S = 1 / 420;
 /** how long the sunlight takes to follow a cloud passing in front of the sun (s, exponential time constant) */
 export const SUN_SHADE_TAU_S = 1.6;
 
+/** `?cloudQuality=`: how many noise octaves the clouds take; a touch screen starts at low. */
+export const CloudQuality = { LOW: 'low', HIGH: 'high' } as const;
+export type CloudQuality = (typeof CloudQuality)[keyof typeof CloudQuality];
+
 export interface CloudConfig {
   /** 'off' draws no clouds and leaves the sunlight alone */
   cover: CloudCover | 'off';
@@ -61,7 +65,7 @@ export interface CloudConfig {
   /** scales the edge softness: above 1 softer, below 1 crisper */
   softness: number;
   /** 'low' draws fewer noise octaves and no self-shadowing, for slow GPUs */
-  quality: 'high' | 'low';
+  quality: CloudQuality;
 }
 
 /** a warm late-summer afternoon: partly cloudy, a light westerly breeze */
@@ -71,7 +75,7 @@ export const DEFAULT_CLOUDS: Readonly<CloudConfig> = {
   windFromDeg: 250,
   windSpeedMps: 7,
   softness: 1,
-  quality: 'high',
+  quality: CloudQuality.HIGH,
 };
 
 /** The part of URLSearchParams this reads; the world has no DOM types (tsconfig.sim.json). */
@@ -83,7 +87,7 @@ type Query = { get(name: string): string | null; has(name: string): boolean };
  * unreadable keeps the default; `coarse` (a touch screen) defaults the quality to low.
  */
 export function parseCloudConfig(q: Query, coarse = false): CloudConfig {
-  const c: CloudConfig = { ...DEFAULT_CLOUDS, quality: coarse ? 'low' : 'high' };
+  const c: CloudConfig = { ...DEFAULT_CLOUDS, quality: coarse ? CloudQuality.LOW : CloudQuality.HIGH };
   const cover = q.get('clouds');
   if (cover === 'off' || (cover && cover in CLOUD_PRESETS)) c.cover = cover as CloudConfig['cover'];
   const seed = Number(q.get('cloudSeed'));
@@ -94,7 +98,7 @@ export function parseCloudConfig(q: Query, coarse = false): CloudConfig {
   const soft = Number(q.get('cloudSoft'));
   if (q.has('cloudSoft') && soft > 0) c.softness = Math.min(Math.max(soft, 0.3), 3);
   const quality = q.get('cloudQuality');
-  if (quality === 'low' || quality === 'high') c.quality = quality;
+  if (quality === CloudQuality.LOW || quality === CloudQuality.HIGH) c.quality = quality;
   return c;
 }
 
@@ -194,7 +198,8 @@ export const evolveAt = (t: number) => mod(t * CLOUD_EVOLVE_PER_S, FIELD_PERIOD)
 const HIGH_OCTAVES = 5;
 export const LOW_OCTAVES = 3;
 /** Noise octaves for a quality; the shader and sunCover use the same, so the sun dims at the edge you see. */
-export const octavesFor = (quality: CloudConfig['quality']) => (quality === 'high' ? HIGH_OCTAVES : LOW_OCTAVES);
+export const octavesFor = (quality: CloudConfig['quality']) =>
+  quality === CloudQuality.HIGH ? HIGH_OCTAVES : LOW_OCTAVES;
 
 type CloudSample = { base: number; cluster: number; detail: number; qx: number; qz: number };
 const _field: CloudSample = { base: 0, cluster: 0, detail: 0, qx: 0, qz: 0 }; // sunCover's, every frame: no allocation
