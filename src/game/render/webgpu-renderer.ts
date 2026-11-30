@@ -6,7 +6,8 @@
 // ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky and
 // the water, and hides the shaders that have no port yet, so they're listed rather than throwing every frame.
 import * as THREE from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { densityFogFactor, fog, sRGBTransferEOTF, uniform } from 'three/tsl';
+import { ColorSpaceNode, WebGPURenderer } from 'three/webgpu';
 import type { WaterMaterial } from '../../world/mesh/water-material';
 import { WaterNodeMaterial } from '../../world/mesh/water-node-material';
 import type { Sky } from './sky';
@@ -31,8 +32,28 @@ export interface WebGPUStart {
   port: typeof portScene;
 }
 
+/**
+ * The game turns three's colour management off (three-legacy.ts). WebGLRenderer still decodes sRGB textures and encodes
+ * its output to sRGB then, but WebGPURenderer skips every conversion, so the frame comes out dark and saturated. This
+ * makes its conversions run as WebGLRenderer's do. A real move would turn colour management on instead (#600).
+ */
+function convertColoursAsWebGLDoes() {
+  const proto = ColorSpaceNode.prototype as unknown as { setup(this: unknown, builder: unknown): unknown };
+  const setup = proto.setup;
+  proto.setup = function (builder) {
+    const was = THREE.ColorManagement.enabled;
+    THREE.ColorManagement.enabled = true;
+    try {
+      return setup.call(this, builder);
+    } finally {
+      THREE.ColorManagement.enabled = was;
+    }
+  };
+}
+
 /** Makes the renderer and waits for its device; throws where neither WebGPU nor WebGL 2 can start. */
 export async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<WebGPUStart> {
+  convertColoursAsWebGLDoes();
   const forceWebGL = new URLSearchParams(search).get('gpu') === GpuBackend.WEBGL2;
   const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL });
   await renderer.init();
@@ -71,8 +92,17 @@ export async function startWebGPU(canvas: HTMLCanvasElement, search: string): Pr
  * Swaps the ported materials in, once the scene is built, and hides every mesh whose material can't be drawn yet.
  * Returns the names of what it hid, for the console and the PR.
  */
-function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMaterial[]): string[] {
+export function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMaterial[]): string[] {
   sky.mesh.material = skyNodeMaterial(sky.uniforms, sky.defines);
+  // WebGLRenderer adds fog after the output's sRGB encoding, so its colour is written in sRGB; this renderer adds it
+  // before, so the colour is decoded first. The daylight recolours it in place, which the uniform reads
+  if (scene.fog instanceof THREE.FogExp2) {
+    const { color, density } = scene.fog;
+    (scene as THREE.Scene & { fogNode: unknown }).fogNode = fog(
+      sRGBTransferEOTF(uniform(color)),
+      densityFogFactor(density),
+    );
+  }
   const ported = new Map<THREE.Material, THREE.Material>();
   for (const w of water) ported.set(w.material, new WaterNodeMaterial(w));
   const hidden = new Set<string>();
