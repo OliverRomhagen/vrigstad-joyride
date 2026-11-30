@@ -507,6 +507,22 @@ function upgradeHelp(u: Upgrade, c: Car) {
 // the colours a respray can give c: its type's other paints (he turns police cars away before this: refusesLift)
 const otherPaints = (c: Car) => c.T.cols.filter(p => p !== c.color);
 
+/**
+ * The paints by the names people type, in lower case: each of `stock`'s colours by paintName (several can share one, such as
+ * two reds), then his special paints by their own names. What the `car` command paints a car in.
+ */
+export function paintsByName(stock: readonly string[]): ReadonlyMap<string, readonly string[]> {
+  const names = new Map<string, string[]>();
+  const add = (name: string, paint: string) => {
+    const key = name.toLowerCase(),
+      paints = names.get(key) ?? [];
+    if (!paints.includes(paint)) names.set(key, [...paints, paint]);
+  };
+  for (const p of stock) add(paintName(p), p);
+  for (const { name, paint } of WORKSHOP_PAINTS) add(name, paint);
+  return names;
+}
+
 /** A paint's name in Swedish, as Plåt-Pelle would say it: from its hue and how light it is. `paint` is #rrggbb. */
 export function paintName(paint: string): string {
   const n = Number.parseInt(paint.slice(1), 16),
