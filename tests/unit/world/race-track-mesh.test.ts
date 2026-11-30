@@ -10,7 +10,11 @@ const circle = Array.from({ length: 94 }, (_, k) => {
 
 describe('raceTrackMesh', () => {
   it('faces every triangle up, so the dirt is seen from above', () => {
-    const mesh = raceTrackMesh([{ i: 1, loop: circle }], () => 0, new THREE.MeshBasicMaterial());
+    const mesh = raceTrackMesh(
+      [{ i: 1, loop: circle }],
+      { heightAt: () => 0, groundAt: () => 0 },
+      new THREE.MeshBasicMaterial(),
+    );
     const p = mesh.geometry.getAttribute('position');
     const idx = mesh.geometry.getIndex()!;
     for (let t = 0; t < idx.count; t += 3) {
@@ -19,6 +23,20 @@ describe('raceTrackMesh', () => {
       );
       const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
       expect(normal.y).toBeGreaterThan(0);
+    }
+  });
+
+  it('lets the dirt take the features and the apron slope down to the terrain', () => {
+    const mesh = raceTrackMesh(
+      [{ i: 1, loop: circle }],
+      { heightAt: () => 12, groundAt: () => 10 },
+      new THREE.MeshBasicMaterial(),
+    );
+    const p = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const offset = Math.abs(Math.hypot(p.getX(i), p.getZ(i)) - 30);
+      if (offset < 3.6) expect(p.getY(i)).toBeCloseTo(12);
+      else if (offset > 3.6) expect(p.getY(i)).toBeCloseTo(10.04);
     }
   });
 });
