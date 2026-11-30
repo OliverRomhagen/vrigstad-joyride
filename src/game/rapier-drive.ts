@@ -203,16 +203,22 @@ export class RapierDrive {
 
   private addParked(o: Car) {
     const body = this.world.createRigidBody(this.R.RigidBodyDesc.dynamic());
-    // the whole car's height, from its wheels' bottom to its roof, so it rests on the ground and rolls onto its roof
+    this.fullHeight(body, o);
+    body.setTranslation({ x: o.x, y: this.deps.heightAt(o.x, o.z) + GROUND_TO_CENTRE_M + 0.02, z: o.z }, true);
+    body.setRotation({ x: 0, y: Math.cos(o.h / 2), z: 0, w: Math.sin(o.h / 2) }, true);
+    this.parked.set(o, { body, x: o.x, z: o.z });
+  }
+
+  // a car's whole height as its one collider (replacing the driven chassis box): from its wheels' bottom to its roof, so
+  // it rests on the ground and rolls onto its roof instead of sinking
+  private fullHeight(body: RAPIER.RigidBody, o: Car) {
+    for (let i = body.numColliders() - 1; i >= 0; i--) this.world.removeCollider(body.collider(i), false);
     this.world.createCollider(
       this.R.ColliderDesc.cuboid(o.T.widthM / 2, 0.7, o.T.lengthM / 2)
         .setTranslation(0, -0.03, 0)
         .setMass(MASS_KG),
       body,
     );
-    body.setTranslation({ x: o.x, y: this.deps.heightAt(o.x, o.z) + GROUND_TO_CENTRE_M + 0.02, z: o.z }, true);
-    body.setRotation({ x: 0, y: Math.cos(o.h / 2), z: 0, w: Math.sin(o.h / 2) }, true);
-    this.parked.set(o, { body, x: o.x, z: o.z });
   }
 
   // where the parked bodies went this step, for the cars (and so their models) to follow
@@ -245,7 +251,18 @@ export class RapierDrive {
     if (c !== this.bound) {
       this.drift = this.charge = this.boost = this.loose = 0; // a new car starts with no slide
       if (this.controller) this.world.removeVehicleController(this.controller);
-      if (this.body) this.world.removeRigidBody(this.body); // removes the body's colliders with it
+      this.controller = null;
+      // the car left keeps its body, roll and all, as a parked car with the whole car's height
+      if (this.body && this.bound) {
+        this.fullHeight(this.body, this.bound);
+        this.parked.set(this.bound, { body: this.body, x: this.bound.x, z: this.bound.z });
+      }
+      // a parked car that's driven now stops being a parked body: its driven body is made fresh
+      const old = this.parked.get(c);
+      if (old) {
+        this.world.removeRigidBody(old.body);
+        this.parked.delete(c);
+      }
       this.body = this.world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));
       this.world.createCollider(
         this.R.ColliderDesc.cuboid(c.T.widthM / 2, CHASSIS_HALF_H_M, c.T.lengthM / 2)

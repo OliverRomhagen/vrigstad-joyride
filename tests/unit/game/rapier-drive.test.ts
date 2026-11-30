@@ -137,6 +137,19 @@ describe('rapier drive', () => {
     expect(Math.hypot(offPath.x - 30, offPath.z + 20)).toBeLessThan(0.1);
   });
 
+  it('entering a parked car takes its body, and the car left keeps its own', async () => {
+    const drive = await createRapierDrive(flat);
+    const first = car();
+    const parked = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;
+    drive.step(first, 0, 0, false, 1 / 60, [parked]); // the parked car is near: it becomes a body
+    expect(drive.poseOf(parked)).not.toBeNull();
+    drive.step(parked, 0, 0, false, 1 / 60, [first]); // the player gets in
+    const inside = drive.poseOf(parked);
+    expect(inside).not.toBeNull();
+    expect(Math.hypot(inside!.position.x - parked.x, inside!.position.z - parked.z)).toBeLessThan(0.5);
+    expect(drive.poseOf(first)).not.toBeNull(); // the car left still has its body, roll and all
+  });
+
   it('turns right for a positive steer (heading grows toward +x, east)', async () => {
     const drive = await createRapierDrive(flat);
     const c = car();
