@@ -509,9 +509,17 @@ let rapierDrive: RapierDrive | null = null;
 if (lab.on('rapier-drive')) Promise.all([import('./rapier-drive'), import(/* @vite-ignore */ new URL('vendor/rapier.mjs', document.baseURI).href) as Promise<{ default: Rapier }>])
   .then(async ([m, rapier]) => { await rapier.default.init(); rapierDrive = m.makeRapierDrive(rapier.default, { heightAt: hAt, half: HALF, samples: heightfield.samples, buildings: D.b }); })
   .catch(err => console.warn('Lab: rapier-drive failed', err));
+// the Rapier car's model: placed on the ground, then turned by the body's own tilt (a roll shows); the model's forward is
+// the body's backward, so it's turned half a turn about y (the body's +z is the car's forward, the model's −z)
+const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+function placeRapierCar(c: Car) {
+  placeCar(meshed(c));
+  const q = rapierDrive!.rotation();
+  meshed(c).mesh.quaternion.set(q.x, q.y, q.z, q.w).multiply(_flip);
+}
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, half: HALF, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
-  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt), placeCar(meshed(c))) : lab.on('garage') ? (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
+  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt), placeRapierCar(c)) : lab.on('garage') ? (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
   updateTrisslott: dt => trisslott.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); vehicleVisuals.update(T, dt); priceTags.update(); garage?.settle(); placeGarage(); garageHud?.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs: (T, dt) => { updateNpcs(T, dt); ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats,
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,

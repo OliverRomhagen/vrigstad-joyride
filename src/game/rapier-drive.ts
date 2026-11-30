@@ -143,6 +143,11 @@ export class RapierDrive {
     c.st = steer;
   }
 
+  /** The body's orientation as Rapier has it (x, y, z, w): the car's tilt on a slope or a roll, which the model shows. */
+  rotation() {
+    return (this.body as RAPIER.RigidBody).rotation();
+  }
+
   // only the unit test reads it, to check the terrain's orientation: a ray dropped from far above
   // fallow-ignore-next-line unused-class-member
   groundY(x: number, z: number) {
