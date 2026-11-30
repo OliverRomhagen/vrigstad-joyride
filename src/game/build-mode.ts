@@ -1,6 +1,7 @@
-// The build mode (#779): `build` opens it. The player stands still and the mouse is free, so you pick a house with the
-// crosshair (F) or by clicking, drag it, nudge it with the arrow keys or WASD, and paint it in the panel. Save writes the
-// pending changes to src/world/edits.ts through the dev server. Dev mode only; a page module, so it uses the DOM.
+// The build mode (#779): `build` opens it. The world stops (no traffic, police or player), the camera becomes an editor
+// camera you zoom and pan, and the mouse is free. Pick a house with a click or F (the crosshair), drag it, nudge it with
+// the arrow keys or WASD (Shift for 2 m), and paint it in the panel. Save writes the pending changes to
+// src/world/edits.ts through the dev server. Dev mode only; a page module, so it uses the DOM.
 import * as THREE from 'three';
 import type { WorldData } from '../world/data';
 import { type BuildingEdit, mergePendingEdit } from '../world/edits';
@@ -9,12 +10,14 @@ import { buildingOnRay, type NearestBuilding } from './builder';
 export interface BuildModeDeps {
   base: WorldData; // the unedited data: keys come from it
   scene: THREE.Scene;
-  camera: THREE.Camera;
+  camera: THREE.PerspectiveCamera;
   canvas: HTMLCanvasElement;
   panel: HTMLElement;
-  /** the ground height under the player, to start the ray hit from */
-  groundHere(): number;
+  /** where the editor camera starts: the player, or the car they drive */
+  focus(): { x: number; y: number; z: number };
   groundAt(x: number, z: number): number;
+  /** the world stops while building: traffic, police and the player stand still; the camera is ours */
+  setPaused(on: boolean): void;
   save(edits: BuildingEdit[]): void;
   /** leaves the mouse lock, so the cursor is free in build mode */
   freeMouse(): void;
@@ -25,6 +28,24 @@ export interface BuildModeDeps {
 const STEP_M = 0.5; // one nudge, and the drag snaps to it
 const BIG_STEP_M = 2; // with Shift
 const DEFAULT_COLOUR = '#c8a060';
+const DIST_MIN_M = 8; // the editor camera's distance from its target
+const DIST_MAX_M = 400;
+const DIST_START_M = 60;
+const PITCH_START = 1; // radians below the horizon at the start: a view down on the village
+const PITCH_MIN = 0.2;
+const PITCH_MAX = 1.5;
+const ZOOM_PER_PX = 0.0015; // wheel pixels to a distance factor
+const PAN_PER_PX = 0.0015; // a drag pixel is this fraction of the distance
+const ORBIT_PER_PX = 0.005; // radians per drag pixel
+
+interface EditorView {
+  tx: number;
+  ty: number;
+  tz: number; // the point the camera looks at
+  yaw: number; // around the vertical axis
+  pitch: number;
+  dist: number;
+}
 
 const snap = (v: number) => Math.round(v / STEP_M) * STEP_M;
 const keyPoint = (key: string): [number, number] => key.split(',').map(Number) as [number, number];
@@ -36,7 +57,9 @@ export class BuildMode {
   private selected: NearestBuilding | null = null;
   private drag: { cx: number; cz: number; startX: number; startY: number; anchor: { x: number; y: number } } | null =
     null;
+  private look: { mode: 'pan' | 'orbit'; x: number; y: number } | null = null;
   private dragOffset = { dx: 0, dz: 0 };
+  private view: EditorView = { tx: 0, ty: 0, tz: 0, yaw: 0, pitch: PITCH_START, dist: DIST_START_M };
   private ghost: THREE.LineLoop | null = null;
   private readonly ghostMat = new THREE.LineBasicMaterial({ color: 0xffd34d, depthTest: false, transparent: true });
   private readonly ray = new THREE.Raycaster();
@@ -69,6 +92,11 @@ export class BuildMode {
     d.canvas.addEventListener('pointermove', e => this.pointerMove(e));
     d.canvas.addEventListener('pointerup', () => this.pointerUp());
     d.canvas.addEventListener('pointercancel', () => this.pointerUp());
+    // the editor camera: the wheel zooms, the right button pans and the middle button turns
+    d.canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
+    d.canvas.addEventListener('contextmenu', e => {
+      if (this.active) e.preventDefault();
+    });
   }
 
   /** `build` opens or closes it; `build on` / `build off` say which. Returns the line for the console. */
@@ -76,16 +104,66 @@ export class BuildMode {
     this.active = on;
     this.d.panel.hidden = !on;
     if (on) {
+      this.startView();
+      this.d.setPaused(true);
       this.d.freeMouse();
       this.d.closeConsole();
+      this.aimCamera();
       this.refresh();
-      return 'Build mode on. F picks the house under the crosshair, or click one. Arrows or WASD nudge it, drag moves it.';
+      return 'Build mode on. Wheel zooms, right-drag pans, middle-drag turns. F picks the house under the crosshair, or click one. Drag moves it, arrows or WASD nudge it.';
     }
+    this.d.setPaused(false);
     this.select(null);
     return 'Build mode off. Unsaved changes stay until you save or discard them.';
   }
 
-  /** The buildings, as the panel and the outline show them: the pending offset and paint folded in. */
+  /** The editor view starts above the player, looking the way the camera already looked. */
+  private startView() {
+    const f = this.d.camera.getWorldDirection(new THREE.Vector3());
+    const at = this.d.focus();
+    this.view = { tx: at.x, ty: at.y, tz: at.z, yaw: Math.atan2(-f.x, -f.z), pitch: PITCH_START, dist: DIST_START_M };
+  }
+
+  /** Places the camera on its orbit around the target and points it there. */
+  private aimCamera() {
+    const v = this.view;
+    const cp = Math.cos(v.pitch);
+    const cam = this.d.camera;
+    cam.position.set(
+      v.tx + Math.sin(v.yaw) * cp * v.dist,
+      v.ty + Math.sin(v.pitch) * v.dist,
+      v.tz + Math.cos(v.yaw) * cp * v.dist,
+    );
+    cam.lookAt(v.tx, v.ty, v.tz);
+    cam.updateMatrixWorld();
+  }
+
+  private pan(dx: number, dy: number) {
+    const v = this.view;
+    const k = v.dist * PAN_PER_PX;
+    const rx = Math.cos(v.yaw); // the camera's right, on the ground
+    const rz = -Math.sin(v.yaw);
+    const fx = -Math.sin(v.yaw); // away from the camera, on the ground
+    const fz = -Math.cos(v.yaw);
+    v.tx += (-dx * rx + dy * fx) * k;
+    v.tz += (-dx * rz + dy * fz) * k;
+  }
+
+  private orbit(dx: number, dy: number) {
+    const v = this.view;
+    v.yaw -= dx * ORBIT_PER_PX;
+    v.pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, v.pitch + dy * ORBIT_PER_PX));
+  }
+
+  private wheel(e: WheelEvent) {
+    if (!this.active) return;
+    e.preventDefault();
+    const v = this.view;
+    v.dist = Math.min(DIST_MAX_M, Math.max(DIST_MIN_M, v.dist * Math.exp(e.deltaY * ZOOM_PER_PX)));
+    this.aimCamera();
+  }
+
+  /** The offset the house is drawn at: its pending moves, plus the drag under way. */
   private offsetFor(key: string): [number, number] {
     let dx = 0;
     let dz = 0;
@@ -142,7 +220,7 @@ export class BuildMode {
 
   /** Where a ray meets the ground under it, iterated so a hill under the house doesn't shift the pick. */
   private groundHit(camRay: THREE.Ray): { x: number; z: number } | null {
-    let y = this.d.groundHere();
+    let y = this.d.groundAt(this.view.tx, this.view.tz);
     for (let i = 0; i < 3; i++) {
       this.plane.set(new THREE.Vector3(0, 1, 0), -y);
       if (!camRay.intersectPlane(this.plane, this.hit)) return null;
@@ -176,7 +254,16 @@ export class BuildMode {
   }
 
   private pointerDown(e: PointerEvent) {
-    if (!this.active || e.button !== 0) return;
+    if (!this.active) return;
+    if (e.button === 2) {
+      this.look = { mode: 'pan', x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (e.button === 1) {
+      this.look = { mode: 'orbit', x: e.clientX, y: e.clientY };
+      return;
+    }
+    if (e.button !== 0) return;
     this.aim(e.clientX, e.clientY);
     const hit = this.pickAimed();
     if (!hit) return;
@@ -189,7 +276,18 @@ export class BuildMode {
   }
 
   private pointerMove(e: PointerEvent) {
-    if (!this.active || !this.drag || !this.selected) return;
+    if (!this.active) return;
+    if (this.look) {
+      const dx = e.clientX - this.look.x;
+      const dy = e.clientY - this.look.y;
+      this.look.x = e.clientX;
+      this.look.y = e.clientY;
+      if (this.look.mode === 'pan') this.pan(dx, dy);
+      else this.orbit(dx, dy);
+      this.aimCamera();
+      return;
+    }
+    if (!this.drag || !this.selected) return;
     const { cx, cz, startX, startY, anchor } = this.drag;
     this.aim(anchor.x + e.clientX - startX, anchor.y + e.clientY - startY);
     const ground = this.groundHit(this.ray.ray);
@@ -199,6 +297,7 @@ export class BuildMode {
   }
 
   private pointerUp() {
+    this.look = null;
     if (!this.drag || !this.selected) return;
     this.drag = null;
     const { dx, dz } = this.dragOffset;

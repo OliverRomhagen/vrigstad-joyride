@@ -445,7 +445,8 @@ const saveBuildingEdits = (edits: BuildingEdit[]) => {
 // the build mode (#779): `build` opens it; the panel is in index.html
 const buildMode = new BuildMode({
   base: data as unknown as WorldData, scene, camera, canvas, panel: $('build-panel'),
-  groundHere: () => groundAt(player.x, player.z), groundAt, save: saveBuildingEdits,
+  focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
+  groundAt, save: saveBuildingEdits, setPaused: on => { game.paused = on; },
   freeMouse: () => { if (document.pointerLockElement) document.exitPointerLock(); },
   closeConsole: () => devcon.close(),
 });
