@@ -497,6 +497,12 @@ describe('aimAt', () => {
     expect(aimAt(10, 0, 0, 0, 0, 400, -500, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(Math.atan2(400, 500));
   });
 
+  it('throws a slow shot out of reach from a fast car forwards, not back over your shoulder', () => {
+    // 11 m/s from a car at 20 m/s north, at the ground 60 m ahead: far out of reach, and the lead would flip the aim
+    const a = aimAtMoving(11, 0, 1, 0, 0, 0, -60, 0, -20, { yaw: 0, pitch: 0 });
+    expect(Math.abs(a.yaw)).toBeLessThan(0.01);
+  });
+
   it("doesn't jump as the point crosses the edge of reach", () => {
     // 26 m/s reaches about 69 m on level ground; the pitch changes little either side of it
     const pitchAt = (m: number) => aimAt(26, 0, 0, 0, 0, 0, -m, { yaw: 0, pitch: 0 }).pitch,

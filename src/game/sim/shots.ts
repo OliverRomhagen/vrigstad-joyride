@@ -1004,9 +1004,14 @@ export function aimAtMoving(
   // the drift depends on the time in the air, which depends on the aim: a few rounds settle it
   for (let i = 0; (vx || vz) && i < AIM_ROUNDS; i++) {
     aimAt(speedMs, x, y, z, ax, ty, az, out);
-    const airS = Math.hypot(ax - x, az - z) / Math.max(0.01, Math.cos(out.pitch) * speedMs);
-    ax = tx - vx * airS;
-    az = tz - vz * airS;
+    const airS = Math.hypot(ax - x, az - z) / Math.max(0.01, Math.cos(out.pitch) * speedMs),
+      nx = tx - vx * airS,
+      nz = tz - vz * airS;
+    // out of reach the time in the air is overcounted, and a slow throw from a fast car would be aimed behind you: it
+    // can't land on the point anyway, so it keeps the last aim that still points towards it
+    if ((nx - x) * (tx - x) + (nz - z) * (tz - z) <= 0) break;
+    ax = nx;
+    az = nz;
   }
   return aimAt(speedMs, x, y, z, ax, ty, az, out);
 }
