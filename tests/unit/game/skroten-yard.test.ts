@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../../../src/game/render/vehicle-registry';
 import {
+  FENCE_PANEL_M,
   floorAt,
+  hallLevels,
   OWNER_UV,
   RAMP_M,
   RING_UV,
@@ -11,6 +13,7 @@ import {
   YARD,
   YARD_CAR_MODELS,
   type YardCar,
+  type YardSolid,
   yardFloorAt,
   yardLayout,
   yardToWorld,
@@ -124,16 +127,31 @@ describe('Skroten yard', () => {
     expect(ws.props.filter(p => p.kind === 'post')).toHaveLength(2);
   });
 
-  it('gives every outline you collide with a height, for Rapier: the fence above a person, the tyres below one', () => {
-    const y = yardLayout(FOOTPRINTS);
-    expect(y.solids.map(s => s.p)).toEqual(y.outlines);
-    for (const s of y.solids) expect(s.heightM).toBeGreaterThan(0);
-    const fenceRun = y.solids[0]!, // the first run of fence, west of the gate
-      tallest = Math.max(...y.solids.map(s => s.heightM)),
-      lowest = Math.min(...y.solids.map(s => s.heightM));
-    expect(fenceRun.heightM).toBeGreaterThan(1.8);
-    expect(tallest).toBe(6); // the workshop's walls
-    expect(lowest).toBeLessThan(1); // a stack of three tyres
+  it('stands every solid up from the ground: the fence a panel at a time on a slope, the hall to one level top, tyres below a person', () => {
+    const slope = (x: number, z: number) => 0.05 * x + 0.02 * z,
+      y = yardLayout(FOOTPRINTS, slope),
+      above = (s: YardSolid) => s.topY.map((top, k) => top - slope(s.p[k * 2]!, s.p[k * 2 + 1]!));
+    for (const s of y.solids.filter(s => s.bottomY === undefined))
+      for (const h of above(s)) expect(h).toBeGreaterThan(0.2);
+    // the fence's pieces stand 2.9 m over the ground at every corner, split as render/skroten.ts splits a run into panels
+    const fence = y.solids.filter(s => above(s).every(h => Math.abs(h - 2.9) < 1e-9)),
+      runLength = (f: (typeof y.fence)[number]) => Math.hypot(f.u1 - f.u0, f.v1 - f.v0);
+    expect(fence).toHaveLength(y.fence.reduce((n, f) => n + Math.max(1, Math.round(runLength(f) / FENCE_PANEL_M)), 0));
+    // the hall's walls, the door wall's two sides and the wall over the door reach its level top; that one starts at the
+    // door's top and is no outline, so cars drive in
+    const levels = hallLevels(y.workshop!),
+      over = y.solids.filter(s => s.bottomY !== undefined);
+    expect(y.solids.filter(s => s.topY.every(top => top === levels.top))).toHaveLength(y.workshop!.walls.length + 2);
+    expect(over).toHaveLength(1);
+    expect(over[0]!.bottomY).toBeCloseTo(levels.doorTop, 9);
+    expect(y.outlines).not.toContainEqual(over[0]!.p);
+    // the game's own collisions keep one outline per run of fence, its whole length, and every other solid's outline
+    y.fence.forEach((f, k) => {
+      const o = y.outlines[k]!;
+      expect(Math.hypot(o[2]! - o[0]!, o[3]! - o[1]!)).toBeCloseTo(runLength(f), 2); // to the centimetre: through the yard's frame, a 30 m run comes out 0.7 mm longer
+    });
+    expect(y.outlines).toHaveLength(y.solids.length - fence.length + y.fence.length - 1);
+    expect(Math.min(...y.solids.flatMap(above))).toBeLessThan(1); // a stack of three tyres
   });
 
   it('closes the fence at uMax without the hall', () => {

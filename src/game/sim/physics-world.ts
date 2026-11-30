@@ -175,10 +175,10 @@ export interface PhysicsWorldOptions {
   /** more fixed boxes, such as the shooting range's bank: each its middle and half its size (m) */
   blocks?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number }[];
   /**
-   * more fixed shapes, each a convex outline (flat [x, z, ...]) stood up from the ground to `heightM` above it: Skroten's
-   * fence, walls, wrecks and heaps (src/game/skroten-yard.ts)
+   * more fixed shapes, each a convex outline (flat [x, z, ...]) stood up to the height `topY` gives over each corner, from
+   * `bottomY`, or from below the ground without it: Skroten's fence, walls, wrecks and heaps (src/game/skroten-yard.ts)
    */
-  solids?: readonly { p: readonly number[]; heightM: number }[];
+  solids?: readonly { p: readonly number[]; topY: readonly number[]; bottomY?: number }[];
   /** the buildings, by their index in `data.b`, whose walls `solids` builds instead, such as Skroten's workshop with its door */
   passable?: readonly number[];
 }
@@ -1330,16 +1330,19 @@ function groundTriangles(field: Ground) {
 }
 
 /**
- * A solid's outline stood up as the corners of a prism: from below its lowest corner, so nothing slips under it on a
- * slope, to `heightM` above the ground at each corner, so a long fence's top follows the slope, for Rapier to wrap in a
- * convex hull.
+ * A solid's outline stood up as the corners of a prism, for Rapier to wrap in a convex hull: to its top over each corner,
+ * from its bottom, or from below its lowest corner on the ground, so nothing slips under it on a slope.
  */
-function solidPoints({ p, heightM }: { p: readonly number[]; heightM: number }, ground: Pick<Heightfield, 'heightAt'>) {
-  let lo = Infinity;
-  for (let i = 0; i < p.length; i += 2) lo = Math.min(lo, ground.heightAt(p[i]!, p[i + 1]!));
+function solidPoints(
+  { p, topY, bottomY }: { p: readonly number[]; topY: readonly number[]; bottomY?: number },
+  ground: Pick<Heightfield, 'heightAt'>,
+) {
+  let bottom = bottomY ?? Infinity;
+  if (bottomY === undefined)
+    for (let i = 0; i < p.length; i += 2) bottom = Math.min(bottom, ground.heightAt(p[i]!, p[i + 1]!) - WALL_FOOT_M);
   const points = new Float32Array(p.length * 3);
   for (let i = 0, k = 0; i < p.length; i += 2, k += 6)
-    points.set([p[i]!, lo - WALL_FOOT_M, p[i + 1]!, p[i]!, ground.heightAt(p[i]!, p[i + 1]!) + heightM, p[i + 1]!], k);
+    points.set([p[i]!, bottom, p[i + 1]!, p[i]!, topY[i / 2]!, p[i + 1]!], k);
   return points;
 }
 
