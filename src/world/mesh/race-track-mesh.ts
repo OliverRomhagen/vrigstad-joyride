@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RaceTrack } from '../data';
 import { TRACK_APRON_M, TRACK_HALF_W_M, TRACK_LIFT_M } from '../race-track';
+import { col } from '../three-legacy';
 
 /**
  * The raceway's dirt as one mesh: a strip either side of each racing line, following the terrain, with an apron of earth
@@ -17,8 +18,18 @@ export function raceTrackMesh(
 ) {
   const positions: number[] = [];
   const indices: number[] = [];
-  // four columns across the strip, from the apron's outer edge to its other: the dirt is the middle two
-  const OFFSETS = [-(TRACK_HALF_W_M + TRACK_APRON_M), -TRACK_HALF_W_M, TRACK_HALF_W_M, TRACK_HALF_W_M + TRACK_APRON_M];
+  // columns across the strip, from the apron's outer edge to its other. Two ruts run along the line, at 1.2 m either side
+  // (the line the bikes take), darker than the dirt; the apron is a shade darker still, so the edge of a jump reads
+  const H = TRACK_HALF_W_M,
+    A = TRACK_HALF_W_M + TRACK_APRON_M;
+  const OFFSETS = [-A, -H, -1.9, -1.2, -0.5, 0.5, 1.2, 1.9, H, A];
+  const APRON = col('#7a5238'),
+    DIRT = col('#8f6146'),
+    LIGHT = col('#9a6c4e'),
+    RUT = col('#5e3d2a');
+  const COLOURS = [APRON, DIRT, LIGHT, RUT, DIRT, DIRT, RUT, LIGHT, DIRT, APRON];
+  const COLS = OFFSETS.length;
+  const colors: number[] = [];
   const addStrip = (line: number[], closed: boolean) => {
     const n = line.length / 2;
     if (n < 2) return;
@@ -41,13 +52,15 @@ export function raceTrackMesh(
         // the dirt takes the features; the apron's outer edge is plain terrain, so the slope runs down to the ground
         const h = edge ? ground.groundAt(px, pz) + TRACK_LIFT_M : ground.heightAt(px, pz);
         positions.push(px, h, pz);
+        const c = COLOURS[OFFSETS.indexOf(o)];
+        colors.push(c.r, c.g, c.b);
       }
     }
     const segs = closed ? n : n - 1;
     for (let k = 0; k < segs; k++)
       for (let j = 0; j < OFFSETS.length - 1; j++) {
-        const a = base + 4 * k + j,
-          c = base + 4 * ((k + 1) % n) + j;
+        const a = base + COLS * k + j,
+          c = base + COLS * ((k + 1) % n) + j;
         // wound so the normals point up: seen from above, the dirt and the apron are their front faces
         indices.push(a, a + 1, c, a + 1, c + 1, c);
       }
@@ -58,6 +71,7 @@ export function raceTrackMesh(
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return new THREE.Mesh(geometry, material);

@@ -13,7 +13,7 @@ const BERM_H_M = 1.0; // at the outer edge
 const BERM_EASE_M = 8; // the berm rises over this much track at its ends
 // Tables: a straight at least this long gets one, centred on it: a ramp up, a flat top, a ramp down (m, m, m, m)
 const TABLE_MIN_RUN_M = 45;
-const TABLE_RAMP_UP_M = 4;
+const TABLE_RAMP_UP_M = 2.5; // a steep take-off, as a dirt-bike kicker is, rounded at the lip
 const TABLE_TOP_M = 8;
 const TABLE_RAMP_DOWN_M = 7;
 export const TABLE_H_M = 1.6;
@@ -162,10 +162,10 @@ export class RaceTrackIndex {
           if (u < 0 || u > span) continue;
           const h =
             u < TABLE_RAMP_UP_M
-              ? (TABLE_H_M * u) / TABLE_RAMP_UP_M
+              ? TABLE_H_M * smooth(u / TABLE_RAMP_UP_M)
               : u < TABLE_RAMP_UP_M + TABLE_TOP_M
                 ? TABLE_H_M
-                : (TABLE_H_M * (span - u)) / TABLE_RAMP_DOWN_M;
+                : TABLE_H_M * smooth((span - u) / TABLE_RAMP_DOWN_M);
           this.lifts[at(i)] += h;
         }
       } else if (len >= ROLLER_MIN_RUN_M) {
