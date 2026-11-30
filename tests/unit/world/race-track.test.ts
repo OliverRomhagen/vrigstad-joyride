@@ -67,3 +67,14 @@ describe('RaceTrackIndex: features', () => {
     expect(short.heightAt(15, 0)).toBeCloseTo(flatBase, 1);
   });
 });
+
+describe('RaceTrackIndex: continuous height', () => {
+  it('changes height smoothly along a table, with no step between samples', () => {
+    const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40) }], ground);
+    let worst = 0;
+    for (let x = 30; x < 70; x += 0.1)
+      worst = Math.max(worst, Math.abs(index.heightAt(x + 0.1, 0) - index.heightAt(x, 0)));
+    // a 0.1 m step along a table's ramp (its steepest is about 0.6 m per m) is at most 0.06 m; a 2 m sample step was 1.25 m
+    expect(worst).toBeLessThan(0.1);
+  });
+});
