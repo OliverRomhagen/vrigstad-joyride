@@ -38,7 +38,8 @@ export function raceTrackMesh(
     for (let k = 0; k < segs; k++) {
       const a = base + 2 * k,
         c = base + 2 * ((k + 1) % n);
-      indices.push(a, c, a + 1, a + 1, c, c + 1);
+      // wound so the normal points up: seen from above, the dirt is its front face
+      indices.push(a, a + 1, c, a + 1, c + 1, c);
     }
   };
   for (const t of tracks) {
