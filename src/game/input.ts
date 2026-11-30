@@ -193,13 +193,17 @@ export class Input {
       if (!this.g.started) return;
       const k = KEYMAP[e.code],
         command = GAME_KEYS[e.code];
+      // the map is open: M or Esc closes it, before the menus can take Esc for the pause menu, and nothing else reaches the game
+      if (this.g.mapOpen) {
+        if (!e.repeat && (e.code === 'KeyM' || e.code === 'Escape')) this.g.map();
+        return;
+      }
       if (this.g.menuKey(e)) return;
-      if (e.code === 'KeyM' && !e.repeat) {
+      if (e.code === 'KeyM' && !e.repeat && !this.g.menuOpen) {
         this.releaseKeys(); // a key held into the map would have its keyup go to the map, not here
         this.g.map();
         return;
       }
-      if (this.g.mapOpen) return;
       if (k) {
         keys[k] = true;
         e.preventDefault();

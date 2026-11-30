@@ -635,8 +635,9 @@ test.describe('game (index.html)', () => {
     await page.goto('/index.html');
     await page.locator('#go').click();
     await keysNow(page, [['keydown', 'KeyM']]);
-    await expect(page.locator('iframe[title="Map of Vrigstad"]')).toHaveCount(1);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
     expect((await state(page)).mapOpen).toBe(true);
+    expect((await state(page)).paused).toBe(true); // the game pauses while the map is open
     // a driving key while the map is open does not move the player: the map has the keys
     const { x } = await state(page);
     await keysNow(page, [['keydown', 'KeyW']]);
@@ -646,8 +647,14 @@ test.describe('game (index.html)', () => {
       ['keyup', 'KeyW'],
       ['keydown', 'KeyM'],
     ]);
-    await expect(page.locator('iframe[title="Map of Vrigstad"]')).toHaveCount(0);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(0);
     expect((await state(page)).mapOpen).toBe(false);
+    // Esc closes it too, and does not open the pause menu on the way
+    await keysNow(page, [['keydown', 'KeyM']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
+    await keysNow(page, [['keydown', 'Escape']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(0);
+    expect((await state(page)).paused).toBe(false);
     expect(errors).toEqual([]);
   });
 

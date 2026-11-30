@@ -452,8 +452,9 @@ $('menu').addEventListener('click', () => pause.open());
 
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
-// M: the map over the game (#707), centred on the player (src/game/map-overlay.ts)
-const mapOverlay = new MapOverlay({ doc: document, focus: () => [player.x, player.z] });
+// M: the map over the game (#707): the minimap's ground, full screen, with the game paused (src/game/map-overlay.ts)
+const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, P, K, target: () => (game.inCar && game.pcar ? game.pcar : player),
+  places: () => places.list, onChange: open => { game.paused = open; } });
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || !!garageHud?.takeKey(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code),
   get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || inGarage(); }, get mapOpen() { return mapOverlay.open; }, map: () => mapOverlay.toggle(), get consoleOpen() { return devcon.isOpen; },
   action: () => { player.emote = null; action(); }, respawn: () => respawn(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit?.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296)

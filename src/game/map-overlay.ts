@@ -1,14 +1,18 @@
-// The map over the game (#707): M opens map.html centred on the player, in a frame laid over the page (ui/MapOverlay.svelte).
-// The frame is mounted when the map opens and unmounted when it closes, so the map's WebGL context and textures exist only
-// while it is shown.
-// shortcut: the game does not pause while the map is open, so a car coasts on with no steering; upgrade with a pause in loop.ts.
+// The map over the game (#707), flat and top-down as GTA's is: ui/MapOverlay.svelte draws the ground the minimap is cut from,
+// full screen. It reuses the page's canvas, so there is no second WebGL context, and the game pauses while it is open.
 // shortcut: no touch button yet; upgrade with the #707 touch button.
 import { mount, unmount } from 'svelte';
+import type { Place } from './places';
 import MapOverlayView from './ui/MapOverlay.svelte';
 
 export interface MapOverlayDeps {
   doc: Document;
-  focus(): readonly [x: number, z: number]; // the player, in metres from Torget (the map's ?focus takes the same)
+  ground: HTMLCanvasElement; // the painted ground the minimap is cut from
+  P(v: number): number; // world metres to a pixel on `ground`
+  K: number; // pixels of `ground` per metre
+  target(): { x: number; z: number; h: number }; // the player, or the car they drive
+  places(): readonly Place[];
+  onChange(open: boolean): void; // the game pauses while the map is open
 }
 
 export class MapOverlay {
@@ -31,13 +35,18 @@ export class MapOverlay {
   private show(): void {
     // a locked pointer sends every mouse event to the game's canvas, so the map could never be clicked: let it go
     if (this.g.doc.pointerLockElement) this.g.doc.exitPointerLock();
-    const [x, z] = this.g.focus();
-    this.view = mount(MapOverlayView, { target: this.g.doc.body, props: { x, z, onClose: () => this.close() } });
+    const { ground, P, K } = this.g;
+    this.view = mount(MapOverlayView, {
+      target: this.g.doc.body,
+      props: { ground, P, K, player: this.g.target(), places: this.g.places(), onClose: () => this.close() },
+    });
+    this.g.onChange(true);
   }
 
   private close(): void {
     if (!this.view) return;
     void unmount(this.view);
     this.view = null;
+    this.g.onChange(false);
   }
 }
