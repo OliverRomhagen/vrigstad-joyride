@@ -14,7 +14,8 @@ const MASS_KG = 1200; // shortcut: one mass for every car type, tune by feel
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
-const BRAKE_N = MASS_KG * 8; // shortcut: a first guess at the brake force, per wheel
+// Rapier's brake input is not a force in newtons: 150 gives about 18 m/s² (the existing model's BRAKE_MS2 is 21). Measured, not derived.
+const BRAKE = 150;
 const REVERSE_N = MASS_KG * 2.5; // shortcut: reverse is a flat push, not the engine's curve
 const WHEEL_FRICTION = 1000; // shortcut: Rapier's friction slip, a first guess; the feel will say
 const FRONT = [0, 1] as const; // wheel indices, as WHEEL in cars.ts
@@ -71,7 +72,7 @@ export class RapierDrive {
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     const engine = thr > 0 ? thr * MASS_KG * c.T.acc * Math.max(0, 1 - fwd / c.T.max) : thr * REVERSE_N;
     for (const i of REAR) ctl.setWheelEngineForce(i, engine);
-    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, brake ? BRAKE_N : 0);
+    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, brake ? BRAKE : 0);
     this.acc += dt;
     while (this.acc >= STEP_S) {
       ctl.updateVehicle(STEP_S);
@@ -145,6 +146,8 @@ export class RapierDrive {
     // step() is what stopped the spin). Lateral grip is at Rapier's default.
     for (let i = 0; i < 4; i++) {
       ctl.setWheelFrictionSlip(i, WHEEL_FRICTION);
+      ctl.setWheelSuspensionCompression(i, 10); // damped: with the default, a stop rebounded the car about 1 m/s backwards
+      ctl.setWheelSuspensionRelaxation(i, 10);
       ctl.setWheelSuspensionStiffness(i, 24);
       ctl.setWheelMaxSuspensionTravel(i, 0.3);
       ctl.setWheelSideFrictionStiffness(i, 1);

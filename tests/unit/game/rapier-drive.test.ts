@@ -76,6 +76,19 @@ describe('rapier drive', () => {
     expect(rate).toBeLessThan(1.2 * yawRate(v, 0.5, 2.8));
   });
 
+  it('brakes from 15 m/s to a stop in about a second, without rolling back', async () => {
+    const drive = await createRapierDrive(flat);
+    const c = car();
+    for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
+    let lowest = Infinity;
+    for (let i = 0; i < 120; i++) {
+      drive.step(c, 0, 0, true, 1 / 60); // two seconds with Space held
+      lowest = Math.min(lowest, c.v);
+    }
+    expect(c.v).toBeLessThan(0.5); // stopped
+    expect(lowest).toBeGreaterThan(-0.2); // and no rolling back past a walking pace
+  });
+
   it('turns right for a positive steer (heading grows toward +x, east)', async () => {
     const drive = await createRapierDrive(flat);
     const c = car();
