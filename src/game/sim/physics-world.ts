@@ -184,7 +184,7 @@ interface Target {
   spine: number;
   /** how far the middle of a car's capsule lies ahead of its origin, along its length (m): car-body.ts's spineAhead */
   ahead: number;
-  /** the car the player drives, or got out of within PHYSICS.LEFT_CAR_KEEPS_S: what it knocks over stays down (`keptByProp`) */
+  /** the car the player drives: what it knocks over stays down (`keptByProp`) */
   isDriven: boolean;
   /** the body it steers, so the loops over the targets need no map entries */
   body: Body;
@@ -268,11 +268,8 @@ export class PhysicsWorld {
   /** the last ray cast's hit, which the next one writes into instead of making a new one */
   private castHit: CastHit | undefined;
   private readonly carByCollider = new Map<number, CarBody>();
-  /** the car the player drives, or the one they last got out of while it still counts as theirs; null for neither */
+  /** the car the player drives, as `follow` was last told; null on foot */
   private yours: CarBody | null = null;
-  /** the car the player last drove, and the step they got out of it at (Infinity while they're in it) */
-  private lastDriven: CarBody | null = null;
-  private leftAtStep = Number.POSITIVE_INFINITY;
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
@@ -392,8 +389,7 @@ export class PhysicsWorld {
   /**
    * Moves the cars and the player to where the game put them this frame, and brings the props near the cars into the
    * world. The player pushes what is loose but knocks nothing loose: walking past a mailbox leaves it standing. What
-   * `driven`, the car the player drives, knocks over stays down (`keptByProp`), and so does what a car they got out of
-   * knocks over within PHYSICS.LEFT_CAR_KEEPS_S: it rolls on, and what it hits is still their doing.
+   * `driven`, the car the player drives, knocks over stays down (`keptByProp`).
    */
   follow(
     cars: readonly CarBody[],
@@ -405,12 +401,7 @@ export class PhysicsWorld {
     this.viewerX = viewer.x;
     this.viewerZ = viewer.z;
     seen.clear();
-    if (driven) {
-      this.lastDriven = driven;
-      this.leftAtStep = Number.POSITIVE_INFINITY;
-    } else if (this.lastDriven && this.leftAtStep === Number.POSITIVE_INFINITY) this.leftAtStep = this.stepCount;
-    this.yours =
-      driven ?? (this.stepCount - this.leftAtStep < PHYSICS.LEFT_CAR_KEEPS_S / PHYSICS_STEP_S ? this.lastDriven : null);
+    this.yours = driven;
     for (const car of cars) {
       seen.add(car);
       let body = this.carBodies.get(car);
@@ -1064,10 +1055,11 @@ export class PhysicsWorld {
       return;
     }
     // a loose prop the player's car runs into is theirs from then on: one traffic knocked over that they throw on, and
-    // what it lays down after
+    // what it lays down after. Not while the car stands: a prop thrown against it parked isn't the player's doing
     const prop = i ?? j;
-    if (prop !== undefined && this.yours && this.carByCollider.get(i === undefined ? a : b) === this.yours)
-      this.keep(prop);
+    if (prop === undefined || !this.yours || this.carByCollider.get(i === undefined ? a : b) !== this.yours) return;
+    const body = this.carBodies.get(this.yours);
+    if (body && this.targets.get(body)?.moving) this.keep(prop);
   };
 
   /**

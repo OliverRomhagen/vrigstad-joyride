@@ -479,19 +479,19 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
-  it('counts what a car the player got out of knocks over as theirs, for PHYSICS.LEFT_CAR_KEEPS_S', () => {
-    // out of the car at 15 m/s, 6 m before the first mailbox and 90 m before the second: one hit at 0.4 s, one at 6 s
-    const w = world(flat, [mailbox(10, 0), mailbox(94, 0)]),
-      c = car(4, 0);
-    w.follow([c], null, c, c);
-    for (let i = 0; i < 7 * 60; i++) {
-      c.x += 15 * PHYSICS_STEP_S;
-      w.follow([c], null, c, null);
+  it('puts back a mailbox traffic throws against the car the player drives while it stands', () => {
+    const w = world(flat, [mailbox(10, 0)]),
+      c = car(0, 0),
+      mine = car(16, 0); // parked across the mailbox's way, the player in it
+    for (let i = 0; i < 3 * 60; i++) {
+      c.x = i < 60 ? c.x + 15 * PHYSICS_STEP_S : 500;
+      w.follow([c, mine], null, mine, mine);
       w.step(PHYSICS_STEP_S);
     }
-    expect(w.loosened).toEqual([0, 1]);
-    awayFor(w, [c], 100);
-    expect(w.loosened).toEqual([0]); // the first stays down; the second went back as traffic's do
+    expect(w.loosened).toEqual([0]);
+    mine.x = -500;
+    awayFor(w, [c, mine], 100);
+    expect(w.loosened).toEqual([]);
     w.dispose();
   });
 
