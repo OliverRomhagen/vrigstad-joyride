@@ -400,6 +400,70 @@ describe('PhysicsWorld', () => {
     }
   });
 
+  // puts the cars 500 m away, out of sight of every stand, and runs `s` seconds
+  const awayFor = (w: PhysicsWorld, cars: CarBody[], s: number) => {
+    for (const c of cars) c.x = 500;
+    w.follow(cars, null, cars[0] ?? { x: 500, z: 0 });
+    for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+  };
+
+  it('leaves a mailbox the player shot over down, and one it knocked over in turn', () => {
+    const w = world(flat, [mailbox(10, 0), mailbox(10, 1)]),
+      c = car(8, 4);
+    w.follow([c], null, c);
+    c.x += 1; // traffic passes: both join, anchored
+    w.follow([c], null, c);
+    w.knockProp(0, 10, 1.2, 0, 0, 0, 20); // shot at the top, towards the second
+    for (let i = 0; i < 2 * 60; i++) w.step(PHYSICS_STEP_S);
+    expect([...w.loosened].sort()).toEqual([0, 1]);
+    awayFor(w, [c], 100);
+    expect([...w.loosened].sort()).toEqual([0, 1]);
+    w.dispose();
+  });
+
+  it('stands a target the player knocked over up again, as targets are never kept', () => {
+    const w = world(flat, [{ ...mailbox(10, 0), isTarget: true }]);
+    w.knockProp(0, 10, 1.2, 0, 0, 0, 20);
+    expect(w.loosened).toEqual([0]);
+    awayFor(w, [], PHYSICS.TARGET_RESET_S + 2);
+    expect(w.loosened).toEqual([]);
+    w.dispose();
+  });
+
+  it('leaves a mailbox traffic knocked over down once the player drives into it', () => {
+    const w = world(flat, [mailbox(10, 0)]),
+      c = car(0, 0),
+      mine = car(-40, 0);
+    // traffic knocks it east, then the player's car comes along the same line and runs into it where it lies
+    for (let i = 0; i < 6 * 60; i++) {
+      if (i < 60) c.x += 15 * PHYSICS_STEP_S;
+      else c.x = 500;
+      mine.x += 15 * PHYSICS_STEP_S;
+      w.follow([c, mine], null, mine, mine);
+      w.step(PHYSICS_STEP_S);
+    }
+    expect(w.loosened).toEqual([0]);
+    awayFor(w, [mine, c], 100);
+    expect(w.loosened).toEqual([0]);
+    w.dispose();
+  });
+
+  it('counts what a car the player got out of knocks over as theirs, for PHYSICS.LEFT_CAR_KEEPS_S', () => {
+    // out of the car at 15 m/s, 6 m before the first mailbox and 90 m before the second: one hit at 0.4 s, one at 6 s
+    const w = world(flat, [mailbox(10, 0), mailbox(94, 0)]),
+      c = car(4, 0);
+    w.follow([c], null, c, c);
+    for (let i = 0; i < 7 * 60; i++) {
+      c.x += 15 * PHYSICS_STEP_S;
+      w.follow([c], null, c, null);
+      w.step(PHYSICS_STEP_S);
+    }
+    expect(w.loosened).toEqual([0, 1]);
+    awayFor(w, [c], 100);
+    expect(w.loosened).toEqual([0]); // the first stays down; the second went back as traffic's do
+    w.dispose();
+  });
+
   it('leaves a knocked mailbox down while the player is near where it lies, or where it stood', () => {
     for (const viewer of [
       { x: 10, z: 0 }, // at its stand

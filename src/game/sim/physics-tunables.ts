@@ -16,6 +16,8 @@ export const PHYSICS = {
   // what the player knocks over stays down, as a trail of what they did; at about 1.3 draw calls each, 40 is some 50
   // draw calls, and past it the oldest go back as traffic's do
   PROPS_KEPT_MAX: 40,
+  // a car you jump out of rolls on, and what it hits next is still your doing
+  LEFT_CAR_KEEPS_S: 5,
   // long enough to see it lie, short enough to shoot it again (the shooting range's, #545)
   TARGET_RESET_S: 4,
 };
@@ -51,6 +53,13 @@ export function registerPhysicsTunables(t: Tunables): void {
       min: 0, // 0: everything goes back, as before
       max: 1000,
       help: 'how many props you knocked over stay down; past it, the oldest go back on their stands',
+    },
+    LEFT_CAR_KEEPS_S: {
+      name: 'left-car-keeps-time',
+      unit: 's',
+      min: 0, // 0: only the car you're in counts as yours
+      max: 60,
+      help: 'how long a car you got out of still counts as yours: what it knocks over stays down',
     },
     TARGET_RESET_S: {
       name: 'target-reset-time',

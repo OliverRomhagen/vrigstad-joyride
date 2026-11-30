@@ -42,6 +42,7 @@ describe('registerPhysicsTunables', () => {
         .sort(),
     ).toEqual([
       'physics.gravity',
+      'physics.left-car-keeps-time',
       'physics.prop-join-distance',
       'physics.prop-respawn-distance',
       'physics.prop-respawn-time',

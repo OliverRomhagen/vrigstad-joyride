@@ -184,8 +184,8 @@ interface Target {
   spine: number;
   /** how far the middle of a car's capsule lies ahead of its origin, along its length (m): car-body.ts's spineAhead */
   ahead: number;
-  /** the car the player drives: what it knocks over stays down (`keptByProp`) */
-  driven: boolean;
+  /** the car the player drives, or got out of within PHYSICS.LEFT_CAR_KEEPS_S: what it knocks over stays down (`keptByProp`) */
+  isDriven: boolean;
   /** the body it steers, so the loops over the targets need no map entries */
   body: Body;
   /** one of the people, who push what is loose but knock nothing loose, so keep no prop in the world */
@@ -268,6 +268,11 @@ export class PhysicsWorld {
   /** the last ray cast's hit, which the next one writes into instead of making a new one */
   private castHit: CastHit | undefined;
   private readonly carByCollider = new Map<number, CarBody>();
+  /** the car the player drives, or the one they last got out of while it still counts as theirs; null for neither */
+  private yours: CarBody | null = null;
+  /** the car the player last drove, and the step they got out of it at (Infinity while they're in it) */
+  private lastDriven: CarBody | null = null;
+  private leftAtStep = Number.POSITIVE_INFINITY;
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
@@ -387,7 +392,8 @@ export class PhysicsWorld {
   /**
    * Moves the cars and the player to where the game put them this frame, and brings the props near the cars into the
    * world. The player pushes what is loose but knocks nothing loose: walking past a mailbox leaves it standing. What
-   * `driven`, the car the player drives, knocks over stays down (`keptByProp`).
+   * `driven`, the car the player drives, knocks over stays down (`keptByProp`), and so does what a car they got out of
+   * knocks over within PHYSICS.LEFT_CAR_KEEPS_S: it rolls on, and what it hits is still their doing.
    */
   follow(
     cars: readonly CarBody[],
@@ -399,6 +405,12 @@ export class PhysicsWorld {
     this.viewerX = viewer.x;
     this.viewerZ = viewer.z;
     seen.clear();
+    if (driven) {
+      this.lastDriven = driven;
+      this.leftAtStep = Number.POSITIVE_INFINITY;
+    } else if (this.lastDriven && this.leftAtStep === Number.POSITIVE_INFINITY) this.leftAtStep = this.stepCount;
+    this.yours =
+      driven ?? (this.stepCount - this.leftAtStep < PHYSICS.LEFT_CAR_KEEPS_S / PHYSICS_STEP_S ? this.lastDriven : null);
     for (const car of cars) {
       seen.add(car);
       let body = this.carBodies.get(car);
@@ -427,7 +439,7 @@ export class PhysicsWorld {
       target.radius = r;
       target.spine = half;
       target.ahead = ahead;
-      target.driven = car === driven;
+      target.isDriven = car === this.yours;
       // a parked car has joined what is near it already. Near is from the car's body, not its middle: a long car's
       // nose would otherwise be past a prop before a short join distance brought it into the world
       if (target.moving) this.joinNear(car.x, car.z, PHYSICS.PROP_JOIN_M + bodyReach(car));
@@ -800,7 +812,7 @@ export class PhysicsWorld {
         radius: 0,
         spine: 0,
         ahead: 0,
-        driven: false,
+        isDriven: false,
         body,
         person,
       };
@@ -878,7 +890,7 @@ export class PhysicsWorld {
   /** Knocks prop i loose if it's anchored and within `margin` of the car's capsule at (x, z), along (ux, uz). */
   private loosenIfNear(i: number, x: number, z: number, ux: number, uz: number, car: Target, margin: number) {
     if (!this.propBodies[i] || this.looseByProp[i]) return;
-    if (this.gapToCar(i, x, z, ux, uz, car) < margin) this.setLoose(i, car.driven);
+    if (this.gapToCar(i, x, z, ux, uz, car) < margin) this.setLoose(i, car.isDriven);
   }
 
   /**
@@ -931,7 +943,7 @@ export class PhysicsWorld {
             pz = s[k + 2] + az * along,
             on = Math.max(-spine, Math.min(spine, (px - tx) * ux + (pz - tz) * uz));
           if (Math.hypot(px - (tx + ux * on), pz - (tz + uz * on)) - radius < MOVER_TOUCH_M) {
-            this.setLoose(i);
+            this.setLoose(i, t.isDriven);
             break meeting;
           }
         }
@@ -1049,7 +1061,13 @@ export class PhysicsWorld {
       // one the player set going passes that on: a lamp they knocked into a mailbox lays it down for good too
       if (this.looseByProp[i]) this.setLoose(j, this.keptByProp[i] === 1);
       else if (this.looseByProp[j]) this.setLoose(i, this.keptByProp[j] === 1);
+      return;
     }
+    // a loose prop the player's car runs into is theirs from then on: one traffic knocked over that they throw on, and
+    // what it lays down after
+    const prop = i ?? j;
+    if (prop !== undefined && this.yours && this.carByCollider.get(i === undefined ? a : b) === this.yours)
+      this.keep(prop);
   };
 
   /**
@@ -1123,15 +1141,13 @@ export class PhysicsWorld {
    * go back as traffic's do, out of the player's sight.
    */
   private keepNewestKept() {
-    let kept = 0;
-    for (const i of this.loosened) kept += this.keptByProp[i];
-    for (; kept > PHYSICS.PROPS_KEPT_MAX; kept--) {
-      let oldest = -1;
-      for (const i of this.loosened)
-        if (this.keptByProp[i] && (oldest < 0 || this.looseAtStepByProp[i] < this.looseAtStepByProp[oldest]))
-          oldest = i;
-      this.keptByProp[oldest] = 0;
-    }
+    const { keptByProp, looseAtStepByProp } = this;
+    let count = 0;
+    for (const i of this.loosened) count += keptByProp[i];
+    if (count <= PHYSICS.PROPS_KEPT_MAX) return;
+    // once a second, and only past the limit: sorted once, so a limit lowered in the console by hundreds costs no more
+    const kept = this.loosened.filter(i => keptByProp[i]).sort((x, y) => looseAtStepByProp[x] - looseAtStepByProp[y]);
+    for (let k = 0; k < kept.length - PHYSICS.PROPS_KEPT_MAX; k++) keptByProp[kept[k]] = 0;
   }
 
   /** Whether prop i's stand is free of the cars, the player, the people and the other loose props. */
@@ -1229,6 +1245,13 @@ export class PhysicsWorld {
     for (let k = 0; k < this.looseAtCount; k++)
       if (Math.hypot(at[k * 2] - x, at[k * 2 + 1] - z) < PHYSICS.PROP_JOIN_M) return true;
     return false;
+  }
+
+  /** Makes loose prop i one the player knocked over, so it stays down, counted from now as their newest. */
+  private keep(i: number) {
+    if (!this.looseByProp[i] || this.keptByProp[i] || this.props[i].isTarget) return;
+    this.keptByProp[i] = 1;
+    this.looseAtStepByProp[i] = this.stepCount;
   }
 
   /** Knocks prop i loose; `byPlayer` when the player did it, so it stays down (`keptByProp`). */
