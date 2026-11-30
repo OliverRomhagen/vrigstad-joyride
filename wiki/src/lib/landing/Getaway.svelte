@@ -51,7 +51,7 @@ const focus = (el: HTMLElement) => el.focus({ preventScroll: true });
       >
         <b>{'★'.repeat(hud.stars)}</b>{'☆'.repeat(MAX_STARS - hud.stars)}
       </div>
-      <div class="time">{hud.time}</div>
+      <div class={['plate', 'time']}>{hud.time}</div>
     </div>
   </div>
   <div class="plate speed"><b class="kmh" data-testid="kmh">{hud.kmh}</b><span class="unit">km/h</span></div>

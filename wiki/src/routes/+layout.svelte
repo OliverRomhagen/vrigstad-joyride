@@ -66,6 +66,8 @@ function drawer(dialog: HTMLDialogElement) {
 </script>
 
 <svelte:head>
+  <!-- one tag for every page: the browser takes the first, so the about page's sky colour can't sit under the wiki's -->
+  <meta name="theme-color" content={here('/about') ? '#34495a' : '#e58a5c'}>
   <!-- without scripts the Menu button can't open the drawer: a phone shows the sidebar in the page instead -->
   <noscript>
     <style>

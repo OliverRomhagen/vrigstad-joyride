@@ -96,7 +96,7 @@
   color: #1a1a14;
 }
 .landing :is(a, button):focus-visible {
-  outline: 3px solid var(--sign);
+  outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
 @media (prefers-reduced-motion: reduce) {

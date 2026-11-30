@@ -81,7 +81,6 @@ let heroStars = $state(0);
     content="Every building and real street in Vrigstad, one borrowed Volvo 240. Free in your browser."
   >
   <meta property="og:image" content="{MEDIA}poster.png">
-  <meta name="theme-color" content="#34495a">
 </svelte:head>
 
 <div class={['landing', { sirens: heroStars === 3 }]}>
