@@ -37,7 +37,7 @@ import { nodeKey, RoadNetwork } from '../world/roads';
 import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '../world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
 import { FURNITURE_OVERRIDES, type FurnitureOverride } from '../world/furniture/overrides';
-import { furnitureExclusions, placeFurniture } from '../world/furniture/placement';
+import { furnitureExclusions, placeFurniture, previewFurniture } from '../world/furniture/placement';
 import { StreetFurniture } from '../world/mesh/street-furniture';
 import { DetailLevel } from '../world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '../world/mesh/vegetation-renderer';
@@ -362,6 +362,7 @@ const furniture = (function () {
   const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE }); scene.add(...draw.meshes);
   return { layout, draw, ms: performance.now() - t0 };
 })();
+const furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779)
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
 // after the furniture, which trunks keep clear of. ?veg=low|medium|high overrides the quality (touch screens get low until #72),
 // ?lod=near|medium|far shows one level everywhere, ?debug=vegetation tints by context
@@ -446,6 +447,18 @@ const saveBuildingEdits = (edits: BuildingEdit[], furnitureEdits: FurnitureOverr
 const buildMode = new BuildMode({
   base: data as unknown as WorldData, scene, camera, canvas, panel: $('build-panel'),
   furniture: () => furniture.layout.placements,
+  // the builder's preview (#779): the furniture as it was at load, with the unsaved edits applied, redrawn in place
+  furnitureChanged: pending => {
+    const placements = previewFurniture(furnitureAtLoad, pending);
+    const draw = new StreetFurniture(placements, { groundAt, debugSources: DEBUG_FURNITURE });
+    for (const mesh of furniture.draw.meshes) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    scene.add(...draw.meshes);
+    furniture.draw = draw;
+    furniture.layout = { ...furniture.layout, placements };
+  },
   focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
   groundAt, save: saveBuildingEdits, setPaused: on => { game.paused = on; },
   publish: async () => {

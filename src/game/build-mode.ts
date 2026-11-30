@@ -25,6 +25,8 @@ export interface BuildModeDeps {
   /** the world stops while building: traffic, police and the player stand still; the camera is ours */
   setPaused(on: boolean): void;
   save(edits: BuildingEdit[], furniture: FurnitureOverride[]): void;
+  /** redraws the street furniture with these unsaved edits on top of the game's list as it was at load */
+  furnitureChanged(pending: FurnitureOverride[]): void;
   /** opens a draft PR with the saved edits, as the developer's own GitHub account; resolves with a line to show */
   publish(): Promise<string>;
   /** leaves the mouse lock, so the cursor is free in build mode */
@@ -280,13 +282,20 @@ export class BuildMode {
       ...this.pendingFurniture,
       { op: 'add', key, kind, x, z, rotationY: 0, note: 'builder add' },
     ];
+    this.furnitureDirty();
     this.selectFurniture({ id: `ovr:${key}`, kind, x, z, rotationY: 0 });
+  }
+
+  /** Shows the unsaved furniture edits in the game at once: the game redraws the furniture from them. */
+  private furnitureDirty() {
+    this.d.furnitureChanged(this.pendingFurniture);
   }
 
   /** Records a furniture move as an absolute spot, replacing the earlier move of the same piece. */
   private moveFurniture(spot: FurnitureSpot, x: number, z: number, rotationY: number) {
     const rest = this.pendingFurniture.filter(o => !(o.op === 'move' && o.id === spot.id));
     this.pendingFurniture = [...rest, { op: 'move', id: spot.id, x, z, rotationY, note: 'builder move' }];
+    this.furnitureDirty();
     this.selectFurniture({ ...spot, x, z, rotationY });
   }
 
@@ -318,6 +327,7 @@ export class BuildMode {
         { op: 'remove', id: s.id, note: 'builder remove' },
       ];
     }
+    this.furnitureDirty();
     this.clearSelection();
   }
 
@@ -577,8 +587,24 @@ export class BuildMode {
     }
   }
 
+  /**
+   * The save reloads the page, so the reloaded game starts where the editor camera is, looking at the same spot: the edit
+   * is then in view at once. The URL's ?at= is the game's own start parameter (main.ts).
+   */
+  private keepViewForReload() {
+    const v = this.view;
+    const cam = this.d.camera.position;
+    const params = new URLSearchParams(location.search);
+    params.set(
+      'at',
+      [cam.x.toFixed(1), cam.z.toFixed(1), (v.yaw + Math.PI).toFixed(3), PITCH_START.toFixed(2)].join(','),
+    );
+    history.replaceState(null, '', `?${params}`);
+  }
+
   private save() {
     if (!this.unsavedCount()) return;
+    this.keepViewForReload();
     this.d.save(this.pending, this.pendingFurniture);
     this.pending = [];
     this.pendingFurniture = [];
@@ -608,6 +634,7 @@ export class BuildMode {
   private discard() {
     this.pending = [];
     this.pendingFurniture = [];
+    this.furnitureDirty();
     this.refresh();
   }
 }
