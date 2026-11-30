@@ -13,6 +13,7 @@ import type { Rnd } from '../world/random';
 import { NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
+import type { Emoting } from './emotes';
 import { damageCar } from './health';
 import { type Control, type Input, MouseButton } from './input';
 import type { Npc } from './pedestrians';
@@ -202,7 +203,7 @@ export interface PickadollDeps {
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
-  player: PlayerState & { mesh: Person };
+  player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
   cars: readonly RenderedCar[];
@@ -862,15 +863,21 @@ export class Pickadoll {
       this.raisedS = RAISED_S;
       this.fire(car, yaw, pitch);
     }
-    // the stance, drawn over the walk's arm swing: the right arm along the aim, or back for a throw
+    // the stance, drawn over the walk's arm swing or an emote's pose: the right arm along the aim, or back for a throw.
+    // The gun's arm stays out of an emote (#296): its sideways swing and shortened reach would turn or shrink the gun.
+    // Aiming, firing or a throw ends the emote, as E does, since its lean would tip the aim off the crosshair
     this.raisedS -= dt;
     const arms = player.mesh.arms,
       raised = aiming || this.raisedS > 0 || (pulling && !weapon.thrown);
     // the shot goes at the aim's own pitch; only the arm eases, and it starts from the aim when it comes up
     this.armPitch = raised ? this.armPitch + (pitch - this.armPitch) * (1 - Math.exp(-ARM_EASE_PER_S * dt)) : pitch;
     if (arms && !car && armed) {
-      if (this.isWindingUp) arms[1].rotation.x = WIND_UP_RAD;
-      else if (raised) arms[1].rotation.x = Math.PI / 2 + this.armPitch;
+      const stance = this.isWindingUp ? WIND_UP_RAD : raised ? Math.PI / 2 + this.armPitch : null;
+      if (stance !== null) {
+        player.emote = null;
+        arms[1].rotation.set(stance, 0, 0);
+      } else arms[1].rotation.z = 0;
+      arms[1].scale.y = 1;
     }
     // while the arm is up you keep facing the aim, as aiming does: walking then moves you sideways or back. Otherwise
     // the walk turned you to the way you walk between shots and each shot turned you back, a flicker with a quick weapon
