@@ -27,6 +27,11 @@ export const LAB_EXPERIMENTS = [
     cost: "A small download; in the driver's seat (V in a car), a simple interior of a few dozen meshes",
   },
   {
+    id: 'garage',
+    name: 'Plåt-Pelle’s garage',
+    cost: 'A small download and the showroom’s meshes at page load; one more screen of DOM when you open it on the lift',
+  },
+  {
     id: 'rapier',
     name: 'Rapier physics',
     cost: 'Downloads the Rapier physics engine (about 1.65 MB compressed) and steps a physics world every frame',

@@ -117,7 +117,7 @@ The automated review on each PR (Workflow, above) follows `.github/claude-review
 
 ### Claude Code in this repo
 
-Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the repo, so every collaborator's Claude Code has them. Agents advise; none edits tracked files, and `performance-analyst` runs commands to build and measure, in a scratch worktree. Some are adapted from [Claude Code Game Studios](https://github.com/donchitos/claude-code-game-studios) (MIT, see `LICENSE`). Each holds only its own expertise and points here for the rules, so a refactor doesn't make it wrong. Try one on a real task before relying on it, and drop one nobody reaches for (#255 lists what was left out). Claude can start any of them on its own when a request matches its description.
+Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the repo, so every collaborator's Claude Code has them. Agents advise; none edits tracked files, and `performance-analyst` runs commands to build and measure, in a scratch worktree. Some are adapted from [Claude Code Game Studios](https://github.com/donchitos/claude-code-game-studios) (MIT, see `LICENSE`). Each holds only its own expertise and points here for the rules, so a refactor doesn't make it wrong. Try one on a real task before relying on it, and drop one nobody reaches for (#255 lists what was left out). Claude can start any of them on its own when a request matches its description, except the skills marked `disable-model-invocation`, which run only when someone types them.
 
 | Reach for | When |
 |---|---|
@@ -138,6 +138,7 @@ Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the r
 | `/asset-audit` | Every model, image, sound and font has a licence, is used and fits a budget |
 | `/onboard` | A guide for a new collaborator's area |
 | `ticket-triage`, `/new-ticket` | Checking and filing issues (Tickets, above) |
+| `/vrigstad-focus` | What to work on next: reviews waiting on you, your stuck PRs, then new work. Runs only when you type it; this repo's own, so change it to fit how we work |
 
 ## Code style
 
