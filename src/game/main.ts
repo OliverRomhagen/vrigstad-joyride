@@ -1,6 +1,7 @@
 // The game page: creates the modules and connects them (#177). What each does is in its own file; the sections below
 // say where.
 import * as THREE from 'three';
+import { mount } from 'svelte';
 import { DebugOverlay } from './presentation/debug-overlay';
 import { filmGrain } from './presentation/grain-entry';
 import { cameraMoved } from './presentation/iso800-grain';
@@ -17,6 +18,7 @@ import type { Cockpit } from './render/cockpit';
 import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
+import type { RapierLabState } from './rapier-lab';
 import { LabFlags } from '../lab/flags';
 import { registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '../lab/lab-commands';
@@ -27,6 +29,7 @@ import { BuildingIndex } from '../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '../world/data';
 import { Heightfield } from '../world/heightfield';
 import { clamp, wrap } from '../world/math';
+import { col } from '../world/three-legacy';
 import { makeRnd } from '../world/random';
 import { nodeKey, RoadNetwork } from '../world/roads';
 import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '../world/streetscape';
@@ -34,12 +37,18 @@ import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
 import { FURNITURE_OVERRIDES } from '../world/furniture/overrides';
 import { furnitureExclusions, placeFurniture } from '../world/furniture/placement';
 import { StreetFurniture } from '../world/mesh/street-furniture';
+import { DetailLevel } from '../world/mesh/tree-models';
+import { VegetationQuality, VegetationRenderer } from '../world/mesh/vegetation-renderer';
+import { crownRadiusM, placeVegetation, VegetationContext } from '../world/vegetation';
+import { VEGETATION_PALETTE } from '../world/vegetation-palette';
 import { classifyStreetscape } from '../world/streetscape-rules';
 import { treeSpots } from '../world/trees';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
 import { WaterBodies } from '../world/water-shapes';
 import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } from './cars';
+import { lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
+import { CarGlow } from './render/car-glow';
 import { CatColony } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
@@ -52,6 +61,8 @@ import { installCaptureHook } from './capture-hook';
 import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey } from './menu';
 import { PauseMenu } from './pause-menu';
+import { Settings, SETTINGS } from './settings.svelte';
+import SettingsPanel from './ui/SettingsPanel.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
 import { Commands } from './commands';
@@ -67,6 +78,8 @@ import { KIOSK, type Place, Places } from './places';
 import { flipLimiter } from './sim/upgrades';
 import { CAT_SCRATCH_HP, canHurt, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
 import { HOME } from './player';
+import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
+import { PlayerPose } from './render/player-pose';
 import { Wanted } from './police';
 import { Ragdolls } from './ragdolls';
 import type { Pickadoll } from './pickadoll';
@@ -74,7 +87,7 @@ import { RagdollMeshes } from './render/ragdoll-meshes';
 import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
 import { FlakeWarmer } from './render/paint-flakes';
-import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, TRACTOR_CAB } from './render/models';
+import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
 import { buildStage, SUN_DIR, setUpRenderer } from './render/stage';
 import { ToonStyle } from './render/toon-style';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
@@ -82,10 +95,12 @@ import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames'
 import { type CarType, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
+import { registerPhysicsTunables } from './sim/physics-tunables';   // statically, though it's ?lab=rapier's: it must register before ?tune= applies
 import { registerTunableCommands } from './sim/tunable-commands';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
+import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
 
@@ -134,6 +149,11 @@ const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 const lab = LabFlags.fromSearch(location.search);
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
 
+// ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
+// localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved
+const settings = new Settings((() => { try { return localStorage; } catch { return null; } })());
+const celShaded = settings.get(SETTINGS.CEL_SHADED);   // read once: the houses are built for one look or the other
+
 // ---------- time of day: 05:00 to 19:00, then a short blend into the next morning (src/game/day-cycle.ts, src/game/render/daylight.ts) ----------
 // ?time=18.5 starts at that hour; ?cycle=off holds it there; the console's `time` changes both while you play (#575)
 const dayQs = new URLSearchParams(location.search);
@@ -170,7 +190,7 @@ buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and 
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop and carport become walls you can drive between
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 floorAt = (x, z) => yardFloorAt(yard, x, z, hAt);   // everyone stands on the even floors of Skroten's workshop and carport
-const windowFrames = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, skip: [SKROT_HALL, SKROT_CARPORT], flatWalls: true, boardSeams: true, toonWindows: true, windowFramesM: coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M });   // rolls rnd() for the house colours, before any tree spot
+const windowFrames = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, skip: [SKROT_HALL, SKROT_CARPORT], flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0 });   // rolls rnd() for the house colours, before any tree spot
 
 // ---------- trees: spruces and birches, each with its own shade, size and lean ----------
 const TREE_M2_PER_TRY = 110, TREE_ROAD_CLEARANCE_M = 2.5;   // one try at a tree per this much of a wood's bounding box; no trunk closer to a road's edge
@@ -198,8 +218,13 @@ ground.bakeTreeShadows(allTreeSpots, blobTex);
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
 const bodyMotion = new BodyMotion();
-const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => bodyMotion.addNode(c as RenderedCar, body));
-const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit?.reclip(c) });
+// car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck; dark is 0 until the dusk glow
+// ?lights=on|off forces the dark or the day for the lamps; dark is lightLevel's, set once a frame in updateVehicles; the procedural lamps and the glow are updated in updateBodies, once traffic has moved, so the glow doesn't trail a frame behind
+const lightsMode = lightsModeOf(dayQs.get('lights'));
+let dark = 0;
+const lamps = lampsOff(), lampsOf = (c: Car) => lampState(c, dark, game.clockS, lamps), carGlow = new CarGlow({ scene, doc: document });
+const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => bodyMotion.addNode(c as RenderedCar, body), c => lampsOf(c as RenderedCar));
+const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit?.reclip(c) });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
 const placeCar = carMeshes.placeCar.bind(carMeshes);
 // every car has its meshes: addCar attaches them before the Fleet holds it, so the sim's Car is a RenderedCar here
@@ -226,6 +251,7 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)
 const tunables = new Tunables();
 registerCarTunables(tunables);
+if (lab.on('rapier')) registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
 const tuneParam = new URLSearchParams(location.search).get('tune');
 if (tuneParam && !DEV) console.warn('?tune= works in dev mode only: add ?dev');
 else for (const err of tunables.override(tuneParam ?? '')) console.warn('?tune=', err);
@@ -254,6 +280,7 @@ const sunStreaks = dayQs.get('sunrays') === 'off' ? null : new SunStreaks({ sunD
 if (sunStreaks) scene.add(sunStreaks.object);
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { cameraRig.update(T, now, dt); cockpit?.update(); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
   windowFrames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413)
+  vegetation.draw.update(camera.position.x, camera.position.z);   // each chunk of town trees and bank greenery at its level of detail
   sunStreaks?.update(camera, sky.sun * skyDome.sunFactor, skyDome.sunShade, sun.color);
   if (filmGrain.enabled) { filmGrain.setMoving(cameraMoved(grainPos, grainQuat, camera.position, camera.quaternion)); grainPos.copy(camera.position); grainQuat.copy(camera.quaternion); } }
 
@@ -299,8 +326,11 @@ $('pets').addEventListener('click', () => { if (menuPlate.menuKind === 'pets') c
 function drawTreats() { const el = $('treats'); el.hidden = false; el.textContent = 'Cat treats: ' + game.treats; }
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
-const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, mesh: personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
+const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
 collide(player, 0.6); scene.add(player.mesh);
+const playerPose = new PlayerPose(player.mesh);   // walking, jumping and emotes (src/game/render/player-pose.ts)
+// why you can't start an emote now (src/game/emotes.ts), or null: the states the loop stops one in, and wading, where sit would sink your head
+function whyCantEmote(): EmoteRefusal | null { return game.inCar ? { code: EMOTE_REFUSAL.IN_CAR, text: 'Get out of the car first.' } : places.inside ? { code: EMOTE_REFUSAL.INDOORS, text: 'Come out of the house first.' } : player.floor === 0 && inWater(player.x, player.z) ? { code: EMOTE_REFUSAL.IN_WATER, text: 'Not in the water.' } : game.titleCardT > 0 || player.y > player.floor ? { code: EMOTE_REFUSAL.NOT_NOW, text: 'Not now.' } : null; }   // in the air; standing on a car is fine, in the lake too (#451)
 const jumpOk = () => !game.inCar && !places.inside && game.titleCardT <= 0;   // queue only where a jump can start, so a press inside a safehouse or under Gripen! can't fire as it ends
 const health = newHealth();
 const wallet = newWallet();
@@ -324,6 +354,24 @@ const furniture = (function () {
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
   const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE }); scene.add(...draw.meshes);
   return { layout, draw, ms: performance.now() - t0 };
+})();
+// ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
+// after the furniture, which trunks keep clear of. ?veg=low|medium|high overrides the quality (touch screens get low until #72),
+// ?lod=near|medium|far shows one level everywhere, ?debug=vegetation tints by context
+const VEG_DEBUG_TINT = { [VegetationContext.TOWN_GREEN]: col(0xe0a020), [VegetationContext.RIVERSIDE]: col(0x2080e0), [VegetationContext.OPEN_GRASS]: col(0xd040c0) };
+const vegetation = (function () {
+  const t0 = performance.now(), params = new URLSearchParams(location.search);
+  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined });
+  const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
+  const lod = ({ near: DetailLevel.NEAR, medium: DetailLevel.MEDIUM, far: DetailLevel.FAR } as Record<string, DetailLevel>)[params.get('lod') ?? ''];
+  const debug = params.get('debug') === 'vegetation';
+  const draw = new VegetationRenderer(layout.placements, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), quality, forceLevel: lod, tint: debug ? p => VEG_DEBUG_TINT[p.context] : undefined });
+  scene.add(...draw.meshes);
+  // a soft tint of the canopy on the ground, lighter than the forest's shadows: it shades, it doesn't stand in for the moving sun's
+  const contact: number[] = [];
+  for (const p of draw.kept) contact.push(p.x, p.z, 1.2 * crownRadiusM(p));   // only under what is drawn: low quality thins
+  ground.bakeTreeShadows(contact, blobTex, 0.25, 1);
+  return { layout, draw, quality, ms: performance.now() - t0 };
 })();
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
 const kioskCatMenus = new KioskCatMenus({ game, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats, drawHealth });
@@ -367,6 +415,7 @@ registerHealthCommands(commands, health, drawHealth);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
+registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
 registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: VEHICLES.map(v => v.id) });   // url clouds=clear time=18
@@ -381,18 +430,18 @@ debugOverlay?.registerCommands(commands);
 registerDayCommands(commands, dayClock, dayPace, () => daylight.apply(skyAt(dayClock, sky)));   // time <hour>
 
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
-// storage is a getter: reading localStorage itself throws where storage is blocked, and the menu catches that
-const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, get storage() { return localStorage; } });
+const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; } });
+mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 $('menu').addEventListener('click', () => pause.open());
 
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code),
   get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get consoleOpen() { return devcon.isOpen; },
-  action: () => action(), respawn: () => respawn(), rain: () => cashRain.makeItRain(), toggleView: () => cockpit?.toggle(),
+  action: () => { player.emote = null; action(); }, respawn: () => respawn(), rain: () => cashRain.makeItRain(), toggleView: () => cockpit?.toggle(),   // E and the Use button stop an emote at once, whatever E does next (#296)
   jump: () => { if (jumpOk()) game.jumpQ = true; },   // queue only where a jump can start (see jumpOk)
   look: (dx, dy) => { if (game.paused) return; // a drag that began before the pause would turn the camera all at once on Resume
-    const { lookSpeed, invertY } = pause.settings; dx *= lookSpeed; dy *= invertY ? -lookSpeed : lookSpeed;
+    const lookSpeed = settings.get(SETTINGS.LOOK_SPEED); dx *= lookSpeed; dy *= settings.get(SETTINGS.INVERT_LOOK) ? -lookSpeed : lookSpeed;
     if (pickadoll?.aimLook(dx, dy)) return;
     if (game.inCar) { view.lookOff = wrap(view.lookOff + dx * 0.006); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * 0.006);
     view.camPitch = clamp(view.camPitch + dy * 0.004, 0.06, 1.25); },
@@ -424,6 +473,8 @@ const actions = new Actions({ game, view, player, cars, places, wanted, health, 
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { $('count').textContent = 'Cars stolen: ' + game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
 const { nearestCar, action, respawn, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
+// macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
+new Macros(() => localStorage).registerCommands(commands);
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
 function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); }
 input.addControl({ codes: ['KeyT'], press: flipLimiterSwitch }).hold($('p-limiter'));   // a control: no flip with a menu or the console open
@@ -435,10 +486,10 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
 const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { return !kmenu.hidden; }, coarse, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), nearOwner: () => skroten.nearOwner(nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
 
 // ---------- main loop (src/game/loop.ts) ----------
-const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, half: HALF, game, view, player, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
+const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, half: HALF, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive, updateTraffic, knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
-  updateTrisslott: dt => trisslott.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs: (T, dt) => { updateNpcs(T, dt); ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats,
-  updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => bodyMotion.update(T, dt), updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
+  updateTrisslott: dt => trisslott.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); vehicleVisuals.update(T, dt); priceTags.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs: (T, dt) => { updateNpcs(T, dt); ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats,
+  updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
   timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, renderer.info); } });
 $('go').addEventListener('click', loop.startGame);
@@ -447,17 +498,27 @@ $('go').addEventListener('click', loop.startGame);
 installCaptureHook({ THREE, renderer, camera, game, view, player, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,
   action, addCar, removeCar, placeCar, carGeo, sun, SUN_DIR, wanted, places, wallet, TRISS_KR, vehicleVisuals: { state: (c: Car) => vehicleVisuals.state(meshed(c)) },
   followCamera: () => windowFrames?.update(camera.position.x, camera.position.z) }, location.search);
-loop.drawThrough(new ToonStyle(renderer, { coarse }));   // the world is drawn cel-shaded (#206), from the first frame
+// the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
+if (celShaded) {
+  const toonStyle = new ToonStyle(renderer, { coarse });
+  toonStyle.ink = settings.get(SETTINGS.OUTLINES);
+  settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; });
+  loop.drawThrough(toonStyle);
+}
+// ?lab=rapier runs a Rapier world beside the game's own collisions, where a car knocks mailboxes and bins over (#54, src/game/rapier-lab.ts)
+let rapierLab: RapierLabState | null = null;
+if (lab.on('rapier')) import('./rapier-lab').then(m => m.startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw,
+  cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addFrameUpdate: update => loop.addFrameUpdate(update) })).then(s => { rapierLab = s; }).catch(err => console.warn('Lab: rapier failed', err));
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {
   pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, get god() { return health.god; }, player, world: { groundAt, collide }, crowd, cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718) }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get inside() { return !!places.inside; } });
+    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718) }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; } });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get pickadoll() { return pickadoll?.state ?? null; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
-  vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, nearestCar,
-  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return dayClock.hour; }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, sunStreaks });
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+  vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, nearestCar,
+  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return dayClock.hour; }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; } }, sunStreaks });
 })();

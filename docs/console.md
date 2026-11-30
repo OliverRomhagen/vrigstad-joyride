@@ -12,7 +12,7 @@ registers against, what is built, and what comes next. The player-facing story i
  DevConsole (typed, Tab) ─┐
  E, touch         (input) │
  ?cmd= at start*    (url) ├─► Commands.run(line, source) ─► hooks ─► Command.run ─► wallet, pets, police, …
- binds, exec*    (script) │     │ access check                 (outermost first)        (their own API)
+ macro, binds*   (script) │     │ access check                 (outermost first)        (their own API)
  panels*          (panel) │     │ alias → name
  tests             (test) ┘     │
                                 └─► one line back ─► the console's output (the Log tab, later)
@@ -284,7 +284,8 @@ What a hook can rely on, and what it can't yet:
   that must see every run wraps `next()` in `try`.
 - **A command that runs another line** through the registry starts a call of its own, with source `console` unless it
   passes one. Record and Network would take that line as typed by a person and keep it twice. A command that runs lines
-  passes `call.source` on, and the Record hook keeps only the outermost call; both come with the Record hook.
+  passes a source on (`macro` passes `script`, see [Macros](#macros)), and the Record hook keeps only the outermost
+  call; how it tells the outermost call apart comes with the Record hook.
 
 ### Completion
 
@@ -296,6 +297,26 @@ on top of it (below). Only names complete, not aliases, so Tab offers each comma
 
 A line is split on spaces; there is no quoting. A `rest` argument gets the words left joined by single spaces, so
 `say hej   då` arrives as `hej då`.
+
+### Macros
+
+`macro add <name> <lines>` saves console lines, split on `;`, under a kebab-case name; `macro <name>` runs them in
+order and shows each line's answer; `macro list` (or `macro` alone) shows them, and `macro remove <name>` deletes one
+(#584). The rules are `Macros` in `src/game/macros.ts`, sim code: the page passes in where the saved ones are kept
+(`localStorage`, under `joyride.macros`), and with storage blocked they last for the visit.
+
+- **The lines run through the registry** with `commands.executeLines(text, 'script')`, which splits on `;` and stops
+  after the first line that isn't `ok`. `?cmd=` (step 7) will use the same function.
+- **A line that isn't done stops the macro**, a refusal named `macro-stopped` whose text ends with the line that
+  stopped it. A macro can run another, but one that would run itself, directly or in a circle, is refused
+  (`macro-loop`, for it and every macro that ran it), with the circle named.
+- **Hooks see the macro twice over:** the `macro` call with its own source, then each of its lines with source
+  `script`. A Record hook keeps one of the two; which, and how it tells a line inside a macro from a bind's, comes with
+  it (see Hooks).
+- **Built-in macros** are one list in `src/game/built-in-macros.ts`: a name, the lines as typed after `macro add`, and
+  a line of help each. Adding one is a line there. A saved macro can't take a built-in's name, and a built-in can't be
+  removed.
+- Not built: macros with arguments (`macro goto <place>`), and sharing them between browsers or in a link.
 
 ### Commands that take time
 
@@ -361,6 +382,8 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    (`health.ts`), `stars <0-3>` (`police.ts`), `go <place>` (also `tp`, `places.ts`), `car <model>` (`cars.ts`), and
    `fps [on]` and `errors clear` (the dev overlay, `presentation/debug-overlay.ts`) are built. Each one's rule gets a
    unit test in its module.
+   `emote <name>` (#296, `emotes.ts`) is the first `player` command outside the actions and the lab: `emote dance`, `kiss`, `finger`, `twerk`, `wave`,
+   `shrug`, `grodorna` or `sit`. The emotes sit under one name, as the tunables do under `tune`.
 3. **Tunables** (#217, built in #357). `src/game/sim/tunable-commands.ts` turns the registry's entries into
    `tune set <tunable> <value>`, `tune get <tunable>`, `tune list [prefix]` and `tune reset [tunable]`, with the key as
    a `choice` and the value as a `num` that the registry checks against the entry's range. They sit under `tune`, so
@@ -392,7 +415,8 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    to the Log when it is done.
 7. **Lines from outside the box.** `?cmd=god;go torget` runs at start in dev mode, with source `url`, so a preview
    link or a smoke test starts where it needs to; `exec <name>` and `bind <key> <line>` (dev) follow when someone
-   wants them. `;` separates lines in all of them.
+   wants them. `;` separates lines in all of them. Built: macros (#584, [Macros](#macros)), and with them
+   `commands.executeLines`, which `?cmd=` will use.
 8. **Commands into the sim step** (with #49). Today a command changes state the moment it runs, between frames. Once
    the sim steps on a fixed timestep, a command that changes sim state queues an intent that the next step applies,
    which is what replays and multiplayer need. The contract above stays; only what `run` does inside changes.

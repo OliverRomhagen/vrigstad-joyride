@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { sideSpanByRays } from '../../../../src/game/render/paint-decals';
+import { glassByRays, sideSpanByRays } from '../../../../src/game/render/paint-decals';
 
 // a box from y0 to y1, its face toward the car's right at x
 function box(x: number, y0: number, y1: number) {
@@ -46,5 +46,75 @@ describe('sideSpanByRays (where a side shows paint, for the rally number)', () =
 
   it('finds nothing where no paint shows', () => {
     expect(side([box(0.85, 0, 1)])(0, 1)).toBeNull();
+  });
+});
+
+// a flat panel, 2 m square, lying level at height y, from z0 to z1 along the car (one-sided, as a model's panels are)
+function sheet(y: number, z0: number, z1: number, side: THREE.Side = THREE.FrontSide) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, z1 - z0), new THREE.MeshBasicMaterial({ side }));
+  m.rotation.x = -Math.PI / 2; // facing up
+  m.position.set(0, y, (z0 + z1) / 2);
+  return m;
+}
+
+// a body panel at 1 m under the projector, with a window laid over the front half, the windows' top under a roof over the back,
+// and a roof edge dipping inside the windows' box with no glass over it, as the Saab's does where it meets the windscreen
+function cabin(frameToWorld = new THREE.Matrix4()) {
+  const car = new THREE.Group(),
+    window = sheet(1.004, -1, 0, THREE.DoubleSide), // glass laid 4 mm over the paint, as a model's glass hull is
+    under = sheet(1.15, 0.3, 1, THREE.DoubleSide), // the top of the windows, under the roof
+    paint = [sheet(1, -1, 1), sheet(1.2, 0.3, 1), sheet(1.1, 0, 0.3)];
+  car.add(window, under, ...paint);
+  car.applyMatrix4(frameToWorld);
+  car.updateMatrixWorld(true);
+  return glassByRays([window, under], paint, frameToWorld)!;
+}
+
+describe('glassByRays (where a decal lies under a window)', () => {
+  const up = new THREE.Vector3(0, 1, 0);
+
+  it('covers the paint under a window, even one laid on it', () => {
+    expect(cabin().covers(new THREE.Vector3(0, 1, -0.5), up)).toBe(true);
+  });
+
+  it('leaves the paint with no glass over it, inside the windows’ box or past it', () => {
+    const glass = cabin();
+    expect(glass.covers(new THREE.Vector3(0, 1.1, 0.15), up)).toBe(false); // the roof's edge, inside the box
+    expect(glass.covers(new THREE.Vector3(0, 1.2, 0.5), up)).toBe(false); // the roof, over the windows' top
+    expect(glass.covers(new THREE.Vector3(0, 1, 2), up)).toBe(false); // past the windows
+  });
+
+  it('leaves the paint where the body lies over the glass', () => {
+    const glassOver = sheet(1.02, -1, 1, THREE.DoubleSide),
+      trim = sheet(1.04, -1, 1);
+    glassOver.updateMatrixWorld(true);
+    trim.updateMatrixWorld(true);
+    expect(glassByRays([glassOver], [trim], new THREE.Matrix4())!.covers(new THREE.Vector3(0, 1, 0), up)).toBe(false);
+    expect(glassByRays([glassOver], [], new THREE.Matrix4())!.covers(new THREE.Vector3(0, 1, 0), up)).toBe(true);
+  });
+
+  it('tests along a side projector’s way', () => {
+    const pane = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 0.3),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+    );
+    pane.rotation.y = Math.PI / 2; // a side window, facing the car's right
+    pane.position.set(0.904, 1.15, 0);
+    pane.updateMatrixWorld(true);
+    const glass = glassByRays([pane], [], new THREE.Matrix4()),
+      right = new THREE.Vector3(1, 0, 0);
+    expect(glass!.covers(new THREE.Vector3(0.9, 1.15, 0), right)).toBe(true); // the door under the window
+    expect(glass!.covers(new THREE.Vector3(0.9, 0.5, 0), right)).toBe(false); // below it
+  });
+
+  it('measures in the car’s frame wherever the car stands', () => {
+    const glass = cabin(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(30, 2, -12));
+    expect(glass.covers(new THREE.Vector3(0, 1, -0.5), up)).toBe(true);
+    expect(glass.covers(new THREE.Vector3(0, 1.1, 0.15), up)).toBe(false);
+  });
+
+  it('holds the windows’ box, and is null with no windows', () => {
+    expect(cabin().box.min.z).toBeCloseTo(-1);
+    expect(glassByRays([], [sheet(1, -1, 1)], new THREE.Matrix4())).toBeNull();
   });
 });
