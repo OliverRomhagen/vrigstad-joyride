@@ -27,6 +27,7 @@ import { BridgeIndex } from '../world/bridges';
 import { BuildingIndex } from '../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '../world/data';
 import { withBuildingEdits } from '../world/edits';
+import { registerBuilderCommands } from './builder';
 import { Heightfield } from '../world/heightfield';
 import { clamp, wrap } from '../world/math';
 import { col } from '../world/three-legacy';
@@ -433,6 +434,8 @@ registerHealthCommands(commands, health, drawHealth);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
+// the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
+registerBuilderCommands(commands, { base: data as unknown as WorldData, caller: () => (game.inCar && game.pcar ? game.pcar : player) });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
