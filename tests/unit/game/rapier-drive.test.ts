@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Car } from '../../../src/game/cars';
+import { type Car, CarMode } from '../../../src/game/cars';
 import { makeRapierDrive, type RapierDeps } from '../../../src/game/rapier-drive';
 import { yawRate } from '../../../src/game/sim/handling';
 import type { Rapier } from '../../../src/game/sim/physics-world';
@@ -125,6 +125,16 @@ describe('rapier drive', () => {
     expect(turned).toBeGreaterThan(1.3 * plain);
     for (let i = 0; i < 60; i++) drive.step(slide, 0.3, 0.5, true, 1 / 60);
     expect(Math.abs(slide.h - hSlide0)).toBeLessThan(Math.PI);
+  });
+
+  it('a parked car in the way is pushed, and one off the path stays put', async () => {
+    const drive = await createRapierDrive(flat);
+    const inWay = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;
+    const offPath = { ...car(), x: 30, z: -20, mode: CarMode.PARKED } as Car;
+    const c = car();
+    for (let i = 0; i < 300; i++) drive.step(c, 1, 0, false, 1 / 60, [inWay, offPath]);
+    expect(Math.hypot(inWay.x, inWay.z + 20)).toBeGreaterThan(0.5);
+    expect(Math.hypot(offPath.x - 30, offPath.z + 20)).toBeLessThan(0.1);
   });
 
   it('turns right for a positive steer (heading grows toward +x, east)', async () => {
