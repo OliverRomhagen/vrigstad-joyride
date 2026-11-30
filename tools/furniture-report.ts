@@ -1,5 +1,6 @@
 // The half of the street furniture coverage report (#144 §4.4) that depends on the runtime rules: what the game
-// generates from data/vrigstad.json. Run with `npm run data:report`, after `npm run data`.
+// generates from data/vrigstad.json, and after it the town trees and riverside greenery (#250 §4.1). Run with
+// `npm run data:report`, after `npm run data`.
 import data from '../data/vrigstad.json';
 import { KIOSK, Places } from '../src/game/places';
 import { BuildingIndex } from '../src/world/buildings';
@@ -10,10 +11,11 @@ import { furnitureExclusions, placeFurniture } from '../src/world/furniture/plac
 import { Heightfield } from '../src/world/heightfield';
 import { makeRnd } from '../src/world/random';
 import { RoadNetwork } from '../src/world/roads';
-import { buildStreetscape } from '../src/world/streetscape';
+import { buildStreetscape, StreetscapeIndex } from '../src/world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../src/world/streetscape-overrides';
 import { classifyStreetscape } from '../src/world/streetscape-rules';
 import { treeSpots } from '../src/world/trees';
+import { placeVegetation, TreeArchetype, VegetationContext, VegetationKind } from '../src/world/vegetation';
 import { Water } from '../src/world/water';
 
 export function report() {
@@ -86,6 +88,40 @@ export function report() {
           .map(([k, n]) => `${k} ${n}`)
           .join(', '),
       `placed in ${ms.toFixed(0)} ms (Node, cold)`,
+    ].join('\n'),
+  );
+
+  // the town trees and riverside greenery (#250) come after the furniture, which their trunks keep clear of
+  const t1 = performance.now();
+  const v = placeVegetation({
+    data: D,
+    roads,
+    buildings,
+    heightfield,
+    water,
+    trees,
+    furniture: f.placements,
+    street: new StreetscapeIndex(layout, D, heightfield),
+  });
+  const vegMs = performance.now() - t1;
+  const count = (context: VegetationContext, kind: VegetationKind, archetype?: TreeArchetype) =>
+    v.placements.filter(p => p.context === context && p.kind === kind && (!archetype || p.archetype === archetype))
+      .length;
+  console.log(
+    [
+      '\n## Town trees and riverside greenery (runtime rules)',
+      `mapped trees: ${D.t?.length ? D.t.length / 2 : 0} (street trees draw them; none generated here)`,
+      ...Object.values(VegetationContext).map(
+        c =>
+          `${c}: trees ${count(c, VegetationKind.TREE)} (${Object.values(TreeArchetype)
+            .map(a => `${a} ${count(c, VegetationKind.TREE, a)}`)
+            .join(', ')}), shrub clusters ${count(c, VegetationKind.SHRUBS)}`,
+      ),
+      'rejected: ' +
+        Object.entries(v.rejected)
+          .map(([k, n]) => `${k} ${n}`)
+          .join(', '),
+      `placed in ${vegMs.toFixed(0)} ms (Node, cold)`,
     ].join('\n'),
   );
 }

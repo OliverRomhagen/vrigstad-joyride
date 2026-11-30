@@ -22,6 +22,9 @@ name: Claude review
 #   That is safe only because no step runs the PR's code: the checkout is read by git, jq and Claude's file tools,
 #   and nothing in it is executed, installed or sourced. Keep it that way. The cost: a change to this file can't be
 #   tried out in its own PR; it runs once it's on main.
+# - GitHub only runs pull_request_target here because the repo's Actions policy allow-pull-request-targe (Settings →
+#   Actions → Policies, #525) allows it for this file and pr-triage.yml. A trigger added to this file has to be added
+#   to that policy too.
 # - The secret is meant to live in the claude-review environment, which only main may deploy to, rather than in the
 #   repo's secrets, which a workflow pushed on any branch can read. Until it is moved there, the repo's are used.
 # - Claude runs with --restricted: Read, Grep and Glob only, inside the checkout (symlinks out of it included), and
@@ -117,9 +120,15 @@ jobs:
             echo "::warning::Couldn't list the PR's commits, so counting their authors as new."
             authors='!'
           fi
+          # `claude` is the account GitHub matches to noreply@anthropic.com, the author of commits Claude Code makes in
+          # the cloud, and it has no merged PR here: counting it as new held every such PR for approval. It passes as a
+          # known author would, so a new collaborator's Claude Code commits are let through too, wherever the pusher isn't
+          # checked: pushed to a known person's draft, they're reviewed unapproved once that person marks it ready. Like
+          # any author email it can be forged as well. #605 is about these commits carrying their person's name instead,
+          # which would end this exception.
           while IFS= read -r a; do
             case "$a" in
-              '' | "$AUTHOR" | "$SENDER") ;;
+              '' | "$AUTHOR" | "$SENDER" | claude) ;;
               '?') unknown+=("a commit author with no GitHub account") ;;
               '!') unknown+=("the commits' authors") ;;
               *) known "$a" || unknown+=("$a") ;;

@@ -3,6 +3,7 @@
 // The layout comes from skroten-yard.ts; the static parts are baked into one mesh, so the yard costs a handful of draw calls.
 import * as THREE from 'three';
 import { makeRnd } from '../../world/random';
+import { col, srgb } from '../../world/three-legacy';
 import type { BoxPart } from '../box-part';
 import {
   type Carport,
@@ -28,7 +29,7 @@ import {
 } from '../skroten-yard';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
-import { BODY_NODE, CIVILIAN_CAR_TYPES, VEHICLES } from './vehicle-registry';
+import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
 const PANEL_M = 3; // a sheet of the fence, and the gap between its posts
@@ -80,6 +81,11 @@ export interface SkrotenMeshDeps {
   coarse: boolean; // a phone: the cars keep their simple shapes, the models cost too many triangles, and nothing casts a shadow
   /** A car model's loaded scene, shared with the cars on the road (VehicleVisuals.template); read, never changed. */
   carModel(definition: { id: string; url: string }): Promise<THREE.Object3D>;
+  /**
+   * Where Plåt-Pelle stands, in the yard's own metres (u along the road, v into the yard): his place in the game
+   * (OWNER_UV) when left out. The wiki's garage stands him right by the ring, where a window of any shape shows him.
+   */
+  ownerUV?: { u: number; v: number };
 }
 
 /** The yard and Plåt-Pelle; `update` turns him towards you. */
@@ -340,9 +346,10 @@ export class SkrotenMeshes {
     scene.add(...built);
 
     const owner = platPelle();
-    const at = yardToWorld(OWNER_UV.u, OWNER_UV.v);
+    const { u, v } = g.ownerUV ?? OWNER_UV;
+    const at = yardToWorld(u, v);
     owner.position.set(at.x, heightAt(at.x, at.z), at.z);
-    const road = yardToWorld(OWNER_UV.u, OWNER_UV.v - 1);
+    const road = yardToWorld(u, v - 1);
     this.ownerH = Math.atan2(road.x - at.x, at.z - road.z); // looks towards the road until you come
     owner.rotation.y = -this.ownerH;
     scene.add(owner);
@@ -390,7 +397,7 @@ export class SkrotenMeshes {
     this.nearCars = group;
   }
 
-  /** Turns Plåt-Pelle towards you while you are near. */
+  /** Turns Plåt-Pelle towards you while you are near, and swaps the yard's cars for their models as you come. */
   update(dt: number, you: { x: number; z: number }) {
     const fromMiddle = Math.hypot(you.x - this.middle.x, you.z - this.middle.z);
     if (this.loadNear && fromMiddle < CAR_LOAD_M) {
@@ -438,7 +445,7 @@ function liftRing(ws: Workshop) {
 }
 
 /** Plåt-Pelle: blue overalls, a red cap with a peak, and a grey beard. Standing at the origin, facing −z. */
-function platPelle(): Person {
+export function platPelle(): Person {
   // a real shadow, unlike the pedestrians: he stands still, close up, among things that all cast one, and it's 3 draw calls
   const owner = personParts('#2f4f7f', '#2f4f7f', '#b8322a', false, true);
   owner.add(
@@ -542,7 +549,7 @@ function dirtyAsphalt(w: number, h: number) {
 
 // an sRGB colour darkened by k
 function shade(hex: string, k: number) {
-  return '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
+  return '#' + srgb(hex).multiplyScalar(k).getHexString();
 }
 
 // a shipping container, length w along x and width d along z, standing on y = 0: corrugated sides, corner posts and rails, and at +x
@@ -869,14 +876,14 @@ function flatten(root: THREE.Object3D) {
     rest: THREE.BufferGeometry[] = [],
     v = new THREE.Vector3(),
     nm = new THREE.Matrix3(),
-    white = new THREE.Color(1, 1, 1);
+    white = col(0xffffff);
   const under = (n: THREE.Object3D, a: THREE.Object3D) => {
     for (let o: THREE.Object3D | null = n; o; o = o.parent) if (o === a) return true;
     return false;
   };
   root.traverse(n => {
     if (!(n instanceof THREE.Mesh)) return;
-    const isPaint = !!body && under(n, body) && (n === body || n.name.startsWith(BODY_NODE + '_')), // as VehicleVisuals.paint picks it
+    const isPaint = !!body && under(n, body) && isPaintedPanel(n.name), // as VehicleVisuals.paint picks it
       src = n.geometry as THREE.BufferGeometry,
       idx = src.index,
       P = src.attributes.position!,

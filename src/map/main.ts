@@ -10,16 +10,20 @@ import { BridgeIndex } from '../world/bridges';
 import { Heightfield } from '../world/heightfield';
 import { BuildingShellsByMaterial } from '../world/mesh/building-shells';
 import { TerrainMesh } from '../world/mesh/terrain';
+import { DetailLevel } from '../world/mesh/tree-models';
+import { VegetationRenderer } from '../world/mesh/vegetation-renderer';
 import { WaterMaterial } from '../world/mesh/water-material';
 import { WaterSurface } from '../world/mesh/water-surface';
 import { makeRnd } from '../world/random';
 import { BridgeMesh } from '../world/mesh/bridge-mesh';
 import { RoadNetwork } from '../world/roads';
-import { buildStreetscape } from '../world/streetscape';
+import { buildStreetscape, StreetscapeIndex } from '../world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
 import { classifyStreetscape } from '../world/streetscape-rules';
 import { LEGACY_LIGHT } from '../world/three-legacy';
 import { treeSpots } from '../world/trees';
+import { placeVegetation } from '../world/vegetation';
+import { VEGETATION_PALETTE } from '../world/vegetation-palette';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
 import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '../world/water-palette';
@@ -69,9 +73,21 @@ controls.target.set(0, centerY, 0);
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minDistance = 120; controls.maxDistance = 5200;
 controls.screenSpacePanning = false;
-function setView(top) {
-  controls.target.set(0, centerY, 0);
-  if (top) camera.position.set(0, 3400, 0.5); else camera.position.set(-1300, 1550, 2650);
+const query = new URLSearchParams(location.search);
+// ?focus=x,z (metres from Torget) starts the view close in over that spot, with a pin: the wiki's place pages embed it.
+// Each part must be a plain decimal (Number also takes '', '0x1F' and '1e9') on the map's square: a spot off it is
+// a bad link, and gets the plain overview rather than a pin at the edge.
+const focus = (query.get('focus') || '').split(',')
+  .map(part => (/^\s*-?\d+(\.\d+)?\s*$/.test(part) && Math.abs(Number(part)) <= HALF ? Number(part) : NaN));
+const hasFocus = focus.length === 2 && focus.every(Number.isFinite);
+let focusY = 0;   // what the spot stands on, set once the bridges are built (the ?focus pin, below)
+const FOCUS_ZOOM = 0.3;   // share of the overview's camera distance for the focused first view
+// the camera's offset from the village centre
+const VIEW_OFFSET = new THREE.Vector3(-1300, 1550 - centerY, 2650), TOP_OFFSET = new THREE.Vector3(0, 3400 - centerY, 0.5);
+// Reset and Top look at the whole village; ?focus's first view takes the overview's angle, FOCUS_ZOOM as far from the spot
+function setView(top, focused = false) {
+  if (focused) controls.target.set(focus[0], focusY, focus[1]); else controls.target.set(0, centerY, 0);
+  camera.position.copy(top ? TOP_OFFSET : VIEW_OFFSET).multiplyScalar(focused ? FOCUS_ZOOM : 1).add(controls.target);
   controls.update(); requestRender();
 }
 
@@ -237,14 +253,39 @@ scene.add(...shells.meshes);
 // ---- trees in mapped woodland ----
 const treeMat = new THREE.MeshLambertMaterial();
 const TREE_M2_PER_TRY = 95;   // one try at a tree per this much of a wood's bounding box
+const forestSpots = treeSpots(D, makeRnd(57355), { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.7 });
 (function () {
-  const spots = treeSpots(D, makeRnd(57355), { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.7 });
+  const spots = forestSpots;
   const geo = new THREE.ConeGeometry(3.4, 13, 6); geo.translate(0, 6.5, 0);
   const mesh = new THREE.InstancedMesh(geo, treeMat, spots.length / 3), m4 = new THREE.Matrix4();
   for (let i = 0; i < spots.length / 3; i++) { const s = spots[i * 3 + 2];
     m4.makeScale(s, s, s); m4.setPosition(spots[i * 3], hAt(spots[i * 3], spots[i * 3 + 1]) - 0.5, spots[i * 3 + 1]); mesh.setMatrixAt(i, m4); }
   mesh.castShadow = true; scene.add(mesh);
 })();
+
+// ---- town trees and riverside greenery (#250): the game's rules on the unexaggerated ground, drawn at their far level ----
+// the map's forest and furniture differ from the game's, so a tree here and there can differ too
+const vegetationMat = (function () {
+  const roads = new RoadNetwork(D, heightfield), buildings = new BuildingIndex(D);
+  const water = new Water(D, roads, { bodies: waterBodies, ground: unexaggerated }), trees = forestSpots.slice();
+  for (const t of street.trees) trees.push(t.x, t.z, 0.75);
+  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees, street: new StreetscapeIndex(street, D, heightfield) });
+  const draw = new VegetationRenderer(placements, { groundAt: hAt, colour: t => new THREE.Color(VEGETATION_PALETTE[t]), forceLevel: DetailLevel.FAR, castShadows: false });
+  scene.add(...draw.meshes);
+  return draw.material;
+})();
+
+// ---- the ?focus pin ----
+const PIN_POST_M = 60, PIN_BALL_R_M = 9;   // tall enough to show from the focused view
+if (hasFocus) {   // a gold post with a ball on top, sunk a little into it
+  // over a lake or a river the heightfield is the cut bed, and a bridge's deck stands above both: the highest wins
+  const [x, z] = focus, ground = hAt(x, z), level = waterBodies.levelAt(x, z);
+  focusY = Math.max(ground, Number.isNaN(level) ? ground : level * EX, bridgeIndex.deckAt(x, z) ?? ground);
+  const pin = new THREE.Group(), gold = new THREE.MeshLambertMaterial({ color: 0xe8b44a, emissive: 0x4a3000 });
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, PIN_POST_M, 8), gold); post.position.y = PIN_POST_M / 2;
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(PIN_BALL_R_M, 16, 12), gold); ball.position.y = PIN_POST_M + PIN_BALL_R_M * 0.45;
+  pin.add(post, ball); pin.position.set(focus[0], focusY, focus[1]); scene.add(pin);
+}
 
 // ---- place-name labels ----
 const labelBox = document.getElementById('labels');
@@ -291,7 +332,7 @@ function render() {
 function applyTheme() {
   const pal = PAL[isDark() ? 'dark' : 'light'];
   scene.background = new THREE.Color(pal.sky);
-  earthMat.color.set(pal.earth); treeMat.color.set(pal.tree); bridgeMat.color.set(pal.bridge);
+  earthMat.color.set(pal.earth); treeMat.color.set(pal.tree); bridgeMat.color.set(pal.bridge); vegetationMat.color.setScalar(isDark() ? 0.6 : 1);
   waterHorizon.set(pal.sky); for (const w of [lakeWater, riverWater]) w.setColours(isDark() ? MAP_WATER_DARK : MAP_WATER_LIGHT);
   for (const k in mats) mats[k].color.set(pal[k]);
   paint(pal); legend(pal); requestRender();
@@ -316,8 +357,22 @@ function zoom(f) { const d = camera.position.clone().sub(controls.target);
 document.getElementById('b-in').onclick = () => zoom(0.7);
 document.getElementById('b-out').onclick = () => zoom(1 / 0.7);
 document.getElementById('c-labels').onchange = e => { labelBox.hidden = !e.target.checked; requestRender(); };
+// ?embed (the wiki's infoboxes): a small frame, so only the map, the north arrow and the credit stay; the wiki's
+// "Open full screen" opens it without. Inside a page that scrolls, the frame leaves the page its gestures: the wheel
+// scrolls the page rather than zooming, and on touch one finger scrolls the page while two turn the map. Tilting stays
+// with full screen: pan-y gives every vertical drag to the page, two fingers too. Panning is off as well, since Reset is
+// hidden: turning only orbits the spot, so it can't leave the frame. ?embed=0 or ?embed=false is the full map.
+if (query.has('embed') && !/^(0|false)$/i.test(query.get('embed'))) {
+  for (const el of [document.getElementById('title'), document.getElementById('legend'), document.querySelector('#tools .btns')]) el.hidden = true;
+  canvas.setAttribute('aria-label', '3D terrain model of Vrigstad. Drag or turn two fingers to rotate; open it full screen to zoom.');
+  controls.enableZoom = false; controls.enablePan = false;
+  // with zoom off, OrbitControls leaves the wheel alone, ctrl+wheel and a trackpad pinch too: they zoom the page, as over
+  // any picture on it, since ctrl+wheel is also how people enlarge a page's text. On a touch screen two fingers turn the map
+  controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  canvas.style.touchAction = 'pan-y';
+}
 if (innerWidth < 700) document.getElementById('legend').open = false;
 
-resize(); applyTheme(); setView(false);
+resize(); applyTheme(); setView(false, hasFocus);
 renderer.shadowMap.needsUpdate = true;
 })();
