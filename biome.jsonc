@@ -81,6 +81,7 @@
         "!src/game/net/connectors.ts",
         "!src/game/net/webrtc-transport.ts",
         "!src/game/net/invite-panel.ts",
+        "!src/game/net/invite-swap.svelte.ts",
         "!src/game/net/start.ts"
       ],
       "plugins": [

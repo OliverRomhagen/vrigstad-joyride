@@ -418,7 +418,7 @@ What it is, in `src/game/net/`, in the layers described above:
 - `transport.ts`: what a connector gives the session, a `Transport` that only moves messages in a room.
 - `tabs-transport.ts`: the `tabs` connector, over a `BroadcastChannel`. `connectors.ts` holds the connectors by
   name and loads the one picked with `import()`.
-- `webrtc-transport.ts`: the `webrtc` connector (see below), and `invite-panel.ts`, the panel for its codes.
+- `webrtc-transport.ts`: the `webrtc` connector (see below), and `invite-panel.ts`, which mounts the panel for its codes (`src/game/ui/InvitePanel.svelte`) over the steps of the swap in `invite-swap.svelte.ts`.
 - `loopback.ts`: the `loopback` connector, a room in memory with lag, jitter and loss on a clock the test moves.
 - `session.ts`: sends this player's snapshots, checks and draws the others', keeps the shared cars and the
   room's clock. It never
