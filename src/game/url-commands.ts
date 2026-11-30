@@ -37,7 +37,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
   return [
     { key: 'dev', help: 'dev mode, with any value: this console, fps, tune' },
     { key: 'lab', help: 'lab experiments, comma-separated: the lab command lists them' },
-    { key: 'at', help: 'start at x,z[,yaw[,pitch]]: coords gives yours' },
+    { key: 'at', help: 'start at x,z[,yaw[,pitch]]; coords gives yours' },
     { key: 'time', help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30` },
     { key: 'cycle', values: ['off'], help: 'hold the clock' },
     { key: 'clouds', values: [...CLOUD_COVERS, 'off'], help: 'cloud cover' },
