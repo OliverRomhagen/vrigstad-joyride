@@ -66,9 +66,9 @@ export class RapierDrive {
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
-    const s = steer * STEERING.MAX_LOCK_RAD;
-    for (const i of FRONT) ctl.setWheelSteering(i, s);
     const fwd = this.forwardSpeed(c);
+    const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (fwd / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
+    for (const i of FRONT) ctl.setWheelSteering(i, s);
     const engine = thr > 0 ? thr * MASS_KG * c.T.acc * Math.max(0, 1 - fwd / c.T.max) : thr * REVERSE_N;
     for (const i of REAR) ctl.setWheelEngineForce(i, engine);
     for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, brake ? BRAKE_N : 0);
@@ -141,7 +141,14 @@ export class RapierDrive {
     ctl.addWheel(at(-track, front), down, axle, SUSPENSION_M, WHEEL_RADIUS_M); // FRONT_RIGHT
     ctl.addWheel(at(track, rear), down, axle, SUSPENSION_M, WHEEL_RADIUS_M); // REAR_LEFT
     ctl.addWheel(at(-track, rear), down, axle, SUSPENSION_M, WHEEL_RADIUS_M); // REAR_RIGHT
-    for (let i = 0; i < 4; i++) ctl.setWheelFrictionSlip(i, WHEEL_FRICTION);
+    // shortcut: stiffness 24 is the value Rapier's vehicle examples use, not separately measured here (the lock fade in
+    // step() is what stopped the spin). Lateral grip is at Rapier's default.
+    for (let i = 0; i < 4; i++) {
+      ctl.setWheelFrictionSlip(i, WHEEL_FRICTION);
+      ctl.setWheelSuspensionStiffness(i, 24);
+      ctl.setWheelMaxSuspensionTravel(i, 0.3);
+      ctl.setWheelSideFrictionStiffness(i, 1);
+    }
   }
 
   // The terrain as two triangles per grid cell. shortcut: a heightfield collider would be cheaper, but this Rapier build

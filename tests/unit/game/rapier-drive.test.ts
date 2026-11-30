@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Car } from '../../../src/game/cars';
 import { makeRapierDrive, type RapierDeps } from '../../../src/game/rapier-drive';
+import { yawRate } from '../../../src/game/sim/handling';
 import type { Rapier } from '../../../src/game/sim/physics-world';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
@@ -63,10 +64,22 @@ describe('rapier drive', () => {
     expect(Math.abs(c.x)).toBeLessThan(0.5);
   });
 
+  it('turns at about the rate the existing model does at 15 m/s', async () => {
+    const drive = await createRapierDrive(flat);
+    const c = car();
+    for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60); // up to speed on a straight
+    const v = c.v,
+      h0 = c.h;
+    for (let i = 0; i < 30; i++) drive.step(c, 0.3, 0.5, false, 1 / 60); // half a second at a steady right steer
+    const rate = (c.h - h0) / 0.5;
+    expect(rate).toBeGreaterThan(0.8 * yawRate(v, 0.5, 2.8));
+    expect(rate).toBeLessThan(1.2 * yawRate(v, 0.5, 2.8));
+  });
+
   it('turns right for a positive steer (heading grows toward +x, east)', async () => {
     const drive = await createRapierDrive(flat);
     const c = car();
-    run(drive, c, 1, 1, 3);
+    run(drive, c, 1, 1, 1); // one second: a full-lock turn from rest spins past π after about 2.7 s
     expect(c.h).toBeGreaterThan(0.1);
     expect(c.x).toBeGreaterThan(0.5);
   });
