@@ -9,7 +9,7 @@ import { wrecked } from './health';
 import { HOME } from './player';
 import { RING_UV, yardToWorld } from './skroten-yard';
 
-const SAFE_S = 60,
+export const SAFE_S = 60,
   SAFE_SEEN_M = 60; // s inside to lose the stars; police closer than this (m) see you go in
 const REACH_M = 2.2; // how close you stand to a place's ring to use it
 const CAR_REACH_M = 4; // how close a car's middle comes to Skroten's ring to sell it
@@ -18,7 +18,7 @@ const DOOR_OUT_M = 1.4; // the ring stands this far out from the door (m)
 const STREET_CLASS_MAX = RoadClass.TRACK; // only roads below this class (up to service roads, not tracks or paths) count as the street a door faces
 
 /** The safehouses: real houses, each picked by a point inside its footprint, and named after its street. */
-const SAFEHOUSES: readonly (readonly [name: string, x: number, z: number])[] = [
+export const SAFEHOUSES: readonly (readonly [name: string, x: number, z: number])[] = [
   ['Gästgivaregatan', 39.9, -43.6],
   ['Göransgatan', -379.5, -157.8],
   ['Sigfridsvägen', 340.2, 271.5],
