@@ -1,0 +1,20 @@
+// The macros every dev console has (#584): `macro <name>` runs one, `macro list` shows them beside your own. To add
+// one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
+// A saved macro can't take a built-in's name, and a built-in can't be removed.
+
+/** A macro that comes with the game. */
+export interface BuiltInMacro {
+  /** kebab-case, and not `add`, `list` or `remove` */
+  readonly name: string;
+  /** console lines split on `;`, run in order */
+  readonly lines: string;
+  /** one line for `macro list`: what the macro sets up */
+  readonly help: string;
+}
+
+export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
+  { name: 'dusk-torget', lines: 'go torget; time dusk; time hold', help: 'Torget at dusk, the clock held' },
+  { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
+  { name: 'calm', lines: 'god on; stars 0', help: 'no harm, and the police called off' },
+  { name: 'chase', lines: 'god on; stars 3', help: 'three stars to drive from, without getting caught' },
+];

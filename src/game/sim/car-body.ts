@@ -14,16 +14,16 @@ export const PERSON_RADIUS_M = 0.4;
 /** Half the length of the car's spine (m): half its length, less the rounded end. */
 export const spineHalf = (c: CarBody) => Math.max(0, c.T.lengthM / 2 - c.T.widthM / 2);
 /** How far the middle of the spine lies ahead of the car's origin (m): 0 unless a model's body is off its centre. */
-const ahead = (c: CarBody) => c.T.bodyAheadM ?? 0;
+export const spineAhead = (c: CarBody) => c.T.bodyAheadM ?? 0;
 /** How far the body reaches from the car's origin along its length (m), for a quick test before the exact one. */
-export const bodyReach = (c: CarBody) => c.T.lengthM / 2 + Math.abs(ahead(c));
+export const bodyReach = (c: CarBody) => c.T.lengthM / 2 + Math.abs(spineAhead(c));
 /** How far the body reaches out from its spine (m). */
 export const bodyRadius = (c: CarBody) => c.T.widthM / 2;
 
 /** The point on c's spine nearest to (x, z), written to `out`. */
 export function nearestOnSpine(c: CarBody, x: number, z: number, out: Point) {
   const s = spineHalf(c),
-    o = ahead(c),
+    o = spineAhead(c),
     fx = Math.sin(c.h),
     fz = -Math.cos(c.h),
     t = clamp((x - c.x) * fx + (z - c.z) * fz - o, -s, s) + o;
@@ -37,8 +37,8 @@ export function nearestBetweenSpines(a: CarBody, b: CarBody, pa: Point, pb: Poin
   // closest points of two segments (Ericson, Real-Time Collision Detection 5.1.9), each centred on its body, unit directions
   const sa = spineHalf(a),
     sb = spineHalf(b),
-    oa = ahead(a),
-    ob = ahead(b),
+    oa = spineAhead(a),
+    ob = spineAhead(b),
     ax = Math.sin(a.h),
     az = -Math.cos(a.h),
     bx = Math.sin(b.h),
@@ -66,7 +66,7 @@ const _circle = { x: 0, z: 0 };
  */
 export function pushBodyOut(c: CarBody, collide: (o: Point, r: number) => boolean) {
   const s = spineHalf(c),
-    o = ahead(c),
+    o = spineAhead(c),
     r = bodyRadius(c),
     n = Math.ceil((2 * s) / r),
     fx = Math.sin(c.h),
