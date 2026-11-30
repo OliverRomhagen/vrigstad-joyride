@@ -1,0 +1,1 @@
+import{t as e}from"./DPhPu32v.js";import"./DQCHB3eF.js";var t=e(`/`).replace(/wiki\/$/,``),n=`${t}map.html`;export{n,t};
