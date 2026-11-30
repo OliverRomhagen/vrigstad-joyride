@@ -431,6 +431,32 @@ test("a small thing's ink is drawn only near the camera, less far on a touch scr
   }
 });
 
+test('a hidden mesh, and what it holds, keeps its own material and gets no ink until it shows', () => {
+  const scene = new THREE.Scene(),
+    chunk = new THREE.Group(),
+    lambert = new THREE.MeshLambertMaterial(),
+    tree = new THREE.Mesh(box, lambert),
+    lamp = new THREE.Mesh(box, lambert),
+    renderer = { render: vi.fn() },
+    style = new ToonStyle(renderer),
+    drawn: (THREE.Material | THREE.Material[])[] = [];
+  renderer.render.mockImplementation(() => drawn.push(tree.material, lamp.material));
+  chunk.userData[INK_FLAG] = true;
+  chunk.add(tree);
+  scene.add(chunk, lamp);
+  chunk.visible = false;
+  lamp.visible = false;
+  style.render(scene, camera);
+  expect(drawn).toEqual([lambert, lambert]);
+  expect(tree.children).toHaveLength(0);
+  chunk.visible = true;
+  lamp.visible = true;
+  style.render(scene, camera);
+  expect(drawn[2]).toBeInstanceOf(THREE.MeshToonMaterial);
+  expect(drawn[3]).toBe(drawn[2]);
+  expect(tree.children.filter(o => o instanceof THREE.LineSegments)).toHaveLength(1);
+});
+
 test('a mesh that joins an inked group later, as a car model does once it loads, gets its ink then', () => {
   const scene = new THREE.Scene(),
     car = new THREE.Group(),
