@@ -105,7 +105,7 @@
 - name: "good first issue"
   color: "7057ff"
   description: "Good for newcomers"
-# Wayfinder labels: a map issue and its decision tickets (the wayfinder skill). They carry no priority or scope.
+# Wayfinder labels: a map issue and its decision tickets. They carry no priority or scope.
 - name: "wayfinder:map"
   color: "1d76db"
   description: "Wayfinder map: indexes the decisions on the way to one destination"
