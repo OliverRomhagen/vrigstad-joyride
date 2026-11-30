@@ -89,7 +89,8 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
   commands.register('url', {
     usage: '[key=value …]',
     help: 'set URL parameters and load the page again (key= removes one)',
-    params: params.map(p => ({ shown: `${p.key}=${p.values?.join('|') ?? '…'}`, help: p.help })),
+    // in the order listed, not sorted: lights reads auto|on|off
+    params: params.map(({ key, values, help }) => ({ name: key, help, options: values && (() => values) })),
     details:
       'Alone, it lists them with what is set now. Parameters you leave out stay as they are, and at= is set to where you ' +
       'stand unless you give it. A value replaces the old one: lab=toon,cockpit sets the whole list. ' +

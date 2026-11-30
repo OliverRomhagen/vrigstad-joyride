@@ -96,9 +96,10 @@ describe('url command', () => {
 
   it('names every parameter and its values in help, and what loading the page again costs', () => {
     const help = setup('').commands.run('help url');
-    expect(help).toContain('  veg=low|medium|high: ');
-    expect(help).toContain('  lod=near|medium|far: ');
-    expect(help).toContain('  lights=auto|on|off: ');
+    expect(help).toContain('  - veg: low|medium|high (');
+    expect(help).toContain('  - lod: near|medium|far (');
+    expect(help).toContain('  - lights: auto|on|off (');
+    expect(help).toMatch(/\n {2}- at: [^|\n]+\n/); // a free one: what it does, no words
     expect(help).toContain('on foot: the car, your money and the stars are as at a new start');
   });
 });
