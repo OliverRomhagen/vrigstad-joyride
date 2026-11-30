@@ -151,6 +151,9 @@ const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
 // After the WebGL check, so none starts behind the fail screen; one that fails to load or start should only warn
 const lab = LabFlags.fromSearch(location.search);
+// the Rapier car's drive, once its code has loaded (?lab=rapier-drive); roadLift is set below, once the ground is known
+let rapierDrive: RapierDrive | null = null;
+let roadLift = (_x: number, _z: number) => 0;
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
 
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
@@ -181,6 +184,7 @@ let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
 const groundAt = (x: number, z: number) => { const f = floorAt(x, z); if (f !== null) return f; const g = roads.groundAt(x, z), s = streetIndex && streetIndex.surfaceAt(x, z); return s !== null && s > g ? s : g; };
+roadLift = (x, z) => groundAt(x, z) - hAt(x, z); // the physics ground is the terrain: a road stands above it
 const roadRibbons = addRoadRibbons(scene, roads, heightfield, maxAnisotropy, bridges);
 
 // ---------- water: wet where the cut ground is under a lake's or river's level; surfaces, reeds and stones ----------
@@ -230,7 +234,26 @@ const lamps = lampsOff(), lampsOf = (c: Car) => lampState(c, dark, game.clockS, 
 const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => bodyMotion.addNode(c as RenderedCar, body), c => lampsOf(c as RenderedCar));
 const carMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit?.reclip(c) });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
-const placeCar = carMeshes.placeCar.bind(carMeshes);
+// the Rapier car (?lab=rapier-drive): its body is the car while it has one, so a car that rolled stays rolled when left,
+// and its model is placed with the body's own pose (rapier-drive.ts). The model's forward is the body's backward (the body's
+// +z is the car's forward, the model's −z): turned half a turn about y. Until its code has loaded, the car is placed as before
+const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const _down = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _pos = new THREE.Vector3();
+function placeCarMesh(c: Car, turn = 0) {
+  const pose = rapierDrive?.poseOf(c);
+  if (!pose) return carMeshes.placeCar(c as RenderedCar, turn);
+  const { position: p, rotation: r } = pose;
+  _q.set(r.x, r.y, r.z, r.w);
+  const m = (c as RenderedCar).mesh;
+  m.quaternion.copy(_q).multiply(_flip);
+  m.position.copy(_pos.set(0, -GROUND_TO_CENTRE_M, 0).applyQuaternion(_q).add(_down.set(p.x, p.y + roadLift(p.x, p.z), p.z)));
+}
+const placeCar = placeCarMesh;
+if (lab.on('rapier-drive')) Promise.all([import('./rapier-drive'), import(/* @vite-ignore */ new URL('vendor/rapier.mjs', document.baseURI).href) as Promise<{ default: Rapier }>])
+  .then(async ([m, rapier]) => { await rapier.default.init(); rapierDrive = m.makeRapierDrive(rapier.default, { heightAt: hAt, half: HALF, samples: heightfield.samples, buildings: D.b }); })
+  .catch(err => console.warn('Lab: rapier-drive failed', err));
 // every car has its meshes: addCar attaches them before the Fleet holds it, so the sim's Car is a RenderedCar here
 const meshed = (c: Car) => c as RenderedCar;
 // the car gets its meshes, then the Fleet holds it, so a car in the list always has them; the rolls keep their order: the model (its own stream), then the colour (rnd)
@@ -487,7 +510,7 @@ registerCoordsCommands(commands, coordsLine);
 // the driver of a car you steal gets out, and stands there shouting for a while (src/game/render/shouting-drivers.ts)
 const drivers = new ShoutingDrivers({ scene, groundAt, personParts, pick }), driverOut = drivers.driverOut;
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
-const actions = new Actions({ game, leftCar: c => rapierDrive?.release(c), view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => !kmenu.hidden || inGarage(), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, placeCar, rnd, pick, toast, carName,
+const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => !kmenu.hidden || inGarage(), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { $('count').textContent = 'Cars stolen: ' + game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
 const { nearestCar, action, respawn, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
@@ -505,24 +528,9 @@ const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { retu
 
 // ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) once Rapier has loaded from
 // vendor/rapier.mjs, as the trial's does; until then, and for traffic and police always, the car runs on drive() as before
-let rapierDrive: RapierDrive | null = null;
-if (lab.on('rapier-drive')) Promise.all([import('./rapier-drive'), import(/* @vite-ignore */ new URL('vendor/rapier.mjs', document.baseURI).href) as Promise<{ default: Rapier }>])
-  .then(async ([m, rapier]) => { await rapier.default.init(); rapierDrive = m.makeRapierDrive(rapier.default, { heightAt: hAt, half: HALF, samples: heightfield.samples, buildings: D.b }); })
-  .catch(err => console.warn('Lab: rapier-drive failed', err));
-// the Rapier car's model: the body's own pose, so a roll shows and the model stays on what it rolled onto. The model's
-// forward is the body's backward (the body's +z is the car's forward, the model's −z): it's turned half a turn about y
-const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
-const _down = new THREE.Vector3();
-function placeRapierCar(c: Car) {
-  const { position: p, rotation: r } = rapierDrive!.pose();
-  const m = meshed(c).mesh;
-  const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
-  m.quaternion.copy(q).multiply(_flip);
-  m.position.copy(_down.set(0, -GROUND_TO_CENTRE_M, 0).applyQuaternion(q)).add(_down.set(p.x, p.y, p.z));
-}
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, half: HALF, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
-  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt), placeRapierCar(c)) : lab.on('garage') ? (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
+  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt), placeCar(meshed(c))) : lab.on('garage') ? (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
   updateTrisslott: dt => trisslott.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); vehicleVisuals.update(T, dt); priceTags.update(); garage?.settle(); placeGarage(); garageHud?.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs: (T, dt) => { updateNpcs(T, dt); ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats,
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,

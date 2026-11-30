@@ -78,16 +78,6 @@ export class RapierDrive {
     this.world.step(); // nothing moves yet; the step makes the new colliders visible to ray casts (groundY)
   }
 
-  /** The car was left: its body goes, so the next time it's driven it starts level where it was parked. */
-  release(c: Car) {
-    if (c !== this.bound) return;
-    if (this.controller) this.world.removeVehicleController(this.controller);
-    if (this.body) this.world.removeRigidBody(this.body);
-    this.controller = null;
-    this.body = null;
-    this.bound = null;
-  }
-
   /** The player's car this step: drives it with the intents, then writes back where Rapier put it. */
   step(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
     if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) this.place(c);
@@ -160,11 +150,12 @@ export class RapierDrive {
   }
 
   /**
-   * The body's position and orientation as Rapier has them. The model's origin is GROUND_TO_CENTRE_M below the body's
-   * centre along the body's own down, so a rolled car's model turns with its body (main.ts places it with this).
+   * The body's position and orientation, for the car it was made for, while that car is where the body left it: a car that
+   * rolled keeps its roll when it's left, and its model shows the body's pose. Null when the body isn't this car's.
    */
-  pose() {
-    const body = this.body as RAPIER.RigidBody;
+  poseOf(c: Car) {
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) return null;
+    const body = this.body;
     return { position: body.translation(), rotation: body.rotation() };
   }
 
