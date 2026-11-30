@@ -374,7 +374,7 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => (await state(page)).pickadoll)
       .toMatchObject({
-        weapon: 'pepprapuffra',
+        weapon: 'kpisten',
         ammo: 'pang',
         aiming: true,
       });
@@ -389,6 +389,43 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(hits);
     await page.keyboard.up('KeyX');
+    // the weapon wheel (#526): holding Q opens it, and letting go in its middle picks nothing
+    await page.keyboard.down('KeyQ');
+    await expect.poll(async () => (await state(page)).pickadoll.wheel).toBe(true);
+    await page.keyboard.up('KeyQ');
+    await expect.poll(async () => (await state(page)).pickadoll).toMatchObject({ wheel: false, weapon: 'algstudsare' });
+    // held on the weapon button, a drag points into it: 80° right of up is the third slot, the pickadoll with dans
+    const box = await page.locator('.lab-weapon').first().boundingBox();
+    const [bx, by] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(bx, by);
+    await page.mouse.down();
+    await expect.poll(async () => (await state(page)).pickadoll.wheel).toBe(true);
+    await page.mouse.move(bx + 98, by - 17, { steps: 4 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => (await state(page)).pickadoll)
+      .toMatchObject({ wheel: false, weapon: 'pickadoll', ammo: 'dans' });
+    // a trigger pulled while the wheel is open, still held as it closes, doesn't fire, even from an automatic weapon:
+    // only a fresh pull does (the Minigun bug from the playtest)
+    for (let i = 0; i < 12 && (await state(page)).pickadoll.weapon !== 'minigun'; i++) {
+      await page.keyboard.press('KeyQ');
+      await frames(page, 1);
+    }
+    await expect.poll(async () => (await state(page)).pickadoll.weapon).toBe('minigun');
+    await page.keyboard.down('KeyQ');
+    await expect.poll(async () => (await state(page)).pickadoll.wheel).toBe(true);
+    await page.keyboard.down('KeyX');
+    await frames(page, 2);
+    const before = (await state(page)).pickadoll.fired;
+    await page.keyboard.up('KeyQ');
+    await expect.poll(async () => (await state(page)).pickadoll.wheel).toBe(false);
+    await frames(page, 4);
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'minigun', fired: before });
+    await page.keyboard.up('KeyX');
+    await frames(page, 2); // the game sees the trigger up for a frame, so the next pull is a fresh one
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(before);
+    await page.keyboard.up('KeyX');
     expect(errors).toEqual([]);
   });
 
@@ -401,7 +438,7 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
       .toBe(true);
-    expect((await state(page)).rapier).toMatchObject({ targets: 7, targetsDown: 0 }); // the range's, standing (#545)
+    expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3);
     await page.keyboard.press('KeyH'); // you start on Hands: H takes out the pickadoll
     await expect.poll(async () => (await state(page)).pickadoll.holstered).toBe(false);

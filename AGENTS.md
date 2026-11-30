@@ -109,12 +109,16 @@ An experiment is work that ships switched off for everyone, until a player opts 
 Claude Code's built-in `/code-review` checks a change against this file, so these rules apply to it as much as to a review by hand:
 
 - Start with the problem the PR solves, in one line, and ask whether this is the best way to solve it. A better alternative is the first finding: what it is, why it's better, and the rough cost to switch. If the approach holds, say so in one line. An alternative that widens the issue's scope is a follow-up.
+- When the PR answers Yes to "Does this need to be playtested before merge?", ask the person who asked for the review before you draft anything: "Reviewing PR #n: it changes player experience and needs a playtest before merge. Did you playtest it?" Put their answer in the review as one line: "Playtested", with what they tried if they say, or "Not playtested". Don't answer for them: running the page yourself isn't a playtest.
+  - Check a No against what `.github/pull_request_template.md` counts as a Yes. If the PR changes any of it (a `fix(vehicles)` that changes the driving numbers), ask anyway, and say so in the review. Decide a blank or unclear answer the same way.
+  - With nobody to ask, such as in a background job, don't wait for an answer: write "Not playtested: nobody to ask".
+  - With the question, give a link to the PR's preview with every URL parameter that helps them test this change, and a line on what to try there: `?lab=<id>` for an experiment, `?at=x,z,yaw,pitch` to start at the place, `?time=` for the light, `?vehicle=`, `?dev&tune=` and so on (Tests, below, and `src/lab/flags.ts`). Check in the code that a parameter exists and that its value is right for this PR. If the PR has no preview, say so: it gets one with the `preview` label, unless it's from a fork (see "Preview links" in the README).
 - Read the earlier reviews first. A point stays open until the current head fixes it; credit the fix when it's there.
 - Every finding has its file:line and the code or input that triggers it. A claim you couldn't confirm is marked **unverified**, or dropped; a check you couldn't run (not playable headless, code not on the branch) is **not assessed**, never passed.
 - Split the findings into **before merging** and **follow-ups**. A one-line fix goes inline as a suggestion block.
 - An agent posts the review only when asked.
 
-The automated review on each PR (Workflow, above) follows `.github/claude-review.md` instead where the two differ: it posts by itself, reports only findings and a short summary, and labels each finding by its kind rather than splitting them.
+The automated review on each PR (Workflow, above) follows `.github/claude-review.md` instead where the two differ: it posts by itself, reports only findings and a short summary, labels each finding by its kind rather than splitting them, and skips the playtest question, as it has no one to ask.
 
 ### Claude Code in this repo
 
@@ -222,6 +226,7 @@ Until the migration reaches a given rule, don't make the existing code worse in 
 - The numbers in the tunables registry take `?dev&tune=driving.grip:8,vehicle.volvo.top-speed:45` (keys in `src/game/sim/car-tunables.ts`), in dev mode only; a key or value it can't use is a warning in the browser's console, and the rest still apply. In the console, `tune set`, `tune get`, `tune list` and `tune reset` change them while you play.
 - The sky's clouds take URL parameters for visual testing: `?clouds=clear|scattered|partly|mostly|off`, `cloudSeed=7`, `wind=250,7` (from degrees, m/s), `cloudSoft=1.3` and `cloudQuality=low|high` (`src/world/clouds.ts`).
 - `?sunrays=off` leaves out the sunlight streaks and the sun disc (`src/game/render/sun-streaks.ts`), for comparing with them on; `?time=16&cycle=off` holds the sun at one hour.
+- `?vehicle=xc70` picks the model of the car parked by Torget at the start; `docs/vehicle-fleet.md` lists the ids.
 - `?lights=on` lights the cars as in the dark, whatever the hour, and `?lights=off` as by day (`src/game/car-lamps.ts`); `?time=18.97` reaches the night skip, the only real dark, within seconds.
 - The time of day changes while you play from the console, in dev mode: `time 16:30` (or `dawn`, `noon`, `dusk`, `night`) jumps there, `time hold` and `time run` stop and start the clock, and `time speed 20` shows a whole day in under a minute (`src/game/day-cycle.ts`). Look at anything that depends on the light across the day this way, not at one hour.
 - The smoke tests live in `tests/e2e/` and run in CI on every PR that changes more than docs, labels, issue forms, agent files or other workflows (`.github/workflows/e2e.yml`), split across three runners with Playwright's `--shard` and reported as one `Smoke tests (Playwright)` check. The workflow also fails if the committed `data/vrigstad.json` is stale, and uploads screenshots of both pages as the `e2e-screenshots` artifact. They read game state from `window.__joyride.state()` (defined in `src/game/test-hook.ts`); add a field there when a new smoke step needs one, and keep the hook read-only.
