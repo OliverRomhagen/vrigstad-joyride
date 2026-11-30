@@ -1,12 +1,12 @@
 ---
-name: focus
-description: A short brief on what to work on next, for whoever runs it, across their GitHub PRs, reviews and issues in this repo, their Claude sessions and local worktrees, ending in one recommendation. Runs only when typed as /focus. Read-only.
+name: vrigstad-focus
+description: A short brief on what to work on next, for whoever runs it, across their GitHub PRs, reviews and issues in this repo, their Claude sessions and local worktrees, ending in one recommendation. Runs only when typed as /vrigstad-focus. Read-only.
 disable-model-invocation: true
 ---
 
-# Focus
+# Vrigstad focus
 
-Opt-in: `disable-model-invocation` keeps Claude from starting this by itself; it runs only when someone types `/focus`. Read-only: it changes nothing, merges nothing, comments nothing. "Me" below is the person running it (`gh api user -q .login`).
+Opt-in: `disable-model-invocation` keeps Claude from starting this by itself; it runs only when someone types `/vrigstad-focus`. Read-only: it changes nothing, merges nothing, comments nothing. "Me" below is the person running it (`gh api user -q .login`).
 
 Repo: `OliverRomhagen/vrigstad-joyride`. Gather everything first (run the independent calls in parallel), then rank.
 
@@ -16,8 +16,8 @@ Repo: `OliverRomhagen/vrigstad-joyride`. Gather everything first (run the indepe
 - **Unresolved review threads on them:** one `gh api graphql` query over those PR numbers for `reviewThreads(first:50){nodes{isResolved comments(first:1){nodes{author{login} body}}}}`. Count the unresolved ones per PR, and say in a line what the oldest asks.
 - **PRs waiting on my review:** `gh pr list --repo OliverRomhagen/vrigstad-joyride --search "review-requested:@me" --json number,title,url,author,updatedAt`
 - **Everyone else's open PRs** (to spot stacks and approved PRs nobody merged): `gh pr list --repo OliverRomhagen/vrigstad-joyride --search "-author:@me" --limit 50 --json number,title,url,author,isDraft,reviewDecision,baseRefName,headRefName,updatedAt`. A PR whose base isn't `main` is in a stack; group them.
-- **Issues:** open `prio:high` ones (`gh issue list --repo OliverRomhagen/vrigstad-joyride --label prio:high --json number,title,url,assignees,labels,updatedAt`), and any assigned to me (`--assignee @me`). Note which have no PR yet (no open PR saying `Closes #n` or `Part of #n`, no branch starting with the number) and which are `status:blocked` or blocked by another issue.
-- **Claude sessions:** `claude agents --json --cwd <repo root>`: what is running, idle or waiting for input in this repo.
+- **Issues:** open `prio:high` ones (`gh issue list --repo OliverRomhagen/vrigstad-joyride --label prio:high --limit 100 --json number,title,url,assignees,labels,blockedBy,closedByPullRequestsReferences,updatedAt`), and any assigned to me (`--assignee @me`, same fields). An issue has a PR already when `closedByPullRequestsReferences` lists an open one, or an open PR's description says `Part of #n`; it is blocked when it has `status:blocked` or `blockedBy.totalCount > 0`.
+- **Claude sessions:** `claude agents --json --cwd <repo root>`: each session's `name`, `status` and `state`. Report only one that is waiting on me (not `busy`/`working`), by its name.
 - **Local work not pushed:** `git worktree list`, and for each worktree's branch the commits ahead of its upstream (or of `origin/main` when it has none).
 - **A message inbox, if you have one** (such as a Plannotator Inbox tool): questions still waiting on me, and finished work handed over that I haven't answered. Skip this when there is none.
 
