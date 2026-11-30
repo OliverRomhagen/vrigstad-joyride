@@ -64,6 +64,7 @@ import { esc, MenuPlate, menuOwnsKey } from './menu';
 import { PauseMenu } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
+import TunePanel from './ui/TunePanel.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
 import { Commands } from './commands';
@@ -455,7 +456,16 @@ wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
-registerTunableCommands(commands, tunables);
+// tune panel (#277, #358): a slider per tunable, dev mode only; `tune panel` shows it, and the game keeps running behind it
+const tuneRoot = document.createElement('div');
+tuneRoot.hidden = true;
+document.body.append(tuneRoot);
+let tunePanelMounted = false;
+registerTunableCommands(commands, tunables, DEV ? () => {
+  if (!tunePanelMounted) { mount(TunePanel, { target: tuneRoot, props: { tunables, close: () => { tuneRoot.hidden = true; } } }); tunePanelMounted = true; }
+  tuneRoot.hidden = false;
+  return 'Tuning panel open: changes apply at once, and tune panel opens it again.';
+} : undefined);
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
