@@ -6,9 +6,12 @@
 // no three.js, no DOM.
 import type { PropSpec } from './physics-world';
 
-/** the middle of the firing line; the lanes run south from it, away from the road (m) */
-export const RANGE_X = 630,
-  RANGE_Z = 0;
+/**
+ * the middle of the firing line; the lanes run south from it, away from the road (m). Here no building stands in the
+ * line of fire for 400 m: 75 m further east, a house stood 50 m behind the bank
+ */
+export const RANGE_X = 555,
+  RANGE_Z = 13;
 /** how far apart the lanes are (m) */
 export const LANE_M = 4;
 /** the painted firing line reaches this far each side of its middle: a metre past the outer lanes (m) */
