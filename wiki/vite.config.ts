@@ -6,6 +6,7 @@ import { defineConfig } from 'vite';
 
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
 const LIVE_WIKI = 'https://oliverromhagen.github.io/vrigstad-joyride/wiki/';
+// the wiki's routes are under routes/wiki/, so a link to a page of it gets the wiki's own base path plus wiki/ here
 
 export default defineConfig({
   plugins: [
@@ -19,7 +20,7 @@ export default defineConfig({
       // becomes a path under the wiki's own base path, so a preview links to its own garage and the prerender checks it.
       rewrite: (url, { type }) => {
         if (type !== 'link') return undefined;
-        if (url.startsWith(LIVE_WIKI)) return `${process.env.BASE_PATH ?? ''}/${url.slice(LIVE_WIKI.length)}`;
+        if (url.startsWith(LIVE_WIKI)) return `${process.env.BASE_PATH ?? ''}/wiki/${url.slice(LIVE_WIKI.length)}`;
         if (/^[a-z]+:|^\/\//i.test(url)) return undefined;
         if (url.startsWith('/'))
           throw new Error(
@@ -29,11 +30,11 @@ export default defineConfig({
       },
     }),
     sveltekit({
-      // into the game's dist/, so one deploy serves both: the game at the root, the wiki in wiki/. Build the game first, its build
-      // empties dist/.
-      adapter: adapter({ pages: '../dist/wiki', assets: '../dist/wiki' }),
+      // its own folder, not dist/: the adapter empties its output, and the game's build fills dist/. CI copies it into dist/ after
+      // the game's build, so one deploy serves both: the game at the root, the wiki at wiki/ and the marketing page at about/.
+      adapter: adapter({ pages: '../dist-site', assets: '../dist-site' }),
       extensions: ['.svelte', '.md', '.svx'],
-      // served next to the game on GitHub Pages: BASE_PATH=/vrigstad-joyride/wiki npm run build
+      // served next to the game on GitHub Pages: BASE_PATH=/vrigstad-joyride npm run build
       paths: { base: (process.env.BASE_PATH ?? '') as '' },
       prerender: { handleHttpError: 'fail' },
     }),

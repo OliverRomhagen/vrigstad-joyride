@@ -33,7 +33,7 @@ let { data } = $props();
     <h2>{s.label}</h2>
     <ul class="cards">
       {#each s.entries as d (d.slug)}
-        {@render card(resolve('/[...slug]', { slug: d.slug }), d.title, d.summary)}
+        {@render card(resolve('/wiki/[...slug]', { slug: d.slug }), d.title, d.summary)}
       {/each}
     </ul>
   </section>
@@ -42,9 +42,9 @@ let { data } = $props();
 <section>
   <h2>From the game</h2>
   <ul class="cards">
-    {@render card(resolve('/map'), 'The map', 'Vrigstad in 3D, built from the same data the game drives on.')}
+    {@render card(resolve('/wiki/map'), 'The map', 'Vrigstad in 3D, built from the same data the game drives on.')}
     {@render card(
-      resolve('/garage'),
+      resolve('/wiki/garage'),
       'The garage',
       "Every car in the game on Plåt-Pelle's ring, with the numbers it drives by.",
     )}

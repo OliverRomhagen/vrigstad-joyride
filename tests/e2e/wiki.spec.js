@@ -1,17 +1,17 @@
-// Smoke test for the wiki, as built into dist/wiki/ next to the game: BASE_PATH=/wiki npm run build --prefix wiki, after the
-// game's own build. The prerender already checks every page's markup and links; this checks what only a browser shows.
+// Smoke test for the site's wiki and marketing page, built into dist/ next to the game: npm run build --prefix wiki with no
+// BASE_PATH, copied into dist/ after the game's own build (e2e.yml). The prerender already checks every page's markup and
+// links; this checks what only a browser shows.
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { watchErrors } from './render-helpers.js';
 
-// The wiki is its own build, so a local run of the game's tests doesn't need it: without one built for /wiki (a build
-// with no BASE_PATH is for the root, and its pages ask the server for the wrong files here) the test is skipped. CI
-// builds it (e2e.yml) and never skips.
+// The site is its own build, so a local run of the game's tests doesn't need it: without one built for the root (no
+// BASE_PATH, which is what this server serves) the test is skipped. CI builds it (e2e.yml) and never skips.
 const HOME = 'dist/wiki/index.html';
-const builtForWiki = existsSync(HOME) && readFileSync(HOME, 'utf8').includes('assets: "/wiki"');
+const builtForWiki = existsSync(HOME) && !readFileSync(HOME, 'utf8').includes('assets: "/');
 test.skip(
   !process.env.CI && !builtForWiki,
-  'the wiki is not built for /wiki: BASE_PATH=/wiki npm run build --prefix wiki',
+  'the site is not built for the root: npm run build --prefix wiki, with no BASE_PATH',
 );
 
 test('wiki: the menu leads to a place with its map, a character in 3D and the garage, with no console errors', async ({
@@ -93,8 +93,8 @@ test('wiki: the marketing page starts a getaway and W drives the Volvo, with no 
   await page.route('**/media/**', route =>
     route.fulfill({ path: `media/${new URL(route.request().url()).pathname.split('/media/')[1]}` }),
   );
-  // about.html: the test server doesn't map /wiki/about to it, as GitHub Pages does
-  await page.goto('/wiki/about.html');
+  // about.html: the test server doesn't map /about to it, as GitHub Pages does
+  await page.goto('/about.html');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Joyride');
   await expect(page.getByRole('link', { name: 'Play free in your browser' })).toHaveAttribute('href', '/');
   await page.screenshot({ path: info.outputPath('about-hero.png') });
