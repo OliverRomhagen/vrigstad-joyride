@@ -5,7 +5,7 @@
 // mesh keeps sitting on the ground as before. Traffic, police and crashes stay on the old model.
 // Pure: no three.js, no DOM. Rapier comes in as an argument, loaded by main.ts as the trial's is.
 import type * as RAPIER from '@dimforge/rapier3d-compat';
-import type { Car } from './cars';
+import { type Car, DRIVING, TURBO_AT, TURBO_S } from './cars';
 import { STEERING } from './sim/handling';
 import type { Rapier } from './sim/physics-world';
 
@@ -16,9 +16,9 @@ const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
 // Rapier's brake input is not a force in newtons: 150 gives about 18 m/s² (the existing model's BRAKE_MS2 is 21). Measured, not derived.
 const BRAKE = 150;
-const HANDBRAKE_FRONT = 0.3; // share of BRAKE on the front wheels while Space is held
-const HANDBRAKE_GRIP = 0.3; // rear sideways grip while Space is held (1 is normal)
-const REVERSE_N = MASS_KG * 2.5; // shortcut: reverse is a flat push, not the engine's curve
+// the rear's sideways grip while a slide runs (1 is normal): 0.25 is the value that slides without spinning out at full
+// steer; lower spins the car, higher doesn't slide. Measured in the drift tests, not derived from the tyres.
+const DRIFT_REAR_GRIP = 0.25;
 const WHEEL_FRICTION = 1000; // shortcut: Rapier's friction slip, a first guess; the feel will say
 const FRONT = [0, 1] as const; // wheel indices, as WHEEL in cars.ts
 const REAR = [2, 3] as const;
@@ -39,6 +39,9 @@ export interface RapierDeps {
 const headingOf = (q: { x: number; y: number; z: number; w: number }) =>
   Math.atan2(2 * (q.w * q.y + q.z * q.x), 2 * (q.x * q.x + q.y * q.y) - 1);
 
+// an angle wrapped into (−π, π]
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
 export class RapierDrive {
   private readonly R: Rapier;
   private readonly deps: RapierDeps;
@@ -49,6 +52,11 @@ export class RapierDrive {
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
   private lastZ = 0;
   private acc = 0; // time not yet spent on whole Rapier steps
+  // the drift state, as drive() keeps it on the Car: the side of a slide (0 when not sliding), its charge, the turbo's time left, the rear's recovery
+  private drift = 0;
+  private charge = 0;
+  private boost = 0;
+  private loose = 0;
 
   constructor(R: Rapier, deps: RapierDeps) {
     this.R = R;
@@ -69,19 +77,45 @@ export class RapierDrive {
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
-    const fwd = this.forwardSpeed(c);
-    const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (fwd / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
-    for (const i of FRONT) ctl.setWheelSteering(i, s);
-    const engine = thr > 0 ? thr * MASS_KG * c.T.acc * Math.max(0, 1 - fwd / c.T.max) : thr * REVERSE_N;
-    for (const i of REAR) ctl.setWheelEngineForce(i, engine);
-    // Space is a handbrake, the only brake there is: the front brakes lightly and the rear not at all, and the rear
-    // loses sideways grip, so the back breaks loose under steer (shortcut: Rapier's tyres make the slide, not the drift
-    // rules in cars.ts; the values are measured in the handbrake test)
-    for (const i of FRONT) ctl.setWheelBrake(i, brake ? BRAKE * HANDBRAKE_FRONT : 0);
-    for (const i of REAR) {
-      ctl.setWheelBrake(i, 0);
-      ctl.setWheelSideFrictionStiffness(i, brake ? HANDBRAKE_GRIP : 1);
+    const { T } = c;
+    const lv = body.linvel();
+    const v = this.forwardSpeed(c);
+    const slip = wrapAngle(c.h - Math.atan2(lv.x, -lv.z)); // how far the nose points off the line of travel
+    // the drift rules of drive(): a brake at speed with a steer starts a slide; letting go of the brake ends it, and a
+    // slide long enough charges a turbo that fires when it ends
+    if (this.drift) {
+      if (!brake || v < DRIVING.DRIFT_KEEP_V) {
+        const t = this.charge > TURBO_AT[1] ? 1 : this.charge > TURBO_AT[0] ? 0 : -1;
+        if (!brake && t >= 0) this.boost = TURBO_S[t];
+        this.drift = 0;
+        this.loose = DRIVING.RECOVER_S;
+      }
+    } else if (brake && v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3) {
+      this.drift = Math.sign(steer);
+      this.charge = 0;
     }
+    if (this.drift && Math.abs(slip) > 0.25) this.charge += dt;
+    this.boost = Math.max(0, this.boost - dt);
+    this.loose = Math.max(0, this.loose - dt);
+    // the rear's sideways grip: little while it slides, coming back over RECOVER_S after (drive()'s DRIFT_GRIP and GRIP)
+    const low = DRIFT_REAR_GRIP;
+    const grip = this.drift ? low : this.loose > 0 ? low + (1 - low) * (1 - this.loose / DRIVING.RECOVER_S) ** 2 : 1;
+    for (const i of REAR) ctl.setWheelSideFrictionStiffness(i, grip);
+    // the brake isn't used while sliding, as in drive()
+    const braking = brake && !this.drift;
+    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? BRAKE : 0);
+    const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (v / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
+    for (const i of FRONT) ctl.setWheelSteering(i, s);
+    // the accelerations of drive(), in m/s²: a slide's throttle, the engine's taper, reverse, the turbo, rolling drag
+    let a = 0;
+    if (this.drift) a = (thr > 0 ? T.acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG;
+    else if (braking) a = 0;
+    else if (thr > 0) a = T.acc * (1 - (0.6 * Math.max(0, v)) / T.max) * thr;
+    else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : T.acc * 0.6) * thr;
+    else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
+    if (this.boost > 0 && v < T.max * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
+    if (v > T.max) a -= 14;
+    for (const i of REAR) ctl.setWheelEngineForce(i, (MASS_KG * a) / 2); // the two driven wheels share the push
     this.acc += dt;
     while (this.acc >= STEP_S) {
       ctl.updateVehicle(STEP_S);
@@ -92,9 +126,14 @@ export class RapierDrive {
       h = headingOf(body.rotation());
     c.x = this.lastX = t.x;
     c.z = this.lastZ = t.z;
-    c.h = c.vh = h;
+    c.h = h;
+    c.vh = Math.atan2(body.linvel().x, -body.linvel().z);
     c.v = this.forwardSpeed(c);
-    c.slip = 0;
+    c.slip = wrapAngle(c.h - c.vh);
+    c.drift = this.drift;
+    c.charge = this.charge;
+    c.boost = this.boost;
+    c.loose = this.loose;
     c.thr = thr;
     c.st = steer;
   }
@@ -116,6 +155,7 @@ export class RapierDrive {
   private place(c: Car) {
     const { heightAt } = this.deps;
     if (c !== this.bound) {
+      this.drift = this.charge = this.boost = this.loose = 0; // a new car starts with no slide
       if (this.controller) this.world.removeVehicleController(this.controller);
       if (this.body) this.world.removeRigidBody(this.body); // removes the body's colliders with it
       this.body = this.world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));

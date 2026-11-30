@@ -76,19 +76,27 @@ describe('rapier drive', () => {
     expect(rate).toBeLessThan(1.2 * yawRate(v, 0.5, 2.8));
   });
 
-  it('the handbrake slows the car without rolling it back', async () => {
+  it('braking straight from 15 m/s stops the car without rolling it back', async () => {
     const drive = await createRapierDrive(flat);
     const c = car();
     for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
-    const v0 = c.v;
     let lowest = Infinity;
     for (let i = 0; i < 120; i++) {
       drive.step(c, 0, 0, true, 1 / 60); // two seconds with Space held, straight
       lowest = Math.min(lowest, c.v);
     }
-    expect(c.v).toBeLessThan(0.9 * v0); // slowing
-    expect(c.v).toBeGreaterThan(0.3 * v0); // but not stopping at once
+    expect(c.v).toBeLessThan(0.5); // stopped
     expect(lowest).toBeGreaterThan(-0.2); // and never rolling back
+  });
+
+  it('Space and a steer above speed start a slide, and letting go of Space ends it', async () => {
+    const drive = await createRapierDrive(flat);
+    const c = car();
+    for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
+    for (let i = 0; i < 30; i++) drive.step(c, 0.3, 0.5, true, 1 / 60);
+    expect(c.drift).not.toBe(0);
+    for (let i = 0; i < 10; i++) drive.step(c, 0.3, 0.5, false, 1 / 60);
+    expect(c.drift).toBe(0);
   });
 
   it('with Space held the rear slides under steer, turning faster but not spinning out', async () => {
