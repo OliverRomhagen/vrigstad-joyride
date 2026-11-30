@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import type { Car } from '../../../src/game/cars';
+import { makeRapierDrive, type RapierDeps } from '../../../src/game/rapier-drive';
+import type { Rapier } from '../../../src/game/sim/physics-world';
+
+// the engine as main.ts gets it: loaded once, initialised, then handed to the drive
+const R = (await import('@dimforge/rapier3d-compat')).default as unknown as Rapier;
+await R.init();
+const createRapierDrive = (deps: RapierDeps) => makeRapierDrive(R, deps);
+
+// A car with the numbers the Rapier model reads, and no more: the test world has no game behind it.
+const car = () =>
+  ({
+    x: 0,
+    z: 0,
+    h: 0,
+    vh: 0,
+    v: 0,
+    st: 0,
+    thr: 0,
+    slip: 0,
+    T: {
+      lengthM: 4.6,
+      widthM: 1.7,
+      acc: 7,
+      max: 38,
+      handling: { wheelbaseM: 2.8, rearAxleM: 1.35 },
+    },
+  }) as unknown as Car; // test-only: the fields the Rapier model doesn't read are left out
+
+const flat: RapierDeps = { heightAt: () => 0, half: 50, samples: 11, buildings: [] };
+
+// Runs the model for `seconds` at 60 frames a second, the way the loop does.
+function run(
+  drive: Awaited<ReturnType<typeof createRapierDrive>>,
+  c: Car,
+  thr: number,
+  steer: number,
+  seconds: number,
+) {
+  for (let i = 0; i < seconds * 60; i++) drive.step(c, thr, steer, false, 1 / 60);
+}
+
+describe('rapier drive', () => {
+  it('puts the terrain where heightAt says, with x and z not swapped', async () => {
+    // slopes of different size along x and along z, so a swap of the two axes shows
+    const drive = await createRapierDrive({ ...flat, heightAt: (x, z) => 0.1 * x + 0.3 * z });
+    for (const [x, z] of [
+      [0, 0],
+      [13, -7],
+      [-30, 20],
+    ] as const) {
+      expect(drive.groundY(x, z)).toBeCloseTo(0.1 * x + 0.3 * z, 1);
+    }
+  });
+
+  it('drives forward under throttle (the car faces −z at heading 0)', async () => {
+    const drive = await createRapierDrive(flat);
+    const c = car();
+    run(drive, c, 1, 0, 3);
+    expect(c.v).toBeGreaterThan(2);
+    expect(c.z).toBeLessThan(-2);
+    expect(Math.abs(c.x)).toBeLessThan(0.5);
+  });
+
+  it('turns right for a positive steer (heading grows toward +x, east)', async () => {
+    const drive = await createRapierDrive(flat);
+    const c = car();
+    run(drive, c, 1, 1, 3);
+    expect(c.h).toBeGreaterThan(0.1);
+    expect(c.x).toBeGreaterThan(0.5);
+  });
+});
