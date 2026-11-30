@@ -100,7 +100,8 @@ import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames'
 import { type CarType, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
-import { registerPhysicsTunables } from './sim/physics-tunables';   // statically, though it's ?lab=rapier's: it must register before ?tune= applies
+import { registerPhysicsTunables } from './sim/physics-tunables';
+import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier's: it must register before ?tune= applies
 import { registerTunableCommands } from './sim/tunable-commands';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
@@ -279,7 +280,8 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)
 const tunables = new Tunables();
 registerCarTunables(tunables);
-if (lab.on('rapier')) registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
+if (lab.on('rapier')) registerPhysicsTunables(tunables);
+if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)   // physics.*: gravity and the street furniture's join and respawn distances (#54)
 const tuneParam = new URLSearchParams(location.search).get('tune');
 if (tuneParam && !DEV) console.warn('?tune= works in dev mode only: add ?dev');
 else for (const err of tunables.override(tuneParam ?? '')) console.warn('?tune=', err);
