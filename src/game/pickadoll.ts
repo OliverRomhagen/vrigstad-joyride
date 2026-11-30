@@ -915,8 +915,9 @@ export class Pickadoll {
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
       if (step === ShotStep.FLYING) {
-        // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less
-        if (!shouldScatter(s, this.world, dt) || this.shots.length - 1 + WEAPONS[s.weapon].scatterInto > SHOTS_MAX)
+        // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less.
+        // It is still in the pool while they go in
+        if (!shouldScatter(s, this.world, dt) || this.shots.length + WEAPONS[s.weapon].scatterInto > SHOTS_MAX)
           continue;
         this.scatter(s); // it splits where it is, into smaller ones that rain on; it is gone itself
       } else if (step === ShotStep.HIT) {
