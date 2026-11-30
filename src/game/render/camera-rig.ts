@@ -39,9 +39,15 @@ export interface CameraRigDeps {
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion
   readonly sunIntensity: number; // the sun's intensity for the time of day under a clear sky (Daylight.sunIntensity)
   readonly showroom?: boolean; // ?lab=garage: the garage is open (#3); the camera stands still off the car, in the showroom's layer
+  readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
 }
-const SHOWROOM_DIST_M = 7,
+const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
+  SHOWROOM_REF_LENGTH_M = 4.82,
+  SHOWROOM_REF_HEIGHT_M = 1.56, // the Volvo as measured, roof and mirrors
+  SHOWROOM_HEADROOM_M = 1.9, // how tall a car the frame takes at 7 m with room to spare under the tabs
+  SHOWROOM_FIT_MIN = 0.85, // a small car comes a little closer, but not so close that the camera looks down on its roof
+  SHOWROOM_FIT_MAX = 1.8, // the room has space for the camera up to here (render/showroom.ts ROOM_R_M)
   SHOWROOM_SIDE = -Math.PI / 2 - 0.6, // off the car's right front, as it stood when the garage opened: its paint, rims and nose
   SHOWROOM_PITCH = 0.26; // rad; dragging up and down tilts it a little from here (main.ts)
 
@@ -109,8 +115,18 @@ export class CameraRig {
       if (this.g.calmMotion.matches)
         view.camYaw = wrap(side); // reduced motion: there at once, no swing round the car
       else view.camYaw += wrap(side - view.camYaw) * Math.min(1, dt * 4);
-      dist = SHOWROOM_DIST_M;
-      lookY = SHOWROOM_LOOK_M;
+      // a car taller or longer than the Volvo stands further off, and the camera aims up by half the extra height, so a tall
+      // one's roof stays clear of the tabs at the top of the screen
+      const size = this.g.showroomCar,
+        fit = size?.height
+          ? clamp(
+              Math.max(size.height / SHOWROOM_HEADROOM_M, size.length / SHOWROOM_REF_LENGTH_M),
+              SHOWROOM_FIT_MIN,
+              SHOWROOM_FIT_MAX,
+            )
+          : 1;
+      dist = SHOWROOM_DIST_M * fit;
+      lookY = SHOWROOM_LOOK_M + Math.max(0, (size?.height ?? 0) - SHOWROOM_REF_HEIGHT_M) / 2;
       this.showing = true;
     } else if (game.inCar && game.pcar) {
       if (this.showing) this.leaveShowroom();

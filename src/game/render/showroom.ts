@@ -4,12 +4,28 @@
 import * as THREE from 'three';
 import { SHOWROOM_LAYER } from './camera-rig';
 
-const ROOM_R_M = 11, // takes in the camera, which stands about 7 m off the car
+const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 and up to about 12 m off the tractor (camera-rig.ts)
   ROOM_H_M = 7,
   PLATE_R_M = 3.1, // a Volvo 240 is 4.8 m long
   PLATE_TOP_M = 0.012, // just over the floor, so the wheels stand on it
   MARKS = 16; // studs round the plate's rim, which show it turn
-const enableShowroom = (o: THREE.Object3D) => o.layers.enable(SHOWROOM_LAYER); // one function, not a closure a frame
+let meshCount = 0; // meshes on the car, counted as they're put on the showroom's layer: a new one means measure it again
+// one function, not a closure a frame
+const enableShowroom = (o: THREE.Object3D) => {
+  o.layers.enable(SHOWROOM_LAYER);
+  if ((o as THREE.Mesh).isMesh) meshCount++;
+};
+const _box = new THREE.Box3(),
+  _part = new THREE.Box3(),
+  _q = new THREE.Quaternion();
+// what the car takes up, for Showroom.measure; leaves out what doesn't write depth: the soft shadow under it, 5.8 m long under
+// every car (models.ts blob), and overlays lying on the body
+const measureMesh = (o: THREE.Object3D) => {
+  const m = o as THREE.Mesh;
+  if (!m.isMesh || (m.material as THREE.Material).depthWrite === false) return;
+  if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+  _box.union(_part.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld));
+};
 
 /** What the showroom draws into. */
 export interface ShowroomDeps {
@@ -23,6 +39,9 @@ export class Showroom {
   private readonly room = new THREE.Group();
   private readonly plate = new THREE.Group();
   private car: THREE.Object3D | null = null; // the car mesh on the showroom's layer
+  private measuredMeshes = -1; // how many meshes the car had when it was last measured
+  /** The car on the plate, measured upright and facing north (m): how tall it stands and its longest side, for the camera. */
+  readonly size = { height: 0, length: 0 };
 
   constructor(g: ShowroomDeps) {
     this.g = g;
@@ -104,6 +123,7 @@ export class Showroom {
   update(car: THREE.Object3D | null, yaw: number) {
     const { scene, groundAt } = this.g;
     if (car !== this.car) {
+      this.measuredMeshes = -1;
       if (this.car) this.car.traverse(o => o.layers.disable(SHOWROOM_LAYER));
       if (car) scene.traverse(o => (o as THREE.Light).isLight && o.layers.enable(SHOWROOM_LAYER)); // the lights light every layer they're on
       this.car = car;
@@ -112,9 +132,26 @@ export class Showroom {
     if (!car) return;
     // every frame, not only on a pick: a decal tried on, the model still loading when the garage opened, its glass's cracks
     // and the toon style's ink all hang new meshes on the car, some deep inside it, when they're ready
+    meshCount = 0;
     car.traverse(enableShowroom);
+    if (meshCount !== this.measuredMeshes) this.measure(car);
     const { x, z } = car.position;
     this.room.position.set(x, groundAt(x, z), z);
     this.plate.rotation.y = -yaw;
+  }
+
+  // in the car's own frame, so turning it on the plate doesn't change the size and the camera doesn't breathe as it spins.
+  // Only when the car gets a new mesh: the model loading after the garage opened, or a decal tried on
+  private measure(car: THREE.Object3D) {
+    _q.copy(car.quaternion);
+    car.quaternion.identity();
+    car.updateMatrixWorld(true);
+    _box.makeEmpty();
+    car.traverse(measureMesh);
+    car.quaternion.copy(_q);
+    car.updateMatrixWorld(true);
+    this.size.height = _box.isEmpty() ? 0 : _box.max.y - car.position.y;
+    this.size.length = _box.isEmpty() ? 0 : Math.max(_box.max.x - _box.min.x, _box.max.z - _box.min.z);
+    this.measuredMeshes = meshCount;
   }
 }
