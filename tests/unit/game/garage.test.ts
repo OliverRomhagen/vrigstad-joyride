@@ -10,7 +10,7 @@ import { newGameState } from '../../../src/game/state';
 
 const LIFT = { x: 50, z: 0 };
 
-// You drive `car` onto the workshop's lift with `kr` in your pocket; E there opens the garage, not the lift's menus.
+// You drive `car` onto the workshop's lift with `kr` in your pocket; E there opens the garage.
 function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
   const type = o.type ?? 'volvo',
     toasts: string[] = [],
