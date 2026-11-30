@@ -391,7 +391,8 @@ export class Pickadoll {
     button.setAttribute('aria-keyshortcuts', LAB_KEYS.WEAPON.label);
     button.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (finger.id !== -1 || e.button !== 0) return; // the left button or a finger: a right click opens no wheel
+      // the left button or a finger: a right click opens no wheel. One that isn't taken is kept from the control below
+      if (finger.id !== -1 || e.button !== 0) return e.stopImmediatePropagation();
       Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY });
       button.setPointerCapture(e.pointerId);
       this.holdWheel();
@@ -402,9 +403,14 @@ export class Pickadoll {
       finger.x = e.clientX;
       finger.y = e.clientY;
     });
+    // a second finger's lift, or one that comes late after the pause let go, is kept from the control below: it
+    // would let go of the finger that holds the wheel
+    button.addEventListener('pointerleave', e => {
+      if (e.pointerId !== finger.id) e.stopImmediatePropagation();
+    });
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
       button.addEventListener(t, e => {
-        if ((e as PointerEvent).pointerId !== finger.id) return;
+        if ((e as PointerEvent).pointerId !== finger.id) return e.stopImmediatePropagation();
         finger.id = -1;
         this.letGoWheel(t === 'pointerup');
         canvas.focus();
@@ -412,6 +418,18 @@ export class Pickadoll {
     button.addEventListener('click', e => {
       if (e.detail === 0) this.runFromInput(LAB_COMMANDS.WEAPON);
     });
+    // The pause or the console lets go of every control (Input.releaseKeys), and can keep the finger's pointerup from
+    // ever arriving. Held as a control too, the button is let go then: the wheel closes, picking nothing, and the
+    // next press is taken. Added after the listeners above, so a real pointerup has already let go when this runs
+    this.g.input
+      .addControl({
+        release: () => {
+          if (finger.id === -1) return;
+          finger.id = -1;
+          this.letGoWheel(false);
+        },
+      })
+      .hold(button);
     $('tr').append(button);
     return button;
   }
@@ -727,13 +745,18 @@ export class Pickadoll {
       performance.now() - this.wheelDownMs >= WHEEL_HOLD_S * 1000
     )
       this.openWheel();
-    if (this.wheel.open && !ready) {
-      this.wheel.hide(); // a menu or the pause took over: nothing is picked
+    if (this.wheelDownMs >= 0 && !ready) {
+      // a menu or a building took over: nothing is picked, and the button lets go of the finger, whose pointerup may
+      // never come, or it would ignore every later press (the pause is let go in wheelButton: no frame runs under it)
+      if (this.wheel.open) this.wheel.hide();
       this.wheelDownMs = -1;
+      this.wheelFinger.id = -1;
     }
     const armed = ready && !this.holstered && !this.wheel.open, // the weapon is out and can be used
       aiming = this.aiming;
-    if (!this.trigger.held) this.isTriggerSpent = false;
+    // a pull made while the wheel is open, still held as it closes, doesn't fire: only a fresh one does
+    if (this.wheel.open) this.isTriggerSpent = true;
+    else if (!this.trigger.held) this.isTriggerSpent = false;
     const pulling = this.trigger.held && !this.isTriggerSpent;
     // going over to the shoulder: the crosshair moves to the middle of the screen with the camera
     if (aiming && this.aimK === 0) this.aimPitch = clamp(Math.asin(this.line.dy), -AIM_PITCH_MAX, AIM_PITCH_MAX); // keep looking where you looked
