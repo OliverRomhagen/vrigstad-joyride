@@ -10,6 +10,7 @@ import {
   CLOUD_PRESETS,
   CLOUD_SCALE_M,
   type CloudConfig,
+  CloudQuality,
   EROSION,
   evolveAt,
   octavesFor,
@@ -146,7 +147,7 @@ export class Sky {
       fog: false,
       defines: {
         CLOUDS: on ? 1 : 0,
-        SHADE: clouds.quality === 'high' ? 1 : 0,
+        SHADE: clouds.quality === CloudQuality.HIGH ? 1 : 0,
         OCTAVES: octavesFor(clouds.quality),
         ALTITUDE: CLOUD_ALTITUDE_M.toFixed(1),
         SCALE: CLOUD_SCALE_M.toFixed(1),
