@@ -16,6 +16,10 @@ const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
 /** how far the model's origin (where it rests on the ground) is below the body's centre, when it's level (m) */
 export const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
+// the chassis box runs from 0.3 m below the centre (as before: a level car's bottom stays clear of the ground) up to 0.67 m
+// above it, the model's roof, so a rolled car rests on its roof instead of through the ground (the 0.3 box let it sink 0.37 m)
+const CHASSIS_HALF_H_M = 0.485;
+const CHASSIS_OFFSET_Y_M = 0.185;
 // Rapier's brake input is not a force in newtons: 150 gives about 18 m/s² (the existing model's BRAKE_MS2 is 21). Measured, not derived.
 const BRAKE = 150;
 // the rear's sideways grip while a slide runs (1 is normal): 0.25 is the value that slides without spinning out at full
@@ -72,6 +76,16 @@ export class RapierDrive {
       if (hull) this.world.createCollider(hull);
     }
     this.world.step(); // nothing moves yet; the step makes the new colliders visible to ray casts (groundY)
+  }
+
+  /** The car was left: its body goes, so the next time it's driven it starts level where it was parked. */
+  release(c: Car) {
+    if (c !== this.bound) return;
+    if (this.controller) this.world.removeVehicleController(this.controller);
+    if (this.body) this.world.removeRigidBody(this.body);
+    this.controller = null;
+    this.body = null;
+    this.bound = null;
   }
 
   /** The player's car this step: drives it with the intents, then writes back where Rapier put it. */
@@ -176,7 +190,9 @@ export class RapierDrive {
       if (this.body) this.world.removeRigidBody(this.body); // removes the body's colliders with it
       this.body = this.world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));
       this.world.createCollider(
-        this.R.ColliderDesc.cuboid(c.T.widthM / 2, 0.3, c.T.lengthM / 2).setMass(MASS_KG),
+        this.R.ColliderDesc.cuboid(c.T.widthM / 2, CHASSIS_HALF_H_M, c.T.lengthM / 2)
+          .setTranslation(0, CHASSIS_OFFSET_Y_M, 0)
+          .setMass(MASS_KG),
         this.body,
       );
       this.controller = this.world.createVehicleController(this.body);
