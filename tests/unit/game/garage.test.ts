@@ -62,7 +62,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
 }
 
 describe("Plåt-Pelle's garage", () => {
-  it('opens instead of the lift menus, on the shelf to mend a damaged car', () => {
+  it('opens when you press E on the lift, on the shelf to mend a damaged car', () => {
     const t = onLift({ car: { dmg: 40 } });
     expect(t.skroten.open()).toBe(true);
     expect(t.garage.isOpen).toBe(true);

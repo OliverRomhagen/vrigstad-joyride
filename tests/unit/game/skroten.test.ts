@@ -352,11 +352,16 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(t.calls.at(-1)).toContain('En trimmad EPA?');
   });
 
-  it('fits nothing you cannot pay for', () => {
-    const t = onLift({ kr: 100 });
-    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(false);
-    expect(t.car.mods.engine).toBe(false);
-    expect(t.wallet.kr).toBe(100);
+  it('fits nothing you cannot pay for, nor on a car that left the lift', () => {
+    const broke = onLift({ kr: 100 });
+    expect(broke.s.liftJob(broke.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(false);
+    expect(broke.car.mods.engine).toBe(false);
+    expect(broke.wallet.kr).toBe(100);
+    const gone = onLift({ kr: 2000 });
+    gone.car.x = LIFT.x + 10; // drove off with the garage's bill still up
+    expect(gone.s.liftJob(gone.car, { kind: LIFT_JOBS.UPGRADE, upgrade: 'engine' })).toBe(false);
+    expect(gone.car.mods.engine).toBe(false);
+    expect(gone.wallet.kr).toBe(2000);
   });
 
   it("resprays the car in one of its type's other colours", () => {
