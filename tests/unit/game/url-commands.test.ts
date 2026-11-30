@@ -1,6 +1,8 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Commands } from '../../../src/game/commands';
-import { registerUrlCommand } from '../../../src/game/url-commands';
+import { registerUrlCommand, urlParams } from '../../../src/game/url-commands';
 
 /** A registry with `url` over a query string; `loaded` is what the page was loaded again with, if it was. */
 function setup(search: string) {
@@ -55,7 +57,59 @@ describe('url command', () => {
 
   it('completes parameters with their values, and free ones up to the =', () => {
     const { commands } = setup('');
-    expect(commands.complete('url deb')).toEqual(['debug=coords', 'debug=furniture', 'debug=streetscape']);
+    expect(commands.complete('url deb')).toEqual([
+      'debug=coords',
+      'debug=furniture',
+      'debug=streetscape',
+      'debug=vegetation',
+    ]);
     expect(commands.complete('url cycle=off cloudSo')).toEqual(['cloudSoft=']);
+  });
+
+  it('refuses a value a parameter with set values does not take, naming the ones it does', () => {
+    const { commands, page } = setup('?dev');
+    expect(commands.run('url clouds=cleer')).toContain('clouds takes clear, scattered');
+    expect(commands.run('url vehicle=volvo')).toContain('vehicle takes volvo240, saab900, not volvo.');
+    expect(commands.execute('url lights=dim')).toMatchObject({ ok: false, code: 'usage' });
+    expect(page.loaded).toBeUndefined();
+    commands.run('url veg=low lod=near lights=on debug=vegetation');
+    expect(page.loaded).toBe('?dev&veg=low&lod=near&lights=on&debug=vegetation&at=10,-20,1.57,0');
+  });
+
+  it('takes the hour as the console does, 16:30 as 16.5', () => {
+    const { commands, page } = setup('');
+    commands.run('url time=16:30 at=0,0');
+    expect(page.loaded).toBe('?time=16.5&at=0,0');
+    commands.run('url time=7.25 at=0,0');
+    expect(page.loaded).toBe('?time=7.25&at=0,0');
+  });
+
+  it('names every parameter and its values in help, and what loading the page again costs', () => {
+    const help = setup('').commands.run('help url');
+    expect(help).toContain('  veg=low|medium|high: ');
+    expect(help).toContain('  lod=near|medium|far: ');
+    expect(help).toContain('  lights=auto|on|off: ');
+    expect(help).toContain('on foot: the car, your money and the stars are as at a new start');
+  });
+});
+
+describe('urlParams', () => {
+  // every `.get('key')` and `.has('key')` with a plain key in the game's, the world's and the lab's code reads the URL:
+  // a parameter added there and not to the list is refused by `url` until someone types it and finds out
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+      e.isDirectory() ? sources(join(dir, e.name)) : /\.(ts|svelte)$/.test(e.name) ? [join(dir, e.name)] : [],
+    );
+  const NOT_URL = new Set(['src/game/url-commands.ts']); // its own `set.has('at')`, of the keys it was given
+
+  it('lists every parameter the code reads', () => {
+    const read = new Set<string>();
+    for (const file of ['src/game', 'src/world', 'src/lab'].flatMap(sources)) {
+      if (NOT_URL.has(file)) continue;
+      for (const m of readFileSync(file, 'utf8').matchAll(/\.(?:get|has)\('([A-Za-z]+)'\)/g)) read.add(m[1]);
+    }
+    const listed = new Set(urlParams([]).map(p => p.key));
+    expect([...read].filter(k => !listed.has(k))).toEqual([]);
+    expect(read.size).toBeGreaterThan(10); // the scan found the reads at all
   });
 });

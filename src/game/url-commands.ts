@@ -5,6 +5,9 @@
 
 import { withParam } from '../lab/flags';
 import { CLOUD_COVERS } from '../world/clouds';
+import { DetailLevel } from '../world/mesh/tree-models';
+import { VegetationQuality } from '../world/mesh/vegetation-renderer';
+import { LightsMode } from './car-lamps';
 import { type Commands, UsageError } from './commands';
 import { DAWN_H, DUSK_H } from './day-cycle';
 
@@ -26,13 +29,16 @@ interface UrlParam {
   readonly help: string;
 }
 
-/** What `?` can switch, read at page load in main.ts and the modules it names. Add one here when you add a parameter. */
-function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
+/**
+ * What `?` can switch, read at page load in main.ts and the modules it names. Add one here when you add a parameter:
+ * tests/unit/game/url-commands.test.ts fails on a parameter the code reads that isn't here.
+ */
+export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
   return [
     { key: 'dev', values: ['1'], help: 'dev mode: this console, fps, tune' },
     { key: 'lab', help: 'lab experiments, comma-separated: the lab command lists them' },
     { key: 'at', help: 'start at x,z[,yaw[,pitch]]: coords gives yours' },
-    { key: 'time', help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}` },
+    { key: 'time', help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30` },
     { key: 'cycle', values: ['off'], help: 'hold the clock' },
     { key: 'clouds', values: [...CLOUD_COVERS, 'off'], help: 'cloud cover' },
     { key: 'cloudQuality', values: ['low', 'high'], help: 'cloud detail' },
@@ -40,11 +46,19 @@ function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'cloudSoft', help: 'cloud softness, 0.3 to 3' },
     { key: 'wind', help: 'wind from degrees, in m/s: 250,7' },
     { key: 'sunrays', values: ['off'], help: 'no sunlight streaks or sun disc' },
+    { key: 'lights', values: Object.values(LightsMode), help: 'car lamps lit by the hour, or always on or off' },
+    { key: 'veg', values: Object.values(VegetationQuality), help: 'how many town trees and how much greenery' },
+    // main.ts reads ?lod= as DetailLevel's names in lower case
+    {
+      key: 'lod',
+      values: Object.keys(DetailLevel).map(k => k.toLowerCase()),
+      help: 'one level of tree detail everywhere',
+    },
     { key: 'grain', values: ['on', 'iso800'], help: 'the ISO 800 film grain' },
     {
       key: 'debug',
-      values: ['streetscape', 'furniture', 'coords'],
-      help: 'tint by evidence or source, or show coords',
+      values: ['streetscape', 'furniture', 'vegetation', 'coords'],
+      help: 'tint by evidence, source or context, or show coords',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
@@ -55,6 +69,12 @@ function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
 
 /** A value as withParam writes it: encoded, but with the commas and colons that `at`, `wind` and `tune` use kept. */
 const encoded = (value: string) => encodeURIComponent(value).replace(/%2C/gi, ',').replace(/%3A/gi, ':');
+
+/** `?time=` reads a number: 16:30, as the console's `time` takes it, is 16.5 there; anything else is passed on as typed. */
+function hourValue(value: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value);
+  return m ? String(Number(m[1]) + Number(m[2]) / 60) : value;
+}
 
 /** A query string as people read it: decoded, or as it is when it holds a `%` that isn't an escape. */
 function readable(search: string): string {
@@ -68,13 +88,15 @@ function readable(search: string): string {
 /** Adds `url`: alone it lists the parameters, with `key=value` words it loads the page again with them. */
 export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: UrlCommandDeps): void {
   const params = urlParams(deps.vehicleIds);
-  const keys = new Set(params.map(p => p.key));
+  const byKey = new Map(params.map(p => [p.key, p]));
   commands.register('url', {
     usage: '[key=value …]',
     help: 'set URL parameters and load the page again (key= removes one)',
+    params: params.map(p => ({ shown: `${p.key}=${p.values?.join('|') ?? '…'}`, help: p.help })),
     details:
-      'Alone, it lists them. Parameters you leave out stay as they are, and at= is set to where you stand unless you give it. ' +
-      'A value replaces the old one: lab=toon,cockpit sets the whole list.',
+      'Alone, it lists them with what is set now. Parameters you leave out stay as they are, and at= is set to where you ' +
+      'stand unless you give it. A value replaces the old one: lab=toon,cockpit sets the whole list. ' +
+      'You start again where you stand, on foot: the car, your money and the stars are as at a new start.',
     examples: ['url', 'url clouds=clear time=18', 'url clouds= cycle=off'],
     // key=value for a parameter with set values, key= for a free one: Tab leaves no space after the =
     complete: () => params.flatMap(p => (p.values ? p.values.map(v => `${p.key}=${v}`) : [`${p.key}=`])),
@@ -91,9 +113,12 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
         const eq = word.indexOf('=');
         if (eq < 1) throw new UsageError(`Not key=value: ${word}.`);
         const key = word.slice(0, eq),
-          value = word.slice(eq + 1);
-        // a typo would load the page again for nothing
-        if (!keys.has(key)) throw new UsageError(`No URL parameter called ${key}. Type url for the list.`);
+          param = byKey.get(key);
+        // a typo would load the page again for nothing, in the key or in a value from a set
+        if (!param) throw new UsageError(`No URL parameter called ${key}. Type url for the list.`);
+        const value = key === 'time' ? hourValue(word.slice(eq + 1)) : word.slice(eq + 1);
+        if (value && param.values && !param.values.includes(value))
+          throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${value}.`);
         next = withParam(next, key, value ? encoded(value) : null);
         set.add(key);
       }

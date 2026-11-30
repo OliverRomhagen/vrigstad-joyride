@@ -398,9 +398,11 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
 
    **URL parameters** get the same treatment from `url` (`src/game/url-commands.ts`): alone it lists every parameter the
    game reads, with its values and what it does, and `url clouds=clear time=18` sets them (`clouds=` removes one), adds
-   `at=` unless you give it, and loads the page again. A parameter the game doesn't read is refused, so a typo doesn't
-   reload for nothing. Tab completes `key=value` for a parameter with set values, and stops after `key=` for a free one.
-   The list is in that file: add a parameter there when you add one to the game.
+   `at=` unless you give it, and loads the page again. A parameter the game doesn't read is refused, and so is a value
+   a parameter with set values doesn't take, so a typo doesn't reload for nothing. `time=16:30` is passed on as `16.5`,
+   as `?time=` reads it. Tab completes `key=value` for a parameter with set values, and stops after `key=` for a free
+   one, and `help url` lists them all. The list is in that file: add a parameter there when you add one to the game; a
+   unit test fails on a `.get('key')` in the game's code that isn't on it.
 4. **Tabs, panels and the Log tab.** The console box gets the panel contract (see [Panels and
    plugins](#panels-and-plugins)), and the Dev tab and a Log tab are its first two panels. The Log is a small `Log` in
    sim code (a ring buffer of `{ level, text, at }`) that any module writes to; warnings that go to `console.warn`
