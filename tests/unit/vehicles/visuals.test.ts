@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { VehicleVisuals } from '../../../src/game/render/vehicle-visuals';
+import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
 import '../../../src/world/three-legacy';
 
 const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -78,6 +79,30 @@ test('a respray in the driver’s view recolours its clipped material where it i
   expect(body.material).toBe(clipped);
   expect(body.material.clippingPlanes).toBe(planes);
   expect(body.material.color.equals(new THREE.Color('#992233').convertSRGBToLinear())).toBe(true);
+});
+
+test('a metallic special paint shines and sparkles, and a respray in another paint gives the model its own finish back', async () => {
+  const assets = new VehicleVisuals(false),
+    c = car();
+  assets.attach(c, 'volvo240', c.fallback, '#abcdef');
+  assets.update(focus, 0.01);
+  await settle(assets, [c]);
+  const own = {
+      metalness: mesh(c.mesh, 'body').material.metalness,
+      roughness: mesh(c.mesh, 'body').material.roughness,
+    },
+    gold = WORKSHOP_PAINTS.find(p => p.metallic)!.paint;
+  assets.paint(c, gold);
+  const shiny = mesh(c.mesh, 'body').material;
+  expect(shiny.metalness).toBeGreaterThan(own.metalness);
+  expect(shiny.metalness).toBeLessThanOrEqual(0.35); // more draws black: there is no environment map to reflect
+  expect(shiny.roughness).toBeLessThan(own.roughness);
+  expect(shiny.onBeforeCompile).not.toBe(THREE.Material.prototype.onBeforeCompile); // the flakes' shader patch
+  expect(shiny.customProgramCacheKey()).toBe('paint-flakes');
+  assets.paint(c, '#992233');
+  expect(mesh(c.mesh, 'body').material.metalness).toBe(own.metalness);
+  expect(mesh(c.mesh, 'body').material.roughness).toBe(own.roughness);
+  expect(mesh(c.mesh, 'body').material.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile);
 });
 
 test('wheel travel, reverse steering and teleport reset use rendered motion', async () => {
@@ -208,6 +233,20 @@ test('reparenting preserves inherited uniform wheel scale', async () => {
   const bounds = new THREE.Box3().setFromObject(c.mesh.children.find(node => node !== c.fallback)!);
   expect(bounds.min.distanceTo(expected.min)).toBeLessThan(1e-8);
   expect(bounds.max.distanceTo(expected.max)).toBeLessThan(1e-8);
+});
+
+test('a flat tyre is drawn squashed, still on the ground', async () => {
+  const assets = new VehicleVisuals(false),
+    c = { ...car(), flat: 1 }; // front right
+  assets.attach(c, 'volvo240', c.fallback);
+  assets.update(focus, 0.4);
+  await settle(assets, [c]);
+  assets.sync(c);
+  c.mesh.updateMatrixWorld(true);
+  const whole = new THREE.Box3().setFromObject(c.mesh.getObjectByName('wheel_fl')!),
+    flat = new THREE.Box3().setFromObject(c.mesh.getObjectByName('wheel_fr')!);
+  expect(flat.min.y).toBeCloseTo(whole.min.y, 2);
+  expect(flat.max.y - flat.min.y).toBeLessThan((whole.max.y - whole.min.y) * 0.8);
 });
 
 test('disposing an instance during loading cannot resurrect its visual', async () => {

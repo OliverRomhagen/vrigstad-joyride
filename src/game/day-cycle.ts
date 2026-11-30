@@ -3,6 +3,8 @@
 // Plain data and functions: src/game/render/daylight.ts turns a Sky into lights and sky colours.
 import { clamp } from '../world/math';
 import { type SunPosition, sunAt } from '../world/sun';
+import { arg, choice, command, described, either, group, num, optional } from './command-args';
+import type { Commands } from './commands';
 
 export const DAWN_H = 5,
   DUSK_H = 19; // local clock hours the day runs between
@@ -11,7 +13,7 @@ export const NIGHT_S = 10; // real seconds the light takes to blend from dusk in
 export const START_H = 10;
 // 15 July: the sun is up from about 04:15 to 21:45, so both ends of the day are low, warm sun rather than darkness.
 // The date doesn't advance; in winter 05:00 and 19:00 are black night.
-const SEASON_DAY = 196;
+export const SEASON_DAY = 196;
 const NIGHT_DIM = 0.35; // how far the ambient light dips halfway through the skip, as a hint of night
 const MIN_SUN_Y = 0.1; // about 6°: a lower sun smears its shadows across the whole shadow map
 
@@ -33,6 +35,25 @@ export interface Sky {
 
 export function makeClock(hour = START_H): DayClock {
   return { hour: clamp(Number.isFinite(hour) ? hour : START_H, DAWN_H, DUSK_H), night: 0 };
+}
+
+/** How the clock moves: whether it runs, and how many times faster than DAY_S. Apart from the clock, which is only the time. */
+export interface DayPace {
+  running: boolean;
+  speed: number;
+}
+const MIN_SPEED = 0.1,
+  MAX_SPEED = 200; // × the normal pace; at 200 a day and its night pass in under 4 s
+
+export function makePace(running = true): DayPace {
+  return { running, speed: 1 };
+}
+
+/** One frame of the clock at its pace. Returns whether the time moved, so the light is only worked out when it did. */
+export function stepClock(c: DayClock, pace: DayPace, dt: number): boolean {
+  if (!pace.running) return false;
+  tickClock(c, dt * pace.speed);
+  return true;
 }
 
 /** Advances the clock by dt real seconds. Time past dusk or past the skip carries on, so a long step lands where it should. */
@@ -60,12 +81,32 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 const _now: SunPosition = { x: 0, y: 1, z: 0, elevationDeg: 90 };
+// the day's highest sun (°), about 54 on SEASON_DAY, and its hour: the light's warmth runs all the way up to it (#376)
+let peak = 0,
+  peakH = DAWN_H;
+for (let h = DAWN_H; h <= DUSK_H; h += 1 / 60) {
+  const e = sunAt(SEASON_DAY, h, _now).elevationDeg;
+  if (e > peak) [peak, peakH] = [e, h];
+}
+const PEAK_DEG = peak,
+  PEAK_H = peakH;
+/**
+ * warmth added per game hour from the peak (1/h), up to WARM_DRIFT_CAP_H: the sun's height barely moves around noon, so
+ * without it warm held still for about 2.5 game hours; with it the light never stops changing (#376)
+ */
+const WARM_DRIFT_PER_H = 0.05,
+  WARM_DRIFT_CAP_H = 1.5;
 
 // Direction keeps the sun at least MIN_SUN_Y up; the levels are artistic, picked to keep midday as the game was tuned.
-function skyFor(p: SunPosition, out: Sky) {
+// warm ends at the day's peak rather than at 40°, where it held still from about 10:00 to 16:30; light keeps its old
+// curve, so mornings and evenings stay as bright as they were tuned.
+function skyFor(p: SunPosition, hour: number, out: Sky) {
   const e = p.elevationDeg;
   out.sun = smoothstep(-1, 30, e);
-  out.warm = 1 - smoothstep(8, 40, e);
+  out.warm = Math.min(
+    1,
+    1 - smoothstep(8, PEAK_DEG, e) + WARM_DRIFT_PER_H * Math.min(Math.abs(hour - PEAK_H), WARM_DRIFT_CAP_H),
+  );
   out.light = 0.6 + 0.4 * smoothstep(-4, 30, e);
   return aim(p.x, p.y, p.z, out);
 }
@@ -81,12 +122,12 @@ function aim(x: number, y: number, z: number, out: Sky) {
 }
 
 // the date is fixed, so dusk and dawn always look the same: worked out once, not every frame of the skip
-const DUSK_SKY = skyFor(sunAt(SEASON_DAY, DUSK_H), { x: 0, y: 1, z: 0, sun: 1, warm: 0, light: 1 });
-const DAWN_SKY = skyFor(sunAt(SEASON_DAY, DAWN_H), { x: 0, y: 1, z: 0, sun: 1, warm: 0, light: 1 });
+const DUSK_SKY = skyFor(sunAt(SEASON_DAY, DUSK_H), DUSK_H, { x: 0, y: 1, z: 0, sun: 1, warm: 0, light: 1 });
+const DAWN_SKY = skyFor(sunAt(SEASON_DAY, DAWN_H), DAWN_H, { x: 0, y: 1, z: 0, sun: 1, warm: 0, light: 1 });
 
 /** The light for the clock's current time. Writes into `out`. */
 export function skyAt(c: DayClock, out: Sky): Sky {
-  if (c.night <= 0) return skyFor(sunAt(SEASON_DAY, c.hour, _now), out);
+  if (c.night <= 0) return skyFor(sunAt(SEASON_DAY, c.hour, _now), c.hour, out);
   const t = smoothstep(0, 1, c.night),
     mid = Math.sin(Math.PI * c.night);
   const a = DUSK_SKY,
@@ -98,4 +139,93 @@ export function skyAt(c: DayClock, out: Sky): Sky {
   out.warm = mix(a.warm, b.warm);
   out.light = mix(a.light, b.light) * (1 - NIGHT_DIM * mid);
   return out;
+}
+
+// ---------- the dev console's `time` (#575) ----------
+const NOON_H = 12;
+const NIGHT_MID = 0.5; // halfway through the skip, where the light is dimmest
+// the words `time` takes in place of an hour, and where each puts the clock
+const MOMENTS = { DAWN: 'dawn', NOON: 'noon', DUSK: 'dusk', NIGHT: 'night' } as const;
+type Moment = (typeof MOMENTS)[keyof typeof MOMENTS];
+const MOMENT_NAMES: readonly Moment[] = Object.values(MOMENTS);
+const MOMENT_AT: Readonly<Record<Moment, { hour: number; night: number }>> = {
+  [MOMENTS.DAWN]: { hour: DAWN_H, night: 0 },
+  [MOMENTS.NOON]: { hour: NOON_H, night: 0 },
+  [MOMENTS.DUSK]: { hour: DUSK_H, night: 0 },
+  [MOMENTS.NIGHT]: { hour: DUSK_H, night: NIGHT_MID },
+};
+
+/** An hour inside the day, as 16.5, 16,5 or 16:30. */
+function clockTime<N extends string>(name: N) {
+  const hour = num(name, { min: DAWN_H, max: DUSK_H }); // for its parsing and its range error
+  return arg(name, w => {
+    const clock = /^(\d{1,2}):([0-5]\d)$/.exec(w);
+    return hour.parse(clock ? String(Number(clock[1]) + Number(clock[2]) / 60) : w);
+  });
+}
+
+const twoDigits = (n: number) => String(n).padStart(2, '0');
+function clockLine(c: DayClock, pace: DayPace): string {
+  const mins = Math.floor(c.hour * 60 + 1e-6); // the minute it is, not the nearest: 18:59:59 isn't dusk yet
+  const at =
+    c.night > 0
+      ? `night, ${Math.round(c.night * 100)}% through`
+      : `${twoDigits(Math.floor(mins / 60))}:${twoDigits(mins % 60)}`;
+  // the speed shows while held too, so `time speed 20` on a held clock says it was taken
+  return `Time: ${at}, ${pace.running ? 'running' : 'held'} at ${pace.speed}×.`;
+}
+
+/**
+ * The dev console's `time`: `time 16:30` jumps to an hour of the day, `time night` to the middle of the night skip,
+ * `time hold` and `time run` stop and start the clock, and `time speed 20` runs it that many times faster. `applyLight` runs
+ * after a jump, so the light follows while the clock is held.
+ */
+export function registerDayCommands(
+  commands: Pick<Commands, 'register'>,
+  c: DayClock,
+  pace: DayPace,
+  applyLight: () => void,
+) {
+  const setRunning = (running: boolean) => {
+    pace.running = running;
+    return clockLine(c, pace);
+  };
+  commands.register(
+    'time',
+    group({
+      help: 'show or set the time of day, hold the clock, or speed it up',
+      details: `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle.`,
+      examples: ['time', 'time 16:30', 'time dusk', 'time hold', 'time speed 20'],
+      args: [
+        optional(
+          described(
+            either('when', clockTime('hour'), choice('moment', MOMENT_NAMES)),
+            `an hour from ${DAWN_H} to ${DUSK_H}, as 16.5 or 16:30, or ${MOMENT_NAMES.join(', ')}`,
+          ),
+        ),
+      ],
+      run: ({ when }) => {
+        if (when !== undefined) {
+          const at = typeof when === 'number' ? { hour: when, night: 0 } : MOMENT_AT[when];
+          c.hour = at.hour;
+          c.night = at.night;
+          applyLight();
+        }
+        return clockLine(c, pace);
+      },
+      subcommands: {
+        hold: command({ help: 'stop the clock where it is', args: [], run: () => setRunning(false) }),
+        run: command({ help: 'let the clock run again', args: [], run: () => setRunning(true) }),
+        speed: command({
+          help: 'run the clock this many times faster',
+          examples: ['time speed 20', 'time speed 1'],
+          args: [num('factor', { min: MIN_SPEED, max: MAX_SPEED })],
+          run: ({ factor }) => {
+            pace.speed = factor;
+            return clockLine(c, pace);
+          },
+        }),
+      },
+    }),
+  );
 }
