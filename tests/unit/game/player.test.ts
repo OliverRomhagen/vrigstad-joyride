@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CarMode } from '../../../src/game/cars';
 import {
   type CarHold,
   type CarToStandOn,
@@ -18,7 +19,7 @@ import { specFor } from '../../../src/game/sim/vehicle-spec';
 import type { WorldBounds } from '../../../src/world/data';
 
 const you = (x = 0, z = 0): PlayerState => ({ x, z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0 });
-const car = (x: number, z: number, mode = 'parked', h = 0, v = 0) => ({ x, z, h, v, mode });
+const car = (x: number, z: number, mode: CarMode = CarMode.PARKED, h = 0, v = 0) => ({ x, z, h, v, mode });
 const onFoot = { run: false, wet: false, still: false };
 // walks `secs` in 10 ms frames
 const WORLD: WorldBounds = [-1100, -1100, 1500, 1100];
@@ -29,9 +30,9 @@ function walkFor(p: PlayerState, secs: number, mx: number, my: number, yaw: numb
 describe('player', () => {
   it('reaches the closest car within 4.4 m, never a police car', () => {
     const near = car(3, 0),
-      cars = [car(0, 1, 'police'), car(4, 0), near, car(0, 5)];
+      cars = [car(0, 1, CarMode.POLICE), car(4, 0), near, car(0, 5)];
     expect(carInReach(you(), cars)).toBe(near);
-    expect(carInReach(you(), [car(4.4, 0), car(0, 1, 'police')])).toBeNull(); // just out of reach
+    expect(carInReach(you(), [car(4.4, 0), car(0, 1, CarMode.POLICE)])).toBeNull(); // just out of reach
   });
 
   it('reaches the closest of the cars that pass `only`, when given', () => {
@@ -51,9 +52,9 @@ describe('player', () => {
 
   it('steps out 2 m to the car’s left, facing its way', () => {
     const p = you();
-    stepOut(p, car(10, 10, 'player', 0)); // facing north: left is west
+    stepOut(p, car(10, 10, CarMode.PLAYER, 0)); // facing north: left is west
     expect(p).toMatchObject({ x: 8, z: 10, h: 0 });
-    stepOut(p, car(10, 10, 'player', Math.PI / 2)); // facing east: left is north
+    stepOut(p, car(10, 10, CarMode.PLAYER, Math.PI / 2)); // facing east: left is north
     expect(p.x).toBeCloseTo(10);
     expect(p.z).toBeCloseTo(8);
     expect(p.h).toBeCloseTo(Math.PI / 2);

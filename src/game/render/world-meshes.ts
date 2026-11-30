@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import type { BridgeIndex } from '../../world/bridges';
 import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '../../world/buildings';
-import type { WorldBounds, WorldData } from '../../world/data';
+import { ChunkMap } from '../../world/chunks';
+import { Surface, type WorldBounds, type WorldData } from '../../world/data';
 import type { Heightfield } from '../../world/heightfield';
 import { BridgeMesh } from '../../world/mesh/bridge-mesh';
 import { type EmitVertex, PaintedBuildingShells } from '../../world/mesh/building-shells';
@@ -23,7 +24,7 @@ import { col } from '../../world/three-legacy';
 import { GAME_WATER } from '../../world/water-palette';
 import type { WaterBodies } from '../../world/water-shapes';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
-import { INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import { mergeGeo } from './models';
 import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-frames';
 
@@ -93,8 +94,17 @@ export function addWater(
 }
 
 // ---------- roads: crisp ribbons on the terrain ----------
-const ROAD_COLOURS = [0x4c4f52, 0x55585b, 0x606365, 0x74746d, 0xa08c6c, 0xbcae92] as const,
-  CENTRE_LINE_COLOUR = 0xe9e7da; // sRGB, by road class
+// sRGB, by surface (surfaceOf, #399): every car road one asphalt, whatever its class, so a junction shows no step
+const ROAD_COLOURS: Record<Surface, number> = {
+    [Surface.UNKNOWN]: 0x606365,
+    [Surface.ASPHALT]: 0x606365, // today's street grey: the streetscape's road and the parking lots wear it too
+    [Surface.PAVING]: 0x7a746b, // setts and paving stones: a lighter, warmer grey
+    [Surface.CONCRETE]: 0x8c8c88,
+    [Surface.GRAVEL]: 0xa08c6c,
+    [Surface.UNPAVED]: 0xbcae92,
+    [Surface.GRASS]: 0x8f9e6a,
+  },
+  CENTRE_LINE_COLOUR = 0xe9e7da;
 /** The road ribbons, on a speckled asphalt tile; the streetscape's curbs reuse their materials. */
 export function addRoadRibbons(
   scene: THREE.Scene,
@@ -129,7 +139,7 @@ export function addRoadRibbons(
   })();
   const roadRibbons = new RoadRibbons(roads, heightfield, {
     asphalt,
-    roadColours: ROAD_COLOURS,
+    surfaceColours: ROAD_COLOURS,
     centreLineColour: CENTRE_LINE_COLOUR,
     heightOf: bridges.ribbonHeight.bind(bridges),
     skip: ri => (bridges.bridgeOf(ri)?.archetype ?? 'road-slab') !== 'road-slab',
@@ -158,6 +168,12 @@ export function addBridges(scene: THREE.Scene, bridges: BridgeIndex, heightfield
 // walls of gabled roofs, ending in a white fascia board, a white board under flat roofs, and a chimney on gabled roofs
 const WIN_W = WINDOW_TILE_M,
   STOREY = 2.8; // window spacing and storey height (m)
+// the painted window, which the 3D frames (render/window-frames.ts) are placed over: its frame's width, how far out
+// from the walls the skin it's painted on stands, its height and how high its sill is up a storey (m)
+const WINDOW_W_M = 1,
+  WINDOW_SKIN_OUT_M = 0.04;
+export const WINDOW_H_M = 1.25,
+  WINDOW_SILL_M = 0.9;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
   BOARD_SEAM_ALPHA = 0.28,
   TIMBER_MAX_M2 = 450; // the same size that gives a house the big buildings' plaster colours
@@ -190,7 +206,8 @@ export interface BuildingMeshOptions {
   windowFramesM?: number;
 }
 /**
- * The house shells in their colours with their trim, and one mesh of windows. Rolls rnd() once or twice per house, in data
+ * The house shells in their colours with their trim, their windows and their board seams, each as one mesh per chunk
+ * of the world (world/chunks.ts), so the houses out of view are culled. Rolls rnd() once or twice per house, in data
  * order. Returns the 3D window frames, for the frame loop to `update` with the camera's position, or null without them.
  */
 export function addBuildings(
@@ -218,13 +235,23 @@ export function addBuildings(
       y = (v: number) => 128 - (v / STOREY) * 128;
     x.translate(u(WIN_W / 2 - 1.3), 0); // the window below is drawn for a 2.6 m tile: centred in the wider one
     x.fillStyle = '#f1efe8';
-    x.fillRect(u(0.8), y(2.15), u(1), y(0.9) - y(2.15)); // frame: 1.0 x 1.25 m, sill 0.9 m up
+    const top = WINDOW_SILL_M + WINDOW_H_M;
+    const left = 1.3 - WINDOW_W_M / 2,
+      bar = 0.08, // the frame's width round the glass (m)
+      cross = 0.07, // the cross bars' width (m)
+      crossY = WINDOW_SILL_M + 0.815; // where the cross bar runs across, its middle (m up)
+    x.fillRect(u(left), y(top), u(WINDOW_W_M), y(WINDOW_SILL_M) - y(top)); // the frame
     x.fillStyle = toonWindows ? WINDOW_GLASS : '#26323a';
-    x.fillRect(u(0.88), y(2.07), u(0.84), y(0.98) - y(2.07));
+    x.fillRect(u(left + bar), y(top - bar), u(WINDOW_W_M - 2 * bar), y(WINDOW_SILL_M + bar) - y(top - bar));
     if (!toonWindows) {
       x.fillStyle = '#f1efe8';
-      x.fillRect(u(1.265), y(2.07), u(0.07), y(0.98) - y(2.07));
-      x.fillRect(u(0.88), y(1.75), u(0.84), y(1.68) - y(1.75)); // cross bars
+      x.fillRect(u(1.3 - cross / 2), y(top - bar), u(cross), y(WINDOW_SILL_M + bar) - y(top - bar));
+      x.fillRect(
+        u(left + bar),
+        y(crossY + cross / 2),
+        u(WINDOW_W_M - 2 * bar),
+        y(crossY - cross / 2) - y(crossY + cross / 2),
+      ); // cross bars
     }
     const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -240,11 +267,11 @@ export function addBuildings(
       c2 = new THREE.Color(),
       c3 = new THREE.Color(),
       paint = { wall: c, wallFoot: c3, roof: c2 };
-    const wp: number[] = [],
-      wu: number[] = [],
-      frames: number[] = [], // each window's centre, facing and size, for WindowFrames
-      bp: number[] = [], // the board seams' skin, its positions and uvs
-      bu: number[] = [],
+    // a chunk's window skin (wp, wu) and board seams' skin (bp, bu), each as positions and uvs: a house adds to the
+    // skins of its chunk
+    type Skins = { wp: number[]; wu: number[]; bp: number[]; bu: number[] };
+    const skinsByChunk = new ChunkMap<Skins>(() => ({ wp: [], wu: [], bp: [], bu: [] }));
+    const frames: number[] = [], // each window's centre, facing and size, for WindowFrames
       WHITE = col('#f1efe8'),
       PLINTH = col('#5b5d5b');
     const house = ['#9c3a2c', '#9c3a2c', '#a8452f', '#e8e2d2', '#e8e2d2', '#d9b65a', '#cfc8b8', '#8d9a8f'],
@@ -366,6 +393,7 @@ export function addBuildings(
     // the seams on the wall from a to d (outward normal o, length len), just outside it, from y0 up to ta at a and td at d,
     // between the wall and the windows' skin; u counts boards along the wall, from u0
     const seamWall = (
+      { bp, bu }: Skins,
       a: PointXZ,
       d: PointXZ,
       ox: number,
@@ -381,19 +409,31 @@ export function addBuildings(
       bu.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
     };
     // a house too small for trim has no plinth or eaves: its boards run from its foot to its roof
-    const untrimmedSeams = ({ ring, yAt, base, winding: wind }: BuildingShape) => {
+    const untrimmedSeams = (skins: Skins, { ring, yAt, base, winding: wind }: BuildingShape) => {
       const starts = boardStarts(ring);
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i],
           d = ring[(i + 1) % ring.length],
           len = Math.hypot(d.x - a.x, d.z - a.z);
         if (len < 1e-3) continue;
-        seamWall(a, d, (wind * (d.z - a.z)) / len, (-wind * (d.x - a.x)) / len, len, starts[i], base, yAt(a), yAt(d));
+        seamWall(
+          skins,
+          a,
+          d,
+          (wind * (d.z - a.z)) / len,
+          (-wind * (d.x - a.x)) / len,
+          len,
+          starts[i],
+          base,
+          yAt(a),
+          yAt(d),
+        );
       }
     };
     const details = (shape: BuildingShape, emit: EmitVertex) => {
+      const skins = skinsByChunk.at(shape.centre.x, shape.centre.z);
       if (!trimmed(shape)) {
-        if (boarded(shape)) untrimmedSeams(shape);
+        if (boarded(shape)) untrimmedSeams(skins, shape);
         return;
       }
       const { building: b, area, ring, yAt, roofY, base, top, hi, winding: wind } = shape;
@@ -440,14 +480,14 @@ export function addBuildings(
           // from d to a where the outline runs the other way, so its front faces out, as the shell's walls do: the shadow's
           // normalBias moves the lookup along the normal, into the wall's own shadow when it points in. The tile is
           // symmetric, so it needs no mirroring
-          const [w1x, w1z, w2x, w2z] = o(0.04, false),
+          const [w1x, w1z, w2x, w2z] = o(WINDOW_SKIN_OUT_M, false),
             s1x = w1x + ux * run.start,
             s1z = w1z + uz * run.start,
             s2x = w2x - ux * run.start,
             s2z = w2z - uz * run.start;
-          if (wind > 0) quad(wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
-          else quad(wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
-          wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
+          if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
+          else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
+          skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
           if (windowFramesM) {
             // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
             const tw = run.tile,
@@ -457,12 +497,12 @@ export function addBuildings(
               for (let r = 0; r < rows; r++) {
                 const along = run.start + (k + 0.5) * tw;
                 frames.push(
-                  a.x + ux * along + ox * 0.04,
-                  yb + (r + 1.525 / STOREY) * th,
-                  a.z + uz * along + oz * 0.04,
+                  a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
+                  yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
+                  a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
                   facing,
-                  (tw * 1.0) / WIN_W,
-                  (th * 1.25) / STOREY,
+                  (tw * WINDOW_W_M) / WIN_W,
+                  (th * WINDOW_H_M) / STOREY,
                 );
               }
           }
@@ -475,7 +515,7 @@ export function addBuildings(
         if (seamStarts) {
           // from the plinth up to the soffit or the flat roof's board, or the roof itself where a gabled wall has no eave
           const under = !b.g ? 0.22 : forwards(EAVE_M) ? FASCIA_M : 0;
-          seamWall(a, d, ox, oz, len, seamStarts[i], py, ya - under, yd - under);
+          seamWall(skins, a, d, ox, oz, len, seamStarts[i], py, ya - under, yd - under);
         }
         face(emit, PLINTH, OUT, [p1x, base, p1z], [p2x, base, p2z], [p2x, py, p2z], [p1x, py, p1z]);
         face(emit, PLINTH, UP, [a.x, py, a.z], [d.x, py, d.z], [p2x, py, p2z], [p1x, py, p1z]);
@@ -590,30 +630,39 @@ export function addBuildings(
       colours,
       extra: details,
       wallDrop,
-    }).mesh;
-    shells.userData[INK_FLAG] = true; // the toon style inks the houses' corners and roof edges too
-    shells.userData[INK_NO_FEET_FLAG] = true; // but not their feet: the walls' in the ground, the corner boards' on the plinth
-    scene.add(shells);
+    }).meshes;
+    for (const mesh of shells) {
+      mesh.userData[INK_FLAG] = true; // the toon style inks the houses' corners and roof edges too
+      mesh.userData[INK_NO_FEET_FLAG] = true; // but not their feet: the walls' in the ground, the corner boards' on the plinth
+      mesh.userData[INK_ANY_DISTANCE_FLAG] = true; // a chunk with one house in it is a piece of the village, not a small thing
+      scene.add(mesh);
+    }
     // the window skin: the trim is in the shells now (#413)
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
-    sg.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2));
-    sg.computeVertexNormals();
-    const skin = new THREE.Mesh(
-      sg,
-      new THREE.MeshLambertMaterial({
-        map: winTex,
-        alphaTest: 0.5,
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -2,
-      }),
-    );
-    skin.receiveShadow = true;
-    scene.add(skin);
+    const skinMat = new THREE.MeshLambertMaterial({
+      map: winTex,
+      alphaTest: 0.5,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
+    });
+    // a chunk's skin as a mesh
+    const skinMesh = (positions: number[], uvs: number[], material: THREE.Material) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      return new THREE.Mesh(g, material);
+    };
+    for (const { wp, wu } of skinsByChunk.all) {
+      if (!wp.length) continue;
+      const skin = skinMesh(wp, wu, skinMat);
+      skin.geometry.computeVertexNormals();
+      skin.receiveShadow = true;
+      scene.add(skin);
+    }
     const near = frames.length ? new WindowFrames(scene, new Float32Array(frames), { radiusM: windowFramesM }) : null;
-    if (bp.length) {
+    const skinsWithSeams = boardSeams ? skinsByChunk.all.filter(({ bp }) => bp.length) : [];
+    if (skinsWithSeams.length) {
       // the seams: a dark line at one edge of each board, half transparent so it darkens any wall colour, unlit so the
       // toon style leaves it alone; its mips fade it out with distance instead of shimmering
       const cv = document.createElement('canvas');
@@ -627,25 +676,22 @@ export function addBuildings(
       t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = maxAnisotropy;
-      const bg = new THREE.BufferGeometry();
-      bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3));
-      bg.setAttribute('uv', new THREE.Float32BufferAttribute(bu, 2));
-      // one mesh for the village, sorted by its origin at Torget: drawn first among the transparent things instead, so
-      // smoke, drift sprites and the place markers in front of a house stay in front of its seams
-      const seams = new THREE.Mesh(
-        bg,
-        new THREE.MeshBasicMaterial({
-          map: t,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }),
-      );
-      seams.renderOrder = -1;
-      scene.add(seams);
+      const seamMat = new THREE.MeshBasicMaterial({
+        map: t,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      for (const { bp, bu } of skinsWithSeams) {
+        // drawn first among the transparent things, not sorted in among them by its chunk's distance, so smoke, drift
+        // sprites and the place markers in front of a house stay in front of its seams
+        const seams = skinMesh(bp, bu, seamMat);
+        seams.renderOrder = -1;
+        scene.add(seams);
+      }
     }
     return near;
   })();
@@ -658,7 +704,7 @@ export function addStreetscapeMeshes(
   layout: StreetscapeLayout,
   D: WorldData,
   heightfield: Heightfield,
-  roadMaterials: RoadRibbons['materials'],
+  ribbons: Pick<RoadRibbons, 'materials' | 'surfaceColour'>,
   debug: boolean,
 ) {
   const surface = new THREE.MeshLambertMaterial({ vertexColors: true }),
@@ -668,7 +714,13 @@ export function addStreetscapeMeshes(
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -40,
     });
-  const sidewalks = new SidewalkMesh(layout, { surface, markings: paint, debugSources: debug, roadMaterials });
+  const sidewalks = new SidewalkMesh(layout, {
+    surface,
+    markings: paint,
+    debugSources: debug,
+    roadMaterials: ribbons.materials,
+    roadColour: (s, out) => ribbons.surfaceColour(s, out),
+  });
   const parking = new ParkingMesh(layout, D, heightfield, { surface, markings: paint, debugSources: debug });
   const meshes = [...sidewalks.meshes, ...parking.meshes];
   scene.add(...meshes);

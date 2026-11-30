@@ -10,16 +10,20 @@ import { BridgeIndex } from '../world/bridges';
 import { Heightfield } from '../world/heightfield';
 import { BuildingShellsByMaterial } from '../world/mesh/building-shells';
 import { TerrainMesh } from '../world/mesh/terrain';
+import { DetailLevel } from '../world/mesh/tree-models';
+import { VegetationRenderer } from '../world/mesh/vegetation-renderer';
 import { WaterMaterial } from '../world/mesh/water-material';
 import { WaterSurface } from '../world/mesh/water-surface';
 import { makeRnd } from '../world/random';
 import { BridgeMesh } from '../world/mesh/bridge-mesh';
 import { RoadNetwork } from '../world/roads';
-import { buildStreetscape } from '../world/streetscape';
+import { buildStreetscape, StreetscapeIndex } from '../world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
 import { classifyStreetscape } from '../world/streetscape-rules';
 import { LEGACY_LIGHT } from '../world/three-legacy';
 import { treeSpots } from '../world/trees';
+import { placeVegetation } from '../world/vegetation';
+import { VEGETATION_PALETTE } from '../world/vegetation-palette';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
 import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '../world/water-palette';
@@ -250,13 +254,26 @@ scene.add(...shells.meshes);
 // ---- trees in mapped woodland ----
 const treeMat = new THREE.MeshLambertMaterial();
 const TREE_M2_PER_TRY = 95;   // one try at a tree per this much of a wood's bounding box
+const forestSpots = treeSpots(D, makeRnd(57355), { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.7 });
 (function () {
-  const spots = treeSpots(D, makeRnd(57355), { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.7 });
+  const spots = forestSpots;
   const geo = new THREE.ConeGeometry(3.4, 13, 6); geo.translate(0, 6.5, 0);
   const mesh = new THREE.InstancedMesh(geo, treeMat, spots.length / 3), m4 = new THREE.Matrix4();
   for (let i = 0; i < spots.length / 3; i++) { const s = spots[i * 3 + 2];
     m4.makeScale(s, s, s); m4.setPosition(spots[i * 3], hAt(spots[i * 3], spots[i * 3 + 1]) - 0.5, spots[i * 3 + 1]); mesh.setMatrixAt(i, m4); }
   mesh.castShadow = true; scene.add(mesh);
+})();
+
+// ---- town trees and riverside greenery (#250): the game's rules on the unexaggerated ground, drawn at their far level ----
+// the map's forest and furniture differ from the game's, so a tree here and there can differ too
+const vegetationMat = (function () {
+  const roads = new RoadNetwork(D, heightfield), buildings = new BuildingIndex(D);
+  const water = new Water(D, roads, { bodies: waterBodies, ground: unexaggerated }), trees = forestSpots.slice();
+  for (const t of street.trees) trees.push(t.x, t.z, 0.75);
+  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees, street: new StreetscapeIndex(street, D, heightfield) });
+  const draw = new VegetationRenderer(placements, { groundAt: hAt, colour: t => new THREE.Color(VEGETATION_PALETTE[t]), forceLevel: DetailLevel.FAR, castShadows: false });
+  scene.add(...draw.meshes);
+  return draw.material;
 })();
 
 // ---- the ?focus pin ----
@@ -316,7 +333,7 @@ function render() {
 function applyTheme() {
   const pal = PAL[isDark() ? 'dark' : 'light'];
   scene.background = new THREE.Color(pal.sky);
-  earthMat.color.set(pal.earth); treeMat.color.set(pal.tree); bridgeMat.color.set(pal.bridge);
+  earthMat.color.set(pal.earth); treeMat.color.set(pal.tree); bridgeMat.color.set(pal.bridge); vegetationMat.color.setScalar(isDark() ? 0.6 : 1);
   waterHorizon.set(pal.sky); for (const w of [lakeWater, riverWater]) w.setColours(isDark() ? MAP_WATER_DARK : MAP_WATER_LIGHT);
   for (const k in mats) mats[k].color.set(pal[k]);
   paint(pal); legend(pal); requestRender();

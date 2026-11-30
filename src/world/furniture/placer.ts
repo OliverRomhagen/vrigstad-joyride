@@ -152,7 +152,7 @@ function roadKey(data: WorldData, ri: number) {
   return 'h' + fnv1a(r.c, p[0].toFixed(1), p[1].toFixed(1), p[p.length - 2].toFixed(1), p[p.length - 1].toFixed(1));
 }
 
-class PointGrid<T extends { x: number; z: number }> {
+export class PointGrid<T extends { x: number; z: number }> {
   private readonly cells = new Map<string, T[]>();
   add(o: T) {
     const k = Math.floor(o.x / CELL_M) + ',' + Math.floor(o.z / CELL_M);
