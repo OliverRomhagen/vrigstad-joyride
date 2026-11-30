@@ -192,6 +192,17 @@ describe('a line that loads the page again', () => {
     expect(out.text).toContain('echo b');
   });
 
+  it('ends a macro that ran a macro ending in one, at the line after', () => {
+    const { commands } = setup();
+    commands.register('reload', { help: 'load the page again', run: () => reloading('Loading…') });
+    commands.execute('macro add inner echo a; reload');
+    commands.execute('macro add outer macro inner; echo b');
+    expect(commands.execute('macro inner')).toMatchObject({ ok: true, reloads: true });
+    const out = commands.execute('macro outer');
+    expect(out).toMatchObject({ ok: false, code: MACRO_REFUSAL.STOPPED });
+    expect(out.text).toContain('Stopped outer at line 2: echo b');
+  });
+
   it('is done as the last line, and a hook that rewords it keeps it a reload', () => {
     const { commands } = setup();
     commands.register('reload', { help: 'load the page again', run: () => reloading('Loading…') });
