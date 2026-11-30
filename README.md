@@ -27,7 +27,7 @@ Play it at https://oliverromhagen.github.io/vrigstad-joyride/, or run `npm insta
 | Sprint | Shift | Stick sprints on foot |
 | Jump on foot / brake in a car | Space | Jump button, which becomes Brake in a car |
 | Look around | Move the mouse (click the game to lock it, Esc frees the cursor) | Drag the view |
-| Back to Torget | R | |
+| Back to Torget (Gripen! if the police are after you) | R | |
 | A tuned EPA-traktor's limiter switch | T | Limiter button |
 | Go inside a safehouse / scratch a trisslott | E | Use button |
 
