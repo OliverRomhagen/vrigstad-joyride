@@ -167,6 +167,8 @@ test.describe('game (index.html)', () => {
     // past the old square's edge at x 1100: not clamped back to it
     expect(s.x).toBeCloseTo(1288, 1);
     expect(s.z).toBeCloseTo(420, 1);
+    // the gate is on the motocross track's start straight (#117)
+    expect(s.hagabanan.onTrack).toBe(true);
     // the club area lies 27-39 m above Torget's ground
     expect(Number.isFinite(s.water.ground)).toBe(true);
     expect(s.water.ground).toBeGreaterThan(20);

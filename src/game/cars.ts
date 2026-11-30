@@ -193,6 +193,8 @@ export interface TrafficCar extends Car, OnRoad {
  */
 // on Hagabanan's dirt a car gets this share of the way from its off-road top speed to the road's (#117: better than grass, worse than asphalt)
 const DIRT_SHARE = 0.5;
+// and this share of its sideways grip, so a slide comes cheap on the dirt
+const DIRT_GRIP = 0.8;
 
 export interface FleetDeps {
   roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad'>;
@@ -559,7 +561,7 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods), // sport springs grip harder
+    const full = DRIVING.GRIP * gripShare(c.mods) * (dirt ? DIRT_GRIP : 1), // sport springs grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0
