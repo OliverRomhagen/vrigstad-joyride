@@ -309,7 +309,11 @@ export class BuildMode {
     if (e.button !== 0) return;
     this.aim(e.clientX, e.clientY);
     const hit = this.pickAimed();
-    if (!hit) return;
+    if (!hit) {
+      // empty ground: a left-drag pans the view, as a right-drag does
+      this.look = { mode: 'pan', x: e.clientX, y: e.clientY };
+      return;
+    }
     this.select(hit);
     // The drag is anchored at the house's ground centre, not the pointer: a pointer on a wall points above the ground,
     // so its ray would never meet the ground. The house moves by where the pointer moved on screen, from that centre.
