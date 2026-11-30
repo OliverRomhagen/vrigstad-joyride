@@ -47,7 +47,7 @@ function input(
   const calls: string[] = [],
     looks: [number, number][] = [],
     zooms: number[] = [];
-  const game = { started: opts.started ?? true, menuOpen: false, consoleOpen: false };
+  const game = { started: opts.started ?? true, menuOpen: false, consoleOpen: false, mapOpen: false };
   const deps: InputDeps = {
     win,
     doc,
@@ -62,6 +62,13 @@ function input(
     },
     get consoleOpen() {
       return game.consoleOpen;
+    },
+    get mapOpen() {
+      return game.mapOpen;
+    },
+    map: () => {
+      calls.push('map');
+      game.mapOpen = !game.mapOpen;
     },
     menuKey: opts.menuKey ?? (() => false),
     keyTaken: opts.keyTaken ?? (() => false),
@@ -106,6 +113,22 @@ describe('Input', () => {
     expect(i.keys.up).toBe(false);
     fire(win, 'blur');
     expect(i.keys.left).toBe(false);
+  });
+
+  it('M opens and closes the map, and while it is open the driving keys do nothing (#707)', () => {
+    const { i, win, calls, game } = input();
+    fire(win, 'keydown', { code: 'KeyW' });
+    fire(win, 'keydown', { code: 'KeyM' });
+    expect(calls).toEqual(['map']);
+    expect(i.keys.up).toBe(false); // held keys are let go as the map opens
+    fire(win, 'keydown', { code: 'KeyW' });
+    expect(i.keys.up).toBe(false);
+    fire(win, 'keydown', { code: 'KeyM', repeat: true });
+    fire(win, 'keydown', { code: 'KeyM' });
+    expect(calls).toEqual(['map', 'map']);
+    expect(game.mapOpen).toBe(false);
+    fire(win, 'keydown', { code: 'KeyW' });
+    expect(i.keys.up).toBe(true);
   });
 
   it('ignores the keys before Start', () => {

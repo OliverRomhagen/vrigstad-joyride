@@ -98,6 +98,8 @@ export interface InputDeps {
   readonly menuOpen: boolean; // the kiosk / pet menu needs the cursor
   readonly consoleOpen: boolean; // the dev console: a module's control can't be pressed under it
   menuKey(e: KeyboardEvent): boolean; // the menus see each key first; true when they used it
+  readonly mapOpen: boolean; // the map over the game (#707) has the keys, so the car stays put
+  map(): void; // M: opens or closes the map
   // Whether the menus or the dev console use this key, open or not: a control can't take it. A menu's key closes the
   // menu, and its next repeat would press a control on it
   keyTaken(code: string): boolean;
@@ -192,6 +194,12 @@ export class Input {
       const k = KEYMAP[e.code],
         command = GAME_KEYS[e.code];
       if (this.g.menuKey(e)) return;
+      if (e.code === 'KeyM' && !e.repeat) {
+        this.releaseKeys(); // a key held into the map would have its keyup go to the map, not here
+        this.g.map();
+        return;
+      }
+      if (this.g.mapOpen) return;
       if (k) {
         keys[k] = true;
         e.preventDefault();

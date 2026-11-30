@@ -80,6 +80,13 @@ const query = new URLSearchParams(location.search);
 const focus = (query.get('focus') || '').split(',')
   .map(part => (/^\s*-?\d+(\.\d+)?\s*$/.test(part) && Math.abs(Number(part)) <= HALF ? Number(part) : NaN));
 const hasFocus = focus.length === 2 && focus.every(Number.isFinite);
+// ?embed=1: the map is a frame over the game (src/game/map-overlay.ts). M or Esc, or the close button, asks the game to close it.
+if (query.get('embed')) {
+  const close = () => parent.postMessage('joyride-map-close', location.origin);
+  addEventListener('keydown', e => { if (e.code === 'KeyM' || e.code === 'Escape') close(); });
+  document.getElementById('b-close').addEventListener('click', close);
+  document.getElementById('b-close').hidden = false;
+}
 let focusY = 0;   // what the spot stands on, set once the bridges are built (the ?focus pin, below)
 const FOCUS_ZOOM = 0.3;   // share of the overview's camera distance for the focused first view
 // the camera's offset from the village centre

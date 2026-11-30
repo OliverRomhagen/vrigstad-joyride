@@ -627,6 +627,30 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('M opens the map over the game and M or Esc closes it, and the car does not drive while it is open (#707)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html');
+    await page.locator('#go').click();
+    await keysNow(page, [['keydown', 'KeyM']]);
+    await expect(page.locator('iframe[title="Map of Vrigstad"]')).toHaveCount(1);
+    expect((await state(page)).mapOpen).toBe(true);
+    // a driving key while the map is open does not move the player: the map has the keys
+    const { x } = await state(page);
+    await keysNow(page, [['keydown', 'KeyW']]);
+    await frames(page, 5);
+    expect((await state(page)).x).toBe(x);
+    await keysNow(page, [
+      ['keyup', 'KeyW'],
+      ['keydown', 'KeyM'],
+    ]);
+    await expect(page.locator('iframe[title="Map of Vrigstad"]')).toHaveCount(0);
+    expect((await state(page)).mapOpen).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
