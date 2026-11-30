@@ -213,7 +213,7 @@ function paint(pal) {
   // Hagabanan's dirt and its verge (#117), as the game paints them
   for (const t of D.rc ?? []) for (const [line, closed] of [[t.loop, true], [t.start, false]]) {
     if (!line) continue;
-    ctx.strokeStyle = '#9a7b5a'; ctx.lineWidth = 2 * (3.5 + 1.5) * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
+    ctx.strokeStyle = '#9a7b5a'; ctx.lineWidth = 2 * (3.5 + 3) * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
     ctx.strokeStyle = '#7a4a33'; ctx.lineWidth = 2 * 3.5 * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
   }
   // paths and tracks
