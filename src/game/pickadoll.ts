@@ -359,6 +359,12 @@ export class Pickadoll {
     if (g.player.mesh.arms) g.fx.giveGun(g.player.mesh.arms[1]);
     g.fx.holsterGun(true);
     this.wheel = new WeaponWheel(g.$('stage'));
+    // The weapon button's hold is also a control of the game's input. The pause and the console let go of every
+    // control (Input.releaseKeys), and the pause can keep the finger's pointerup from ever arriving: the hold is let go
+    // then, picking nothing, so the wheel doesn't open after Resume. Svelte hears the button's events only after an
+    // element's own listeners would, so the control is held through a stand-in that the button's handlers press
+    const buttonHold = new EventTarget();
+    g.input.addControl({ release: () => this.letGoWheel(false) }).hold(buttonHold);
     this.hud = new WeaponHud(
       {
         pad: g.$('pad'),
@@ -371,9 +377,16 @@ export class Pickadoll {
         },
         holdTrigger: button => this.trigger.hold(button),
         toggleAim: () => this.runFromInput(LAB_COMMANDS.AIM),
-        holdWheel: () => this.holdWheel(),
+        holdWheel: () => {
+          this.holdWheel();
+          buttonHold.dispatchEvent(new Event('pointerdown'));
+        },
+        isWheelHeld: () => this.wheelDownMs >= 0,
         pointWheel: (dx, dy) => this.pointWheel(dx, dy),
-        letGoWheel: byPlayer => this.letGoWheel(byPlayer),
+        letGoWheel: byPlayer => {
+          this.letGoWheel(byPlayer); // first: the control's release then finds nothing held
+          buttonHold.dispatchEvent(new Event('pointerup'));
+        },
         nextWeapon: () => this.runFromInput(LAB_COMMANDS.WEAPON),
         nextAmmo: () => this.runFromInput(LAB_COMMANDS.AMMO),
         refocus: () => g.canvas.focus(),

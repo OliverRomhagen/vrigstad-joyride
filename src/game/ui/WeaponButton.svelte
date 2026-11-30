@@ -13,6 +13,8 @@ const finger = { id: -1, x: 0, y: 0 };
 
 function holdWheel(e: PointerEvent & { currentTarget: HTMLButtonElement }) {
   e.preventDefault();
+  // a finger the game let go of (the pause can keep its pointerup from arriving) no longer holds the button
+  if (finger.id !== -1 && !deps.isWheelHeld()) finger.id = -1;
   if (finger.id !== -1 || e.button !== 0) return; // the left button or a finger: a right click opens no wheel
   Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY });
   e.currentTarget.setPointerCapture(e.pointerId);
