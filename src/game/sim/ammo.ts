@@ -96,11 +96,12 @@ export const AMMOS = [
       { kind: EffectKind.DANCE, s: 6 },
     ],
   },
-  // only the fotanglar's own weapon throws them
+  // only the fotanglar's own weapon throws them. Bright steel, in flight and on the ground: pang's dark scuffs read as
+  // spikes when the two were one dark grey
   {
     id: AmmoId.FOTANGLAR,
     name: 'Fotanglar',
-    colours: ['#2b2b2b'],
+    colours: ['#b4bcc3'],
     anyWeapon: false,
     effects: [{ kind: EffectKind.SPIKES }],
   },

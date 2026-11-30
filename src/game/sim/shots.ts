@@ -320,7 +320,10 @@ export const SCATTER_LOB_M = 4; // a shot whose arc tops out this high above the
 const SCATTER_ABOVE_M = 6, // near a target, it splits no higher than this above the ground
   SCATTER_KEEP = 0.5, // the share of the shot's speed the smaller ones keep,
   SCATTER_SPREAD_MS = 3, // plus up to this much every way along the ground,
-  SCATTER_DOWN_MS = 2; // and up to this much down
+  SCATTER_DOWN_MS = 2, // and up to this much down
+  // it splits by a person or a car only once it has flown this far: a car's length and the scatter's reach, so a pea
+  // fired beside a parked car, or by someone you stand next to, flies on rather than raining at the muzzle
+  SCATTER_ARMED_M = 7;
 export const MUZZLE_M = 1.35; // a shot leaves this far above the shooter's feet
 const RANGE_S = 4; // a shot that has hit nothing by then is gone; a bounce starts the count again
 const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
@@ -479,19 +482,20 @@ export function slideCar(
 }
 
 /**
- * Whether a shot splits now, by its weapon's scatter: near a person standing or a car, or at the top of a lob, where it
- * turned to fall this step of dt seconds. Never a shot that is itself one a scatter made.
+ * Whether a shot splits now, by its weapon's scatter: near a person standing or a car once it has flown SCATTER_ARMED_M,
+ * or at the top of a lob, where it turned to fall this step of dt seconds. Never a shot that is itself one a scatter made.
  */
 export function shouldScatter(
   s: Shot,
   world: Pick<ShotWorld, 'groundAt' | 'people' | 'cars' | 'passCar'>,
   dt: number,
 ): boolean {
-  const { scatterNearM } = WEAPONS[s.weapon];
+  const { scatterNearM, speedMs } = WEAPONS[s.weapon];
   if (!scatterNearM || s.scattered || s.lying) return false;
   const up = s.y - world.groundAt(s.x, s.z);
   if (up >= SCATTER_LOB_M && s.vy <= 0 && s.vy + GRAVITY_MS2 * dt > 0) return true;
-  if (up > SCATTER_ABOVE_M) return false;
+  // how far it has flown, near enough: it slows only by falling, and a scatter gun doesn't bounce
+  if (up > SCATTER_ABOVE_M || s.lifeS * speedMs < SCATTER_ARMED_M) return false;
   for (const p of world.people)
     if (!p.down && Math.hypot(p.x - s.x, p.z - s.z) <= scatterNearM + PERSON_RADIUS_M * p.scale) return true;
   // not by the car it left, which it passes through until it bounces: fired from a car, it would split at once

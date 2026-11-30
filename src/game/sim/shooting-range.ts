@@ -6,9 +6,12 @@
 // no three.js, no DOM.
 import type { PropSpec } from './physics-world';
 
-/** the middle of the firing line; the lanes run south from it, away from the road (m) */
-export const RANGE_X = 630,
-  RANGE_Z = 0;
+/**
+ * the middle of the firing line; the lanes run south from it, away from the road (m). Here no building stands in the
+ * line of fire for 400 m: 75 m further east, a house stood 50 m behind the bank
+ */
+export const RANGE_X = 555,
+  RANGE_Z = 13;
 /** how far apart the lanes are (m) */
 export const LANE_M = 4;
 /** the painted firing line reaches this far each side of its middle: a metre past the outer lanes (m) */
@@ -211,9 +214,9 @@ export interface MoverPose {
 /**
  * Where mover `m` is `tS` seconds after the range was built, written to `out`: running east, stopped at the east end,
  * running back west, stopped at the west end, and round again. One that `turns` faces the way it runs, rotationY 0
- * east and π west, and turns about evenly through each stop, always the same way round, its head past the firing
- * line: from 0 to π at the east end and from π to 2π at the west. All at once, its body would spin at 47 rad/s for the
- * one step it turned in, flinging what is near.
+ * east and π west, and turns about evenly through each stop, always the same way round: from 0 to π at the east end,
+ * its head swinging past the firing line, and from π to 2π at the west, its head swinging away from it. All at once,
+ * its body would spin at 47 rad/s for the one step it turned in, flinging what is near.
  */
 export function moverPose(m: MovingTarget, tS: number, out: MoverPose) {
   const runS = (m.toM - m.fromM) / m.speedMps,

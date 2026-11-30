@@ -568,7 +568,8 @@ describe('slideCar', () => {
 
 describe("the Ärtpuffra's scatter", () => {
   const PEA = WEAPONS.findIndex(w => w.id === WeaponId.ARTPUFFRA);
-  const pea = (over: Partial<Shot> = {}): Shot => ({ ...shot(PEA), ...over });
+  // a pea that has flown 16 m at 32 m/s, past the reach where one by a person or a car may split
+  const pea = (over: Partial<Shot> = {}): Shot => ({ ...shot(PEA), lifeS: 0.5, ...over });
 
   it('splits a pea near a person standing, and not one far off or lying down', () => {
     const near = world({ people: [{ x: 0, z: -2, scale: 1 }] });
@@ -600,6 +601,14 @@ describe("the Ärtpuffra's scatter", () => {
     const own = { x: 0, z: 0, h: 0, T };
     expect(shouldScatter(pea(), world({ cars: [own], passCar: own }), 1 / 60)).toBe(false);
     expect(shouldScatter(pea({ bounced: 1 }), world({ cars: [own], passCar: own }), 1 / 60)).toBe(true);
+  });
+
+  it('flies on from the muzzle beside a parked car or a person, and splits by them once it has flown 7 m', () => {
+    const parked = world({ cars: [{ x: 0, z: -2, h: 0, T }] }),
+      beside = world({ people: [{ x: 1, z: -1, scale: 1 }] });
+    expect(shouldScatter(pea({ lifeS: 0.1 }), parked, 1 / 60)).toBe(false); // 3.2 m out
+    expect(shouldScatter(pea({ lifeS: 0.1 }), beside, 1 / 60)).toBe(false);
+    expect(shouldScatter(pea({ lifeS: 0.25 }), parked, 1 / 60)).toBe(true); // 8 m out
   });
 
   it('never splits a pea lying still', () => {
