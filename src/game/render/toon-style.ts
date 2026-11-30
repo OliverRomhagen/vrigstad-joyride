@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { col } from '../../world/three-legacy';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { inkEdges } from './ink-edges';
-import { INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import { hasFlakes, setFlakes } from './paint-flakes';
 
 // The look follows the "Kraftig" (bold) cel shading of the art direction lab (v20).
@@ -38,14 +38,14 @@ const INK_OPACITY = 0.67;
 // third of their pixels, as dots along the corner boards and eaves. Every line within the pull of a surface shows
 // through it, which is why the houses' buried feet get no line at all (INK_NO_FEET_FLAG), not a smaller pull.
 // Scaling the lines about the mesh's origin instead moved them off meshes whose origin is far away, such as the
-// village's shells (one mesh at Torget).
+// village's shells (their origin is at Torget).
 export const INK_PULL = 0.001;
 // What the lines cost is drawing them: they were nearly all of what the style adds to a frame (#413). So the lines of
 // a small thing (a car, a person, a sign: a mesh whose bounding sphere, scaled as it's drawn, is under INK_SMALL_M) are
-// drawn only while its nearest side is this near the camera (m), where they are more than a pixel or two; and the
-// lines of a mesh as wide as the village (its house shells) are cut into squares INK_CELL_M across, each its own
-// object, so the ones behind the camera or off screen are culled. Small is decided on the whole mesh before it's cut:
-// a square that holds one house is a piece of the village, not a small thing, and keeps its lines at any distance.
+// drawn only while its nearest side is this near the camera (m), where they are more than a pixel or two. The rest
+// are left to the camera's culling, which is why the village's house shells are built in chunks (world/chunks.ts):
+// the lines of the chunks behind the camera or off screen aren't drawn. A chunk that holds one house is a piece of
+// the village, not a small thing, and says so (INK_ANY_DISTANCE_FLAG) to keep its lines at any distance.
 /** How near the camera a small thing's ink is drawn (m): on desktop, and on a touch screen. */
 export const INK_NEAR_M = 60,
   INK_NEAR_COARSE_M = 40;
@@ -53,40 +53,9 @@ const INK_SMALL_M = 20;
 // how much farther than INK_NEAR_M a small thing's shown ink stays (m): one cut-off would switch it on and off each
 // frame for a car that keeps that distance, as the chase camera bobs. About a car's length, under a tenth of the cut-off
 export const INK_NEAR_MARGIN_M = 5;
-/** The size of the squares a wide mesh's ink is cut into (m). */
-export const INK_CELL_M = 150;
 const INK_SMALL_FLAG = 'inkSmall'; // on a line object's userData: its distance from the camera decides whether it's drawn
 
 const _v = new THREE.Vector3();
-
-/**
- * A mesh's ink lines as one geometry, or, for one wider than INK_CELL_M, cut into squares of that size by where each
- * segment's middle falls, so each square is culled on its own. Each piece has its bounding sphere.
- */
-export function inkPieces(edges: THREE.BufferGeometry): THREE.BufferGeometry[] {
-  edges.computeBoundingSphere();
-  if ((edges.boundingSphere?.radius ?? 0) <= INK_CELL_M) return [edges];
-  const pos = edges.getAttribute('position'),
-    cells = new Map<string, number[]>();
-  for (let i = 0; i + 1 < pos.count; i += 2) {
-    const mx = (pos.getX(i) + pos.getX(i + 1)) / 2,
-      mz = (pos.getZ(i) + pos.getZ(i + 1)) / 2,
-      k = `${Math.floor(mx / INK_CELL_M)},${Math.floor(mz / INK_CELL_M)}`;
-    let out = cells.get(k);
-    if (!out) {
-      out = [];
-      cells.set(k, out);
-    }
-    out.push(pos.getX(i), pos.getY(i), pos.getZ(i), pos.getX(i + 1), pos.getY(i + 1), pos.getZ(i + 1));
-  }
-  edges.dispose();
-  return [...cells.values()].map(out => {
-    const piece = new THREE.BufferGeometry();
-    piece.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
-    piece.computeBoundingSphere();
-    return piece;
-  });
-}
 
 type LitMaterial = THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.MeshStandardMaterial;
 type MeshMaterial = THREE.Material | THREE.Material[];
@@ -135,9 +104,9 @@ export class ToonStyle {
   private readonly gradients = new Map<Finish, THREE.DataTexture>();
   private readonly toons = new WeakMap<THREE.Material, THREE.MeshToonMaterial>();
   private readonly toonArrays = new WeakMap<THREE.Material[], THREE.Material[]>();
-  private readonly inkGeometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
+  private readonly inkGeometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
   // apart, so a geometry two meshes share gets each its own lines, whichever is inked first
-  private readonly footlessInkGeometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
+  private readonly footlessInkGeometries = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
   // every mesh the style has inked, or found under INK_FLAG and not to be inked (glass): a mesh added later (a car's
   // model, once it loads) is inked when it first turns up. A mesh with no flag above it isn't added, so it gets its
   // lines once it's moved under a flagged group, or a group above it is flagged; the walk (visit) carries whether one
@@ -169,27 +138,32 @@ export class ToonStyle {
       cache = footless ? this.footlessInkGeometries : this.inkGeometries;
     if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere();
     object.updateWorldMatrix(true, false); // placed and scaled now, though it may not have been drawn yet
-    const small = (object.geometry.boundingSphere?.radius ?? 0) * object.matrixWorld.getMaxScaleOnAxis() < INK_SMALL_M;
-    let pieces = cache.get(object.geometry);
-    if (!pieces) {
-      pieces = inkPieces(
-        footless ? inkEdges(object.geometry, INK_CREASE_DEG) : new THREE.EdgesGeometry(object.geometry, INK_CREASE_DEG),
-      );
-      cache.set(object.geometry, pieces);
-      this.disposeWith(cache, object.geometry, pieces);
+    const small =
+      !object.userData[INK_ANY_DISTANCE_FLAG] &&
+      (object.geometry.boundingSphere?.radius ?? 0) * object.matrixWorld.getMaxScaleOnAxis() < INK_SMALL_M;
+    let edges = cache.get(object.geometry);
+    if (!edges) {
+      edges = footless
+        ? inkEdges(object.geometry, INK_CREASE_DEG)
+        : new THREE.EdgesGeometry(object.geometry, INK_CREASE_DEG);
+      edges.computeBoundingSphere(); // the lines' distance from the camera is judged by it
+      cache.set(object.geometry, edges);
+      this.disposeWith(cache, object.geometry, edges);
     }
-    for (const piece of pieces) {
-      const lines = new THREE.LineSegments(piece, this.inkMaterial);
-      lines.renderOrder = 10;
-      lines.raycast = () => {};
-      if (small) lines.userData[INK_SMALL_FLAG] = true;
-      object.add(lines);
-      lines.updateWorldMatrix(false, false); // placed now, so its first distance isn't from the origin
-    }
+    const lines = new THREE.LineSegments(edges, this.inkMaterial);
+    lines.renderOrder = 10;
+    lines.raycast = () => {};
+    if (small) lines.userData[INK_SMALL_FLAG] = true;
+    object.add(lines);
+    lines.updateWorldMatrix(false, false); // placed now, so its first distance isn't from the origin
   }
   // the scene top down, with whether this object or one above it carries INK_FLAG. Children are read as the walk
-  // reaches them, so the lines addInk gives a mesh are visited, and placed or hidden, in the same frame
+  // reaches them, so the lines addInk gives a mesh are visited, and placed or hidden, in the same frame.
+  // Something hidden isn't drawn, nor is anything under it, so it's skipped: the trees' chunks hold thousands of hidden
+  // meshes (#724). It's swapped on the first frame it shows. A small thing's ink hides itself by distance, so it's
+  // always visited, or it would never show again
   private visit(object: THREE.Object3D, flaggedAbove: boolean) {
+    if (!object.visible && !object.userData[INK_SMALL_FLAG]) return;
     const flagged = flaggedAbove || !!object.userData[INK_FLAG];
     this.swapIn(object, flagged);
     const { children } = object;
@@ -267,14 +241,14 @@ export class ToonStyle {
 
   /** Frees a geometry's ink lines with it, so line buffers don't build up as meshes come and go. */
   private disposeWith(
-    cache: WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>,
+    cache: WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>,
     source: THREE.BufferGeometry,
-    pieces: THREE.BufferGeometry[],
+    edges: THREE.BufferGeometry,
   ) {
     const dispose = () => {
       source.removeEventListener('dispose', dispose);
       cache.delete(source);
-      for (const piece of pieces) piece.dispose();
+      edges.dispose();
     };
     source.addEventListener('dispose', dispose);
   }
