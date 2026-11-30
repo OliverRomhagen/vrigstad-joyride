@@ -1,1 +1,0 @@
-import{t as e}from"./DDv-_nKE.js";import"./Di-74pho.js";var t=e(`/`).replace(/wiki\/$/,``),n=`${t}map.html`;export{n,t};
