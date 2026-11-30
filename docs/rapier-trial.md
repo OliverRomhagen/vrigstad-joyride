@@ -4,7 +4,7 @@ A proposal for [#54](https://github.com/OliverRomhagen/vrigstad-joyride/issues/5
 
 ## The decision
 
-**Kept** (November 2026). The decision rests on steps 1 to 3 here and on step 4, the shots through Rapier, with the shooting range ([#546](https://github.com/OliverRomhagen/vrigstad-joyride/pull/546), built on this), measured on desktop. The phone check that "How we decide" asks for is still open. As it says, the shots find what they hit with Rapier's ray casts (from #546 on), and the crashes, the flying furniture and the falling people build on it. ARCHITECTURE.md (Decisions) now says so too. It is still behind `?lab=rapier` until it graduates, in a PR of its own: the flag goes, and its gates become ordinary wiring. The rest of this page is the trial as it ran.
+**Kept** (November 2026). The decision rests on steps 1 to 3 here and on step 4, the shots through Rapier, with the shooting range ([#546](https://github.com/OliverRomhagen/vrigstad-joyride/pull/546), built on this), measured on desktop. The phone check that "How we decide" asks for is still open. As it says, the shots find what they hit with Rapier's ray casts (from #546 on), and the crashes, the flying furniture and the falling people build on it. ARCHITECTURE.md (Decisions) now says so too. It left the lab in #751: every player loads it, and `?lab=rapier` is ignored. Before that, Skroten's yard joined its world and knocked props came to rest on the curbs. The rest of this page is the trial as it ran, with its known limits kept up to date.
 
 ## Why now
 
@@ -68,7 +68,7 @@ And by eye: does a mailbox you drive into look and feel right? Screenshots or a 
   - Traffic brings about 470 props into the world in a minute. A loose prop on screen costs about 1.3 draw calls (its mesh and its shadow).
   - The page with the flag off grows 3.8 to 4.5 KB compressed.
 - **Drawn smoothly at any frame rate.** Physics steps at 60 Hz. A knocked prop or a target is drawn between its last two steps, as far as the frame is into the next one (`PhysicsWorld.drawnPose`), so on a 120 Hz screen it moves every frame, not every other one. It's drawn up to one step, 17 ms, behind Rapier.
-- **Tunable while you play:** with `?dev&lab=rapier`, the console's `tune` changes `physics.gravity`, `physics.prop-join-distance`, `physics.prop-respawn-time` and `physics.prop-respawn-distance` at once (`src/game/sim/physics-tunables.ts`), and `?tune=physics.gravity:3` sets one at load. These are the first numbers a sandbox mode would hand to players.
+- **Tunable while you play:** with `?dev`, the console's `tune` changes `physics.gravity`, `physics.prop-join-distance`, `physics.prop-respawn-time` and `physics.prop-respawn-distance` at once (`src/game/sim/physics-tunables.ts`), and `?tune=physics.gravity:3` sets one at load. These are the first numbers a sandbox mode would hand to players.
 - **By eye:** a Volvo at 60 km/h throws a mailbox several metres, turning over. Traffic knocks over the odd mailbox too.
 - **Bales and posts (#305):** the roadside posts (3 kg) and the silage bales (700 kg) are props too. A bale (1.5 m across, 1.3 m long) is a cylinder lying on its side, so it rolls, and `physics.roll-damping` (2 per second, on its speed across the ground and its spin, never its fall, so a pyramid's bales come down as fast as anything) makes it roll a few metres, slowly, rather than across the field: hit at 90 km/h, it rolls on 10 to 15 m. About a third of the rows are pyramids, 4 + 3 + 2 + 1 bales: each upper bale is anchored in the groove of the two under it, wherever the ground puts them. A car comes within reach of a bale by its distance across the ground, whatever the bale's height (`loosenAhead`), so a car at a pyramid's foot loosens the bales stacked above the ones it hits too, and the pile comes down at once; an upper bale out of the car's reach stays anchored until a knocked one touches it. A knocked upper bale goes back on its stand only with the bales under it, or once they are back.
 
@@ -83,7 +83,7 @@ And by eye: does a mailbox you drive into look and feel right? Screenshots or a 
 
 ## The shooting range
 
-A place to try the weapons on targets that fall (#545), with `?lab=rapier,pickadoll`: adding `&at=622,-1,3.1416` starts you on its firing line, in the 10 m lane, looking down the range. It stands south of Stockarydsvägen, east of the village, after the range Vrigstads skytteförening built opposite Hoåsen in 1949 (`src/game/sim/shooting-range.ts`, drawn by `src/game/render/shooting-range.ts`).
+A place to try the weapons on targets that fall (#545), with `?lab=pickadoll`: adding `&at=622,-1,3.1416` starts you on its firing line, in the 10 m lane, looking down the range. It stands south of Stockarydsvägen, east of the village, after the range Vrigstads skytteförening built opposite Hoåsen in 1949 (`src/game/sim/shooting-range.ts`, drawn by `src/game/render/shooting-range.ts`).
 
 - **Seven lanes, 4 m apart, one target each**, at 50, 10, 35, 100, 25, 75 and 15 m from west to east: from any lane, no board hides another. A target is a thin post with a 0.7 m board on top, a body in Rapier's world from the start: a hit knocks it over, and it stands up again 4 s later, once nothing stands on its spot (`tune set physics.target-reset-time 10`).
 - **The earth bank** behind the targets and **the pavilion** at the west end of the firing line are fixed boxes in Rapier's world, so a shot stops at them. The game's own collisions don't know them: you walk through the pavilion.
@@ -100,9 +100,9 @@ A place to try the weapons on targets that fall (#545), with `?lab=rapier,pickad
 - **Shots meet only the props that have joined.** Past 40 m from the player, a shot passes through a prop no car has been near.
 - **Only a direct hit knocks a prop.** A grenade's blast throws people and shoves cars, but leaves the props standing.
 - **Each ray cast that meets something allocates** a few small objects in Rapier's JavaScript: the aiming arc of a throw casts up to 64 times a frame.
-- **People and the props near the player join only with both flags.** `?lab=rapier` alone holds only the cars and the player, as in steps 1 to 3.
+- **People and the props near the player join only with `?lab=pickadoll`.** Without it, the world holds only the cars, the player and the props a car comes near, as in steps 1 to 3.
 - **People stand on the terrain** in Rapier's world, not on the curbs and floors the game draws them on: a shot at their feet can meet the ground first.
-- **The file is in every build.** `vite.config.ts` writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), with the flag on or off; only a player with `?lab=rapier` downloads it.
+- **Every player downloads it.** `vite.config.ts` writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), and the game fetches it once the page has loaded, so the game starts without waiting for it. Until it has loaded, or if it fails to, nothing is knocked over and shots use their own checks.
 - **The time step is a stand-in for #49.** The trial keeps its own clock and spreads each frame's move over its steps because it came before the game's own fixed step (`src/game/sim/fixed-step.ts`, the same 1/60 s). The next part of #49 steps Rapier inside the game's steps, and its own clock goes.
 
 ## Questions for the decision

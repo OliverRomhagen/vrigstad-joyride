@@ -270,7 +270,7 @@ export class StreetFurniture {
   readonly triangles: number;
   /** each cell's placements and the InstancedMeshes that draw them, in the same order */
   private readonly batches: { list: readonly FurniturePlacement[]; meshes: THREE.InstancedMesh[] }[] = [];
-  /** where each placement is drawn, built by the first `detach`: only ?lab=rapier asks, so the game doesn't hold it */
+  /** where each placement is drawn, built by the first `detach`: only Rapier's world asks, once a prop is knocked */
   private slots: Map<FurniturePlacement, [mesh: THREE.InstancedMesh, index: number][]> | null = null;
   /**
    * each detached placement's object, and the slots and matrices it had in its batch, for `reattach`; `tints` are the
