@@ -24,6 +24,7 @@ export interface CarDamageFxDeps {
   vehicleVisuals: VehicleVisuals;
   rnd: () => number; // main.ts's own stream for the shake and the smoke puffs, which roll every frame
   cars: readonly RenderedCar[];
+  showsMended(c: RenderedCar): boolean; // the garage tries the repair on: the car shows no damage before it's paid for
 }
 
 // cracked glass: a crack texture laid over the windscreen and rear window (material 0) and the side windows (material 1), worse at each crackLevel
@@ -224,9 +225,8 @@ export class CarDamageFx {
     }
     return v;
   }
-  private crackGlass(c: RenderedCar, v: DamageView) {
+  private crackGlass(c: RenderedCar, v: DamageView, lv: number) {
     const { vehicleVisuals } = this.g;
-    const lv = crackLevel(c.dmg);
     if (!lv) return;
     if (v.crack !== lv) {
       if (!v.crackMesh) {
@@ -262,18 +262,19 @@ export class CarDamageFx {
 
   /** T is where the camera looks: only the cars near it smoke. */
   updateSmoke(dt: number, T: { x: number; z: number }) {
-    const { cars, vehicleVisuals, groundAt, rnd: dmgRnd } = this.g,
+    const { cars, vehicleVisuals, groundAt, rnd: dmgRnd, showsMended } = this.g,
       { puffs } = this;
     for (const c of cars) {
-      const cl = crackLevel(c.dmg);
+      const dmg = showsMended(c) ? 0 : c.dmg,
+        cl = crackLevel(dmg);
       if (cl) {
         const v = this.view(c);
-        if (v.crack !== cl || (!v.modelCrack && vehicleVisuals.loaded(c))) this.crackGlass(c, v); // after a crash, and once its model loads; one that failed never does
+        if (v.crack !== cl || (!v.modelCrack && vehicleVisuals.loaded(c))) this.crackGlass(c, v, cl); // after a crash, and once its model loads; one that failed never does
       } else {
         const v = this.views.get(c);
-        if (v?.crack) mendGlass(v); // mended on Plåt-Pelle's lift
+        if (v?.crack) mendGlass(v); // mended on Plåt-Pelle's lift, or the mending picked in his garage
       }
-      const lv = smokeLevel(c.dmg);
+      const lv = smokeLevel(dmg);
       if (!lv || c.wet || Math.abs(c.x - T.x) > SMOKE_NEAR_M || Math.abs(c.z - T.z) > SMOKE_NEAR_M) continue;
       const v = this.view(c);
       v.smokeT += dt * SMOKE_RATE[lv];
