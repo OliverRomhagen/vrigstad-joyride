@@ -1085,7 +1085,6 @@ export class Pickadoll {
     this.fired++;
   }
 
-  // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
   // a shot splits where it is into its weapon's scatterInto smaller ones, which keep its ammo and rain on
   private scatter(s: Shot & { seed: number; ammo: number; from: RenderedCar | null }) {
     const { rnd } = this.g;
@@ -1106,6 +1105,7 @@ export class Pickadoll {
     }
   }
 
+  // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
   private land(s: Shot & { seed: number; ammo: number }, hit: ShotHit) {
     const { fx, crowd, rnd } = this.g,
       weapon = WEAPONS[s.weapon],
