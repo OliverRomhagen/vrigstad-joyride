@@ -1,12 +1,25 @@
 // Builder edits (#779): fixes to the village made with the dev-mode builder and kept in the repo, applied to the base data
 // before the game and the map read it. Mapping it in OSM is the better fix for anything OSM can say; an entry here says
 // what isn't in OSM yet. The edit list itself arrives with the slice that reads it (#779, slice 2).
-import type { Building } from './data';
+import type { Building, WorldData } from './data';
 
 /** A building is named by where its base footprint's centre is, to half a metre (the data has no building ids yet). */
 export type BuildingEdit =
   | { op: 'recolour'; at: readonly [number, number]; colour: string; note: string }
   | { op: 'translate'; at: readonly [number, number]; dx: number; dz: number; note: string };
+
+/** The builder's saved edits. Ships empty: an entry comes from the dev-mode builder, through a PR. */
+export const BUILDING_EDITS: readonly BuildingEdit[] = [];
+
+/** The world with the building edits applied; `unmatched` lists edits that no building answered to, for the page to warn about. */
+export function withBuildingEdits(
+  data: WorldData,
+  edits: readonly BuildingEdit[] = BUILDING_EDITS,
+): { data: WorldData; unmatched: BuildingEdit[] } {
+  if (edits.length === 0) return { data, unmatched: [] };
+  const { buildings, unmatched } = applyBuildingEdits(data.b, edits);
+  return { data: { ...data, b: buildings }, unmatched };
+}
 
 /** A building's key: the mean of its corners, rounded to 0.5 m. Computed from the base data, before any edit moves it. */
 export function buildingKey(p: readonly number[]): string {

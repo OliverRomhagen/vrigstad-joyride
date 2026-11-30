@@ -2,10 +2,14 @@
 // Moved as-is from the single-file prototype (#44); it gets types as it is split into modules.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import D from '../../data/vrigstad.json';
+import raw from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { BuildingIndex } from '../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W } from '../world/data';
+import { withBuildingEdits } from '../world/edits';
+
+const { data: D, unmatched: unmatchedEdits } = withBuildingEdits(raw);
+if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 import { BridgeIndex } from '../world/bridges';
 import { Heightfield } from '../world/heightfield';
 import { BuildingShellsByMaterial } from '../world/mesh/building-shells';

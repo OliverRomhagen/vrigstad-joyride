@@ -26,6 +26,7 @@ import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
 import { BridgeIndex } from '../world/bridges';
 import { BuildingIndex } from '../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '../world/data';
+import { withBuildingEdits } from '../world/edits';
 import { Heightfield } from '../world/heightfield';
 import { clamp, wrap } from '../world/math';
 import { col } from '../world/three-legacy';
@@ -109,7 +110,8 @@ import { SunStreaks } from './render/sun-streaks';
 (function () {
 'use strict';
 // the optional fields are absent from the JSON's inferred type when the snapshot has none, so read it as WorldData
-const D = data as unknown as WorldData;
+const { data: D, unmatched: unmatchedEdits } = withBuildingEdits(data as unknown as WorldData);
+if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 // every id asked for is in index.html
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const S = D.size, HALF = S / 2;
