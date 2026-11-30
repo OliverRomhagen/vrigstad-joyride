@@ -69,11 +69,13 @@ import { CashRain } from './cash-rain';
 import { Confetti } from './confetti';
 import { consoleOwnsKey, DevConsole } from './devconsole';
 import { newWallet, registerWalletCommands, TRISS_KR } from './economy';
+import { ClosingTime } from './closing-time';
+import { isOpenAt, SKROTEN_HOURS } from './opening-hours';
 import { carsForSale, paintsByName, Skroten } from './skroten';
 import { Garage } from './garage';
 import { GarageHud } from './garage-hud';
 import { Showroom } from './render/showroom';
-import { SKROT_CARPORT, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
+import { inYard, SKROT_CARPORT, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
 import { KIOSK, type Place, Places } from './places';
@@ -101,7 +103,7 @@ import { registerPhysicsTunables } from './sim/physics-tunables';   // staticall
 import { registerTunableCommands } from './sim/tunable-commands';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
-import { makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
+import { hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
@@ -381,10 +383,13 @@ const kioskCatMenus = new KioskCatMenus({ game, player, colony, health, openMenu
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
-const skroten = new Skroten({ game, player, get stars() { return wanted.stars; }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
+const skrotenOpen = () => isOpenAt(SKROTEN_HOURS, hourOf(dayClock));   // its hours, on the game's clock
+const skroten = new Skroten({ game, player, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
   modelId: c => vehicleVisuals.definition(meshed(c))?.id, carName, wallet,
   sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); removeCar(c); fleet.replaceSold(c, player); },
   openGarage: c => { if (garage.open(c)) flakeWarmer.warm(c.type, meshed(c).mesh); } });   // warmed on opening, so the first special paint tried on doesn't stall
+// stay in the yard past closing time and he tells you to leave (src/game/closing-time.ts)
+const closingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, inYard: () => inYard(yard, player.x, player.z), get canSpeak() { return !hud.toasting && game.titleCardT <= 0; }, toast });
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName });
 const garageHud = new GarageHud({ root: $('garage'), body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
@@ -497,12 +502,12 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); }   // a hint at the kiosk
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
-const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { return !kmenu.hidden; }, coarse, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), nearOwner: () => skroten.nearOwner(nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
+const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { return !kmenu.hidden; }, coarse, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
 
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, half: HALF, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)), updateTraffic, knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
-  updateTrisslott: dt => trisslott.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs: (T, dt) => { updateNpcs(T, dt); ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats,
+  updateTrisslott: dt => trisslott.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); if (game.started) closingTime.update(dt); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs: (T, dt) => { updateNpcs(T, dt); ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats,
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
   timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, renderer.info); } });

@@ -31,11 +31,15 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
   } as Car;
   const game = { ...newGameState(), inCar: true, pcar: car as Car | null },
     wallet = { kr: o.kr ?? 0 };
+  const hours = { isOpen: true };
   const skroten: Skroten = new Skroten({
     game,
     player: { x: 0, z: 0 },
     get stars() {
       return police.stars;
+    },
+    get isOpen() {
+      return hours.isOpen;
     },
     openMenu: () => {
       throw new Error('a menu opened on the lift instead of the garage');
@@ -58,7 +62,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
     expect(i, name + ' on ' + cat).toBeGreaterThanOrEqual(0);
     garage.pick(i);
   };
-  return { skroten, garage, car, game, wallet, toasts, police, pick };
+  return { skroten, garage, car, game, wallet, toasts, police, hours, pick };
 }
 
 describe("Plåt-Pelle's garage", () => {
@@ -205,7 +209,7 @@ describe("Plåt-Pelle's garage", () => {
     expect(t.garage.bill().jobs).toBe(0);
   });
 
-  it('closes when the car leaves the lift or the police come, and puts its look back', () => {
+  it('closes when the car leaves the lift, the police come or Skroten closes, and puts its look back', () => {
     const t = onLift();
     t.skroten.open();
     t.pick(GARAGE_SHELVES.DECAL, 'Flammor');
@@ -219,6 +223,27 @@ describe("Plåt-Pelle's garage", () => {
     u.police.stars = 1;
     u.garage.settle();
     expect(u.garage.isOpen).toBe(false);
+
+    const v = onLift();
+    v.skroten.open();
+    v.pick(GARAGE_SHELVES.DECAL, 'Flammor');
+    v.hours.isOpen = false;
+    v.garage.settle();
+    expect(v.garage.isOpen).toBe(false);
+    expect(v.car.decal).toBe(null);
+  });
+
+  it('charges nothing when you pay just as Skroten closes', () => {
+    const t = onLift({ kr: 5000 });
+    t.skroten.open();
+    t.pick('engine', 'Trimma motorn');
+    t.pick(GARAGE_SHELVES.DECAL, 'Flammor');
+    t.hours.isOpen = false;
+    expect(t.garage.pay()).toBe(false);
+    expect(t.garage.isOpen).toBe(false);
+    expect(t.wallet.kr).toBe(5000);
+    expect(t.car.mods.engine).toBe(false);
+    expect(t.car.decal).toBe(null);
   });
 
   it('shows what the picks do to the car before you pay', () => {

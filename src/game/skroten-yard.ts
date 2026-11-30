@@ -143,6 +143,8 @@ export interface Carport extends FloorArea {
 }
 export interface YardLayout {
   fence: FenceRun[];
+  /** The ground the fence closes in with its gate, as a world outline; the workshop and the carport stand partly outside it. */
+  grounds: number[];
   yardCars: YardCar[];
   /** The cars for sale: real cars that main.ts parks in the fleet, so they are neither drawn nor solid here. */
   forSale: YardCar[];
@@ -312,6 +314,19 @@ export function yardFloorAt(
   );
 }
 
+/** Whether (x, z) is in the yard: inside its fence, or in the workshop or the carport. */
+export function inYard(
+  { grounds, workshop, carport }: Pick<YardLayout, 'grounds' | 'workshop' | 'carport'>,
+  x: number,
+  z: number,
+) {
+  return (
+    pointInPolygon(grounds, x, z) ||
+    (!!workshop && pointInPolygon(workshop.outline as number[], x, z)) ||
+    (!!carport && pointInPolygon(carport.outline as number[], x, z))
+  );
+}
+
 // where a car parks in bay k of the carport, nose in, in the yard's frame
 function inBay(cp: Carport, k: number) {
   const f = cp.front,
@@ -430,6 +445,8 @@ export function yardLayout(
     ...east,
     { u0: U_MIN, v0: westBack, u1: U_MIN, v1: 0 },
   ];
+  // the runs go round the yard in order, so their ends are its corners
+  const grounds = fence.flatMap(f => [yardToWorld(f.u0, f.v0), yardToWorld(f.u1, f.v1)]).flatMap(p => [p.x, p.z]);
   for (const f of fence) {
     const len = Math.hypot(f.u1 - f.u0, f.v1 - f.v0);
     outlines.push(
@@ -614,6 +631,7 @@ export function yardLayout(
 
   return {
     fence,
+    grounds,
     yardCars,
     forSale,
     looseWheel,

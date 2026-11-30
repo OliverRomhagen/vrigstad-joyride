@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../../../src/game/render/vehicle-registry';
 import {
   floorAt,
+  inYard,
   OWNER_UV,
   RAMP_M,
   RING_UV,
@@ -122,6 +123,26 @@ describe('Skroten yard', () => {
         expect(clearanceXZ(y.outlines, x, z), `at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(CAR_R_M);
       }
     expect(ws.props.filter(p => p.kind === 'post')).toHaveLength(2);
+  });
+
+  it('knows what is in the yard: inside the fence, the workshop and the carport, not the road or the ground outside', () => {
+    for (const layout of [yardLayout(FOOTPRINTS), yardLayout([{ p: HALL }]), yardLayout([])]) {
+      const at = (u: number, v: number) => {
+        const { x, z } = yardToWorld(u, v);
+        return inYard(layout, x, z);
+      };
+      expect(at(RING_UV.u, RING_UV.v)).toBe(true);
+      expect(at(OWNER_UV.u, OWNER_UV.v)).toBe(true);
+      expect(at(YARD.uMin + 1, 20)).toBe(true);
+      expect(at(0, 0.5)).toBe(true); // just inside the gate
+      expect(at(0, -0.5)).toBe(false); // and just outside it
+      expect(at(YARD.uMin - 1, 20)).toBe(false);
+    }
+    const full = yardLayout(FOOTPRINTS),
+      { bay } = full.workshop!;
+    expect(inYard(full, bay.x, bay.z)).toBe(true); // on the lift
+    expect(inYard(full, 913, 123)).toBe(true); // under the carport
+    expect(inYard(full, 1000, 88)).toBe(false); // past the hall
   });
 
   it('closes the fence at uMax without the hall', () => {
