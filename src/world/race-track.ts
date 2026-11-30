@@ -2,6 +2,8 @@ import type { RaceTrack } from './data';
 
 /** Half the track's width (m): a car is on the dirt within this of the racing line (#117: a 7 m track) */
 export const TRACK_HALF_W_M = 3.5;
+/** The earth either side of the dirt slopes down to the terrain over this much (m), so a jump grows out of the ground */
+export const TRACK_APRON_M = 3;
 /** The dirt sits this far above the terrain (m): above the ground, below a road's lift, so nothing shows through */
 export const TRACK_LIFT_M = 0.04;
 // Berms: a corner tighter than this (m of radius) over at least BERM_MIN_ARC_M gets a berm on its outer half
