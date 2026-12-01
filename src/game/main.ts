@@ -139,6 +139,10 @@ const canvas = $('gl') as HTMLCanvasElement;
 let renderer: THREE.WebGLRenderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
+// a phone can drop the WebGL context when the app is in the background (#69): without this the canvas freezes black.
+// preventDefault is what lets the browser restore it; the game's GPU resources are many, so a restore reloads the page
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('fail').textContent = 'The graphics were interrupted. Waiting for them to come back…'; $('fail').hidden = false; });
+canvas.addEventListener('webglcontextrestored', () => location.reload());
 const coarse = matchMedia('(pointer: coarse)').matches;
 setUpRenderer(renderer, coarse);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);

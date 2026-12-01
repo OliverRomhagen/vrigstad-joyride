@@ -1247,6 +1247,29 @@ test.describe('game with the pointer locked (faked)', () => {
   });
 });
 
+test.describe('game (WebGL context loss)', () => {
+  // #69: a lost context shows a message instead of a frozen canvas, and a restored one reloads the page
+  test('a lost WebGL context shows a message, and a restored one reloads', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html');
+    await expectWebGL(page);
+    await page.evaluate(() => {
+      window.__lostContextMarker = true;
+      const gl =
+        document.getElementById('gl').getContext('webgl2') || document.getElementById('gl').getContext('webgl');
+      window.__loseContext = gl.getExtension('WEBGL_lose_context');
+      window.__loseContext.loseContext();
+    });
+    await expect(page.locator('#fail')).toBeVisible();
+    await expect(page.locator('#fail')).toContainText('graphics were interrupted');
+    const reloaded = page.waitForEvent('load');
+    await page.evaluate(() => window.__loseContext.restoreContext());
+    await reloaded;
+    await expect(page.locator('#fail')).toBeHidden();
+    expect(await page.evaluate(() => window.__lostContextMarker)).toBeUndefined();
+  });
+});
+
 test.describe('map (map.html)', () => {
   test('loads with no console errors and draws the map', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
