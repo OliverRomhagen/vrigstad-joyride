@@ -72,10 +72,12 @@ export function steadyShadowCentre(
 }
 
 /**
- * How far the sun turns before its shadows follow (degrees): at the game's pace, about every 0.4 s. Small enough that the
- * tip of a long evening shadow moves about one pixel of the image at a time; 0.25 made it jump 2 to 4.
+ * How far the sun turns before its shadows follow (degrees): at the game's pace, about every 0.12 s. A step moves the
+ * tip of a long evening shadow about a third of a pixel of the image, so edges cross a pixel at different moments rather
+ * than all together: 0.1 moved every shadow about a pixel at once, which showed as a jump every 0.4 s, and 0.25 jumped 2
+ * to 4. With the image turning about the player (placeShadowBox), the shadows near the player hold still at any step.
  */
-export const SHADOW_SUN_STEP_DEG = 0.1;
+export const SHADOW_SUN_STEP_DEG = 0.03;
 const STEP_COS = Math.cos((SHADOW_SUN_STEP_DEG * Math.PI) / 180);
 
 /**
@@ -83,20 +85,19 @@ const STEP_COS = Math.cos((SHADOW_SUN_STEP_DEG * Math.PI) / 180);
  * SHADOW_SUN_STEP_DEG apart, and otherwise leaves it. As the time of day turns the sun, a shadow image turned with it
  * every frame slides its pixels over the ground, and every edge flickers with nothing moving; turned in steps, the
  * edges hold still between them. A zero `shadowSun` (before the first frame) takes `sunDir` at once, and so does a jump
- * of the clock. Both are normalised. Returns whether it moved.
+ * of the clock. Both are normalised.
  */
-export function stepShadowSun(shadowSun: Vec3, sunDir: Vec3): boolean {
-  if (shadowSun.x * sunDir.x + shadowSun.y * sunDir.y + shadowSun.z * sunDir.z >= STEP_COS) return false;
+export function stepShadowSun(shadowSun: Vec3, sunDir: Vec3): void {
+  if (shadowSun.x * sunDir.x + shadowSun.y * sunDir.y + shadowSun.z * sunDir.z >= STEP_COS) return;
   shadowSun.x = sunDir.x;
   shadowSun.y = sunDir.y;
   shadowSun.z = sunDir.z;
-  return true;
 }
 
 /**
  * Places the shadow box at `box`, centred near `focus` (SHADOW_AHEAD_M ahead of the player), in whole pixels counted
  * from `pivot`, which it first moves to the player in whole pixels. The image then turns about the player as the sun
- * turns, and the pixels under their feet hold still. `pivot` starts as the player's position.
+ * turns, and the pixels under their feet hold still. `pivot` may start anywhere: the first call moves it to the player.
  */
 export function placeShadowBox(
   box: Vec3,

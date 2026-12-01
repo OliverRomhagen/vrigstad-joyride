@@ -120,16 +120,17 @@ test('the shadows follow the sun only once it has turned a step, and at once fro
     const a = (deg * Math.PI) / 180;
     return new THREE.Vector3(Math.cos(a), Math.sin(a), 0.3).normalize();
   };
-  const shadowSun = { x: 0, y: 0, z: 0 };
-  expect(stepShadowSun(shadowSun, sunAt(30))).toBe(true); // the first frame
-  const first = { ...shadowSun };
-  expect(stepShadowSun(shadowSun, sunAt(30 + SHADOW_SUN_STEP_DEG * 0.8))).toBe(false);
-  expect(shadowSun).toEqual(first);
+  const shadowSun = { x: 0, y: 0, z: 0 },
+    first = sunAt(30);
+  stepShadowSun(shadowSun, first); // the first frame
+  expect(shadowSun).toEqual({ x: first.x, y: first.y, z: first.z });
+  stepShadowSun(shadowSun, sunAt(30 + SHADOW_SUN_STEP_DEG * 0.8));
+  expect(shadowSun).toEqual({ x: first.x, y: first.y, z: first.z });
   const past = sunAt(30 + SHADOW_SUN_STEP_DEG * 1.2);
-  expect(stepShadowSun(shadowSun, past)).toBe(true);
+  stepShadowSun(shadowSun, past);
   expect(shadowSun).toEqual({ x: past.x, y: past.y, z: past.z });
   const jumped = sunAt(70); // `time 16:30` in the console
-  expect(stepShadowSun(shadowSun, jumped)).toBe(true);
+  stepShadowSun(shadowSun, jumped);
   expect(shadowSun).toEqual({ x: jumped.x, y: jumped.y, z: jumped.z });
 });
 
