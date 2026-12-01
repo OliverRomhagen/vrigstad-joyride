@@ -13,11 +13,10 @@ import {
 } from '../../../src/game/cats';
 import type { BuildingIndex } from '../../../src/world/buildings';
 
+type CollideStub = (o: { x: number; z: number }, r: number) => boolean;
+
 // A colony with no houses (so nothing spawns), flat dry ground and the player at the origin, walking.
-function colony(
-  water: (x: number, z: number) => boolean = () => false,
-  collide: (o: { x: number; z: number }, r: number) => boolean = () => false,
-) {
+function colony(water: (x: number, z: number) => boolean = () => false, collide: CollideStub = () => false) {
   const toasts: string[] = [];
   const player = { x: 0, z: 0, speed: 0 };
   const drive = { inCar: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
@@ -213,8 +212,8 @@ describe('owning a cat', () => {
 
 describe('your cat rides along', () => {
   // a car of this type 6 m from the player, with the player in it
-  function getIn(type: string, collide?: Parameters<typeof colony>[1]) {
-    const t = colony(undefined, collide),
+  function getIn(type: string, collide?: CollideStub, water?: Parameters<typeof colony>[0]) {
+    const t = colony(water, collide),
       car: CatCar = { type, x: 6, z: 0, h: 0, v: 0, mesh: new THREE.Object3D() };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
@@ -296,24 +295,80 @@ describe('your cat rides along', () => {
     },
   );
 
-  it('stays by the car when it is shut in all round', () => {
-    const { c, cat, car, player, drive } = getIn('volvo', (o, r) => {
-      const dx = o.x - 6,
-        d = Math.hypot(dx, o.z);
-      if (d < 1.5 - r || d > 1.5 + r) return false;
-      o.x = 6 + (dx / d) * (1.5 - r);
-      o.z *= (1.5 - r) / d;
-      return true;
-    });
-    cat.x = 6; // inside with the car
+  // where your cat lands when you get out of a car turned 1 rad, in the car's frame: metres to its right and behind its middle
+  type Place = { right: number; back: number };
+  function landing(
+    o: { wall?: (p: Place) => boolean; water?: (p: Place) => boolean; collide?: CollideStub; you?: Place } = {},
+  ) {
+    const H = 1,
+      frame = (x: number, z: number): Place => ({
+        right: (x - 6) * Math.cos(H) + z * Math.sin(H),
+        back: -(x - 6) * Math.sin(H) + z * Math.cos(H),
+      });
+    let on = false; // nothing in the way until you are both in
+    const { c, cat, car, player, drive } = getIn(
+      'volvo',
+      (q, r) => on && (o.collide ? o.collide(q, r) : !!o.wall?.(frame(q.x, q.z))),
+      (x, z) => on && !!o.water?.(frame(x, z)),
+    );
     run(c, player, 3);
     expect(cat.ride).toBe(car);
-    player.x = car.x - 1;
-    player.z = car.z;
+    on = true;
+    car.h = H;
+    const you = o.you ?? { right: -2, back: 0 };
+    player.x = car.x + Math.cos(H) * you.right - Math.sin(H) * you.back;
+    player.z = car.z + Math.sin(H) * you.right + Math.cos(H) * you.back;
     drive.inCar = false;
     drive.pcar = null;
-    run(c, player, 4);
-    expect(Math.hypot(cat.x - car.x, cat.z - car.z)).toBeLessThan(1.5);
+    c.update(player, 1 / 30);
+    return { ...frame(cat.hop!.tx, cat.hop!.tz), turn: Math.atan2(Math.sin(cat.h - H), Math.cos(cat.h - H)) };
+  }
+  const beside = (p: Place) => p.right > 0.5,
+    behind = (p: Place) => p.back > 2 && Math.abs(p.right) < 0.5,
+    ahead = (p: Place) => p.back < -2,
+    yours = (p: Place) => p.right < -0.5;
+  const any =
+    (...l: ((p: Place) => boolean)[]) =>
+    (p: Place) =>
+      l.some(f => f(p));
+  const FAR = { right: 1.8, back: 1.4, turn: Math.PI / 2 },
+    BEHIND = { right: 0, back: 3.2, turn: Math.PI },
+    AHEAD = { right: 0, back: -3.2, turn: 0 },
+    YOURS = { right: -1.8, back: 3.2, turn: -Math.PI / 2 };
+  it.each([
+    ['on the far side', {}, FAR],
+    ['behind with a wall on the far side', { wall: beside }, BEHIND],
+    ['behind with water on the far side', { water: beside }, BEHIND],
+    ['ahead with a wall on the far side and water behind', { wall: beside, water: behind }, AHEAD],
+    ['ahead when you stand behind', { wall: beside, you: { right: -1, back: 3.2 } }, AHEAD],
+    ['on the far side with water all round', { water: () => true }, FAR],
+    ['further back on your side with the rest walled off', { wall: any(beside, behind, ahead) }, YOURS],
+  ])('lands %s', (_, o, want) => {
+    const at = landing(o);
+    expect(at.right).toBeCloseTo(want.right);
+    expect(at.back).toBeCloseTo(want.back);
+    expect(Math.abs(Math.sin((at.turn - want.turn) / 2))).toBeCloseTo(0);
+  });
+
+  it('stays by the car when it is shut in all round', () => {
+    const at = landing({
+      collide: (q, r) => {
+        const dx = q.x - 6,
+          d = Math.hypot(dx, q.z);
+        if (d < 1.5 - r) return false;
+        q.x = 6 + (dx / d) * (1.5 - r);
+        q.z *= (1.5 - r) / d;
+        return true;
+      },
+    });
+    expect(Math.hypot(at.right, at.back)).toBeCloseTo(1.25);
+    expect(at.right).toBeGreaterThan(0); // towards the far side
+  });
+
+  it('stops short on dry ground rather than land in water', () => {
+    const at = landing({ water: beside, wall: any(behind, ahead, yours) });
+    expect(at.right).toBeLessThanOrEqual(0.5);
+    expect(Math.hypot(at.right, at.back)).toBeLessThan(3);
   });
 
   it('makes a stray on the EPA flak hop off', () => {

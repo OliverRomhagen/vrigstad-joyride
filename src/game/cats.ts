@@ -39,7 +39,7 @@ const CAT_OFF_SIDE_M = 1.8,
   CAT_OFF_BACK_M = 1.4, // a cat hopping off a car lands this far to its side and behind its middle (m); yours on the side away from you
   CAT_OFF_END_M = 3.2, // or, with a wall or water there, this far behind or ahead of its middle (m), clear of its ends
   CAT_OFF_STEP_M = 0.2, // the way there is checked in steps this short, so a thin fence is seen
-  CAT_R_M = 0.25; // a cat's own width (m), as it collides
+  CAT_R_M = 0.25; // half as wide as a cat collides (m)
 const STILL_MS = 0.3; // a car slower than this (m/s) counts as standing still
 const CAT_EPA_TROT_S = 15; // a cat trotting to an EPA gives up after this long (s)
 // owning a cat: enough good pets of the same cat and it asks to come home with you; then it follows you on foot
@@ -683,9 +683,13 @@ export class CatColony {
       }
       return !g.inWater(at.x, at.z) && !(youOut && Math.hypot(at.x - g.player.x, at.z - g.player.z) < CAT_PET_M);
     };
-    const spot = spots.find(reaches);
-    if (!spot) reaches(spots[0]); // shut in all round: as far as it gets on its own side
-    const [right, back] = spot ?? spots[0];
+    // none free: as far as it gets towards one of them on dry ground
+    let spot = spots.find(reaches) ?? spots.find(s => !reaches(s) && !g.inWater(at.x, at.z));
+    if (!spot) {
+      spot = spots[0];
+      reaches(spot);
+    }
+    const [right, back] = spot;
     k.h = k.want = wrap(c.h + (right ? (Math.PI / 2) * Math.sign(right) : back > 0 ? Math.PI : 0));
     k.mesh.rotation.set(0, -k.h, 0);
     this.startHop(k, _cv.x, _cv.y, _cv.z, null, at.x, at.z);
