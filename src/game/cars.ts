@@ -3,9 +3,9 @@
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
 import { clampInside, insideBounds } from '../world/bounds';
 import type { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '../world/data';
+import { OneWay, ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '../world/data';
 import { clamp, wrap } from '../world/math';
-import { nodeKey, type RoadNetwork } from '../world/roads';
+import { nodeKey, type RoadLine, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
 import { choice, command, described, optional } from './command-args';
 import type { Commands } from './commands';
@@ -181,6 +181,8 @@ export interface OnRoad {
   a: number;
   dir: number;
 }
+/** Whether driving `road` from vertex to vertex + dir goes against its one-way. */
+const againstOneWay = (road: Pick<RoadLine, 'ow'>, dir: number) => road.ow !== undefined && dir !== road.ow;
 /** A car in the traffic, `t` metres along its segment; `first` until its first frame, which puts it on the road at once. */
 export interface TrafficCar extends Car, OnRoad {
   t: number;
@@ -370,7 +372,7 @@ export class Fleet {
     this.g.addCar(this.civType(), ox, oz, Math.atan2(dx, -dz) + (side < 0 ? Math.PI : 0), CarMode.PARKED);
     return true;
   }
-  // traffic that follows the street network
+  // traffic that follows the street network, or walkers on their own `graph`: only traffic keeps to one-way roads (#851)
   advance(c: OnRoad, graph?: Map<string, number[]>) {
     const {
       rnd,
@@ -388,6 +390,7 @@ export class Fleet {
       for (const dir of [1, -1]) {
         if (dir > 0 ? vi >= len - 1 : vi <= 0) continue;
         if (ri === c.ri && vi === b && dir === -c.dir) continue;
+        if (!graph && againstOneWay(R[ri], dir)) continue;
         const o = { ri, a: vi, dir };
         opts.push(o);
         if (ri === c.ri && vi === b && dir === c.dir) straight = o;
@@ -411,12 +414,13 @@ export class Fleet {
     for (let t = 0; t < 40; t++) {
       const ri = pick(driveable),
         r = R[ri],
-        a = Math.floor(rnd() * (r.p.length - 1)),
+        dir = r.ow ?? OneWay.FORWARD,
+        a = Math.floor(rnd() * (r.p.length - 1)) + (dir === OneWay.BACKWARD ? 1 : 0), // never the vertex the road ends at
         p = r.p[a];
       if (farFrom && Math.hypot(p[0] - farFrom.x, p[1] - farFrom.z) < SPAWN_AWAY_M) continue;
       if (!this.isClear(p[0], p[1])) continue;
       const type = rnd() < 0.5 ? 'volvo' : rnd() < 0.7 ? 'saab' : 'epa';
-      return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir: 1, t: 0, first: true });
+      return Object.assign(this.g.addCar(type, p[0], p[1], 0, CarMode.AI), { ri, a, dir, t: 0, first: true });
     }
   }
   updateTraffic(c: TrafficCar, dt: number) {
