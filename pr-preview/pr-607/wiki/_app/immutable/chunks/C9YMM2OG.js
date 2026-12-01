@@ -1,1 +1,0 @@
-import{t as e}from"./CERPPBSd.js";import"./t3DDYfdR.js";var t=e(`/`).replace(/wiki\/$/,``),n=`${t}map.html`;export{n,t};
