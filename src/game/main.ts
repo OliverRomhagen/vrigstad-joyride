@@ -374,11 +374,12 @@ const furniture = (function () {
 const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === 'plots';   // ?debug=plots outlines the plots and driveways
 // the boundaries, the industrial fences and the driveways' paving cost a good part of the page's start: they are built
 // after the first frame, behind the intro, and test-hook readers wait for `ready`
-const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[] }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
+const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
 if (DEBUG_PLOTS) scene.add(new PlotOutlines(plots.layout, groundAt).mesh);
 let builtFences: (fences: PlotBoundaries) => void = () => {}, failedFences: (err: unknown) => void = () => {};
+// for the rapier lab, which knocks their panels off
 const fencesBuilt = new Promise<PlotBoundaries>((resolve, reject) => { builtFences = resolve; failedFences = reject; });
-fencesBuilt.catch(() => {});   // handled here for a page without the lab; the lab's own chain warns   // for the rapier lab, which knocks their panels off
+fencesBuilt.catch(() => {});   // handled here for a page without the lab; the lab's own chain warns
 requestAnimationFrame(() => setTimeout(() => { try {
   const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');

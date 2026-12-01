@@ -7,7 +7,7 @@
 // and a garden gate opposite the house, and keeps off its house's walls. Every choice hashes the street or the plot's
 // key, never data order.
 
-import { LandUse, ROAD_WIDTH_M, type RoadClass, type WorldData } from './data';
+import { LandUse, ROAD_WIDTH_M, type RoadClass, Surface, type WorldData } from './data';
 import type { Plot } from './plots';
 import { type Bounds, pointInPolygon, polygonBounds, segmentDistance, vertexCentre } from './polygon';
 import { hash01 } from './random';
@@ -470,8 +470,11 @@ export function industrialFences({
 }
 
 /** What a plot's driveway is laid with: asphalt or gravel, more often asphalt in the centre and gravel on farms. */
-export function drivewaySurface(plot: Pick<Plot, 'key'>, profile: Profile): 'asphalt' | 'gravel' {
-  return hash01(plot.key, 'driveway-surface') < ASPHALT_SHARE[profile] ? 'asphalt' : 'gravel';
+export function drivewaySurface(
+  plot: Pick<Plot, 'key'>,
+  profile: Profile,
+): typeof Surface.ASPHALT | typeof Surface.GRAVEL {
+  return hash01(plot.key, 'driveway-surface') < ASPHALT_SHARE[profile] ? Surface.ASPHALT : Surface.GRAVEL;
 }
 
 /** the boundaries are found by a grid of cells this size (m) */

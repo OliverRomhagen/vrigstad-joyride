@@ -56,7 +56,7 @@ export interface TestHookDeps {
     layout: readonly Pick<Plot, 'driveway'>[];
     runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[];
     draw: { meshes: readonly unknown[]; triangles: number };
-    drives: { meshes: readonly unknown[] };
+    drives: { meshes: readonly unknown[]; triangles: number };
     /** the boundaries and the paving are built after the first frame: until then they are empty */
     ready: boolean;
     ms: number;
@@ -134,6 +134,7 @@ export function installTestHook(g: TestHookDeps) {
       boundaryM: { hedge, picket, board, wall, mesh },
       meshes: draw.meshes.length,
       drivewayMeshes: drives.meshes.length,
+      drivewayTriangles: drives.triangles,
       triangles: draw.triangles,
       buildMs: Math.round(ms),
       ready,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Surface } from '../../../../src/world/data';
 import { DrivewaySurfaces } from '../../../../src/world/mesh/driveways';
 import { DrivewaySource, type Plot } from '../../../../src/world/plots';
 
@@ -14,7 +15,7 @@ const plot: Plot = {
 
 describe('DrivewaySurfaces', () => {
   it('lays the driveway on the ground from where it enters its plot, face up, its width wide', () => {
-    const draw = new DrivewaySurfaces([plot], { groundAt: (_x, z) => z / 10, surfaceOf: () => 'gravel' });
+    const draw = new DrivewaySurfaces([plot], { groundAt: (_x, z) => z / 10, surfaceOf: () => Surface.GRAVEL });
     expect(draw.meshes).toHaveLength(1);
     const geometry = draw.meshes[0].geometry;
     const position = geometry.getAttribute('position');
@@ -33,14 +34,17 @@ describe('DrivewaySurfaces', () => {
 
   it('follows a driveway round its bend without a flat triangle at the bend', () => {
     const bent = { ...plot, driveway: { p: [3, 2.75, 3, 12, 8, 16], widthM: 3, source: DrivewaySource.INFERRED } };
-    const draw = new DrivewaySurfaces([bent], { groundAt: () => 0, surfaceOf: () => 'asphalt' });
+    const draw = new DrivewaySurfaces([bent], { groundAt: () => 0, surfaceOf: () => Surface.ASPHALT });
     const normal = draw.meshes[0].geometry.getAttribute('normal');
     for (let i = 0; i < normal.count; i++) expect(normal.getY(i)).toBeGreaterThan(0.9);
     draw.dispose();
   });
 
   it('lays none for a plot without a driveway', () => {
-    const draw = new DrivewaySurfaces([{ ...plot, driveway: null }], { groundAt: () => 0, surfaceOf: () => 'asphalt' });
+    const draw = new DrivewaySurfaces([{ ...plot, driveway: null }], {
+      groundAt: () => 0,
+      surfaceOf: () => Surface.ASPHALT,
+    });
     expect(draw.meshes).toEqual([]);
     draw.dispose();
   });

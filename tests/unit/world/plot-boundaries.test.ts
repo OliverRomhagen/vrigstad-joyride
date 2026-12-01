@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind, LandUse, type Road, RoadClass } from '../../../src/world/data';
+import { BuildingKind, LandUse, type Road, RoadClass, Surface } from '../../../src/world/data';
 import { Heightfield } from '../../../src/world/heightfield';
 import {
   BoundaryIndex,
@@ -171,7 +171,7 @@ describe('drivewaySurface', () => {
   it('lays more driveways with asphalt in the centre than on the outskirts, the same for the same plot', () => {
     const plots = row(400);
     const asphalt = (profile: 'centre' | 'outskirts') =>
-      plots.filter(p => drivewaySurface(p, profile) === 'asphalt').length / plots.length;
+      plots.filter(p => drivewaySurface(p, profile) === Surface.ASPHALT).length / plots.length;
     expect(asphalt('centre')).toBeGreaterThan(0.5);
     expect(asphalt('outskirts')).toBeLessThan(0.25);
     expect(drivewaySurface(plots[7], 'centre')).toBe(drivewaySurface(plots[7], 'centre'));

@@ -1,8 +1,9 @@
 import '../three-legacy';
 import * as THREE from 'three';
+import { Surface } from '../data';
 import { DrivewaySource, type Plot } from '../plots';
 import { pointInPolygon } from '../polygon';
-import { hashInts } from '../random';
+import { hash01 } from '../random';
 import { STREETSCAPE_COLOURS } from './sidewalk-mesh';
 
 /** a driveway's surface floats this far above the ground (m), with a polygon offset as well, so the ground can't show through */
@@ -22,7 +23,7 @@ export interface DrivewaySurfacesOptions {
   /** the ground under (x, z), the same people stand on */
   groundAt(x: number, z: number): number;
   /** what each plot's driveway is laid with (drivewaySurface in plot-boundaries.ts) */
-  surfaceOf(plot: Plot): 'asphalt' | 'gravel';
+  surfaceOf(plot: Plot): typeof Surface.ASPHALT | typeof Surface.GRAVEL;
 }
 
 /**
@@ -47,8 +48,10 @@ export class DrivewaySurfaces {
     for (const plot of plots) {
       const d = plot.driveway;
       if (!d || d.source === DrivewaySource.MAPPED) continue; // a mapped one is drawn by its road's ribbon, with its own surface
-      c.set(STREETSCAPE_COLOURS[surfaceOf(plot)]).convertSRGBToLinear();
-      c.multiplyScalar(1 + (hashInts(Math.round(d.p[0] * 10), Math.round(d.p[1] * 10)) * 2 - 1) * SHADE_JITTER);
+      c.set(
+        surfaceOf(plot) === Surface.ASPHALT ? STREETSCAPE_COLOURS.asphalt : STREETSCAPE_COLOURS.gravel,
+      ).convertSRGBToLinear();
+      c.multiplyScalar(1 + (hash01(plot.key, 'driveway-shade') * 2 - 1) * SHADE_JITTER);
       // the centre line from where it enters the plot, a point every STEP_M, with its direction at each
       const line: number[] = []; // x, z
       // a piece's start is the piece before's end: once is enough, or the strip gets a flat triangle
