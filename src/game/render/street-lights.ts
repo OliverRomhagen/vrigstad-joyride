@@ -223,13 +223,6 @@ export class StreetLights {
   }
 }
 
-/** The gentler of two rises over one sample step (m), or 0 when they go opposite ways: a ridge, a hollow or a step's edge. */
-function gentler(back: number | null, ahead: number | null) {
-  if (back === null) return ahead ?? 0;
-  if (ahead === null) return back;
-  return back * ahead <= 0 ? 0 : Math.abs(back) < Math.abs(ahead) ? back : ahead;
-}
-
 /** Every lamp's pool as one mesh: a POOL_GRID × POOL_GRID grid each, draped over the ground (see POOL_GRID), unlit. */
 function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: number, z: number) => number) {
   const g = POOL_GRID,
@@ -255,9 +248,12 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
         const ca = 2 * a,
           cb = 2 * b,
           g0 = at(ca, cb);
-        // the slope here, the gentler of the two sides' (0 where they disagree): a kerb's step on one side isn't slope
-        const sx = gentler(cb > 0 ? g0 - at(ca, cb - 1) : null, cb < fine - 1 ? at(ca, cb + 1) - g0 : null),
-          sz = gentler(ca > 0 ? g0 - at(ca - 1, cb) : null, ca < fine - 1 ? at(ca + 1, cb) - g0 : null);
+        // the slope on each side of the point, per half step: a sample is measured against the slope of its own side, so
+        // a hollow or a road's camber lifts nothing, and a kerb's step still lifts what sits above that side's slope
+        const bx = cb > 0 ? g0 - at(ca, cb - 1) : null,
+          ax = cb < fine - 1 ? at(ca, cb + 1) - g0 : null,
+          bz = ca > 0 ? g0 - at(ca - 1, cb) : null,
+          az = ca < fine - 1 ? at(ca + 1, cb) - g0 : null;
         // lifted by the most any sample within one grid step (two half steps) rises above that slope
         let lift = 0;
         for (let da = -2; da <= 2; da++)
@@ -265,7 +261,13 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
             const sa = ca + da,
               sb = cb + db;
             if (sa >= 0 && sa < fine && sb >= 0 && sb < fine)
-              lift = Math.max(lift, at(sa, sb) - (g0 + sx * db + sz * da));
+              lift = Math.max(
+                lift,
+                at(sa, sb) -
+                  (g0 +
+                    (db < 0 ? (bx ?? ax ?? 0) : (ax ?? bx ?? 0)) * db +
+                    (da < 0 ? (bz ?? az ?? 0) : (az ?? bz ?? 0)) * da),
+              );
           }
         height[a * g + b] = g0 + lift;
       }

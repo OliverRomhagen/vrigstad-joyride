@@ -86,6 +86,14 @@ describe('StreetLights (#144 §9.4)', () => {
   });
 
   it.each([
+    ['the bottom of a V, 10 % each side', (x: number) => 0.1 * Math.abs(x)],
+    ['a road falling 8 % towards a kerb at z = 1.5', (_x: number, z: number) => -0.08 * z + (z >= 1.5 ? 0.15 : 0)],
+  ] as const)('lies on the ground where the slopes disagree: %s', (_name, ground: (x: number, z: number) => number) => {
+    for (const [x, y, z] of poolPoints(build(1, ground).pools, 0).filter(([px, , pz]) => pz < -1.5))
+      expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
+  });
+
+  it.each([
     // the pool is 18 m across round (0, −1.25): points every 3 m, the ground sampled every 1.5 m, so 1.5 is halfway
     ['a crown, 10 % each side', (x: number) => -0.1 * Math.abs(x - 1.5)],
     ['a hilltop, 10 % all round', (x: number, z: number) => -0.1 * Math.hypot(x - 1.5, z - 0.25)],
