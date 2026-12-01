@@ -1,1 +1,0 @@
-import{t as e}from"./CbKBzjGG.js";import"./794UrT4r.js";var t=e(`/`).replace(/wiki\/$/,``),n=`${t}map.html`;export{n,t};
