@@ -1,5 +1,7 @@
+import RAPIER from '@dimforge/rapier3d-compat';
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../../../src/game/render/vehicle-registry';
+import { PhysicsWorld } from '../../../src/game/sim/physics-world';
 import {
   FENCE_PANEL_M,
   floorAt,
@@ -18,7 +20,10 @@ import {
   yardLayout,
   yardToWorld,
 } from '../../../src/game/skroten-yard';
+import { BuildingIndex } from '../../../src/world/buildings';
+import { BuildingKind } from '../../../src/world/data';
 import { pointInPolygon, segmentDistance } from '../../../src/world/polygon';
+import { makeWorld } from '../world/fixture';
 
 // the hall that becomes the workshop, as data/vrigstad.json has it, among two other buildings
 const HALL = [
@@ -90,6 +95,32 @@ describe('Skroten yard', () => {
     const d = Math.hypot(OWNER_UV.u - RING_UV.u, OWNER_UV.v - RING_UV.v);
     expect(d).toBeGreaterThan(5.5); // the ring for a car is 3.75 m across its middle
     expect(d).toBeLessThan(9);
+  });
+
+  it('opens in Rapier the buildings the yard passes, by their place in data.b, and walls every other', async () => {
+    // main.ts gives yardLayout the footprints of a BuildingIndex, and Rapier counts data.b: the two must count alike
+    await RAPIER.init();
+    const data = makeWorld({ b: FOOTPRINTS.map(({ p }) => ({ p, h: 5, k: BuildingKind.OTHER })) }),
+      y = yardLayout(new BuildingIndex(data).footprints),
+      // ground only at the origin: every ray runs 2 m up, clear of it
+      flat = {
+        nx: 2,
+        nz: 2,
+        sampleCoordX: (i: number) => i,
+        sampleCoordZ: (j: number) => j,
+        sampleHeight: () => 0,
+        heightAt: () => 0,
+      },
+      w = new PhysicsWorld(RAPIER, {
+        data,
+        heightfield: flat,
+        props: [],
+        passable: y.passable,
+      });
+    expect(w.castRay(-20, 2, 5, 1, 0, 0, 40)).toBeCloseTo(20, 2); // the house, first in data.b, keeps its walls
+    expect(w.castRay(900, 2, 88, 1, 0, 0, 40)).toBeNull(); // into the hall through its west wall
+    expect(w.castRay(870, 2, 123, 1, 0, 0, 30)).toBeNull(); // into the carport through its west end
+    w.dispose();
   });
 
   it('opens the yard onto the workshop, whose hall stops colliding as a block and gets walls with a door instead', () => {
