@@ -58,6 +58,9 @@ describe('StreetLights (#144 §9.4)', () => {
           y = near[k][1] + t * (near[k + 1][1] - near[k][1]);
         expect(y, `z ${z}`).toBeGreaterThanOrEqual(ground(0, z));
       }
+    // on the pavement it lies on the pavement, not lifted by the road behind the kerb
+    for (const [x, y, z] of pts.filter(([, , pz]) => pz > 1))
+      expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
     // far out on the road it lies on the road, not lifted to the pavement
     expect(pts.find(([x, , z]) => Math.abs(x) < 1e-6 && z < -9)![1]).toBeCloseTo(0.04, 5);
   });
@@ -80,7 +83,9 @@ describe('StreetLights (#144 §9.4)', () => {
           y = line[k][1] + t * (line[k + 1][1] - line[k][1]);
         expect(y, `z ${z}`).toBeGreaterThanOrEqual(ground(0, z));
       }
-    // far from the kerb, on the slope itself, it lies on the ground
+    // on the pavement, and far from the kerb on the slope itself, it lies on the ground
+    for (const [x, y, z] of pts.filter(([, , pz]) => pz > 1))
+      expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
     const far = line[0];
     expect(far[1]).toBeCloseTo(ground(0, far[2]) + 0.04, 5);
   });
@@ -89,7 +94,7 @@ describe('StreetLights (#144 §9.4)', () => {
     ['the bottom of a V, 10 % each side', (x: number) => 0.1 * Math.abs(x)],
     ['a road falling 8 % towards a kerb at z = 1.5', (_x: number, z: number) => -0.08 * z + (z >= 1.5 ? 0.15 : 0)],
   ] as const)('lies on the ground where the slopes disagree: %s', (_name, ground: (x: number, z: number) => number) => {
-    for (const [x, y, z] of poolPoints(build(1, ground).pools, 0).filter(([, , pz]) => pz < -1.5))
+    for (const [x, y, z] of poolPoints(build(1, ground).pools, 0).filter(([, , pz]) => pz < -1.5 || pz > 1.5))
       expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
   });
 
@@ -172,6 +177,21 @@ describe('StreetLights (#144 §9.4)', () => {
     lights.update(1, 14);
     expect(lights.on).toBe(lit);
     expect(halo.getX(lamp)).toBeGreaterThan(0);
+  });
+
+  it('uploads only the lamps that changed, as one range a buffer', () => {
+    const { lights, pools, halos } = build(4);
+    lightUp(lights);
+    const pool = pools.geometry.getAttribute('color') as THREE.BufferAttribute,
+      halo = halos.geometry.getAttribute('color') as THREE.BufferAttribute;
+    pool.clearUpdateRanges(); // the renderer clears them once it has uploaded
+    halo.clearUpdateRanges();
+    lights.knockDown('lamp-35', true);
+    lights.knockDown('lamp-70', true);
+    lights.update(1, 13);
+    const perPool = GRID * GRID * 3;
+    expect(pool.updateRanges).toEqual([{ start: perPool, count: 2 * perPool }]);
+    expect(halo.updateRanges).toEqual([{ start: 3, count: 6 }]);
   });
 
   it('fades its glow to black in the fog, not to the fog colour', () => {
