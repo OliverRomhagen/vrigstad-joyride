@@ -10,6 +10,7 @@ import type { StreetscapeLayout } from '../world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
 import type { WaterBodies } from '../world/water-shapes';
 import { type Car, CarMode } from './cars';
+import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
@@ -21,7 +22,7 @@ import type { GameState, ViewState } from './state';
 export interface TestHookDeps {
   game: GameState;
   view: ViewState;
-  player: PlayerState;
+  player: PlayerState & Emoting;
   health: Health;
   cars: readonly Car[];
   labs: readonly string[]; // the lab experiments switched on
@@ -29,7 +30,7 @@ export interface TestHookDeps {
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // ?lab=rapier's world, once it has loaded (#54)
-  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and the flavour
+  readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;
@@ -74,6 +75,7 @@ export interface TestHookDeps {
   build: string; // the commit the page was built from (vite.config.ts)
   readonly fps: boolean; // the console's frame times show
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
+  readonly lights: { readonly mode: string; readonly dark: number; readonly glow: number }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 
@@ -211,11 +213,13 @@ export function installTestHook(g: TestHookDeps) {
           people: g.rapier.people,
           targets: g.rapier.targets,
           targetsDown: g.rapier.targetsDown,
+          movers: g.rapier.movers,
         },
         pickadoll: g.pickadoll,
         x: player.x,
         z: player.z,
         y: player.y,
+        emote: player.emote ? player.emote.id : null,
         floor: player.floor, // how high what you stand on is: a car's top on a car (#451)
         yaw: view.camYaw,
         zoom: view.zoom,
@@ -259,6 +263,7 @@ export function installTestHook(g: TestHookDeps) {
         hour: g.day.hour,
         night: g.day.night,
         sunLight: g.day.sunLight,
+        lights: { mode: g.lights.mode, dark: g.lights.dark, glow: g.lights.glow },
         sunStreaks: g.sunStreaks?.state() ?? null,
         streetscape: streetscapeState(),
         furniture: furnitureState(),

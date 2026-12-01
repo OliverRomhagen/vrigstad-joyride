@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CarMode } from '../../../../src/game/cars';
 import {
   aimAt,
   aimAtMoving,
@@ -8,16 +9,26 @@ import {
   flightPath,
   GRAVITY_MS2,
   HitKind,
+  knockbackOf,
   MUZZLE_M,
   newHit,
+  onHead,
+  SCATTER_LOB_M,
   type Shot,
+  ShotStep,
   type ShotWorld,
+  scatterSpeed,
+  shareOf,
+  shouldScatter,
   sight,
+  slideCar,
+  staggers,
   stepShot,
   WEAPONS,
+  WeaponId,
 } from '../../../../src/game/sim/shots';
 
-const PICKADOLL = WEAPONS.findIndex(w => w.id === 'pickadoll');
+const PICKADOLL = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 const T = { lengthM: 4.6, widthM: 1.8 };
 
 // flat ground at 0, and one house: everything north of z = -20 between x = -5 and 5
@@ -53,8 +64,8 @@ function shot(weapon = PICKADOLL): Shot {
 function fly(s: Shot, w: ShotWorld, dt = 1 / 60) {
   const out = newHit();
   for (let i = 0; i < 600; i++) {
-    const hit = stepShot(s, dt, w, out);
-    if (hit) return hit;
+    const step = stepShot(s, dt, w, out);
+    if (step !== ShotStep.FLYING) return step === ShotStep.HIT ? out : step;
   }
   throw new Error('still flying after 10 s');
 }
@@ -139,13 +150,13 @@ describe('stepShot', () => {
     // level from MUZZLE_M: it falls for sqrt(2 h / g) seconds
     const fallS = Math.sqrt((2 * MUZZLE_M) / GRAVITY_MS2);
     expect(-s.z).toBeCloseTo(WEAPONS[PICKADOLL].speedMs * fallS, 0);
-    if (hit !== 'gone') expect(-hit.z).toBeCloseTo(WEAPONS[PICKADOLL].speedMs * fallS, 0);
+    if (hit !== ShotStep.GONE) expect(-hit.z).toBeCloseTo(WEAPONS[PICKADOLL].speedMs * fallS, 0);
   });
 
   it('hits the wall of a house, and says which way the wall faces', () => {
     const hit = fly(shot(), world());
     expect(hit).toMatchObject({ kind: 'wall', nx: 0, nz: 1 }); // the south wall faces south
-    if (hit !== 'gone') expect(hit.z).toBeCloseTo(-20); // on the wall's face, not where the shot was noticed inside it
+    if (hit !== ShotStep.GONE) expect(hit.z).toBeCloseTo(-20); // on the wall's face, not where the shot was noticed inside it
   });
 
   it('hits a person in the way, not the house behind them', () => {
@@ -165,7 +176,7 @@ describe('stepShot', () => {
     // a car at z = -10 pointing east: its body is 0.9 m either side of its spine
     const hit = fly(shot(), world({ cars: [{ x: 0, z: -10, h: Math.PI / 2, T }] }));
     expect(hit).toMatchObject({ kind: 'car', target: 0 });
-    if (hit !== 'gone') {
+    if (hit !== ShotStep.GONE) {
       expect(hit.z).toBeCloseTo(-10 + T.widthM / 2); // on the body's side
       expect(hit.nz).toBeCloseTo(1); // the side that faces the shooter
     }
@@ -190,19 +201,20 @@ describe('stepShot', () => {
 
   it('does not skip through a person on a slow frame', () => {
     const s = shot(),
-      hit = stepShot(s, 0.25, world({ people: [{ x: 0, z: -9, scale: 1 }] }), newHit());
+      hit = newHit();
+    expect(stepShot(s, 0.25, world({ people: [{ x: 0, z: -9, scale: 1 }] }), hit)).toBe('hit');
     expect(hit).toMatchObject({ kind: 'person' });
   });
 });
 
 describe('the weapons', () => {
   it('has a minigun that fires for as long as the trigger is held', () => {
-    expect(WEAPONS.find(w => w.id === 'minigun')).toMatchObject({ auto: true });
+    expect(WEAPONS.find(w => w.id === WeaponId.MINIGUN)).toMatchObject({ auto: true });
   });
 });
 
 describe('a shot that bounces', () => {
-  const GULD = WEAPONS.findIndex(w => w.id === 'guldartpuffra');
+  const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA);
 
   it('comes back off a wall the way it went in, slower, and flies on', () => {
     // aimed a little up: a level pea is on the ground before the wall, 20 m away
@@ -218,7 +230,7 @@ describe('a shot that bounces', () => {
     const s = shot(GULD),
       w = world({ collide: () => false });
     let hits = 0;
-    for (let hit = fly(s, w); hit !== 'gone' && hit.fliesOn; hit = fly(s, w)) hits++;
+    for (let hit = fly(s, w); hit !== ShotStep.GONE && hit.fliesOn; hit = fly(s, w)) hits++;
     expect(hits).toBeGreaterThan(1);
     expect(hits).toBeLessThanOrEqual(WEAPONS[GULD].bounces);
   });
@@ -233,7 +245,7 @@ describe('a shot that bounces', () => {
 });
 
 describe('a thrown shot with a fuse', () => {
-  const GRANAT = WEAPONS.findIndex(w => w.id === 'granat'),
+  const GRANAT = WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
     fuseS = WEAPONS[GRANAT].fuseS;
 
   // steps until it goes off; says how many times it touched something before, and when it went off
@@ -241,13 +253,12 @@ describe('a thrown shot with a fuse', () => {
     const out = newHit();
     let touches = 0;
     for (let i = 0; i < 600; i++) {
-      const hit = stepShot(s, 1 / 60, w, out);
-      if (hit === 'gone') throw new Error('gone before its fuse');
-      if (hit?.wentOff) return { touches, hit };
-      if (hit) {
-        expect(hit.fliesOn).toBe(true); // it never stops on what it touches
-        touches++;
-      }
+      const step = stepShot(s, 1 / 60, w, out);
+      if (step === ShotStep.GONE) throw new Error('gone before its fuse');
+      if (step === ShotStep.FLYING) continue;
+      if (out.wentOff) return { touches, hit: out };
+      expect(out.fliesOn).toBe(true); // it never stops on what it touches
+      touches++;
     }
     throw new Error('never went off');
   }
@@ -276,13 +287,14 @@ describe('a thrown shot with a fuse', () => {
 
 describe('a bounce on a slope', () => {
   it('goes on up a hill instead of stopping where it first touches', () => {
-    const GULD = WEAPONS.findIndex(w => w.id === 'guldartpuffra'),
+    const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA),
       // the ground rises 1 m for every 2 m north
       w = world({ collide: () => false, groundAt: (_x, z) => -z * 0.5 }),
       s = { ...shot(GULD), ...aimShot(WEAPONS[GULD], 0, 0.5) },
       out = newHit();
     let first: number | null = null;
-    for (let i = 0; i < 600 && first === null; i++) if (stepShot(s, 1 / 60, w, out)) first = s.bounced;
+    for (let i = 0; i < 600 && first === null; i++)
+      if (stepShot(s, 1 / 60, w, out) !== ShotStep.FLYING) first = s.bounced;
     expect(first).toBe(1); // it met the slope still rising, and bounced off it
     expect(out.ny).toBeCloseTo(2 / Math.hypot(1, 2)); // the slope's own normal, leaning back south
     expect(out.nz).toBeCloseTo(1 / Math.hypot(1, 2));
@@ -308,7 +320,7 @@ describe('aimAtMoving', () => {
 });
 
 describe('a fast shot', () => {
-  const ALG = WEAPONS.findIndex(w => w.id === 'algstudsare');
+  const ALG = WEAPONS.findIndex(w => w.id === WeaponId.ALGSTUDSARE);
 
   it('stops at someone in its way, however far it flies in a frame', () => {
     // 760 m/s is 25 m in one step of 1/30 s: well past a person 0.7 m across
@@ -366,7 +378,7 @@ describe('blastPush', () => {
 
 describe('a grenade at rest', () => {
   it('lies on the ground where it stopped, on a slope too', () => {
-    const GRANAT = WEAPONS.findIndex(w => w.id === 'granat'),
+    const GRANAT = WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
       // a hill that rises to the north and to the east
       w = world({ collide: () => false, groundAt: (x, z) => -z * 0.3 + x * 0.2 }),
       s = { ...shot(GRANAT), vx: 3 },
@@ -391,7 +403,7 @@ describe('flightPath', () => {
   });
 
   it('follows a grenade through its bounces to where it comes to rest', () => {
-    const GRANAT = WEAPONS.findIndex(w => w.id === 'granat'),
+    const GRANAT = WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
       points: number[] = [],
       end = newHit(),
       n = flightPath(shot(GRANAT), world({ collide: () => false }), 1 / 20, 64, points, end);
@@ -448,7 +460,7 @@ describe('sight', () => {
 
 describe('aimAt', () => {
   it('sends a shot through the point it is aimed at, drop and all', () => {
-    for (const weapon of [PICKADOLL, WEAPONS.findIndex(w => w.id === 'potatiskanon')]) {
+    for (const weapon of [PICKADOLL, WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA)]) {
       // a point on the house's south wall, 3 m up and a little to the east
       const { yaw, pitch } = aimAt(WEAPONS[weapon].speedMs, 0, MUZZLE_M, 0, 2, 3, -20, { yaw: 0, pitch: 0 });
       const hit = fly(
@@ -466,15 +478,36 @@ describe('aimAt', () => {
         world(),
       );
       expect(hit).toMatchObject({ kind: 'wall' });
-      if (hit !== 'gone') {
+      if (hit !== ShotStep.GONE) {
         expect(hit.x).toBeCloseTo(2, 0);
         expect(hit.y).toBeCloseTo(3, 0);
       }
     }
   });
 
-  it('fires at 45 degrees at a point out of reach', () => {
+  it('fires as far as it can at a point out of reach, so aiming farther never lands nearer', () => {
+    // 10 m/s reaches about 10 m on level ground: at 500 m, or 50 m, it goes at 45°, the pitch that carries farthest
     expect(aimAt(10, 0, 0, 0, 0, 0, -500, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(Math.PI / 4);
+    expect(aimAt(10, 0, 0, 0, 0, 0, -50, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(Math.PI / 4);
+    // 3 m below, the farthest-carrying pitch is flatter: tan θ = v / √(v² + 2g·3)
+    expect(aimAt(10, 0, 0, 0, 0, -3, -500, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(
+      Math.atan(10 / Math.sqrt(100 + 2 * 9.8 * 3)),
+    );
+    // high above, out of reach too: along the line to it
+    expect(aimAt(10, 0, 0, 0, 0, 400, -500, { yaw: 0, pitch: 0 }).pitch).toBeCloseTo(Math.atan2(400, 500));
+  });
+
+  it('throws a slow shot out of reach from a fast car forwards, not back over your shoulder', () => {
+    // 11 m/s from a car at 20 m/s north, at the ground 60 m ahead: far out of reach, and the lead would flip the aim
+    const a = aimAtMoving(11, 0, 1, 0, 0, 0, -60, 0, -20, { yaw: 0, pitch: 0 });
+    expect(Math.abs(a.yaw)).toBeLessThan(0.01);
+  });
+
+  it("doesn't jump as the point crosses the edge of reach", () => {
+    // 26 m/s reaches about 69 m on level ground; the pitch changes little either side of it
+    const pitchAt = (m: number) => aimAt(26, 0, 0, 0, 0, 0, -m, { yaw: 0, pitch: 0 }).pitch,
+      edgeM = (26 * 26) / 9.8;
+    expect(Math.abs(pitchAt(edgeM + 0.5) - pitchAt(edgeM - 0.5))).toBeLessThan(0.1);
   });
 });
 
@@ -497,5 +530,126 @@ describe('assistTarget', () => {
   it('is nobody when nobody is inside the cone or the range', () => {
     expect(assistTarget(0, 0, Math.PI, { people, cars: [] }, 0.3, 45)).toBeNull();
     expect(assistTarget(0, 0, 0, { people, cars: [] }, 0.3, 10)).toBeNull();
+  });
+});
+
+describe('onHead', () => {
+  it('takes the top of a person for their head, by their size', () => {
+    expect(onHead(1.6, 0, 1)).toBe(true);
+    expect(onHead(1.4, 0, 1)).toBe(false);
+    expect(onHead(1.6, 0, 1.1)).toBe(false); // a tall person's head is higher up
+    expect(onHead(1.6, 0.3, 1)).toBe(false); // at head height, but past the shoulder
+  });
+});
+
+describe('knockbackOf', () => {
+  it('pushes by what the shot weighs times its speed, so a faster weapon pushes harder', () => {
+    expect(knockbackOf({ shotMassKg: 0.5, speedMs: 80 })).toBe(40);
+    expect(knockbackOf({ shotMassKg: 0.5, speedMs: 160 })).toBe(80);
+  });
+
+  it("keeps the pushes the weapons' power gave: 40 N·s a point", () => {
+    const by = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id)!);
+    expect(by(WeaponId.PICKADOLL)).toBeCloseTo(40, 0);
+    expect(by(WeaponId.ALGSTUDSARE)).toBeCloseTo(200, 0);
+  });
+});
+
+describe('slideCar', () => {
+  it('slides a parked car along a push that beats its brakes', () => {
+    const c = { x: 10, z: 5, mode: CarMode.PARKED };
+    expect(slideCar(c, 0, -1, 120)).toBe(true);
+    expect(c.x).toBe(10);
+    expect(c.z).toBeCloseTo(5 - 120 * 0.0035); // 0.0035 m an N·s
+  });
+
+  it("holds a parked car against a pistol's push: the shot only marks it", () => {
+    const c = { x: 10, z: 5, mode: CarMode.PARKED };
+    const pickadoll = WEAPONS.find(w => w.id === WeaponId.PICKADOLL)!;
+    expect(slideCar(c, 0, -1, knockbackOf(pickadoll))).toBe(false);
+    expect(c).toEqual({ x: 10, z: 5, mode: 'parked' });
+  });
+
+  it('leaves a car that drives where its driving puts it', () => {
+    const c = { x: 10, z: 5, mode: CarMode.AI };
+    expect(slideCar(c, 1, 0, 500)).toBe(false);
+    expect(c).toMatchObject({ x: 10, z: 5 });
+  });
+});
+
+describe("the Ärtpuffra's scatter", () => {
+  const PEA = WEAPONS.findIndex(w => w.id === WeaponId.ARTPUFFRA);
+  // a pea that has flown 16 m at 32 m/s, past the reach where one by a person or a car may split
+  const pea = (over: Partial<Shot> = {}): Shot => ({ ...shot(PEA), lifeS: 0.5, ...over });
+
+  it('splits a pea near a person standing, and not one far off or lying down', () => {
+    const near = world({ people: [{ x: 0, z: -2, scale: 1 }] });
+    expect(shouldScatter(pea(), near, 1 / 60)).toBe(true);
+    expect(shouldScatter(pea(), world({ people: [{ x: 0, z: -9, scale: 1 }] }), 1 / 60)).toBe(false);
+    expect(shouldScatter(pea(), world({ people: [{ x: 0, z: -2, scale: 1, down: true }] }), 1 / 60)).toBe(false);
+  });
+
+  it('splits a pea at the top of a lob, but not a flat shot at the top of its own small arc', () => {
+    const top = { vy: -0.05, y: SCATTER_LOB_M + 1 };
+    expect(shouldScatter(pea(top), world(), 1 / 60)).toBe(true);
+    expect(shouldScatter(pea({ vy: -0.05 }), world(), 1 / 60)).toBe(false); // at the muzzle's height
+    expect(shouldScatter(pea({ vy: -3, y: SCATTER_LOB_M + 1 }), world(), 1 / 60)).toBe(false); // long past the top
+  });
+
+  it("never splits again, nor splits any other weapon's shot", () => {
+    const near = world({ people: [{ x: 0, z: -2, scale: 1 }] });
+    expect(shouldScatter(pea({ scattered: true }), near, 1 / 60)).toBe(false);
+    expect(shouldScatter(shot(), near, 1 / 60)).toBe(false);
+  });
+
+  it('splits a pea near a car, but not one higher up than a rain would reach', () => {
+    const car = world({ cars: [{ x: 0, z: -3, h: 0, T }] });
+    expect(shouldScatter(pea(), car, 1 / 60)).toBe(true);
+    expect(shouldScatter(pea({ y: 8, vy: -5 }), car, 1 / 60)).toBe(false); // 8 m up, falling fast: not the top of a lob
+  });
+
+  it('flies on from the car it was fired from, and splits by it once it has bounced back', () => {
+    const own = { x: 0, z: 0, h: 0, T };
+    expect(shouldScatter(pea(), world({ cars: [own], passCar: own }), 1 / 60)).toBe(false);
+    expect(shouldScatter(pea({ bounced: 1 }), world({ cars: [own], passCar: own }), 1 / 60)).toBe(true);
+  });
+
+  it('flies on from the muzzle beside a parked car or a person, and splits by them once it has flown 7 m', () => {
+    const parked = world({ cars: [{ x: 0, z: -2, h: 0, T }] }),
+      beside = world({ people: [{ x: 1, z: -1, scale: 1 }] });
+    expect(shouldScatter(pea({ lifeS: 0.1 }), parked, 1 / 60)).toBe(false); // 3.2 m out
+    expect(shouldScatter(pea({ lifeS: 0.1 }), beside, 1 / 60)).toBe(false);
+    expect(shouldScatter(pea({ lifeS: 0.25 }), parked, 1 / 60)).toBe(true); // 8 m out
+  });
+
+  it('never splits a pea lying still', () => {
+    expect(shouldScatter(pea({ lying: true }), world({ people: [{ x: 0, z: -2, scale: 1 }] }), 1 / 60)).toBe(false);
+  });
+
+  it('gives the smaller ones a share of the push and damage, so the rain hits as one pea', () => {
+    const { scatterInto } = WEAPONS[PEA];
+    expect(shareOf(pea())).toBe(1);
+    expect(shareOf(pea({ scattered: true })) * scatterInto).toBeCloseTo(1);
+  });
+
+  it('sends the smaller ones on slower, spread out and never up', () => {
+    const rolls = [0, 1, 0.5, 1, 0];
+    for (const roll of rolls) {
+      const v = scatterSpeed({ vx: 0, vy: 4, vz: -30 }, () => roll, { vx: 0, vy: 0, vz: 0 });
+      expect(v.vy).toBeLessThanOrEqual(0);
+      expect(v.vz).toBeGreaterThan(-30);
+      expect(Math.abs(v.vx)).toBeLessThanOrEqual(3);
+    }
+  });
+});
+
+describe('a light throw', () => {
+  const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
+
+  it("staggers with the Ärtpuffra's pea, its headshot too, and throws with the Minigun and anything heavier", () => {
+    expect(staggers(push(WeaponId.ARTPUFFRA))).toBe(true);
+    expect(staggers(push(WeaponId.ARTPUFFRA) * 1.5)).toBe(true); // a headshot throws half as hard again
+    expect(staggers(push(WeaponId.MINIGUN))).toBe(false);
+    expect(staggers(push(WeaponId.PICKADOLL))).toBe(false);
   });
 });
