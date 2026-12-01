@@ -316,7 +316,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     // a failed load only warns, so wait for the world itself: without this, the default game would pass
     await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
-    expect(fetched).toContain('/vendor/rapier.mjs');
+    expect(fetched).toContain('/play/vendor/rapier.mjs');
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
     expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world is stepped every frame
@@ -834,7 +834,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#coords')).toBeHidden(); // #637: the coordinates line, off until asked for
     await expect(await run('coords on')).toHaveText(/^Coordinates on/);
     await expect(page.locator('#coords span')).toHaveText(/^x -?\d+\.\d {2}z -?\d+\.\d {2}[NESW]{1,2} \d+°$/);
-    await expect(await run('coords')).toHaveText(/\/index\.html\?dev&at=-?\d+\.\d,-?\d+\.\d,-?\d+\.\d\d,\d\.\d\d$/);
+    await expect(await run('coords')).toHaveText(/\/play\/\?dev&at=-?\d+\.\d,-?\d+\.\d,-?\d+\.\d\d,\d\.\d\d$/);
     await expect(await run('coords off')).toHaveText('Coordinates off.');
     await expect(page.locator('#coords')).toBeHidden();
     await expect(await run('adopt --help')).toHaveText(
