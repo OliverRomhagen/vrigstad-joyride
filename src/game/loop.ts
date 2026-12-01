@@ -51,6 +51,7 @@ export interface GameLoopDeps {
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   updateTraffic: Fleet['updateTraffic'];
+  pruneCars(T: Point): void; // takes away the cars left far behind (#70)
   knockedOut(): void;
   hurtPlayer(n: number): void;
   shake(dmg: number): void;
@@ -264,6 +265,7 @@ export class GameLoop {
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
     for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
+    g.pruneCars(T);
     g.updateNpcs(T, dt);
     g.updateCats(T, dt);
     if (g.wanted.update(dt, T, player.speed)) {

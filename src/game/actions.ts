@@ -149,6 +149,7 @@ export class Actions {
     c.mode = CarMode.IDLE;
     c.v = c.slip = c.drift = c.boost = c.thr = c.st = 0;
     placeCar(c);
+    game.lastCar = c;
     game.pcar = null;
     game.inCar = false;
     showPlayer(true);

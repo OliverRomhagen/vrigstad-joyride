@@ -107,6 +107,32 @@ describe('newCar', () => {
   });
 });
 
+describe('Fleet.pruneAbandoned', () => {
+  const at = (cars: Fleet, x: number, mode: CarMode) => cars.add(car('volvo', x, 0, 0, mode));
+  const pruned = (cars: Fleet, keep: Car | null = null) => {
+    const gone: Car[] = [];
+    cars.pruneAbandoned({ x: 0, z: 0 }, keep, c => gone.push(c));
+    return gone;
+  };
+
+  it('drops idle cars far from you, and keeps near ones, driven ones and the one you last left', () => {
+    const { cars } = fleet();
+    const far = at(cars, 500, CarMode.IDLE),
+      last = at(cars, -500, CarMode.IDLE);
+    at(cars, 100, CarMode.IDLE);
+    at(cars, 500, CarMode.PARKED);
+    at(cars, 500, CarMode.AI);
+    at(cars, 500, CarMode.POLICE);
+    expect(pruned(cars, last)).toEqual([far]);
+  });
+
+  it('keeps a car for sale on Skroten’s lot', () => {
+    const { cars } = fleet();
+    at(cars, 500, CarMode.IDLE).saleKr = 9000;
+    expect(pruned(cars)).toEqual([]);
+  });
+});
+
 describe('Fleet.add and remove', () => {
   it('holds every car it is given, and lets go of one when it is removed', () => {
     const { cars } = fleet(),

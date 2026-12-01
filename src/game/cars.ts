@@ -81,6 +81,7 @@ const STUCK_S = 6,
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
 const PARKED_CARS = 58; // parked when the village is built
 const SPAWN_CLEAR_M = 7; // a new car, parked or in traffic, appears at least this far from every other car (#409)
+const ABANDONED_FAR_M = 400; // a car you got out of and left is taken away once you are this far from it (#70)
 const PARK_AWAY_TRIES = 300; // tries at a far kerbside spot before giving up
 
 type Point = { x: number; z: number };
@@ -313,6 +314,19 @@ export class Fleet {
   remove(c: Car) {
     const i = this.cars.indexOf(c);
     if (i >= 0) this.cars.splice(i, 1);
+  }
+
+  /**
+   * Takes away the cars nobody drives and that are far from `from`: the ones you stole and left, and parked ones you moved, so the
+   * list the car loops walk doesn't grow all session (#70). Not `keep` (the car you last got out of, still where you left it), nor
+   * one on Skroten's lot. `drop` takes each out of the game; it is where the meshes go.
+   */
+  pruneAbandoned(from: Point, keep: Car | null, drop: (c: Car) => void) {
+    for (const c of this.cars.filter(
+      o =>
+        o.mode === CarMode.IDLE && o !== keep && !o.saleKr && Math.hypot(o.x - from.x, o.z - from.z) > ABANDONED_FAR_M,
+    ))
+      drop(c);
   }
 
   civType(): CarType {
