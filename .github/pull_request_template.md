@@ -7,11 +7,15 @@ Closes #
 
 ## Not done
 
-<!-- What this PR deliberately leaves out, or follow-ups. "Nothing" is a fine answer. -->
+<!-- What this PR deliberately leaves out, or follow-ups. "Nothing" is a fine answer. A follow-up someone should still do links its issue (#n), new or existing, before the merge, with no "fixes" or "closes" before it. -->
 
 ## How it was tested
 
 <!-- What you ran or played, on which device, and what you didn't test (e.g. "not played on a phone"). -->
+
+## Does this need to be playtested before merge?
+
+<!-- Yes or No. Yes if it changes what players see or feel: visuals, driving feel, controls, the HUD, a new place or minigame, or a fix to any of these. -->
 
 ## Pics or it didn't happen
 

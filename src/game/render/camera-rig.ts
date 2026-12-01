@@ -11,7 +11,7 @@ import { shadowFocus, steadyShadowCentre } from './sun-shadow';
 type Point = { x: number; z: number };
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
 
-/** ?lab=garage: the camera layer the garage draws on, the showroom, the car on the lift and the lights (render/showroom.ts). */
+/** the camera layer the garage draws on, the showroom, the car on the lift and the lights (render/showroom.ts). */
 export const SHOWROOM_LAYER = 1;
 
 // camera shake on a crash: a jolt that dies away, bigger for a harder hit; none with reduced motion
@@ -38,7 +38,7 @@ export interface CameraRigDeps {
   rnd(): number; // the shake's own stream, shared with the smoke, since both roll every frame
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion
   readonly sunIntensity: number; // the sun's intensity for the time of day under a clear sky (Daylight.sunIntensity)
-  readonly showroom?: boolean; // ?lab=garage: the garage is open (#3); the camera stands still off the car, in the showroom's layer
+  readonly showroom?: boolean; // the garage is open (#3); the camera stands still off the car, in the showroom's layer
   readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on

@@ -15,6 +15,8 @@ export const PHYSICS = {
   PROP_RESPAWN_M: 100,
   // long enough to see it lie, short enough to shoot it again (the shooting range's, #545)
   TARGET_RESET_S: 4,
+  // a bale hit at 90 km/h rolls about 10 m, slowly, not across the field: by feel
+  ROLL_DAMPING_PER_S: 2,
 };
 
 /** Adds the physics numbers to the registry, as `physics.*`. */
@@ -48,6 +50,13 @@ export function registerPhysicsTunables(t: Tunables): void {
       min: 1,
       max: 600,
       help: 'how long a target at the shooting range lies before it stands up again',
+    },
+    ROLL_DAMPING_PER_S: {
+      name: 'roll-damping',
+      unit: '1/s',
+      min: 0,
+      max: 20,
+      help: 'how fast a knocked round bale loses its speed across the ground and its spin, not its fall',
     },
   });
 }

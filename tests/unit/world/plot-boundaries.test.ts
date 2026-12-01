@@ -13,7 +13,7 @@ import {
 import type { Plot } from '../../../src/world/plots';
 import { RoadNetwork } from '../../../src/world/roads';
 import type { Profile } from '../../../src/world/streetscape-rules';
-import { makeWorld, square } from './fixture';
+import { centred, makeWorld, square } from './fixture';
 
 // A row of 20 m plots along a street at z = 0, from x = 0 eastwards: front edge at z = 5, back at z = 40. Each house is
 // 10 m × 10 m in the middle of its plot, and its driveway runs at 3 m into the plot. Each plot fronts a street of its
@@ -137,7 +137,7 @@ describe('industrialFences', () => {
     { c: RoadClass.SERVICE, n: '', p: [50, 150, 50, 60], i: 2 },
   ];
   const workshop = { p: [30, -5, 45, -5, 45, 10, 30, 10], h: 5, k: BuildingKind.OTHER };
-  const data = makeWorld({ size: 1000, l: [area], r: roads, b: [workshop] });
+  const data = makeWorld({ bounds: centred(1000), l: [area], r: roads, b: [workshop] });
   const fences = industrialFences({
     data,
     roads: new RoadNetwork(data, new Heightfield(data)),
