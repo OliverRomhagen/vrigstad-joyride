@@ -31,6 +31,7 @@ import {
 } from '../skroten-yard';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
+import { HAND_FONT } from './price-tags';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
@@ -44,7 +45,9 @@ const RUST = '#8a4a2a', // the boards
   WIRE = '#2e2e2e',
   TYRE = '#1c1c1c',
   CREAM = '#e8e2d2';
-const GATE_SIGN_Y_M = 4.6;
+const GATE_SIGN_Y_M = 4.85,
+  GATE_SIGN_H_M = 2; // the board over the gate: the height of its middle above the ground, and how tall it is
+const GATE_POST_H_M = GATE_SIGN_Y_M + GATE_SIGN_H_M / 2 - 0.05; // up to just under the board's top
 const GATE_POST_U_M = YARD.gateHalf + 0.6; // the gate's posts stand this far either side of its middle
 const SALE_BOARD = { h: 1.7, y: 2 } as const; // the TILL SALU board's height and the height of its middle (m); its width is SALE_SIGN.w
 const LEAF_H_M = 1.9; // the gate's sliding leaf: lower than every fence panel, so it is hidden behind them when open
@@ -288,7 +291,7 @@ export class SkrotenMeshes {
 
     // the gate's posts, and the posts of the arrow signs
     for (const u of [-GATE_POST_U_M, GATE_POST_U_M])
-      put(boxGeo([[0.3, GATE_SIGN_Y_M + 0.7, 0.3, 0, (GATE_SIGN_Y_M + 0.7) / 2, 0, POST]]), u, groundY(u, 0), 0);
+      put(boxGeo([[0.3, GATE_POST_H_M, 0.3, 0, GATE_POST_H_M / 2, 0, POST]]), u, groundY(u, 0), 0);
     for (const s of layout.signs) // behind the board, whose front faces the drivers coming towards the yard
       put(boxGeo([[0.1, 2.6, 0.1, 0, 1.3, 0, '#9a9a92']]), s.u + s.facing * 0.1, groundY(s.u, s.v), s.v);
 
@@ -302,10 +305,10 @@ export class SkrotenMeshes {
     baked.castShadow = baked.receiveShadow = true;
     yard.add(baked, ground(YARD.uMin, uEast, -5.5, vBack));
 
-    // the boards: SKROTEN and the opening hours over the gate, BILAR KÖPES on the fence west of it and SÄLJER BILAR east of it, and an
+    // the boards: the yard's name and opening hours over the gate, BILAR KÖPES on the fence west of it and SÄLJER BILAR east of it, and an
     // arrow sign either way along the road
-    const hours = ['ÖPPET', SKROTEN_HOURS.opensH + '–' + SKROTEN_HOURS.closesH] as const;
-    const gate = board(2 * GATE_POST_U_M + 0.7, 1.5, 'SKROTEN', null, hours); // across both posts, fixed to their road side
+    const around = ['Plåt-Pelles', 'ÖPPET ' + SKROTEN_HOURS.opensH + '–' + SKROTEN_HOURS.closesH] as const;
+    const gate = board(2 * GATE_POST_U_M + 0.7, GATE_SIGN_H_M, 'SKROT OCH SKIT', null, around); // across both posts, fixed to their road side
     gate.position.set(0, groundY(0, 0) + GATE_SIGN_Y_M, -0.2);
     const buys = board(4, 1, 'BILAR KÖPES', null);
     buys.position.set(-22, groundY(-22, 0) + 1.3, -0.08);
@@ -998,9 +1001,14 @@ function saleSign() {
 }
 
 // a rusty board with white lettering on its front (+z), and an arrow under the text when `arrow` is given (1 right, -1 left);
-// with `aside`, the text is bigger and spaced out at the left end of the board, and the two lines of `aside`, a small one over a larger one,
-// stand at the right end: for a board wide enough for both
-function board(w: number, h: number, text: string, arrow: 1 | -1 | null, aside?: readonly [string, string]) {
+// with `around`, the text is big, with a small handwritten line above it from its left end and a small one below it to its right end
+function board(
+  w: number,
+  h: number,
+  text: string,
+  arrow: 1 | -1 | null,
+  around?: readonly [above: string, below: string],
+) {
   const cv = document.createElement('canvas'),
     px = 64; // canvas pixels per metre
   cv.width = Math.round(w * px);
@@ -1016,36 +1024,24 @@ function board(w: number, h: number, text: string, arrow: 1 | -1 | null, aside?:
   c.fillStyle = CREAM;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  let fontPx = Math.round(H * (arrow ? 0.36 : 0.55));
+  let fontPx = Math.round(H * (arrow ? 0.36 : around ? 0.43 : 0.55));
   c.font = 'bold ' + fontPx + 'px sans-serif';
   const fits = (W - 24) / c.measureText(text).width; // the text is shrunk to fit inside the frame, with a margin
   if (fits < 1) {
     fontPx = Math.floor(fontPx * fits);
     c.font = 'bold ' + fontPx + 'px sans-serif';
   }
-  if (aside) {
-    const pad = H * 0.45,
-      bold = (share: number) => {
-        c.font = 'bold ' + Math.round(H * share) + 'px sans-serif';
-      };
-    bold(0.75);
+  c.fillText(text, W / 2, H * (arrow ? 0.32 : around ? 0.55 : 0.54));
+  if (around) {
+    const half = c.measureText(text).width / 2, // the small lines keep to the big one's ends
+      small = 'bold ' + Math.round(H * 0.17) + 'px sans-serif';
+    c.font = 'bold ' + Math.round(H * 0.21) + 'px ' + HAND_FONT;
     c.textAlign = 'left';
-    let x = pad;
-    for (const letter of text) {
-      // letter by letter, as not every browser has the canvas's letterSpacing
-      c.fillText(letter, x, H * 0.54);
-      x += c.measureText(letter).width + H * 0.2;
-    }
-    const [small, large] = aside;
-    bold(0.46);
-    const largeW = c.measureText(large).width;
-    bold(0.24);
-    const mid = W - pad - Math.max(largeW, c.measureText(small).width) / 2; // the two lines share their middle
-    c.textAlign = 'center';
-    c.fillText(small, mid, H * 0.32);
-    bold(0.46);
-    c.fillText(large, mid, H * 0.67);
-  } else c.fillText(text, W / 2, arrow ? H * 0.32 : H * 0.54);
+    c.fillText(around[0], W / 2 - half, H * 0.235);
+    c.font = small;
+    c.textAlign = 'right';
+    c.fillText(around[1], W / 2 + half, H * 0.825);
+  }
   if (arrow) {
     const y = H * 0.7,
       half = W * 0.28,
