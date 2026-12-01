@@ -503,11 +503,12 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     let nearest: Plot | null = null;
     let nearestM = OUTBUILDING_REACH_M;
     for (const p of plots) {
-      if (p.driveway?.source === DrivewaySource.MAPPED) continue;
       const d = outlineDistance(p.outline, f.x, f.z);
       if (d < nearestM || (d === nearestM && nearest !== null && p.key < nearest.key)) [nearest, nearestM] = [p, d];
     }
-    if (nearest) nearest.driveway = mappedDriveway(f.drivewayRi, f.ri, inp);
+    // the nearest plot is the garage's; one that already has a mapped driveway keeps it
+    if (nearest && nearest.driveway?.source !== DrivewaySource.MAPPED)
+      nearest.driveway = mappedDriveway(f.drivewayRi, f.ri, inp);
   }
   return plots;
 }
