@@ -9,7 +9,15 @@ import type { Water } from '../world/water';
 import { choice, command, described } from './command-args';
 import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
-import { bodyRadius, bodyReach, type CarBody, nearestBetweenSpines, pushBodyOut, spineHalf } from './sim/car-body';
+import {
+  bodyRadius,
+  bodyReach,
+  type CarBody,
+  nearestBetweenSpines,
+  pushBodyOut,
+  spineAhead,
+  spineHalf,
+} from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
@@ -651,7 +659,7 @@ export function boundaryKeep(c: CarBody, touching: (x: number, z: number, r: num
     fz = -Math.cos(c.h);
   let kinds = 0;
   for (let i = 0; i <= n; i++) {
-    const t = (c.T.bodyAheadM ?? 0) + (n ? -s + (2 * s * i) / n : 0);
+    const t = spineAhead(c) + (n ? -s + (2 * s * i) / n : 0);
     kinds |= touching(c.x + fx * t, c.z + fz * t, r);
   }
   let keep = 1;

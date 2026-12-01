@@ -160,14 +160,16 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     const massKg = PANEL_MASS_KG[panel.kind];
     if (massKg === undefined) return;
     panelByProp.push(k);
+    // the body starts at the ground, like the furniture's, not in the part of the panel sunk below it
+    const baseY = g.groundAt(panel.x, panel.z);
     specs.push({
       x: panel.x,
       z: panel.z,
       rotationY: panel.rotationY,
-      baseY: panel.baseY,
+      baseY,
       widthM: panel.lengthM,
       depthM: PANEL_THICK_M,
-      heightM: panel.heightM,
+      heightM: panel.baseY + panel.heightM - baseY,
       massKg,
     });
   });
