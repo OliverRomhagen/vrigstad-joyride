@@ -18,7 +18,7 @@ import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import type { RapierLabState } from './rapier-lab';
-import { LabFlags } from '../lab/flags';
+import { LabFlags, withLabFlag, withParam } from '../lab/flags';
 import { registerLabCommands } from '../lab/lab-commands';
 import { CoordsLine } from './coords-line';
 import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
@@ -144,10 +144,13 @@ const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 // an experiment's code lives where it belongs, and lab.on('<id>') gates it here or where it's wired in below (#323);
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
 // After the WebGL check, so none starts behind the fail screen; one that fails to load or start should only warn
+// the older ?grain=on (or iso800) is rewritten as ?lab=grain before the flags are read, so lab.on('grain') is the one gate:
+// the console's `lab` lists it as on, and `lab off grain` reloads without it
+if (grainEnabled(location.search)) history.replaceState(history.state, '', location.pathname + withParam(withLabFlag(location.search, 'grain', true), 'grain', null) + location.hash);
 const lab = LabFlags.fromSearch(location.search);
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
-// ?lab=grain (or the older ?grain=on) lays the ISO 800 grain over the whole page; static, as it covers the title screen too
-const filmGrain = new FilmGrain(document.body, lab.on('grain') || grainEnabled(location.search));
+// ?lab=grain lays the ISO 800 grain over the whole page; static, as it covers the title screen too
+const filmGrain = new FilmGrain(document.body, lab.on('grain'));
 
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
 // localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved

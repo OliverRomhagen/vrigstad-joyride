@@ -103,7 +103,7 @@ export class FilmGrain {
     }
   };
 
-  /** `enabled` comes from main.ts: `?lab=grain`, or the older `?grain=on` (grainEnabled). */
+  /** `enabled` comes from main.ts: `?lab=grain`, which the older `?grain=on` (grainEnabled) is rewritten as. */
   constructor(host: HTMLElement, enabled: boolean) {
     if (!enabled) return;
     const canvas = document.createElement('canvas');
