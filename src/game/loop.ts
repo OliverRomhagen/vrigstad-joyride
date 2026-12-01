@@ -129,11 +129,6 @@ export class GameLoop {
   }
 
   /**
-   * Runs `update` once every frame, after the cars and the people have moved: ?lab=rapier's world (#54), once it has
-   * loaded. It is given the time the frame's steps covered, 0 when none ran: Rapier counts its own fixed steps, of the
-   * same length, so it runs as many as the game did, until the two share one clock.
-   */
-  /**
    * Has the frame place `c`'s meshes where it is, after the steps: the sim calls it when it moves or changes a car (its
    * paint, or sinking into water). The frame draws a moving car between two steps anyway, so a step placing it would be
    * work the frame throws away.
@@ -142,16 +137,21 @@ export class GameLoop {
     this.carsToPlace.add(c);
   }
 
+  /**
+   * Runs `update` once every frame, after the cars and the people have moved: ?lab=rapier's world (#54), once it has
+   * loaded. It is given the time the frame's steps covered, 0 when none ran: Rapier counts its own fixed steps, of the
+   * same length, so it runs as many as the game did, until the two share one clock.
+   */
   addFrameUpdate(update: (dt: number) => void) {
     this.frameUpdates.push(update);
   }
 
-  /** Whether frames are drawn through a style. */
   /** What the camera follows this frame: you or your car, where it is drawn between two steps. */
   get cameraTarget(): Readonly<Pose> {
     return this.focus;
   }
 
+  /** Whether frames are drawn through a style. */
   get styled() {
     return this.style !== null;
   }
