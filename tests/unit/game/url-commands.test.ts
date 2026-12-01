@@ -88,6 +88,38 @@ describe('url command', () => {
     expect(page.loaded).toBeUndefined();
   });
 
+  it('refuses a lab id no experiment has, and takes the known ones in any case', () => {
+    const { commands, page } = setup('');
+    expect(commands.run('url lab=cokpit')).toContain('No lab experiment called cokpit.');
+    expect(commands.execute('url lab=cockpit,nope')).toMatchObject({ ok: false, code: 'usage' });
+    expect(page.loaded).toBeUndefined();
+    commands.run('url lab=Cockpit,hello at=0,0');
+    expect(page.loaded).toBe('?lab=Cockpit,hello&at=0,0');
+  });
+
+  it('writes a clock time as a short hour, and says key= removes a parameter it refuses a value for', () => {
+    const { commands, page } = setup('');
+    commands.run('url time=16:20 at=0,0');
+    expect(page.loaded).toBe('?time=16.3333&at=0,0');
+    expect(commands.run('url cycle=on')).toContain('cycle takes off, not on. cycle= removes it.');
+  });
+
+  it('takes a key in any case, and writes it as the game reads it', () => {
+    const { commands, page } = setup('');
+    commands.run('url cloudquality=low at=0,0');
+    expect(page.loaded).toBe('?cloudQuality=low&at=0,0');
+  });
+
+  it('does not offer a parameter already on the line', () => {
+    const { commands } = setup('');
+    expect(commands.complete('url clouds=clear cl')).toEqual([
+      'cloudQuality=high',
+      'cloudQuality=low',
+      'cloudSeed=',
+      'cloudSoft=',
+    ]);
+  });
+
   it('takes a value from a set in any case, and any value for a parameter the game only looks for', () => {
     const { commands, page } = setup('');
     commands.run('url grain=ISO800 dev=true at=0,0');
@@ -96,10 +128,10 @@ describe('url command', () => {
 
   it('names every parameter and its values in help, and what loading the page again costs', () => {
     const help = setup('').commands.run('help url');
-    expect(help).toContain('  - veg: low|medium|high (');
-    expect(help).toContain('  - lod: near|medium|far (');
-    expect(help).toContain('  - lights: auto|on|off (');
-    expect(help).toMatch(/\n {2}- at: [^|\n]+\n/); // a free one: what it does, no words
+    expect(help).toContain('  - veg (optional): low|medium|high (');
+    expect(help).toContain('  - lod (optional): near|medium|far (');
+    expect(help).toContain('  - lights (optional): auto|on|off (');
+    expect(help).toMatch(/\n {2}- at \(optional\): [^|\n]+\n/); // a free one: what it does, no words
     expect(help).toContain('on foot: the car, your money and the stars are as at a new start');
   });
 });
@@ -112,14 +144,13 @@ describe('urlParams', () => {
     readdirSync(dir, { withFileTypes: true }).flatMap(e =>
       e.isDirectory() ? sources(join(dir, e.name)) : /\.(ts|svelte)$/.test(e.name) ? [join(dir, e.name)] : [],
     );
-  const NOT_URL = new Set(['src/game/url-commands.ts']); // its own `set.has('at')`, of the keys it was given
+  const NOT_URL = new Set(['src/game/url-commands.ts']); // its own `keysGiven.has('at')`, of the keys it was given
 
   it('lists every parameter the code reads', () => {
     const read = new Set<string>();
     for (const file of ['src/game', 'src/world', 'src/lab'].flatMap(sources)) {
       if (NOT_URL.has(file)) continue;
-      for (const m of readFileSync(file, 'utf8').matchAll(/\.(?:get|getAll|has)\(['"]([A-Za-z]+)['"]\)/g))
-        read.add(m[1]);
+      for (const m of readFileSync(file, 'utf8').matchAll(/\.(?:get|getAll|has)\(['"]([\w-]+)['"]\)/g)) read.add(m[1]);
     }
     const listed = new Set(urlParams([]).map(p => p.key));
     expect([...read].filter(k => !listed.has(k))).toEqual([]);

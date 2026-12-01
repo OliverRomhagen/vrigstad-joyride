@@ -3,7 +3,7 @@
 // keeps every other parameter as written and adds `at=`, so the page starts where you stand. No DOM here: the page hands
 // in its query string, where you are and how to reload. docs/console.md.
 
-import { withParam } from '../lab/flags';
+import { LAB_EXPERIMENTS, withParam } from '../lab/flags';
 import { CLOUD_COVERS } from '../world/clouds';
 import { DetailLevel } from '../world/mesh/tree-models';
 import { VegetationQuality } from '../world/mesh/vegetation-renderer';
@@ -70,6 +70,16 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
 /** A value as withParam writes it: encoded, but with the commas and colons that `at`, `wind` and `tune` use kept. */
 const encoded = (value: string) => encodeURIComponent(value).replace(/%2C/gi, ',').replace(/%3A/gi, ':');
 
+/** An hour as `?time=` gets it: a minute's worth of digits, so 16:20 is 16.3333, not 16.333333333333332. */
+const hourValue = (h: number) => String(Math.round(h * 1e4) / 1e4);
+
+/** The ids in a `lab=` value that no experiment has: the game would drop them and load without them. */
+const unknownLabIds = (value: string) =>
+  value
+    .split(',')
+    .map(id => id.trim().toLowerCase())
+    .filter(id => id && !LAB_EXPERIMENTS.some(e => e.id === id));
+
 /** A query string as people read it: decoded, or as it is when it holds a `%` that isn't an escape. */
 function readable(search: string): string {
   try {
@@ -82,7 +92,8 @@ function readable(search: string): string {
 /** Adds `url`: alone it lists the parameters, with `key=value` words it loads the page again with them. */
 export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: UrlCommandDeps): void {
   const params = urlParams(deps.vehicleIds);
-  const byKey = new Map(params.map(p => [p.key, p]));
+  // by the key in lower case: Tab matches `cloudq` to cloudQuality, so typing it so is taken too
+  const byKey = new Map(params.map(p => [p.key.toLowerCase(), p]));
   // `?time=` reads a plain number, which the game clamps to the day or, unread, starts at 10:00: the hour is checked and
   // written as the console's `time` takes it, so 16:30 is 16.5 and 22 is refused
   const hour = clockTime('time');
@@ -90,14 +101,26 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
     usage: '[key=value …]',
     help: 'set URL parameters and load the page again (key= removes one)',
     // in the order listed, not sorted: lights reads auto|on|off
-    params: params.map(({ key, values, help }) => ({ name: key, help, options: values && (() => values) })),
+    // every one is optional: the ones you leave out stay as they are
+    params: params.map(({ key, values, help }) => ({
+      name: key,
+      optional: true,
+      help,
+      options: values && (() => values),
+    })),
     details:
       'Alone, it lists them with what is set now. Parameters you leave out stay as they are, and at= is set to where you ' +
       'stand unless you give it. A value replaces the old one: lab=toon,cockpit sets the whole list. ' +
       'You start again where you stand, on foot: the car, your money and the stars are as at a new start.',
     examples: ['url', 'url clouds=clear time=18', 'url clouds= cycle=off'],
-    // key=value for a parameter with set values, key= for a free one: Tab leaves no space after the =
-    complete: () => params.flatMap(p => (p.values ? p.values.map(v => `${p.key}=${v}`) : [`${p.key}=`])),
+    // key=value for a parameter with set values, key= for a free one: Tab leaves no space after the =. A parameter
+    // already on the line isn't offered again
+    complete: (_index, before) => {
+      const given = new Set(before.map(w => w.slice(0, w.indexOf('=')).toLowerCase()));
+      return params
+        .filter(p => !given.has(p.key.toLowerCase()))
+        .flatMap(p => (p.values ? p.values.map(v => `${p.key}=${v}`) : [`${p.key}=`]));
+    },
     run: words => {
       const now = deps.search();
       if (!words.length)
@@ -106,22 +129,32 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
           ...params.map(p => `${p.key}=${p.values?.join('|') ?? '…'}: ${p.help}`),
         ].join('\n');
       let next = now;
-      const set = new Set<string>();
+      const keysGiven = new Set<string>();
       for (const word of words) {
         const eq = word.indexOf('=');
         if (eq < 1) throw new UsageError(`Not key=value: ${word}.`);
-        const key = word.slice(0, eq),
-          param = byKey.get(key);
-        // a typo would load the page again for nothing, in the key or in a value from a set
-        if (!param) throw new UsageError(`No URL parameter called ${key}. Type url for the list.`);
-        const typed = word.slice(eq + 1),
-          value = !typed ? '' : key === 'time' ? String(hour.parse(typed)) : param.values ? typed.toLowerCase() : typed;
+        const typedKey = word.slice(0, eq),
+          param = byKey.get(typedKey.toLowerCase());
+        // a typo would load the page again for nothing, in the key, in a value from a set or in a lab id
+        if (!param) throw new UsageError(`No URL parameter called ${typedKey}. Type url for the list.`);
+        const { key } = param,
+          typed = word.slice(eq + 1),
+          value = !typed
+            ? ''
+            : key === 'time'
+              ? hourValue(hour.parse(typed))
+              : param.values
+                ? typed.toLowerCase()
+                : typed;
         if (value && param.values && !param.values.includes(value))
-          throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${typed}.`);
+          throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${typed}. ${key}= removes it.`);
+        const unknown = key === 'lab' ? unknownLabIds(value) : [];
+        if (unknown.length)
+          throw new UsageError(`No lab experiment called ${unknown.join(', ')}. Type lab for the list.`);
         next = withParam(next, key, value ? encoded(value) : null);
-        set.add(key);
+        keysGiven.add(key);
       }
-      if (!set.has('at')) next = withParam(next, 'at', deps.at());
+      if (!keysGiven.has('at')) next = withParam(next, 'at', deps.at());
       deps.reload(next);
       return `Loading the page again with ${next || 'no parameters'}…`;
     },
