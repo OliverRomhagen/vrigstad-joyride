@@ -610,4 +610,40 @@ describe('PhysicsWorld', () => {
     expect(w.takePushBack(c)).toBe(0);
     w.dispose();
   });
+
+  // a fast car `thrower` at z = 0 drives east into a bin at x = -4 and throws it on, at the slow car `c` ahead of it
+  // (rear at x = -2.4 at first), which keeps driving east at `speed` m/s (5 unless said); returns what `c` and `thrower` were pushed back by,
+  // and whether the bin got to `c`'s rear
+  function throwBinAt(c: CarBody, props: PropSpec[], speed = 5) {
+    const w = world(flat, props),
+      thrower = car(-12, 0);
+    let onThrower = 0,
+      bin = 0;
+    for (let k = 0; k < 90; k++) {
+      c.x += speed / 60;
+      if (k < 20) thrower.x += 30 / 60; // it stops after a third of a second, short of the bale
+      w.follow([c, thrower], null, c);
+      w.step(1 / 60);
+      onThrower += w.takePushBack(thrower);
+      bin = Math.max(bin, w.propPose(0, pose()).x);
+    }
+    const onC = w.takePushBack(c); // read once, as if it were all one frame
+    w.dispose();
+    return { onC, onThrower, bin };
+  }
+  const bin = (): PropSpec => ({ ...mailbox(-4, 0), widthM: 0.6, depthM: 0.6, heightM: 0.9, massKg: 40 });
+
+  it('counts nothing for a prop that presses on the car from behind as it drives on', () => {
+    const { onC, onThrower, bin: reached } = throwBinAt(car(0), [bin()]);
+    expect(onThrower).toBeGreaterThan(100); // the bin was knocked, and pushed back on the car that knocked it
+    expect(reached).toBeGreaterThan(-2.4); // and it was thrown on, to the car's rear
+    expect(onC).toBe(0);
+  });
+
+  it("leaves a bale's push back as it is when a bin presses on the rear in the same frames", () => {
+    const alone = throwBinAt(car(0), [heavy()], 10),
+      both = throwBinAt(car(0), [heavy(), bin()], 10);
+    expect(alone.onC).toBeGreaterThan(1000);
+    expect(both.onC).toBeCloseTo(alone.onC, 0);
+  });
 });
