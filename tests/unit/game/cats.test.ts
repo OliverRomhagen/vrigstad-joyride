@@ -14,7 +14,10 @@ import {
 import type { BuildingIndex } from '../../../src/world/buildings';
 
 // A colony with no houses (so nothing spawns), flat dry ground and the player at the origin, walking.
-function colony(water: (x: number, z: number) => boolean = () => false) {
+function colony(
+  water: (x: number, z: number) => boolean = () => false,
+  collide: (o: { x: number; z: number }, r: number) => boolean = () => false,
+) {
   const toasts: string[] = [];
   const player = { x: 0, z: 0, speed: 0 };
   const drive = { inCar: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
@@ -22,7 +25,7 @@ function colony(water: (x: number, z: number) => boolean = () => false) {
   const deps: CatDeps = {
     scene: new THREE.Scene(),
     // only what the cats touch; a real index needs the map data
-    buildings: { collide: () => false, grid: new Map(), footprints: [] } as unknown as BuildingIndex,
+    buildings: { collide, grid: new Map(), footprints: [] } as unknown as BuildingIndex,
     inWater: water,
     groundAt: () => 0,
     half: 1100,
@@ -210,8 +213,8 @@ describe('owning a cat', () => {
 
 describe('your cat rides along', () => {
   // a car of this type 6 m from the player, with the player in it
-  function getIn(type: string) {
-    const t = colony(),
+  function getIn(type: string, collide?: Parameters<typeof colony>[1]) {
+    const t = colony(undefined, collide),
       car: CatCar = { type, x: 6, z: 0, h: 0, v: 0, mesh: new THREE.Object3D() };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
@@ -266,6 +269,51 @@ describe('your cat rides along', () => {
     run(c, player, 4);
     expect(c.nearest()).toBeNull();
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(3);
+  });
+
+  // a thin fence along x = at, which keeps what meets it on its own side
+  const fence = (at: number) => (o: { x: number }, r: number) => {
+    if (Math.abs(o.x - at) >= r) return false;
+    o.x = o.x < at ? at - r : at + r;
+    return true;
+  };
+
+  it.each([-1, 1])(
+    'never hops off through a fence beside the car, nor within petting reach (fence at side %i)',
+    side => {
+      const at = 6 + 1.2 * side,
+        { c, cat, car, player, drive } = getIn('volvo', fence(at));
+      run(c, player, 3);
+      expect(cat.ride).toBe(car);
+      player.x = car.x - 2 * side; // you got out on the other side
+      player.z = car.z;
+      drive.inCar = false;
+      drive.pcar = null;
+      run(c, player, 4);
+      expect((cat.x - at) * side).toBeLessThan(0); // on the car's side of it
+      expect(c.nearest()).toBeNull();
+      expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(4);
+    },
+  );
+
+  it('stays by the car when it is shut in all round', () => {
+    const { c, cat, car, player, drive } = getIn('volvo', (o, r) => {
+      const dx = o.x - 6,
+        d = Math.hypot(dx, o.z);
+      if (d < 1.5 - r || d > 1.5 + r) return false;
+      o.x = 6 + (dx / d) * (1.5 - r);
+      o.z *= (1.5 - r) / d;
+      return true;
+    });
+    cat.x = 6; // inside with the car
+    run(c, player, 3);
+    expect(cat.ride).toBe(car);
+    player.x = car.x - 1;
+    player.z = car.z;
+    drive.inCar = false;
+    drive.pcar = null;
+    run(c, player, 4);
+    expect(Math.hypot(cat.x - car.x, cat.z - car.z)).toBeLessThan(1.5);
   });
 
   it('makes a stray on the EPA flak hop off', () => {

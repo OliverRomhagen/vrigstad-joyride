@@ -36,7 +36,10 @@ const CAT_SEATS: Record<string, Seat> = {
 const CAT_BOARD_M = 3; // your cat hops into your car from this close (m)
 const CAT_MENU_M = 4; // a cat's menu (the adopt question, or your own cat's) closes when you get further than this from it (m), or it bolts, or you get in a car
 const CAT_OFF_SIDE_M = 1.8,
-  CAT_OFF_BACK_M = 1.4; // a cat hopping off a car lands this far to its side and behind its middle (m); yours on the side away from you
+  CAT_OFF_BACK_M = 1.4, // a cat hopping off a car lands this far to its side and behind its middle (m); yours on the side away from you
+  CAT_OFF_END_M = 3.2, // or, with a wall or water there, this far behind or ahead of its middle (m), clear of its ends
+  CAT_OFF_STEP_M = 0.2, // the way there is checked in steps this short, so a thin fence is seen
+  CAT_R_M = 0.25; // a cat's own width (m), as it collides
 const STILL_MS = 0.3; // a car slower than this (m/s) counts as standing still
 const CAT_EPA_TROT_S = 15; // a cat trotting to an EPA gives up after this long (s)
 // owning a cat: enough good pets of the same cat and it asks to come home with you; then it follows you on foot
@@ -397,7 +400,7 @@ export class CatColony {
       const a = this.rnd() * Math.PI * 2;
       k.x = T.x + Math.sin(a) * d;
       k.z = T.z + Math.cos(a) * d;
-      this.collide(k, 0.25);
+      this.collide(k, CAT_R_M);
       if (!this.g.inWater(k.x, k.z)) return;
     }
     k.x = T.x;
@@ -657,15 +660,35 @@ export class CatColony {
     k.ride = null;
     const sh = Math.sin(c.h),
       ch = Math.cos(c.h),
-      youOnRight = !g.inCar && (g.player.x - c.x) * ch + (g.player.z - c.z) * sh > 0;
+      youOut = k.owned && !g.inCar,
+      youOnRight = youOut && (g.player.x - c.x) * ch + (g.player.z - c.z) * sh > 0;
     // your cat lands on the side you didn't get out on, out of petting reach: E then still gets you back in
-    let side = k.owned ? (youOnRight ? -1 : 1) : this.rnd() < 0.5 ? 1 : -1;
-    const tx = (s: number) => c.x + ch * s * CAT_OFF_SIDE_M - sh * CAT_OFF_BACK_M,
-      tz = (s: number) => c.z + sh * s * CAT_OFF_SIDE_M + ch * CAT_OFF_BACK_M;
-    if (g.inWater(tx(side), tz(side))) side = -side; // the dry side, if there is one
-    k.h = k.want = wrap(c.h + (Math.PI * side) / 2);
+    const side = k.owned ? (youOnRight ? -1 : 1) : this.rnd() < 0.5 ? 1 : -1;
+    // and where it can get to: not through a wall, a fence or a gate, nor into water
+    const spots: readonly (readonly [right: number, back: number])[] = [
+      [side * CAT_OFF_SIDE_M, CAT_OFF_BACK_M],
+      [0, CAT_OFF_END_M],
+      [0, -CAT_OFF_END_M],
+      [-side * CAT_OFF_SIDE_M, CAT_OFF_END_M],
+    ];
+    const at = { x: 0, z: 0 };
+    const reaches = ([right, back]: readonly [number, number]) => {
+      const n = Math.ceil(Math.hypot(right, back) / CAT_OFF_STEP_M);
+      for (let i = 1; i <= n; i++) {
+        const x = c.x + ((ch * right - sh * back) * i) / n,
+          z = c.z + ((sh * right + ch * back) * i) / n;
+        at.x = x;
+        at.z = z;
+        if (this.collide(at, CAT_R_M)) return false; // at is where it was pushed back to
+      }
+      return !g.inWater(at.x, at.z) && !(youOut && Math.hypot(at.x - g.player.x, at.z - g.player.z) < CAT_PET_M);
+    };
+    const spot = spots.find(reaches);
+    if (!spot) reaches(spots[0]); // shut in all round: as far as it gets on its own side
+    const [right, back] = spot ?? spots[0];
+    k.h = k.want = wrap(c.h + (right ? (Math.PI / 2) * Math.sign(right) : back > 0 ? Math.PI : 0));
     k.mesh.rotation.set(0, -k.h, 0);
-    this.startHop(k, _cv.x, _cv.y, _cv.z, null, tx(side), tz(side));
+    this.startHop(k, _cv.x, _cv.y, _cv.z, null, at.x, at.z);
     if (!k.owned && c === g.pcar) g.toast('”Hej då, kisse!”', 2.5);
   }
 
@@ -817,7 +840,7 @@ export class CatColony {
         k.x = clamp(nx, -HALF + 2, HALF - 2);
         k.z = clamp(nz, -HALF + 2, HALF - 2);
       }
-      if (this.collide(k, 0.25) && k.state === 'walk') k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
+      if (this.collide(k, CAT_R_M) && k.state === 'walk') k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
       k.phase += sp * dt * 9;
     }
     k.mesh.position.set(k.x, groundAt(k.x, k.z) + (sp ? Math.abs(Math.sin(k.phase)) * 0.03 : 0), k.z);
