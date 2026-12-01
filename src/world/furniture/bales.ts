@@ -53,7 +53,7 @@ function baleRows(placer: Placer): BaleRow[] {
   for (const [ai, area] of placer.data.l.entries()) {
     if (area.k !== LandUse.FARMLAND) continue;
     const ring = area.p;
-    const field = `${ai}:${Math.round(ring[0])},${Math.round(ring[1])}`; // the area's index too: two fields can share a first vertex
+    const field = `${ai}/${Math.round(ring[0])},${Math.round(ring[1])}`; // the area's index too: two fields can share a first vertex
     const { x0, x1, z0, z1 } = polygonBounds(ring);
     const inside = (x: number, z: number) =>
       pointInPolygon(ring, x, z) &&
