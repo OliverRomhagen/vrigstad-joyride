@@ -177,9 +177,6 @@ interface Target {
   person: boolean;
 }
 
-const _v = { x: 0, y: 0, z: 0 };
-const _f = { x: 0, y: 0, z: 0 };
-
 /**
  * A car's speed (m/s) once the props it pushed have pushed back `pushBackNs` against its move (N·s), the car weighing
  * `carKg`: slowed toward a stop, never turned round.
@@ -188,6 +185,10 @@ export function speedAfterPushBack(v: number, pushBackNs: number, carKg: number)
   const slowed = Math.abs(v) - pushBackNs / carKg;
   return slowed <= 0 ? 0 : Math.sign(v) * slowed;
 }
+
+const _v = { x: 0, y: 0, z: 0 };
+const _f = { x: 0, y: 0, z: 0 };
+
 const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it's given, so one serves every call
 // where a body is and how it is turned, read into these: without one, Rapier makes a new object on every read, and
 // these are read every step for every loose prop, and every frame for every one drawn
@@ -902,8 +903,9 @@ export class PhysicsWorld {
   };
 
   /**
-   * A car and a prop pushed on each other this step: what the prop took, along the car's move, is held against the car.
-   * Rapier's sign for the force depends on which collider it lists first, so the side the prop is on decides it.
+   * A car and a prop pushed on each other this step: what the prop pushed back on the car, against the car's move, is
+   * held for the car. Rapier lists the force as acting on the second collider, so which of the two is the car gives its
+   * sign. Each contact counts only when it opposes the move: one that would speed the car up counts for nothing.
    */
   private readonly addPushBack = (e: InstanceType<Rapier['TempContactForceEvent']>) => {
     const a = e.collider1(),
@@ -911,14 +913,12 @@ export class PhysicsWorld {
       car = this.carByCollider.get(a) ?? this.carByCollider.get(b),
       i = this.propByCollider.get(a) ?? this.propByCollider.get(b),
       body = car && this.carBodies.get(car),
-      t = body && this.targets.get(body),
-      prop = i === undefined ? null : this.propBodies[i];
-    if (!t || !prop || (t.dirX === 0 && t.dirZ === 0)) return;
+      t = body && this.targets.get(body);
+    if (!t || i === undefined || (t.dirX === 0 && t.dirZ === 0)) return;
     const f = e.totalForce(_f),
-      along = Math.abs(f.x * t.dirX + f.z * t.dirZ) * PHYSICS_STEP_S,
-      at = prop.translation(_at),
-      ahead = (at.x - t.x) * t.dirX + (at.z - t.z) * t.dirZ;
-    t.pushBackNs += ahead >= 0 ? along : -along; // one behind it, hitting it, takes back from the step's sum; takePushBack stops at 0
+      onCar = this.carByCollider.has(b) ? 1 : -1,
+      against = -onCar * (f.x * t.dirX + f.z * t.dirZ) * PHYSICS_STEP_S;
+    if (against > 0) t.pushBackNs += against;
   };
 
   /**
