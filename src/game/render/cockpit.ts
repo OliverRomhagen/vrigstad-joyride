@@ -304,7 +304,7 @@ export class Cockpit {
 
   /**
    * After the camera rig: in the driver's seat, puts the camera there instead. `held`: something else has the camera for now
-   * (the lab garage's showroom), so it leaves the seat, and goes back to it once that's over if the view is still on.
+   * (the garage's showroom), so it leaves the seat, and goes back to it once that's over if the view is still on.
    */
   update(held = false) {
     const { game } = this.g;
