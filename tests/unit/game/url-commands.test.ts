@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Commands } from '../../../src/game/commands';
-import { registerUrlCommand, urlParams } from '../../../src/game/url-commands';
+import { hourValue, registerUrlCommand, urlParams } from '../../../src/game/url-commands';
 
 /** A registry with `url` over a query string; `loaded` is what the page was loaded again with, if it was. */
 function setup(search: string) {
@@ -100,7 +100,12 @@ describe('url command', () => {
   it('writes a clock time as a short hour, and says key= removes a parameter it refuses a value for', () => {
     const { commands, page } = setup('');
     commands.run('url time=16:20 at=0,0');
-    expect(page.loaded).toBe('?time=16.3333&at=0,0');
+    expect(page.loaded).toBe('?time=16.3334&at=0,0');
+    // every minute of the day reads back as itself, as the day clock floors it
+    for (let m = 0; m < 24 * 60; m++) {
+      const h = Number(hourValue(m / 60));
+      expect(Math.floor(h * 60 + 1e-6)).toBe(m);
+    }
     expect(commands.run('url cycle=on')).toContain('cycle takes off, not on. cycle= removes it.');
   });
 

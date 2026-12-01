@@ -71,7 +71,8 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
 const encoded = (value: string) => encodeURIComponent(value).replace(/%2C/gi, ',').replace(/%3A/gi, ':');
 
 /** An hour as `?time=` gets it: a minute's worth of digits, so 16:20 is 16.3333, not 16.333333333333332. */
-const hourValue = (h: number) => String(Math.round(h * 1e4) / 1e4);
+// rounded up, not to the nearest: the game reads the minute it is (floor), so 16:20 written as 16.3333 would start at 16:19
+export const hourValue = (h: number) => String(Math.ceil(h * 1e4) / 1e4);
 
 /** The ids in a `lab=` value that no experiment has: the game would drop them and load without them. */
 const unknownLabIds = (value: string) =>
