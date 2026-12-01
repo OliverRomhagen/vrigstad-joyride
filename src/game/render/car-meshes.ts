@@ -76,7 +76,7 @@ export class CarMeshes {
     this.g = g;
   }
 
-  /** Puts the car's mesh where the car is; `turn` (rad) turns the mesh further than the car faces, as the lab garage's turntable does. */
+  /** Puts the car's mesh where the car is; `turn` (rad) turns the mesh further than the car faces, as the garage's turntable does. */
   placeCar(c: RenderedCar, turn = 0) {
     const { groundAt, normalAt, vehicleVisuals } = this.g;
     const n = normalAt(c.x, c.z);
