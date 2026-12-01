@@ -65,6 +65,13 @@ describe('StreetLights (#144 §9.4)', () => {
     expect(pts.find(([x, , z]) => Math.abs(x) < 1e-6 && z < -9)![1]).toBeCloseTo(0.04, 5);
   });
 
+  it('lies on a pavement whose kerb is just inside the rim', () => {
+    // the pool is 18 m across round (0, −1.25), so its south rim is at z = 7.75 and the ground is sampled every 1.5 m
+    const ground = (_x: number, z: number) => (z >= 7 ? 0.15 : 0);
+    for (const [x, y, z] of poolPoints(build(1, ground).pools, 0).filter(([, , pz]) => pz > 7))
+      expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
+  });
+
   it('lies on a plain slope, not floating over it', () => {
     const ground = (x: number, z: number) => 0.1 * z + 0.05 * x; // 10 % one way, 5 % the other
     const { pools } = build(1, ground);
