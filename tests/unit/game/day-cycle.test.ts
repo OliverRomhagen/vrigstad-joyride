@@ -113,7 +113,8 @@ describe('skyAt', () => {
       Object.assign(prev, s);
     }
     expect(c.hour).toBeLessThan(DAWN_H + 0.1);
-  });
+    // ~2 s alone, but over 5 s when the whole suite keeps every core busy
+  }, 30_000);
 });
 
 describe('the pace of the clock', () => {
