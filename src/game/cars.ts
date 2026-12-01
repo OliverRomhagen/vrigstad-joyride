@@ -207,7 +207,7 @@ export interface FleetDeps {
     model?: string | null,
     colour?: string,
   ) => Car; // makes a car (of that model, or with null of no model, and of that paint, if given), gives it its meshes and adds it with `add`
-  placeCar: (c: Car) => void; // puts the car's meshes where the car is
+  placeCar: (c: Car) => void; // has the car's meshes put where the car is, when the frame is drawn (GameLoop's placeAfterSteps)
   crash: (c: Car, o: Car | null, impact: number) => void; // c hit o, or a wall, at `impact` m/s: the damage, and what you hear and feel
   rammed: (c: Car, o: Car) => void; // c hit police car o at speed
   canPark: (x: number, z: number) => boolean; // not on a curb, verge or pavement
