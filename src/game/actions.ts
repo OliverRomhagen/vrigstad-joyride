@@ -315,6 +315,14 @@ export class Actions {
     game.jumpQ = false;
     collide(player, 0.6);
   };
+  // R: Torget, but with the police after you it is Gripen!, or R would end any chase (#67)
+  backToTorget = () => {
+    const { wanted } = this.g;
+    if (!wanted.stars) return this.respawn();
+    const stars = wanted.stars;
+    wanted.clear();
+    this.busted(stars);
+  };
   // the fine goes by the stars you had, which are already cleared
   busted = (stars = 0) => {
     const { health, wallet, drawHealth, titleCard } = this.g;
