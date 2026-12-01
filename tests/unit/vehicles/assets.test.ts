@@ -3,6 +3,7 @@ import { Box3, Mesh, Texture, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
+import { hasLamps } from '../../../src/game/car-lamps';
 import {
   BODY_NODE,
   pickVariant,
@@ -58,8 +59,8 @@ test.each(VEHICLES)(
     };
     const meshes = new Set(json.nodes.filter(n => n.mesh !== undefined).map(n => n.name));
     const lamps: VehicleLamps = spec.lamps;
-    // a model whose paint is baked into one texture (the tractor) has no lamp meshes of its own to light
-    if (!('livery' in spec && spec.livery)) {
+    // the tractor has no lamps, on its model as on its procedural body (hasLamps)
+    if (hasLamps(spec.archetype)) {
       expect(lamps.head.length).toBeGreaterThan(0);
       expect(lamps.rear.length).toBeGreaterThan(0);
     }

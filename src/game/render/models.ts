@@ -5,6 +5,7 @@ import { col } from '../../world/three-legacy';
 import type { BoxPart } from '../box-part';
 import { hasLamps } from '../car-lamps';
 import { isMetallicPaint, takesDecal } from '../sim/paint-jobs';
+import type { CarType } from '../sim/vehicle-spec';
 import { INK_FLAG } from './ink-flag';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 
@@ -274,7 +275,7 @@ function softCar(t: string, c: string) {
  * The procedural car's two rear (`end` 1) or head (`end` -1) lamps, a hair proud of the ones baked into its body, so they
  * can be lit over them (#304): shared by type. Null for a type without lamps (hasLamps).
  */
-export const lampGeo = (t: string, end: 1 | -1) => {
+export const lampGeo = (t: CarType, end: 1 | -1) => {
   const P = PROFILES[t];
   if (!hasLamps(t) || !P) return null;
   const z = end * (P.len / 2 + 0.105); // just outside the baked lamps' faces, at len / 2 + 0.07 + 0.03

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CRACK_AT } from '../../../../src/game/health';
 import type { RenderedCar } from '../../../../src/game/render/car-meshes';
 
 describe('car-damage', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('imports without a DOM: the crack and smoke textures are drawn when a CarDamageFx is made, not at import', async () => {
     expect(typeof document).toBe('undefined');
     const { CarDamageFx } = await import('../../../../src/game/render/car-damage');
@@ -38,6 +40,5 @@ describe('car-damage', () => {
     });
     for (let i = 0; i < 5; i++) fx.updateSmoke(1 / 60, { x: 1000, z: 1000 });
     expect(find).toHaveBeenCalledTimes(1);
-    vi.unstubAllGlobals();
   });
 });
