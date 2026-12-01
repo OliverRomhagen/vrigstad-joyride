@@ -152,6 +152,9 @@ function outlineDistance(p: readonly number[], x: number, z: number) {
   return d;
 }
 
+/** Orders two boxes by their west, then north edge: a tie-break that follows where they are, not the data's order. */
+const byCorner = (a: Bounds, b: Bounds) => a.x0 - b.x0 || a.z0 - b.z0;
+
 /** True when segment a–b crosses the polygon's outline, flat [x, z, ...]. */
 function crossesOutline(p: readonly number[], a: Pt, b: Pt) {
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
@@ -331,7 +334,9 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
   const sheds = outbuildings(buildings.footprints, areas);
   const claimants = buildings.footprints.filter((f, i) => areas[i] >= CLAIM_MIN_M2 && !sheds.has(f.p));
   const shedFootprints = buildings.footprints.filter(f => sheds.has(f.p));
-  const residential = data.l.filter(a => a.k === LandUse.RESIDENTIAL).map(a => ({ p: a.p, ...polygonBounds(a.p) }));
+  const residential = data.l
+    .filter(a => a.k === LandUse.RESIDENTIAL)
+    .map(a => ({ p: a.p, areaM2: polygonArea(a.p), ...polygonBounds(a.p) }));
   const parking = (data.pa ?? []).map(a => ({ p: a.p, ...polygonBounds(a.p) }));
   // every road segment that can stop a plot, as ax, az, bx, bz, road index: driveways belong to plots, and a sidewalk
   // mapped on its own runs along the front of them
@@ -375,7 +380,14 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     }
     if (vMin <= 0) continue; // over the street's centre line: no front to measure from
 
-    const land = residential.find(a => pointInPolygon(a.p, f.x, f.z));
+    // the smallest residential area the house stands in, where two overlap: by its size, not the data's order
+    let land: (typeof residential)[number] | undefined;
+    for (const a of residential)
+      if (
+        pointInPolygon(a.p, f.x, f.z) &&
+        (!land || a.areaM2 < land.areaM2 || (a.areaM2 === land.areaM2 && byCorner(a, land) < 0))
+      )
+        land = a;
     // the property line, or the house's front wall where it stands on it
     const vLine = Math.min(inp.frontEdgeM(f.ri, f.side), vMin);
     // what can stop this plot's edges, gathered once: within its furthest reach of the house's middle
@@ -550,7 +562,8 @@ function driveway(
   const beside = garages
     .filter(g => g.s1 - g.s0 >= GARAGE_MIN_WIDTH_M && g.v1 - g.v0 >= GARAGE_MIN_DEPTH_M)
     .filter(g => g.s1 <= sMin - DRIVEWAY_WIDTH_M / 2 || g.s0 >= sMax + DRIVEWAY_WIDTH_M / 2)
-    .sort((a, b) => a.v0 - b.v0)[0];
+    // the nearest the street; a tie by where each stands, so the data's order picks nothing
+    .sort((a, b) => a.v0 - b.v0 || a.s0 - b.s0 || a.v1 - b.v1 || a.s1 - b.s1)[0];
   if (beside && beside.v0 - vStartM >= MIN_DRIVEWAY_M) {
     const a = toWorld((beside.s0 + beside.s1) / 2, vStartM);
     const b = toWorld((beside.s0 + beside.s1) / 2, beside.v0);
