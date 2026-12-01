@@ -378,7 +378,7 @@ const vegetation = (function () {
   return { layout, draw, quality, ms: performance.now() - t0 };
 })();
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
-const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, normalAt, luminaire: furniture.draw.materials.luminaire });
+const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
 const kioskCatMenus = new KioskCatMenus({ game, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats, drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
@@ -525,7 +525,7 @@ if (celShaded) {
 // ?lab=rapier runs a Rapier world beside the game's own collisions, where a car knocks mailboxes and bins over (#54, src/game/rapier-lab.ts)
 let rapierLab: RapierLabState | null = null;
 if (lab.on('rapier')) import('./rapier-lab').then(m => m.startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw,
-  cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addFrameUpdate: update => loop.addFrameUpdate(update) })).then(s => { rapierLab = s; }).catch(err => console.warn('Lab: rapier failed', err));
+  cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addFrameUpdate: update => loop.addFrameUpdate(update), knockDown: (id, down) => streetLights.knockDown(id, down) })).then(s => { rapierLab = s; }).catch(err => console.warn('Lab: rapier failed', err));
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {

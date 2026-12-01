@@ -3,44 +3,76 @@ import { describe, expect, it } from 'vitest';
 import { StreetLights } from '../../../../src/game/render/street-lights';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
-const emitter = (x: number) => ({ x, y: 6.4, z: 0, coneDeg: 120, rangeM: 18 });
-function build(count = 3) {
+/** a lamp whose head reaches 1.25 m north (−z) of its foot */
+const emitter = (x: number) => ({ id: `lamp-${x}`, x, y: 6.4, z: -1.25, footX: x, footZ: 0, coneDeg: 120, rangeM: 18 });
+const GRID = 7; // render/street-lights.ts's POOL_GRID
+function build(count = 3, groundAt: (x: number, z: number) => number = () => 2) {
   const scene = new THREE.Scene(),
-    luminaire = new THREE.MeshLambertMaterial({ vertexColors: true }),
-    up = new THREE.Vector3(0, 1, 0);
+    luminaire = new THREE.MeshLambertMaterial({ vertexColors: true });
   const lights = new StreetLights({
     scene,
     doc,
     emitters: Array.from({ length: count }, (_, i) => emitter(i * 35)),
-    groundAt: () => 2,
-    normalAt: () => up,
+    groundAt,
     luminaire,
   });
-  const pools = scene.children.find(o => o instanceof THREE.InstancedMesh) as THREE.InstancedMesh,
+  const pools = scene.children.find(o => o.name === 'street-lights:pools') as THREE.Mesh,
     halos = scene.children.find(o => o instanceof THREE.Points) as THREE.Points;
   return { scene, luminaire, lights, pools, halos };
 }
+/** the corners of lamp `i`'s pool, as [x, y, z] */
+function poolPoints(pools: THREE.Mesh, i: number) {
+  const p = pools.geometry.getAttribute('position');
+  return Array.from({ length: GRID * GRID }, (_, k) => {
+    const v = i * GRID * GRID + k;
+    return [p.getX(v), p.getY(v), p.getZ(v)];
+  });
+}
+const lightUp = (lights: StreetLights) => {
+  for (let t = 0; t <= 12; t += 0.5) lights.update(1, t);
+};
 
 describe('StreetLights (#144 §9.4)', () => {
   it('lays a pool under each lamp, as wide as its cone reaches, and hangs a halo under its head', () => {
     const { pools, halos } = build();
-    const m = new THREE.Matrix4(),
-      p = new THREE.Vector3(),
-      q = new THREE.Quaternion(),
-      s = new THREE.Vector3();
-    pools.getMatrixAt(1, m);
-    m.decompose(p, q, s);
-    expect(p.x).toBe(35);
-    expect(p.y).toBeCloseTo(2.04, 5);
-    expect(s.x).toBe(18); // 2·tan 60°·6.4 m is 22 m, capped at the lamp's reach
+    const xs = poolPoints(pools, 1).map(([x]) => x),
+      zs = poolPoints(pools, 1).map(([, , z]) => z);
+    expect(Math.min(...xs)).toBeCloseTo(35 - 9, 5); // 2·tan 60°·6.4 m is 22 m, capped at the lamp's reach of 18
+    expect(Math.max(...xs)).toBeCloseTo(35 + 9, 5);
+    expect((Math.min(...zs) + Math.max(...zs)) / 2).toBeCloseTo(-1.25, 5); // under the head, not the foot
+    for (const [, y] of poolPoints(pools, 1)) expect(y).toBeCloseTo(2.04, 5);
     expect(halos.geometry.getAttribute('position').getY(1)).toBeCloseTo(8.4 - 0.45, 5); // under the glass, not round it
+  });
+
+  it('drapes a pool over a raised pavement, never under it', () => {
+    // the road at 0, a pavement 0.15 m up from z = 1 on: the lamp's head is over the road, its pool reaches the pavement
+    const ground = (_x: number, z: number) => (z >= 1 ? 0.15 : 0);
+    const { pools } = build(1, ground);
+    const pts = poolPoints(pools, 0);
+    for (const [x, y, z] of pts) expect(y, `${x}, ${z}`).toBeGreaterThanOrEqual(ground(x, z) + 0.04 - 1e-9);
+    // the whole surface stays over the ground: check between the grid's points too, along a line across the kerb
+    const near = pts.filter(([x]) => Math.abs(x) < 1e-6).sort((a, b) => a[2] - b[2]);
+    for (let k = 0; k + 1 < near.length; k++)
+      for (let t = 0; t <= 1; t += 0.05) {
+        const z = near[k][2] + t * (near[k + 1][2] - near[k][2]),
+          y = near[k][1] + t * (near[k + 1][1] - near[k][1]);
+        expect(y, `z ${z}`).toBeGreaterThanOrEqual(ground(0, z));
+      }
+    // far out on the road it lies on the road, not lifted to the pavement
+    expect(pts.find(([x, , z]) => Math.abs(x) < 1e-6 && z < -9)![1]).toBeCloseTo(0.04, 5);
+  });
+
+  it("hangs a halo from the ground at the pole's foot, not the ground under its head", () => {
+    // the pole stands on a pavement 0.12 m up; its arm reaches over the road at 0
+    const { halos } = build(1, (_x, z) => (z > -0.5 ? 0.12 : 0));
+    expect(halos.geometry.getAttribute('position').getY(0)).toBeCloseTo(0.12 + 6.4 - 0.45, 5);
   });
 
   it('shows nothing by day, and lights glass, pools and halos in the dark, warming up to orange', () => {
     const { lights, luminaire, pools, halos } = build();
     lights.update(0, 0);
     expect([lights.on, pools.visible, halos.visible, luminaire.emissiveIntensity]).toEqual([0, false, false, 0]);
-    for (let t = 0; t <= 12; t += 0.5) lights.update(1, t);
+    lightUp(lights);
     const lit = lights.total - lights.dead;
     expect(lights.on).toBe(lit);
     expect(pools.visible && halos.visible).toBe(true);
@@ -49,20 +81,61 @@ describe('StreetLights (#144 §9.4)', () => {
     expect(halo.getX(0)).toBeGreaterThan(halo.getZ(0) * 2); // sodium orange, not white
   });
 
+  it('skips its work in the half-light before any lamp can light, and uploads nothing once the lamps are steady', () => {
+    const { lights, pools, halos } = build();
+    const colours = [pools.geometry.getAttribute('color'), halos.geometry.getAttribute('color')],
+      versions = () => colours.map(c => (c as THREE.BufferAttribute).version);
+    const before = versions();
+    lights.update(0.1, 0); // the sun is low, but too little dark to light a lamp
+    expect(versions()).toEqual(before);
+    lightUp(lights);
+    const lit = versions();
+    lights.update(1, 13); // warmed up: nothing changes
+    expect(versions()).toEqual(lit);
+  });
+
   it('goes dark again by day, and then skips its work', () => {
     const { lights, pools } = build();
-    for (let t = 0; t <= 12; t += 0.5) lights.update(1, t);
+    lightUp(lights);
     lights.update(0, 13);
     expect([lights.on, pools.visible]).toEqual([0, false]);
-    const colours = pools.instanceColor as THREE.InstancedBufferAttribute,
+    const colours = pools.geometry.getAttribute('color') as THREE.BufferAttribute,
       version = colours.version;
     lights.update(0, 14);
     expect(colours.version).toBe(version);
   });
 
+  it('puts out a lamp knocked off its foot, and lights it again once it stands', () => {
+    const { lights, halos } = build();
+    lightUp(lights);
+    const lit = lights.on,
+      halo = halos.geometry.getAttribute('color');
+    const lamp = halo.getX(0) > 0 ? 0 : 1; // one that isn't dead
+    lights.knockDown(`lamp-${lamp * 35}`, true);
+    lights.update(1, 13);
+    expect([lights.on, halo.getX(lamp)]).toEqual([lit - 1, 0]);
+    lights.knockDown('bench-7', true); // not a lamp: nothing happens
+    lights.knockDown(`lamp-${lamp * 35}`, false);
+    lights.update(1, 14);
+    expect(lights.on).toBe(lit);
+    expect(halo.getX(lamp)).toBeGreaterThan(0);
+  });
+
+  it('fades its glow to black in the fog, not to the fog colour', () => {
+    const { pools, halos } = build();
+    for (const material of [pools.material, halos.material] as (THREE.MeshBasicMaterial | THREE.PointsMaterial)[]) {
+      expect(material.fog).toBe(true);
+      const shader = {
+        fragmentShader: 'void main() {\n#include <fog_fragment>\n}',
+      } as never as THREE.WebGLProgramParametersWithUniforms;
+      material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+      expect(shader.fragmentShader).toContain('mix( gl_FragColor.rgb, vec3( 0.0 ), fogFactor )');
+    }
+  });
+
   it('frees what it made, and leaves the furniture its glass', () => {
     const { scene, lights, luminaire } = build();
-    for (let t = 0; t <= 12; t += 0.5) lights.update(1, t);
+    lightUp(lights);
     lights.dispose();
     expect(scene.children).toHaveLength(0);
     expect(luminaire.emissiveIntensity).toBe(0);

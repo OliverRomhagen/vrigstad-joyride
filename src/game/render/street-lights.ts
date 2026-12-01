@@ -1,10 +1,11 @@
 // The street lamps lit in the dark (#144 §9.4): the luminaire glass glows sodium orange, a soft pool of light lies on the
 // ground under each lamp, and a halo hangs just under each lit head. Pools and halos are one draw call each for every lamp,
-// placed once; only their colours change, as street-lamps.ts switches each lamp on, warms it up or lets it fail. By day
-// update() returns after one comparison. Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
+// placed once; only their colours change, as street-lamps.ts switches each lamp on, warms it up or lets it fail. Until the
+// dark can light a lamp, update() returns after one comparison, and it uploads colours only on a frame one changed.
+// Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
 import { col } from '../../world/three-legacy';
-import { type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '../street-lamps';
+import { LAMP_ON_DARK, type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '../street-lamps';
 import { glowDot } from './car-glow';
 
 // high-pressure sodium, about 2000 K (#144 §9.1); a lamp just struck glows a dim deep red
@@ -19,12 +20,24 @@ const HALO_M = 1.4;
 const HALO_DROP_M = 0.45;
 /** pools lie this far over the ground (m), and are drawn in front of the roads and pavements by the polygon offset */
 const POOL_LIFT_M = 0.04;
+/**
+ * each pool is a grid of POOL_GRID × POOL_GRID points draped over the ground, so it follows a slope and climbs a kerb. Each
+ * point takes the highest ground within one grid step of it, sampled every half step: a flat pool, or a coarse one that
+ * cut a kerb's step, would sink under a pavement higher than the ground under its middle and end in a straight line there.
+ * Over a kerb it hangs at most a kerb's height above the road beside it, where nobody can tell
+ */
+const POOL_GRID = 7;
 
-/** A lamp's light source, as lampEmitters (src/world/furniture/placement.ts) gives it: y is over the ground (m). */
+/** A lamp's light source, as lampEmitters (src/world/furniture/placement.ts) gives it: y is over the ground at the pole's foot (m). */
 export interface StreetLampEmitter {
+  /** the placement's id, for knockDown */
+  id: string;
   x: number;
   y: number;
   z: number;
+  /** where the pole stands, whose ground y is measured from */
+  footX: number;
+  footZ: number;
   coneDeg: number;
   rangeM: number;
 }
@@ -35,10 +48,22 @@ export interface StreetLightsDeps {
   doc: Pick<Document, 'createElement'>;
   emitters: readonly StreetLampEmitter[];
   groundAt(x: number, z: number): number;
-  /** the ground's up vector under (x, z), to tilt each pool onto a slope */
-  normalAt(x: number, z: number): THREE.Vector3;
   /** the glass of every lamp (StreetFurniture.materials.luminaire), owned by the furniture: lit here, never freed */
   luminaire: THREE.MeshLambertMaterial;
+}
+
+/**
+ * Fades an additive glow to black with distance, where the fog fades what is behind it to the fog's colour: mixed toward
+ * that colour instead, an unlit (black) pool or halo would add the fog's pale colour to the ground and the sky.
+ */
+function fogToBlack<M extends THREE.Material>(material: M) {
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <fog_fragment>',
+      THREE.ShaderChunk.fog_fragment.replace('fogColor', 'vec3( 0.0 )'),
+    );
+  };
+  return material;
 }
 
 export class StreetLights {
@@ -49,16 +74,23 @@ export class StreetLights {
   readonly dead: number;
   private readonly lamps: Lamp[];
   private readonly light: LampLight = { on: 0, warm: 0 };
-  private readonly pools: THREE.InstancedMesh;
+  /** each lamp's brightness and warmth as last drawn, so a frame that changes neither uploads nothing */
+  private readonly drawnOn: Float32Array;
+  private readonly drawnWarm: Float32Array;
+  /** 1 for a lamp a car knocked over (?lab=rapier): it stays dark until it's back on its foot */
+  private readonly downByLamp: Uint8Array;
+  private readonly lampById: Map<string, number>;
+  private readonly pools: THREE.Mesh;
+  private readonly poolColour: THREE.BufferAttribute;
   private readonly halos: THREE.Points;
-  private readonly haloColour: Float32Array;
+  private readonly haloColour: THREE.BufferAttribute;
   private readonly texture: THREE.CanvasTexture;
   private readonly luminaire: THREE.MeshLambertMaterial;
-  /** some lamp still wants to be on, or is warming up: update() has work to do even with no dark */
+  /** some lamp still wants to be on, or is warming up: update() has work to do even with too little dark to light one */
   private awake = false;
   private readonly _c = new THREE.Color();
 
-  constructor({ scene, doc, emitters, groundAt, normalAt, luminaire }: StreetLightsDeps) {
+  constructor({ scene, doc, emitters, groundAt, luminaire }: StreetLightsDeps) {
     this.luminaire = luminaire;
     luminaire.emissive.copy(LAMP_COLOUR);
     luminaire.emissiveIntensity = 0;
@@ -66,64 +98,57 @@ export class StreetLights {
     this.total = this.lamps.length;
     this.cycling = this.lamps.filter(l => l.fault === LampFault.CYCLING).length;
     this.dead = this.lamps.filter(l => l.fault === LampFault.DEAD).length;
+    this.drawnOn = new Float32Array(this.total);
+    this.drawnWarm = new Float32Array(this.total);
+    this.downByLamp = new Uint8Array(this.total);
+    this.lampById = new Map(emitters.map((e, i) => [e.id, i]));
     this.texture = glowDot(doc);
 
-    const n = Math.max(1, emitters.length); // an InstancedMesh or buffer of size 0 is awkward to draw; one unused slot is free
-    this.pools = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        map: this.texture,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
-        fog: false, // additive: fog would add its pale colour to a black (unlit) lamp
-      }),
-      n,
+    const pool = poolGeometry(emitters, groundAt);
+    this.poolColour = pool.getAttribute('color') as THREE.BufferAttribute;
+    this.pools = new THREE.Mesh(
+      pool,
+      fogToBlack(
+        new THREE.MeshBasicMaterial({
+          map: this.texture,
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -4,
+          polygonOffsetUnits: -4,
+        }),
+      ),
     );
     this.pools.name = 'street-lights:pools';
-    this.pools.count = emitters.length;
-    const m = new THREE.Matrix4(),
-      q = new THREE.Quaternion(),
-      p = new THREE.Vector3(),
-      s = new THREE.Vector3(),
-      up = new THREE.Vector3(0, 1, 0),
-      black = col(0x000000);
-    const haloPosition = new Float32Array(n * 3);
-    emitters.forEach((e, i) => {
-      const g = groundAt(e.x, e.z);
-      // the cone's footprint on the ground, no wider than the lamp reaches
-      const across = Math.min(2 * Math.tan((e.coneDeg * Math.PI) / 360) * e.y, e.rangeM);
-      q.setFromUnitVectors(up, normalAt(e.x, e.z));
-      this.pools.setMatrixAt(i, m.compose(p.set(e.x, g + POOL_LIFT_M, e.z), q, s.set(across, 1, across)));
-      this.pools.setColorAt(i, black);
-      haloPosition.set([e.x, g + e.y - HALO_DROP_M, e.z], i * 3);
-    });
-    this.pools.instanceColor?.setUsage(THREE.DynamicDrawUsage);
-    this.pools.computeBoundingSphere();
     this.pools.visible = false;
     this.pools.renderOrder = 1; // after the opaque ground it lies on
 
-    this.haloColour = new Float32Array(n * 3);
+    const n = Math.max(1, emitters.length); // a buffer of size 0 is awkward to draw; one unused slot is free
+    const haloPosition = new Float32Array(n * 3);
+    emitters.forEach((e, i) => {
+      haloPosition.set([e.x, groundAt(e.footX, e.footZ) + e.y - HALO_DROP_M, e.z], i * 3);
+    });
+    this.haloColour = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const halo = new THREE.BufferGeometry();
     halo.setAttribute('position', new THREE.BufferAttribute(haloPosition, 3));
-    halo.setAttribute('color', new THREE.BufferAttribute(this.haloColour, 3).setUsage(THREE.DynamicDrawUsage));
+    halo.setAttribute('color', this.haloColour);
     halo.setDrawRange(0, emitters.length);
     halo.computeBoundingSphere();
     this.halos = new THREE.Points(
       halo,
-      new THREE.PointsMaterial({
-        size: HALO_M,
-        map: this.texture,
-        vertexColors: true,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        toneMapped: false,
-        fog: false,
-      }),
+      fogToBlack(
+        new THREE.PointsMaterial({
+          size: HALO_M,
+          map: this.texture,
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          toneMapped: false,
+        }),
+      ),
     );
     this.halos.name = 'street-lights:halos';
     this.halos.visible = false;
@@ -133,36 +158,53 @@ export class StreetLights {
 
   /** Once a frame: each lamp at darkness `dark` (lightLevel's, 0 day … 1 full dark) and clock `timeS` (s). */
   update(dark: number, timeS: number) {
-    if (dark <= 0 && !this.awake) return;
+    // below LAMP_ON_DARK no lamp switches on, and with none awake every one is already drawn dark
+    if (dark < LAMP_ON_DARK && !this.awake) return;
     let on = 0,
       awake = false,
-      sum = 0;
-    const poolColour = this.pools.instanceColor;
+      sum = 0,
+      changed = false;
     for (let i = 0; i < this.lamps.length; i++) {
       const lamp = this.lamps[i],
         o = stepLamp(lamp, dark, timeS, this.light);
       awake ||= lamp.wanted;
+      if (this.downByLamp[i]) o.on = 0; // still stepped, so it's where it should be when it stands again
       if (o.on > 0) on++;
       sum += o.on;
-      // shortcut: every lamp's colour is written each frame (a few kB while it's dark); a dirty range if it ever shows in a profile
+      if (o.on === this.drawnOn[i] && o.warm === this.drawnWarm[i]) continue;
+      this.drawnOn[i] = o.on;
+      this.drawnWarm[i] = o.warm;
+      changed = true;
       const c = this._c.copy(STRUCK_COLOUR).lerp(LAMP_COLOUR, o.warm).multiplyScalar(o.on);
-      this.haloColour[i * 3] = c.r;
-      this.haloColour[i * 3 + 1] = c.g;
-      this.haloColour[i * 3 + 2] = c.b;
-      if (poolColour) {
-        c.copy(STRUCK_COLOUR)
-          .lerp(POOL_COLOUR, o.warm)
-          .multiplyScalar(o.on * POOL_STRENGTH);
-        poolColour.setXYZ(i, c.r, c.g, c.b);
+      this.haloColour.setXYZ(i, c.r, c.g, c.b);
+      c.copy(STRUCK_COLOUR)
+        .lerp(POOL_COLOUR, o.warm)
+        .multiplyScalar(o.on * POOL_STRENGTH);
+      const pool = this.poolColour.array as Float32Array,
+        first = i * POOL_GRID * POOL_GRID;
+      for (let k = first * 3; k < (first + POOL_GRID * POOL_GRID) * 3; k += 3) {
+        pool[k] = c.r;
+        pool[k + 1] = c.g;
+        pool[k + 2] = c.b;
       }
     }
     this.on = on;
     this.awake = awake;
     // one material for every lamp's glass: it glows with the share lit; the halos and pools show each lamp's own state
     this.luminaire.emissiveIntensity = this.lamps.length ? sum / this.lamps.length : 0;
-    if (poolColour) poolColour.needsUpdate = true;
-    this.halos.geometry.getAttribute('color').needsUpdate = true;
+    if (changed) this.poolColour.needsUpdate = this.haloColour.needsUpdate = true;
     this.pools.visible = this.halos.visible = on > 0;
+  }
+
+  /**
+   * A lamp knocked off its foot (?lab=rapier) goes dark, pool and halo too, and lights again once it's back on it. The
+   * ids are lampEmitters'; another prop's id is ignored.
+   */
+  knockDown(id: string, down: boolean) {
+    const i = this.lampById.get(id);
+    if (i === undefined) return;
+    this.downByLamp[i] = down ? 1 : 0;
+    if (down) this.awake = true; // so the next update draws it dark, even with too little dark to light one
   }
 
   /** Frees the pools, halos and their texture, and puts the glass back unlit; the glass's material stays the furniture's. */
@@ -171,10 +213,63 @@ export class StreetLights {
     this.halos.removeFromParent();
     this.pools.geometry.dispose();
     (this.pools.material as THREE.Material).dispose();
-    this.pools.dispose();
     this.halos.geometry.dispose();
     (this.halos.material as THREE.Material).dispose();
     this.texture.dispose();
     this.luminaire.emissiveIntensity = 0;
   }
+}
+
+/** Every lamp's pool as one mesh: a POOL_GRID × POOL_GRID grid each, draped over the ground (see POOL_GRID), unlit. */
+function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: number, z: number) => number) {
+  const g = POOL_GRID,
+    fine = 2 * (g - 1) + 1, // samples a side, every half step
+    perPool = g * g,
+    n = Math.max(1, emitters.length);
+  const position = new Float32Array(n * perPool * 3),
+    uv = new Float32Array(n * perPool * 2),
+    index: number[] = [],
+    sample = new Float32Array(fine * fine);
+  emitters.forEach((e, i) => {
+    // the cone's footprint on the ground, no wider than the lamp reaches
+    const across = Math.min(2 * Math.tan((e.coneDeg * Math.PI) / 360) * e.y, e.rangeM),
+      half = across / 2,
+      step = across / (fine - 1);
+    for (let a = 0; a < fine; a++)
+      for (let b = 0; b < fine; b++) sample[a * fine + b] = groundAt(e.x - half + b * step, e.z - half + a * step);
+    const first = i * perPool;
+    for (let a = 0; a < g; a++)
+      for (let b = 0; b < g; b++) {
+        // the highest sample within one grid step (two half steps) of this point
+        let y = -Infinity;
+        for (let da = -2; da <= 2; da++)
+          for (let db = -2; db <= 2; db++) {
+            const sa = 2 * a + da,
+              sb = 2 * b + db;
+            if (sa >= 0 && sa < fine && sb >= 0 && sb < fine) y = Math.max(y, sample[sa * fine + sb]);
+          }
+        const v = first + a * g + b;
+        position.set(
+          [e.x - half + (b * across) / (g - 1), y + POOL_LIFT_M, e.z - half + (a * across) / (g - 1)],
+          v * 3,
+        );
+        uv.set([b / (g - 1), 1 - a / (g - 1)], v * 2);
+      }
+    for (let a = 0; a < g - 1; a++)
+      for (let b = 0; b < g - 1; b++) {
+        const v = first + a * g + b;
+        index.push(v, v + g, v + 1, v + 1, v + g, v + g + 1); // counter-clockwise seen from above
+      }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geometry.setAttribute(
+    'color',
+    new THREE.BufferAttribute(new Float32Array(n * perPool * 3), 3).setUsage(THREE.DynamicDrawUsage),
+  );
+  geometry.setIndex(index);
+  geometry.setDrawRange(0, emitters.length * (g - 1) * (g - 1) * 6);
+  geometry.computeBoundingSphere();
+  return geometry;
 }

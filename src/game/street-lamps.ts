@@ -6,8 +6,8 @@ import { clamp } from '../world/math';
 import { fnv1a, hash01 } from '../world/random';
 
 /** a lamp switches on once the dark passes LAMP_ON_DARK + LAMP_ON_SPREAD × its hash, and off LAMP_OFF_GAP below that */
-const LAMP_ON_DARK = 0.15,
-  LAMP_ON_SPREAD = 0.1,
+export const LAMP_ON_DARK = 0.15;
+const LAMP_ON_SPREAD = 0.1,
   LAMP_OFF_GAP = 0.05; // the hysteresis, so a passing cloud never makes the village blink
 /** each lamp strikes up to this long (s) after it should, so the village doesn't switch on in one frame */
 const LAMP_STAGGER_S = 3;

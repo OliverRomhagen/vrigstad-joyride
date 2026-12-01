@@ -58,6 +58,8 @@ export interface RapierLabDeps {
   playerCar(): { x: number; z: number } | null;
   /** runs a function once every frame, after the cars and the player have moved */
   addFrameUpdate(update: (dt: number) => void): void;
+  /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
+  knockDown(id: string, down: boolean): void;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -177,6 +179,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     world,
     placements,
     heightByProp: specs.map(s => s.heightM),
+    knockDown: g.knockDown,
   });
   const range = g.range
     ? new ShootingRangeMeshes({

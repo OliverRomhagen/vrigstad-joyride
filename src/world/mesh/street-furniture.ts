@@ -375,6 +375,14 @@ export class StreetFurniture {
         tints.push(tinted);
         material = tinted;
       }
+      if (mesh.material === this.materials.luminaire) {
+        // a knocked lamp's glass is dark, whatever the hour: its pole broke away from its foot, and the cable with it
+        if (material === mesh.material) {
+          material = (material as THREE.MeshLambertMaterial).clone();
+          tints.push(material);
+        }
+        (material as THREE.MeshLambertMaterial).emissiveIntensity = 0;
+      }
       const part = new THREE.Mesh(mesh.geometry, material);
       part.castShadow = mesh.castShadow;
       part.receiveShadow = mesh.receiveShadow;
