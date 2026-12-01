@@ -102,7 +102,7 @@ A place to try the weapons on targets that fall (#545), with `?lab=rapier,pickad
 - **People and the props near the player join only with both flags.** `?lab=rapier` alone holds only the cars and the player, as in steps 1 to 3.
 - **People stand on the terrain** in Rapier's world, not on the curbs and floors the game draws them on: a shot at their feet can meet the ground first.
 - **The file is in every build.** `vite.config.ts` writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), with the flag on or off; only a player with `?lab=rapier` downloads it.
-- **The time step is a stand-in for #49.** The trial keeps its own clock and spreads each frame's move over its steps only because the game's cars don't move on a fixed step yet. Once #49 gives the sim its steps, Rapier steps inside them and both go.
+- **The time step is a stand-in for #49.** The trial keeps its own clock and spreads each frame's move over its steps because it came before the game's own fixed step (`src/game/sim/fixed-step.ts`, the same 1/60 s). The next part of #49 steps Rapier inside the game's steps, and its own clock goes.
 
 ## Questions for the decision
 
