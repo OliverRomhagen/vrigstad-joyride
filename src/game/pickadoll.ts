@@ -1303,9 +1303,15 @@ export class Pickadoll {
         continue;
       }
       if (l.npc.down) continue;
-      l.npc.mesh.position.y += Math.abs(Math.sin(this.clockS * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M;
+      this.hopFromGround(l.npc.mesh, Math.abs(Math.sin(this.clockS * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M);
       l.npc.mesh.legs[0].rotation.x = -1.1; // one foot held up
     }
+  }
+
+  // the crowd sets a person's height only on the game's steps, and this runs every frame, so a hop is set from the ground
+  // where they're drawn rather than added to the height: added, the hops of the frames between two steps would stack
+  private hopFromGround(mesh: { position: { x: number; y: number; z: number } }, hopM: number) {
+    mesh.position.y = this.g.world.groundAt(mesh.position.x, mesh.position.z) + hopM;
   }
 
   // dancing is drawn over the crowd's own pose: they spin and hop where they stand
@@ -1319,7 +1325,7 @@ export class Pickadoll {
       }
       const mesh = d.npc.mesh;
       mesh.rotation.y = this.clockS * DANCE_SPIN_RADS;
-      mesh.position.y += Math.abs(Math.sin(this.clockS * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M;
+      this.hopFromGround(mesh, Math.abs(Math.sin(this.clockS * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M);
     }
   }
 
@@ -1349,7 +1355,7 @@ export class Pickadoll {
         step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to STAGGER_BACK_M
       s.npc.x += s.dx * step;
       s.npc.z += s.dz * step;
-      s.npc.mesh.position.y += Math.sin(Math.PI * t) * STAGGER_HOP_M;
+      this.hopFromGround(s.npc.mesh, Math.sin(Math.PI * t) * STAGGER_HOP_M);
     }
   }
 }
