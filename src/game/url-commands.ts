@@ -22,6 +22,9 @@ export interface UrlCommandDeps {
   vehicleIds: readonly string[];
 }
 
+/** The parameters the url command treats specially, beyond listing them: by these names in the list and the checks. */
+const ParamKey = { LAB: 'lab', AT: 'at', TIME: 'time' } as const;
+
 /** A URL parameter the game reads, for `url`'s list and Tab: the values it takes (left out when free) and what it does. */
 interface UrlParam {
   readonly key: string;
@@ -36,9 +39,9 @@ interface UrlParam {
 export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
   return [
     { key: 'dev', help: 'dev mode, with any value: this console, fps, tune' },
-    { key: 'lab', help: 'lab experiments, comma-separated: the lab command lists them' },
-    { key: 'at', help: 'start at x,z[,yaw[,pitch]]; coords gives yours' },
-    { key: 'time', help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30` },
+    { key: ParamKey.LAB, help: 'lab experiments, comma-separated: the lab command lists them' },
+    { key: ParamKey.AT, help: 'start at x,z[,yaw[,pitch]]; coords gives yours' },
+    { key: ParamKey.TIME, help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30` },
     { key: 'cycle', values: ['off'], help: 'hold the clock' },
     { key: 'clouds', values: [...CLOUD_COVERS, 'off'], help: 'cloud cover' },
     { key: 'cloudQuality', values: ['low', 'high'], help: 'cloud detail' },
@@ -97,7 +100,7 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
   const byKey = new Map(params.map(p => [p.key.toLowerCase(), p]));
   // `?time=` reads a plain number, which the game clamps to the day or, unread, starts at 10:00: the hour is checked and
   // written as the console's `time` takes it, so 16:30 is 16.5 and 22 is refused
-  const hour = clockTime('time');
+  const hour = clockTime(ParamKey.TIME);
   commands.register('url', {
     usage: '[key=value …]',
     help: 'set URL parameters and load the page again (key= removes one)',
@@ -142,20 +145,20 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
           typed = word.slice(eq + 1),
           value = !typed
             ? ''
-            : key === 'time'
+            : key === ParamKey.TIME
               ? hourValue(hour.parse(typed))
               : param.values
                 ? typed.toLowerCase()
                 : typed;
         if (value && param.values && !param.values.includes(value))
           throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${typed}. ${key}= removes it.`);
-        const unknown = key === 'lab' ? unknownLabIds(value) : [];
+        const unknown = key === ParamKey.LAB ? unknownLabIds(value) : [];
         if (unknown.length)
           throw new UsageError(`No lab experiment called ${unknown.join(', ')}. Type lab for the list.`);
         next = withParam(next, key, value ? encoded(value) : null);
         keysGiven.add(key);
       }
-      if (!keysGiven.has('at')) next = withParam(next, 'at', deps.at());
+      if (!keysGiven.has(ParamKey.AT)) next = withParam(next, ParamKey.AT, deps.at());
       deps.reload(next);
       return `Loading the page again with ${next || 'no parameters'}…`;
     },
