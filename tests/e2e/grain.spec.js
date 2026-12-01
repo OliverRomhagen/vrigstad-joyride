@@ -43,10 +43,11 @@ test('grain covers canvas and UI, boils through resize, and preserves mouse/keyb
     HTMLCanvasElement.prototype.requestPointerLock = undefined;
   });
   await page.setViewportSize({ width: 800, height: 600 });
-  await page.goto('/index.html?grain=on');
+  await page.goto('/index.html?grain=on&lab=from-a-newer-preview');
   await expect(layer(page)).toBeVisible();
-  // the older parameter becomes the lab flag, so the console's lab command sees the grain as on and can switch it off
-  expect(new URL(page.url()).search).toBe('?lab=grain');
+  // the older parameter becomes the lab flag, so the console's lab command sees the grain as on and can switch it off;
+  // an experiment this build doesn't know stays in the address
+  expect(new URL(page.url()).search).toBe('?lab=from-a-newer-preview,grain');
   await expectCoverage(page);
   const texture = await layer(page).evaluate(element => element.style.backgroundImage);
   const position = await layer(page).evaluate(element => getComputedStyle(element).backgroundPosition);
