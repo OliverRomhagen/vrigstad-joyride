@@ -6,7 +6,7 @@ import { Heightfield } from '../../../src/world/heightfield';
 import { layoutPlots, type Plot } from '../../../src/world/plots';
 import { pointInPolygon, polygonBounds, segmentDistance } from '../../../src/world/polygon';
 import { RoadNetwork } from '../../../src/world/roads';
-import { makeWorld, square } from './fixture';
+import { centred, makeWorld, square } from './fixture';
 
 // An eastbound street along z = 0 from x = -200 to 200: south (+z) is its right. Plots start 5 m from its centre line.
 const STREET: Road = { c: RoadClass.STREET, n: 'Villagatan', p: [-200, 0, 200, 0], i: 1 };
@@ -23,7 +23,7 @@ function plots(
   extra: Parameters<typeof makeWorld>[0] = {},
   inWater?: (x: number, z: number) => boolean,
 ) {
-  const data = makeWorld({ size: 1000, b, r, ...extra });
+  const data = makeWorld({ bounds: centred(1000), b, r, ...extra });
   const roads = new RoadNetwork(data, new Heightfield(data));
   const fronts = houseFronts(data, roads, () => true);
   return layoutPlots({ data, roads, buildings: new BuildingIndex(data), fronts, frontEdgeM: () => FRONT_M, inWater });
@@ -176,6 +176,15 @@ describe('layoutPlots', () => {
     const [p] = plots([house(0, 10)], [STREET, driveway]);
     expect(p.driveway).toEqual({ p: [15, 2.75, 15, 14], widthM: 3.2, source: 'mapped' });
     expect(bounds(p).x1).toBeCloseTo(22, 6); // the driveway lies inside its plot, not across a boundary
+  });
+
+  it("gives a garage's mapped driveway to the plot it stands on, not a neighbour's, even when that plot has one", () => {
+    const own: Road = { c: RoadClass.SERVICE, n: '', p: [6, 14, 6, 2.75], i: 2, s: RoadUse.DRIVEWAY };
+    const garageDrive: Road = { c: RoadClass.SERVICE, n: '', p: [18, 14, 18, 2.75], i: 3, s: RoadUse.DRIVEWAY };
+    // the house, its garage beside it, and a neighbour within the garage's reach
+    const [a, b] = plots([house(0, 10, 12, 10), house(15, 10, 6, 8), house(28, 10)], [STREET, own, garageDrive]);
+    expect(a.driveway).toMatchObject({ p: [6, 2.75, 6, 14], source: 'mapped' });
+    expect(b.driveway?.source).not.toBe('mapped');
   });
 
   it('follows a bend in the street, keeping its front edge off the street', () => {

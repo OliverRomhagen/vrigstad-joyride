@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { CarBody } from '../../../../src/game/sim/car-body';
 import { PHYSICS } from '../../../../src/game/sim/physics-tunables';
 import {
+  newSegmentHit,
   PHYSICS_STEP_S,
   PhysicsWorld,
   type PhysicsWorldOptions,
@@ -21,8 +22,10 @@ function field(heightAt: (x: number, z: number) => number): PhysicsWorldOptions[
     step = 5,
     coord = (i: number) => -half + i * step;
   return {
-    samples: (half * 2) / step + 1,
-    sampleCoord: coord,
+    nx: (half * 2) / step + 1,
+    nz: (half * 2) / step + 1,
+    sampleCoordX: coord,
+    sampleCoordZ: coord,
     sampleHeight: (i, j) => heightAt(coord(i), coord(j)),
     heightAt,
   };
@@ -59,6 +62,31 @@ function drive(speed: number, z = 0, fps = 60) {
   const p = w.propPose(0, pose());
   w.dispose();
   return Math.hypot(p.x - 10, p.z);
+}
+
+// a round bale lying across a car heading east, at (10, 0), and a roadside post
+const bale = (): PropSpec => ({
+  ...mailbox(10, 0),
+  rotationY: Math.PI / 2,
+  widthM: 1.2,
+  depthM: 1.2,
+  heightM: 1.2,
+  massKg: 700,
+  round: true,
+});
+// a car driving east from x 0 at 25 m/s (90 km/h) into `prop`, stopping once its front is past where the prop stood,
+// then 6 s for the prop to settle: the game's cars aren't slowed by what they hit here
+function driveInto(prop: PropSpec) {
+  const w = world(flat, [prop]),
+    c = car(0);
+  for (let k = 0; k < 360; k++) {
+    if (c.x < 8) c.x += 25 / 60;
+    w.follow([c], null, c);
+    w.step(1 / 60);
+  }
+  const p = w.propPose(0, pose());
+  w.dispose();
+  return p;
 }
 
 describe('PhysicsWorld', () => {
@@ -544,6 +572,148 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('moves a standing prop along its path, where a shot meets it, and lets it fall on from there when knocked', () => {
+    // a board 1 m square on a post, 1.8 m tall, that the caller moves east at 4 m/s along z = 20
+    const board: PropSpec = {
+      ...mailbox(0, 20),
+      widthM: 0.1,
+      depthM: 0.1,
+      heightM: 1.8,
+      massKg: 6,
+      moves: true,
+      parts: [{ x: 0, y: 0.4, z: 0, hx: 0.5, hy: 0.5, hz: 0.025, massKg: 4 }],
+    };
+    const w = world(flat, [board]),
+      hit = newSegmentHit(),
+      p = pose(),
+      speed = 4;
+    expect(w.joined).toEqual([0]); // in the world from the start, with nothing near
+    let x = 0;
+    const frame = () => {
+      x += speed * PHYSICS_STEP_S;
+      w.moveStanding(0, x, 0, 20, 0);
+      w.step(PHYSICS_STEP_S);
+    };
+    for (let k = 0; k < 60; k++) frame();
+    expect(w.isLoose(0)).toBe(false);
+    expect(w.drawnPose(0, p).x).toBeCloseTo(4, 6); // drawn where it is: 4 m along after a second
+    expect(p.y).toBeCloseTo(0.9, 6); // standing
+    // a shot from the south, at the board's height, meets it where it is now, and not where it started
+    const at = (x: number) => w.castSegment(x, 1.3, 30, x, 1.3, 10, null, hit) && hit.prop === 0;
+    expect(at(4.3)).toBe(true); // beside the post
+    expect(hit.z).toBeCloseTo(20.025, 2); // the board's south face
+    expect(at(0.3)).toBe(false);
+    w.knockProp(0, 4.3, 1.3, 20.025, 0, 0, -10); // a shot from the south
+    for (let k = 0; k < 60; k++) frame(); // its path goes on without it
+    expect(w.isLoose(0)).toBe(true);
+    w.propPose(0, p);
+    expect(p.y).toBeLessThan(0.5); // down
+    expect(p.x).toBeGreaterThan(4.5); // having gone on east, as it was moving
+    expect(p.x).toBeLessThan(x - 1); // but not with its path
+    w.dispose();
+  });
+
+  it('puts a knocked moving target back on its path where the path has got to, and moves it on from there', () => {
+    const w = world(flat, [{ ...mailbox(0, 20), isTarget: true, moves: true }]),
+      p = pose();
+    let x = 0;
+    const frame = () => {
+      x += PHYSICS_STEP_S; // east at 1 m/s
+      w.moveStanding(0, x, 0, 20, Math.PI);
+      w.step(PHYSICS_STEP_S);
+    };
+    frame();
+    w.knockProp(0, x, 1, 20.1, 0, 0, -10);
+    for (let k = 0; k < 360; k++) frame(); // the target's reset time, 4 s, and the check once a second after it
+    expect(w.isLoose(0)).toBe(false);
+    for (let k = 0; k < 30; k++) frame();
+    w.propPose(0, p);
+    expect(p.x).toBeCloseTo(x, 6);
+    expect(p.y).toBeCloseTo(0.65, 6); // standing
+    expect(Math.abs(p.qy)).toBeCloseTo(1, 6); // turned as its path says: half a turn
+    w.dispose();
+  });
+
+  it('keeps a knocked moving target down while a loose prop lies within its reach along its rail', () => {
+    // a board on a post that reaches 2 m ahead of it, as the moose does, and a mailbox knocked down 1.8 m from the post
+    const mover: PropSpec = {
+      ...mailbox(0, 20),
+      widthM: 0.1,
+      depthM: 0.05,
+      isTarget: true,
+      moves: true,
+      parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
+    };
+    const w = world(flat, [mover, mailbox(10, 18)]),
+      bodies = (w as unknown as { propBodies: { setTranslation(v: object, wake: boolean): void }[] }).propBodies;
+    const frames = (n: number) => {
+      for (let k = 0; k < n; k++) {
+        w.followPeople([], { x: 0, z: 15 }); // the player near the range, so the mailbox is in the world for the shots
+        w.moveStanding(0, 0, 0, 20, 0); // held still on its rail
+        w.step(PHYSICS_STEP_S);
+      }
+    };
+    frames(1);
+    w.knockProp(0, 0, 1, 20.1, 0, 0, -10);
+    w.knockProp(1, 10, 1, 18.1, 0, 0, -10);
+    bodies[1].setTranslation({ x: 1.8, y: 0.3, z: 20 }, true); // under where the board would stand
+    frames(360); // the target's reset time, 4 s, and the check once a second after it
+    expect(w.isLoose(0)).toBe(true);
+    bodies[1].setTranslation({ x: 10, y: 0.3, z: 40 }, true); // out of its way
+    frames(90);
+    expect(w.isLoose(0)).toBe(false);
+    w.dispose();
+  });
+
+  it('knocks a moving prop loose when it runs into a parked car or a player standing still', () => {
+    // a 3 m board running east at 4 m/s along z = 20, its middle from x 0, toward something standing at x 10
+    const board: PropSpec = {
+      ...mailbox(0, 20),
+      widthM: 0.1,
+      depthM: 0.05,
+      heightM: 1.8,
+      moves: true,
+      parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }], // reaching 2 m ahead of its post
+    };
+    for (const what of ['car', 'player'] as const) {
+      const w = world(flat, [board]),
+        parked = car(10, 20);
+      let x = 0,
+        knockedAt = Number.NaN;
+      for (let k = 0; k < 180 && Number.isNaN(knockedAt); k++) {
+        if (what === 'car') w.follow([parked], null, parked);
+        else w.follow([], { x: 10, z: 20 }, { x: 10, z: 20 });
+        x += 4 * PHYSICS_STEP_S;
+        w.moveStanding(0, x, 0, 20, 0);
+        w.step(PHYSICS_STEP_S);
+        if (w.isLoose(0)) knockedAt = x;
+      }
+      // its nose, 2 m ahead of its post, meets the car's tail 2.4 m short of its middle, or the player's 0.3 m capsule
+      const meets = what === 'car' ? 10 - 2.4 - 2 : 10 - 0.3 - 2;
+      expect(knockedAt, what).toBeGreaterThan(meets - 0.2);
+      expect(knockedAt, what).toBeLessThan(meets + 0.05);
+      w.dispose();
+    }
+  });
+
+  it('turns a moving prop with its path, and lets it fall without the spin of its last turn', () => {
+    const w = world(flat, [{ ...mailbox(0, 20), moves: true }]),
+      p = pose();
+    // half a turn in one step: Rapier gives its body the spin that takes, 188 rad/s
+    w.moveStanding(0, 0, 0, 20, Math.PI);
+    w.step(PHYSICS_STEP_S);
+    expect(Math.abs(w.propPose(0, p).qy)).toBeCloseTo(1, 6);
+    w.knockProp(0, 0, 1, 20.1, 0, 0, 0);
+    w.step(PHYSICS_STEP_S);
+    const before = w.propPose(0, pose());
+    w.step(PHYSICS_STEP_S);
+    w.propPose(0, p);
+    // how far it turned in the step after: next to nothing, where that spin would turn it three radians
+    const dot = Math.abs(before.qx * p.qx + before.qy * p.qy + before.qz * p.qz + before.qw * p.qw);
+    expect(2 * Math.acos(Math.min(1, dot))).toBeLessThan(0.05);
+    w.dispose();
+  });
+
   it('runs fixed steps, catching up a long frame but no more than four steps at once', () => {
     const w = world(flat);
     expect(w.step(PHYSICS_STEP_S / 2)).toBe(0);
@@ -580,5 +750,94 @@ describe('PhysicsWorld', () => {
       expect(Math.hypot(p.x - 10, p.z), `hit at z ${z}`).toBeGreaterThan(2);
       w.dispose();
     }
+  });
+
+  it('rolls a round bale hit at 90 km/h on a little way, slowly, until it stops', () => {
+    const prop = driveInto(bale());
+    expect(prop.x - 10).toBeGreaterThan(5); // it rolled on
+    expect(prop.x - 10).toBeLessThan(25); // but not across the field
+    expect(Math.abs(prop.z)).toBeLessThan((prop.x - 10) / 3); // mostly along the car's way, round side first
+    expect(prop.y).toBeCloseTo(0.6, 1); // on its side still
+  });
+
+  it('brings a pyramid of bales down when a car knocks one at its foot loose', () => {
+    // 4 + 3 + 2 + 1 bales 1.5 m across, a row along x from x 10, 0.12 m apart, each above in the groove of two under it
+    const d = 1.5,
+      step = d + 0.12,
+      layer = Math.sqrt(d ** 2 - (step / 2) ** 2),
+      props: PropSpec[] = [];
+    for (let k = 0; k < 4; k++)
+      for (let i = 0; i < 4 - k; i++)
+        props.push({
+          ...bale(),
+          x: 10 + (i + k / 2) * step,
+          z: 0,
+          rotationY: Math.PI / 2,
+          depthM: d,
+          heightM: d,
+          widthM: 1.3,
+          baseY: k * layer,
+        });
+    const w = world(flat, props),
+      c = car(0, 0);
+    // stood still with the car near, the pyramid stands: anchored, nothing slides or settles
+    for (let k = 0; k < 30; k++) {
+      c.x += 0.001;
+      w.follow([c], null, c);
+      w.step(1 / 60);
+    }
+    expect(w.loosened).toEqual([]);
+    let lastY = w.propPose(9, pose()).y,
+      fastestFallMs = 0;
+    for (let t = 0; t < 3; t += 1 / 60) {
+      if (c.x < 8) c.x += 10 / 60; // into the foot at 36 km/h, then stops
+      w.follow([c], null, c);
+      w.step(1 / 60);
+      const y = w.propPose(9, pose()).y;
+      fastestFallMs = Math.max(fastestFallMs, (lastY - y) * 60);
+      lastY = y;
+    }
+    expect(w.isLoose(9)).toBe(true); // the top one too
+    // it falls as anything does: damping its whole velocity, as Rapier's linear damping does, held it under g / 2 (4.9 m/s)
+    expect(fastestFallMs).toBeGreaterThan(5.5);
+    expect(w.propPose(9, pose()).y).toBeLessThan(3 * layer + d / 2 - 0.5); // and it has come down
+    w.dispose();
+  });
+
+  it('leaves a knocked bale off its stand on a pyramid while one it lay on stays down, then puts them back together', () => {
+    // two bales 1.62 m apart at the foot, and one in their groove
+    const d = 1.5,
+      step = d + 0.12,
+      foot = (x: number): PropSpec => ({ ...bale(), x, depthM: d, heightM: d, widthM: 1.3 }),
+      props = [
+        foot(10),
+        foot(10 + step),
+        { ...foot(10 + step / 2), baseY: Math.sqrt(d ** 2 - (step / 2) ** 2), restsOn: [0, 1] },
+      ],
+      w = world(flat, props),
+      c = car(0),
+      viewer = { x: 300, z: 0 };
+    for (let k = 0; k < 2; k++) {
+      c.x += 0.5; // props join only round a car that moves
+      w.follow([c], null, c);
+    }
+    w.step(PHYSICS_STEP_S);
+    for (const i of [0, 1, 2]) w.knockProp(i, props[i].x, 1, 0, 0, 0, 0);
+    expect([...w.loosened].sort()).toEqual([0, 1, 2]);
+    // the car goes; the first foot bale is laid 80 m from the player, so it stays down, and the other two by their stands
+    w.follow([], null, viewer);
+    const bodies = (w as unknown as { propBodies: { setTranslation(v: object, wake: boolean): void }[] }).propBodies;
+    bodies[0].setTranslation({ x: 220, y: d / 2, z: 0 }, true);
+    bodies[2].setTranslation({ x: 10 + step / 2, y: d / 2, z: 6 }, true);
+    const seconds = (s: number) => {
+      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+    };
+    seconds(100);
+    expect([...w.loosened].sort()).toEqual([0, 2]); // the other foot bale is back, but not the one on top
+    bodies[0].setTranslation({ x: 10, y: d / 2, z: -6 }, true); // as far from the player as the rest
+    seconds(2);
+    expect(w.loosened).toEqual([]);
+    expect(w.propPose(2, pose()).y).toBeCloseTo(props[2].baseY + d / 2, 5);
+    w.dispose();
   });
 });

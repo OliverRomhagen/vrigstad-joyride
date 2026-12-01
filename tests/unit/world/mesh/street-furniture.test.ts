@@ -20,6 +20,8 @@ const BUDGET: Record<FurnitureModelId, number> = {
   'mailbox-stand-6': 300,
   'street-cabinet': 60,
   'roadside-post': 50, // four boxes
+  'silage-bale-white': 170, // a 12-sided lathe, its edges rounded
+  'silage-bale-green': 170,
 };
 const tris = (g?: THREE.BufferGeometry) => (g ? g.getAttribute('position').count / 3 : 0);
 const place = (

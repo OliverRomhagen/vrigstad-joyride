@@ -1,4 +1,4 @@
-// The lab garage's showroom (#3, ?lab=garage): while the garage is open, the camera sees only its own layer, which holds a dark
+// The garage's showroom (#3): while the garage is open, the camera sees only its own layer, which holds a dark
 // round room with a turntable, the car on the lift and the lights. Everything else (the workshop, the lot, the sky) stays on
 // layer 0, out of the picture, so the car stands alone. Dragging turns the car's model and the plate, not the car itself.
 import * as THREE from 'three';

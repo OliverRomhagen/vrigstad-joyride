@@ -433,7 +433,8 @@ export function industrialFences({
       const n = Math.max(1, Math.ceil(length / INDUSTRIAL_PIECE_M));
       for (let k = 0; k < n; k++) {
         let [x0, z0] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
-        let [x1, z1] = [ax + ((bx - ax) * (k + 1)) / n, az + ((bz - az) * (k + 1)) / n];
+        // the last piece ends exactly on the edge's end, which the next edge's first piece starts on
+        let [x1, z1] = k + 1 === n ? [bx, bz] : [ax + ((bx - ax) * (k + 1)) / n, az + ((bz - az) * (k + 1)) / n];
         if (!free(x0, z0, x1, z1)) {
           // the edge runs along a road: the fence stands back from it, inside the area, as far as it must
           const inset = crossedByRoad(x0, z0, x1, z1)
