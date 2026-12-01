@@ -178,6 +178,15 @@ describe('layoutPlots', () => {
     expect(bounds(p).x1).toBeCloseTo(22, 6); // the driveway lies inside its plot, not across a boundary
   });
 
+  it("gives a garage's mapped driveway to the plot it stands on, not a neighbour's, even when that plot has one", () => {
+    const own: Road = { c: RoadClass.SERVICE, n: '', p: [6, 14, 6, 2.75], i: 2, s: RoadUse.DRIVEWAY };
+    const garageDrive: Road = { c: RoadClass.SERVICE, n: '', p: [18, 14, 18, 2.75], i: 3, s: RoadUse.DRIVEWAY };
+    // the house, its garage beside it, and a neighbour within the garage's reach
+    const [a, b] = plots([house(0, 10, 12, 10), house(15, 10, 6, 8), house(28, 10)], [STREET, own, garageDrive]);
+    expect(a.driveway).toMatchObject({ p: [6, 2.75, 6, 14], source: 'mapped' });
+    expect(b.driveway?.source).not.toBe('mapped');
+  });
+
   it('follows a bend in the street, keeping its front edge off the street', () => {
     const bend: Road = { c: RoadClass.STREET, n: 'Krokgatan', p: [-200, 0, 0, 0, 0, 200], i: 1 };
     // a house in the inside of the bend, 5 m from the eastbound leg and 8 m from the southbound one
