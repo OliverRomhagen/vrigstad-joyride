@@ -16,7 +16,7 @@ import type { PlayerPose } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
-import { FixedStep, STEP_S } from './sim/fixed-step';
+import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from './sim/fixed-step';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -201,7 +201,7 @@ export class GameLoop {
     requestAnimationFrame(this.frame);
     const workStart = performance.now(),
       frameS = (now - this.last) / 1000,
-      dt = clamp(frameS, 0, 0.05); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
+      dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
     this.last = now;
     if (game.paused) return this.draw(); // a resize clears the canvas, so keep drawing
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
