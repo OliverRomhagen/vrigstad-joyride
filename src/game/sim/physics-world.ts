@@ -94,6 +94,16 @@ export interface PropSpec {
    */
   isTarget?: boolean;
   /**
+   * Round, lying on its side: a cylinder `heightM` across and `widthM` long, its axis along its own x, so it rolls once
+   * knocked, slowed by PHYSICS.ROLL_DAMPING_PER_S. A round bale.
+   */
+  round?: true;
+  /**
+   * The props it lies on, by index: a bale on a pyramid. It goes back on its stand only with them, or once they're back,
+   * as its stand is on top of theirs.
+   */
+  restsOn?: readonly number[];
+  /**
    * It moves while it stands, along a path the caller gives it every frame (`moveStanding`): a moving target. In the
    * world from the start, as a target, and anchored to a body the world moves rather than a fixed one.
    */
@@ -191,6 +201,9 @@ interface Target {
 }
 
 const _v = { x: 0, y: 0, z: 0 };
+const _vel = { x: 0, y: 0, z: 0 }; // a rolling bale's velocity, read and written back each step
+/** a quarter turn about z, which lays Rapier's upright cylinder along x */
+const Z_TO_X = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
 const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it's given, so one serves every call
 // where a body is and how it is turned, read into these: without one, Rapier makes a new object on every read, and
 // these are read every step for every loose prop, and every frame for every one drawn
@@ -206,6 +219,10 @@ export class PhysicsWorld {
   readonly joined: number[] = [];
   /** the props knocked loose and not yet back on their stands, by index, in the order they came loose */
   readonly loosened: number[] = [];
+  /** the loose round props (bales), whose roll across the ground is slowed each step (dampRolls) */
+  private readonly rolling: number[] = [];
+  /** the spin damping the rolling bales were given, so dampRolls sees when `physics.roll-damping` changes (1/s) */
+  private rollDampingSet = PHYSICS.ROLL_DAMPING_PER_S;
   private readonly R: Rapier;
   private readonly world: InstanceType<Rapier['World']>;
   /** the ground as drawn, where the people, the cars and the player stand (PhysicsWorldOptions.groundAt) */
@@ -541,6 +558,7 @@ export class PhysicsWorld {
       for (const i of this.movers) this.moveMover(i, f);
       for (const i of this.loosened) this.keepPrev(i);
       this.world.step(this.events);
+      this.dampRolls();
       this.events.drainCollisionEvents(this.loosenTouched);
       if (++this.stepCount % RESPAWN_CHECK_STEPS === 0) {
         this.respawnFarAway();
@@ -1004,7 +1022,10 @@ export class PhysicsWorld {
         .setRotation(yaw(s[k + 3])),
     );
     const collider = this.world.createCollider(
-      R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
+      (p.round
+        ? R.ColliderDesc.cylinder(p.widthM / 2, p.heightM / 2).setRotation(Z_TO_X) // Rapier's cylinder stands along y
+        : R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
+      )
         .setMass(p.massKg)
         .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
       body,
@@ -1039,7 +1060,8 @@ export class PhysicsWorld {
    * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player is far from and
    * whose stand is free of cars and of the loose props that stay down, and every target knocked PHYSICS.TARGET_RESET_S
    * ago with nothing near its stand (`standClear`); one that isn't put back is tried again at the next check. Props that
-   * lie on each other's stands go back together: waiting for each other, they never would.
+   * lie on each other's stands go back together: waiting for each other, they never would. A bale on a pyramid waits
+   * for the ones under it (`restsOn`), or it would be anchored in the air above where they lie.
    */
   private respawnFarAway() {
     const { R, loosened, goesBackByProp } = this,
@@ -1063,12 +1085,16 @@ export class PhysicsWorld {
       goesBackByProp[i] = 1;
       goingBack++;
     }
-    // then not the ones with a prop that stays down on their stand; each one that stays may hold back another. Not the
-    // targets: `standClear` has found no loose prop near theirs, going back or not
+    // then not the ones with a prop that stays down on their stand, or under them; each one that stays may hold back
+    // another. Not the targets: `standClear` has found no loose prop near theirs, going back or not
     for (let held = true; held && goingBack > 0; ) {
       held = false;
       for (const i of loosened)
-        if (goesBackByProp[i] && !this.props[i].isTarget && !this.standIsClearOfProps(i)) {
+        if (
+          goesBackByProp[i] &&
+          !this.props[i].isTarget &&
+          (!this.standIsClearOfProps(i) || this.restsOnOneStayingDown(i))
+        ) {
           goesBackByProp[i] = 0;
           goingBack--;
           held = true;
@@ -1094,6 +1120,12 @@ export class PhysicsWorld {
       this.hasPrev[i] = 0;
       loosened.splice(k, 1);
     }
+  }
+
+  /** Whether a prop that prop i lies on is knocked and stays down in this check: anchored or going back, it holds i up. */
+  private restsOnOneStayingDown(i: number) {
+    for (const j of this.props[i].restsOn ?? []) if (this.looseByProp[j] && !this.goesBackByProp[j]) return true;
+    return false;
   }
 
   /** Whether prop i's stand is free of the cars, the player, the people and the other loose props. */
@@ -1193,6 +1225,34 @@ export class PhysicsWorld {
     return false;
   }
 
+  /**
+   * Slows each rolling bale's speed across the ground by PHYSICS.ROLL_DAMPING_PER_S, not its fall: Rapier's linear damping
+   * would slow that too, so a pyramid's upper bales would float down. Rapier has no rolling resistance, and spin damping
+   * alone lets a bale slide on for 60 m. A bale back on its stand drops out. A change to the damping (`tune set`) reaches
+   * the spin of those rolling already, as their speed.
+   */
+  private dampRolls() {
+    const damping = PHYSICS.ROLL_DAMPING_PER_S,
+      k = Math.exp(-damping * PHYSICS_STEP_S),
+      retuned = damping !== this.rollDampingSet;
+    this.rollDampingSet = damping;
+    for (let n = this.rolling.length - 1; n >= 0; n--) {
+      const i = this.rolling[n]!,
+        body = this.propBodies[i];
+      if (!body || !this.looseByProp[i]) {
+        this.rolling[n] = this.rolling[this.rolling.length - 1]!;
+        this.rolling.pop();
+        continue;
+      }
+      if (retuned) body.setAngularDamping(damping);
+      if (body.isSleeping()) continue;
+      const v = body.linvel(_vel);
+      v.x *= k;
+      v.z *= k;
+      body.setLinvel(v, false);
+    }
+  }
+
   private setLoose(i: number) {
     if (this.looseByProp[i]) return;
     this.looseByProp[i] = 1;
@@ -1202,6 +1262,11 @@ export class PhysicsWorld {
     const body = this.propBodies[i];
     if (!body) return;
     body.setBodyType(this.R.RigidBodyType.Dynamic, true);
+    if (this.props[i].round) {
+      // a car moved by the game can't be pushed back, so it hands a bale its own speed; this lets it roll a few metres, slowly
+      body.setAngularDamping(PHYSICS.ROLL_DAMPING_PER_S);
+      if (!this.rolling.includes(i)) this.rolling.push(i);
+    }
     if (this.props[i].moves) {
       // it goes on as it was moving: a running moose falls forward
       const v = this.standVelocity,

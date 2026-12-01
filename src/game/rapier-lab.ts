@@ -3,6 +3,7 @@
 // ordinary import would put its 1.65 MB inside every player's page, flag or no flag.
 import * as THREE from 'three';
 import type { WorldData } from '../world/data';
+import { placementFeet } from '../world/furniture/bales';
 import type { FurnitureKind, FurnitureModelId } from '../world/furniture/definitions';
 import type { FurniturePlacement } from '../world/furniture/placement';
 import { FURNITURE_MODELS, type StreetFurniture } from '../world/mesh/street-furniture';
@@ -27,6 +28,8 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'wheelie-bin': 25,
   'waste-bin': 15,
   'street-lamp': 120, // a steel pole, which on a real road is built to break away from its foot when a car hits it
+  'roadside-post': 3, // a hollow plastic post, made to give way
+  'silage-bale': 700, // wrapped grass, 1.5 m across and 1.3 m long
 };
 /**
  * A street lamp collides as its pole, this thick (m), with its arm and head as a second box at the top: one box round
@@ -112,24 +115,28 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   const loadMs = performance.now() - t0;
 
   const placements: FurniturePlacement[] = [],
-    specs: PropSpec[] = [];
-  for (const p of g.placements) {
+    specs: PropSpec[] = [],
+    feet = placementFeet(g.placements, g.groundAt);
+  for (const [k, p] of g.placements.entries()) {
     const massKg = PROP_MASS_KG[p.kind];
     if (massKg === undefined) continue;
+    const foot = feet[k];
     const size = modelSize(p.modelId),
       s = p.scale,
       heightM = size.heightM * s,
       isLamp = p.kind === 'street-lamp';
     placements.push(p);
     specs.push({
-      x: p.x,
-      z: p.z,
+      // where it is drawn: a bale on a pyramid lies in the groove of those under it
+      x: foot.x,
+      z: foot.z,
       rotationY: p.rotationY,
-      baseY: g.groundAt(p.x, p.z),
+      baseY: foot.y,
       widthM: (isLamp ? LAMP_POLE_M : size.widthM) * s,
       depthM: (isLamp ? LAMP_POLE_M : size.depthM) * s,
       heightM,
       massKg: isLamp ? massKg * (1 - LAMP_ARM_SHARE) : massKg,
+      round: p.kind === 'silage-bale' || undefined,
       parts: isLamp
         ? [
             {
@@ -146,6 +153,11 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
         : undefined,
     });
   }
+  // a bale on a pyramid, by the indices of the ones it lies on, so it goes back on its stand only with them
+  const specById = new Map(placements.map((p, i) => [p.id, i]));
+  placements.forEach((p, i) => {
+    if (p.restsOn) specs[i].restsOn = p.restsOn.flatMap(id => specById.get(id) ?? []);
+  });
   // the shooting range's targets go after the street furniture, so the furniture's indices match its placements
   const standing = g.range ? targetSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
     movers = g.range ? moverSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
