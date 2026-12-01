@@ -19,7 +19,7 @@ import {
   type PropSpec,
   type Rapier,
 } from './sim/physics-world';
-import { rangeBlocks, targetSpecs } from './sim/shooting-range';
+import { MOVING_TARGETS, type MoverPose, moverPose, moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
 
 /** what a car can knock over, and what each weighs (kg) */
 const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
@@ -78,11 +78,15 @@ export interface RapierLabState {
   readonly steps: number;
   /** the people near the player that the world holds */
   readonly people: number;
-  /** the shooting range's targets (#545), and how many are down right now */
+  /** the shooting range's targets (#545), the moving ones included, and how many are down right now */
   readonly targets: number;
   readonly targetsDown: number;
+  /** of the targets, the ones that move */
+  readonly movers: number;
   /** the world itself, for the weapons' ray casts (?lab=pickadoll), null once it has failed; not for the test hook */
   readonly world: PhysicsWorld | null;
+  /** the model of the target that is prop i, for a shot's splat to stick to (?lab=pickadoll); null for other props */
+  targetMesh(i: number): THREE.Object3D | null;
 }
 
 /** A model's size: across, front to back and up from its foot (m), from its own geometry, as a stand's width depends on its boxes. */
@@ -155,11 +159,14 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     if (p.restsOn) specs[i].restsOn = p.restsOn.flatMap(id => specById.get(id) ?? []);
   });
   // the shooting range's targets go after the street furniture, so the furniture's indices match its placements
-  const targets = g.range ? targetSpecs(g.groundAt).map(t => specs.push(t) - 1) : [];
+  const standing = g.range ? targetSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
+    movers = g.range ? moverSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
+    targets = [...standing, ...movers];
   const t1 = performance.now();
   const world = new PhysicsWorld(R, {
     data: g.data,
     heightfield: g.heightfield,
+    groundAt: g.groundAt,
     props: specs,
     blocks: [...(g.range ? rangeBlocks(g.groundAt) : []), kioskBlock(g.heightfield)],
   });
@@ -172,9 +179,19 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     heightByProp: specs.map(s => s.heightM),
   });
   const range = g.range
-    ? new ShootingRangeMeshes({ scene: g.scene, groundAt: g.groundAt, boxGeo, paintMat, world, targets })
+    ? new ShootingRangeMeshes({
+        scene: g.scene,
+        groundAt: g.groundAt,
+        boxGeo,
+        paintMat,
+        world,
+        targets: standing,
+        movers,
+      })
     : null;
-  const now = () => performance.now();
+  const now = () => performance.now(),
+    moverAt: MoverPose = { x: 0, z: 0, rotationY: 0 };
+  let rangeS = 0; // the game's time since the range was built, which the movers run by (s)
   // An experiment that fails only warns (AGENTS.md, Lab experiments), also once it runs: an error thrown here would end
   // every frame before the camera, the HUD and the drawing, so the first one stops the physics, and the game plays on
   let failed = false;
@@ -184,6 +201,11 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       const viewer = g.playerCar() ?? g.player;
       world.follow(g.cars, g.inCar() ? null : g.player, viewer);
       if (g.people) world.followPeople(g.people, viewer);
+      rangeS += dt;
+      for (let k = 0; k < movers.length; k++) {
+        const at = moverPose(MOVING_TARGETS[k], rangeS, moverAt);
+        world.moveStanding(movers[k], at.x, g.groundAt(at.x, at.z), at.z, at.rotationY);
+      }
       world.step(dt, now);
       draw.update();
       range?.update();
@@ -218,6 +240,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return world.people;
     },
     targets: targets.length,
+    movers: movers.length,
     get targetsDown() {
       let n = 0;
       for (const i of targets) if (world.isLoose(i)) n++;
@@ -226,6 +249,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     get world() {
       return failed ? null : world; // stopped: the weapons go back to their own checks
     },
+    targetMesh: i => range?.meshOf(i) ?? null,
   };
 }
 

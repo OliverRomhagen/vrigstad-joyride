@@ -1,7 +1,7 @@
 import '../three-legacy';
 import * as THREE from 'three';
 import { type BuildingShape, forEachBuilding } from '../buildings';
-import { ChunkLists } from '../chunks';
+import { ChunkMap } from '../chunks';
 import type { Building, WorldData } from '../data';
 import type { Heightfield } from '../heightfield';
 
@@ -124,16 +124,16 @@ export class PaintedBuildingShells {
     heightfield: Pick<Heightfield, 'heightAt'>,
     { material, colours, extra, wallDrop }: PaintedShellOptions,
   ) {
-    // each chunk's vertices: x, y, z, then red, green, blue
-    const chunks = new ChunkLists<number>();
-    let vertices: number[] = [];
-    const emit: EmitVertex = (x, y, z, c) => {
-      vertices.push(x, y, z, c.r, c.g, c.b);
-    };
+    // each chunk's vertices: three numbers each in both lists, x, y, z and red, green, blue
+    const chunks = new ChunkMap(() => ({ positions: [] as number[], vertexColours: [] as number[] }));
     forEachBuilding(data, heightfield, shape => {
       const paint = colours(shape);
       if (!paint) return;
-      vertices = chunks.at(shape.centre.x, shape.centre.z);
+      const { positions, vertexColours } = chunks.at(shape.centre.x, shape.centre.z);
+      const emit: EmitVertex = (x, y, z, c) => {
+        positions.push(x, y, z);
+        vertexColours.push(c.r, c.g, c.b);
+      };
       eachShellVertex(
         shape,
         (x, y, z, surface) => {
@@ -143,15 +143,7 @@ export class PaintedBuildingShells {
       );
       extra?.(shape, emit);
     });
-    this.meshes = chunks.all.map(chunk => {
-      const positions: number[] = [];
-      const vertexColours: number[] = [];
-      for (let i = 0; i < chunk.length; i += 6) {
-        positions.push(chunk[i], chunk[i + 1], chunk[i + 2]);
-        vertexColours.push(chunk[i + 3], chunk[i + 4], chunk[i + 5]);
-      }
-      return shellMesh(positions, material, vertexColours);
-    });
+    this.meshes = chunks.all.map(({ positions, vertexColours }) => shellMesh(positions, material, vertexColours));
   }
 
   dispose() {
