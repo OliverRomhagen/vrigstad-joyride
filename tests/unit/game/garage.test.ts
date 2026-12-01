@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Car } from '../../../src/game/cars';
+import { type Car, NO_FLAT } from '../../../src/game/cars';
 import { DECAL_KR, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '../../../src/game/economy';
 import { GARAGE_SHELVES, GARAGE_TAB_IDS, GARAGE_TABS, Garage } from '../../../src/game/garage';
 import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
@@ -10,7 +10,7 @@ import { newGameState } from '../../../src/game/state';
 
 const LIFT = { x: 50, z: 0 };
 
-// You drive `car` onto the workshop's lift with `kr` in your pocket; E there opens the garage, not the lift's menus.
+// You drive `car` onto the workshop's lift with `kr` in your pocket; E there opens the garage.
 function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
   const type = o.type ?? 'volvo',
     toasts: string[] = [],
@@ -23,6 +23,7 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
     decal: null,
     limiterOff: false,
     dmg: 0,
+    flat: NO_FLAT,
     x: LIFT.x + 1,
     z: LIFT.z,
     v: 0,
@@ -37,18 +38,16 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
       return police.stars;
     },
     openMenu: () => {
-      throw new Error('the lift menu opened instead of the garage');
+      throw new Error('a menu opened on the lift instead of the garage');
     },
     toast: m => void toasts.push(m),
     atSkroten: () => false,
     liftAt: LIFT,
     modelId: () => undefined,
     carName: () => 'Volvo 240',
-    warmPaint: () => {},
     wallet,
     sellCar: () => {},
-    getOut: () => {},
-    garage: c => garage.open(c),
+    openGarage: c => void garage.open(c),
   });
   const garage = new Garage({ skroten, game, wallet, carName: () => 'Volvo 240' });
   // picks the choice named `name` on shelf `cat`
@@ -62,8 +61,8 @@ function onLift(o: { type?: CarType; car?: Partial<Car>; kr?: number } = {}) {
   return { skroten, garage, car, game, wallet, toasts, police, pick };
 }
 
-describe("Plåt-Pelle's garage (?lab=garage)", () => {
-  it('opens instead of the lift menus, on the shelf to mend a damaged car', () => {
+describe("Plåt-Pelle's garage", () => {
+  it('opens when you press E on the lift, on the shelf to mend a damaged car', () => {
     const t = onLift({ car: { dmg: 40 } });
     expect(t.skroten.open()).toBe(true);
     expect(t.garage.isOpen).toBe(true);
@@ -85,6 +84,42 @@ describe("Plåt-Pelle's garage (?lab=garage)", () => {
     t.garage.close();
     expect(t.car.color).toBe(own);
     expect(t.wallet.kr).toBe(0);
+  });
+
+  it('names a flat tyre on the mending shelf, alone or with the damage', () => {
+    const flat = onLift({ car: { dmg: 0, flat: 1 } });
+    flat.skroten.open();
+    expect(flat.garage.line()).toContain('Punka, va?');
+    const both = onLift({ car: { dmg: 40, flat: 2 } });
+    both.skroten.open();
+    expect(both.garage.line()).toContain('tilltufsad, å punka på köpet');
+    const dented = onLift({ car: { dmg: 40 } });
+    dented.skroten.open();
+    expect(dented.garage.line()).not.toContain('punka');
+  });
+
+  it('shows the car mended once Laga is picked, while its damage and the bill stay until you pay', () => {
+    const t = onLift({ car: { dmg: 40 }, kr: 5000 }),
+      other = onLift({ car: { dmg: 40 } }).car;
+    t.skroten.open();
+    expect(t.garage.showsMended(t.car)).toBe(false);
+    t.pick(GARAGE_SHELVES.FIX, 'Laga');
+    expect(t.garage.showsMended(t.car)).toBe(true);
+    expect(t.garage.showsMended(other)).toBe(false); // only the car on the lift
+    expect(t.car.dmg).toBe(40);
+    const { kr } = t.garage.bill();
+    expect(kr).toBeGreaterThan(0);
+    t.garage.undo();
+    expect(t.garage.showsMended(t.car)).toBe(false);
+    t.pick(GARAGE_SHELVES.FIX, 'Laga');
+    t.garage.close();
+    expect(t.garage.showsMended(t.car)).toBe(false); // left without paying: the damage shows again
+    t.skroten.open();
+    t.pick(GARAGE_SHELVES.FIX, 'Laga');
+    expect(t.garage.pay()).toBe(true);
+    expect(t.wallet.kr).toBe(5000 - kr);
+    expect(t.car.dmg).toBe(0);
+    expect(t.garage.showsMended(t.car)).toBe(false); // mended for real, with nothing left to pick
   });
 
   it('pays one bill for every pick, and Plåt-Pelle does each job', () => {

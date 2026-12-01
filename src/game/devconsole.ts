@@ -2,7 +2,7 @@
 // each module registers its own. Keys typed into it stop here, so they never reach the game's keydown handler and never
 // drive the player.
 import { clamp } from '../world/math';
-import type { Commands } from './commands';
+import { type Commands, PARAM_LINE } from './commands';
 import { tabComplete } from './console-complete';
 import type { Input } from './input';
 
@@ -168,7 +168,11 @@ export class DevConsole {
 
   private print(text: string, cls?: string) {
     const li = document.createElement('li');
-    li.textContent = text; // textContent: command output is never HTML
+    // as text, never HTML
+    text.split('\n').forEach((line, i) => {
+      if (i) li.append('\n');
+      li.append(...(line.startsWith(PARAM_LINE) ? wrapAtBars(line) : [line]));
+    });
     if (cls) {
       li.className = cls;
       li.setAttribute('aria-hidden', 'true');
@@ -210,4 +214,15 @@ export class DevConsole {
       this.showUsage();
     }
   }
+}
+
+// A list of options (`amazon|xc70`) has no spaces to wrap at: it wraps after a bar, and only there.
+function wrapAtBars(line: string): (string | Node)[] {
+  return line.split(/([^\s|]+\|)/).flatMap((part): (string | Node)[] => {
+    if (!part.endsWith('|')) return [part];
+    const option = document.createElement('span');
+    option.className = 'option';
+    option.textContent = part;
+    return [option, document.createElement('wbr')];
+  });
 }
