@@ -13,6 +13,5 @@ export default defineConfig({
   },
   // compiles the runes in .svelte.ts modules (src/game/settings.svelte.ts), as the pages' build does
   plugins: [svelte()],
-  // 5 s is too short when 110 test files start workers on a few cores: unrelated tests then time out at random
-  test: { include: ['tests/unit/**/*.test.ts'], testTimeout: 30_000 },
+  test: { include: ['tests/unit/**/*.test.ts'] },
 });
