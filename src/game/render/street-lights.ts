@@ -166,7 +166,9 @@ export class StreetLights {
     let on = 0,
       awake = false,
       sum = 0,
-      changed = false;
+      changed = false,
+      lo = this.lamps.length,
+      hi = -1;
     for (let i = 0; i < this.lamps.length; i++) {
       const lamp = this.lamps[i],
         o = stepLamp(lamp, dark, timeS, this.light);
@@ -178,10 +180,9 @@ export class StreetLights {
       this.drawnOnByLamp[i] = o.on;
       this.drawnWarmByLamp[i] = o.warm;
       changed = true;
+      lo = Math.min(lo, i);
+      hi = i;
       const first = i * POOL_GRID * POOL_GRID;
-      // upload only this lamp's colours: a cycling lamp warms up all night, and the whole pool buffer is ~270 kB
-      this.poolColour.addUpdateRange(first * 3, POOL_GRID * POOL_GRID * 3);
-      this.haloColour.addUpdateRange(i * 3, 3);
       const c = this._c.copy(STRUCK_COLOUR).lerp(LAMP_COLOUR, o.warm).multiplyScalar(o.on);
       this.haloColour.setXYZ(i, c.r, c.g, c.b);
       c.copy(STRUCK_COLOUR)
@@ -198,7 +199,14 @@ export class StreetLights {
     this.awake = awake;
     // one material for every lamp's glass: it glows with the share lit; the halos and pools show each lamp's own state
     this.luminaire.emissiveIntensity = this.lamps.length ? sum / this.lamps.length : 0;
-    if (changed) this.poolColour.needsUpdate = this.haloColour.needsUpdate = true;
+    if (changed) {
+      // one range per buffer, from the first changed lamp to the last: a cycling lamp warms up all night, and the whole
+      // pool buffer is ~270 kB; a range per lamp would allocate hundreds of objects a frame
+      const perPool = POOL_GRID * POOL_GRID * 3;
+      this.poolColour.addUpdateRange(lo * perPool, (hi - lo + 1) * perPool);
+      this.haloColour.addUpdateRange(lo * 3, (hi - lo + 1) * 3);
+      this.poolColour.needsUpdate = this.haloColour.needsUpdate = true;
+    }
     this.pools.visible = this.halos.visible = on > 0;
   }
 
@@ -253,10 +261,18 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
           g0 = at(ca, cb);
         // the slope on each side of the point, per half step: a sample is measured against the slope of its own side, so
         // a hollow or a road's camber lifts nothing, and a kerb's step still lifts what sits above that side's slope
-        const bx = cb > 0 ? g0 - at(ca, cb - 1) : null,
-          ax = cb < fine - 1 ? at(ca, cb + 1) - g0 : null,
-          bz = ca > 0 ? g0 - at(ca - 1, cb) : null,
-          az = ca < fine - 1 ? at(ca + 1, cb) - g0 : null;
+        // a step in the near half step isn't extrapolated: a side's slope is the gentler of its near half step and the
+        // one beyond it, or 0 where they disagree in sign
+        const side = (near: number, beyond: number | null) =>
+          beyond === null || near * beyond < 0
+            ? beyond === null
+              ? near
+              : 0
+            : Math.sign(near) * Math.min(Math.abs(near), Math.abs(beyond));
+        const bx = cb > 0 ? side(g0 - at(ca, cb - 1), cb > 1 ? at(ca, cb - 1) - at(ca, cb - 2) : null) : null,
+          ax = cb < fine - 1 ? side(at(ca, cb + 1) - g0, cb < fine - 2 ? at(ca, cb + 2) - at(ca, cb + 1) : null) : null,
+          bz = ca > 0 ? side(g0 - at(ca - 1, cb), ca > 1 ? at(ca - 1, cb) - at(ca - 2, cb) : null) : null,
+          az = ca < fine - 1 ? side(at(ca + 1, cb) - g0, ca < fine - 2 ? at(ca + 2, cb) - at(ca + 1, cb) : null) : null;
         // lifted by the most any sample within one grid step (two half steps) rises above that slope
         let lift = 0;
         for (let da = -2; da <= 2; da++)

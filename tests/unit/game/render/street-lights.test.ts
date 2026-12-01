@@ -58,6 +58,8 @@ describe('StreetLights (#144 §9.4)', () => {
           y = near[k][1] + t * (near[k + 1][1] - near[k][1]);
         expect(y, `z ${z}`).toBeGreaterThanOrEqual(ground(0, z));
       }
+    // on the pavement, past the kerb, it lies on the pavement: the kerb's step isn't extrapolated up the other side
+    for (const [x, y, z] of pts.filter(([, , pz]) => pz >= 1.5)) expect(y, `${x}, ${z}`).toBeCloseTo(0.19, 5);
     // far out on the road it lies on the road, not lifted to the pavement
     expect(pts.find(([x, , z]) => Math.abs(x) < 1e-6 && z < -9)![1]).toBeCloseTo(0.04, 5);
   });
