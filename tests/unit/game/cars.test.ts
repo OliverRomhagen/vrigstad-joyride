@@ -111,7 +111,10 @@ describe('Fleet.pruneAbandoned', () => {
   const at = (cars: Fleet, x: number, mode: CarMode) => cars.add(car('volvo', x, 0, 0, mode));
   const pruned = (cars: Fleet, keep: Car | null = null) => {
     const gone: Car[] = [];
-    cars.pruneAbandoned({ x: 0, z: 0 }, keep, c => gone.push(c));
+    cars.pruneAbandoned({ x: 0, z: 0 }, keep, c => {
+      cars.remove(c);
+      gone.push(c);
+    });
     return gone;
   };
 
@@ -126,10 +129,20 @@ describe('Fleet.pruneAbandoned', () => {
     expect(pruned(cars, last)).toEqual([far]);
   });
 
-  it('keeps a car for sale on Skroten’s lot', () => {
+  it('keeps a car for sale on Skroten’s lot, and one you bought there', () => {
     const { cars } = fleet();
     at(cars, 500, CarMode.IDLE).saleKr = 9000;
+    at(cars, 500, CarMode.IDLE).bought = true;
     expect(pruned(cars)).toEqual([]);
+  });
+
+  it('replaces a car it takes away, so the village keeps its parked cars', () => {
+    const { cars } = fleet({ r: [STREET] });
+    cars.parkCars();
+    at(cars, 500, CarMode.IDLE);
+    const before = cars.cars.length;
+    expect(pruned(cars)).toHaveLength(1);
+    expect(cars.cars.length).toBe(before); // one gone, one parked in its place
   });
 });
 
