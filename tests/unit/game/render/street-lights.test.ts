@@ -98,6 +98,13 @@ describe('StreetLights (#144 §9.4)', () => {
       expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
   });
 
+  it('keeps a raised strip one half step wide on a slope from lifting the pool past 0.24 m', () => {
+    // the strip moves the half steps on either side of it by as much, so neither tells the slope better: keep the near one
+    const ground = (_x: number, z: number) => -0.08 * z + (z >= -10.2 && z < -8.2 ? 0.15 : 0);
+    for (const [x, y, z] of poolPoints(build(1, ground).pools, 0))
+      expect(y - ground(x, z), `${x}, ${z}`).toBeLessThanOrEqual(0.24 + 0.04 + 1e-6);
+  });
+
   it.each([
     // the pool is 18 m across round (0, −1.25): points every 3 m, the ground sampled every 1.5 m, so 1.5 is halfway
     ['a crown, 10 % each side', (x: number) => -0.1 * Math.abs(x - 1.5)],

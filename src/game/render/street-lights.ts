@@ -234,10 +234,11 @@ export class StreetLights {
   }
 }
 
-/** a side's slope per half step: the near half step's, or the one beyond it when that agrees better with the other side's */
+/** a side's slope per half step: the near half step's, or the one beyond it when that agrees clearly better with the other side's */
 function sideSlope(near: number | null, beyond: number | null, other: number | null) {
   if (near === null || beyond === null || other === null) return near;
-  return Math.abs(beyond - other) < Math.abs(near - other) ? beyond : near;
+  // clearly better only: a strip one half step wide moves both by as much, and a tie must keep the near one
+  return Math.abs(beyond - other) < Math.abs(near - other) / 2 ? beyond : near;
 }
 
 /** Every lamp's pool as one mesh: a POOL_GRID × POOL_GRID grid each, draped over the ground (see POOL_GRID), unlit. */
