@@ -1,0 +1,1 @@
+import{Ct as e}from"./C56nYijb.js";e();
