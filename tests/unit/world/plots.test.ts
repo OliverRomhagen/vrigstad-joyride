@@ -6,7 +6,7 @@ import { Heightfield } from '../../../src/world/heightfield';
 import { layoutPlots, type Plot } from '../../../src/world/plots';
 import { pointInPolygon, polygonBounds, segmentDistance } from '../../../src/world/polygon';
 import { RoadNetwork } from '../../../src/world/roads';
-import { makeWorld, square } from './fixture';
+import { centred, makeWorld, square } from './fixture';
 
 // An eastbound street along z = 0 from x = -200 to 200: south (+z) is its right. Plots start 5 m from its centre line.
 const STREET: Road = { c: RoadClass.STREET, n: 'Villagatan', p: [-200, 0, 200, 0], i: 1 };
@@ -23,7 +23,7 @@ function plots(
   extra: Parameters<typeof makeWorld>[0] = {},
   inWater?: (x: number, z: number) => boolean,
 ) {
-  const data = makeWorld({ size: 1000, b, r, ...extra });
+  const data = makeWorld({ bounds: centred(1000), b, r, ...extra });
   const roads = new RoadNetwork(data, new Heightfield(data));
   const fronts = houseFronts(data, roads, () => true);
   return layoutPlots({ data, roads, buildings: new BuildingIndex(data), fronts, frontEdgeM: () => FRONT_M, inWater });
