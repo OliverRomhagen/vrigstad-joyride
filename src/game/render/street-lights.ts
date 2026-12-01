@@ -20,6 +20,9 @@ const HALO_M = 1.4;
 const HALO_DROP_M = 0.45;
 /** pools lie this far over the ground (m), and are drawn in front of the roads and pavements by the polygon offset */
 const POOL_LIFT_M = 0.04;
+/** the most a kerb rises (m): ground rising more than this beside a pool is a wall, a deck or a bank, and the pool lies
+ * on its own ground beside it, under the edge, rather than hanging in the air over the road */
+const POOL_KERB_MAX_M = 0.3;
 /**
  * each pool is a grid of POOL_GRID × POOL_GRID points draped over the ground, so it follows a slope and climbs a kerb. Each
  * point lies on the ground under it, lifted by the most the ground within one grid step (sampled every half step) rises
@@ -70,8 +73,8 @@ function fogToBlack<M extends THREE.Material>(material: M) {
 }
 
 export class StreetLights {
-  /** lamps lit in the last update, of how many; and how many are cycling or dead: the test hook's */
-  on = 0;
+  /** how many lamps were lit in the last update, of how many; and how many are cycling or dead: the test hook's */
+  lit = 0;
   readonly total: number;
   readonly cycling: number;
   readonly dead: number;
@@ -195,7 +198,7 @@ export class StreetLights {
         pool[k + 2] = c.b;
       }
     }
-    this.on = on;
+    this.lit = on;
     this.awake = awake;
     // one material for every lamp's glass: it glows with the share lit; the halos and pools show each lamp's own state
     this.luminaire.emissiveIntensity = this.lamps.length ? sum / this.lamps.length : 0;
@@ -302,14 +305,13 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
           for (let db = -2; db <= 2; db++) {
             const sa = ca + da,
               sb = cb + db;
-            if (sa >= 0 && sa < fine && sb >= 0 && sb < fine)
-              lift = Math.max(
-                lift,
-                at(sa, sb) -
-                  (g0 +
-                    (db < 0 ? (bx ?? ax ?? 0) : (ax ?? bx ?? 0)) * db +
-                    (da < 0 ? (bz ?? az ?? 0) : (az ?? bz ?? 0)) * da),
-              );
+            if (sa < 0 || sa >= fine || sb < 0 || sb >= fine) continue;
+            const rise =
+              at(sa, sb) -
+              (g0 +
+                (db < 0 ? (bx ?? ax ?? 0) : (ax ?? bx ?? 0)) * db +
+                (da < 0 ? (bz ?? az ?? 0) : (az ?? bz ?? 0)) * da);
+            if (rise <= POOL_KERB_MAX_M) lift = Math.max(lift, rise);
           }
         height[a * g + b] = g0 + lift;
       }
@@ -318,7 +320,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     // edges through it, so an edge already passed stays passed, and one pass will do
     const over = (p: number, q: number, s: number) => {
       const short = s - (height[p] + height[q]) / 2;
-      if (short > 0) {
+      if (short > 0 && short <= POOL_KERB_MAX_M) {
         height[p] += short;
         height[q] += short;
       }

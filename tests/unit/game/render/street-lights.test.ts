@@ -120,6 +120,13 @@ describe('StreetLights (#144 §9.4)', () => {
       expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
   });
 
+  it('lies on its own ground beside a rise higher than a kerb, not in the air over the road', () => {
+    // a deck or a raised floor 1 m up from z = 1 on, beside the road the lamp lights
+    const ground = (_x: number, z: number) => (z >= 1 ? 1 : 0);
+    for (const [x, y, z] of poolPoints(build(1, ground).pools, 0))
+      expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
+  });
+
   it('keeps a raised strip one half step wide on a slope from lifting the pool past 0.24 m', () => {
     // the strip moves the half steps on either side of it by as much, so neither tells the slope better: keep the near one
     const ground = (_x: number, z: number) => -0.08 * z + (z >= -10.2 && z < -8.2 ? 0.15 : 0);
@@ -158,10 +165,10 @@ describe('StreetLights (#144 §9.4)', () => {
   it('shows nothing by day, and lights glass, pools and halos in the dark, warming up to orange', () => {
     const { lights, luminaire, pools, halos } = build();
     lights.update(0, 0);
-    expect([lights.on, pools.visible, halos.visible, luminaire.emissiveIntensity]).toEqual([0, false, false, 0]);
+    expect([lights.lit, pools.visible, halos.visible, luminaire.emissiveIntensity]).toEqual([0, false, false, 0]);
     lightUp(lights);
     const lit = lights.total - lights.dead;
-    expect(lights.on).toBe(lit);
+    expect(lights.lit).toBe(lit);
     expect(pools.visible && halos.visible).toBe(true);
     expect(luminaire.emissiveIntensity).toBeCloseTo(lit / lights.total, 5);
     const halo = halos.geometry.getAttribute('color');
@@ -185,7 +192,7 @@ describe('StreetLights (#144 §9.4)', () => {
     const { lights, pools } = build();
     lightUp(lights);
     lights.update(0, 13);
-    expect([lights.on, pools.visible]).toEqual([0, false]);
+    expect([lights.lit, pools.visible]).toEqual([0, false]);
     const colours = pools.geometry.getAttribute('color') as THREE.BufferAttribute,
       version = colours.version;
     lights.update(0, 14);
@@ -195,16 +202,16 @@ describe('StreetLights (#144 §9.4)', () => {
   it('puts out a lamp knocked off its foot, and lights it again once it stands', () => {
     const { lights, halos } = build();
     lightUp(lights);
-    const lit = lights.on,
+    const lit = lights.lit,
       halo = halos.geometry.getAttribute('color');
     const lamp = halo.getX(0) > 0 ? 0 : 1; // one that isn't dead
     lights.knockDown(`lamp-${lamp * 35}`, true);
     lights.update(1, 13);
-    expect([lights.on, halo.getX(lamp)]).toEqual([lit - 1, 0]);
+    expect([lights.lit, halo.getX(lamp)]).toEqual([lit - 1, 0]);
     lights.knockDown('bench-7', true); // not a lamp: nothing happens
     lights.knockDown(`lamp-${lamp * 35}`, false);
     lights.update(1, 14);
-    expect(lights.on).toBe(lit);
+    expect(lights.lit).toBe(lit);
     expect(halo.getX(lamp)).toBeGreaterThan(0);
   });
 

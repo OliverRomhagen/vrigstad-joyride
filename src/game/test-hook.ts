@@ -80,7 +80,7 @@ export interface TestHookDeps {
     readonly mode: string;
     readonly dark: number;
     readonly glow: number;
-    readonly street: Pick<StreetLights, 'on' | 'total' | 'cycling' | 'dead'>;
+    readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
   }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
@@ -274,7 +274,7 @@ export function installTestHook(g: TestHookDeps) {
           dark: g.lights.dark,
           glow: g.lights.glow,
           street: {
-            on: g.lights.street.on,
+            lit: g.lights.street.lit,
             total: g.lights.street.total,
             cycling: g.lights.street.cycling,
             dead: g.lights.street.dead,
