@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DrivewaySurfaces } from '../../../../src/world/mesh/driveways';
-import type { Plot } from '../../../../src/world/plots';
+import { DrivewaySource, type Plot } from '../../../../src/world/plots';
 
 // a plot from z = 5 (its front, past the sidewalk) to 40, and a driveway from the carriageway's edge at z = 2.75 to 15
 const plot: Plot = {
@@ -9,7 +9,7 @@ const plot: Plot = {
   side: 1,
   outline: [0, 5, 20, 5, 20, 40, 0, 40],
   house: [5, 10, 15, 10, 15, 20, 5, 20],
-  driveway: { p: [3, 2.75, 3, 15], widthM: 3.2, source: 'inferred' },
+  driveway: { p: [3, 2.75, 3, 15], widthM: 3.2, source: DrivewaySource.INFERRED },
 };
 
 describe('DrivewaySurfaces', () => {
@@ -31,8 +31,8 @@ describe('DrivewaySurfaces', () => {
     draw.dispose();
   });
 
-  it('follows a mapped driveway round its bend without a flat triangle at the bend', () => {
-    const bent = { ...plot, driveway: { p: [3, 2.75, 3, 12, 8, 16], widthM: 3, source: 'mapped' as const } };
+  it('follows a driveway round its bend without a flat triangle at the bend', () => {
+    const bent = { ...plot, driveway: { p: [3, 2.75, 3, 12, 8, 16], widthM: 3, source: DrivewaySource.INFERRED } };
     const draw = new DrivewaySurfaces([bent], { groundAt: () => 0, surfaceOf: () => 'asphalt' });
     const normal = draw.meshes[0].geometry.getAttribute('normal');
     for (let i = 0; i < normal.count; i++) expect(normal.getY(i)).toBeGreaterThan(0.9);

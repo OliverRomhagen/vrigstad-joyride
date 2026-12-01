@@ -6,7 +6,7 @@ import { FURNITURE } from '../world/furniture/definitions';
 import type { FurnitureLayout } from '../world/furniture/placement';
 import type { VegetationRenderer } from '../world/mesh/vegetation-renderer';
 import type { BoundaryRun } from '../world/plot-boundaries';
-import type { Plot } from '../world/plots';
+import { DrivewaySource, type Plot } from '../world/plots';
 import type { ShoreLayout } from '../world/shore';
 import type { StreetscapeLayout } from '../world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
@@ -128,8 +128,8 @@ export function installTestHook(g: TestHookDeps) {
     return {
       plots: layout.length,
       driveways: {
-        mapped: layout.filter(p => p.driveway?.source === 'mapped').length,
-        generated: layout.filter(p => p.driveway?.source === 'inferred').length,
+        mapped: layout.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length,
+        generated: layout.filter(p => p.driveway?.source === DrivewaySource.INFERRED).length,
       },
       boundaryM: { hedge, picket, board, wall, mesh },
       meshes: draw.meshes.length,

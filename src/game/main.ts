@@ -42,7 +42,7 @@ import { crownRadiusM, placeVegetation, VegetationContext } from '../world/veget
 import { VEGETATION_PALETTE } from '../world/vegetation-palette';
 import { classifyStreetscape, sideSpecOf } from '../world/streetscape-rules';
 import { houseFronts } from '../world/furniture/houses';
-import { layoutPlots, propertyLineM } from '../world/plots';
+import { DrivewaySource, layoutPlots, propertyLineM } from '../world/plots';
 import { PlotOutlines } from '../world/mesh/plot-outlines';
 import { PlotBoundaries } from '../world/mesh/plot-boundaries';
 import { BoundaryIndex, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '../world/plot-boundaries';
@@ -210,7 +210,7 @@ const street = (function () {
   const t0 = performance.now(), sides = classifyStreetscape(D, roads, buildings, STREETSCAPE_OVERRIDES);
   // the plots (#401, further down) need the streets' sides, and the streetscape lowers the curb at their generated driveways
   const p0 = performance.now(), plotLayout = layoutPlots({ data: D, roads, buildings, fronts: houseFronts(D, roads, () => true), inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(sides[ri], side), R[ri].c) }), plotMs = performance.now() - p0;
-  const driveways = plotLayout.flatMap(p => (p.driveway?.source === 'inferred' ? [{ ri: p.ri, x: p.driveway.p[0], z: p.driveway.p[1], widthM: p.driveway.widthM }] : []));
+  const driveways = plotLayout.flatMap(p => (p.driveway?.source === DrivewaySource.INFERRED ? [{ ri: p.ri, x: p.driveway.p[0], z: p.driveway.p[1], widthM: p.driveway.widthM }] : []));
   const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, driveways, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
   streetIndex = new StreetscapeIndex(layout, D, heightfield);
   const { meshes, tris } = addStreetscapeMeshes(scene, layout, D, heightfield, roadRibbons, DEBUG_STREETSCAPE);
@@ -376,9 +376,10 @@ const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === 'plots
 // after the first frame, behind the intro, and test-hook readers wait for `ready`
 const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[] }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
 if (DEBUG_PLOTS) scene.add(new PlotOutlines(plots.layout, groundAt).mesh);
-let builtFences: (fences: PlotBoundaries) => void = () => {};
-const fencesBuilt = new Promise<PlotBoundaries>(resolve => { builtFences = resolve; });   // for the rapier lab, which knocks their panels off
-requestAnimationFrame(() => setTimeout(() => {
+let builtFences: (fences: PlotBoundaries) => void = () => {}, failedFences: (err: unknown) => void = () => {};
+const fencesBuilt = new Promise<PlotBoundaries>((resolve, reject) => { builtFences = resolve; failedFences = reject; });
+fencesBuilt.catch(() => {});   // handled here for a page without the lab; the lab's own chain warns   // for the rapier lab, which knocks their panels off
+requestAnimationFrame(() => setTimeout(() => { try {
   const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, mailboxes), ...industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, inWater })];
@@ -386,7 +387,7 @@ requestAnimationFrame(() => setTimeout(() => {
   plots.drives = new DrivewaySurfaces(layout, { groundAt, surfaceOf: p => drivewaySurface(p, street.sides[p.ri].profile) }); scene.add(...plots.drives.meshes);
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
-}));
+} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }));
 
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
 // after the furniture, which trunks keep clear of. ?veg=low|medium|high overrides the quality (touch screens get low until #72),

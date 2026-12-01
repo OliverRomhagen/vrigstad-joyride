@@ -1,6 +1,6 @@
 import '../three-legacy';
 import * as THREE from 'three';
-import type { Plot } from '../plots';
+import { DrivewaySource, type Plot } from '../plots';
 import { pointInPolygon } from '../polygon';
 import { hashInts } from '../random';
 import { STREETSCAPE_COLOURS } from './sidewalk-mesh';
@@ -15,6 +15,8 @@ const START_STEP_M = 0.25;
 const SHADE_JITTER = 0.05;
 /** side of a batching chunk (m), as the boundaries' */
 const CHUNK_M = 250;
+/** a bend widens the strip by at most 1 / this (cos of half the turn), so a hairpin doesn't throw its corners far out */
+const MIN_BEND_COS = 0.5;
 
 export interface DrivewaySurfacesOptions {
   /** the ground under (x, z), the same people stand on */
@@ -44,7 +46,7 @@ export class DrivewaySurfaces {
     let triangles = 0;
     for (const plot of plots) {
       const d = plot.driveway;
-      if (!d) continue;
+      if (!d || d.source === DrivewaySource.MAPPED) continue; // a mapped one is drawn by its road's ribbon, with its own surface
       c.set(STREETSCAPE_COLOURS[surfaceOf(plot)]).convertSRGBToLinear();
       c.multiplyScalar(1 + (hashInts(Math.round(d.p[0] * 10), Math.round(d.p[1] * 10)) * 2 - 1) * SHADE_JITTER);
       // the centre line from where it enters the plot, a point every STEP_M, with its direction at each
@@ -77,7 +79,13 @@ export class DrivewaySurfaces {
         const [i, j] = [Math.max(0, k - 1), Math.min(count - 1, k + 1)];
         const length = Math.hypot(line[j * 2] - line[i * 2], line[j * 2 + 1] - line[i * 2 + 1]) || 1;
         const [tx, tz] = [(line[j * 2] - line[i * 2]) / length, (line[j * 2 + 1] - line[i * 2 + 1]) / length];
-        const [nx, nz] = [-tz * (d.widthM / 2), tx * (d.widthM / 2)];
+        // at a bend the cross-section lies on the bisector: widen it by 1 / cos(half the turn) to keep the width even
+        const [px, pz] = [
+          line[(k > 0 ? k : j) * 2] - line[(k > 0 ? k - 1 : k) * 2],
+          line[(k > 0 ? k : j) * 2 + 1] - line[(k > 0 ? k - 1 : k) * 2 + 1],
+        ];
+        const half = d.widthM / 2 / Math.max((tx * px + tz * pz) / (Math.hypot(px, pz) || 1), MIN_BEND_COS);
+        const [nx, nz] = [-tz * half, tx * half];
         return [x - nx, groundAt(x - nx, z - nz) + LIFT_M, z - nz, x + nx, groundAt(x + nx, z + nz) + LIFT_M, z + nz];
       };
       let before = corners(0);

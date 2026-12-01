@@ -619,11 +619,14 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     const near = nearestSide(x.x, x.z);
     if (near) openings.push({ ...near, half: KERB_HALF_M, kind: 'kerb' });
   }
-  // generated driveways lower the curb as mapped ones do, unless an opening is there already
+  // generated driveways lower the curb as mapped ones do, unless an opening already covers them (one that only overlaps leaves the rest at full height)
   for (const d of inp.driveways ?? []) {
     const near = nearestSide(d.x, d.z, d.ri);
     const half = (d.widthM + DRIVEWAY_EXTRA_M) / 2;
-    if (near && !openings.some(o => o.ri === near.ri && o.side === near.side && Math.abs(o.s - near.s) < o.half + half))
+    if (
+      near &&
+      !openings.some(o => o.ri === near.ri && o.side === near.side && Math.abs(o.s - near.s) + half <= o.half)
+    )
       openings.push({ ...near, half, kind: 'driveway' });
   }
 

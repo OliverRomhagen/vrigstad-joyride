@@ -316,7 +316,7 @@ describe('buildStreetscape: junctions', () => {
     const drive: Road = { c: RoadClass.SERVICE, n: '', p: [0, 0, 0, 30], s: RoadUse.DRIVEWAY, i: 5 };
     const generated = [
       { ri: 0, x: 20, z: ROAD_WIDTH_M[RoadClass.STREET] / 2, widthM: 3.2 },
-      { ri: 0, x: 0.5, z: ROAD_WIDTH_M[RoadClass.STREET] / 2, widthM: 3.2 },
+      { ri: 0, x: 0, z: ROAD_WIDTH_M[RoadClass.STREET] / 2, widthM: 3.2 },
     ];
     const { layout } = build({ r: [street([-150, 0, 0, 0, 150, 0]), drive] }, undefined, generated);
     const driveways = layout.openings.filter(o => o.kind === 'driveway');
