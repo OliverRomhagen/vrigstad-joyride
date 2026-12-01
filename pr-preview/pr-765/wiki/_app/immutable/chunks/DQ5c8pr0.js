@@ -1,1 +1,0 @@
-import{t as e}from"./BALoyHbh.js";import"./L-WN09-s.js";var t=e(`/`).replace(/wiki\/$/,``),n=`${t}map.html`;export{n,t};
