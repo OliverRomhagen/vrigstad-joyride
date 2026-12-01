@@ -1,12 +1,12 @@
 ---
-name: vrigstad-focus
-description: A short brief on what to work on next, for whoever runs it, across their GitHub PRs, reviews and issues in this repo, their Claude sessions and local worktrees, ending in one recommendation. Runs only when typed as /vrigstad-focus. Read-only.
+name: vrigstad-next
+description: A short brief on what to work on next, for whoever runs it, across their GitHub PRs, reviews and issues in this repo, their Claude sessions and local worktrees, ending in one recommendation. Runs only when typed as /vrigstad-next. Read-only.
 disable-model-invocation: true
 ---
 
-# Vrigstad focus
+# Vrigstad next
 
-Opt-in: `disable-model-invocation` keeps Claude from starting this by itself; it runs only when someone types `/vrigstad-focus`. Read-only: it changes nothing on GitHub, merges nothing, comments nothing, and only names the commands that would fix what it finds (`git fetch` is the one local write, to the remote-tracking branches). "Me" below is the person running it (`gh api user -q .login`).
+Opt-in: `disable-model-invocation` keeps Claude from starting this by itself; it runs only when someone types `/vrigstad-next`. Read-only: it changes nothing on GitHub, merges nothing, comments nothing, and only names the commands that would fix what it finds (`git fetch` is the one local write, to the remote-tracking branches). "Me" below is the person running it (`gh api user -q .login`).
 
 Repo: `OliverRomhagen/vrigstad-joyride`. Gather everything first (run the independent calls in parallel), then rank.
 
