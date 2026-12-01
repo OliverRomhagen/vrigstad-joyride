@@ -109,10 +109,11 @@ function inGroove(p: FurniturePlacement, a: PlacementFoot, b: PlacementFoot): Pl
 function baleRows(placer: Placer): BaleRow[] {
   const out: BaleRow[] = [];
   const { depthM: diameter } = FURNITURE['silage-bale'];
-  for (const [ai, area] of placer.data.l.entries()) {
+  for (const area of placer.data.l) {
     if (area.k !== LandUse.FARMLAND) continue;
     const ring = area.p;
-    const field = `${ai}/${Math.round(ring[0])},${Math.round(ring[1])}`; // the area's index too: two fields can share a first vertex
+    const field =
+      'h' + fnv1a(ring.length, ring[0].toFixed(1), ring[1].toFixed(1), ring[2].toFixed(1), ring[3].toFixed(1)); // by its outline, not its index in the data, so a refresh doesn't renumber it
     const { x0, x1, z0, z1 } = polygonBounds(ring);
     const inside = (x: number, z: number) =>
       pointInPolygon(ring, x, z) &&
