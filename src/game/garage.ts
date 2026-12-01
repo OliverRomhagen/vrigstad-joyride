@@ -1,9 +1,9 @@
-// Plåt-Pelle's garage (#3), the lab experiment ?lab=garage: the lift's jobs on one screen, where what you pick shows on the car
+// Plåt-Pelle's garage (#3): the lift's jobs on one screen, where what you pick shows on the car
 // before you pay, and one bill pays for it all. Skroten (skroten.ts) still prices, refuses and does each job; this keeps the
 // choices and the try-on. garage-hud.ts draws it. No three.js or DOM here.
 
 import { wrap } from '../world/math';
-import type { Car } from './cars';
+import { type Car, NO_FLAT } from './cars';
 import { fmtKr, type Wallet } from './economy';
 import { tooFastToGetOut } from './player';
 import type { Decal } from './sim/paint-jobs';
@@ -130,6 +130,11 @@ export class Garage {
     this.c = null;
     this.offer = null;
     this.version++;
+  }
+
+  /** `c` is on the lift with the repair picked: it's drawn mended, as a picked paint shows, though its damage stays until you pay. */
+  showsMended(c: Car): boolean {
+    return c === this.c && this.want.fix;
   }
 
   /** Dragging across the screen turns the car on the turntable: `px` pixels, right turns it clockwise seen from above. */
@@ -267,9 +272,17 @@ export class Garage {
       fmtKr(o.paints.find(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))?.kr ?? 0);
     switch (this.cat) {
       case GARAGE_SHELVES.FIX:
-        return o.fixKr
-          ? '”Den där ' + this.g.carName(c) + ' ä allt tilltufsad. ' + fmtKr(o.fixKr) + ', så blir den som ny.”'
-          : '”Fin ' + this.g.carName(c) + '! Va ska ja göra mä den?”';
+        if (!o.fixKr) return '”Fin ' + this.g.carName(c) + '! Va ska ja göra mä den?”';
+        if (c.dmg <= 0) return '”Punka, va? ' + fmtKr(o.fixKr) + ' för ett nytt däck, så rullar den rakt igen.”';
+        return (
+          '”Den där ' +
+          this.g.carName(c) +
+          ' ä allt tilltufsad' +
+          (c.flat === NO_FLAT ? '' : ', å punka på köpet') +
+          '. ' +
+          fmtKr(o.fixKr) +
+          ', så blir den som ny.”'
+        );
       case 'engine':
         return c.type === 'epa'
           ? '”En trimmad EPA? Dä har ja aldrig gjort förut. Aldrig nånsin.”'
