@@ -2,8 +2,9 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["vite/client", "node"],
-    // the wiki's alias for the game's code (wiki/vite.config.ts), for tests of wiki code that reads them
-    "paths": { "#game/*": ["./src/game/*"] }
+    // #src/: the tests' own way to src/, so an import doesn't count folders and survives a test moving (vitest.config.ts
+    // too); #game/: the wiki's alias for the game's code (wiki/vite.config.ts), for tests of wiki code that reads them
+    "paths": { "#src/*": ["./src/*"], "#game/*": ["./src/game/*"] }
   },
   "include": [
     "tests/unit",
