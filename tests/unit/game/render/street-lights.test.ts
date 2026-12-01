@@ -98,6 +98,21 @@ describe('StreetLights (#144 §9.4)', () => {
       expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
   });
 
+  it.each([
+    // the pool reaches z 7.75 and x 9 on its far rims, −10.25 on its near one; the last half step inside is 1.5 m
+    ['the far z rim', (_x: number, z: number) => (z >= 7 ? 0.15 : 0), (_x: number, z: number) => z > 7.5],
+    ['the near z rim', (_x: number, z: number) => (z < -9.5 ? 0.15 : 0), (_x: number, z: number) => z < -10],
+    ['the x rim', (x: number) => (x >= 8.25 ? 0.15 : 0), (x: number) => x > 8.5],
+    [
+      'the far z rim, on an 8 % slope',
+      (_x: number, z: number) => -0.08 * z + (z >= 7 ? 0.15 : 0),
+      (_x: number, z: number) => z > 7.5,
+    ],
+  ] as const)('lies on a pavement at %s, with the kerb in the last half step inside it', (_name, ground, onRim) => {
+    for (const [x, y, z] of poolPoints(build(1, ground).pools, 0).filter(([px, , pz]) => onRim(px, pz)))
+      expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
+  });
+
   it('keeps a raised strip one half step wide on a slope from lifting the pool past 0.24 m', () => {
     // the strip moves the half steps on either side of it by as much, so neither tells the slope better: keep the near one
     const ground = (_x: number, z: number) => -0.08 * z + (z >= -10.2 && z < -8.2 ? 0.15 : 0);

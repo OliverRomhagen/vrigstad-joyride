@@ -234,7 +234,7 @@ export class StreetLights {
   }
 }
 
-/** a side's slope per half step: the near half step's, or the one beyond it when that agrees clearly better with the other side's */
+/** a side's slope per half step: the near half step's, or the one beyond it when that agrees clearly better with `other`, a third slope to judge by */
 function sideSlope(near: number | null, beyond: number | null, other: number | null) {
   if (near === null || beyond === null || other === null) return near;
   // clearly better only: a strip one half step wide moves both by as much, and a tie must keep the near one
@@ -274,11 +274,28 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
           naz = ca < fine - 1 ? at(ca + 1, cb) - g0 : null;
         // a kerb's step in the near half step isn't that side's slope: on the high side it would be extrapolated, and the
         // road beyond would lift the point by the kerb's height. The half step beyond tells: whichever of the two agrees
-        // better with the other side's slope is this side's. A kerb further out still lifts the point
-        const bx = sideSlope(nbx, cb > 1 ? at(ca, cb - 1) - at(ca, cb - 2) : null, nax),
-          ax = sideSlope(nax, cb < fine - 2 ? at(ca, cb + 2) - at(ca, cb + 1) : null, nbx),
-          bz = sideSlope(nbz, ca > 1 ? at(ca - 1, cb) - at(ca - 2, cb) : null, naz),
-          az = sideSlope(naz, ca < fine - 2 ? at(ca + 2, cb) - at(ca + 1, cb) : null, nbz);
+        // better with the other side's slope is this side's. A kerb further out still lifts the point. On the rim there
+        // is no other side: the half step after the one beyond, on the same side, is the referee
+        const bx = sideSlope(
+            nbx,
+            cb > 1 ? at(ca, cb - 1) - at(ca, cb - 2) : null,
+            nax ?? (cb > 2 ? at(ca, cb - 2) - at(ca, cb - 3) : null),
+          ),
+          ax = sideSlope(
+            nax,
+            cb < fine - 2 ? at(ca, cb + 2) - at(ca, cb + 1) : null,
+            nbx ?? (cb < fine - 3 ? at(ca, cb + 3) - at(ca, cb + 2) : null),
+          ),
+          bz = sideSlope(
+            nbz,
+            ca > 1 ? at(ca - 1, cb) - at(ca - 2, cb) : null,
+            naz ?? (ca > 2 ? at(ca - 2, cb) - at(ca - 3, cb) : null),
+          ),
+          az = sideSlope(
+            naz,
+            ca < fine - 2 ? at(ca + 2, cb) - at(ca + 1, cb) : null,
+            nbz ?? (ca < fine - 3 ? at(ca + 3, cb) - at(ca + 2, cb) : null),
+          );
         // lifted by the most any sample within one grid step (two half steps) rises above that slope
         let lift = 0;
         for (let da = -2; da <= 2; da++)
