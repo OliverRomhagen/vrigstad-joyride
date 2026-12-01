@@ -91,6 +91,11 @@ export interface PropSpec {
    * knocked, slowed by PHYSICS.ROLL_DAMPING_PER_S. A round bale.
    */
   round?: true;
+  /**
+   * The props it lies on, by index: a bale on a pyramid. It goes back on its stand only with them, or once they're back,
+   * as its stand is on top of theirs.
+   */
+  restsOn?: readonly number[];
 }
 
 /** A person the world holds while they're near the player, standing: `scale` is their size, 1 the standard person. */
@@ -875,7 +880,8 @@ export class PhysicsWorld {
    * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player is far from and
    * whose stand is free of cars and of the loose props that stay down, and every target knocked PHYSICS.TARGET_RESET_S
    * ago with nothing near its stand (`standClear`); one that isn't put back is tried again at the next check. Props that
-   * lie on each other's stands go back together: waiting for each other, they never would.
+   * lie on each other's stands go back together: waiting for each other, they never would. A bale on a pyramid waits
+   * for the ones under it (`restsOn`), or it would be anchored in the air above where they lie.
    */
   private respawnFarAway() {
     const { R, loosened, goesBackByProp } = this,
@@ -899,12 +905,16 @@ export class PhysicsWorld {
       goesBackByProp[i] = 1;
       goingBack++;
     }
-    // then not the ones with a prop that stays down on their stand; each one that stays may hold back another. Not the
-    // targets: `standClear` has found no loose prop near theirs, going back or not
+    // then not the ones with a prop that stays down on their stand, or under them; each one that stays may hold back
+    // another. Not the targets: `standClear` has found no loose prop near theirs, going back or not
     for (let held = true; held && goingBack > 0; ) {
       held = false;
       for (const i of loosened)
-        if (goesBackByProp[i] && !this.props[i].isTarget && !this.standIsClearOfProps(i)) {
+        if (
+          goesBackByProp[i] &&
+          !this.props[i].isTarget &&
+          (!this.standIsClearOfProps(i) || this.restsOnOneStayingDown(i))
+        ) {
           goesBackByProp[i] = 0;
           goingBack--;
           held = true;
@@ -927,6 +937,12 @@ export class PhysicsWorld {
       this.hasPrev[i] = 0;
       loosened.splice(k, 1);
     }
+  }
+
+  /** Whether a prop that prop i lies on is knocked and stays down in this check: anchored or going back, it holds i up. */
+  private restsOnOneStayingDown(i: number) {
+    for (const j of this.props[i].restsOn ?? []) if (this.looseByProp[j] && !this.goesBackByProp[j]) return true;
+    return false;
   }
 
   /** Whether prop i's stand is free of the cars, the player, the people and the other loose props. */

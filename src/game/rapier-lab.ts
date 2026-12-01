@@ -149,6 +149,11 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
         : undefined,
     });
   }
+  // a bale on a pyramid, by the indices of the ones it lies on, so it goes back on its stand only with them
+  const specById = new Map(placements.map((p, i) => [p.id, i]));
+  placements.forEach((p, i) => {
+    if (p.restsOn) specs[i].restsOn = p.restsOn.flatMap(id => specById.get(id) ?? []);
+  });
   // the shooting range's targets go after the street furniture, so the furniture's indices match its placements
   const targets = g.range ? targetSpecs(g.groundAt).map(t => specs.push(t) - 1) : [];
   const t1 = performance.now();

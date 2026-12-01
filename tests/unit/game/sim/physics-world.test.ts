@@ -629,4 +629,41 @@ describe('PhysicsWorld', () => {
     expect(w.propPose(9, pose()).y).toBeLessThan(3 * layer + d / 2 - 0.5); // and it has come down
     w.dispose();
   });
+
+  it('leaves a knocked bale off its stand on a pyramid while one it lay on stays down, then puts them back together', () => {
+    // two bales 1.62 m apart at the foot, and one in their groove
+    const d = 1.5,
+      step = d + 0.12,
+      foot = (x: number): PropSpec => ({ ...bale(), x, depthM: d, heightM: d, widthM: 1.3 }),
+      props = [
+        foot(10),
+        foot(10 + step),
+        { ...foot(10 + step / 2), baseY: Math.sqrt(d ** 2 - (step / 2) ** 2), restsOn: [0, 1] },
+      ],
+      w = world(flat, props),
+      c = car(0),
+      viewer = { x: 300, z: 0 };
+    for (let k = 0; k < 2; k++) {
+      c.x += 0.5; // props join only round a car that moves
+      w.follow([c], null, c);
+    }
+    w.step(PHYSICS_STEP_S);
+    for (const i of [0, 1, 2]) w.knockProp(i, props[i].x, 1, 0, 0, 0, 0);
+    expect([...w.loosened].sort()).toEqual([0, 1, 2]);
+    // the car goes; the first foot bale is laid 80 m from the player, so it stays down, and the other two by their stands
+    w.follow([], null, viewer);
+    const bodies = (w as unknown as { propBodies: { setTranslation(v: object, wake: boolean): void }[] }).propBodies;
+    bodies[0].setTranslation({ x: 220, y: d / 2, z: 0 }, true);
+    bodies[2].setTranslation({ x: 10 + step / 2, y: d / 2, z: 6 }, true);
+    const seconds = (s: number) => {
+      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+    };
+    seconds(100);
+    expect([...w.loosened].sort()).toEqual([0, 2]); // the other foot bale is back, but not the one on top
+    bodies[0].setTranslation({ x: 10, y: d / 2, z: -6 }, true); // as far from the player as the rest
+    seconds(2);
+    expect(w.loosened).toEqual([]);
+    expect(w.propPose(2, pose()).y).toBeCloseTo(props[2].baseY + d / 2, 5);
+    w.dispose();
+  });
 });
