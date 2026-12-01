@@ -6,6 +6,7 @@ import { col } from '../../world/three-legacy';
 import { crackLevel, smokeLevel } from '../health';
 import type { RenderedCar } from './car-meshes';
 import { modelCrackGeometry } from './model-cracks';
+import { drawnHeading } from './smoothing';
 import { GLASS_PREFIX } from './vehicle-registry';
 import type { VehicleVisuals } from './vehicle-visuals';
 
@@ -282,8 +283,9 @@ export class CarDamageFx {
         const p = puffs[this.puffI];
         this.puffI = (this.puffI + 1) % SMOKE_N; // a ring: the oldest puff goes first
         const fwd = c.type === 'traktor' ? 1.4 : 1.7,
-          x = c.x + Math.sin(c.h) * fwd + (dmgRnd() - 0.5) * 0.5,
-          z = c.z - Math.cos(c.h) * fwd + (dmgRnd() - 0.5) * 0.5;
+          h = drawnHeading(c.mesh), // from the hood as drawn, between two of the game's steps (render/smoothing.ts)
+          x = c.mesh.position.x + Math.sin(h) * fwd + (dmgRnd() - 0.5) * 0.5,
+          z = c.mesh.position.z - Math.cos(h) * fwd + (dmgRnd() - 0.5) * 0.5;
         p.position.set(x, groundAt(x, z) + 1.1, z);
         p.age = 0;
         p.visible = true;
