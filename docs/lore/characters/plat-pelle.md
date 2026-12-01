@@ -10,4 +10,6 @@ Plåt-Pelle runs Skroten, the scrapyard on Stockarydsvägen. Blue overalls, a re
 
 Drive a car onto the ring inside the gate and he'll make you an offer: good money for a clean one, scrap value for a wreck. He won't touch a police car, and he won't deal with you while you have stars.
 
+Skroten is open from 8 to 17, by the clock under the street sign. Outside those hours the gate is shut and there is no business to be done. Be out of his yard by closing time: he has a home to go to.
+
 His yard is also [the garage](https://oliverromhagen.github.io/vrigstad-joyride/wiki/garage), where every car in the game stands on the ring for you to look at.

@@ -31,6 +31,8 @@ const CARPORT_BAYS = 6,
  */
 export const YARD = { uMin: -36, uMax: 26, depth: 44, gateHalf: 6 } as const;
 const { uMin: U_MIN, depth: DEPTH_M, gateHalf: GATE_HALF_M } = YARD;
+/** The gate's leaf runs this far in from the fence's line (m), so it slides clear of the sheets and the gate's post. */
+export const LEAF_V_M = 0.35;
 const FENCE_THICK_M = 0.3; // what you collide with; the panels themselves are thinner
 const WALL_THICK_M = 0.3; // the workshop's walls, the same
 /** The workshop's garage door: wide and tall enough to drive in, in the middle of the wall facing the yard. */
@@ -168,10 +170,12 @@ export function yardToWorld(u: number, v: number) {
 }
 
 /** A world point in the yard's frame. */
-export function worldToYard(x: number, z: number) {
+export function worldToYard(x: number, z: number, out = { u: 0, v: 0 }) {
   const dx = x - YARD_GATE.x,
     dz = z - YARD_GATE.z;
-  return { u: dx * ALONG.x + dz * ALONG.z, v: dx * INTO.x + dz * INTO.z };
+  out.u = dx * ALONG.x + dz * ALONG.z;
+  out.v = dx * INTO.x + dz * INTO.z;
+  return out;
 }
 
 // a rectangle of the yard's frame, centred on (u, v) and turned by `turn`, as a world outline

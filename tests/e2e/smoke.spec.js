@@ -291,6 +291,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
     await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
+    expect((await state(page)).skroten).toEqual({ open: true, gateShut: 0 });
     await expect(page.locator('#hp')).toHaveAttribute('aria-valuenow', '100'); // full health
     expect(await state(page)).toMatchObject({ hp: 100, carDmg: null });
 
@@ -1133,6 +1134,31 @@ test.describe('game (index.html)', () => {
     await page.locator('#garage [data-act="out"]').click();
     await expect(page.locator('#garage')).toBeHidden();
     expect(await state(page)).toMatchObject({ inCar: false });
+    expect(errors).toEqual([]);
+  });
+
+  test('Skroten’s gate stops you outside its hours', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
+    await page.goto('/index.html?dev&at=893.9,59.3,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateShut: 1 });
+    await page.keyboard.down('KeyS');
+    await expect.poll(async () => (await state(page)).z).toBeGreaterThan(60.9); // up against it
+    await frames(page, 15); // far enough to walk a metre or more past it
+    await page.keyboard.up('KeyS');
+    expect((await state(page)).z).toBeLessThan(62); // and no further
+    expect(errors).toEqual([]);
+  });
+
+  test('Plåt-Pelle wants you out of his yard once he has closed, and the gate stays open for you', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?dev&at=893.9,75,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
+    await page.locator('#go').click();
+    await expect(page.locator('#toast')).toContainText('Plåt-Pelle', { timeout: 90_000 }); // after Start's own toast, 5 s of game time
+    expect((await state(page)).skroten).toEqual({ open: false, gateShut: 0 });
     expect(errors).toEqual([]);
   });
 

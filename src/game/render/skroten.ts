@@ -5,11 +5,13 @@ import * as THREE from 'three';
 import { makeRnd } from '../../world/random';
 import { col, srgb } from '../../world/three-legacy';
 import type { BoxPart } from '../box-part';
+import { SKROTEN_HOURS } from '../opening-hours';
 import {
   type Carport,
   CONTAINERS,
   floorAt,
   HUT,
+  LEAF_V_M,
   LIFT_RING_M,
   OWNER_UV,
   PROP_SIZE,
@@ -45,6 +47,7 @@ const RUST = '#8a4a2a', // the boards
 const GATE_SIGN_Y_M = 4.6;
 const GATE_POST_U_M = YARD.gateHalf + 0.6; // the gate's posts stand this far either side of its middle
 const SALE_BOARD = { h: 1.7, y: 2 } as const; // the TILL SALU board's height and the height of its middle (m); its width is SALE_SIGN.w
+const LEAF_H_M = 1.9; // the gate's sliding leaf: lower than every fence panel, so it is hidden behind them when open
 const OWNER_SEES_M = 30; // he turns to face you inside this distance
 const OWNER_TURN_K = 3; // how quickly he turns, per second
 const CAR_DETAIL_M = 150, // the cars wear the game's car models inside this distance of the yard's middle, on a computer
@@ -91,6 +94,8 @@ export interface SkrotenMeshDeps {
 /** The yard and Plåt-Pelle; `update` turns him towards you. */
 export class SkrotenMeshes {
   private readonly owner: Person;
+  private readonly leaf = new THREE.Group(); // the gate's, as it stands when shut
+  private leafDropM = 0; // how much lower the ground lies where the leaf stands open than where it stands shut
   private ownerH = 0;
   private readonly middle = yardToWorld(0, YARD.depth / 2);
   private farCars: THREE.Mesh | null = null; // the detailed cars' simple shapes, until the models load and while you are far
@@ -297,9 +302,10 @@ export class SkrotenMeshes {
     baked.castShadow = baked.receiveShadow = true;
     yard.add(baked, ground(YARD.uMin, uEast, -5.5, vBack));
 
-    // the boards: SKROTEN over the gate, BILAR KÖPES on the fence west of it and SÄLJER BILAR east of it, and an arrow sign either way
-    // along the road
-    const gate = board(2 * GATE_POST_U_M + 0.7, 1.5, 'SKROTEN', null); // across both posts, fixed to their road side
+    // the boards: SKROTEN and the opening hours over the gate, BILAR KÖPES on the fence west of it and SÄLJER BILAR east of it, and an
+    // arrow sign either way along the road
+    const hours = ['ÖPPET', SKROTEN_HOURS.opensH + '–' + SKROTEN_HOURS.closesH] as const;
+    const gate = board(2 * GATE_POST_U_M + 0.7, 1.5, 'SKROTEN', null, hours); // across both posts, fixed to their road side
     gate.position.set(0, groundY(0, 0) + GATE_SIGN_Y_M, -0.2);
     const buys = board(4, 1, 'BILAR KÖPES', null);
     buys.position.set(-22, groundY(-22, 0) + 1.3, -0.08);
@@ -317,6 +323,14 @@ export class SkrotenMeshes {
       sells.rotation.y = Math.PI;
       yard.add(sells);
     }
+    // the leaf that shuts the gate, STÄNGT on its road side
+    const closed = board(3, 1, 'STÄNGT', null);
+    closed.position.set(0, groundY(0, 0) + 1.25, LEAF_V_M - 0.1);
+    closed.rotation.y = Math.PI;
+    this.leaf.add(leafMesh(groundY), closed);
+    this.leafDropM = groundY(0, LEAF_V_M) - groundY(-2 * YARD.gateHalf, LEAF_V_M);
+    this.leaf.visible = false;
+    yard.add(this.leaf);
     // TILL SALU on two posts in front of the cars for sale, facing the yard
     const sale = saleSign();
     sale.position.set(SALE_SIGN.u, groundY(SALE_SIGN.u, SALE_SIGN.v), SALE_SIGN.v);
@@ -397,8 +411,14 @@ export class SkrotenMeshes {
     this.nearCars = group;
   }
 
-  /** Turns Plåt-Pelle towards you while you are near, and swaps the yard's cars for their models as you come. */
-  update(dt: number, you: { x: number; z: number }) {
+  /**
+   * Turns Plåt-Pelle towards you while you are near, swaps the yard's cars for their models as you come, and slides the gate's leaf:
+   * `shut` is 0 open (the leaf is put away), 1 shut.
+   */
+  update(dt: number, you: { x: number; z: number }, shut = 0) {
+    this.leaf.visible = shut > 0;
+    this.leaf.position.x = -2 * YARD.gateHalf * (1 - shut);
+    this.leaf.position.y = -this.leafDropM * (1 - shut); // the ground slopes evenly along the fence
     const fromMiddle = Math.hypot(you.x - this.middle.x, you.z - this.middle.z);
     if (this.loadNear && fromMiddle < CAR_LOAD_M) {
       this.loadNear();
@@ -418,6 +438,26 @@ export class SkrotenMeshes {
     this.ownerH += d * Math.min(1, dt * OWNER_TURN_K);
     n.rotation.y = -this.ownerH;
   }
+}
+
+// the gate's leaf, shut: sheets of steel between two rails, each on the ground under it
+function leafMesh(groundY: (u: number, v: number) => number) {
+  const pieces: THREE.BufferGeometry[] = [],
+    n = Math.round((2 * YARD.gateHalf) / PANEL_M),
+    w = (2 * YARD.gateHalf) / n;
+  for (let i = 0; i < n; i++) {
+    const u = -YARD.gateHalf + w * (i + 0.5),
+      geo = boxGeo([
+        [w, LEAF_H_M, 0.05, 0, LEAF_H_M / 2 + 0.05, 0, FENCE_COLOURS[(i * 2) % FENCE_COLOURS.length]!],
+        [w, 0.12, 0.1, 0, 0.2, 0, POST],
+        [w, 0.12, 0.1, 0, LEAF_H_M, 0, POST],
+        [0.1, LEAF_H_M, 0.1, -w / 2 + 0.05, LEAF_H_M / 2, 0, POST],
+      ]);
+    pieces.push(geo.applyMatrix4(placing(u, groundY(u, LEAF_V_M), LEAF_V_M, 0, 0, 0, 1)));
+  }
+  const mesh = new THREE.Mesh(bake(pieces), paintMat);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
 
 // an orange ring on the workshop's floor round the lift's bay, like the one on the yard, so you can see where to park to have the car
@@ -957,8 +997,10 @@ function saleSign() {
   return g;
 }
 
-// a rusty board with white lettering on its front (+z), and an arrow under the text when `arrow` is given (1 right, -1 left)
-function board(w: number, h: number, text: string, arrow: 1 | -1 | null) {
+// a rusty board with white lettering on its front (+z), and an arrow under the text when `arrow` is given (1 right, -1 left);
+// with `aside`, the text is bigger and spaced out at the left end of the board, and the two lines of `aside`, a small one over a larger one,
+// stand at the right end: for a board wide enough for both
+function board(w: number, h: number, text: string, arrow: 1 | -1 | null, aside?: readonly [string, string]) {
   const cv = document.createElement('canvas'),
     px = 64; // canvas pixels per metre
   cv.width = Math.round(w * px);
@@ -981,7 +1023,29 @@ function board(w: number, h: number, text: string, arrow: 1 | -1 | null) {
     fontPx = Math.floor(fontPx * fits);
     c.font = 'bold ' + fontPx + 'px sans-serif';
   }
-  c.fillText(text, W / 2, arrow ? H * 0.32 : H * 0.54);
+  if (aside) {
+    const pad = H * 0.45,
+      bold = (share: number) => {
+        c.font = 'bold ' + Math.round(H * share) + 'px sans-serif';
+      };
+    bold(0.75);
+    c.textAlign = 'left';
+    let x = pad;
+    for (const letter of text) {
+      // letter by letter, as not every browser has the canvas's letterSpacing
+      c.fillText(letter, x, H * 0.54);
+      x += c.measureText(letter).width + H * 0.2;
+    }
+    const [small, large] = aside;
+    bold(0.46);
+    const largeW = c.measureText(large).width;
+    bold(0.24);
+    const mid = W - pad - Math.max(largeW, c.measureText(small).width) / 2; // the two lines share their middle
+    c.textAlign = 'center';
+    c.fillText(small, mid, H * 0.32);
+    bold(0.46);
+    c.fillText(large, mid, H * 0.67);
+  } else c.fillText(text, W / 2, arrow ? H * 0.32 : H * 0.54);
   if (arrow) {
     const y = H * 0.7,
       half = W * 0.28,
