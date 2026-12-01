@@ -1262,6 +1262,7 @@ test.describe('game (WebGL context loss)', () => {
     });
     await expect(page.locator('#fail')).toBeVisible();
     await expect(page.locator('#fail')).toContainText('graphics were interrupted');
+    await expect(page.locator('#ui')).toBeHidden(); // #ui paints over #fail, so it has to go
     const reloaded = page.waitForEvent('load');
     await page.evaluate(() => window.__loseContext.restoreContext());
     await reloaded;
