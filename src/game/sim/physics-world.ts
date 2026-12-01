@@ -203,6 +203,8 @@ export class PhysicsWorld {
   readonly loosened: number[] = [];
   /** the loose round props (bales), whose roll across the ground is slowed each step (dampRolls) */
   private readonly rolling: number[] = [];
+  /** the spin damping the rolling bales were given, so dampRolls sees when `physics.roll-damping` changes (1/s) */
+  private rollDampingSet = PHYSICS.ROLL_DAMPING_PER_S;
   private readonly R: Rapier;
   private readonly world: InstanceType<Rapier['World']>;
   private readonly heightAt: (x: number, z: number) => number;
@@ -1041,10 +1043,14 @@ export class PhysicsWorld {
   /**
    * Slows each rolling bale's speed across the ground by PHYSICS.ROLL_DAMPING_PER_S, not its fall: Rapier's linear damping
    * would slow that too, so a pyramid's upper bales would float down. Rapier has no rolling resistance, and spin damping
-   * alone lets a bale slide on for 60 m. A bale back on its stand drops out.
+   * alone lets a bale slide on for 60 m. A bale back on its stand drops out. A change to the damping (`tune set`) reaches
+   * the spin of those rolling already, as their speed.
    */
   private dampRolls() {
-    const k = Math.exp(-PHYSICS.ROLL_DAMPING_PER_S * PHYSICS_STEP_S);
+    const damping = PHYSICS.ROLL_DAMPING_PER_S,
+      k = Math.exp(-damping * PHYSICS_STEP_S),
+      retuned = damping !== this.rollDampingSet;
+    this.rollDampingSet = damping;
     for (let n = this.rolling.length - 1; n >= 0; n--) {
       const i = this.rolling[n]!,
         body = this.propBodies[i];
@@ -1053,6 +1059,7 @@ export class PhysicsWorld {
         this.rolling.pop();
         continue;
       }
+      if (retuned) body.setAngularDamping(damping);
       if (body.isSleeping()) continue;
       const v = body.linvel(_vel);
       v.x *= k;

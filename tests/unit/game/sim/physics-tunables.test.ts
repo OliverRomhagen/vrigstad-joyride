@@ -105,4 +105,23 @@ describe('registerPhysicsTunables', () => {
     expect(w.awakeProps).toBe(1);
     w.dispose();
   });
+
+  it('slows the spin of a bale rolling already when the roll damping is tuned, as its speed', () => {
+    const bale: PropSpec = { ...mailbox(10, 0), widthM: 1.3, depthM: 1.5, heightM: 1.5, massKg: 700, round: true },
+      w = new PhysicsWorld(RAPIER, { data: makeWorld({}), heightfield: flat, props: [bale] }),
+      c = car(0);
+    for (let k = 0; k < 2; k++) {
+      c.x += 0.5; // props join only round a car that moves
+      w.follow([c], null, c);
+    }
+    w.step(PHYSICS_STEP_S);
+    w.knockProp(0, 10, 0.75, 0, 0, 0, 0);
+    w.step(PHYSICS_STEP_S);
+    const body = (w as unknown as { propBodies: { angularDamping(): number }[] }).propBodies[0];
+    expect(body.angularDamping()).toBe(2);
+    t.set('physics.roll-damping', 0);
+    w.step(PHYSICS_STEP_S);
+    expect(body.angularDamping()).toBe(0);
+    w.dispose();
+  });
 });
