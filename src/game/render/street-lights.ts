@@ -77,9 +77,9 @@ export class StreetLights {
   readonly dead: number;
   private readonly lamps: Lamp[];
   private readonly light: LampLight = { on: 0, warm: 0 };
-  /** each lamp's brightness and warmth as last drawn, so a frame that changes neither uploads nothing */
-  private readonly drawnOn: Float32Array;
-  private readonly drawnWarm: Float32Array;
+  /** each lamp's brightness and warmth as last drawn, so a frame uploads only the lamps that changed */
+  private readonly drawnOnByLamp: Float32Array;
+  private readonly drawnWarmByLamp: Float32Array;
   /** 1 for a lamp a car knocked over (?lab=rapier): it stays dark until it's back on its foot */
   private readonly downByLamp: Uint8Array;
   private readonly lampById: Map<string, number>;
@@ -101,8 +101,8 @@ export class StreetLights {
     this.total = this.lamps.length;
     this.cycling = this.lamps.filter(l => l.fault === LampFault.CYCLING).length;
     this.dead = this.lamps.filter(l => l.fault === LampFault.DEAD).length;
-    this.drawnOn = new Float32Array(this.total);
-    this.drawnWarm = new Float32Array(this.total);
+    this.drawnOnByLamp = new Float32Array(this.total);
+    this.drawnWarmByLamp = new Float32Array(this.total);
     this.downByLamp = new Uint8Array(this.total);
     this.lampById = new Map(emitters.map((e, i) => [e.id, i]));
     this.texture = glowDot(doc);
@@ -174,17 +174,20 @@ export class StreetLights {
       if (this.downByLamp[i]) o.on = 0; // still stepped, so it's where it should be when it stands again
       if (o.on > 0) on++;
       sum += o.on;
-      if (o.on === this.drawnOn[i] && o.warm === this.drawnWarm[i]) continue;
-      this.drawnOn[i] = o.on;
-      this.drawnWarm[i] = o.warm;
+      if (o.on === this.drawnOnByLamp[i] && o.warm === this.drawnWarmByLamp[i]) continue;
+      this.drawnOnByLamp[i] = o.on;
+      this.drawnWarmByLamp[i] = o.warm;
       changed = true;
+      const first = i * POOL_GRID * POOL_GRID;
+      // upload only this lamp's colours: a cycling lamp warms up all night, and the whole pool buffer is ~270 kB
+      this.poolColour.addUpdateRange(first * 3, POOL_GRID * POOL_GRID * 3);
+      this.haloColour.addUpdateRange(i * 3, 3);
       const c = this._c.copy(STRUCK_COLOUR).lerp(LAMP_COLOUR, o.warm).multiplyScalar(o.on);
       this.haloColour.setXYZ(i, c.r, c.g, c.b);
       c.copy(STRUCK_COLOUR)
         .lerp(POOL_COLOUR, o.warm)
         .multiplyScalar(o.on * POOL_STRENGTH);
-      const pool = this.poolColour.array as Float32Array,
-        first = i * POOL_GRID * POOL_GRID;
+      const pool = this.poolColour.array as Float32Array;
       for (let k = first * 3; k < (first + POOL_GRID * POOL_GRID) * 3; k += 3) {
         pool[k] = c.r;
         pool[k + 1] = c.g;
