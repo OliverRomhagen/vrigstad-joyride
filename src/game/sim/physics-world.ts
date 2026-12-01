@@ -14,7 +14,7 @@ export type Rapier = typeof RAPIER;
 type Body = InstanceType<Rapier['RigidBody']>;
 type CastHit = NonNullable<ReturnType<RAPIER.World['castRayAndGetNormal']>>;
 /** the terrain's elevation grid, which its drawn mesh is built from (src/world/mesh/terrain.ts) */
-type Ground = Pick<Heightfield, 'samples' | 'sampleCoord' | 'sampleHeight' | 'heightAt'>;
+type Ground = Pick<Heightfield, 'nx' | 'nz' | 'sampleCoordX' | 'sampleCoordZ' | 'sampleHeight' | 'heightAt'>;
 
 /** Rapier steps at this fixed time step, whatever the frame rate, catching up when a frame is long (s) */
 export const PHYSICS_STEP_S = 1 / 60;
@@ -1233,19 +1233,19 @@ function yaw(angle: number) {
  * take it to 230,000 triangles and Rapier's memory from 10 MB to 48 MB, so by the water Rapier's ground is the coarser one.
  */
 function groundTriangles(field: Ground) {
-  const n = field.samples,
-    vertices = new Float32Array(n * n * 3),
-    indices = new Uint32Array((n - 1) * (n - 1) * 6);
-  for (let j = 0, v = 0; j < n; j++)
-    for (let i = 0; i < n; i++, v += 3) {
-      vertices[v] = field.sampleCoord(i);
+  const { nx, nz } = field,
+    vertices = new Float32Array(nx * nz * 3),
+    indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
+  for (let j = 0, v = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++, v += 3) {
+      vertices[v] = field.sampleCoordX(i);
       vertices[v + 1] = field.sampleHeight(i, j);
-      vertices[v + 2] = field.sampleCoord(j);
+      vertices[v + 2] = field.sampleCoordZ(j);
     }
-  for (let j = 0, t = 0; j < n - 1; j++)
-    for (let i = 0; i < n - 1; i++, t += 6) {
-      const k = j * n + i;
-      indices.set([k, k + n, k + 1, k + 1, k + n, k + n + 1], t);
+  for (let j = 0, t = 0; j < nz - 1; j++)
+    for (let i = 0; i < nx - 1; i++, t += 6) {
+      const k = j * nx + i;
+      indices.set([k, k + nx, k + 1, k + 1, k + nx, k + nx + 1], t);
     }
   return { vertices, indices };
 }

@@ -22,8 +22,10 @@ function field(heightAt: (x: number, z: number) => number): PhysicsWorldOptions[
     step = 5,
     coord = (i: number) => -half + i * step;
   return {
-    samples: (half * 2) / step + 1,
-    sampleCoord: coord,
+    nx: (half * 2) / step + 1,
+    nz: (half * 2) / step + 1,
+    sampleCoordX: coord,
+    sampleCoordZ: coord,
     sampleHeight: (i, j) => heightAt(coord(i), coord(j)),
     heightAt,
   };

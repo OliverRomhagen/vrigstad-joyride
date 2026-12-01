@@ -15,8 +15,10 @@ afterEach(() => t.reset());
 
 // flat ground, sampled every 5 m over a 200 m square
 const flat = {
-  samples: 41,
-  sampleCoord: (i: number) => -100 + i * 5,
+  nx: 41,
+  nz: 41,
+  sampleCoordX: (i: number) => -100 + i * 5,
+  sampleCoordZ: (j: number) => -100 + j * 5,
   sampleHeight: () => 0,
   heightAt: () => 0,
 };
