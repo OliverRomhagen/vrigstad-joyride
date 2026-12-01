@@ -5,6 +5,7 @@ import type { LampState } from '../car-lamps';
 import { DECALS, type Decal, isMetallicPaint } from '../sim/paint-jobs';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
+import type { Pose } from './smoothing';
 import {
   BEACON_PARTS,
   BODY_NODE,
@@ -340,15 +341,19 @@ export class VehicleVisuals {
     this.views.push(view);
     this.records.set(car, view);
   }
-  sync(car: Car) {
+  /**
+   * Turns and spins the wheels by how far the car moved and turned since its last sync, to `at`: where it is drawn, between
+   * two of the game's steps (render/smoothing.ts). Synced only to where it is drawn, in order, or a move looks like a reverse.
+   */
+  sync(car: Car, at: Readonly<Pose> = car) {
     const view = this.records.get(car);
     if (!view) return;
-    const dx = car.x - view.x,
-      dz = car.z - view.z,
+    const dx = at.x - view.x,
+      dz = at.z - view.z,
       distance = Math.hypot(dx, dz);
-    let dh = car.h - view.heading;
+    let dh = at.h - view.heading;
     dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-    const advance = dx * Math.sin(car.h) - dz * Math.cos(car.h);
+    const advance = dx * Math.sin(at.h) - dz * Math.cos(at.h);
     // Body yaw is -heading for a -Z-forward model; signed travel also handles reversing.
     const steering =
       Math.abs(advance) > 0.001 && distance < 20
@@ -363,9 +368,9 @@ export class VehicleVisuals {
       w.pivot.position.y = w.y - (1 - squash) * view.definition.radius;
       w.spin.rotation.x = -view.travel / view.definition.radius;
     }
-    view.x = car.x;
-    view.z = car.z;
-    view.heading = car.h;
+    view.x = at.x;
+    view.z = at.z;
+    view.heading = at.h;
   }
   update(focus: { x: number; z: number }, dt: number) {
     this.elapsed += dt;

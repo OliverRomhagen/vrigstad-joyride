@@ -11,6 +11,7 @@ import type { BodyMotion } from './body-motion';
 import { INK_FLAG } from './ink-flag';
 import { carShellGeo } from './models';
 import { decalMeshes, disposeDecal } from './paint-decals';
+import type { Pose } from './smoothing';
 import { pickVariant, type VehicleId } from './vehicle-registry';
 import type { VehicleVisuals } from './vehicle-visuals';
 
@@ -76,19 +77,23 @@ export class CarMeshes {
     this.g = g;
   }
 
-  /** Puts the car's mesh where the car is; `turn` (rad) turns the mesh further than the car faces, as the garage's turntable does. */
-  placeCar(c: RenderedCar, turn = 0) {
+  /**
+   * Puts the car's mesh where the car is, or at `at`, a pose between two of the game's steps (render/smoothing.ts); `turn`
+   * (rad) turns the mesh further than the car faces, as the garage's turntable does. `wheels` false leaves the wheels as
+   * they are: for a step's move, which the frame then draws between steps and turns the wheels by.
+   */
+  placeCar(c: RenderedCar, turn = 0, at: Readonly<Pose> = c, wheels = true) {
     const { groundAt, normalAt, vehicleVisuals } = this.g;
-    const n = normalAt(c.x, c.z);
-    _f.set(Math.sin(c.h + turn), 0, -Math.cos(c.h + turn));
+    const n = normalAt(at.x, at.z);
+    _f.set(Math.sin(at.h + turn), 0, -Math.cos(at.h + turn));
     _f.addScaledVector(n, -_f.dot(n)).normalize();
     _r.crossVectors(_f, n);
     _m.makeBasis(_r, n, _f.negate());
     c.mesh.quaternion.setFromRotationMatrix(_m);
-    c.mesh.position.set(c.x, groundAt(c.x, c.z) - (c.wet ? 0.55 : 0), c.z);
+    c.mesh.position.set(at.x, groundAt(at.x, at.z) - (c.wet ? 0.55 : 0), at.z);
     const look = this.looks.get(c);
     if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
-    vehicleVisuals.sync(c);
+    if (wheels) vehicleVisuals.sync(c, at);
   }
   // a respray: the procedural body's geometry carries its paint (cached by type and colour, so the old one isn't disposed), the model its materials
   // the decal is projected onto the procedural body's painted shell, and hung on it, so it rolls with it; the model gets its own
