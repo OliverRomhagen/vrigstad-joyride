@@ -176,14 +176,17 @@ export class Settings {
    */
   set<S extends Setting>(setting: S, value: SettingValue<S>) {
     const valid = accept(setting, value);
-    if (valid === undefined || this.values[setting.id] === valid) return;
+    if (valid === undefined) return;
+    // one the address gives can already show the value while another is saved: the player's choice is saved all the same
+    const changed = this.values[setting.id] !== valid;
+    if (!changed && this.saved[setting.id] === valid) return;
     this.write(setting, valid);
     (this.saved as Record<SettingId, boolean | number>)[setting.id] = valid;
     this.save();
     const search = this.address?.search() ?? '';
     if (new URLSearchParams(search).has(setting.id))
       this.address?.replace(withParam(search, setting.id, wordOf(valid)));
-    for (const listener of this.listeners.get(setting.id) ?? []) listener(valid);
+    if (changed) for (const listener of this.listeners.get(setting.id) ?? []) listener(valid);
   }
 
   /** Puts every setting back to its default, as `set` does each one. */

@@ -212,6 +212,14 @@ describe('Settings from the address', () => {
     expect(at.written).toHaveLength(1); // not in the address: saved only
   });
 
+  it('saves a choice that the address already shows, so it outlasts the address', () => {
+    const saved = storage({ version: 1, values: { 'look-speed': 2, outlines: true } }),
+      settings = new Settings(saved, address('?look-speed=1&outlines=off'));
+    settings.reset(); // look speed already shows its default, 1, through the address; the saved 2 must go
+    settings.set(SETTINGS.OUTLINES, false); // already off through the address; saved on
+    expect(JSON.parse(saved.saved.get(SETTINGS_KEY) ?? '').values).toMatchObject({ 'look-speed': 1, outlines: false });
+  });
+
   it('puts every setting back to its default, in the address too', () => {
     const at = address('?look-speed=2'),
       settings = new Settings(storage({ version: 1, values: { outlines: false } }), at);

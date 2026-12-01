@@ -42,6 +42,12 @@ describe('settings command', () => {
     );
   });
 
+  it('says when a setting does nothing while the one it needs is off', () => {
+    expect(console_('?cel-shaded=off').c.run('settings outlines off')).toBe(
+      'outlines is off. It does nothing while cel-shaded is off.',
+    );
+  });
+
   it('writes a change into the address when the address gives that setting', () => {
     const { c, written } = console_('?outlines=off');
     c.run('settings outlines on');
