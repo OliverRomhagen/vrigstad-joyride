@@ -4,7 +4,7 @@ import { LandUse } from '../data';
 import { pointInPolygon, polygonArea, polygonBounds } from '../polygon';
 import { fnv1a, makeRnd } from '../random';
 import { BALE_MODELS, FURNITURE } from './definitions';
-import { byOrder, type Candidate, type Placer } from './placer';
+import { byOrder, type Candidate, type FurniturePlacement, type Placer } from './placer';
 
 // Artistic values, not a survey.
 /** one row of bales per this much field (m²), at least one and at most ROWS_MAX a field */
@@ -46,6 +46,65 @@ export function placeBales(placer: Placer) {
   }
 }
 
+/** Where a placement's foot is: the bottom of its model, which it is drawn and anchored from. */
+export interface PlacementFoot {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * Where each placement's foot is, in the same order: on the ground at (x, z), or, for a bale on a pyramid, in the groove
+ * of the two it rests on, touching both wherever they lie. On ground that isn't flat the two under it lie at different
+ * heights, so it lies a little to one side of its (x, z), which is where it would lie on flat ground.
+ */
+export function placementFeet(
+  placements: readonly FurniturePlacement[],
+  groundAt: (x: number, z: number) => number,
+): PlacementFoot[] {
+  const indexById = new Map(placements.map((p, i) => [p.id, i])),
+    feet: (PlacementFoot | undefined)[] = [];
+  const footOf = (i: number): PlacementFoot => {
+    const known = feet[i];
+    if (known) return known;
+    const p = placements[i],
+      a = indexById.get(p.restsOn?.[0] ?? ''),
+      b = indexById.get(p.restsOn?.[1] ?? ''),
+      foot =
+        (a !== undefined && b !== undefined && inGroove(p, footOf(a), footOf(b))) ||
+        ({ x: p.x, y: groundAt(p.x, p.z), z: p.z } satisfies PlacementFoot);
+    feet[i] = foot;
+    return foot;
+  };
+  return placements.map((_, i) => footOf(i));
+}
+
+/**
+ * The foot of a bale lying on two of its own size whose feet are `a` and `b`: its middle a diameter from both of theirs,
+ * straight above the line between them, tilted with it. Null when they lie too far apart to hold it.
+ */
+function inGroove(p: FurniturePlacement, a: PlacementFoot, b: PlacementFoot): PlacementFoot | null {
+  const diameter = FURNITURE[p.kind].depthM * p.scale,
+    dx = b.x - a.x,
+    dy = b.y - a.y,
+    dz = b.z - a.z,
+    apart = Math.hypot(dx, dy, dz);
+  if (apart === 0 || apart >= 2 * diameter) return null;
+  // up, less its part along the line between the two: the way out of the groove
+  const along = dy / apart,
+    ux = -along * (dx / apart),
+    uy = 1 - along * (dy / apart),
+    uz = -along * (dz / apart),
+    u = Math.hypot(ux, uy, uz),
+    rise = Math.sqrt(diameter ** 2 - (apart / 2) ** 2) / u;
+  // feet and middles are the same distance apart, as all three are the same size
+  return {
+    x: (a.x + b.x) / 2 + ux * rise,
+    y: (a.y + b.y) / 2 + uy * rise,
+    z: (a.z + b.z) / 2 + uz * rise,
+  };
+}
+
 /** The rows of bales in every farmland field, laid out by hash of the field and the row. */
 function baleRows(placer: Placer): BaleRow[] {
   const out: BaleRow[] = [];
@@ -72,9 +131,9 @@ function baleRows(placer: Placer): BaleRow[] {
         step = pyramid ? diameter + PYRAMID_GAP_M : BALE_STEP_M,
         dx = Math.sin(h) * step,
         dz = Math.cos(h) * step,
-        // how much higher each layer lies than the one under it: two bales' middles and the one on them make a triangle
-        layerM = Math.sqrt(diameter ** 2 - (step / 2) ** 2),
-        modelId = BALE_MODELS[rnd() < WHITE_SHARE ? 0 : 1]; // mostly white, some green
+        modelId = BALE_MODELS[rnd() < WHITE_SHARE ? 0 : 1], // mostly white, some green
+        idOf = (layer: number, i: number) =>
+          layer ? `gen:silage-bale:${key}:${layer}:${i}` : `gen:silage-bale:${key}:${i}`;
       for (let t = 0; t < TRIES; t++) {
         const x = x0 + rnd() * (x1 - x0),
           z = z0 + rnd() * (z1 - z0);
@@ -82,9 +141,10 @@ function baleRows(placer: Placer): BaleRow[] {
         const row: BaleRow = { base: [], above: [] };
         for (let layer = 0; layer < (pyramid ? n : 1); layer++)
           for (let i = 0; i < n - layer; i++) {
-            const along = i + layer / 2; // a layer up starts half a step along, in the groove
+            // a layer up starts half a step along, over the groove: where it lies on flat ground (placementFeet)
+            const along = i + layer / 2;
             (layer ? row.above : row.base).push({
-              id: layer ? `gen:silage-bale:${key}:${layer}:${i}` : `gen:silage-bale:${key}:${i}`,
+              id: idOf(layer, i),
               kind: 'silage-bale',
               modelId,
               x: x + dx * along,
@@ -92,7 +152,7 @@ function baleRows(placer: Placer): BaleRow[] {
               rotationY: h, // the model's +z along the row, so its axis (x) lies across it: round sides to the neighbours
               scale: 1,
               source: 'procedural',
-              liftM: layer ? layer * layerM : undefined,
+              restsOn: layer ? [idOf(layer - 1, i), idOf(layer - 1, i + 1)] : undefined,
               rank: 0,
               origin: 'outer',
               ri: -1,

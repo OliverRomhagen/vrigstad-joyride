@@ -3,6 +3,7 @@
 // ordinary import would put its 1.65 MB inside every player's page, flag or no flag.
 import * as THREE from 'three';
 import type { WorldData } from '../world/data';
+import { placementFeet } from '../world/furniture/bales';
 import type { FurnitureKind, FurnitureModelId } from '../world/furniture/definitions';
 import type { FurniturePlacement } from '../world/furniture/placement';
 import { FURNITURE_MODELS, type StreetFurniture } from '../world/mesh/street-furniture';
@@ -110,20 +111,23 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   const loadMs = performance.now() - t0;
 
   const placements: FurniturePlacement[] = [],
-    specs: PropSpec[] = [];
-  for (const p of g.placements) {
+    specs: PropSpec[] = [],
+    feet = placementFeet(g.placements, g.groundAt);
+  for (const [k, p] of g.placements.entries()) {
     const massKg = PROP_MASS_KG[p.kind];
     if (massKg === undefined) continue;
+    const foot = feet[k];
     const size = modelSize(p.modelId),
       s = p.scale,
       heightM = size.heightM * s,
       isLamp = p.kind === 'street-lamp';
     placements.push(p);
     specs.push({
-      x: p.x,
-      z: p.z,
+      // where it is drawn: a bale on a pyramid lies in the groove of those under it
+      x: foot.x,
+      z: foot.z,
       rotationY: p.rotationY,
-      baseY: g.groundAt(p.x, p.z) + (p.liftM ?? 0), // a bale on a pyramid lies on those under it
+      baseY: foot.y,
       widthM: (isLamp ? LAMP_POLE_M : size.widthM) * s,
       depthM: (isLamp ? LAMP_POLE_M : size.depthM) * s,
       heightM,

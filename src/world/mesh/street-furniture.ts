@@ -1,5 +1,6 @@
 import '../three-legacy';
 import * as THREE from 'three';
+import { placementFeet } from '../furniture/bales';
 import type { FurnitureModelId, FurnitureSource } from '../furniture/definitions';
 import type { FurniturePlacement } from '../furniture/placement';
 import { SOURCE_TINTS } from './sidewalk-mesh';
@@ -292,6 +293,8 @@ export class StreetFurniture {
     };
     // three bounds an InstancedMesh by all its instances: one for the whole world would never be culled
     const byCell = new Map<string, { id: FurnitureModelId; list: FurniturePlacement[] }>();
+    const feet = placementFeet(placements, groundAt),
+      footByPlacement = new Map(placements.map((p, i) => [p, feet[i]]));
     for (const p of placements) {
       const key = `${p.modelId}|${Math.floor(p.x / CELL_M)},${Math.floor(p.z / CELL_M)}`;
       let cell = byCell.get(key);
@@ -321,7 +324,8 @@ export class StreetFurniture {
         mesh.name = `furniture:${id}${shadows ? '' : ':glass'}`;
         list.forEach((p, i) => {
           q.setFromAxisAngle(up, p.rotationY);
-          mesh.setMatrixAt(i, m.compose(v.set(p.x, groundAt(p.x, p.z) + (p.liftM ?? 0), p.z), q, s.setScalar(p.scale)));
+          const foot = footByPlacement.get(p) ?? { x: p.x, y: groundAt(p.x, p.z), z: p.z };
+          mesh.setMatrixAt(i, m.compose(v.set(foot.x, foot.y, foot.z), q, s.setScalar(p.scale)));
           if (debugSources) mesh.setColorAt(i, tint.set(SOURCE_TINTS[SOURCE_INDEX[p.source]]).convertSRGBToLinear());
         });
         mesh.castShadow = shadows;

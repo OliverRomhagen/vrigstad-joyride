@@ -16,6 +16,7 @@ import {
   Surface,
   type WorldData,
 } from '../../../../src/world/data';
+import { placementFeet } from '../../../../src/world/furniture/bales';
 import { FURNITURE } from '../../../../src/world/furniture/definitions';
 import type { FurnitureOverride } from '../../../../src/world/furniture/overrides';
 import {
@@ -555,7 +556,7 @@ describe('placeFurniture: bales in the fields (#305)', () => {
     expect(rows.length).toBe(3);
     for (const row of rows) {
       expect(new Set(row.map(b => b.modelId)).size).toBe(1);
-      const ground = row.filter(b => !b.liftM);
+      const ground = row.filter(b => !b.restsOn);
       if (ground.length === row.length) {
         expect(row.length).toBeGreaterThanOrEqual(3);
         expect(row.length).toBeLessThanOrEqual(6);
@@ -569,29 +570,72 @@ describe('placeFurniture: bales in the fields (#305)', () => {
     }
   });
 
+  // one pyramid's bales, and where each one's middle is on `groundAt`
+  const pyramidOf = (overrides: FurnitureOverride[] = []) =>
+    rowsOf(kinds(place({ world: { l: [FIELD] }, extra: { overrides } }).placements, 'silage-bale')).find(r =>
+      r.some(b => b.restsOn),
+    ) ?? [];
+  const middles = (row: FurniturePlacement[], groundAt: (x: number, z: number) => number) => {
+    const r = FURNITURE['silage-bale'].depthM / 2;
+    return new Map(placementFeet(row, groundAt).map((f, i) => [row[i].id, [f.x, f.y + r, f.z]]));
+  };
+
   it('stacks a pyramid of bales four at its foot, each above lying in the groove of the two under it', () => {
-    const pyramid = rowsOf(kinds(place({ world: { l: [FIELD] } }).placements, 'silage-bale')).find(r =>
-      r.some(b => b.liftM),
-    );
-    expect(pyramid).toBeDefined();
+    const pyramid = pyramidOf();
+    expect(pyramid.length).toBe(10);
+    const byId = new Map(pyramid.map(b => [b.id, b])),
+      layerOf = (b: FurniturePlacement): number => (b.restsOn ? 1 + layerOf(byId.get(b.restsOn[0]) ?? b) : 0),
+      counts = [0, 0, 0, 0];
+    for (const b of pyramid) counts[layerOf(b)]++;
+    expect(counts).toEqual([4, 3, 2, 1]);
+    for (const b of pyramid) expect(b.rotationY).toBe(pyramid[0].rotationY);
+  });
+
+  it('lays each bale on a pyramid touching the two under it, on flat, sloping and uneven ground', () => {
     const { depthM: diameter } = FURNITURE['silage-bale'],
-      middle = (b: FurniturePlacement) => [b.x, (b.liftM ?? 0) + diameter / 2, b.z],
-      layers = new Map<number, FurniturePlacement[]>();
-    for (const b of pyramid ?? []) {
-      const lift = Math.round((b.liftM ?? 0) * 1000);
-      layers.set(lift, [...(layers.get(lift) ?? []), b]);
-    }
-    expect([...layers.values()].map(l => l.length)).toEqual([4, 3, 2, 1]);
-    const byHeight = [...layers.keys()].sort((a, b) => a - b).map(k => layers.get(k) ?? []);
-    for (let layer = 1; layer < byHeight.length; layer++)
-      for (const b of byHeight[layer]) {
-        // touching exactly two below it, each a diameter away, middle to middle
-        const touching = byHeight[layer - 1].filter(
-          u => Math.abs(Math.hypot(...middle(b).map((v, k) => v - middle(u)[k])) - diameter) < 1e-6,
-        );
-        expect(touching.length).toBe(2);
-        expect(b.rotationY).toBe(byHeight[0][0].rotationY);
+      pyramid = pyramidOf();
+    for (const [name, groundAt] of [
+      ['flat', () => 0],
+      ['a 12° slope', (x: number, z: number) => Math.tan((12 * Math.PI) / 180) * (0.8 * x + 0.6 * z)],
+      ['a hollow', (x: number, z: number) => 0.05 * Math.cos(x) * Math.sin(z)],
+    ] as const) {
+      const at = middles(pyramid, groundAt);
+      for (const b of pyramid) {
+        if (!b.restsOn) continue;
+        const m = at.get(b.id) ?? [];
+        for (const under of b.restsOn) {
+          const u = at.get(under) ?? [];
+          expect(Math.hypot(m[0] - u[0], m[1] - u[1], m[2] - u[2]), `${b.id} on ${under}, ${name}`).toBeCloseTo(
+            diameter,
+            6,
+          );
+          expect(m[1], `${b.id} above ${under}, ${name}`).toBeGreaterThan(u[1]);
+        }
       }
+    }
+  });
+
+  it('takes off a pyramid what lies on a bale an override removes or moves, and lays a moved one on the ground', () => {
+    const pyramid = pyramidOf(),
+      foot = pyramid.find(b => !b.restsOn && b.id.endsWith(':1')),
+      top = pyramid.find(b => b.restsOn && !pyramid.some(o => o.restsOn?.includes(b.id)));
+    expect(foot && top).toBeTruthy();
+    if (!foot || !top) return;
+    // the foot's second bale holds up two on the layer above, and through them all of the layers above those
+    const removed = pyramidOf([{ op: 'remove', id: foot.id, note: 'test' }]);
+    expect(removed.find(b => b.id === foot.id)).toBeUndefined();
+    for (const b of removed) for (const under of b.restsOn ?? []) expect(removed.some(o => o.id === under)).toBe(true);
+    expect(removed.length).toBe(4); // the other three at the foot, and the one lying on the last two of them
+    const moved = pyramidOf([{ op: 'move', id: foot.id, x: 0, z: 0, note: 'test' }]);
+    expect(moved.map(b => b.id).sort()).toEqual([...removed.map(b => b.id), foot.id].sort());
+    expect(moved.find(b => b.id === foot.id)).toMatchObject({ x: 0, z: 0, source: 'override' });
+    const topMoved = kinds(
+      place({ world: { l: [FIELD] }, extra: { overrides: [{ op: 'move', id: top.id, x: 0, z: 0, note: 'test' }] } })
+        .placements,
+      'silage-bale',
+    ).find(b => b.id === top.id);
+    expect(topMoved).toMatchObject({ x: 0, z: 0 });
+    expect(topMoved?.restsOn).toBeUndefined(); // on the ground where it went
   });
 
   it('puts none outside farmland, and the same ones every time', () => {

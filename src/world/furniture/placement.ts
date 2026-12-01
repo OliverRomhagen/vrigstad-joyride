@@ -109,7 +109,7 @@ function overrideAddition(o: Extract<FurnitureOverride, { op: 'add' }>): Furnitu
 /** Override removals and moves of generated objects, then the placements as plain data, sorted by kind and id. */
 function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: readonly FurnitureOverride[]) {
   let result = placed.map(
-    ({ id, kind, modelId, x, z, rotationY, scale, source, liftM }): FurniturePlacement => ({
+    ({ id, kind, modelId, x, z, rotationY, scale, source, restsOn }): FurniturePlacement => ({
       id,
       kind,
       modelId,
@@ -118,17 +118,47 @@ function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: re
       rotationY,
       scale,
       source,
-      ...(liftM ? { liftM } : {}), // only on what is lifted, so the rest compare as they did
+      ...(restsOn ? { restsOn } : {}), // only on what is stacked, so the rest compare as they did
     }),
   );
   for (const o of overrides) {
-    if (o.op === 'remove') result = result.filter(p => p.id !== o.id);
+    if (o.op === 'remove')
+      result = withoutStackedOn(
+        o.id,
+        result.filter(p => p.id !== o.id),
+      );
     else if (o.op === 'move')
-      result = result.map(p => (p.id === o.id ? { ...p, x: o.x, z: o.z, source: 'override' as const } : p));
+      result = withoutStackedOn(
+        o.id,
+        result.map(p => (p.id === o.id ? movedTo(p, o.x, o.z) : p)),
+      );
   }
   return result.sort(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+}
+
+/** An override's move: what lay on a pyramid lies on the ground where it is moved to. */
+function movedTo({ restsOn: _, ...p }: FurniturePlacement, x: number, z: number): FurniturePlacement {
+  return { ...p, x, z, source: 'override' };
+}
+
+/**
+ * Takes out what lies on the bale `id`, and what lies on those, once it is removed or moved: nothing holds them up any
+ * more.
+ */
+function withoutStackedOn(id: string, placements: FurniturePlacement[]) {
+  const gone = new Set([id]);
+  for (let took = true; took; ) {
+    took = false;
+    placements = placements.filter(p => {
+      if (!p.restsOn?.some(under => gone.has(under))) return true;
+      gone.add(p.id);
+      took = true;
+      return false;
+    });
+  }
+  return placements;
 }
 
 /** How many Torget should have, for the report and tests. */

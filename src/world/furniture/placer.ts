@@ -30,8 +30,11 @@ export interface FurniturePlacement {
   rotationY: number;
   scale: number;
   source: FurnitureSource;
-  /** raised this far above the ground under it (m): a bale stacked on others. Missing for what stands on the ground */
-  liftM?: number;
+  /**
+   * the ids of the two it lies on, in their groove: a bale on a pyramid, which `placementFeet` puts where those two lie.
+   * Missing for what stands on the ground
+   */
+  restsOn?: readonly [string, string];
 }
 
 export interface FurnitureInput {
@@ -539,6 +542,7 @@ export class Placer {
    * checks cleared the ground for.
    */
   placeStacked(c: Candidate) {
+    this.occupy(c); // a rule placed after the bales keeps clear of the whole pyramid, not only its foot
     this.placements.push(c);
     this.count(c);
   }
