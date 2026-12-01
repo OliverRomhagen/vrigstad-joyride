@@ -79,10 +79,11 @@ export class CarMeshes {
 
   /**
    * Puts the car's mesh where the car is, or at `at`, a pose between two of the game's steps (render/smoothing.ts); `turn`
-   * (rad) turns the mesh further than the car faces, as the garage's turntable does. `wheels` false leaves the wheels as
-   * they are: for a step's move, which the frame then draws between steps and turns the wheels by.
+   * (rad) turns the mesh further than the car faces, as the garage's turntable does. `wheels` turns and spins the wheels by
+   * the move: only the frame's drawing does that (GameLoop's drawCarAt), since a wheel turns by how far its car moved since
+   * the last time, and a step's pose, a shove or a teleport between two drawn poses would make that move look like a reverse.
    */
-  placeCar(c: RenderedCar, turn = 0, at: Readonly<Pose> = c, wheels = true) {
+  placeCar(c: RenderedCar, turn = 0, at: Readonly<Pose> = c, wheels = false) {
     const { groundAt, normalAt, vehicleVisuals } = this.g;
     const n = normalAt(at.x, at.z);
     _f.set(Math.sin(at.h + turn), 0, -Math.cos(at.h + turn));

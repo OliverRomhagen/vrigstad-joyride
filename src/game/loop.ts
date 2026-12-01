@@ -65,14 +65,16 @@ export interface GameLoopDeps {
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
-  updateDriftFx(c: Car | null): void;
+  updateDriftFx(c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
   updateVehicles(T: Point, dt: number): void;
   updateSmoke(dt: number, T: Point): void;
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
   updateConfetti(dt: number): void; // from a trisslott win
   updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, and ?lab=pickadoll's weapons
   updateDrivers(T: Point, dt: number): void;
-  updateBodies(T: Point, dt: number): void; // after every car has moved this frame
+  // after every car has moved this frame; steppedS is the time this frame's steps covered, 0 when none ran: the suspension
+  // reads the cars' speed and turn, which change only on a step, so it moves with the steps rather than in bursts
+  updateBodies(T: Point, steppedS: number): void;
   updateDaylight(dt: number): void; // the time of day: before the camera, which places the sun along its direction
   drawHearts(dt: number): void;
   updateHud(dt: number): void;
@@ -188,13 +190,14 @@ export class GameLoop {
     if (game.paused) return this.draw(); // a resize clears the canvas, so keep drawing
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
       my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
-    for (let n = this.clock.advance(frameS); n > 0; n--) {
+    const steps = this.clock.advance(frameS);
+    for (let n = steps; n > 0; n--) {
       this.smoothing.remember(cars);
       this.smoothing.remember(this.playerOnly);
       this.playerYBefore = player.y;
       this.step(STEP_S, mx, my);
     }
-    this.drawFrame(now, dt);
+    this.drawFrame(now, dt, steps * STEP_S);
     g.timeFrame(workStart);
   };
 
@@ -292,7 +295,7 @@ export class GameLoop {
   }
 
   /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. */
-  private drawFrame(now: number, dt: number) {
+  private drawFrame(now: number, dt: number, steppedS: number) {
     const g = this.g,
       { game, player, cars } = g,
       alpha = this.clock.alpha,
@@ -322,7 +325,7 @@ export class GameLoop {
 
     const T = game.inCar && game.pcar ? game.pcar : player;
     g.updatePlaces(dt);
-    g.updateDriftFx(game.inCar ? game.pcar : null);
+    g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);
     g.updateSmoke(dt, T);
     g.updateBanknotes(dt);
@@ -337,7 +340,7 @@ export class GameLoop {
       }
     }
     g.updateDrivers(T, dt);
-    g.updateBodies(T, dt);
+    g.updateBodies(T, steppedS);
     for (const update of this.frameUpdates) update(dt);
 
     g.updateDaylight(dt);

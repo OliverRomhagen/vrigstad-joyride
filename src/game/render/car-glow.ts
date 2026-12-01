@@ -80,8 +80,8 @@ export class CarGlow {
         const s = lampsOf(c);
         this.fx = Math.sin(c.h);
         this.fz = -Math.cos(c.h);
-        this.x = c.x;
-        this.z = c.z;
+        this.x = c.mesh.position.x; // where the car is drawn, between two of the game's steps (render/smoothing.ts)
+        this.z = c.mesh.position.z;
         this.y = c.mesh.position.y + LAMP_Y_M;
         this.side = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
         const ahead = c.T.lengthM / 2;
