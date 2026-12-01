@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LampState } from '../car-lamps';
+import { NO_FLAT } from '../cars';
 import { DECALS, type Decal, isMetallicPaint } from '../sim/paint-jobs';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
@@ -70,6 +71,7 @@ type View = {
   z: number;
   heading: number;
   travel: number;
+  squashed: number; // the wheel drawn flat, as Car.flat names it: NO_FLAT for none
   distance: number;
   color?: string;
   decal: Decal | null; // Plåt-Pelle's decal, and its meshes on the loaded model's body
@@ -125,6 +127,17 @@ function lookOf(group: LampGroup, s: LampState): LampLook {
   return s[group] ? LampLook.FULL : LampLook.OFF;
 }
 // Rendering owns resource lifetime; no simulation or gameplay rules are mutated.
+/** Draws wheel `flat` of the view's model flat, and the others whole; wheels are in WHEEL_NODES' order, as Car.flat's are. */
+function squash(view: View, flat: number) {
+  for (let i = 0; i < view.wheels.length; i++) {
+    const w = view.wheels[i]!,
+      s = i === flat ? FLAT_SQUASH : 1;
+    w.pivot.scale.y = s;
+    w.pivot.position.y = w.y - (1 - s) * view.definition.radius;
+  }
+  view.squashed = flat;
+}
+
 export class VehicleVisuals {
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly templates = new Map<string, Promise<THREE.Group>>();
@@ -174,6 +187,7 @@ export class VehicleVisuals {
           root.add(pivot);
           view.wheels.push({ pivot, spin, front: i < 2, y: pivot.position.y });
         }
+        view.squashed = NO_FLAT; // the new wheels are whole: update squashes the flat one
         const body = root.getObjectByName(BODY_NODE)!,
           sprung = new THREE.Group();
         root.attach(body);
@@ -335,6 +349,7 @@ export class VehicleVisuals {
       z: car.z,
       heading: car.h,
       travel: 0,
+      squashed: NO_FLAT,
       distance: 0,
       color,
     };
@@ -360,12 +375,8 @@ export class VehicleVisuals {
         ? -Math.max(-0.6, Math.min(0.6, Math.atan((view.definition.wheelbase * dh) / advance)))
         : 0;
     if (distance < 20) view.travel += advance;
-    for (let i = 0; i < view.wheels.length; i++) {
-      const w = view.wheels[i]!,
-        squash = i === car.flat ? FLAT_SQUASH : 1; // wheels are in WHEEL_NODES' order, the same as Car.flat's WHEEL
+    for (const w of view.wheels) {
       w.pivot.rotation.y = w.front ? steering : 0;
-      w.pivot.scale.y = squash;
-      w.pivot.position.y = w.y - (1 - squash) * view.definition.radius;
       w.spin.rotation.x = -view.travel / view.definition.radius;
     }
     view.x = at.x;
@@ -393,6 +404,8 @@ export class VehicleVisuals {
       }
     }
     for (const view of this.views) {
+      // every frame, not in sync: sync runs only while the car moves, and a tyre bursts or is mended on a car standing still
+      if (view.squashed !== (view.car.flat ?? NO_FLAT)) squash(view, view.car.flat ?? NO_FLAT);
       for (const beacon of view.beacons)
         beacon.emissiveIntensity = view.selected && Math.floor(this.time / 0.22) % 2 ? 1.8 : 0;
       if (this.lampsOf && view.lamps.length && view.root?.visible) this.light(view, this.lampsOf(view.car));

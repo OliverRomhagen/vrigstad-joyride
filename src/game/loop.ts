@@ -103,9 +103,10 @@ export class GameLoop {
   private readonly playerOnly: readonly PlayerState[];
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
-  private readonly focus = { x: 0, z: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
+  private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
   private wetNow = false; // whether the player stands in water after the last step
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
+  private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
   private blinkT = 0;
   private laterLine: string | null = null;
@@ -129,13 +130,28 @@ export class GameLoop {
 
   /**
    * Runs `update` once every frame, after the cars and the people have moved: ?lab=rapier's world (#54), once it has
-   * loaded. Once a frame, not once a step: Rapier counts its own fixed steps, of the same length, until the two share one clock.
+   * loaded. It is given the time the frame's steps covered, 0 when none ran: Rapier counts its own fixed steps, of the
+   * same length, so it runs as many as the game did, until the two share one clock.
    */
+  /**
+   * Has the frame place `c`'s meshes where it is, after the steps: the sim calls it when it moves or changes a car (its
+   * paint, or sinking into water). The frame draws a moving car between two steps anyway, so a step placing it would be
+   * work the frame throws away.
+   */
+  placeAfterSteps(c: Car) {
+    this.carsToPlace.add(c);
+  }
+
   addFrameUpdate(update: (dt: number) => void) {
     this.frameUpdates.push(update);
   }
 
   /** Whether frames are drawn through a style. */
+  /** What the camera follows this frame: you or your car, where it is drawn between two steps. */
+  get cameraTarget(): Readonly<Pose> {
+    return this.focus;
+  }
+
   get styled() {
     return this.style !== null;
   }
@@ -301,7 +317,8 @@ export class GameLoop {
       alpha = this.clock.alpha,
       at = this.at,
       focus = this.focus;
-    for (const c of cars) if (this.smoothing.between(c, alpha, at)) g.drawCarAt(c, at);
+    for (const c of cars) if (this.smoothing.between(c, alpha, at) || this.carsToPlace.has(c)) g.drawCarAt(c, at); // between writes at either way
+    this.carsToPlace.clear();
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.floor = focus.y = 0;
@@ -321,6 +338,7 @@ export class GameLoop {
       focus.y = y;
     }
     focus.x = at.x;
+    focus.h = at.h; // the trailer rig's cameras (capture-hook.ts) aim by it
     focus.z = at.z;
 
     const T = game.inCar && game.pcar ? game.pcar : player;
@@ -341,7 +359,7 @@ export class GameLoop {
     }
     g.updateDrivers(T, dt);
     g.updateBodies(T, steppedS);
-    for (const update of this.frameUpdates) update(dt);
+    for (const update of this.frameUpdates) update(steppedS);
 
     g.updateDaylight(dt);
     g.cameraRig.update(focus, now, dt);

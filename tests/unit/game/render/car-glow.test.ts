@@ -5,8 +5,12 @@ import { CarGlow } from '../../../../src/game/render/car-glow';
 import type { RenderedCar } from '../../../../src/game/render/car-meshes';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
-const car = (x: number, z: number, h = 0) =>
-  ({ x, z, h, T: { lengthM: 4.8, widthM: 1.8 }, mesh: { position: { x, y: 0, z } } }) as unknown as RenderedCar;
+const car = (x: number, z: number, h = 0) => {
+  const mesh = new THREE.Object3D(); // placed as placeCar would on flat ground: facing h, its forward its local -z
+  mesh.position.set(x, 0, z);
+  mesh.rotation.y = -h;
+  return { x, z, h, T: { lengthM: 4.8, widthM: 1.8 }, mesh } as unknown as RenderedCar;
+};
 const lit = (o: Partial<LampState>) => () => ({ ...lampsOff(), ...o });
 const glowOf = (scene: THREE.Scene) => scene.children.find(o => o instanceof THREE.Points) as THREE.Points;
 

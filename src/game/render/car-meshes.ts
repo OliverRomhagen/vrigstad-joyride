@@ -32,6 +32,8 @@ function headLook(s: LampState) {
   return s.head >= 0.5 ? HEAD_LAMP : s.hazard ? HAZARD_LAMP : null;
 }
 
+const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed
+
 const _f = new THREE.Vector3(),
   _r = new THREE.Vector3(),
   _m = new THREE.Matrix4();
@@ -84,17 +86,21 @@ export class CarMeshes {
    * the last time, and a step's pose, a shove or a teleport between two drawn poses would make that move look like a reverse.
    */
   placeCar(c: RenderedCar, turn = 0, at: Readonly<Pose> = c, wheels = false) {
-    const { groundAt, normalAt, vehicleVisuals } = this.g;
+    const { normalAt, vehicleVisuals } = this.g;
     const n = normalAt(at.x, at.z);
     _f.set(Math.sin(at.h + turn), 0, -Math.cos(at.h + turn));
     _f.addScaledVector(n, -_f.dot(n)).normalize();
     _r.crossVectors(_f, n);
     _m.makeBasis(_r, n, _f.negate());
     c.mesh.quaternion.setFromRotationMatrix(_m);
-    c.mesh.position.set(at.x, groundAt(at.x, at.z) - (c.wet ? 0.55 : 0), at.z);
+    c.mesh.position.set(at.x, this.rideY(c, at), at.z);
     const look = this.looks.get(c);
     if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
     if (wheels) vehicleVisuals.sync(c, at);
+  }
+  /** How high the car's mesh sits at `at` (m): on the ground, or sunk into water. */
+  rideY(c: RenderedCar, at: Readonly<Pose> = c) {
+    return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0);
   }
   // a respray: the procedural body's geometry carries its paint (cached by type and colour, so the old one isn't disposed), the model its materials
   // the decal is projected onto the procedural body's painted shell, and hung on it, so it rolls with it; the model gets its own

@@ -2,6 +2,7 @@
 // step at all, and a car drawn where its last step left it would stand still for two frames and then jump. Before each
 // step this remembers where each car and the player were, and each frame gives the pose that far between that one and
 // the current one. Reads the sim; never writes it.
+import * as THREE from 'three';
 import { wrap } from '../../world/math';
 
 /** Where something is on the ground and which way it faces: x and z in m, h in rad, as the sim keeps them. */
@@ -12,6 +13,13 @@ type Posed = Readonly<Pose>;
 const TELEPORT_M = 20;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const _ahead = new THREE.Vector3();
+
+/** Which way a car's mesh faces as drawn (rad, as the sim's h): its local -z, the way placeCar turns it. */
+export function drawnHeading(mesh: THREE.Object3D) {
+  _ahead.set(0, 0, -1).applyQuaternion(mesh.quaternion);
+  return Math.atan2(_ahead.x, -_ahead.z);
+}
 
 /** Remembers each thing's pose before a step, and gives the pose between that one and its current one. */
 export class Smoothing {
