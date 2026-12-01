@@ -92,19 +92,21 @@ export class CatMeshes {
   update(dt: number, between: CatsBetween = AT_LAST_STEP) {
     const { drawn } = this,
       { cats } = this.g.colony;
-    for (const [k, d] of drawn)
+    for (const k of drawn.keys())
       if (!cats.includes(k)) {
-        d.mesh.parent?.remove(d.mesh); // despawned, or sent home: a cat called back gets a new mesh
+        drawn.get(k)!.mesh.removeFromParent(); // despawned, or sent home: a cat called back gets a new mesh
         drawn.delete(k);
       }
     for (const k of cats) {
-      let d = drawn.get(k);
+      let d = drawn.get(k),
+        at = between;
       if (!d) {
         const mesh = catMesh(k.coat, this.g, k.size);
         d = { mesh, shadow: mesh.shadow, pitch: 0, hop: null, from: new THREE.Vector3() };
         drawn.set(k, d);
+        at = AT_LAST_STEP; // drawn first where it is: a called cat isn't swept from where it was sent home
       }
-      this.draw(k, d, dt, between);
+      this.draw(k, d, dt, at);
     }
   }
 
@@ -144,7 +146,7 @@ export class CatMeshes {
         y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * HOP_ARC_M;
       mesh.position.set(x, y, z);
       d.pitch = 0;
-      mesh.rotation.set(0, -_at.h, 0);
+      mesh.rotation.set(0, -k.h, 0); // turned at once as it takes off, as the rules turn it: not swept from before a ride
       // the blob stays on the ground below, not under the cat's belly; in the cat's own scale, as it's a child of the mesh
       shadow.position.y = (BLOB_Y_M + groundAt(x, z) - y) / mesh.scale.y;
       return;

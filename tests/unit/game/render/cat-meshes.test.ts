@@ -171,6 +171,7 @@ describe('drawing the cats between steps', () => {
     cat.state = 'walk';
     cat.t = 99;
     cat.want = cat.h = Math.PI / 2; // east, away from the player
+    meshes.update(1 / 30); // drawn once: its first frame is where it is
     smoothing.remember([cat]);
     const x0 = cat.x;
     c.update(player, 1 / 30);
@@ -179,9 +180,28 @@ describe('drawing the cats between steps', () => {
     expect(meshes.meshOf(cat)!.position.x).toBeCloseTo((x0 + cat.x) / 2, 6);
   });
 
+  it('turns a cat hopping off a car to its new heading at once, not swept from where it faced before the ride', () => {
+    const t = drawn(),
+      smoothing = new Smoothing(),
+      car: CatCar = { type: 'volvo', x: 6, z: 0, h: 1, v: 0 };
+    t.drive.cars.push(car);
+    t.c.adopt(t.cat);
+    t.drive.inCar = true;
+    t.drive.pcar = car;
+    t.play(3);
+    t.drive.inCar = false;
+    t.drive.pcar = null;
+    smoothing.remember([t.cat]);
+    t.c.update(t.player, 1 / 30); // hops off, facing away from the car
+    t.meshes.update(1 / 60, { pose: (k, out) => smoothing.between(k, 0.5, out), behindS: 1 / 60 });
+    expect(t.cat.state).toBe('hop');
+    expect(t.meshes.meshOf(t.cat)!.rotation.y).toBeCloseTo(-t.cat.h, 6);
+  });
+
   it('draws a hop short of where its last step got it, by how far the frame is behind that step', () => {
     const { c, cat, player, meshes } = drawn();
     c.adopt(cat);
+    meshes.update(1 / 30); // drawn once: its first frame is where it is
     const x0 = cat.x;
     c.play(cat);
     c.update(player, 1 / 30); // one step into the hop
