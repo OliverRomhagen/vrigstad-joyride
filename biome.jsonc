@@ -132,9 +132,9 @@
       }
     },
     {
-      // The world's three.js side may import it. Exceptions: cats build their own meshes, and pedestrians add theirs to the
-      // scene; drop each once #49 moves that into render/.
-      "includes": ["src/world/mesh/**", "src/world/three-legacy.ts", "src/game/cats.ts", "src/game/pedestrians.ts"],
+      // The world's three.js side may import it. Exception: pedestrians add their meshes to the scene; drop it once #49
+      // moves that into render/, as it did the cats' (render/cat-meshes.ts).
+      "includes": ["src/world/mesh/**", "src/world/three-legacy.ts", "src/game/pedestrians.ts"],
       "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
     },
     {
