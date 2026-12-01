@@ -49,7 +49,7 @@ describe('StreetLights (#144 §9.4)', () => {
     const ground = (_x: number, z: number) => (z >= 1 ? 0.15 : 0);
     const { pools } = build(1, ground);
     const pts = poolPoints(pools, 0);
-    for (const [x, y, z] of pts) expect(y, `${x}, ${z}`).toBeGreaterThanOrEqual(ground(x, z) + 0.04 - 1e-9);
+    for (const [x, y, z] of pts) expect(y, `${x}, ${z}`).toBeGreaterThanOrEqual(ground(x, z) + 0.04 - 1e-6);
     // the whole surface stays over the ground: check between the grid's points too, along a line across the kerb
     const near = pts.filter(([x]) => Math.abs(x) < 1e-6).sort((a, b) => a[2] - b[2]);
     for (let k = 0; k + 1 < near.length; k++)
@@ -60,6 +60,51 @@ describe('StreetLights (#144 §9.4)', () => {
       }
     // far out on the road it lies on the road, not lifted to the pavement
     expect(pts.find(([x, , z]) => Math.abs(x) < 1e-6 && z < -9)![1]).toBeCloseTo(0.04, 5);
+  });
+
+  it('lies on a plain slope, not floating over it', () => {
+    const ground = (x: number, z: number) => 0.1 * z + 0.05 * x; // 10 % one way, 5 % the other
+    const { pools } = build(1, ground);
+    for (const [x, y, z] of poolPoints(pools, 0)) expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
+  });
+
+  it('climbs a kerb on a slope, and lies on the slope away from it', () => {
+    // a street falling 8 % to the south, with a pavement 0.15 m up from z = 1 on
+    const ground = (_x: number, z: number) => -0.08 * z + (z >= 1 ? 0.15 : 0);
+    const pts = poolPoints(build(1, ground).pools, 0);
+    for (const [x, y, z] of pts) expect(y, `${x}, ${z}`).toBeGreaterThanOrEqual(ground(x, z) + 0.04 - 1e-6);
+    const line = pts.filter(([x]) => Math.abs(x) < 1e-6).sort((a, b) => a[2] - b[2]);
+    for (let k = 0; k + 1 < line.length; k++)
+      for (let t = 0; t <= 1; t += 0.05) {
+        const z = line[k][2] + t * (line[k + 1][2] - line[k][2]),
+          y = line[k][1] + t * (line[k + 1][1] - line[k][1]);
+        expect(y, `z ${z}`).toBeGreaterThanOrEqual(ground(0, z));
+      }
+    // far from the kerb, on the slope itself, it lies on the ground
+    const far = line[0];
+    expect(far[1]).toBeCloseTo(ground(0, far[2]) + 0.04, 5);
+  });
+
+  it.each([
+    // the pool is 18 m across round (0, −1.25): points every 3 m, the ground sampled every 1.5 m, so 1.5 is halfway
+    ['a crown, 10 % each side', (x: number) => -0.1 * Math.abs(x - 1.5)],
+    ['a hilltop, 10 % all round', (x: number, z: number) => -0.1 * Math.hypot(x - 1.5, z - 0.25)],
+    ['a kerb by the rim', (_x: number, z: number) => (z >= -8.5 ? 0.15 : 0)],
+    ['a kerb across the corner', (x: number, z: number) => (x + z >= 1 ? 0.15 : 0)],
+  ] as const)('keeps every edge over %s', (_name, ground: (x: number, z: number) => number) => {
+    const pts = poolPoints(build(1, ground).pools, 0),
+      at = (a: number, b: number) => pts[a * GRID + b];
+    const over = (p: number[], q: number[]) => {
+      const x = (p[0] + q[0]) / 2,
+        z = (p[2] + q[2]) / 2;
+      expect((p[1] + q[1]) / 2, `${x}, ${z}`).toBeGreaterThanOrEqual(ground(x, z) - 1e-6);
+    };
+    for (let a = 0; a < GRID; a++)
+      for (let b = 0; b < GRID; b++) {
+        if (b + 1 < GRID) over(at(a, b), at(a, b + 1));
+        if (a + 1 < GRID) over(at(a, b), at(a + 1, b));
+        if (a + 1 < GRID && b + 1 < GRID) over(at(a, b + 1), at(a + 1, b)); // the triangles' diagonal
+      }
   });
 
   it("hangs a halo from the ground at the pole's foot, not the ground under its head", () => {

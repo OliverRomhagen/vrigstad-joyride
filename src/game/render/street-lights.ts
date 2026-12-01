@@ -22,9 +22,12 @@ const HALO_DROP_M = 0.45;
 const POOL_LIFT_M = 0.04;
 /**
  * each pool is a grid of POOL_GRID × POOL_GRID points draped over the ground, so it follows a slope and climbs a kerb. Each
- * point takes the highest ground within one grid step of it, sampled every half step: a flat pool, or a coarse one that
- * cut a kerb's step, would sink under a pavement higher than the ground under its middle and end in a straight line there.
- * Over a kerb it hangs at most a kerb's height above the road beside it, where nobody can tell
+ * point lies on the ground under it, lifted by the most the ground within one grid step (sampled every half step) rises
+ * above the slope there: a flat pool, or a coarse one that cut a kerb's step, would sink under a pavement higher than the
+ * ground under its middle and end in a straight line there. The slope is the gentler side's, so a kerb's step isn't
+ * taken for one, and a plain slope lifts nothing: a pool floating there would light the feet and wheels on it. Then
+ * each edge between two points is raised over the sample halfway along it, for a crown or a ridge between them. Over a
+ * kerb a pool hangs at most a kerb's height above the road beside it, where nobody can tell
  */
 const POOL_GRID = 7;
 
@@ -220,6 +223,13 @@ export class StreetLights {
   }
 }
 
+/** The gentler of two rises over one sample step (m), or 0 when they go opposite ways: a ridge, a hollow or a step's edge. */
+function gentler(back: number | null, ahead: number | null) {
+  if (back === null) return ahead ?? 0;
+  if (ahead === null) return back;
+  return back * ahead <= 0 ? 0 : Math.abs(back) < Math.abs(ahead) ? back : ahead;
+}
+
 /** Every lamp's pool as one mesh: a POOL_GRID × POOL_GRID grid each, draped over the ground (see POOL_GRID), unlit. */
 function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: number, z: number) => number) {
   const g = POOL_GRID,
@@ -229,7 +239,8 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
   const position = new Float32Array(n * perPool * 3),
     uv = new Float32Array(n * perPool * 2),
     index: number[] = [],
-    sample = new Float32Array(fine * fine);
+    sample = new Float32Array(fine * fine),
+    height = new Float32Array(perPool); // one pool's ground under each point, before POOL_LIFT_M
   emitters.forEach((e, i) => {
     // the cone's footprint on the ground, no wider than the lamp reaches
     const across = Math.min(2 * Math.tan((e.coneDeg * Math.PI) / 360) * e.y, e.rangeM),
@@ -237,20 +248,49 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
       step = across / (fine - 1);
     for (let a = 0; a < fine; a++)
       for (let b = 0; b < fine; b++) sample[a * fine + b] = groundAt(e.x - half + b * step, e.z - half + a * step);
-    const first = i * perPool;
+    const first = i * perPool,
+      at = (sa: number, sb: number) => sample[sa * fine + sb];
     for (let a = 0; a < g; a++)
       for (let b = 0; b < g; b++) {
-        // the highest sample within one grid step (two half steps) of this point
-        let y = -Infinity;
+        const ca = 2 * a,
+          cb = 2 * b,
+          g0 = at(ca, cb);
+        // the slope here, the gentler of the two sides' (0 where they disagree): a kerb's step on one side isn't slope
+        const sx = gentler(cb > 0 ? g0 - at(ca, cb - 1) : null, cb < fine - 1 ? at(ca, cb + 1) - g0 : null),
+          sz = gentler(ca > 0 ? g0 - at(ca - 1, cb) : null, ca < fine - 1 ? at(ca + 1, cb) - g0 : null);
+        // lifted by the most any sample within one grid step (two half steps) rises above that slope
+        let lift = 0;
         for (let da = -2; da <= 2; da++)
           for (let db = -2; db <= 2; db++) {
-            const sa = 2 * a + da,
-              sb = 2 * b + db;
-            if (sa >= 0 && sa < fine && sb >= 0 && sb < fine) y = Math.max(y, sample[sa * fine + sb]);
+            const sa = ca + da,
+              sb = cb + db;
+            if (sa >= 0 && sa < fine && sb >= 0 && sb < fine)
+              lift = Math.max(lift, at(sa, sb) - (g0 + sx * db + sz * da));
           }
+        height[a * g + b] = g0 + lift;
+      }
+    // each edge, the triangles' diagonals too, passes over a sample halfway along it: where it would cut under that
+    // sample (a crown, a ridge, a kerb at the pool's rim), both its ends go up. Raising a point only raises the other
+    // edges through it, so an edge already passed stays passed, and one pass will do
+    const over = (p: number, q: number, s: number) => {
+      const short = s - (height[p] + height[q]) / 2;
+      if (short > 0) {
+        height[p] += short;
+        height[q] += short;
+      }
+    };
+    for (let a = 0; a < g; a++)
+      for (let b = 0; b < g; b++) {
+        const p = a * g + b;
+        if (b < g - 1) over(p, p + 1, at(2 * a, 2 * b + 1));
+        if (a < g - 1) over(p, p + g, at(2 * a + 1, 2 * b));
+        if (a < g - 1 && b < g - 1) over(p + 1, p + g, at(2 * a + 1, 2 * b + 1)); // the diagonal the index below draws
+      }
+    for (let a = 0; a < g; a++)
+      for (let b = 0; b < g; b++) {
         const v = first + a * g + b;
         position.set(
-          [e.x - half + (b * across) / (g - 1), y + POOL_LIFT_M, e.z - half + (a * across) / (g - 1)],
+          [e.x - half + (b * across) / (g - 1), height[a * g + b] + POOL_LIFT_M, e.z - half + (a * across) / (g - 1)],
           v * 3,
         );
         uv.set([b / (g - 1), 1 - a / (g - 1)], v * 2);
