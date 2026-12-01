@@ -156,8 +156,7 @@ export class Actions {
   // out of the car you drive and onto your feet beside it, looking where you looked
   getOut = () => {
     const { game, view, player, collide } = this.g;
-    stepOut(player, game.pcar!);
-    collide(player, 0.5);
+    stepOut(player, game.pcar!, collide);
     this.leaveCar();
     game.jumpQ = false;
     view.camYaw = wrap(view.camYaw + view.lookOff);

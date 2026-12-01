@@ -252,15 +252,16 @@ describe('your cat rides along', () => {
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(3);
   });
 
-  it('lands on the side away from you, out of petting reach, so E gets you back in', () => {
+  // getting out puts you 2 m to the car's left, or to its right when something is in the way there
+  it.each([-1, 1])('lands on the side away from you, out of petting reach, so E gets you back in (you at %i)', side => {
     const { c, cat, car, player, drive } = getIn('volvo');
     run(c, player, 3);
-    player.x = car.x - 2;
-    player.z = car.z; // getting out puts you 2 m to the car's left
+    player.x = car.x + 2 * side;
+    player.z = car.z;
     drive.inCar = false;
     drive.pcar = null;
     run(c, player, 0.6); // the hop down
-    expect(cat.x).toBeGreaterThan(car.x);
+    expect((cat.x - car.x) * side).toBeLessThan(0);
     expect(cat.state).not.toBe('walk'); // it doesn't wander off
     run(c, player, 4);
     expect(c.nearest()).toBeNull();

@@ -655,11 +655,12 @@ export class CatColony {
     k.mesh.visible = true;
     c.cat = null;
     k.ride = null;
-    // you get out on the car's left (side -1), so your cat lands on its right, out of petting reach: E then still gets you back in
-    let side = k.owned || this.rnd() < 0.5 ? 1 : -1;
     const sh = Math.sin(c.h),
       ch = Math.cos(c.h),
-      tx = (s: number) => c.x + ch * s * CAT_OFF_SIDE_M - sh * CAT_OFF_BACK_M,
+      youOnRight = !g.inCar && (g.player.x - c.x) * ch + (g.player.z - c.z) * sh > 0;
+    // your cat lands on the side you didn't get out on, out of petting reach: E then still gets you back in
+    let side = k.owned ? (youOnRight ? -1 : 1) : this.rnd() < 0.5 ? 1 : -1;
+    const tx = (s: number) => c.x + ch * s * CAT_OFF_SIDE_M - sh * CAT_OFF_BACK_M,
       tz = (s: number) => c.z + sh * s * CAT_OFF_SIDE_M + ch * CAT_OFF_BACK_M;
     if (g.inWater(tx(side), tz(side))) side = -side; // the dry side, if there is one
     k.h = k.want = wrap(c.h + (Math.PI * side) / 2);
