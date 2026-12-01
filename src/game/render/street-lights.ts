@@ -236,7 +236,10 @@ export class StreetLights {
 
 /** a side's slope per half step: the near half step's, or the one beyond it when that agrees clearly better with `other`, a third slope to judge by */
 function sideSlope(near: number | null, beyond: number | null, other: number | null) {
-  if (near === null || beyond === null || other === null) return near;
+  if (near === null || beyond === null) return near;
+  // a rim point has no other side to compare with: the gentler of the two half steps when they lean the same way, else
+  // flat, so a kerb in the last half step inside the rim isn't taken for the slope
+  if (other === null) return near * beyond > 0 ? (Math.abs(near) < Math.abs(beyond) ? near : beyond) : 0;
   // clearly better only: a strip one half step wide moves both by as much, and a tie must keep the near one
   return Math.abs(beyond - other) < Math.abs(near - other) / 2 ? beyond : near;
 }
