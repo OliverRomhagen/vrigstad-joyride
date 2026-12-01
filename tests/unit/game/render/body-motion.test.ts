@@ -7,7 +7,7 @@ import { VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
 const setup = () => {
   const car = { mesh: new THREE.Group(), mode: CarMode.PLAYER as CarMode, x: 0, z: 0, h: 0, vh: 0, v: 0 },
     node = new THREE.Group(),
-    motion = new BodyMotion();
+    motion = new BodyMotion(c => c.mesh.position.y);
   motion.add(car, VEHICLE_SPECS.volvo.suspension, node);
   motion.update(car, 1 / 60); // the first frame only records the pose
   return { car, node, motion };
