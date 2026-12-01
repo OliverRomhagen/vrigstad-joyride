@@ -83,6 +83,15 @@ describe('layoutPlots', () => {
     expect(bounds(plots([house(0, 10)], [STREET, path])[0]).z1).toBeLessThanOrEqual(32 - 0.75 - 0.5 + 0.01);
   });
 
+  it('takes the smallest of two overlapping residential areas, whatever their order', () => {
+    const town = { k: LandUse.RESIDENTIAL, p: square(-100, -100, 300) };
+    const block = { k: LandUse.RESIDENTIAL, p: square(-5, 0, 30) };
+    const a = bounds(plots([house(0, 10)], [STREET], { l: [town, block] })[0]);
+    const b = bounds(plots([house(0, 10)], [STREET], { l: [block, town] })[0]);
+    expect(a.x0).toBeGreaterThanOrEqual(-5.01);
+    expect(b).toEqual(a);
+  });
+
   it('lets a shed join the plot, and keeps the plot off a big building behind', () => {
     expect(bounds(plots([house(0, 10), house(2, 25, 5)])[0]).z1).toBeCloseTo(FRONT_M + 40, 6); // 25 m²: joins
     // a 30 m × 20 m barn 16 m behind the house's back wall: halfway would be z = 28, but the plot's back corners,

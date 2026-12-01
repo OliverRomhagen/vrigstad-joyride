@@ -29,10 +29,11 @@ describe('the plots on the real map', () => {
     expect(plots.length).toBeGreaterThan(0.8 * fronts.length);
     const withDriveway = plots.filter(p => p.driveway);
     expect(withDriveway.length).toBeGreaterThan(0.95 * plots.length);
-    // houses.ts ties only two of the 22 mapped driveways to a house; the rest are generated
-    expect(plots.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length).toBe(
-      fronts.filter(f => f.atDriveway).length,
-    );
+    // houses.ts ties only two of the 22 mapped driveways to a house; the rest are generated. A garage's is dropped when
+    // the plot it stands on has one of its own or no plot is within reach, so a data refresh may land fewer
+    const mapped = plots.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length;
+    expect(mapped).toBeGreaterThan(0);
+    expect(mapped).toBeLessThanOrEqual(fronts.filter(f => f.atDriveway).length);
     // the build time isn't asserted: a cold run depends on the machine; #401's 40 ms budget is measured in the game (#608)
   });
 
