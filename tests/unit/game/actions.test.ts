@@ -468,6 +468,22 @@ describe('Actions after a chase or a crash', () => {
     expect(poor.screens.at(-1)).toBe('Busted. The police drop you off at Torget.');
   });
 
+  it('R without stars just takes you to Torget', () => {
+    const t = actions({ kr: 500 });
+    t.a.backToTorget();
+    expect([t.player.x, t.player.z]).toEqual([HOME.x, HOME.z]);
+    expect(t.wallet.kr).toBe(500);
+    expect(t.calls).toEqual([]);
+  });
+
+  it('R with stars is Gripen!, so it is no escape from the police', () => {
+    const t = actions({ stars: 2, kr: 500 });
+    t.a.backToTorget();
+    expect(t.wanted.stars).toBe(0);
+    expect(t.wallet.kr).toBe(500 - 2 * FINE_PER_STAR_KR);
+    expect(t.calls).toEqual(['clear', 'title card Gripen!']);
+  });
+
   it('a knock-out with stars is Gripen!, without them Däckad! and a line after', () => {
     const chased = actions({ stars: 2 });
     chased.a.knockedOut();
