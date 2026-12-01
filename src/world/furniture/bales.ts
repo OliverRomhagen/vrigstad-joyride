@@ -21,6 +21,8 @@ const BALES_MIN = 3,
 const PYRAMID_SHARE = 0.3,
   PYRAMID_BASE = 4,
   PYRAMID_GAP_M = 0.12;
+/** the share of rows wrapped in white, the rest green */
+const WHITE_SHARE = 0.7;
 /** a row's first bale keeps this far inside the field from its every edge, sampled at the row's ends (m) */
 const EDGE_KEEP_M = 12;
 /** tries at a spot inside a field for each row before it gives up */
@@ -48,10 +50,10 @@ export function placeBales(placer: Placer) {
 function baleRows(placer: Placer): BaleRow[] {
   const out: BaleRow[] = [];
   const { depthM: diameter } = FURNITURE['silage-bale'];
-  for (const area of placer.data.l) {
+  for (const [ai, area] of placer.data.l.entries()) {
     if (area.k !== LandUse.FARMLAND) continue;
     const ring = area.p;
-    const field = `${Math.round(ring[0])},${Math.round(ring[1])}`;
+    const field = `${ai}:${Math.round(ring[0])},${Math.round(ring[1])}`; // the area's index too: two fields can share a first vertex
     const { x0, x1, z0, z1 } = polygonBounds(ring);
     const inside = (x: number, z: number) =>
       pointInPolygon(ring, x, z) &&
@@ -72,7 +74,7 @@ function baleRows(placer: Placer): BaleRow[] {
         dz = Math.cos(h) * step,
         // how much higher each layer lies than the one under it: two bales' middles and the one on them make a triangle
         layerM = Math.sqrt(diameter ** 2 - (step / 2) ** 2),
-        modelId = BALE_MODELS[rnd() < 0.7 ? 0 : 1]; // mostly white, some green
+        modelId = BALE_MODELS[rnd() < WHITE_SHARE ? 0 : 1]; // mostly white, some green
       for (let t = 0; t < TRIES; t++) {
         const x = x0 + rnd() * (x1 - x0),
           z = z0 + rnd() * (z1 - z0);

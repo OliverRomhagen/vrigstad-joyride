@@ -1057,7 +1057,7 @@ export class PhysicsWorld {
     if (this.props[i].round) {
       // a car moved by the game can't be pushed back, so it hands a bale its own speed; this lets it roll a few metres, slowly
       body.setAngularDamping(PHYSICS.ROLL_DAMPING_PER_S);
-      this.rolling.push(i);
+      if (!this.rolling.includes(i)) this.rolling.push(i);
     }
     body.enableCcd(true); // thrown at 20 to 40 m/s, it would pass through a wall, which is one triangle thick
   }
