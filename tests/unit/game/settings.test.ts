@@ -163,3 +163,61 @@ describe('Settings', () => {
     warn.mockRestore();
   });
 });
+
+/** An address that starts as `search` and records each query string the store writes into it. */
+function address(search: string) {
+  const written: string[] = [];
+  return {
+    written,
+    search: () => written.at(-1) ?? search,
+    replace: (next: string) => void written.push(next),
+  };
+}
+
+describe('Settings from the address', () => {
+  it('takes a value the address gives for the visit, over what was saved, without saving it', () => {
+    const saved = storage({ version: 1, values: { outlines: true, 'look-speed': 2 } }),
+      settings = new Settings(saved, address('?dev&outlines=off&look-speed=1,5'));
+    expect(settings.get(SETTINGS.OUTLINES)).toBe(false);
+    expect(settings.get(SETTINGS.LOOK_SPEED)).toBe(1.5);
+    expect(settings.reloadPending).toBe(false); // the page loaded with them
+    settings.set(SETTINGS.INVERT_LOOK, true); // saving another one keeps what was saved for these two
+    expect(JSON.parse(saved.saved.get(SETTINGS_KEY) ?? '').values).toMatchObject({
+      outlines: true,
+      'look-speed': 2,
+      'invert-look': true,
+    });
+  });
+
+  it('reads on and off as the console does, holds a slider in its range, and leaves out what it cannot use', () => {
+    const read = (search: string) => new Settings(null, address(search));
+    expect(read('?outlines=nej').get(SETTINGS.OUTLINES)).toBe(false);
+    expect(read('?invert-look=YES').get(SETTINGS.INVERT_LOOK)).toBe(true);
+    expect(read('?look-speed=99').get(SETTINGS.LOOK_SPEED)).toBe(SETTINGS.LOOK_SPEED.max);
+    for (const search of ['?outlines=maybe', '?outlines=', '?look-speed=fast', '?look-speed=']) {
+      const s = read(search);
+      expect(s.get(SETTINGS.OUTLINES)).toBe(true);
+      expect(s.get(SETTINGS.LOOK_SPEED)).toBe(1);
+    }
+  });
+
+  it('writes a change into the address when the address gives that setting, and only then', () => {
+    const at = address('?dev&outlines=off'),
+      saved = storage(),
+      settings = new Settings(saved, at);
+    settings.set(SETTINGS.OUTLINES, true);
+    expect(at.written).toEqual(['?dev&outlines=on']);
+    expect(JSON.parse(saved.saved.get(SETTINGS_KEY) ?? '').values.outlines).toBe(true); // a change is the player's: saved
+    settings.set(SETTINGS.LOOK_SPEED, 1.25);
+    expect(at.written).toHaveLength(1); // not in the address: saved only
+  });
+
+  it('puts every setting back to its default, in the address too', () => {
+    const at = address('?look-speed=2'),
+      settings = new Settings(storage({ version: 1, values: { outlines: false } }), at);
+    settings.reset();
+    expect(settings.get(SETTINGS.OUTLINES)).toBe(true);
+    expect(settings.get(SETTINGS.LOOK_SPEED)).toBe(1);
+    expect(at.written).toEqual(['?look-speed=1']);
+  });
+});
