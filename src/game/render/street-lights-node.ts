@@ -10,8 +10,10 @@ import type { TslNode as N } from '#world/mesh/tsl';
 
 /**
  * Mixes `material`'s output toward black by the scene's fog, where three mixes it toward the fog's colour: the GLSL's
- * fog_fragment with fogColor 0, so rgb · (1 − fog factor). three r187 calls setupFog from setupOutput, after the colour
- * is encoded, as WebGLRenderer's fog_fragment comes after colorspace_fragment.
+ * fog_fragment with fogColor 0, so rgb · (1 − fog factor). One difference: three r187 calls setupFog from setupOutput,
+ * before the colour is encoded, where WebGLRenderer's fog_fragment comes after colorspace_fragment, so a pool in mid
+ * fog is a little brighter than on WebGL. three's own fog does the same for every material under WebGPU, so the pools
+ * stay in step with the ground under them.
  */
 function fogToBlack(material: NodeMaterial, fog: THREE.FogExp2) {
   const density: N = reference('density', 'float', fog);

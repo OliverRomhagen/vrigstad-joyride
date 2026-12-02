@@ -166,12 +166,21 @@ export function portScene(
   lamps: Pick<StreetLights, 'portMaterials'> | null,
 ): string[] {
   const hidden = new Set<string>();
-  // the lamps' pools and halos fade to black in the fog; a port that fails leaves three's own conversion of them, drawn
-  // with the fog's pale colour, as before the port
+  // the lamps' pools and halos fade to black in the fog; a port that throws while it is made leaves three's own
+  // conversion of them, drawn with the fog's pale colour, as before the port (a mistake in its shader fails at the first
+  // render instead, as above)
   const fog = expFog(scene);
   if (lamps && fog)
     try {
-      lamps.portMaterials((pools, halos) => [poolNodeMaterial(pools, fog), haloNodeMaterial(halos, fog)]);
+      lamps.portMaterials((pools, halos) => {
+        const pool = poolNodeMaterial(pools, fog);
+        try {
+          return [pool, haloNodeMaterial(halos, fog)];
+        } catch (err) {
+          pool.dispose(); // made, but never drawn
+          throw err;
+        }
+      });
     } catch (err) {
       console.warn("Lab: webgpu could not port the street lamps' fog", err);
     }
