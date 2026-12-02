@@ -396,6 +396,8 @@ export class Fleet {
         if (ri === c.ri && vi === b && dir === c.dir) straight = o;
       }
     }
+    // A dead end turns the car back, even onto a one-way it may not drive against: a last resort the
+    // current data never reaches, as every one-way has a legal way on at both ends.
     const o = straight && rnd() < 0.65 ? straight : opts.length ? pick(opts) : { ri: c.ri, a: b, dir: -c.dir };
     c.ri = o.ri;
     c.a = o.a;
