@@ -41,6 +41,17 @@ describe('portScene (?lab=webgpu)', () => {
     expect(plain.material).toBe(plainMaterial);
   });
 
+  it('draws every THREE.Points from a sprite under it, as WebGPU draws a point one pixel wide', () => {
+    const { scene, sky, lake } = stage();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const glow = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 1.4 }));
+    scene.add(glow);
+    portScene(scene, sky, [lake]);
+    expect(glow.children).toHaveLength(1);
+    expect(glow.children[0]).toBeInstanceOf(THREE.Sprite);
+  });
+
   it('hides a mesh whose hand-written shader has no port, and names it', () => {
     const { scene, sky, lake, custom } = stage();
     expect(portScene(scene, sky, [lake], null)).toEqual(['streaks']);

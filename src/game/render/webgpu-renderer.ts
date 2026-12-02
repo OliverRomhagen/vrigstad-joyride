@@ -13,6 +13,7 @@ import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GpuBackend } from './gpu-backend';
+import { drawPointsAtSize } from './sized-points';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
 import type { StreetLights } from './street-lights';
@@ -203,7 +204,10 @@ export function portScene(
     } catch (err) {
       console.warn('Lab: webgpu could not port the water', err);
     }
+  // after the material ports above, so a sprite takes over a ported points material rather than the one it replaced
+  const points: THREE.Points[] = [];
   scene.traverse(object => {
+    if (object instanceof THREE.Points) points.push(object);
     if (!(object instanceof THREE.Mesh) || object === sky.mesh) return;
     const swap = ported.get(object.material);
     if (swap) object.material = swap;
@@ -212,5 +216,11 @@ export function portScene(
       hidden.add(object.name || object.material.name || 'a ShaderMaterial');
     }
   });
+  for (const p of points)
+    try {
+      drawPointsAtSize(p);
+    } catch (err) {
+      console.warn(`Lab: webgpu could not draw ${p.name || 'a glow'} at its size`, err); // drawn one pixel wide, as before
+    }
   return [...hidden];
 }
