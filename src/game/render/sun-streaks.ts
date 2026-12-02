@@ -149,7 +149,10 @@ const _white = col(0xffffff);
  */
 export class SunStreaks {
   readonly object = new THREE.Group();
-  private readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  /** the full-screen streak quad; ?lab=webgpu swaps its material for the TSL port (sun-streaks-node.ts) */
+  readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
+  /** the quad's uniforms, written every frame by update; kept here, as a ported material has none of its own */
+  readonly uniforms: Record<string, THREE.IUniform>;
   private readonly disc: THREE.Sprite;
   private readonly sunDir: THREE.Vector3;
   private readonly strength: number;
@@ -161,17 +164,18 @@ export class SunStreaks {
     this.sunDir = sunDir;
     this.strength = strength;
     this.reach = rayReach;
+    this.uniforms = {
+      src: { value: new THREE.Vector2() },
+      axis: { value: new THREE.Vector2(0, -1) },
+      aspect: { value: 1 },
+      presence: { value: 0 },
+      glare: { value: 0 },
+      reach: { value: rayReach },
+      width: { value: rayWidth },
+      rays: { value: RAYS.map(r => new THREE.Vector4(...r)) },
+    };
     const material = new THREE.ShaderMaterial({
-      uniforms: {
-        src: { value: new THREE.Vector2() },
-        axis: { value: new THREE.Vector2(0, -1) },
-        aspect: { value: 1 },
-        presence: { value: 0 },
-        glare: { value: 0 },
-        reach: { value: rayReach },
-        width: { value: rayWidth },
-        rays: { value: RAYS.map(r => new THREE.Vector4(...r)) },
-      },
+      uniforms: this.uniforms,
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       depthTest: false,
@@ -212,7 +216,7 @@ export class SunStreaks {
       up = _axis.set(0, 1, 0).applyQuaternion(q).dot(d),
       forward = -_axis.set(0, 0, 1).applyQuaternion(q).dot(d);
     sunSource(right, up, forward, Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), s);
-    const u = this.quad.material.uniforms,
+    const u = this.uniforms,
       shade = 1 - cloudCover,
       k = this.light * this.strength * shade,
       low = 1 - smoothstep(LOW_SUN_Y, HIGH_SUN_Y, d.y);
