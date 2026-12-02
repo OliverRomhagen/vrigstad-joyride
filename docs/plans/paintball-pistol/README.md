@@ -75,6 +75,20 @@ has its own light.
 The models are code, like the people and the cats: `pickadoll-model.ts`, each a few dozen small parts merged into one
 mesh, plus its glass. They share the grip and the trigger, so a part of one can go on another.
 
+## Blender, for later
+
+These drafts stay code for now: they are small and share parts, and a tier is a few lines changed. Blender would
+fit in two ways, neither tried here (it isn't installed on the machine these were made on):
+
+- A model made in Blender is exported as GLB, the format the cars already use (`src/public/media/vehicles/`), and
+  loaded the same way. The workbench (#863) would show it beside the models built from code.
+- An agent can drive a running Blender through the community add-on Blender MCP, or run Blender without a window
+  from a script, for batch jobs such as exporting every model. The add-on runs third-party code inside Blender, so
+  read it before installing.
+
+It earns its place for curved shapes that code draws badly, such as a face or a car body. The code models could
+also be exported to GLB and opened in Blender to sculpt by hand.
+
 ## To decide
 
 - Whether the tiers are the way to go, and what in the game moves the gun from one to the next.
