@@ -62,7 +62,6 @@ export function buildStage(coarse: boolean, search: string) {
   });
   const dome = skyDome.mesh;
   scene.add(dome);
-  Object.assign(sun.shadow.camera, { near: 50, far: 800 });
   scene.add(sun, sun.target);
   return { scene, camera, hemi, sun, skyDome };
 }

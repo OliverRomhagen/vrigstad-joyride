@@ -6,13 +6,10 @@ import { clamp, wrap } from '../../world/math';
 import type { GameState, ViewState } from '../state';
 import type { Sky } from './sky';
 import { SUN_DIR } from './stage';
-import { placeShadowBox, shadowFocus, stepShadowSun } from './sun-shadow';
+import { GroundShadow, shadowFocus } from './sun-shadow';
 
 type Point = { x: number; z: number };
-const _player = { x: 0, y: 0, z: 0 }; // the player's feet, for the shadow's pivot: no allocation per frame
-const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
-const _shadowSun = { x: 0, y: 0, z: 0 }; // where the shadows are cast from: SUN_DIR, followed in steps (render/sun-shadow.ts)
-const _pivot = { x: 0, y: 0, z: 0 }; // a point of the shadow image's pixel grid at the player, which the image turns about as the sun turns; placeShadowBox moves it to the player each frame
+const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before GroundShadow snaps it: no allocation per frame
 
 /** the camera layer the garage draws on, the showroom, the car on the lift and the lights (render/showroom.ts). */
 export const SHOWROOM_LAYER = 1;
@@ -66,9 +63,11 @@ export class CameraRig {
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
   private pitchBefore = 0; // the pitch the garage found, given back when it closes
+  private readonly shadow: GroundShadow;
 
   constructor(g: CameraRigDeps) {
     this.g = g;
+    this.shadow = new GroundShadow(g.sun);
   }
 
   shake = (dmg: number) => {
@@ -164,28 +163,10 @@ export class CameraRig {
       camera.position.y += (dmgRnd() - 0.5) * k;
       camera.position.z += (dmgRnd() - 0.5) * k;
     }
-    // the shadow box: ahead of the player in the camera's direction, moved only in whole pixels (render/sun-shadow.ts)
+    // the shadow box: ahead of the player in the camera's direction, on a pixel grid fixed to the ground (render/sun-shadow.ts)
     // cx, cz are where the camera is before the shake, so a crash doesn't jolt the box
     shadowFocus(_focus, T.x, T.z, ty, cx, cz);
-    const box = sun.shadow.camera,
-      map = sun.shadow.mapSize,
-      target = sun.target.position;
-    stepShadowSun(_shadowSun, SUN_DIR);
-    // the grid is counted from a point at the player, not from the box's centre 50 m ahead: as the sun turns, the image
-    // then turns about the player, and the pixels under their feet hold still (#695)
-    _player.x = T.x;
-    _player.y = ty;
-    _player.z = T.z;
-    placeShadowBox(
-      target,
-      _pivot,
-      _player,
-      _focus,
-      _shadowSun,
-      (box.right - box.left) / map.x,
-      (box.top - box.bottom) / map.y,
-    );
-    sun.position.set(target.x + _shadowSun.x * 400, target.y + _shadowSun.y * 400, target.z + _shadowSun.z * 400);
+    this.shadow.place(_focus, ty, SUN_DIR);
     skyDome.update(camera.position, now / 1000, dt);
     sun.intensity = this.g.sunIntensity * skyDome.sunFactor; // also centres the dome; the time of day sets the base, a cloud in front of the sun takes some away
   }
