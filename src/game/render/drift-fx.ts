@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { makeRnd } from '../../world/random';
 import { col } from '../../world/three-legacy';
+import type { Pose } from './smoothing';
 
 const SKID_N = 600,
   SKID_STEP_M = 0.6; // skid marks kept (the oldest goes first); length of one mark (m)
@@ -101,14 +102,18 @@ export class DriftFx {
     l.z = z;
   }
 
-  /** c is the car the player drives, or null on foot. */
-  update(c: DriftCar | null) {
+  /**
+   * c is the car the player drives, or null on foot; `at` is where it is drawn, between two of the game's steps
+   * (render/smoothing.ts), so the sparks and the flame stay on the car rather than up to a step ahead of it.
+   */
+  update(c: DriftCar | null, at: Readonly<Pose> | null = c) {
     const { groundAt, profiles, turboAt } = this.g,
       { sparks, flame, rnd } = this;
     const on = !!c && !c.wet && (c.drift !== 0 || Math.abs(c.slip) > 0.3),
-      back = c ? (c.type === 'traktor' ? 1.5 : profiles[c.type].wz[1]) : 0;
-    const fx = c ? Math.sin(c.h) : 0,
-      fz = c ? -Math.cos(c.h) : 0;
+      back = c ? (c.type === 'traktor' ? 1.5 : profiles[c.type].wz[1]) : 0,
+      p = at ?? c;
+    const fx = p ? Math.sin(p.h) : 0,
+      fz = p ? -Math.cos(p.h) : 0;
     for (let w = 0; w < 2; w++) {
       if (!on || !c) {
         sparks[w].visible = false;
@@ -116,8 +121,8 @@ export class DriftFx {
         continue;
       }
       const side = w ? 0.8 : -0.8,
-        x = c.x - fx * back - fz * side,
-        z = c.z - fz * back + fx * side;
+        x = p!.x - fx * back - fz * side,
+        z = p!.z - fz * back + fx * side;
       this.laySkid(w, x, z);
       const sx = x - fx * 0.45,
         sz = z - fz * 0.45; // just behind the tyre, which would hide it
@@ -131,10 +136,10 @@ export class DriftFx {
     }
     flame.visible = !!c && c.boost > 0;
     if (c && flame.visible) {
-      const x = c.x - fx * (back + 0.95),
-        z = c.z - fz * (back + 0.95);
+      const x = p!.x - fx * (back + 0.95),
+        z = p!.z - fz * (back + 0.95);
       flame.position.set(x, groundAt(x, z) + 0.45, z);
-      flame.rotation.set(0, -c.h, 0);
+      flame.rotation.set(0, -p!.h, 0);
       flame.scale.set(1, 1, 0.7 + rnd() * 0.8);
     } // the cone's tip is local +Z, which -h turns to the car's rear
   }
