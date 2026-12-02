@@ -180,7 +180,10 @@ const terrainMesh = addTerrain(scene, heightfield, texture);
 const roads = new RoadNetwork(D, heightfield, bridges), { lines: R } = roads;
 // Hagabanan's motocross track (#117): flat dirt on the terrain, which the ground and the cars' speed read
 const raceTrack = new RaceTrackIndex(D.rc ?? [], heightfield);
-scene.add(raceTrackMesh(D.rc ?? [], heightfield, new THREE.MeshLambertMaterial({ color: 0x7a4a33 })));
+// the dirt: vertex-coloured (its ruts and apron), double-sided so the earth under a jump is seen from below, and it casts and takes shadows, which show the lip
+const trackMesh = raceTrackMesh(D.rc ?? [], { heightAt: (x, z) => raceTrack.heightAt(x, z), groundAt: (x, z) => heightfield.heightAt(x, z) }, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+trackMesh.castShadow = trackMesh.receiveShadow = true;
+scene.add(trackMesh);
 let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable height, built further down once the buildings and trees are known
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
