@@ -407,7 +407,8 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    is taken in any case and written as the game reads it. `time=` takes an hour as the console's `time`
    does, and passes `16:30` on as `16.5`, as `?time=` reads it. Tab completes `key=value` for a parameter with set values, and stops after `key=` for a free
    one, leaving out the ones already on the line, and `help url` lists them all. The list is in that file: add a parameter there when you add one to the game; a
-   unit test fails on a `.get('key')` in the game's code that isn't on it.
+   unit test fails on a `.get('key')` in the game's code that isn't on it. The pause menu's settings join it by their ids, from their own list in
+   `src/game/settings.svelte.ts`: `url outlines=off`.
 
    **The player's settings** (#402) are another adapter, over the pause menu's store (`src/game/settings.svelte.ts`):
    `src/game/settings-commands.ts` adds `settings`, which lists each setting with its value and what it takes,

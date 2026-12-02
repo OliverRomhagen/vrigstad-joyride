@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
-import { hourValue, registerUrlCommand, urlParams } from '../../../src/game/url-commands';
+import { Commands } from '#game/commands';
+import { SETTINGS } from '#game/settings.svelte';
+import { hourValue, registerUrlCommand, urlParams } from '#game/url-commands';
 
 /** A registry with `url` over a query string; `loaded` is what the page was loaded again with, if it was. */
 function setup(search: string) {
@@ -160,5 +161,20 @@ describe('urlParams', () => {
     const listed = new Set(urlParams([]).map(p => p.key));
     expect([...read].filter(k => !listed.has(k))).toEqual([]);
     expect(read.size).toBeGreaterThan(10); // the scan found the reads at all
+  });
+
+  // the settings are read by `.get(setting.id)`, which the scan above can't see
+  it('lists the pause menu settings under their ids, a switch with on and off', () => {
+    const byKey = new Map(urlParams([]).map(p => [p.key, p]));
+    for (const s of Object.values(SETTINGS)) expect(byKey.has(s.id)).toBe(true);
+    expect(byKey.get('outlines')?.values).toEqual(['on', 'off']);
+    expect(byKey.get('look-speed')?.values).toBeUndefined();
+  });
+
+  it('loads the page again with a setting, and refuses a value a switch does not take', () => {
+    const { commands, page } = setup('?dev');
+    commands.run('url outlines=off');
+    expect(page.loaded).toBe('?dev&outlines=off&at=10,-20,1.57,0');
+    expect(setup('').commands.run('url outlines=maybe')).toContain('outlines takes on, off, not maybe.');
   });
 });

@@ -3,13 +3,14 @@
 // keeps every other parameter as written and adds `at=`, so the page starts where you stand. No DOM here: the page hands
 // in its query string, where you are and how to reload. docs/console.md.
 
-import { LAB_EXPERIMENTS, withParam } from '../lab/flags';
-import { CLOUD_COVERS } from '../world/clouds';
-import { DetailLevel } from '../world/mesh/tree-models';
-import { VegetationQuality } from '../world/mesh/vegetation-renderer';
+import { LAB_EXPERIMENTS, withParam } from '#lab/flags';
+import { CLOUD_COVERS } from '#world/clouds';
+import { DetailLevel } from '#world/mesh/tree-models';
+import { VegetationQuality } from '#world/mesh/vegetation-renderer';
 import { LightsMode } from './car-lamps';
 import { type Commands, UsageError } from './commands';
 import { clockTime, DAWN_H, DUSK_H } from './day-cycle';
+import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
 export interface UrlCommandDeps {
   /** the page's query string now: `location.search` */
@@ -67,6 +68,12 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
+    // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
+    ...Object.values(SETTINGS).map(s =>
+      s.kind === SettingKind.TOGGLE
+        ? { key: s.id, values: [wordOf(true), wordOf(false)], help: `setting: ${s.label.toLowerCase()}` }
+        : { key: s.id, help: `setting: ${s.label.toLowerCase()}, ${s.min} to ${s.max}` },
+    ),
   ];
 }
 
