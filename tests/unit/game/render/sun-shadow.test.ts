@@ -3,8 +3,13 @@ import { expect, test } from 'vitest';
 import { gameLights } from '#game/render/stage';
 import {
   SHADOW_AHEAD_M,
+  SHADOW_BIAS,
   SHADOW_BOX_M,
+  SHADOW_FAR_M,
   SHADOW_MAP_TEXELS,
+  SHADOW_NEAR_M,
+  SHADOW_NORMAL_BIAS_M,
+  SHADOW_SUN_M,
   shadowFocus,
   steadyShadowCentre,
 } from '#game/render/sun-shadow';
@@ -180,4 +185,34 @@ test("the game's sun shadow covers SHADOW_BOX_M, and its normal bias is half a t
   expect(cam.top - cam.bottom).toBe(SHADOW_BOX_M);
   expect(sun.shadow.mapSize.x).toBe(SHADOW_MAP_TEXELS);
   expect(sun.shadow.normalBias).toBeCloseTo(TEXEL_M / 2, 9);
+});
+
+test('the box is deep enough for the ground 100 m round the player and a 30 m roof, from dawn to noon', () => {
+  const player = new THREE.Vector3(0, 0, 0);
+  for (const up of [0.1, 0.3, 0.6, 0.81]) {
+    // the sun at that height (up = sin of its elevation), from a few directions
+    for (let az = 0; az < 2 * Math.PI; az += Math.PI / 4) {
+      const flat = Math.sqrt(1 - up * up),
+        sun = new THREE.Vector3(Math.cos(az) * flat, up, Math.sin(az) * flat),
+        focus = shadowFocus({ x: 0, y: 0, z: 0 }, 0, 0, 0, 0, 10),
+        centre = steadyShadowCentre(new THREE.Vector3(), player, focus, sun, TEXEL_M, TEXEL_M) as THREE.Vector3;
+      for (let x = -100; x <= 100; x += 10)
+        for (let z = -100; z <= 100; z += 10)
+          for (const y of [0, 30]) {
+            const p = new THREE.Vector3(x, y, z);
+            if (Math.hypot(x, z) > 100) continue;
+            const [a, b] = inShadowImage(p, centre, sun);
+            if (Math.max(Math.abs(a), Math.abs(b)) > SHADOW_MAP_TEXELS / 2) continue; // outside the box anyway
+            const depth = SHADOW_SUN_M - p.clone().sub(centre).dot(sun); // from the light, along the sunlight
+            expect(depth).toBeGreaterThan(SHADOW_NEAR_M);
+            expect(depth).toBeLessThan(SHADOW_FAR_M);
+          }
+    }
+  }
+});
+
+test('the depth bias is 0.3 of a texel of world depth, and the normal bias 1.5 texels', () => {
+  expect(-SHADOW_BIAS * (SHADOW_FAR_M - SHADOW_NEAR_M)).toBeCloseTo(0.3 * TEXEL_M, 9);
+  expect(SHADOW_NORMAL_BIAS_M).toBeCloseTo(1.5 * TEXEL_M, 9);
+  expect(-SHADOW_BIAS * (SHADOW_FAR_M - SHADOW_NEAR_M)).toBeLessThan(0.03); // m: the shadows sit on their casters
 });

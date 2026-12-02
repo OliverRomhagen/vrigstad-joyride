@@ -6,7 +6,7 @@ import { clamp, wrap } from '../../world/math';
 import type { GameState, ViewState } from '../state';
 import type { Sky } from './sky';
 import { SUN_DIR } from './stage';
-import { shadowFocus, steadyShadowCentre } from './sun-shadow';
+import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
 
 type Point = { x: number; z: number };
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
@@ -180,7 +180,7 @@ export class CameraRig {
     // about the player, and the shadows near them, which fill most of the view, are redrawn least (#695)
     steadyShadowCentre(pivot, pivot, _feet, SUN_DIR, texelX, texelY);
     steadyShadowCentre(target, pivot, _focus, SUN_DIR, texelX, texelY);
-    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 400);
+    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, SHADOW_SUN_M);
     skyDome.update(camera.position, now / 1000, dt);
     sun.intensity = this.g.sunIntensity * skyDome.sunFactor; // also centres the dome; the time of day sets the base, a cloud in front of the sun takes some away
   }

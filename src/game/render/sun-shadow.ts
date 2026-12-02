@@ -20,8 +20,37 @@ export const SHADOW_MAP_TEXELS = 2048;
  */
 export const SHADOW_BOX_M = 140;
 
-/** How far ahead of the player, in the camera's direction, the shadow box is centred (m). */
+/** A texel of the game's sun shadow map, on a side (m). */
+const SHADOW_TEXEL_M = SHADOW_BOX_M / SHADOW_MAP_TEXELS;
+
+/**
+ * How far ahead of the player, in the camera's direction, the shadow box is centred (m). As the grid turns about the
+ * player, not the box's centre, how far ahead it is doesn't change the flicker: at 35 m as many pixels changed each
+ * frame as at 50 (#695), and the shadows reached 15 m less far.
+ */
 export const SHADOW_AHEAD_M = 50;
+
+// The box's depth, along the sunlight: from SHADOW_NEAR_M in front of the light to SHADOW_FAR_M. The light stands
+// SHADOW_SUN_M from the box's centre towards the sun, so the box takes in casters up to SHADOW_SUN_M - SHADOW_NEAR_M
+// (170 m) towards the sun from its centre, and receivers up to SHADOW_FAR_M - SHADOW_SUN_M (150 m) past it: the
+// ground 100 m round the player, with the sun as low as the game has it. Every metre of depth makes three's depth
+// bias, which is a share of it, a longer lift of the shadows off their casters, so it is no deeper than that.
+/** Where the light stands from the box's centre, towards the sun (m): what the camera rig places it by. */
+export const SHADOW_SUN_M = SHADOW_BOX_M / 2 + 150;
+/** The shadow camera's near plane, from the light (m). */
+export const SHADOW_NEAR_M = 50;
+/** The shadow camera's far plane, from the light (m). */
+export const SHADOW_FAR_M = SHADOW_SUN_M + 150;
+/**
+ * The depth bias, as a share of the depth range (three's unit): 0.3 of a texel of world depth, about 2 cm, which
+ * only absorbs the map's rounding. It was -0.0006 of 750 m, 45 cm, which lifted shadows off their casters' feet.
+ */
+export const SHADOW_BIAS = (-0.3 * SHADOW_TEXEL_M) / (SHADOW_FAR_M - SHADOW_NEAR_M);
+/**
+ * How far each lookup moves out along the surface's normal (m): 1.5 texels, about 10 cm. This is what keeps walls the
+ * sun grazes free of acne's stripes, as a texel of the map spans a long way across such a wall.
+ */
+export const SHADOW_NORMAL_BIAS_M = 1.5 * SHADOW_TEXEL_M;
 
 /**
  * Writes into `out` the point SHADOW_AHEAD_M ahead of the player at (`x`, `z`), away from the camera at (`camX`, `camZ`)
