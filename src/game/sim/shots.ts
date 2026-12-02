@@ -330,7 +330,7 @@ const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
   THROWN_BOUNCE_KEEP = 0.4, // and a thrown thing, which thuds: it lands near where it was thrown at
   BOUNCE_MIN_MS = 4, // slower than this after a bounce, it stops there
   BOUNCE_CLEAR_M = 0.08; // a bounced shot starts this far off the surface, so it isn't hit again at once
-// These checks are a stand-in until the physics world's ray casts take over (#54, ?lab=rapier), so they are kept
+// These checks are a stand-in until the physics world's ray casts take over (#54), so they are kept
 // simple and their known limits left: a wall thinner than STEP_M minus twice WALL_PROBE_M, such as a bridge's railing
 // (a line), can be passed between two checks; every check tests every person and car; and the line of sight
 // (sight) checks every STEP_M, some 640 checks a frame and 1,680 through a scope.
@@ -383,8 +383,9 @@ export interface ShotWorld {
   passCar?: CarBody | null;
   /**
    * What the straight line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`, or null: a physics world's
-   * ray cast (?lab=rapier, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
-   * and the ground as drawn still stops a shot it would let through. Without it, those checks find the hit.
+   * ray cast (Rapier's, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
+   * and the ground as drawn still stops a shot it would let through. Without it, before Rapier's world has loaded or
+   * when it failed to, those checks find the hit.
    */
   cast?(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out: ShotHit): ShotHit | null;
 }

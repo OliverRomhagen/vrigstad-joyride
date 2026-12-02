@@ -1,4 +1,4 @@
-// The shooting range by Stockarydsvägen (#545, with ?lab=rapier): a firing line, a timbered pavilion at its end, seven
+// The shooting range by Stockarydsvägen (#545, with ?lab=pickadoll): a firing line, a timbered pavilion at its end, seven
 // lanes with a target each, from 10 to 100 m, and an earth bank behind the farthest. Vrigstads skytteförening shot
 // opposite Hoåsen, south of Stockarydsvägen, from 1949, and put up a timbered pavilion on its 300 m bank in 1960; the
 // exact spot isn't known, so the range is on open ground south of the road, east of the village. A first step: the
