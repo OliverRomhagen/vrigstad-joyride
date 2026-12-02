@@ -23,7 +23,9 @@ interface Heart {
 /** What the hearts read from the rest of the game. */
 export interface AdoptHeartDeps {
   scene: THREE.Scene;
-  colony: Pick<CatColony, 'owned'>;
+  colony: Pick<CatColony, 'owned' | 'cats'>;
+  /** the mesh a cat is drawn with, once it has been drawn */
+  meshOf(k: Cat): THREE.Object3D | undefined;
 }
 
 /** The hearts over the cats you are petting. */
@@ -92,21 +94,28 @@ export class AdoptHearts {
 
   update(dt: number) {
     const { hearts, calm } = this,
-      { colony, scene } = this.g;
+      { colony, scene, meshOf } = this.g;
     if (!hearts.size) return;
     for (const [k, h] of hearts) {
       h.t -= dt;
       h.age += dt;
       // gone: done showing, despawned or sent home, a no to adopting, or another cat adopted (pets stop counting then)
-      if (h.t <= 0 || !k.mesh.parent || (h.t === Infinity && !k.pets) || (colony.owned && colony.owned !== k)) {
+      if (
+        h.t <= 0 ||
+        !colony.cats.includes(k) ||
+        (h.t === Infinity && !k.pets) ||
+        (colony.owned && colony.owned !== k)
+      ) {
         scene.remove(h.s);
         if (h.broke) h.broke.dispose();
         hearts.delete(k);
         continue;
       }
-      k.mesh.getWorldPosition(h.s.position);
+      const mesh = meshOf(k); // a cat made this frame (the dev console's adopt) is drawn from the next
+      h.s.visible = !!mesh?.visible;
+      if (!mesh) continue;
+      mesh.getWorldPosition(h.s.position);
       h.s.position.y += HEART_Y;
-      h.s.visible = k.mesh.visible;
       const a = calm ? 1 : Math.min(1, h.age / HEART_POP_S);
       h.s.scale.setScalar(HEART_M * (h.broke ? 1 : 0.4 + 0.6 * a + Math.sin(a * Math.PI) * 0.35)); // pops up past its size and settles
       if (h.broke) h.broke.rotation = calm ? 0 : Math.sin(h.age * 40) * 0.35 * (1 - h.age / HEART_BROKE_S);
