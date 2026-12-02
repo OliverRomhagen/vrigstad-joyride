@@ -139,8 +139,8 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 // an experiment's code lives where it belongs, and lab.on('<id>') gates it where it's wired in below (#323);
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
 // Read before the renderer, since ?lab=webgpu chooses it: that one starts before the WebGL check below, and if it
-// can't start, the check tests the WebGLRenderer made in its place. Every other experiment starts after the check, so
-// none starts behind the fail screen. One that fails to load or start should only warn.
+// can't start, the check tests the WebGLRenderer made in its place. That is the one exception: every other experiment
+// starts after the check, so none starts behind the fail screen. One that fails to load or start should only warn.
 const lab = LabFlags.fromSearch(location.search);
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
@@ -149,8 +149,8 @@ let canvas = $('gl') as HTMLCanvasElement;
 // It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two capabilities read
 // below and renderer.info, which come from gpu instead
 let gpu: import('./render/webgpu-renderer').WebGPUStart | null = null;
-// A start that fails may already hold the canvas's context, which a WebGLRenderer can't share, so that one gets a fresh canvas
-if (lab.on('webgpu')) gpu = await import('./render/webgpu-renderer').then(m => m.startWebGPU(canvas, location.search)).catch(err => { console.warn('Lab: webgpu failed', err); const fresh = canvas.cloneNode() as HTMLCanvasElement; canvas.replaceWith(fresh); canvas = fresh; return null; });
+// A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
+if (lab.on('webgpu')) ({ gpu, canvas } = await import('./render/webgpu-renderer').then(m => m.startOnCanvas(canvas, location.search)).catch(err => { console.warn('Lab: webgpu failed', err); return { gpu: null, canvas }; }));
 let renderer: THREE.WebGLRenderer;
 try { renderer = gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }

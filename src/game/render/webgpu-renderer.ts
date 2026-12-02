@@ -42,6 +42,9 @@ export interface WebGPUStart {
  * does for WebGLRenderer. What this doesn't cover: a render into a target of its own (a mirror, a screen) would get the
  * tone mapping and encoding too, then again on screen. None is drawn with this renderer yet; colour management on
  * (#600) would end the difference.
+ *
+ * This copies by hand what three's own output step does, and patches a method three doesn't document
+ * (NodeMaterial.setupOutput). Checked against three r187: compare the two again when three is upgraded.
  */
 function outputAsWebGLDoes(renderer: WebGPURenderer) {
   const mapping = renderer.toneMapping;
@@ -60,7 +63,7 @@ function outputAsWebGLDoes(renderer: WebGPURenderer) {
 }
 
 /** Makes the renderer and waits for its device; throws where neither WebGPU nor WebGL 2 can start. */
-export async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<WebGPUStart> {
+async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<WebGPUStart> {
   const forceWebGL = new URLSearchParams(search).get('gpu') === GpuBackend.WEBGL2;
   const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL });
   await renderer.init();
@@ -97,6 +100,26 @@ export async function startWebGPU(canvas: HTMLCanvasElement, search: string): Pr
       memory: info.memory,
     },
   };
+}
+
+/**
+ * startWebGPU, or null with a warning where it can't start. A start that fails may already hold the canvas's context,
+ * which a WebGLRenderer can't share, so the renderer made in its place draws on the fresh canvas this returns: a copy
+ * with the same id and attributes, put where the old one was. Nothing may listen on the canvas before this is called.
+ */
+export async function startOnCanvas(
+  canvas: HTMLCanvasElement,
+  search: string,
+  start = startWebGPU,
+): Promise<{ gpu: WebGPUStart | null; canvas: HTMLCanvasElement }> {
+  try {
+    return { gpu: await start(canvas, search), canvas };
+  } catch (err) {
+    console.warn('Lab: webgpu failed', err);
+    const fresh = canvas.cloneNode() as HTMLCanvasElement;
+    canvas.replaceWith(fresh);
+    return { gpu: null, canvas: fresh };
+  }
 }
 
 /**

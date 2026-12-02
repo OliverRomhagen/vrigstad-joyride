@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Sky } from '../../../../src/game/render/sky';
-import { portScene } from '../../../../src/game/render/webgpu-renderer';
+import { portScene, startOnCanvas, type WebGPUStart } from '../../../../src/game/render/webgpu-renderer';
 import { DEFAULT_CLOUDS } from '../../../../src/world/clouds';
 import { WaterMaterial } from '../../../../src/world/mesh/water-material';
 import { WaterNodeMaterial } from '../../../../src/world/mesh/water-node-material';
@@ -44,5 +44,35 @@ describe('portScene (?lab=webgpu)', () => {
     const { scene, sky, lake, custom } = stage();
     expect(portScene(scene, sky, [lake])).toEqual(['streaks']);
     expect(custom.visible).toBe(false);
+  });
+});
+
+describe('startOnCanvas (?lab=webgpu)', () => {
+  /** a canvas as far as startOnCanvas uses one: the unit tests have no DOM */
+  function stubCanvas() {
+    const fresh = {} as HTMLCanvasElement;
+    const replaceWith = vi.fn();
+    const canvas = { cloneNode: () => fresh, replaceWith } as unknown as HTMLCanvasElement;
+    return { canvas, fresh, replaceWith };
+  }
+
+  it('keeps the canvas when the renderer starts', async () => {
+    const { canvas, replaceWith } = stubCanvas();
+    const gpu = {} as WebGPUStart;
+    expect(await startOnCanvas(canvas, '', async () => gpu)).toEqual({ gpu, canvas });
+    expect(replaceWith).not.toHaveBeenCalled();
+  });
+
+  it("warns and puts a fresh canvas in the old one's place when the renderer cannot start", async () => {
+    const { canvas, fresh, replaceWith } = stubCanvas();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const result = await startOnCanvas(canvas, '', async () => {
+      throw new Error('no adapter');
+    });
+    expect(result.gpu).toBeNull();
+    expect(result.canvas).toBe(fresh);
+    expect(replaceWith).toHaveBeenCalledWith(fresh);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });
