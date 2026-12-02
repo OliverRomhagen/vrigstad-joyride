@@ -8,6 +8,9 @@
 // r187 instances only an InstancedBufferAttribute), and just before each draw takes the points' draw range as its count
 // and uploads the arrays again when the owner has changed them. The points themselves draw nothing; hiding them hides
 // the sprite with them.
+//
+// portScene hangs a sprite under every THREE.Points in the scene once, before the first frame: the halos and the cars'
+// glow, made before it runs. A Points made later is drawn one pixel wide, as without this.
 import * as THREE from 'three';
 import { instancedBufferAttribute, materialColor, vec4 } from 'three/tsl';
 import { PointsNodeMaterial } from 'three/webgpu';
@@ -29,7 +32,9 @@ function mirror(source: THREE.BufferAttribute): Mirror {
 /** the sprite's material: the points' own when it's a node material already (a port of it), else one made like it */
 function spriteMaterial(source: THREE.Material): PointsNodeMaterial {
   if (source instanceof PointsNodeMaterial) return source;
-  const points = source as THREE.PointsMaterial;
+  // any other material (a ShaderMaterial, say) would be read wrong as a PointsMaterial: the caller warns and leaves it
+  if (!(source instanceof THREE.PointsMaterial)) throw new Error(`a ${source.type} can't be drawn at size`);
+  const points = source;
   return new PointsNodeMaterial({
     size: points.size,
     sizeAttenuation: points.sizeAttenuation,

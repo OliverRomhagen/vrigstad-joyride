@@ -47,7 +47,7 @@ describe('portScene (?lab=webgpu)', () => {
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
     const glow = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 1.4 }));
     scene.add(glow);
-    portScene(scene, sky, [lake]);
+    portScene(scene, sky, [lake], null);
     expect(glow.children).toHaveLength(1);
     expect(glow.children[0]).toBeInstanceOf(THREE.Sprite);
   });
@@ -113,8 +113,9 @@ describe('portScene: the street lamps (?lab=webgpu)', () => {
     oldPools.addEventListener('dispose', freed);
     oldHalos.addEventListener('dispose', freed);
     expect(portScene(scene, sky, [lake], lights)).toEqual(['streaks']);
+    // the halos' port is drawn by the sprite hung under them, as WebGPU draws a point one pixel wide (sized-points.ts)
     const pool = pools.material as MeshBasicNodeMaterial,
-      halo = halos.material as PointsNodeMaterial;
+      halo = (halos.children[0] as THREE.Sprite).material as PointsNodeMaterial;
     expect(pool).toBeInstanceOf(MeshBasicNodeMaterial);
     expect(halo).toBeInstanceOf(PointsNodeMaterial);
     expect(pool.blending).toBe(THREE.AdditiveBlending);
@@ -123,20 +124,23 @@ describe('portScene: the street lamps (?lab=webgpu)', () => {
     expect(halo.size).toBe(oldHalos.size);
     expect(halo.toneMapped).toBe(false);
     expect(Object.hasOwn(pool, 'setupFog')).toBe(true); // its own fog, toward black
+    expect(Object.hasOwn(halo, 'setupFog')).toBe(true);
     expect(freed).toHaveBeenCalledTimes(2);
   });
 
   it('leaves the lamps as they were, and warns, when their port fails', () => {
     const { scene, sky, lake } = stage();
     const { pools, halos } = lamps(scene);
-    const before = [pools.material, halos.material];
+    const before = pools.material;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     portScene(scene, sky, [lake], {
       portMaterials: () => {
         throw new Error('a setting the port expects is gone');
       },
     });
-    expect([pools.material, halos.material]).toEqual(before);
+    expect(pools.material).toBe(before);
+    // the halos are still drawn at their size, with three's own fog: a sprite made like their old material
+    expect(Object.hasOwn((halos.children[0] as THREE.Sprite).material, 'setupFog')).toBe(false);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
   });

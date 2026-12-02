@@ -78,6 +78,13 @@ describe('drawPointsAtSize (?lab=webgpu)', () => {
     expect(drawPointsAtSize(points).material).toBe(ported);
   });
 
+  it('refuses points with a material it would read wrong, and hangs nothing under them', () => {
+    const points = glow(4);
+    points.material = new THREE.ShaderMaterial() as unknown as THREE.PointsMaterial;
+    expect(() => drawPointsAtSize(points)).toThrow(/ShaderMaterial/);
+    expect(points.children).toHaveLength(0);
+  });
+
   it('frees the sprite’s material when the owner frees the points’ material', () => {
     const points = glow(4);
     const sprite = drawPointsAtSize(points);
