@@ -386,6 +386,20 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // A test of its own: each page load costs CI seconds of software WebGL (AGENTS.md, Tests)
+  test('a setting in the address holds for the visit, and a change to it is written back there', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu and the address
+    const errors = watchErrors(page);
+    await page.goto('/index.html?outlines=off');
+    await page.locator('#go').click();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    const outlines = page.getByRole('switch', { name: /Outlines/ });
+    await expect(outlines).not.toBeChecked();
+    await outlines.check();
+    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on'); // so a reload keeps what you see
+    expect(errors).toEqual([]);
+  });
+
   test('?lab=pickadoll fires a shot that lands, switches weapon and ammo, and aims through a scope', async ({
     page,
   }) => {
@@ -711,6 +725,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
+    await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
     await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
     expect(errors).toEqual([]);
   });
