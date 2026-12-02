@@ -1,4 +1,4 @@
-// The Rapier trial's numbers (#54, ?lab=rapier) in the tunables registry (#217), so the console's `tune` and `?tune=`
+// The Rapier trial's numbers (#54) in the tunables registry (#217), so the console's `tune` and `?tune=`
 // change them while you play: the first of the numbers a sandbox mode would hand to players. The physics world reads
 // this object every time it needs one, so a change applies at once. Pure: no DOM, no three.js.
 import type { Tunables } from './tunables';

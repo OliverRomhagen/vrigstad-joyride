@@ -182,6 +182,26 @@ function reach(maxM: number, free: (m: number) => boolean) {
   return good;
 }
 
+/** how far a side may move out to take in a corner of its house (m): more than the bend at a gentle turn bulges */
+const SIDE_HOLD_MAX_M = 6;
+/** a corner further past a side than this counts as outside it (m): nearer, it is a wall the side stopped against */
+const SIDE_HOLD_TOLERANCE_M = 0.01;
+
+/**
+ * The least distance, to FINE_M, up to SIDE_HOLD_MAX_M, at which `holds` is true; 0 when it already is, or when even
+ * SIDE_HOLD_MAX_M doesn't help, so a side never moves for nothing (m).
+ */
+function reachOut(holds: (m: number) => boolean) {
+  if (holds(0) || !holds(SIDE_HOLD_MAX_M)) return 0;
+  let [bad, good] = [0, SIDE_HOLD_MAX_M];
+  while (good - bad > FINE_M) {
+    const mid = (good + bad) / 2;
+    if (holds(mid)) good = mid;
+    else bad = mid;
+  }
+  return good;
+}
+
 /** Evenly spaced values from a to b, both included, at most stepM apart. */
 function samples(a: number, b: number, stepM: number) {
   const n = Math.max(1, Math.ceil(Math.abs(b - a) / stepM));
@@ -223,6 +243,53 @@ function offsetPoint(
   out.x = x - (tz / length) * rightM;
   out.z = z + (tx / length) * rightM;
   return out;
+}
+
+const _here: Pt = { x: 0, z: 0 };
+const _alongS: Pt = { x: 0, z: 0 };
+const _alongV: Pt = { x: 0, z: 0 };
+/** how far apart the points are that the slope of offsetPoint is taken between (m) */
+const SLOPE_M = 0.01;
+/** a point found by streetCoords is within this of the one asked for (m) */
+const COORDS_TOLERANCE_M = 1e-3;
+
+/**
+ * The street coordinates (s, v) that offsetPoint maps to (x, z), with v out on side `side`: its inverse, so a footprint
+ * measured in them lies inside an outline drawn with it. The nearest point on the line is a first guess, exact on a
+ * straight stretch; near a bend, where offsetPoint turns its direction out over a chord, a few Newton steps correct it.
+ */
+function streetCoords(q: readonly Point[], arcs: readonly number[], side: -1 | 1, x: number, z: number) {
+  const m = project(q, x, z);
+  let s = m.s;
+  let v = m.side === side ? m.d : -m.d;
+  for (let k = 0; k < 8; k++) {
+    const p = offsetPoint(q, arcs, s, v * side, _here);
+    const ex = x - p.x;
+    const ez = z - p.z;
+    if (Math.hypot(ex, ez) < COORDS_TOLERANCE_M) break;
+    const ps = offsetPoint(q, arcs, s + SLOPE_M, v * side, _alongS);
+    const pv = offsetPoint(q, arcs, s, (v + SLOPE_M) * side, _alongV);
+    const [ax, az] = [(ps.x - p.x) / SLOPE_M, (ps.z - p.z) / SLOPE_M];
+    const [bx, bz] = [(pv.x - p.x) / SLOPE_M, (pv.z - p.z) / SLOPE_M];
+    const det = ax * bz - az * bx;
+    if (Math.abs(det) < 1e-9) break;
+    s += (ex * bz - ez * bx) / det;
+    v += (ax * ez - az * ex) / det;
+  }
+  return { s, v };
+}
+
+/** A footprint's extent in street coordinates (streetCoords): along the street, and out from its centre line (m). */
+function spanOf(p: readonly number[], q: readonly Point[], arcs: readonly number[], side: -1 | 1): Span {
+  const span = { s0: Infinity, s1: -Infinity, v0: Infinity, v1: -Infinity };
+  for (let i = 0; i < p.length; i += 2) {
+    const { s, v } = streetCoords(q, arcs, side, p[i], p[i + 1]);
+    span.s0 = Math.min(span.s0, s);
+    span.s1 = Math.max(span.s1, s);
+    span.v0 = Math.min(span.v0, v);
+    span.v1 = Math.max(span.v1, v);
+  }
+  return span;
 }
 
 /**
@@ -354,6 +421,8 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     return { x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) };
   });
   const claimantCells = new Cells(claimants.length, i => claimants[i]);
+  const footprints = buildings.footprints;
+  const footprintCells = new Cells(footprints.length, i => footprints[i]);
   const plots: Plot[] = [];
 
   for (const f of fronts) {
@@ -366,18 +435,8 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     const line = extendEnds(street.slice(first, last + 1), MAX_DEPTH_M + SIDE_REACH_M);
     const arcs = arcLengths(line);
     const toWorld = (s: number, v: number) => offsetPoint(line, arcs, s, v * f.side);
-    let sMin = Infinity;
-    let sMax = -Infinity;
-    let vMin = Infinity;
-    let vMax = -Infinity;
-    for (let i = 0; i < f.outline.length; i += 2) {
-      const m = project(line, f.outline[i], f.outline[i + 1]);
-      const v = m.side === f.side ? m.d : -m.d;
-      sMin = Math.min(sMin, m.s);
-      sMax = Math.max(sMax, m.s);
-      vMin = Math.min(vMin, v);
-      vMax = Math.max(vMax, v);
-    }
+    // the house's extent in the coordinates the outline is drawn in, so every corner of it lies inside its plot
+    const { s0: sMin, s1: sMax, v0: vMin, v1: vMax } = spanOf(f.outline, line, arcs, f.side);
     if (vMin <= 0) continue; // over the street's centre line: no front to measure from
 
     // the smallest residential area the house stands in, where two overlap: by its size, not the data's order
@@ -404,7 +463,8 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     const keepOff: number[] = [];
     segmentCells.near(reachBox, k => {
       // the plot's own stretch of street: its edges are as far from it as the front edge by construction
-      if (k >= firstSegment[f.ri] + first && k < firstSegment[f.ri] + last) return;
+      // (a street left out of the segments has none of its own to skip)
+      if (firstSegment[f.ri] >= 0 && k >= firstSegment[f.ri] + first && k < firstSegment[f.ri] + last) return;
       const i = k * 5;
       const ri = segments[i + 4];
       const keepM = ri === f.ri ? vLine - 1e-6 : ROAD_WIDTH_M[roads.lines[ri].c] / 2 + ROAD_CLEARANCE_M;
@@ -470,9 +530,27 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     const vFrontWide = vMin - reach(vMin - vFront, m => rowFree(sLeft, sRight, vMin - m, vMin));
     const depthM = Math.max(0, vFrontWide + MAX_DEPTH_M - vMax);
     const vBack = vMax + reach(depthM, m => rowFree(sLeft, sRight, vMax + m, vMax));
+    // the sides are straight from the front edge to the back, but a line of one s bends where the direction out turns
+    // with depth (offsetPoint), so near a bend a corner of the house can lie past a side: move it out until none does.
+    // The ground it moves over isn't tested again: a plot keeps its whole house, as it never shrinks below it, even
+    // where that takes it past the halfway line to a neighbour (on the real map by up to about 1 m)
+    const inside = toWorld((sMin + sMax) / 2, (vMin + vMax) / 2);
+    const sideHolds = (s: number) => {
+      const a = toWorld(s, vFrontWide);
+      const b = toWorld(s, vBack);
+      const lengthM = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      // signed distance from the side's line (m), > 0 on the side the plot's middle is on
+      const want = Math.sign(turnOf(a.x, a.z, b.x, b.z, inside.x, inside.z));
+      for (let i = 0; i < f.outline.length; i += 2)
+        if ((want * turnOf(a.x, a.z, b.x, b.z, f.outline[i], f.outline[i + 1])) / lengthM < -SIDE_HOLD_TOLERANCE_M)
+          return false;
+      return true;
+    };
+    const sLeftHeld = sLeft - reachOut(m => sideHolds(sLeft - m));
+    const sRightHeld = sRight + reachOut(m => sideHolds(sRight + m));
 
     // the front and back edges follow the street's bends
-    const along = samples(sLeft, sRight, EDGE_POINT_M);
+    const along = samples(sLeftHeld, sRightHeld, EDGE_POINT_M);
     const outline: number[] = [];
     for (const s of along) {
       const { x, z } = toWorld(s, vFrontWide);
@@ -483,28 +561,30 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
       outline.push(x, z);
     }
     // the sheds and garages that joined this plot, in street coordinates: a driveway leads to one beside the house
-    const garages: Span[] = [];
+    const garages: (Span & { p: readonly number[] })[] = [];
+    const plotBox = polygonBounds(outline);
     for (const g of shedFootprints) {
-      if (!near(g)) continue;
-      const span = { s0: Infinity, s1: -Infinity, v0: Infinity, v1: -Infinity };
-      for (let i = 0; i < g.p.length; i += 2) {
-        const m = project(line, g.p[i], g.p[i + 1]);
-        const v = m.side === f.side ? m.d : -m.d;
-        span.s0 = Math.min(span.s0, m.s);
-        span.s1 = Math.max(span.s1, m.s);
-        span.v0 = Math.min(span.v0, v);
-        span.v1 = Math.max(span.v1, v);
-      }
+      if (g.x1 < plotBox.x0 || g.x0 > plotBox.x1 || g.z1 < plotBox.z0 || g.z0 > plotBox.z1) continue;
+      const span = spanOf(g.p, line, arcs, f.side);
       const [s, v] = [(span.s0 + span.s1) / 2, (span.v0 + span.v1) / 2];
-      if (s > sLeft && s < sRight && v > vFrontWide && v < vBack) garages.push(span);
+      if (s > sLeft && s < sRight && v > vFrontWide && v < vBack) garages.push({ ...span, p: g.p });
     }
+    // every building a generated driveway could run into: the house, its neighbours, and sheds and garages anywhere;
+    // none to gather where the house has a mapped one
+    const obstacles: (Bounds & { p: readonly number[] })[] = [
+      { ...polygonBounds(f.outline as number[]), p: f.outline },
+    ];
+    if (f.drivewayRi === undefined)
+      footprintCells.near(reachBox, i => {
+        if (footprints[i].p !== f.outline && near(footprints[i])) obstacles.push(footprints[i]);
+      });
     plots.push({
       key: f.key,
       ri: f.ri,
       side: f.side,
       outline,
       house: f.outline,
-      driveway: driveway(f, inp, toWorld, { sMin, sMax, vMin, vMax, sLeft, sRight }, garages),
+      driveway: driveway(f, inp, toWorld, { sMin, sMax, vMin, vMax, sLeft, sRight }, garages, obstacles),
     });
   }
   // a mapped driveway to a garage is the driveway of the plot the garage stands on, or beside
@@ -545,40 +625,83 @@ interface Span {
   v1: number;
 }
 
+/** a driveway's strip is tested against buildings this far in from its sides and ends (m), so one that only touches a
+ * wall, such as the garage door it leads to, isn't counted as running into it */
+const STRIP_MARGIN_M = 0.1;
+
+/** True when the strip `widthM` wide along a–b, less STRIP_MARGIN_M all round, overlaps the polygon, flat [x, z, ...]. */
+function stripHits(p: readonly number[], a: Pt, b: Pt, widthM: number) {
+  const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  const [ux, uz] = [(b.x - a.x) / length, (b.z - a.z) / length];
+  const half = widthM / 2 - STRIP_MARGIN_M;
+  const m = STRIP_MARGIN_M;
+  const corners = [
+    { x: a.x + ux * m - uz * half, z: a.z + uz * m + ux * half },
+    { x: b.x - ux * m - uz * half, z: b.z - uz * m + ux * half },
+    { x: b.x - ux * m + uz * half, z: b.z - uz * m - ux * half },
+    { x: a.x + ux * m + uz * half, z: a.z + uz * m - ux * half },
+  ];
+  const quad = corners.flatMap(c => [c.x, c.z]);
+  for (let i = 0; i < p.length; i += 2) if (pointInPolygon(quad, p[i], p[i + 1])) return true;
+  return corners.some((c, i) => pointInPolygon(p as number[], c.x, c.z) || crossesOutline(p, c, corners[(i + 1) % 4]));
+}
+
 /**
- * The house's mapped driveway; else one to the front of a garage beside the house (one a car fits in), the nearest the
- * street; else one along the side of the house with more room, or straight to its front.
+ * The house's mapped driveway; else the first of these that runs through no building: to the front of a garage beside
+ * the house (one a car fits in), the nearest the street first; along the side of the house with more room, then the
+ * other; straight to its front. None when every one is blocked, such as for a house behind another.
  */
 function driveway(
   f: HouseFront,
   { data, roads }: PlotInputs,
   toWorld: (s: number, v: number) => { x: number; z: number },
   { sMin, sMax, vMin, vMax, sLeft, sRight }: Record<'sMin' | 'sMax' | 'vMin' | 'vMax' | 'sLeft' | 'sRight', number>,
-  garages: readonly Span[],
+  garages: readonly (Span & { p: readonly number[] })[],
+  obstacles: readonly (Bounds & { p: readonly number[] })[],
 ): Driveway | null {
   if (f.drivewayRi !== undefined) return mappedDriveway(f.drivewayRi, f.ri, { data, roads });
   const vStartM = ROAD_WIDTH_M[roads.lines[f.ri].c] / 2;
+  // a candidate from the carriageway's edge at s to vEnd out, when long enough and clear of every building but `to`
+  const route = (s: number, vEnd: number, to?: readonly number[]): Driveway | null => {
+    if (vEnd - vStartM < MIN_DRIVEWAY_M) return null;
+    const a = toWorld(s, vStartM);
+    const b = toWorld(s, vEnd);
+    const r = DRIVEWAY_WIDTH_M / 2;
+    const [x0, x1, z0, z1] = [
+      Math.min(a.x, b.x) - r,
+      Math.max(a.x, b.x) + r,
+      Math.min(a.z, b.z) - r,
+      Math.max(a.z, b.z) + r,
+    ];
+    const hit = (o: Bounds & { p: readonly number[] }) =>
+      o.p !== to && o.x1 > x0 && o.x0 < x1 && o.z1 > z0 && o.z0 < z1 && stripHits(o.p, a, b, DRIVEWAY_WIDTH_M);
+    if (obstacles.some(hit)) return null;
+    return { p: [a.x, a.z, b.x, b.z], widthM: DRIVEWAY_WIDTH_M, source: DrivewaySource.INFERRED };
+  };
   // beside the house: clear of its sides, so the driveway doesn't run into its corner
   const beside = garages
     .filter(g => g.s1 - g.s0 >= GARAGE_MIN_WIDTH_M && g.v1 - g.v0 >= GARAGE_MIN_DEPTH_M)
     .filter(g => g.s1 <= sMin - DRIVEWAY_WIDTH_M / 2 || g.s0 >= sMax + DRIVEWAY_WIDTH_M / 2)
     // the nearest the street; a tie by where each stands, so the data's order picks nothing
-    .sort((a, b) => a.v0 - b.v0 || a.s0 - b.s0 || a.v1 - b.v1 || a.s1 - b.s1)[0];
-  if (beside && beside.v0 - vStartM >= MIN_DRIVEWAY_M) {
-    const a = toWorld((beside.s0 + beside.s1) / 2, vStartM);
-    const b = toWorld((beside.s0 + beside.s1) / 2, beside.v0);
-    return { p: [a.x, a.z, b.x, b.z], widthM: DRIVEWAY_WIDTH_M, source: DrivewaySource.INFERRED };
+    .sort((a, b) => a.v0 - b.v0 || a.s0 - b.s0 || a.v1 - b.v1 || a.s1 - b.s1);
+  for (const g of beside) {
+    const found = route((g.s0 + g.s1) / 2, g.v0, g.p);
+    if (found) return found;
   }
   const needM = DRIVEWAY_WIDTH_M + DRIVEWAY_WALL_GAP_M;
+  // the room beside the house is the ground the sides grew over, which was tested, not what moving a side out added
   const leftM = sMin - sLeft;
   const rightM = sRight - sMax;
   const toRight = rightM > leftM || (rightM === leftM && hash01(f.key, 'driveway') < 0.5);
-  const besideHouse = Math.max(leftM, rightM) >= needM;
   const offsetM = DRIVEWAY_WALL_GAP_M + DRIVEWAY_WIDTH_M / 2;
-  const s = !besideHouse ? (sMin + sMax) / 2 : toRight ? sMax + offsetM : sMin - offsetM;
-  const vEnd = besideHouse ? (vMin + vMax) / 2 : vMin;
-  if (vEnd - vStartM < MIN_DRIVEWAY_M) return null;
-  const a = toWorld(s, vStartM);
-  const b = toWorld(s, vEnd);
-  return { p: [a.x, a.z, b.x, b.z], widthM: DRIVEWAY_WIDTH_M, source: DrivewaySource.INFERRED };
+  const sides = [
+    { roomM: rightM, s: sMax + offsetM },
+    { roomM: leftM, s: sMin - offsetM },
+  ];
+  if (!toRight) sides.reverse();
+  for (const { roomM, s } of sides) {
+    const found = roomM >= needM ? route(s, (vMin + vMax) / 2) : null;
+    if (found) return found;
+  }
+  return route((sMin + sMax) / 2, vMin);
 }
