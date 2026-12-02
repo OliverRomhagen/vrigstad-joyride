@@ -16,10 +16,12 @@ import {
   Surface,
   type WorldData,
 } from '../../../../src/world/data';
+import { placementFeet } from '../../../../src/world/furniture/bales';
 import { FURNITURE } from '../../../../src/world/furniture/definitions';
 import type { FurnitureOverride } from '../../../../src/world/furniture/overrides';
 import {
   type FurnitureInput,
+  type FurniturePlacement,
   lampEmitters,
   placeFurniture,
   TORGET_TARGETS,
@@ -530,6 +532,115 @@ describe('placeFurniture: along the country roads (#305)', () => {
     const posts = kinds(placements, 'roadside-post');
     expect(posts.length).toBeGreaterThan(0);
     for (const p of posts) expect(Math.hypot(p.x, p.z)).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('placeFurniture: bales in the fields (#305)', () => {
+  // a 300 m square field, 10 ha, away from any road
+  const FIELD = { k: LandUse.FARMLAND, p: [-150, -150, 150, -150, 150, 150, -150, 150] };
+
+  // the bales in the field, by row: field and row from the id
+  const rowsOf = (bales: FurniturePlacement[]) => {
+    const rows = new Map<string, FurniturePlacement[]>();
+    for (const b of bales) {
+      const row = b.id.split(':').slice(2, 4).join(':');
+      rows.set(row, [...(rows.get(row) ?? []), b]);
+    }
+    return [...rows.values()];
+  };
+
+  it('lays short rows of bales inside a field, a row per 3 ha, each of one wrap, or now and then a pyramid', () => {
+    const { placements } = place({ world: { l: [FIELD] } });
+    const bales = kinds(placements, 'silage-bale');
+    const rows = rowsOf(bales);
+    expect(rows.length).toBe(3);
+    for (const row of rows) {
+      expect(new Set(row.map(b => b.modelId)).size).toBe(1);
+      const ground = row.filter(b => !b.restsOn);
+      if (ground.length === row.length) {
+        expect(row.length).toBeGreaterThanOrEqual(3);
+        expect(row.length).toBeLessThanOrEqual(6);
+        for (let i = 1; i < row.length; i++)
+          expect(Math.hypot(row[i].x - row[i - 1].x, row[i].z - row[i - 1].z)).toBeCloseTo(1.8, 6);
+      } else expect([ground.length, row.length]).toEqual([4, 10]); // a pyramid: 4 + 3 + 2 + 1
+    }
+    for (const b of bales) {
+      expect(Math.abs(b.x)).toBeLessThanOrEqual(150 - 12);
+      expect(Math.abs(b.z)).toBeLessThanOrEqual(150 - 12);
+    }
+  });
+
+  // one pyramid's bales, and where each one's middle is on `groundAt`
+  const pyramidOf = (overrides: FurnitureOverride[] = []) =>
+    rowsOf(kinds(place({ world: { l: [FIELD] }, extra: { overrides } }).placements, 'silage-bale')).find(r =>
+      r.some(b => b.restsOn),
+    ) ?? [];
+  const middles = (row: FurniturePlacement[], groundAt: (x: number, z: number) => number) => {
+    const r = FURNITURE['silage-bale'].depthM / 2;
+    return new Map(placementFeet(row, groundAt).map((f, i) => [row[i].id, [f.x, f.y + r, f.z]]));
+  };
+
+  it('stacks a pyramid of bales four at its foot, each above lying in the groove of the two under it', () => {
+    const pyramid = pyramidOf();
+    expect(pyramid.length).toBe(10);
+    const byId = new Map(pyramid.map(b => [b.id, b])),
+      layerOf = (b: FurniturePlacement): number => (b.restsOn ? 1 + layerOf(byId.get(b.restsOn[0]) ?? b) : 0),
+      counts = [0, 0, 0, 0];
+    for (const b of pyramid) counts[layerOf(b)]++;
+    expect(counts).toEqual([4, 3, 2, 1]);
+    for (const b of pyramid) expect(b.rotationY).toBe(pyramid[0].rotationY);
+  });
+
+  it('lays each bale on a pyramid touching the two under it, on flat, sloping and uneven ground', () => {
+    const { depthM: diameter } = FURNITURE['silage-bale'],
+      pyramid = pyramidOf();
+    for (const [name, groundAt] of [
+      ['flat', () => 0],
+      ['a 12° slope', (x: number, z: number) => Math.tan((12 * Math.PI) / 180) * (0.8 * x + 0.6 * z)],
+      ['a hollow', (x: number, z: number) => 0.05 * Math.cos(x) * Math.sin(z)],
+    ] as const) {
+      const at = middles(pyramid, groundAt);
+      for (const b of pyramid) {
+        if (!b.restsOn) continue;
+        const m = at.get(b.id) ?? [];
+        for (const under of b.restsOn) {
+          const u = at.get(under) ?? [];
+          expect(Math.hypot(m[0] - u[0], m[1] - u[1], m[2] - u[2]), `${b.id} on ${under}, ${name}`).toBeCloseTo(
+            diameter,
+            6,
+          );
+          expect(m[1], `${b.id} above ${under}, ${name}`).toBeGreaterThan(u[1]);
+        }
+      }
+    }
+  });
+
+  it('takes off a pyramid what lies on a bale an override removes or moves, and lays a moved one on the ground', () => {
+    const pyramid = pyramidOf(),
+      foot = pyramid.find(b => !b.restsOn && b.id.endsWith(':1')),
+      top = pyramid.find(b => b.restsOn && !pyramid.some(o => o.restsOn?.includes(b.id)));
+    expect(foot && top).toBeTruthy();
+    if (!foot || !top) return;
+    // the foot's second bale holds up two on the layer above, and through them all of the layers above those
+    const removed = pyramidOf([{ op: 'remove', id: foot.id, note: 'test' }]);
+    expect(removed.find(b => b.id === foot.id)).toBeUndefined();
+    for (const b of removed) for (const under of b.restsOn ?? []) expect(removed.some(o => o.id === under)).toBe(true);
+    expect(removed.length).toBe(4); // the other three at the foot, and the one lying on the last two of them
+    const moved = pyramidOf([{ op: 'move', id: foot.id, x: 0, z: 0, note: 'test' }]);
+    expect(moved.map(b => b.id).sort()).toEqual([...removed.map(b => b.id), foot.id].sort());
+    expect(moved.find(b => b.id === foot.id)).toMatchObject({ x: 0, z: 0, source: 'override' });
+    const topMoved = kinds(
+      place({ world: { l: [FIELD] }, extra: { overrides: [{ op: 'move', id: top.id, x: 0, z: 0, note: 'test' }] } })
+        .placements,
+      'silage-bale',
+    ).find(b => b.id === top.id);
+    expect(topMoved).toMatchObject({ x: 0, z: 0 });
+    expect(topMoved?.restsOn).toBeUndefined(); // on the ground where it went
+  });
+
+  it('puts none outside farmland, and the same ones every time', () => {
+    expect(kinds(place({ world: { l: [{ ...FIELD, k: LandUse.GRASS }] } }).placements, 'silage-bale')).toEqual([]);
+    expect(place({ world: { l: [FIELD] } }).placements).toEqual(place({ world: { l: [FIELD] } }).placements);
   });
 });
 
