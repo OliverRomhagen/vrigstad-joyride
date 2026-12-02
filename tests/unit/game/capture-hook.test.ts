@@ -17,6 +17,7 @@ describe('installCaptureHook', () => {
         camera: {},
         game: { inCar: false, pcar: null },
         player: { x: 0, z: 0 },
+        cameraTarget: () => ({ x: 0, z: 0, h: 0 }),
         followCamera: () => calls.push('follow'),
       } as unknown as CaptureHookDeps;
     installCaptureHook(deps, '?capture');

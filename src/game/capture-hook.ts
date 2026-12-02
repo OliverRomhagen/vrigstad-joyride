@@ -6,7 +6,8 @@ import type * as THREE from 'three';
 import type { GameState } from './state';
 
 type Point = { x: number; z: number };
-type CaptureWindow = { __G?: unknown; __cam?: ((camera: THREE.PerspectiveCamera, target: Point) => void) | null };
+type Pose = Point & { h: number }; // h: heading (rad), which the rig's moving cameras aim by
+type CaptureWindow = { __G?: unknown; __cam?: ((camera: THREE.PerspectiveCamera, target: Pose) => void) | null };
 
 /** What the rig reads and drives. tools/trailer/inpage.js and shots.js use these names. The rig is plain JS, so the ones only
  * it reads are `unknown`: what the typecheck holds is that each name is here, and no other. */
@@ -15,6 +16,8 @@ export interface CaptureHookDeps {
   camera: THREE.PerspectiveCamera;
   game: GameState;
   player: Point;
+  /** what the game's camera follows this frame, where it is drawn (GameLoop's cameraTarget) */
+  cameraTarget: () => Pose;
   THREE: unknown;
   view: unknown;
   cars: unknown;
@@ -46,12 +49,12 @@ export interface CaptureHookDeps {
 export function installCaptureHook(g: CaptureHookDeps, search: string) {
   if (!new URLSearchParams(search).has('capture')) return;
   const win = window as unknown as CaptureWindow,
-    { renderer, camera, game, player } = g,
+    { renderer, camera } = g,
     render = renderer.render.bind(renderer);
-  // after the game has placed its camera, so the rig's camera wins; the target is what the game's camera follows (loop.ts)
+  // after the game has placed its camera, so the rig's camera wins; the target is what the game's camera follows, as drawn
   renderer.render = (scene, cam) => {
     if (win.__cam) {
-      win.__cam(camera, game.inCar && game.pcar ? game.pcar : player);
+      win.__cam(camera, g.cameraTarget());
       g.followCamera?.(); // the game placed them round its own camera, before the rig moved it
     }
     render(scene, cam);
