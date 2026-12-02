@@ -53,6 +53,8 @@ export interface ActionsDeps {
   offerCar(c: Car): void; // Plåt-Pelle's price for a car on Skroten's lot
   collide(o: Point, r: number): unknown;
   placeCar(c: Car): void;
+  /** the car was left: a physics car that rolled starts again level, not rolled, when it's next driven (rapier-drive.ts) */
+  leftCar?(c: Car): void;
   rnd(): number;
   pick<T>(a: readonly T[]): T;
   toast(msg: string, secs?: number): void;
@@ -149,6 +151,7 @@ export class Actions {
     c.mode = CarMode.IDLE;
     c.v = c.slip = c.drift = c.boost = c.thr = c.st = 0;
     placeCar(c);
+    this.g.leftCar?.(c);
     game.pcar = null;
     game.inCar = false;
     showPlayer(true);
