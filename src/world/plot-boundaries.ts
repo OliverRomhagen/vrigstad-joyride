@@ -89,6 +89,12 @@ const GATE_DRIVEWAY_M = 2;
 const MIN_RUN_M = 0.5;
 /** a boundary is tested this often along its line (m) for where it comes too near a wall, which is cut out */
 const CLEAR_STEP_M = 0.25;
+/**
+ * a plot's own boundary running along an industrial chain-link fence is left out within this of its line (m), as the
+ * fence already stands there; one meeting or crossing it, within FENCE_CLEAR_M of it (m)
+ */
+const BESIDE_FENCE_M = 2;
+const FENCE_CLEAR_M = 0.3;
 /** a boundary keeps this far out of a road or path (m), past its half width: a gap where one crosses, none in a lane */
 const ROAD_CLEAR_M = 0.2;
 /** a building this near a plot's box (m) can be within a boundary's clearance of its edges: the most any is tested at */
@@ -273,6 +279,52 @@ export interface BoundarySurroundings {
    * driveways, which leave a gap of their own width where they cross
    */
   roads?: readonly { p: readonly (readonly [number, number])[]; c: RoadClass; use?: RoadUse; widthM?: number }[];
+  /** the chain-link fences round industrial land (industrialFences): a plot leaves its own boundary out beside one */
+  fences?: readonly Pick<BoundaryRun, 'p'>[];
+}
+
+/**
+ * The stretches of polyline `p`, [from, to] metres along it, that run along a chain-link segment of `fences` (flat [ax,
+ * az, bx, bz, ...]) within BESIDE_FENCE_M of it, their directions' cosine at least INDUSTRIAL_ALONG_COS, or come within
+ * FENCE_CLEAR_M of one at any angle; tested every CLEAR_STEP_M, half a step further, and widened by a step either side.
+ */
+function besideFenceGaps(p: readonly number[], fences: readonly number[]) {
+  const gaps: [number, number][] = [];
+  if (!fences.length) return gaps;
+  const reach = BESIDE_FENCE_M + CLEAR_STEP_M / 2;
+  let along = 0;
+  for (let i = 2; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    // the fence segments this piece runs along, and all of them for the clearance at any angle
+    const parallel: number[] = [];
+    const all: number[] = [];
+    for (let j = 0; j < fences.length; j += 4) {
+      const [cx, cz, dx, dz] = [fences[j], fences[j + 1], fences[j + 2], fences[j + 3]];
+      if (Math.min(cx, dx) > Math.max(ax, bx) + reach || Math.max(cx, dx) < Math.min(ax, bx) - reach) continue;
+      if (Math.min(cz, dz) > Math.max(az, bz) + reach || Math.max(cz, dz) < Math.min(az, bz) - reach) continue;
+      all.push(cx, cz, dx, dz);
+      const cos =
+        Math.abs((bx - ax) * (dx - cx) + (bz - az) * (dz - cz)) / ((length || 1) * (Math.hypot(dx - cx, dz - cz) || 1));
+      if (cos >= INDUSTRIAL_ALONG_COS) parallel.push(cx, cz, dx, dz);
+    }
+    if (all.length) {
+      const n = Math.max(1, Math.ceil(length / CLEAR_STEP_M));
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+        const near = (segments: number[], m: number) => {
+          for (let j = 0; j < segments.length; j += 4)
+            if (segmentDistance(x, z, segments[j], segments[j + 1], segments[j + 2], segments[j + 3]) < m) return true;
+          return false;
+        };
+        if (!near(parallel, reach) && !near(all, FENCE_CLEAR_M + CLEAR_STEP_M / 2)) continue;
+        const s = along + (length * k) / n;
+        gaps.push([s - CLEAR_STEP_M, s + CLEAR_STEP_M]);
+      }
+    }
+    along += length;
+  }
+  return gaps;
 }
 
 /** a driveway crossing a boundary at a slant cuts a longer gap, as if it crossed at no less than this sine of its angle */
@@ -342,7 +394,7 @@ function roadGaps(p: readonly number[], segments: readonly number[]) {
 export function layoutBoundaries(
   plots: readonly Plot[],
   profileOf: (ri: number) => Profile,
-  { mailboxes = [], buildings = [], roads = [] }: BoundarySurroundings = {},
+  { mailboxes = [], buildings = [], roads = [], fences = [] }: BoundarySurroundings = {},
 ): BoundaryRun[] {
   const runs: BoundaryRun[] = [];
   // what a boundary is cut for, with how near is in it: a road or path's half width and the clearance, and half a step
@@ -358,6 +410,10 @@ export function layoutBoundaries(
     else lines.push({ p, nearM: ROAD_WIDTH_M[c] / 2 + ROAD_CLEAR_M + CLEAR_STEP_M / 2 });
   }
   for (const { driveway: d } of plots) if (d) driveways.push(d);
+  // ... and the chain-link's segments, flat [ax, az, bx, bz, ...], which a plot's own boundary would only stand beside
+  const fenceSegments: number[] = [];
+  for (const { p } of fences)
+    for (let i = 2; i < p.length; i += 2) fenceSegments.push(p[i - 2], p[i - 1], p[i], p[i + 1]);
   // each of their segments with its box, grown by that distance
   const segments: (Bounds & { s: number[] })[] = [];
   for (const { p, nearM } of lines) {
@@ -395,6 +451,7 @@ export function layoutBoundaries(
         ...nearGaps(line, walls, WALL_CLEAR_M[kind]),
         ...roadGaps(line, roadsNear),
         ...crossingGaps(line, drivewaysNear),
+        ...besideFenceGaps(line, fenceSegments),
       ];
       for (const p of cut(line, gaps)) addPiece(p, kind, edge);
     };

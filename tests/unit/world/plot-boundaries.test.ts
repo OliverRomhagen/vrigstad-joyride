@@ -177,6 +177,24 @@ describe('layoutBoundaries', () => {
     for (const r of at40) expect(zs(r).every(z => z < 25 - 2 || z > 25 + 2)).toBe(true);
   });
 
+  it('leaves its own boundary out along an industrial chain-link fence, and only a narrow gap where one meets it', () => {
+    // a chain-link along z = 41, 1 m behind the plots' back edges: those go; the sides, meeting it, run to their corners
+    const behind = layoutBoundaries(row(40), centre, { fences: [{ p: [-10, 41, 900, 41] }] });
+    expect(behind.some(onFront)).toBe(true);
+    expect(behind.some(r => zs(r).every(z => z === 40))).toBe(false);
+    expect(behind.some(r => xs(r).every(x => x % 20 === 0) && Math.max(...zs(r)) === 40)).toBe(true);
+    // a chain-link across the plots' front edges at x = 10 + 20 i: a gap there, not 2 m either side
+    const across = Array.from({ length: 40 }, (_, i) => ({ p: [20 * i + 10, -5, 20 * i + 10, 50] }));
+    const fronts = layoutBoundaries(row(40), centre, { fences: across }).filter(onFront);
+    const fenceX = (x: number) => 20 * Math.round((x - 10) / 20) + 10;
+    for (const r of fronts)
+      for (let k = 2; k < r.p.length; k += 2) {
+        const [x0, x1] = [Math.min(r.p[k - 2], r.p[k]), Math.max(r.p[k - 2], r.p[k])];
+        for (const fx of [fenceX(x0), fenceX(x1)]) expect(x1 < fx - 0.3 || x0 > fx + 0.3).toBe(true);
+      }
+    expect(fronts.some(r => xs(r).some(x => Math.abs((x % 20) - 10) < 1))).toBe(true);
+  });
+
   it('stands each boundary on the side of the line its plot is on', () => {
     for (const r of layoutBoundaries(row(100), centre)) {
       // the plots lie south of their front edges and between their sides; every line's plot side faces its house
