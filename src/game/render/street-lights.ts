@@ -20,9 +20,13 @@ const HALO_M = 1.4;
 const HALO_DROP_M = 0.45;
 /** pools lie this far over the ground (m), and are drawn in front of the roads and pavements by the polygon offset */
 const POOL_LIFT_M = 0.04;
-/** the most a kerb rises (m): ground rising more than this beside a pool is a wall, a deck or a bank, and the pool lies
- * on its own ground beside it, under the edge, rather than hanging in the air over the road */
-const POOL_KERB_MAX_M = 0.3;
+/** the highest step a pool climbs (m): ground rising more than this beside a pool is a wall, a deck or a bank, and the
+ * pool lies on its own ground beside it, under the edge, rather than hanging in the air over the road. Not higher: once
+ * the slope is taken out, a hollow 10 % each side reads as a 0.3 m step to the samples, and lifts the pool as much */
+const POOL_STEP_MAX_M = 0.3;
+/** a step puts half its height halfway along an edge across it, off the line between the edge's ends (m): an edge is
+ * raised over a step the pool climbs, and a quad across a higher one is left dark */
+const POOL_EDGE_STEP_MAX_M = POOL_STEP_MAX_M / 2;
 /**
  * each pool is a grid of POOL_GRID × POOL_GRID points draped over the ground, so it follows a slope and climbs a kerb. Each
  * point lies on the ground under it, lifted by the most the ground within one grid step (sampled every half step) rises
@@ -244,6 +248,11 @@ function sideSlope(near: number | null, beyond: number | null, other: number | n
   return Math.abs(beyond - other) < Math.abs(near - other) / 2 ? beyond : near;
 }
 
+/** whether the ground halfway between samples (a1, b1) and (a2, b2), two half steps apart, lies off the line between them by more than an edge climbs: a wall or a deck between */
+function acrossWall(at: (a: number, b: number) => number, a1: number, b1: number, a2: number, b2: number) {
+  return Math.abs(at((a1 + a2) / 2, (b1 + b2) / 2) - (at(a1, b1) + at(a2, b2)) / 2) > POOL_EDGE_STEP_MAX_M;
+}
+
 /** Every lamp's pool as one mesh: a POOL_GRID × POOL_GRID grid each, draped over the ground (see POOL_GRID), unlit. */
 function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: number, z: number) => number) {
   const g = POOL_GRID,
@@ -311,7 +320,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
               (g0 +
                 (db < 0 ? (bx ?? ax ?? 0) : (ax ?? bx ?? 0)) * db +
                 (da < 0 ? (bz ?? az ?? 0) : (az ?? bz ?? 0)) * da);
-            if (rise <= POOL_KERB_MAX_M) lift = Math.max(lift, rise);
+            if (rise <= POOL_STEP_MAX_M) lift = Math.max(lift, rise);
           }
         height[a * g + b] = g0 + lift;
       }
@@ -320,7 +329,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     // edges through it, so an edge already passed stays passed, and one pass will do
     const over = (p: number, q: number, s: number) => {
       const short = s - (height[p] + height[q]) / 2;
-      if (short > 0 && short <= POOL_KERB_MAX_M) {
+      if (short > 0 && short <= POOL_EDGE_STEP_MAX_M) {
         height[p] += short;
         height[q] += short;
       }
@@ -343,10 +352,17 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
       }
     for (let a = 0; a < g - 1; a++)
       for (let b = 0; b < g - 1; b++) {
-        const v = first + a * g + b,
-          corners = [height[a * g + b], height[a * g + b + 1], height[(a + 1) * g + b], height[(a + 1) * g + b + 1]];
-        // a quad across a wall or a deck would ramp over the road: leave it dark
-        if (Math.max(...corners) - Math.min(...corners) > POOL_KERB_MAX_M) continue;
+        const v = first + a * g + b;
+        // a quad across a wall or a deck would ramp over the road: leave it dark. A wall shows as ground halfway along an
+        // edge far off the line between its ends; a slope, however steep, lies on that line
+        if (
+          acrossWall(at, 2 * a, 2 * b, 2 * a, 2 * b + 2) ||
+          acrossWall(at, 2 * a, 2 * b, 2 * a + 2, 2 * b) ||
+          acrossWall(at, 2 * a, 2 * b + 2, 2 * a + 2, 2 * b + 2) ||
+          acrossWall(at, 2 * a + 2, 2 * b, 2 * a + 2, 2 * b + 2) ||
+          acrossWall(at, 2 * a, 2 * b + 2, 2 * a + 2, 2 * b) // the diagonal the index draws
+        )
+          continue;
         index.push(v, v + g, v + 1, v + 1, v + g, v + g + 1); // counter-clockwise seen from above
       }
   });

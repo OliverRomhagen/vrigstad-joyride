@@ -123,8 +123,23 @@ describe('StreetLights (#144 §9.4)', () => {
   it('lies on its own ground beside a rise higher than a kerb, not in the air over the road', () => {
     // a deck or a raised floor 1 m up from z = 1 on, beside the road the lamp lights
     const ground = (_x: number, z: number) => (z >= 1 ? 1 : 0);
-    for (const [x, y, z] of poolPoints(build(1, ground).pools, 0))
-      expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
+    const { pools } = build(1, ground);
+    for (const [x, y, z] of poolPoints(pools, 0)) expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
+    // and the quads across its edge, which would ramp up over the road, are left dark: one row of six
+    expect(pools.geometry.drawRange.count).toBe((GRID - 1) * (GRID - 2) * 6);
+  });
+
+  it('leaves the quads across a plinth higher than it climbs dark, rather than floating them over it', () => {
+    // 0.55 m up from z = 1.85 on: the edges would climb half of it and the points none, and the pool hang in the air
+    const ground = (_x: number, z: number) => (z >= 1.85 ? 0.55 : 0);
+    const { pools } = build(1, ground);
+    for (const [x, y, z] of poolPoints(pools, 0)) expect(y, `${x}, ${z}`).toBeCloseTo(ground(x, z) + 0.04, 5);
+    expect(pools.geometry.drawRange.count).toBe((GRID - 1) * (GRID - 2) * 6);
+  });
+
+  it('draws every quad on a steep plain slope', () => {
+    const { pools } = build(1, (x, z) => 0.12 * z + 0.06 * x); // 12 % one way, 6 % the other
+    expect(pools.geometry.drawRange.count).toBe((GRID - 1) * (GRID - 1) * 6);
   });
 
   it('keeps a raised strip one half step wide on a slope from lifting the pool past 0.24 m', () => {
