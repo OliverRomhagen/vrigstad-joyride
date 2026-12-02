@@ -133,8 +133,7 @@ describe('layoutBoundaries', () => {
       c: RoadClass.STREET,
     };
     expect(layoutBoundaries(row(40), centre, { roads: [street] }).some(onFront)).toBe(false);
-    // a sidewalk mapped on its own along the fronts, and a driveway along the line between the first two plots, are no
-    // reason to cut: plots reach over the one, and a driveway leaves its own gap where it crosses
+    // a sidewalk mapped on its own along the fronts is no reason to cut: plots reach over it
     const fronts40 = layoutBoundaries(row(40), centre).filter(onFront).length;
     const sidewalk = {
       p: [
@@ -144,17 +143,38 @@ describe('layoutBoundaries', () => {
       c: RoadClass.PATH,
       use: RoadUse.SIDEWALK,
     };
-    const drive = {
+    expect(layoutBoundaries(row(40), centre, { roads: [sidewalk] }).filter(onFront).length).toBe(fronts40);
+  });
+
+  it("leaves a gap wherever a driveway crosses a boundary: a neighbour's, its own side, or a mapped one's", () => {
+    // the second plot's driveway turned to come in across the line x = 20 from the first plot, at z 30
+    const plots = row(40).map((p, i) => (i === 1 ? { ...p, driveway: { ...p.driveway!, p: [12, 30, 26, 30] } } : p));
+    const onLine = layoutBoundaries(plots, centre).filter(r => xs(r).every(x => x === 20));
+    for (const r of onLine) expect(zs(r).every(z => Math.abs(z - 30) >= 1.9 - 1e-9)).toBe(true); // width and spare
+    expect(onLine.some(r => zs(r).every(z => z < 30))).toBe(true);
+    // a driveway beside each house, 1.6 m from its plot's east side, runs along it without crossing: every plot's east
+    // side keeps its whole boundary, from the front edge to the back
+    const beside = row(40).map(p => ({
+      ...p,
+      driveway: { ...p.driveway!, p: [p.outline[2] - 1.6, 2.75, p.outline[2] - 1.6, 15] },
+    }));
+    const east = layoutBoundaries(beside, centre).filter(r =>
+      xs(r).every(x => x === 20 * (Number(r.key.slice(1)) + 1)),
+    );
+    expect(east.length).toBeGreaterThan(0);
+    for (const r of east) expect([Math.min(...zs(r)), Math.max(...zs(r))]).toEqual([5, 40]);
+    // a mapped driveway, across the line x = 40 at z 25
+    const mapped = {
       p: [
-        [20.5, 5],
-        [20.5, 40],
+        [35, 25],
+        [45, 25],
       ] as const,
       c: RoadClass.SERVICE,
       use: RoadUse.DRIVEWAY,
     };
-    const kept = layoutBoundaries(row(40), centre, { roads: [sidewalk, drive] });
-    expect(kept.filter(onFront).length).toBe(fronts40);
-    expect(kept.some(r => xs(r).every(x => x === 20))).toBe(true);
+    const at40 = layoutBoundaries(row(40), centre, { roads: [mapped] }).filter(r => xs(r).every(x => x === 40));
+    expect(at40.length).toBeGreaterThan(0);
+    for (const r of at40) expect(zs(r).every(z => z < 25 - 2 || z > 25 + 2)).toBe(true);
   });
 
   it('stands each boundary on the side of the line its plot is on', () => {
@@ -232,6 +252,21 @@ describe('industrialFences', () => {
       const cross = (bx - ax) * (50 - az) - (bz - az) * (50 - ax);
       expect(Math.sign(cross)).toBe(r.inward);
     }
+  });
+
+  it("leaves a gap where a plot's driveway crosses the edge, as at an entrance", () => {
+    // a generated driveway into the area across its south edge at x = 20, 3.2 m wide
+    const withDrive = industrialFences({
+      data,
+      roads: new RoadNetwork(data, new Heightfield(data)),
+      buildings: new BuildingIndex(data),
+      keepOut: [square(90, -10, 20)],
+      driveways: [{ p: [20, 110, 20, 90], widthM: 3.2 }],
+    });
+    const at = withDrive.flatMap(r => Array.from({ length: r.p.length / 2 }, (_, i) => [r.p[2 * i], r.p[2 * i + 1]]));
+    expect(points.some(([x, z]) => z === 100 && Math.abs(x - 20) < 1.6)).toBe(true); // without it, the fence runs on
+    expect(at.some(([x, z]) => z === 100 && Math.abs(x - 20) < 1.6 + 0.3)).toBe(false);
+    expect(at.some(([x, z]) => Math.abs(x - 20) < 1.6 + 0.3 && z > 90 && z < 100)).toBe(false); // a gap, not a step back
   });
 });
 

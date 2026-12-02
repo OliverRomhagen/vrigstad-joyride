@@ -272,7 +272,36 @@ export interface BoundarySurroundings {
    * plot reaches in; but for sidewalks mapped on their own, which run along the plots' fronts as in plots.ts, and
    * driveways, which leave a gap of their own width where they cross
    */
-  roads?: readonly { p: readonly (readonly [number, number])[]; c: RoadClass; use?: RoadUse }[];
+  roads?: readonly { p: readonly (readonly [number, number])[]; c: RoadClass; use?: RoadUse; widthM?: number }[];
+}
+
+/** a driveway crossing a boundary at a slant cuts a longer gap, as if it crossed at no less than this sine of its angle */
+const MIN_CROSSING_SIN = 0.3;
+
+/**
+ * Where each driveway crosses polyline `p`: a gap, [from, to] metres along it, of its width and DRIVEWAY_SPARE_M either
+ * side, the longer the more it slants across.
+ */
+function crossingGaps(p: readonly number[], driveways: readonly { p: readonly number[]; widthM: number }[]) {
+  const gaps: [number, number][] = [];
+  for (const d of driveways)
+    for (let j = 2; j < d.p.length; j += 2) {
+      const [ax, az, bx, bz] = [d.p[j - 2], d.p[j - 1], d.p[j], d.p[j + 1]];
+      const driveLength = Math.hypot(bx - ax, bz - az) || 1;
+      let along = 0;
+      for (let i = 2; i < p.length; i += 2) {
+        const [cx, cz, dx, dz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+        const length = Math.hypot(dx - cx, dz - cz);
+        const at = crossingAlong([cx, cz, dx, dz], ax, az, bx, bz);
+        if (at !== null) {
+          const sin = Math.abs((bx - ax) * (dz - cz) - (bz - az) * (dx - cx)) / (driveLength * (length || 1));
+          const half = (d.widthM / 2 + DRIVEWAY_SPARE_M) / Math.max(sin, MIN_CROSSING_SIN);
+          gaps.push([along + at - half, along + at + half]);
+        }
+        along += length;
+      }
+    }
+  return gaps;
 }
 
 /** The road segments within reach of the box, flat [ax, az, bx, bz, how near is in the road (m), ...]. */
@@ -316,12 +345,22 @@ export function layoutBoundaries(
   { mailboxes = [], buildings = [], roads = [] }: BoundarySurroundings = {},
 ): BoundaryRun[] {
   const runs: BoundaryRun[] = [];
-  // each road segment with its box, grown by how near is in the road, and that distance: half its width, the clearance,
-  // and half a step, as a point between two tests is at most that much nearer than the nearer one
+  // what a boundary is cut for, with how near is in it: a road or path's half width and the clearance, and half a step
+  // more, as a point between two tests is at most that much nearer
+  const lines: { p: readonly (readonly [number, number])[]; nearM: number }[] = [];
+  // ... and the driveways, any plot's and every mapped one, each flat [x, z, ...] with its width: these cut only where
+  // they cross a boundary, a corner plot's side included, not along one, as a driveway beside the house runs close by
+  // its plot's side
+  const driveways: { p: readonly number[]; widthM: number }[] = [];
+  for (const { p, c, use, widthM } of roads) {
+    if (use === RoadUse.SIDEWALK) continue;
+    if (use === RoadUse.DRIVEWAY) driveways.push({ p: p.flat(), widthM: widthM ?? ROAD_WIDTH_M[c] });
+    else lines.push({ p, nearM: ROAD_WIDTH_M[c] / 2 + ROAD_CLEAR_M + CLEAR_STEP_M / 2 });
+  }
+  for (const { driveway: d } of plots) if (d) driveways.push(d);
+  // each of their segments with its box, grown by that distance
   const segments: (Bounds & { s: number[] })[] = [];
-  for (const { p, c, use } of roads) {
-    if (use === RoadUse.SIDEWALK || use === RoadUse.DRIVEWAY) continue;
-    const nearM = ROAD_WIDTH_M[c] / 2 + ROAD_CLEAR_M + CLEAR_STEP_M / 2;
+  for (const { p, nearM } of lines) {
     for (let i = 1; i < p.length; i++) {
       const [a, b] = [p[i - 1], p[i]];
       segments.push({
@@ -349,9 +388,14 @@ export function layoutBoundaries(
       )
         walls.push(b.p);
     const roadsNear = roadSegmentsNear(segments, box);
-    // edge is the edge's name, for the rolls; the stretches too near a wall, or in a road, are left out
+    const drivewaysNear = driveways.filter(d => boxGapM(d.p, plot.outline) < 1);
+    // edge is the edge's name, for the rolls; the stretches too near a wall, in a road or across a driveway are left out
     const add = (line: number[], kind: BoundaryKind, edge: string) => {
-      const gaps = [...nearGaps(line, walls, WALL_CLEAR_M[kind]), ...roadGaps(line, roadsNear)];
+      const gaps = [
+        ...nearGaps(line, walls, WALL_CLEAR_M[kind]),
+        ...roadGaps(line, roadsNear),
+        ...crossingGaps(line, drivewaysNear),
+      ];
       for (const p of cut(line, gaps)) addPiece(p, kind, edge);
     };
     const addPiece = (p: number[], kind: BoundaryKind, edge: string) => {
@@ -419,6 +463,8 @@ export interface IndustrialFenceInputs {
    * out of their bounding box, and INDUSTRIAL_KEEP_OUT_M round it
    */
   keepOut?: readonly number[][];
+  /** the plots' driveways, which the fence leaves a gap for where one crosses it, as at a road */
+  driveways?: readonly { p: readonly number[]; widthM: number }[];
   inWater?(x: number, z: number): boolean;
 }
 
@@ -432,6 +478,7 @@ export function industrialFences({
   roads,
   buildings,
   keepOut = [],
+  driveways = [],
   inWater,
 }: IndustrialFenceInputs): BoundaryRun[] {
   const runs: BoundaryRun[] = [];
@@ -457,6 +504,16 @@ export function industrialFences({
           z1: Math.max(a[1], b[1]),
         };
         if (near(bounds)) segments.push(a[0], a[1], b[0], b[1], ROAD_WIDTH_M[c] / 2 + INDUSTRIAL_ROAD_CLEAR_M);
+      }
+    for (const { p, widthM } of driveways)
+      for (let i = 2; i < p.length; i += 2) {
+        const bounds = {
+          x0: Math.min(p[i - 2], p[i]),
+          x1: Math.max(p[i - 2], p[i]),
+          z0: Math.min(p[i - 1], p[i + 1]),
+          z1: Math.max(p[i - 1], p[i + 1]),
+        };
+        if (near(bounds)) segments.push(p[i - 2], p[i - 1], p[i], p[i + 1], widthM / 2 + DRIVEWAY_SPARE_M);
       }
     const free = (ax: number, az: number, bx: number, bz: number) => {
       const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];

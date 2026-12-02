@@ -388,7 +388,7 @@ const plots = (function () {
   const t0 = performance.now(), fronts = houseFronts(D, roads, () => true);
   const layout = layoutPlots({ data: D, roads, buildings, fronts, inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(street.sides[ri], side), R[ri].c) });
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
-  const runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s })) }), ...industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, inWater })];
+  const runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })) }), ...industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: layout.flatMap(p => (p.driveway ? [p.driveway] : [])), inWater })];
   const draw = new PlotBoundaries(runs, { groundAt }); scene.add(...draw.meshes);
   if (DEBUG_PLOTS) scene.add(new PlotOutlines(layout, groundAt).mesh);
   boundaryIndex = new BoundaryIndex(runs);
