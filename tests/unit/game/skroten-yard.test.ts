@@ -307,7 +307,16 @@ describe('Skroten yard', () => {
 
   it('keeps every car, heap and stack of tyres inside the fence and out of the workshop', () => {
     const y = yardLayout(FOOTPRINTS),
-      ws = y.workshop!;
+      ws = y.workshop!,
+      inside = 0.15 + 0.05; // half the fence's thickness, and a little
+    // a heap's solid is two squares, one turned by 45°, which reach r · 0.8 · √2 from its middle
+    for (const h of y.heaps) {
+      const reach = h.r * 0.8 * Math.SQRT2;
+      expect(h.u - reach, `heap at ${h.u}, ${h.v}`).toBeGreaterThan(YARD.uMin + inside);
+      expect(h.u + reach, `heap at ${h.u}, ${h.v}`).toBeLessThan(YARD.uMax - inside);
+      expect(h.v - reach, `heap at ${h.u}, ${h.v}`).toBeGreaterThan(inside);
+      expect(h.v + reach, `heap at ${h.u}, ${h.v}`).toBeLessThan(YARD.depth - inside);
+    }
     for (const c of [...y.yardCars, ...y.forSale, ...y.heaps, ...y.tyres]) {
       const { x, z } = yardToWorld(c.u, c.v);
       expect(inYard(y, x, z), `${c.u}, ${c.v}`).toBe(true);

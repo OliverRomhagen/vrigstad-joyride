@@ -292,7 +292,7 @@ function cornerTops(p: readonly number[], at: (x: number, z: number) => number) 
 }
 
 // the least-squares plane through the ground under an outline, lifted so it stands clear of every sample: the workshop's floor. The
-// ground there is the coarse elevation grid, rising about 4 m across the hall; a level floor would need that much digging out.
+// ground there is the coarse elevation grid, which slopes under a building; a level floor would have to be dug out of it.
 function fitFloor(p: readonly number[], heightAt: (x: number, z: number) => number) {
   const pts: [number, number, number][] = [],
     xs = p.filter((_, i) => i % 2 === 0),
@@ -616,7 +616,7 @@ export function yardLayout(
 
   const heaps: Heap[] = [
     { u: 2, v: 44, r: 5 }, // the big heap at the back of the drive
-    { u: -17, v: 14, r: 3 },
+    { u: -16, v: 14, r: 3 },
     { u: 28, v: 46, r: 4 }, // behind the workshop
   ];
   for (const h of heaps) {
