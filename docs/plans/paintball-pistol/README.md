@@ -7,7 +7,7 @@ The idea: plainly a paintball gun, a little fantastical, village-built, with hos
 container on the gun itself. The first draft, the gumball, read as clownish in its shape, so three plainer ones stand
 beside it. Each is shown alone, and in the player's hand with the arm at its real size (the grip is inside the fist).
 
-## Two guns, three tiers each
+## Three guns, three tiers each
 
 The latest idea: the shapes below are not rivals but steps. A gun keeps its body, barrel and grip in one colour, and
 what is bolted on grows as it is upgraded. The containers stand on the body's top, not sunk into it.
@@ -31,22 +31,46 @@ what is bolted on grows as it is upgraded. The containers stand on the body's to
 
 ### The air pistol
 
-Long and thin, in cream, its paintballs stacked in glass that leans back from the breech.
+Long and thin, in cream: the sharpshooter's gun. Its paintballs stand in one glass tube that leans back from the
+breech. The glass stays small, and what grows is the aiming.
 
-**Air pistol 1** has a short glass tube of three, half a gas tube under the barrel and steel fittings.
+**Air pistol 1** has a plain tube of three, half a gas tube under the barrel and iron sights.
 
 ![Air pistol 1 alone](air-tier-1.png)
 ![Air pistol 1 in the hand](air-tier-1-hand.png)
 
-**Air pistol 2** has a taller tube of four, the gas tube at the barrel's length with a brass cap, and a wooden grip.
+**Air pistol 2** has a counted tube of four (a brass ring between each ball, a plunger on top), a longer barrel, the
+gas tube at full length and a small brass tube to sight through.
 
 ![Air pistol 2 alone](air-tier-2.png)
 ![Air pistol 2 in the hand](air-tier-2-hand.png)
 
-**Air pistol 3** has two tubes side by side, a longer barrel, a brass tube to sight through and a second hose.
+**Air pistol 3** has the same tube in a brass cage, the longest barrel with a weight at the muzzle, a full scope and
+two legs to rest it on.
 
 ![Air pistol 3 alone](air-tier-3.png)
 ![Air pistol 3 in the hand](air-tier-3-hand.png)
+
+### The sprayer
+
+Short and boxy, in teal, for many shots fast. The grip stands straight under the middle of the body and a long glass
+magazine of paintballs hangs out of it, below the fist.
+
+**Sprayer 1** has a short magazine of three and a gas cartridge along its top.
+
+![Sprayer 1 alone](spray-tier-1.png)
+![Sprayer 1 in the hand](spray-tier-1-hand.png)
+
+**Sprayer 2** has a magazine of five and a gas bottle out the back as a stock.
+
+![Sprayer 2 alone](spray-tier-2.png)
+![Sprayer 2 in the hand](spray-tier-2-hand.png)
+
+**Sprayer 3** has a magazine of seven that curves forward, a brass-ringed shroud round the barrel, a grip under the
+front and a second hose.
+
+![Sprayer 3 alone](spray-tier-3.png)
+![Sprayer 3 in the hand](spray-tier-3-hand.png)
 
 The four shapes they came from follow.
 
@@ -89,7 +113,7 @@ npx vite --config docs/plans/paintball-pistol/vite.config.mjs
 ```
 
 Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft at the top and drag.
-`?model=2` opens a tier of the pistol directly, `?model=l2` one of the air pistol and `?model=b` a shape, `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
+`?model=2` opens a tier of the pistol directly, `?model=l2` one of the air pistol, `?model=s2` one of the sprayer and `?model=b` a shape, `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
 has its own light.
 
@@ -113,8 +137,9 @@ also be exported to GLB and opened in Blender to sculpt by hand.
 ## To decide
 
 - Whether the tiers are the way to go, and what in the game moves the gun from one to the next.
-- The colours: barn red and cream only because each gun needed one.
-- Whether the air pistol is a second weapon in the game, and what it does that the pistol does not.
+- The colours: barn red, cream and teal only because each gun needed one.
+- Whether the air pistol and the sprayer are weapons of their own in the game, and what each does that the pistol
+  does not.
 - Should the balls in the glass take the colour of the ammo loaded, and drop as you fire?
 - Size: the drafts are 0.4 to 0.45 m from the back of the body to the muzzle, big for a pistol, so they read from the
   chase camera. Too big?

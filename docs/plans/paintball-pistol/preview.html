@@ -108,10 +108,13 @@ if (q.get('hand') !== 'off') {
 stage.traverse(toon);
 scene.add(stage);
 
-const dist = Number(q.get('dist')) || 1.15;
+// look at the gun's middle, from far enough to fit it: a long magazine or a stock makes a draft much bigger
+const bounds = new THREE.Box3().setFromObject(draft.model),
+  size = bounds.getSize(new THREE.Vector3()).length();
+const dist = Number(q.get('dist')) || Math.max(1.15, size * 2.4);
 const yaw = THREE.MathUtils.degToRad(Number(q.get('yaw') ?? 55)),
   pitch = THREE.MathUtils.degToRad(Number(q.get('pitch') ?? 12));
-const target = new THREE.Vector3(0, 0.06, -0.06);
+const target = bounds.getCenter(new THREE.Vector3());
 camera.position
   .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
   .multiplyScalar(dist)
