@@ -16,7 +16,7 @@ canvas {
   height: 100%;
   touch-action: none;
 }
-/* the menu: a tree of the models, down the left side; folded into one button at the top on a narrow window */
+/* the menu: a tree of the models, down the left side; its kinds start folded on a narrow window */
 .menu {
   position: fixed;
   top: 12px;
@@ -46,7 +46,7 @@ canvas {
 .menu summary::-webkit-details-marker {
   display: none;
 }
-.menu > summary {
+.menu > details > summary {
   font-weight: 600;
 }
 .menu svg {
@@ -54,7 +54,6 @@ canvas {
   width: 1em;
   height: 1em;
 }
-.menu[open] > summary > svg,
 .menu details[open] > summary > svg {
   rotate: 90deg;
 }
@@ -207,18 +206,17 @@ const CHEVRON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
 const firstId = q.get('model') ?? FIRST_ID;
 const holds = node => (node.under ? node.under.some(holds) : node.id === firstId);
-const branch = (name, nodes, open) => {
-  const details = document.createElement('details'),
-    summary = document.createElement('summary');
-  summary.innerHTML = CHEVRON;
-  summary.append(name);
-  details.open = open;
-  details.append(summary, ...nodes.map(menuItem));
-  return details;
-};
 // a branch starts open when the model shown is somewhere under it
 function menuItem(node) {
-  if (node.under) return branch(node.name, node.under, holds(node));
+  if (node.under) {
+    const details = document.createElement('details'),
+      summary = document.createElement('summary');
+    summary.innerHTML = CHEVRON;
+    summary.append(node.name);
+    details.open = holds(node);
+    details.append(summary, ...node.under.map(menuItem));
+    return details;
+  }
   const link = document.createElement('a'),
     to = new URLSearchParams(q);
   to.set('model', node.id);
@@ -236,13 +234,13 @@ function menuItem(node) {
   links.set(node.id, link);
   return link;
 }
-// the whole tree folds into "Models", shut on a narrow window so the gun shows; left out of a held view, which is for
-// a picture
-const menu = branch('Models', MENU, matchMedia('(min-width: 700px)').matches);
+// the kinds start shut on a narrow window, so the gun shows; the menu is left out of a held view, which is for a
+// picture
+const menu = document.createElement('nav');
 menu.className = 'menu';
-const nav = document.createElement('nav');
-nav.append(menu);
-if (!q.has('yaw')) document.body.append(nav);
+menu.append(...MENU.map(menuItem));
+if (!matchMedia('(min-width: 700px)').matches) for (const kind of menu.children) kind.open = false;
+if (!q.has('yaw')) document.body.append(menu);
 show(firstId);
 // the browser's back and forward buttons step through the models looked at
 addEventListener('popstate', () => show(new URLSearchParams(location.search).get('model') ?? FIRST_ID));
