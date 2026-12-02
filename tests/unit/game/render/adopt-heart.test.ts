@@ -24,17 +24,21 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
-const world = new THREE.Group();
+// the cats in the world, and the mesh each is drawn with
+const cats: Cat[] = [],
+  meshes = new Map<Cat, THREE.Object3D>();
 const cat = (pets = 0) => {
-  const mesh = new THREE.Mesh();
-  world.add(mesh);
-  return { pets, mesh } as Partial<Cat> as Cat;
+  const k = { pets } as Partial<Cat> as Cat;
+  cats.push(k);
+  meshes.set(k, new THREE.Mesh());
+  return k;
 };
+const mesh = (k: Cat) => meshes.get(k)!;
 
 const make = () => {
   const scene = new THREE.Scene(),
-    colony: { owned: Cat | null } = { owned: null };
-  return { scene, colony, hearts: new AdoptHearts({ scene, colony }) };
+    colony: { owned: Cat | null; cats: Cat[] } = { owned: null, cats };
+  return { scene, colony, hearts: new AdoptHearts({ scene, colony, meshOf: k => meshes.get(k) }) };
 };
 
 const sprites = (scene: THREE.Scene) => scene.children as THREE.Sprite[];
@@ -62,8 +66,8 @@ describe('AdoptHearts', () => {
   it('follows the cat and hides when it does', () => {
     const { scene, hearts } = make(),
       k = cat(1);
-    k.mesh.position.set(5, 0, -3);
-    k.mesh.visible = false;
+    mesh(k).position.set(5, 0, -3);
+    mesh(k).visible = false;
     hearts.show(k);
     hearts.update(0.1);
     const s = sprites(scene)[0];
@@ -179,8 +183,20 @@ describe('AdoptHearts', () => {
     const { scene, hearts } = make(),
       k = cat(1);
     hearts.show(k);
-    world.remove(k.mesh);
+    cats.splice(cats.indexOf(k), 1);
     hearts.update(0.1);
     expect(scene.children).toHaveLength(0);
+  });
+
+  it('hides the heart of a cat made this frame until it is drawn', () => {
+    const { scene, hearts } = make(),
+      k = cat(1);
+    meshes.delete(k); // the dev console's adopt: in the colony, not drawn yet
+    hearts.show(k);
+    hearts.update(0.1);
+    expect(sprites(scene)[0].visible).toBe(false);
+    meshes.set(k, new THREE.Mesh());
+    hearts.update(0.1);
+    expect(sprites(scene)[0].visible).toBe(true);
   });
 });
