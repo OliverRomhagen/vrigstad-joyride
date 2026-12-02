@@ -70,6 +70,7 @@ And by eye: does a mailbox you drive into look and feel right? Screenshots or a 
 - **Drawn smoothly at any frame rate.** Physics steps at 60 Hz. A knocked prop or a target is drawn between its last two steps, as far as the frame is into the next one (`PhysicsWorld.drawnPose`), so on a 120 Hz screen it moves every frame, not every other one. It's drawn up to one step, 17 ms, behind Rapier.
 - **Tunable while you play:** with `?dev&lab=rapier`, the console's `tune` changes `physics.gravity`, `physics.prop-join-distance`, `physics.prop-respawn-time` and `physics.prop-respawn-distance` at once (`src/game/sim/physics-tunables.ts`), and `?tune=physics.gravity:3` sets one at load. These are the first numbers a sandbox mode would hand to players.
 - **By eye:** a Volvo at 60 km/h throws a mailbox several metres, turning over. Traffic knocks over the odd mailbox too.
+- **Bales and posts (#305):** the roadside posts (3 kg) and the silage bales (700 kg) are props too. A bale (1.5 m across, 1.3 m long) is a cylinder lying on its side, so it rolls, and `physics.roll-damping` (2 per second, on its speed across the ground and its spin, never its fall, so a pyramid's bales come down as fast as anything) makes it roll a few metres, slowly, rather than across the field: hit at 90 km/h, it rolls on 10 to 15 m. About a third of the rows are pyramids, 4 + 3 + 2 + 1 bales: each upper bale is anchored in the groove of the two under it, wherever the ground puts them. A car comes within reach of a bale by its distance across the ground, whatever the bale's height (`loosenAhead`), so a car at a pyramid's foot loosens the bales stacked above the ones it hits too, and the pile comes down at once; an upper bale out of the car's reach stays anchored until a knocked one touches it. A knocked upper bale goes back on its stand only with the bales under it, or once they are back.
 
 ## Found in step 4: shots through Rapier
 
@@ -94,7 +95,7 @@ A place to try the weapons on targets that fall (#545), with `?lab=rapier,pickad
 - **Missing shapes.** Only the buildings' walls and the kiosk are in Rapier's world, not Skroten's fence, workshop, wrecks and heaps, which stop a shot without Rapier and not with it.
 - **Knocked props go back after 90 s.** Traffic knocks props over anywhere in the village, and each one down is a draw call of its own, two with its shadow. So a knocked prop goes back to its stand, anchored and back in its batch, 90 s after it was knocked, once the player is more than 100 m from both where it lies and where it stood. That is distance only, not what the camera sees: walls aren't asked. It waits while a car or another knocked prop is on its stand: anchored inside a car it would be thrown out when the car next moved. Props that lie on each other's stands go back together.
 - **A prop pressed by a car never sleeps.** A mailbox that ends up under or against a car that has stopped stays awake for as long as the car stands there: Rapier doesn't let a body sleep while something presses on it. Each costs a little every step.
-- **A hit costs the car nothing.** A 40 kg mailbox stand at 90 km/h doesn't slow the car or damage it: Rapier's cars are moved by the game and can't be pushed back.
+- **A hit costs the car nothing.** A 40 kg mailbox stand at 90 km/h doesn't slow the car or damage it: Rapier's cars are moved by the game and can't be pushed back. A car slowed by what it knocks over is #691.
 - **The file has no version in its name.** `vendor/rapier.mjs` can be cached for a few minutes past an upgrade.
 - **Shots meet only the props that have joined.** Past 40 m from the player, a shot passes through a prop no car has been near.
 - **Only a direct hit knocks a prop.** A grenade's blast throws people and shoves cars, but leaves the props standing.
@@ -102,7 +103,7 @@ A place to try the weapons on targets that fall (#545), with `?lab=rapier,pickad
 - **People and the props near the player join only with both flags.** `?lab=rapier` alone holds only the cars and the player, as in steps 1 to 3.
 - **People stand on the terrain** in Rapier's world, not on the curbs and floors the game draws them on: a shot at their feet can meet the ground first.
 - **The file is in every build.** `vite.config.ts` writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), with the flag on or off; only a player with `?lab=rapier` downloads it.
-- **The time step is a stand-in for #49.** The trial keeps its own clock and spreads each frame's move over its steps only because the game's cars don't move on a fixed step yet. Once #49 gives the sim its steps, Rapier steps inside them and both go.
+- **The time step is a stand-in for #49.** The trial keeps its own clock and spreads each frame's move over its steps because it came before the game's own fixed step (`src/game/sim/fixed-step.ts`, the same 1/60 s). The next part of #49 steps Rapier inside the game's steps, and its own clock goes.
 
 ## Questions for the decision
 
