@@ -143,12 +143,14 @@ also be exported to GLB and opened in Blender to sculpt by hand.
 - Whether the air pistol and the sprayer are weapons of their own in the game, and what each does that the pistol
   does not.
 - Should the balls in the glass take the colour of the ammo loaded, and drop as you fire?
-- Size: the drafts are 0.4 to 0.45 m from the back of the body to the muzzle, big for a pistol, so they read from the
-  chase camera. Too big?
+- Size: from the back of the body to the muzzle, the pistol is about 0.39 m, the air pistol 0.44 to 0.52 m and the
+  sprayer about 0.3 m. Big for handguns, so they read from the chase camera. Too big?
 
 ## Not done
 
 - None is in the game: the hand still holds the box. Putting one there is the first model of a kind, so how a weapon
   names its model is worth agreeing on first.
-- Only this gun. The others keep their boxes.
+- The other weapons (the shotgun, the thrown ones) have no draft and keep their boxes.
+- The draft model's code is formatted and linted by `npm run check`, but not typechecked there: `tsconfig.json`
+  reads only `src/`. It typechecks by hand today.
 - Not seen under the game's own light or at the chase camera's distance.
