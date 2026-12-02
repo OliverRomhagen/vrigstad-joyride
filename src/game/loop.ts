@@ -63,6 +63,7 @@ export interface GameLoopDeps {
   updateTrisslott(dt: number): void;
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
+  drawCats(dt: number): void; // after the cars are placed: a riding cat sits on its car
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
@@ -343,6 +344,7 @@ export class GameLoop {
     focus.z = at.z;
 
     const T = game.inCar && game.pcar ? game.pcar : player;
+    g.drawCats(dt);
     g.updatePlaces(dt);
     g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);

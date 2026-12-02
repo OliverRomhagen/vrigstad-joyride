@@ -1,0 +1,136 @@
+// Draws the cats (src/game/cats.ts, #49): a mesh for each cat in the colony, on the ground, mid-hop, or seated on a car,
+// where it rides as a child of the car's mesh and so leans with its suspension. Reads the cats; never writes them.
+import * as THREE from 'three';
+import type { BoxPart } from '../box-part';
+import { CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, catParts, type Hop } from '../cats';
+
+const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
+const HOP_ARC_M = 0.7; // how far a hop rises above the straight line from where it starts to where it lands, at its middle (m)
+const BOB_M = 0.03; // how far a walking or running cat bobs up with each step (m)
+const SIT_PITCH = 0.3,
+  SIT_EASE = 4; // a sitting cat's front is this far up (rad); it sits up or stands at this rate (per s)
+
+/** What building a cat's mesh needs: the shared box geometry, the paint and a blob shadow. */
+export type CatMeshMaker = {
+  geoCache: Record<string, THREE.BufferGeometry>;
+  boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
+  paintMat: THREE.Material;
+  blob(parent: THREE.Object3D, w: number, l: number): THREE.Object3D;
+};
+
+/**
+ * A cat in coat `c` (one of CAT_COLS), `scale` times its parts' size, with its soft shadow: how the colony's cats are drawn,
+ * and the wiki's cat. `scale` defaults to the middle of the strays' sizes. Each coat's geometry is built once, in geoCache,
+ * and shared by every cat in that coat.
+ */
+export function catMesh(c: readonly string[], g: CatMeshMaker, scale = CAT_SIZE_MIN + CAT_SIZE_SPREAD / 2) {
+  const key = 'cat' + c;
+  g.geoCache[key] ||= g.boxGeo(catParts(c));
+  // no real shadow: the blob below grounds it, and a caster per cat costs a shadow draw call (#239)
+  const mesh = new THREE.Mesh(g.geoCache[key], g.paintMat);
+  mesh.rotation.order = 'YXZ';
+  mesh.scale.setScalar(scale);
+  return Object.assign(mesh, { shadow: g.blob(mesh, 0.32, 0.55) });
+}
+
+/** What the cat meshes read from the rest of the game. */
+export interface CatMeshDeps extends CatMeshMaker {
+  scene: THREE.Scene;
+  groundAt(x: number, z: number): number;
+  colony: { readonly cats: readonly Cat[] };
+  /** the mesh a car is drawn with, which a riding cat sits on */
+  carMesh(c: CatCar): THREE.Object3D;
+}
+
+/** One cat's mesh, and what drawing it remembers between frames. */
+interface Drawn {
+  mesh: THREE.Mesh;
+  shadow: THREE.Object3D; // its blob, a child of the mesh, held on the ground while it hops
+  pitch: number; // how far its front is up (rad), easing as it sits up and stands
+  hop: Hop | null; // the hop `from` is the start of
+  from: THREE.Vector3; // where that hop starts, as drawn (m)
+}
+
+const _to = new THREE.Vector3();
+
+/** Keeps a mesh for each cat in the colony, and puts it where its cat is. */
+export class CatMeshes {
+  private readonly g: CatMeshDeps;
+  private readonly drawn = new Map<Cat, Drawn>();
+
+  constructor(g: CatMeshDeps) {
+    this.g = g;
+  }
+
+  /** The mesh cat `k` is drawn with, once it has been drawn, while it is in the world. */
+  meshOf(k: Cat): THREE.Object3D | undefined {
+    return this.drawn.get(k)?.mesh;
+  }
+
+  /** Call after the cats' update, and after the cars are placed: a riding cat sits on its car's mesh. */
+  update(dt: number) {
+    const { drawn } = this,
+      { cats } = this.g.colony;
+    for (const [k, d] of drawn)
+      if (!cats.includes(k)) {
+        d.mesh.parent?.remove(d.mesh); // despawned, or sent home: a cat called back gets a new mesh
+        drawn.delete(k);
+      }
+    for (const k of cats) {
+      let d = drawn.get(k);
+      if (!d) {
+        const mesh = catMesh(k.coat, this.g, k.size);
+        d = { mesh, shadow: mesh.shadow, pitch: 0, hop: null, from: new THREE.Vector3() };
+        drawn.set(k, d);
+      }
+      this.draw(k, d, dt);
+    }
+  }
+
+  private draw(k: Cat, d: Drawn, dt: number) {
+    const { scene, groundAt, carMesh } = this.g,
+      { mesh, shadow } = d;
+    if (k.ride && k.seat) {
+      const S = k.seat,
+        car = carMesh(k.ride);
+      if (mesh.parent !== car) car.add(mesh);
+      mesh.position.set(S.x, S.y, S.z);
+      mesh.rotation.set(S.rx, S.ry, 0);
+      mesh.visible = !S.inside; // on the back seat it is hidden: the car glass isn't see-through
+      shadow.position.y = BLOB_Y_M;
+      d.pitch = S.rx;
+      d.hop = null;
+      return;
+    }
+    const H = k.hop;
+    if (H && d.hop !== H) {
+      // a new hop starts where the cat is drawn: off a car, where it sat on the car's mesh
+      d.hop = H;
+      if (mesh.parent && mesh.parent !== scene) mesh.getWorldPosition(d.from);
+      else d.from.set(H.x0, groundAt(H.x0, H.z0), H.z0);
+    }
+    if (mesh.parent !== scene) scene.add(mesh);
+    mesh.visible = true;
+    if (H) {
+      if (H.onto)
+        carMesh(H.onto).localToWorld(_to.set(H.seat.x, H.seat.y, H.seat.z)); // follows the flak if the EPA rolls
+      else _to.set(H.tx, groundAt(H.tx, H.tz), H.tz);
+      const p = H.p,
+        { from } = d,
+        x = from.x + (_to.x - from.x) * p,
+        z = from.z + (_to.z - from.z) * p,
+        y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * HOP_ARC_M;
+      mesh.position.set(x, y, z);
+      d.pitch = 0;
+      mesh.rotation.set(0, -k.h, 0);
+      // the blob stays on the ground below, not under the cat's belly; in the cat's own scale, as it's a child of the mesh
+      shadow.position.y = (BLOB_Y_M + groundAt(x, z) - y) / mesh.scale.y;
+      return;
+    }
+    d.hop = null;
+    shadow.position.y = BLOB_Y_M;
+    mesh.position.set(k.x, groundAt(k.x, k.z) + (k.speed ? Math.abs(Math.sin(k.phase)) * BOB_M : 0), k.z);
+    d.pitch += ((k.state === 'sit' ? SIT_PITCH : 0) - d.pitch) * Math.min(1, dt * SIT_EASE); // sitting: front up, rear down
+    mesh.rotation.set(d.pitch, -k.h, 0);
+  }
+}
