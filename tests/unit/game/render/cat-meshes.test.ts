@@ -1,0 +1,262 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import type { BoxPart } from '../../../../src/game/box-part';
+import { CAT_COLS, type CatCar, catParts } from '../../../../src/game/cats';
+import { CatMeshes, catMesh } from '../../../../src/game/render/cat-meshes';
+import { Smoothing } from '../../../../src/game/render/smoothing';
+import { colony, run } from '../cat-colony';
+
+// the colony's cats drawn on flat ground at y = 0, each car's mesh standing where the car is
+function drawn(water?: (x: number, z: number) => boolean) {
+  const t = colony(water),
+    scene = new THREE.Scene(),
+    carMeshes = new Map<CatCar, THREE.Object3D>();
+  const carMesh = (c: CatCar) => {
+    let m = carMeshes.get(c);
+    if (!m) {
+      m = new THREE.Object3D();
+      scene.add(m);
+      carMeshes.set(c, m);
+    }
+    m.position.set(c.x, 0, c.z);
+    m.rotation.y = -c.h;
+    m.updateMatrixWorld();
+    return m;
+  };
+  const meshes = new CatMeshes({
+    scene,
+    groundAt: () => 0,
+    geoCache: {},
+    boxGeo: () => new THREE.BufferGeometry(),
+    paintMat: new THREE.MeshBasicMaterial(),
+    blob: parent => {
+      const b = new THREE.Object3D();
+      b.position.y = 0.06;
+      parent.add(b);
+      return b;
+    },
+    colony: t.c,
+    carMesh,
+  });
+  // steps the colony and draws a frame after each step, for `s` seconds
+  const play = (s: number, until?: () => boolean) => {
+    for (let i = 0; i < s * 30 && !until?.(); i++) {
+      t.c.update(t.player, 1 / 30);
+      for (const c of t.drive.cars) carMesh(c);
+      meshes.update(1 / 30);
+    }
+  };
+  return { ...t, scene, meshes, carMesh, play };
+}
+
+const at = new THREE.Vector3();
+
+describe('drawing the cats', () => {
+  it('stands a cat where it is, and sits it up over a second or so', () => {
+    const { cat, scene, meshes, play } = drawn();
+    cat.t = 99;
+    play(1);
+    const m = meshes.meshOf(cat)!;
+    expect(m.parent).toBe(scene);
+    expect(m.position.x).toBe(cat.x);
+    expect(m.position.y).toBe(0);
+    expect(m.rotation.x).toBeCloseTo(0.3, 1); // sitting: front up
+    expect(m.scale.x).toBe(cat.size);
+  });
+
+  for (const [type, y, seen] of [
+    ['epa', 0.77, true],
+    ['traktor', 2.72, true],
+    ['volvo', 0.8, false],
+  ] as const) {
+    it(`seats your cat on the ${type}'s mesh, ${y} m up, ${seen ? 'in sight' : 'hidden behind the glass'}`, () => {
+      const t = drawn(),
+        car: CatCar = { type, x: 6, z: 0, h: 0, v: 0 };
+      t.drive.cars.push(car);
+      t.c.adopt(t.cat);
+      t.drive.inCar = true;
+      t.drive.pcar = car;
+      t.play(3);
+      const m = t.meshes.meshOf(t.cat)!;
+      expect(t.cat.ride).toBe(car);
+      expect(m.parent).toBe(t.carMesh(car));
+      expect(m.position.y).toBeCloseTo(y);
+      expect(m.visible).toBe(seen);
+    });
+  }
+
+  it('hops off from where it sat on the car as drawn, and is seen again', () => {
+    const t = drawn(),
+      car: CatCar = { type: 'volvo', x: 6, z: 0, h: 0.4, v: 0 };
+    t.drive.cars.push(car);
+    t.c.adopt(t.cat);
+    t.drive.inCar = true;
+    t.drive.pcar = car;
+    t.play(3);
+    const m = t.meshes.meshOf(t.cat)!,
+      sat = m.getWorldPosition(new THREE.Vector3());
+    t.drive.inCar = false;
+    t.drive.pcar = null;
+    t.c.update(t.player, 1 / 30); // the step it hops off in: barely moved yet
+    t.meshes.update(1 / 30);
+    expect(t.cat.state).toBe('hop');
+    expect(m.parent).toBe(t.scene);
+    expect(m.visible).toBe(true);
+    expect(m.getWorldPosition(at).distanceTo(sat)).toBeLessThan(0.15);
+  });
+
+  it('keeps its blob on the ground under it while it hops onto the flak, and under it on the flak once it lands', () => {
+    const t = drawn(),
+      car: CatCar = { type: 'epa', x: 4, z: 0, h: 0, v: 0 };
+    t.drive.cars.push(car);
+    t.player.x = -20;
+    const m = () => t.meshes.meshOf(t.cat)!,
+      shadow = () => m().children[0];
+    t.play(100, () => {
+      if (t.cat.state === 'walk' || t.cat.state === 'flee') {
+        t.cat.state = 'sit';
+        t.cat.t = 99;
+      }
+      return t.cat.hop?.onto === car && t.cat.hop.p >= 0.5;
+    });
+    expect(t.cat.hop?.onto).toBe(car);
+    expect(m().position.y).toBeGreaterThan(0.5); // up in the air
+    expect(shadow().getWorldPosition(at).y).toBeCloseTo(0.06, 6); // on the ground (0 here)
+    t.play(2, () => !t.cat.hop);
+    expect(t.cat.ride).toBe(car);
+    expect(shadow().position.y).toBe(0.06); // on the flak, just under the cat
+  });
+
+  it('takes a cat sent home mid-hop out of the scene, and draws it afresh, blob under it, when it is called', () => {
+    const t = drawn(),
+      car: CatCar = { type: 'epa', x: 4, z: 0, h: 0, v: 0 };
+    t.drive.cars.push(car);
+    t.c.adopt(t.cat);
+    t.cat.x = 2; // within hopping reach of the EPA
+    t.drive.inCar = true;
+    t.drive.pcar = car;
+    t.play(2, () => !!t.cat.hop && t.cat.hop.p >= 0.5);
+    const mid = t.meshes.meshOf(t.cat)!;
+    expect(mid.children[0].position.y).toBeLessThan(0); // held down on the ground mid-hop
+    t.c.sendHome();
+    t.meshes.update(1 / 30);
+    expect(mid.parent).toBeNull();
+    expect(t.meshes.meshOf(t.cat)).toBeUndefined();
+    t.drive.inCar = false;
+    t.drive.pcar = null;
+    t.c.call(t.player);
+    t.meshes.update(1 / 30);
+    const back = t.meshes.meshOf(t.cat)!;
+    expect(back.parent).toBe(t.scene);
+    expect(back.children[0].position.y).toBe(0.06);
+  });
+
+  it('takes a despawned cat out of the scene', () => {
+    const { c, cat, player, scene, meshes } = drawn();
+    meshes.update(1 / 30);
+    const m = meshes.meshOf(cat)!;
+    expect(m.parent).toBe(scene);
+    player.x = 1000; // far past the despawn radius
+    run(c, player, 1);
+    meshes.update(1 / 30);
+    expect(c.cats).not.toContain(cat);
+    expect(m.parent).toBeNull();
+  });
+});
+
+describe('drawing the cats between steps', () => {
+  it('draws a walking cat that far between where it was before the last step and where it is', () => {
+    const { c, cat, player, meshes } = drawn(),
+      smoothing = new Smoothing();
+    cat.state = 'walk';
+    cat.t = 99;
+    cat.want = cat.h = Math.PI / 2; // east, away from the player
+    meshes.update(1 / 30); // drawn once: its first frame is where it is
+    smoothing.remember([cat]);
+    const x0 = cat.x;
+    c.update(player, 1 / 30);
+    expect(cat.x).toBeGreaterThan(x0);
+    meshes.update(1 / 60, { pose: (k, out) => smoothing.between(k, 0.5, out), behindS: 1 / 60 });
+    expect(meshes.meshOf(cat)!.position.x).toBeCloseTo((x0 + cat.x) / 2, 6);
+  });
+
+  it('turns a cat hopping off a car to its new heading at once, not swept from where it faced before the ride', () => {
+    const t = drawn(),
+      smoothing = new Smoothing(),
+      car: CatCar = { type: 'volvo', x: 6, z: 0, h: 1, v: 0 };
+    t.drive.cars.push(car);
+    t.c.adopt(t.cat);
+    t.drive.inCar = true;
+    t.drive.pcar = car;
+    t.play(3);
+    t.drive.inCar = false;
+    t.drive.pcar = null;
+    smoothing.remember([t.cat]);
+    t.c.update(t.player, 1 / 30); // hops off, facing away from the car
+    t.meshes.update(1 / 60, { pose: (k, out) => smoothing.between(k, 0.5, out), behindS: 1 / 60 });
+    expect(t.cat.state).toBe('hop');
+    expect(t.meshes.meshOf(t.cat)!.rotation.y).toBeCloseTo(-t.cat.h, 6);
+  });
+
+  it('draws a hop short of where its last step got it, by how far the frame is behind that step', () => {
+    const { c, cat, player, meshes } = drawn();
+    c.adopt(cat);
+    meshes.update(1 / 30); // drawn once: its first frame is where it is
+    const x0 = cat.x;
+    c.play(cat);
+    c.update(player, 1 / 30); // one step into the hop
+    expect(cat.hop?.p).toBeGreaterThan(0);
+    meshes.update(1 / 30, {
+      pose: (k, out) => Object.assign(out, { x: k.x, z: k.z, h: k.h }),
+      behindS: 1 / 30, // a whole step behind: where the hop started
+    });
+    const m = meshes.meshOf(cat)!;
+    expect(m.position.x).toBeCloseTo(x0, 6);
+    expect(m.position.y).toBeCloseTo(0, 6);
+  });
+});
+
+describe('catMesh', () => {
+  it('builds the cat from its parts, at the middle of the strays’ sizes, with its soft shadow', () => {
+    const built: unknown[] = [];
+    const shadows: THREE.Object3D[] = [];
+    const deps = {
+      geoCache: {},
+      boxGeo: (parts: BoxPart[]) => {
+        built.push(parts);
+        return new THREE.BufferGeometry();
+      },
+      paintMat: new THREE.MeshBasicMaterial(),
+      blob: (parent: THREE.Object3D) => {
+        shadows.push(parent);
+        return new THREE.Object3D();
+      },
+    };
+    const cat = catMesh(CAT_COLS[0], deps);
+    expect(cat.castShadow).toBe(false); // the blob is its shadow (#239)
+    expect(cat.shadow).toBeInstanceOf(THREE.Object3D);
+    expect(built).toEqual([catParts(CAT_COLS[0])]);
+    expect(cat.scale.x).toBeCloseTo(1.225);
+    expect(cat.material).toBe(deps.paintMat);
+    expect(shadows).toEqual([cat]);
+  });
+
+  it('builds each coat’s geometry once and shares it', () => {
+    let builds = 0;
+    const deps = {
+      geoCache: {},
+      boxGeo: () => {
+        builds++;
+        return new THREE.BufferGeometry();
+      },
+      paintMat: new THREE.MeshBasicMaterial(),
+      blob: () => new THREE.Object3D(),
+    };
+    const a = catMesh(CAT_COLS[0], deps),
+      b = catMesh(CAT_COLS[0], deps, 1.1);
+    expect(builds).toBe(1);
+    expect(b.geometry).toBe(a.geometry);
+    catMesh(CAT_COLS[1], deps);
+    expect(builds).toBe(2);
+  });
+});
