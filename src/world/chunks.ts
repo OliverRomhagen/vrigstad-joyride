@@ -3,33 +3,47 @@
 // world's origin and has no edge, so it holds whatever the world's extent is.
 
 /**
- * A chunk's side (m). Smaller culls more and costs more draw calls. Measured for the houses (#121): down a street at
- * Torget, 150 to 250 m all drew about 190,000 triangles fewer than one village-wide mesh and 400 m 145,000 fewer, for
- * 125, 80, 45 and 15 more draw calls at 150, 200, 250 and 400 m. Looking at the whole village the calls are what grow:
- * 320, 180, 110 and 5 more, for the same triangles at every size.
+ * A chunk's side (m). Smaller culls more and costs more draw calls: measured for the houses, the triangles drawn down a
+ * street stop falling below 250 m, and only the calls go on growing (the numbers are in #666).
  */
 export const WORLD_CHUNK_M = 250;
 
-/** The chunk a point (m) is in, as a key for a Map. */
-export const chunkKeyAt = (x: number, z: number) => `${Math.floor(x / WORLD_CHUNK_M)},${Math.floor(z / WORLD_CHUNK_M)}`;
+// how many chunks from the origin a coordinate (m) is; with an infinite side there is one chunk, whatever the coordinate
+const chunkIndex = (v: number, chunkM: number) => (Number.isFinite(chunkM) ? Math.floor(v / chunkM) : 0);
 
-/** One list per chunk, made when first asked for; in the order the chunks were first asked for. */
-export class ChunkLists<T> {
-  private readonly lists = new Map<string, T[]>();
+/**
+ * The chunk a point (m) is in, as a key for a Map. `chunkM` is the chunks' side, for a grid of another size; with an
+ * infinite side, every point is in the one chunk.
+ */
+export const chunkKeyAt = (x: number, z: number, chunkM = WORLD_CHUNK_M) =>
+  `${chunkIndex(x, chunkM)},${chunkIndex(z, chunkM)}`;
 
-  /** the list of the chunk that (x, z) is in */
-  at(x: number, z: number): T[] {
+/** The north-west corner (m), as [x, z], of the chunk with this key; the origin for the one chunk of an infinite side. */
+export function chunkCorner(key: string, chunkM = WORLD_CHUNK_M): [number, number] {
+  const [cx, cz] = key.split(',').map(Number);
+  const side = Number.isFinite(chunkM) ? chunkM : 0;
+  return [cx * side, cz * side];
+}
+
+/** One value per chunk, made by `make` when first asked for; in the order the chunks were first asked for. */
+export class ChunkMap<T> {
+  private readonly values = new Map<string, T>();
+
+  constructor(private readonly make: () => T) {}
+
+  /** the value of the chunk that (x, z) is in */
+  at(x: number, z: number): T {
     const key = chunkKeyAt(x, z);
-    let list = this.lists.get(key);
-    if (!list) {
-      list = [];
-      this.lists.set(key, list);
+    let value = this.values.get(key);
+    if (value === undefined) {
+      value = this.make();
+      this.values.set(key, value);
     }
-    return list;
+    return value;
   }
 
-  /** every list that was asked for, empty ones too */
-  get all(): T[][] {
-    return [...this.lists.values()];
+  /** every value that was asked for */
+  get all(): T[] {
+    return [...this.values.values()];
   }
 }

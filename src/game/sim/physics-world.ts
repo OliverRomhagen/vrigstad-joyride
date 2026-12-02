@@ -1,4 +1,4 @@
-// The Rapier trial (#54, ?lab=rapier, docs/rapier-trial.md): one Rapier world beside the game's own collisions, which
+// Rapier (#54, #751, docs/rapier-trial.md): one Rapier world beside the game's own collisions, which
 // stay in charge. The ground and the buildings' walls are fixed shapes; the cars, the player and the people near the
 // player are shapes the game moves, so driving and walking feel as they do; street furniture is bodies that a car
 // knocks over. Shots find what they hit by its ray casts (castSegment). Pure: no three.js, no DOM. The Rapier module
@@ -14,7 +14,7 @@ export type Rapier = typeof RAPIER;
 type Body = InstanceType<Rapier['RigidBody']>;
 type CastHit = NonNullable<ReturnType<RAPIER.World['castRayAndGetNormal']>>;
 /** the terrain's elevation grid, which its drawn mesh is built from (src/world/mesh/terrain.ts) */
-type Ground = Pick<Heightfield, 'samples' | 'sampleCoord' | 'sampleHeight' | 'heightAt'>;
+type Ground = Pick<Heightfield, 'nx' | 'nz' | 'sampleCoordX' | 'sampleCoordZ' | 'sampleHeight' | 'heightAt'>;
 
 /** Rapier steps at this fixed time step, whatever the frame rate, catching up when a frame is long (s) */
 export const PHYSICS_STEP_S = 1 / 60;
@@ -55,12 +55,35 @@ const RESPAWN_CHECK_STEPS = 60;
  */
 const PROP_LEAVE_MARGIN_M = 20;
 /**
+ * a standing mover comes loose when its outline comes this near a car, the player or a person, where they'll be at
+ * the end of the frame: a moose at 4 m/s goes 7 cm a step, and the world's kinematic bodies don't touch each other (m)
+ */
+const MOVER_TOUCH_M = 0.1;
+/** a mover's outline is looked at every this far along it, for what it meets (m) */
+const MOVER_SAMPLE_M = 0.25;
+/**
  * a knocked prop goes back on its stand only when no car, and no loose prop that stays down, is within this of where it
  * will stand (m)
  */
 const STAND_CLEAR_M = 0.5;
 /** props are found by a grid of cells this size (m) */
 const PROP_CELL_M = 16;
+/**
+ * The ground as drawn rises above the terrain on roads, pavements, bridges and floors: a curb is 15 cm. Rapier gets it
+ * only where a knocked prop can land, a cell of the props' grid at a time, sampled every RAISED_STEP_M, and only where
+ * it stands more than RAISED_MIN_M above the terrain: the whole village at that step would be millions of triangles.
+ */
+const RAISED_STEP_M = 0.5,
+  RAISED_MIN_M = 0.02,
+  /** the cells within this of a prop that comes loose get their raised ground: about as far as a car at 90 km/h throws one (m) */
+  RAISED_REACH_M = 20,
+  /** after the prop's own cell, which is built at once, the others are built this many a frame, so a knock doesn't stall one */
+  RAISED_CELLS_PER_FRAME = 1,
+  /**
+   * only a prop knocked this near the player gets raised ground: traffic knocks props all over the village, and one
+   * far off can rest on the terrain unseen until it goes back on its stand (m)
+   */
+  RAISED_VIEWER_M = 150;
 /** cell keys are numbers: (column + offset) * stride + row + offset, for any column and row within ±offset */
 const CELL_OFFSET = 1024,
   CELL_STRIDE = 2048;
@@ -86,6 +109,21 @@ export interface PropSpec {
    * its stand PHYSICS.TARGET_RESET_S after it's knocked, however near the player is.
    */
   isTarget?: boolean;
+  /**
+   * Round, lying on its side: a cylinder `heightM` across and `widthM` long, its axis along its own x, so it rolls once
+   * knocked, slowed by PHYSICS.ROLL_DAMPING_PER_S. A round bale.
+   */
+  round?: true;
+  /**
+   * The props it lies on, by index: a bale on a pyramid. It goes back on its stand only with them, or once they're back,
+   * as its stand is on top of theirs.
+   */
+  restsOn?: readonly number[];
+  /**
+   * It moves while it stands, along a path the caller gives it every frame (`moveStanding`): a moving target. In the
+   * world from the start, as a target, and anchored to a body the world moves rather than a fixed one.
+   */
+  moves?: boolean;
 }
 
 /** A person the world holds while they're near the player, standing: `scale` is their size, 1 the standard person. */
@@ -143,9 +181,22 @@ export interface PropPose {
 export interface PhysicsWorldOptions {
   data: WorldData;
   heightfield: Ground;
+  /**
+   * The ground as drawn, curbs, pavements and road lifts included, which the people, the cars and the player stand on:
+   * up to half a metre above the heightfield on a pavement. Their bodies stand on it, or a shot at a drawn head passes
+   * over its capsule. The heightfield's own height without it.
+   */
+  groundAt?(x: number, z: number): number;
   props: readonly PropSpec[];
   /** more fixed boxes, such as the shooting range's bank: each its middle and half its size (m) */
   blocks?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number }[];
+  /**
+   * more fixed shapes, each a convex outline (flat [x, z, ...]) stood up to the height `topY` gives over each corner, from
+   * `bottomY`, or from below the ground without it: Skroten's fence, walls, wrecks and heaps (src/game/skroten-yard.ts)
+   */
+  solids?: readonly { p: readonly number[]; topY: readonly number[]; bottomY?: number }[];
+  /** the buildings, by their index in `data.b`, whose walls `solids` builds instead, such as Skroten's workshop with its door */
+  passable?: readonly number[];
 }
 
 /** Where a car or the player is to be at the end of this frame's steps, and where it was at the end of the last. */
@@ -187,8 +238,10 @@ export function speedAfterPushBack(v: number, pushBackNs: number, carKg: number)
 }
 
 const _v = { x: 0, y: 0, z: 0 };
+const _vel = { x: 0, y: 0, z: 0 }; // a rolling bale's velocity, read and written back each step
+/** a quarter turn about z, which lays Rapier's upright cylinder along x */
+const Z_TO_X = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
 const _f = { x: 0, y: 0, z: 0 };
-
 const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it's given, so one serves every call
 // where a body is and how it is turned, read into these: without one, Rapier makes a new object on every read, and
 // these are read every step for every loose prop, and every frame for every one drawn
@@ -204,9 +257,16 @@ export class PhysicsWorld {
   readonly joined: number[] = [];
   /** the props knocked loose and not yet back on their stands, by index, in the order they came loose */
   readonly loosened: number[] = [];
+  /** the loose round props (bales), whose roll across the ground is slowed each step (dampRolls) */
+  private readonly rolling: number[] = [];
+  /** the spin damping the rolling bales were given, so dampRolls sees when `physics.roll-damping` changes (1/s) */
+  private rollDampingSet = PHYSICS.ROLL_DAMPING_PER_S;
   private readonly R: Rapier;
   private readonly world: InstanceType<Rapier['World']>;
-  private readonly heightAt: (x: number, z: number) => number;
+  /** the ground as drawn, where the people, the cars and the player stand (PhysicsWorldOptions.groundAt) */
+  private readonly standAt: (x: number, z: number) => number;
+  /** the terrain's own height, which Rapier's ground mesh follows */
+  private readonly terrainAt: (x: number, z: number) => number;
   private readonly props: readonly PropSpec[];
   /** each prop's reach from its middle across the ground: half its footprint's diagonal (m) */
   private readonly reachByProp: Float64Array;
@@ -225,6 +285,25 @@ export class PhysicsWorld {
   /** each loose prop's pose before the last step, 7 numbers a prop (x, y, z, qx, qy, qz, qw), for drawnPose */
   private readonly prevPose: Float64Array;
   private readonly hasPrev: Uint8Array;
+  /**
+   * where each prop stands now, 4 numbers a prop (x, the middle's y, z, rotationY): where its spec puts it, or for one
+   * that moves, where `moveStanding` last put it
+   */
+  private readonly stand: Float64Array;
+  /** the props that move while they stand, by index */
+  private readonly movers: number[] = [];
+  /**
+   * each mover's stand at the end of the last frame's steps, 4 numbers a prop as in `stand`, which this frame's move
+   * starts from
+   */
+  private readonly standFrom: Float64Array;
+  /**
+   * how far each mover reaches along its own x, behind and ahead of its middle, 2 numbers a prop (m): a running moose
+   * is 3 m long on a post 10 cm wide
+   */
+  private readonly moverSpan: Float64Array;
+  /** each mover's velocity over the last frame's steps, 3 numbers a prop (m/s): it keeps it when it's knocked loose */
+  private readonly standVelocity: Float64Array;
   /** where the player is, on foot or in a car: a prop in sight of it isn't put back */
   private viewerX = 0;
   private viewerZ = 0;
@@ -242,7 +321,16 @@ export class PhysicsWorld {
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
-  private readonly groundCollider: number;
+  /** the terrain's collider, and the raised ground's built so far: what a shot meets there is the ground */
+  private readonly groundColliders = new Set<number>();
+  /** the cells whose raised ground is built, or queued to be, by cellKey */
+  private readonly raisedCells = new Set<number>();
+  /** the built ones' bodies and colliders, by cellKey, so a cell no loose prop needs any more can be taken out */
+  private readonly raisedBuilt = new Map<number, { body: Body; collider: number }>();
+  /** the cells waiting for their raised ground, by cellKey, the nearest to where a prop came loose first */
+  private readonly raisedQueue: number[] = [];
+  /** whether the ground as drawn is the terrain's own, so there is no raised ground to build */
+  private readonly flatGround: boolean;
   private readonly seen = new Set<object>();
   /** where the knocked props were at the start of the last leaveFar, x then z, and how many (looseNear) */
   private looseAt = new Float64Array(64);
@@ -273,9 +361,14 @@ export class PhysicsWorld {
   private stepCount = 0;
   private lastStepMs = 0;
 
-  constructor(R: Rapier, { data, heightfield, props, blocks = [] }: PhysicsWorldOptions) {
+  constructor(
+    R: Rapier,
+    { data, heightfield, groundAt, props, blocks = [], solids = [], passable = [] }: PhysicsWorldOptions,
+  ) {
     this.R = R;
-    this.heightAt = (x, z) => heightfield.heightAt(x, z);
+    this.standAt = groundAt ?? ((x, z) => heightfield.heightAt(x, z));
+    this.terrainAt = (x, z) => heightfield.heightAt(x, z);
+    this.flatGround = !groundAt;
     this.props = props;
     this.reachByProp = Float64Array.from(props, p => Math.hypot(p.widthM, p.depthM) / 2);
     this.bodyReachByProp = Float64Array.from(props, p => {
@@ -293,7 +386,28 @@ export class PhysicsWorld {
     this.hasPrev = new Uint8Array(props.length);
     this.goesBackByProp = new Uint8Array(props.length);
     this.looseAtStepByProp = new Uint32Array(props.length);
+    this.stand = new Float64Array(props.length * 4);
+    this.standFrom = new Float64Array(props.length * 4);
+    this.standVelocity = new Float64Array(props.length * 3);
+    this.moverSpan = new Float64Array(props.length * 2);
     props.forEach((p, i) => {
+      const k = i * 4;
+      this.stand[k] = this.standFrom[k] = p.x;
+      this.stand[k + 1] = this.standFrom[k + 1] = p.baseY + p.heightM / 2;
+      this.stand[k + 2] = this.standFrom[k + 2] = p.z;
+      this.stand[k + 3] = this.standFrom[k + 3] = p.rotationY;
+      if (p.moves) {
+        this.movers.push(i);
+        let back = p.widthM / 2,
+          ahead = p.widthM / 2;
+        for (const part of p.parts ?? []) {
+          back = Math.max(back, part.hx - part.x);
+          ahead = Math.max(ahead, part.x + part.hx);
+        }
+        this.moverSpan[i * 2] = back;
+        this.moverSpan[i * 2 + 1] = ahead;
+        return; // not in the grid, which is for finding props by where they stand for good
+      }
       const key = cellKey(Math.floor(p.x / PROP_CELL_M), Math.floor(p.z / PROP_CELL_M)),
         cell = this.propCells.get(key);
       if (cell) cell.push(i);
@@ -305,11 +419,10 @@ export class PhysicsWorld {
     this.ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
     const fixed = this.world.createRigidBody(R.RigidBodyDesc.fixed());
     const ground = groundTriangles(heightfield);
-    this.groundCollider = this.world.createCollider(
-      R.ColliderDesc.trimesh(ground.vertices, ground.indices),
-      fixed,
-    ).handle;
-    const walls = wallTriangles(data, heightfield);
+    this.groundColliders.add(
+      this.world.createCollider(R.ColliderDesc.trimesh(ground.vertices, ground.indices), fixed).handle,
+    );
+    const walls = wallTriangles(data, heightfield, new Set(passable));
     if (walls.indices.length) this.world.createCollider(R.ColliderDesc.trimesh(walls.vertices, walls.indices), fixed);
     this.playerBody = this.world.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0), // out of the way until `follow` places it
@@ -317,8 +430,12 @@ export class PhysicsWorld {
     this.world.createCollider(R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, PERSON_RADIUS_M), this.playerBody);
     for (const b of blocks)
       this.world.createCollider(R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z), fixed);
+    for (const s of solids) {
+      const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
+      if (hull) this.world.createCollider(hull, fixed);
+    }
     props.forEach((p, i) => {
-      if (p.isTarget) this.join(i);
+      if (p.isTarget || p.moves) this.join(i);
     });
     this.world.step(); // ray casts read the broad phase, which a step builds: one now, so they work before the first frame
   }
@@ -351,7 +468,7 @@ export class PhysicsWorld {
         ahead = spineAhead(car);
       if (!body) {
         body = this.world.createRigidBody(
-          R.RigidBodyDesc.kinematicPositionBased().setTranslation(car.x, this.heightAt(car.x, car.z) + r, car.z),
+          R.RigidBodyDesc.kinematicPositionBased().setTranslation(car.x, this.standAt(car.x, car.z) + r, car.z),
         );
         // a capsule lies along the body's z, and the body turns so that z points where the car does; a model whose body
         // sits off its origin has its capsule that far along z too
@@ -370,7 +487,7 @@ export class PhysicsWorld {
         this.carByCollider.set(collider.handle, car);
       }
       // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there
-      const target = this.aim(body, car.x, this.heightAt(car.x, car.z) + r, car.z, Math.PI - car.h);
+      const target = this.aim(body, car.x, this.standAt(car.x, car.z) + r, car.z, Math.PI - car.h);
       target.radius = r;
       target.spine = half;
       target.ahead = ahead;
@@ -389,7 +506,7 @@ export class PhysicsWorld {
       }
     }
     if (player) {
-      const y = this.heightAt(player.x, player.z) + PERSON_RADIUS_M + PLAYER_HALF_HEIGHT_M;
+      const y = this.standAt(player.x, player.z) + PERSON_RADIUS_M + PLAYER_HALF_HEIGHT_M;
       this.aim(this.playerBody, player.x, y, player.z, Number.NaN);
     } else this.aim(this.playerBody, 0, -1000, 0, Number.NaN); // in a car: out of the way
     this.playerAway = !player;
@@ -412,7 +529,7 @@ export class PhysicsWorld {
     for (const p of people) {
       if (p.down || Math.hypot(p.x - near.x, p.z - near.z) > PERSON_JOIN_M) continue;
       seen.add(p);
-      const y = this.heightAt(p.x, p.z) + (PERSON_RADIUS_M + PLAYER_HALF_HEIGHT_M) * p.scale;
+      const y = this.standAt(p.x, p.z) + (PERSON_RADIUS_M + PLAYER_HALF_HEIGHT_M) * p.scale;
       let body = this.personBodies.get(p);
       if (!body) {
         body = this.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(p.x, y, p.z));
@@ -441,6 +558,33 @@ export class PhysicsWorld {
     return this.personBodies.size;
   }
 
+  /**
+   * Moves prop i's stand to (x, z), on ground at `baseY`, turned `rotationY`: for a prop that `moves`, once a frame
+   * before `step`, which spreads the move over its steps. While it stands, the next step takes it there, so a shot
+   * meets it where it is drawn; knocked loose, it falls from where it was, and it is put back where its stand is then.
+   */
+  moveStanding(i: number, x: number, baseY: number, z: number, rotationY: number) {
+    const k = i * 4;
+    this.stand[k] = x;
+    this.stand[k + 1] = baseY + this.props[i].heightM / 2;
+    this.stand[k + 2] = z;
+    this.stand[k + 3] = rotationY;
+    const from = this.standFrom;
+    if (Math.hypot(x - from[k], z - from[k + 2]) <= TELEPORT_M) return;
+    // put there, not moved: it jumps, as a car does (`aim`), rather than sweep through what is between
+    from[k] = x;
+    from[k + 1] = this.stand[k + 1];
+    from[k + 2] = z;
+    from[k + 3] = rotationY;
+    const body = this.propBodies[i];
+    if (!body || this.looseByProp[i]) return;
+    _v.x = x;
+    _v.y = from[k + 1];
+    _v.z = z;
+    body.setTranslation(_v, true);
+    body.setRotation(yaw(rotationY), true);
+  }
+
   /** Runs the steps this frame's time asks for; returns how many ran. */
   step(dt: number, now: () => number = () => 0) {
     const t0 = now();
@@ -452,6 +596,9 @@ export class PhysicsWorld {
       // a change of gravity wakes nothing by itself: a prop asleep in mid-air at zero gravity would stay there
       for (const i of this.loosened) this.propBodies[i]?.wakeUp();
     }
+    if (steps > 0) this.loosenMoversMeeting();
+    for (let k = 0; k < RAISED_CELLS_PER_FRAME && this.raisedQueue.length; k++)
+      this.buildRaisedCell(this.raisedQueue.shift()!);
     // Each car and the player cover this frame's move evenly over its steps: Rapier gives a kinematic body the whole
     // move in the first step it's told of, so at 30 fps a car would hit a mailbox at twice its speed, then stand still.
     for (const t of this.targets.values()) {
@@ -478,15 +625,19 @@ export class PhysicsWorld {
         // anchored box it is already inside of, which Rapier pushes out sideways: at speed, or a glancing hit, it passed through
         this.loosenAhead(_v.x, _v.z, angle, t, Math.hypot(t.x - t.fromX, t.z - t.fromZ) / steps);
       }
+      for (const i of this.movers) this.moveMover(i, f);
       for (const i of this.loosened) this.keepPrev(i);
       this.world.step(this.events);
+      this.dampRolls();
       this.events.drainCollisionEvents(this.loosenTouched);
       this.events.drainContactForceEvents(this.addPushBack);
       if (++this.stepCount % RESPAWN_CHECK_STEPS === 0) {
+        this.freeRaisedCells();
         this.respawnFarAway();
         this.leaveFar();
       }
     }
+    if (steps > 0) this.endMoverSteps(steps);
     if (steps > 0)
       for (const t of this.targets.values())
         if (t.moving) {
@@ -505,6 +656,11 @@ export class PhysicsWorld {
     let n = 0;
     for (const i of this.loosened) if (this.isAwake(i)) n++;
     return n;
+  }
+
+  /** Whether prop i is one of the shooting range's targets, standing or moving. */
+  isTarget(i: number) {
+    return !!this.props[i]?.isTarget;
   }
 
   /**
@@ -536,11 +692,12 @@ export class PhysicsWorld {
   propPose(i: number, out: PropPose) {
     const body = this.propBodies[i];
     if (!body) {
-      const p = this.props[i],
-        q = yaw(p.rotationY);
-      out.x = p.x;
-      out.y = p.baseY + p.heightM / 2;
-      out.z = p.z;
+      const s = this.stand,
+        k = i * 4,
+        q = yaw(s[k + 3]);
+      out.x = s[k];
+      out.y = s[k + 1];
+      out.z = s[k + 2];
       out.qx = q.x;
       out.qy = q.y;
       out.qz = q.z;
@@ -562,7 +719,8 @@ export class PhysicsWorld {
   /**
    * Where to draw prop i this frame: for a loose one, between its pose before the last step and its pose now, as far
    * as this frame is into the next step. Physics steps at 60 Hz; on a 120 Hz screen a falling prop would otherwise move
-   * every other frame. It is drawn up to one step behind Rapier.
+   * every other frame. It is drawn up to one step behind Rapier. A mover that stands is drawn where Rapier has it, not
+   * blended, as a shot meets it there: on a 120 Hz screen it moves every other frame.
    */
   drawnPose(i: number, out: PropPose) {
     this.propPose(i, out);
@@ -690,7 +848,7 @@ export class PhysicsWorld {
         ? SurfaceKind.PERSON
         : out.prop >= 0
           ? SurfaceKind.PROP
-          : h === this.groundCollider
+          : this.groundColliders.has(h)
             ? SurfaceKind.GROUND
             : SurfaceKind.WALL;
     return true;
@@ -803,11 +961,87 @@ export class PhysicsWorld {
       for (let r = r0; r <= r1; r++) {
         const cell = this.propCells.get(cellKey(c, r));
         if (!cell) continue;
-        for (const i of cell) {
-          if (!this.propBodies[i] || this.looseByProp[i]) continue;
-          if (this.gapToCar(i, x, z, ux, uz, car) < margin) this.setLoose(i);
+        for (const i of cell) this.loosenIfNear(i, x, z, ux, uz, car, margin);
+      }
+    for (const i of this.movers) this.loosenIfNear(i, x, z, ux, uz, car, margin);
+  }
+
+  /** Knocks prop i loose if it's anchored and within `margin` of the car's capsule at (x, z), along (ux, uz). */
+  private loosenIfNear(i: number, x: number, z: number, ux: number, uz: number, car: Target, margin: number) {
+    if (!this.propBodies[i] || this.looseByProp[i]) return;
+    if (this.gapToCar(i, x, z, ux, uz, car) < margin) this.setLoose(i);
+  }
+
+  /**
+   * Takes standing mover i a share `f` of the way from where the last frame's steps left it to its stand now. Rapier
+   * gives a kinematic body the whole move in the first step it's told of, as for the cars in `step`.
+   */
+  private moveMover(i: number, f: number) {
+    const body = this.propBodies[i];
+    if (!body || this.looseByProp[i]) return;
+    const s = this.stand,
+      from = this.standFrom,
+      k = i * 4;
+    _v.x = from[k] + (s[k] - from[k]) * f;
+    _v.y = from[k + 1] + (s[k + 1] - from[k + 1]) * f;
+    _v.z = from[k + 2] + (s[k + 2] - from[k + 2]) * f;
+    body.setNextKinematicTranslation(_v);
+    const turn = Math.atan2(Math.sin(s[k + 3] - from[k + 3]), Math.cos(s[k + 3] - from[k + 3])); // the short way round
+    body.setNextKinematicRotation(yaw(from[k + 3] + turn * f));
+  }
+
+  /**
+   * Knocks loose each standing mover whose outline, where this frame takes it, meets a car, the player or a person
+   * where this frame takes them, moving or still. Kinematic bodies don't touch each other, and `loosenAhead` only runs
+   * for what moves: without this, a moose would slide through a parked car. Its outline is a line along its own x, as
+   * long as its boxes reach, looked at every MOVER_SAMPLE_M.
+   */
+  private loosenMoversMeeting() {
+    const s = this.stand;
+    for (const i of this.movers) {
+      if (!this.propBodies[i] || this.looseByProp[i]) continue;
+      const k = i * 4,
+        ax = Math.cos(s[k + 3]), // the mover's own x, turned about the vertical
+        az = -Math.sin(s[k + 3]),
+        back = this.moverSpan[i * 2],
+        ahead = this.moverSpan[i * 2 + 1],
+        samples = Math.ceil((back + ahead) / MOVER_SAMPLE_M);
+      meeting: for (const t of this.targets.values()) {
+        if (t.body === this.playerBody && this.playerAway) continue;
+        const person = Number.isNaN(t.angle), // the player or a person: a capsule standing up
+          radius = person ? PERSON_RADIUS_M : t.radius,
+          spine = person ? 0 : t.spine,
+          ux = person ? 0 : Math.sin(t.angle),
+          uz = person ? 0 : Math.cos(t.angle),
+          // the middle of a car's capsule, which lies `ahead` along its length from its origin (0 for a person)
+          tx = t.x + ux * t.ahead,
+          tz = t.z + uz * t.ahead;
+        for (let n = 0; n <= samples; n++) {
+          const along = -back + ((back + ahead) * n) / samples,
+            px = s[k] + ax * along,
+            pz = s[k + 2] + az * along,
+            on = Math.max(-spine, Math.min(spine, (px - tx) * ux + (pz - tz) * uz));
+          if (Math.hypot(px - (tx + ux * on), pz - (tz + uz * on)) - radius < MOVER_TOUCH_M) {
+            this.setLoose(i);
+            break meeting;
+          }
         }
       }
+    }
+  }
+
+  /** After a frame's steps: each mover's velocity over them, and where the next frame's move starts from. */
+  private endMoverSteps(steps: number) {
+    const s = this.stand,
+      from = this.standFrom,
+      v = this.standVelocity,
+      dt = steps * PHYSICS_STEP_S;
+    for (const i of this.movers) {
+      const k = i * 4,
+        j = i * 3;
+      for (let a = 0; a < 3; a++) v[j + a] = this.looseByProp[i] ? 0 : (s[k + a] - from[k + a]) / dt;
+      for (let a = 0; a < 4; a++) from[k + a] = s[k + a];
+    }
   }
 
   /**
@@ -815,9 +1049,10 @@ export class PhysicsWorld {
    * middle at (x, z), its length along (ux, uz).
    */
   private gapToCar(i: number, x: number, z: number, ux: number, uz: number, car: Target) {
-    const p = this.props[i],
-      along = Math.max(-car.spine, Math.min(car.spine, (p.x - x) * ux + (p.z - z) * uz));
-    return Math.hypot(p.x - (x + ux * along), p.z - (z + uz * along)) - car.radius - this.reachByProp[i];
+    const px = this.stand[i * 4],
+      pz = this.stand[i * 4 + 2],
+      along = Math.max(-car.spine, Math.min(car.spine, (px - x) * ux + (pz - z) * uz));
+    return Math.hypot(px - (x + ux * along), pz - (z + uz * along)) - car.radius - this.reachByProp[i];
   }
 
   /**
@@ -841,7 +1076,9 @@ export class PhysicsWorld {
    * knocked loose again at once. One that goes back in the same check (`goesBackByProp`) is out of the way by then.
    */
   private standIsClearOfProps(i: number) {
-    const p = this.props[i];
+    const x = this.stand[i * 4],
+      top = this.stand[i * 4 + 1] + this.props[i].heightM / 2,
+      z = this.stand[i * 4 + 2];
     for (const j of this.loosened) {
       const other = j === i || this.goesBackByProp[j] ? null : this.propBodies[j];
       if (!other) continue;
@@ -850,8 +1087,8 @@ export class PhysicsWorld {
       // reach from its middle, as it lies any way round: a fallen lamp's pole can lie across a stand 3 m from its middle.
       // That takes in stands beside it that it doesn't touch, which then wait for it for nothing
       if (
-        Math.hypot(at.x - p.x, at.z - p.z) < this.reachByProp[i] + this.bodyReachByProp[j] + STAND_CLEAR_M &&
-        at.y - this.bodyReachByProp[j] < p.baseY + p.heightM + STAND_CLEAR_M
+        Math.hypot(at.x - x, at.z - z) < this.reachByProp[i] + this.bodyReachByProp[j] + STAND_CLEAR_M &&
+        at.y - this.bodyReachByProp[j] < top + STAND_CLEAR_M
       )
         return false;
     }
@@ -860,18 +1097,24 @@ export class PhysicsWorld {
 
   /**
    * Puts prop i in the world, anchored exactly where it is drawn, as a mailbox on its post: fixed, so it neither settles
-   * nor tips on a slope, until a car reaches it (`loosenAhead`) or a loose prop touches it (`loosenTouched`).
+   * nor tips on a slope, until a car reaches it (`loosenAhead`) or a loose prop touches it (`loosenTouched`). One that
+   * `moves` is anchored to a kinematic body instead, which the world takes along its path (`moveMover`).
    */
   private join(i: number) {
     const { R } = this,
       p = this.props[i];
+    const s = this.stand,
+      k = i * 4;
     const body = this.world.createRigidBody(
-      R.RigidBodyDesc.fixed()
-        .setTranslation(p.x, p.baseY + p.heightM / 2, p.z)
-        .setRotation(yaw(p.rotationY)),
+      (p.moves ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed())
+        .setTranslation(s[k], s[k + 1], s[k + 2])
+        .setRotation(yaw(s[k + 3])),
     );
     const collider = this.world.createCollider(
-      R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
+      (p.round
+        ? R.ColliderDesc.cylinder(p.widthM / 2, p.heightM / 2).setRotation(Z_TO_X) // Rapier's cylinder stands along y
+        : R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
+      )
         .setMass(p.massKg)
         .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
       body,
@@ -925,7 +1168,8 @@ export class PhysicsWorld {
    * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player is far from and
    * whose stand is free of cars and of the loose props that stay down, and every target knocked PHYSICS.TARGET_RESET_S
    * ago with nothing near its stand (`standClear`); one that isn't put back is tried again at the next check. Props that
-   * lie on each other's stands go back together: waiting for each other, they never would.
+   * lie on each other's stands go back together: waiting for each other, they never would. A bale on a pyramid waits
+   * for the ones under it (`restsOn`), or it would be anchored in the air above where they lie.
    */
   private respawnFarAway() {
     const { R, loosened, goesBackByProp } = this,
@@ -949,12 +1193,16 @@ export class PhysicsWorld {
       goesBackByProp[i] = 1;
       goingBack++;
     }
-    // then not the ones with a prop that stays down on their stand; each one that stays may hold back another. Not the
-    // targets: `standClear` has found no loose prop near theirs, going back or not
+    // then not the ones with a prop that stays down on their stand, or under them; each one that stays may hold back
+    // another. Not the targets: `standClear` has found no loose prop near theirs, going back or not
     for (let held = true; held && goingBack > 0; ) {
       held = false;
       for (const i of loosened)
-        if (goesBackByProp[i] && !this.props[i].isTarget && !this.standIsClearOfProps(i)) {
+        if (
+          goesBackByProp[i] &&
+          !this.props[i].isTarget &&
+          (!this.standIsClearOfProps(i) || this.restsOnOneStayingDown(i))
+        ) {
           goesBackByProp[i] = 0;
           goingBack--;
           held = true;
@@ -967,30 +1215,43 @@ export class PhysicsWorld {
         p = this.props[i];
       if (!body || !goesBackByProp[i]) continue;
       goesBackByProp[i] = 0;
-      body.setBodyType(R.RigidBodyType.Fixed, false);
-      _v.x = p.x;
-      _v.y = p.baseY + p.heightM / 2;
-      _v.z = p.z;
+      // back on its stand: one that moves, where its path has got to, and on along it from the next step
+      body.setBodyType(p.moves ? R.RigidBodyType.KinematicPositionBased : R.RigidBodyType.Fixed, false);
+      const s = this.stand,
+        sk = i * 4;
+      _v.x = s[sk];
+      _v.y = s[sk + 1];
+      _v.z = s[sk + 2];
       body.setTranslation(_v, false);
-      body.setRotation(yaw(p.rotationY), false);
+      body.setRotation(yaw(s[sk + 3]), false);
       this.looseByProp[i] = 0;
       this.hasPrev[i] = 0;
       loosened.splice(k, 1);
     }
   }
 
+  /** Whether a prop that prop i lies on is knocked and stays down in this check: anchored or going back, it holds i up. */
+  private restsOnOneStayingDown(i: number) {
+    for (const j of this.props[i].restsOn ?? []) if (this.looseByProp[j] && !this.goesBackByProp[j]) return true;
+    return false;
+  }
+
   /** Whether prop i's stand is free of the cars, the player, the people and the other loose props. */
   private standClear(i: number) {
-    const p = this.props[i];
+    const x = this.stand[i * 4],
+      z = this.stand[i * 4 + 2],
+      // a mover's body reaches past its post along its rail, the moose's 1.5 m, and turns: by its longer side, all round
+      clearPropM =
+        TARGET_CLEAR_PROP_M + (this.props[i].moves ? Math.max(this.moverSpan[i * 2], this.moverSpan[i * 2 + 1]) : 0);
     for (const t of this.targets.values()) {
       if (t.body === this.playerBody && this.playerAway) continue;
-      if (Math.hypot(t.x - p.x, t.z - p.z) < TARGET_CLEAR_M) return false;
+      if (Math.hypot(t.x - x, t.z - z) < TARGET_CLEAR_M) return false;
     }
     for (const j of this.loosened) {
       const body = this.propBodies[j];
       if (j === i || !body) continue;
       const at = body.translation(_at);
-      if (Math.hypot(at.x - p.x, at.z - p.z) < TARGET_CLEAR_PROP_M) return false;
+      if (Math.hypot(at.x - x, at.z - z) < clearPropM) return false;
     }
     return true;
   }
@@ -1031,7 +1292,7 @@ export class PhysicsWorld {
       const i = joined[k],
         p = props[i],
         body = this.propBodies[i];
-      if (!body || p.isTarget || this.looseByProp[i]) continue;
+      if (!body || p.isTarget || p.moves || this.looseByProp[i]) continue;
       if (this.looseNear(p.x, p.z)) continue; // a knocked prop beside it would slide through where it stood
       if (forShots && Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < shotKeepM) continue;
       let near = false;
@@ -1072,6 +1333,113 @@ export class PhysicsWorld {
     return false;
   }
 
+  /**
+   * Slows each rolling bale's speed across the ground by PHYSICS.ROLL_DAMPING_PER_S, not its fall: Rapier's linear damping
+   * would slow that too, so a pyramid's upper bales would float down. Rapier has no rolling resistance, and spin damping
+   * alone lets a bale slide on for 60 m. A bale back on its stand drops out. A change to the damping (`tune set`) reaches
+   * the spin of those rolling already, as their speed.
+   */
+  private dampRolls() {
+    const damping = PHYSICS.ROLL_DAMPING_PER_S,
+      k = Math.exp(-damping * PHYSICS_STEP_S),
+      retuned = damping !== this.rollDampingSet;
+    this.rollDampingSet = damping;
+    for (let n = this.rolling.length - 1; n >= 0; n--) {
+      const i = this.rolling[n]!,
+        body = this.propBodies[i];
+      if (!body || !this.looseByProp[i]) {
+        this.rolling[n] = this.rolling[this.rolling.length - 1]!;
+        this.rolling.pop();
+        continue;
+      }
+      if (retuned) body.setAngularDamping(damping);
+      if (body.isSleeping()) continue;
+      const v = body.linvel(_vel);
+      v.x *= k;
+      v.z *= k;
+      body.setLinvel(v, false);
+    }
+  }
+
+  /**
+   * Builds the raised ground of the cell under (x, z) now, before the prop there falls through it, and queues the cells
+   * within RAISED_REACH_M, nearest first.
+   */
+  private raiseGroundAround(x: number, z: number) {
+    if (this.flatGround || Math.hypot(x - this.viewerX, z - this.viewerZ) > RAISED_VIEWER_M) return;
+    const c0 = Math.floor(x / PROP_CELL_M),
+      r0 = Math.floor(z / PROP_CELL_M),
+      own = cellKey(c0, r0);
+    // built now even when an earlier knock nearby queued it: the queue builds one cell a frame, and the prop falls first
+    this.raisedCells.add(own);
+    this.buildRaisedCell(own);
+    const near: { key: number; d: number }[] = [];
+    for (
+      let c = Math.floor((x - RAISED_REACH_M) / PROP_CELL_M);
+      c <= Math.floor((x + RAISED_REACH_M) / PROP_CELL_M);
+      c++
+    )
+      for (
+        let r = Math.floor((z - RAISED_REACH_M) / PROP_CELL_M);
+        r <= Math.floor((z + RAISED_REACH_M) / PROP_CELL_M);
+        r++
+      ) {
+        const key = cellKey(c, r);
+        if (this.raisedCells.has(key)) continue;
+        this.raisedCells.add(key);
+        near.push({ key, d: Math.hypot(c - c0, r - r0) });
+      }
+    near.sort((a, b) => a.d - b.d);
+    for (const n of near) this.raisedQueue.push(n.key);
+  }
+
+  /** Puts the ground as drawn in one cell into the world, where it stands above the terrain. */
+  private buildRaisedCell(key: number) {
+    if (!this.raisedCells.has(key) || this.raisedBuilt.has(key)) return; // freed while it waited, or built already
+    const c = Math.floor(key / CELL_STRIDE) - CELL_OFFSET,
+      r = (key % CELL_STRIDE) - CELL_OFFSET,
+      tri = raisedTriangles(c * PROP_CELL_M, r * PROP_CELL_M, this.standAt, this.terrainAt);
+    if (!tri) return;
+    const body = this.world.createRigidBody(this.R.RigidBodyDesc.fixed()),
+      collider = this.world.createCollider(this.R.ColliderDesc.trimesh(tri.vertices, tri.indices), body).handle;
+    this.groundColliders.add(collider);
+    this.raisedBuilt.set(key, { body, collider });
+  }
+
+  /**
+   * Takes out the raised ground of the cells no loose prop lies within RAISED_REACH_M of, so it doesn't pile up over a
+   * session: once a knocked prop is back on its stand, nothing needs its cell. Built again on the next knock there.
+   */
+  private freeRaisedCells() {
+    if (!this.raisedCells.size) return;
+    const needed = new Set<number>();
+    for (const i of this.loosened) {
+      const body = this.propBodies[i];
+      if (!body) continue;
+      const { x, z } = body.translation(_at);
+      for (
+        let c = Math.floor((x - RAISED_REACH_M) / PROP_CELL_M);
+        c <= Math.floor((x + RAISED_REACH_M) / PROP_CELL_M);
+        c++
+      )
+        for (
+          let r = Math.floor((z - RAISED_REACH_M) / PROP_CELL_M);
+          r <= Math.floor((z + RAISED_REACH_M) / PROP_CELL_M);
+          r++
+        )
+          needed.add(cellKey(c, r));
+    }
+    for (const key of this.raisedCells) {
+      if (needed.has(key)) continue;
+      this.raisedCells.delete(key);
+      const built = this.raisedBuilt.get(key);
+      if (!built) continue; // still queued: built, then freed at the next check
+      this.groundColliders.delete(built.collider);
+      this.world.removeRigidBody(built.body); // and its collider with it
+      this.raisedBuilt.delete(key);
+    }
+  }
+
   private setLoose(i: number) {
     if (this.looseByProp[i]) return;
     this.looseByProp[i] = 1;
@@ -1080,7 +1448,26 @@ export class PhysicsWorld {
     this.loosened.push(i);
     const body = this.propBodies[i];
     if (!body) return;
+    const at = body.translation(_at); // where it is: a moving target is somewhere along its rail
+    this.raiseGroundAround(at.x, at.z);
     body.setBodyType(this.R.RigidBodyType.Dynamic, true);
+    if (this.props[i].round) {
+      // a car moved by the game can't be pushed back, so it hands a bale its own speed; this lets it roll a few metres, slowly
+      body.setAngularDamping(PHYSICS.ROLL_DAMPING_PER_S);
+      if (!this.rolling.includes(i)) this.rolling.push(i);
+    }
+    if (this.props[i].moves) {
+      // it goes on as it was moving: a running moose falls forward
+      const v = this.standVelocity,
+        j = i * 3;
+      _v.x = v[j];
+      _v.y = v[j + 1];
+      _v.z = v[j + 2];
+      body.setLinvel(_v, true);
+      // but not its turn: knocked at the end of its run as it turns about, it would fall spinning
+      _v.x = _v.y = _v.z = 0;
+      body.setAngvel(_v, true);
+    }
     body.enableCcd(true); // thrown at 20 to 40 m/s, it would pass through a wall, which is one triangle thick
   }
 }
@@ -1100,28 +1487,88 @@ function yaw(angle: number) {
  * take it to 230,000 triangles and Rapier's memory from 10 MB to 48 MB, so by the water Rapier's ground is the coarser one.
  */
 function groundTriangles(field: Ground) {
-  const n = field.samples,
-    vertices = new Float32Array(n * n * 3),
-    indices = new Uint32Array((n - 1) * (n - 1) * 6);
-  for (let j = 0, v = 0; j < n; j++)
-    for (let i = 0; i < n; i++, v += 3) {
-      vertices[v] = field.sampleCoord(i);
+  const { nx, nz } = field,
+    vertices = new Float32Array(nx * nz * 3),
+    indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
+  for (let j = 0, v = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++, v += 3) {
+      vertices[v] = field.sampleCoordX(i);
       vertices[v + 1] = field.sampleHeight(i, j);
-      vertices[v + 2] = field.sampleCoord(j);
+      vertices[v + 2] = field.sampleCoordZ(j);
     }
-  for (let j = 0, t = 0; j < n - 1; j++)
-    for (let i = 0; i < n - 1; i++, t += 6) {
-      const k = j * n + i;
-      indices.set([k, k + n, k + 1, k + 1, k + n, k + n + 1], t);
+  for (let j = 0, t = 0; j < nz - 1; j++)
+    for (let i = 0; i < nx - 1; i++, t += 6) {
+      const k = j * nx + i;
+      indices.set([k, k + nx, k + 1, k + 1, k + nx, k + nx + 1], t);
     }
   return { vertices, indices };
 }
 
-/** Every building's walls as one triangle mesh, from below its lowest corner up to its roof's edge. */
-function wallTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>) {
+/**
+ * A solid's outline stood up as the corners of a prism, for Rapier to wrap in a convex hull: to its top over each corner,
+ * from its bottom, or from below its lowest corner on the ground, so nothing slips under it on a slope.
+ */
+function solidPoints(
+  { p, topY, bottomY }: { p: readonly number[]; topY: readonly number[]; bottomY?: number },
+  ground: Pick<Heightfield, 'heightAt'>,
+) {
+  let bottom = bottomY ?? Infinity;
+  if (bottomY === undefined)
+    for (let i = 0; i < p.length; i += 2) bottom = Math.min(bottom, ground.heightAt(p[i]!, p[i + 1]!) - WALL_FOOT_M);
+  const points = new Float32Array(p.length * 3);
+  for (let i = 0, k = 0; i < p.length; i += 2, k += 6)
+    points.set([p[i]!, bottom, p[i + 1]!, p[i]!, topY[i / 2]!, p[i + 1]!], k);
+  return points;
+}
+
+/**
+ * The ground as drawn in the cell from (x0, z0), sampled every RAISED_STEP_M, as a triangle mesh of the squares where it
+ * stands above the terrain; null where it is the terrain throughout. A square that rises on one side only, at a curb,
+ * keeps its low corners, so a prop rolls off the curb rather than meeting a wall.
+ */
+function raisedTriangles(
+  x0: number,
+  z0: number,
+  groundAt: (x: number, z: number) => number,
+  terrainAt: (x: number, z: number) => number,
+) {
+  const n = Math.round(PROP_CELL_M / RAISED_STEP_M) + 1,
+    heights = new Float32Array(n * n),
+    raised = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = x0 + i * RAISED_STEP_M,
+        z = z0 + j * RAISED_STEP_M,
+        h = groundAt(x, z);
+      heights[j * n + i] = h;
+      raised[j * n + i] = h - terrainAt(x, z) > RAISED_MIN_M ? 1 : 0;
+    }
+  const indices: number[] = [];
+  for (let j = 0; j < n - 1; j++)
+    for (let i = 0; i < n - 1; i++) {
+      const k = j * n + i;
+      if (raised[k] | raised[k + 1] | raised[k + n] | raised[k + n + 1])
+        indices.push(k, k + n, k + 1, k + 1, k + n, k + n + 1);
+    }
+  if (!indices.length) return null;
+  const vertices = new Float32Array(n * n * 3);
+  for (let j = 0, v = 0; j < n; j++)
+    for (let i = 0; i < n; i++, v += 3) {
+      vertices[v] = x0 + i * RAISED_STEP_M;
+      vertices[v + 1] = heights[j * n + i];
+      vertices[v + 2] = z0 + j * RAISED_STEP_M;
+    }
+  return { vertices, indices: new Uint32Array(indices) };
+}
+
+/** Every building's walls as one triangle mesh, from below its lowest corner up to its roof's edge, but the `passable` ones. */
+function wallTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>, passable: ReadonlySet<number>) {
   const vertices: number[] = [],
     indices: number[] = [];
+  let index = -1;
   forEachBuilding(data, heightfield, ({ ring, yAt, base }: BuildingShape) => {
+    index++;
+    if (passable.has(index)) return;
     const m = ring.length;
     for (let i = 0; i < m; i++) {
       const a = ring[i],

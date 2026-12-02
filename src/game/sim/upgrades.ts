@@ -11,7 +11,7 @@ export interface CarMods {
 }
 export type Upgrade = keyof CarMods;
 
-export const UPGRADE_ORDER: readonly Upgrade[] = ['engine', 'springs', 'body']; // as the lift's menu lists them
+export const UPGRADE_ORDER: readonly Upgrade[] = ['engine', 'springs', 'body']; // as the garage's shelves list them
 
 export const noMods = (): CarMods => ({ engine: false, springs: false, body: false });
 
