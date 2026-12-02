@@ -24,9 +24,19 @@ Third-party components keep their own licenses:
 - Fonts: Barlow and Barlow Condensed © 2017 The Barlow Project Authors,
   under the SIL Open Font License 1.1 (full text below), served beside the
   pages from their npm packages (src/fonts/barlow.ts).
-- Icons in the wiki: Lucide (ISC License, full text below; some icons are
-  from Feather, MIT License, as its text says), drawn from the npm package
-  @lucide/svelte.
+- Rapier (@dimforge/rapier3d-compat) © Dimforge EURL, under the Apache
+  License 2.0: https://www.apache.org/licenses/LICENSE-2.0 . Served beside
+  the pages as vendor/rapier.mjs, with the licence's text from its npm
+  package as vendor/rapier.LICENSE.txt (vite.config.ts), and loaded by
+  the game (src/game/rapier-lab.ts).
+- Icons in the game and the wiki: Lucide (ISC License, full text below;
+  some icons are from Feather, MIT License, as its text says), drawn from
+  the npm packages @lucide/svelte (the wiki and the game's menus) and
+  lucide (the weapons lab, ?lab=pickadoll).
+- The GitHub and Discord marks on the marketing page: Simple Icons 16.38.1
+  (CC0 1.0, no rights reserved), copied into
+  wiki/src/lib/landing/BrandIcon.svelte. The marks themselves are their
+  owners' trademarks, used only to link to them.
 
 ---
 
@@ -249,8 +259,8 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
-Lucide (icons in the wiki)
---------------------------
+Lucide (icons in the game and the wiki)
+---------------------------------------
 Source: https://lucide.dev
 
 ISC License

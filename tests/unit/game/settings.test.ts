@@ -1,0 +1,231 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  LEGACY_SETTINGS_KEY,
+  SETTINGS,
+  SETTINGS_KEY,
+  Settings,
+  type SettingsStorage,
+} from '../../../src/game/settings.svelte';
+
+/** A storage that holds saved entries, as localStorage would: this store's, and the first pause menu's if given. */
+function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: Map<string, string> } {
+  const map = new Map<string, string>(),
+    put = (key: string, v: unknown) => map.set(key, typeof v === 'string' ? v : JSON.stringify(v));
+  if (saved !== undefined) put(SETTINGS_KEY, saved);
+  if (legacy !== undefined) put(LEGACY_SETTINGS_KEY, legacy);
+  return {
+    saved: map,
+    getItem: k => map.get(k) ?? null,
+    setItem: (k, v) => void map.set(k, v),
+    removeItem: k => void map.delete(k),
+  };
+}
+
+describe('Settings', () => {
+  it('starts from the defaults with no storage, or nothing saved', () => {
+    for (const s of [new Settings(null), new Settings(storage())]) {
+      expect(s.get(SETTINGS.LOOK_SPEED)).toBe(1);
+      expect(s.get(SETTINGS.INVERT_LOOK)).toBe(false);
+      expect(s.get(SETTINGS.CEL_SHADED)).toBe(true);
+      expect(s.get(SETTINGS.OUTLINES)).toBe(true);
+      expect(s.reloadPending).toBe(false);
+    }
+  });
+
+  it('reads what was saved, and nothing it does not understand', () => {
+    expect(new Settings(storage({ version: 1, values: { outlines: false } })).get(SETTINGS.OUTLINES)).toBe(false);
+    for (const broken of [
+      '{not json',
+      { version: 2, values: { outlines: false } }, // a later shape
+      { version: 1, values: { outlines: 'no' } }, // not a boolean
+      { version: 1, values: null },
+    ])
+      expect(new Settings(storage(broken)).get(SETTINGS.OUTLINES)).toBe(true);
+    const unknown = new Settings(storage({ version: 1, values: { 'not-a-setting': false, outlines: false } }));
+    expect(unknown.get(SETTINGS.OUTLINES)).toBe(false); // the rest still read
+  });
+
+  it('reads a look speed only as a number, held inside its range', () => {
+    const speed = (v: unknown) =>
+      new Settings(storage({ version: 1, values: { 'look-speed': v } })).get(SETTINGS.LOOK_SPEED);
+    expect(speed(1.5)).toBe(1.5);
+    expect(speed(99)).toBe(3);
+    expect(speed(0)).toBe(0.25);
+    for (const v of [null, '', false, [], '2', Number.NaN]) expect(speed(v)).toBe(1); // Number() would make most of these 0
+  });
+
+  it('reads what the first pause menu saved, while nothing is saved under the new entry', () => {
+    const old = new Settings(storage(undefined, { lookSpeed: 2, invertY: true }));
+    expect(old.get(SETTINGS.LOOK_SPEED)).toBe(2);
+    expect(old.get(SETTINGS.INVERT_LOOK)).toBe(true);
+    expect(new Settings(storage(undefined, { lookSpeed: null, invertY: 'yes' })).get(SETTINGS.LOOK_SPEED)).toBe(1);
+    const both = new Settings(storage({ version: 1, values: { 'look-speed': 0.5 } }, { lookSpeed: 2 }));
+    expect(both.get(SETTINGS.LOOK_SPEED)).toBe(0.5); // the new entry wins
+    // an entry saved before look speed moved into the store holds only the graphics: the old entry fills the rest
+    const graphicsOnly = new Settings(
+      storage({ version: 1, values: { outlines: false } }, { lookSpeed: 2, invertY: true }),
+    );
+    expect(graphicsOnly.get(SETTINGS.LOOK_SPEED)).toBe(2);
+    expect(graphicsOnly.get(SETTINGS.INVERT_LOOK)).toBe(true);
+    expect(graphicsOnly.get(SETTINGS.OUTLINES)).toBe(false);
+  });
+
+  it('moves what the first pause menu saved to the new entry once, and drops the old entry', () => {
+    const saved = storage(undefined, { lookSpeed: 2, invertY: true });
+    new Settings(saved);
+    expect(saved.saved.has(LEGACY_SETTINGS_KEY)).toBe(false);
+    const next = new Settings(saved);
+    expect(next.get(SETTINGS.LOOK_SPEED)).toBe(2);
+    expect(next.get(SETTINGS.INVERT_LOOK)).toBe(true);
+  });
+
+  it('leaves both entries alone when the new one is of a later shape', () => {
+    const later = JSON.stringify({ version: 2, values: { 'look-speed': 0.5 } }),
+      saved = storage(later, { lookSpeed: 2 });
+    new Settings(saved);
+    expect(saved.saved.get(SETTINGS_KEY)).toBe(later);
+    expect(saved.saved.has(LEGACY_SETTINGS_KEY)).toBe(true);
+  });
+
+  it('saves a change, and the next page load reads it back', () => {
+    const saved = storage(),
+      first = new Settings(saved);
+    first.set(SETTINGS.OUTLINES, false);
+    first.set(SETTINGS.LOOK_SPEED, 1.75);
+    expect(JSON.parse(saved.saved.get(SETTINGS_KEY) ?? '')).toEqual({
+      version: 1,
+      values: { 'look-speed': 1.75, 'invert-look': false, 'cel-shaded': true, outlines: false },
+    });
+    const next = new Settings(saved);
+    expect(next.get(SETTINGS.OUTLINES)).toBe(false);
+    expect(next.get(SETTINGS.LOOK_SPEED)).toBe(1.75);
+  });
+
+  it('holds a slider inside its range, and drops a value it cannot use', () => {
+    const settings = new Settings(null);
+    settings.set(SETTINGS.LOOK_SPEED, 10);
+    expect(settings.get(SETTINGS.LOOK_SPEED)).toBe(3);
+    settings.set(SETTINGS.LOOK_SPEED, Number.NaN); // what an empty number input gives
+    expect(settings.get(SETTINGS.LOOK_SPEED)).toBe(3);
+  });
+
+  it('tells the game when a setting changes, and only then', () => {
+    const settings = new Settings(null),
+      outlines = vi.fn();
+    settings.watch(SETTINGS.OUTLINES, outlines);
+    settings.set(SETTINGS.OUTLINES, true); // already on
+    settings.set(SETTINGS.CEL_SHADED, false); // another setting
+    expect(outlines).not.toHaveBeenCalled();
+    settings.set(SETTINGS.OUTLINES, false);
+    expect(outlines).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('asks for a reload only while a setting read at load differs from what the page loaded with', () => {
+    const settings = new Settings(null);
+    settings.set(SETTINGS.OUTLINES, false); // applies live
+    settings.set(SETTINGS.LOOK_SPEED, 2);
+    expect(settings.reloadPending).toBe(false);
+    settings.set(SETTINGS.CEL_SHADED, false);
+    expect(settings.reloadPending).toBe(true);
+    expect(settings.waitingForReload).toEqual([SETTINGS.CEL_SHADED]);
+    settings.set(SETTINGS.CEL_SHADED, true); // back to what the page has
+    expect(settings.reloadPending).toBe(false);
+  });
+
+  it('makes Outlines unavailable while the page has the cel-shaded style, whose ink it is, off', () => {
+    const settings = new Settings(null);
+    expect(settings.isAvailable(SETTINGS.OUTLINES)).toBe(true);
+    expect(settings.isAvailable(SETTINGS.CEL_SHADED)).toBe(true); // requires nothing
+    settings.set(SETTINGS.CEL_SHADED, false); // still drawn cel-shaded, with its ink, until the reload
+    expect(settings.isAvailable(SETTINGS.OUTLINES)).toBe(true);
+    const plain = new Settings(storage({ version: 1, values: { 'cel-shaded': false } }));
+    expect(plain.isAvailable(SETTINGS.OUTLINES)).toBe(false);
+    plain.set(SETTINGS.CEL_SHADED, true); // no ink to switch until the reload
+    expect(plain.isAvailable(SETTINGS.OUTLINES)).toBe(false);
+  });
+
+  it('keeps going when the browser refuses to read or to save', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}),
+      refused: SettingsStorage = {
+        getItem: () => {
+          throw new Error('SecurityError');
+        },
+        setItem: () => {
+          throw new Error('QuotaExceededError');
+        },
+        removeItem: () => {},
+      },
+      settings = new Settings(refused);
+    expect(settings.get(SETTINGS.LOOK_SPEED)).toBe(1);
+    settings.set(SETTINGS.OUTLINES, false);
+    expect(settings.get(SETTINGS.OUTLINES)).toBe(false);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
+
+/** An address that starts as `search` and records each query string the store writes into it. */
+function address(search: string) {
+  const written: string[] = [];
+  return {
+    written,
+    search: () => written.at(-1) ?? search,
+    replace: (next: string) => void written.push(next),
+  };
+}
+
+describe('Settings from the address', () => {
+  it('takes a value the address gives for the visit, over what was saved, without saving it', () => {
+    const saved = storage({ version: 1, values: { outlines: true, 'look-speed': 2 } }),
+      settings = new Settings(saved, address('?dev&outlines=off&look-speed=1,5'));
+    expect(settings.get(SETTINGS.OUTLINES)).toBe(false);
+    expect(settings.get(SETTINGS.LOOK_SPEED)).toBe(1.5);
+    expect(settings.reloadPending).toBe(false); // the page loaded with them
+    settings.set(SETTINGS.INVERT_LOOK, true); // saving another one keeps what was saved for these two
+    expect(JSON.parse(saved.saved.get(SETTINGS_KEY) ?? '').values).toMatchObject({
+      outlines: true,
+      'look-speed': 2,
+      'invert-look': true,
+    });
+  });
+
+  it('reads on and off as the console does, holds a slider in its range, and leaves out what it cannot use', () => {
+    const read = (search: string) => new Settings(null, address(search));
+    expect(read('?outlines=nej').get(SETTINGS.OUTLINES)).toBe(false);
+    expect(read('?invert-look=YES').get(SETTINGS.INVERT_LOOK)).toBe(true);
+    expect(read('?look-speed=99').get(SETTINGS.LOOK_SPEED)).toBe(SETTINGS.LOOK_SPEED.max);
+    for (const search of ['?outlines=maybe', '?outlines=', '?look-speed=fast', '?look-speed=']) {
+      const s = read(search);
+      expect(s.get(SETTINGS.OUTLINES)).toBe(true);
+      expect(s.get(SETTINGS.LOOK_SPEED)).toBe(1);
+    }
+  });
+
+  it('writes a change into the address when the address gives that setting, and only then', () => {
+    const at = address('?dev&outlines=off'),
+      saved = storage(),
+      settings = new Settings(saved, at);
+    settings.set(SETTINGS.OUTLINES, true);
+    expect(at.written).toEqual(['?dev&outlines=on']);
+    expect(JSON.parse(saved.saved.get(SETTINGS_KEY) ?? '').values.outlines).toBe(true); // a change is the player's: saved
+    settings.set(SETTINGS.LOOK_SPEED, 1.25);
+    expect(at.written).toHaveLength(1); // not in the address: saved only
+  });
+
+  it('saves a choice that the address already shows, so it outlasts the address', () => {
+    const saved = storage({ version: 1, values: { 'look-speed': 2, outlines: true } }),
+      settings = new Settings(saved, address('?look-speed=1&outlines=off'));
+    settings.reset(); // look speed already shows its default, 1, through the address; the saved 2 must go
+    settings.set(SETTINGS.OUTLINES, false); // already off through the address; saved on
+    expect(JSON.parse(saved.saved.get(SETTINGS_KEY) ?? '').values).toMatchObject({ 'look-speed': 1, outlines: false });
+  });
+
+  it('puts every setting back to its default, in the address too', () => {
+    const at = address('?look-speed=2'),
+      settings = new Settings(storage({ version: 1, values: { outlines: false } }), at);
+    settings.reset();
+    expect(settings.get(SETTINGS.OUTLINES)).toBe(true);
+    expect(settings.get(SETTINGS.LOOK_SPEED)).toBe(1);
+    expect(at.written).toEqual(['?look-speed=1']);
+  });
+});

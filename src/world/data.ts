@@ -119,12 +119,15 @@ export interface Label {
   k: string;
 }
 
+/** world bounds [x0, z0, x1, z1] (m): west, north, east and south edges; the origin is at Torget, not the middle */
+export type WorldBounds = [number, number, number, number];
+
 export interface WorldData {
-  /** side of the square world (m) */
-  size: number;
-  /** elevation samples per side */
-  n: number;
-  /** row-major heights in decimetres */
+  bounds: WorldBounds;
+  /** elevation samples along x (west to east) and along z (north to south), on square cells from edge to edge */
+  nx: number;
+  nz: number;
+  /** row-major heights in decimetres: nz rows of nx, from the north-west corner */
   elev: number[];
   b: Building[];
   r: Road[];
@@ -171,6 +174,16 @@ export type WaterwayKind = (typeof WaterwayKind)[keyof typeof WaterwayKind];
 
 /** carriageway width of each road class (m), indexed by RoadClass */
 export const ROAD_WIDTH_M = [9, 7.5, 5.5, 3.5, 2.6, 1.5] as const satisfies Record<RoadClass, number>;
+
+/**
+ * What a road is surfaced with (#399), so its ribbon, the streetscape's patches beside it and the ground texture under it
+ * can't disagree: its surface=* tag when mapped, else by class. In Vrigstad an untagged car road is asphalt, an
+ * untagged track gravel and an untagged path a sandy unpaved one. Surface is declared below; a const read at call time.
+ */
+export function surfaceOf(road: Pick<Road, 'c' | 'sf'>): Surface {
+  if (road.sf) return road.sf;
+  return road.c === RoadClass.TRACK ? Surface.GRAVEL : road.c === RoadClass.PATH ? Surface.UNPAVED : Surface.ASPHALT;
+}
 
 // Streetscape codes (#187), as tools/process.py assigns them. 0 is always "not mapped".
 export const RoadUse = {

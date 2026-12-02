@@ -2,9 +2,11 @@
 // terrain wears and the minimap shows. The trees' shadows are baked in once they are placed.
 // Moved from src/game/main.ts (#177).
 import * as THREE from 'three';
+import { alongEdge } from '../../world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '../../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type Road, type WorldData } from '../../world/data';
+import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '../../world/data';
 import { polygonArea as polyArea } from '../../world/polygon';
+import { SOFTNESS } from '../../world/roads';
 import { type ShoreLayout, STRETCH_M } from '../../world/shore';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '../../world/water-shapes';
 
@@ -21,26 +23,43 @@ const WATER_PAINT = '#4d7774',
   LAKE_BANK_PAINT_M = 8, // earth inside a lake's mapped shore (m)
   SHORE_BAND_M = 2.6; // the sand or gravel band along a shore stretch (m)
 // each road class's asphalt or gravel, from primary to path
-const ROAD_PAINT = ['#55585a', '#5d6062', '#66696a', '#77776f', '#a08c6c', '#b8ab90'];
+// the road under each ribbon, by its surface (surfaceOf, #399), a shade lighter than the ribbon: one asphalt for every
+// car road, so the paint shows no step at a junction either. The minimap reads the same canvas.
+const ROAD_PAINT: Record<Surface, string> = {
+  [Surface.UNKNOWN]: '#66696a',
+  [Surface.ASPHALT]: '#66696a',
+  [Surface.PAVING]: '#807a71',
+  [Surface.CONCRETE]: '#918f8a',
+  [Surface.GRAVEL]: '#a08c6c',
+  [Surface.UNPAVED]: '#b8ab90',
+  [Surface.GRASS]: '#93a16e',
+};
 
-/** The painted ground; `P` turns a world coordinate into canvas pixels, `K` is pixels per metre. */
+/**
+ * The painted ground over the world's bounds; `Px` and `Pz` turn a world x or z into canvas pixels, `K` is pixels per
+ * metre, the same along both axes, so the canvas is as much taller or shorter than wide as the world is.
+ */
 export class GroundTexture {
   readonly canvas: HTMLCanvasElement;
   readonly texture: THREE.CanvasTexture;
   readonly K: number;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly half: number;
+  private readonly x0: number;
+  private readonly z0: number;
   private readonly bridgeRoads: readonly Road[];
 
   constructor(D: WorldData, { coarse, maxTextureSize, maxAnisotropy, shore }: GroundTextureOptions) {
-    const S = D.size,
+    const [x0, z0, x1, z1] = D.bounds,
       CW = coarse || maxTextureSize < 4096 ? 2048 : 4096,
-      K = CW / S;
-    this.half = S / 2;
+      K = CW / (x1 - x0),
+      CH = Math.round((z1 - z0) * K);
+    this.x0 = x0;
+    this.z0 = z0;
     this.K = K;
     this.bridgeRoads = D.r.filter(r => r.br);
     const tex2d = document.createElement('canvas');
-    tex2d.width = tex2d.height = CW;
+    tex2d.width = CW;
+    tex2d.height = CH;
     const ctx = tex2d.getContext('2d')!;
     this.canvas = tex2d;
     this.ctx = ctx;
@@ -50,7 +69,7 @@ export class GroundTexture {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.fillStyle = '#9db87a';
-      ctx.fillRect(0, 0, CW, CW);
+      ctx.fillRect(0, 0, CW, CH);
       const fillLand = (k: number) => {
         ctx.fillStyle = land[k];
         ctx.beginPath();
@@ -67,7 +86,7 @@ export class GroundTexture {
       };
       for (let i = 0; i < 2600; i++) {
         const cx = nr() * CW,
-          cy = nr() * CW,
+          cy = nr() * CH,
           r = (6 + nr() * 24) * K,
           g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r),
           c = ['143,176,111', '169,196,134', '120,150,95', '179,201,141'][i % 4];
@@ -79,7 +98,7 @@ export class GroundTexture {
       ctx.globalAlpha = 0.45;
       for (const c of ['#86a866', '#b0c88e', '#7c9d5c', '#c3cf98']) {
         ctx.fillStyle = c;
-        for (let i = 0; i < 40000; i++) ctx.fillRect(nr() * CW, nr() * CW, 1 + nr() * 1.5, 1 + nr() * 1.5);
+        for (let i = 0; i < 40000; i++) ctx.fillRect(nr() * CW, nr() * CH, 1 + nr() * 1.5, 1 + nr() * 1.5);
       }
       ctx.globalAlpha = 1;
       for (let k = 0; k < 7; k++) if (!GRASS.includes(k)) fillLand(k);
@@ -130,22 +149,18 @@ export class GroundTexture {
       }
       // the lakes' banks: a narrow band past the mapped shore, and a wide one inside it, where a bank that drops steeply
       // to the water stands above it (the rest of that band lies under the surface)
-      const edge = S / 2 - 0.5, // not where the world's edge cuts a lake
-        shoreLines = () => {
-          ctx.beginPath();
-          for (const w of D.w)
-            for (const r of w)
-              for (let i = 0; i < r.length; i += 2) {
-                const j = (i + 2) % r.length;
-                if (
-                  (Math.abs(r[i]) > edge && Math.abs(r[j]) > edge) ||
-                  (Math.abs(r[i + 1]) > edge && Math.abs(r[j + 1]) > edge)
-                )
-                  continue;
-                trace([r[i], r[i + 1], r[j], r[j + 1]]);
-              }
-          ctx.stroke();
-        };
+      // not where the world's edge cuts a lake
+      const shoreLines = () => {
+        ctx.beginPath();
+        for (const w of D.w)
+          for (const r of w)
+            for (let i = 0; i < r.length; i += 2) {
+              const j = (i + 2) % r.length;
+              if (alongEdge(D.bounds, r[i], r[i + 1], r[j], r[j + 1], 0.5)) continue;
+              trace([r[i], r[i + 1], r[j], r[j + 1]]);
+            }
+        ctx.stroke();
+      };
       ctx.strokeStyle = 'rgba(140,122,88,.6)';
       ctx.lineWidth = 2 * BANK_EARTH_M * K;
       shoreLines();
@@ -157,15 +172,26 @@ export class GroundTexture {
       ctx.lineWidth = 2 * LAKE_BANK_PAINT_M * K;
       shoreLines();
       ctx.restore();
+      // softest first, so where two surfaces of a class cross the harder one is painted on top, as the ribbons draw it;
+      // a fixed order, not the data's, so an OSM refresh can't flip it
+      const surfaceByRoad = D.r.map(r => surfaceOf(r)),
+        used = [...new Set(surfaceByRoad)].sort((a, b) => SOFTNESS[b] - SOFTNESS[a] || a - b);
       for (const pass of [2, 1, 0])
         for (const c of [5, 4, 3, 2, 1, 0]) {
           // 2: soft outer edge of the verge, 1: gravel verge, 0: the road
           if (pass && c > 3) continue;
-          ctx.strokeStyle = pass === 2 ? 'rgba(179,167,140,.35)' : pass ? '#b3a78c' : ROAD_PAINT[c];
           ctx.lineWidth = (ROAD_W[c] + (pass === 2 ? 4.4 : pass ? 2.4 : 0)) * K;
-          ctx.beginPath();
-          for (const r of D.r) if (r.c === c && !r.br) trace(r.p); // not under a bridge: the channel bed shows there
-          ctx.stroke();
+          const stroke = (style: string, keep: (ri: number) => boolean) => {
+            ctx.strokeStyle = style;
+            ctx.beginPath();
+            D.r.forEach((r, ri) => {
+              if (r.c === c && !r.br && keep(ri)) trace(r.p); // not under a bridge: the channel bed shows there
+            });
+            ctx.stroke();
+          };
+          if (pass) stroke(pass === 2 ? 'rgba(179,167,140,.35)' : '#b3a78c', () => true);
+          // the road one path per surface, so roads of one surface still join without a seam
+          else for (const sf of used) stroke(ROAD_PAINT[sf], ri => surfaceByRoad[ri] === sf);
         }
       ctx.shadowColor = 'rgba(0,0,0,.45)';
       ctx.shadowBlur = 3 * K; // contact shadow around every footprint
@@ -182,11 +208,12 @@ export class GroundTexture {
     this.texture = texture;
   }
 
-  P = (v: number) => (v + this.half) * this.K;
+  Px = (x: number) => (x - this.x0) * this.K;
+  Pz = (z: number) => (z - this.z0) * this.K;
   private trace = (p: readonly number[], close?: boolean) => {
-    const { ctx, P } = this;
-    ctx.moveTo(P(p[0]), P(p[1]));
-    for (let i = 2; i < p.length; i += 2) ctx.lineTo(P(p[i]), P(p[i + 1]));
+    const { ctx, Px, Pz } = this;
+    ctx.moveTo(Px(p[0]), Pz(p[1]));
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(Px(p[i]), Pz(p[i + 1]));
     if (close) ctx.closePath();
   };
 
@@ -199,7 +226,7 @@ export class GroundTexture {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const r of this.bridgeRoads) {
-      ctx.strokeStyle = ROAD_PAINT[r.c];
+      ctx.strokeStyle = ROAD_PAINT[surfaceOf(r)];
       ctx.lineWidth = ROAD_W[r.c];
       ctx.beginPath();
       ctx.moveTo(r.p[0], r.p[1]);
@@ -209,14 +236,17 @@ export class GroundTexture {
     ctx.restore();
   }
 
-  /** Bakes a soft shadow under every tree into the texture (the minimap shows them too); `spots` is x, z, scale per tree. */
-  bakeTreeShadows(spots: readonly number[], blobTex: CanvasImageSource) {
-    const { ctx, K, P } = this,
+  /**
+   * Bakes a soft shadow under every tree into the texture (the minimap shows them too); `spots` is x, z, scale per
+   * tree, and a shadow's radius is `radiusM` at scale 1.
+   */
+  bakeTreeShadows(spots: readonly number[], blobTex: CanvasImageSource, alpha = 0.5, radiusM = 3.4) {
+    const { ctx, K, Px, Pz } = this,
       N = spots.length / 3;
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = alpha;
     for (let i = 0; i < N; i++) {
-      const r = 3.4 * spots[i * 3 + 2] * K;
-      ctx.drawImage(blobTex, P(spots[i * 3]) - r, P(spots[i * 3 + 1]) - r, r * 2, r * 2);
+      const r = radiusM * spots[i * 3 + 2] * K;
+      ctx.drawImage(blobTex, Px(spots[i * 3]) - r, Pz(spots[i * 3 + 1]) - r, r * 2, r * 2);
     }
     ctx.globalAlpha = 1;
     this.texture.needsUpdate = true;

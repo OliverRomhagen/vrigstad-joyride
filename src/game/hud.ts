@@ -2,6 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts passes in what the HUD reads from the rest of the game.
 import type { Label } from '../world/data';
 import type { RoadNetwork } from '../world/roads';
+import { CarMode } from './cars';
 import { fmtKr, TRISS_KR } from './economy';
 import { LOW_HP } from './health';
 import { MAX_STARS } from './police';
@@ -15,12 +16,13 @@ type Point = { x: number; z: number };
 export interface HudDeps {
   $(id: string): HTMLElement;
   ground: HTMLCanvasElement; // the painted ground texture the minimap is cut from
-  P(v: number): number; // world x or z (m) to a pixel on `ground`
+  Px(x: number): number; // world x (m) to a pixel column on `ground`
+  Pz(z: number): number; // world z (m) to a pixel row on `ground`
   K: number; // pixels of `ground` per metre
   paintBridgeRoads(ctx: CanvasRenderingContext2D): void; // the roads `ground` leaves out under the bridges, in world metres
   roads: Pick<RoadNetwork, 'nearestRoad' | 'lines'>;
   labels: readonly Label[];
-  cars: readonly (Point & { mode: string })[];
+  cars: readonly (Point & { mode: CarMode })[];
   places: readonly (Point & { kind: string })[];
   readonly stars: number;
   readonly pcar: unknown; // the player's car, which the minimap leaves out
@@ -151,10 +153,10 @@ export class Hud {
   /** T is where the player (or their car) is, and its heading `h`. */
   drawMini(T: Point & { h: number }) {
     const { mctx, MW } = this,
-      { ground, P, K, cars, pcar, blink, places } = this.g;
+      { ground, Px, Pz, K, cars, pcar, blink, places } = this.g;
     mctx.fillStyle = '#6f9a5e';
     mctx.fillRect(0, 0, MW, MW);
-    mctx.drawImage(ground, P(T.x - MR), P(T.z - MR), MR * 2 * K, MR * 2 * K, 0, 0, MW, MW);
+    mctx.drawImage(ground, Px(T.x - MR), Pz(T.z - MR), MR * 2 * K, MR * 2 * K, 0, 0, MW, MW);
     // the bridge roads over it, in world metres: the same square as the copy above, scaled to the minimap
     const s = MW / (2 * MR);
     mctx.setTransform(s, 0, 0, s, (MR - T.x) * s, (MR - T.z) * s);
@@ -165,8 +167,8 @@ export class Hud {
       const dx = c.x - T.x,
         dz = c.z - T.z;
       if (c === pcar || Math.abs(dx) > MR || Math.abs(dz) > MR) continue;
-      mctx.fillStyle = c.mode === 'police' ? (blink ? '#2f6bff' : '#ff3b30') : '#ffffff';
-      const s = c.mode === 'police' ? 12 : 6;
+      mctx.fillStyle = c.mode === CarMode.POLICE ? (blink ? '#2f6bff' : '#ff3b30') : '#ffffff';
+      const s = c.mode === CarMode.POLICE ? 12 : 6;
       mctx.fillRect(q(dx) - s / 2, q(dz) - s / 2, s, s);
     }
     mctx.lineWidth = 3;

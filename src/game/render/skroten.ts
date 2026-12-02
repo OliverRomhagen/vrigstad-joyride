@@ -3,18 +3,22 @@
 // The layout comes from skroten-yard.ts; the static parts are baked into one mesh, so the yard costs a handful of draw calls.
 import * as THREE from 'three';
 import { makeRnd } from '../../world/random';
+import { col, srgb } from '../../world/three-legacy';
 import type { BoxPart } from '../box-part';
 import {
   type Carport,
   CONTAINERS,
+  FENCE_PANEL_M,
   floorAt,
+  floorLevel,
   HUT,
+  hallLevels,
   LIFT_RING_M,
   OWNER_UV,
   PROP_SIZE,
   RAMP_M,
   SALE_SIGN,
-  WORKSHOP_DOOR,
+  SHED_WALL_M,
   type Workshop,
   type WorkshopProp,
   YARD,
@@ -28,10 +32,9 @@ import {
 } from '../skroten-yard';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
-import { BODY_NODE, CIVILIAN_CAR_TYPES, VEHICLES } from './vehicle-registry';
+import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
-const PANEL_M = 3; // a sheet of the fence, and the gap between its posts
 const SELLS_MIN_W_M = 1.5; // the SÄLJER BILAR board is left out where the fence leaves it less room than this
 const FENCE_COLOURS = ['#8b8f91', '#9a6a4a', '#6f7c86', '#a3a7a3', '#7e4a30', '#86847a'];
 const WIRE_HEIGHTS_M = [2.45, 2.65, 2.85];
@@ -54,9 +57,7 @@ const YARD_TEX_PX = 1024; // the dirty asphalt's width in pixels, over the yard'
 const CONTAINER_H_M = 2.6;
 // the workshop as it stands: one storey of pale brick with a dark blue clad wing, a brown band under the eaves, and a cream gabled hall
 // with a rusty roof rising behind
-const HALL_H_M = 6, // the walls, from the floor at the door
-  HALL_MIN_H_M = 3.8, // and at least this over the floor where it is highest
-  HALL_WALL_M = 0.25,
+const HALL_WALL_M = 0.25,
   GABLE_RISE_M = 2.6, // the gabled hall's ridge over the walls' top
   CLAD_RIB_M = 0.5,
   BRICK = '#cfc8b8',
@@ -68,8 +69,7 @@ const HALL_H_M = 6, // the walls, from the floor at the door
   CONCRETE = '#8e8b84',
   WINDOW_EVERY_M = 3.6;
 // the carport: wooden walls and posts under a long gabled roof of rusty sheet
-const SHED_WALL_M = 3.4,
-  SHED_RISE_M = 2,
+const SHED_RISE_M = 2,
   WOOD = '#6b4a32';
 
 /** What the yard's meshes read from the rest of the game. */
@@ -80,6 +80,11 @@ export interface SkrotenMeshDeps {
   coarse: boolean; // a phone: the cars keep their simple shapes, the models cost too many triangles, and nothing casts a shadow
   /** A car model's loaded scene, shared with the cars on the road (VehicleVisuals.template); read, never changed. */
   carModel(definition: { id: string; url: string }): Promise<THREE.Object3D>;
+  /**
+   * Where Plåt-Pelle stands, in the yard's own metres (u along the road, v into the yard): his place in the game
+   * (OWNER_UV) when left out. The wiki's garage stands him right by the ring, where a window of any shape shows him.
+   */
+  ownerUV?: { u: number; v: number };
 }
 
 /** The yard and Plåt-Pelle; `update` turns him towards you. */
@@ -122,7 +127,7 @@ export class SkrotenMeshes {
     // the fence, panel by panel, each on the ground under it
     for (const f of layout.fence) {
       const len = Math.hypot(f.u1 - f.u0, f.v1 - f.v0),
-        n = Math.max(1, Math.round(len / PANEL_M)),
+        n = Math.max(1, Math.round(len / FENCE_PANEL_M)),
         step = len / n,
         turn = -Math.atan2(f.v1 - f.v0, f.u1 - f.u0);
       for (let i = 0; i <= n; i++) {
@@ -340,9 +345,10 @@ export class SkrotenMeshes {
     scene.add(...built);
 
     const owner = platPelle();
-    const at = yardToWorld(OWNER_UV.u, OWNER_UV.v);
+    const { u, v } = g.ownerUV ?? OWNER_UV;
+    const at = yardToWorld(u, v);
     owner.position.set(at.x, heightAt(at.x, at.z), at.z);
-    const road = yardToWorld(OWNER_UV.u, OWNER_UV.v - 1);
+    const road = yardToWorld(u, v - 1);
     this.ownerH = Math.atan2(road.x - at.x, at.z - road.z); // looks towards the road until you come
     owner.rotation.y = -this.ownerH;
     scene.add(owner);
@@ -390,7 +396,7 @@ export class SkrotenMeshes {
     this.nearCars = group;
   }
 
-  /** Turns Plåt-Pelle towards you while you are near. */
+  /** Turns Plåt-Pelle towards you while you are near, and swaps the yard's cars for their models as you come. */
   update(dt: number, you: { x: number; z: number }) {
     const fromMiddle = Math.hypot(you.x - this.middle.x, you.z - this.middle.z);
     if (this.loadNear && fromMiddle < CAR_LOAD_M) {
@@ -542,7 +548,7 @@ function dirtyAsphalt(w: number, h: number) {
 
 // an sRGB colour darkened by k
 function shade(hex: string, k: number) {
-  return '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
+  return '#' + srgb(hex).multiplyScalar(k).getHexString();
 }
 
 // a shipping container, length w along x and width d along z, standing on y = 0: corrugated sides, corner posts and rails, and at +x
@@ -667,7 +673,7 @@ const lowestUnder = (p: readonly number[], heightAt: SkrotenMeshDeps['heightAt']
 function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
   const pieces: THREE.BufferGeometry[] = [],
     p = ws.outline,
-    level = (x: number, z: number) => ws.floor.a + ws.floor.bx * x + ws.floor.cz * z,
+    level = (x: number, z: number) => floorLevel(ws, x, z),
     lo = lowestUnder(p, heightAt),
     base = lo - 0.5,
     xs = p.filter((_, i) => i % 2 === 0),
@@ -675,12 +681,7 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
     [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)],
     wingX = x0 + (x1 - x0) * 0.25; // walls west of this are the clad wing
   const { doorWall: dw, doorFrom, doorTo } = ws,
-    doorMid = (doorFrom + doorTo) / 2,
-    doorFoot = level(dw.x0 + dw.ux * doorMid, dw.z0 + dw.uz * doorMid),
-    doorTop = doorFoot + WORKSHOP_DOOR.h;
-  let highest = -Infinity;
-  for (let i = 0; i < p.length; i += 2) highest = Math.max(highest, level(p[i]!, p[i + 1]!));
-  const top = Math.max(doorFoot + HALL_H_M, highest + HALL_MIN_H_M); // the walls' level top
+    { doorFoot, doorTop, top } = hallLevels(ws); // top: the walls' level top
   for (const w of ws.walls) {
     const clad = Math.max(w.x0, w.x0 + w.ux * w.len) < wingX,
       colour = clad ? CLAD : BRICK,
@@ -869,14 +870,14 @@ function flatten(root: THREE.Object3D) {
     rest: THREE.BufferGeometry[] = [],
     v = new THREE.Vector3(),
     nm = new THREE.Matrix3(),
-    white = new THREE.Color(1, 1, 1);
+    white = col(0xffffff);
   const under = (n: THREE.Object3D, a: THREE.Object3D) => {
     for (let o: THREE.Object3D | null = n; o; o = o.parent) if (o === a) return true;
     return false;
   };
   root.traverse(n => {
     if (!(n instanceof THREE.Mesh)) return;
-    const isPaint = !!body && under(n, body) && (n === body || n.name.startsWith(BODY_NODE + '_')), // as VehicleVisuals.paint picks it
+    const isPaint = !!body && under(n, body) && isPaintedPanel(n.name), // as VehicleVisuals.paint picks it
       src = n.geometry as THREE.BufferGeometry,
       idx = src.index,
       P = src.attributes.position!,

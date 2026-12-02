@@ -12,13 +12,14 @@ import {
   RoadUse,
   StreetParking,
   Surface,
+  surfaceOf,
   type WorldData,
 } from './data';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon, polygonBounds, segmentDistance } from './polygon';
 import { mitreAt, resample, ribbonEdges, STEP_M } from './polyline';
 import { hash01 } from './random';
-import { nodeKey, type Point, type RoadNetwork, roadLiftM } from './roads';
+import { nodeKey, type Point, type RoadNetwork, ribbonLiftM, roadLiftM } from './roads';
 import type { SideSpec, Source, StreetSides } from './streetscape-rules';
 
 // ---------- cross-section and junction constants (game-design values; mapped values win where OSM has them) ----------
@@ -288,7 +289,12 @@ interface RoadSamples {
   ms: number[];
 }
 
-function sampleRoad(p: readonly Point[], c: RoadClass, heightfield: Pick<Heightfield, 'heightAt'>): RoadSamples {
+function sampleRoad(
+  p: readonly Point[],
+  c: RoadClass,
+  lift: number,
+  heightfield: Pick<Heightfield, 'heightAt'>,
+): RoadSamples {
   const q = resample(p, STEP_M);
   const s: number[] = [0];
   for (let i = 1; i < q.length; i++) s.push(s[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
@@ -300,7 +306,6 @@ function sampleRoad(p: readonly Point[], c: RoadClass, heightfield: Pick<Heightf
     vs.push(s[i]);
   }
   const W = ROAD_WIDTH_M[c];
-  const lift = roadLiftM(c);
   const edge: [V2, V2][] = [];
   const edgeY: [number, number][] = [];
   const mn: V2[] = [];
@@ -379,7 +384,7 @@ interface CornerPlan {
 export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   const { data, roads, heightfield, buildings, water, sides } = inp;
   const lines = roads.lines;
-  const samples = lines.map(r => (r.p.length > 1 ? sampleRoad(r.p, r.c, heightfield) : null));
+  const samples = lines.map(r => (r.p.length > 1 ? sampleRoad(r.p, r.c, ribbonLiftM(r), heightfield) : null));
   const surface = soup();
   const markings = soup();
   const lotMarkings = soup();
@@ -554,8 +559,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
             b,
             k: K,
             kOuter,
-            liftA: roadLiftM(lines[A.ri].c),
-            liftB: roadLiftM(lines[B.ri].c),
+            liftA: ribbonLiftM(lines[A.ri]),
+            liftB: ribbonLiftM(lines[B.ri]),
             cls,
             stub: null,
           });
@@ -564,14 +569,14 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
           const [real, other, n, d, aOther, depth] = stripA ? [a, b, nB, B.d, aB, depthA] : [b, a, nA, A.d, aA, depthB];
           const inner: V2 = [K[0] + d[0] * aOther, K[1] + d[1] * aOther];
           const stub = { inner, outer: [inner[0] + n[0] * depth, inner[1] + n[1] * depth] as V2 };
-          const liftReal = roadLiftM(lines[real.ri].c);
+          const liftReal = ribbonLiftM(lines[real.ri]);
           plans.push({
             a: real,
             b: other,
             k: K,
             kOuter,
             liftA: liftReal,
-            liftB: roadLiftM(lines[other.ri].c),
+            liftB: ribbonLiftM(lines[other.ri]),
             cls,
             stub,
           });
@@ -656,7 +661,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     const d: V2 = [t[0] / tl, t[1] / tl];
     const n: V2 = [-d[1], d[0]];
     const half = ROAD_WIDTH_M[lines[ri].c] / 2;
-    const lift = roadLiftM(lines[ri].c) + MARKING_LIFT_M;
+    const lift = ribbonLiftM(lines[ri]) + MARKING_LIFT_M;
     for (let o = -half + ZEBRA_GAP_M; o + ZEBRA_BAR_M <= half - ZEBRA_GAP_M + 1e-9; o += ZEBRA_BAR_M + ZEBRA_GAP_M) {
       const corners = [
         [o, -ZEBRA_LENGTH_M / 2],
@@ -878,7 +883,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
 
   function emitRun(ri: number, side: -1 | 1, run: Station[], rs: RoadSamples, L: number) {
     const sp = sideSpec(ri, side);
-    const lift = roadLiftM(lines[ri].c);
+    const lift = ribbonLiftM(lines[ri]);
     const src = SOURCES.indexOf(sp.source);
     const tone = hash01(data.r[ri].i ?? ri, side, 'tone') * 2 - 1;
     const surf = sp.surface;
@@ -957,7 +962,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       const out = [b.n[0] + a.n[0], 0, b.n[1] + a.n[1]];
       const toward = [-out[0], 0, -out[2]];
       if (a.bay || b.bay)
-        quad(roadPatches[lines[ri].c], a.e, a.b0, b.b0, b.e, [0, 1, 0], Part.ROAD, src, Surface.ASPHALT, tone);
+        quad(roadPatches[lines[ri].c], a.e, a.b0, b.b0, b.e, [0, 1, 0], Part.ROAD, src, surfaceOf(lines[ri]), tone);
       quad(surface, a.b0, a.t0, b.t0, b.b0, toward, Part.CURB_FACE, src, surf, tone);
       quad(surface, a.t0, a.t1, b.t1, b.t0, [0, 1, 0], Part.CURB_TOP, src, surf, tone);
       if (sp.vergeM > 0) quad(surface, a.t1, a.t2, b.t2, b.t1, [0, 1, 0], Part.VERGE, src, Surface.GRASS, tone);
@@ -1020,7 +1025,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     const sp = sideSpec(ri, side);
     const depth = BAY_DEPTH_M[sp.orientation];
     const step = BAY_LENGTH_M[sp.orientation];
-    const lift = roadLiftM(lines[ri].c) + raise + MARKING_LIFT_M;
+    const lift = ribbonLiftM(lines[ri]) + raise + MARKING_LIFT_M;
     const put = (s: number, da: number, db: number, along: number) => {
       const [i, f] = locate(rs, s);
       const [j, g] = locate(rs, s + along);
@@ -1109,6 +1114,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     }
     const kY = heightfield.heightAt(ka[0], ka[1]) + (plan.liftA + plan.liftB) / 2;
     const kp = [ka[0], kY, ka[1]];
+    // the wedge is drawn as the bigger road, so it wears that road's surface
+    const wedgeSurface = surfaceOf(lines[plan.cls === lines[plan.a.ri].c ? plan.a.ri : plan.b.ri]);
     for (let k = 1; k < pts.length; k++) {
       const a = pts[k - 1];
       const b = pts[k];
@@ -1122,7 +1129,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       quad(surface, a.t1, a.t3, b.t3, b.t1, [0, 1, 0], Part.SIDEWALK, src, surf, 0);
       quad(surface, a.t3, a.g3, b.g3, b.t3, out, Part.SKIRT, src, surf, 0);
       // the wedge between the curb's curve and the corner the two ribbons leave open, at road level
-      tri(roadPatches[plan.cls], kp, a.e, b.e, [0, 1, 0], Part.ROAD, src, Surface.ASPHALT, 0);
+      tri(roadPatches[plan.cls], kp, a.e, b.e, [0, 1, 0], Part.ROAD, src, wedgeSurface, 0);
     }
     if (stub) {
       // the stub's end cap, so it never shows an open edge
@@ -1381,9 +1388,11 @@ export function sidewalkCentreM(
 
 // ---------- terrain cutting ----------
 export interface GridLike {
-  /** samples per side */
-  samples: number;
-  sampleCoord(i: number): number;
+  /** samples along x and along z, on square cells */
+  nx: number;
+  nz: number;
+  sampleCoordX(i: number): number;
+  sampleCoordZ(j: number): number;
 }
 
 /**
@@ -1392,9 +1401,9 @@ export interface GridLike {
  * Heightfield.heightAt does. Input and output are flat [x, z × 3, ...].
  */
 export function cutToTerrain(tris: readonly number[], grid: GridLike): number[] {
-  const x0 = grid.sampleCoord(0);
-  const cell = grid.sampleCoord(1) - x0;
-  const n = grid.samples;
+  const x0 = grid.sampleCoordX(0);
+  const z0 = grid.sampleCoordZ(0);
+  const cell = grid.sampleCoordX(1) - x0;
   const out: number[] = [];
   const clip = (poly: number[][], a: number, b: number, c: number) => {
     // keep a·u + b·v + c >= 0
@@ -1413,11 +1422,11 @@ export function cutToTerrain(tris: readonly number[], grid: GridLike): number[] 
     return res;
   };
   for (let t = 0; t < tris.length; t += 6) {
-    const uv = [0, 2, 4].map(k => [(tris[t + k] - x0) / cell, (tris[t + k + 1] - x0) / cell]);
+    const uv = [0, 2, 4].map(k => [(tris[t + k] - x0) / cell, (tris[t + k + 1] - z0) / cell]);
     const i0 = Math.max(0, Math.floor(Math.min(uv[0][0], uv[1][0], uv[2][0])));
-    const i1 = Math.min(n - 2, Math.floor(Math.max(uv[0][0], uv[1][0], uv[2][0])));
+    const i1 = Math.min(grid.nx - 2, Math.floor(Math.max(uv[0][0], uv[1][0], uv[2][0])));
     const j0 = Math.max(0, Math.floor(Math.min(uv[0][1], uv[1][1], uv[2][1])));
-    const j1 = Math.min(n - 2, Math.floor(Math.max(uv[0][1], uv[1][1], uv[2][1])));
+    const j1 = Math.min(grid.nz - 2, Math.floor(Math.max(uv[0][1], uv[1][1], uv[2][1])));
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
         const cellPoly = clip(clip(clip(clip(uv, 1, 0, -i), -1, 0, i + 1), 0, 1, -j), 0, -1, j + 1);
@@ -1429,7 +1438,7 @@ export function cutToTerrain(tris: readonly number[], grid: GridLike): number[] 
             const [p, q, r] = [piece[0], piece[k], piece[k + 1]];
             // clipping repeats a corner where an edge lies on a cut line: drop the slivers it leaves
             if (Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) < 1e-12) continue;
-            for (const v of [p, q, r]) out.push(x0 + v[0] * cell, x0 + v[1] * cell);
+            for (const v of [p, q, r]) out.push(x0 + v[0] * cell, z0 + v[1] * cell);
           }
         }
       }

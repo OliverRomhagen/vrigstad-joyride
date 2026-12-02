@@ -10,16 +10,20 @@ import { BridgeIndex } from '../world/bridges';
 import { Heightfield } from '../world/heightfield';
 import { BuildingShellsByMaterial } from '../world/mesh/building-shells';
 import { TerrainMesh } from '../world/mesh/terrain';
+import { DetailLevel } from '../world/mesh/tree-models';
+import { VegetationRenderer } from '../world/mesh/vegetation-renderer';
 import { WaterMaterial } from '../world/mesh/water-material';
 import { WaterSurface } from '../world/mesh/water-surface';
 import { makeRnd } from '../world/random';
 import { BridgeMesh } from '../world/mesh/bridge-mesh';
 import { RoadNetwork } from '../world/roads';
-import { buildStreetscape } from '../world/streetscape';
+import { buildStreetscape, StreetscapeIndex } from '../world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
 import { classifyStreetscape } from '../world/streetscape-rules';
 import { LEGACY_LIGHT } from '../world/three-legacy';
 import { treeSpots } from '../world/trees';
+import { placeVegetation } from '../world/vegetation';
+import { VEGETATION_PALETTE } from '../world/vegetation-palette';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
 import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '../world/water-palette';
@@ -27,7 +31,7 @@ import { WaterBodies } from '../world/water-shapes';
 
 (function () {
 'use strict';
-const S = D.size, HALF = S / 2, N = D.n, EX = 2;
+const [X0, Z0, X1, Z1] = D.bounds, NX = D.nx, NZ = D.nz, EX = 2;
 // the game's river channels and lake shores, cut into the same doubled relief (src/world/water-shapes.ts)
 const baseGround = new Heightfield(D), waterBodies = new WaterBodies(D, baseGround), shore = layoutShore(waterBodies, baseGround);
 const heightfield = new Heightfield(D, { exaggeration: EX, cut: waterBodies }), hAt = heightfield.heightAt.bind(heightfield);
@@ -71,10 +75,10 @@ controls.minDistance = 120; controls.maxDistance = 5200;
 controls.screenSpacePanning = false;
 const query = new URLSearchParams(location.search);
 // ?focus=x,z (metres from Torget) starts the view close in over that spot, with a pin: the wiki's place pages embed it.
-// Each part must be a plain decimal (Number also takes '', '0x1F' and '1e9') on the map's square: a spot off it is
-// a bad link, and gets the plain overview rather than a pin at the edge.
+// Each part must be a plain decimal (Number also takes '', '0x1F' and '1e9') inside the map's bounds: a spot off it
+// is a bad link, and gets the plain overview rather than a pin at the edge.
 const focus = (query.get('focus') || '').split(',')
-  .map(part => (/^\s*-?\d+(\.\d+)?\s*$/.test(part) && Math.abs(Number(part)) <= HALF ? Number(part) : NaN));
+  .map((part, k) => (/^\s*-?\d+(\.\d+)?\s*$/.test(part) && Number(part) >= D.bounds[k] && Number(part) <= D.bounds[k + 2] ? Number(part) : NaN));
 const hasFocus = focus.length === 2 && focus.every(Number.isFinite);
 let focusY = 0;   // what the spot stands on, set once the bridges are built (the ?focus pin, below)
 const FOCUS_ZOOM = 0.3;   // share of the overview's camera distance for the focused first view
@@ -92,7 +96,16 @@ const sun = new THREE.DirectionalLight(0xffffff, 0.56 * LEGACY_LIGHT);
 sun.position.set(-1500, 1700, 1100);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -1750, right: 1750, top: 1750, bottom: -1750, near: 200, far: 5200 });
+// the shadow camera's box fits the world's bounds as the sun sees them: a fixed box missed the east edge once the world grew
+{
+  const toSun = sun.position.clone().normalize(), right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), toSun).normalize(), up = new THREE.Vector3().crossVectors(toSun, right);
+  let l = Infinity, r = -Infinity, b = Infinity, t = -Infinity;
+  for (const x of [X0, X1]) for (const z of [Z0, Z1]) for (const y of [0, 300]) {
+    const a = right.x * x + right.y * y + right.z * z, u = up.x * x + up.y * y + up.z * z;
+    l = Math.min(l, a); r = Math.max(r, a); b = Math.min(b, u); t = Math.max(t, u);
+  }
+  Object.assign(sun.shadow.camera, { left: l - 50, right: r + 50, bottom: b - 50, top: t + 50, near: 200, far: 5200 });
+}
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 1.2;
 scene.add(sun);
 
@@ -120,31 +133,32 @@ function paintStreetscape(pal, before) {
   for (const x of D.x || []) {
     if (x.r === undefined) continue;
     const p = D.r[x.r].p, v = x.v, a = Math.max(0, v - 1) * 2, b = Math.min(p.length / 2 - 1, v + 1) * 2, dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz) || 1;
-    ctx.lineWidth = 3 * K; ctx.beginPath(); ctx.moveTo(P(x.x - dz / l * ROAD_W[D.r[x.r].c] / 2), P(x.z + dx / l * ROAD_W[D.r[x.r].c] / 2));
-    ctx.lineTo(P(x.x + dz / l * ROAD_W[D.r[x.r].c] / 2), P(x.z - dx / l * ROAD_W[D.r[x.r].c] / 2)); ctx.stroke();
+    ctx.lineWidth = 3 * K; ctx.beginPath(); ctx.moveTo(PX(x.x - dz / l * ROAD_W[D.r[x.r].c] / 2), PZ(x.z + dx / l * ROAD_W[D.r[x.r].c] / 2));
+    ctx.lineTo(PX(x.x + dz / l * ROAD_W[D.r[x.r].c] / 2), PZ(x.z - dx / l * ROAD_W[D.r[x.r].c] / 2)); ctx.stroke();
   }
   ctx.lineCap = 'round';
 }
 
 // ---- map texture ----
 const CW = (Math.min(innerWidth, innerHeight) < 600 || renderer.capabilities.maxTextureSize < 4096) ? 2048 : 4096;
-const K = CW / S;
-const tex2d = document.createElement('canvas'); tex2d.width = tex2d.height = CW;
+const K = CW / (X1 - X0);   // pixels per metre, the same along z: the canvas is as tall as the world is deep
+const CH = Math.round((Z1 - Z0) * K);
+const tex2d = document.createElement('canvas'); tex2d.width = CW; tex2d.height = CH;
 const ctx = tex2d.getContext('2d');
 const texture = new THREE.CanvasTexture(tex2d);
 texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-const P = v => (v + HALF) * K;
+const PX = x => (x - X0) * K, PZ = z => (z - Z0) * K;
 function trace(p, close) {
-  ctx.moveTo(P(p[0]), P(p[1]));
-  for (let i = 2; i < p.length; i += 2) ctx.lineTo(P(p[i]), P(p[i + 1]));
+  ctx.moveTo(PX(p[0]), PZ(p[1]));
+  for (let i = 2; i < p.length; i += 2) ctx.lineTo(PX(p[i]), PZ(p[i + 1]));
   if (close) ctx.closePath();
 }
 function contours(step) {
-  const e = D.elev, c = S / (N - 1) * K;
+  const e = D.elev, c = (X1 - X0) / (NX - 1) * K, N = NX;
   ctx.beginPath();
   for (let lev = Math.ceil(minE / step) * step; lev < maxE; lev += step) {
     const L = lev * 10 + 0.01;
-    for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+    for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) {
       const a = e[j * N + i], b = e[j * N + i + 1], d = e[(j + 1) * N + i], cc = e[(j + 1) * N + i + 1];
       const pts = [];
       if ((a > L) !== (b > L)) pts.push(i + (L - a) / (b - a), j);
@@ -176,14 +190,14 @@ function streetNames(pal) {
     const a = at(r.p, len / 2 - w / 2), b = at(r.p, len / 2 + w / 2), m = at(r.p, len / 2);
     let ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI;
-    ctx.save(); ctx.translate(P(m[0]), P(m[1])); ctx.rotate(ang);
+    ctx.save(); ctx.translate(PX(m[0]), PZ(m[1])); ctx.rotate(ang);
     ctx.lineWidth = fs * 0.32; ctx.strokeStyle = pal.halo; ctx.strokeText(name, 0, 0);
     ctx.fillStyle = pal.text; ctx.fillText(name, 0, 0); ctx.restore();
   }
 }
 function paint(pal) {
   ctx.setLineDash([]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.fillStyle = pal.ground; ctx.fillRect(0, 0, CW, CW);
+  ctx.fillStyle = pal.ground; ctx.fillRect(0, 0, CW, CH);
   for (const k of [0, 1, 2, 3, 4, 5, 6]) {
     ctx.fillStyle = pal.land[k]; ctx.beginPath();
     for (const l of D.l) if (l.k === k) trace(l.p, true);
@@ -200,7 +214,7 @@ function paint(pal) {
   ctx.lineWidth = 2.6 * K;
   for (const st of shore.stretches) { if (st.type !== 'sandy' && st.type !== 'stony') continue;
     ctx.strokeStyle = st.type === 'sandy' ? pal.sand : pal.gravel; ctx.beginPath();
-    ctx.moveTo(P(st.x + st.nx - st.tx * 4), P(st.z + st.nz - st.tz * 4)); ctx.lineTo(P(st.x + st.nx + st.tx * 4), P(st.z + st.nz + st.tz * 4)); ctx.stroke(); }
+    ctx.moveTo(PX(st.x + st.nx - st.tx * 4), PZ(st.z + st.nz - st.tz * 4)); ctx.lineTo(PX(st.x + st.nx + st.tx * 4), PZ(st.z + st.nz + st.tz * 4)); ctx.stroke(); }
   paintStreetscape(pal, true);
   // paths and tracks
   ctx.lineCap = 'butt';
@@ -249,13 +263,26 @@ scene.add(...shells.meshes);
 // ---- trees in mapped woodland ----
 const treeMat = new THREE.MeshLambertMaterial();
 const TREE_M2_PER_TRY = 95;   // one try at a tree per this much of a wood's bounding box
+const forestSpots = treeSpots(D, makeRnd(57355), { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.7 });
 (function () {
-  const spots = treeSpots(D, makeRnd(57355), { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.7 });
+  const spots = forestSpots;
   const geo = new THREE.ConeGeometry(3.4, 13, 6); geo.translate(0, 6.5, 0);
   const mesh = new THREE.InstancedMesh(geo, treeMat, spots.length / 3), m4 = new THREE.Matrix4();
   for (let i = 0; i < spots.length / 3; i++) { const s = spots[i * 3 + 2];
     m4.makeScale(s, s, s); m4.setPosition(spots[i * 3], hAt(spots[i * 3], spots[i * 3 + 1]) - 0.5, spots[i * 3 + 1]); mesh.setMatrixAt(i, m4); }
   mesh.castShadow = true; scene.add(mesh);
+})();
+
+// ---- town trees and riverside greenery (#250): the game's rules on the unexaggerated ground, drawn at their far level ----
+// the map's forest and furniture differ from the game's, so a tree here and there can differ too
+const vegetationMat = (function () {
+  const roads = new RoadNetwork(D, heightfield), buildings = new BuildingIndex(D);
+  const water = new Water(D, roads, { bodies: waterBodies, ground: unexaggerated }), trees = forestSpots.slice();
+  for (const t of street.trees) trees.push(t.x, t.z, 0.75);
+  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees, street: new StreetscapeIndex(street, D, heightfield) });
+  const draw = new VegetationRenderer(placements, { groundAt: hAt, colour: t => new THREE.Color(VEGETATION_PALETTE[t]), forceLevel: DetailLevel.FAR, castShadows: false });
+  scene.add(...draw.meshes);
+  return draw.material;
 })();
 
 // ---- the ?focus pin ----
@@ -315,7 +342,7 @@ function render() {
 function applyTheme() {
   const pal = PAL[isDark() ? 'dark' : 'light'];
   scene.background = new THREE.Color(pal.sky);
-  earthMat.color.set(pal.earth); treeMat.color.set(pal.tree); bridgeMat.color.set(pal.bridge);
+  earthMat.color.set(pal.earth); treeMat.color.set(pal.tree); bridgeMat.color.set(pal.bridge); vegetationMat.color.setScalar(isDark() ? 0.6 : 1);
   waterHorizon.set(pal.sky); for (const w of [lakeWater, riverWater]) w.setColours(isDark() ? MAP_WATER_DARK : MAP_WATER_LIGHT);
   for (const k in mats) mats[k].color.set(pal[k]);
   paint(pal); legend(pal); requestRender();

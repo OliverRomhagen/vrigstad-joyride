@@ -19,6 +19,9 @@ const BUDGET: Record<FurnitureModelId, number> = {
   'mailbox-stand-5': 300,
   'mailbox-stand-6': 300,
   'street-cabinet': 60,
+  'roadside-post': 50, // four boxes
+  'silage-bale-white': 170, // a 12-sided lathe, its edges rounded
+  'silage-bale-green': 170,
 };
 const tris = (g?: THREE.BufferGeometry) => (g ? g.getAttribute('position').count / 3 : 0);
 const place = (
@@ -162,6 +165,93 @@ describe('StreetFurniture', () => {
     const c = new THREE.Color();
     bench.getColorAt(0, c);
     expect(c.getHex()).toBe(new THREE.Color(0x3fae5a).convertSRGBToLinear().getHex()); // OSM green
+  });
+
+  it('takes one placement out of its batch as an object of its own, in the same place, glass and all', () => {
+    const f = new StreetFurniture(placements, { groundAt: (x, z) => 0.01 * x + 0.02 * z });
+    const lamps = f.meshes.find(m => m.name === 'furniture:lamp-arm')!,
+      glass = f.meshes.find(m => m.name === 'furniture:lamp-arm:glass')!,
+      before = new THREE.Matrix4();
+    lamps.getMatrixAt(0, before);
+    const lamp = f.detach(placements[0])!;
+    expect(lamp.children.map(c => (c as THREE.Mesh).geometry)).toEqual([lamps.geometry, glass.geometry]);
+    expect(lamp.position.toArray()).toEqual(new THREE.Vector3().setFromMatrixPosition(before).toArray());
+    // gone from both batches: its slots draw nothing; the other lamp stays
+    const m = new THREE.Matrix4(),
+      scale = new THREE.Vector3();
+    for (const batch of [lamps, glass]) {
+      batch.getMatrixAt(0, m);
+      expect(scale.setFromMatrixScale(m).length(), batch.name).toBe(0);
+      batch.getMatrixAt(1, m);
+      expect(scale.setFromMatrixScale(m).length(), batch.name).toBeGreaterThan(0);
+    }
+    expect(f.detach(placements[0])).toBeNull(); // once only
+    f.dispose();
+  });
+
+  it('puts a detached placement back in its batch where it stood, and takes its object out of the scene', () => {
+    const f = new StreetFurniture(placements, { groundAt: () => 0 }),
+      lamps = f.meshes.find(m => m.name === 'furniture:lamp-arm')!,
+      glass = f.meshes.find(m => m.name === 'furniture:lamp-arm:glass')!,
+      before = new THREE.Matrix4(),
+      glassBefore = new THREE.Matrix4(),
+      after = new THREE.Matrix4();
+    lamps.getMatrixAt(0, before);
+    glass.getMatrixAt(0, glassBefore);
+    const scene = new THREE.Scene(),
+      lamp = f.detach(placements[0])!;
+    scene.add(lamp);
+    lamp.position.x += 5; // knocked over and thrown
+    expect(f.reattach(placements[0])).toBe(true);
+    lamps.getMatrixAt(0, after);
+    expect(after.equals(before)).toBe(true);
+    glass.getMatrixAt(0, after);
+    expect(after.equals(glassBefore)).toBe(true);
+    expect(lamp.parent).toBeNull();
+    expect(f.reattach(placements[0])).toBe(false); // once only
+    expect(f.detach(placements[0])).not.toBeNull(); // and it can be knocked again
+    f.dispose();
+  });
+
+  it("keeps a detached placement's debug tint, on a material of its own that goes when it is put back", () => {
+    const f = new StreetFurniture(placements, { groundAt: () => 0, debugSources: true }),
+      lamps = f.meshes.find(m => m.name === 'furniture:lamp-arm')!,
+      tint = new THREE.Color();
+    lamps.getColorAt(0, tint);
+    const part = f.detach(placements[0])!.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+    expect(part.material).not.toBe(lamps.material);
+    expect(part.material.color.equals(tint)).toBe(true);
+    let freed = false;
+    part.material.addEventListener('dispose', () => {
+      freed = true;
+    });
+    f.reattach(placements[0]);
+    expect(freed).toBe(true);
+    f.dispose();
+  });
+
+  it("leaves a knocked lamp's glass dark while the others glow, on a material that goes when it is put back", () => {
+    const f = new StreetFurniture(placements, { groundAt: () => 0 });
+    f.materials.luminaire.emissiveIntensity = 1; // night
+    const glass = f.detach(placements[0])!.children[1] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+    expect(glass.material).not.toBe(f.materials.luminaire);
+    expect([glass.material.emissiveIntensity, f.materials.luminaire.emissiveIntensity]).toEqual([0, 1]);
+    let freed = false;
+    glass.material.addEventListener('dispose', () => {
+      freed = true;
+    });
+    f.reattach(placements[0]);
+    expect(freed).toBe(true);
+    f.dispose();
+  });
+
+  it('takes what is still detached out of the scene when it is disposed', () => {
+    const f = new StreetFurniture(placements, { groundAt: () => 0 }),
+      scene = new THREE.Scene(),
+      lamp = f.detach(placements[0])!;
+    scene.add(lamp);
+    f.dispose();
+    expect(lamp.parent).toBeNull();
   });
 
   it('frees every geometry and material it made', () => {
