@@ -10,6 +10,14 @@ const state = page => page.evaluate(() => window.__joyride.state());
 test.describe.configure({ mode: 'serial' });
 const NO_CLOUDS = 'clouds=off',
   NEAR_VOLVO = 'at=-6.4,30.1';
+// Start asks for the pointer lock, which headless Chromium grants on Linux (CI) but not on macOS. Locked, the canvas
+// takes every click, Invite's too, so these pages never get it, as in the game's own smoke tests
+const twoPages = async context => {
+  await context.addInitScript(() => {
+    HTMLCanvasElement.prototype.requestPointerLock = undefined;
+  });
+  return [await context.newPage(), await context.newPage()];
+};
 // both pages load at once: one loaded after the other waits for the first, whose title screen already draws every frame
 // in software WebGL, and took 56 s instead of 11 s here, past the test's timeout in CI
 const load = async (page, url) => {
@@ -27,7 +35,7 @@ const TWO_TABS_TIMEOUT_MS = 180_000;
 test('two tabs in one room show each other, on foot and in a car', async ({ context }, info) => {
   test.setTimeout(TWO_TABS_TIMEOUT_MS);
   const room = 'test-' + info.workerIndex + '-' + Date.now();
-  const pages = [await context.newPage(), await context.newPage()];
+  const pages = await twoPages(context);
   const errors = pages.map(watchErrors);
   await Promise.all(
     pages.map(page => load(page, `/index.html?lab=multiplayer&${NO_CLOUDS}&${NEAR_VOLVO}&room=${room}`)),
@@ -71,52 +79,16 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   expect(errors.flat()).toEqual([]);
 });
 
-// Diagnostic, read-only: in CI the canvas took the click on Invite (run 46907166133). This records what lies under the
-// button's centre, and how the panel, the canvas and the stage are laid out, before the click, so a failed click still
-// has it in the report. Remove it once the cause is fixed.
-const attachInviteHitDiagnostic = async (page, invite, info, pageIndex) => {
-  const handle = await invite.elementHandle();
-  const report = await page.evaluate(button => {
-    const r = button.getBoundingClientRect();
-    const box = el => {
-      const b = el.getBoundingClientRect();
-      return { x: b.x, y: b.y, width: b.width, height: b.height };
-    };
-    const describe = el => ({ tag: el.tagName, id: el.id, class: el.className?.baseVal ?? el.className });
-    const layout = id => {
-      const el = document.getElementById(id);
-      if (!el) return null;
-      const c = getComputedStyle(el);
-      const { position, zIndex, pointerEvents, visibility, display, transform } = c;
-      return { position, zIndex, pointerEvents, visibility, display, transform, rect: box(el) };
-    };
-    return {
-      button: box(button),
-      underCentre: document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).map(describe),
-      pointerLock: document.pointerLockElement && describe(document.pointerLockElement),
-      fullscreen: document.fullscreenElement && describe(document.fullscreenElement),
-      mp: layout('mp'),
-      gl: layout('gl'),
-      stage: layout('stage'),
-    };
-  }, handle);
-  await info.attach(`invite-hit-diagnostic-page-${pageIndex}`, {
-    body: JSON.stringify(report, null, 2),
-    contentType: 'application/json',
-  });
-};
-
 // the webrtc connector (&net=webrtc): two pages swap an invite code and a reply code through the panel.
 // &stun=off: the test asks no server outside this computer
 test('two pages swap WebRTC invite and reply codes through the panel', async ({ context }, info) => {
   test.setTimeout(120_000);
-  const pages = [await context.newPage(), await context.newPage()];
+  const pages = await twoPages(context);
   const errors = pages.map(watchErrors);
   await Promise.all(pages.map(page => load(page, `/index.html?lab=multiplayer&net=webrtc&stun=off&${NO_CLOUDS}`)));
-  for (const [i, page] of pages.entries()) {
+  for (const page of pages) {
     await page.locator('#go').click();
     const invite = page.locator('#mp button', { hasText: 'Invite' }).first();
-    await attachInviteHitDiagnostic(page, invite, info, i);
     await invite.click();
   }
   const [a, b] = pages;
