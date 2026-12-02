@@ -102,6 +102,30 @@ fit in two ways, neither tried here (it isn't installed on the machine these wer
 It earns its place for curved shapes that code draws badly, such as a face or a car body. The code models could
 also be exported to GLB and opened in Blender to sculpt by hand.
 
+## The plan for the weapons
+
+Where these drafts are meant to go. A plan, not a decision: nothing here is built.
+
+The game has eleven weapons today, each a dark box in the hand. The plan is to cut them to four guns, each with a
+model in three tiers, and to keep today's names as the tiers' names where they fit:
+
+| Gun | Tier 1 | Tier 2 | Tier 3 | Draft |
+|---|---|---|---|---|
+| The pistol | Ärtpuffra | Pickadoll | Guldärtpuffra | the pistol, above |
+| The sprayer | Kpisten | | | the sprayer, above |
+| The sniper | Luftgevär | | Älgstudsare | the air pistol, above |
+| The shotgun | Hagelbössa | | | none yet |
+
+The Minigun and the Knallen have no place in the table yet. The sprayer's third tier, with its three barrels, could
+take the Minigun's name. The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun: they are
+set aside for now, not removed.
+
+To decide before any of it is built, since nothing like it exists in the game yet:
+
+- Whether a tier is an upgrade of the gun you own or a weapon of its own, and what moves you from one to the next.
+- How a weapon names its model, which the first model in the hand sets for every later one.
+- What the empty names in the table are, and what each tier does better than the one before.
+
 ## To decide
 
 - Whether the tiers are the way to go, and what in the game moves the gun from one to the next.
