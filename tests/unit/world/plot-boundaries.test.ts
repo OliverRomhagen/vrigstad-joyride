@@ -11,6 +11,7 @@ import {
   layoutBoundaries,
 } from '../../../src/world/plot-boundaries';
 import type { Plot } from '../../../src/world/plots';
+import { polygonBounds } from '../../../src/world/polygon';
 import { RoadNetwork } from '../../../src/world/roads';
 import type { Profile } from '../../../src/world/streetscape-rules';
 import { centred, makeWorld, square } from './fixture';
@@ -93,6 +94,17 @@ describe('layoutBoundaries', () => {
     expect(againstWalls.some(r => xs(r).every(x => x === 20 * (Number(r.key.slice(1)) + 1)))).toBe(true);
   });
 
+  it('keeps clear of a garage on the line between two plots, as of a house, and keeps the rest of the line', () => {
+    // a 4 m × 6 m garage across the line x = 20 between the first two plots, from z 25 to 31
+    const garage = [18, 25, 22, 25, 22, 31, 18, 31];
+    const runs = layoutBoundaries(row(40), centre, { buildings: [{ ...polygonBounds(garage), p: garage }] });
+    const onLine = runs.filter(r => xs(r).every(x => x === 20));
+    for (const r of onLine) expect(zs(r).every(z => z < 25 - 0.15 || z > 31 + 0.15)).toBe(true);
+    // in front of the garage and behind it
+    expect(onLine.some(r => zs(r).every(z => z < 25))).toBe(true);
+    expect(onLine.some(r => zs(r).every(z => z > 31))).toBe(true);
+  });
+
   it('stands each boundary on the side of the line its plot is on', () => {
     for (const r of layoutBoundaries(row(100), centre)) {
       // the plots lie south of their front edges and between their sides; every line's plot side faces its house
@@ -107,7 +119,9 @@ describe('layoutBoundaries', () => {
     // a mailbox on each plot's front line, 6 m into the plot, 0.15 m inside the line
     const plots = row(100);
     const mailboxes = plots.map((_, i) => ({ x: 20 * i + 6, z: 5.15 }));
-    const runs = layoutBoundaries(plots, centre, mailboxes).filter(r => onFront(r) && r.kind === BoundaryKind.HEDGE);
+    const runs = layoutBoundaries(plots, centre, { mailboxes }).filter(
+      r => onFront(r) && r.kind === BoundaryKind.HEDGE,
+    );
     expect(runs.length).toBeGreaterThan(5);
     for (const r of runs) {
       const x0 = 20 * Number(r.key.slice(1));

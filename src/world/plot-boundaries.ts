@@ -89,6 +89,8 @@ const GATE_DRIVEWAY_M = 2;
 const MIN_RUN_M = 0.5;
 /** a boundary is tested this often along its line (m) for where it comes too near a wall, which is cut out */
 const CLEAR_STEP_M = 0.25;
+/** a building this near a plot's box (m) can be within a boundary's clearance of its edges: the most any is tested at */
+const WALLS_NEAR_M = Math.max(...Object.values(WALL_CLEAR_M)) + CLEAR_STEP_M;
 /** a hedge within this of a mailbox (m), along its line, is half as thick, cut back from the street side to make room */
 const MAILBOX_ROOM_M = 0.5;
 /** ... where the mailbox stands within this of the hedge's line (m) */
@@ -257,22 +259,39 @@ function cut(p: readonly number[], gaps: readonly (readonly [number, number])[])
   return pieces;
 }
 
-/**
- * The hedges, fences and walls on the plots' edges; `profileOf` gives a street's profile (StreetSides.profile), and
- * `mailboxes` where the mailboxes stand, which the hedges make room for.
- */
+/** What else the plots' boundaries make room for. */
+export interface BoundarySurroundings {
+  /** where the mailboxes stand, which the hedges make room for */
+  mailboxes?: readonly { x: number; z: number }[];
+  /** every building's outline: a boundary keeps as clear of a shed, a garage or a neighbour's house as of its own */
+  buildings?: readonly (Bounds & { p: readonly number[] })[];
+}
+
+/** The hedges, fences and walls on the plots' edges; `profileOf` gives a street's profile (StreetSides.profile). */
 export function layoutBoundaries(
   plots: readonly Plot[],
   profileOf: (ri: number) => Profile,
-  mailboxes: readonly { x: number; z: number }[] = [],
+  { mailboxes = [], buildings = [] }: BoundarySurroundings = {},
 ): BoundaryRun[] {
   const runs: BoundaryRun[] = [];
   for (const plot of plots) {
     const profile = profileOf(plot.ri);
     const { x: hx, z: hz } = vertexCentre(plot.house);
-    // edge is the edge's name, for the rolls; the stretches too near the house's walls are left out
+    // the walls a boundary keeps clear of: its house's, and any other building's near the plot
+    const box = polygonBounds(plot.outline);
+    const walls = [plot.house];
+    for (const b of buildings)
+      if (
+        b.p !== plot.house &&
+        b.x0 < box.x1 + WALLS_NEAR_M &&
+        b.x1 > box.x0 - WALLS_NEAR_M &&
+        b.z0 < box.z1 + WALLS_NEAR_M &&
+        b.z1 > box.z0 - WALLS_NEAR_M
+      )
+        walls.push(b.p);
+    // edge is the edge's name, for the rolls; the stretches too near a wall are left out
     const add = (line: number[], kind: BoundaryKind, edge: string) => {
-      for (const p of cut(line, nearGaps(line, [plot.house], WALL_CLEAR_M[kind]))) addPiece(p, kind, edge);
+      for (const p of cut(line, nearGaps(line, walls, WALL_CLEAR_M[kind]))) addPiece(p, kind, edge);
     };
     const addPiece = (p: number[], kind: BoundaryKind, edge: string) => {
       const heightM =
