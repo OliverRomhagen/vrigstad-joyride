@@ -167,8 +167,24 @@ describe('urlParams', () => {
   it('lists the pause menu settings under their ids, a switch with on and off', () => {
     const byKey = new Map(urlParams([]).map(p => [p.key, p]));
     for (const s of Object.values(SETTINGS)) expect(byKey.has(s.id)).toBe(true);
-    expect(byKey.get('outlines')?.values).toEqual(['on', 'off']);
-    expect(byKey.get('look-speed')?.values).toBeUndefined();
+    expect(byKey.get(SETTINGS.OUTLINES.id)?.values).toEqual(['on', 'off']);
+    expect(byKey.get(SETTINGS.LOOK_SPEED.id)?.values).toBeUndefined();
+  });
+
+  // a setting's id can't be another parameter's name (settings.svelte.ts), and now they share one list
+  it('lists each key once', () => {
+    const keys = urlParams([]).map(p => p.key.toLowerCase());
+    expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+  });
+
+  it('refuses a slider setting that is not a number or is out of its range, before loading the page again', () => {
+    const { commands, page } = setup('');
+    const { min, max } = SETTINGS.LOOK_SPEED;
+    expect(commands.run('url look-speed=abc')).toContain('a number');
+    expect(commands.run(`url look-speed=${max + 1}`)).not.toContain('Loading');
+    expect(page.loaded).toBeUndefined();
+    commands.run(`url look-speed=${String(min).replace('.', ',')}`);
+    expect(page.loaded).toBe(`?look-speed=${min}&at=10,-20,1.57,0`);
   });
 
   it('loads the page again with a setting, and refuses a value a switch does not take', () => {

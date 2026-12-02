@@ -8,6 +8,7 @@ import { CLOUD_COVERS } from '#world/clouds';
 import { DetailLevel } from '#world/mesh/tree-models';
 import { VegetationQuality } from '#world/mesh/vegetation-renderer';
 import { LightsMode } from './car-lamps';
+import { num } from './command-args';
 import { type Commands, UsageError } from './commands';
 import { clockTime, DAWN_H, DUSK_H } from './day-cycle';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
@@ -30,6 +31,8 @@ const ParamKey = { LAB: 'lab', AT: 'at', TIME: 'time' } as const;
 interface UrlParam {
   readonly key: string;
   readonly values?: readonly string[];
+  /** reads a free value as the game will, as it goes in the address; throws a UsageError for one the game can't use */
+  readonly parse?: (typed: string) => string;
   readonly help: string;
 }
 
@@ -38,11 +41,18 @@ interface UrlParam {
  * tests/unit/game/url-commands.test.ts fails on a parameter the code reads that isn't here.
  */
 export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
+  // `?time=` reads a plain number, which the game clamps to the day or, unread, starts at 10:00: the hour is checked and
+  // written as the console's `time` takes it, so 16:30 is 16.5 and 22 is refused
+  const hour = clockTime(ParamKey.TIME);
   return [
     { key: 'dev', help: 'dev mode, with any value: this console, fps, tune' },
     { key: ParamKey.LAB, help: 'lab experiments, comma-separated: the lab command lists them' },
     { key: ParamKey.AT, help: 'start at x,z[,yaw[,pitch]]; coords gives yours' },
-    { key: ParamKey.TIME, help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30` },
+    {
+      key: ParamKey.TIME,
+      parse: w => hourValue(hour.parse(w)),
+      help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30`,
+    },
     { key: 'cycle', values: ['off'], help: 'hold the clock' },
     { key: 'clouds', values: [...CLOUD_COVERS, 'off'], help: 'cloud cover' },
     { key: 'cloudQuality', values: ['low', 'high'], help: 'cloud detail' },
@@ -72,7 +82,12 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     ...Object.values(SETTINGS).map(s =>
       s.kind === SettingKind.TOGGLE
         ? { key: s.id, values: [wordOf(true), wordOf(false)], help: `setting: ${s.label.toLowerCase()}` }
-        : { key: s.id, help: `setting: ${s.label.toLowerCase()}, ${s.min} to ${s.max}` },
+        : {
+            key: s.id,
+            // the store drops a word it can't read, which would load the page again for nothing
+            parse: (w: string) => String(num(s.id, { min: s.min, max: s.max }).parse(w)),
+            help: `setting: ${s.label.toLowerCase()}, ${s.min} to ${s.max}`,
+          },
     ),
   ];
 }
@@ -105,9 +120,6 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
   const params = urlParams(deps.vehicleIds);
   // by the key in lower case: Tab matches `cloudq` to cloudQuality, so typing it so is taken too
   const byKey = new Map(params.map(p => [p.key.toLowerCase(), p]));
-  // `?time=` reads a plain number, which the game clamps to the day or, unread, starts at 10:00: the hour is checked and
-  // written as the console's `time` takes it, so 16:30 is 16.5 and 22 is refused
-  const hour = clockTime(ParamKey.TIME);
   commands.register('url', {
     usage: '[key=value …]',
     help: 'set URL parameters and load the page again (key= removes one)',
@@ -150,13 +162,7 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
         if (!param) throw new UsageError(`No URL parameter called ${typedKey}. Type url for the list.`);
         const { key } = param,
           typed = word.slice(eq + 1),
-          value = !typed
-            ? ''
-            : key === ParamKey.TIME
-              ? hourValue(hour.parse(typed))
-              : param.values
-                ? typed.toLowerCase()
-                : typed;
+          value = !typed ? '' : param.parse ? param.parse(typed) : param.values ? typed.toLowerCase() : typed;
         if (value && param.values && !param.values.includes(value))
           throw new UsageError(`${key} takes ${param.values.join(', ')}, not ${typed}. ${key}= removes it.`);
         const unknown = key === ParamKey.LAB ? unknownLabIds(value) : [];
