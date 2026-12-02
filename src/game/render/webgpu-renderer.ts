@@ -168,8 +168,8 @@ function clipGroup(planes: THREE.Plane[]): THREE.Group {
  * Returns the names of what it hid, for the console and the PR. A port that throws is warned about and left out: the
  * sky is then hidden, as the renderer would fail on its shader every frame, and the water keeps its own material, drawn
  * without its patch. This catches only what fails while a port is made (a uniform or define it expects is gone): TSL
- * builds the shader at the first render, where a mistake in the port still fails. The materials swapped out are freed when their owner frees its own, so dispose() frees the ones
- * in use.
+ * builds the shader at the first render, where a mistake in the port still fails. The materials swapped out are freed
+ * when their owner frees its own, so dispose() frees the ones in use.
  */
 export function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMaterial[]): string[] {
   const hidden = new Set<string>();
