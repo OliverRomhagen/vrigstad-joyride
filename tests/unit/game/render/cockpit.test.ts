@@ -257,6 +257,24 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     expect(lines.material).toBe(material);
   });
 
+  it('cuts ink that comes while you sit inside, as when the model loads after you got in', () => {
+    for (const group of [null, clipGroup]) {
+      const { car, body } = volvo();
+      const { k } = cockpit(car, true, group);
+      k.toggle();
+      k.update();
+      const { lines, material } = inked(body as THREE.Mesh); // the toon style inks the mesh in this frame's render
+      k.update();
+      if (group) expect(lines.parent).toBeNull();
+      else expect((lines.material as THREE.Material).clippingPlanes).toHaveLength(3);
+      k.update(); // taken once, not again each frame
+      k.toggle();
+      k.update();
+      expect(lines.parent).toBe(body);
+      expect(lines.material).toBe(material);
+    }
+  });
+
   it('marks each stand-in, and draws it in the order and on the layers of the mesh it stands in for', () => {
     const { car, body } = volvo();
     const mesh = body as THREE.Mesh;

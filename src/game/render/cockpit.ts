@@ -289,6 +289,7 @@ export class Cockpit {
     material: THREE.Material | THREE.Material[];
     clone: THREE.Material | null;
   }[] = [];
+  private readonly inkTaken = new Set<THREE.Object3D>(); // the lines in `ink`, to find new ones each frame
   // in the body's frame, what of the body is cut away: what is over the belt line, behind the windscreen's foot and ahead of
   // the rear window, all three, so the bonnet and the boot lid stay where they rise over the belt line (most cars' do)
   private readonly cabinPlanes = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
@@ -335,6 +336,7 @@ export class Cockpit {
       this.enter(car, body);
     }
     if (this.car) this.place(car, body); // else no cabin to sit in: the view stays behind the car
+    if (this.car) this.takeNewInk();
     // the Outlines setting hides every line by hiding their shared material (ToonStyle.ink): the copies follow it
     for (const { material, clone } of this.ink) if (clone) clone.visible = (material as THREE.Material).visible;
   }
@@ -369,26 +371,12 @@ export class Cockpit {
     const painted = (o: THREE.Object3D) => o === car.body || isPaintedPanel(o.name) || o.name === DECAL_NODE;
     body.traverse(o => {
       if (!(o instanceof THREE.Mesh) || !painted(o)) return;
-      // cut only where all three agree; Material.copy drops a shader patch, so the clone takes the paint's flakes along
-      const own = (m: THREE.Material) =>
-        Object.assign(m.clone(), {
-          clippingPlanes: this.clips,
-          clipIntersection: true,
-          onBeforeCompile: m.onBeforeCompile,
-          customProgramCacheKey: m.customProgramCacheKey,
-        });
+      const own = (m: THREE.Material) => this.clippedCopy(m);
       const clones = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
       this.clipped.push({ mesh: o, material: o.material, clones, standIn: null });
       o.material = clones;
-      // the toon style's lines are the only line objects on a car (toon-style.ts); a mesh it inks later, as the
-      // Outlines setting comes on while you sit inside, keeps them whole until you next get in
-      for (const lines of o.children.filter(l => l instanceof THREE.LineSegments)) {
-        const clone = this.g.clipGroup || Array.isArray(lines.material) ? null : own(lines.material);
-        this.ink.push({ lines, mesh: o, material: lines.material, clone });
-        if (clone) lines.material = clone;
-        else lines.removeFromParent();
-      }
     });
+    this.takeNewInk();
     // A renderer that clips by group cuts everything that hangs in the group, and a painted mesh has children that must
     // stay whole (a model's trim and lamps, the simple car's interior). So the mesh stays where it is, undrawn, and a
     // stand-in with its geometry and paint is drawn in a group on it. The mesh keeps its clones: a respray inside finds
@@ -419,6 +407,32 @@ export class Cockpit {
     this.body = body;
   }
 
+  // cut only where all three agree; Material.copy drops a shader patch, so the copy takes the paint's flakes along
+  private clippedCopy(m: THREE.Material) {
+    return Object.assign(m.clone(), {
+      clippingPlanes: this.clips,
+      clipIntersection: true,
+      onBeforeCompile: m.onBeforeCompile,
+      customProgramCacheKey: m.customProgramCacheKey,
+    });
+  }
+
+  // The toon style's lines on the clipped meshes, which are the only line objects on a car (toon-style.ts). On getting in,
+  // and every frame after: the style inks a mesh the first frame it shows, in the render after this, so a model that
+  // loads while you sit inside, or the Outlines setting turned on, has its lines cut from the frame after they come
+  private takeNewInk() {
+    for (const { mesh } of this.clipped)
+      for (let i = mesh.children.length - 1; i >= 0; i--) {
+        const lines = mesh.children[i]; // from the end: a renderer that clips by group has them taken off
+        if (!(lines instanceof THREE.LineSegments) || this.inkTaken.has(lines)) continue;
+        const clone = this.g.clipGroup || Array.isArray(lines.material) ? null : this.clippedCopy(lines.material);
+        this.ink.push({ lines, mesh, material: lines.material, clone });
+        this.inkTaken.add(lines);
+        if (clone) lines.material = clone;
+        else lines.removeFromParent();
+      }
+  }
+
   private leave() {
     if (!this.car) return;
     for (const o of this.hiddenGlass) o.visible = true;
@@ -445,6 +459,7 @@ export class Cockpit {
       lines.material = material;
     }
     this.ink.length = 0;
+    this.inkTaken.clear();
     if (resprayed) this.g.repaint(this.car);
     if (this.interior) {
       this.interior.group.removeFromParent();
