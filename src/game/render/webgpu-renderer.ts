@@ -8,7 +8,7 @@
 // on an ordinary material is drawn by the renderer's own conversion instead (drawFlakes, for the paint's flakes).
 import * as THREE from 'three';
 import { sRGBTransferOETF, toneMapping, toneMappingExposure, vec4 } from 'three/tsl';
-import { NodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { ClippingGroup, NodeMaterial, WebGPURenderer } from 'three/webgpu';
 import type { RenderInfo } from '#game/presentation/debug-overlay';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
@@ -35,6 +35,7 @@ export interface WebGPUStart {
   info: RenderInfo;
   /** sets the output up as WebGLRenderer's and the paint's flakes, then portScene; handed out here so the page needs no second import() */
   port: typeof portScene;
+  clipGroup: typeof clipGroup;
 }
 
 /**
@@ -92,6 +93,7 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<W
     backend: isWebGPU ? GpuBackend.WEBGPU : GpuBackend.WEBGL2,
     maxAnisotropy: renderer.getMaxAnisotropy(),
     maxTextureSize,
+    clipGroup,
     port: (...args) => {
       // after the page's setUpRenderer, whose tone mapping and exposure this takes over
       outputAsWebGLDoes(renderer);
@@ -150,6 +152,18 @@ function disposeQuietly(renderer: WebGPURenderer) {
   Promise.resolve()
     .then(() => renderer.dispose())
     .catch(() => {});
+}
+
+/**
+ * A group that cuts what hangs in it where all of `planes` agree, the planes read every frame. WebGPURenderer clips
+ * only this way: it ignores a material's own clippingPlanes, which WebGLRenderer clips by (the driver's view,
+ * cockpit.ts). Checked against three r187, where the class is in three's WebGPU build only.
+ */
+function clipGroup(planes: THREE.Plane[]): THREE.Group {
+  const group = new ClippingGroup();
+  group.clippingPlanes = planes;
+  group.clipIntersection = true;
+  return group;
 }
 
 /**

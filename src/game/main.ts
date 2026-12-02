@@ -43,7 +43,10 @@ import { DetailLevel } from '../world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '../world/mesh/vegetation-renderer';
 import { crownRadiusM, placeVegetation, VegetationContext } from '../world/vegetation';
 import { VEGETATION_PALETTE } from '../world/vegetation-palette';
-import { classifyStreetscape } from '../world/streetscape-rules';
+import { classifyStreetscape, sideSpecOf } from '../world/streetscape-rules';
+import { houseFronts } from '#world/furniture/houses';
+import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
+import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { treeSpots } from '../world/trees';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
@@ -73,11 +76,13 @@ import { CashRain } from './cash-rain';
 import { Confetti } from './confetti';
 import { consoleOwnsKey, DevConsole } from './devconsole';
 import { newWallet, registerWalletCommands, TRISS_KR } from './economy';
+import { ClosingTime } from './closing-time';
+import { isOpenAt, SKROTEN_HOURS } from './opening-hours';
 import { carsForSale, paintsByName, Skroten } from './skroten';
 import { Garage } from './garage';
 import { GarageHud } from './garage-hud';
 import { Showroom } from './render/showroom';
-import { SKROT_CARPORT, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
+import { inYard, SKROT_CARPORT, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
 import { KIOSK, type Place, Places } from './places';
@@ -153,8 +158,12 @@ let canvas = $('gl') as HTMLCanvasElement;
 // below and renderer.info, which come from gpu instead. Each use checks lab.on('webgpu') too, though gpu alone would
 // do, so the lab's grep finds every one
 let gpu: import('./render/webgpu-renderer').WebGPUStart | null = null;
+// Start isn't wired until the end of this setup, which without the flag is before the page can take a click. A tap on
+// Start while the WebGPU renderer was starting is kept, and starts the game once it can (#870)
+let startTap: MouseEvent | null = null;
+const keepStartTap = (e: MouseEvent) => { startTap = e; };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
-if (lab.on('webgpu')) ({ gpu, canvas } = await import('./render/webgpu-renderer').then(m => m.startOnCanvas(canvas, location.search)).catch(err => { console.warn('Lab: webgpu failed', err); return { gpu: null, canvas }; }));
+if (lab.on('webgpu')) { $('go').addEventListener('click', keepStartTap); ({ gpu, canvas } = await import('./render/webgpu-renderer').then(m => m.startOnCanvas(canvas, location.search)).catch(err => { console.warn('Lab: webgpu failed', err); return { gpu: null, canvas }; })); $('go').removeEventListener('click', keepStartTap); }
 let renderer: THREE.WebGLRenderer;
 try { renderer = lab.on('webgpu') && gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
@@ -231,6 +240,14 @@ const bridgeMeshes = addBridges(scene, bridges, heightfield);
 const allTreeSpots = addTrees(scene, forestSpots, street.layout.trees, heightfield, BOUNDS);   // every tree drawn, [x, z, scale, ...]: the street furniture keeps clear of them too
 ground.bakeTreeShadows(allTreeSpots, blobTex);
 
+// ---------- plots: the ground each house owns and its driveway, inferred (#401); only drawn by ?debug=plots so far ----------
+if (new URLSearchParams(location.search).get('debug') === 'plots') {
+  const t0 = performance.now(), fronts = houseFronts(D, roads, () => true);
+  const plots = layoutPlots({ data: D, roads, buildings, fronts, inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(street.sides[ri], side), R[ri].c) });
+  scene.add(new PlotOutlines(plots, groundAt).mesh);
+  console.info(`Plots: ${plots.length} for ${fronts.length} houses, ${plots.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length} mapped driveways, ${(performance.now() - t0).toFixed(0)} ms`);
+}
+
 // ---------- cars ----------
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
@@ -292,7 +309,7 @@ const shake = cameraRig.shake;
 const grainPos = new THREE.Vector3(), grainQuat = new THREE.Quaternion();
 // the driver's view (#473), with ?lab=cockpit: V in a car puts the camera in the driver's seat, after the rig has placed it
 let cockpit: Cockpit | null = null;   // a type-only import: the module itself loads below, only with the flag
-if (lab.on('cockpit')) import('./render/cockpit').then(m => { cockpit = new m.Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color) }); }).catch(err => console.warn('Lab: cockpit failed', err));
+if (lab.on('cockpit')) import('./render/cockpit').then(m => { cockpit = new m.Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, clipGroup: lab.on('webgpu') && gpu ? gpu.clipGroup : null, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color) }); }).catch(err => console.warn('Lab: cockpit failed', err));
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === 'off' || (lab.on('webgpu') && gpu) ? null : new SunStreaks({ sunDir: SUN_DIR });   // not ported to ?lab=webgpu's renderer yet
 if (sunStreaks) scene.add(sunStreaks.object);
@@ -399,10 +416,13 @@ const kioskCatMenus = new KioskCatMenus({ game, player, colony, health, openMenu
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
-const skroten = new Skroten({ game, player, get stars() { return wanted.stars; }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
+const skrotenOpen = () => isOpenAt(SKROTEN_HOURS, hourOf(dayClock));   // its hours, on the game's clock
+const skroten = new Skroten({ game, player, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
   modelId: c => vehicleVisuals.definition(meshed(c))?.id, carName, wallet,
   sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); removeCar(c); fleet.replaceSold(c, player); },
   openGarage: c => { if (garage.open(c)) flakeWarmer.warm(c.type, meshed(c).mesh); } });   // warmed on opening, so the first special paint tried on doesn't stall
+// stay in the yard past closing time and he tells you to leave (src/game/closing-time.ts)
+const closingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, inYard: () => inYard(yard, player.x, player.z), get canSpeak() { return !hud.toasting && game.titleCardT <= 0 && !!kmenu.hidden; }, toast });
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName });
 const garageHud = new GarageHud({ root: $('garage'), body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
@@ -517,16 +537,17 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); }   // a hint at the kiosk
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
-const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { return !kmenu.hidden; }, coarse, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), nearOwner: () => skroten.nearOwner(nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
+const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { return !kmenu.hidden; }, coarse, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
 
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)), updateTraffic, knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
-  updateTrisslott: dt => trisslott.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
+  updateTrisslott: dt => trisslott.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
   timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, lab.on('webgpu') && gpu ? gpu.info : renderer.info); } });
 $('go').addEventListener('click', loop.startGame);
+if (startTap) loop.startGame(startTap);
 // ---------- capture hook: with ?capture, the game's internals for the teaser and poster rig (src/game/capture-hook.ts, tools/trailer) ----------
 // before the first frame, so the rig's camera is in place for it
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,
