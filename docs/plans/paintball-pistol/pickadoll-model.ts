@@ -1,38 +1,30 @@
-// A draft of the Pickadoll's model (#17, lab: pickadoll), built from code like the people and the cats. Not in the
-// game yet: preview.html beside it draws it. Once agreed on, it moves to src/game/render/.
+// Drafts of the Pickadoll's model (#17, lab: pickadoll), built from code like the people and the cats. Not in the
+// game yet: preview.html beside it draws them. The one agreed on moves to src/game/render/.
 // A gun is modelled with its muzzle towards -z and its top towards +y, in metres, with the hand's grip at the origin.
 import * as THREE from 'three';
 import { mergeGeo, paintMat } from '../../../src/game/render/models';
 
 /** One part of a model: a geometry and its sRGB colour. */
 type Part = [geometry: THREE.BufferGeometry, colour: string];
+type Point = readonly [x: number, y: number, z: number];
+/** A draft: its opaque parts, and the glass its paintballs lie in. */
+interface Draft {
+  name: string;
+  parts: Part[];
+  glass: THREE.BufferGeometry;
+}
 
-// the Pickadoll: a village-built paintball pistol. Enamel body, a glass ball of paintballs on top, a gas bottle under
-// the barrel and two hoses between them
-const ENAMEL = '#c2412d', // the body: the red of a painted barn
-  ENAMEL_DARK = '#8f2d20',
-  STEEL = '#2f363c', // the barrel, the grip and the fittings' dark parts
+const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   STEEL_LIGHT = '#59636b',
+  BARE_STEEL = '#aeb7bd', // a gas cartridge, a lid
   BRASS = '#d9a441',
-  BOTTLE = '#3fa58e', // the gas bottle
-  HOSE_YELLOW = '#f2c84b',
-  NEEDLE = '#d8452f',
   HOSE_DARK = '#23282c',
-  DIAL = '#f3ead2',
   WOOD = '#8a5a34', // the grip's cheeks
+  BORE = '#0c0e10',
   GLASS = '#cfe9f2';
-// the paintballs in the glass: gegga's colours (../sim/ammo.ts), bright, so nobody reads them as anything else
+// the paintballs in the glass: gegga's colours (src/game/sim/ammo.ts), bright, so nobody reads them as anything else
 const BALL_COLOURS = ['#ff3b6b', '#ffd400', '#22d3a0', '#2e9bff', '#b45cff', '#ff7a1a'];
-const BODY_HALF_W_M = 0.034,
-  BARREL_R_M = 0.02,
-  BARREL_Y_M = 0.062, // the bore's height over the hand
-  MUZZLE_Z_M = -0.3,
-  HOPPER_R_M = 0.052,
-  HOPPER_Y_M = 0.168,
-  HOPPER_Z_M = 0.005,
-  BALL_R_M = 0.016,
-  BOTTLE_R_M = 0.021,
-  BOTTLE_Y_M = 0.012,
+const BALL_R_M = 0.016,
   HOSE_R_M = 0.0065;
 const GLASS_OPACITY = 0.28;
 
@@ -59,157 +51,375 @@ function slab(
 }
 
 // a tube along the barrel's direction, from z0 to z1 (m), its radius r0 at z0 and r1 at z1
-function tubeZ(z0: number, z1: number, r0: number, r1: number, y: number, sides = 12, x = 0): THREE.BufferGeometry {
+function tubeZ(z0: number, z1: number, r0: number, r1: number, y: number, sides = 12): THREE.BufferGeometry {
   return new THREE.CylinderGeometry(r1, r0, Math.abs(z1 - z0), sides)
     .rotateX(z1 < z0 ? -Math.PI / 2 : Math.PI / 2)
-    .translate(x, y, (z0 + z1) / 2);
+    .translate(0, y, (z0 + z1) / 2);
 }
 
-const tubeY = (y0: number, y1: number, r0: number, r1: number, x: number, z: number, sides = 12) =>
-  new THREE.CylinderGeometry(r1, r0, y1 - y0, sides).translate(x, (y0 + y1) / 2, z);
+const tubeY = (y0: number, y1: number, r0: number, r1: number, z: number, sides = 12) =>
+  new THREE.CylinderGeometry(r1, r0, y1 - y0, sides).translate(0, (y0 + y1) / 2, z);
 
 const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number) =>
   new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z);
 
-// a hose through these points (x, y, z)
-function hose(points: readonly (readonly [number, number, number])[], radiusM = HOSE_R_M): THREE.BufferGeometry {
+// a hose through these points
+function hose(points: readonly Point[], radiusM = HOSE_R_M): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
   return new THREE.TubeGeometry(curve, points.length * 5, radiusM, 12);
 }
 
-// the paintballs: a heap in the bottom of the glass, the same every time
-function hopperBalls(): Part[] {
-  const spots: readonly (readonly [number, number, number])[] = [
-    [-0.02, -0.024, -0.012],
-    [0.014, -0.027, -0.018],
-    [0.0, -0.028, 0.018],
-    [-0.026, -0.012, 0.014],
-    [0.028, -0.014, 0.008],
-    [0.004, -0.004, -0.004],
-    [-0.012, 0.004, -0.028],
-    [0.018, 0.008, 0.024],
-    [-0.016, 0.014, 0.012],
-  ];
-  return spots.map(([x, y, z], i) => [
-    new THREE.IcosahedronGeometry(BALL_R_M, 1).translate(x, HOPPER_Y_M + y, HOPPER_Z_M + z),
+const balls = (spots: readonly Point[]): Part[] =>
+  spots.map(([x, y, z], i) => [
+    new THREE.IcosahedronGeometry(BALL_R_M, 1).translate(x, y, z),
     BALL_COLOURS[i % BALL_COLOURS.length],
   ]);
+
+// the grip every draft shares: steel, leaning back, with cheeks; and the trigger in its guard
+const grip = (cheeks: string): Part[] => [
+  [
+    slab(
+      [
+        [0.012, 0.035],
+        [0.07, 0.035],
+        [0.1, -0.085],
+        [0.085, -0.1],
+        [0.045, -0.1],
+        [0.034, -0.085],
+      ],
+      0.024,
+      0.006,
+    ),
+    STEEL,
+  ],
+  [
+    slab(
+      [
+        [0.03, 0.01],
+        [0.064, 0.01],
+        [0.084, -0.074],
+        [0.05, -0.074],
+      ],
+      0.029,
+      0.004,
+    ),
+    cheeks,
+  ],
+];
+const trigger = (colour: string): Part[] => [
+  [new THREE.BoxGeometry(0.012, 0.036, 0.01).rotateX(-0.3).translate(0, 0.008, -0.014), colour],
+  [box(0.014, 0.006, 0.076, 0, -0.03, -0.015), STEEL],
+  [box(0.014, 0.062, 0.006, 0, -0.002, -0.05), STEEL],
+];
+// a gas bottle under the barrel, round at the front, with a valve at the back
+const bottle = (z0: number, z1: number, r: number, y: number, colour: string, valve: string): Part[] => [
+  [tubeZ(z0, z1, r, r, y), colour],
+  [new THREE.SphereGeometry(r, 12, 6).translate(0, y, z1), colour],
+  [tubeZ(z0, z0 + 0.018, r * 0.6, r * 0.6, y, 8), valve],
+];
+
+// A, the gumball: a fat barn-red body, a glass ball on top, a bell at the muzzle, brass everywhere
+function gumball(): Draft {
+  const enamel = '#c2412d', // the red of a painted barn
+    enamelDark = '#8f2d20',
+    w = 0.034,
+    by = 0.062, // the bore's height over the hand
+    muzzleZ = -0.3,
+    r = 0.02,
+    hopperR = 0.052,
+    hopperY = 0.168,
+    hopperZ = 0.005,
+    bottleY = 0.012;
+  return {
+    name: 'Gumball',
+    glass: new THREE.SphereGeometry(hopperR, 14, 10).translate(0, hopperY, hopperZ),
+    parts: [
+      // the body: a fat teardrop, deepest at the back where the valve sits
+      [
+        slab(
+          [
+            [0.075, 0.03],
+            [0.085, 0.07],
+            [0.07, 0.102],
+            [0.02, 0.112],
+            [-0.085, 0.1],
+            [-0.11, 0.086],
+            [-0.11, 0.04],
+            [-0.07, 0.026],
+          ],
+          w,
+          0.012,
+        ),
+        enamel,
+      ],
+      // a darker band along its side, where the two halves are bolted together
+      [box(w * 2 + 0.004, 0.012, 0.15, 0, 0.058, -0.015), enamelDark],
+      ...[-0.075, -0.03, 0.015, 0.055].map((z): Part => [box(w * 2 + 0.01, 0.007, 0.007, 0, 0.058, z), BRASS]),
+      ...grip(WOOD),
+      ...trigger(BRASS),
+      // the barrel, with a collar where it leaves the body and a bell at the muzzle
+      [tubeZ(-0.1, muzzleZ + 0.05, r, r, by), STEEL],
+      [tubeZ(-0.105, -0.128, r + 0.012, r + 0.008, by), BRASS],
+      [tubeZ(muzzleZ + 0.055, muzzleZ, r, r + 0.02, by), STEEL],
+      [tubeZ(muzzleZ + 0.006, muzzleZ - 0.006, r + 0.024, r + 0.024, by), BRASS],
+      [tubeZ(muzzleZ - 0.0065, muzzleZ - 0.0075, r + 0.012, r + 0.012, by), BORE],
+      [box(0.006, 0.02, 0.014, 0, by + r + 0.024, muzzleZ + 0.012), BRASS],
+      // the glass's neck, its collar and its lid
+      [tubeY(0.104, hopperY - hopperR + 0.012, 0.026, 0.03, hopperZ), STEEL_LIGHT],
+      [tubeY(hopperY - hopperR + 0.008, hopperY - hopperR + 0.02, 0.036, 0.036, hopperZ), BRASS],
+      [tubeY(hopperY + hopperR - 0.012, hopperY + hopperR + 0.004, 0.03, 0.026, hopperZ), BRASS],
+      [tubeY(hopperY + hopperR + 0.004, hopperY + hopperR + 0.018, 0.009, 0.012, hopperZ, 8), BRASS],
+      ...balls(
+        (
+          [
+            [-0.02, -0.024, -0.012],
+            [0.014, -0.027, -0.018],
+            [0.0, -0.028, 0.018],
+            [-0.026, -0.012, 0.014],
+            [0.028, -0.014, 0.008],
+            [0.004, -0.004, -0.004],
+            [-0.012, 0.004, -0.028],
+            [0.018, 0.008, 0.024],
+            [-0.016, 0.014, 0.012],
+          ] as Point[]
+        ).map(([x, y, z]): Point => [x, hopperY + y, hopperZ + z]),
+      ),
+      ...bottle(-0.1, -0.215, 0.021, bottleY, '#3fa58e', BRASS),
+      // two clamps hold it to the barrel
+      ...[-0.135, -0.19].map((z): Part => [box(0.012, 0.062, 0.008, 0, (by + bottleY) / 2, z), STEEL_LIGHT]),
+      // the gas hose: out of the bottle's valve on the right, in a loop under the body, and up into its back
+      [
+        hose([
+          [0.012, bottleY, -0.088],
+          [0.05, 0.0, -0.07],
+          [0.07, 0.016, -0.02],
+          [0.066, 0.06, 0.045],
+          [0.036, 0.084, 0.098],
+          [0.0, 0.078, 0.1],
+        ]),
+        '#f2c84b',
+      ],
+      [tubeZ(0.08, 0.104, 0.014, 0.014, 0.078, 8), BRASS],
+      // the feed hose: from the glass's collar on the left, forward in a bow, into the breech
+      [
+        hose(
+          [
+            [-0.03, hopperY - hopperR + 0.014, hopperZ],
+            [-0.062, 0.128, -0.02],
+            [-0.066, 0.11, -0.07],
+            [-0.046, 0.088, -0.1],
+            [-0.02, 0.074, -0.112],
+          ],
+          HOSE_R_M * 0.85,
+        ),
+        HOSE_DARK,
+      ],
+      // a pressure dial on the left side, with a red needle
+      [
+        new THREE.CylinderGeometry(0.02, 0.02, 0.01, 12).rotateZ(Math.PI / 2).translate(-w - 0.005, 0.082, 0.035),
+        BRASS,
+      ],
+      [
+        new THREE.CylinderGeometry(0.016, 0.016, 0.002, 12).rotateZ(Math.PI / 2).translate(-w - 0.011, 0.082, 0.035),
+        '#f3ead2',
+      ],
+      [new THREE.BoxGeometry(0.002, 0.015, 0.003).rotateX(0.7).translate(-w - 0.0125, 0.086, 0.031), '#d8452f'],
+    ],
+  };
 }
 
-function pickadollParts(): Part[] {
-  const w = BODY_HALF_W_M,
-    by = BARREL_Y_M;
-  return [
-    // the body: a fat teardrop, deepest at the back where the valve sits
-    [
-      slab(
-        [
-          [0.075, 0.03],
-          [0.085, 0.07],
-          [0.07, 0.102],
-          [0.02, 0.112],
-          [-0.085, 0.1],
-          [-0.11, 0.086],
-          [-0.11, 0.04],
-          [-0.07, 0.026],
-        ],
-        w,
-        0.012,
-      ),
-      ENAMEL,
+// B, the workshop one: a slim square body in grey-green, the paintballs in a row in a tube along its top, a bare
+// gas cartridge under a plain barrel, one short hose
+function workshop(): Draft {
+  const enamel = '#5f7a6a',
+    w = 0.026,
+    by = 0.072,
+    r = 0.016,
+    tubeYM = 0.119,
+    tubeR = 0.02,
+    gasY = 0.034;
+  return {
+    name: 'Workshop',
+    glass: tubeZ(0.062, -0.106, tubeR, tubeR, tubeYM),
+    parts: [
+      [
+        slab(
+          [
+            [0.08, 0.034],
+            [0.086, 0.086],
+            [0.072, 0.098],
+            [-0.12, 0.098],
+            [-0.135, 0.086],
+            [-0.135, 0.05],
+            [-0.1, 0.034],
+          ],
+          w,
+          0.006,
+        ),
+        enamel,
+      ],
+      ...grip('#3a3f44'),
+      ...trigger(STEEL_LIGHT),
+      [tubeZ(-0.13, -0.3, r, r, by), STEEL],
+      [tubeZ(-0.282, -0.304, r + 0.005, r + 0.005, by), STEEL_LIGHT],
+      [tubeZ(-0.3045, -0.3055, r - 0.004, r - 0.004, by), BORE],
+      [box(0.005, 0.012, 0.012, 0, by + r + 0.008, -0.292), STEEL_LIGHT],
+      // the tube of paintballs: a cap at each end, and two saddles under it
+      [tubeZ(0.074, 0.06, tubeR + 0.003, tubeR + 0.003, tubeYM), STEEL_LIGHT],
+      [tubeZ(-0.104, -0.122, tubeR + 0.003, tubeR + 0.003, tubeYM), STEEL_LIGHT],
+      ...[0.03, -0.075].map((z): Part => [box(0.03, 0.012, 0.012, 0, 0.1, z), STEEL_LIGHT]),
+      ...balls([0.04, 0.007, -0.026, -0.059, -0.09].map((z): Point => [0, tubeYM - tubeR + BALL_R_M + 0.002, z])),
+      // the gas cartridge, clamped under the barrel
+      ...bottle(-0.145, -0.235, 0.015, gasY, BARE_STEEL, STEEL),
+      [box(0.01, 0.05, 0.008, 0, (by + gasY) / 2, -0.19), STEEL_LIGHT],
+      // the hose: from the body's right side, in a low bow, to the cartridge's valve
+      [
+        hose([
+          [w, 0.07, 0.04],
+          [w + 0.022, 0.062, 0.0],
+          [w + 0.024, 0.048, -0.07],
+          [0.03, 0.04, -0.125],
+          [0.006, gasY, -0.138],
+        ]),
+        HOSE_DARK,
+      ],
     ],
-    // a darker band along its side, where the two halves are bolted together
-    [box(w * 2 + 0.004, 0.012, 0.15, 0, 0.058, -0.015), ENAMEL_DARK],
-    ...[-0.075, -0.03, 0.015, 0.055].map((z): Part => [box(w * 2 + 0.01, 0.007, 0.007, 0, 0.058, z), BRASS]),
-    // the grip: steel, leaning back, with wooden cheeks
-    [
-      slab(
-        [
-          [0.012, 0.035],
-          [0.07, 0.035],
-          [0.1, -0.085],
-          [0.085, -0.1],
-          [0.045, -0.1],
-          [0.034, -0.085],
-        ],
-        0.024,
-        0.006,
-      ),
-      STEEL,
-    ],
-    [
-      slab(
-        [
-          [0.03, 0.01],
-          [0.064, 0.01],
-          [0.084, -0.074],
-          [0.05, -0.074],
-        ],
-        0.029,
-        0.004,
-      ),
-      WOOD,
-    ],
-    // the trigger and its guard
-    [new THREE.BoxGeometry(0.012, 0.036, 0.01).rotateX(-0.3).translate(0, 0.008, -0.014), BRASS],
-    [box(0.014, 0.006, 0.076, 0, -0.03, -0.015), STEEL],
-    [box(0.014, 0.062, 0.006, 0, -0.002, -0.05), STEEL],
-    // the barrel, with a collar where it leaves the body and a bell at the muzzle
-    [tubeZ(-0.1, MUZZLE_Z_M + 0.05, BARREL_R_M, BARREL_R_M, by), STEEL],
-    [tubeZ(-0.105, -0.128, BARREL_R_M + 0.012, BARREL_R_M + 0.008, by), BRASS],
-    [tubeZ(MUZZLE_Z_M + 0.055, MUZZLE_Z_M, BARREL_R_M, BARREL_R_M + 0.02, by), STEEL],
-    [tubeZ(MUZZLE_Z_M + 0.006, MUZZLE_Z_M - 0.006, BARREL_R_M + 0.024, BARREL_R_M + 0.024, by, 12), BRASS],
-    [tubeZ(MUZZLE_Z_M - 0.0065, MUZZLE_Z_M - 0.0075, BARREL_R_M + 0.012, BARREL_R_M + 0.012, by, 12), '#0c0e10'],
-    // the front sight
-    [box(0.006, 0.02, 0.014, 0, by + BARREL_R_M + 0.024, MUZZLE_Z_M + 0.012), BRASS],
-    // the glass's neck, its collar and its lid
-    [tubeY(0.104, HOPPER_Y_M - HOPPER_R_M + 0.012, 0.026, 0.03, 0, HOPPER_Z_M), STEEL_LIGHT],
-    [tubeY(HOPPER_Y_M - HOPPER_R_M + 0.008, HOPPER_Y_M - HOPPER_R_M + 0.02, 0.036, 0.036, 0, HOPPER_Z_M, 12), BRASS],
-    [tubeY(HOPPER_Y_M + HOPPER_R_M - 0.012, HOPPER_Y_M + HOPPER_R_M + 0.004, 0.03, 0.026, 0, HOPPER_Z_M, 12), BRASS],
-    [tubeY(HOPPER_Y_M + HOPPER_R_M + 0.004, HOPPER_Y_M + HOPPER_R_M + 0.018, 0.009, 0.012, 0, HOPPER_Z_M, 8), BRASS],
-    ...hopperBalls(),
-    // the gas bottle under the barrel, round at the front, with a brass valve at the back
-    [tubeZ(-0.1, -0.215, BOTTLE_R_M, BOTTLE_R_M, BOTTLE_Y_M), BOTTLE],
-    [new THREE.SphereGeometry(BOTTLE_R_M, 12, 6).translate(0, BOTTLE_Y_M, -0.215), BOTTLE],
-    [tubeZ(-0.1, -0.082, BOTTLE_R_M * 0.6, BOTTLE_R_M * 0.6, BOTTLE_Y_M, 8), BRASS],
-    // two clamps hold it to the barrel
-    ...[-0.135, -0.19].map((z): Part => [box(0.012, 0.062, 0.008, 0, (by + BOTTLE_Y_M) / 2, z), STEEL_LIGHT]),
-    // the gas hose: out of the bottle's valve on the right, in a loop under the body, and up into its back
-    [
-      hose([
-        [0.012, BOTTLE_Y_M, -0.088],
-        [0.05, 0.0, -0.07],
-        [0.07, 0.016, -0.02],
-        [0.066, 0.06, 0.045],
-        [0.036, 0.084, 0.098],
-        [0.0, 0.078, 0.1],
-      ]),
-      HOSE_YELLOW,
-    ],
-    [tubeZ(0.08, 0.104, 0.014, 0.014, 0.078, 8), BRASS],
-    // the feed hose: from the glass's collar on the left, forward in a bow, into the breech
-    [
-      hose(
-        [
-          [-0.03, HOPPER_Y_M - HOPPER_R_M + 0.014, HOPPER_Z_M],
-          [-0.062, 0.128, -0.02],
-          [-0.066, 0.11, -0.07],
-          [-0.046, 0.088, -0.1],
-          [-0.02, 0.074, -0.112],
-        ],
-        HOSE_R_M * 0.85,
-      ),
-      HOSE_DARK,
-    ],
-    // a pressure dial on the left side, with a red needle
-    [new THREE.CylinderGeometry(0.02, 0.02, 0.01, 12).rotateZ(Math.PI / 2).translate(-w - 0.005, 0.082, 0.035), BRASS],
-    [
-      new THREE.CylinderGeometry(0.016, 0.016, 0.002, 12).rotateZ(Math.PI / 2).translate(-w - 0.011, 0.082, 0.035),
-      DIAL,
-    ],
-    [new THREE.BoxGeometry(0.002, 0.015, 0.003).rotateX(0.7).translate(-w - 0.0125, 0.086, 0.031), NEEDLE],
-  ];
+  };
 }
+
+// C, the air pistol: long and thin, in cream, a gas tube the barrel's length under it, the paintballs stacked in a
+// glass tube that leans back from the breech
+function airPistol(): Draft {
+  const enamel = '#e9e2cf',
+    w = 0.024,
+    by = 0.078,
+    r = 0.012,
+    gasY = 0.047,
+    lean = 0.3, // the glass leans back this far (rad)
+    glassAt: Point = [0, 0.15, 0.036],
+    glassR = 0.02,
+    glassM = 0.11,
+    along = (t: number): Point => [0, glassAt[1] + t * Math.cos(lean), glassAt[2] + t * Math.sin(lean)],
+    cap = (t: number, heightM: number, radiusM: number) =>
+      new THREE.CylinderGeometry(radiusM, radiusM, heightM, 12).rotateX(lean).translate(...along(t));
+  return {
+    name: 'Air pistol',
+    glass: cap(0, glassM, glassR),
+    parts: [
+      [
+        slab(
+          [
+            [0.072, 0.034],
+            [0.082, 0.078],
+            [0.064, 0.094],
+            [-0.08, 0.094],
+            [-0.1, 0.082],
+            [-0.1, 0.036],
+          ],
+          w,
+          0.007,
+        ),
+        enamel,
+      ],
+      ...grip(WOOD),
+      ...trigger(STEEL_LIGHT),
+      [tubeZ(-0.1, -0.36, r, r, by), STEEL],
+      [tubeZ(-0.33, -0.366, r + 0.007, r + 0.007, by), STEEL],
+      [tubeZ(-0.3665, -0.3675, r - 0.003, r - 0.003, by), BORE],
+      [box(0.005, 0.012, 0.012, 0, by + r + 0.011, -0.35), STEEL_LIGHT],
+      // the gas tube, with a brass cap to unscrew at the front
+      [tubeZ(-0.1, -0.3, 0.016, 0.016, gasY), STEEL_LIGHT],
+      [tubeZ(-0.3, -0.318, 0.018, 0.018, gasY), BRASS],
+      [box(0.008, 0.04, 0.008, 0, (by + gasY) / 2, -0.25), STEEL],
+      // the glass's foot and its cap
+      [cap(-glassM / 2, 0.012, glassR + 0.004), STEEL_LIGHT],
+      [cap(glassM / 2, 0.012, glassR + 0.003), BRASS],
+      ...balls([-0.036, -0.004, 0.028].map(along)),
+      // the hose: from the back of the body, along the right side, into the gas tube
+      [
+        hose(
+          [
+            [0.0, 0.062, 0.084],
+            [w + 0.012, 0.058, 0.055],
+            [w + 0.02, 0.052, -0.03],
+            [w + 0.008, 0.048, -0.1],
+            [0.014, gasY, -0.13],
+          ],
+          HOSE_R_M * 0.85,
+        ),
+        '#a8402f',
+      ],
+    ],
+  };
+}
+
+// D, the jam jar: the gumball's layout made plain. A square blue body, the paintballs in a small upright jar with a
+// steel lid, a straight barrel, steel where the gumball has brass, one hose
+function jamJar(): Draft {
+  const enamel = '#3f6f9c',
+    w = 0.03,
+    by = 0.066,
+    r = 0.019,
+    jarR = 0.036,
+    jarY0 = 0.108,
+    jarY1 = 0.178,
+    bottleY = 0.014,
+    ring = (y: number, turn: number): Point[] =>
+      [0, 1, 2].map((i): Point => {
+        const a = turn + (i * Math.PI * 2) / 3;
+        return [Math.sin(a) * 0.018, y, Math.cos(a) * 0.018];
+      });
+  return {
+    name: 'Jam jar',
+    glass: tubeY(jarY0, jarY1, jarR, jarR, 0),
+    parts: [
+      [
+        slab(
+          [
+            [0.08, 0.03],
+            [0.086, 0.09],
+            [0.07, 0.104],
+            [-0.095, 0.104],
+            [-0.11, 0.09],
+            [-0.11, 0.042],
+            [-0.08, 0.03],
+          ],
+          w,
+          0.008,
+        ),
+        enamel,
+      ],
+      ...grip(WOOD),
+      ...trigger(STEEL_LIGHT),
+      [tubeZ(-0.105, -0.29, r, r, by), STEEL],
+      [tubeZ(-0.272, -0.294, r + 0.006, r + 0.006, by), STEEL_LIGHT],
+      [tubeZ(-0.2945, -0.2955, r - 0.004, r - 0.004, by), BORE],
+      [box(0.005, 0.012, 0.012, 0, by + r + 0.01, -0.283), STEEL_LIGHT],
+      // the jar's foot and its lid
+      [tubeY(0.102, jarY0 + 0.006, jarR + 0.004, jarR + 0.004, 0), STEEL_LIGHT],
+      [tubeY(jarY1 - 0.004, jarY1 + 0.01, jarR + 0.003, jarR + 0.003, 0), BARE_STEEL],
+      ...balls([...ring(jarY0 + 0.022, 0), ...ring(jarY0 + 0.046, Math.PI / 3)]),
+      ...bottle(-0.1, -0.205, 0.02, bottleY, BARE_STEEL, STEEL),
+      [box(0.01, 0.06, 0.008, 0, (by + bottleY) / 2, -0.16), STEEL_LIGHT],
+      // the hose: out of the bottle's valve on the right, and up into the body's back
+      [
+        hose([
+          [0.012, bottleY, -0.088],
+          [0.045, 0.004, -0.07],
+          [0.06, 0.02, -0.02],
+          [0.058, 0.06, 0.045],
+          [0.03, 0.08, 0.092],
+          [0.0, 0.076, 0.094],
+        ]),
+        HOSE_DARK,
+      ],
+    ],
+  };
+}
+
+/** The drafts, by the letter the preview's `?model=` takes. */
+const DRAFTS = { a: gumball, b: workshop, c: airPistol, d: jamJar } as const;
+export const DRAFT_IDS = Object.keys(DRAFTS);
 
 const glassMat = new THREE.MeshLambertMaterial({
   color: new THREE.Color(GLASS).convertSRGBToLinear(),
@@ -218,12 +428,12 @@ const glassMat = new THREE.MeshLambertMaterial({
   depthWrite: false,
 });
 
-/** The Pickadoll's model: the gun, and the glass ball its paintballs lie in. */
-export function pickadollModel(): THREE.Group {
-  const model = new THREE.Group(),
-    gun = new THREE.Mesh(mergeGeo(pickadollParts()), paintMat),
-    glass = new THREE.Mesh(new THREE.SphereGeometry(HOPPER_R_M, 14, 10).translate(0, HOPPER_Y_M, HOPPER_Z_M), glassMat);
+/** A draft's model, the gun and its glass, and its name; the first draft when there is none by that letter. */
+export function draftModel(id: string): { name: string; model: THREE.Group } {
+  const draft = (DRAFTS[id as keyof typeof DRAFTS] ?? DRAFTS.a)(),
+    model = new THREE.Group(),
+    gun = new THREE.Mesh(mergeGeo(draft.parts), paintMat);
   gun.castShadow = true;
-  model.add(gun, glass);
-  return model;
+  model.add(gun, new THREE.Mesh(draft.glass, glassMat));
+  return { name: draft.name, model };
 }
