@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { type Building, BuildingKind, LandUse, type Road, RoadClass, RoadUse } from '../../../src/world/data';
-import { houseFronts } from '../../../src/world/furniture/houses';
-import { Heightfield } from '../../../src/world/heightfield';
-import { layoutPlots, type Plot } from '../../../src/world/plots';
-import { pointInPolygon, polygonBounds, segmentDistance } from '../../../src/world/polygon';
-import { RoadNetwork } from '../../../src/world/roads';
+import { BuildingIndex } from '#world/buildings';
+import { type Building, BuildingKind, LandUse, type Road, RoadClass, RoadUse } from '#world/data';
+import { houseFronts } from '#world/furniture/houses';
+import { Heightfield } from '#world/heightfield';
+import { layoutPlots, type Plot } from '#world/plots';
+import { pointInPolygon, polygonBounds, segmentDistance } from '#world/polygon';
+import { RoadNetwork } from '#world/roads';
 import { centred, makeWorld, square } from './fixture';
 
 // An eastbound street along z = 0 from x = -200 to 200: south (+z) is its right. Plots start 5 m from its centre line.
@@ -46,6 +46,14 @@ function selfCrossings(p: readonly number[]) {
 }
 
 const bounds = (p: Plot) => polygonBounds(p.outline);
+
+/** True when (x, z) is inside the outline, or within 1 cm of its edge, where a house's corner may sit exactly. */
+function insideOrOn(p: number[], x: number, z: number) {
+  if (pointInPolygon(p, x, z)) return true;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
+    if (segmentDistance(x, z, p[j], p[j + 1], p[i], p[i + 1]) < 0.01) return true;
+  return false;
+}
 
 describe('layoutPlots', () => {
   it('gives a house alone its full reach: to the sides, and back to the depth limit', () => {
@@ -126,6 +134,18 @@ describe('layoutPlots', () => {
     }
   });
 
+  it('takes in every corner of the house at a gentle bend, between close neighbours', () => {
+    // an 8 m × 20 m house at a bend away from it, a neighbour 1 m to either side, so neither side can grow: a line of
+    // one distance along the street curves there, as the direction out turns with depth, and bulges past the corners
+    for (const deg of [-29, -20, 20]) {
+      const a = (deg * Math.PI) / 180;
+      const bend: Road = { ...STREET, p: [-200, 0, 0, 0, 200 * Math.cos(a), 200 * Math.sin(a)] };
+      const [, p] = plots([house(-13, 10), house(-2, 10, 8, 20), house(7, 10)], [bend]);
+      for (let i = 0; i < p.house.length; i += 2)
+        expect(insideOrOn(p.outline, p.house[i], p.house[i + 1]), `${deg}°, corner ${i / 2}`).toBe(true);
+    }
+  });
+
   it('runs a generated driveway to a garage beside the house, not through it', () => {
     // a 12 m × 10 m house, a 6 m × 8 m garage 3 m to its right (x 15 to 21), and a neighbour on the left
     const [p] = plots([house(0, 10, 12, 10), house(15, 10, 6, 8), house(-22, 10)]);
@@ -172,6 +192,20 @@ describe('layoutPlots', () => {
     expect(x1).toBeCloseTo(12, 6);
     expect(z0).toBeCloseTo(2.75, 6);
     expect(z1).toBeCloseTo(15, 6);
+  });
+
+  it('takes the other side of the house when a shed stands in the way of the roomier one', () => {
+    // 12 m of plot on the right, with a 3 m × 3 m shed in it beside the house, too small for a garage; 5 m on the left
+    const [, p] = plots([house(-18, 10), house(0, 10), house(12.5, 4, 3, 3)]);
+    expect(p.driveway).not.toBeNull();
+    expect(p.driveway!.p[0]).toBeCloseTo(-2, 6); // 0.4 m past the left wall, plus half its width
+  });
+
+  it('runs no driveway through a house in front of its own', () => {
+    // a house behind another, its nearest street through its neighbour's walls: none fits beside, nor to its front
+    const [front, behind] = plots([house(-10, 6, 24, 10), house(-2, 20)]);
+    expect(front.driveway).not.toBeNull();
+    expect(behind.driveway).toBeNull();
   });
 
   it('runs it straight to the front when there is no room beside, and gives none at the carriageway', () => {

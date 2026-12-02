@@ -1,14 +1,14 @@
 // The plots on the real map (data/vrigstad.json): one per house, none overlapping, none on a road.
 import { describe, expect, it } from 'vitest';
+import { BuildingIndex } from '#world/buildings';
+import { ROAD_WIDTH_M, RoadUse, type WorldData } from '#world/data';
+import { houseFronts } from '#world/furniture/houses';
+import { Heightfield } from '#world/heightfield';
+import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
+import { pointInPolygon, polygonBounds, segmentDistance } from '#world/polygon';
+import { RoadNetwork } from '#world/roads';
+import { classifyStreetscape, sideSpecOf } from '#world/streetscape-rules';
 import data from '../../../data/vrigstad.json';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { ROAD_WIDTH_M, RoadUse, type WorldData } from '../../../src/world/data';
-import { houseFronts } from '../../../src/world/furniture/houses';
-import { Heightfield } from '../../../src/world/heightfield';
-import { DrivewaySource, layoutPlots, propertyLineM } from '../../../src/world/plots';
-import { pointInPolygon, polygonBounds, segmentDistance } from '../../../src/world/polygon';
-import { RoadNetwork } from '../../../src/world/roads';
-import { classifyStreetscape, sideSpecOf } from '../../../src/world/streetscape-rules';
 
 const D = data as unknown as WorldData;
 const roads = new RoadNetwork(D, new Heightfield(D));
@@ -37,13 +37,37 @@ describe('the plots on the real map', () => {
     // the build time isn't asserted: a cold run depends on the machine; #401's 40 ms budget is measured in the game (#608)
   });
 
-  it('puts every house inside its own plot', () => {
-    const byKey = new Map(fronts.map(f => [f.key, f]));
+  it('puts every corner of every house inside its own plot', () => {
+    // to 0.1 m: the front and back edges are chords every 4 m of a curve, which a corner at the depth limit can touch
     const outside = plots.filter(p => {
-      const f = byKey.get(p.key)!;
-      return !pointInPolygon(p.outline, f.x, f.z);
+      for (let i = 0; i < p.house.length; i += 2)
+        if (
+          !pointInPolygon(p.outline, p.house[i], p.house[i + 1]) &&
+          edgeDistance(p.outline, p.house[i], p.house[i + 1]) > 0.1
+        )
+          return true;
+      return false;
     });
     expect(outside.map(p => p.key)).toEqual([]);
+  });
+
+  it('runs no generated driveway through a building', () => {
+    // the driveway's strip, 0.25 m in from its edges and ends, sampled every 0.5 m
+    const through = plots.filter(p => {
+      const d = p.driveway;
+      if (d?.source !== DrivewaySource.INFERRED) return false;
+      const [ax, az, bx, bz] = d.p;
+      const length = Math.hypot(bx - ax, bz - az);
+      const [ux, uz] = [(bx - ax) / length, (bz - az) / length];
+      for (let t = 0.25; t <= length - 0.25; t += 0.5)
+        for (let w = -d.widthM / 2 + 0.25; w <= d.widthM / 2 - 0.25; w += 0.5) {
+          const [x, z] = [ax + ux * t - uz * w, az + uz * t + ux * w];
+          if (buildings.footprints.some(f => x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 && pointInPolygon(f.p, x, z)))
+            return true;
+        }
+      return false;
+    });
+    expect(through.map(p => p.key)).toEqual([]);
   });
 
   it('lets no two plots overlap by more than the growing step', () => {
@@ -66,15 +90,21 @@ describe('the plots on the real map', () => {
   it('keeps nearly every plot off the carriageways', () => {
     // a plot always covers its house's rectangle in the street's coordinates, so where a house stands within a couple
     // of metres of a service road or a path, or a street curls round behind it, a corner reaches into the road: 12 of
-    // 556 do, by 0.1 to 2.5 m
+    // 561 do, by 0.2 to 2.6 m. Each edge is tested every metre, so a road crossing a long side edge is seen too
     const onRoad = new Set<string>();
-    for (const p of plots)
-      for (let i = 0; i < p.outline.length; i += 2)
-        roads.forEachSegmentNear(p.outline[i], p.outline[i + 1], 10, (ax, az, bx, bz, ri) => {
-          if (D.r[ri].s === RoadUse.DRIVEWAY || D.r[ri].s === RoadUse.SIDEWALK) return;
-          if (segmentDistance(p.outline[i], p.outline[i + 1], ax, az, bx, bz) < ROAD_WIDTH_M[roads.lines[ri].c] / 2)
-            onRoad.add(p.key);
-        });
+    for (const p of plots) {
+      const o = p.outline;
+      for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) {
+        const n = Math.max(1, Math.ceil(Math.hypot(o[i] - o[j], o[i + 1] - o[j + 1])));
+        for (let k = 0; k < n; k++) {
+          const [x, z] = [o[j] + ((o[i] - o[j]) * k) / n, o[j + 1] + ((o[i + 1] - o[j + 1]) * k) / n];
+          roads.forEachSegmentNear(x, z, 10, (ax, az, bx, bz, ri) => {
+            if (D.r[ri].s === RoadUse.DRIVEWAY || D.r[ri].s === RoadUse.SIDEWALK) return;
+            if (segmentDistance(x, z, ax, az, bx, bz) < ROAD_WIDTH_M[roads.lines[ri].c] / 2) onRoad.add(p.key);
+          });
+        }
+      }
+    }
     expect(onRoad.size).toBeLessThan(0.03 * plots.length);
   });
 });
