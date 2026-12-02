@@ -72,7 +72,7 @@ describe('layoutBoundaries', () => {
     }
   });
 
-  it('lets two neighbours each have a boundary on the line between them, each on its own side, and none on a wall', () => {
+  it('lets two neighbours each have a boundary on the line between them, each on its own side, and none along a wall', () => {
     const runs = layoutBoundaries(row(200), centre);
     const sideRuns = runs.filter(r => xs(r).every(x => x === xs(r)[0]) && xs(r)[0] % 20 === 0);
     const byLine = new Map<number, BoundaryRun[]>();
@@ -82,13 +82,15 @@ describe('layoutBoundaries', () => {
     // the way each stands off the line along x: right of a line heading +z (south) is -x
     const towardsX = (r: BoundaryRun) => -Math.sign(r.p[3] - r.p[1]) * r.inward;
     for (const rs of both) expect(new Set(rs.map(towardsX)).size).toBe(2); // back to back, each on its own side
-    // each house against its plot's west side: nothing on that side of the line, but its neighbour still can
+    // each house against its plot's west side, from z 10 to 20: nothing on that side of the line beside the wall, but
+    // the rest of the line keeps its boundary, in front of the house and behind it, and its neighbour still can
     const againstWalls = layoutBoundaries(row(200, 0), centre);
-    for (const r of againstWalls) {
-      const x0 = 20 * Number(r.key.slice(1));
-      expect(xs(r).every(x => x === x0)).toBe(false);
-    }
-    expect(againstWalls.some(r => xs(r).every(x => x === xs(r)[0] && x > 0 && x % 20 === 0))).toBe(true);
+    const ownWest = againstWalls.filter(r => xs(r).every(x => x === 20 * Number(r.key.slice(1))));
+    for (const r of ownWest) expect(zs(r).every(z => z < 10 - 0.1 || z > 20 + 0.1)).toBe(true);
+    expect(ownWest.some(r => zs(r).every(z => z > 20))).toBe(true);
+    expect(ownWest.some(r => zs(r).every(z => z < 10))).toBe(true);
+    // the plot to the west's own east side, on the same line
+    expect(againstWalls.some(r => xs(r).every(x => x === 20 * (Number(r.key.slice(1)) + 1)))).toBe(true);
   });
 
   it('stands each boundary on the side of the line its plot is on', () => {

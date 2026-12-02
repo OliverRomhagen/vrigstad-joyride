@@ -87,6 +87,8 @@ const GATE_M = 1;
 const GATE_DRIVEWAY_M = 2;
 /** a piece of boundary shorter than this between gaps (m) is left out */
 const MIN_RUN_M = 0.5;
+/** a boundary is tested this often along its line (m) for where it comes too near a wall, which is cut out */
+const CLEAR_STEP_M = 0.25;
 /** a hedge within this of a mailbox (m), along its line, is half as thick, cut back from the street side to make room */
 const MAILBOX_ROOM_M = 0.5;
 /** ... where the mailbox stands within this of the hedge's line (m) */
@@ -123,20 +125,6 @@ function pick(shares: Shares, roll: number): BoundaryKind {
     roll -= share;
   }
   return shares[shares.length - 1][0];
-}
-
-/** Shortest distance from any point of polyline `p` to polygon outline `q` (m), both flat [x, z, ...]. */
-function polylineToOutlineM(p: readonly number[], q: readonly number[]) {
-  let d = Infinity;
-  const gapM = boxGapM(p, q);
-  if (gapM >= 1) return gapM; // a lower bound, and further than any WALL_CLEAR_M
-  for (let i = 0; i < p.length; i += 2)
-    for (let k = 0, j = q.length - 2; k < q.length; j = k, k += 2)
-      d = Math.min(d, segmentDistance(p[i], p[i + 1], q[j], q[j + 1], q[k], q[k + 1]));
-  for (let k = 0; k < q.length; k += 2)
-    for (let i = 2; i < p.length; i += 2)
-      d = Math.min(d, segmentDistance(q[k], q[k + 1], p[i - 2], p[i - 1], p[i], p[i + 1]));
-  return d;
 }
 
 /** The gap between two flat [x, z, ...] point lists' bounding boxes (m), 0 where they overlap. */
@@ -190,6 +178,40 @@ function lineLength(p: readonly number[]) {
 function distanceToLine(p: readonly number[], x: number, z: number) {
   let d = Infinity;
   for (let i = 2; i < p.length; i += 2) d = Math.min(d, segmentDistance(x, z, p[i - 2], p[i - 1], p[i], p[i + 1]));
+  return d;
+}
+
+/**
+ * The stretches of polyline `p`, [from, to] metres along it, within `clearM` of any of the outlines (or inside one),
+ * tested every CLEAR_STEP_M and widened by a step either side, as gaps for `cut`.
+ */
+function nearGaps(p: readonly number[], outlines: readonly (readonly number[])[], clearM: number) {
+  const near = outlines.filter(q => boxGapM(p, q) < clearM + CLEAR_STEP_M);
+  const gaps: [number, number][] = [];
+  if (!near.length) return gaps;
+  let along = 0;
+  for (let i = 2; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.ceil(length / CLEAR_STEP_M));
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+      // half a step more: a point between two samples is at most that much nearer than the nearer sample
+      const reachM = clearM + CLEAR_STEP_M / 2;
+      if (!near.some(q => pointInPolygon(q as number[], x, z) || distanceToRing(q, x, z) < reachM)) continue;
+      const s = along + (length * k) / n;
+      gaps.push([s - CLEAR_STEP_M, s + CLEAR_STEP_M]);
+    }
+    along += length;
+  }
+  return gaps;
+}
+
+/** Distance from (x, z) to a polygon's outline, flat [x, z, ...], closed from its last corner to its first (m). */
+function distanceToRing(q: readonly number[], x: number, z: number) {
+  let d = Infinity;
+  for (let k = 0, j = q.length - 2; k < q.length; j = k, k += 2)
+    d = Math.min(d, segmentDistance(x, z, q[j], q[j + 1], q[k], q[k + 1]));
   return d;
 }
 
@@ -248,9 +270,11 @@ export function layoutBoundaries(
   for (const plot of plots) {
     const profile = profileOf(plot.ri);
     const { x: hx, z: hz } = vertexCentre(plot.house);
-    // edge is the edge's name, for the rolls
-    const add = (p: number[], kind: BoundaryKind, edge: string) => {
-      if (polylineToOutlineM(p, plot.house) < WALL_CLEAR_M[kind]) return;
+    // edge is the edge's name, for the rolls; the stretches too near the house's walls are left out
+    const add = (line: number[], kind: BoundaryKind, edge: string) => {
+      for (const p of cut(line, nearGaps(line, [plot.house], WALL_CLEAR_M[kind]))) addPiece(p, kind, edge);
+    };
+    const addPiece = (p: number[], kind: BoundaryKind, edge: string) => {
       const heightM =
         kind === BoundaryKind.HEDGE ? HEDGE_MIN_M + hash01(plot.key, edge, 'height') * HEDGE_SPREAD_M : HEIGHT_M[kind];
       const variant: 0 | 1 = hash01(plot.key, kind, 'paint') < FALU_SHARE[kind] ? 1 : 0;
