@@ -520,10 +520,12 @@ if (celShaded) {
   loop.drawThrough(toonStyle);
 }
 // a Rapier world beside the game's own collisions, where a car knocks mailboxes and bins over and shots find what they hit (#54, #751, src/game/rapier-lab.ts).
-// It loads after the page, and a failure only warns: the game plays on with its own collisions
+// It is fetched once the page has loaded (1.65 MB compressed), so it doesn't compete with what the game needs to start, and
+// a failure only warns: the game plays on with its own collisions
 let rapierLab: RapierLabState | null = null;
-startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, yard,
+const startRapier = () => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, yard,
   cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addFrameUpdate: update => loop.addFrameUpdate(update) }).then(s => { rapierLab = s; }).catch(err => console.warn('Rapier failed', err));
+if (document.readyState === 'complete') startRapier(); else addEventListener('load', startRapier, { once: true });
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {
