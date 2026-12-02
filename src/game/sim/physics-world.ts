@@ -4,9 +4,9 @@
 // knocks over. Shots find what they hit by its ray casts (castSegment). Pure: no three.js, no DOM. The Rapier module
 // is passed in, so the page decides how it is loaded.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { type BuildingShape, forEachBuilding } from '../../world/buildings';
-import type { WorldData } from '../../world/data';
-import type { Heightfield } from '../../world/heightfield';
+import { type BuildingShape, forEachBuilding } from '#world/buildings';
+import type { WorldData } from '#world/data';
+import type { Heightfield } from '#world/heightfield';
 import { bodyRadius, bodyReach, type CarBody, PERSON_RADIUS_M, spineAhead, spineHalf } from './car-body';
 import { STEP_S } from './fixed-step';
 import { PHYSICS } from './physics-tunables';

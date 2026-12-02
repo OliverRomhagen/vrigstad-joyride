@@ -1,8 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { STEP_S } from '../../../../src/game/sim/fixed-step';
-import { registerPhysicsTunables } from '../../../../src/game/sim/physics-tunables';
-import { newSegmentHit, PhysicsWorld, type PropPose } from '../../../../src/game/sim/physics-world';
+import { STEP_S } from '#game/sim/fixed-step';
+import { registerPhysicsTunables } from '#game/sim/physics-tunables';
+import { newSegmentHit, PhysicsWorld, type PropPose } from '#game/sim/physics-world';
 import {
   BANK,
   FIRING_LINE_HALF_M,
@@ -24,8 +24,8 @@ import {
   TARGET,
   TARGET_DISTANCES_M,
   targetSpecs,
-} from '../../../../src/game/sim/shooting-range';
-import { physicsCast } from '../../../../src/game/sim/shot-physics';
+} from '#game/sim/shooting-range';
+import { physicsCast } from '#game/sim/shot-physics';
 import {
   aimShot,
   knockbackOf,
@@ -37,8 +37,8 @@ import {
   stepShot,
   WEAPONS,
   WeaponId,
-} from '../../../../src/game/sim/shots';
-import { Tunables } from '../../../../src/game/sim/tunables';
+} from '#game/sim/shots';
+import { Tunables } from '#game/sim/tunables';
 import { makeWorld } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());

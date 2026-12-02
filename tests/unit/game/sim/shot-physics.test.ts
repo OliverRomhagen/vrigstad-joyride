@@ -1,8 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { CarBody } from '../../../../src/game/sim/car-body';
-import { type PersonBody, PhysicsWorld, type PropPose, type PropSpec } from '../../../../src/game/sim/physics-world';
-import { physicsCast } from '../../../../src/game/sim/shot-physics';
+import type { CarBody } from '#game/sim/car-body';
+import { type PersonBody, PhysicsWorld, type PropPose, type PropSpec } from '#game/sim/physics-world';
+import { physicsCast } from '#game/sim/shot-physics';
 import {
   aimShot,
   MUZZLE_M,
@@ -15,8 +15,8 @@ import {
   stepShot,
   WEAPONS,
   WeaponId,
-} from '../../../../src/game/sim/shots';
-import { BuildingKind } from '../../../../src/world/data';
+} from '#game/sim/shots';
+import { BuildingKind } from '#world/data';
 import { makeWorld, square } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());

@@ -1,10 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { CarBody } from '../../../../src/game/sim/car-body';
-import { STEP_S } from '../../../../src/game/sim/fixed-step';
-import { PHYSICS, registerPhysicsTunables } from '../../../../src/game/sim/physics-tunables';
-import { PhysicsWorld, type PropSpec } from '../../../../src/game/sim/physics-world';
-import { Tunables } from '../../../../src/game/sim/tunables';
+import type { CarBody } from '#game/sim/car-body';
+import { STEP_S } from '#game/sim/fixed-step';
+import { PHYSICS, registerPhysicsTunables } from '#game/sim/physics-tunables';
+import { PhysicsWorld, type PropSpec } from '#game/sim/physics-world';
+import { Tunables } from '#game/sim/tunables';
 import { makeWorld } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());

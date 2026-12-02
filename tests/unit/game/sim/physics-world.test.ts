@@ -1,16 +1,16 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { CarBody } from '../../../../src/game/sim/car-body';
-import { STEP_S } from '../../../../src/game/sim/fixed-step';
-import { PHYSICS } from '../../../../src/game/sim/physics-tunables';
+import type { CarBody } from '#game/sim/car-body';
+import { STEP_S } from '#game/sim/fixed-step';
+import { PHYSICS } from '#game/sim/physics-tunables';
 import {
   newSegmentHit,
   PhysicsWorld,
   type PhysicsWorldOptions,
   type PropPose,
   type PropSpec,
-} from '../../../../src/game/sim/physics-world';
-import { BuildingKind } from '../../../../src/world/data';
+} from '#game/sim/physics-world';
+import { BuildingKind } from '#world/data';
 import { makeWorld, square } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());
