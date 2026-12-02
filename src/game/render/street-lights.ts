@@ -87,7 +87,7 @@ export class StreetLights {
   /** each lamp's brightness and warmth as last drawn, so a frame uploads only the lamps that changed */
   private readonly drawnOnByLamp: Float32Array;
   private readonly drawnWarmByLamp: Float32Array;
-  /** 1 for a lamp a car knocked over (?lab=rapier): it stays dark until it's back on its foot */
+  /** 1 for a lamp a car knocked over: it stays dark until it's back on its foot */
   private readonly downByLamp: Uint8Array;
   private readonly lampById: Map<string, number>;
   private readonly pools: THREE.Mesh;
@@ -218,7 +218,7 @@ export class StreetLights {
   }
 
   /**
-   * A lamp knocked off its foot (?lab=rapier) goes dark, pool and halo too, and lights again once it's back on it. The
+   * A lamp knocked off its foot goes dark, pool and halo too, and lights again once it's back on it. The
    * ids are lampEmitters'; another prop's id is ignored.
    */
   knockDown(id: string, down: boolean) {
