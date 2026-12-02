@@ -311,6 +311,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#stars')).toHaveText('★★★');
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
+    await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
     await expect(page.locator('#hp')).toHaveAttribute('aria-valuenow', '100'); // full health
     expect(await state(page)).toMatchObject({ hp: 100, carDmg: null });
 
@@ -344,6 +345,22 @@ test.describe('game (index.html)', () => {
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
     expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world is stepped every frame
+    expect(errors).toEqual([]);
+  });
+
+  test('?lab=webgpu draws with the WebGPU renderer, or its WebGL 2 fallback, without errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?lab=webgpu');
+    // a renderer that fails to start only warns and the page draws with WebGL, so wait for the lab's own renderer.
+    // Software WebGL in CI has no WebGPU, so this is the fallback there. The page waits for it before Start does
+    // anything, and the test hook comes after Start's handler, so once it names a backend, Start works
+    await expect
+      .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
+      .toMatch(/^(webgpu|webgl2)$/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).started).toBe(true);
+    await frames(page, 10);
     expect(errors).toEqual([]);
   });
 
