@@ -1,82 +1,14 @@
-import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { BoxPart } from '../../../src/game/box-part';
 import {
   CAT_COLS,
   type Cat,
   type CatCar,
-  CatColony,
-  type CatDeps,
+  type CatColony,
   canTend,
-  catMesh,
   catParts,
+  seatOnGround,
 } from '../../../src/game/cats';
-import type { BuildingIndex } from '../../../src/world/buildings';
-
-type CollideStub = (o: { x: number; z: number }, r: number) => boolean;
-
-// A colony with no houses (so nothing spawns), flat dry ground and the player at the origin, walking.
-function colony(water: (x: number, z: number) => boolean = () => false, collide: CollideStub = () => false) {
-  const toasts: string[] = [];
-  const player = { x: 0, z: 0, speed: 0 };
-  const drive = { inCar: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
-  const pockets = { treats: 0 };
-  const deps: CatDeps = {
-    scene: new THREE.Scene(),
-    // only what the cats touch; a real index needs the map data
-    buildings: { collide, grid: new Map(), footprints: [] } as unknown as BuildingIndex,
-    inWater: water,
-    groundAt: () => 0,
-    half: 1100,
-    coarse: false,
-    geoCache: {},
-    boxGeo: () => new THREE.BufferGeometry(),
-    paintMat: new THREE.MeshBasicMaterial(),
-    blob: () => new THREE.Object3D(),
-    cars: drive.cars,
-    toast: msg => {
-      toasts.push(msg);
-    },
-    player,
-    keys: {},
-    joy: { on: false },
-    kmenu: { hidden: true },
-    get inCar() {
-      return drive.inCar;
-    },
-    get pcar() {
-      return drive.pcar;
-    },
-    inside: null,
-    useTreat: () => {
-      if (pockets.treats <= 0) return false;
-      pockets.treats--;
-      return true;
-    },
-    scratched: () => {},
-  };
-  const c = new CatColony(deps);
-  const cat: Cat = {
-    x: 1,
-    z: 0,
-    h: 0,
-    want: 0,
-    state: 'sit',
-    t: 5,
-    nope: 0,
-    phase: 0,
-    mesh: new THREE.Mesh(),
-    epa: null,
-    hop: null,
-    ride: null,
-    pets: 0,
-    owned: false,
-    name: 'Kisse',
-  };
-  c.cats.push(cat);
-  deps.scene.add(cat.mesh);
-  return { c, cat, player, toasts, drive, pockets };
-}
+import { type CollideStub, colony, run } from './cat-colony';
 
 // pets until the cat asks to be adopted; returns how many tries it took
 function petUntilReady(c: CatColony, cat: Cat) {
@@ -188,7 +120,7 @@ describe('owning a cat', () => {
     const { c, cat } = colony();
     petUntilReady(c, cat);
     c.adopt(cat);
-    const other: Cat = { ...cat, mesh: new THREE.Mesh(), owned: false, pets: 0 };
+    const other: Cat = { ...cat, owned: false, pets: 0 };
     c.cats.push(other);
     for (let i = 0; i < 50; i++) {
       other.nope = 0;
@@ -214,16 +146,13 @@ describe('your cat rides along', () => {
   // a car of this type 6 m from the player, with the player in it
   function getIn(type: string, collide?: CollideStub, water?: Parameters<typeof colony>[0]) {
     const t = colony(water, collide),
-      car: CatCar = { type, x: 6, z: 0, h: 0, v: 0, mesh: new THREE.Object3D() };
+      car: CatCar = { type, x: 6, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
     t.drive.inCar = true;
     t.drive.pcar = car;
     return { ...t, car };
   }
-  const run = (c: CatColony, p: { x: number; z: number }, s: number) => {
-    for (let i = 0; i < s * 30; i++) c.update(p, 1 / 30);
-  };
 
   for (const [type, y] of [
     ['epa', 0.77],
@@ -236,9 +165,8 @@ describe('your cat rides along', () => {
       const { c, cat, car, player } = getIn(type);
       run(c, player, 3);
       expect(cat.ride).toBe(car);
-      expect(cat.mesh.parent).toBe(car.mesh);
-      expect(cat.mesh.position.y).toBeCloseTo(y);
-      expect(cat.mesh.visible).toBe(type === 'epa' || type === 'traktor'); // inside a car it is hidden behind the glass
+      expect(cat.seat?.y).toBeCloseTo(y);
+      expect(!!cat.seat?.inside).toBe(!(type === 'epa' || type === 'traktor')); // inside a car it is hidden behind the glass
     });
   }
 
@@ -250,7 +178,7 @@ describe('your cat rides along', () => {
     run(c, player, 4);
     expect(cat.ride).toBeNull();
     expect(car.cat).toBeNull();
-    expect(cat.mesh.visible).toBe(true);
+    expect(cat.seat).toBeNull();
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(3);
   });
 
@@ -373,8 +301,7 @@ describe('your cat rides along', () => {
 
   it('makes a stray on the EPA flak hop off', () => {
     const { c, cat, car, player } = getIn('epa');
-    const stray: Cat = { ...cat, mesh: new THREE.Mesh(), owned: false, x: 6, z: 0, state: 'sit', ride: car };
-    car.mesh.add(stray.mesh);
+    const stray: Cat = { ...cat, owned: false, x: 6, z: 0, state: 'sit', ride: car };
     car.cat = stray;
     c.cats.push(stray);
     run(c, player, 3);
@@ -402,13 +329,9 @@ describe('your cat rides along', () => {
 });
 
 describe('sending your cat home, calling it and setting it free', () => {
-  const run = (c: CatColony, p: { x: number; z: number }, s: number) => {
-    for (let i = 0; i < s * 30; i++) c.update(p, 1 / 30);
-  };
-
   it('goes home out of the world, even from a car, and comes back running when called', () => {
     const { c, cat, player, drive } = colony();
-    const car: CatCar = { type: 'volvo', x: 2, z: 0, h: 0, v: 0, mesh: new THREE.Object3D() };
+    const car: CatCar = { type: 'volvo', x: 2, z: 0, h: 0, v: 0 };
     c.adopt(cat);
     drive.inCar = true;
     drive.pcar = car;
@@ -418,13 +341,12 @@ describe('sending your cat home, calling it and setting it free', () => {
     expect(c.home).toBe(true);
     expect(c.cats).not.toContain(cat);
     expect(car.cat).toBeNull();
-    expect(cat.mesh.parent).toBeNull();
+    expect(cat.ride).toBeNull();
     drive.inCar = false;
     drive.pcar = null;
     c.call(player);
     expect(c.home).toBe(false);
     expect(c.cats).toContain(cat);
-    expect(cat.mesh.visible).toBe(true);
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeGreaterThan(10); // out of sight at first
     run(c, player, 15);
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(3);
@@ -457,13 +379,10 @@ describe('sending your cat home, calling it and setting it free', () => {
 });
 
 describe('strays on the EPA flak', () => {
-  const run = (c: CatColony, p: { x: number; z: number }, s: number) => {
-    for (let i = 0; i < s * 30; i++) c.update(p, 1 / 30);
-  };
   // a standing EPA by a sitting stray, the player out of the way
   function epaScene() {
     const t = colony(),
-      car: CatCar = { type: 'epa', x: 4, z: 0, h: 0, v: 0, mesh: new THREE.Object3D() };
+      car: CatCar = { type: 'epa', x: 4, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.player.x = -20;
     return { ...t, car };
@@ -490,21 +409,6 @@ describe('strays on the EPA flak', () => {
       off = !cat.ride && cat.state !== 'hop' && !car.cat;
     }
     expect(off).toBe(true);
-  });
-
-  it('keeps its blob on the ground under it while it hops up, and under it on the flak once it lands', () => {
-    const { c, cat, car, player } = epaScene();
-    const shadow = new THREE.Object3D(),
-      at = new THREE.Vector3();
-    cat.mesh.add(shadow);
-    cat.shadow = shadow;
-    for (let i = 0; i < 3000 && !(cat.hop?.onto === car && cat.hop.p >= 0.5); i++) c.update(player, 1 / 30);
-    expect(cat.hop?.onto).toBe(car);
-    expect(cat.mesh.position.y).toBeGreaterThan(0.5); // up in the air
-    expect(shadow.getWorldPosition(at).y).toBeCloseTo(0.06, 6); // on the ground (0 here)
-    for (let i = 0; i < 60 && cat.hop; i++) c.update(player, 1 / 30);
-    expect(cat.ride).toBe(car);
-    expect(shadow.position.y).toBe(0.06); // on the flak, just under the cat
   });
 
   it('adopted mid-hop onto the flak, it lands on the ground and leaves the EPA free', () => {
@@ -541,21 +445,6 @@ describe('strays on the EPA flak', () => {
     expect(cat.ride).toBeNull();
     expect(cat.hop).toBeNull();
     expect(car.cat).toBeFalsy();
-  });
-
-  it('your cat sent home mid-hop puts its blob back under it', () => {
-    const { c, cat, car, player, drive } = epaScene();
-    const shadow = new THREE.Object3D();
-    cat.mesh.add(shadow);
-    cat.shadow = shadow;
-    c.adopt(cat);
-    cat.x = 2; // within hopping reach of the EPA
-    drive.inCar = true;
-    drive.pcar = car;
-    for (let i = 0; i < 60 && !(cat.hop && cat.hop.p >= 0.5); i++) c.update(player, 1 / 30);
-    expect(shadow.position.y).toBeLessThan(0); // held down on the ground mid-hop
-    c.sendHome();
-    expect(shadow.position.y).toBe(0.06);
   });
 
   it('your cat sent home mid-hop into your car leaves the car free', () => {
@@ -649,47 +538,14 @@ describe('catParts', () => {
   });
 });
 
-describe('catMesh', () => {
-  it('builds the cat from its parts, at the middle of the strays’ sizes, with its soft shadow', () => {
-    const built: unknown[] = [];
-    const shadows: THREE.Object3D[] = [];
-    const deps = {
-      geoCache: {},
-      boxGeo: (parts: BoxPart[]) => {
-        built.push(parts);
-        return new THREE.BufferGeometry();
-      },
-      paintMat: new THREE.MeshBasicMaterial(),
-      blob: (parent: THREE.Object3D) => {
-        shadows.push(parent);
-        return new THREE.Object3D();
-      },
-    };
-    const cat = catMesh(CAT_COLS[0], deps);
-    expect(cat.castShadow).toBe(false); // the blob is its shadow (#239)
-    expect(cat.shadow).toBeInstanceOf(THREE.Object3D);
-    expect(built).toEqual([catParts(CAT_COLS[0])]);
-    expect(cat.scale.x).toBeCloseTo(1.225);
-    expect(cat.material).toBe(deps.paintMat);
-    expect(shadows).toEqual([cat]);
-  });
-
-  it('builds each coat’s geometry once and shares it', () => {
-    let builds = 0;
-    const deps = {
-      geoCache: {},
-      boxGeo: () => {
-        builds++;
-        return new THREE.BufferGeometry();
-      },
-      paintMat: new THREE.MeshBasicMaterial(),
-      blob: () => new THREE.Object3D(),
-    };
-    const a = catMesh(CAT_COLS[0], deps),
-      b = catMesh(CAT_COLS[0], deps, 1.1);
-    expect(builds).toBe(1);
-    expect(b.geometry).toBe(a.geometry);
-    catMesh(CAT_COLS[1], deps);
-    expect(builds).toBe(2);
+describe('seatOnGround', () => {
+  it('turns a seat in the car’s frame as the car’s mesh turns it: +z points backwards', () => {
+    const at = { x: 0, z: 0 };
+    // facing north (h = 0, −z ahead): a seat 1.5 m back is 1.5 m south
+    expect(seatOnGround({ x: 10, z: 5, h: 0 }, { x: 0, z: 1.5 }, at)).toEqual({ x: 10, z: 6.5 });
+    // facing east (h = π/2): back is west, and the car's right (+x) is south
+    seatOnGround({ x: 0, z: 0, h: Math.PI / 2 }, { x: 0.35, z: 1.5 }, at);
+    expect(at.x).toBeCloseTo(-1.5);
+    expect(at.z).toBeCloseTo(0.35);
   });
 });

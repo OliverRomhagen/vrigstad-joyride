@@ -1,4 +1,4 @@
-// The shooting range by Stockarydsvägen, drawn (#545, ?lab=rapier): the pavilion, the bank, the firing line and the
+// The shooting range by Stockarydsvägen, drawn (#545): the pavilion, the bank, the firing line and the
 // targets, which follow their bodies in the physics world as they fall and stand up again, and the moving targets on
 // their rails. Reads the physics world, never writes it. The layout is in ../sim/shooting-range.ts.
 import * as THREE from 'three';
