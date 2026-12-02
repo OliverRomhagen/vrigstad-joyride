@@ -22,6 +22,7 @@ import '../fonts/barlow';
 import { type RapierLabState, startRapierLab } from './rapier-lab';
 import { LabFlags } from '../lab/flags';
 import { registerLabCommands } from '../lab/lab-commands';
+import { registerSettingsCommands } from './settings-commands';
 import { CoordsLine } from './coords-line';
 import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
 import { BridgeIndex } from '../world/bridges';
@@ -154,7 +155,8 @@ if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, fo
 
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
 // localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved
-const settings = new Settings((() => { try { return localStorage; } catch { return null; } })());
+// a setting the address gives (?outlines=off) holds for this visit, unsaved; a change to it is written back there, so a reload keeps it
+const settings = new Settings((() => { try { return localStorage; } catch { return null; } })(), { search: () => location.search, replace: search => history.replaceState(history.state, '', location.pathname + search + location.hash) });
 const celShaded = settings.get(SETTINGS.CEL_SHADED);   // read once: the houses are built for one look or the other
 
 // ---------- time of day: 05:00 to 19:00, then a short blend into the next morning (src/game/day-cycle.ts, src/game/render/daylight.ts) ----------
@@ -431,6 +433,7 @@ registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
+registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
 // where you stand (or the car you drive does) and where the camera looks: ?at= for lab on, and for the coordinates line further down

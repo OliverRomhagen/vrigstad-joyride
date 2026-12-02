@@ -399,6 +399,13 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    `lab on <experiment>` and `lab off <experiment>`. The game reads the flags once, at page load, so a switch
    rewrites the `lab` parameter in the address, sets `at` to where you stand and look, leaves every other parameter
    as it was written, and loads the page again. You start on foot at the same spot; the rest of the game starts over. `LabFlags` stays the one place gameplay asks.
+
+   **The player's settings** (#402) are a third adapter, over the pause menu's store (`src/game/settings.svelte.ts`):
+   `src/game/settings-commands.ts` adds `settings`, which lists each setting with its value and what it takes,
+   `settings <setting> <value>` (`settings outlines off`, `settings look-speed 1.5`), which changes one and saves it as the
+   menu does, and `settings reset`. It is a `player` command. The address gives a setting under its id
+   (`?outlines=off`) for that visit, unsaved; while it does, a change from the menu or the console is written back into
+   the address, so a reload keeps it. A setting the game reads only at load says so after the change.
 4. **Tabs, panels and the Log tab.** The console box gets the panel contract (see [Panels and
    plugins](#panels-and-plugins)), and the Dev tab and a Log tab are its first two panels. The Log is a small `Log` in
    sim code (a ring buffer of `{ level, text, at }`) that any module writes to; warnings that go to `console.warn`
