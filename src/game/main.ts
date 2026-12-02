@@ -140,8 +140,9 @@ let renderer: THREE.WebGLRenderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 // a phone can drop the WebGL context when the app is in the background (#69): without this the canvas freezes black.
-// preventDefault is what lets the browser restore it; the game's GPU resources are many, so a restore reloads the page
-canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('fail').textContent = 'The graphics were interrupted. Waiting for them to come back…'; $('fail').hidden = false; for (const id of ['ui', 'intro', 'pause', 'title-card', 'garage']) $(id).hidden = true; });
+// preventDefault is what lets the browser restore it; the game's GPU resources are many, so a restore reloads the page.
+// The 'lost' class hides all else in #stage, so a menu that opens later (Esc) can't cover the message
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('fail').textContent = 'The graphics were interrupted. Waiting for them to come back…'; $('fail').hidden = false; $('stage').classList.add('lost'); });
 canvas.addEventListener('webglcontextrestored', () => location.reload());
 const coarse = matchMedia('(pointer: coarse)').matches;
 setUpRenderer(renderer, coarse);
