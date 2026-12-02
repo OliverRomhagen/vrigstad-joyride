@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial, MeshToonNodeMaterial, type WebGPURenderer } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import { MeshStandardNodeMaterial, MeshToonNodeMaterial, StandardNodeLibrary, type WebGPURenderer } from 'three/webgpu';
+import { describe, expect, it, vi } from 'vitest';
 import { setFlakes } from '#game/render/paint-flakes';
 import { drawFlakes } from '#game/render/paint-flakes-node';
 
@@ -44,6 +44,27 @@ describe('drawFlakes', () => {
       setFlakes(material, false);
       expect(Object.hasOwn(convert(classes, material).setupLightingModel(), 'direct')).toBe(false);
     }
+  });
+
+  it('finds three’s own classes where it replaces them, so an upgrade that moves them fails here', () => {
+    // the library WebGPURenderer makes (r187: this.library = new StandardNodeLibrary()); the renderer needs a DOM
+    const { materialNodes } = new StandardNodeLibrary() as unknown as { materialNodes: Map<string, unknown> };
+    expect(materialNodes.get('MeshStandardMaterial')).toBe(MeshStandardNodeMaterial);
+    expect(materialNodes.get('MeshToonMaterial')).toBe(MeshToonNodeMaterial);
+  });
+
+  it('warns and changes nothing when the map is gone or another class got there first', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(drawFlakes({ library: {} } as unknown as WebGPURenderer)).toBe(false);
+    class Other {}
+    const materialNodes = new Map<string, unknown>([
+      ['MeshStandardMaterial', MeshStandardNodeMaterial],
+      ['MeshToonMaterial', Other],
+    ]);
+    expect(drawFlakes({ library: { materialNodes } } as unknown as WebGPURenderer)).toBe(false);
+    expect(materialNodes.get('MeshStandardMaterial')).toBe(MeshStandardNodeMaterial);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 
   it('keeps the flaked and the plain paint apart in the renderer’s cache', () => {
