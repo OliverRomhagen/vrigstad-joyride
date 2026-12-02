@@ -315,7 +315,7 @@ export interface PlotBoundariesOptions {
  * The hedges, fences and walls on the plots' edges. In each CHUNK_M chunk, one vertex-coloured mesh holds the boxes
  * (hedges, walls, fence posts) and one the fences' panels, a textured plane each piece, see-through between the pickets.
  * They cast and take shadows. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
- * under ?lab=rapier. Adds nothing to a scene; dispose() frees every geometry,
+ * in the Rapier world. Adds nothing to a scene; dispose() frees every geometry,
  * the materials and the texture.
  */
 export class PlotBoundaries {

@@ -1,6 +1,6 @@
-// ?lab=rapier (#54, docs/rapier-trial.md): loads Rapier and runs its world beside the game's own collisions. Rapier
-// comes as a file of its own, vendor/rapier.mjs beside the page (vite.config.ts), fetched only when the flag is on: an
-// ordinary import would put its 1.65 MB inside every player's page, flag or no flag.
+// Rapier (#54, #751, docs/rapier-trial.md): loads Rapier and runs its world beside the game's own collisions. Rapier
+// comes as a file of its own, vendor/rapier.mjs beside the page (vite.config.ts), fetched once the page has loaded: an
+// ordinary import would put its 1.65 MB inside the page, and the game would wait for it before it could start.
 import * as THREE from 'three';
 import type { WorldData } from '../world/data';
 import { placementFeet } from '../world/furniture/bales';
@@ -22,6 +22,7 @@ import {
   type Rapier,
 } from './sim/physics-world';
 import { MOVING_TARGETS, type MoverPose, moverPose, moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
+import type { YardLayout } from './skroten-yard';
 
 /** what a car can knock over, and what each weighs (kg) */
 const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
@@ -59,6 +60,8 @@ export interface RapierLabDeps {
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
   /** the picket and board fences round the plots, whose panels a car knocks off (#401) */
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
+  /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
+  yard: Pick<YardLayout, 'solids' | 'passable'>;
   cars: readonly CarBody[];
   /** the pedestrians, with ?lab=pickadoll: the ones near the player join the world, for shots to hit. Null without */
   people: readonly PersonBody[] | null;
@@ -70,6 +73,8 @@ export interface RapierLabDeps {
   playerCar(): { x: number; z: number } | null;
   /** runs a function once every frame, after the cars and the player have moved */
   addFrameUpdate(update: (dt: number) => void): void;
+  /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
+  knockDown(id: string, down: boolean): void;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -201,17 +206,24 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     groundAt: g.groundAt,
     props: specs,
     blocks: [...(g.range ? rangeBlocks(g.groundAt) : []), kioskBlock(g.heightfield)],
+    solids: g.yard.solids,
+    passable: g.yard.passable,
   });
   const buildMs = performance.now() - t1;
   const draw = new PhysicsProps({
     scene: g.scene,
     world,
-    // the furniture first, then the fence panels
-    detach: i =>
-      i < furnitureProps ? g.furniture.detach(placements[i]) : g.fences.detach(panelByProp[i - furnitureProps]),
+    // the furniture first, then the fence panels; a street lamp's light is out while it's off its foot
+    detach: i => {
+      if (i >= furnitureProps) return g.fences.detach(panelByProp[i - furnitureProps]);
+      const model = g.furniture.detach(placements[i]);
+      if (model) g.knockDown(placements[i].id, true);
+      return model;
+    },
     reattach: i => {
-      if (i < furnitureProps) g.furniture.reattach(placements[i]);
-      else g.fences.reattach(panelByProp[i - furnitureProps]);
+      if (i >= furnitureProps) return g.fences.reattach(panelByProp[i - furnitureProps]);
+      g.furniture.reattach(placements[i]);
+      g.knockDown(placements[i].id, false);
     },
     heightByProp: specs.slice(0, drawnProps).map(s => s.heightM),
   });

@@ -230,6 +230,21 @@ describe('StreetFurniture', () => {
     f.dispose();
   });
 
+  it("leaves a knocked lamp's glass dark while the others glow, on a material that goes when it is put back", () => {
+    const f = new StreetFurniture(placements, { groundAt: () => 0 });
+    f.materials.luminaire.emissiveIntensity = 1; // night
+    const glass = f.detach(placements[0])!.children[1] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+    expect(glass.material).not.toBe(f.materials.luminaire);
+    expect([glass.material.emissiveIntensity, f.materials.luminaire.emissiveIntensity]).toEqual([0, 1]);
+    let freed = false;
+    glass.material.addEventListener('dispose', () => {
+      freed = true;
+    });
+    f.reattach(placements[0]);
+    expect(freed).toBe(true);
+    f.dispose();
+  });
+
   it('takes what is still detached out of the scene when it is disposed', () => {
     const f = new StreetFurniture(placements, { groundAt: () => 0 }),
       scene = new THREE.Scene(),

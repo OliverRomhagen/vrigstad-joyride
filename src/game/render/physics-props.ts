@@ -1,5 +1,5 @@
-// The Rapier trial's props, drawn (#54, ?lab=rapier): a mailbox, bin, lamp or fence panel stays in its batch until
-// it's knocked, then is drawn as an object of its own that follows its body, until it is put back on its stand.
+// The Rapier trial's props, drawn (#54): a mailbox, bin, lamp or fence panel stays in its batch until it's knocked,
+// then is drawn as an object of its own that follows its body, until it is put back on its stand.
 // Reads the physics world, never writes it.
 import * as THREE from 'three';
 import type { PhysicsWorld, PropPose } from '../sim/physics-world';
