@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickadoll draft</title>
+<style>
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #dfe7ea;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+</style>
+<!-- A turntable for a gun model's draft, drawn roughly as the game draws it (toon bands, ink lines).
+     Serve the repo's root with `npx vite --configFile false --port 5199` and open this file's path.
+     ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { toonGradient } from '/src/game/render/toon-style.ts';
+import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
+import { pickadollModel } from './pickadoll-model.ts';
+
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = srgb('#dfe7ea');
+const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
+const sun = new THREE.DirectionalLight(0xffffff, 0.75 * LEGACY_LIGHT);
+sun.position.set(-1.5, 3, 2);
+scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.3 * LEGACY_LIGHT));
+
+const gradientMap = toonGradient();
+const ink = new THREE.LineBasicMaterial({ color: col(0x10151c), transparent: true, opacity: 0.67 });
+const toon = m => {
+  if (!m.isMesh) return;
+  const old = m.material;
+  m.material = new THREE.MeshToonMaterial({
+    gradientMap,
+    vertexColors: old.vertexColors,
+    color: old.color,
+    transparent: old.transparent,
+    opacity: old.opacity,
+    depthWrite: old.depthWrite,
+  });
+  if (!old.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
+};
+const stage = new THREE.Group();
+stage.add(pickadollModel());
+if (q.get('hand') !== 'off') {
+  // the player's arm, as the game builds it: a 0.14 x 0.6 x 0.16 m box, here held straight out, its hand round the grip
+  const part = (lengthM, z, colour) => {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.16, lengthM),
+      new THREE.MeshLambertMaterial({ color: col(colour) }),
+    );
+    mesh.position.set(0, -0.045, z);
+    return mesh;
+  };
+  stage.add(part(0.5, 0.36, '#3c6ea8'), part(0.1, 0.06, '#e2b796'));
+}
+stage.traverse(toon);
+scene.add(stage);
+
+const dist = Number(q.get('dist')) || 1.15;
+const yaw = THREE.MathUtils.degToRad(Number(q.get('yaw') ?? 55)),
+  pitch = THREE.MathUtils.degToRad(Number(q.get('pitch') ?? 12));
+const target = new THREE.Vector3(0, 0.06, -0.06);
+camera.position
+  .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+  .multiplyScalar(dist)
+  .add(target);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(target);
+controls.autoRotate = !q.has('yaw') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+controls.autoRotateSpeed = 1.5;
+controls.addEventListener('start', () => (controls.autoRotate = false));
+const fit = () => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  // a narrow window fits the gun's length, not its height
+  camera.fov = camera.aspect < 1 ? 30 / camera.aspect ** 0.8 : 30;
+  camera.updateProjectionMatrix();
+};
+addEventListener('resize', fit);
+fit();
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+  window.__drawn = true;
+});
+</script>
