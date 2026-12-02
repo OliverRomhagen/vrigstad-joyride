@@ -114,6 +114,61 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("stands a solid up from its outline to its top over each corner, as Skroten's fence and heaps", () => {
+    // a fence 0.3 m thick across x 20, 2.9 m tall over the ground at each corner, on ground that slopes up to the east
+    const fence = [20, -10, 20.3, -10, 20.3, 10, 20, 10],
+      topY = [0, 1, 2, 3].map(k => sloped.heightAt(fence[k * 2]!, fence[k * 2 + 1]!) + 2.9);
+    const w = new PhysicsWorld(RAPIER, {
+      data: makeWorld({}),
+      heightfield: sloped,
+      props: [],
+      solids: [{ p: fence, topY }],
+    });
+    const foot = sloped.heightAt(20, 0);
+    expect(w.castRay(0, foot + 2.5, 0, 1, 0, 0, 100)).toBeCloseTo(20, 2);
+    expect(w.castRay(0, foot + 3.5, 0, 1, 0, 0, 25)).toBeNull(); // over its top, short of where the slope rises to meet the ray
+    expect(w.castRay(0, foot + 2.5, 15, 1, 0, 0, 25)).toBeNull(); // past its end
+    w.dispose();
+  });
+
+  it('stands a fence panel up the slope to its top over each end, so neither end sinks or floats', () => {
+    // one 3 m panel running east, up ground that rises 0.3 m along it; a hull with one top height would miss one end
+    const panel = [20, -0.15, 23, -0.15, 23, 0.15, 20, 0.15],
+      topY = [0, 1, 2, 3].map(k => sloped.heightAt(panel[k * 2]!, panel[k * 2 + 1]!) + 2.9);
+    const w = new PhysicsWorld(RAPIER, {
+      data: makeWorld({}),
+      heightfield: sloped,
+      props: [],
+      solids: [{ p: panel, topY }],
+    });
+    for (const x of [20.2, 22.8]) {
+      const foot = sloped.heightAt(x, 0);
+      expect(w.castRay(x, foot + 2.8, -10, 0, 0, 1, 20)).toBeCloseTo(9.85, 2); // just under its top
+      expect(w.castRay(x, foot + 0.1, -10, 0, 0, 1, 20)).toBeCloseTo(9.85, 2); // just over the ground
+      expect(w.castRay(x, foot + 3, -10, 0, 0, 1, 20)).toBeNull(); // just over its top
+    }
+    w.dispose();
+  });
+
+  it("stands a solid with a bottom clear of the ground, as the wall over Skroten's door, so a shot passes under it", () => {
+    const w = new PhysicsWorld(RAPIER, {
+      data: makeWorld({}),
+      heightfield: flat,
+      props: [],
+      solids: [{ p: [20, -3, 20.3, -3, 20.3, 3, 20, 3], topY: [6, 6, 6, 6], bottomY: 3.8 }],
+    });
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeNull(); // through the door
+    expect(w.castRay(0, 5, 0, 1, 0, 0, 100)).toBeCloseTo(20, 2); // the wall over it
+    w.dispose();
+  });
+
+  it("leaves out the walls of a building the solids replace, so a shot goes in at Skroten's door", () => {
+    const data = makeWorld({ b: [{ p: square(20, -5, 10), h: 5, k: BuildingKind.OTHER }] });
+    const w = new PhysicsWorld(RAPIER, { data, heightfield: flat, props: [], passable: [0] });
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeNull();
+    w.dispose();
+  });
+
   it('lets a prop leave with someone standing beside it, as people knock nothing loose', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(8, 0);

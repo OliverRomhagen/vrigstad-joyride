@@ -174,6 +174,13 @@ export interface PhysicsWorldOptions {
   props: readonly PropSpec[];
   /** more fixed boxes, such as the shooting range's bank: each its middle and half its size (m) */
   blocks?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number }[];
+  /**
+   * more fixed shapes, each a convex outline (flat [x, z, ...]) stood up to the height `topY` gives over each corner, from
+   * `bottomY`, or from below the ground without it: Skroten's fence, walls, wrecks and heaps (src/game/skroten-yard.ts)
+   */
+  solids?: readonly { p: readonly number[]; topY: readonly number[]; bottomY?: number }[];
+  /** the buildings, by their index in `data.b`, whose walls `solids` builds instead, such as Skroten's workshop with its door */
+  passable?: readonly number[];
 }
 
 /** Where a car or the player is to be at the end of this frame's steps, and where it was at the end of the last. */
@@ -312,7 +319,10 @@ export class PhysicsWorld {
   private stepCount = 0;
   private lastStepMs = 0;
 
-  constructor(R: Rapier, { data, heightfield, groundAt, props, blocks = [] }: PhysicsWorldOptions) {
+  constructor(
+    R: Rapier,
+    { data, heightfield, groundAt, props, blocks = [], solids = [], passable = [] }: PhysicsWorldOptions,
+  ) {
     this.R = R;
     this.standAt = groundAt ?? ((x, z) => heightfield.heightAt(x, z));
     this.props = props;
@@ -369,7 +379,7 @@ export class PhysicsWorld {
       R.ColliderDesc.trimesh(ground.vertices, ground.indices),
       fixed,
     ).handle;
-    const walls = wallTriangles(data, heightfield);
+    const walls = wallTriangles(data, heightfield, new Set(passable));
     if (walls.indices.length) this.world.createCollider(R.ColliderDesc.trimesh(walls.vertices, walls.indices), fixed);
     this.playerBody = this.world.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0), // out of the way until `follow` places it
@@ -377,6 +387,10 @@ export class PhysicsWorld {
     this.world.createCollider(R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, PERSON_RADIUS_M), this.playerBody);
     for (const b of blocks)
       this.world.createCollider(R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z), fixed);
+    for (const s of solids) {
+      const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
+      if (hull) this.world.createCollider(hull, fixed);
+    }
     props.forEach((p, i) => {
       if (p.isTarget || p.moves) this.join(i);
     });
@@ -1315,11 +1329,31 @@ function groundTriangles(field: Ground) {
   return { vertices, indices };
 }
 
-/** Every building's walls as one triangle mesh, from below its lowest corner up to its roof's edge. */
-function wallTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>) {
+/**
+ * A solid's outline stood up as the corners of a prism, for Rapier to wrap in a convex hull: to its top over each corner,
+ * from its bottom, or from below its lowest corner on the ground, so nothing slips under it on a slope.
+ */
+function solidPoints(
+  { p, topY, bottomY }: { p: readonly number[]; topY: readonly number[]; bottomY?: number },
+  ground: Pick<Heightfield, 'heightAt'>,
+) {
+  let bottom = bottomY ?? Infinity;
+  if (bottomY === undefined)
+    for (let i = 0; i < p.length; i += 2) bottom = Math.min(bottom, ground.heightAt(p[i]!, p[i + 1]!) - WALL_FOOT_M);
+  const points = new Float32Array(p.length * 3);
+  for (let i = 0, k = 0; i < p.length; i += 2, k += 6)
+    points.set([p[i]!, bottom, p[i + 1]!, p[i]!, topY[i / 2]!, p[i + 1]!], k);
+  return points;
+}
+
+/** Every building's walls as one triangle mesh, from below its lowest corner up to its roof's edge, but the `passable` ones. */
+function wallTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>, passable: ReadonlySet<number>) {
   const vertices: number[] = [],
     indices: number[] = [];
+  let index = -1;
   forEachBuilding(data, heightfield, ({ ring, yAt, base }: BuildingShape) => {
+    index++;
+    if (passable.has(index)) return;
     const m = ring.length;
     for (let i = 0; i < m; i++) {
       const a = ring[i],

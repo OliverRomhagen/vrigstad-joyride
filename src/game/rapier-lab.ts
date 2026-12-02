@@ -20,6 +20,7 @@ import {
   type Rapier,
 } from './sim/physics-world';
 import { MOVING_TARGETS, type MoverPose, moverPose, moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
+import type { YardLayout } from './skroten-yard';
 
 /** what a car can knock over, and what each weighs (kg) */
 const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
@@ -47,6 +48,8 @@ export interface RapierLabDeps {
   groundAt(x: number, z: number): number;
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
+  /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
+  yard: Pick<YardLayout, 'solids' | 'passable'>;
   cars: readonly CarBody[];
   /** the pedestrians, with ?lab=pickadoll: the ones near the player join the world, for shots to hit. Null without */
   people: readonly PersonBody[] | null;
@@ -169,6 +172,8 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     groundAt: g.groundAt,
     props: specs,
     blocks: [...(g.range ? rangeBlocks(g.groundAt) : []), kioskBlock(g.heightfield)],
+    solids: g.yard.solids,
+    passable: g.yard.passable,
   });
   const buildMs = performance.now() - t1;
   const draw = new PhysicsProps({
