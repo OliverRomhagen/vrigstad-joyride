@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind, LandUse, type Road, RoadClass } from '../../../src/world/data';
+import { BuildingKind, LandUse, type Road, RoadClass, RoadUse } from '../../../src/world/data';
 import { Heightfield } from '../../../src/world/heightfield';
 import {
   BoundaryIndex,
@@ -103,6 +103,58 @@ describe('layoutBoundaries', () => {
     // in front of the garage and behind it
     expect(onLine.some(r => zs(r).every(z => z < 25))).toBe(true);
     expect(onLine.some(r => zs(r).every(z => z > 31))).toBe(true);
+  });
+
+  it('leaves a gap where a path crosses a boundary, and keeps out of a carriageway', () => {
+    // a footpath, 1.5 m wide, crossing every plot's front and back edge at x = 20 i + 15
+    const paths = Array.from({ length: 40 }, (_, i) => ({
+      p: [
+        [20 * i + 15, 0],
+        [20 * i + 15, 50],
+      ] as const,
+      c: RoadClass.PATH,
+    }));
+    const runs = layoutBoundaries(row(40), centre, { roads: paths });
+    const fronts = runs.filter(onFront);
+    expect(fronts.length).toBeGreaterThan(0);
+    // no piece of boundary reaches within the path's half width and the clearance of its line
+    const pathX = (x: number) => 20 * Math.round((x - 15) / 20) + 15;
+    for (const r of runs)
+      for (let k = 2; k < r.p.length; k += 2) {
+        const [x0, x1] = [Math.min(r.p[k - 2], r.p[k]), Math.max(r.p[k - 2], r.p[k])];
+        for (const px of [pathX(x0), pathX(x1)]) expect(x1 < px - 0.95 || x0 > px + 0.95).toBe(true);
+      }
+    // a street whose carriageway reaches over the plots' front edge at z = 5: nothing on that edge
+    const street = {
+      p: [
+        [-10, 3.5],
+        [900, 3.5],
+      ] as const,
+      c: RoadClass.STREET,
+    };
+    expect(layoutBoundaries(row(40), centre, { roads: [street] }).some(onFront)).toBe(false);
+    // a sidewalk mapped on its own along the fronts, and a driveway along the line between the first two plots, are no
+    // reason to cut: plots reach over the one, and a driveway leaves its own gap where it crosses
+    const fronts40 = layoutBoundaries(row(40), centre).filter(onFront).length;
+    const sidewalk = {
+      p: [
+        [-10, 4.4],
+        [900, 4.4],
+      ] as const,
+      c: RoadClass.PATH,
+      use: RoadUse.SIDEWALK,
+    };
+    const drive = {
+      p: [
+        [20.5, 5],
+        [20.5, 40],
+      ] as const,
+      c: RoadClass.SERVICE,
+      use: RoadUse.DRIVEWAY,
+    };
+    const kept = layoutBoundaries(row(40), centre, { roads: [sidewalk, drive] });
+    expect(kept.filter(onFront).length).toBe(fronts40);
+    expect(kept.some(r => xs(r).every(x => x === 20))).toBe(true);
   });
 
   it('stands each boundary on the side of the line its plot is on', () => {

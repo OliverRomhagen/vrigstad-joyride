@@ -7,7 +7,7 @@
 // and a garden gate opposite the house, and keeps off its house's walls. Every choice hashes the street or the plot's
 // key, never data order.
 
-import { LandUse, ROAD_WIDTH_M, type RoadClass, type WorldData } from './data';
+import { LandUse, ROAD_WIDTH_M, type RoadClass, RoadUse, type WorldData } from './data';
 import type { Plot } from './plots';
 import { type Bounds, pointInPolygon, polygonBounds, segmentDistance, vertexCentre } from './polygon';
 import { hash01 } from './random';
@@ -89,6 +89,8 @@ const GATE_DRIVEWAY_M = 2;
 const MIN_RUN_M = 0.5;
 /** a boundary is tested this often along its line (m) for where it comes too near a wall, which is cut out */
 const CLEAR_STEP_M = 0.25;
+/** a boundary keeps this far out of a road or path (m), past its half width: a gap where one crosses, none in a lane */
+const ROAD_CLEAR_M = 0.2;
 /** a building this near a plot's box (m) can be within a boundary's clearance of its edges: the most any is tested at */
 const WALLS_NEAR_M = Math.max(...Object.values(WALL_CLEAR_M)) + CLEAR_STEP_M;
 /** a hedge within this of a mailbox (m), along its line, is half as thick, cut back from the street side to make room */
@@ -265,15 +267,72 @@ export interface BoundarySurroundings {
   mailboxes?: readonly { x: number; z: number }[];
   /** every building's outline: a boundary keeps as clear of a shed, a garage or a neighbour's house as of its own */
   buildings?: readonly (Bounds & { p: readonly number[] })[];
+  /**
+   * the roads and paths, with their use, which a boundary leaves a gap for where one crosses it, and keeps out of where a
+   * plot reaches in; but for sidewalks mapped on their own, which run along the plots' fronts as in plots.ts, and
+   * driveways, which leave a gap of their own width where they cross
+   */
+  roads?: readonly { p: readonly (readonly [number, number])[]; c: RoadClass; use?: RoadUse }[];
+}
+
+/** The road segments within reach of the box, flat [ax, az, bx, bz, how near is in the road (m), ...]. */
+function roadSegmentsNear(segments: readonly (Bounds & { s: readonly number[] })[], box: Bounds) {
+  const out: number[] = [];
+  for (const g of segments) if (g.x0 < box.x1 && g.x1 > box.x0 && g.z0 < box.z1 && g.z1 > box.z0) out.push(...g.s);
+  return out;
+}
+
+/**
+ * The stretches of polyline `p`, [from, to] metres along it, within a road: nearer a segment of `segments` (as from
+ * roadSegmentsNear) than its distance, tested every CLEAR_STEP_M and widened by a step either side, as gaps for `cut`.
+ */
+function roadGaps(p: readonly number[], segments: readonly number[]) {
+  const gaps: [number, number][] = [];
+  if (!segments.length) return gaps;
+  let along = 0;
+  for (let i = 2; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.ceil(length / CLEAR_STEP_M));
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+      let inRoad = false;
+      for (let j = 0; j < segments.length && !inRoad; j += 5)
+        inRoad =
+          segmentDistance(x, z, segments[j], segments[j + 1], segments[j + 2], segments[j + 3]) < segments[j + 4];
+      if (!inRoad) continue;
+      const s = along + (length * k) / n;
+      gaps.push([s - CLEAR_STEP_M, s + CLEAR_STEP_M]);
+    }
+    along += length;
+  }
+  return gaps;
 }
 
 /** The hedges, fences and walls on the plots' edges; `profileOf` gives a street's profile (StreetSides.profile). */
 export function layoutBoundaries(
   plots: readonly Plot[],
   profileOf: (ri: number) => Profile,
-  { mailboxes = [], buildings = [] }: BoundarySurroundings = {},
+  { mailboxes = [], buildings = [], roads = [] }: BoundarySurroundings = {},
 ): BoundaryRun[] {
   const runs: BoundaryRun[] = [];
+  // each road segment with its box, grown by how near is in the road, and that distance: half its width, the clearance,
+  // and half a step, as a point between two tests is at most that much nearer than the nearer one
+  const segments: (Bounds & { s: number[] })[] = [];
+  for (const { p, c, use } of roads) {
+    if (use === RoadUse.SIDEWALK || use === RoadUse.DRIVEWAY) continue;
+    const nearM = ROAD_WIDTH_M[c] / 2 + ROAD_CLEAR_M + CLEAR_STEP_M / 2;
+    for (let i = 1; i < p.length; i++) {
+      const [a, b] = [p[i - 1], p[i]];
+      segments.push({
+        x0: Math.min(a[0], b[0]) - nearM,
+        x1: Math.max(a[0], b[0]) + nearM,
+        z0: Math.min(a[1], b[1]) - nearM,
+        z1: Math.max(a[1], b[1]) + nearM,
+        s: [a[0], a[1], b[0], b[1], nearM],
+      });
+    }
+  }
   for (const plot of plots) {
     const profile = profileOf(plot.ri);
     const { x: hx, z: hz } = vertexCentre(plot.house);
@@ -289,9 +348,11 @@ export function layoutBoundaries(
         b.z1 > box.z0 - WALLS_NEAR_M
       )
         walls.push(b.p);
-    // edge is the edge's name, for the rolls; the stretches too near a wall are left out
+    const roadsNear = roadSegmentsNear(segments, box);
+    // edge is the edge's name, for the rolls; the stretches too near a wall, or in a road, are left out
     const add = (line: number[], kind: BoundaryKind, edge: string) => {
-      for (const p of cut(line, nearGaps(line, walls, WALL_CLEAR_M[kind]))) addPiece(p, kind, edge);
+      const gaps = [...nearGaps(line, walls, WALL_CLEAR_M[kind]), ...roadGaps(line, roadsNear)];
+      for (const p of cut(line, gaps)) addPiece(p, kind, edge);
     };
     const addPiece = (p: number[], kind: BoundaryKind, edge: string) => {
       const heightM =
