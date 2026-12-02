@@ -162,8 +162,12 @@ stage.traverse(toon);
 scene.add(stage);
 
 // an angle that isn't a number falls back to the turntable's own
-const yaw = THREE.MathUtils.degToRad(Number(q.get('yaw')) || 55),
-  pitch = THREE.MathUtils.degToRad(Number(q.get('pitch') ?? 12) || 0);
+const angle = (key, fallback) => {
+    const v = Number(q.get(key) ?? fallback);
+    return Number.isFinite(v) ? v : fallback;
+  },
+  yaw = THREE.MathUtils.degToRad(angle('yaw', 55)),
+  pitch = THREE.MathUtils.degToRad(angle('pitch', 12));
 camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.autoRotate = !q.has('yaw') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
