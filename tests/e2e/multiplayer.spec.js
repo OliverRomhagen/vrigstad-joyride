@@ -70,6 +70,41 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   expect(errors.flat()).toEqual([]);
 });
 
+// Diagnostic, read-only: in CI the canvas took the click on Invite (run 46907166133). This records what lies under the
+// button's centre, and how the panel, the canvas and the stage are laid out, before the click, so a failed click still
+// has it in the report. Remove it once the cause is fixed.
+const attachInviteHitDiagnostic = async (page, invite, info, pageIndex) => {
+  const handle = await invite.elementHandle();
+  const report = await page.evaluate(button => {
+    const r = button.getBoundingClientRect();
+    const box = el => {
+      const b = el.getBoundingClientRect();
+      return { x: b.x, y: b.y, width: b.width, height: b.height };
+    };
+    const describe = el => ({ tag: el.tagName, id: el.id, class: el.className?.baseVal ?? el.className });
+    const layout = id => {
+      const el = document.getElementById(id);
+      if (!el) return null;
+      const c = getComputedStyle(el);
+      const { position, zIndex, pointerEvents, visibility, display, transform } = c;
+      return { position, zIndex, pointerEvents, visibility, display, transform, rect: box(el) };
+    };
+    return {
+      button: box(button),
+      underCentre: document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).map(describe),
+      pointerLock: document.pointerLockElement && describe(document.pointerLockElement),
+      fullscreen: document.fullscreenElement && describe(document.fullscreenElement),
+      mp: layout('mp'),
+      gl: layout('gl'),
+      stage: layout('stage'),
+    };
+  }, handle);
+  await info.attach(`invite-hit-diagnostic-page-${pageIndex}`, {
+    body: JSON.stringify(report, null, 2),
+    contentType: 'application/json',
+  });
+};
+
 // the webrtc connector (&net=webrtc): two pages swap an invite code and a reply code through the panel.
 // &stun=off: the test asks no server outside this computer
 test('two pages swap WebRTC invite and reply codes through the panel', async ({ context }, info) => {
@@ -77,9 +112,11 @@ test('two pages swap WebRTC invite and reply codes through the panel', async ({ 
   const pages = [await context.newPage(), await context.newPage()];
   const errors = pages.map(watchErrors);
   await Promise.all(pages.map(page => load(page, `/index.html?lab=multiplayer&net=webrtc&stun=off&${NO_CLOUDS}`)));
-  for (const page of pages) {
+  for (const [i, page] of pages.entries()) {
     await page.locator('#go').click();
-    await page.locator('#mp button', { hasText: 'Invite' }).first().click();
+    const invite = page.locator('#mp button', { hasText: 'Invite' }).first();
+    await attachInviteHitDiagnostic(page, invite, info, i);
+    await invite.click();
   }
   const [a, b] = pages;
   const code = page => page.locator('#mp-out');
