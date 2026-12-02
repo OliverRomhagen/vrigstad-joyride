@@ -219,7 +219,7 @@ function steer(e: KeyboardEvent) {
       <ChevronRight size="1em" strokeWidth={2.5} />
     </button>
   </section>
-  <!-- the wiki's footer isn't drawn here, and the hall and carport are OSM outlines, so their credit stays in sight
+  <!-- the wiki's footer isn't drawn here, and the workshop is an OSM outline, so their credit stays in sight
        (AGENTS.md, Data and coordinates): a quiet line along the window's foot, as on a map. The car models' credit is in
        the papers. -->
   <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
