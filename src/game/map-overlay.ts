@@ -8,7 +8,8 @@ import MapOverlayView from './ui/MapOverlay.svelte';
 export interface MapOverlayDeps {
   doc: Document;
   ground: HTMLCanvasElement; // the painted ground the minimap is cut from
-  P(v: number): number; // world metres to a pixel on `ground`
+  Px(x: number): number; // world x and z to a pixel on `ground` (they have different origins)
+  Pz(z: number): number;
   K: number; // pixels of `ground` per metre
   target(): { x: number; z: number; h: number }; // the player, or the car they drive
   places(): readonly Place[];
@@ -35,10 +36,10 @@ export class MapOverlay {
   private show(): void {
     // a locked pointer sends every mouse event to the game's canvas, so the map could never be clicked: let it go
     if (this.g.doc.pointerLockElement) this.g.doc.exitPointerLock();
-    const { ground, P, K } = this.g;
+    const { ground, Px, Pz, K } = this.g;
     this.view = mount(MapOverlayView, {
       target: this.g.doc.body,
-      props: { ground, P, K, player: this.g.target(), places: this.g.places(), onClose: () => this.close() },
+      props: { ground, Px, Pz, K, player: this.g.target(), places: this.g.places(), onClose: () => this.close() },
     });
     this.g.onChange(true);
   }

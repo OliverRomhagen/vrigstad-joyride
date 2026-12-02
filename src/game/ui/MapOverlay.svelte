@@ -11,14 +11,16 @@ interface Spot {
 }
 const {
   ground,
-  P,
+  Px,
+  Pz,
   K,
   player,
   places,
   onClose,
 }: {
   ground: HTMLCanvasElement;
-  P: (v: number) => number; // world metres to a pixel on `ground`
+  Px: (x: number) => number; // world x and z to a pixel on `ground`
+  Pz: (z: number) => number;
   K: number; // pixels of `ground` per metre
   player: Spot; // where the player (or their car) is when the map opens
   places: readonly Place[];
@@ -58,8 +60,8 @@ function draw() {
   if (sx1 > sx0 && sz1 > sz0)
     ctx.drawImage(
       ground,
-      P(sx0),
-      P(sz0),
+      Px(sx0),
+      Pz(sz0),
       (sx1 - sx0) * K,
       (sz1 - sz0) * K,
       (sx0 - x0) * s,
