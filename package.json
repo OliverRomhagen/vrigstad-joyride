@@ -3,6 +3,11 @@
   "private": true,
   "description": "Open-world driving game set in Vrigstad, Sweden",
   "type": "module",
+  "imports": {
+    "#game/*": "./src/game/*.ts",
+    "#world/*": "./src/world/*.ts",
+    "#lab/*": "./src/lab/*.ts"
+  },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
