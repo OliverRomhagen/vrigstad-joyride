@@ -5,6 +5,7 @@
 // mesh keeps sitting on the ground as before. Traffic, police and crashes stay on the old model.
 // Pure: no three.js, no DOM. Rapier comes in as an argument, loaded by main.ts as the trial's is.
 import type * as RAPIER from '@dimforge/rapier3d-compat';
+import type { WorldBounds } from '../world/data';
 import { type Car, CarMode, DRIVING, TURBO_AT, TURBO_S } from './cars';
 import { STEERING } from './sim/handling';
 import type { Rapier } from './sim/physics-world';
@@ -24,10 +25,11 @@ const REAR = [2, 3] as const;
 
 export interface RapierDeps {
   heightAt(x: number, z: number): number;
-  /** half the playable square's side (m): the terrain runs from −half to half on both axes */
-  half: number;
-  /** height samples along each side of the terrain grid */
-  samples: number;
+  /** the world's [x0, z0, x1, z1] (m): the terrain grid runs over it, and the world is not square since it grew east */
+  bounds: WorldBounds;
+  /** height samples along x and along z of the terrain grid */
+  nx: number;
+  nz: number;
   /** the buildings in data order: outline `p` as [x, z, x, z…] and wall height `h` above the highest ground under it */
   buildings: { p: number[]; h: number }[];
 }
@@ -320,22 +322,26 @@ export class RapierDrive {
   // The terrain as two triangles per grid cell. shortcut: a heightfield collider would be cheaper, but this Rapier build
   // panics in its constructor (any input), so a trimesh of the same samples stands in for it.
   private terrainDesc() {
-    const { heightAt, half, samples: n } = this.deps,
-      step = (2 * half) / (n - 1),
-      vertices = new Float32Array(n * n * 3),
-      indices = new Uint32Array((n - 1) * (n - 1) * 6);
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < n; j++) {
-        const x = -half + j * step,
-          z = -half + i * step;
-        vertices.set([x, heightAt(x, z), z], (i * n + j) * 3);
+    const {
+        heightAt,
+        bounds: [x0, z0, x1, z1],
+        nx,
+        nz,
+      } = this.deps,
+      vertices = new Float32Array(nx * nz * 3),
+      indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    for (let i = 0; i < nz; i++)
+      for (let j = 0; j < nx; j++) {
+        const x = x0 + (j * (x1 - x0)) / (nx - 1),
+          z = z0 + (i * (z1 - z0)) / (nz - 1);
+        vertices.set([x, heightAt(x, z), z], (i * nx + j) * 3);
       }
     let t = 0;
-    for (let i = 0; i < n - 1; i++)
-      for (let j = 0; j < n - 1; j++) {
-        const a = i * n + j,
+    for (let i = 0; i < nz - 1; i++)
+      for (let j = 0; j < nx - 1; j++) {
+        const a = i * nx + j,
           b = a + 1,
-          c = a + n,
+          c = a + nx,
           d = c + 1;
         indices.set([a, c, b, b, c, d], t);
         t += 6;

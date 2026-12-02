@@ -29,7 +29,7 @@ const car = () =>
     },
   }) as unknown as Car; // test-only: the fields the Rapier model doesn't read are left out
 
-const flat: RapierDeps = { heightAt: () => 0, half: 50, samples: 11, buildings: [] };
+const flat: RapierDeps = { heightAt: () => 0, bounds: [-50, -50, 50, 50], nx: 11, nz: 11, buildings: [] };
 
 // Runs the model for `seconds` at 60 frames a second, the way the loop does.
 function run(
