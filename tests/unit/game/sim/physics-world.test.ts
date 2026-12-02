@@ -203,6 +203,27 @@ describe('PhysicsWorld', () => {
     onPavement.w.dispose();
   });
 
+  it('builds the pavement under a prop at once though an earlier knock queued its cell', () => {
+    const CURB_M = 0.15,
+      pavement = (x: number, z: number) => (x > 40 && z > 40 ? CURB_M : 0),
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: flat,
+        groundAt: pavement,
+        props: [
+          { ...mailbox(31, 31), isTarget: true }, // on the terrain, in cell (1, 1)
+          { ...mailbox(50, 50), baseY: CURB_M, isTarget: true }, // on the pavement, in cell (3, 3): the last the first queues
+        ],
+      });
+    // a car knocks both in one step: the first knock queues the second's cell among its neighbours, built one a frame,
+    // and the second's own cell must still be built before it falls
+    w.knockProp(0, 31, 1.2, 31, 8, 0, 0);
+    w.knockProp(1, 50, 1.2 + CURB_M, 50, 8, 0, 0);
+    w.step(1 / 60);
+    expect(w.castRay(60, 3, 60, 0, -1, 0, 10)).toBeCloseTo(3 - CURB_M, 2); // the pavement in its cell, beside it
+    w.dispose();
+  });
+
   it('lets a prop leave with someone standing beside it, as people knock nothing loose', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(8, 0);
