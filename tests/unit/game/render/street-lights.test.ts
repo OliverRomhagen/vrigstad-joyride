@@ -248,7 +248,7 @@ describe('StreetLights (#144 §9.4)', () => {
     expect(halo.getX(lamp)).toBeGreaterThan(0);
   });
 
-  it('uploads only the lamps that changed, as one range a buffer', () => {
+  it('uploads neighbouring lamps that changed as one range', () => {
     const { lights, pools, halos } = build(4);
     lightUp(lights);
     const pool = pools.geometry.getAttribute('color') as THREE.BufferAttribute,
@@ -261,6 +261,36 @@ describe('StreetLights (#144 §9.4)', () => {
     const perPool = GRID * GRID * 3;
     expect(pool.updateRanges).toEqual([{ start: perPool, count: 2 * perPool }]);
     expect(halo.updateRanges).toEqual([{ start: 3, count: 6 }]);
+  });
+
+  it('uploads lamps far apart as ranges of their own, and stretches the last past four', () => {
+    const { lights, pools, halos } = build(12);
+    lightUp(lights);
+    const pool = pools.geometry.getAttribute('color') as THREE.BufferAttribute,
+      halo = halos.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const knock = (lamps: number[]) => {
+      pool.clearUpdateRanges();
+      halo.clearUpdateRanges();
+      for (const i of lamps) lights.knockDown(`lamp-${i * 35}`, true);
+      lights.update(1, 13);
+    };
+    knock([1, 9]);
+    expect(halo.updateRanges).toEqual([
+      { start: 3, count: 3 },
+      { start: 27, count: 3 },
+    ]);
+    const perPool = GRID * GRID * 3;
+    expect(pool.updateRanges).toEqual([
+      { start: perPool, count: perPool },
+      { start: 9 * perPool, count: perPool },
+    ]);
+    knock([0, 2, 4, 6, 8, 10]);
+    expect(halo.updateRanges).toEqual([
+      { start: 0, count: 3 },
+      { start: 6, count: 3 },
+      { start: 12, count: 3 },
+      { start: 18, count: 15 }, // lamps 6 to 10, the ones between too
+    ]);
   });
 
   it('fades its glow to black in the fog, not to the fog colour', () => {

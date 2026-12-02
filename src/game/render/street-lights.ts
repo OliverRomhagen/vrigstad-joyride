@@ -38,6 +38,13 @@ const POOL_EDGE_STEP_MAX_M = POOL_STEP_MAX_M / 2;
  */
 const POOL_GRID = 7;
 
+/**
+ * The most upload ranges a frame gives each colour buffer: one per run of neighbouring lamps that changed, so two cycling
+ * lamps far apart in the list don't upload every lamp between them. Past this, the last run stretches over the lamps
+ * between, which keeps it to a few small objects a frame at dusk, when most lamps change.
+ */
+const MAX_UPLOAD_RUNS = 4;
+
 /** A lamp's light source, as lampEmitters (src/world/furniture/placement.ts) gives it: y is over the ground at the pole's foot (m). */
 export interface StreetLampEmitter {
   /** the placement's id, for knockDown */
@@ -99,6 +106,9 @@ export class StreetLights {
   /** some lamp still wants to be on, or is warming up: update() has work to do even with too little dark to light one */
   private awake = false;
   private readonly _c = new THREE.Color();
+  /** the first and last lamp of each run whose colours changed this frame: reused, so update() allocates no arrays */
+  private readonly runStart = new Int32Array(MAX_UPLOAD_RUNS);
+  private readonly runEnd = new Int32Array(MAX_UPLOAD_RUNS);
 
   constructor({ scene, doc, emitters, groundAt, luminaire }: StreetLightsDeps) {
     this.luminaire = luminaire;
@@ -173,9 +183,7 @@ export class StreetLights {
     let on = 0,
       awake = false,
       sum = 0,
-      changed = false,
-      lo = 0,
-      hi = -1; // the first and last lamp whose colours changed this frame
+      runs = 0; // how many of runStart and runEnd this frame uses
     for (let i = 0; i < this.lamps.length; i++) {
       const lamp = this.lamps[i],
         o = stepLamp(lamp, dark, timeS, this.light);
@@ -186,9 +194,11 @@ export class StreetLights {
       if (o.on === this.drawnOnByLamp[i] && o.warm === this.drawnWarmByLamp[i]) continue;
       this.drawnOnByLamp[i] = o.on;
       this.drawnWarmByLamp[i] = o.warm;
-      if (!changed) lo = i;
-      hi = i;
-      changed = true;
+      if (runs && i === this.runEnd[runs - 1] + 1) this.runEnd[runs - 1] = i;
+      else if (runs < MAX_UPLOAD_RUNS) {
+        this.runStart[runs] = this.runEnd[runs] = i;
+        runs++;
+      } else this.runEnd[runs - 1] = i;
       const first = i * POOL_GRID * POOL_GRID;
       const c = this._c.copy(STRUCK_COLOUR).lerp(LAMP_COLOUR, o.warm).multiplyScalar(o.on);
       this.haloColour.setXYZ(i, c.r, c.g, c.b);
@@ -206,12 +216,15 @@ export class StreetLights {
     this.awake = awake;
     // one material for every lamp's glass: it glows with the share lit; the halos and pools show each lamp's own state
     this.luminaire.emissiveIntensity = this.lamps.length ? sum / this.lamps.length : 0;
-    if (changed) {
-      // upload only the span of lamps that changed, one range a buffer: a cycling lamp warms up all night, and the whole
-      // pool buffer is ~270 kB. A range per lamp would allocate an object per lamp a frame at dusk
+    if (runs) {
+      // upload only the lamps that changed: a cycling lamp warms up all night, and the whole pool buffer is ~270 kB
       const perPool = POOL_GRID * POOL_GRID * 3;
-      this.poolColour.addUpdateRange(lo * perPool, (hi - lo + 1) * perPool);
-      this.haloColour.addUpdateRange(lo * 3, (hi - lo + 1) * 3);
+      for (let r = 0; r < runs; r++) {
+        const first = this.runStart[r],
+          count = this.runEnd[r] - first + 1;
+        this.poolColour.addUpdateRange(first * perPool, count * perPool);
+        this.haloColour.addUpdateRange(first * 3, count * 3);
+      }
       this.poolColour.needsUpdate = this.haloColour.needsUpdate = true;
     }
     this.pools.visible = this.halos.visible = on > 0;
