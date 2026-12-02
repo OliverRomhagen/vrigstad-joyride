@@ -98,14 +98,19 @@ export class GroundShadow {
     cam.near = 0;
     cam.far = 2 * SHADOW_DEPTH_M;
     cam.updateProjectionMatrix();
+    // WebGPURenderer draws the shadow with render(scene, shadow.camera), which would rebuild the view from the camera's
+    // position and rotation, left at the origin, and lose the one set below
+    cam.matrixWorldAutoUpdate = false;
     // what three's LightShadow.updateMatrices does after its lookAt, with our view in place of the lookAt's
     shadow.updateMatrices = () => {
       cam.matrixWorldInverse.copy(this.view);
       cam.matrixWorld.copy(this.view).invert();
       _proj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       shadow.getFrustum().setFromProjectionMatrix(_proj, cam.coordinateSystem, cam.reversedDepth);
-      const z0 = cam.coordinateSystem === THREE.WebGPUCoordinateSystem || cam.reversedDepth ? [1, 0] : [0.5, 0.5];
-      shadow.matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, z0[0], z0[1], 0, 0, 0, 1).multiply(_proj);
+      const depth01 = cam.coordinateSystem === THREE.WebGPUCoordinateSystem || cam.reversedDepth; // depth already 0–1
+      shadow.matrix
+        .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, depth01 ? 1 : 0.5, depth01 ? 0 : 0.5, 0, 0, 0, 1)
+        .multiply(_proj);
     };
   }
 

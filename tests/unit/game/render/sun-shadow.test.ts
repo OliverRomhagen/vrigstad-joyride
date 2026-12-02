@@ -136,6 +136,17 @@ test('a point on the ground lands inside the map, at the depth of the ground pla
   expect(sun.shadow.camera.far).toBe(2 * SHADOW_DEPTH_M);
 });
 
+test('the view survives a renderer that updates the camera before drawing, as WebGPURenderer does for shadows', () => {
+  const { sun, shadow } = gameSun();
+  shadow.place({ x: 40, y: 3, z: -20 }, 3, sunAt(18));
+  sun.shadow.updateMatrices(sun);
+  const cam = sun.shadow.camera,
+    view = cam.matrixWorldInverse.clone();
+  // common/Renderer.js render(): updates a camera with no parent unless matrixWorldAutoUpdate is off
+  if (cam.parent === null && cam.matrixWorldAutoUpdate) cam.updateMatrixWorld();
+  expect(cam.matrixWorldInverse.equals(view)).toBe(true);
+});
+
 test('the light still shades from the sun', () => {
   const { sun, shadow } = gameSun(),
     dir = sunAt(17);
