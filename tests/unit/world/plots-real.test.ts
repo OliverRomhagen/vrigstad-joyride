@@ -90,7 +90,7 @@ describe('the plots on the real map', () => {
   it('keeps nearly every plot off the carriageways', () => {
     // a plot always covers its house's rectangle in the street's coordinates, so where a house stands within a couple
     // of metres of a service road or a path, or a street curls round behind it, a corner reaches into the road: 12 of
-    // 561 do, by 0.2 to 2.6 m. Each edge is tested every metre, so a road crossing a long side edge is seen too
+    // 561 do, by 0.3 to 2.5 m. Each edge is tested every metre, so a road crossing a long side edge is seen too
     const onRoad = new Set<string>();
     for (const p of plots) {
       const o = p.outline;

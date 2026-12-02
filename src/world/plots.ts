@@ -184,11 +184,15 @@ function reach(maxM: number, free: (m: number) => boolean) {
 
 /** how far a side may move out to take in a corner of its house (m): more than the bend at a gentle turn bulges */
 const SIDE_HOLD_MAX_M = 6;
+/** a corner further past a side than this counts as outside it (m): nearer, it is a wall the side stopped against */
+const SIDE_HOLD_TOLERANCE_M = 0.01;
 
-/** The least distance, to FINE_M, up to SIDE_HOLD_MAX_M, at which `holds` is true; 0 when it already is (m). */
+/**
+ * The least distance, to FINE_M, up to SIDE_HOLD_MAX_M, at which `holds` is true; 0 when it already is, or when even
+ * SIDE_HOLD_MAX_M doesn't help, so a side never moves for nothing (m).
+ */
 function reachOut(holds: (m: number) => boolean) {
-  if (holds(0)) return 0;
-  if (!holds(SIDE_HOLD_MAX_M)) return SIDE_HOLD_MAX_M;
+  if (holds(0) || !holds(SIDE_HOLD_MAX_M)) return 0;
   let [bad, good] = [0, SIDE_HOLD_MAX_M];
   while (good - bad > FINE_M) {
     const mid = (good + bad) / 2;
@@ -527,14 +531,19 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
     const depthM = Math.max(0, vFrontWide + MAX_DEPTH_M - vMax);
     const vBack = vMax + reach(depthM, m => rowFree(sLeft, sRight, vMax + m, vMax));
     // the sides are straight from the front edge to the back, but a line of one s bends where the direction out turns
-    // with depth (offsetPoint), so near a bend a corner of the house can lie past a side: move it out until none does
+    // with depth (offsetPoint), so near a bend a corner of the house can lie past a side: move it out until none does.
+    // The ground it moves over isn't tested again: a plot keeps its whole house, as it never shrinks below it, even
+    // where that takes it past the halfway line to a neighbour (on the real map by up to about 1 m)
     const inside = toWorld((sMin + sMax) / 2, (vMin + vMax) / 2);
     const sideHolds = (s: number) => {
       const a = toWorld(s, vFrontWide);
       const b = toWorld(s, vBack);
-      const sideOf = (x: number, z: number) => Math.sign(turnOf(a.x, a.z, b.x, b.z, x, z));
-      const want = sideOf(inside.x, inside.z);
-      for (let i = 0; i < f.outline.length; i += 2) if (sideOf(f.outline[i], f.outline[i + 1]) === -want) return false;
+      const lengthM = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      // signed distance from the side's line (m), > 0 on the side the plot's middle is on
+      const want = Math.sign(turnOf(a.x, a.z, b.x, b.z, inside.x, inside.z));
+      for (let i = 0; i < f.outline.length; i += 2)
+        if ((want * turnOf(a.x, a.z, b.x, b.z, f.outline[i], f.outline[i + 1])) / lengthM < -SIDE_HOLD_TOLERANCE_M)
+          return false;
       return true;
     };
     const sLeftHeld = sLeft - reachOut(m => sideHolds(sLeft - m));
@@ -560,13 +569,15 @@ export function layoutPlots(inp: PlotInputs): Plot[] {
       const [s, v] = [(span.s0 + span.s1) / 2, (span.v0 + span.v1) / 2];
       if (s > sLeft && s < sRight && v > vFrontWide && v < vBack) garages.push({ ...span, p: g.p });
     }
-    // every building a generated driveway could run into: the house, its neighbours, and sheds and garages anywhere
+    // every building a generated driveway could run into: the house, its neighbours, and sheds and garages anywhere;
+    // none to gather where the house has a mapped one
     const obstacles: (Bounds & { p: readonly number[] })[] = [
       { ...polygonBounds(f.outline as number[]), p: f.outline },
     ];
-    footprintCells.near(reachBox, i => {
-      if (footprints[i].p !== f.outline && near(footprints[i])) obstacles.push(footprints[i]);
-    });
+    if (f.drivewayRi === undefined)
+      footprintCells.near(reachBox, i => {
+        if (footprints[i].p !== f.outline && near(footprints[i])) obstacles.push(footprints[i]);
+      });
     plots.push({
       key: f.key,
       ri: f.ri,
@@ -678,6 +689,7 @@ function driveway(
     if (found) return found;
   }
   const needM = DRIVEWAY_WIDTH_M + DRIVEWAY_WALL_GAP_M;
+  // the room beside the house is the ground the sides grew over, which was tested, not what moving a side out added
   const leftM = sMin - sLeft;
   const rightM = sRight - sMax;
   const toRight = rightM > leftM || (rightM === leftM && hash01(f.key, 'driveway') < 0.5);
