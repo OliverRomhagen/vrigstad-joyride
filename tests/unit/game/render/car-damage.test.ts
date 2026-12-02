@@ -37,6 +37,7 @@ describe('car-damage', () => {
       vehicleVisuals: { loaded: () => true } as never,
       rnd: () => 0.5,
       cars: [tractor as unknown as RenderedCar],
+      showsMended: () => false,
     });
     for (let i = 0; i < 5; i++) fx.updateSmoke(1 / 60, { x: 1000, z: 1000 });
     expect(find).toHaveBeenCalledTimes(1);

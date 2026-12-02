@@ -22,7 +22,7 @@ import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '../../../
 import { makeRnd } from '../../../src/world/random';
 import { RoadNetwork } from '../../../src/world/roads';
 import { Water } from '../../../src/world/water';
-import { makeWorld, square } from '../world/fixture';
+import { centred, makeWorld, square } from '../world/fixture';
 
 const DT = 1 / 60;
 const SIZE_M = 2000; // big enough that no test reaches the map's edge
@@ -37,7 +37,7 @@ function car(type: CarType, x: number, z: number, h: number, mode: CarMode): Car
 }
 
 function fleet(world: Partial<WorldData> = { r: [MAIN_ROAD] }, canPark = (_x: number, _z: number) => true) {
-  const data = makeWorld({ size: SIZE_M, ...world });
+  const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
   const base = makeRnd(1);
   let rolls = 0; // how often the game's main stream was rolled
@@ -50,17 +50,19 @@ function fleet(world: Partial<WorldData> = { r: [MAIN_ROAD] }, canPark = (_x: nu
     rammed: [] as Car[],
     placed: new Set<Car>(),
     models: [] as (string | null | undefined)[],
+    colours: [] as (string | undefined)[],
   };
   const player = { x: 0, z: -800 };
   const cars: Fleet = new Fleet({
     roads,
     buildings: new BuildingIndex(data),
     water: new Water(data, roads),
-    half: SIZE_M / 2,
+    bounds: centred(SIZE_M),
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
-    addCar: (type, x, z, h, mode, model) => {
+    addCar: (type, x, z, h, mode, model, colour) => {
       log.models.push(model);
+      log.colours.push(colour);
       return cars.add(car(type, x, z, h, mode));
     },
     placeCar: c => {
@@ -466,47 +468,94 @@ describe('the car command', () => {
     ['volvo240', 'volvo'],
     ['traktor', 'traktor'],
   ]);
-
-  it('parks a car of that model next to you, already yours', () => {
-    const { cars, log, player } = fleet(),
+  const volvoRed = specFor('volvo').cols[0]!;
+  // a name two paints share, only one of them the Volvo's own; and a special paint
+  const PAINTS = new Map<string, readonly string[]>([
+    ['röd', ['#010101', volvoRed]],
+    ['guldmetallic', ['#d9c25a']],
+  ]);
+  const withCommand = (o: Parameters<typeof fleet>[0] = undefined) => {
+    const f = fleet(o),
       c = new Commands();
-    cars.registerCommands(
+    f.cars.registerCommands(
       c,
       MODELS,
+      PAINTS,
       () => 0,
       x => x.T.name,
     );
+    return { ...f, c };
+  };
+
+  it('parks a car of that model next to you, already yours, in one of its own paints', () => {
+    const { cars, log, player, c } = withCommand();
     expect(c.run('car Volvo240')).toBe('Parked a ' + specFor('volvo').name + ' next to you.');
     const parked = cars.cars.at(-1)!;
     expect(parked.owned).toBe(true);
     expect(Math.hypot(parked.x - player.x, parked.z - player.z)).toBeCloseTo(3.5);
     expect(log.models.at(-1)).toBe('volvo240');
+    expect(log.colours.at(-1)).toBeUndefined(); // addCar rolls one of the type's own
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
 
-  it('refuses a model it does not know, and Tab offers the ones it does', () => {
-    const { cars } = fleet(),
-      c = new Commands();
-    cars.registerCommands(
-      c,
-      MODELS,
-      () => 0,
-      x => x.T.name,
+  it('parks a car of that model in that paint', () => {
+    const { log, c } = withCommand();
+    expect(c.run('car volvo240 guldmetallic')).toBe(
+      'Parked a ' + specFor('volvo').name + ' in guldmetallic next to you.',
     );
-    expect(c.run('car lada')).toBe('No model called lada. Pick one of: traktor, volvo240. Usage: car <model>');
-    expect(c.complete('car ')).toEqual(['traktor', 'volvo240']);
+    expect(log.models.at(-1)).toBe('volvo240');
+    expect(log.colours.at(-1)).toBe('#d9c25a');
+  });
+
+  it('rolls the model when only a paint is given, and both when neither is', () => {
+    const { log, c } = withCommand();
+    c.run('car guldmetallic');
+    expect(['volvo240', undefined]).toContain(log.models.at(-1)); // traktor, a type: main.ts picks one of its models
+    expect(log.colours.at(-1)).toBe('#d9c25a');
+    c.run('car');
+    expect(log.models).toHaveLength(2);
+    expect(log.colours.at(-1)).toBeUndefined();
+  });
+
+  it("takes the car's own of the paints a name shares", () => {
+    const { log, c } = withCommand();
+    c.run('car volvo240 röd');
+    expect(log.colours.at(-1)).toBe(volvoRed);
+  });
+
+  it('takes the paint before the model too, but not two of either', () => {
+    const { log, c } = withCommand();
+    expect(c.run('car röd volvo240')).toBe('Parked a ' + specFor('volvo').name + ' in röd next to you.');
+    expect(log.models).toEqual(['volvo240']);
+    expect(log.colours).toEqual([volvoRed]);
+    expect(c.run('car guldmetallic röd')).toContain('No model called röd.');
+    expect(c.run('car volvo240 traktor')).toContain('No paint called traktor.');
+    expect(log.models).toHaveLength(1);
+  });
+
+  it('says in help that the order is free, and names the models and the paints apart', () => {
+    expect(withCommand().c.run('help car')).toBe(
+      'car [model] [paint]: park a car next to you\n' +
+        '  - model (optional): traktor|volvo240 (traktor is a car type, which picks its model)\n' +
+        '  - paint (optional): guldmetallic|röd\n' +
+        'Give both in either order, or one, or neither: what is left out is randomized.\n' +
+        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic',
+    );
+  });
+
+  it('refuses a name it does not know, and Tab offers the models and paints it does', () => {
+    const { c } = withCommand();
+    expect(c.run('car lada')).toBe(
+      'No model called lada. Pick one of: traktor, volvo240. No paint called lada. Pick one of: guldmetallic, röd. Usage: car [model] [paint]',
+    );
+    expect(c.complete('car ')).toEqual(['guldmetallic', 'röd', 'traktor', 'volvo240']);
+    expect(c.complete('car volvo240 ')).toEqual(['guldmetallic', 'röd']);
+    expect(c.complete('car röd ')).toEqual(['traktor', 'volvo240']);
   });
 
   it('gets no replacement when it is sold, so the cheat adds no cars to the village', () => {
-    const { cars } = fleet({ r: [STREET] }),
-      c = new Commands();
-    cars.registerCommands(
-      c,
-      MODELS,
-      () => 0,
-      x => x.T.name,
-    );
+    const { cars, c } = withCommand({ r: [STREET] });
     c.run('car volvo240');
     const sold = cars.cars.pop()!;
     cars.replaceSold(sold, { x: 0, z: 0 });

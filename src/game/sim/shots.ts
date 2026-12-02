@@ -1,28 +1,51 @@
-// Shots (#17, lab: pickadoll): what the weapons fire, how a shot flies and what it hits. A proof of concept for trying
-// weapons and hits side by side: the weapon decides how a shot is delivered, the hit flavour what it does on landing.
+// Shots (#17, lab: pickadoll): the weapons, how a shot flies and what it hits. A proof of concept for trying weapons
+// and ammo side by side: the weapon decides how a shot is delivered, the ammo (./ammo.ts) what it does on landing.
 // Plain data and functions: no three.js, no DOM.
+import { CarMode } from '../cars';
+import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
 import { SurfaceKind } from './physics-world';
 
-/** How a weapon delivers its shots. */
-export interface Weapon {
-  id: string;
+/** The weapons, by the id the lab's `weapon` command and the test hook use. */
+export const WeaponId = {
+  ARTPUFFRA: 'artpuffra',
+  PICKADOLL: 'pickadoll',
+  KPISTEN: 'kpisten',
+  HAGELBOSSA: 'hagelbossa',
+  MINIGUN: 'minigun',
+  GULDARTPUFFRA: 'guldartpuffra',
+  KNALLEN: 'knallen',
+  LUFTGEVAR: 'luftgevar',
+  ALGSTUDSARE: 'algstudsare',
+  GRANAT: 'granat',
+  FOTANGLAR: 'fotanglar',
+} as const;
+export type WeaponId = (typeof WeaponId)[keyof typeof WeaponId];
+
+/** How a weapon delivers its shots, and which ammo it fires (AmmoRule: null for every ammo any weapon fires). */
+export interface Weapon extends AmmoRule {
+  id: WeaponId;
   name: string;
   speedMs: number; // muzzle speed
   coolS: number; // between shots
   auto: boolean; // fires for as long as the trigger is held
   pellets: number; // shots per pull
+  burst: number; // times a pull fires, BURST_GAP_S apart, before the weapon waits coolS: 1 for once
   spreadRad: number; // each shot leaves within this angle of the aim
-  power: number; // how hard a hit lands; 1 is the pickadoll's
+  shotMassKg: number; // what a shot weighs, at the game's scale, not a real bullet's: times speedMs, the push its hit gives (knockbackOf)
+  damage: number; // what a hit does to a car's damage, with an ammo that damages (EffectKind.DAMAGE)
   splatM: number; // radius of the mark a hit leaves
   blastM: number; // a hit also reaches everyone within this radius; 0 for none
   bounces: number; // how many times a shot bounces off the ground, a wall or a car before it stops
   thrown: boolean; // lobbed by hand, not fired
   fuseS: number; // it goes off this long after it leaves, wherever it is by then, or at once on a person; until then it only bounces and lies. 0 for none
-  zone: '' | 'spikes'; // what it leaves on the ground where it lands: spikes are fotanglar
   shotM: number; // the radius it is drawn with
-  tracerM: number; // drawn as a streak this long behind it, not as a ball: for a shot too fast to see. 0 for a ball
+  streakM: number; // its paintball is drawn stretched this long along its flight: for a shot too fast to see round. 0 for round
   scope: number; // aiming looks through a scope that magnifies this many times; 0 for none
+  // a shot that comes this near a person or a car, or tops a lob (SCATTER_LOB_M), splits into scatterInto smaller
+  // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
+  scatterNearM: number;
+  scatterInto: number;
 }
 
 /**
@@ -31,256 +54,283 @@ export interface Weapon {
  */
 export const WEAPONS = [
   {
-    id: 'artpuffra',
+    id: WeaponId.ARTPUFFRA,
     name: 'Ärtpuffra',
     speedMs: 32,
     coolS: 0.08,
     auto: false,
     pellets: 1,
+    burst: 1,
     spreadRad: 0.012,
-    power: 0.25,
+    shotMassKg: 0.156,
+    damage: 0.25,
     splatM: 0.2,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    zone: '',
-    shotM: 0.07,
-    tracerM: 0,
+    shotM: 0.045,
+    streakM: 0,
     scope: 0,
+    scatterNearM: 2.5,
+    scatterInto: 7,
+    ammo: null,
   },
   {
-    id: 'pickadoll',
+    id: WeaponId.PICKADOLL,
     name: 'Pickadoll',
-    speedMs: 70,
+    speedMs: 84,
     coolS: 0.1,
     auto: false,
     pellets: 1,
+    burst: 1,
     spreadRad: 0.006,
-    power: 1,
+    shotMassKg: 0.4758,
+    damage: 2,
     splatM: 0.6,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    zone: '',
-    shotM: 0.07,
-    tracerM: 0,
+    shotM: 0.045,
+    streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
   {
-    id: 'pepprapuffra',
-    name: 'Pepprapuffra',
-    speedMs: 60,
-    coolS: 0.07,
-    auto: true,
+    id: WeaponId.KPISTEN,
+    name: 'Kpisten',
+    speedMs: 84,
+    coolS: 0.4,
+    auto: false,
     pellets: 1,
-    spreadRad: 0.045,
-    power: 0.5,
-    splatM: 0.45,
+    burst: 3,
+    spreadRad: 0.015,
+    shotMassKg: 0.3,
+    damage: 1.2,
+    splatM: 0.42,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    zone: '',
-    shotM: 0.07,
-    tracerM: 0,
+    shotM: 0.045,
+    streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
   {
-    id: 'hagelbossa',
+    id: WeaponId.HAGELBOSSA,
     name: 'Hagelbössa',
-    speedMs: 55,
+    speedMs: 66,
     coolS: 0.8,
     auto: false,
     pellets: 8,
+    burst: 1,
     spreadRad: 0.09,
-    power: 0.6,
+    shotMassKg: 0.3633,
+    damage: 1.2,
     splatM: 0.4,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    zone: '',
-    shotM: 0.07,
-    tracerM: 0,
+    shotM: 0.045,
+    streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
   {
-    id: 'potatiskanon',
-    name: 'Potatiskanon',
-    speedMs: 26,
-    coolS: 1.2,
-    auto: false,
-    pellets: 1,
-    spreadRad: 0.01,
-    power: 4,
-    splatM: 2.2,
-    blastM: 4,
-    bounces: 0,
-    thrown: false,
-    fuseS: 0,
-    zone: '',
-    shotM: 0.07,
-    tracerM: 0,
-    scope: 0,
-  },
-  {
-    id: 'minigun',
+    id: WeaponId.MINIGUN,
     name: 'Minigun',
-    speedMs: 75,
+    speedMs: 384, // as fast as the Knallen, so the stream reads as a line of streaks
     coolS: 0.03,
     auto: true,
     pellets: 1,
+    burst: 1,
     spreadRad: 0.055,
-    power: 0.4,
+    shotMassKg: 0.0416, // the same 16 N·s push as at 90 m/s
+    damage: 0.8,
     splatM: 0.38,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    zone: '',
-    shotM: 0.07,
-    tracerM: 0,
+    shotM: 0.045,
+    streakM: 4,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
   // the legendary one from #17: the weakest gun, but its peas bounce
   {
-    id: 'guldartpuffra',
+    id: WeaponId.GULDARTPUFFRA,
     name: 'Guldärtpuffran',
     speedMs: 30,
     coolS: 0.08,
     auto: false,
     pellets: 1,
+    burst: 1,
     spreadRad: 0.012,
-    power: 0.3,
+    shotMassKg: 0.4,
+    damage: 0.6,
     splatM: 0.24,
     blastM: 0,
     bounces: 12,
     thrown: false,
     fuseS: 0,
-    zone: '',
-    shotM: 0.07,
-    tracerM: 0,
+    shotM: 0.045,
+    streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
-  // fast shots: they arrive nearly as you fire and are drawn as a streak. The plain pistol of #17's ladder
+  // fast shots: they arrive nearly as you fire and are drawn as a streak. Knallen is the magnum: slow to fire, and
+  // its push (120 N·s) knocks people flat and nudges a parked car, where the pickadoll's (40) only marks it
   {
-    id: 'puffra',
-    name: 'Puffra',
-    speedMs: 320,
-    coolS: 0.13,
+    id: WeaponId.KNALLEN,
+    name: 'Knallen',
+    speedMs: 384,
+    coolS: 0.6,
     auto: false,
     pellets: 1,
-    spreadRad: 0.004,
-    power: 1.3,
-    splatM: 0.25,
+    burst: 1,
+    spreadRad: 0.002,
+    shotMassKg: 0.3125,
+    damage: 6,
+    splatM: 0.35,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    zone: '',
     shotM: 0.03,
-    tracerM: 5,
+    streakM: 5,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
   // rifles with a scope: slow to fire, and they go where the cross is. The air rifle is the gentle one
   {
-    id: 'luftgevar',
+    id: WeaponId.LUFTGEVAR,
     name: 'Luftgevär',
-    speedMs: 170,
+    speedMs: 204,
     coolS: 0.7,
     auto: false,
     pellets: 1,
+    burst: 1,
     spreadRad: 0.001,
-    power: 0.6,
+    shotMassKg: 0.1175,
+    damage: 1.2,
     splatM: 0.15,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    zone: '',
     shotM: 0.03,
-    tracerM: 3,
+    streakM: 3,
     scope: 3,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
   // the sniper of #17: a moose rifle
   {
-    id: 'algstudsare',
+    id: WeaponId.ALGSTUDSARE,
     name: 'Älgstudsare',
-    speedMs: 760,
+    speedMs: 912,
     coolS: 1.4,
     auto: false,
     pellets: 1,
+    burst: 1,
     spreadRad: 0,
-    power: 5,
+    shotMassKg: 0.2192,
+    damage: 10,
     splatM: 0.5,
     blastM: 0,
     bounces: 0,
     thrown: false,
     fuseS: 0,
-    zone: '',
     shotM: 0.04,
-    tracerM: 14,
+    streakM: 14,
     scope: 8,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
   // throwables (#17): lobbed by hand
   {
-    id: 'granat',
+    id: WeaponId.GRANAT,
     name: 'Granat',
     speedMs: 15,
     coolS: 0.9,
     auto: false,
     pellets: 1,
+    burst: 1,
     spreadRad: 0.01,
-    power: 3,
+    shotMassKg: 8,
+    damage: 6,
     splatM: 1.8,
     blastM: 5,
     bounces: 6,
     thrown: true,
     fuseS: 2.2,
-    zone: '',
     shotM: 0.13,
-    tracerM: 0,
+    streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
   },
   {
-    id: 'fotanglar',
+    id: WeaponId.FOTANGLAR,
     name: 'Fotanglar',
     speedMs: 11,
     coolS: 1,
     auto: false,
     pellets: 7,
+    burst: 1,
     spreadRad: 0.16,
-    power: 0,
+    shotMassKg: 0,
+    damage: 0,
     splatM: 0,
     blastM: 0,
     bounces: 0,
     thrown: true,
     fuseS: 0,
-    zone: 'spikes',
     shotM: 0.1,
-    tracerM: 0,
+    streakM: 0,
     scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: [AmmoId.FOTANGLAR],
   },
 ] as const satisfies readonly Weapon[];
 
-/** What a hit does: the answers to try side by side. */
-export const HIT_FLAVOURS = [
-  { id: 'gegga', name: 'Gegga' }, // a bright splat where it lands; nobody is hurt
-  { id: 'pang', name: 'Pang' }, // people are thrown and cars shoved; no colour
-  { id: 'dans', name: 'Dans' }, // a prank: who is hit dances for a while
-] as const;
-export type HitFlavour = (typeof HIT_FLAVOURS)[number]['id'];
-
 export const GRAVITY_MS2 = 9.8;
+// a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
+export const SCATTER_LOB_M = 4; // a shot whose arc tops out this high above the ground splits there
+const SCATTER_ABOVE_M = 6, // near a target, it splits no higher than this above the ground
+  SCATTER_KEEP = 0.5, // the share of the shot's speed the smaller ones keep,
+  SCATTER_SPREAD_MS = 3, // plus up to this much every way along the ground,
+  SCATTER_DOWN_MS = 2, // and up to this much down
+  // it splits by a person or a car only once it has flown this far: a car's length and the scatter's reach, so a pea
+  // fired beside a parked car, or by someone you stand next to, flies on rather than raining at the muzzle
+  SCATTER_ARMED_M = 7;
 export const MUZZLE_M = 1.35; // a shot leaves this far above the shooter's feet
 const RANGE_S = 4; // a shot that has hit nothing by then is gone; a bounce starts the count again
 const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
   THROWN_BOUNCE_KEEP = 0.4, // and a thrown thing, which thuds: it lands near where it was thrown at
   BOUNCE_MIN_MS = 4, // slower than this after a bounce, it stops there
   BOUNCE_CLEAR_M = 0.08; // a bounced shot starts this far off the surface, so it isn't hit again at once
-// These checks are a stand-in until the physics world's ray casts take over (#54, ?lab=rapier), so they are kept
+// These checks are a stand-in until the physics world's ray casts take over (#54), so they are kept
 // simple and their known limits left: a wall thinner than STEP_M minus twice WALL_PROBE_M, such as a bridge's railing
 // (a line), can be passed between two checks; every check tests every person and car; and the line of sight
 // (sight) checks every STEP_M, some 640 checks a frame and 1,680 through a scope.
@@ -289,6 +339,8 @@ const CAST_STEP_M = 2; // with a world's ray cast, a shot's path is cast in stra
 const WALL_MAX_M = 9; // houses are taken to be this tall: a shot above it flies over
 const PERSON_TALL_M = 1.85; // a standard person, to the top of the head
 const CAR_TALL_M = 1.5;
+const HEAD_FROM_K = 0.83, // a hit this share of a person's height up, or higher, is on the head: from 1.54 m on a 1.85 m person
+  HEAD_SIDE_M = 0.15; // and no further than this from their middle, across the shot's way: past it is a shoulder
 const WALL_PROBE_M = 0.05; // the radius of the circle that feels for a wall
 const SLOPE_STEP_M = 0.5; // the ground's slope where a shot lands is read over this distance
 // with a ray cast, the ground as drawn is looked for this often along a shot's path, then narrowed down to where the
@@ -301,6 +353,7 @@ const DRAWN_GROUND_STEP_M = STEP_M,
   STEP_CLEAR_OF_GROUND_M = 1;
 const AIM_ROUNDS = 4; // aimAtMoving: the drift and the time in the air settle each other in this many rounds
 export const SHOTS_MAX = 256; // in the air at once
+export const BURST_GAP_S = 0.06; // between the shots of a burst
 
 /** One shot in the air. Metres and m/s; y is up. */
 export interface Shot {
@@ -315,6 +368,7 @@ export interface Shot {
   bounced: number; // times it has bounced so far
   lifeS: number; // s since it left, bounces and all: the fuse counts this
   lying: boolean; // a shot with a fuse that has come to rest, waiting for it
+  scattered?: boolean; // one of the shots a scatter split into: it doesn't split again
 }
 
 /** What a shot can hit. */
@@ -329,8 +383,9 @@ export interface ShotWorld {
   passCar?: CarBody | null;
   /**
    * What the straight line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`, or null: a physics world's
-   * ray cast (?lab=rapier, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
-   * and the ground as drawn still stops a shot it would let through. Without it, those checks find the hit.
+   * ray cast (Rapier's, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
+   * and the ground as drawn still stops a shot it would let through. Without it, before Rapier's world has loaded or
+   * when it failed to, those checks find the hit.
    */
   cast?(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out: ShotHit): ShotHit | null;
 }
@@ -386,23 +441,109 @@ export function aimShot(
 const _probe = { x: 0, z: 0 },
   _onCar = { x: 0, z: 0 };
 
-/** Moves a shot on by dt seconds. Returns what it hit, 'gone' when it ran out of range, or null while it still flies. */
-export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotHit | 'gone' | null {
+/** The push a weapon's hit gives, in N·s: what its shot weighs times the speed it leaves at. A faster weapon pushes harder. */
+export const knockbackOf = (w: Pick<Weapon, 'shotMassKg' | 'speedMs'>) => w.shotMassKg * w.speedMs;
+
+/**
+ * The share of its weapon's push and damage a shot carries: one of the smaller shots a scatter made carries its
+ * share of the whole one's, so the rain together hits as one shot would.
+ */
+export const shareOf = (s: Pick<Shot, 'weapon' | 'scattered'>) => (s.scattered ? 1 / WEAPONS[s.weapon].scatterInto : 1);
+
+// a light throw (pang), as a pea's: who it hits stumbles back a step instead of falling; the Minigun's 16 N·s still throws
+const STAGGER_BELOW_NS = 12;
+/** Whether a throw that pushes `pushNs` (N·s, a headshot's extra included) only staggers who it hits. */
+export const staggers = (pushNs: number) => pushNs < STAGGER_BELOW_NS;
+
+const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a magnum's or a rifle's shoves it
+  CAR_SLIDE_M_PER_NS = 0.0035; // past that, it slides this far for each N·s of the push
+
+/**
+ * A hit `upM` above a person's feet, `sideM` to the side of their middle (across the shot's way), is on their head;
+ * `scale` is their size, 1 for the standard person.
+ */
+export function onHead(upM: number, sideM: number, scale: number): boolean {
+  return upM >= HEAD_FROM_K * PERSON_TALL_M * scale && Math.abs(sideM) <= HEAD_SIDE_M * scale;
+}
+
+/**
+ * A parked car pushed along (dx, dz) by `knockbackNs`: it slides when the push beats its brakes. A car that drives stays
+ * where its driving puts it. True when the car moved, so whoever draws it places it again.
+ */
+export function slideCar(
+  c: { x: number; z: number; mode: CarMode },
+  dx: number,
+  dz: number,
+  knockbackNs: number,
+): boolean {
+  if (c.mode !== CarMode.PARKED || knockbackNs < CAR_HOLD_NS) return false;
+  c.x += dx * knockbackNs * CAR_SLIDE_M_PER_NS;
+  c.z += dz * knockbackNs * CAR_SLIDE_M_PER_NS;
+  return true;
+}
+
+/**
+ * Whether a shot splits now, by its weapon's scatter: near a person standing or a car once it has flown SCATTER_ARMED_M,
+ * or at the top of a lob, where it turned to fall this step of dt seconds. Never a shot that is itself one a scatter made.
+ */
+export function shouldScatter(
+  s: Shot,
+  world: Pick<ShotWorld, 'groundAt' | 'people' | 'cars' | 'passCar'>,
+  dt: number,
+): boolean {
+  const { scatterNearM, speedMs } = WEAPONS[s.weapon];
+  if (!scatterNearM || s.scattered || s.lying) return false;
+  const up = s.y - world.groundAt(s.x, s.z);
+  if (up >= SCATTER_LOB_M && s.vy <= 0 && s.vy + GRAVITY_MS2 * dt > 0) return true;
+  // how far it has flown, near enough: it slows only by falling, and a scatter gun doesn't bounce
+  if (up > SCATTER_ABOVE_M || s.lifeS * speedMs < SCATTER_ARMED_M) return false;
+  for (const p of world.people)
+    if (!p.down && Math.hypot(p.x - s.x, p.z - s.z) <= scatterNearM + PERSON_RADIUS_M * p.scale) return true;
+  // not by the car it left, which it passes through until it bounces: fired from a car, it would split at once
+  for (const c of world.cars)
+    if ((s.bounced || c !== world.passCar) && Math.hypot(c.x - s.x, c.z - s.z) <= scatterNearM + c.T.lengthM / 2)
+      return true;
+  return false;
+}
+
+/** The speed of one of the smaller shots a scatter splits `s` into, written to `out`: `rnd` gives its share of the spread. */
+export function scatterSpeed(
+  s: Pick<Shot, 'vx' | 'vy' | 'vz'>,
+  rnd: () => number,
+  out: Pick<Shot, 'vx' | 'vy' | 'vz'>,
+) {
+  out.vx = s.vx * SCATTER_KEEP + (rnd() * 2 - 1) * SCATTER_SPREAD_MS;
+  out.vz = s.vz * SCATTER_KEEP + (rnd() * 2 - 1) * SCATTER_SPREAD_MS;
+  out.vy = Math.min(0, s.vy) * SCATTER_KEEP - rnd() * SCATTER_DOWN_MS;
+  return out;
+}
+
+/** What a step did to a shot (stepShot). */
+export const ShotStep = { FLYING: 'flying', HIT: 'hit', GONE: 'gone' } as const;
+export type ShotStep = (typeof ShotStep)[keyof typeof ShotStep];
+
+/**
+ * Moves a shot on by dt seconds: HIT when it hit something or went off, which `out` then describes, GONE when it
+ * ran out of range, and FLYING while it still flies, or lies until its fuse runs out.
+ */
+export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep {
   const { passCar } = world;
   if (!s.bounced || !passCar) return moveShot(s, dt, world, out);
   // a shot passes through the car it left only until it first bounces: a ricochet can come back and hit it
   world.passCar = null;
-  const hit = moveShot(s, dt, world, out);
+  const step = moveShot(s, dt, world, out);
   world.passCar = passCar;
-  return hit;
+  return step;
 }
 
-function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotHit | 'gone' | null {
+function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep {
   const fuseS = WEAPONS[s.weapon].fuseS;
   out.wentOff = false;
   if (s.lying) {
     s.lifeS += dt;
-    return s.lifeS >= fuseS ? burst(s, world, out) : null;
+    if (s.lifeS < fuseS) return ShotStep.FLYING;
+    burst(s, world, out);
+    return ShotStep.HIT;
   }
   const { cast } = world,
     speed = Math.hypot(s.vx, s.vy, s.vz),
@@ -410,7 +551,10 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotHit 
     h = dt / steps;
   for (let i = 0; i < steps; i++) {
     s.lifeS += h;
-    if (fuseS && s.lifeS >= fuseS) return burst(s, world, out);
+    if (fuseS && s.lifeS >= fuseS) {
+      burst(s, world, out);
+      return ShotStep.HIT;
+    }
     const x0 = s.x,
       y0 = s.y,
       z0 = s.z;
@@ -433,15 +577,15 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotHit 
         s.lying = true;
         hit.fliesOn = true;
       }
-      return hit;
+      return ShotStep.HIT;
     }
-    if (s.ageS > RANGE_S) return 'gone';
+    if (s.ageS > RANGE_S) return ShotStep.GONE;
   }
-  return null;
+  return ShotStep.FLYING;
 }
 
 // the fuse ran out: it goes off where it is, and what it leaves lands on the ground below
-function burst(s: Shot, world: ShotWorld, out: ShotHit): ShotHit {
+function burst(s: Shot, world: ShotWorld, out: ShotHit) {
   surface(out, HitKind.GROUND, -1, 0, 1, 0);
   out.x = s.x;
   out.y = world.groundAt(s.x, s.z);
@@ -450,7 +594,6 @@ function burst(s: Shot, world: ShotWorld, out: ShotHit): ShotHit {
   out.dz = -1;
   out.fliesOn = false;
   out.wentOff = true;
-  return out;
 }
 
 // off the ground, a wall or a car, if its weapon's shots bounce and it has bounces and speed left: the shot is turned
@@ -680,8 +823,8 @@ export function flightPath(s: Shot, world: ShotWorld, stepS: number, max: number
     out[n * 3 + 1] = s.y;
     out[n * 3 + 2] = s.z;
     n++;
-    const hit = stepShot(s, stepS, world, end);
-    if (hit === 'gone') return n;
+    const step = stepShot(s, stepS, world, end);
+    if (step === ShotStep.GONE) return n;
     if (s.lying) {
       // where a shot with a fuse comes to rest is where it will go off
       end.x = s.x;
@@ -689,7 +832,7 @@ export function flightPath(s: Shot, world: ShotWorld, stepS: number, max: number
       end.z = s.z;
       break;
     }
-    if (hit && !hit.fliesOn) break;
+    if (step === ShotStep.HIT && !end.fliesOn) break;
   }
   out[n * 3] = end.x;
   out[n * 3 + 1] = end.y;
@@ -806,7 +949,10 @@ function miss(x: number, y: number, z: number, dx: number, dy: number, dz: numbe
 
 /**
  * The yaw and pitch that send a shot at `speedMs` from (x, y, z) through (tx, ty, tz), allowing for its drop: the
- * flattest way there, or 45° up when the point is out of reach.
+ * flattest way there. Out of reach it goes as far as it can towards it: at the pitch that reaches farthest at the
+ * point's height (45° on level ground), or along the line to the point where that is steeper. The first meets the
+ * flattest way at the edge of reach, so the aim doesn't jump as the crosshair crosses it; and aiming farther never
+ * lands nearer. The sky is no point: the pickadoll sends a shot at it along the line of sight instead.
  */
 export function aimAt(
   speedMs: number,
@@ -823,13 +969,16 @@ export function aimAt(
     flat = Math.hypot(fx, fz),
     up = ty - y,
     v2 = speedMs * speedMs,
-    reach = v2 * v2 - GRAVITY_MS2 * (GRAVITY_MS2 * flat * flat + 2 * up * v2);
+    reach = v2 * v2 - GRAVITY_MS2 * (GRAVITY_MS2 * flat * flat + 2 * up * v2),
+    below = v2 - 2 * GRAVITY_MS2 * up; // over 0 when the point's height can be reached at all
+  // the pitch that carries farthest at the point's height: tan θ = v / √(v² − 2g·up)
+  const farthest = below > 0 ? Math.atan(speedMs / Math.sqrt(below)) : -Math.PI / 2;
   out.yaw = Math.atan2(fx, -fz);
   out.pitch =
     flat < 0.01
       ? Math.sign(up) * (Math.PI / 2)
       : reach < 0
-        ? Math.PI / 4
+        ? Math.max(Math.atan2(up, flat), farthest)
         : Math.atan((v2 - Math.sqrt(reach)) / (GRAVITY_MS2 * flat));
   return out;
 }
@@ -856,9 +1005,14 @@ export function aimAtMoving(
   // the drift depends on the time in the air, which depends on the aim: a few rounds settle it
   for (let i = 0; (vx || vz) && i < AIM_ROUNDS; i++) {
     aimAt(speedMs, x, y, z, ax, ty, az, out);
-    const airS = Math.hypot(ax - x, az - z) / Math.max(0.01, Math.cos(out.pitch) * speedMs);
-    ax = tx - vx * airS;
-    az = tz - vz * airS;
+    const airS = Math.hypot(ax - x, az - z) / Math.max(0.01, Math.cos(out.pitch) * speedMs),
+      nx = tx - vx * airS,
+      nz = tz - vz * airS;
+    // out of reach the time in the air is overcounted, and a slow throw from a fast car would be aimed behind you: it
+    // can't land on the point anyway, so it keeps the last aim that still points towards it
+    if ((nx - x) * (tx - x) + (nz - z) * (tz - z) <= 0) break;
+    ax = nx;
+    az = nz;
   }
   return aimAt(speedMs, x, y, z, ax, ty, az, out);
 }

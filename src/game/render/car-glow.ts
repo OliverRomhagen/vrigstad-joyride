@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { hasLamps, type LampState } from '../car-lamps';
 import type { Car } from '../cars';
 import type { RenderedCar } from './car-meshes';
+import { drawnHeading } from './smoothing';
 
 /** at most this many glowing lamps at once: four a car, so 64 cars */
 const GLOW_MAX = 256;
@@ -79,10 +80,11 @@ export class CarGlow {
         if (Math.abs(c.x - focus.x) > GLOW_RANGE_M || Math.abs(c.z - focus.z) > GLOW_RANGE_M) continue;
         if (!hasLamps(c.type)) continue; // a glow with no lamp under it would float by the tractor
         const s = lampsOf(c);
-        this.fx = Math.sin(c.h);
-        this.fz = -Math.cos(c.h);
-        this.x = c.x;
-        this.z = c.z;
+        const h = drawnHeading(c.mesh); // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
+        this.fx = Math.sin(h);
+        this.fz = -Math.cos(h);
+        this.x = c.mesh.position.x;
+        this.z = c.mesh.position.z;
         this.y = c.mesh.position.y + LAMP_Y_M;
         this.side = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
         const ahead = c.T.lengthM / 2;
