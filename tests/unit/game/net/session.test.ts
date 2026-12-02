@@ -15,15 +15,15 @@ function room(link: Partial<Link> = {}) {
     players: { p: { playing: boolean }; session: Session }[] = [];
   let now = 0;
 
-  /** `skewMs`: how far this player's computer clock is from the true time */
+  /** `skewMs`: how far this player's computer clock is from the true time; a test can change it on `p` */
   function join(me: string, skewMs = 0) {
     const cars: Car[] = [0, 10].map(x => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.volvo, look.color)),
       seen = new Map<string, Snapshot>(), // the other players as last drawn
-      p = { x: 0, driven: null as Car | null, playing: true };
+      p = { x: 0, driven: null as Car | null, playing: true, skewMs };
     const transport = hub.join(me);
     const session = new Session({
       transport,
-      clock: () => now + skewMs,
+      clock: () => now + p.skewMs,
       local: () => ({ x: p.driven?.x ?? p.x, z: 0, h: 0, vh: Math.PI / 2, v: 0, y: 0, phase: 0, hidden: false }),
       remotes: { show: (id, s) => void seen.set(id, { ...s }), remove: id => void seen.delete(id) },
       cars: {
@@ -94,6 +94,16 @@ describe('Session over the loopback connector', () => {
     run(4 * SILENT_MS, watch, 250);
     expect(met).toBe(true);
     expect(dropped).toBe(false);
+  });
+
+  it("keeps a player in the room when their computer's clock is set back a minute", () => {
+    const { join, run } = room(),
+      keeper = join('a'),
+      z = join('z');
+    run(2000);
+    z.p.skewMs -= 60_000;
+    run(2 * SILENT_MS);
+    expect(keeper.session.peers).toBe(1);
   });
 
   it('moves the car a player drives, and leaves it exactly where they got out, whatever was lost', () => {

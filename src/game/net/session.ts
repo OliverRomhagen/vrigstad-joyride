@@ -294,7 +294,8 @@ export class Session {
     const { g, cars, out } = this,
       clock = g.clock(),
       now = clock + this.offset,
-      dt = (clock - this.lastFrame) / 1000;
+      // never below 0: a computer's clock set back would otherwise hold the next ping and snapshot back as far
+      dt = Math.max(0, clock - this.lastFrame) / 1000;
     // back from the background: the others let go of this player's car meanwhile, so the claim on it starts again
     if (clock - this.lastFrame > SILENT_MS) this.cars.claimAgain(now);
     this.lastFrame = clock;

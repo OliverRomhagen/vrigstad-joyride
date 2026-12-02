@@ -32,7 +32,7 @@ export interface MultiplayerDeps {
 
 /** This player in a room, as the game's loop sees it. */
 export interface Multiplayer {
-  /** one frame of `dt` s */
+  /** one frame */
   update(): void;
   /** how many other players are shown */
   readonly peers: number;
