@@ -428,6 +428,7 @@ function tier(level: 1 | 2 | 3): Draft {
     by = 0.066,
     r = 0.019,
     topY = 0.104,
+    deckY = topY + 0.008, // the body's real top: the slab's rounded edge grows its outline by that much
     muzzleZ = -0.29,
     // the gas under the barrel: where it starts and ends, how thick it is and how high it sits
     gas = (
@@ -492,18 +493,18 @@ function tier(level: 1 | 2 | 3): Draft {
   if (level === 1) {
     // a tube of paintballs along the top: a cap at each end, and two saddles under it
     const tubeR = 0.02,
-      tubeYM = topY + tubeR + 0.001;
+      tubeYM = deckY + tubeR + 0.009;
     glass = tubeZ(0.062, -0.09, tubeR, tubeR, tubeYM);
     parts.push(
       [tubeZ(0.074, 0.06, tubeR + 0.003, tubeR + 0.003, tubeYM), STEEL_LIGHT],
       [tubeZ(-0.088, -0.104, tubeR + 0.003, tubeR + 0.003, tubeYM), STEEL_LIGHT],
-      ...[0.03, -0.06].map((z): Part => [box(0.03, 0.012, 0.012, 0, topY + 0.002, z), STEEL_LIGHT]),
+      ...[0.03, -0.06].map((z): Part => [box(0.03, 0.016, 0.012, 0, deckY + 0.005, z), STEEL_LIGHT]),
       ...balls([0.04, 0.007, -0.026, -0.059].map((z): Point => [0, tubeYM - tubeR + BALL_R_M + 0.002, z])),
     );
   } else if (level === 2) {
     // an upright jar, with its foot and its lid
     const jarR = 0.036,
-      jarY0 = topY + 0.004,
+      jarY0 = deckY + 0.008,
       jarY1 = jarY0 + 0.07,
       ring = (y: number, turn: number): Point[] =>
         [0, 1, 2].map((i): Point => {
@@ -512,17 +513,17 @@ function tier(level: 1 | 2 | 3): Draft {
         });
     glass = tubeY(jarY0, jarY1, jarR, jarR, 0);
     parts.push(
-      [tubeY(topY - 0.002, jarY0 + 0.006, jarR + 0.004, jarR + 0.004, 0), STEEL_LIGHT],
+      [tubeY(deckY - 0.002, jarY0 + 0.006, jarR + 0.004, jarR + 0.004, 0), STEEL_LIGHT],
       [tubeY(jarY1 - 0.004, jarY1 + 0.01, jarR + 0.003, jarR + 0.003, 0), BARE_STEEL],
       ...balls([...ring(jarY0 + 0.022, 0), ...ring(jarY0 + 0.046, Math.PI / 3)]),
     );
   } else {
     // a glass ball, with its neck, its collar and its lid
     const hopperR = 0.052,
-      hopperY = topY + 0.064;
+      hopperY = deckY + 0.062;
     glass = new THREE.SphereGeometry(hopperR, 14, 10).translate(0, hopperY, 0);
     parts.push(
-      [tubeY(topY, hopperY - hopperR + 0.012, 0.026, 0.03, 0), STEEL_LIGHT],
+      [tubeY(deckY - 0.002, hopperY - hopperR + 0.012, 0.026, 0.03, 0), STEEL_LIGHT],
       [tubeY(hopperY - hopperR + 0.008, hopperY - hopperR + 0.02, 0.036, 0.036, 0), BRASS],
       [tubeY(hopperY + hopperR - 0.012, hopperY + hopperR + 0.004, 0.03, 0.026, 0), BRASS],
       [tubeY(hopperY + hopperR + 0.004, hopperY + hopperR + 0.018, 0.009, 0.012, 0, 8), BRASS],
@@ -572,14 +573,121 @@ function tier(level: 1 | 2 | 3): Draft {
       [new THREE.BoxGeometry(0.002, 0.015, 0.003).rotateX(0.7).translate(-w - 0.0125, 0.088, 0.031), '#d8452f'],
     );
   }
-  return { name: `Tier ${level}`, parts, glass };
+  return { name: `Pistol ${level}`, parts, glass };
 }
 
-/** The drafts, by what the preview's `?model=` takes: a number for a tier of the one gun, a letter for a shape. */
+// The air pistol as three tiers too: one cream body and a long thin barrel, with glass tubes of paintballs leaning
+// back from the breech. 1 has a short tube and half a gas tube; 2 a taller one and the gas tube at full length; 3 two
+// tubes side by side, a longer barrel, a brass sighting tube and a second hose.
+function airTier(level: 1 | 2 | 3): Draft {
+  const enamel = '#e9e2cf',
+    metal = level === 1 ? STEEL_LIGHT : BRASS,
+    w = 0.024,
+    by = 0.078,
+    r = 0.012,
+    deckY = 0.101, // the body's real top, its rounded edge counted
+    muzzleZ = level === 3 ? -0.4 : -0.36,
+    gasY = 0.047,
+    gasEndZ = [-0.2, -0.3, -0.34][level - 1],
+    lean = 0.3, // the glass leans back this far (rad)
+    glassR = 0.02,
+    ballCount = level === 1 ? 3 : 4,
+    glassM = ballCount * 0.033 + 0.01,
+    footM = 0.012,
+    // a point t metres up a tube's axis from the middle of its foot, the tube standing x to the side
+    along = (t: number, x: number): Point => [x, deckY + 0.02 + t * Math.cos(lean), 0.03 + t * Math.sin(lean)],
+    cap = (t: number, heightM: number, radiusM: number, x: number) =>
+      new THREE.CylinderGeometry(radiusM, radiusM, heightM, 12).rotateX(lean).translate(...along(t, x)),
+    tubeXs = level === 3 ? [-0.023, 0.023] : [0],
+    glassMidM = footM / 2 + glassM / 2,
+    parts: Part[] = [
+      [
+        slab(
+          [
+            [0.072, 0.034],
+            [0.082, 0.078],
+            [0.064, 0.094],
+            [-0.08, 0.094],
+            [-0.1, 0.082],
+            [-0.1, 0.036],
+          ],
+          w,
+          0.007,
+        ),
+        enamel,
+      ],
+      ...grip(level === 1 ? '#3a3f44' : WOOD),
+      ...trigger(level === 3 ? BRASS : STEEL_LIGHT),
+      [tubeZ(-0.1, muzzleZ, r, r, by), STEEL],
+      [tubeZ(muzzleZ + 0.03, muzzleZ - 0.006, r + 0.007, r + 0.007, by), STEEL],
+      [tubeZ(muzzleZ - 0.0065, muzzleZ - 0.0075, r - 0.003, r - 0.003, by), BORE],
+      [box(0.005, 0.012, 0.012, 0, by + r + 0.011, muzzleZ + 0.01), STEEL_LIGHT],
+      // the gas tube, with a cap to unscrew at the front
+      [tubeZ(-0.1, gasEndZ, 0.016, 0.016, gasY), STEEL_LIGHT],
+      [tubeZ(gasEndZ, gasEndZ - 0.018, 0.018, 0.018, gasY), metal],
+      [box(0.008, 0.04, 0.008, 0, (by + gasY) / 2, gasEndZ + 0.05), STEEL],
+      // the block on the body's top that the glass stands in
+      [box(tubeXs.length * 0.046 + 0.004, 0.02, 0.056, 0, deckY + 0.006, 0.03), STEEL],
+      ...tubeXs.flatMap((x): Part[] => [
+        [cap(0, footM, glassR + 0.004, x), STEEL_LIGHT],
+        [cap(footM / 2 + glassM + 0.005, 0.012, glassR + 0.003, x), metal],
+      ]),
+      ...balls(
+        tubeXs.flatMap(x =>
+          Array.from({ length: ballCount }, (_, i) => along(footM / 2 + 0.004 + BALL_R_M + i * 0.033, x)),
+        ),
+      ),
+      // the hose: from the back of the body, along the right side, into the gas tube
+      [
+        hose(
+          [
+            [0.0, 0.062, 0.084],
+            [w + 0.012, 0.058, 0.055],
+            [w + 0.02, 0.052, -0.03],
+            [w + 0.008, 0.048, -0.1],
+            [0.014, gasY, -0.13],
+          ],
+          HOSE_R_M * 0.85,
+        ),
+        '#a8402f',
+      ],
+    ];
+  if (level === 3) {
+    const sightY = by + r + 0.018;
+    parts.push(
+      [tubeZ(muzzleZ + 0.04, muzzleZ + 0.03, r + 0.009, r + 0.009, by), BRASS],
+      // a brass tube to sight through, on two feet
+      [tubeZ(-0.11, -0.24, 0.009, 0.009, sightY), BRASS],
+      [tubeZ(-0.24, -0.256, 0.009, 0.013, sightY), BRASS],
+      ...[-0.13, -0.22].map((z): Part => [box(0.006, 0.014, 0.008, 0, by + r + 0.005, z), STEEL]),
+      // a second hose, along the left side
+      [
+        hose(
+          [
+            [-0.01, 0.07, 0.084],
+            [-w - 0.012, 0.066, 0.05],
+            [-w - 0.018, 0.058, -0.04],
+            [-w - 0.006, 0.05, -0.12],
+            [-0.014, gasY, -0.16],
+          ],
+          HOSE_R_M * 0.85,
+        ),
+        HOSE_DARK,
+      ],
+    );
+  }
+  const glass = mergeGeo(tubeXs.map((x): Part => [cap(glassMidM, glassM, glassR, x), GLASS]));
+  return { name: `Air pistol ${level}`, parts, glass };
+}
+
+/** The drafts, by what the preview's `?model=` takes: `2` and `l2` are tiers of the two guns, a letter is a shape. */
 const DRAFTS = {
   1: () => tier(1),
   2: () => tier(2),
   3: () => tier(3),
+  l1: () => airTier(1),
+  l2: () => airTier(2),
+  l3: () => airTier(3),
   a: gumball,
   b: workshop,
   c: airPistol,
