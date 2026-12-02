@@ -61,7 +61,6 @@ type View = {
   fallback: THREE.Mesh;
   status: 'idle' | 'loading' | 'loaded' | 'failed';
   root?: THREE.Group;
-  sprung?: THREE.Group; // the loaded model's body rides in it: it rolls and pitches without the wheels
   wheels: Wheel[];
   materials: Set<THREE.Material>;
   beacons: THREE.MeshStandardMaterial[];
@@ -194,7 +193,6 @@ export class VehicleVisuals {
         root.attach(body);
         sprung.add(body);
         root.add(sprung);
-        view.sprung = sprung;
         const lamps: VehicleLamps = view.definition.lamps,
           cool = 'coolHead' in view.definition && view.definition.coolHead;
         root.traverse(node => {
@@ -296,11 +294,11 @@ export class VehicleVisuals {
     view.decals = [];
     const root = view.root,
       frame = root?.parent,
-      body = root?.getObjectByName(BODY_NODE),
-      sprung = view.sprung; // not the body's parent: the driver's view may hang the body in a group of its own (cockpit.ts)
-    if (!view.decal || !frame || !body || !sprung) return;
+      body = root?.getObjectByName(BODY_NODE);
+    if (!view.decal || !frame || !body) return;
     // measured with the springs at rest: projected while the body rolls or pitches, the decal would stay skewed on it for good
-    const rest = { y: sprung.position.y, x: sprung.rotation.x, z: sprung.rotation.z };
+    const sprung = body.parent!,
+      rest = { y: sprung.position.y, x: sprung.rotation.x, z: sprung.rotation.z };
     sprung.position.y = sprung.rotation.x = sprung.rotation.z = 0;
     try {
       frame.updateMatrixWorld(true);

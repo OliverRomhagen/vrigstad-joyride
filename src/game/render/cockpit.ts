@@ -277,7 +277,8 @@ export class Cockpit {
     mesh: THREE.Mesh;
     material: THREE.Material | THREE.Material[];
     clones: THREE.Material | THREE.Material[];
-    group: THREE.Group | null; // what the mesh hangs in while inside, for a renderer that clips by group
+    // for a renderer that clips by group: the group on the mesh, and the paint of the mesh drawn in it in the mesh's place
+    standIn: { group: THREE.Group; paint: THREE.Material[] } | null;
   }[] = [];
   // in the body's frame, what of the body is cut away: what is over the belt line, behind the windscreen's foot and ahead of
   // the rear window, all three, so the bonnet and the boot lid stay where they rise over the belt line (most cars' do)
@@ -330,9 +331,7 @@ export class Cockpit {
   // the part of the car that shows and rides its springs: the loaded model's, else the simple car
   private visibleBody(car: RenderedCar): THREE.Object3D | null {
     const model = car.mesh.getObjectByName(BODY_NODE);
-    // the sprung group the model's body sits in (vehicle-visuals.ts), past the group that clips it while inside
-    const holder = model?.parent ?? null;
-    let shown = holder && this.clipped.some(c => c.group === holder) ? holder.parent : holder;
+    let shown = model?.parent ?? null; // the sprung group the model's body sits in (vehicle-visuals.ts)
     for (let o = shown; o && o !== car.mesh; o = o.parent) if (!o.visible) shown = null;
     return shown ?? car.body;
   }
@@ -368,18 +367,26 @@ export class Cockpit {
           customProgramCacheKey: m.customProgramCacheKey,
         });
       const clones = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
-      this.clipped.push({ mesh: o, material: o.material, clones, group: null });
+      this.clipped.push({ mesh: o, material: o.material, clones, standIn: null });
       o.material = clones;
     });
-    // after the walk over the body, as this moves the meshes it walked. Each mesh goes into a group of its own, where it
-    // hung, so nothing else under the body (the interior, the trim) is cut. The clones keep their planes, which such a
-    // renderer ignores, as the respray tells a clipped clone by them (VehicleVisuals.paint)
+    // A renderer that clips by group cuts everything that hangs in the group, and a painted mesh has children that must
+    // stay whole (a model's trim and lamps, the simple car's interior). So the mesh stays where it is, undrawn, and a
+    // stand-in with its geometry and paint is drawn in a group on it. The mesh keeps its clones: a respray inside finds
+    // and recolours them (VehicleVisuals.paint), and then asks for a reclip, which makes the stand-in again
     const { clipGroup } = this.g;
     if (clipGroup)
       for (const c of this.clipped) {
-        c.group = clipGroup(this.clips);
-        c.mesh.parent?.add(c.group);
-        c.group.add(c.mesh);
+        const clones = [c.clones].flat();
+        const paint = clones.map(m => m.clone());
+        for (const m of clones) m.visible = false;
+        const drawn = new THREE.Mesh(c.mesh.geometry, Array.isArray(c.clones) ? paint : paint[0]);
+        drawn.castShadow = c.mesh.castShadow; // whole, as the group leaves shadows uncut
+        drawn.receiveShadow = c.mesh.receiveShadow;
+        const group = clipGroup(this.clips);
+        group.add(drawn);
+        c.mesh.add(group);
+        c.standIn = { group, paint };
       }
     const { camera } = this.g;
     this.normalNear = camera.near;
@@ -394,10 +401,9 @@ export class Cockpit {
     for (const o of this.hiddenGlass) o.visible = true;
     this.hiddenGlass.length = 0;
     let resprayed = false; // inside, a respray goes onto the clipped clones: the materials put back still wear the old paint
-    for (const { mesh, material, clones, group } of this.clipped) {
-      // back where it hung, unless it was taken away meanwhile (a decal that was peeled off)
-      if (group && mesh.parent === group) group.parent?.add(mesh);
-      group?.removeFromParent();
+    for (const { mesh, material, clones, standIn } of this.clipped) {
+      standIn?.group.removeFromParent(); // its geometry is the mesh's own, and stays
+      for (const m of standIn?.paint ?? []) m.dispose();
       // a respray of the simple car swaps in its new paint's material (CarMeshes.repaint): it stays. A model's respray recolours
       // the clones where they are, but hands a multi-material mesh a new array of them, so each slot is compared, not the array
       const was = [material].flat(),

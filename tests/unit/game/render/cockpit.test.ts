@@ -145,14 +145,16 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     return group;
   };
   const clippingGroupsUnder = (o: THREE.Object3D) => {
-    let n = 0;
+    const found: ClippingGroup[] = [];
     o.traverse(child => {
-      if (child instanceof ClippingGroup) n++;
+      if (child instanceof ClippingGroup) found.push(child);
     });
-    return n;
+    return found;
   };
+  const shows = (m: THREE.Material | THREE.Material[]) => [m].flat().every(one => one.visible);
+  const hides = (m: THREE.Material | THREE.Material[]) => [m].flat().every(one => !one.visible);
 
-  it('hangs each painted mesh in a clipping group of its own for a renderer that clips by group, and puts it back', () => {
+  it('for a renderer that clips by group, draws a clipped stand-in of each painted mesh and leaves its children whole', () => {
     const { car, sprung, body } = volvo();
     const { k } = cockpit(car, true, clipGroup);
     const painted: THREE.Mesh[] = [];
@@ -160,32 +162,50 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
       if (o instanceof THREE.Mesh && (o.name === BODY_NODE || o.name.startsWith(`${BODY_NODE}_`))) painted.push(o);
     });
     expect(painted.length).toBeGreaterThan(0);
+    const paint = painted.map(m => m.material);
     const parents = painted.map(m => m.parent);
-    car.mesh.updateMatrixWorld(true);
-    const placed = painted.map(m => m.matrixWorld.clone());
+    const trim = body.getObjectByName('trim_rubber')!; // unpainted, on the body mesh: it must not end up in a group
+    expect(trim.parent).toBe(body);
     k.toggle();
     k.update();
     expect(k.inside).toBe(true);
-    expect(clippingGroupsUnder(sprung)).toBe(painted.length);
-    car.mesh.updateMatrixWorld(true);
+    const groups = clippingGroupsUnder(sprung);
+    expect(groups).toHaveLength(painted.length);
     painted.forEach((m, i) => {
-      const group = m.parent as ClippingGroup;
-      expect(group).toBeInstanceOf(ClippingGroup);
-      expect(group.parent).toBe(parents[i]); // where the mesh hung
-      expect(m.matrixWorld.equals(placed[i])).toBe(true); // so it sits where it sat
+      expect(m.parent).toBe(parents[i]); // nothing of the car is moved
+      expect(hides(m.material)).toBe(true); // the mesh itself isn't drawn
+      const group = m.children.find(c => c instanceof ClippingGroup) as ClippingGroup;
+      expect(group.children).toHaveLength(1); // only the stand-in is cut
+      const drawn = group.children[0] as THREE.Mesh;
+      expect(drawn.geometry).toBe(m.geometry);
+      expect(shows(drawn.material)).toBe(true);
+      expect(group.clipIntersection).toBe(true);
+      expect(group.clippingPlanes).toHaveLength(3);
     });
+    expect(trim.parent).toBe(body);
     // the planes are the body's cut in the world, moved with the car every frame: the belt line's keeps what is under it
-    const [belt] = (painted[0].parent as ClippingGroup).clippingPlanes;
-    expect(belt.normal.y).toBeCloseTo(-1, 5);
-    k.update(); // the group between the body and its springs doesn't read as another body: still the same seat
-    expect(k.inside).toBe(true);
-    expect(clippingGroupsUnder(sprung)).toBe(painted.length);
+    expect(groups[0].clippingPlanes[0].normal.y).toBeCloseTo(-1, 5);
     k.toggle();
     k.update();
+    expect(clippingGroupsUnder(sprung)).toHaveLength(0);
     painted.forEach((m, i) => {
-      expect(m.parent).toBe(parents[i]);
+      expect(m.material).toBe(paint[i]);
+      expect(shows(m.material)).toBe(true);
     });
-    expect(clippingGroupsUnder(sprung)).toBe(0);
+  });
+
+  it('keeps the simple car’s interior out of the group, so it is drawn whole', () => {
+    const { car } = volvo();
+    car.mesh.children[1].visible = false; // the model doesn't show: the simple car is what you sit in
+    car.body.visible = true;
+    const { k } = cockpit(car, true, clipGroup);
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    const groups = car.body.children.filter(c => c instanceof ClippingGroup);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].children).toHaveLength(1); // the stand-in for the body, and nothing else
+    expect(car.body.children.length).toBeGreaterThan(1); // the interior hangs beside the group, on the body
   });
 
   it('makes no clipping group for a renderer that clips by the material', () => {
@@ -194,7 +214,7 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     k.toggle();
     k.update();
     expect(k.inside).toBe(true);
-    expect(clippingGroupsUnder(sprung)).toBe(0);
+    expect(clippingGroupsUnder(sprung)).toHaveLength(0);
   });
 
   it('keeps a shader patch on the clipped paint, so a metallic paint still sparkles from inside', () => {
