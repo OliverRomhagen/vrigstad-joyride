@@ -81,7 +81,7 @@ npx vite --config docs/plans/paintball-pistol/vite.config.mjs
 ```
 
 Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft in the menu and drag. The menu is a tree: a kind, a gun, then its tiers.
-`?model=2` opens a tier of the pistol directly, `?model=l2` one of the air pistol, `?model=s2` one of the sprayer and `?model=b` a shape, `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
+`?model=2` opens a tier of the pistol directly, `?model=l2` one of the air pistol, `?model=s2` one of the sprayer, `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
 has its own light.
 
@@ -133,7 +133,7 @@ To decide before any of it is built, since nothing like it exists in the game ye
 - Whether the air pistol and the sprayer are weapons of their own in the game, and what each does that the pistol
   does not.
 - Should the balls in the glass take the colour of the ammo loaded, and drop as you fire?
-- Size: from the back of the body to the muzzle, the pistol is about 0.39 m, the air pistol 0.44 to 0.52 m and the
+- Size: from the back of the body to the muzzle, the pistol is about 0.31 m at tier 1 and 0.38 to 0.39 m at tiers 2 and 3, the air pistol 0.44 to 0.52 m and the
   sprayer about 0.3 m. Big for handguns, so they read from the chase camera. Too big?
 
 ## Not done
