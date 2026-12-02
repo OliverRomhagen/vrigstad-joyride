@@ -149,7 +149,10 @@ const _white = col(0xffffff);
  */
 export class SunStreaks {
   readonly object = new THREE.Group();
-  /** the full-screen streak quad; ?lab=webgpu swaps its material for the TSL port (sun-streaks-node.ts) */
+  /**
+   * the full-screen streak quad; ?lab=webgpu swaps its material for the TSL port (sun-streaks-node.ts). It must stay a
+   * child of `object`: update keeps a quad taken out of it hidden, as a failed port does
+   */
   readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
   /** the quad's uniforms, written every frame by update; kept here, as a ported material has none of its own */
   readonly uniforms: Record<string, THREE.IUniform>;
@@ -235,7 +238,8 @@ export class SunStreaks {
     u.axis.value.set(ax / len, ay / len);
     // a source far off screen lengthens the rays (same angles) so they still reach into the frame, but they fade on the way
     u.reach.value = this.reach * Math.max(1, 0.6 * Math.hypot(s.x, s.y) + 1);
-    this.quad.visible = u.presence.value > 0.002 || u.glare.value > 0.002;
+    // a quad taken out of the scene (?lab=webgpu, when its port fails) stays hidden, so state() never reports it drawn
+    this.quad.visible = this.quad.parent === this.object && (u.presence.value > 0.002 || u.glare.value > 0.002);
   }
 
   /** read-only state for the test hook */

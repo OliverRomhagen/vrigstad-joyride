@@ -59,7 +59,9 @@ describe('portScene (?lab=webgpu)', () => {
     const { scene, sky, lake } = stage();
     const streaks = new SunStreaks({ sunDir });
     scene.add(streaks.object);
+    const { uniforms } = streaks;
     Object.defineProperty(streaks, 'uniforms', {
+      configurable: true,
       get() {
         throw new Error('a uniform the port expects is gone');
       },
@@ -68,6 +70,12 @@ describe('portScene (?lab=webgpu)', () => {
     expect(portScene(scene, sky, [lake], streaks)).toEqual(['the sunlight streaks', 'unported']);
     expect(streaks.quad.parent).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
+    // a sunny frame after the failed port: the test hook must not report streaks that nothing draws
+    Object.defineProperty(streaks, 'uniforms', { value: uniforms });
+    const cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.8, 4200);
+    cam.lookAt(0, 1, -1);
+    streaks.update(cam, 1, 0, new THREE.Color(1, 1, 1));
+    expect(streaks.state().streaks).toBe(false);
     warn.mockRestore();
   });
 
