@@ -32,6 +32,7 @@ export interface TestHookDeps {
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly stars: number;
+  readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
   readonly ownCat: boolean;
   readonly displayCar: Car | null; // the car parked by Torget at the start, ?vehicle= picks it
@@ -81,7 +82,7 @@ export interface TestHookDeps {
 
 /** Puts the hook on `window.__joyride`. */
 export function installTestHook(g: TestHookDeps) {
-  const { game, view, player, health, cars, vehicleVisuals, bodyMotion, skyDome, street } = g;
+  const { game, view, player, health, cars, vehicleVisuals, bodyMotion, skyDome, street, track } = g;
   // installed before the first frame, while every car still stands where it was placed: the smallest gap between two (#409). Skroten's
   // lot is left out of it: its cars stand side by side on purpose, FRESH_GAP_M apart (src/game/skroten-yard.ts)
   let startGapM = Infinity;
@@ -195,6 +196,7 @@ export function installTestHook(g: TestHookDeps) {
       const n = g.nearestCar(),
         displayCar = g.displayCar;
       return {
+        hagabanan: { onTrack: track.onTrack(player.x, player.z) },
         started: game.started,
         paused: game.paused,
         lab: g.labs,
