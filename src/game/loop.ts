@@ -2,8 +2,10 @@
 // and the police, places the camera, updates the HUD and renders. Also the Start button and fitting the canvas.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in the modules it steps.
 import type * as THREE from 'three';
+import type { WorldBounds } from '../world/data';
 import { clamp } from '../world/math';
 import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
+import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
 import type { Input } from './input';
@@ -11,6 +13,7 @@ import type { Places } from './places';
 import { type CarHold, carry, carTopAt, holdCar, hop, type PlayerState, ride, standOn, walk } from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
+import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { PlayerPose } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
@@ -33,7 +36,7 @@ export interface GameLoopDeps {
   camera: THREE.PerspectiveCamera;
   canvas: HTMLCanvasElement;
   coarse: boolean;
-  half: number; // half the playable square (m)
+  bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
@@ -62,6 +65,8 @@ export interface GameLoopDeps {
   updateTrisslott(dt: number): void;
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
+  drawCats(dt: number, between: CatsBetween): void; // after the cars are placed: a riding cat sits on its car
+  cats: readonly Cat[];
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
@@ -100,6 +105,13 @@ export class GameLoop {
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
+  /** where the cats are drawn: between their last two steps, as the cars are */
+  private readonly catsBetween: CatsBetween = {
+    pose: (k, out) => {
+      this.smoothing.between(k, this.clock.alpha, out);
+    },
+    behindS: 0,
+  };
   private readonly playerOnly: readonly PlayerState[];
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
@@ -138,7 +150,7 @@ export class GameLoop {
   }
 
   /**
-   * Runs `update` once every frame, after the cars and the people have moved: ?lab=rapier's world (#54), once it has
+   * Runs `update` once every frame, after the cars and the people have moved: Rapier's world (#54), once it has
    * loaded. It is given the time the frame's steps covered, 0 when none ran: Rapier counts its own fixed steps, of the
    * same length, so it runs as many as the game did, until the two share one clock.
    */
@@ -210,6 +222,7 @@ export class GameLoop {
     for (let n = steps; n > 0; n--) {
       this.smoothing.remember(cars);
       this.smoothing.remember(this.playerOnly);
+      this.smoothing.remember(g.cats);
       this.playerYBefore = player.y;
       this.step(STEP_S, mx, my);
     }
@@ -260,7 +273,7 @@ export class GameLoop {
           wet: player.floor === 0 && g.inWater(player.x, player.z), // on a car's roof in the lake, you're dry
           still: game.titleCardT > 0 || !!places.inside,
         },
-        g.half,
+        g.bounds,
       );
       g.collide(player, 0.5);
       let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
@@ -342,6 +355,8 @@ export class GameLoop {
     focus.z = at.z;
 
     const T = game.inCar && game.pcar ? game.pcar : player;
+    this.catsBetween.behindS = (1 - alpha) * STEP_S;
+    g.drawCats(dt, this.catsBetween);
     g.updatePlaces(dt);
     g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);

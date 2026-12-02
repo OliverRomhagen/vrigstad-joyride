@@ -49,8 +49,10 @@ afterEach(() => t.reset());
 // ground at 2 m everywhere, sampled every 10 m over the range's square
 const ground = 2;
 const field = {
-  samples: 41,
-  sampleCoord: (i: number) => RANGE_X - 200 + i * 10,
+  nx: 41,
+  nz: 41,
+  sampleCoordX: (i: number) => RANGE_X - 200 + i * 10,
+  sampleCoordZ: (j: number) => RANGE_Z - 200 + j * 10,
   sampleHeight: () => ground,
   heightAt: () => ground,
 };

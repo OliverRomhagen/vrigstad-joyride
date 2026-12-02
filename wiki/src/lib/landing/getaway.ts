@@ -3,6 +3,7 @@
 // simulation. Browser only: it paints into a canvas and reads the keyboard and the pointer.
 import { EVADE_S, EVADE_SHOW_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { clampInside, insideBounds } from '#world/bounds';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { segmentDistance } from '#world/polygon';
@@ -148,7 +149,7 @@ function drawCar(
 
 /** Sets up the getaway on `canvas`, drawn and waiting for start(). destroy() stops it and removes its listeners. */
 export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: GetawayHud) {
-  const HALF = D.size / 2;
+  const [X0, Z0, X1, Z1] = D.bounds; // the world's rectangle (m), not centred since it grew east
   // its own stream, seeded fresh each visit, so the police spawn differently every time
   const rnd = makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]);
   // read once: nothing blinks by itself for someone who asked for less motion (AGENTS.md, UI and motion)
@@ -192,7 +193,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
     c.lineCap = 'round';
     c.lineJoin = 'round';
     c.fillStyle = GRASS;
-    c.fillRect(-HALF, -HALF, D.size, D.size);
+    c.fillRect(X0, Z0, X1 - X0, Z1 - Z0);
     for (let k = 0; k < LAND.length; k++) {
       c.fillStyle = LAND[k];
       c.fill(layers.land[k]);
@@ -220,9 +221,10 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
 
   const mask = (() => {
     const c = document.createElement('canvas');
-    c.width = c.height = Math.round(D.size * MASK_PX_PER_M);
+    c.width = Math.round((X1 - X0) * MASK_PX_PER_M);
+    c.height = Math.round((Z1 - Z0) * MASK_PX_PER_M);
     const m = c.getContext('2d', { willReadFrequently: true })!;
-    m.setTransform(MASK_PX_PER_M, 0, 0, MASK_PX_PER_M, HALF * MASK_PX_PER_M, HALF * MASK_PX_PER_M);
+    m.setTransform(MASK_PX_PER_M, 0, 0, MASK_PX_PER_M, -X0 * MASK_PX_PER_M, -Z0 * MASK_PX_PER_M);
     m.lineCap = 'round';
     m.strokeStyle = '#f00';
     for (const r of D.r) {
@@ -233,14 +235,14 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
     }
     m.fillStyle = '#0f0';
     m.fill(layers.buildings);
-    return { size: c.width, data: m.getImageData(0, 0, c.width, c.width).data };
+    return { w: c.width, h: c.height, data: m.getImageData(0, 0, c.width, c.height).data };
   })();
 
   function maskAt(x: number, z: number, channel: 0 | 1) {
-    if (x < -HALF || x > HALF || z < -HALF || z > HALF) return false;
-    const i = Math.min(mask.size - 1, Math.floor((x + HALF) * MASK_PX_PER_M));
-    const j = Math.min(mask.size - 1, Math.floor((z + HALF) * MASK_PX_PER_M));
-    return mask.data[(j * mask.size + i) * 4 + channel] > 128;
+    if (!insideBounds(D.bounds, x, z)) return false;
+    const i = Math.min(mask.w - 1, Math.floor((x - X0) * MASK_PX_PER_M));
+    const j = Math.min(mask.h - 1, Math.floor((z - Z0) * MASK_PX_PER_M));
+    return mask.data[(j * mask.w + i) * 4 + channel] > 128;
   }
   const onRoad = (x: number, z: number) => maskAt(x, z, 0);
   const inBuilding = (x: number, z: number) => maskAt(x, z, 1);
@@ -298,8 +300,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
       const x = player.x + Math.cos(a) * d,
         z = player.z + Math.sin(a) * d;
       if (
-        Math.abs(x) < HALF - SPAWN_EDGE_M &&
-        Math.abs(z) < HALF - SPAWN_EDGE_M &&
+        insideBounds(D.bounds, x, z, SPAWN_EDGE_M) &&
         (tries >= SPAWN_ROAD_TRIES || onRoad(x, z)) &&
         !inBuilding(x, z)
       ) {
@@ -349,8 +350,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
     } else if (!inBuilding(nx, m.z)) m.x = nx;
     else if (!inBuilding(m.x, nz)) m.z = nz;
     else m.speed *= -0.3;
-    m.x = clamp(m.x, -HALF + 3, HALF - 3);
-    m.z = clamp(m.z, -HALF + 3, HALF - 3);
+    clampInside(D.bounds, m, 3);
   }
 
   function updatePlayer(dt: number) {
