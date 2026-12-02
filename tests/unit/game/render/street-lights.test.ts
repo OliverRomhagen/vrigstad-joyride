@@ -153,8 +153,7 @@ describe('StreetLights (#144 §9.4)', () => {
     expect(quads((_x, z) => -0.08 * z + (z >= 1 ? 0.15 : 0))).toBe(all); // a sloped kerb
     // a 1 m deck from z = 1 on: the quads that straddle its edge are gone, the rest stay
     const deck = quads((_x, z) => (z >= 1 ? 1 : 0));
-    expect(deck).toBeLessThan(all);
-    expect(deck).toBeGreaterThan(0);
+    expect(deck).toBe(all - (GRID - 1)); // only the row that straddles the edge
   });
 
   it('keeps a raised strip one half step wide on a slope from lifting the pool past 0.24 m', () => {
