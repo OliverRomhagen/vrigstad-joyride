@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BoxPart } from '../../../../src/game/box-part';
 import { CAT_COLS, type CatCar, catParts } from '../../../../src/game/cats';
 import { CatMeshes, catMesh } from '../../../../src/game/render/cat-meshes';
+import { Smoothing } from '../../../../src/game/render/smoothing';
 import { colony, run } from '../cat-colony';
 
 // the colony's cats drawn on flat ground at y = 0, each car's mesh standing where the car is
@@ -160,6 +161,58 @@ describe('drawing the cats', () => {
     meshes.update(1 / 30);
     expect(c.cats).not.toContain(cat);
     expect(m.parent).toBeNull();
+  });
+});
+
+describe('drawing the cats between steps', () => {
+  it('draws a walking cat that far between where it was before the last step and where it is', () => {
+    const { c, cat, player, meshes } = drawn(),
+      smoothing = new Smoothing();
+    cat.state = 'walk';
+    cat.t = 99;
+    cat.want = cat.h = Math.PI / 2; // east, away from the player
+    meshes.update(1 / 30); // drawn once: its first frame is where it is
+    smoothing.remember([cat]);
+    const x0 = cat.x;
+    c.update(player, 1 / 30);
+    expect(cat.x).toBeGreaterThan(x0);
+    meshes.update(1 / 60, { pose: (k, out) => smoothing.between(k, 0.5, out), behindS: 1 / 60 });
+    expect(meshes.meshOf(cat)!.position.x).toBeCloseTo((x0 + cat.x) / 2, 6);
+  });
+
+  it('turns a cat hopping off a car to its new heading at once, not swept from where it faced before the ride', () => {
+    const t = drawn(),
+      smoothing = new Smoothing(),
+      car: CatCar = { type: 'volvo', x: 6, z: 0, h: 1, v: 0 };
+    t.drive.cars.push(car);
+    t.c.adopt(t.cat);
+    t.drive.inCar = true;
+    t.drive.pcar = car;
+    t.play(3);
+    t.drive.inCar = false;
+    t.drive.pcar = null;
+    smoothing.remember([t.cat]);
+    t.c.update(t.player, 1 / 30); // hops off, facing away from the car
+    t.meshes.update(1 / 60, { pose: (k, out) => smoothing.between(k, 0.5, out), behindS: 1 / 60 });
+    expect(t.cat.state).toBe('hop');
+    expect(t.meshes.meshOf(t.cat)!.rotation.y).toBeCloseTo(-t.cat.h, 6);
+  });
+
+  it('draws a hop short of where its last step got it, by how far the frame is behind that step', () => {
+    const { c, cat, player, meshes } = drawn();
+    c.adopt(cat);
+    meshes.update(1 / 30); // drawn once: its first frame is where it is
+    const x0 = cat.x;
+    c.play(cat);
+    c.update(player, 1 / 30); // one step into the hop
+    expect(cat.hop?.p).toBeGreaterThan(0);
+    meshes.update(1 / 30, {
+      pose: (k, out) => Object.assign(out, { x: k.x, z: k.z, h: k.h }),
+      behindS: 1 / 30, // a whole step behind: where the hop started
+    });
+    const m = meshes.meshOf(cat)!;
+    expect(m.position.x).toBeCloseTo(x0, 6);
+    expect(m.position.y).toBeCloseTo(0, 6);
   });
 });
 

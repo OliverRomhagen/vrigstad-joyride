@@ -1,8 +1,10 @@
 // Draws the cats (src/game/cats.ts, #49): a mesh for each cat in the colony, on the ground, mid-hop, or seated on a car,
-// where it rides as a child of the car's mesh and so leans with its suspension. Reads the cats; never writes them.
+// where it rides as a child of the car's mesh and so leans with its suspension. On the ground and mid-hop they are drawn
+// between the game's last two steps, as the cars and the player are. Reads the cats; never writes them.
 import * as THREE from 'three';
 import type { BoxPart } from '../box-part';
-import { CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, catParts, type Hop } from '../cats';
+import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, catParts, type Hop } from '../cats';
+import type { Pose } from './smoothing';
 
 const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
 const HOP_ARC_M = 0.7; // how far a hop rises above the straight line from where it starts to where it lands, at its middle (m)
@@ -33,6 +35,24 @@ export function catMesh(c: readonly string[], g: CatMeshMaker, scale = CAT_SIZE_
   return Object.assign(mesh, { shadow: g.blob(mesh, 0.32, 0.55) });
 }
 
+/** Where to draw the cats between the game's last two steps. */
+export interface CatsBetween {
+  /** writes where to draw cat `k` into `out`, between where it was before the last step and where it is */
+  pose(k: Cat, out: Pose): void;
+  /** how far the frame is drawn behind the last step (s): a hop is drawn this much short of where it has got */
+  behindS: number;
+}
+
+/** Draws each cat where its last step left it. */
+const AT_LAST_STEP: CatsBetween = {
+  pose: (k, out) => {
+    out.x = k.x;
+    out.z = k.z;
+    out.h = k.h;
+  },
+  behindS: 0,
+};
+
 /** What the cat meshes read from the rest of the game. */
 export interface CatMeshDeps extends CatMeshMaker {
   scene: THREE.Scene;
@@ -51,7 +71,8 @@ interface Drawn {
   from: THREE.Vector3; // where that hop starts, as drawn (m)
 }
 
-const _to = new THREE.Vector3();
+const _to = new THREE.Vector3(),
+  _at: Pose = { x: 0, z: 0, h: 0 };
 
 /** Keeps a mesh for each cat in the colony, and puts it where its cat is. */
 export class CatMeshes {
@@ -68,26 +89,28 @@ export class CatMeshes {
   }
 
   /** Call after the cats' update, and after the cars are placed: a riding cat sits on its car's mesh. */
-  update(dt: number) {
+  update(dt: number, between: CatsBetween = AT_LAST_STEP) {
     const { drawn } = this,
       { cats } = this.g.colony;
-    for (const [k, d] of drawn)
+    for (const k of drawn.keys())
       if (!cats.includes(k)) {
-        d.mesh.parent?.remove(d.mesh); // despawned, or sent home: a cat called back gets a new mesh
+        drawn.get(k)!.mesh.removeFromParent(); // despawned, or sent home: a cat called back gets a new mesh
         drawn.delete(k);
       }
     for (const k of cats) {
-      let d = drawn.get(k);
+      let d = drawn.get(k),
+        at = between;
       if (!d) {
         const mesh = catMesh(k.coat, this.g, k.size);
         d = { mesh, shadow: mesh.shadow, pitch: 0, hop: null, from: new THREE.Vector3() };
         drawn.set(k, d);
+        at = AT_LAST_STEP; // drawn first where it is: a called cat isn't swept from where it was sent home
       }
-      this.draw(k, d, dt);
+      this.draw(k, d, dt, at);
     }
   }
 
-  private draw(k: Cat, d: Drawn, dt: number) {
+  private draw(k: Cat, d: Drawn, dt: number, between: CatsBetween) {
     const { scene, groundAt, carMesh } = this.g,
       { mesh, shadow } = d;
     if (k.ride && k.seat) {
@@ -111,26 +134,27 @@ export class CatMeshes {
     }
     if (mesh.parent !== scene) scene.add(mesh);
     mesh.visible = true;
+    between.pose(k, _at);
     if (H) {
       if (H.onto)
         carMesh(H.onto).localToWorld(_to.set(H.seat.x, H.seat.y, H.seat.z)); // follows the flak if the EPA rolls
       else _to.set(H.tx, groundAt(H.tx, H.tz), H.tz);
-      const p = H.p,
+      const p = Math.max(0, H.p - between.behindS / CAT_HOP_S),
         { from } = d,
         x = from.x + (_to.x - from.x) * p,
         z = from.z + (_to.z - from.z) * p,
         y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * HOP_ARC_M;
       mesh.position.set(x, y, z);
       d.pitch = 0;
-      mesh.rotation.set(0, -k.h, 0);
+      mesh.rotation.set(0, -k.h, 0); // turned at once as it takes off, as the rules turn it: not swept from before a ride
       // the blob stays on the ground below, not under the cat's belly; in the cat's own scale, as it's a child of the mesh
       shadow.position.y = (BLOB_Y_M + groundAt(x, z) - y) / mesh.scale.y;
       return;
     }
     d.hop = null;
     shadow.position.y = BLOB_Y_M;
-    mesh.position.set(k.x, groundAt(k.x, k.z) + (k.speed ? Math.abs(Math.sin(k.phase)) * BOB_M : 0), k.z);
+    mesh.position.set(_at.x, groundAt(_at.x, _at.z) + (k.speed ? Math.abs(Math.sin(k.phase)) * BOB_M : 0), _at.z);
     d.pitch += ((k.state === 'sit' ? SIT_PITCH : 0) - d.pitch) * Math.min(1, dt * SIT_EASE); // sitting: front up, rear down
-    mesh.rotation.set(d.pitch, -k.h, 0);
+    mesh.rotation.set(d.pitch, -_at.h, 0);
   }
 }

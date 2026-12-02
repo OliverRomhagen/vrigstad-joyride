@@ -21,9 +21,9 @@ const CAT_EPA_M = 8,
   CAT_EPA_ON = 0.03,
   CAT_EPA_OFF = 0.08,
   CAT_EPA_RIDE_S = 20; // range (m); chance per second to go for it / to hop off a standing EPA; shortest ride (s)
+export const CAT_HOP_S = 0.5; // seconds per hop
 const CAT_TROT = 1.4,
-  CAT_HOP_S = 0.5,
-  FLAK_Y = 0.77; // m/s; seconds per hop; flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
+  FLAK_Y = 0.77; // m/s; flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
 /** Where a riding cat sits on a car and how it is turned, in the car's frame (see CAT_SEATS), and what you say when yours gets on. */
 export type Seat = { x: number; y: number; z: number; ry: number; rx: number; inside?: boolean; hi: string };
 // where a riding cat sits, in the car's frame (m; +z points backwards), how it is turned (rad; rx > 0 is sitting up), and what you say when

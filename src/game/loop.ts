@@ -5,6 +5,7 @@ import type * as THREE from 'three';
 import type { WorldBounds } from '../world/data';
 import { clamp } from '../world/math';
 import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
+import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
 import type { Input } from './input';
@@ -12,6 +13,7 @@ import type { Places } from './places';
 import { type CarHold, carry, carTopAt, holdCar, hop, type PlayerState, ride, standOn, walk } from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
+import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { PlayerPose } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
@@ -63,7 +65,8 @@ export interface GameLoopDeps {
   updateTrisslott(dt: number): void;
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
-  drawCats(dt: number): void; // after the cars are placed: a riding cat sits on its car
+  drawCats(dt: number, between: CatsBetween): void; // after the cars are placed: a riding cat sits on its car
+  cats: readonly Cat[];
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
@@ -102,6 +105,13 @@ export class GameLoop {
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
+  /** where the cats are drawn: between their last two steps, as the cars are */
+  private readonly catsBetween: CatsBetween = {
+    pose: (k, out) => {
+      this.smoothing.between(k, this.clock.alpha, out);
+    },
+    behindS: 0,
+  };
   private readonly playerOnly: readonly PlayerState[];
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
@@ -212,6 +222,7 @@ export class GameLoop {
     for (let n = steps; n > 0; n--) {
       this.smoothing.remember(cars);
       this.smoothing.remember(this.playerOnly);
+      this.smoothing.remember(g.cats);
       this.playerYBefore = player.y;
       this.step(STEP_S, mx, my);
     }
@@ -344,7 +355,8 @@ export class GameLoop {
     focus.z = at.z;
 
     const T = game.inCar && game.pcar ? game.pcar : player;
-    g.drawCats(dt);
+    this.catsBetween.behindS = (1 - alpha) * STEP_S;
+    g.drawCats(dt, this.catsBetween);
     g.updatePlaces(dt);
     g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);
