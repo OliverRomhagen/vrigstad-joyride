@@ -1308,8 +1308,8 @@ export class Pickadoll {
     }
   }
 
-  // the crowd sets a person's height only on the game's steps, and this runs every frame, so a hop is set from the ground
-  // where they're drawn rather than added to the height: added, the hops of the frames between two steps would stack
+  // a hop is set from the ground where they're drawn: this runs every frame, after render/pedestrian-meshes.ts has
+  // placed them on it
   private hopFromGround(mesh: { position: { x: number; y: number; z: number } }, hopM: number) {
     mesh.position.y = this.g.world.groundAt(mesh.position.x, mesh.position.z) + hopM;
   }

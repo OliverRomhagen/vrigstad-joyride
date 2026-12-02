@@ -40,6 +40,11 @@ export class Smoothing {
     }
   }
 
+  /** Forgets where `t` was before the last step, so it is drawn where it is until the next step. */
+  forget(t: Posed) {
+    this.beforeByThing.delete(t);
+  }
+
   /**
    * Writes where to draw `t` into `out`: `alpha` (0 to 1) of the way from where it was before the last step to where it is
    * now. Returns whether its mesh needs placing there: false when it hasn't moved since it was last drawn where it is.

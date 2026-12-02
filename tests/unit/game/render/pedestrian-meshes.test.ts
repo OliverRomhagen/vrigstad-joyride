@@ -48,6 +48,18 @@ describe('drawing the pedestrians', () => {
     expect(n.mesh.legs[1].rotation.x).toBeCloseTo(-0.6, 6);
   });
 
+  it('draws someone who got up between two steps where they stand, once their place from before they fell is forgotten', () => {
+    const n = person(),
+      { smoothing, draw } = setUp(n);
+    smoothing.remember([n]); // the step they were hit in
+    n.down = true;
+    smoothing.forget(n); // the loop forgets everyone down before each step
+    n.x = 4; // their ragdoll tumbled 4 m, and they get up there in a frame between two steps
+    n.down = false;
+    draw(0.5);
+    expect(n.mesh.position.x).toBeCloseTo(4, 6);
+  });
+
   it('leaves someone knocked down to the ragdolls', () => {
     const n = person(5),
       { draw } = setUp(n);
