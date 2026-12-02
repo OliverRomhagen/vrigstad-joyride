@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { SHADOW_AHEAD_M, shadowFocus, steadyShadowCentre } from '../../../../src/game/render/sun-shadow';
+import { SHADOW_AHEAD_M, shadowFocus, steadyShadowCentre } from '#game/render/sun-shadow';
 
 const SUN = new THREE.Vector3(-0.55, 0.75, 0.37).normalize(); // the game's sun at its default hour (render/stage.ts)
 const TEXEL_M = 220 / 2048; // the game's shadow box over its map
