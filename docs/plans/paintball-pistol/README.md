@@ -111,7 +111,7 @@ model in three tiers, and to keep today's names as the tiers' names where they f
 
 | Gun | Tier 1 | Tier 2 | Tier 3 | Draft |
 |---|---|---|---|---|
-| The pistol | Ärtpuffra | Pickadoll | Guldärtpuffra | the pistol, above |
+| The pistol | Ärtpuffra | Pickadoll | Guldärtpuffran | the pistol, above |
 | The sprayer | Kpisten | | | the sprayer, above |
 | The sniper | Luftgevär | | Älgstudsare | the air pistol, above |
 | The shotgun | Hagelbössa | | | none yet |
