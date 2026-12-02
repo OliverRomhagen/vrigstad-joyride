@@ -577,39 +577,29 @@ function tier(level: 1 | 2 | 3): Draft {
 }
 
 // The air pistol as three tiers too, a sharpshooter's gun: one cream body, a long thin barrel and one glass tube of
-// paintballs leaning back from the breech. The glass stays small and what grows is the aiming. 1 has a plain tube of
-// three and iron sights; 2 a counted tube (a brass ring between each ball, a plunger on top), a longer barrel and a
-// small sighting tube; 3 the same tube in a brass cage, the longest barrel with a weight at the muzzle, a full scope
-// and two legs to rest it on.
-// With sideGlass, a second version to compare: the same tube lies along the gun's right side, level with the barrel,
-// and the hose moves to the left.
-function airTier(level: 1 | 2 | 3, sideGlass = false): Draft {
+// paintballs lying along its right side, level with the barrel. The glass stays small and what grows is the aiming.
+// 1 has a plain tube of three and iron sights; 2 a counted tube (a brass ring between each ball, a plunger at its
+// front), a longer barrel and a small sighting tube; 3 the same tube in a brass cage, the longest barrel with a weight
+// at the muzzle, a full scope and two legs to rest it on.
+function airTier(level: 1 | 2 | 3): Draft {
   const enamel = '#e9e2cf',
     metal = level === 1 ? STEEL_LIGHT : BRASS,
     w = 0.024,
     by = 0.078,
     r = 0.012,
-    deckY = 0.101, // the body's real top, its rounded edge counted
     muzzleZ = [-0.34, -0.38, -0.42][level - 1],
     gasY = 0.047,
     gasEndZ = [-0.2, -0.3, -0.34][level - 1],
-    lean = 0.3, // the glass leans back this far (rad)
     glassR = 0.02,
     ballCount = level === 1 ? 3 : 4,
     glassM = ballCount * 0.033 + 0.01,
     footM = 0.012,
-    tilt = sideGlass ? -Math.PI / 2 : lean, // lying along the side, the tube points forward
     sideX = w + glassR + 0.006,
-    hoseSide = sideGlass ? -1 : 1,
-    // a point t metres up the tube's axis from the middle of its foot, and off metres to its side (above it, when it
-    // lies along the gun)
-    along = (t: number, off: number): Point =>
-      sideGlass
-        ? [sideX, by + 0.002 + off, 0.04 - t]
-        : [off, deckY + 0.02 + t * Math.cos(lean), 0.03 + t * Math.sin(lean)],
-    cap = (t: number, heightM: number, radiusM: number, x: number) =>
-      new THREE.CylinderGeometry(radiusM, radiusM, heightM, 12).rotateX(tilt).translate(...along(t, x)),
-    tubeXs = [0],
+    // a point t metres along the tube's axis, forward from the middle of its foot, and off metres above it
+    along = (t: number, off = 0): Point => [sideX, by + 0.002 + off, 0.04 - t],
+    // a disc or a length of the tube, its middle t metres along
+    cap = (t: number, lengthM: number, radiusM: number) =>
+      new THREE.CylinderGeometry(radiusM, radiusM, lengthM, 12).rotateX(-Math.PI / 2).translate(...along(t)),
     ballAt = (i: number) => footM / 2 + 0.004 + BALL_R_M + i * 0.033,
     topM = footM / 2 + glassM + 0.005,
     glassMidM = footM / 2 + glassM / 2,
@@ -639,24 +629,20 @@ function airTier(level: 1 | 2 | 3, sideGlass = false): Draft {
       [tubeZ(-0.1, gasEndZ, 0.016, 0.016, gasY), STEEL_LIGHT],
       [tubeZ(gasEndZ, gasEndZ - 0.018, 0.018, 0.018, gasY), metal],
       [box(0.008, 0.04, 0.008, 0, (by + gasY) / 2, gasEndZ + 0.05), STEEL],
-      // what holds the glass: a block on the body's top that it stands in, or two brackets on the body's side
-      ...(sideGlass
-        ? [0.015, -0.06].map((z): Part => [box(0.02, 0.016, 0.014, w + 0.006, by + 0.002, z), STEEL])
-        : [[box(0.05, 0.02, 0.056, 0, deckY + 0.006, 0.03), STEEL] as Part]),
-      ...tubeXs.flatMap((x): Part[] => [
-        [cap(0, footM, glassR + 0.004, x), STEEL_LIGHT],
-        [cap(topM, 0.012, glassR + 0.003, x), metal],
-      ]),
-      ...balls(tubeXs.flatMap(x => Array.from({ length: ballCount }, (_, i) => along(ballAt(i), x)))),
-      // the hose: from the back of the body, along the right side, into the gas tube
+      // two brackets on the body's side hold the glass, which has a foot at the back and a cap at the front
+      ...[0.015, -0.06].map((z): Part => [box(0.02, 0.016, 0.014, w + 0.006, by + 0.002, z), STEEL]),
+      [cap(0, footM, glassR + 0.004), STEEL_LIGHT],
+      [cap(topM, 0.012, glassR + 0.003), metal],
+      ...balls(Array.from({ length: ballCount }, (_, i) => along(ballAt(i)))),
+      // the hose: from the back of the body, along the left side, into the gas tube
       [
         hose(
           [
             [0.0, 0.062, 0.084],
-            [hoseSide * (w + 0.012), 0.058, 0.055],
-            [hoseSide * (w + 0.02), 0.052, -0.03],
-            [hoseSide * (w + 0.008), 0.048, -0.1],
-            [hoseSide * 0.014, gasY, -0.13],
+            [-w - 0.012, 0.058, 0.055],
+            [-w - 0.02, 0.052, -0.03],
+            [-w - 0.008, 0.048, -0.1],
+            [-0.014, gasY, -0.13],
           ],
           HOSE_R_M * 0.85,
         ),
@@ -666,9 +652,9 @@ function airTier(level: 1 | 2 | 3, sideGlass = false): Draft {
   if (level >= 2)
     parts.push(
       // a counted magazine: a brass ring between each ball, and a plunger to press them down
-      ...Array.from({ length: ballCount - 1 }, (_, i): Part => [cap(ballAt(i + 0.5), 0.004, glassR + 0.002, 0), BRASS]),
-      [cap(topM + 0.02, 0.03, 0.004, 0), STEEL_LIGHT],
-      [cap(topM + 0.038, 0.008, 0.01, 0), BRASS],
+      ...Array.from({ length: ballCount - 1 }, (_, i): Part => [cap(ballAt(i + 0.5), 0.004, glassR + 0.002), BRASS]),
+      [cap(topM + 0.02, 0.03, 0.004), STEEL_LIGHT],
+      [cap(topM + 0.038, 0.008, 0.01), BRASS],
     );
   if (level === 2) {
     const sightY = by + r + 0.016;
@@ -683,12 +669,10 @@ function airTier(level: 1 | 2 | 3, sideGlass = false): Draft {
       scopeR = 0.013,
       legZ = gasEndZ + 0.04;
     parts.push(
-      // a brass cage round the glass
+      // a brass cage round the glass: a rail over it and one under
       ...[-1, 1].map(
         (side): Part => [
-          new THREE.BoxGeometry(0.004, glassM, 0.006)
-            .rotateX(tilt)
-            .translate(...along(glassMidM, side * (glassR + 0.003))),
+          new THREE.BoxGeometry(0.004, 0.006, glassM).translate(...along(glassMidM, side * (glassR + 0.003))),
           BRASS,
         ],
       ),
@@ -716,24 +700,8 @@ function airTier(level: 1 | 2 | 3, sideGlass = false): Draft {
       ),
       [box(0.03, 0.012, 0.014, 0, gasY - 0.014, legZ), BRASS],
     );
-    // a second hose, along the left side, unless the first is already there
-    if (!sideGlass)
-      parts.push([
-        hose(
-          [
-            [-0.01, 0.07, 0.084],
-            [-w - 0.012, 0.066, 0.05],
-            [-w - 0.018, 0.058, -0.04],
-            [-w - 0.006, 0.05, -0.12],
-            [-0.014, gasY, -0.16],
-          ],
-          HOSE_R_M * 0.85,
-        ),
-        HOSE_DARK,
-      ]);
   }
-  const glass = mergeGeo(tubeXs.map((x): Part => [cap(glassMidM, glassM, glassR, x), GLASS]));
-  return { name: sideGlass ? `Air pistol ${level}, side glass` : `Air pistol ${level}`, parts, glass };
+  return { name: `Air pistol ${level}`, parts, glass: cap(glassMidM, glassM, glassR) };
 }
 
 // The third gun, a short boxy one that sprays, the size of a machine pistol: the grip stands straight under the
@@ -857,9 +825,6 @@ const DRAFTS = {
   l1: () => airTier(1),
   l2: () => airTier(2),
   l3: () => airTier(3),
-  ls1: () => airTier(1, true),
-  ls2: () => airTier(2, true),
-  ls3: () => airTier(3, true),
   s1: () => sprayTier(1),
   s2: () => sprayTier(2),
   s3: () => sprayTier(3),
@@ -868,7 +833,6 @@ const DRAFTS = {
   c: airPistol,
   d: jamJar,
 } as const;
-export const DRAFT_IDS = Object.keys(DRAFTS);
 
 const glassMat = new THREE.MeshLambertMaterial({
   color: new THREE.Color(GLASS).convertSRGBToLinear(),

@@ -31,16 +31,17 @@ what is bolted on grows as it is upgraded. The containers stand on the body's to
 
 ### The air pistol
 
-Long and thin, in cream: the sharpshooter's gun. Its paintballs stand in one glass tube that leans back from the
-breech. The glass stays small, and what grows is the aiming.
+Long and thin, in cream: the sharpshooter's gun. Its paintballs lie in one glass tube along the gun's right side,
+level with the barrel. The glass stays small, and what grows is the aiming. (An earlier version had the tube leaning
+back from the breech, as shape C below still does.)
 
 **Air pistol 1** has a plain tube of three, half a gas tube under the barrel and iron sights.
 
 ![Air pistol 1 alone](air-tier-1.png)
 ![Air pistol 1 in the hand](air-tier-1-hand.png)
 
-**Air pistol 2** has a counted tube of four (a brass ring between each ball, a plunger on top), a longer barrel, the
-gas tube at full length and a small brass tube to sight through.
+**Air pistol 2** has a counted tube of four (a brass ring between each ball, a plunger at its front), a longer
+barrel, the gas tube at full length and a small brass tube to sight through.
 
 ![Air pistol 2 alone](air-tier-2.png)
 ![Air pistol 2 in the hand](air-tier-2-hand.png)
@@ -50,13 +51,6 @@ two legs to rest it on.
 
 ![Air pistol 3 alone](air-tier-3.png)
 ![Air pistol 3 in the hand](air-tier-3-hand.png)
-
-A second version to compare, with the same tube lying along the gun's right side, level with the barrel. The hose
-moves to the left side. `?model=ls1` to `ls3`.
-
-![Air pistol 1 with its glass along the side](air-side-tier-1.png)
-![Air pistol 2 with its glass along the side](air-side-tier-2.png)
-![Air pistol 3 with its glass along the side](air-side-tier-3.png)
 
 ### The sprayer
 
@@ -120,7 +114,7 @@ straight barrel, steel where the gumball has brass, and one hose.
 npx vite --config docs/plans/paintball-pistol/vite.config.mjs
 ```
 
-Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft at the top and drag.
+Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft in the menu and drag. The menu is a tree: a kind, a gun, then its tiers.
 `?model=2` opens a tier of the pistol directly, `?model=l2` one of the air pistol, `?model=s2` one of the sprayer and `?model=b` a shape, `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
 has its own light.

@@ -16,40 +16,90 @@ canvas {
   height: 100%;
   touch-action: none;
 }
-nav {
+/* the menu: a tree of the models, down the left side; folded into one button at the top on a narrow window */
+.menu {
   position: fixed;
   top: 12px;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  left: 12px;
+  max-height: calc(100% - 24px);
+  width: 216px;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 12px;
+  color: #2f363c;
+  background: rgb(255 255 255 / 0.55);
   font:
-    14px / 1 system-ui,
+    14px / 1.2 system-ui,
     sans-serif;
 }
-nav a {
-  padding: 8px 12px;
-  border-radius: 999px;
-  color: #2f363c;
-  text-decoration: none;
-  background: rgb(255 255 255 / 0.5);
+.menu summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
 }
-nav a[aria-current] {
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu > summary {
+  font-weight: 600;
+}
+.menu svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+.menu[open] > summary > svg,
+.menu details[open] > summary > svg {
+  rotate: 90deg;
+}
+.menu details details {
+  margin-left: 12px;
+}
+.menu a {
+  display: block;
+  margin-left: 12px;
+  padding: 7px 8px 7px 24px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.menu a[aria-current] {
   background: #2f363c;
   color: #fff;
+}
+@media (hover: hover) {
+  .menu summary:hover,
+  .menu a:not([aria-current]):hover {
+    background: rgb(47 54 60 / 0.08);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu svg {
+    transition: rotate 0.15s;
+  }
+}
+@media (max-width: 699px) {
+  .menu {
+    right: 12px;
+    width: auto;
+  }
 }
 </style>
 <!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
      Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
-     ?model=b picks a draft, ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
+     The menu is a tree: a kind, a gun, then its tiers. ?model=b picks a draft, ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toonGradient } from '/src/game/render/toon-style.ts';
 import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
-import { DRAFT_IDS, draftModel } from './pickadoll-model.ts';
+import { draftModel } from './pickadoll-model.ts';
 
 const q = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -77,21 +127,67 @@ const toon = m => {
   });
   if (!old.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
 };
+// The menu's tree: a branch has a name and what is under it, a leaf a name and the `?model=` it opens. The kinds are
+// the ones a workbench for every model would have (#863); only ranged weapons have drafts so far.
+const tiers = ids => ids.map((id, i) => ({ name: `Tier ${i + 1}`, id }));
+const MENU = [
+  {
+    name: 'Weapons',
+    under: [
+      {
+        name: 'Ranged',
+        under: [
+          { name: 'Pistol', under: tiers(['1', '2', '3']) },
+          { name: 'Air pistol', under: tiers(['l1', 'l2', 'l3']) },
+          { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Early shapes',
+    under: [
+      { name: 'Gumball', id: 'a' },
+      { name: 'Workshop', id: 'b' },
+      { name: 'Air pistol', id: 'c' },
+      { name: 'Jam jar', id: 'd' },
+    ],
+  },
+];
 const stage = new THREE.Group();
-const draft = draftModel(q.get('model') ?? '1');
+const shownId = q.get('model') ?? '1';
+const draft = draftModel(shownId);
 stage.add(draft.model);
-// the drafts' names, to step between them; left out of a held view, which is for a picture
-const nav = document.createElement('nav');
-for (const id of DRAFT_IDS) {
+// Lucide's chevron-right, which turns to point down on an open branch
+const CHEVRON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+const holds = node => (node.under ? node.under.some(holds) : node.id === shownId);
+const branch = (name, nodes, open) => {
+  const details = document.createElement('details'),
+    summary = document.createElement('summary');
+  summary.innerHTML = CHEVRON;
+  summary.append(name);
+  details.open = open;
+  details.append(summary, ...nodes.map(menuItem));
+  return details;
+};
+// a branch opens when the model shown is somewhere under it
+function menuItem(node) {
+  if (node.under) return branch(node.name, node.under, holds(node));
   const link = document.createElement('a'),
-    to = new URLSearchParams(q),
-    name = draftModel(id).name;
-  to.set('model', id);
+    to = new URLSearchParams(q);
+  to.set('model', node.id);
   link.href = `?${to}`;
-  link.textContent = name;
-  if (name === draft.name) link.setAttribute('aria-current', 'page');
-  nav.append(link);
+  link.textContent = node.name;
+  if (node.id === shownId) link.setAttribute('aria-current', 'page');
+  return link;
 }
+// the whole tree folds into "Models", shut on a narrow window so the gun shows; left out of a held view, which is for
+// a picture
+const menu = branch('Models', MENU, matchMedia('(min-width: 700px)').matches);
+menu.className = 'menu';
+const nav = document.createElement('nav');
+nav.append(menu);
 if (!q.has('yaw')) document.body.append(nav);
 if (q.get('hand') !== 'off') {
   // the player's arm, as the game builds it: a 0.14 x 0.6 x 0.16 m box, here held straight out, its hand round the grip
