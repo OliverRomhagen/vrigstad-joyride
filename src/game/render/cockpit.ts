@@ -76,7 +76,7 @@ export interface CockpitDeps {
   profiles: Readonly<Record<string, CarProfile>>; // the simple cars' side profiles (models.ts' PROFILES)
   renderer: Pick<THREE.WebGLRenderer, 'localClippingEnabled'>; // clips your own car's body at the belt line
   doc: Pick<Document, 'createElement'>; // the dials' canvas
-  readonly hour: number; // the clock on the dashboard: the day cycle's hour (DayClock.hour)
+  readonly hour: number; // the clock on the dashboard: the hour of the day, through the night skip too (hourOf)
   repaint(car: RenderedCar): void; // gives the model its car's paint again (VehicleVisuals.paint), after a respray inside
 }
 
