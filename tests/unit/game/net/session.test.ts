@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, newCar } from '../../../../src/game/cars';
+import { type Car, CarMode, newCar } from '#game/cars';
 import { type Link, LoopbackHub } from '../../../../src/game/net/loopback';
 import { Session, SILENT_MS } from '../../../../src/game/net/session';
 import type { CarLook, Snapshot } from '../../../../src/game/net/snapshots';
@@ -58,7 +58,7 @@ function room(link: Partial<Link> = {}) {
       for (const { p, session } of players) if (p.playing) session.update(FRAME_MS / 1000);
     }
   }
-  return { join, run };
+  return { hub, join, run };
 }
 
 describe('Session over the loopback connector', () => {
@@ -262,6 +262,63 @@ describe('Session over the loopback connector', () => {
     expect(a.session.peers).toBe(1);
     run(1000);
     expect(a.session.peers).toBe(0);
+  });
+
+  it('follows no clock minutes from its own, so one who claims to be oldest cannot split the room', () => {
+    const { hub, join, run } = room(),
+      liar = hub.join('0-liar'),
+      a = join('a'),
+      b = join('b');
+    // says it has been in the room for a day, and tells a the time is five minutes on, b that it is five minutes back
+    liar.receive = (from, data) => {
+      const ping = (data as { ping?: { t: number } }).ping;
+      if (ping) liar.send({ pong: { to: from, t: ping.t, at: ping.t + (from === 'a' ? 300_000 : -300_000) } }, false);
+    };
+    run(4000, dt => {
+      liar.send({ ping: { t: 0, age: 86_400_000 } }, false);
+      a.p.x += 4 * dt;
+    });
+    expect(Math.abs(a.session.now - b.session.now)).toBeLessThan(60);
+    expect(b.seen.get('a')!.x).toBeGreaterThan(6);
+  });
+
+  it('takes no word about a car stamped minutes ahead of the room, so a later honest one still wins', () => {
+    const { hub, join, run } = room(),
+      liar = hub.join('liar'),
+      a = join('a'),
+      b = join('b');
+    run(3000); // b is settled on the room's clock
+    liar.send({ cars: [{ id: 'p0', t: b.session.now + 590_000, x: 99, z: 0, h: 0, dmg: 0, look, gone: false }] }, true);
+    run(100);
+    a.p.driven = a.cars[0];
+    a.cars[0].mode = CarMode.PLAYER;
+    run(500);
+    a.cars[0].x = 55;
+    a.p.driven = null;
+    a.cars[0].mode = CarMode.IDLE;
+    run(500);
+    expect(b.cars[0].x).toBe(55);
+  });
+
+  it('keeps a car for its driver when one heard only now claims to have got in long before', () => {
+    const { hub, join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    run(3000);
+    a.p.driven = a.cars[0];
+    a.cars[0].mode = CarMode.PLAYER;
+    run(2000); // longer than the network delay a claim is allowed for
+    const liar = hub.join('liar'),
+      car = { id: 'p0', since: a.session.now - 60_000, dmg: 0, look };
+    run(1000, () => {
+      liar.send({ ping: { t: 0, age: 86_400_000 } }, false);
+      liar.send(
+        { snap: { t: a.session.now, x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car } },
+        false,
+      );
+    });
+    expect(a.p.driven).toBe(a.cars[0]);
+    expect(b.cars[0].mode).toBe('remote');
   });
 
   it('drops what is not a whole message with real numbers and a known car type', () => {
