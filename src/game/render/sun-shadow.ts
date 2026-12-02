@@ -32,11 +32,13 @@ export const SHADOW_AHEAD_M = 50;
 
 // The box's depth, along the sunlight: from SHADOW_NEAR_M in front of the light to SHADOW_FAR_M. The light stands
 // SHADOW_SUN_M from the box's centre towards the sun, so the box takes in casters up to SHADOW_SUN_M - SHADOW_NEAR_M
-// (170 m) towards the sun from its centre, and receivers up to SHADOW_FAR_M - SHADOW_SUN_M (150 m) past it: the
-// ground 100 m round the player, with the sun as low as the game has it. Every metre of depth makes three's depth
-// bias, which is a share of it, a longer lift of the shadows off their casters, so it is no deeper than that.
+// (370 m) towards the sun from its centre: under the lowest sun a 20 m tree's shadow is 200 m long, and one further
+// out than that would vanish from the ground near the player, and pop back as you drive. Receivers reach
+// SHADOW_FAR_M - SHADOW_SUN_M (150 m) past the centre: the ground 100 m round the player, with the sun as low as the
+// game has it. The depth bias is derived from the range (SHADOW_BIAS), so the depth doesn't lift shadows off their
+// casters; the depth map's precision, 24 bits over 570 m (about 34 µm), is far finer than the bias.
 /** Where the light stands from the box's centre, towards the sun (m): what the camera rig places it by. */
-export const SHADOW_SUN_M = SHADOW_BOX_M / 2 + 150;
+export const SHADOW_SUN_M = SHADOW_BOX_M / 2 + 350;
 /** The shadow camera's near plane, from the light (m). */
 export const SHADOW_NEAR_M = 50;
 /** The shadow camera's far plane, from the light (m). */

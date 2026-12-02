@@ -88,7 +88,7 @@ test('driving a few centimetres leaves the box where it is', () => {
     expect(offWhole(b - b0)).toBeLessThan(1e-6);
     steps.add(`${Math.round(a - a0)},${Math.round(b - b0)}`);
   }
-  expect(steps.size).toBeLessThan(20); // 100 positions over a metre share about one box position per texel (~11 cm)
+  expect(steps.size).toBeLessThan(20); // 100 positions over a metre share about one box position per texel (~7 cm)
 });
 
 test('a turning sun barely slides the shadow under a player standing still, even far from Torget', () => {
@@ -102,7 +102,7 @@ test('a turning sun barely slides the shadow under a player standing still, even
     steadyShadowCentre(box, box, player, sun, TEXEL_M, TEXEL_M);
   }
   const end = inShadowImage(player, box, sun);
-  // a grid fixed to the world's origin would slide ~34 texels in this second, 1 km out
+  // a grid fixed to the world's origin would slide ~50 texels in this second, 1 km out
   expect(Math.hypot(end[0] - start[0], end[1] - start[1])).toBeLessThan(1);
 });
 
@@ -215,4 +215,29 @@ test('the depth bias is 0.3 of a texel of world depth, and the normal bias 1.5 t
   expect(-SHADOW_BIAS * (SHADOW_FAR_M - SHADOW_NEAR_M)).toBeCloseTo(0.3 * TEXEL_M, 9);
   expect(SHADOW_NORMAL_BIAS_M).toBeCloseTo(1.5 * TEXEL_M, 9);
   expect(-SHADOW_BIAS * (SHADOW_FAR_M - SHADOW_NEAR_M)).toBeLessThan(0.03); // m: the shadows sit on their casters
+});
+
+test("a low sun's long shadows keep their casters: a 20 m tree up to 300 m towards the sun is in the box's depth", () => {
+  const up = 0.1, // the lowest the game's sun goes
+    flat = Math.sqrt(1 - up * up);
+  for (let az = 0; az < 2 * Math.PI; az += Math.PI / 4) {
+    const sun = new THREE.Vector3(Math.cos(az) * flat, up, Math.sin(az) * flat);
+    for (let view = 0; view < 2 * Math.PI; view += Math.PI / 4) {
+      const focus = shadowFocus({ x: 0, y: 0, z: 0 }, 0, 0, 0, -Math.sin(view), Math.cos(view)),
+        centre = steadyShadowCentre(
+          new THREE.Vector3(),
+          new THREE.Vector3(),
+          focus,
+          sun,
+          TEXEL_M,
+          TEXEL_M,
+        ) as THREE.Vector3;
+      for (let d = 0; d <= 300; d += 25) {
+        // the tree's top, d m from the player towards the sun: its shadow, 200 m long, reaches back towards the player
+        const top = new THREE.Vector3((sun.x / flat) * d, 20, (sun.z / flat) * d),
+          depth = SHADOW_SUN_M - top.clone().sub(centre).dot(sun);
+        expect(depth).toBeGreaterThan(SHADOW_NEAR_M);
+      }
+    }
+  }
 });
