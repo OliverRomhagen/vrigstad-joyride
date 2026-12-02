@@ -41,7 +41,7 @@ level with the barrel. The glass stays small, and what grows is the aiming.
 ![Air pistol 1 in the hand](air-tier-1-hand.png)
 
 **Air pistol 2** has a counted tube of four (a brass ring between each ball, a plunger at its front), a longer
-barrel, the gas tube at full length and a small brass tube to sight through.
+barrel, the gas tube at full length and a small scope.
 
 ![Air pistol 2 alone](air-tier-2.png)
 ![Air pistol 2 in the hand](air-tier-2-hand.png)

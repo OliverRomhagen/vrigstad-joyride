@@ -285,7 +285,7 @@ function tier(level: 1 | 2 | 3): Draft {
 // The air pistol as three tiers too, a sharpshooter's gun: one cream body, a long thin barrel and one glass tube of
 // paintballs lying along its right side, level with the barrel. The glass stays small and what grows is the aiming.
 // 1 has a plain tube of three and iron sights; 2 a counted tube (a brass ring between each ball, a plunger at its
-// front), a longer barrel and a small sighting tube; 3 the same tube in a brass cage, the longest barrel with a weight
+// front), a longer barrel and a small scope; 3 the same tube in a brass cage, the longest barrel with a weight
 // at the muzzle, a full scope, two legs to rest it on, and a second tube of paintballs on the left side.
 function airTier(level: 1 | 2 | 3): Draft {
   const enamel = '#e9e2cf',
@@ -386,11 +386,14 @@ function airTier(level: 1 | 2 | 3): Draft {
     if (side === -1) glasses.push(glasses[0].clone().translate(acrossM, 0, 0));
   }
   if (level === 2) {
-    const sightY = by + r + 0.016;
+    const scopeY = by + r + 0.021,
+      scopeR = 0.009;
     parts.push(
-      // a small brass tube to sight through, on two feet
-      [tubeZ(-0.12, -0.21, 0.008, 0.008, sightY), BRASS],
-      ...[-0.135, -0.195].map((z): Part => [box(0.006, 0.012, 0.008, 0, by + r + 0.004, z), STEEL]),
+      // a small scope: a brass lens at each end, on two feet
+      [tubeZ(-0.075, -0.19, scopeR, scopeR, scopeY), STEEL],
+      [tubeZ(-0.19, -0.21, scopeR, scopeR + 0.005, scopeY), BRASS],
+      [tubeZ(-0.075, -0.06, scopeR, scopeR + 0.003, scopeY), BRASS],
+      ...[-0.1, -0.17].map((z): Part => [box(0.006, 0.016, 0.01, 0, by + r + 0.006, z), STEEL_LIGHT]),
     );
   }
   if (level === 3) {
