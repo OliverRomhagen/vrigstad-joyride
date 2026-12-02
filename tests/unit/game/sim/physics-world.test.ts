@@ -616,6 +616,22 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('leaves a mailbox traffic knocked over down once the player shoots it', () => {
+    const w = world(flat, [mailbox(10, 0)]),
+      c = car(0),
+      mine = car(-50, 20);
+    for (let i = 0; i < 60; i++) {
+      c.x += 15 * PHYSICS_STEP_S;
+      w.follow([c, mine], null, mine, mine);
+      w.step(PHYSICS_STEP_S);
+    }
+    expect(w.loosened).toEqual([0]);
+    w.knockProp(0, 10, 1.2, 0, 0, 0, 20); // shot where it lies
+    awayFor(w, [c, mine], 100);
+    expect(w.loosened).toEqual([0]);
+    w.dispose();
+  });
+
   it('puts back a mailbox traffic throws against the car the player drives while it stands', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(0, 0),

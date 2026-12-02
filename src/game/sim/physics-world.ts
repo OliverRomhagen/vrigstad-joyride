@@ -836,7 +836,9 @@ export class PhysicsWorld {
   knockProp(i: number, x: number, y: number, z: number, ix: number, iy: number, iz: number) {
     const body = this.propBodies[i];
     if (!body) return;
-    this.setLoose(i, true); // the player's shot: it stays down
+    // the player's shot: it stays down, and one traffic knocked over becomes yours, as once you drive into it
+    if (this.looseByProp[i]) this.keep(i);
+    else this.setLoose(i, true);
     body.applyImpulseAtPoint({ x: ix, y: iy, z: iz }, { x, y, z }, true);
   }
 
