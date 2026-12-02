@@ -70,6 +70,13 @@ An activity's tone can differ from the rest of the game: a case can be darker th
 
 What a person looks like is one piece of plain data (build, skin, face, hair, top, bottom, hat), shared by the player, NPCs and other players. NPCs roll it from a seed, which gives the village its variety ([#199](https://github.com/OliverRomhagen/vrigstad-joyride/issues/199); a first draft rolls skin tones only, [#348](https://github.com/OliverRomhagen/vrigstad-joyride/pull/348)); the player changes it in a wardrobe first (where [#137](https://github.com/OliverRomhagen/vrigstad-joyride/issues/137) makes it a disguise), and the character builder ([#18](https://github.com/OliverRomhagen/vrigstad-joyride/issues/18)) comes later as UI over the same data.
 
+### Character builder ([#18](https://github.com/OliverRomhagen/vrigstad-joyride/issues/18))
+
+- **What the player gets:** a screen that edits their own appearance: build, skin, face, hair, top, bottom and hat, from the same options the wardrobe offers, with a live preview of the character.
+- **Not in the first version:** body-part sliders, and anything that needs new character models, which come first. Other players seeing your look waits for multiplayer ([#1](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1)).
+- **Open:** whether the builder needs an NSFW toggle to show or hide some options, as the owner raised on #18. Decide before any option like that is drawn.
+- **Done when:** a player can change each of the seven parts and see it on their character, the choice survives a reload, and NPCs still roll their looks from the seed.
+
 ## Maps
 
 The game is generic systems running on a map. Vrigstad is the first map and stays the default. A map has two layers:
