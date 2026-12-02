@@ -186,11 +186,11 @@ export class RaceTrackIndex {
   }
 
   /** The nearest sample of the racing line to (x, z) and its distance, or null when there's none within REACH_M. */
-  private nearest(x: number, z: number) {
+  private nearest(x: number, z: number, reachM = REACH_M) {
     const cx = Math.floor(x / CELL_M),
       cz = Math.floor(z / CELL_M);
     let best = -1,
-      bestD = REACH_M;
+      bestD = reachM;
     for (let i = cx - 1; i <= cx + 1; i++)
       for (let j = cz - 1; j <= cz + 1; j++)
         for (const p of this.cells.get(this.key(i, j)) ?? []) {
@@ -203,9 +203,9 @@ export class RaceTrackIndex {
     return best < 0 ? null : best;
   }
 
-  /** True when (x, z) is on the dirt. */
-  onTrack(x: number, z: number) {
-    return this.nearest(x, z) !== null;
+  /** True when (x, z) is on the dirt, or within `marginM` of its edge. */
+  onTrack(x: number, z: number, marginM = 0) {
+    return this.nearest(x, z, REACH_M + marginM) !== null;
   }
 
   /** The dirt's height at (x, z) (m): the terrain, the dirt above it, and any table, roller or berm there. */
