@@ -69,6 +69,8 @@ function builderSave(): Plugin {
     name: 'builder-save',
     apply: 'serve',
     configureServer(server) {
+      // a write to these files would otherwise reload the page (they are imported by the game); the save does its own bookkeeping
+      server.watcher.unwatch([file, overridesFile]);
       server.middlewares.use('/__builder/edit', (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;
@@ -86,6 +88,12 @@ function builderSave(): Plugin {
             if (houseEdits.length) writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), houseEdits));
             if (furnitureEdits.length)
               writeFileSync(overridesFile, insertFurnitureEdits(readFileSync(overridesFile, 'utf8'), furnitureEdits));
+            // The page already shows these edits, so the save must not reload it: the files are no longer watched
+            // (see configureServer). Their cached copies are marked stale instead, so a later reload reads the new text.
+            for (const f of [file, overridesFile]) {
+              const mod = server.moduleGraph.getModuleById(f);
+              if (mod) server.moduleGraph.invalidateModule(mod);
+            }
             res.end(`saved ${houseEdits.length} house and ${furnitureEdits.length} furniture edit(s)`);
           } catch (err) {
             res.statusCode = 400;
