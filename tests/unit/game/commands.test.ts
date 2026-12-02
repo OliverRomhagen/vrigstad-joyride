@@ -117,7 +117,7 @@ describe('commands', () => {
         usage: '<height>',
         help: 'fly up',
         aliases: ['f'],
-        params: [{ shown: '<height>', help: 'metres' }],
+        params: [{ name: 'height', help: 'metres' }],
         details: 'Lands where it took off.',
         examples: ['fly 30'],
         run: () => String(++runs),
@@ -126,7 +126,7 @@ describe('commands', () => {
         hooked++;
         return next();
       });
-      const full = 'fly <height>: fly up (also f)\n  <height>: metres\nLands where it took off.\nExamples:\n  fly 30';
+      const full = 'fly <height>: fly up (also f)\n  - height: metres\nLands where it took off.\nExamples:\n  fly 30';
       expect(c.run('fly --help')).toBe(full);
       expect(c.run('f -h')).toBe(full);
       expect(c.run('help fly')).toBe(full);
