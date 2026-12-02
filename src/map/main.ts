@@ -216,6 +216,12 @@ function paint(pal) {
     ctx.strokeStyle = st.type === 'sandy' ? pal.sand : pal.gravel; ctx.beginPath();
     ctx.moveTo(PX(st.x + st.nx - st.tx * 4), PZ(st.z + st.nz - st.tz * 4)); ctx.lineTo(PX(st.x + st.nx + st.tx * 4), PZ(st.z + st.nz + st.tz * 4)); ctx.stroke(); }
   paintStreetscape(pal, true);
+  // Hagabanan's dirt and its verge (#117), as the game paints them
+  for (const t of D.rc ?? []) for (const [line, closed] of [[t.loop, true], [t.start, false]]) {
+    if (!line) continue;
+    ctx.strokeStyle = '#9a7b5a'; ctx.lineWidth = 2 * (3.5 + 3) * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
+    ctx.strokeStyle = '#7a4a33'; ctx.lineWidth = 2 * 3.5 * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
+  }
   // paths and tracks
   ctx.lineCap = 'butt';
   ctx.setLineDash([4 * K, 3 * K]); ctx.strokeStyle = pal.path; ctx.lineWidth = Math.max(1.2, 1.1 * K);

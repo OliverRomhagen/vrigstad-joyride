@@ -6,6 +6,7 @@ import { alongEdge } from '../../world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '../../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '../../world/data';
 import { polygonArea as polyArea } from '../../world/polygon';
+import { TRACK_APRON_M, TRACK_HALF_W_M } from '../../world/race-track';
 import { SOFTNESS } from '../../world/roads';
 import { type ShoreLayout, STRETCH_M } from '../../world/shore';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '../../world/water-shapes';
@@ -25,6 +26,10 @@ const WATER_PAINT = '#4d7774',
 // each road class's asphalt or gravel, from primary to path
 // the road under each ribbon, by its surface (surfaceOf, #399), a shade lighter than the ribbon: one asphalt for every
 // car road, so the paint shows no step at a junction either. The minimap reads the same canvas.
+// Hagabanan's dirt and the earth verge beside it (#117), painted on the ground and the minimap alike
+const TRACK_DIRT_PAINT = '#7a4a33';
+const TRACK_VERGE_PAINT = '#9a7b5a';
+
 const ROAD_PAINT: Record<Surface, string> = {
   [Surface.UNKNOWN]: '#66696a',
   [Surface.ASPHALT]: '#66696a',
@@ -172,6 +177,24 @@ export class GroundTexture {
       ctx.lineWidth = 2 * LAKE_BANK_PAINT_M * K;
       shoreLines();
       ctx.restore();
+      // Hagabanan's track (#117): a verge of earth either side of the dirt, under the roads (they don't reach it)
+      for (const t of D.rc ?? [])
+        for (const [line, closed] of [
+          [t.loop, true],
+          [t.start, false],
+        ] as const) {
+          if (!line) continue;
+          ctx.strokeStyle = TRACK_VERGE_PAINT;
+          ctx.lineWidth = 2 * (TRACK_HALF_W_M + TRACK_APRON_M) * K;
+          ctx.beginPath();
+          trace(line, closed);
+          ctx.stroke();
+          ctx.strokeStyle = TRACK_DIRT_PAINT;
+          ctx.lineWidth = 2 * TRACK_HALF_W_M * K;
+          ctx.beginPath();
+          trace(line, closed);
+          ctx.stroke();
+        }
       // softest first, so where two surfaces of a class cross the harder one is painted on top, as the ribbons draw it;
       // a fixed order, not the data's, so an OSM refresh can't flip it
       const surfaceByRoad = D.r.map(r => surfaceOf(r)),
