@@ -669,12 +669,20 @@ export class HouseMeshes {
   /**
    * Redraws the chunks that the changed houses leave and enter, each once, from the colours stored at load: a house
    * with the same footprint, height, ridge and colour as when it was last drawn is left alone. A house the list now has
-   * beyond those drawn is a new one. Returns the indices of the houses that changed. Rolls nothing. The list only
-   * grows: a house can't be removed.
+   * beyond those drawn is a new one, and a shorter list takes the houses past its end away: the builder's added houses
+   * are the tail of the list, so a discarded one is always at the end. Returns the indices of the houses that changed,
+   * not those taken away. Rolls nothing.
    */
   update(buildings: readonly Building[], keys: readonly string[]): number[] {
     const changed: number[] = [];
     const stale = new Set<string>();
+    for (let i = buildings.length; i < this.drawn.length; i++) {
+      const list = this.indicesByChunk.get(this.chunkByIndex[i]) ?? [];
+      list.splice(list.indexOf(i), 1);
+      stale.add(this.chunkByIndex[i]);
+    }
+    this.drawn.length = Math.min(this.drawn.length, buildings.length);
+    this.paintByIndex.length = this.chunkByIndex.length = this.drawn.length;
     buildings.forEach((b, i) => {
       const was = this.drawn[i];
       if (was && sameLook(was, b)) return;
@@ -724,8 +732,10 @@ export class HouseMeshes {
     this.framesByChunk.set(key, frames);
   }
 
-  // WindowFrames sorts its windows once, when it's made, so a change gets a new one over every chunk's windows
+  // WindowFrames sorts its windows once, when it's made, so a change gets a new one over every chunk's windows, filled
+  // round the same spot as the old: the frame loop may not update it soon (it doesn't while the builder has the camera)
   private refillFrames() {
+    const at = this.near?.filledAt;
     if (this.near) {
       this.scene.remove(this.near.mesh);
       this.near.mesh.geometry.dispose();
@@ -736,5 +746,6 @@ export class HouseMeshes {
     this.near = all.length
       ? new WindowFrames(this.scene, new Float32Array(all), { radiusM: this.windowFramesM })
       : null;
+    if (at) this.near?.update(at.x, at.z);
   }
 }

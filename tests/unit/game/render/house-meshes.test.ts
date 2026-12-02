@@ -182,15 +182,39 @@ describe('HouseMeshes', () => {
     expect(meshes.meshesByChunk.get('-2,0')).toBe(sceneChunks.get('-2,0'));
   });
 
+  it('takes away the houses past the end of a shorter list, and colours a later one at that index from its own key', () => {
+    const buildings = base();
+    const { meshes, scene } = drawn(buildings);
+    const untouched = meshes.meshesByChunk.get('-2,0');
+    meshes.update([...buildings, house(400)], ['', '', '', '', '405,5']); // chunk 1,0
+    const shellsWith = shellBounds(meshes, '1,0');
+
+    expect(meshes.update(buildings, NO_KEYS)).toEqual([]);
+
+    expect(meshes.chunkByIndex).toEqual(['0,0', '0,0', '1,0', '-2,0']);
+    expect(meshes.paintByIndex).toHaveLength(4);
+    expect(shellBounds(meshes, '1,0').x).toBeLessThan(shellsWith.x); // the house at 300 alone again
+    expect(meshes.meshesByChunk.get('-2,0')).toBe(untouched);
+    for (const objects of meshes.meshesByChunk.values()) for (const o of objects) expect(scene.children).toContain(o);
+
+    expect(meshes.update([...buildings, house(600)], ['', '', '', '', '605,5'])).toEqual([4]);
+    expect(meshes.chunkByIndex[4]).toBe('2,0');
+  });
+
   it('replaces the window frames with ones over the redrawn chunks', () => {
     const buildings = [{ p: [0, 0, 20, 0, 20, 10, 0, 10], h: 5, k: BuildingKind.OTHER }];
     const { meshes, scene } = drawn(buildings, { windowFramesM: 80 });
     const first = meshes.frames!;
     expect(first).not.toBeNull();
     expect(scene.children).toContain(first.mesh);
+    first.update(10, 5);
+    expect(first.mesh.count).toBeGreaterThan(0);
     meshes.update([{ ...buildings[0], p: rotateFootprint(buildings[0].p, 1) }], NO_KEYS);
     expect(meshes.frames).not.toBe(first);
     expect(scene.children).not.toContain(first.mesh);
     expect(scene.children).toContain(meshes.frames!.mesh);
+    // filled round the same spot at once, so the frames don't vanish until the frame loop next moves the camera
+    expect(meshes.frames!.filledAt).toEqual({ x: 10, z: 5 });
+    expect(meshes.frames!.mesh.count).toBeGreaterThan(0);
   });
 });

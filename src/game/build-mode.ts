@@ -4,17 +4,27 @@
 // from the catalogue. Save writes the pending changes to src/world/edits.ts and src/world/furniture/overrides.ts through
 // the dev server. Dev mode only; a page module, so it uses the DOM.
 import * as THREE from 'three';
-import type { Building, WorldData } from '../world/data';
-import { type BuildingEdit, buildingKey, footprintRect, mergePendingEdit, rotateFootprint } from '../world/edits';
+import type { Building } from '../world/data';
+import {
+  type AppliedBuildingEdits,
+  type BuildingEdit,
+  buildingKey,
+  footprintRect,
+  mergePendingEdit,
+} from '../world/edits';
 import type { FurnitureKind } from '../world/furniture/definitions';
 import { CATALOGUE_KINDS, type FurnitureOverride } from '../world/furniture/overrides';
 import type { FurniturePlacement } from '../world/furniture/placer';
 import { buildingOnRay, type NearestBuilding } from './builder';
 
 export interface BuildModeDeps {
-  base: WorldData; // the unedited data: keys come from it
-  /** the houses as the game has them: the unedited data with the saved edits applied, so what's picked is what's seen */
-  pickable(): WorldData;
+  /**
+   * the houses as the game draws them, with their keys by index: the saved edits and the unsaved ones applied, so what's
+   * picked and outlined is what's seen
+   */
+  pickable(): Pick<AppliedBuildingEdits, 'buildings' | 'keys'>;
+  /** redraws the houses and moves their collision to these unsaved edits on top of the saved ones */
+  buildingsChanged(pending: BuildingEdit[]): void;
   /** the street furniture the game places, with the saved overrides applied */
   furniture(): readonly FurniturePlacement[];
   scene: THREE.Scene;
@@ -219,24 +229,23 @@ export class BuildMode {
     this.aimCamera();
   }
 
-  /** The offset the house is drawn at: its pending moves, plus the drag under way. */
-  private offsetFor(key: string): [number, number] {
-    let dx = 0;
-    let dz = 0;
-    for (const e of this.pending) {
-      if (e.op === 'translate' && pointKey(e.at) === key) {
-        dx += e.dx;
-        dz += e.dz;
-      }
-    }
-    return [dx + this.dragOffset.dx, dz + this.dragOffset.dz];
+  /** The house with this key as the game draws it now, or undefined when there is none (a discarded add). */
+  private shown(key: string): Building | undefined {
+    const { buildings, keys } = this.d.pickable();
+    return buildings[keys.indexOf(key)];
   }
 
-  /** The quarter turns pending for a house, mod 4. */
-  private turnsFor(key: string): number {
-    let turns = 0;
-    for (const e of this.pending) if (e.op === 'rotate' && pointKey(e.at) === key) turns += e.turns;
-    return turns % 4;
+  /** The pending edits with the drag under way as one more move, so the house follows the pointer before the drop. */
+  private withDrag(): BuildingEdit[] {
+    const { dx, dz } = this.dragOffset;
+    if (!this.selected || (!dx && !dz)) return this.pending;
+    const at = keyPoint(this.selected.key);
+    return mergePendingEdit(this.pending, { op: 'translate', at, dx, dz, note: 'builder drag' });
+  }
+
+  /** Shows the unsaved house edits in the game at once: the game redraws the houses and moves their walls. */
+  private housesDirty(edits = this.pending) {
+    this.d.buildingsChanged(edits);
   }
 
   /** Where a bench, lamp or bin stands once its pending moves are counted, or null when it's been removed. */
@@ -280,6 +289,7 @@ export class BuildMode {
     const at: [number, number] = [snap(g.x), snap(g.z)];
     const edit: BuildingEdit = { op: 'add', at, ...kind, colour: undefined, note: 'builder add' };
     this.pending = mergePendingEdit(this.pending, edit);
+    this.housesDirty();
     this.select({
       index: -1,
       key: pointKey(at),
@@ -320,6 +330,7 @@ export class BuildMode {
     if (!this.selected) return;
     const at = keyPoint(this.selected.key);
     this.pending = mergePendingEdit(this.pending, { op: 'rotate', at, turns: 1, note: 'builder turn' });
+    this.housesDirty();
     this.refresh();
   }
 
@@ -340,11 +351,6 @@ export class BuildMode {
     }
     this.furnitureDirty();
     this.clearSelection();
-  }
-
-  private colourFor(key: string): string | undefined {
-    const e = this.pending.find(p => p.op === 'recolour' && pointKey(p.at) === key);
-    return e && e.op === 'recolour' ? e.colour : undefined;
   }
 
   private select(hit: NearestBuilding | null) {
@@ -381,13 +387,14 @@ export class BuildMode {
     }
     const sel = this.selected;
     const furn = this.selectedFurniture;
-    if (sel) {
-      const [dx, dz] = this.offsetFor(sel.key);
-      const p = rotateFootprint(sel.building.p, this.turnsFor(sel.key));
+    // the house as drawn, which a drag under way has already moved
+    const house = sel && this.shown(sel.key);
+    if (house) {
+      const p = house.p;
       const points: THREE.Vector3[] = [];
       for (let i = 0; i < p.length; i += 2) {
-        const x = p[i] + dx;
-        const z = p[i + 1] + dz;
+        const x = p[i];
+        const z = p[i + 1];
         points.push(new THREE.Vector3(x, this.d.groundAt(x, z) + 0.3, z));
       }
       this.ghost = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(points), this.ghostMat);
@@ -414,14 +421,15 @@ export class BuildMode {
     }
     const unsaved = this.unsavedCount();
     const count = `${unsaved} unsaved change${unsaved === 1 ? '' : 's'}`;
-    this.ui.title.textContent = sel
-      ? `House ${sel.key}${this.colourFor(sel.key) ? ' (painted)' : ''} · ${count}`
-      : furn
-        ? `${furn.kind} · ${count}`
-        : `No house or piece picked · ${count}`;
-    this.ui.colour.value = (sel && this.colourFor(sel.key)) || DEFAULT_COLOUR;
-    this.ui.colour.disabled = !sel;
-    this.ui.turn.disabled = !sel && !furn;
+    this.ui.title.textContent =
+      sel && house
+        ? `House ${sel.key}${house.colour ? ' (painted)' : ''} · ${count}`
+        : furn
+          ? `${furn.kind} · ${count}`
+          : `No house or piece picked · ${count}`;
+    this.ui.colour.value = house?.colour || DEFAULT_COLOUR;
+    this.ui.colour.disabled = !house;
+    this.ui.turn.disabled = !house && !furn;
     this.ui.save.disabled = unsaved === 0;
     this.ui.discard.disabled = unsaved === 0;
   }
@@ -448,20 +456,12 @@ export class BuildMode {
     this.ray.setFromCamera(this.ndc, this.d.camera);
   }
 
-  /** The house the aimed ray meets first; keys come from the unedited data. */
+  /** The house the aimed ray meets first, as drawn; its key is the one the edits name it by, from where it stood unedited. */
   private pickAimed(): NearestBuilding | null {
     const { origin, direction } = this.ray.ray;
-    // the saved houses, then the ones added this session; a key is always from the unedited footprint, as the edits name them
-    const saved = this.d.pickable().b;
-    const added: Building[] = this.pending.flatMap(e =>
-      e.op === 'add' ? [{ p: footprintRect(e.at[0], e.at[1], e.w, e.d), h: e.h, k: 0 }] : [],
-    );
-    const world = [...saved, ...added];
-    const hit = buildingOnRay(world, origin, direction, this.d.groundAt, PICK_RANGE_M);
-    if (!hit) return null;
-    const base = this.d.base.b;
-    const key = hit.index < base.length ? buildingKey(base[hit.index].p) : buildingKey(world[hit.index].p);
-    return { index: hit.index, building: hit.building, key };
+    const { buildings, keys } = this.d.pickable();
+    const hit = buildingOnRay(buildings, origin, direction, this.d.groundAt, PICK_RANGE_M);
+    return hit && { ...hit, key: keys[hit.index] };
   }
 
   /** Close leaves build mode; with unsaved changes it asks once, the second click leaves them behind. */
@@ -511,7 +511,7 @@ export class BuildMode {
     this.select(hit);
     // The drag is anchored at the house's ground centre, not the pointer: a pointer on a wall points above the ground,
     // so its ray would never meet the ground. The house moves by where the pointer moved on screen, from that centre.
-    const [cx, cz] = keyPoint(hit.key);
+    const [cx, cz] = keyPoint(buildingKey(hit.building.p));
     const cy = this.d.groundAt(cx, cz);
     this.drag = { cx, cz, startX: e.clientX, startY: e.clientY, anchor: this.clientOf(cx, cy, cz) };
   }
@@ -541,7 +541,11 @@ export class BuildMode {
     this.aim(anchor.x + e.clientX - startX, anchor.y + e.clientY - startY);
     const ground = this.groundHit(this.ray.ray);
     if (!ground) return;
-    this.dragOffset = { dx: snap(ground.x - cx), dz: snap(ground.z - cz) };
+    const dx = snap(ground.x - cx);
+    const dz = snap(ground.z - cz);
+    if (dx === this.dragOffset.dx && dz === this.dragOffset.dz) return; // a redraw only when the house moves a step
+    this.dragOffset = { dx, dz };
+    this.housesDirty(this.withDrag());
     this.refresh();
   }
 
@@ -557,12 +561,9 @@ export class BuildMode {
     }
     if (!this.drag || !this.selected) return;
     this.drag = null;
-    const { dx, dz } = this.dragOffset;
-    if (dx || dz) {
-      const at = keyPoint(this.selected.key);
-      this.pending = mergePendingEdit(this.pending, { op: 'translate', at, dx, dz, note: 'builder drag' });
-    }
+    this.pending = this.withDrag(); // the house is drawn there already, so this redraws nothing
     this.dragOffset = { dx: 0, dz: 0 };
+    this.housesDirty();
     this.refresh();
   }
 
@@ -575,6 +576,7 @@ export class BuildMode {
     if (!this.selected) return;
     const at = keyPoint(this.selected.key);
     this.pending = mergePendingEdit(this.pending, { op: 'translate', at, dx, dz, note: 'builder nudge' });
+    this.housesDirty();
     this.refresh();
   }
 
@@ -582,6 +584,7 @@ export class BuildMode {
     if (!this.selected) return;
     const at = keyPoint(this.selected.key);
     this.pending = mergePendingEdit(this.pending, { op: 'recolour', at, colour, note: 'builder paint' });
+    this.housesDirty();
     this.refresh();
   }
 
@@ -619,24 +622,9 @@ export class BuildMode {
     }
   }
 
-  /**
-   * The save reloads the page, so the reloaded game starts where the editor camera is, looking at the same spot: the edit
-   * is then in view at once. The URL's ?at= is the game's own start parameter (main.ts).
-   */
-  private keepViewForReload() {
-    const v = this.view;
-    const cam = this.d.camera.position;
-    const params = new URLSearchParams(location.search);
-    params.set(
-      'at',
-      [cam.x.toFixed(1), cam.z.toFixed(1), (v.yaw + Math.PI).toFixed(3), PITCH_START.toFixed(2)].join(','),
-    );
-    history.replaceState(null, '', `?${params}`);
-  }
-
+  /** The game already shows the pending edits, so nothing is redrawn: the game keeps them as saved, and the lists empty. */
   private save() {
     if (!this.unsavedCount()) return;
-    this.keepViewForReload();
     this.d.save(this.pending, this.pendingFurniture);
     this.pending = [];
     this.pendingFurniture = [];
@@ -666,7 +654,8 @@ export class BuildMode {
   private discard() {
     this.pending = [];
     this.pendingFurniture = [];
+    this.housesDirty();
     this.furnitureDirty();
-    this.refresh();
+    this.clearSelection(); // what was picked may have been added this session, and is gone now
   }
 }

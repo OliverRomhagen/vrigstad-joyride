@@ -163,7 +163,8 @@ export { PLINTH_OUT_M, PLINTH_TOP_M, WINDOW_H_M, WINDOW_SILL_M } from './house-m
 /**
  * The house shells in their colours with their trim, their windows and their board seams, each as one mesh per chunk
  * of the world (world/chunks.ts), so the houses out of view are culled. Rolls rnd() once or twice per house, in data
- * order. Returns the 3D window frames, for the frame loop to `update` with the camera's position, or null without them.
+ * order. Returns the HouseMeshes, whose `update` redraws the houses that change and whose `frames` are the 3D window
+ * frames, for the frame loop to `update` with the camera's position (null without them; read it again after an update).
  */
 export function addBuildings(
   scene: THREE.Scene,
@@ -173,7 +174,7 @@ export function addBuildings(
 ) {
   const baseCount = D.b.length - addedKeys.length;
   const keys = [...new Array<string>(baseCount).fill(''), ...addedKeys];
-  return new HouseMeshes(scene, D.b, keys, heightfield, { ...options, baseCount }).frames;
+  return new HouseMeshes(scene, D.b, keys, heightfield, { ...options, baseCount });
 }
 
 // ---------- streetscape: curbs, pavements, verges, crossings and parking (#187) ----------
