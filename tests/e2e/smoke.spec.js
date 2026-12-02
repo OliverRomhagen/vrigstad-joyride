@@ -1264,8 +1264,11 @@ test.describe('game (WebGL context loss)', () => {
     await expect(page.locator('#fail')).toContainText('graphics were interrupted');
     await expect(page.locator('#ui')).toBeHidden(); // #ui paints over #fail, so it has to go
     await expect(page.locator('#intro')).toBeHidden(); // so does the start card, which is up when this test loses the context
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#pause')).toBeHidden(); // a menu opened later stays under the rule too
+    // Esc can't open the pause menu before Start, so open it by hand: what opens after the loss must stay hidden
+    await page.evaluate(() => {
+      document.getElementById('pause').hidden = false;
+    });
+    await expect(page.locator('#pause')).toBeHidden();
     const reloaded = page.waitForEvent('load');
     await page.evaluate(() => window.__loseContext.restoreContext());
     await reloaded;
