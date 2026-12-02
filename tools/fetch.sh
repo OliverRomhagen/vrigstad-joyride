@@ -2,8 +2,8 @@
 # Downloads the raw inputs: OpenStreetMap features (Overpass API) and one Mapzen terrarium elevation tile.
 set -e
 cd "$(dirname "$0")/../data/raw"
-# south, west, north, east; the east edge reaches past the world's (x 1500) so whole ways come back at Hagabanan
-BBOX='57.3455,14.4556,57.3655,14.5036'
+# south, west, north, east; the east and south edges reach past the world's (x 1500, z 1250) so whole ways come back there
+BBOX='57.3425,14.4556,57.3655,14.5036'
 cat > query.txt <<Q
 [out:json][timeout:90];
 (

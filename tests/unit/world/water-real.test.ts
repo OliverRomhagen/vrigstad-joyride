@@ -19,18 +19,19 @@ const water = new Water(D, roads, { bodies, ground, decks: bridges });
 describe('the water on the real map', () => {
   it('finds the four lakes and joins the waterways into courses', () => {
     expect(bodies.lakes).toHaveLength(4);
-    // Vrigstadsån runs as one course from the north-east edge, through two lakes, to the south-west
+    // Vrigstadsån runs as one course from the north-east edge, through two lakes, into the south-west one
     const longest = bodies.courses.reduce((a, c) => (c.s[c.s.length - 1] > a.s[a.s.length - 1] ? c : a));
     expect(longest.s[longest.s.length - 1]).toBeGreaterThan(5000);
-    expect(new Set(Array.from(longest.lake).filter(l => l >= 0)).size).toBe(2);
+    expect(new Set(Array.from(longest.lake).filter(l => l >= 0)).size).toBe(3);
   });
 
   it('gives every course a continuous level, equal to a lake where it meets one', () => {
     for (const c of bodies.courses)
       for (let k = 1; k < c.x.length; k++) {
         const ds = c.s[k] - c.s[k - 1];
-        // it falls with the ground, never in a step: no steeper than a few centimetres a metre
-        expect(Math.abs(c.level[k] - c.level[k - 1])).toBeLessThanOrEqual(0.035 * ds + 1e-9);
+        // it falls with the ground, never in a step: no steeper than a few centimetres a metre (the stream beside
+        // Växjövägen, south of the treatment plant's road, runs down the steepest slope: up to about 5 %)
+        expect(Math.abs(c.level[k] - c.level[k - 1])).toBeLessThanOrEqual(0.05 * ds + 1e-9);
         if (c.lake[k] >= 0) expect(c.level[k]).toBe(bodies.lakes[c.lake[k]].level);
       }
   });
