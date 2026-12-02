@@ -2,7 +2,6 @@ import '../three-legacy';
 import * as THREE from 'three';
 import { Surface } from '../data';
 import { DrivewaySource, type Plot } from '../plots';
-import { pointInPolygon } from '../polygon';
 import { hash01 } from '../random';
 import { STREETSCAPE_COLOURS } from './sidewalk-mesh';
 
@@ -10,8 +9,6 @@ import { STREETSCAPE_COLOURS } from './sidewalk-mesh';
 const LIFT_M = 0.03;
 /** its surface follows the ground with a cross-section every this many metres */
 const STEP_M = 1;
-/** where it starts on its plot is found to within this (m) */
-const START_STEP_M = 0.25;
 /** each driveway's shade varies by up to this share either way */
 const SHADE_JITTER = 0.05;
 /** side of a batching chunk (m), as the boundaries' */
@@ -24,11 +21,16 @@ export interface DrivewaySurfacesOptions {
   groundAt(x: number, z: number): number;
   /** what each plot's driveway is laid with (drivewaySurface in plot-boundaries.ts) */
   surfaceOf(plot: Plot): typeof Surface.ASPHALT | typeof Surface.GRAVEL;
+  /**
+   * how far along each plot's driveway its paving starts (m): where its street's own strips end (streetsideBackM in
+   * streetscape.ts), which run on across it
+   */
+  pavingStartM(plot: Plot): number;
 }
 
 /**
- * The plots' driveways laid on the ground, asphalt or gravel, from where each enters its plot (past the sidewalk, which
- * runs on across it) to its end: one vertex-coloured mesh per CHUNK_M chunk, which takes shadows. Adds nothing to a
+ * The plots' driveways laid on the ground, asphalt or gravel, from where their street's own strips end (past the
+ * sidewalk, which runs on across it, or the curb and verge without one) to its end: one vertex-coloured mesh per CHUNK_M chunk, which takes shadows. Adds nothing to a
  * scene; dispose() frees its geometries and its material.
  */
 export class DrivewaySurfaces {
@@ -41,7 +43,7 @@ export class DrivewaySurfaces {
   });
   readonly triangles: number;
 
-  constructor(plots: readonly Plot[], { groundAt, surfaceOf }: DrivewaySurfacesOptions) {
+  constructor(plots: readonly Plot[], { groundAt, surfaceOf, pavingStartM }: DrivewaySurfacesOptions) {
     const chunks = new Map<string, { position: number[]; color: number[] }>();
     const c = new THREE.Color();
     let triangles = 0;
@@ -52,23 +54,24 @@ export class DrivewaySurfaces {
         surfaceOf(plot) === Surface.ASPHALT ? STREETSCAPE_COLOURS.asphalt : STREETSCAPE_COLOURS.gravel,
       ).convertSRGBToLinear();
       c.multiplyScalar(1 + (hash01(plot.key, 'driveway-shade') * 2 - 1) * SHADE_JITTER);
-      // the centre line from where it enters the plot, a point every STEP_M, with its direction at each
+      // the centre line from where it leaves the street's own strips, a point every STEP_M, with its direction at each
       const line: number[] = []; // x, z
       // a piece's start is the piece before's end: once is enough, or the strip gets a flat triangle
       const add = (x: number, z: number) => {
         if (line.length && line[line.length - 2] === x && line[line.length - 1] === z) return;
         line.push(x, z);
       };
-      let inside = false;
+      const startM = pavingStartM(plot);
+      let along = 0; // along the driveway to the start of this piece (m)
       for (let i = 2; i < d.p.length; i += 2) {
         const [ax, az, bx, bz] = [d.p[i - 2], d.p[i - 1], d.p[i], d.p[i + 1]];
         const length = Math.hypot(bx - ax, bz - az) || 1;
-        for (let m = 0; m < length; m += inside ? STEP_M : START_STEP_M) {
-          const [x, z] = [ax + ((bx - ax) * m) / length, az + ((bz - az) * m) / length];
-          inside ||= pointInPolygon(plot.outline, x, z);
-          if (inside) add(x, z);
-        }
-        if (inside) add(bx, bz);
+        for (let m = Math.max(0, startM - along); m < length; m += STEP_M)
+          // none within half a step of the piece's end, which comes next: a sliver beside a bend tilts its cross-section
+          if (!line.length || length - m >= STEP_M / 2)
+            add(ax + ((bx - ax) * m) / length, az + ((bz - az) * m) / length);
+        if (along + length > startM) add(bx, bz);
+        along += length;
       }
       if (line.length < 4) continue;
       const key = `${Math.floor(line[0] / CHUNK_M)},${Math.floor(line[1] / CHUNK_M)}`;

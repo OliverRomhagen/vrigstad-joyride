@@ -34,7 +34,7 @@ import { clamp, wrap } from '../world/math';
 import { col } from '../world/three-legacy';
 import { makeRnd } from '../world/random';
 import { nodeKey, RoadNetwork } from '../world/roads';
-import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '../world/streetscape';
+import { buildStreetscape, sidewalkCentreM, StreetscapeIndex, streetsideBackM } from '../world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
 import { FURNITURE_OVERRIDES } from '../world/furniture/overrides';
 import { furnitureExclusions, lampEmitters, placeFurniture } from '../world/furniture/placement';
@@ -402,7 +402,10 @@ requestAnimationFrame(() => setTimeout(() => { try {
   const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: layout.flatMap(p => (p.driveway ? [p.driveway] : [])), inWater });
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
   const fences = new PlotBoundaries(plots.runs, { groundAt }); scene.add(...fences.meshes); plots.draw = fences;
-  plots.drives = new DrivewaySurfaces(layout, { groundAt, surfaceOf: p => drivewaySurface(p, street.sides[p.ri].profile) }); scene.add(...plots.drives.meshes);
+  plots.drives = new DrivewaySurfaces(layout, { groundAt, surfaceOf: p => drivewaySurface(p, street.sides[p.ri].profile),
+    // a generated driveway starts at its street's carriageway edge, at right angles to it (driveway() in plots.ts), but
+    // past a street's end, where plots.ts carries the street on: about 1 in 15 start in the grass there
+    pavingStartM: p => streetsideBackM(sideSpecOf(street.sides[p.ri], p.side), R[p.ri].c) - ROAD_W[R[p.ri].c] / 2 }); scene.add(...plots.drives.meshes);
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
 } catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }));

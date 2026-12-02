@@ -5,11 +5,13 @@ import {
   CrossingKind,
   LandUse,
   ParkingKind,
+  ParkingOrientation,
   ROAD_WIDTH_M,
   type Road,
   RoadClass,
   RoadUse,
   SideState,
+  StreetParking,
   Surface,
   type WorldData,
 } from '../../../src/world/data';
@@ -28,6 +30,8 @@ import {
   type Soup,
   StreetscapeIndex,
   type StreetscapeInputs,
+  sidewalkCentreM,
+  streetsideBackM,
 } from '../../../src/world/streetscape';
 import { CURB_RESIDENTIAL_M, classifyStreetscape, SIDEWALK_RESIDENTIAL_M } from '../../../src/world/streetscape-rules';
 import { centred, makeWorld, square } from './fixture';
@@ -544,5 +548,20 @@ describe('streetscape: trees, determinism and disposal', () => {
     parking.dispose();
     expect(freed.size).toBe(sidewalks.meshes.length + parking.meshes.length);
     expect(materialFreed).toBe(false);
+  });
+});
+
+describe('streetsideBackM', () => {
+  it("ends a side's own strips behind its sidewalk, else at the carriageway's edge", () => {
+    const side = {
+      sidewalk: 'present' as const,
+      widthM: 1.8,
+      vergeM: 0.5,
+      parking: StreetParking.NONE,
+      orientation: ParkingOrientation.UNKNOWN,
+    };
+    expect(streetsideBackM(side, RoadClass.STREET)).toBeCloseTo(sidewalkCentreM(side, RoadClass.STREET)! + 0.9, 9);
+    const none = { ...side, sidewalk: 'absent' as const, widthM: 0 };
+    expect(streetsideBackM(none, RoadClass.STREET)).toBe(ROAD_WIDTH_M[RoadClass.STREET] / 2); // no curb without one
   });
 });

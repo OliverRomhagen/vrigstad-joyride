@@ -1399,6 +1399,20 @@ export function sidewalkCentreM(
   return ROAD_WIDTH_M[c] / 2 + bay + CURB_TOP_M + spec.vergeM + spec.widthM / 2;
 }
 
+/**
+ * How far out from a road's centre line its own strips end on one side (m): the back edge of its sidewalk, else its
+ * carriageway's edge, as a side without a sidewalk has no curb. A driveway crossing them is paved from there, as they run
+ * on across it. (A parking bay in front of a driveway is cleared, bayBlocked, but sidewalkCentreM still counts it: no
+ * road has street-side parking yet.)
+ */
+export function streetsideBackM(
+  spec: Pick<SideSpec, 'sidewalk' | 'vergeM' | 'widthM' | 'parking' | 'orientation'>,
+  c: RoadClass,
+) {
+  const centreM = sidewalkCentreM(spec, c);
+  return centreM === null ? ROAD_WIDTH_M[c] / 2 : centreM + spec.widthM / 2;
+}
+
 // ---------- terrain cutting ----------
 export interface GridLike {
   /** samples along x and along z, on square cells */
