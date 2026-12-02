@@ -11,6 +11,7 @@ import type { BodyMotion } from './body-motion';
 import { INK_FLAG } from './ink-flag';
 import { carShellGeo } from './models';
 import { decalMeshes, disposeDecal } from './paint-decals';
+import type { Pose } from './smoothing';
 import { pickVariant, type VehicleId } from './vehicle-registry';
 import type { VehicleVisuals } from './vehicle-visuals';
 
@@ -30,6 +31,8 @@ function rearLook(s: LampState) {
 function headLook(s: LampState) {
   return s.head >= 0.5 ? HEAD_LAMP : s.hazard ? HAZARD_LAMP : null;
 }
+
+const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed
 
 const _f = new THREE.Vector3(),
   _r = new THREE.Vector3(),
@@ -76,19 +79,28 @@ export class CarMeshes {
     this.g = g;
   }
 
-  /** Puts the car's mesh where the car is; `turn` (rad) turns the mesh further than the car faces, as the lab garage's turntable does. */
-  placeCar(c: RenderedCar, turn = 0) {
-    const { groundAt, normalAt, vehicleVisuals } = this.g;
-    const n = normalAt(c.x, c.z);
-    _f.set(Math.sin(c.h + turn), 0, -Math.cos(c.h + turn));
+  /**
+   * Puts the car's mesh where the car is, or at `at`, a pose between two of the game's steps (render/smoothing.ts); `turn`
+   * (rad) turns the mesh further than the car faces, as the garage's turntable does. `wheels` turns and spins the wheels by
+   * the move: only the frame's drawing does that (GameLoop's drawCarAt), since a wheel turns by how far its car moved since
+   * the last time, and a step's pose, a shove or a teleport between two drawn poses would make that move look like a reverse.
+   */
+  placeCar(c: RenderedCar, turn = 0, at: Readonly<Pose> = c, wheels = false) {
+    const { normalAt, vehicleVisuals } = this.g;
+    const n = normalAt(at.x, at.z);
+    _f.set(Math.sin(at.h + turn), 0, -Math.cos(at.h + turn));
     _f.addScaledVector(n, -_f.dot(n)).normalize();
     _r.crossVectors(_f, n);
     _m.makeBasis(_r, n, _f.negate());
     c.mesh.quaternion.setFromRotationMatrix(_m);
-    c.mesh.position.set(c.x, groundAt(c.x, c.z) - (c.wet ? 0.55 : 0), c.z);
+    c.mesh.position.set(at.x, this.rideY(c, at), at.z);
     const look = this.looks.get(c);
     if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
-    vehicleVisuals.sync(c);
+    if (wheels) vehicleVisuals.sync(c, at);
+  }
+  /** How high the car's mesh sits at `at` (m): on the ground, or sunk into water. */
+  rideY(c: RenderedCar, at: Readonly<Pose> = c) {
+    return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0);
   }
   // a respray: the procedural body's geometry carries its paint (cached by type and colour, so the old one isn't disposed), the model its materials
   // the decal is projected onto the procedural body's painted shell, and hung on it, so it rolls with it; the model gets its own
