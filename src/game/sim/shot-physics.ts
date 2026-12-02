@@ -1,4 +1,4 @@
-// Shots through Rapier (#54 step 4, with ?lab=rapier and ?lab=pickadoll): the weapons ask the physics world's ray
+// Shots through Rapier (#54 step 4, with ?lab=pickadoll): the weapons ask the physics world's ray
 // casts what a shot meets, in place of their own checks along its path. Pure: no three.js, no DOM.
 import type { CarBody } from './car-body';
 import { newSegmentHit, type PersonBody, type PhysicsWorld } from './physics-world';
