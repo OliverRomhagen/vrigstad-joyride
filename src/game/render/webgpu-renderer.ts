@@ -174,6 +174,9 @@ export function portScene(
       glsl.dispose(); // SunStreaks.dispose() frees the quad's material, now the port
     } catch (err) {
       console.warn('Lab: webgpu could not port the sunlight streaks', err);
+      // out of the scene, not hidden: SunStreaks.update shows the quad again every sunny frame
+      streaks.quad.removeFromParent();
+      hidden.add('the sunlight streaks');
     }
   try {
     const glsl = sky.mesh.material;

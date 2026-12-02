@@ -55,6 +55,22 @@ describe('portScene (?lab=webgpu)', () => {
     expect(freed).toHaveBeenCalledOnce();
   });
 
+  it('takes the streaks out of the scene when their port fails, so a sunny frame cannot show them again', () => {
+    const { scene, sky, lake } = stage();
+    const streaks = new SunStreaks({ sunDir });
+    scene.add(streaks.object);
+    Object.defineProperty(streaks, 'uniforms', {
+      get() {
+        throw new Error('a uniform the port expects is gone');
+      },
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(portScene(scene, sky, [lake], streaks)).toEqual(['the sunlight streaks', 'unported']);
+    expect(streaks.quad.parent).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
   it('hides a mesh whose hand-written shader has no port, and names it', () => {
     const { scene, sky, lake, custom } = stage();
     expect(portScene(scene, sky, [lake], null)).toEqual(['unported']);
