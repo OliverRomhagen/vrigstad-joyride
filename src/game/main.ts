@@ -2,7 +2,7 @@
 // say where.
 import * as THREE from 'three';
 import { mount } from 'svelte';
-import { DebugOverlay } from './presentation/debug-overlay';
+import { DebugOverlay, WEBGL_RENDERER } from './presentation/debug-overlay';
 import { filmGrain } from './presentation/grain-entry';
 import { cameraMoved } from './presentation/iso800-grain';
 import { AdoptHearts } from './render/adopt-heart';
@@ -99,7 +99,7 @@ import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
 import { FlakeWarmer } from './render/paint-flakes';
 import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
-import { buildStage, SUN_DIR, setUpRenderer } from './render/stage';
+import { buildStage, pixelRatioParam, SUN_DIR, setUpRenderer } from './render/stage';
 import { ToonStyle } from './render/toon-style';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
@@ -168,7 +168,16 @@ let renderer: THREE.WebGLRenderer;
 try { renderer = lab.on('webgpu') && gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 const coarse = matchMedia('(pointer: coarse)').matches;
-setUpRenderer(renderer, coarse);
+// dev mode (#218): on with npm run dev, or with ?dev on any build (preview links too). § or ` then opens the dev console.
+// Read before the renderer is set up, for ?dpr=
+const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
+// ?dev&dpr=2 forces the pixel ratio, past the limit that keeps a phone's frame cheap: a frame that fits the screen's
+// rate reads the same on every renderer, so a measurement has to raise the load (#57)
+const dprParam = new URLSearchParams(location.search).get('dpr');
+const forcedPixelRatio = dprParam !== null && DEV ? pixelRatioParam(dprParam) : null;
+if (dprParam !== null && !DEV) console.warn('?dpr= works in dev mode only: add ?dev');
+else if (dprParam !== null && forcedPixelRatio === null) console.warn(`?dpr= needs a number from 0.5 to 4, not "${dprParam}"`);
+setUpRenderer(renderer, coarse, forcedPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = lab.on('webgpu') && gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
@@ -276,10 +285,8 @@ const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, rnd, pick, ad
   get player() { return player; }, get inCar() { return game.inCar; } });
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
-// dev mode (#218): on with npm run dev, or with ?dev on any build (preview links too). § or ` then opens the dev console.
-const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
-// in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps shows frame times (src/game/presentation/debug-overlay.ts)
-const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__) : null;
+// in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
+const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__, { shown: new URLSearchParams(location.search).get('debug') === 'fps', renderer: gpu ? gpu.backend : WEBGL_RENDERER, canvas, pixelRatio: () => renderer.getPixelRatio(), clipboard: navigator.clipboard }) : null;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // gameplay numbers (#217): the cars' are in the registry so far. In dev mode, ?tune=driving.grip:8,vehicle.volvo.top-speed:45
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)
