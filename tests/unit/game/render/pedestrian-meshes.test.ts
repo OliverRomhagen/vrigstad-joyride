@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { Npc, PersonMesh } from '../../../../src/game/pedestrians';
-import { PedestrianMeshes } from '../../../../src/game/render/pedestrian-meshes';
-import { Smoothing } from '../../../../src/game/render/smoothing';
+import type { Npc, PersonMesh } from '#game/pedestrians';
+import { PedestrianMeshes } from '#game/render/pedestrian-meshes';
+import { Smoothing } from '#game/render/smoothing';
 
 // a person at (x, 0) facing north, with a model of their own; the ground rises 1 m for each 10 m east
 const person = (x = 0): Npc =>

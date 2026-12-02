@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Pose, Smoothing } from '../../../../src/game/render/smoothing';
+import { type Pose, Smoothing } from '#game/render/smoothing';
 
 const out: Pose = { x: 0, z: 0, h: 0 };
 
