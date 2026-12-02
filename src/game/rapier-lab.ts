@@ -63,6 +63,8 @@ export interface RapierLabDeps {
   addStepUpdate(update: (dt: number) => void): void;
   /** runs a function once every frame, after the steps, with how far the frame is into the next step (0 to 1) */
   addFrameUpdate(update: (alpha: number) => void): void;
+  /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
+  knockDown(id: string, down: boolean): void;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -184,6 +186,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     world,
     placements,
     heightByProp: specs.map(s => s.heightM),
+    knockDown: g.knockDown,
   });
   const range = g.range
     ? new ShootingRangeMeshes({
