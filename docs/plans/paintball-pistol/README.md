@@ -120,21 +120,20 @@ The Minigun and the Knallen have no place in the table yet. The sprayer's third 
 take the Minigun's name. The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun: they are
 set aside for now, not removed.
 
-To decide before any of it is built, since nothing like it exists in the game yet:
-
-- Whether a tier is an upgrade of the gun you own or a weapon of its own, and what moves you from one to the next.
-- How a weapon names its model, which the first model in the hand sets for every later one.
-- What the empty names in the table are, and what each tier does better than the one before.
-
 ## To decide
 
-- Whether the tiers are the way to go, and what in the game moves the gun from one to the next.
+The plan's questions come first: nothing like it exists in the game yet, so they are settled before any of it is built.
+
+- Whether the tiers are the way to go, whether a tier is an upgrade of the gun you own or a weapon of its own, and
+  what in the game moves you from one to the next.
+- How a weapon names its model, which the first model in the hand sets for every later one.
+- What the empty names in the table are, what each tier does better than the one before, and what each of the four
+  guns does that the others don't.
 - The colours: barn red, cream and teal only because each gun needed one.
-- Whether the air pistol and the sprayer are weapons of their own in the game, and what each does that the pistol
-  does not.
 - Should the balls in the glass take the colour of the ammo loaded, and drop as you fire?
-- Size: from the back of the body to the muzzle, the pistol is about 0.31 m at tier 1 and 0.38 to 0.39 m at tiers 2 and 3, the air pistol 0.44 to 0.52 m and the
-  sprayer about 0.3 m. Big for handguns, so they read from the chase camera. Too big?
+- Size: from the back of the body to the muzzle, the pistol is about 0.31 m at tier 1 and 0.38 to 0.39 m at tiers 2
+  and 3, the air pistol 0.44 to 0.52 m and the sprayer about 0.3 m. Big for handguns, so they read from the chase
+  camera. Too big?
 
 ## Not done
 
