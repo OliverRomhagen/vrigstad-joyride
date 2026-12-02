@@ -24,6 +24,7 @@ export interface ActionPromptDeps {
   nearPlace(): Place | null;
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
+  skrotenDeals(): boolean; // Plåt-Pelle does business with you now
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   nearCat(): Cat | null;
   nearestCar(): Car | null;
@@ -50,6 +51,7 @@ export class ActionPrompt {
       nearPlace,
       skrotenBuys,
       skrotenLiftRepairKr,
+      skrotenDeals,
       nearOwner,
       nearCat,
       nearestCar,
@@ -96,7 +98,7 @@ export class ActionPrompt {
       pr.hidden = tooFastToGetOut(game.pcar);
       pr.innerHTML = '<kbd>E</kbd>Get out';
     } else if (c?.saleKr) {
-      pr.hidden = this.g.menuOpen || !!wanted.stars; // like the sell prompt, none when Plåt-Pelle would refuse: with stars
+      pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       pr.innerHTML = '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr);
     } else if (c) {
       pr.hidden = false;
