@@ -55,8 +55,8 @@ export class PlotOutlines {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    // a debug view: lines aren't meshes, so the cel-shaded style (#206) draws them as they are
     this.mesh = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true }));
-    this.mesh.userData.keepMaterial = true; // a debug view: the cel-shaded style (#206) leaves its colours alone
   }
 
   dispose() {
