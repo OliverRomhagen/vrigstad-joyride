@@ -448,13 +448,14 @@ export class PhysicsWorld {
   /**
    * Moves the cars and the player to where the game put them this frame, and brings the props near the cars into the
    * world. The player pushes what is loose but knocks nothing loose: walking past a mailbox leaves it standing. What
-   * `driven`, the car the player drives, knocks over stays down (`keptByProp`).
+   * `driven`, the car the player drives, knocks over stays down (`keptByProp`). It is required, with `null` on foot,
+   * so a caller that forgets it fails the typecheck instead of silently keeping nothing.
    */
   follow(
     cars: readonly CarBody[],
     player: { x: number; z: number } | null,
     viewer: { x: number; z: number },
-    driven: CarBody | null = null,
+    driven: CarBody | null,
   ) {
     const { R, seen } = this;
     this.viewerX = viewer.x;

@@ -60,7 +60,7 @@ describe('registerPhysicsTunables', () => {
       c = car(0, 0);
     const nudge = () => {
       c.x += 0.5;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
     };
     nudge();
     nudge();
@@ -77,11 +77,11 @@ describe('registerPhysicsTunables', () => {
       c = car(0);
     for (let i = 0; i < 45; i++) {
       c.x += 15 * PHYSICS_STEP_S;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.step(PHYSICS_STEP_S);
     }
     c.x = 500;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     return w;
   }
   const pose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
@@ -115,7 +115,7 @@ describe('registerPhysicsTunables', () => {
       c = car(0);
     for (let k = 0; k < 2; k++) {
       c.x += 0.5; // props join only round a car that moves
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
     }
     w.step(PHYSICS_STEP_S);
     w.knockProp(0, 10, 0.75, 0, 0, 0, 0);

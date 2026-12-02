@@ -109,7 +109,7 @@ describe('the shooting range', () => {
       i = 1, // the 10 m target
       { x, z } = rangeTargets()[i],
       p = pose();
-    w.follow([], { x, z: z - 5 }, { x, z: z - 5 }); // in front of it
+    w.follow([], { x, z: z - 5 }, { x, z: z - 5 }, null); // in front of it
     w.knockProp(i, x, ground + TARGET.heightM - 0.3, z, 0, 0, 20);
     for (let k = 0; k < 60; k++) w.step(PHYSICS_STEP_S);
     expect(w.isLoose(i)).toBe(true);
@@ -126,11 +126,11 @@ describe('the shooting range', () => {
     const w = rangeWorld(),
       i = 1,
       { x, z } = rangeTargets()[i];
-    w.follow([], { x, z }, { x, z }); // right where it stands
+    w.follow([], { x, z }, { x, z }, null); // right where it stands
     w.knockProp(i, x, ground + TARGET.heightM - 0.3, z, 0, 0, 20);
     for (let k = 0; k < 180; k++) w.step(PHYSICS_STEP_S);
     expect(w.isLoose(i)).toBe(true);
-    w.follow([], { x: x + 10, z }, { x: x + 10, z });
+    w.follow([], { x: x + 10, z }, { x: x + 10, z }, null);
     for (let k = 0; k < 90; k++) w.step(PHYSICS_STEP_S);
     expect(w.isLoose(i)).toBe(false);
     w.dispose();

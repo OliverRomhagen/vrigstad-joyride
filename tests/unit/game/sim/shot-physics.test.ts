@@ -61,7 +61,7 @@ function setUp(
   const people = o.people ?? [],
     cars = o.cars ?? [];
   const player = { x: 0, z: 0 };
-  physics.follow(cars, player, player);
+  physics.follow(cars, player, player, null);
   physics.followPeople(people, player);
   physics.step(PHYSICS_STEP_S); // ray casts see what a step has put in place
   const world: ShotWorld = {

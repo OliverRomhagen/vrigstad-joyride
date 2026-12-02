@@ -56,7 +56,7 @@ function drive(speed: number, z = 0, fps = 60) {
     c = car(0, z);
   for (let t = 0; t < 1.5; t += 1 / fps) {
     c.x += speed / fps;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.step(1 / fps);
   }
   const p = w.propPose(0, pose());
@@ -81,7 +81,7 @@ function driveInto(prop: PropSpec) {
     c = car(0);
   for (let k = 0; k < 360; k++) {
     if (c.x < 8) c.x += 25 / 60;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.step(1 / 60);
   }
   const p = w.propPose(0, pose());
@@ -227,12 +227,12 @@ describe('PhysicsWorld', () => {
   it('lets a prop leave with someone standing beside it, as people knock nothing loose', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(8, 0);
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     c.x += 1; // the car comes near: the mailbox joins, anchored
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     expect(w.joined).toEqual([0]);
     c.x = -90; // it drives off, and someone stands at the mailbox, 100 m from it
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.followPeople([{ x: 10.6, z: 0, scale: 1 }], c);
     for (let i = 0; i < 60; i++) w.step(PHYSICS_STEP_S);
     expect(w.joined).toEqual([]);
@@ -242,14 +242,14 @@ describe('PhysicsWorld', () => {
   it('takes a prop out of the world again once no car is near it, and keeps one that was knocked', () => {
     const w = world(flat, [mailbox(10, 0), mailbox(10, 15)]),
       c = car(8, 7.5);
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     c.x += 1; // a car passes between them: both join, anchored
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     expect([...w.joined].sort()).toEqual([0, 1]);
     // the second is knocked, away from the first; the car drives off, out of the join distance and its margin
     w.knockProp(1, 10, 0.6, 15, 0, 0, 30);
     c.x = -90;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     for (let i = 0; i < 60; i++) w.step(PHYSICS_STEP_S);
     expect(w.joined).toEqual([1]); // the anchored one has left; the knocked one stays until it's back on its stand
     expect(w.propPose(0, pose()).x).toBe(10); // back to data, standing where it's drawn
@@ -259,12 +259,12 @@ describe('PhysicsWorld', () => {
   it('keeps an anchored prop in the world while a knocked one lies beside it', () => {
     const w = world(flat, [mailbox(10, 0), mailbox(10, 1.5)]),
       c = car(-1, 4);
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     c.x += 1;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.knockProp(1, 10, 0.6, 1.5, 0, 0, 5); // tipped over beside the first
     c.x = -90;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     for (let i = 0; i < 60; i++) w.step(PHYSICS_STEP_S);
     expect([...w.joined].sort()).toEqual([0, 1]); // else the knocked one could slide through where the first stood
     w.dispose();
@@ -273,9 +273,9 @@ describe('PhysicsWorld', () => {
   it('draws a falling prop between its last two steps, as far as the frame is into the next', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(-1);
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     c.x += 1;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.knockProp(0, 10, 1.2, 0, 0, 20, 30); // up and away
     for (let i = 0; i < 5; i++) w.step(PHYSICS_STEP_S);
     const before = w.propPose(0, pose());
@@ -293,12 +293,12 @@ describe('PhysicsWorld', () => {
   it('leaves the props out of the world until a car drives near, not the player', () => {
     const w = world(bumpy, [mailbox(10, 0), mailbox(60, 0)]);
     for (let i = 0; i < 30; i++) w.step(PHYSICS_STEP_S);
-    w.follow([], { x: 0, z: 0 }, { x: 0, z: 0 });
+    w.follow([], { x: 0, z: 0 }, { x: 0, z: 0 }, null);
     expect(w.joined).toEqual([]);
     const c = car(-1);
-    w.follow([c], null, c); // a car that has just come into the world hasn't moved yet
+    w.follow([c], null, c, null); // a car that has just come into the world hasn't moved yet
     c.x += 1;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     expect(w.joined).toEqual([0]); // 10 m away, not the one 60 m away
     w.dispose();
   });
@@ -314,7 +314,7 @@ describe('PhysicsWorld', () => {
       c = car(15);
     for (let i = 0; i < 10; i++) {
       c.x += 0.5;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.step(PHYSICS_STEP_S);
     }
     for (let i = 0; i < 180; i++) w.step(PHYSICS_STEP_S);
@@ -330,7 +330,7 @@ describe('PhysicsWorld', () => {
     // 15 m/s, about 54 km/h, for a second
     for (let i = 0; i < 60; i++) {
       c.x += 15 * PHYSICS_STEP_S;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.step(PHYSICS_STEP_S);
     }
     const p = w.propPose(0, pose());
@@ -369,7 +369,7 @@ describe('PhysicsWorld', () => {
     for (let i = 0; i < 6; i++) {
       c.x += 0.5; // the car brings it into the world
       player.x += 0.1; // the player walks into it: 0.4 m round, they reach its face at 9.83 on the second step
-      w.follow([c], player, player);
+      w.follow([c], player, player, null);
       w.step(PHYSICS_STEP_S);
     }
     expect(w.joined).toEqual([0]);
@@ -380,13 +380,13 @@ describe('PhysicsWorld', () => {
   it("puts the player's body where the player stands the first time it hears of them, not a sweep up from below", () => {
     const w = world(flat),
       player = { x: 20, z: 5 };
-    w.follow([], player, player);
+    w.follow([], player, player, null);
     const at = w['playerBody'].translation();
     expect([at.x, at.z]).toEqual([20, 5]);
     expect(at.y).toBeCloseTo(0.9); // a person 1.8 m tall, standing on the ground
     // the first step it takes moves its body that step's length, not the 1000 m up from where it waited
     player.x += 0.05;
-    w.follow([], player, player);
+    w.follow([], player, player, null);
     w.step(PHYSICS_STEP_S);
     expect(Math.hypot(w['playerBody'].linvel().x, w['playerBody'].linvel().y)).toBeLessThan(5);
     w.dispose();
@@ -401,7 +401,7 @@ describe('PhysicsWorld', () => {
       const w = world(flat),
         c = { ...car(0), h };
       c.T.bodyAheadM = 0.5;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.step(PHYSICS_STEP_S); // ray casts read the broad phase, which a step builds
       const y = c.T.widthM / 2, // the capsule's middle
         // how far along the car's heading a ray from 10 m ahead, or behind, first meets it
@@ -423,9 +423,9 @@ describe('PhysicsWorld', () => {
       // 6 m ahead of the car's middle once it has moved, 3.6 m from its nose
       const w = world(flat, [mailbox(6.5, 0)]),
         c = car(0);
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       c.x += 0.5;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       expect(w.joined).toEqual([0]);
       w.dispose();
     } finally {
@@ -436,7 +436,7 @@ describe('PhysicsWorld', () => {
   it('turns a car that has just come into the world the way it faces, before it ever moves', () => {
     const w = world(flat),
       c = car(0); // facing east
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     // the body turns π - h about y, so its capsule's z, the car's length, lies along x
     const q = w['carBodies'].get(c)?.rotation();
     expect(q?.y).toBeCloseTo(Math.sin((Math.PI - c.h) / 2));
@@ -446,10 +446,10 @@ describe('PhysicsWorld', () => {
   it("jumps a car that is put somewhere far, so it doesn't sweep across the village and launch what it touches", () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(-60);
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.step(PHYSICS_STEP_S);
     c.x = 50; // a respawn: past the mailbox, in one frame
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.step(PHYSICS_STEP_S);
     expect(w.loosened).toEqual([]);
     w.dispose();
@@ -460,13 +460,13 @@ describe('PhysicsWorld', () => {
       c = car(0);
     for (let i = 0; i < 60; i++) {
       c.x += 15 * PHYSICS_STEP_S;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.step(PHYSICS_STEP_S);
     }
     expect(w.loosened).toEqual([0]);
     // the car is put 500 m away at once, out of sight of both where the mailbox lies and where it stood
     c.x = 500;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     const seconds = (s: number) => {
       for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
     };
@@ -540,16 +540,16 @@ describe('PhysicsWorld', () => {
   // puts the cars 500 m away, out of sight of every stand, and runs `s` seconds
   const awayFor = (w: PhysicsWorld, cars: CarBody[], s: number) => {
     for (const c of cars) c.x = 500;
-    w.follow(cars, null, cars[0] ?? { x: 500, z: 0 });
+    w.follow(cars, null, cars[0] ?? { x: 500, z: 0 }, null);
     for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
   };
 
   it('leaves a mailbox the player shot over down', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(8, 4);
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     c.x += 1; // traffic passes: it joins, anchored
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.knockProp(0, 10, 1.2, 0, 0, 0, 20);
     awayFor(w, [c], 100);
     expect(w.loosened).toEqual([0]);
@@ -564,9 +564,9 @@ describe('PhysicsWorld', () => {
     try {
       const w = world(flat, [mailbox(10, 0), mailbox(10, 1)]),
         c = car(8, 4);
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       c.x += 1; // traffic passes: both join, anchored
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.knockProp(0, 10, 1.2, 0, 0, 0, 20); // shot at the top: it tips onto the second
       for (let i = 0; i < 2 * 60; i++) w.step(PHYSICS_STEP_S);
       expect([...w.loosened].sort()).toEqual([0, 1]);
@@ -584,9 +584,9 @@ describe('PhysicsWorld', () => {
     try {
       const w = world(flat, [mailbox(10, 0), { ...mailbox(30, 0), isTarget: true }]),
         c = car(8, 4);
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       c.x += 1; // the mailbox joins; the target is in the world from the start
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.knockProp(0, 10, 1.2, 0, 0, 0, 20);
       w.step(PHYSICS_STEP_S);
       w.knockProp(1, 30, 1.2, 0, 0, 0, 20); // the newer: counted, it would send the mailbox back
@@ -641,11 +641,11 @@ describe('PhysicsWorld', () => {
         c = car(0);
       for (let i = 0; i < 60; i++) {
         c.x += 15 * PHYSICS_STEP_S;
-        w.follow([c], null, viewer);
+        w.follow([c], null, viewer, null);
         w.step(PHYSICS_STEP_S);
       }
       c.x = 500;
-      w.follow([c], null, viewer);
+      w.follow([c], null, viewer, null);
       for (let i = 0; i < 120 * 60; i++) w.step(PHYSICS_STEP_S);
       expect(w.loosened, `with the player at (${viewer.x}, ${viewer.z})`).toEqual([0]);
       w.dispose();
@@ -658,7 +658,7 @@ describe('PhysicsWorld', () => {
       viewer = { x: 500, z: 0 }; // the player is far from it all along
     for (let i = 0; i < 60; i++) {
       c.x += 15 * PHYSICS_STEP_S;
-      w.follow([c], null, viewer);
+      w.follow([c], null, viewer, null);
       w.step(PHYSICS_STEP_S);
     }
     expect(w.loosened).toEqual([0]);
@@ -668,17 +668,17 @@ describe('PhysicsWorld', () => {
     // parked across the stand, heading east: its body reaches from x 7.6 to 12.4, and 0.875 m either side of z 0.5
     c.x = 10;
     c.z = 0.5;
-    w.follow([c], null, viewer);
+    w.follow([c], null, viewer, null);
     seconds(120);
     expect(w.loosened).toEqual([0]);
     // beside the stand, its side 0.3 m from the mailbox's corner: still too near
     c.z = 0.875 + Math.hypot(0.17, 0.1) + 0.3;
-    w.follow([c], null, viewer);
+    w.follow([c], null, viewer, null);
     w.step(PHYSICS_STEP_S);
     seconds(2);
     expect(w.loosened).toEqual([0]);
     c.z = 4; // a lane away
-    w.follow([c], null, viewer);
+    w.follow([c], null, viewer, null);
     w.step(PHYSICS_STEP_S);
     seconds(2);
     expect(w.loosened).toEqual([]);
@@ -695,10 +695,10 @@ describe('PhysicsWorld', () => {
       const c = car(0, z);
       for (let i = 0; i < 60; i++) {
         c.x += 15 * PHYSICS_STEP_S;
-        w.follow([c], null, viewer);
+        w.follow([c], null, viewer, null);
         w.step(PHYSICS_STEP_S);
       }
-      w.follow([], null, viewer); // and it is gone
+      w.follow([], null, viewer, null); // and it is gone
     };
     const seconds = (s: number) => {
       for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
@@ -727,10 +727,10 @@ describe('PhysicsWorld', () => {
       const c = car(0, z);
       for (let i = 0; i < 60; i++) {
         c.x += 15 * PHYSICS_STEP_S;
-        w.follow([c], null, viewer);
+        w.follow([c], null, viewer, null);
         w.step(PHYSICS_STEP_S);
       }
-      w.follow([], null, viewer); // and it is gone
+      w.follow([], null, viewer, null); // and it is gone
     };
     const seconds = (s: number) => {
       for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
@@ -781,10 +781,10 @@ describe('PhysicsWorld', () => {
       const c = car(0, z);
       for (let i = 0; i < 60; i++) {
         c.x += 15 * PHYSICS_STEP_S;
-        w.follow([c], null, viewer);
+        w.follow([c], null, viewer, null);
         w.step(PHYSICS_STEP_S);
       }
-      w.follow([], null, viewer); // and it is gone
+      w.follow([], null, viewer, null); // and it is gone
     };
     const seconds = (s: number) => {
       for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
@@ -822,9 +822,9 @@ describe('PhysicsWorld', () => {
     const w = world(flat, [lamp]),
       c = car(4, 8); // drives along z = 8, far enough not to touch it, near enough to bring it into the world
     c.x += 1;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     c.x += 1;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     w.step(PHYSICS_STEP_S);
     expect(w.joined).toEqual([0]);
     // straight down onto the arm, 1 m out from the pole along +x: it is there, 5.7 to 6 m up
@@ -943,8 +943,8 @@ describe('PhysicsWorld', () => {
       let x = 0,
         knockedAt = Number.NaN;
       for (let k = 0; k < 180 && Number.isNaN(knockedAt); k++) {
-        if (what === 'car') w.follow([parked], null, parked);
-        else w.follow([], { x: 10, z: 20 }, { x: 10, z: 20 });
+        if (what === 'car') w.follow([parked], null, parked, null);
+        else w.follow([], { x: 10, z: 20 }, { x: 10, z: 20 }, null);
         x += 4 * PHYSICS_STEP_S;
         w.moveStanding(0, x, 0, 20, 0);
         w.step(PHYSICS_STEP_S);
@@ -1016,7 +1016,7 @@ describe('PhysicsWorld', () => {
     // stood still with the car near, the pyramid stands: anchored, nothing slides or settles
     for (let k = 0; k < 30; k++) {
       c.x += 0.001;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.step(1 / 60);
     }
     expect(w.loosened).toEqual([]);
@@ -1024,7 +1024,7 @@ describe('PhysicsWorld', () => {
       fastestFallMs = 0;
     for (let t = 0; t < 3; t += 1 / 60) {
       if (c.x < 8) c.x += 10 / 60; // into the foot at 36 km/h, then stops
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.step(1 / 60);
       const y = w.propPose(9, pose()).y;
       fastestFallMs = Math.max(fastestFallMs, (lastY - y) * 60);
@@ -1052,13 +1052,13 @@ describe('PhysicsWorld', () => {
       viewer = { x: 300, z: 0 };
     for (let k = 0; k < 2; k++) {
       c.x += 0.5; // props join only round a car that moves
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
     }
     w.step(PHYSICS_STEP_S);
     for (const i of [0, 1, 2]) w.knockProp(i, props[i].x, 1, 0, 0, 0, 0);
     expect([...w.loosened].sort()).toEqual([0, 1, 2]);
     // the car goes; the first foot bale is laid 80 m from the player, so it stays down, and the other two by their stands
-    w.follow([], null, viewer);
+    w.follow([], null, viewer, null);
     const inside = w as unknown as {
         propBodies: { setTranslation(v: object, wake: boolean): void }[];
         keptByProp: Uint8Array;
