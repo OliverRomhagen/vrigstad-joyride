@@ -226,6 +226,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   g.addFrameUpdate(alpha => {
     if (failed) return;
     try {
+      world.buildRaisedGround();
       draw.update(alpha);
       range?.update(alpha);
     } catch (err) {

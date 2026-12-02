@@ -74,8 +74,11 @@ const RAISED_STEP_M = 0.5,
   RAISED_MIN_M = 0.02,
   /** the cells within this of a prop that comes loose get their raised ground: about as far as a car at 90 km/h throws one (m) */
   RAISED_REACH_M = 20,
-  /** after the prop's own cell, which is built at once, the others are built this many a step, so a knock doesn't stall one */
-  RAISED_CELLS_PER_STEP = 1,
+  /**
+   * after the prop's own cell, which is built at once, the others are built this many a frame (`buildRaisedGround`), so
+   * a knock doesn't stall one: a frame on a slow device runs up to four steps
+   */
+  RAISED_CELLS_PER_FRAME = 1,
   /**
    * only a prop knocked this near the player gets raised ground: traffic knocks props all over the village, and one
    * far off can rest on the terrain unseen until it goes back on its stand (m)
@@ -575,8 +578,6 @@ export class PhysicsWorld {
       for (const i of this.loosened) this.propBodies[i]?.wakeUp();
     }
     this.loosenMoversMeeting();
-    for (let k = 0; k < RAISED_CELLS_PER_STEP && this.raisedQueue.length; k++)
-      this.buildRaisedCell(this.raisedQueue.shift()!);
     for (const t of this.targets.values()) {
       if (!t.moving) continue;
       const { body } = t;
@@ -610,6 +611,15 @@ export class PhysicsWorld {
         t.fromAngle = t.angle;
       }
     this.lastStepMs = now() - t0;
+  }
+
+  /**
+   * Builds the next of the raised ground's cells a knock has queued: once a frame, not a step, so a slow frame that runs
+   * four steps doesn't build four cells and stall.
+   */
+  buildRaisedGround() {
+    for (let k = 0; k < RAISED_CELLS_PER_FRAME && this.raisedQueue.length; k++)
+      this.buildRaisedCell(this.raisedQueue.shift()!);
   }
 
   /** How many props are awake: moving, or settling. */
@@ -1291,7 +1301,7 @@ export class PhysicsWorld {
     const c0 = Math.floor(x / PROP_CELL_M),
       r0 = Math.floor(z / PROP_CELL_M),
       own = cellKey(c0, r0);
-    // built now even when an earlier knock nearby queued it: the queue builds one cell a step, and the prop falls first
+    // built now even when an earlier knock nearby queued it: the queue builds one cell a frame, and the prop falls first
     this.raisedCells.add(own);
     this.buildRaisedCell(own);
     const near: { key: number; d: number }[] = [];

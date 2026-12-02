@@ -181,7 +181,11 @@ describe('PhysicsWorld', () => {
         props: [{ ...mailbox(10, 0), baseY: groundAt ? CURB_M : 0, isTarget: true }],
       });
       w.knockProp(0, 10, 1.2, 0, 8, 0, 0); // a push at the top, along x
-      for (let t = 0; t < 3; t += 1 / 60) w.step();
+      // a frame a step, as at 60 fps: the cells beside its own are built a frame at a time
+      for (let t = 0; t < 3; t += 1 / 60) {
+        w.step();
+        w.buildRaisedGround();
+      }
       return { y: w.propPose(0, pose()).y, w };
     };
     // lying on any side, its middle is at least half its thinnest side (0.2 m deep) above what it lies on
