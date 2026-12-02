@@ -408,6 +408,14 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    does, and passes `16:30` on as `16.5`, as `?time=` reads it. Tab completes `key=value` for a parameter with set values, and stops after `key=` for a free
    one, leaving out the ones already on the line, and `help url` lists them all. The list is in that file: add a parameter there when you add one to the game; a
    unit test fails on a `.get('key')` in the game's code that isn't on it.
+
+   **The player's settings** (#402) are another adapter, over the pause menu's store (`src/game/settings.svelte.ts`):
+   `src/game/settings-commands.ts` adds `settings`, which lists each setting with its value and what it takes,
+   `settings <setting> <value>` (`settings outlines off`, `settings look-speed 1.5`), which changes one and saves it as the
+   menu does, and `settings reset`. It is a `player` command. The address gives a setting under its id
+   (`?outlines=off`) for that visit, unsaved; while it does, a change from the menu or the console is written back into
+   the address, so a reload keeps it. A setting the game reads only at load says so after the change.
+
 4. **Tabs, panels and the Log tab.** The console box gets the panel contract (see [Panels and
    plugins](#panels-and-plugins)), and the Dev tab and a Log tab are its first two panels. The Log is a small `Log` in
    sim code (a ring buffer of `{ level, text, at }`) that any module writes to; warnings that go to `console.warn`
