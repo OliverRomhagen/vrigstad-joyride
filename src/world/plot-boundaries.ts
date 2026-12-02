@@ -7,7 +7,7 @@
 // and a garden gate opposite the house, and keeps off its house's walls. Every choice hashes the street or the plot's
 // key, never data order.
 
-import { LandUse, ROAD_WIDTH_M, type RoadClass, Surface, type WorldData } from './data';
+import { LandUse, ROAD_WIDTH_M, type RoadClass, RoadUse, Surface, type WorldData } from './data';
 import type { Plot } from './plots';
 import { type Bounds, pointInPolygon, polygonBounds, segmentDistance, vertexCentre } from './polygon';
 import { hash01 } from './random';
@@ -87,6 +87,18 @@ const GATE_M = 1;
 const GATE_DRIVEWAY_M = 2;
 /** a piece of boundary shorter than this between gaps (m) is left out */
 const MIN_RUN_M = 0.5;
+/** a boundary is tested this often along its line (m) for where it comes too near a wall, which is cut out */
+const CLEAR_STEP_M = 0.25;
+/**
+ * a plot's own boundary running along an industrial chain-link fence is left out within this of its line (m), as the
+ * fence already stands there; one meeting or crossing it, within FENCE_CLEAR_M of it (m)
+ */
+const BESIDE_FENCE_M = 2;
+const FENCE_CLEAR_M = 0.3;
+/** a boundary keeps this far out of a road or path (m), past its half width: a gap where one crosses, none in a lane */
+const ROAD_CLEAR_M = 0.2;
+/** a building this near a plot's box (m) can be within a boundary's clearance of its edges: the most any is tested at */
+const WALLS_NEAR_M = Math.max(...Object.values(WALL_CLEAR_M)) + CLEAR_STEP_M;
 /** a hedge within this of a mailbox (m), along its line, is half as thick, cut back from the street side to make room */
 const MAILBOX_ROOM_M = 0.5;
 /** ... where the mailbox stands within this of the hedge's line (m) */
@@ -116,6 +128,81 @@ export interface BoundaryRun {
   slim?: true;
 }
 
+/** where two boundaries of different kinds overlap, the one that yields is tested this often along its middle (m) */
+const OVERLAP_STEP_M = 0.25;
+/** the overlaps are found by a grid of cells this size (m) */
+const OVERLAP_CELL_M = 8;
+
+/**
+ * The runs, cut back where one of a different kind's body overlaps them, as where a side's board fence starts inside the
+ * front hedge at a corner. A body is the band REACH_M into its plot from its line. Of two, a plot's front yields to
+ * nothing of its own, its back only to its front, and its sides to both (by `rankByRun`); between two plots, the one
+ * with the greater key yields, so the data's order picks nothing.
+ */
+function yieldOverlaps(runs: readonly BoundaryRun[], rankByRun: readonly number[]): BoundaryRun[] {
+  // each run's body, piece by piece, as a quad [ax, az, bx, bz, bx', bz', ax', az'] filed by the cells its box touches
+  const quads: { run: number; q: number[] }[] = [];
+  const cells = new Map<number, number[]>();
+  runs.forEach((run, ri) => {
+    const width = REACH_M[run.kind] * run.inward;
+    for (let i = 2; i < run.p.length; i += 2) {
+      const [ax, az, bx, bz] = [run.p[i - 2], run.p[i - 1], run.p[i], run.p[i + 1]];
+      const length = Math.hypot(bx - ax, bz - az) || 1;
+      const [nx, nz] = [(-(bz - az) / length) * width, ((bx - ax) / length) * width];
+      const q = [ax, az, bx, bz, bx + nx, bz + nz, ax + nx, az + nz];
+      const n = quads.push({ run: ri, q }) - 1;
+      // filed by its box grown by half a step, the furthest a test counts as overlapping it
+      const m = OVERLAP_STEP_M / 2;
+      const [x0, x1] = [Math.min(q[0], q[2], q[4], q[6]) - m, Math.max(q[0], q[2], q[4], q[6]) + m];
+      const [z0, z1] = [Math.min(q[1], q[3], q[5], q[7]) - m, Math.max(q[1], q[3], q[5], q[7]) + m];
+      for (let c = Math.floor(x0 / OVERLAP_CELL_M); c <= Math.floor(x1 / OVERLAP_CELL_M); c++)
+        for (let r = Math.floor(z0 / OVERLAP_CELL_M); r <= Math.floor(z1 / OVERLAP_CELL_M); r++) {
+          const key = cellKey(c, r);
+          const cell = cells.get(key);
+          if (cell) cell.push(n);
+          else cells.set(key, [n]);
+        }
+    }
+  });
+  const yieldsTo = (a: number, b: number) =>
+    runs[a].key === runs[b].key ? rankByRun[a] > rankByRun[b] : runs[a].key > runs[b].key;
+  const out: BoundaryRun[] = [];
+  runs.forEach((run, ri) => {
+    const half = (REACH_M[run.kind] / 2) * run.inward;
+    const gaps: [number, number][] = [];
+    let along = 0;
+    for (let i = 2; i < run.p.length; i += 2) {
+      const [ax, az, bx, bz] = [run.p[i - 2], run.p[i - 1], run.p[i], run.p[i + 1]];
+      const length = Math.hypot(bx - ax, bz - az);
+      const [nx, nz] = [(-(bz - az) / (length || 1)) * half, ((bx - ax) / (length || 1)) * half];
+      const n = Math.max(1, Math.ceil(length / OVERLAP_STEP_M));
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = [ax + ((bx - ax) * k) / n + nx, az + ((bz - az) * k) / n + nz];
+        const cell = cells.get(cellKey(Math.floor(x / OVERLAP_CELL_M), Math.floor(z / OVERLAP_CELL_M))) ?? [];
+        const inside = cell.some(qi => {
+          const other = quads[qi].run;
+          return (
+            other !== ri &&
+            runs[other].kind !== run.kind &&
+            yieldsTo(ri, other) &&
+            // or, at its own plot's corners, within half a step of it, as a thin fence's body can lie between two tests;
+            // two plots' boundaries stand back to back on their shared line, touching, and only a true overlap counts
+            (pointInPolygon(quads[qi].q, x, z) ||
+              (runs[other].key === run.key && distanceToRing(quads[qi].q, x, z) < OVERLAP_STEP_M / 2))
+          );
+        });
+        if (!inside) continue;
+        const s = along + (length * k) / n;
+        gaps.push([s - OVERLAP_STEP_M, s + OVERLAP_STEP_M]);
+      }
+      along += length;
+    }
+    if (!gaps.length) out.push(run);
+    else for (const piece of cut(run.p, gaps)) out.push({ ...run, p: piece });
+  });
+  return out;
+}
+
 /** The kind `roll` (in [0, 1)) picks from `shares`, which add up to 1. */
 function pick(shares: Shares, roll: number): BoundaryKind {
   for (const [kind, share] of shares) {
@@ -123,20 +210,6 @@ function pick(shares: Shares, roll: number): BoundaryKind {
     roll -= share;
   }
   return shares[shares.length - 1][0];
-}
-
-/** Shortest distance from any point of polyline `p` to polygon outline `q` (m), both flat [x, z, ...]. */
-function polylineToOutlineM(p: readonly number[], q: readonly number[]) {
-  let d = Infinity;
-  const gapM = boxGapM(p, q);
-  if (gapM >= 1) return gapM; // a lower bound, and further than any WALL_CLEAR_M
-  for (let i = 0; i < p.length; i += 2)
-    for (let k = 0, j = q.length - 2; k < q.length; j = k, k += 2)
-      d = Math.min(d, segmentDistance(p[i], p[i + 1], q[j], q[j + 1], q[k], q[k + 1]));
-  for (let k = 0; k < q.length; k += 2)
-    for (let i = 2; i < p.length; i += 2)
-      d = Math.min(d, segmentDistance(q[k], q[k + 1], p[i - 2], p[i - 1], p[i], p[i + 1]));
-  return d;
 }
 
 /** The gap between two flat [x, z, ...] point lists' bounding boxes (m), 0 where they overlap. */
@@ -193,6 +266,40 @@ function distanceToLine(p: readonly number[], x: number, z: number) {
   return d;
 }
 
+/**
+ * The stretches of polyline `p`, [from, to] metres along it, within `clearM` of any of the outlines (or inside one),
+ * tested every CLEAR_STEP_M and widened by a step either side, as gaps for `cut`.
+ */
+function nearGaps(p: readonly number[], outlines: readonly (readonly number[])[], clearM: number) {
+  const near = outlines.filter(q => boxGapM(p, q) < clearM + CLEAR_STEP_M);
+  const gaps: [number, number][] = [];
+  if (!near.length) return gaps;
+  let along = 0;
+  for (let i = 2; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.ceil(length / CLEAR_STEP_M));
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+      // half a step more: a point between two samples is at most that much nearer than the nearer sample
+      const reachM = clearM + CLEAR_STEP_M / 2;
+      if (!near.some(q => pointInPolygon(q as number[], x, z) || distanceToRing(q, x, z) < reachM)) continue;
+      const s = along + (length * k) / n;
+      gaps.push([s - CLEAR_STEP_M, s + CLEAR_STEP_M]);
+    }
+    along += length;
+  }
+  return gaps;
+}
+
+/** Distance from (x, z) to a polygon's outline, flat [x, z, ...], closed from its last corner to its first (m). */
+function distanceToRing(q: readonly number[], x: number, z: number) {
+  let d = Infinity;
+  for (let k = 0, j = q.length - 2; k < q.length; j = k, k += 2)
+    d = Math.min(d, segmentDistance(x, z, q[j], q[j + 1], q[k], q[k + 1]));
+  return d;
+}
+
 /** The stretches of [0, total] (m) that the intervals leave out, as gaps for `cut`: what is not in them. */
 function between(intervals: readonly (readonly [number, number])[], total: number): [number, number][] {
   const out: [number, number][] = [];
@@ -235,38 +342,218 @@ function cut(p: readonly number[], gaps: readonly (readonly [number, number])[])
   return pieces;
 }
 
+/** What else the plots' boundaries make room for. */
+export interface BoundarySurroundings {
+  /** where the mailboxes stand, which the hedges make room for */
+  mailboxes?: readonly { x: number; z: number }[];
+  /** every building's outline: a boundary keeps as clear of a shed, a garage or a neighbour's house as of its own */
+  buildings?: readonly (Bounds & { p: readonly number[] })[];
+  /**
+   * the roads and paths, with their use, which a boundary leaves a gap for where one crosses it, and keeps out of where a
+   * plot reaches in; but for sidewalks mapped on their own, which run along the plots' fronts as in plots.ts, and
+   * driveways, which leave a gap of their own width where they cross
+   */
+  roads?: readonly { p: readonly (readonly [number, number])[]; c: RoadClass; use?: RoadUse; widthM?: number }[];
+  /** the chain-link fences round industrial land (industrialFences): a plot leaves its own boundary out beside one */
+  fences?: readonly Pick<BoundaryRun, 'p'>[];
+}
+
 /**
- * The hedges, fences and walls on the plots' edges; `profileOf` gives a street's profile (StreetSides.profile), and
- * `mailboxes` where the mailboxes stand, which the hedges make room for.
+ * The stretches of polyline `p`, [from, to] metres along it, that run along a chain-link segment of `fences` (flat [ax,
+ * az, bx, bz, ...]) within BESIDE_FENCE_M of it, their directions' cosine at least INDUSTRIAL_ALONG_COS, or come within
+ * FENCE_CLEAR_M of one at any angle; tested every CLEAR_STEP_M, half a step further, and widened by a step either side.
  */
+function besideFenceGaps(p: readonly number[], fences: readonly number[]) {
+  const gaps: [number, number][] = [];
+  if (!fences.length) return gaps;
+  const reach = BESIDE_FENCE_M + CLEAR_STEP_M / 2;
+  let along = 0;
+  for (let i = 2; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    // the fence segments this piece runs along, and all of them for the clearance at any angle
+    const parallel: number[] = [];
+    const all: number[] = [];
+    for (let j = 0; j < fences.length; j += 4) {
+      const [cx, cz, dx, dz] = [fences[j], fences[j + 1], fences[j + 2], fences[j + 3]];
+      if (Math.min(cx, dx) > Math.max(ax, bx) + reach || Math.max(cx, dx) < Math.min(ax, bx) - reach) continue;
+      if (Math.min(cz, dz) > Math.max(az, bz) + reach || Math.max(cz, dz) < Math.min(az, bz) - reach) continue;
+      all.push(cx, cz, dx, dz);
+      const cos =
+        Math.abs((bx - ax) * (dx - cx) + (bz - az) * (dz - cz)) / ((length || 1) * (Math.hypot(dx - cx, dz - cz) || 1));
+      if (cos >= INDUSTRIAL_ALONG_COS) parallel.push(cx, cz, dx, dz);
+    }
+    if (all.length) {
+      const n = Math.max(1, Math.ceil(length / CLEAR_STEP_M));
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+        const near = (segments: number[], m: number) => {
+          for (let j = 0; j < segments.length; j += 4)
+            if (segmentDistance(x, z, segments[j], segments[j + 1], segments[j + 2], segments[j + 3]) < m) return true;
+          return false;
+        };
+        if (!near(parallel, reach) && !near(all, FENCE_CLEAR_M + CLEAR_STEP_M / 2)) continue;
+        const s = along + (length * k) / n;
+        gaps.push([s - CLEAR_STEP_M, s + CLEAR_STEP_M]);
+      }
+    }
+    along += length;
+  }
+  return gaps;
+}
+
+/** a driveway crossing a boundary at a slant cuts a longer gap, as if it crossed at no less than this sine of its angle */
+const MIN_CROSSING_SIN = 0.3;
+
+/**
+ * Where each driveway crosses polyline `p`: a gap, [from, to] metres along it, of its width and DRIVEWAY_SPARE_M either
+ * side, the longer the more it slants across.
+ */
+function crossingGaps(p: readonly number[], driveways: readonly { p: readonly number[]; widthM: number }[]) {
+  const gaps: [number, number][] = [];
+  for (const d of driveways)
+    for (let j = 2; j < d.p.length; j += 2) {
+      const [ax, az, bx, bz] = [d.p[j - 2], d.p[j - 1], d.p[j], d.p[j + 1]];
+      const driveLength = Math.hypot(bx - ax, bz - az) || 1;
+      let along = 0;
+      for (let i = 2; i < p.length; i += 2) {
+        const [cx, cz, dx, dz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+        const length = Math.hypot(dx - cx, dz - cz);
+        const at = crossingAlong([cx, cz, dx, dz], ax, az, bx, bz);
+        if (at !== null) {
+          const sin = Math.abs((bx - ax) * (dz - cz) - (bz - az) * (dx - cx)) / (driveLength * (length || 1));
+          const half = (d.widthM / 2 + DRIVEWAY_SPARE_M) / Math.max(sin, MIN_CROSSING_SIN);
+          gaps.push([along + at - half, along + at + half]);
+        }
+        along += length;
+      }
+    }
+  return gaps;
+}
+
+/** The road segments within reach of the box, flat [ax, az, bx, bz, how near is in the road (m), ...]. */
+function roadSegmentsNear(segments: readonly (Bounds & { s: readonly number[] })[], box: Bounds) {
+  const out: number[] = [];
+  for (const g of segments) if (g.x0 < box.x1 && g.x1 > box.x0 && g.z0 < box.z1 && g.z1 > box.z0) out.push(...g.s);
+  return out;
+}
+
+/**
+ * The stretches of polyline `p`, [from, to] metres along it, within a road: nearer a segment of `segments` (as from
+ * roadSegmentsNear) than its distance, tested every CLEAR_STEP_M and widened by a step either side, as gaps for `cut`.
+ */
+function roadGaps(p: readonly number[], segments: readonly number[]) {
+  const gaps: [number, number][] = [];
+  if (!segments.length) return gaps;
+  let along = 0;
+  for (let i = 2; i < p.length; i += 2) {
+    const [ax, az, bx, bz] = [p[i - 2], p[i - 1], p[i], p[i + 1]];
+    const length = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(1, Math.ceil(length / CLEAR_STEP_M));
+    for (let k = 0; k <= n; k++) {
+      const [x, z] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+      let inRoad = false;
+      for (let j = 0; j < segments.length && !inRoad; j += 5)
+        inRoad =
+          segmentDistance(x, z, segments[j], segments[j + 1], segments[j + 2], segments[j + 3]) < segments[j + 4];
+      if (!inRoad) continue;
+      const s = along + (length * k) / n;
+      gaps.push([s - CLEAR_STEP_M, s + CLEAR_STEP_M]);
+    }
+    along += length;
+  }
+  return gaps;
+}
+
+/** The hedges, fences and walls on the plots' edges; `profileOf` gives a street's profile (StreetSides.profile). */
 export function layoutBoundaries(
   plots: readonly Plot[],
   profileOf: (ri: number) => Profile,
-  mailboxes: readonly { x: number; z: number }[] = [],
+  { mailboxes = [], buildings = [], roads = [], fences = [] }: BoundarySurroundings = {},
 ): BoundaryRun[] {
   const runs: BoundaryRun[] = [];
+  // each run's edge, by rank: its plot's front (0), back (1) or a side (2), for which yields where two overlap
+  const rankByRun: number[] = [];
+  // what a boundary is cut for, with how near is in it: a road or path's half width and the clearance, and half a step
+  // more, as a point between two tests is at most that much nearer
+  const lines: { p: readonly (readonly [number, number])[]; nearM: number }[] = [];
+  // ... and the driveways, any plot's and every mapped one, each flat [x, z, ...] with its width: these cut only where
+  // they cross a boundary, a corner plot's side included, not along one, as a driveway beside the house runs close by
+  // its plot's side
+  const driveways: { p: readonly number[]; widthM: number }[] = [];
+  for (const { p, c, use, widthM } of roads) {
+    if (use === RoadUse.SIDEWALK) continue;
+    if (use === RoadUse.DRIVEWAY) driveways.push({ p: p.flat(), widthM: widthM ?? ROAD_WIDTH_M[c] });
+    else lines.push({ p, nearM: ROAD_WIDTH_M[c] / 2 + ROAD_CLEAR_M + CLEAR_STEP_M / 2 });
+  }
+  for (const { driveway: d } of plots) if (d) driveways.push(d);
+  // ... and the chain-link's segments, flat [ax, az, bx, bz, ...], which a plot's own boundary would only stand beside
+  const fenceSegments: number[] = [];
+  for (const { p } of fences)
+    for (let i = 2; i < p.length; i += 2) fenceSegments.push(p[i - 2], p[i - 1], p[i], p[i + 1]);
+  // each of their segments with its box, grown by that distance
+  const segments: (Bounds & { s: number[] })[] = [];
+  for (const { p, nearM } of lines) {
+    for (let i = 1; i < p.length; i++) {
+      const [a, b] = [p[i - 1], p[i]];
+      segments.push({
+        x0: Math.min(a[0], b[0]) - nearM,
+        x1: Math.max(a[0], b[0]) + nearM,
+        z0: Math.min(a[1], b[1]) - nearM,
+        z1: Math.max(a[1], b[1]) + nearM,
+        s: [a[0], a[1], b[0], b[1], nearM],
+      });
+    }
+  }
   for (const plot of plots) {
     const profile = profileOf(plot.ri);
     const { x: hx, z: hz } = vertexCentre(plot.house);
-    // edge is the edge's name, for the rolls
-    const add = (p: number[], kind: BoundaryKind, edge: string) => {
-      if (polylineToOutlineM(p, plot.house) < WALL_CLEAR_M[kind]) return;
+    // the walls a boundary keeps clear of: its house's, and any other building's near the plot
+    const box = polygonBounds(plot.outline);
+    const walls = [plot.house];
+    for (const b of buildings)
+      if (
+        b.p !== plot.house &&
+        b.x0 < box.x1 + WALLS_NEAR_M &&
+        b.x1 > box.x0 - WALLS_NEAR_M &&
+        b.z0 < box.z1 + WALLS_NEAR_M &&
+        b.z1 > box.z0 - WALLS_NEAR_M
+      )
+        walls.push(b.p);
+    const roadsNear = roadSegmentsNear(segments, box);
+    const drivewaysNear = driveways.filter(d => boxGapM(d.p, plot.outline) < 1);
+    // edge is the edge's name, for the rolls; the stretches too near a wall, in a road or across a driveway are left out
+    const add = (line: number[], kind: BoundaryKind, edge: string) => {
+      const gaps = [
+        ...nearGaps(line, walls, WALL_CLEAR_M[kind]),
+        ...roadGaps(line, roadsNear),
+        ...crossingGaps(line, drivewaysNear),
+        ...besideFenceGaps(line, fenceSegments),
+      ];
+      for (const p of cut(line, gaps)) addPiece(p, kind, edge);
+    };
+    const addPiece = (p: number[], kind: BoundaryKind, edge: string) => {
       const heightM =
         kind === BoundaryKind.HEDGE ? HEDGE_MIN_M + hash01(plot.key, edge, 'height') * HEDGE_SPREAD_M : HEIGHT_M[kind];
       const variant: 0 | 1 = hash01(plot.key, kind, 'paint') < FALU_SHARE[kind] ? 1 : 0;
       // > 0: the house's middle is right of the line's first piece (x east, z south)
       const cross = (p[2] - p[0]) * (hz - p[1]) - (p[3] - p[1]) * (hx - p[0]);
       const run = { kind, heightM, variant, key: plot.key, inward: cross > 0 ? (1 as const) : (-1 as const) };
-      // a hedge makes room for the mailboxes that stand at it
+      // room for the mailboxes that stand at it: a hedge or a wall is half as thick there, a fence leaves a gap
       const room: [number, number][] = [];
-      if (kind === BoundaryKind.HEDGE)
-        for (const m of mailboxes)
-          if (Math.abs(m.x - hx) < 60 && Math.abs(m.z - hz) < 60 && distanceToLine(p, m.x, m.z) < MAILBOX_NEAR_M) {
-            const at = nearestAlong(p, m.x, m.z);
-            room.push([at - MAILBOX_ROOM_M, at + MAILBOX_ROOM_M]);
-          }
-      for (const piece of cut(p, room)) runs.push({ ...run, p: piece });
-      for (const piece of cut(p, between(room, lineLength(p)))) runs.push({ ...run, p: piece, slim: true });
+      for (const m of mailboxes)
+        if (Math.abs(m.x - hx) < 60 && Math.abs(m.z - hz) < 60 && distanceToLine(p, m.x, m.z) < MAILBOX_NEAR_M) {
+          const at = nearestAlong(p, m.x, m.z);
+          room.push([at - MAILBOX_ROOM_M, at + MAILBOX_ROOM_M]);
+        }
+      const rank = edge === 'front' ? 0 : edge === 'back' ? 1 : 2;
+      const push = (piece: number[], slim?: true) => {
+        runs.push(slim ? { ...run, p: piece, slim } : { ...run, p: piece });
+        rankByRun.push(rank);
+      };
+      for (const piece of cut(p, room)) push(piece);
+      if (kind === BoundaryKind.HEDGE || kind === BoundaryKind.WALL)
+        for (const piece of cut(p, between(room, lineLength(p)))) push(piece, true);
     };
     const o = plot.outline;
     const n = o.length / 4;
@@ -302,7 +589,7 @@ export function layoutBoundaries(
     ];
     for (const [edge, line] of edges) add(line, pick(SIDE_MIX[profile], hash01(plot.key, edge)), edge);
   }
-  return runs;
+  return yieldOverlaps(runs, rankByRun);
 }
 
 export interface IndustrialFenceInputs {
@@ -315,6 +602,8 @@ export interface IndustrialFenceInputs {
    * out of their bounding box, and INDUSTRIAL_KEEP_OUT_M round it
    */
   keepOut?: readonly number[][];
+  /** the plots' driveways, which the fence leaves a gap for where one crosses it, as at a road */
+  driveways?: readonly { p: readonly number[]; widthM: number }[];
   inWater?(x: number, z: number): boolean;
 }
 
@@ -328,6 +617,7 @@ export function industrialFences({
   roads,
   buildings,
   keepOut = [],
+  driveways = [],
   inWater,
 }: IndustrialFenceInputs): BoundaryRun[] {
   const runs: BoundaryRun[] = [];
@@ -353,6 +643,16 @@ export function industrialFences({
           z1: Math.max(a[1], b[1]),
         };
         if (near(bounds)) segments.push(a[0], a[1], b[0], b[1], ROAD_WIDTH_M[c] / 2 + INDUSTRIAL_ROAD_CLEAR_M);
+      }
+    for (const { p, widthM } of driveways)
+      for (let i = 2; i < p.length; i += 2) {
+        const bounds = {
+          x0: Math.min(p[i - 2], p[i]),
+          x1: Math.max(p[i - 2], p[i]),
+          z0: Math.min(p[i - 1], p[i + 1]),
+          z1: Math.max(p[i - 1], p[i + 1]),
+        };
+        if (near(bounds)) segments.push(p[i - 2], p[i - 1], p[i], p[i + 1], widthM / 2 + DRIVEWAY_SPARE_M);
       }
     const free = (ax: number, az: number, bx: number, bz: number) => {
       const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
@@ -483,22 +783,35 @@ const INDEX_CELL_M = 8;
 /** a cell's number from its column and row, without a string per lookup (touching runs every physics step): fits ±1024 cells */
 const cellKey = (c: number, r: number) => (c + 1024) * 2048 + r + 1024;
 const NO_PIECES: readonly number[] = [];
+/** a knocked-off panel's span stops this short of each end (m), where the posts stand, which still count */
+const POST_CLEAR_M = 0.1;
+/**
+ * a fence's piece within this of a knocked-off panel's span (m) is the one it stood on: both lie a few centimetres into
+ * the plot from its line, while a neighbour's fence back to back on the same line stands about 0.1 m from it
+ */
+const KNOCKED_OFF_NEAR_M = 0.05;
 /** how far a boundary reaches from its line, into its plot (m): about as thick as it is drawn, a hedge's 0.7 m and a little */
 const REACH_M: Record<BoundaryKind, number> = { 0: 0.75, 1: 0.1, 2: 0.1, 3: 0.55, 4: 0.1 };
 
 /** The hedges, fences and walls by where they stand, for what a car drives into. */
 export class BoundaryIndex {
-  /** each piece: its kind and its two ends, flat [kind, ax, az, bx, bz, ...] */
+  /** each piece: its kind and its two ends, flat [kind, ax, az, bx, bz, ...], moved half its reach into its plot */
   private readonly pieces: number[] = [];
   /** the pieces in each cell, by index into `pieces` / 5 */
   private readonly cells = new Map<number, number[]>();
+  /** the spans of the fence panels knocked off their line, by panel, [ax, az, bx, bz] less a post at each end */
+  private readonly knockedOff = new Map<number, readonly number[]>();
 
-  constructor(runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[]) {
+  constructor(runs: readonly Pick<BoundaryRun, 'kind' | 'p' | 'inward'>[]) {
     for (const run of runs)
       for (let i = 0; i + 3 < run.p.length; i += 2) {
-        const [ax, az, bx, bz] = [run.p[i], run.p[i + 1], run.p[i + 2], run.p[i + 3]],
+        const reach = REACH_M[run.kind],
           n = this.pieces.length / 5,
-          reach = REACH_M[run.kind];
+          length = Math.hypot(run.p[i + 2] - run.p[i], run.p[i + 3] - run.p[i + 1]) || 1,
+          // half the reach to the plot's side, which is right of the piece's direction when inward is 1 (x east, z south)
+          shift = (run.inward * reach) / 2,
+          [sx, sz] = [(-(run.p[i + 3] - run.p[i + 1]) / length) * shift, ((run.p[i + 2] - run.p[i]) / length) * shift],
+          [ax, az, bx, bz] = [run.p[i] + sx, run.p[i + 1] + sz, run.p[i + 2] + sx, run.p[i + 3] + sz];
         this.pieces.push(run.kind, ax, az, bx, bz);
         for (
           let c = Math.floor((Math.min(ax, bx) - reach) / INDEX_CELL_M);
@@ -519,12 +832,26 @@ export class BoundaryIndex {
   }
 
   /**
-   * The kinds a circle at (x, z) of radius `r` touches, as bits: 1 << BoundaryKind. Measured from the line either side,
-   * though a boundary stands on its plot's side of it.
+   * Stops counting fence panel `id` where it stood, knocked off its line by a car in the physics world, which moves cars
+   * where the game puts them and doesn't stop them itself; the posts either side still count.
+   */
+  knockOff(id: number, panel: { x: number; z: number; rotationY: number; lengthM: number }) {
+    // three.js turns the panel's length, along its own x, to (cos, -sin) of its rotation across the ground
+    const half = Math.max(0, panel.lengthM / 2 - POST_CLEAR_M);
+    const [dx, dz] = [Math.cos(panel.rotationY) * half, -Math.sin(panel.rotationY) * half];
+    this.knockedOff.set(id, [panel.x - dx, panel.z - dz, panel.x + dx, panel.z + dz]);
+  }
+
+  /** Counts fence panel `id` again, back on its line. */
+  putBack(id: number) {
+    this.knockedOff.delete(id);
+  }
+
+  /**
+   * The kinds a circle at (x, z) of radius `r` touches, as bits: 1 << BoundaryKind. A boundary stands on its plot's side
+   * of its line, so a circle on the other side touches it only once it reaches the line.
    */
   touching(x: number, z: number, r: number) {
-    // shortcut: a hedge counts 0.75 m out on its street side too, which nobody feels in a car; measure from its middle if
-    // a person on foot ever walks along one
     let kinds = 0;
     for (let c = Math.floor((x - r) / INDEX_CELL_M); c <= Math.floor((x + r) / INDEX_CELL_M); c++)
       for (let row = Math.floor((z - r) / INDEX_CELL_M); row <= Math.floor((z + r) / INDEX_CELL_M); row++)
@@ -533,8 +860,22 @@ export class BoundaryIndex {
             p = this.pieces,
             kind = p[k] as BoundaryKind;
           if (kinds & (1 << kind)) continue;
-          if (segmentDistance(x, z, p[k + 1], p[k + 2], p[k + 3], p[k + 4]) < r + REACH_M[kind]) kinds |= 1 << kind;
+          if (segmentDistance(x, z, p[k + 1], p[k + 2], p[k + 3], p[k + 4]) >= r + REACH_M[kind] / 2) continue;
+          if (this.knockedOff.size && this.whereKnockedOff(x, z, k)) continue;
+          kinds |= 1 << kind;
         }
     return kinds;
+  }
+
+  /** True when the nearest point of piece `k` (into `pieces`) to (x, z) is where a knocked-off panel stood. */
+  private whereKnockedOff(x: number, z: number, k: number) {
+    const p = this.pieces;
+    const [ax, az, bx, bz] = [p[k + 1], p[k + 2], p[k + 3], p[k + 4]];
+    const lengthSq = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / lengthSq));
+    const [nx, nz] = [ax + (bx - ax) * t, az + (bz - az) * t];
+    for (const q of this.knockedOff.values())
+      if (segmentDistance(nx, nz, q[0], q[1], q[2], q[3]) < KNOCKED_OFF_NEAR_M) return true;
+    return false;
   }
 }
