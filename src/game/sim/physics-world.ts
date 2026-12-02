@@ -1307,10 +1307,9 @@ export class PhysicsWorld {
     const c0 = Math.floor(x / PROP_CELL_M),
       r0 = Math.floor(z / PROP_CELL_M),
       own = cellKey(c0, r0);
-    if (!this.raisedCells.has(own)) {
-      this.raisedCells.add(own);
-      this.buildRaisedCell(own);
-    }
+    // built now even when an earlier knock nearby queued it: the queue builds one cell a frame, and the prop falls first
+    this.raisedCells.add(own);
+    this.buildRaisedCell(own);
     const near: { key: number; d: number }[] = [];
     for (
       let c = Math.floor((x - RAISED_REACH_M) / PROP_CELL_M);
