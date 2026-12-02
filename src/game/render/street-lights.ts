@@ -255,7 +255,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     index: number[] = [],
     sample = new Float32Array(fine * fine),
     height = new Float32Array(perPool), // one pool's ground under each point, before POOL_LIFT_M
-    walled = new Uint8Array(perPool); // 1 where a sample within reach rises above the slope by more than a kerb
+    walled = new Uint8Array((g - 1) * (g - 1)); // 1 for a quad between a point and a sample that rises more than a kerb
   emitters.forEach((e, i) => {
     // the cone's footprint on the ground, no wider than the lamp reaches
     const across = Math.min(2 * Math.tan((e.coneDeg * Math.PI) / 360) * e.y, e.rangeM),
@@ -265,6 +265,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
       for (let b = 0; b < fine; b++) sample[a * fine + b] = groundAt(e.x - half + b * step, e.z - half + a * step);
     const first = i * perPool,
       at = (sa: number, sb: number) => sample[sa * fine + sb];
+    walled.fill(0);
     for (let a = 0; a < g; a++)
       for (let b = 0; b < g; b++) {
         const ca = 2 * a,
@@ -302,7 +303,6 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
           );
         // lifted by the most any sample within one grid step (two half steps) rises above that slope
         let lift = 0;
-        walled[a * g + b] = 0;
         for (let da = -2; da <= 2; da++)
           for (let db = -2; db <= 2; db++) {
             const sa = ca + da,
@@ -314,7 +314,11 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
                 (db < 0 ? (bx ?? ax ?? 0) : (ax ?? bx ?? 0)) * db +
                 (da < 0 ? (bz ?? az ?? 0) : (az ?? bz ?? 0)) * da);
             if (rise <= POOL_KERB_MAX_M) lift = Math.max(lift, rise);
-            else walled[a * g + b] = 1;
+            // only the quads between the point and that sample: rows a - 1 or a by the sign of da, both when it is 0
+            else
+              for (let qa = da > 0 ? a : a - 1; qa <= (da < 0 ? a - 1 : a); qa++)
+                for (let qb = db > 0 ? b : b - 1; qb <= (db < 0 ? b - 1 : b); qb++)
+                  if (qa >= 0 && qa < g - 1 && qb >= 0 && qb < g - 1) walled[qa * (g - 1) + qb] = 1;
           }
         height[a * g + b] = g0 + lift;
       }
@@ -348,9 +352,9 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
       for (let b = 0; b < g - 1; b++) {
         const p = a * g + b,
           v = first + p;
-        // a quad with a corner beside a wall or a deck would ramp over the road: leave it dark. Not a test of the corners'
+        // a quad between a point and a wall or a deck would ramp over the road: leave it dark. Not a test of the corners'
         // heights, which also count the ground's own slope across the quad
-        if (walled[p] || walled[p + 1] || walled[p + g] || walled[p + g + 1]) continue;
+        if (walled[a * (g - 1) + b]) continue;
         index.push(v, v + g, v + 1, v + 1, v + g, v + g + 1); // counter-clockwise seen from above
       }
   });
