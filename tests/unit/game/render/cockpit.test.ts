@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ClippingGroup } from 'three/webgpu';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { RenderedCar } from '../../../../src/game/render/car-meshes';
-import { Cockpit, needleAngle } from '../../../../src/game/render/cockpit';
+import { Cockpit, type CockpitDeps, needleAngle } from '../../../../src/game/render/cockpit';
 import { DECAL_NODE } from '../../../../src/game/render/paint-decals';
 import { BODY_NODE } from '../../../../src/game/render/vehicle-registry';
 
@@ -37,7 +38,7 @@ function volvo(h = 0, x = 0, z = 0) {
   return { car, sprung, body };
 }
 
-function cockpit(car: RenderedCar, inCar = true) {
+function cockpit(car: RenderedCar, inCar = true, clipGroup: CockpitDeps['clipGroup'] = null) {
   const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.8, 4200);
   const game = { inCar, pcar: car };
   const view = { lookOff: 0, camPitch: 0.34 };
@@ -57,7 +58,17 @@ function cockpit(car: RenderedCar, inCar = true) {
   const ctx = new Proxy({}, { get: () => () => {} });
   const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) } as never;
   const repainted: RenderedCar[] = [];
-  const k = new Cockpit({ camera, game, view, renderer, profiles, doc, hour: 13.5, repaint: c => repainted.push(c) });
+  const k = new Cockpit({
+    camera,
+    game,
+    view,
+    renderer,
+    clipGroup,
+    profiles,
+    doc,
+    hour: 13.5,
+    repaint: c => repainted.push(c),
+  });
   return { k, camera, game, view, renderer, repainted };
 }
 
@@ -124,6 +135,66 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     expect(glass.visible).toBe(true);
     expect((body as THREE.Mesh).material).toBe(paint);
     expect(camera.near).toBe(0.8);
+  });
+
+  // as ?lab=webgpu's renderer makes one (webgpu-renderer.ts)
+  const clipGroup = (planes: THREE.Plane[]) => {
+    const group = new ClippingGroup();
+    group.clippingPlanes = planes;
+    group.clipIntersection = true;
+    return group;
+  };
+  const clippingGroupsUnder = (o: THREE.Object3D) => {
+    let n = 0;
+    o.traverse(child => {
+      if (child instanceof ClippingGroup) n++;
+    });
+    return n;
+  };
+
+  it('hangs each painted mesh in a clipping group of its own for a renderer that clips by group, and puts it back', () => {
+    const { car, sprung, body } = volvo();
+    const { k } = cockpit(car, true, clipGroup);
+    const painted: THREE.Mesh[] = [];
+    body.traverse(o => {
+      if (o instanceof THREE.Mesh && (o.name === BODY_NODE || o.name.startsWith(`${BODY_NODE}_`))) painted.push(o);
+    });
+    expect(painted.length).toBeGreaterThan(0);
+    const parents = painted.map(m => m.parent);
+    car.mesh.updateMatrixWorld(true);
+    const placed = painted.map(m => m.matrixWorld.clone());
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    expect(clippingGroupsUnder(sprung)).toBe(painted.length);
+    car.mesh.updateMatrixWorld(true);
+    painted.forEach((m, i) => {
+      const group = m.parent as ClippingGroup;
+      expect(group).toBeInstanceOf(ClippingGroup);
+      expect(group.parent).toBe(parents[i]); // where the mesh hung
+      expect(m.matrixWorld.equals(placed[i])).toBe(true); // so it sits where it sat
+    });
+    // the planes are the body's cut in the world, moved with the car every frame: the belt line's keeps what is under it
+    const [belt] = (painted[0].parent as ClippingGroup).clippingPlanes;
+    expect(belt.normal.y).toBeCloseTo(-1, 5);
+    k.update(); // the group between the body and its springs doesn't read as another body: still the same seat
+    expect(k.inside).toBe(true);
+    expect(clippingGroupsUnder(sprung)).toBe(painted.length);
+    k.toggle();
+    k.update();
+    painted.forEach((m, i) => {
+      expect(m.parent).toBe(parents[i]);
+    });
+    expect(clippingGroupsUnder(sprung)).toBe(0);
+  });
+
+  it('makes no clipping group for a renderer that clips by the material', () => {
+    const { car, sprung } = volvo();
+    const { k } = cockpit(car);
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    expect(clippingGroupsUnder(sprung)).toBe(0);
   });
 
   it('keeps a shader patch on the clipped paint, so a metallic paint still sparkles from inside', () => {

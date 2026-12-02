@@ -75,6 +75,11 @@ export interface CockpitDeps {
   view: Pick<ViewState, 'lookOff' | 'camPitch'>;
   profiles: Readonly<Record<string, CarProfile>>; // the simple cars' side profiles (models.ts' PROFILES)
   renderer: Pick<THREE.WebGLRenderer, 'localClippingEnabled'>; // clips your own car's body at the belt line
+  /**
+   * For a renderer that ignores a material's clipping planes (?lab=webgpu's): makes a group that cuts what hangs in it
+   * where all the planes agree (webgpu-renderer.ts). Null for WebGLRenderer, which clips by the material.
+   */
+  clipGroup: ((planes: THREE.Plane[]) => THREE.Group) | null;
   doc: Pick<Document, 'createElement'>; // the dials' canvas
   readonly hour: number; // the clock on the dashboard: the day cycle's hour (DayClock.hour)
   repaint(car: RenderedCar): void; // gives the model its car's paint again (VehicleVisuals.paint), after a respray inside
@@ -272,6 +277,7 @@ export class Cockpit {
     mesh: THREE.Mesh;
     material: THREE.Material | THREE.Material[];
     clones: THREE.Material | THREE.Material[];
+    group: THREE.Group | null; // what the mesh hangs in while inside, for a renderer that clips by group
   }[] = [];
   // in the body's frame, what of the body is cut away: what is over the belt line, behind the windscreen's foot and ahead of
   // the rear window, all three, so the bonnet and the boot lid stay where they rise over the belt line (most cars' do)
@@ -324,7 +330,9 @@ export class Cockpit {
   // the part of the car that shows and rides its springs: the loaded model's, else the simple car
   private visibleBody(car: RenderedCar): THREE.Object3D | null {
     const model = car.mesh.getObjectByName(BODY_NODE);
-    let shown = model?.parent ?? null; // the sprung group the model's body sits in (vehicle-visuals.ts)
+    // the sprung group the model's body sits in (vehicle-visuals.ts), past the group that clips it while inside
+    const holder = model?.parent ?? null;
+    let shown = holder && this.clipped.some(c => c.group === holder) ? holder.parent : holder;
     for (let o = shown; o && o !== car.mesh; o = o.parent) if (!o.visible) shown = null;
     return shown ?? car.body;
   }
@@ -360,9 +368,19 @@ export class Cockpit {
           customProgramCacheKey: m.customProgramCacheKey,
         });
       const clones = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
-      this.clipped.push({ mesh: o, material: o.material, clones });
+      this.clipped.push({ mesh: o, material: o.material, clones, group: null });
       o.material = clones;
     });
+    // after the walk over the body, as this moves the meshes it walked. Each mesh goes into a group of its own, where it
+    // hung, so nothing else under the body (the interior, the trim) is cut. The clones keep their planes, which such a
+    // renderer ignores, as the respray tells a clipped clone by them (VehicleVisuals.paint)
+    const { clipGroup } = this.g;
+    if (clipGroup)
+      for (const c of this.clipped) {
+        c.group = clipGroup(this.clips);
+        c.mesh.parent?.add(c.group);
+        c.group.add(c.mesh);
+      }
     const { camera } = this.g;
     this.normalNear = camera.near;
     camera.near = NEAR_INSIDE_M;
@@ -376,7 +394,10 @@ export class Cockpit {
     for (const o of this.hiddenGlass) o.visible = true;
     this.hiddenGlass.length = 0;
     let resprayed = false; // inside, a respray goes onto the clipped clones: the materials put back still wear the old paint
-    for (const { mesh, material, clones } of this.clipped) {
+    for (const { mesh, material, clones, group } of this.clipped) {
+      // back where it hung, unless it was taken away meanwhile (a decal that was peeled off)
+      if (group && mesh.parent === group) group.parent?.add(mesh);
+      group?.removeFromParent();
       // a respray of the simple car swaps in its new paint's material (CarMeshes.repaint): it stays. A model's respray recolours
       // the clones where they are, but hands a multi-material mesh a new array of them, so each slot is compared, not the array
       const was = [material].flat(),

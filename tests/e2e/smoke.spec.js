@@ -352,8 +352,8 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/index.html?lab=webgpu');
     // a renderer that fails to start only warns and the page draws with WebGL, so wait for the lab's own renderer.
-    // Software WebGL in CI has no WebGPU, so this is the fallback there. The page waits for it before Start does
-    // anything, and the test hook comes after Start's handler, so once it names a backend, Start works
+    // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
+    // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
       .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
       .toMatch(/^(webgpu|webgl2)$/);
