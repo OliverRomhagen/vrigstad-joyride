@@ -187,6 +187,17 @@ export class BuildingIndex {
     return hit;
   }
 
+  /**
+   * Gives the footprint at `index` (as `footprints` numbers them, not `data.b`) a new outline, which collides from now on:
+   * also one that `stopColliding` had stopped.
+   */
+  replaceFootprint(index: number, p: number[]) {
+    this.stopColliding(index);
+    const { x0, x1, z0, z1 } = polygonBounds(p);
+    this.footprints[index] = { p, x0, x1, z0, z1 };
+    fileInGrid(this.grid, index, { x0, x1, z0, z1 });
+  }
+
   /** Stops the footprint at `index` from colliding; it stays in `footprints`. For a building the game rebuilds as walls you can pass between. */
   stopColliding(index: number) {
     // a cell left empty is dropped: readers such as the cat spawn take a non-empty list as having a house in it
@@ -203,6 +214,12 @@ function addTo(list: Footprint[], grid: Map<string, number[]>, p: number[]) {
   const { x0, x1, z0, z1 } = polygonBounds(p);
   const index = list.length;
   list.push({ p, x0, x1, z0, z1 });
+  fileInGrid(grid, index, { x0, x1, z0, z1 });
+  return index;
+}
+
+// lists index in every grid cell the bounds touch
+function fileInGrid(grid: Map<string, number[]>, index: number, { x0, x1, z0, z1 }: Bounds) {
   for (let x = Math.floor(x0 / BUILDING_CELL_M); x <= Math.floor(x1 / BUILDING_CELL_M); x++) {
     for (let z = Math.floor(z0 / BUILDING_CELL_M); z <= Math.floor(z1 / BUILDING_CELL_M); z++) {
       const k = x + ',' + z;
@@ -214,7 +231,6 @@ function addTo(list: Footprint[], grid: Map<string, number[]>, p: number[]) {
       cell.push(index);
     }
   }
-  return index;
 }
 
 // pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid; true on contact
