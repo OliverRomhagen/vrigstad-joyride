@@ -110,7 +110,7 @@ export class DriftFx {
     const { groundAt, profiles, turboAt } = this.g,
       { sparks, flame, rnd } = this;
     const on = !!c && !c.wet && (c.drift !== 0 || Math.abs(c.slip) > 0.3),
-      back = c ? (c.type === 'traktor' ? 1.5 : profiles[c.type].wz[1]) : 0,
+      back = c ? (c.type === 'traktor' ? 1.5 : (profiles[c.type]?.wz[1] ?? 0)) : 0, // shortcut: a two-wheeler has no profile, so its smoke starts from its middle (#299)
       p = at ?? c;
     const fx = p ? Math.sin(p.h) : 0,
       fz = p ? -Math.cos(p.h) : 0;
