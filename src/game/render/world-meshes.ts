@@ -16,7 +16,8 @@ import { SidewalkMesh } from '../../world/mesh/sidewalk-mesh';
 import { TerrainMesh } from '../../world/mesh/terrain';
 import { WaterMaterial } from '../../world/mesh/water-material';
 import { WaterSurface } from '../../world/mesh/water-surface';
-import { pointInPolygon as inPoly } from '../../world/polygon';
+import { pointInPolygon as inPoly, polygonArea } from '../../world/polygon';
+import { hash01 } from '../../world/random';
 import type { RoadNetwork } from '../../world/roads';
 import type { ShoreLayout } from '../../world/shore';
 import type { StreetscapeLayout } from '../../world/streetscape';
@@ -190,6 +191,11 @@ const CORNER_OUT_M = 0.07,
 export interface BuildingMeshOptions {
   rnd(): number;
   pick<T>(a: readonly T[]): T;
+  /**
+   * The keys (world/edits.ts) of the houses the builder added, which are the last of `D.b`: they take their colours from a
+   * hash of the key, not from rnd(), so adding one doesn't shift the rolls after it.
+   */
+  addedKeys?: readonly string[];
   maxAnisotropy: number;
   /** A point inside each building to leave out, because the game draws it itself: Skroten's workshop and carport (render/skroten.ts). */
   skip?: readonly { x: number; z: number }[];
@@ -219,6 +225,7 @@ export function addBuildings(
     pick,
     maxAnisotropy,
     skip = [],
+    addedKeys = [],
     flatWalls = false,
     boardSeams = false,
     toonWindows = false,
@@ -333,14 +340,27 @@ export function addBuildings(
       );
       for (let i = 0; i < pos.length; i += 3) emit(pos[i], pos[i + 1], pos[i + 2], k);
     };
-    // the colours roll rnd() once or twice per house, in data order, before any tree spot
-    const colours = ({ building: b, area }: BuildingShape) => {
-      c.set(
-        b.k === 2 ? '#9c3a2c' : b.k ? '#efece3' : area > TIMBER_MAX_M2 ? pick(big) : pick(house),
-      ).convertSRGBToLinear();
-      if (b.colour) c.set(b.colour).convertSRGBToLinear(); // a builder edit (world/edits.ts), after the pick so the rolls don't move
-      c2.set(b.k === 2 ? '#a8573f' : b.k ? '#3f4447' : rnd() < 0.35 ? '#4d4a48' : '#a8573f').convertSRGBToLinear();
-      if (isSkipped(b.p)) return null; // after the rolls above, so the houses after it keep their colours
+    // the colours roll rnd() once or twice per house, in data order, before any tree spot, and a house added by the
+    // builder takes them from a hash of its key instead, so adding one doesn't shift any later roll (world/edits.ts)
+    const addedFrom = D.b.length - addedKeys.length;
+    const rolled = D.b.map((b, i) => {
+      if (b.k) return { wall: b.k === 2 ? '#9c3a2c' : '#efece3', roof: b.k === 2 ? '#a8573f' : '#3f4447' };
+      const walls = polygonArea(b.p) > TIMBER_MAX_M2 ? big : house;
+      if (i >= addedFrom) {
+        const key = addedKeys[i - addedFrom];
+        return {
+          wall: walls[Math.floor(hash01(key, 'wall') * walls.length)],
+          roof: hash01(key, 'roof') < 0.35 ? '#4d4a48' : '#a8573f',
+        };
+      }
+      return { wall: pick(walls), roof: rnd() < 0.35 ? '#4d4a48' : '#a8573f' };
+    });
+    let shown = 0; // forEachBuilding visits every building once, in data order
+    const colours = ({ building: b }: BuildingShape) => {
+      const { wall, roof } = rolled[shown++];
+      c.set(b.colour || wall).convertSRGBToLinear(); // a builder edit (world/edits.ts) paints the walls over the roll
+      c2.set(roof).convertSRGBToLinear();
+      if (isSkipped(b.p)) return null; // the rolls are made, so the houses after it keep their colours
       c3.copy(c).multiplyScalar(flatWalls ? 1 : 0.62); // walls darken towards the ground, unless flat for the toon style's bands
       return paint;
     };

@@ -56,6 +56,19 @@ describe('applyBuildingEdits', () => {
     expect(input[0].colour).toBeUndefined();
   });
 
+  it("lists each building's key by index: the base keys, then the added houses' in the order they were added", () => {
+    const { buildings, keys } = applyBuildingEdits(
+      [near, far],
+      [
+        { op: 'add', at: [80, 20], w: 8, d: 6, h: 5, note: 'new house' },
+        { op: 'translate', at: [5, 5], dx: 100, dz: 0, note: 'moved away' },
+        { op: 'add', at: [-30, 10.5], w: 8, d: 6, h: 5, note: 'another' },
+      ],
+    );
+    expect(keys).toEqual(['5,5', '50,50', '80,20', '-30,10.5']);
+    expect(keys).toHaveLength(buildings.length);
+  });
+
   it('throws when two buildings share a key', () => {
     expect(() => applyBuildingEdits([near, { ...near }], [])).toThrow(/share the edit key 5,5/);
   });

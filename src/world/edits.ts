@@ -25,10 +25,11 @@ const BUILDING_EDITS: readonly BuildingEdit[] = [
 export function withBuildingEdits(
   data: WorldData,
   edits: readonly BuildingEdit[] = BUILDING_EDITS,
-): { data: WorldData; unmatched: BuildingEdit[] } {
-  if (edits.length === 0) return { data, unmatched: [] };
-  const { buildings, unmatched } = applyBuildingEdits(data.b, edits);
-  return { data: { ...data, b: buildings }, unmatched };
+): { data: WorldData; unmatched: BuildingEdit[]; addedKeys: string[] } {
+  if (edits.length === 0) return { data, unmatched: [], addedKeys: [] };
+  const { buildings, unmatched, keys } = applyBuildingEdits(data.b, edits);
+  // the houses the edits added are the tail of the list: their keys let the renderer colour them by hash, not by the roll
+  return { data: { ...data, b: buildings }, unmatched, addedKeys: keys.slice(data.b.length) };
 }
 
 /** A building's key: the mean of its corners, rounded to 0.5 m. Computed from the base data, before any edit moves it. */
@@ -77,6 +78,8 @@ export interface AppliedBuildingEdits {
   buildings: Building[];
   /** edits that matched no building: the data changed, or the edit is stale. Warn about them; don't drop them silently. */
   unmatched: BuildingEdit[];
+  /** each building's edit key by its index in `buildings`: the base key for a base house, the add's key for an added one */
+  keys: string[];
 }
 
 /**
@@ -88,10 +91,12 @@ export function applyBuildingEdits(
   edits: readonly BuildingEdit[],
 ): AppliedBuildingEdits {
   const byKey = new Map<string, number>();
+  const keys: string[] = [];
   buildings.forEach((b, i) => {
     const key = buildingKey(b.p);
     if (byKey.has(key)) throw new Error(`two buildings share the edit key ${key}`);
     byKey.set(key, i);
+    keys.push(key);
   });
   const out = buildings.map(b => ({ ...b }));
   const unmatched: BuildingEdit[] = [];
@@ -104,6 +109,7 @@ export function applyBuildingEdits(
       }
       out.push({ p: footprintRect(edit.at[0], edit.at[1], edit.w, edit.d), h: edit.h, k: 0, colour: edit.colour });
       byKey.set(key, out.length - 1);
+      keys.push(key);
       continue;
     }
     const i = byKey.get(key);
@@ -124,7 +130,7 @@ export function applyBuildingEdits(
       if (b.g) b.g = [b.g[0] + edit.dx, b.g[1] + edit.dz, b.g[2] + edit.dx, b.g[3] + edit.dz, b.g[4]];
     }
   }
-  return { buildings: out, unmatched };
+  return { buildings: out, unmatched, keys };
 }
 
 /** The mean of a footprint's corners: the point the walls turn about, so the roof turns with them. */
