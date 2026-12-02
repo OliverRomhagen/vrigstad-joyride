@@ -1,1 +1,0 @@
-import{t as e}from"./C9KLw5Js.js";import"./B_VBSpIA.js";var t=e(`/`).replace(/wiki\/$/,``),n=`${t}map.html`;export{n,t};
