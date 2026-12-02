@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { NodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, NodeMaterial, PointsNodeMaterial } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { Sky } from '#game/render/sky';
+import { StreetLights } from '#game/render/street-lights';
 import { portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
 import { DEFAULT_CLOUDS } from '#world/clouds';
 import { WaterMaterial } from '#world/mesh/water-material';
@@ -34,7 +35,7 @@ describe('portScene (?lab=webgpu)', () => {
   it('swaps the sky and the water for their TSL ports, and leaves ordinary materials to the renderer', () => {
     const { scene, sky, lake, water, plain } = stage();
     const plainMaterial = plain.material;
-    portScene(scene, sky, [lake]);
+    portScene(scene, sky, [lake], null);
     expect(sky.mesh.material).toBeInstanceOf(NodeMaterial);
     expect(water.material).toBeInstanceOf(WaterNodeMaterial);
     expect(plain.material).toBe(plainMaterial);
@@ -42,7 +43,7 @@ describe('portScene (?lab=webgpu)', () => {
 
   it('hides a mesh whose hand-written shader has no port, and names it', () => {
     const { scene, sky, lake, custom } = stage();
-    expect(portScene(scene, sky, [lake])).toEqual(['streaks']);
+    expect(portScene(scene, sky, [lake], null)).toEqual(['streaks']);
     expect(custom.visible).toBe(false);
   });
 
@@ -51,7 +52,7 @@ describe('portScene (?lab=webgpu)', () => {
     const glsl = sky.mesh.material,
       freed = vi.fn();
     glsl.addEventListener('dispose', freed);
-    portScene(scene, sky, [lake]);
+    portScene(scene, sky, [lake], null);
     expect(freed).toHaveBeenCalledOnce();
     const node = water.material as unknown as WaterNodeMaterial,
       nodeFreed = vi.fn();
@@ -69,9 +70,62 @@ describe('portScene (?lab=webgpu)', () => {
       },
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(portScene(scene, sky, [lake])).toEqual(['sky', 'streaks']);
+    expect(portScene(scene, sky, [lake], null)).toEqual(['sky', 'streaks']);
     expect(sky.mesh.visible).toBe(false);
     expect(water.material).toBeInstanceOf(WaterNodeMaterial);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
+
+describe('portScene: the street lamps (?lab=webgpu)', () => {
+  const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
+  function lamps(scene: THREE.Scene) {
+    const lights = new StreetLights({
+      scene,
+      doc,
+      emitters: [{ id: 'lamp-0', x: 0, y: 6.4, z: -1.25, footX: 0, footZ: 0, coneDeg: 120, rangeM: 18 }],
+      groundAt: () => 0,
+      luminaire: new THREE.MeshLambertMaterial(),
+    });
+    const pools = scene.children.find(o => o.name === 'street-lights:pools') as THREE.Mesh,
+      halos = scene.children.find(o => o.name === 'street-lights:halos') as THREE.Points;
+    return { lights, pools, halos };
+  }
+
+  it('swaps the pools and halos for node materials with their settings and frees the old ones', () => {
+    const { scene, sky, lake } = stage();
+    const { lights, pools, halos } = lamps(scene);
+    const oldPools = pools.material as THREE.MeshBasicMaterial,
+      oldHalos = halos.material as THREE.PointsMaterial,
+      freed = vi.fn();
+    oldPools.addEventListener('dispose', freed);
+    oldHalos.addEventListener('dispose', freed);
+    expect(portScene(scene, sky, [lake], lights)).toEqual(['streaks']);
+    const pool = pools.material as MeshBasicNodeMaterial,
+      halo = halos.material as PointsNodeMaterial;
+    expect(pool).toBeInstanceOf(MeshBasicNodeMaterial);
+    expect(halo).toBeInstanceOf(PointsNodeMaterial);
+    expect(pool.blending).toBe(THREE.AdditiveBlending);
+    expect(pool.polygonOffsetFactor).toBe(oldPools.polygonOffsetFactor);
+    expect(pool.map).toBe(oldPools.map);
+    expect(halo.size).toBe(oldHalos.size);
+    expect(halo.toneMapped).toBe(false);
+    expect(Object.hasOwn(pool, 'setupFog')).toBe(true); // its own fog, toward black
+    expect(freed).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the lamps as they were, and warns, when their port fails', () => {
+    const { scene, sky, lake } = stage();
+    const { pools, halos } = lamps(scene);
+    const before = [pools.material, halos.material];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    portScene(scene, sky, [lake], {
+      portMaterials: () => {
+        throw new Error('a setting the port expects is gone');
+      },
+    });
+    expect([pools.material, halos.material]).toEqual(before);
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
   });

@@ -15,6 +15,8 @@ import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GpuBackend } from './gpu-backend';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
+import type { StreetLights } from './street-lights';
+import { expFog, haloNodeMaterial, poolNodeMaterial } from './street-lights-node';
 
 /**
  * How long the page waits for WebGPU's device before it draws with a WebGLRenderer instead (ms). The game waits on the
@@ -157,8 +159,22 @@ function disposeQuietly(renderer: WebGPURenderer) {
  * builds the shader at the first render, where a mistake in the port still fails. The materials swapped out are freed
  * when their owner frees its own, so dispose() frees the ones in use.
  */
-export function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMaterial[]): string[] {
+export function portScene(
+  scene: THREE.Scene,
+  sky: Sky,
+  water: readonly WaterMaterial[],
+  lamps: Pick<StreetLights, 'portMaterials'> | null,
+): string[] {
   const hidden = new Set<string>();
+  // the lamps' pools and halos fade to black in the fog; a port that fails leaves three's own conversion of them, drawn
+  // with the fog's pale colour, as before the port
+  const fog = expFog(scene);
+  if (lamps && fog)
+    try {
+      lamps.portMaterials((pools, halos) => [poolNodeMaterial(pools, fog), haloNodeMaterial(halos, fog)]);
+    } catch (err) {
+      console.warn("Lab: webgpu could not port the street lamps' fog", err);
+    }
   try {
     const glsl = sky.mesh.material;
     sky.mesh.material = skyNodeMaterial(sky.uniforms, sky.defines);
