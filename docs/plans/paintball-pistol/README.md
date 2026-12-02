@@ -51,22 +51,30 @@ two legs to rest it on.
 ![Air pistol 3 alone](air-tier-3.png)
 ![Air pistol 3 in the hand](air-tier-3-hand.png)
 
+A second version to compare, with the same tube lying along the gun's right side, level with the barrel. The hose
+moves to the left side. `?model=ls1` to `ls3`.
+
+![Air pistol 1 with its glass along the side](air-side-tier-1.png)
+![Air pistol 2 with its glass along the side](air-side-tier-2.png)
+![Air pistol 3 with its glass along the side](air-side-tier-3.png)
+
 ### The sprayer
 
-Short and boxy, in teal, for many shots fast. The grip stands straight under the middle of the body and a long glass
-magazine of paintballs hangs out of it, below the fist.
+Short and boxy, in teal, the size of a machine pistol, for many shots fast. The grip stands straight under the middle
+of the body and a long glass magazine of paintballs hangs out of it, below the fist. The gas lies along the top, and
+each tier adds a barrel.
 
-**Sprayer 1** has a short magazine of three and a gas cartridge along its top.
+**Sprayer 1** has one barrel and a short magazine of three.
 
 ![Sprayer 1 alone](spray-tier-1.png)
 ![Sprayer 1 in the hand](spray-tier-1-hand.png)
 
-**Sprayer 2** has a magazine of five and a gas bottle out the back as a stock.
+**Sprayer 2** has two barrels side by side and a magazine of five.
 
 ![Sprayer 2 alone](spray-tier-2.png)
 ![Sprayer 2 in the hand](spray-tier-2-hand.png)
 
-**Sprayer 3** has a magazine of seven that curves forward, a brass-ringed shroud round the barrel, a grip under the
+**Sprayer 3** has three barrels in a brass-ringed bundle, a magazine of seven that curves forward, a grip under the
 front and a second hose.
 
 ![Sprayer 3 alone](spray-tier-3.png)

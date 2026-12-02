@@ -581,7 +581,9 @@ function tier(level: 1 | 2 | 3): Draft {
 // three and iron sights; 2 a counted tube (a brass ring between each ball, a plunger on top), a longer barrel and a
 // small sighting tube; 3 the same tube in a brass cage, the longest barrel with a weight at the muzzle, a full scope
 // and two legs to rest it on.
-function airTier(level: 1 | 2 | 3): Draft {
+// With sideGlass, a second version to compare: the same tube lies along the gun's right side, level with the barrel,
+// and the hose moves to the left.
+function airTier(level: 1 | 2 | 3, sideGlass = false): Draft {
   const enamel = '#e9e2cf',
     metal = level === 1 ? STEEL_LIGHT : BRASS,
     w = 0.024,
@@ -596,10 +598,17 @@ function airTier(level: 1 | 2 | 3): Draft {
     ballCount = level === 1 ? 3 : 4,
     glassM = ballCount * 0.033 + 0.01,
     footM = 0.012,
-    // a point t metres up a tube's axis from the middle of its foot, the tube standing x to the side
-    along = (t: number, x: number): Point => [x, deckY + 0.02 + t * Math.cos(lean), 0.03 + t * Math.sin(lean)],
+    tilt = sideGlass ? -Math.PI / 2 : lean, // lying along the side, the tube points forward
+    sideX = w + glassR + 0.006,
+    hoseSide = sideGlass ? -1 : 1,
+    // a point t metres up the tube's axis from the middle of its foot, and off metres to its side (above it, when it
+    // lies along the gun)
+    along = (t: number, off: number): Point =>
+      sideGlass
+        ? [sideX, by + 0.002 + off, 0.04 - t]
+        : [off, deckY + 0.02 + t * Math.cos(lean), 0.03 + t * Math.sin(lean)],
     cap = (t: number, heightM: number, radiusM: number, x: number) =>
-      new THREE.CylinderGeometry(radiusM, radiusM, heightM, 12).rotateX(lean).translate(...along(t, x)),
+      new THREE.CylinderGeometry(radiusM, radiusM, heightM, 12).rotateX(tilt).translate(...along(t, x)),
     tubeXs = [0],
     ballAt = (i: number) => footM / 2 + 0.004 + BALL_R_M + i * 0.033,
     topM = footM / 2 + glassM + 0.005,
@@ -630,8 +639,10 @@ function airTier(level: 1 | 2 | 3): Draft {
       [tubeZ(-0.1, gasEndZ, 0.016, 0.016, gasY), STEEL_LIGHT],
       [tubeZ(gasEndZ, gasEndZ - 0.018, 0.018, 0.018, gasY), metal],
       [box(0.008, 0.04, 0.008, 0, (by + gasY) / 2, gasEndZ + 0.05), STEEL],
-      // the block on the body's top that the glass stands in
-      [box(tubeXs.length * 0.046 + 0.004, 0.02, 0.056, 0, deckY + 0.006, 0.03), STEEL],
+      // what holds the glass: a block on the body's top that it stands in, or two brackets on the body's side
+      ...(sideGlass
+        ? [0.015, -0.06].map((z): Part => [box(0.02, 0.016, 0.014, w + 0.006, by + 0.002, z), STEEL])
+        : [[box(0.05, 0.02, 0.056, 0, deckY + 0.006, 0.03), STEEL] as Part]),
       ...tubeXs.flatMap((x): Part[] => [
         [cap(0, footM, glassR + 0.004, x), STEEL_LIGHT],
         [cap(topM, 0.012, glassR + 0.003, x), metal],
@@ -642,10 +653,10 @@ function airTier(level: 1 | 2 | 3): Draft {
         hose(
           [
             [0.0, 0.062, 0.084],
-            [w + 0.012, 0.058, 0.055],
-            [w + 0.02, 0.052, -0.03],
-            [w + 0.008, 0.048, -0.1],
-            [0.014, gasY, -0.13],
+            [hoseSide * (w + 0.012), 0.058, 0.055],
+            [hoseSide * (w + 0.02), 0.052, -0.03],
+            [hoseSide * (w + 0.008), 0.048, -0.1],
+            [hoseSide * 0.014, gasY, -0.13],
           ],
           HOSE_R_M * 0.85,
         ),
@@ -676,7 +687,7 @@ function airTier(level: 1 | 2 | 3): Draft {
       ...[-1, 1].map(
         (side): Part => [
           new THREE.BoxGeometry(0.004, glassM, 0.006)
-            .rotateX(lean)
+            .rotateX(tilt)
             .translate(...along(glassMidM, side * (glassR + 0.003))),
           BRASS,
         ],
@@ -704,8 +715,10 @@ function airTier(level: 1 | 2 | 3): Draft {
         ],
       ),
       [box(0.03, 0.012, 0.014, 0, gasY - 0.014, legZ), BRASS],
-      // a second hose, along the left side
-      [
+    );
+    // a second hose, along the left side, unless the first is already there
+    if (!sideGlass)
+      parts.push([
         hose(
           [
             [-0.01, 0.07, 0.084],
@@ -717,26 +730,42 @@ function airTier(level: 1 | 2 | 3): Draft {
           HOSE_R_M * 0.85,
         ),
         HOSE_DARK,
-      ],
-    );
+      ]);
   }
   const glass = mergeGeo(tubeXs.map((x): Part => [cap(glassMidM, glassM, glassR, x), GLASS]));
-  return { name: `Air pistol ${level}`, parts, glass };
+  return { name: sideGlass ? `Air pistol ${level}, side glass` : `Air pistol ${level}`, parts, glass };
 }
 
-// The third gun, a short boxy one that sprays: the grip stands straight under the middle of the body, and a long
-// glass magazine of paintballs hangs out of it, below the fist. 1 has a short magazine and a gas cartridge on its
-// top; 2 a longer magazine and a gas bottle out the back as a stock; 3 a magazine that curves forward, a shroud
-// round the barrel, a grip under the front, brass and a second hose.
+// The third gun, a short boxy one that sprays, the size of a machine pistol: the grip stands straight under the
+// middle of the body, and a long glass magazine of paintballs hangs out of it, below the fist. The gas lies along its
+// top on every tier, and each tier adds a barrel: 1 has one and a short magazine; 2 two side by side and a longer
+// magazine; 3 three in a bundle, a magazine that curves forward, a grip under the front, brass and a second hose.
 function sprayTier(level: 1 | 2 | 3): Draft {
   const enamel = '#2f7f78',
     metal = level === 3 ? BRASS : STEEL_LIGHT,
     w = 0.028,
     by = 0.068,
-    r = 0.015,
     deckY = 0.106, // the body's real top, its rounded edge counted
-    frontZ = -0.176,
-    muzzleZ = level === 3 ? -0.31 : -0.25,
+    frontZ = -0.121,
+    muzzleZ = level === 3 ? -0.215 : -0.2,
+    // each barrel's radius, and where it sits across the gun (x) and over the middle one's height (y)
+    barrelR = [0.015, 0.012, 0.011][level - 1],
+    barrels = (
+      [
+        [[0, 0]],
+        [
+          [-0.013, 0],
+          [0.013, 0],
+        ],
+        [
+          [0, 0.013],
+          [-0.012, -0.008],
+          [0.012, -0.008],
+        ],
+      ] as const
+    )[level - 1],
+    gasR = [0.013, 0.016, 0.018][level - 1],
+    gasY = deckY + gasR + 0.007,
     magZ = 0.045,
     magTopY = -0.1,
     magR = 0.02,
@@ -751,12 +780,12 @@ function sprayTier(level: 1 | 2 | 3): Draft {
       [
         slab(
           [
-            [0.1, 0.036],
-            [0.106, 0.09],
-            [0.096, 0.1],
-            [-0.16, 0.1],
-            [-0.17, 0.09],
-            [-0.17, 0.036],
+            [0.085, 0.036],
+            [0.091, 0.09],
+            [0.081, 0.1],
+            [-0.105, 0.1],
+            [-0.115, 0.09],
+            [-0.115, 0.036],
           ],
           w,
           0.006,
@@ -768,66 +797,49 @@ function sprayTier(level: 1 | 2 | 3): Draft {
       [box(0.05, 0.07, 0.04, 0, -0.04, magZ), level === 1 ? '#3a3f44' : WOOD],
       [tubeY(magTopY - 0.012, magTopY + 0.004, magR + 0.005, magR + 0.005, magZ), metal],
       ...trigger(metal),
-      [tubeZ(frontZ + 0.01, muzzleZ, r, r, by), STEEL],
-      [tubeZ(muzzleZ - 0.0005, muzzleZ - 0.0015, r - 0.004, r - 0.004, by), BORE],
-      // the knob to cock it, and the sights
-      [box(0.016, 0.014, 0.024, w + 0.006, 0.082, -0.06), metal],
-      [box(0.02, 0.012, 0.008, 0, deckY + 0.006, 0.085), STEEL],
-      [box(0.006, 0.014, 0.008, 0, deckY + 0.007, -0.15), STEEL],
+      ...barrels.flatMap(([x, y]): Part[] => [
+        [tubeZ(frontZ + 0.01, muzzleZ, barrelR, barrelR, by + y).translate(x, 0, 0), STEEL],
+        [tubeZ(muzzleZ - 0.0005, muzzleZ - 0.0015, barrelR - 0.004, barrelR - 0.004, by + y).translate(x, 0, 0), BORE],
+      ]),
+      // the knob to cock it, and the front sight
+      [box(0.016, 0.014, 0.024, w + 0.006, 0.082, -0.03), metal],
+      [box(0.006, 0.014, 0.008, 0, deckY + 0.007, -0.105), STEEL],
       // the magazine's end cap
       [
         new THREE.CylinderGeometry(magR + 0.003, magR + 0.003, 0.012, 12).rotateX(endLean).translate(...magAt(1)),
         metal,
       ],
       ...balls(Array.from({ length: ballCount }, (_, i) => magAt((0.01 + BALL_R_M + i * 0.033) / magM))),
-    ];
-  if (level === 1)
-    parts.push(
-      // a gas cartridge along the top, in two saddles, and its hose into the body's back
-      ...bottle(0.05, -0.07, 0.014, deckY + 0.02, BARE_STEEL, STEEL),
-      ...[0.02, -0.06].map((z): Part => [box(0.026, 0.012, 0.01, 0, deckY + 0.004, z), STEEL_LIGHT]),
+      // the gas along the top, in two saddles, and its hose into the body's back
+      ...bottle(0.045, -0.06, gasR, gasY, level === 3 ? '#d8452f' : BARE_STEEL, level === 3 ? BRASS : STEEL),
+      ...[0.02, -0.045].map((z): Part => [box(0.026, 0.014, 0.01, 0, deckY + 0.004, z), STEEL_LIGHT]),
       [
         hose([
-          [0, deckY + 0.02, 0.056],
-          [0.012, deckY + 0.024, 0.09],
-          [0.016, 0.09, 0.118],
-          [0, 0.07, 0.108],
-        ]),
-        HOSE_DARK,
-      ],
-    );
-  else
-    parts.push(
-      // a gas bottle out the back, as a stock, and its hose round the right side into the body
-      [tubeZ(0.104, 0.13, 0.012, 0.012, 0.07, 8), metal],
-      [tubeZ(0.13, 0.27, 0.024, 0.024, 0.07), level === 3 ? '#d8452f' : BARE_STEEL],
-      [new THREE.SphereGeometry(0.024, 12, 6).translate(0, 0.07, 0.27), level === 3 ? '#d8452f' : BARE_STEEL],
-      [
-        hose([
-          [0.02, 0.07, 0.14],
-          [0.05, 0.062, 0.12],
-          [w + 0.024, 0.056, 0.05],
-          [w + 0.016, 0.06, -0.02],
-          [w, 0.064, -0.05],
+          [0, gasY, 0.051],
+          [0.012, gasY + 0.004, 0.078],
+          [0.016, 0.09, 0.103],
+          [0, 0.07, 0.093],
         ]),
         level === 3 ? '#f2c84b' : HOSE_DARK,
       ],
-    );
+    ];
+  // a band that holds the barrels together at the muzzle
+  if (level === 2) parts.push([box(0.058, 0.03, 0.01, 0, by, muzzleZ + 0.016), metal]);
   if (level === 3)
     parts.push(
-      // a shroud round the barrel, ringed with brass, and a grip under the front
-      [tubeZ(frontZ, -0.28, r + 0.011, r + 0.011, by), STEEL_LIGHT],
-      ...[-0.19, -0.23, -0.27].map((z): Part => [tubeZ(z, z - 0.008, r + 0.014, r + 0.014, by), BRASS]),
-      [tubeY(-0.06, 0.036, 0.016, 0.014, -0.125), WOOD],
-      [tubeY(-0.068, -0.06, 0.018, 0.018, -0.125), BRASS],
-      // a second hose, on the left, from the body to the shroud
+      [tubeZ(muzzleZ + 0.022, muzzleZ + 0.01, 0.03, 0.03, by + 0.001), BRASS],
+      [tubeZ(frontZ + 0.012, frontZ, 0.03, 0.03, by + 0.001), BRASS],
+      // a grip under the front
+      [tubeY(-0.05, 0.036, 0.015, 0.013, -0.09), WOOD],
+      [tubeY(-0.058, -0.05, 0.017, 0.017, -0.09), BRASS],
+      // a second hose, on the left, from the body to the barrels
       [
         hose(
           [
-            [-w, 0.08, -0.04],
-            [-w - 0.022, 0.09, -0.09],
-            [-w - 0.018, 0.094, -0.16],
-            [-0.02, 0.09, -0.2],
+            [-w, 0.08, 0.0],
+            [-w - 0.02, 0.09, -0.04],
+            [-w - 0.018, 0.094, -0.1],
+            [-0.022, 0.086, -0.14],
           ],
           HOSE_R_M * 0.85,
         ),
@@ -845,6 +857,9 @@ const DRAFTS = {
   l1: () => airTier(1),
   l2: () => airTier(2),
   l3: () => airTier(3),
+  ls1: () => airTier(1, true),
+  ls2: () => airTier(2, true),
+  ls3: () => airTier(3, true),
   s1: () => sprayTier(1),
   s2: () => sprayTier(2),
   s3: () => sprayTier(3),
