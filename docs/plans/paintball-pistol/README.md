@@ -46,8 +46,8 @@ barrel, the gas tube at full length and a small brass tube to sight through.
 ![Air pistol 2 alone](air-tier-2.png)
 ![Air pistol 2 in the hand](air-tier-2-hand.png)
 
-**Air pistol 3** has the same tube in a brass cage, the longest barrel with a weight at the muzzle, a full scope and
-two legs to rest it on.
+**Air pistol 3** has the same tube in a brass cage and a second one on the left side, the longest barrel with a
+weight at the muzzle, a full scope and two legs to rest it on.
 
 ![Air pistol 3 alone](air-tier-3.png)
 ![Air pistol 3 in the hand](air-tier-3-hand.png)
