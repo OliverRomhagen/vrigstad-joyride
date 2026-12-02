@@ -9,7 +9,7 @@ import { AdoptHearts } from './render/adopt-heart';
 import { CatMeshes } from './render/cat-meshes';
 import { Banknotes } from './render/banknotes';
 import { DriftFx } from './render/drift-fx';
-import { CIVILIAN_CAR_TYPES, type VehicleId, vehicleDefinition } from './render/vehicle-registry';
+import { CIVILIAN_CAR_TYPES, VEHICLES, type VehicleId, vehicleDefinition } from './render/vehicle-registry';
 import { VehicleVisuals } from './render/vehicle-visuals';
 import { BodyMotion } from './render/body-motion';
 import { CarDamageFx } from './render/car-damage';
@@ -21,6 +21,7 @@ import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { type RapierLabState, startRapierLab } from './rapier-lab';
 import { LabFlags } from '../lab/flags';
+import { registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '../lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
 import { CoordsLine } from './coords-line';
@@ -436,6 +437,7 @@ registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote ki
 registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
+registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: VEHICLES.map(v => v.id) });   // url clouds=clear time=18
 // where you stand (or the car you drive does) and where the camera looks: ?at= for lab on, and for the coordinates line further down
 function spotNow(): Viewpoint { const o = game.inCar && game.pcar ? game.pcar : player; return { x: o.x, z: o.z, yaw: view.camYaw, pitch: view.camPitch }; }
 // go <place>: you, or the car you drive, straight there, out of any safehouse first

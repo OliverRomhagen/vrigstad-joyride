@@ -27,6 +27,7 @@
     "src/game/garage-hud.ts",
     "src/game/settings.svelte.ts",
     "src/game/settings-commands.ts",
-    "src/game/ui/**"
+    "src/game/ui/**",
+    "src/game/url-commands.ts"
   ]
 }
