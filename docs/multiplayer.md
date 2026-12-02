@@ -393,15 +393,16 @@ a host:
 
 - **The room's clock** below doesn't settle with three players who join about together: each can follow a
   different one, in a circle. The host model has no shared clock.
-- **Cars.** A peer can put a player out of their car by claiming an earlier start, and move any car nobody drives,
-  every frame. A push or damage to a standing car shows in one window only. A dropped driver's car is stamped by
+- **Cars.** A peer can move any car nobody drives, every frame, or say it was sold: a word about where a car was
+  left isn't checked against who drove it. A claim on a car can't start before the window first heard the claimant,
+  nor more than 5 s ahead of the room's clock, so a peer can't take a car from one who was in it first. A push or damage to a standing car shows in one window only. A dropped driver's car is stamped by
   every window where it last saw it, and those places differ.
 - **Crashes** use the speed a peer reports, up to 150 m/s.
 - **The world** isn't checked beyond the build, so `?vehicle=` gives different cars under the same ids.
 - **Message volume** grows with the cube of the room's size: every pong goes to the whole room, and every new peer
   makes every player send every car's place to everyone.
-- Unchecked ping times and booleans, a list of car places that grows without limit, codes that never expire, no
-  rate limit, and `Object.assign` copying a peer's snapshot as it came.
+- Ping times taken as told (the room's clock below bounds what they can do), unchecked booleans, codes that never
+  expire, no rate limit, and `Object.assign` copying a peer's snapshot as it came.
 
 Open the game in **two windows side by side** (a tab in the background stops its frames) with `?lab=multiplayer`;
 add `&room=<name>` for a room of your own. Each window shows the other's player in a blue shirt on foot, and the car
@@ -432,7 +433,11 @@ The message hooks (`net.use`) and the capabilities are not built yet.
 second and follows the clock of the player who has had the game open longest. Each says how long that is, not
 when they started by their own clock, which could put a latecomer first; two who started about together, and could
 each count themselves first, say whose clock they follow, and the higher id gives way. When that player leaves, the next one carries
-the room's time on as it was. Every time in a message is on that clock; when a player's reading of it jumps (two
+the room's time on as it was. The keeper isn't lying about its own player or car, as the others can: it moves
+everyone's time. How long a player says they have been in the room is their word, so any player can claim to be
+the oldest and keep the clock. A window follows no clock more than 60 s from its own, and passes over a keeper who
+tries: honest clocks are seconds apart, so a keeper can nudge the room's time by up to a minute, but never push one
+window's time out of the ten minutes the others' snapshots are checked against. Every time in a message is on that clock; when a player's reading of it jumps (two
 rooms meet), the times they kept move with it.
 
 ### Across two computers: the `webrtc` connector
