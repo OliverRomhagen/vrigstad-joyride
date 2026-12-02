@@ -33,6 +33,25 @@ export const YARD = { uMin: -36, uMax: 26, depth: 44, gateHalf: 6 } as const;
 const { uMin: U_MIN, depth: DEPTH_M, gateHalf: GATE_HALF_M } = YARD;
 const FENCE_THICK_M = 0.3; // what you collide with; the panels themselves are thinner
 const WALL_THICK_M = 0.3; // the workshop's walls, the same
+/** The fence is drawn in sheets this long, between posts (m). */
+export const FENCE_PANEL_M = 3;
+/** The workshop's walls stand this tall over the floor at its door, and at least HALL_MIN_H_M over the floor where it is highest, to one level top (m). */
+const HALL_H_M = 6,
+  HALL_MIN_H_M = 3.8;
+/** The carport's walls and posts reach this far over its floor (m). */
+export const SHED_WALL_M = 3.4;
+// How tall each of the rest stands above the ground, as drawn by render/skroten.ts, for what has height, such as a shot in Rapier's world (m)
+const FENCE_H_M = 2.9, // to the top wire
+  HUT_H_M = 2.85,
+  CONTAINERS_H_M = 5.2, // two side by side and a third across them
+  OWNER_H_M = 1.8,
+  WRECK_H_M = 1.5,
+  STACKED_WRECKS_H_M = 2.7,
+  TRACTOR_H_M = 2.8,
+  LOOSE_WHEEL_H_M = 0.5,
+  SALE_SIGN_H_M = 2.85,
+  HEAP_H_PER_R = 0.65, // a heap's height, per metre of its radius
+  TYRE_H_M = 0.24; // one tyre, of a stack of n
 /** The workshop's garage door: wide and tall enough to drive in, in the middle of the wall facing the yard. */
 export const WORKSHOP_DOOR = { w: 6.5, h: 3.8 } as const;
 /** The arrow signs, about 70 m either way, 6 m off the road's middle on the yard's side: where the road bends, so given in world metres. */
@@ -141,6 +160,15 @@ export interface Carport extends FloorArea {
   front: Wall;
   posts: { x: number; z: number }[];
 }
+/** Something with height in the yard: a convex outline, how high its top stands over each corner, and where its bottom is. */
+export interface YardSolid {
+  /** a world outline, flat [x, z, ...] */
+  p: number[];
+  /** the height of its top over each corner of `p`, in order (m) */
+  topY: number[];
+  /** the height of its bottom, for one that stands clear of the ground, the wall over the workshop's door; else it reaches into the ground (m) */
+  bottomY?: number;
+}
 export interface YardLayout {
   fence: FenceRun[];
   yardCars: YardCar[];
@@ -158,6 +186,11 @@ export interface YardLayout {
   passable: number[];
   /** World outlines (flat [x, z, ...]) that cars and people collide with. */
   outlines: number[][];
+  /**
+   * What has height, for Rapier's world, where a shot passes over what is low: the outlines, with the fence cut into pieces a
+   * panel long so its top follows the ground, and the wall over the workshop's door, which stands clear of the ground and no car meets.
+   */
+  solids: YardSolid[];
 }
 
 /** A point of the yard's frame in world coordinates. */
@@ -234,6 +267,27 @@ function wallFacing(walls: readonly Wall[], dx: number, dz: number) {
   let best: Wall | null = null;
   for (const w of walls) if (w.nx * dx + w.nz * dz > 0.9 && (!best || w.len > best.len)) best = w;
   return best;
+}
+
+/** How high a floor's plane stands at (x, z) (m). */
+export const floorLevel = (area: Pick<FloorArea, 'floor'>, x: number, z: number) =>
+  area.floor.a + area.floor.bx * x + area.floor.cz * z;
+
+/** The workshop's floor at its door, the top of the door, and its walls' level top, as drawn and as solid (m). */
+export function hallLevels(ws: Pick<Workshop, 'outline' | 'floor' | 'doorWall' | 'doorFrom' | 'doorTo'>) {
+  const { doorWall: dw, doorFrom, doorTo, outline: p } = ws,
+    doorMid = (doorFrom + doorTo) / 2,
+    doorFoot = floorLevel(ws, dw.x0 + dw.ux * doorMid, dw.z0 + dw.uz * doorMid);
+  let highest = -Infinity;
+  for (let i = 0; i < p.length; i += 2) highest = Math.max(highest, floorLevel(ws, p[i]!, p[i + 1]!));
+  return { doorFoot, doorTop: doorFoot + WORKSHOP_DOOR.h, top: Math.max(doorFoot + HALL_H_M, highest + HALL_MIN_H_M) };
+}
+
+// the height `at` gives over each corner of the outline p
+function cornerTops(p: readonly number[], at: (x: number, z: number) => number) {
+  const tops: number[] = [];
+  for (let i = 0; i < p.length; i += 2) tops.push(at(p[i]!, p[i + 1]!));
+  return tops;
 }
 
 // the least-squares plane through the ground under an outline, lifted so it stands clear of every sample: the workshop's floor. The
@@ -379,7 +433,15 @@ export function yardLayout(
     shedFront = wallFacing(shedWalls, -INTO.x, -INTO.z), // open towards the road
     walls = outline ? outlineWalls(outline) : [],
     doorWall = wallFacing(walls, -INTO.z, INTO.x), // the wall facing back along u, towards the yard
-    outlines: number[][] = [];
+    outlines: number[][] = [],
+    solids: YardSolid[] = [],
+    // an outline you collide with, whose top is `at` over each corner
+    solidTo = (p: number[], at: (x: number, z: number) => number) => {
+      outlines.push(p);
+      solids.push({ p, topY: cornerTops(p, at) });
+    },
+    // one that stands heightM over the ground
+    solid = (p: number[], heightM: number) => solidTo(p, (x, z) => heightAt(x, z) + heightM);
 
   // the fence: along the road, then back to the workshop's corner on the yard's side, so the yard opens onto its door; behind, from the
   // workshop to the carport, and from the carport's far end back to the road, so the yard opens onto the bays
@@ -432,19 +494,33 @@ export function yardLayout(
   ];
   for (const f of fence) {
     const len = Math.hypot(f.u1 - f.u0, f.v1 - f.v0);
-    outlines.push(
-      rect((f.u0 + f.u1) / 2, (f.v0 + f.v1) / 2, len, FENCE_THICK_M, -Math.atan2(f.v1 - f.v0, f.u1 - f.u0)),
-    );
+    const turn = -Math.atan2(f.v1 - f.v0, f.u1 - f.u0),
+      pieces = Math.max(1, Math.round(len / FENCE_PANEL_M)); // as render/skroten.ts splits it
+    outlines.push(rect((f.u0 + f.u1) / 2, (f.v0 + f.v1) / 2, len, FENCE_THICK_M, turn));
+    // in Rapier, a panel at a time, as it is drawn, so its top follows the ground along a run of up to 60 m
+    for (let k = 0; k < pieces; k++) {
+      const t = (k + 0.5) / pieces,
+        piece = rect(f.u0 + (f.u1 - f.u0) * t, f.v0 + (f.v1 - f.v0) * t, len / pieces, FENCE_THICK_M, turn);
+      solids.push({ p: piece, topY: cornerTops(piece, (x, z) => heightAt(x, z) + FENCE_H_M) });
+    }
   }
 
   // the workshop's walls, with a gap for the garage door
   let workshop: Workshop | null = null;
   if (outline && doorWall) {
     const doorFrom = (doorWall.len - WORKSHOP_DOOR.w) / 2,
-      doorTo = doorFrom + WORKSHOP_DOOR.w;
+      doorTo = doorFrom + WORKSHOP_DOOR.w,
+      floor = fitFloor(outline, heightAt),
+      { doorTop, top } = hallLevels({ outline, floor, doorWall, doorFrom, doorTo }),
+      wallTop = () => top;
     for (const w of walls)
-      if (w !== doorWall) outlines.push(wallStrip(w, 0, w.len, WALL_THICK_M));
-      else outlines.push(wallStrip(w, 0, doorFrom, WALL_THICK_M), wallStrip(w, doorTo, w.len, WALL_THICK_M));
+      if (w !== doorWall) solidTo(wallStrip(w, 0, w.len, WALL_THICK_M), wallTop);
+      else {
+        solidTo(wallStrip(w, 0, doorFrom, WALL_THICK_M), wallTop);
+        solidTo(wallStrip(w, doorTo, w.len, WALL_THICK_M), wallTop);
+        const over = wallStrip(w, doorFrom, doorTo, WALL_THICK_M); // over the door: no outline, as cars drive in under it
+        solids.push({ p: over, topY: cornerTops(over, wallTop), bottomY: doorTop });
+      }
     const inX = -doorWall.nx,
       inZ = -doorWall.nz,
       mid = (doorFrom + doorTo) / 2,
@@ -477,7 +553,11 @@ export function yardLayout(
       post(-1),
       post(1),
     ].filter((p): p is WorkshopProp => !!p);
-    for (const p of props) outlines.push(rect(p.u, p.v, PROP_SIZE[p.kind].w, PROP_SIZE[p.kind].d, p.turn));
+    for (const p of props)
+      solidTo(
+        rect(p.u, p.v, PROP_SIZE[p.kind].w, PROP_SIZE[p.kind].d, p.turn),
+        (x, z) => floorLevel({ floor }, x, z) + PROP_SIZE[p.kind].h,
+      );
     workshop = {
       outline,
       walls,
@@ -486,7 +566,7 @@ export function yardLayout(
       doorTo,
       bay,
       props,
-      floor: fitFloor(outline, heightAt),
+      floor,
       ramp: { wall: doorWall, from: doorFrom, to: doorTo },
       bounds: floorBounds(outline),
     };
@@ -495,29 +575,34 @@ export function yardLayout(
   // the carport: walls on three sides, posts along the open front between its bays
   let carport: Carport | null = null;
   if (shedOutline && shedFront) {
-    const posts: { x: number; z: number }[] = [];
-    for (const w of shedWalls) if (w !== shedFront) outlines.push(wallStrip(w, 0, w.len, WALL_THICK_M));
+    const posts: { x: number; z: number }[] = [],
+      floor = fitFloor(shedOutline, heightAt),
+      eaves = (x: number, z: number) => floorLevel({ floor }, x, z) + SHED_WALL_M;
+    for (const w of shedWalls) if (w !== shedFront) solidTo(wallStrip(w, 0, w.len, WALL_THICK_M), eaves);
     for (let k = 0; k <= CARPORT_BAYS; k++) {
       const s = (shedFront.len * k) / CARPORT_BAYS,
         x = shedFront.x0 + shedFront.ux * s - shedFront.nx * 0.2,
         z = shedFront.z0 + shedFront.uz * s - shedFront.nz * 0.2;
       posts.push({ x, z });
-      outlines.push(wallStrip({ ...shedFront, x0: x, z0: z }, -CARPORT_POST_M / 2, CARPORT_POST_M / 2, CARPORT_POST_M));
+      solidTo(
+        wallStrip({ ...shedFront, x0: x, z0: z }, -CARPORT_POST_M / 2, CARPORT_POST_M / 2, CARPORT_POST_M),
+        eaves,
+      );
     }
     carport = {
       outline: shedOutline,
       walls: shedWalls,
       front: shedFront,
       posts,
-      floor: fitFloor(shedOutline, heightAt),
+      floor,
       ramp: { wall: shedFront, from: 0, to: shedFront.len }, // along the whole open front
       bounds: floorBounds(shedOutline),
     };
   }
 
-  outlines.push(rect(HUT.u, HUT.v, HUT.w, HUT.d));
-  outlines.push(rect(CONTAINERS.u, CONTAINERS.v, CONTAINERS.w, CONTAINERS.d * 2));
-  outlines.push(rect(OWNER_UV.u, OWNER_UV.v, 0.7, 0.7)); // Plåt-Pelle stands his ground
+  solid(rect(HUT.u, HUT.v, HUT.w, HUT.d), HUT_H_M);
+  solid(rect(CONTAINERS.u, CONTAINERS.v, CONTAINERS.w, CONTAINERS.d * 2), CONTAINERS_H_M);
+  solid(rect(OWNER_UV.u, OWNER_UV.v, 0.7, 0.7), OWNER_H_M); // Plåt-Pelle stands his ground
 
   const yardCars: YardCar[] = [],
     forSale: YardCar[] = [];
@@ -560,7 +645,10 @@ export function yardLayout(
       }
     }
     if (!row.fresh)
-      outlines.push(rect((row.u0 + row.u1) / 2, row.v, row.u1 - row.u0 + 2.2, (WRECK_HALF_LEN_M + WRECK_SPREAD_M) * 2));
+      solid(
+        rect((row.u0 + row.u1) / 2, row.v, row.u1 - row.u0 + 2.2, (WRECK_HALF_LEN_M + WRECK_SPREAD_M) * 2),
+        row.stacks ? STACKED_WRECKS_H_M : WRECK_H_M,
+      );
   }
   let looseWheel: { u: number; v: number } | null = null;
   for (const { broken, bay, ...spot } of TRACTORS) {
@@ -573,11 +661,11 @@ export function yardLayout(
       stack: 0,
     });
     if (!broken) continue; // the one for sale is a car you can drive away, with no outline of its own, like the others on the lot
-    outlines.push(rect(t.u, t.v, 2.3, 3.6, t.turn));
+    solid(rect(t.u, t.v, 2.3, 3.6, t.turn), TRACTOR_H_M);
     looseWheel = { u: t.u + 2.4, v: t.v + 0.6 }; // lying on the ground by its side
-    outlines.push(rect(looseWheel.u, looseWheel.v, 1.6, 1.6));
+    solid(rect(looseWheel.u, looseWheel.v, 1.6, 1.6), LOOSE_WHEEL_H_M);
   }
-  outlines.push(rect(SALE_SIGN.u, SALE_SIGN.v, SALE_SIGN.w, 0.4)); // its posts and the board between them
+  solid(rect(SALE_SIGN.u, SALE_SIGN.v, SALE_SIGN.w, 0.4), SALE_SIGN_H_M); // its posts and the board between them
 
   // more cars for sale, parked nose in under the carport, in four of its six bays; the third stays free to drive into
   if (carport) {
@@ -601,8 +689,10 @@ export function yardLayout(
     { u: -27, v: 6, r: 3 },
     { u: -25, v: 36, r: 2.5 },
   ];
-  for (const h of heaps)
-    outlines.push(rect(h.u, h.v, h.r * 1.6, h.r * 1.6, Math.PI / 4), rect(h.u, h.v, h.r * 1.6, h.r * 1.6));
+  for (const h of heaps) {
+    solid(rect(h.u, h.v, h.r * 1.6, h.r * 1.6, Math.PI / 4), h.r * HEAP_H_PER_R);
+    solid(rect(h.u, h.v, h.r * 1.6, h.r * 1.6), h.r * HEAP_H_PER_R);
+  }
 
   const tyres: Tyres[] = [
     { u: -19, v: 4, n: 5 },
@@ -610,7 +700,7 @@ export function yardLayout(
     { u: 22.5, v: 3.5, n: 6 },
     { u: -9, v: 27, n: 4 },
   ];
-  for (const t of tyres) outlines.push(rect(t.u, t.v, 0.8, 0.8));
+  for (const t of tyres) solid(rect(t.u, t.v, 0.8, 0.8), t.n * TYRE_H_M);
 
   return {
     fence,
@@ -624,5 +714,6 @@ export function yardLayout(
     carport,
     passable: [workshop ? hallIndex : -1, carport ? shedIndex : -1].filter(i => i >= 0), // only a building whose walls were built
     outlines,
+    solids,
   };
 }

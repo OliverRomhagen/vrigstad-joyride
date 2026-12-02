@@ -32,6 +32,18 @@ Live site: https://oliverromhagen.github.io/vrigstad-joyride/ (GitHub Pages, fro
 
 - Work on a branch and open a PR; don't push to `main`. For work on an issue, start the branch with `gh issue develop <n> --checkout`: GitHub then links the branch, and the PR made from it, to the issue. For work that only does part of an issue, make the branch yourself (see **Link** below).
 - A `feat` PR gets a playable preview link commented on it; add the `preview` label to get one for any other PR (see "Preview links" in the README).
+- To show pictures in a PR or an issue, commit them to the `pr-assets` branch, which holds only pictures, in a folder named for the PR or issue (`pr-123/`, `issue-123/`): GitHub's API can't attach an image ([#716](https://github.com/OliverRomhagen/vrigstad-joyride/issues/716)).
+  - PNG, JPEG, GIF or WebP only: an image is all the branch should ever serve, so never SVG or HTML. Take them from the built page or a rendered mock, not your own screen, which can show tabs, a terminal or a name. The branch is public and keeps every file in its history, so a picture can't be taken back; strip a photo's EXIF data.
+  - A new commit keeps the folders already there, and nothing is checked out. After `git fetch origin pr-assets`:
+    ```sh
+    blob=$(git hash-object -w shot.png)
+    folder=$(printf '100644 blob %s\tshot.png\n' "$blob" | git mktree)
+    tree=$({ git ls-tree origin/pr-assets | awk -F'\t' '$2 != "pr-123"'; printf '040000 tree %s\tpr-123\n' "$folder"; } | git mktree)
+    commit=$(git commit-tree "$tree" -p origin/pr-assets -m 'docs: pictures for #123')
+    git push origin "${commit}:refs/heads/pr-assets"
+    ```
+    The first `printf` lists the whole folder: add a line for each picture, and to add to a folder that exists, list its old pictures too (`git ls-tree origin/pr-assets:pr-123` prints their lines), or their links break. Keep the braces in `${commit}:refs/…`: in zsh, a bare `$commit:r` is a modifier that cuts the refspec.
+  - Link one as `![what it shows](https://github.com/OliverRomhagen/vrigstad-joyride/blob/pr-assets/pr-123/shot.png?raw=true)`. It's a push like any other and needs the same approval. Nothing cleans old folders up yet (#716).
 - A PR into `main` that changes code, a workflow or AGENTS.md gets a review by Claude once it's out of draft ([#469](https://github.com/OliverRomhagen/vrigstad-joyride/issues/469), an experiment), posted as inline comments with a summary comment that shows what it cost.
   - PRs from forks aren't reviewed. Nor are the upper PRs of a stack until they're retargeted to `main`, when the one below them merges, and then pushed again: the push from `gh stack sync` gets the review, so the lower PR's merged code isn't reviewed again.
   - What the review looks for is in `.github/claude-review.md`. Change it there.
@@ -145,7 +157,7 @@ Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the r
 | `/asset-audit` | Every model, image, sound and font has a licence, is used and fits a budget |
 | `/onboard` | A guide for a new collaborator's area |
 | `ticket-triage`, `/new-ticket` | Checking and filing issues (Tickets, above) |
-| `/vrigstad-focus` | What to work on next: reviews waiting on you, your stuck PRs, then new work. Runs only when you type it; this repo's own, so change it to fit how we work |
+| `/vrigstad-next` | What to work on next: reviews waiting on you, your stuck PRs, then new work. Runs only when you type it; this repo's own, so change it to fit how we work |
 
 ## Code style
 

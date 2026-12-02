@@ -31,9 +31,9 @@ function fontsAsFiles(): Plugin {
   };
 }
 
-// ?lab=rapier's physics engine (src/game/rapier-lab.ts) is a file of its own beside the pages, vendor/rapier.mjs, which
-// the page imports by its address only when the flag is on. Imported the ordinary way it would be inlined into every
-// page, flag or no flag: Rapier's ready-made build carries its WebAssembly inside it, 4.3 MB (1.65 MB compressed).
+// Rapier, the physics engine (src/game/rapier-lab.ts), is a file of its own beside the pages, vendor/rapier.mjs, which
+// the game imports by its address once the page has loaded. Imported the ordinary way it would be inlined into every
+// page, the map's too, and the game would wait for it: Rapier's ready-made build carries its WebAssembly inside it, 4.3 MB (1.65 MB compressed).
 // Its Apache licence asks that whoever is given Rapier is given the licence too, and its ready-made build has no notice
 // in it, so the package's LICENSE goes out beside it.
 const RAPIER_FILE = 'vendor/rapier.mjs',

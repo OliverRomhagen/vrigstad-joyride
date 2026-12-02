@@ -27,11 +27,6 @@ export const LAB_EXPERIMENTS = [
     cost: "A small download; in the driver's seat (V in a car), a simple interior of a few dozen meshes",
   },
   {
-    id: 'rapier',
-    name: 'Rapier physics',
-    cost: 'Downloads the Rapier physics engine (about 1.65 MB compressed) and steps a physics world every frame',
-  },
-  {
     id: 'webgpu',
     name: 'WebGPU renderer',
     cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing); the sun streaks, the paint flakes and the ink's pull aren't drawn yet. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
