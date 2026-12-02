@@ -343,7 +343,10 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
       }
     for (let a = 0; a < g - 1; a++)
       for (let b = 0; b < g - 1; b++) {
-        const v = first + a * g + b;
+        const v = first + a * g + b,
+          corners = [height[a * g + b], height[a * g + b + 1], height[(a + 1) * g + b], height[(a + 1) * g + b + 1]];
+        // a quad across a wall or a deck would ramp over the road: leave it dark
+        if (Math.max(...corners) - Math.min(...corners) > POOL_KERB_MAX_M) continue;
         index.push(v, v + g, v + 1, v + 1, v + g, v + g + 1); // counter-clockwise seen from above
       }
   });
@@ -355,7 +358,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     new THREE.BufferAttribute(new Float32Array(n * perPool * 3), 3).setUsage(THREE.DynamicDrawUsage),
   );
   geometry.setIndex(index);
-  geometry.setDrawRange(0, emitters.length * (g - 1) * (g - 1) * 6);
+  geometry.setDrawRange(0, index.length);
   geometry.computeBoundingSphere();
   return geometry;
 }
