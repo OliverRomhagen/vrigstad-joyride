@@ -72,6 +72,13 @@ const HALL_WALL_M = 0.25,
   CEILING = '#4a4c4e',
   CONCRETE = '#8e8b84',
   WINDOW_EVERY_M = 4.5;
+/**
+ * Casts shadow and is never seen: a box filling the workshop into its walls, so everything inside is in its shade. The cel-shaded look
+ * lights a face turned from the sun a little (TOON_LEVELS), where its only shade is its own wall, which the shadow map records at that
+ * very face, so the inside of the sunny wall and the shelves by it came out in blotches.
+ */
+const SHADE_INTO_WALL_M = 0.09; // the box's sides reach this far out from the walls' middle lines, short of their outer faces (HALL_WALL_M / 2)
+const SHADE_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.FrontSide });
 
 /** What the yard's meshes read from the rest of the game. */
 export interface SkrotenMeshDeps {
@@ -821,11 +828,23 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
   pieces.push(sf.geometry());
   const m = new THREE.Mesh(bake(pieces), paintMat);
   m.castShadow = m.receiveShadow = true;
+  // the shade inside, its top just under the ceiling, its sides SHADE_INTO_WALL_M out from the walls' middle: inside their outer faces,
+  // so the sun still lights those
+  const lowFloor = Math.min(...[0, 2, 4, 6].map(i => level(p[i]!, p[i + 1]!))),
+    shadeH = top - 0.1 - (lowFloor - 0.3),
+    shade = new THREE.Mesh(
+      new THREE.BoxGeometry(wide + 2 * SHADE_INTO_WALL_M, shadeH, deep + 2 * SHADE_INTO_WALL_M),
+      SHADE_ONLY,
+    ),
+    [sx, , sz] = at(wide / 2, deep / 2, 0);
+  shade.position.set(sx!, lowFloor - 0.3 + shadeH / 2, sz!);
+  shade.rotation.y = -Math.atan2(dw.uz, dw.ux);
+  shade.castShadow = true;
   // a SKROTEN sign on the gable over the garage door
   const g = new THREE.Group(),
     sign = board(Math.min(7, wide - 2), 1.1, 'SKROTEN', null),
     mid = (doorFrom + doorTo) / 2;
-  g.add(m);
+  g.add(m, shade);
   sign.position.set(dw.x0 + dw.ux * mid + dw.nx * 0.3, top - 0.9, dw.z0 + dw.uz * mid + dw.nz * 0.3);
   sign.rotation.y = Math.atan2(dw.nx, dw.nz); // its front, +z, faces out from the wall
   g.add(sign);

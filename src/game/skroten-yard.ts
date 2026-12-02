@@ -385,26 +385,28 @@ export const WRECK_COLOURS = [
 ];
 const WRECK_ROWS = [
   // rows of cars parked side by side, noses towards the road or away: from u0 to u1, at v. The wrecks are on the east side and along
-  // the back fence, stacked behind the heap; the cars for sale stand between the ring and the workshop, back from the way to its door.
+  // the back fence, stacked behind the heap; the cars for sale stand in two short rows between the ring and the workshop, back from the
+  // way to its door, with room to walk between them.
   { u0: -18, u1: -7.6, v: 22, stacks: false, fresh: false },
   { u0: -18, u1: -7.6, v: 31, stacks: false, fresh: false },
   { u0: -18, u1: 8, v: 58, stacks: true, fresh: false },
   { u0: 21, u1: 36, v: 58, stacks: false, fresh: false }, // behind the workshop
-  { u0: 4, u1: 13, v: 21, stacks: false, fresh: true },
+  { u0: 5, u1: 10.8, v: 20, stacks: false, fresh: true },
+  { u0: 5, u1: 10.8, v: 26.5, stacks: false, fresh: true },
 ];
 /** Cars for sale: clean paint in the colours of the day. */
 export const FRESH_COLOURS = ['#b9bab4', '#1f3b6a', '#8c1c1c', '#e8e4d8', '#2b2b2b', '#3c5a3a', '#6d7f8f'];
 /** The TILL SALU sign, in front of the row of cars for sale, facing the yard. */
-export const SALE_SIGN = { u: 8.35, v: 16.2, w: 5 } as const; // w: the TILL SALU board's width (m), its posts inside it
+export const SALE_SIGN = { u: 7.9, v: 15.5, w: 5 } as const; // w: the TILL SALU board's width (m), its posts inside it
 const WRECK_GAP_M = 2.6; // between the middles of neighbours in a row
 const FRESH_GAP_M = 2.9; // the same for the cars for sale: about a metre between two cars' sides, room to walk in and stand by the one you want
 const WRECK_HALF_LEN_M = 2.7; // half the longest car's length, for the row's outline
 const WRECK_SPREAD_M = 0.5; // how far a wreck's jitter (±0.4 m, ±0.15 rad) can carry its ends past its row's line
 export const TRACTORS = [
-  // two old tractors: a broken red one among the wrecks, leaning where its wheel came off, and a green one that still runs, for sale at
-  // the end of the row of cars
+  // two old tractors: a broken red one among the wrecks, leaning where its wheel came off, and a green one that still runs, for sale
+  // on its own between the wrecks and the rows of cars
   { u: -15, v: 42, turn: 0.4, colour: '#8a2f2a', broken: true },
-  { u: 0.6, v: 21.5, turn: 0.1, colour: '#4f7a34', broken: false },
+  { u: -2.5, v: 24.5, turn: 0.3, colour: '#4f7a34', broken: false },
 ];
 
 /**

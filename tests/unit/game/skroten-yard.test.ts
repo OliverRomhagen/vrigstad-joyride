@@ -271,12 +271,12 @@ describe('Skroten yard', () => {
     expect(floor(10, 10)).toBeNull();
   });
 
-  it('stands the cars for sale straight, in a row between the ring and the workshop, clear of the way to its door and of the wrecks', () => {
+  it('stands the cars for sale straight, in rows between the ring and the workshop, clear of the way to its door and of the wrecks', () => {
     const y = yardLayout(FOOTPRINTS),
       ws = y.workshop!,
       wrecks = y.yardCars.filter(c => c.model !== 'traktor'), // the yard's own props are all wrecks; the cars for sale are in forSale
       fresh = y.forSale;
-    expect(fresh.length).toBeGreaterThanOrEqual(5);
+    expect(fresh.length).toBeGreaterThanOrEqual(7);
     expect(fresh.filter(c => c.model === 'traktor')).toHaveLength(1); // the green tractor, the one that still runs
     const mid = (ws.doorFrom + ws.doorTo) / 2,
       door = worldToYard(ws.doorWall.x0 + ws.doorWall.ux * mid, ws.doorWall.z0 + ws.doorWall.uz * mid),
@@ -285,7 +285,7 @@ describe('Skroten yard', () => {
       expect(c.tilt).toBe(0);
       expect(c.pitch).toBe(0);
       expect(c.stack).toBe(0);
-      expect(c.u).toBeGreaterThan(RING_UV.u - 1);
+      expect(c.u).toBeGreaterThan(-6); // past the ends of the wrecks' rows
       expect(c.u).toBeLessThan(wall - 3); // a car's length short of the workshop's side
       // the cars for sale are fleet cars, not outlines, so the clear way above doesn't see them: 3 m clear of the line from the ring
       // to the door, a car's radius each

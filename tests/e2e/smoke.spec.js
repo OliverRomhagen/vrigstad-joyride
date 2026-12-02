@@ -1209,11 +1209,11 @@ test.describe('game (index.html)', () => {
   test('Plåt-Pelle sells you a car from his lot, and it is yours to drive', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    // one load: start 3.5 m in front of the first car of the row for sale, (4, 21) in the yard's frame, worked out from the yard's layout
-    // (src/game/skroten-yard.ts)
-    await page.goto('/index.html?dev&at=-458.89,1014.98,0');
+    // one load: start 3 m in front of the first car of the front row for sale, (5, 20) in the yard's frame, worked out from the yard's
+    // layout (src/game/skroten-yard.ts)
+    await page.goto('/index.html?dev&at=-459.37,1015.99,0');
     const { forSale: lot, x, z } = await state(page);
-    expect(lot.length).toBeGreaterThanOrEqual(5);
+    expect(lot.length).toBeGreaterThanOrEqual(7);
     const c = lot.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     expect(Math.hypot(c.x - x, c.z - z)).toBeLessThan(4.4); // in reach: if the yard moved, start next to its new lot
     await page.locator('#go').click();
