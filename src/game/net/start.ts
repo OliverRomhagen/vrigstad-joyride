@@ -33,7 +33,7 @@ export interface MultiplayerDeps {
 /** This player in a room, as the game's loop sees it. */
 export interface Multiplayer {
   /** one frame of `dt` s */
-  update(dt: number): void;
+  update(): void;
   /** how many other players are shown */
   readonly peers: number;
 }
@@ -76,10 +76,10 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   return {
     // A throw turns multiplayer off with a warning: thrown every frame, it would stop each frame before the drawing.
     // Leaving lets go of the cars the others drove.
-    update(dt) {
+    update() {
       if (!running) return;
       try {
-        session.update(dt);
+        session.update();
       } catch (err) {
         running = false;
         console.warn('Lab: multiplayer stopped', err);

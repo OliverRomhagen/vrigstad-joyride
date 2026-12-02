@@ -285,11 +285,16 @@ export class Session {
     for (const id of [...this.shown.keys()]) this.hide(id);
   }
 
-  /** One frame of `dt` s: sends when it is time, and shows the others. */
-  update(dt: number) {
+  /**
+   * One frame: sends when it is time, and shows the others. Pings and snapshots go out on this computer's clock, not
+   * the game's: below 15 frames a second the game's time runs slower than the clock, and the others count a player
+   * silent for SILENT_MS on theirs.
+   */
+  update() {
     const { g, cars, out } = this,
       clock = g.clock(),
-      now = clock + this.offset;
+      now = clock + this.offset,
+      dt = (clock - this.lastFrame) / 1000;
     // back from the background: the others let go of this player's car meanwhile, so the claim on it starts again
     if (clock - this.lastFrame > SILENT_MS) this.cars.claimAgain(now);
     this.lastFrame = clock;

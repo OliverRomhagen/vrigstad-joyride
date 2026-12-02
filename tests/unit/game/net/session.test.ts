@@ -49,13 +49,13 @@ function room(link: Partial<Link> = {}) {
     return player;
   }
 
-  /** Runs every player's frames for `ms`; `move` runs before each frame. */
-  function run(ms: number, move: (dtS: number) => void = () => {}) {
+  /** Runs every player's frames for `ms`, `frameMs` apart; `move` runs before each frame. */
+  function run(ms: number, move: (dtS: number) => void = () => {}, frameMs = FRAME_MS) {
     for (const end = now + ms; now < end; ) {
-      now += FRAME_MS;
-      move(FRAME_MS / 1000);
+      now += frameMs;
+      move(frameMs / 1000);
       hub.advance(now);
-      for (const { p, session } of players) if (p.playing) session.update(FRAME_MS / 1000);
+      for (const { p, session } of players) if (p.playing) session.update();
     }
   }
   return { hub, join, run };
@@ -76,6 +76,24 @@ describe('Session over the loopback connector', () => {
     expect(a.session.peers).toBe(1);
     expect(b.seen.get('a')!.x).toBeGreaterThan(18);
     expect(worst).toBeLessThan(4 * 0.6); // never more than 0.6 s behind
+  });
+
+  it('keeps a player who draws only four frames a second in the room', () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    let met = false,
+      dropped = false;
+    // below 15 frames a second the game's time runs slower than the clock, so a session that sent on it would go
+    // quiet for longer than SILENT_MS
+    const watch = () => {
+      const both = a.session.peers + b.session.peers === 2;
+      if (met && !both) dropped = true;
+      met ||= both;
+    };
+    run(4 * SILENT_MS, watch, 250);
+    expect(met).toBe(true);
+    expect(dropped).toBe(false);
   });
 
   it('moves the car a player drives, and leaves it exactly where they got out, whatever was lost', () => {
@@ -367,7 +385,7 @@ describe('Session over the loopback connector', () => {
     ])
       bad.send(m, true);
     hub.advance(1);
-    session.update(0.016);
+    session.update();
     expect(session.peers).toBe(0);
     expect(seen).toEqual([]);
   });
