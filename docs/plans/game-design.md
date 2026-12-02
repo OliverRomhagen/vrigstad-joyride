@@ -74,7 +74,6 @@ What a person looks like is one piece of plain data (build, skin, face, hair, to
 
 - **What the player gets:** a screen that edits their own appearance: build, skin, face, hair, top, bottom and hat, from the same options the wardrobe offers, with a live preview of the character.
 - **Not in the first version:** body-part sliders, and anything that needs new character models, which come first. Other players seeing your look waits for multiplayer ([#1](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1)).
-- **Open:** whether the builder needs an NSFW toggle to show or hide some options, as the owner raised on #18. Decide before any option like that is drawn.
 - **Done when:** a player can change each of the seven parts and see it on their character, the choice survives a reload, and NPCs still roll their looks from the seed.
 
 ## Maps
