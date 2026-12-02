@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { parseCloudConfig } from '../../world/clouds';
 import { col, LEGACY_LIGHT, srgb } from '../../world/three-legacy';
 import { Sky } from './sky';
+import { SHADOW_BOX_M, SHADOW_MAP_TEXELS } from './sun-shadow';
 
 // filmic tone mapping on an sRGB pipeline: colours below are written in sRGB and converted to linear with col()
 // three applies fog after the output colour space conversion, so the fog, clear and sky colours stay in sRGB
 const HORIZON = 0xd6e4e6,
   FOG_PER_M = 0.0007; // FogExp2 density: about 40% haze at 1 km
 /** Half the width of the box the game's sun shadow covers, around the player (m). */
-const GAME_SHADOW_M = 110;
+const GAME_SHADOW_M = SHADOW_BOX_M / 2;
 export const SUN_DIR = new THREE.Vector3(-0.55, 0.75, 0.37).normalize();
 // sky: a gradient dome with the sun's glow and drifting fair-weather clouds (src/game/render/sky.ts); it follows the camera
 // and fades into the fog at the horizon. ?clouds=clear|scattered|partly|mostly|off, cloudSeed, wind=from°,m/s (see clouds.ts)
@@ -35,12 +36,12 @@ export function gameLights(shadowHalfM: number) {
   const hemi = new THREE.HemisphereLight(0xffffff, col(0x9aa58a), 0.62 * LEGACY_LIGHT);
   const sun = new THREE.DirectionalLight(col(0xfff4dd), 0.95 * LEGACY_LIGHT); // intensity: the time of day's (Daylight.sunIntensity), times the clouds' sunFactor
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(SHADOW_MAP_TEXELS, SHADOW_MAP_TEXELS);
   Object.assign(sun.shadow.camera, { left: -shadowHalfM, right: shadowHalfM, top: shadowHalfM, bottom: -shadowHalfM });
   sun.shadow.bias = -0.0006;
   // m: about half a texel of the shadow box, so a smaller box gets a smaller bias and shadows stay on the feet; 0.05 in the game's
   sun.shadow.normalBias = (0.05 * shadowHalfM) / GAME_SHADOW_M;
-  sun.shadow.radius = 1.25; // texels the edge is blurred over: three's 1 shows the 2048 map's steps (about 11 cm in the game); 1.5 and up fade thin shadows (a lamp post's, the player's at dusk) and leave a dotted grain. Free: three takes the same five samples, spread wider
+  sun.shadow.radius = 1.25; // texels the edge is blurred over: three's 1 shows the map's steps (about 11 cm in the game); 1.5 and up fade thin shadows (a lamp post's, the player's at dusk) and leave a dotted grain. Free: three takes the same five samples, spread wider
   return { hemi, sun };
 }
 

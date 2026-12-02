@@ -3,6 +3,8 @@ import { expect, test } from 'vitest';
 import {
   placeShadowBox,
   SHADOW_AHEAD_M,
+  SHADOW_BOX_M,
+  SHADOW_MAP_TEXELS,
   SHADOW_SUN_STEP_DEG,
   shadowFocus,
   steadyShadowCentre,
@@ -10,7 +12,7 @@ import {
 } from '#game/render/sun-shadow';
 
 const SUN = new THREE.Vector3(-0.55, 0.75, 0.37).normalize(); // the game's sun at its default hour (render/stage.ts)
-const TEXEL_M = 220 / 2048; // the game's shadow box over its map
+const TEXEL_M = SHADOW_BOX_M / SHADOW_MAP_TEXELS; // a texel of the game's shadow map (m)
 
 /**
  * Where `p` falls in the shadow image of a box centred on `centre`, in texels `texelX` wide and `texelY` high: three's own
@@ -44,7 +46,7 @@ test('the box moves in whole texels of its own image, so the world keeps its pla
 });
 
 test('a box that is not square moves in whole texels along each side of its image', () => {
-  const texelX = 220 / 2048,
+  const texelX = TEXEL_M,
     texelY = 160 / 1024, // a box and map that are wider than high, so the two texel sizes differ
     from = new THREE.Vector3(3.3, 1, -7.1),
     world = new THREE.Vector3(20, 0, 15),

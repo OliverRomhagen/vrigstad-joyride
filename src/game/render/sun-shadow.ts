@@ -6,6 +6,11 @@
 
 type Vec3 = { x: number; y: number; z: number };
 
+/** Texels along each side of the game's sun shadow map: a texel is SHADOW_BOX_M / SHADOW_MAP_TEXELS, about 11 cm. */
+export const SHADOW_MAP_TEXELS = 2048;
+/** Width of the square box the game's sun shadow covers (m), centred SHADOW_AHEAD_M ahead of the player. */
+export const SHADOW_BOX_M = 220;
+
 /** How far ahead of the player, in the camera's direction, the shadow box is centred (m). */
 export const SHADOW_AHEAD_M = 50;
 
