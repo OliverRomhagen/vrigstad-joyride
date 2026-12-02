@@ -18,8 +18,13 @@ const load = async (page, url) => {
   await page.waitForFunction(() => window.__joyride);
 };
 
+// The two-tab test walks, drives and screenshots after both pages have built the world, which alone takes most of a
+// minute under load: in CI its first run ran out of the default 120 s at its last screenshot, and its retry passed in
+// 1.9 min. 180 s leaves room while a failure and its retry still fit the shard's 15 minutes.
+const TWO_TABS_TIMEOUT_MS = 180_000;
+
 test('two tabs in one room show each other, on foot and in a car', async ({ context }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(TWO_TABS_TIMEOUT_MS);
   const room = 'test-' + info.workerIndex + '-' + Date.now();
   const pages = [await context.newPage(), await context.newPage()];
   const errors = pages.map(watchErrors);
