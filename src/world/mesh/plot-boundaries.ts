@@ -29,16 +29,40 @@ const CHUNK_M = 250;
  * and a picket or chain-link fence has a post at each end of its pieces; a board fence's posts are behind its boards, so it shows
  * only the run's end posts
  */
-const PIECE_M: Record<BoundaryKind, number> = { 0: 2.4, 1: 2.4, 2: 2.4, 3: 1, 4: 2.5 };
+const PIECE_M: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 2.4,
+  [BoundaryKind.PICKET]: 2.4,
+  [BoundaryKind.BOARD]: 2.4,
+  [BoundaryKind.WALL]: 1,
+  [BoundaryKind.MESH]: 2.5,
+};
 /** how thick each kind is across its line (m); a fence's panel is a plane, its posts are this thick */
-const WIDTH_M: Record<BoundaryKind, number> = { 0: 0.7, 1: 0.09, 2: 0.1, 3: 0.5, 4: 0.08 };
+const WIDTH_M: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 0.7,
+  [BoundaryKind.PICKET]: 0.09,
+  [BoundaryKind.BOARD]: 0.1,
+  [BoundaryKind.WALL]: 0.5,
+  [BoundaryKind.MESH]: 0.08,
+};
 /** a hedge's or wall's pieces vary their height by up to this either way (m), and their shade by this share */
-const HEIGHT_JITTER_M: Record<BoundaryKind, number> = { 0: 0.08, 1: 0, 2: 0, 3: 0.1, 4: 0 };
+const HEIGHT_JITTER_M: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 0.08,
+  [BoundaryKind.PICKET]: 0,
+  [BoundaryKind.BOARD]: 0,
+  [BoundaryKind.WALL]: 0.1,
+  [BoundaryKind.MESH]: 0,
+};
 const SHADE_JITTER = 0.06;
 /** a hedge's top is this much lighter, as if lit from above */
 const HEDGE_TOP_LIGHTER = 0.12;
 /** one repeat of the fence texture along a fence (m): a picket and its gap, four boards, or one mesh of chain-link */
-const REPEAT_M: Record<BoundaryKind, number> = { 0: 1, 1: 0.15, 2: 0.5, 3: 1, 4: 0.08 };
+const REPEAT_M: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 1,
+  [BoundaryKind.PICKET]: 0.15,
+  [BoundaryKind.BOARD]: 0.5,
+  [BoundaryKind.WALL]: 1,
+  [BoundaryKind.MESH]: 0.08,
+};
 /** a fence's posts stand this far above its panel (m), and are this much darker */
 const POST_ABOVE_M = 0.06;
 const POST_DARKER = 0.85;
@@ -49,7 +73,7 @@ const POST_DARKER = 0.85;
 const FENCE_TEXTURE_PX = 32;
 const BAND_ROWS = 64;
 /** each panel fence's band in the texture */
-const BAND: Partial<Record<BoundaryKind, number>> = { 1: 0, 2: 1 };
+const BAND: Partial<Record<BoundaryKind, number>> = { [BoundaryKind.PICKET]: 0, [BoundaryKind.BOARD]: 1 };
 /**
  * the chain-link texture: one diamond mesh, CHAIN_PX square, repeating both ways every REPEAT_M[MESH]; its wires are
  * this share of a mesh thick. It is blended, not alpha-tested: the mipmaps average the thin wires to a faint alpha a few
@@ -468,14 +492,15 @@ export class PlotBoundaries {
   /**
    * Takes panel i out of its chunk's meshes and gives it back as an object of its own, its origin at the middle of its
    * bottom edge and its length along its x, for the caller to add to a scene and move; null if it is out already.
+   * The origin is at `footY` when given (m), such as the ground a physics body starts from, else at the panel's own bottom.
    */
-  detach(i: number): THREE.Object3D | null {
+  detach(i: number, footY?: number): THREE.Object3D | null {
     const slot = this.panelSlots[i],
       panel = this.panels[i];
     if (!slot || slot.object || slot.parts.some(part => !part.mesh)) return null;
     const toLocal = new THREE.Matrix4()
       .makeRotationY(panel.rotationY)
-      .setPosition(panel.x, panel.baseY, panel.z)
+      .setPosition(panel.x, footY ?? panel.baseY, panel.z)
       .invert();
     const meshes = slot.parts.map(part => {
       const chunkMesh = part.mesh as THREE.Mesh,

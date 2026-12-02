@@ -220,7 +220,9 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     detach: i => {
       if (i >= furnitureProps) {
         const k = panelByProp[i - furnitureProps];
-        const model = g.fences.detach(k);
+        const panel = g.fences.panels[k];
+        // its origin at the ground its body starts from, as the furniture's, not at the bottom of the part sunk below it
+        const model = g.fences.detach(k, g.groundAt(panel.x, panel.z));
         if (model) g.fenceDown(k, true);
         return model;
       }
