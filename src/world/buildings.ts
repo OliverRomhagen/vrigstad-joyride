@@ -80,13 +80,18 @@ export interface BuildingShape extends RoofParts {
   centre: PointXZ;
 }
 
-/** Calls `visit` once per building, in `data.b` order, so a caller that rolls dice per building rolls them in that order. */
+/**
+ * Calls `visit` once per building, in `data.b` order, so a caller that rolls dice per building rolls them in that order,
+ * with the building's index in `data.b`. With `indices`, only those buildings, in the order listed.
+ */
 export function forEachBuilding(
-  data: WorldData,
+  data: Pick<WorldData, 'b'>,
   heightfield: Pick<Heightfield, 'heightAt'>,
-  visit: (shape: BuildingShape) => void,
+  visit: (shape: BuildingShape, index: number) => void,
+  indices?: readonly number[],
 ) {
-  for (const building of data.b) {
+  for (const index of indices ?? data.b.keys()) {
+    const building = data.b[index];
     const p = building.p;
     const n = p.length / 2;
     const outline: PointXZ[] = [];
@@ -111,18 +116,21 @@ export function forEachBuilding(
     const base = lo - WALL_FOOT_BELOW_GROUND_M;
     const top = hi + building.h;
     const signedArea = signedPolygonArea(p);
-    visit({
-      building,
-      outline,
-      lo,
-      hi,
-      base,
-      top,
-      area: Math.abs(signedArea),
-      winding: Math.sign(signedArea),
-      centre: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 },
-      ...roofParts(outline, building.g, top),
-    });
+    visit(
+      {
+        building,
+        outline,
+        lo,
+        hi,
+        base,
+        top,
+        area: Math.abs(signedArea),
+        winding: Math.sign(signedArea),
+        centre: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 },
+        ...roofParts(outline, building.g, top),
+      },
+      index,
+    );
   }
 }
 
