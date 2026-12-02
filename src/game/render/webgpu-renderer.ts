@@ -13,6 +13,7 @@ import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GpuBackend } from './gpu-backend';
+import { inkNodeMaterial } from './ink-node';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
 
@@ -26,6 +27,8 @@ const START_TIMEOUT_MS = 8000;
 
 export interface WebGPUStart {
   renderer: WebGPURenderer;
+  /** the ink lines' material, pulled towards the camera in TSL (ink-node.ts), for ToonStyle's portInk */
+  portInk: typeof inkNodeMaterial;
   backend: GpuBackend;
   maxAnisotropy: number;
   maxTextureSize: number;
@@ -87,6 +90,7 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<W
   const { info } = renderer;
   return {
     renderer,
+    portInk: inkNodeMaterial,
     backend: isWebGPU ? GpuBackend.WEBGPU : GpuBackend.WEBGL2,
     maxAnisotropy: renderer.getMaxAnisotropy(),
     maxTextureSize,

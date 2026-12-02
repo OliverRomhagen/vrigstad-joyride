@@ -29,7 +29,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'webgpu',
     name: 'WebGPU renderer',
-    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing); the sun's disc and streaks, the paint flakes and the ink's pull aren't drawn yet, and the cockpit lab's view is blocked by the car's body. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
+    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing); the sun's disc and streaks and the paint flakes aren't drawn yet, and the cockpit lab's view is blocked by the car's body. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
   },
 ] as const satisfies readonly LabExperiment[];
 
