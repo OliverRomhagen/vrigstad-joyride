@@ -63,7 +63,7 @@ And by eye: does a mailbox you drive into look and feel right? Screenshots or a 
 - **Measured** (`performance-analyst`, headless Chromium; "slowed" is the CPU slowed 4× as a rough stand-in for a phone, which leaves out a phone's GPU and network):
   - Rapier's file is 1.65 MB compressed and takes about 26 ms to load and start on its own (57 ms slowed). In the game it is ready about 2.5 s after the page's `load` event, behind the game's own start-up; the flag doesn't delay the first frame or Start.
   - Building the world took 66 ms (309 ms slowed) with the 2 m grid. With the grid ground the walls, 12,318 triangles, are most of what is left.
-  - The physics step took 0.3 to 0.5 ms a frame (1.1 to 1.9 ms slowed) at Torget and on a drive, running three steps a frame in headless Chrome's slow frames.
+  - The physics step took 0.3 to 0.5 ms a frame (1.1 to 1.9 ms slowed) at Torget and on a drive, running three steps a frame in headless Chrome's slow frames. That was measured while the trial kept its own clock, as all of a frame's steps; the test hook's `rapier.frameMs` measures the same now, moving the cars and people into the world included, while `rapier.stepMs` is only the frame's last step.
   - Rapier's memory was 10 MB with the 2 m grid, 48 MB with the drawn mesh's triangles; the JS heap grows about 6 MB.
   - Traffic brings about 470 props into the world in a minute. A loose prop on screen costs about 1.3 draw calls (its mesh and its shadow).
   - The page with the flag off grows 3.8 to 4.5 KB compressed.
