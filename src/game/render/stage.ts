@@ -39,9 +39,10 @@ export function gameLights(shadowHalfM: number) {
   sun.shadow.mapSize.set(SHADOW_MAP_TEXELS, SHADOW_MAP_TEXELS);
   Object.assign(sun.shadow.camera, { left: -shadowHalfM, right: shadowHalfM, top: shadowHalfM, bottom: -shadowHalfM });
   sun.shadow.bias = -0.0006;
-  // m: about half a texel of the shadow box, so a smaller box gets a smaller bias and shadows stay on the feet; 0.05 in the game's
-  sun.shadow.normalBias = (0.05 * shadowHalfM) / GAME_SHADOW_M;
-  sun.shadow.radius = 1.25; // texels the edge is blurred over: three's 1 shows the map's steps (about 11 cm in the game); 1.5 and up fade thin shadows (a lamp post's, the player's at dusk) and leave a dotted grain. Free: three takes the same five samples, spread wider
+  // m: half a texel of the shadow box, so a smaller box gets a smaller bias and shadows stay on the feet; about 3.4 cm in the
+  // game's, which keeps walls the sun grazes free of acne's stripes (#695)
+  sun.shadow.normalBias = shadowHalfM / SHADOW_MAP_TEXELS;
+  sun.shadow.radius = 1.25; // texels the edge is blurred over: three's 1 shows the map's steps (about 7 cm in the game); 1.5 and up fade thin shadows (a lamp post's, the player's at dusk) and leave a dotted grain. Free: three takes the same five samples, spread wider
   return { hemi, sun };
 }
 
@@ -62,6 +63,7 @@ export function buildStage(coarse: boolean, search: string) {
   });
   const dome = skyDome.mesh;
   scene.add(dome);
+  Object.assign(sun.shadow.camera, { near: 50, far: 800 });
   scene.add(sun, sun.target);
   return { scene, camera, hemi, sun, skyDome };
 }
