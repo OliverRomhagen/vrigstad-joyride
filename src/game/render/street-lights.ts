@@ -254,7 +254,8 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     uv = new Float32Array(n * perPool * 2),
     index: number[] = [],
     sample = new Float32Array(fine * fine),
-    height = new Float32Array(perPool); // one pool's ground under each point, before POOL_LIFT_M
+    height = new Float32Array(perPool), // one pool's ground under each point, before POOL_LIFT_M
+    walled = new Uint8Array(perPool); // 1 where a sample within reach rises above the slope by more than a kerb
   emitters.forEach((e, i) => {
     // the cone's footprint on the ground, no wider than the lamp reaches
     const across = Math.min(2 * Math.tan((e.coneDeg * Math.PI) / 360) * e.y, e.rangeM),
@@ -301,6 +302,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
           );
         // lifted by the most any sample within one grid step (two half steps) rises above that slope
         let lift = 0;
+        walled[a * g + b] = 0;
         for (let da = -2; da <= 2; da++)
           for (let db = -2; db <= 2; db++) {
             const sa = ca + da,
@@ -312,6 +314,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
                 (db < 0 ? (bx ?? ax ?? 0) : (ax ?? bx ?? 0)) * db +
                 (da < 0 ? (bz ?? az ?? 0) : (az ?? bz ?? 0)) * da);
             if (rise <= POOL_KERB_MAX_M) lift = Math.max(lift, rise);
+            else walled[a * g + b] = 1;
           }
         height[a * g + b] = g0 + lift;
       }
@@ -343,10 +346,11 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
       }
     for (let a = 0; a < g - 1; a++)
       for (let b = 0; b < g - 1; b++) {
-        const v = first + a * g + b,
-          corners = [height[a * g + b], height[a * g + b + 1], height[(a + 1) * g + b], height[(a + 1) * g + b + 1]];
-        // a quad across a wall or a deck would ramp over the road: leave it dark
-        if (Math.max(...corners) - Math.min(...corners) > POOL_KERB_MAX_M) continue;
+        const p = a * g + b,
+          v = first + p;
+        // a quad with a corner beside a wall or a deck would ramp over the road: leave it dark. Not a test of the corners'
+        // heights, which also count the ground's own slope across the quad
+        if (walled[p] || walled[p + 1] || walled[p + g] || walled[p + g + 1]) continue;
         index.push(v, v + g, v + 1, v + 1, v + g, v + g + 1); // counter-clockwise seen from above
       }
   });
