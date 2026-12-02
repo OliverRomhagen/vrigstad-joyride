@@ -68,8 +68,9 @@ const isLit = (material: THREE.Material): material is LitMaterial =>
     material instanceof THREE.MeshPhongMaterial ||
     material instanceof THREE.MeshStandardMaterial) &&
   (material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile || hasFlakes(material));
-const isOpaque = (material: MeshMaterial) =>
-  Array.isArray(material) ? material.every(m => !m.transparent) : !material.transparent;
+// a cut-out (alphaTest), such as a splat on a car, is a quad: ink round it would draw its square, not its shape
+const isSolid = (m: THREE.Material) => !m.transparent && !m.alphaTest;
+const isOpaque = (material: MeshMaterial) => (Array.isArray(material) ? material.every(isSolid) : isSolid(material));
 
 export function finishOf(material: THREE.Material): Finish {
   const name = material.name.toLowerCase();

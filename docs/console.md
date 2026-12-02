@@ -177,7 +177,9 @@ commands.register('go', command({
   the parsing, the usage line (`<place> [speed]`), the error lines (`No place called gnosjö. Usage: go <place>
   [speed]`, and `place is missing.` for a word left out) and Tab completion. `run` gets the values by name, typed: a
   choice is its own union of words. A choice of up to 8 words lists them in its error (`Pick one of: kiosk, skroten,
-  torget.`), since the console on a phone has no Tab; a longer one, such as the tunables' keys, keeps the short line.
+  torget.`), since the console on a phone has no Tab; a longer one, such as the tunables' keys, keeps the short line,
+  and its help lists them all. An optional argument that can't read a word leaves it to a later one with a set of words
+  (`car röd volvo240`), and Tab offers the words of both.
 - A `choice` given a function reads it on every use, so a list that grows while the game runs (car models, unlocked
   places) completes and parses without registering again. Until its list is ready it returns `[]`, never throws: the
   console reads it when the command is built, and a throw there would stop the page.
@@ -211,10 +213,12 @@ commands.register('go', command({
   does, and `register` refuses a command without it. Commands register at start-up, so a refused one stops the whole
   page: a module that registers commands calls its register function in a unit test (`registerWalletCommands` in
   `tests/unit/game/economy.test.ts`), which catches it in seconds. `details` (a few lines), `examples` (whole lines, each starting
-  with the command's name or an alias) and a line per argument (`described(int('speed'), 'km/h')`) are optional.
-  `help <command>` shows all of it, and so does `<command> --help` or `-h`, which the registry answers for every
-  command before it runs: no command handles `--help` itself. Only `--help` or `-h` on its own after the name counts
-  (`kr 3 --help` runs `kr`), so no command can take `-h` as its only value. Like an unknown command, the answer doesn't
+  with the command's name or an alias) and what an argument is (`described(int('speed'), 'km/h')`) are optional.
+  `help <command>` shows all of it, with the words each argument takes when it has a set of them (a `choice()` or a
+  `toggle()`, however many; an `either()` leaves them to its usage line): `- paint (optional): blå|röd`.
+  So does `<command> --help` or `-h`, which the registry answers for every command before it runs: no command handles
+  `--help` itself. Only `--help` or `-h` on its own after the name counts (`kr 3 --help` runs `kr`), so no command can
+  take `-h` as its only value. Like an unknown command, the answer doesn't
   pass through the hooks: it changes nothing.
 - **A command is thin.** It reads its arguments and calls the module's own API, and the rule lives in the module,
   where a unit test reaches it without the console. `run` returns one line to show (English: it is UI text), or '',
@@ -290,8 +294,8 @@ What a hook can rely on, and what it can't yet:
 ### Completion
 
 `commands.complete(line)` gives the words that could finish the last word of the line: command names first, then the
-command's `complete(index, before)`, which `command()` fills from the arguments' choices. The console's Tab is UI work
-on top of it (below). Only names complete, not aliases, so Tab offers each command once.
+command's `complete(index, before)`, which `command()` fills from the choices of the arguments that `before` leaves free.
+The console's Tab is UI work on top of it (below). Only names complete, not aliases, so Tab offers each command once.
 
 ### Words
 
@@ -379,7 +383,7 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
 1. **Tab and a hint in the box.** Tab completes from `complete()` (twice shows the choices), and the input shows the
    usage line of the command being typed. Page code in `devconsole.ts`; a smoke step types a command and checks it ran.
 2. **The core dev commands** (#356), each in the module that owns the state, with `command()`: `god [mode]`
-   (`health.ts`), `stars <0-3>` (`police.ts`), `go <place>` (also `tp`, `places.ts`), `car <model>` (`cars.ts`), and
+   (`health.ts`), `stars <0-3>` (`police.ts`), `go <place>` (also `tp`, `places.ts`), `car [model] [paint]` (`cars.ts`), and
    `fps [on]` and `errors clear` (the dev overlay, `presentation/debug-overlay.ts`) are built. Each one's rule gets a
    unit test in its module.
    `emote <name>` (#296, `emotes.ts`) is the first `player` command outside the actions and the lab: `emote dance`, `kiss`, `finger`, `twerk`, `wave`,
@@ -395,6 +399,24 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    `lab on <experiment>` and `lab off <experiment>`. The game reads the flags once, at page load, so a switch
    rewrites the `lab` parameter in the address, sets `at` to where you stand and look, leaves every other parameter
    as it was written, and loads the page again. You start on foot at the same spot; the rest of the game starts over. `LabFlags` stays the one place gameplay asks.
+
+   **URL parameters** get the same treatment from `url` (`src/game/url-commands.ts`): alone it lists every parameter the
+   game reads, with its values and what it does, and `url clouds=clear time=18` sets them (`clouds=` removes one), adds
+   `at=` unless you give it, and loads the page again. A parameter the game doesn't read is refused, and so is a value
+   a parameter with set values doesn't take, and a `lab=` id no experiment has, so a typo doesn't reload for nothing. A key
+   is taken in any case and written as the game reads it. `time=` takes an hour as the console's `time`
+   does, and passes `16:30` on as `16.5`, as `?time=` reads it. Tab completes `key=value` for a parameter with set values, and stops after `key=` for a free
+   one, leaving out the ones already on the line, and `help url` lists them all. The list is in that file: add a parameter there when you add one to the game; a
+   unit test fails on a `.get('key')` in the game's code that isn't on it. The pause menu's settings join it by their ids, from their own list in
+   `src/game/settings.svelte.ts`: `url outlines=off`.
+
+   **The player's settings** (#402) are another adapter, over the pause menu's store (`src/game/settings.svelte.ts`):
+   `src/game/settings-commands.ts` adds `settings`, which lists each setting with its value and what it takes,
+   `settings <setting> <value>` (`settings outlines off`, `settings look-speed 1.5`), which changes one and saves it as the
+   menu does, and `settings reset`. It is a `player` command. The address gives a setting under its id
+   (`?outlines=off`) for that visit, unsaved; while it does, a change from the menu or the console is written back into
+   the address, so a reload keeps it. A setting the game reads only at load says so after the change.
+
 4. **Tabs, panels and the Log tab.** The console box gets the panel contract (see [Panels and
    plugins](#panels-and-plugins)), and the Dev tab and a Log tab are its first two panels. The Log is a small `Log` in
    sim code (a ring buffer of `{ level, text, at }`) that any module writes to; warnings that go to `console.warn`
