@@ -248,9 +248,14 @@ function sideSlope(near: number | null, beyond: number | null, other: number | n
   return Math.abs(beyond - other) < Math.abs(near - other) / 2 ? beyond : near;
 }
 
-/** whether the ground halfway between samples (a1, b1) and (a2, b2), two half steps apart, lies off the line between them by more than an edge climbs: a wall or a deck between */
+/** whether the ground halfway between samples (a1, b1) and (a2, b2), two half steps apart, lies off the line between them by more than an edge climbs: a wall or a deck between. A crest, ground halfway that sits above both ends by no more than a step, is no wall: the points were lifted over it, and the edge was raised over what is left */
 function acrossWall(at: (a: number, b: number) => number, a1: number, b1: number, a2: number, b2: number) {
-  return Math.abs(at((a1 + a2) / 2, (b1 + b2) / 2) - (at(a1, b1) + at(a2, b2)) / 2) > POOL_EDGE_STEP_MAX_M;
+  const e1 = at(a1, b1),
+    e2 = at(a2, b2),
+    mid = at((a1 + a2) / 2, (b1 + b2) / 2);
+  if (mid > Math.max(e1, e2) + 1e-4 && mid - Math.max(e1, e2) <= POOL_STEP_MAX_M) return false;
+  // the samples are Float32: a 0.15 m crest is stored as 0.150000006
+  return Math.abs(mid - (e1 + e2) / 2) > POOL_EDGE_STEP_MAX_M + 1e-4;
 }
 
 /** Every lamp's pool as one mesh: a POOL_GRID × POOL_GRID grid each, draped over the ground (see POOL_GRID), unlit. */

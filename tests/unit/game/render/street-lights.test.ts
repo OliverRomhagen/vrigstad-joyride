@@ -170,8 +170,10 @@ describe('StreetLights (#144 §9.4)', () => {
     ['a kerb by the rim', (_x: number, z: number) => (z >= -8.5 ? 0.15 : 0)],
     ['a kerb across the corner', (x: number, z: number) => (x + z >= 1 ? 0.15 : 0)],
   ] as const)('keeps every edge over %s', (_name, ground: (x: number, z: number) => number) => {
-    const pts = poolPoints(build(1, ground).pools, 0),
+    const { pools } = build(1, ground),
+      pts = poolPoints(pools, 0),
       at = (a: number, b: number) => pts[a * GRID + b];
+    expect(pools.geometry.index!.count / 6, 'no quad left dark').toBe((GRID - 1) * (GRID - 1));
     const over = (p: number[], q: number[]) => {
       const x = (p[0] + q[0]) / 2,
         z = (p[2] + q[2]) / 2;
