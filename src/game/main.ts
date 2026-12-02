@@ -418,7 +418,7 @@ const cashRain = new CashRain({ game, player, wallet, toast, pickLine, dropNotes
 const confetti = new Confetti($('confetti') as HTMLCanvasElement, cashRnd, calmMotion);
 // the tickets' own stream, so scratching doesn't shift the world's rolls; ?seed=n pins it
 const trissRnd = makeRnd(trisslottSeed(new URLSearchParams(location.search), () => crypto.getRandomValues(new Uint32Array(1))[0]));
-const trisslott = new Trisslott({ random: trissRnd, pick, now: () => performance.now() / 1000, toast, wallet,
+const trisslott = new Trisslott({ random: trissRnd, pick, now: () => game.clockS, toast, wallet,
   celebrate: kr => confetti.celebrate(kr), rainNotes: () => cashRain.showerWin(),
   draw: (bought, won, wonKr) => hud.drawTrisslott(bought, won, wonKr) });
 // ?at=x,z[,yaw[,pitch]] starts the player there, looking that way: for review screenshots, such as the streetscape's (#187)
