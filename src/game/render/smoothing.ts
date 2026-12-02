@@ -23,7 +23,7 @@ export function drawnHeading(mesh: THREE.Object3D) {
 
 /** Remembers each thing's pose before a step, and gives the pose between that one and its current one. */
 export class Smoothing {
-  /** each car's or the player's pose before the frame's last step; one object each, made the first time */
+  /** each thing's pose before the frame's last step (cars, the player, cats, pedestrians); one object each, made the first time */
   private readonly beforeByThing = new WeakMap<Posed, Pose>();
   /** what was last drawn between two steps rather than where it is */
   private readonly drawnBetween = new WeakSet<Posed>();
