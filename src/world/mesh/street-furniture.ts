@@ -1,5 +1,6 @@
 import '../three-legacy';
 import * as THREE from 'three';
+import { placementFeet } from '../furniture/bales';
 import type { FurnitureModelId, FurnitureSource } from '../furniture/definitions';
 import type { FurniturePlacement } from '../furniture/placement';
 import { SOURCE_TINTS } from './sidewalk-mesh';
@@ -200,6 +201,32 @@ function roadsidePost(): FurnitureModel {
   };
 }
 
+/** a round bale's size (m): across, end to end, and how round its edges are */
+const BALE_DIAMETER_M = 1.5,
+  BALE_LENGTH_M = 1.3,
+  BALE_EDGE_M = 0.15;
+
+/** A wrapped round silage bale lying on its side, its edges rounded as the wrap pulls them, its axis along x. */
+function silageBale(wrap: number): FurnitureModel {
+  const r = BALE_DIAMETER_M / 2,
+    h = BALE_LENGTH_M / 2,
+    e = BALE_EDGE_M,
+    // the profile turned round the axis: from the middle of one end out, round the edge, along the side and back in
+    profile = [
+      [0, -h],
+      [r - e, -h],
+      [r - e + e * Math.sin(Math.PI / 4), -h + e - e * Math.cos(Math.PI / 4)],
+      [r, -h + e],
+      [r, h - e],
+      [r - e + e * Math.sin(Math.PI / 4), h - e + e * Math.cos(Math.PI / 4)],
+      [r - e, h],
+      [0, h],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+  return {
+    body: merge([[new THREE.LatheGeometry(profile, 12).rotateZ(Math.PI / 2).translate(0, r, 0), wrap]]),
+  };
+}
+
 /** Every model by id; the registry is the seam where a GLB-backed model could later stand in (#59). */
 export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => FurnitureModel>> = {
   'lamp-arm': () => lamp(6.5, 1.25, 1),
@@ -217,6 +244,8 @@ export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => Furniture
   'mailbox-stand-6': () => mailboxStand(6),
   'street-cabinet': streetCabinet,
   'roadside-post': roadsidePost,
+  'silage-bale-white': () => silageBale(0xe9ebe6),
+  'silage-bale-green': () => silageBale(0x3d6545),
 };
 
 export interface StreetFurnitureOptions {
@@ -241,7 +270,7 @@ export class StreetFurniture {
   readonly triangles: number;
   /** each cell's placements and the InstancedMeshes that draw them, in the same order */
   private readonly batches: { list: readonly FurniturePlacement[]; meshes: THREE.InstancedMesh[] }[] = [];
-  /** where each placement is drawn, built by the first `detach`: only ?lab=rapier asks, so the game doesn't hold it */
+  /** where each placement is drawn, built by the first `detach`: only Rapier's world asks, once a prop is knocked */
   private slots: Map<FurniturePlacement, [mesh: THREE.InstancedMesh, index: number][]> | null = null;
   /**
    * each detached placement's object, and the slots and matrices it had in its batch, for `reattach`; `tints` are the
@@ -264,6 +293,8 @@ export class StreetFurniture {
     };
     // three bounds an InstancedMesh by all its instances: one for the whole world would never be culled
     const byCell = new Map<string, { id: FurnitureModelId; list: FurniturePlacement[] }>();
+    const feet = placementFeet(placements, groundAt),
+      footByPlacement = new Map(placements.map((p, i) => [p, feet[i]]));
     for (const p of placements) {
       const key = `${p.modelId}|${Math.floor(p.x / CELL_M)},${Math.floor(p.z / CELL_M)}`;
       let cell = byCell.get(key);
@@ -293,7 +324,8 @@ export class StreetFurniture {
         mesh.name = `furniture:${id}${shadows ? '' : ':glass'}`;
         list.forEach((p, i) => {
           q.setFromAxisAngle(up, p.rotationY);
-          mesh.setMatrixAt(i, m.compose(v.set(p.x, groundAt(p.x, p.z), p.z), q, s.setScalar(p.scale)));
+          const foot = footByPlacement.get(p) ?? { x: p.x, y: groundAt(p.x, p.z), z: p.z };
+          mesh.setMatrixAt(i, m.compose(v.set(foot.x, foot.y, foot.z), q, s.setScalar(p.scale)));
           if (debugSources) mesh.setColorAt(i, tint.set(SOURCE_TINTS[SOURCE_INDEX[p.source]]).convertSRGBToLinear());
         });
         mesh.castShadow = shadows;
@@ -342,6 +374,14 @@ export class StreetFurniture {
         mesh.getColorAt(i, tinted.color);
         tints.push(tinted);
         material = tinted;
+      }
+      if (mesh.material === this.materials.luminaire) {
+        // a knocked lamp's glass is dark, whatever the hour: its pole broke away from its foot, and the cable with it
+        if (material === mesh.material) {
+          material = (material as THREE.MeshLambertMaterial).clone();
+          tints.push(material);
+        }
+        (material as THREE.MeshLambertMaterial).emissiveIntensity = 0;
       }
       const part = new THREE.Mesh(mesh.geometry, material);
       part.castShadow = mesh.castShadow;

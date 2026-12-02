@@ -155,8 +155,8 @@ const MOMENT_AT: Readonly<Record<Moment, { hour: number; night: number }>> = {
   [MOMENTS.NIGHT]: { hour: DUSK_H, night: NIGHT_MID },
 };
 
-/** An hour inside the day, as 16.5, 16,5 or 16:30. */
-function clockTime<N extends string>(name: N) {
+/** An hour inside the day, as 16.5, 16,5 or 16:30: the console's `time`, and `url time=`. */
+export function clockTime<N extends string>(name: N) {
   const hour = num(name, { min: DAWN_H, max: DUSK_H }); // for its parsing and its range error
   return arg(name, w => {
     const clock = /^(\d{1,2}):([0-5]\d)$/.exec(w);
