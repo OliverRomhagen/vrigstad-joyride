@@ -9,15 +9,18 @@ import { SKROTEN_HOURS } from '../opening-hours';
 import {
   type Carport,
   CONTAINERS,
+  FENCE_PANEL_M,
   floorAt,
+  floorLevel,
   HUT,
+  hallLevels,
   LEAF_V_M,
   LIFT_RING_M,
   OWNER_UV,
   PROP_SIZE,
   RAMP_M,
   SALE_SIGN,
-  WORKSHOP_DOOR,
+  SHED_WALL_M,
   type Workshop,
   type WorkshopProp,
   YARD,
@@ -35,7 +38,6 @@ import { HAND_FONT } from './price-tags';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
-const PANEL_M = 3; // a sheet of the fence, and the gap between its posts
 const SELLS_MIN_W_M = 1.5; // the SÄLJER BILAR board is left out where the fence leaves it less room than this
 const FENCE_COLOURS = ['#8b8f91', '#9a6a4a', '#6f7c86', '#a3a7a3', '#7e4a30', '#86847a'];
 const WIRE_HEIGHTS_M = [2.45, 2.65, 2.85];
@@ -61,9 +63,7 @@ const YARD_TEX_PX = 1024; // the dirty asphalt's width in pixels, over the yard'
 const CONTAINER_H_M = 2.6;
 // the workshop as it stands: one storey of pale brick with a dark blue clad wing, a brown band under the eaves, and a cream gabled hall
 // with a rusty roof rising behind
-const HALL_H_M = 6, // the walls, from the floor at the door
-  HALL_MIN_H_M = 3.8, // and at least this over the floor where it is highest
-  HALL_WALL_M = 0.25,
+const HALL_WALL_M = 0.25,
   GABLE_RISE_M = 2.6, // the gabled hall's ridge over the walls' top
   CLAD_RIB_M = 0.5,
   BRICK = '#cfc8b8',
@@ -75,8 +75,7 @@ const HALL_H_M = 6, // the walls, from the floor at the door
   CONCRETE = '#8e8b84',
   WINDOW_EVERY_M = 3.6;
 // the carport: wooden walls and posts under a long gabled roof of rusty sheet
-const SHED_WALL_M = 3.4,
-  SHED_RISE_M = 2,
+const SHED_RISE_M = 2,
   WOOD = '#6b4a32';
 
 /** What the yard's meshes read from the rest of the game. */
@@ -136,7 +135,7 @@ export class SkrotenMeshes {
     // the fence, panel by panel, each on the ground under it
     for (const f of layout.fence) {
       const len = Math.hypot(f.u1 - f.u0, f.v1 - f.v0),
-        n = Math.max(1, Math.round(len / PANEL_M)),
+        n = Math.max(1, Math.round(len / FENCE_PANEL_M)),
         step = len / n,
         turn = -Math.atan2(f.v1 - f.v0, f.u1 - f.u0);
       for (let i = 0; i <= n; i++) {
@@ -446,7 +445,7 @@ export class SkrotenMeshes {
 // the gate's leaf, shut: sheets of steel between two rails, each on the ground under it
 function leafMesh(groundY: (u: number, v: number) => number) {
   const pieces: THREE.BufferGeometry[] = [],
-    n = Math.round((2 * YARD.gateHalf) / PANEL_M),
+    n = Math.round((2 * YARD.gateHalf) / FENCE_PANEL_M),
     w = (2 * YARD.gateHalf) / n;
   for (let i = 0; i < n; i++) {
     const u = -YARD.gateHalf + w * (i + 0.5),
@@ -717,7 +716,7 @@ const lowestUnder = (p: readonly number[], heightAt: SkrotenMeshDeps['heightAt']
 function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
   const pieces: THREE.BufferGeometry[] = [],
     p = ws.outline,
-    level = (x: number, z: number) => ws.floor.a + ws.floor.bx * x + ws.floor.cz * z,
+    level = (x: number, z: number) => floorLevel(ws, x, z),
     lo = lowestUnder(p, heightAt),
     base = lo - 0.5,
     xs = p.filter((_, i) => i % 2 === 0),
@@ -725,12 +724,7 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
     [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)],
     wingX = x0 + (x1 - x0) * 0.25; // walls west of this are the clad wing
   const { doorWall: dw, doorFrom, doorTo } = ws,
-    doorMid = (doorFrom + doorTo) / 2,
-    doorFoot = level(dw.x0 + dw.ux * doorMid, dw.z0 + dw.uz * doorMid),
-    doorTop = doorFoot + WORKSHOP_DOOR.h;
-  let highest = -Infinity;
-  for (let i = 0; i < p.length; i += 2) highest = Math.max(highest, level(p[i]!, p[i + 1]!));
-  const top = Math.max(doorFoot + HALL_H_M, highest + HALL_MIN_H_M); // the walls' level top
+    { doorFoot, doorTop, top } = hallLevels(ws); // top: the walls' level top
   for (const w of ws.walls) {
     const clad = Math.max(w.x0, w.x0 + w.ux * w.len) < wingX,
       colour = clad ? CLAD : BRICK,

@@ -1,7 +1,9 @@
 // Cats: lounge by the house walls, wander a little, bolt from cars and running feet, and can be petted.
-// Moved from src/game/main.ts (#177); main.ts passes in what the cats read from the rest of the game.
-import * as THREE from 'three';
+// Moved from src/game/main.ts (#177); main.ts passes in what the cats read from the rest of the game. Plain data and rules:
+// render/cat-meshes.ts draws them (#49).
+import { clampInside, insideBounds } from '../world/bounds';
 import { BUILDING_CELL_M as BC, type BuildingIndex } from '../world/buildings';
+import type { WorldBounds } from '../world/data';
 import { clamp, wrap } from '../world/math';
 import { pointInPolygon as inPoly } from '../world/polygon';
 import { makeRnd } from '../world/random';
@@ -19,12 +21,11 @@ const CAT_EPA_M = 8,
   CAT_EPA_ON = 0.03,
   CAT_EPA_OFF = 0.08,
   CAT_EPA_RIDE_S = 20; // range (m); chance per second to go for it / to hop off a standing EPA; shortest ride (s)
+export const CAT_HOP_S = 0.5; // seconds per hop
 const CAT_TROT = 1.4,
-  CAT_HOP_S = 0.5,
-  FLAK_Y = 0.77; // m/s; seconds per hop; flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
-const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
-const _cv = new THREE.Vector3();
-type Seat = { x: number; y: number; z: number; ry: number; rx: number; inside?: boolean; hi: string };
+  FLAK_Y = 0.77; // m/s; flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
+/** Where a riding cat sits on a car and how it is turned, in the car's frame (see CAT_SEATS), and what you say when yours gets on. */
+export type Seat = { x: number; y: number; z: number; ry: number; rx: number; inside?: boolean; hi: string };
 // where a riding cat sits, in the car's frame (m; +z points backwards), how it is turned (rad; rx > 0 is sitting up), and what you say when
 // your own cat gets on: on the EPA's flak looking out the back, on the tractor's cab roof, or on the back seat of any other car, where it
 // is hidden (the car glass isn't see-through). Only the EPA takes cats that aren't yours. {n} is your cat's name.
@@ -58,8 +59,9 @@ export const CAT_COLS: readonly (readonly string[])[] = [
   ['#8a6a48', '#3f3226'],
   ['#1e1e20', '#ece9e2', '#ece9e2'],
 ];
-const CAT_SIZE_MIN = 1.1,
-  CAT_SIZE_SPREAD = 0.25; // each stray is 1.1–1.35 times its parts' size, rolled when it appears
+/** each stray is 1.1–1.35 times its parts' size, rolled when it appears */
+export const CAT_SIZE_MIN = 1.1,
+  CAT_SIZE_SPREAD = 0.25;
 
 const CAT_PET_OK = 0.5,
   CAT_PET_TREAT_OK = 0.75; // chance a pet goes well, without / with a treat
@@ -106,14 +108,14 @@ export interface CatCar extends Point {
   type: string;
   v: number;
   h: number;
-  mesh: THREE.Object3D;
   cat?: Cat | null;
   trimmad?: boolean;
 }
-/** A hop onto a car (`onto`, to `seat`) or down to the ground at (tx, tz). */
-interface Hop {
+/**
+ * A hop from (x0, z0) onto a car (`onto`, to `seat`) or down to the ground at (tx, tz); `p` is how far it has got (0 to 1).
+ */
+export interface Hop {
   x0: number;
-  y0: number;
   z0: number;
   onto: CatCar | null;
   tx: number;
@@ -129,11 +131,16 @@ export interface Cat extends Point {
   t: number;
   nope: number;
   phase: number;
-  mesh: THREE.Mesh;
-  shadow?: THREE.Object3D; // its blob, a child of the mesh, held on the ground while it hops
+  /** how fast it walks or runs (m/s); 0 sitting, hopping or riding */
+  speed: number;
+  /** its coat, one of CAT_COLS, and how many times its parts' size it is */
+  coat: readonly string[];
+  size: number;
   epa: CatCar | null;
   hop: Hop | null;
   ride: CatCar | null; // the EPA it trots to / its hop / the EPA it rides on
+  /** where it sits on `ride` */
+  seat: Seat | null;
   pets: number;
   owned: boolean;
 } // good pets in a row, towards adopting it; the player's own cat
@@ -171,37 +178,12 @@ export function catParts(c: readonly string[]): BoxPart[] {
   ];
 }
 
-/**
- * A cat in coat `c` (one of CAT_COLS), `scale` times its parts' size, with its soft shadow: how the colony makes each stray,
- * and the wiki its cat. `scale` defaults to the middle of the strays' sizes. Each coat's geometry is built once, in geoCache,
- * and shared by every cat in that coat.
- */
-export function catMesh(
-  c: readonly string[],
-  g: Pick<CatDeps, 'geoCache' | 'boxGeo' | 'paintMat' | 'blob'>,
-  scale = CAT_SIZE_MIN + CAT_SIZE_SPREAD / 2,
-) {
-  const key = 'cat' + c;
-  g.geoCache[key] ||= g.boxGeo(catParts(c));
-  // no real shadow: the blob below grounds it, and a caster per cat costs a shadow draw call (#239)
-  const mesh = new THREE.Mesh(g.geoCache[key], g.paintMat);
-  mesh.rotation.order = 'YXZ';
-  mesh.scale.setScalar(scale);
-  return Object.assign(mesh, { shadow: g.blob(mesh, 0.32, 0.55) });
-}
-
 /** What the cats read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface CatDeps {
-  scene: THREE.Scene;
   buildings: BuildingIndex;
   inWater(x: number, z: number): boolean;
-  groundAt(x: number, z: number): number;
-  half: number; // half the playable square's side (m)
+  bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   coarse: boolean; // touch screen: fewer cats
-  geoCache: Record<string, THREE.BufferGeometry>;
-  boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
-  paintMat: THREE.Material;
-  blob(parent: THREE.Object3D, w: number, l: number): THREE.Object3D;
   cars: readonly CatCar[];
   toast(msg: string, secs: number): void;
   scratched(): void; // the player loses a little health
@@ -351,9 +333,8 @@ export class CatColony {
       tz = k.z;
     } // nowhere dry to land: it jumps on the spot
     k.h = k.want = a;
-    k.mesh.rotation.set(0, -a, 0);
     k.nope = CAT_PET_S;
-    this.startHop(k, k.x, g.groundAt(k.x, k.z), k.z, null, tx, tz);
+    this.startHop(k, k.x, k.z, null, tx, tz);
     g.toast(
       this.pick(CAT_PLAY).replace('{n}', () => k.name),
       3,
@@ -377,7 +358,6 @@ export class CatColony {
   spawnNear(T: Point) {
     const k = this.make(T.x, T.z, this.rnd() * Math.PI * 2);
     this.placeNear(k, T, CAT_NEW_M);
-    k.mesh.position.set(k.x, this.g.groundAt(k.x, k.z), k.z);
     return k;
   }
 
@@ -419,17 +399,14 @@ export class CatColony {
 
   /** Your cat comes running from out of sight, to T (the player, or their car, which it then gets into). */
   call(T: Point) {
-    const k = this.owned,
-      g = this.g;
+    const k = this.owned;
     if (!k || !this.home) return;
     this.placeNear(k, T, CAT_CALL_M);
     k.state = 'sit';
     k.t = 1;
-    k.mesh.position.set(k.x, g.groundAt(k.x, k.z), k.z);
-    g.scene.add(k.mesh);
     this.cats.push(k);
     this.home = false;
-    g.toast('”Kiss kiss kiss! Kom hit, ' + k.name + '!”', 2.5);
+    this.g.toast('”Kiss kiss kiss! Kom hit, ' + k.name + '!”', 2.5);
   }
 
   /** Your cat isn't yours any more: it gets off any car and lives as a stray again (or stays wherever home was). */
@@ -456,8 +433,7 @@ export class CatColony {
   // a spot just outside a random wall of a house in the cell around (x, z)
   private spawn(T: Point, minD: number) {
     const { grid: bGrid, footprints: bPolys } = this.g.buildings,
-      { inWater } = this.g,
-      HALF = this.g.half,
+      { inWater, bounds } = this.g,
       rnd = this.rnd;
     for (let t = 0; t < 10; t++) {
       const ang = rnd() * Math.PI * 2,
@@ -485,13 +461,7 @@ export class CatColony {
       }
       const o = { x: mx + nx * out, z: mz + nz * out };
       this.collide(o, 0.3);
-      if (
-        Math.abs(o.x) > HALF - 10 ||
-        Math.abs(o.z) > HALF - 10 ||
-        inWater(o.x, o.z) ||
-        Math.hypot(o.x - T.x, o.z - T.z) < minD
-      )
-        continue;
+      if (!insideBounds(bounds, o.x, o.z, 10) || inWater(o.x, o.z) || Math.hypot(o.x - T.x, o.z - T.z) < minD) continue;
       this.make(o.x, o.z, Math.atan2(nx, -nz));
       return;
     }
@@ -499,10 +469,9 @@ export class CatColony {
 
   // a new random stray at (x, z) facing h, in the scene and the colony
   private make(x: number, z: number, h: number) {
-    const { scene } = this.g,
-      rnd = this.rnd;
+    const rnd = this.rnd;
     const coat = this.pick(CAT_COLS);
-    const mesh = catMesh(coat, this.g, CAT_SIZE_MIN + rnd() * CAT_SIZE_SPREAD);
+    const size = CAT_SIZE_MIN + rnd() * CAT_SIZE_SPREAD; // rolled before the cat's wait, as it always was
     const k: Cat = {
       name: CAT_NAME,
       x,
@@ -513,28 +482,28 @@ export class CatColony {
       t: 3 + rnd() * 15,
       nope: 0,
       phase: 0,
-      mesh,
-      shadow: mesh.shadow,
+      speed: 0,
+      coat,
+      size,
       epa: null,
       hop: null,
       ride: null,
+      seat: null,
       pets: 0,
       owned: false,
     };
-    scene.add(mesh);
     this.cats.push(k);
     return k;
   }
 
-  // a cat leaving the world: free its car, and take it out of the scene
+  // a cat leaving the world: free its car (render/cat-meshes.ts takes it out of the scene once it isn't in `cats`)
   private drop(k: Cat) {
     if (k.ride) k.ride.cat = null;
     if (k.hop?.onto) k.hop.onto.cat = null;
     if (k.epa?.cat === k) k.epa.cat = null;
     k.ride = k.hop = k.epa = null;
-    if (k.shadow) k.shadow.position.y = BLOB_Y_M; // a hop cut short leaves it held down on the ground below
-    k.mesh.parent?.remove(k.mesh);
-    k.mesh.visible = true;
+    k.seat = null;
+    k.speed = 0;
   }
 
   // a still EPA with an empty flak, close enough to go for; trimmade EPAs (not in the game yet) won't take cats
@@ -560,9 +529,10 @@ export class CatColony {
       : s;
   }
 
-  private startHop(k: Cat, x0: number, y0: number, z0: number, onto: CatCar | null, tx = 0, tz = 0) {
+  private startHop(k: Cat, x0: number, z0: number, onto: CatCar | null, tx = 0, tz = 0) {
     k.state = 'hop';
-    k.hop = { x0, y0, z0, onto, tx, tz, p: 0, seat: onto ? this.seat(onto) : CAT_SEATS.car };
+    k.speed = 0;
+    k.hop = { x0, z0, onto, tx, tz, p: 0, seat: onto ? this.seat(onto) : CAT_SEATS.car };
     if (onto) onto.cat = k;
   }
 
@@ -575,8 +545,7 @@ export class CatColony {
       c.cat = null;
     }
     k.epa = null;
-    this.startHop(k, k.x, this.g.groundAt(k.x, k.z), k.z, c);
-    k.mesh.rotation.x = 0;
+    this.startHop(k, k.x, k.z, c);
   }
 
   // a hop onto a car that is called off: the cat lands where it is instead
@@ -594,27 +563,20 @@ export class CatColony {
       S = H.seat,
       rnd = this.rnd;
     H.p = Math.min(1, H.p + dt / CAT_HOP_S);
-    if (c) c.mesh.localToWorld(_cv.set(S.x, S.y, S.z));
-    else _cv.set(H.tx, this.g.groundAt(H.tx, H.tz), H.tz); // follow the flak if the EPA rolls
-    const p = H.p,
-      x = H.x0 + (_cv.x - H.x0) * p,
-      z = H.z0 + (_cv.z - H.z0) * p;
-    const y = H.y0 + (_cv.y - H.y0) * p + Math.sin(p * Math.PI) * 0.7,
-      shadow = k.shadow;
-    k.mesh.position.set(x, y, z);
-    // the blob stays on the ground below, not under the cat's belly; in the cat's own scale, as it's a child of the mesh
-    if (shadow) shadow.position.y = (BLOB_Y_M + this.g.groundAt(x, z) - y) / k.mesh.scale.y;
-    k.x = x;
-    k.z = z;
+    if (c)
+      seatOnGround(c, S, _seat); // follow the flak if the EPA rolls
+    else {
+      _seat.x = H.tx;
+      _seat.z = H.tz;
+    }
+    const p = H.p;
+    k.x = H.x0 + (_seat.x - H.x0) * p;
+    k.z = H.z0 + (_seat.z - H.z0) * p;
     if (p < 1) return;
     k.hop = null;
-    if (shadow) shadow.position.y = BLOB_Y_M; // landed: on the ground, or on the EPA's flak
     if (c) {
-      c.mesh.add(k.mesh);
-      k.mesh.position.set(S.x, S.y, S.z);
-      k.mesh.rotation.set(S.rx, S.ry, 0);
-      k.mesh.visible = !S.inside;
       k.ride = c;
+      k.seat = S;
       k.state = 'sit';
       k.t = CAT_EPA_RIDE_S + rnd() * 20;
       if (k.owned)
@@ -652,12 +614,10 @@ export class CatColony {
   private hopOff(k: Cat) {
     const c = k.ride!,
       g = this.g;
-    k.mesh.getWorldPosition(_cv);
-    c.mesh.remove(k.mesh);
-    g.scene.add(k.mesh);
-    k.mesh.visible = true;
+    seatOnGround(c, k.seat ?? CAT_SEATS.car, _seat);
     c.cat = null;
     k.ride = null;
+    k.seat = null;
     const sh = Math.sin(c.h),
       ch = Math.cos(c.h),
       youOut = k.owned && !g.inCar,
@@ -691,19 +651,18 @@ export class CatColony {
     }
     const [right, back] = spot;
     k.h = k.want = wrap(c.h + (right ? (Math.PI / 2) * Math.sign(right) : back > 0 ? Math.PI : 0));
-    k.mesh.rotation.set(0, -k.h, 0);
-    this.startHop(k, _cv.x, _cv.y, _cv.z, null, at.x, at.z);
+    this.startHop(k, _seat.x, _seat.z, null, at.x, at.z);
     if (!k.owned && c === g.pcar) g.toast('”Hej då, kisse!”', 2.5);
   }
 
   private updateCat(k: Cat, dt: number) {
     const g = this.g,
-      { player, inWater, groundAt } = g,
-      HALF = g.half,
+      { player, inWater, bounds } = g,
       rnd = this.rnd;
     const car = k.owned && g.inCar ? g.pcar : null; // the car your own cat goes with
     if (k.ride) {
       const c = k.ride;
+      k.speed = 0;
       k.x = c.x;
       k.z = c.z;
       k.t -= dt;
@@ -807,8 +766,7 @@ export class CatColony {
         k.epa = null;
       } else if (Math.hypot(bx - k.x, bz - k.z) < 0.5) {
         k.epa = null;
-        this.startHop(k, k.x, groundAt(k.x, k.z), k.z, c);
-        k.mesh.rotation.x = 0;
+        this.startHop(k, k.x, k.z, c);
         this.stepHop(k, dt);
         return;
       } else k.want = Math.atan2(bx - k.x, -(bz - k.z));
@@ -841,14 +799,27 @@ export class CatColony {
         nz = k.z - Math.cos(k.h) * sp * dt;
       if (inWater(nx, nz)) k.want = wrap(k.h + Math.PI);
       else {
-        k.x = clamp(nx, -HALF + 2, HALF - 2);
-        k.z = clamp(nz, -HALF + 2, HALF - 2);
+        k.x = nx;
+        k.z = nz;
+        clampInside(bounds, k, 2);
       }
       if (this.collide(k, CAT_R_M) && k.state === 'walk') k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
       k.phase += sp * dt * 9;
     }
-    k.mesh.position.set(k.x, groundAt(k.x, k.z) + (sp ? Math.abs(Math.sin(k.phase)) * 0.03 : 0), k.z);
-    k.mesh.rotation.y = -k.h;
-    k.mesh.rotation.x += ((k.state === 'sit' ? 0.3 : 0) - k.mesh.rotation.x) * Math.min(1, dt * 4); // sitting: front up, rear down
+    k.speed = sp;
   }
+}
+
+const _seat = { x: 0, z: 0 };
+
+/**
+ * Where seat `S` on car `c` is on the ground's plane (m), into `out`: from the car's place and heading, turned as the car's
+ * mesh turns it (its local +z points backwards). The drawn seat also leans with the car's suspension; the rules don't need that.
+ */
+export function seatOnGround(c: Pick<CatCar, 'x' | 'z' | 'h'>, S: Pick<Seat, 'x' | 'z'>, out: Point) {
+  const sh = Math.sin(c.h),
+    ch = Math.cos(c.h);
+  out.x = c.x + S.x * ch - S.z * sh;
+  out.z = c.z + S.x * sh + S.z * ch;
+  return out;
 }
