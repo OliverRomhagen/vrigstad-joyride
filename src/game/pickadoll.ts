@@ -141,7 +141,7 @@ const WHEEL_HOLD_S = 0.22,
   WHEEL_DEAD_PX = 30,
   SLOT_LAST = 'last'; // the `slot` command's word for the loadout held before this one
 const INTRO_AFTER_S = 5.5; // the lab's own line comes this long after Start, once the start line is gone
-// with ?lab=rapier, a shot knocks street furniture over with the weapon's push (knockbackOf): the pickadoll's 40 N·s sends a
+// in Rapier's world, a shot knocks street furniture over with the weapon's push (knockbackOf): the pickadoll's 40 N·s sends a
 // 12 kg mailbox off at about 3 m/s
 const KNOCKBACK_UP_SHARE = 0.3; // this share of the knockback goes upwards, so the prop tips rather than slides
 // a throw (pang): a person hit is thrown over
@@ -222,7 +222,7 @@ export interface PickadollDeps {
   readonly inside: boolean; // in a safehouse
   toast(msg: string, secs?: number): void;
   hurtPlayer(n: number): void;
-  /** ?lab=rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
+  /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
   readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
@@ -645,7 +645,7 @@ export class Pickadoll {
       wheel: this.wheel.open,
       spikes: this.spikes.length,
       limping: this.limping.length,
-      throughPhysics: !!this.world.cast, // ?lab=rapier's ray casts find the hits
+      throughPhysics: !!this.world.cast, // Rapier's ray casts find the hits
     };
   }
 
@@ -1248,9 +1248,15 @@ export class Pickadoll {
         continue;
       }
       if (l.npc.down) continue;
-      l.npc.mesh.position.y += Math.abs(Math.sin(this.clockS * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M;
+      this.hopFromGround(l.npc.mesh, Math.abs(Math.sin(this.clockS * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M);
       l.npc.mesh.legs[0].rotation.x = -1.1; // one foot held up
     }
+  }
+
+  // the crowd sets a person's height only on the game's steps, and this runs every frame, so a hop is set from the ground
+  // where they're drawn rather than added to the height: added, the hops of the frames between two steps would stack
+  private hopFromGround(mesh: { position: { x: number; y: number; z: number } }, hopM: number) {
+    mesh.position.y = this.g.world.groundAt(mesh.position.x, mesh.position.z) + hopM;
   }
 
   // dancing is drawn over the crowd's own pose: they spin and hop where they stand
@@ -1264,7 +1270,7 @@ export class Pickadoll {
       }
       const mesh = d.npc.mesh;
       mesh.rotation.y = this.clockS * DANCE_SPIN_RADS;
-      mesh.position.y += Math.abs(Math.sin(this.clockS * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M;
+      this.hopFromGround(mesh, Math.abs(Math.sin(this.clockS * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M);
     }
   }
 
@@ -1294,7 +1300,7 @@ export class Pickadoll {
         step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to STAGGER_BACK_M
       s.npc.x += s.dx * step;
       s.npc.z += s.dz * step;
-      s.npc.mesh.position.y += Math.sin(Math.PI * t) * STAGGER_HOP_M;
+      this.hopFromGround(s.npc.mesh, Math.sin(Math.PI * t) * STAGGER_HOP_M);
     }
   }
 }

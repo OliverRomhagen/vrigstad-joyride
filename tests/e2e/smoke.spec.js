@@ -156,6 +156,27 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("reaches east to Hagabanan: ?at= puts you at the motocross track's start gate, on the ground (#117)", async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.goto('/index.html?at=1288,420,1.6,0.3');
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await expectWebGL(page);
+    const s = await state(page);
+    // past the old square's edge at x 1100: not clamped back to it
+    expect(s.x).toBeCloseTo(1288, 1);
+    expect(s.z).toBeCloseTo(420, 1);
+    // the club area lies 27-39 m above Torget's ground
+    expect(Number.isFinite(s.water.ground)).toBe(true);
+    expect(s.water.ground).toBeGreaterThan(20);
+    expect(s.water.level).toBeNull();
+    await page.locator('#go').click();
+    await frames(page, 5);
+    await page.screenshot({ path: testInfo.outputPath('game-hagabanan.png') });
+    expect(errors).toEqual([]);
+  });
+
   test('places street lamps, benches and bins and reports them on the hook, also in the debug view', async ({
     page,
   }, testInfo) => {
@@ -171,7 +192,7 @@ test.describe('game (index.html)', () => {
     for (const k of ['wheelie-bin', 'mailbox', 'street-cabinet']) expect(f.byKind[k]).toBeGreaterThan(0);
     expect(f.bySource.osm + f.bySource.override + f.bySource.procedural).toBe(f.total);
     expect(f.meshes).toBeGreaterThan(0);
-    expect(f.meshes).toBeLessThanOrEqual(16 * 36); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2200 m world spans 6 × 6 cells
+    expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2200 m world spans 7 × 6 cells
     expect(f.debug).toBe(true);
     await page.locator('#go').click();
     await frames(page, 5);
@@ -307,14 +328,17 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=rapier loads Rapier as a file of its own and builds its world without errors', async ({ page }) => {
+  test('Rapier loads as a file of its own for everyone and builds its world, and its old lab flag is ignored', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
     await page.goto('/index.html?lab=rapier');
     await page.locator('#go').click();
-    // a failed load only warns, so wait for the world itself: without this, the default game would pass
+    expect((await state(page)).lab).toEqual([]); // the flag is no lab any more
+    // a failed load only warns, so wait for the world itself: without this, a game without Rapier would pass
     await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(fetched).toContain('/vendor/rapier.mjs');
     const before = (await state(page)).rapier.steps;
@@ -429,10 +453,10 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=rapier,pickadoll sends shots through Rapier, and they land', async ({ page }) => {
+  test('?lab=pickadoll sends shots through Rapier, and they land', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?lab=rapier,pickadoll');
+    await page.goto('/index.html?lab=pickadoll');
     await page.locator('#go').click();
     // both load behind their flags, and a failure only warns: wait until the shots ask Rapier
     await expect
@@ -877,6 +901,8 @@ test.describe('game (index.html)', () => {
     await expect(await run('adopt --help')).toHaveText(
       'adopt <cat>: adopt a new random pet of that kind\nExamples:\n  adopt cat',
     ); // every command answers --help
+    await expect((await run('help car')).locator('wbr')).not.toHaveCount(0); // a list of words wraps at its bars
+    await expect((await run('a|b')).locator('wbr')).toHaveCount(0); // and no other line does
     expect(await state(page)).toMatchObject({ ownCat: true });
     await expect(page.locator('#pets')).toBeVisible();
     await expect(await run('adopt cat')).toHaveText('You already have a cat, Kisse. Set it free first (P).');
@@ -1035,19 +1061,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Plåt-Pelle mends, tunes, resprays and paints flames on a car on the lift', async ({ page }, testInfo) => {
+  test('the lift opens the garage, where Laga shows on the car before one bill mends and tunes it, and ?lab=garage is ignored', async ({
+    page,
+  }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?dev');
+    await page.goto('/index.html?dev&lab=garage');
     await page.locator('#go').click();
+    expect((await state(page)).lab).toEqual([]); // the retired flag is no experiment any more
     await page.keyboard.press('Backquote');
-    for (const line of ['kr 1500', 'car volvo240']) {
+    for (const line of ['kr 3000', 'car volvo240']) {
       await page.keyboard.type(line);
       await page.keyboard.press('Enter');
     }
     await page.keyboard.press('Escape');
     await page.keyboard.press('KeyE');
-    expect(await state(page)).toMatchObject({ inCar: true, kr: 1700 });
+    expect(await state(page)).toMatchObject({ inCar: true, kr: 3200 });
     await page.keyboard.press('Backquote');
     for (const line of ['go verkstan', 'damage 60']) {
       await page.keyboard.type(line); // in the car, onto the lift, then damaged there
@@ -1061,61 +1090,11 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).carCrack).toBe(2);
     await expect(page.locator('#prompt')).toHaveText('ERepair the Volvo 240 · 240 riksdaler');
     await page.keyboard.press('KeyE');
-    await expect(page.locator('#kmenu')).toContainText('som ny');
-    await page.screenshot({ path: testInfo.outputPath('game-skroten-repair.png') });
-    await page.keyboard.press('Digit1');
-    await expect(page.locator('#kr')).toHaveText('1 460 riksdaler');
-    expect(await state(page)).toMatchObject({ inCar: true, carDmg: 0 });
-    await expect.poll(async () => (await state(page)).carCrack).toBe(0); // whole glass again
-    await page.screenshot({ path: testInfo.outputPath('game-skroten-repaired.png') });
-    // the menu comes back with the upgrades: the engine tune first, then a respray in the first other colour
-    await expect(page.locator('#kmenu')).toContainText('Trimma motorn');
-    await page.keyboard.press('Digit1');
-    await expect(page.locator('#kr')).toHaveText('860 riksdaler');
-    const { carMods, carColor } = await state(page);
-    expect(carMods).toEqual({ engine: true, springs: false, body: false });
-    await page.locator('#kmenu button', { hasText: 'Lacka om' }).click();
-    await expect(page.locator('#kmenu')).toContainText('Vicken färg');
-    await page.keyboard.press('Digit1');
-    await expect(page.locator('#kr')).toHaveText('710 riksdaler');
-    expect((await state(page)).carColor).not.toBe(carColor);
-    await page.screenshot({ path: testInfo.outputPath('game-skroten-resprayed.png') });
-    // and flames, which only the workshop paints
-    await page.locator('#kmenu button', { hasText: 'Dekor' }).click();
-    await page.locator('#kmenu button', { hasText: 'Flammor' }).click();
-    await expect(page.locator('#kr')).toHaveText('210 riksdaler');
-    expect((await state(page)).carDecal).toBe('flames');
-    await expect.poll(async () => (await state(page)).activeVehicle?.status).toBe('loaded');
-    expect((await state(page)).activeVehicle.decals).toBeGreaterThan(0); // projected onto the model, not only set on the car
-    await page.locator('#kmenu button', { hasText: 'Kliv ur' }).click(); // E on the lift opens the menu, so getting out is on it
-    await expect.poll(async () => (await state(page)).inCar).toBe(false);
-    expect(errors).toEqual([]);
-  });
-
-  test('with ?lab=garage, the lift opens the garage, where one bill mends and tunes the car', async ({
-    page,
-  }, testInfo) => {
-    const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?dev&lab=garage');
-    await page.locator('#go').click();
-    await page.keyboard.press('Backquote');
-    for (const line of ['kr 3000', 'car volvo240']) {
-      await page.keyboard.type(line);
-      await page.keyboard.press('Enter');
-    }
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('KeyE');
-    await page.keyboard.press('Backquote');
-    for (const line of ['go verkstan', 'damage 60']) {
-      await page.keyboard.type(line);
-      await page.keyboard.press('Enter');
-    }
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('KeyE');
     await expect(page.locator('#garage')).toBeVisible();
     await expect(page.locator('#garage .g-pelle')).toContainText('tilltufsad');
-    await page.keyboard.press('Digit2'); // Laga
+    await page.keyboard.press('Digit2'); // Laga: the car shows mended before it's paid for
+    await expect.poll(async () => (await state(page)).carCrack).toBe(0);
+    expect((await state(page)).carDmg).toBe(60);
     await page.keyboard.press('ArrowDown'); // the engine's shelf
     await page.keyboard.press('Digit2'); // Trimma motorn
     await expect(page.locator('#garage .g-bill b')).toHaveText('840 riksdaler');
@@ -1125,8 +1104,51 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({
       inCar: true,
       carDmg: 0,
+      carCrack: 0,
       carMods: { engine: true, springs: false, body: false },
     });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#garage')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  // a page load of its own: with the mending above, one test would come near CI's time limit
+  test('the garage resprays the car and paints flames on it, and its Kliv ur gets you out', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?dev');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    for (const line of ['kr 1000', 'car volvo240']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyE');
+    expect(await state(page)).toMatchObject({ inCar: true, kr: 1200 });
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('go verkstan'); // in the car, onto the lift
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#garage')).toBeVisible();
+    // a respray in another of its colours, and flames, which only the workshop paints, on one bill
+    const { carColor } = await state(page);
+    await page.keyboard.press('ArrowRight'); // Lack & dekor, on the paint shelf
+    await page.locator('#garage .g-part[aria-pressed="false"]').first().click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown'); // Dekor
+    await page.locator('#garage .g-part', { hasText: 'Flammor' }).click();
+    await expect(page.locator('#garage .g-bill b')).toHaveText('650 riksdaler');
+    await page.locator('#garage [data-act="pay"]').click();
+    await expect(page.locator('#garage .g-kr')).toHaveText('550 riksdaler');
+    expect((await state(page)).carColor).not.toBe(carColor);
+    expect((await state(page)).carDecal).toBe('flames');
+    await expect.poll(async () => (await state(page)).activeVehicle?.status).toBe('loaded');
+    expect((await state(page)).activeVehicle.decals).toBeGreaterThan(0); // projected onto the model, not only set on the car
+    await page.screenshot({ path: testInfo.outputPath('game-garage-painted.png') });
     await page.keyboard.press('Escape');
     await expect(page.locator('#garage')).toBeHidden();
     // E on the lift opens the garage again, so its Kliv ur is the way out of the car

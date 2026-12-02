@@ -15,8 +15,10 @@ afterEach(() => t.reset());
 
 // flat ground, sampled every 5 m over a 200 m square
 const flat = {
-  samples: 41,
-  sampleCoord: (i: number) => -100 + i * 5,
+  nx: 41,
+  nz: 41,
+  sampleCoordX: (i: number) => -100 + i * 5,
+  sampleCoordZ: (j: number) => -100 + j * 5,
   sampleHeight: () => 0,
   heightAt: () => 0,
 };
@@ -34,7 +36,7 @@ const mailbox = (x: number, z: number): PropSpec => ({
 const car = (x: number, z = 0): CarBody => ({ x, z, h: Math.PI / 2, T: { lengthM: 4.8, widthM: 1.75 } });
 
 describe('registerPhysicsTunables', () => {
-  it('registers gravity, the props’ join and respawn numbers, how many stay down and the targets’ reset, with the values the world uses', () => {
+  it('registers gravity, the props’ join and respawn numbers, how many stay down, the targets’ reset and the roll damping, with the values the world uses', () => {
     expect(
       t
         .keys()
@@ -46,6 +48,7 @@ describe('registerPhysicsTunables', () => {
       'physics.prop-respawn-distance',
       'physics.prop-respawn-time',
       'physics.props-kept',
+      'physics.roll-damping',
       'physics.target-reset-time',
     ]);
     expect(t.get('physics.gravity')).toBe(9.81);
@@ -103,6 +106,25 @@ describe('registerPhysicsTunables', () => {
     t.set('physics.gravity', 30);
     w.step(PHYSICS_STEP_S);
     expect(w.awakeProps).toBe(1);
+    w.dispose();
+  });
+
+  it('slows the spin of a bale rolling already when the roll damping is tuned, as its speed', () => {
+    const bale: PropSpec = { ...mailbox(10, 0), widthM: 1.3, depthM: 1.5, heightM: 1.5, massKg: 700, round: true },
+      w = new PhysicsWorld(RAPIER, { data: makeWorld({}), heightfield: flat, props: [bale] }),
+      c = car(0);
+    for (let k = 0; k < 2; k++) {
+      c.x += 0.5; // props join only round a car that moves
+      w.follow([c], null, c);
+    }
+    w.step(PHYSICS_STEP_S);
+    w.knockProp(0, 10, 0.75, 0, 0, 0, 0);
+    w.step(PHYSICS_STEP_S);
+    const body = (w as unknown as { propBodies: { angularDamping(): number }[] }).propBodies[0];
+    expect(body.angularDamping()).toBe(2);
+    t.set('physics.roll-damping', 0);
+    w.step(PHYSICS_STEP_S);
+    expect(body.angularDamping()).toBe(0);
     w.dispose();
   });
 });

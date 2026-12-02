@@ -1,4 +1,4 @@
-// The Rapier trial's numbers (#54, ?lab=rapier) in the tunables registry (#217), so the console's `tune` and `?tune=`
+// The Rapier trial's numbers (#54) in the tunables registry (#217), so the console's `tune` and `?tune=`
 // change them while you play: the first of the numbers a sandbox mode would hand to players. The physics world reads
 // this object every time it needs one, so a change applies at once. Pure: no DOM, no three.js.
 import type { Tunables } from './tunables';
@@ -18,6 +18,8 @@ export const PHYSICS = {
   PROPS_KEPT_MAX: 40,
   // long enough to see it lie, short enough to shoot it again (the shooting range's, #545)
   TARGET_RESET_S: 4,
+  // a bale hit at 90 km/h rolls about 10 m, slowly, not across the field: by feel
+  ROLL_DAMPING_PER_S: 2,
 };
 
 /** Adds the physics numbers to the registry, as `physics.*`. */
@@ -58,6 +60,13 @@ export function registerPhysicsTunables(t: Tunables): void {
       min: 1,
       max: 600,
       help: 'how long a target at the shooting range lies before it stands up again',
+    },
+    ROLL_DAMPING_PER_S: {
+      name: 'roll-damping',
+      unit: '1/s',
+      min: 0,
+      max: 20,
+      help: 'how fast a knocked round bale loses its speed across the ground and its spin, not its fall',
     },
   });
 }
