@@ -81,7 +81,7 @@ export interface CockpitDeps {
    */
   clipGroup: ((planes: THREE.Plane[]) => THREE.Group) | null;
   doc: Pick<Document, 'createElement'>; // the dials' canvas
-  readonly hour: number; // the clock on the dashboard: the day cycle's hour (DayClock.hour)
+  readonly hour: number; // the clock on the dashboard: the hour of the day, through the night skip too (hourOf)
   repaint(car: RenderedCar): void; // gives the model its car's paint again (VehicleVisuals.paint), after a respray inside
 }
 
