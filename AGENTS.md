@@ -145,7 +145,7 @@ Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the r
 | `/asset-audit` | Every model, image, sound and font has a licence, is used and fits a budget |
 | `/onboard` | A guide for a new collaborator's area |
 | `ticket-triage`, `/new-ticket` | Checking and filing issues (Tickets, above) |
-| `/vrigstad-focus` | What to work on next: reviews waiting on you, your stuck PRs, then new work. Runs only when you type it; this repo's own, so change it to fit how we work |
+| `/vrigstad-next` | What to work on next: reviews waiting on you, your stuck PRs, then new work. Runs only when you type it; this repo's own, so change it to fit how we work |
 
 ## Code style
 
