@@ -90,7 +90,7 @@ Subtle first (AGENTS.md, UI and motion):
 - Open: 160 ms fade and a 6 px rise. Close: 100 ms fade only. Plain CSS, inside `prefers-reduced-motion: no-preference`; with reduced motion, nothing moves.
 - Grips show a thin line on hover, for pointers that hover only.
 - While a screen is open (the map, the pause menu), windows are hidden and keep their state, then come back when it closes: closing them would lose a half-typed line.
-- `panels` in the console lists the panels and opens one, since only the console has a key today and nothing opens a panel by touch. `panels reset` puts the layout back to the defaults. A "Reset window layout" button in the pause menu's settings comes with the first panel players see.
+- `panels` in the console lists the panels and opens one, since only the console has its own key today, `§`, and nothing opens a panel by touch. `panels reset` puts the layout back to the defaults. A "Reset window layout" button in the pause menu's settings comes with the first panel players see.
 
 ## How it is built
 
