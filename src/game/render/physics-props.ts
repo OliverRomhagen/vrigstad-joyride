@@ -1,4 +1,4 @@
-// The Rapier trial's props, drawn (#54, ?lab=rapier): a mailbox, bin or lamp stays in its batch of street furniture
+// The Rapier trial's props, drawn (#54): a mailbox, bin or lamp stays in its batch of street furniture
 // until it's knocked, then is drawn as an object of its own that follows its body, until it is put back on its stand.
 // Reads the physics world, never writes it.
 import * as THREE from 'three';
@@ -17,6 +17,8 @@ export interface PhysicsPropsDeps {
   placements: readonly FurniturePlacement[];
   /** each prop's height (m): the body's middle is this far above the model's foot */
   heightByProp: readonly number[];
+  /** puts a street lamp's light out while it's off its foot, and back on once it stands again (render/street-lights.ts) */
+  knockDown(id: string, down: boolean): void;
 }
 
 export class PhysicsProps {
@@ -41,6 +43,7 @@ export class PhysicsProps {
       const i = this.detached[k];
       if (world.isLoose(i)) continue;
       furniture.reattach(placements[i]);
+      this.g.knockDown(placements[i].id, false);
       this.modelByProp[i] = null;
       this.detached.splice(k, 1);
     }
@@ -52,6 +55,7 @@ export class PhysicsProps {
         model = furniture.detach(placements[i]);
         if (!model) continue;
         scene.add(model);
+        this.g.knockDown(placements[i].id, true);
         this.modelByProp[i] = model;
         this.detached.push(i);
       } else if (!awake && !this.propAwakeWhenDrawn[i]) continue;
