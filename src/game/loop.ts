@@ -150,7 +150,7 @@ export class GameLoop {
   }
 
   /**
-   * Runs `update` once every frame, after the cars and the people have moved: ?lab=rapier's world (#54), once it has
+   * Runs `update` once every frame, after the cars and the people have moved: Rapier's world (#54), once it has
    * loaded. It is given the time the frame's steps covered, 0 when none ran: Rapier counts its own fixed steps, of the
    * same length, so it runs as many as the game did, until the two share one clock.
    */

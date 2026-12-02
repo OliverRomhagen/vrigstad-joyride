@@ -1,4 +1,4 @@
-// The Rapier trial (#54, ?lab=rapier, docs/rapier-trial.md): one Rapier world beside the game's own collisions, which
+// Rapier (#54, #751, docs/rapier-trial.md): one Rapier world beside the game's own collisions, which
 // stay in charge. The ground and the buildings' walls are fixed shapes; the cars, the player and the people near the
 // player are shapes the game moves, so driving and walking feel as they do; street furniture is bodies that a car
 // knocks over. Shots find what they hit by its ray casts (castSegment). Pure: no three.js, no DOM. The Rapier module
