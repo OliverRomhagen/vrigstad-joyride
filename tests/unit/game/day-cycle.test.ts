@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Commands } from '../../../src/game/commands';
+import { Commands } from '#game/commands';
 import {
   clockText,
   DAWN_H,
@@ -16,7 +16,7 @@ import {
   skyAt,
   stepClock,
   tickClock,
-} from '../../../src/game/day-cycle';
+} from '#game/day-cycle';
 
 const blank = (): Sky => ({ x: 0, y: 1, z: 0, sun: 0, warm: 0, light: 0 });
 const DT = 1 / 30;
