@@ -1,7 +1,7 @@
 // Draws the pedestrians between the game's last two steps (#49), as the cars and the cats are: the crowd's rules
 // (src/game/pedestrians.ts) move each person once a step, 60 times a second, and on a faster screen a person drawn
 // where their last step left them would stand still for a frame and then jump. Reads the crowd; never writes it.
-import type { Npc } from '../pedestrians';
+import type { Npc } from '#game/pedestrians';
 import type { Pose } from './smoothing';
 
 /** how far a walker's legs swing forward and back from straight, at the top of each stride (rad) */
