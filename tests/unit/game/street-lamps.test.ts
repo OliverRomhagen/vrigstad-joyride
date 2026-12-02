@@ -53,7 +53,7 @@ describe('street lamps (#144 §9.3)', () => {
     expect(back.warm).toBeLessThan(0.5);
   });
 
-  it('are dead or cycling in about the shares asked for, the same for the same place', () => {
+  it('give the same pinned dead and cycling counts for a fixed sample, and the same fault for the same place', () => {
     let dead = 0,
       cycling = 0;
     for (let i = 0; i < 10000; i++) {
@@ -61,11 +61,10 @@ describe('street lamps (#144 §9.3)', () => {
       if (f === LampFault.DEAD) dead++;
       if (f === LampFault.CYCLING) cycling++;
     }
-    // ±35 %: about 2.5 standard deviations on counts this small
-    expect(dead).toBeGreaterThan(50 * 0.65);
-    expect(dead).toBeLessThan(50 * 1.35);
-    expect(cycling).toBeGreaterThan(70 * 0.65);
-    expect(cycling).toBeLessThan(70 * 1.35);
+    // The hash is fixed, so these 10 000 places always give the same counts, pinned here so a change to the
+    // hash or the shares shows. The shares ask for about 50 and 70; this sample happens to give 38 and 76.
+    expect(dead).toBe(38);
+    expect(cycling).toBe(76);
     expect(newLamp(12.34, -5.67)).toEqual(newLamp(12.34, -5.67));
   });
 
