@@ -373,6 +373,22 @@ describe('BoundaryIndex', () => {
     expect(index.touching(29.45, 0, 0.5)).toBe(0); // 0.55 m out: it touched before, when either side counted
   });
 
+  it('stops counting a fence panel where it stood once knocked off, and only that panel', () => {
+    // a picket fence along x = 30, its plot to the east, and a neighbour's back to back on the same line, to the west
+    const fences = new BoundaryIndex([
+      { kind: BoundaryKind.PICKET, p: [30, -10, 30, 10], inward: -1 },
+      { kind: BoundaryKind.BOARD, p: [30, -10, 30, 10], inward: 1 },
+    ]);
+    const picket = 1 << BoundaryKind.PICKET;
+    // a 2.4 m panel from z -1.2 to 1.2, its middle 0.05 m into its plot; its length along z: a turn of -90°
+    fences.knockOff(7, { x: 30.05, z: 0, rotationY: -Math.PI / 2, lengthM: 2.4 });
+    expect(fences.touching(30.3, 0, 0.3) & picket).toBe(0); // where the panel stood
+    expect(fences.touching(30.3, 4, 0.3) & picket).toBe(picket); // the fence further along still stands
+    expect(fences.touching(29.7, 0, 0.3)).toBe(1 << BoundaryKind.BOARD); // and so does the neighbour's
+    fences.putBack(7);
+    expect(fences.touching(30.3, 0, 0.3) & picket).toBe(picket);
+  });
+
   it('finds nothing past the ends of a run', () => {
     expect(index.touching(22, 0, 0.5)).toBe(0);
   });

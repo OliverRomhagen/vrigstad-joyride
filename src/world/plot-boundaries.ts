@@ -780,6 +780,13 @@ const INDEX_CELL_M = 8;
 /** a cell's number from its column and row, without a string per lookup (touching runs every physics step): fits ±1024 cells */
 const cellKey = (c: number, r: number) => (c + 1024) * 2048 + r + 1024;
 const NO_PIECES: readonly number[] = [];
+/** a knocked-off panel's span stops this short of each end (m), where the posts stand, which still count */
+const POST_CLEAR_M = 0.1;
+/**
+ * a fence's piece within this of a knocked-off panel's span (m) is the one it stood on: both lie a few centimetres into
+ * the plot from its line, while a neighbour's fence back to back on the same line stands about 0.1 m from it
+ */
+const KNOCKED_OFF_NEAR_M = 0.05;
 /** how far a boundary reaches from its line, into its plot (m): about as thick as it is drawn, a hedge's 0.7 m and a little */
 const REACH_M: Record<BoundaryKind, number> = { 0: 0.75, 1: 0.1, 2: 0.1, 3: 0.55, 4: 0.1 };
 
@@ -789,6 +796,8 @@ export class BoundaryIndex {
   private readonly pieces: number[] = [];
   /** the pieces in each cell, by index into `pieces` / 5 */
   private readonly cells = new Map<number, number[]>();
+  /** the spans of the fence panels knocked off their line, by panel, [ax, az, bx, bz] less a post at each end */
+  private readonly knockedOff = new Map<number, readonly number[]>();
 
   constructor(runs: readonly Pick<BoundaryRun, 'kind' | 'p' | 'inward'>[]) {
     for (const run of runs)
@@ -820,6 +829,22 @@ export class BoundaryIndex {
   }
 
   /**
+   * Stops counting fence panel `id` where it stood, knocked off its line by a car in the physics world, which moves cars
+   * where the game puts them and doesn't stop them itself; the posts either side still count.
+   */
+  knockOff(id: number, panel: { x: number; z: number; rotationY: number; lengthM: number }) {
+    // three.js turns the panel's length, along its own x, to (cos, -sin) of its rotation across the ground
+    const half = Math.max(0, panel.lengthM / 2 - POST_CLEAR_M);
+    const [dx, dz] = [Math.cos(panel.rotationY) * half, -Math.sin(panel.rotationY) * half];
+    this.knockedOff.set(id, [panel.x - dx, panel.z - dz, panel.x + dx, panel.z + dz]);
+  }
+
+  /** Counts fence panel `id` again, back on its line. */
+  putBack(id: number) {
+    this.knockedOff.delete(id);
+  }
+
+  /**
    * The kinds a circle at (x, z) of radius `r` touches, as bits: 1 << BoundaryKind. A boundary stands on its plot's side
    * of its line, so a circle on the other side touches it only once it reaches the line.
    */
@@ -832,8 +857,22 @@ export class BoundaryIndex {
             p = this.pieces,
             kind = p[k] as BoundaryKind;
           if (kinds & (1 << kind)) continue;
-          if (segmentDistance(x, z, p[k + 1], p[k + 2], p[k + 3], p[k + 4]) < r + REACH_M[kind] / 2) kinds |= 1 << kind;
+          if (segmentDistance(x, z, p[k + 1], p[k + 2], p[k + 3], p[k + 4]) >= r + REACH_M[kind] / 2) continue;
+          if (this.knockedOff.size && this.whereKnockedOff(x, z, k)) continue;
+          kinds |= 1 << kind;
         }
     return kinds;
+  }
+
+  /** True when the nearest point of piece `k` (into `pieces`) to (x, z) is where a knocked-off panel stood. */
+  private whereKnockedOff(x: number, z: number, k: number) {
+    const p = this.pieces;
+    const [ax, az, bx, bz] = [p[k + 1], p[k + 2], p[k + 3], p[k + 4]];
+    const lengthSq = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / lengthSq));
+    const [nx, nz] = [ax + (bx - ax) * t, az + (bz - az) * t];
+    for (const q of this.knockedOff.values())
+      if (segmentDistance(nx, nz, q[0], q[1], q[2], q[3]) < KNOCKED_OFF_NEAR_M) return true;
+    return false;
   }
 }

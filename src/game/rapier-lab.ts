@@ -75,6 +75,8 @@ export interface RapierLabDeps {
   addFrameUpdate(update: (dt: number) => void): void;
   /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
   knockDown(id: string, down: boolean): void;
+  /** tells what cars drive into that fence panel k (in `fences.panels`) is off its line, or back on it (BoundaryIndex) */
+  fenceDown(k: number, down: boolean): void;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -213,15 +215,25 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   const draw = new PhysicsProps({
     scene: g.scene,
     world,
-    // the furniture first, then the fence panels; a street lamp's light is out while it's off its foot
+    // the furniture first, then the fence panels; a street lamp's light is out while it's off its foot, and a panel
+    // slows no car where it stood
     detach: i => {
-      if (i >= furnitureProps) return g.fences.detach(panelByProp[i - furnitureProps]);
+      if (i >= furnitureProps) {
+        const k = panelByProp[i - furnitureProps];
+        const model = g.fences.detach(k);
+        if (model) g.fenceDown(k, true);
+        return model;
+      }
       const model = g.furniture.detach(placements[i]);
       if (model) g.knockDown(placements[i].id, true);
       return model;
     },
     reattach: i => {
-      if (i >= furnitureProps) return g.fences.reattach(panelByProp[i - furnitureProps]);
+      if (i >= furnitureProps) {
+        const k = panelByProp[i - furnitureProps];
+        g.fenceDown(k, false);
+        return g.fences.reattach(k);
+      }
       g.furniture.reattach(placements[i]);
       g.knockDown(placements[i].id, false);
     },
