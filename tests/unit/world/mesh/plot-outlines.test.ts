@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PlotOutlines } from '../../../../src/world/mesh/plot-outlines';
-import { DrivewaySource, type Plot } from '../../../../src/world/plots';
+import { PlotOutlines } from '#world/mesh/plot-outlines';
+import { DrivewaySource, type Plot } from '#world/plots';
 
 const plot: Plot = {
   key: 'h0.0',

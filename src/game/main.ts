@@ -44,9 +44,9 @@ import { VegetationQuality, VegetationRenderer } from '../world/mesh/vegetation-
 import { crownRadiusM, placeVegetation, VegetationContext } from '../world/vegetation';
 import { VEGETATION_PALETTE } from '../world/vegetation-palette';
 import { classifyStreetscape, sideSpecOf } from '../world/streetscape-rules';
-import { houseFronts } from '../world/furniture/houses';
-import { DrivewaySource, layoutPlots, propertyLineM } from '../world/plots';
-import { PlotOutlines } from '../world/mesh/plot-outlines';
+import { houseFronts } from '#world/furniture/houses';
+import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
+import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { treeSpots } from '../world/trees';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
