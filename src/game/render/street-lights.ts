@@ -4,8 +4,8 @@
 // dark can light a lamp, update() returns after one comparison, and it uploads colours only on a frame one changed.
 // Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
-import { col } from '../../world/three-legacy';
-import { LAMP_ON_DARK, type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '../street-lamps';
+import { LAMP_ON_DARK, type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '#game/street-lamps';
+import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
 
 // high-pressure sodium, about 2000 K (#144 §9.1); a lamp just struck glows a dim deep red

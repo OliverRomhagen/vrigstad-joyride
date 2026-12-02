@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAMP_WARMUP_S, type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '../../../src/game/street-lamps';
+import { LAMP_WARMUP_S, type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '#game/street-lamps';
 
 const light = (): LampLight => ({ on: 0, warm: 0 });
 /** a lamp of the given fault, found by walking along a street */

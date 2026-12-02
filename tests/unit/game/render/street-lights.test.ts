@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { StreetLights } from '../../../../src/game/render/street-lights';
+import { StreetLights } from '#game/render/street-lights';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
 /** a lamp whose head reaches 1.25 m north (−z) of its foot */

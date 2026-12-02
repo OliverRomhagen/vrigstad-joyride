@@ -2,8 +2,8 @@
 // its neighbours as photocells do, and warms up from a dim red to sodium orange. One lamp in a couple of hundred is dead,
 // and about one in a hundred cycles, the way old sodium lamps die. Plain data and functions; the dark is car-lamps.ts's
 // lightLevel, so the lamps and the cars' headlights switch on together. src/game/render/street-lights.ts draws them.
-import { clamp } from '../world/math';
-import { fnv1a, hash01 } from '../world/random';
+import { clamp } from '#world/math';
+import { fnv1a, hash01 } from '#world/random';
 
 /** a lamp switches on once the dark passes LAMP_ON_DARK + LAMP_ON_SPREAD × its hash, and off LAMP_OFF_GAP below that */
 export const LAMP_ON_DARK = 0.15;
