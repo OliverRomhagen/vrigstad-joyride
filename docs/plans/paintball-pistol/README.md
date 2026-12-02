@@ -1,30 +1,31 @@
-# The Pickadoll as a paintball pistol: drafts
+# The weapons as paintball guns: drafts
 
-Models for the starting gun, to look at and change before anything goes into the game. Today every gun in the hand is
-one dark box. Nothing here is decided.
+Models for the guns, to look at and change before anything goes into the game. Today every gun in the hand is one
+dark box. Nothing here is decided.
 
-The idea: plainly a paintball gun, a little fantastical, village-built, with hoses and the paintballs in a small
-container on the gun itself. The first draft, the gumball, read as clownish in its shape, so three plainer ones stand
-beside it. Each is shown alone, and in the player's hand with the arm at its real size (the grip is inside the fist).
+The idea: plainly paintball guns, a little fantastical, village-built, with hoses and the paintballs in a small
+container on the gun itself. Each is shown alone, and in the player's hand with the arm at its real size (the grip is
+inside the fist).
 
 ## Three guns, three tiers each
 
-The latest idea: the shapes below are not rivals but steps. A gun keeps its body, barrel and grip in one colour, and
-what is bolted on grows as it is upgraded. The containers stand on the body's top, not sunk into it.
+A gun keeps its body and grip in one colour, and what is bolted on grows as it is upgraded.
 
 ### The pistol
 
-**Pistol 1** has the workshop's row of paintballs in a tube, a bare gas cartridge and steel fittings.
+**Pistol 1** is the plain one: a short thin barrel, three paintballs in a row in a tube along the top, a bare gas
+cartridge and steel fittings.
 
 ![Pistol 1 alone](tier-1.png)
 ![Pistol 1 in the hand](tier-1-hand.png)
 
-**Pistol 2** has the jam jar, a bigger gas bottle and a wooden grip.
+**Pistol 2** has a full barrel with a ring at the muzzle, an upright jar of paintballs, a bigger gas bottle, a steel
+band bolted along its side and a wooden grip.
 
 ![Pistol 2 alone](tier-2.png)
 ![Pistol 2 in the hand](tier-2-hand.png)
 
-**Pistol 3** has the gumball's glass ball, a bell at the muzzle, brass, a second hose and a pressure dial.
+**Pistol 3** has a glass ball of paintballs, a bell at the muzzle, brass, a second hose and a pressure dial.
 
 ![Pistol 3 alone](tier-3.png)
 ![Pistol 3 in the hand](tier-3-hand.png)
@@ -32,8 +33,7 @@ what is bolted on grows as it is upgraded. The containers stand on the body's to
 ### The air pistol
 
 Long and thin, in cream: the sharpshooter's gun. Its paintballs lie in one glass tube along the gun's right side,
-level with the barrel. The glass stays small, and what grows is the aiming. (An earlier version had the tube leaning
-back from the breech, as shape C below still does.)
+level with the barrel. The glass stays small, and what grows is the aiming.
 
 **Air pistol 1** has a plain tube of three, half a gas tube under the barrel and iron sights.
 
@@ -73,40 +73,6 @@ front and a second hose.
 
 ![Sprayer 3 alone](spray-tier-3.png)
 ![Sprayer 3 in the hand](spray-tier-3-hand.png)
-
-The four shapes they came from follow.
-
-## A. Gumball
-
-A fat barn-red body, a glass ball of paintballs on top, a gas bottle under the barrel, two hoses, a pressure dial and
-a wide bell at the muzzle. Brass everywhere. The most fantastical.
-
-![The gumball alone](gumball.png)
-![The gumball in the hand](gumball-hand.png)
-
-## B. Workshop
-
-A slim square body in grey-green. The paintballs lie in a row in a glass tube along its top, a bare gas cartridge sits
-under a plain barrel, and one short hose joins them. The plainest, nearest a real paintball pistol.
-
-![The workshop one alone](workshop.png)
-![The workshop one in the hand](workshop-hand.png)
-
-## C. Air pistol
-
-Long and thin, in cream, like an old target pistol. A gas tube the barrel's length under it with a brass cap, and the
-paintballs stacked in a glass tube that leans back from the breech.
-
-![The air pistol alone](air-pistol.png)
-![The air pistol in the hand](air-pistol-hand.png)
-
-## D. Jam jar
-
-The gumball's layout made plain: a square blue body, the paintballs in a small upright jar with a steel lid, a
-straight barrel, steel where the gumball has brass, and one hose.
-
-![The jam jar alone](jam-jar.png)
-![The jam jar in the hand](jam-jar-hand.png)
 
 ## Turn them yourself
 

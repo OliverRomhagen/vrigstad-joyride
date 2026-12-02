@@ -93,7 +93,7 @@ canvas {
 </style>
 <!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
      Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
-     The menu is a tree: a kind, a gun, then its tiers. ?model=b picks a draft, ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
+     The menu is a tree: a kind, a gun, then its tiers. Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft, ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -144,51 +144,9 @@ const MENU = [
       },
     ],
   },
-  {
-    name: 'Early shapes',
-    under: [
-      { name: 'Gumball', id: 'a' },
-      { name: 'Workshop', id: 'b' },
-      { name: 'Air pistol', id: 'c' },
-      { name: 'Jam jar', id: 'd' },
-    ],
-  },
 ];
+const FIRST_ID = '1';
 const stage = new THREE.Group();
-const shownId = q.get('model') ?? '1';
-const draft = draftModel(shownId);
-stage.add(draft.model);
-// Lucide's chevron-right, which turns to point down on an open branch
-const CHEVRON =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
-const holds = node => (node.under ? node.under.some(holds) : node.id === shownId);
-const branch = (name, nodes, open) => {
-  const details = document.createElement('details'),
-    summary = document.createElement('summary');
-  summary.innerHTML = CHEVRON;
-  summary.append(name);
-  details.open = open;
-  details.append(summary, ...nodes.map(menuItem));
-  return details;
-};
-// a branch opens when the model shown is somewhere under it
-function menuItem(node) {
-  if (node.under) return branch(node.name, node.under, holds(node));
-  const link = document.createElement('a'),
-    to = new URLSearchParams(q);
-  to.set('model', node.id);
-  link.href = `?${to}`;
-  link.textContent = node.name;
-  if (node.id === shownId) link.setAttribute('aria-current', 'page');
-  return link;
-}
-// the whole tree folds into "Models", shut on a narrow window so the gun shows; left out of a held view, which is for
-// a picture
-const menu = branch('Models', MENU, matchMedia('(min-width: 700px)').matches);
-menu.className = 'menu';
-const nav = document.createElement('nav');
-nav.append(menu);
-if (!q.has('yaw')) document.body.append(nav);
 if (q.get('hand') !== 'off') {
   // the player's arm, as the game builds it: a 0.14 x 0.6 x 0.16 m box, here held straight out, its hand round the grip
   const part = (lengthM, z, colour) => {
@@ -204,23 +162,91 @@ if (q.get('hand') !== 'off') {
 stage.traverse(toon);
 scene.add(stage);
 
-// look at the gun's middle, from far enough to fit it: a long magazine or a stock makes a draft much bigger
-const bounds = new THREE.Box3().setFromObject(draft.model),
-  size = bounds.getSize(new THREE.Vector3()).length();
-const dist = Number(q.get('dist')) || Math.max(1.15, size * 2.4);
 // an angle that isn't a number falls back to the turntable's own
 const yaw = THREE.MathUtils.degToRad(Number(q.get('yaw')) || 55),
   pitch = THREE.MathUtils.degToRad(Number(q.get('pitch') ?? 12) || 0);
-const target = bounds.getCenter(new THREE.Vector3());
-camera.position
-  .set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
-  .multiplyScalar(dist)
-  .add(target);
+camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.copy(target);
 controls.autoRotate = !q.has('yaw') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 controls.autoRotateSpeed = 1.5;
 controls.addEventListener('start', () => (controls.autoRotate = false));
+
+const links = new Map(); // each draft's link in the menu, by its id
+const _seenFrom = new THREE.Vector3(),
+  _bounds = new THREE.Box3(),
+  _size = new THREE.Vector3();
+let shown = null; // the model on the turntable
+// Puts a draft on the turntable in the place of the one there, without loading the page again. The camera keeps the
+// side it looks from, and moves to look at the new gun's middle from far enough to fit it: a long magazine makes a
+// draft much bigger.
+function show(id) {
+  if (shown) {
+    stage.remove(shown);
+    // the ink lines share one material, which stays
+    shown.traverse(part => {
+      part.geometry?.dispose();
+      if (part.isMesh) part.material.dispose();
+    });
+  }
+  shown = draftModel(id).model;
+  shown.traverse(toon);
+  stage.add(shown);
+  _seenFrom.copy(camera.position).sub(controls.target).normalize();
+  _bounds.setFromObject(shown).getCenter(controls.target);
+  const dist = Number(q.get('dist')) || Math.max(1.15, _bounds.getSize(_size).length() * 2.4);
+  camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
+  for (const [linkId, link] of links) {
+    if (linkId === id) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  window.__drawn = false;
+}
+
+// Lucide's chevron-right, which turns to point down on an open branch
+const CHEVRON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+const firstId = q.get('model') ?? FIRST_ID;
+const holds = node => (node.under ? node.under.some(holds) : node.id === firstId);
+const branch = (name, nodes, open) => {
+  const details = document.createElement('details'),
+    summary = document.createElement('summary');
+  summary.innerHTML = CHEVRON;
+  summary.append(name);
+  details.open = open;
+  details.append(summary, ...nodes.map(menuItem));
+  return details;
+};
+// a branch starts open when the model shown is somewhere under it
+function menuItem(node) {
+  if (node.under) return branch(node.name, node.under, holds(node));
+  const link = document.createElement('a'),
+    to = new URLSearchParams(q);
+  to.set('model', node.id);
+  link.href = `?${to}`;
+  link.textContent = node.name;
+  // a plain click swaps the model in place; one that asks for a new tab or window is left to the browser
+  link.addEventListener('click', e => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (link.hasAttribute('aria-current')) return;
+    q.set('model', node.id);
+    history.pushState(null, '', `?${q}`);
+    show(node.id);
+  });
+  links.set(node.id, link);
+  return link;
+}
+// the whole tree folds into "Models", shut on a narrow window so the gun shows; left out of a held view, which is for
+// a picture
+const menu = branch('Models', MENU, matchMedia('(min-width: 700px)').matches);
+menu.className = 'menu';
+const nav = document.createElement('nav');
+nav.append(menu);
+if (!q.has('yaw')) document.body.append(nav);
+show(firstId);
+// the browser's back and forward buttons step through the models looked at
+addEventListener('popstate', () => show(new URLSearchParams(location.search).get('model') ?? FIRST_ID));
+
 const fit = () => {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
