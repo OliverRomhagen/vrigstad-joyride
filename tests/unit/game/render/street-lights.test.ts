@@ -142,6 +142,21 @@ describe('StreetLights (#144 §9.4)', () => {
     expect(pools.geometry.drawRange.count).toBe((GRID - 1) * (GRID - 1) * 6);
   });
 
+  it('draws the quads of a pool on slopes and kerbs, and leaves out those beside a deck', () => {
+    const quads = (ground: (x: number, z: number) => number) => {
+      const { pools } = build(1, ground);
+      return pools.geometry.index!.count / 6;
+    };
+    const all = (GRID - 1) * (GRID - 1);
+    expect(quads(() => 2)).toBe(all);
+    expect(quads((x, z) => 0.1 * z + 0.05 * x)).toBe(all); // 10 % one way, 5 % the other
+    expect(quads((_x, z) => -0.08 * z + (z >= 1 ? 0.15 : 0))).toBe(all); // a sloped kerb
+    // a 1 m deck from z = 1 on: the quads that straddle its edge are gone, the rest stay
+    const deck = quads((_x, z) => (z >= 1 ? 1 : 0));
+    expect(deck).toBeLessThan(all);
+    expect(deck).toBeGreaterThan(0);
+  });
+
   it('keeps a raised strip one half step wide on a slope from lifting the pool past 0.24 m', () => {
     // the strip moves the half steps on either side of it by as much, so neither tells the slope better: keep the near one
     const ground = (_x: number, z: number) => -0.08 * z + (z >= -10.2 && z < -8.2 ? 0.15 : 0);
