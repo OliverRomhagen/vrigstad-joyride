@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
-import { Sky } from '../../../../src/game/render/sky';
-import { portScene, startOnCanvas, type WebGPUStart } from '../../../../src/game/render/webgpu-renderer';
-import { DEFAULT_CLOUDS } from '../../../../src/world/clouds';
-import { WaterMaterial } from '../../../../src/world/mesh/water-material';
-import { WaterNodeMaterial } from '../../../../src/world/mesh/water-node-material';
-import { GAME_WATER } from '../../../../src/world/water-palette';
+import { Sky } from '#game/render/sky';
+import { portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
+import { DEFAULT_CLOUDS } from '#world/clouds';
+import { WaterMaterial } from '#world/mesh/water-material';
+import { WaterNodeMaterial } from '#world/mesh/water-node-material';
+import { GAME_WATER } from '#world/water-palette';
 
 const sunDir = new THREE.Vector3(0, 1, 0);
 
@@ -45,6 +45,36 @@ describe('portScene (?lab=webgpu)', () => {
     expect(portScene(scene, sky, [lake])).toEqual(['streaks']);
     expect(custom.visible).toBe(false);
   });
+
+  it('frees what it swaps out with what replaces it: the sky at once, the water with its owner', () => {
+    const { scene, sky, lake, water } = stage();
+    const glsl = sky.mesh.material,
+      freed = vi.fn();
+    glsl.addEventListener('dispose', freed);
+    portScene(scene, sky, [lake]);
+    expect(freed).toHaveBeenCalledOnce();
+    const node = water.material as unknown as WaterNodeMaterial,
+      nodeFreed = vi.fn();
+    node.addEventListener('dispose', nodeFreed);
+    lake.dispose();
+    expect(nodeFreed).toHaveBeenCalledOnce();
+  });
+
+  it('hides the sky and warns when its port fails, and still ports the rest', () => {
+    const { scene, sky, lake, water } = stage();
+    sky.mesh.name = 'sky';
+    Object.defineProperty(sky, 'uniforms', {
+      get() {
+        throw new Error('a uniform the port expects is gone');
+      },
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(portScene(scene, sky, [lake])).toEqual(['sky', 'streaks']);
+    expect(sky.mesh.visible).toBe(false);
+    expect(water.material).toBeInstanceOf(WaterNodeMaterial);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
 });
 
 describe('startOnCanvas (?lab=webgpu)', () => {
@@ -73,6 +103,26 @@ describe('startOnCanvas (?lab=webgpu)', () => {
     expect(result.canvas).toBe(fresh);
     expect(replaceWith).toHaveBeenCalledWith(fresh);
     expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('gives up on a start that never settles, and frees the renderer if it starts too late', async () => {
+    const { canvas, fresh } = stubCanvas();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // three's dispose() is async, and rejects after a start that failed: that must not surface
+    const dispose = vi.fn(async () => {
+      throw new Error('init failed');
+    });
+    let finish = (_gpu: WebGPUStart) => {};
+    const late = new Promise<WebGPUStart>(resolve => {
+      finish = resolve;
+    });
+    const result = await startOnCanvas(canvas, '', () => late, 10);
+    expect(result).toEqual({ gpu: null, canvas: fresh });
+    finish({ renderer: { dispose } } as unknown as WebGPUStart);
+    await late;
+    await new Promise(resolve => setTimeout(resolve, 0)); // the then()s that free it
+    expect(dispose).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
 });

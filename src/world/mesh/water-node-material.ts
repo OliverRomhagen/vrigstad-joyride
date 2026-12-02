@@ -53,8 +53,8 @@ export class WaterNodeMaterial extends MeshLambertNodeMaterial {
     this.polygonOffset = from.polygonOffset;
     this.polygonOffsetFactor = from.polygonOffsetFactor;
     this.polygonOffsetUnits = from.polygonOffsetUnits;
-    const full = from.defines?.WATER_FULL !== undefined,
-      asWritten = from.defines?.WATER_AS_WRITTEN !== undefined;
+    const isFullDetail = from.defines?.WATER_FULL !== undefined,
+      isAsWritten = from.defines?.WATER_AS_WRITTEN !== undefined;
     const uni = src.uniforms;
     const u = (name: string): N => followUniform(uni[name]);
     const time = u('uTime'),
@@ -77,7 +77,7 @@ export class WaterNodeMaterial extends MeshLambertNodeMaterial {
     // the colour: three bands from the shore, their edges wobbling with the large ripples, and thin ripple lines on top
     this.colorNode = Fn(() => {
       const big = wNoise(wp.div(12.0).add(vec2(0.0, time.mul(0.01)))).toVar();
-      const ripple = full
+      const ripple = isFullDetail
         ? big.mul(0.35).add(wNoise(wp.mul(vec2(0.45, 0.8)).add(vec2(time.mul(0.07), 3.1))).mul(0.65))
         : big;
       const sd = attribute('shore', 'float').add(big.sub(0.5).mul(wobble)).toVar();
@@ -94,9 +94,9 @@ export class WaterNodeMaterial extends MeshLambertNodeMaterial {
     this.light = (lit: N) => {
       const toEye = normalize(cameraPosition.sub(positionWorld)).toVar();
       const grazing = pow(clamp(toEye.y, 0.0, 1.0).oneMinus(), 3.0);
-      const horizonC = asWritten ? horizon : pow(horizon, vec3(2.2));
+      const horizonC = isAsWritten ? horizon : pow(horizon, vec3(2.2));
       let out: N = mix(lit, horizonC.mul(0.85), grazing.mul(0.45));
-      if (full) {
+      if (isFullDetail) {
         const mirrored = vec3(toEye.x.negate(), toEye.y, toEye.z.negate());
         const sparkle = wNoise(wp.mul(2.6).add(vec2(17.0, time.mul(0.6)))).toVar();
         const toSun = dot(mirrored, sunDir).add(sparkle.sub(0.5).mul(0.1));

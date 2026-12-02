@@ -25,7 +25,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { AS_WRITTEN, followUniform, type TslNode as N } from '../../world/mesh/tsl';
+import { AS_WRITTEN, followUniform, type TslNode as N } from '#world/mesh/tsl';
 
 // hash3, vnoise, fbm and billow are sky.ts's GLSL functions of the same names
 const hash3 = Fn(([p0]: [N]) => {
@@ -83,8 +83,8 @@ export function skyNodeMaterial(
     cluster = u('cluster'),
     opacity = u('opacity');
   const def = (name: string) => Number(defines[name]);
-  const clouds = def('CLOUDS') === 1,
-    shadeOn = def('SHADE') === 1,
+  const hasClouds = def('CLOUDS') === 1,
+    hasShade = def('SHADE') === 1,
     OCTAVES = def('OCTAVES'),
     ALTITUDE = def('ALTITUDE'),
     SCALE = def('SCALE'),
@@ -97,7 +97,7 @@ export function skyNodeMaterial(
     const c = mix(hor, top, pow(max(d.y, 0.0), 0.55)).toVar();
     const s = max(dot(d, sunDir), 0.0).toVar();
     const glow = sunC.mul(pow(s, 48.0).mul(0.6).add(pow(s, 6.0).mul(0.12))).toVar();
-    if (clouds)
+    if (hasClouds)
       If(d.y.greaterThan(0.012), () => {
         const reach = float(ALTITUDE).sub(camPos.y).div(d.y.add(CURVE)).toVar();
         const far = exp(reach.negate().div(FADE)).toVar();
@@ -122,7 +122,7 @@ export function skyNodeMaterial(
           .mul(smoothstep(0.012, 0.13, d.y))
           .toVar();
         If(a.greaterThan(0.002), () => {
-          const shade = shadeOn
+          const shade = hasShade
             ? clamp(
                 fbm(vec3(q.add(normalize(sunDir.xz.add(1e-4)).mul(0.1)), evolve), 3)
                   .sub(base)

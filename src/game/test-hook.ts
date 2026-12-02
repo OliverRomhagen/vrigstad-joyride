@@ -14,10 +14,10 @@ import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
+import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { StreetLights } from './render/street-lights';
 import type { SunStreaks } from './render/sun-streaks';
-import type { GpuBackend } from './render/webgpu-renderer';
 import type { GameState, ViewState } from './state';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
