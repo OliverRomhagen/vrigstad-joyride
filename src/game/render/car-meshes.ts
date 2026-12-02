@@ -98,9 +98,9 @@ export class CarMeshes {
     if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
     if (wheels) vehicleVisuals.sync(c, at);
   }
-  /** How high the car's mesh sits at `at` (m): on the ground, or sunk into water. */
+  /** How high the car's mesh sits at `at` (m): on the ground, sunk into water, or in the air off a lip (c.air, #117 part 3). */
   rideY(c: RenderedCar, at: Readonly<Pose> = c) {
-    return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0);
+    return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0) + c.air;
   }
   // a respray: the procedural body's geometry carries its paint (cached by type and colour, so the old one isn't disposed), the model its materials
   // the decal is projected onto the procedural body's painted shell, and hung on it, so it rolls with it; the model gets its own
