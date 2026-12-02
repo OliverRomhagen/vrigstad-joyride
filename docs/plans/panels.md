@@ -18,7 +18,7 @@ Three questions are answered again by every one of them today:
 
 1. **Where is it, and how big?** The console grows with its output; nothing remembers a size.
 2. **What covers what?** Whatever comes later in `src/index.html` is on top; only two elements set a `z-index` ([#668](https://github.com/OliverRomhagen/vrigstad-joyride/issues/668)).
-3. **Who gets the keys and the mouse?** `src/game/main.ts` asks "is something open" in six places, each listing different things (`!kmenu.hidden || pause.isOpen || inGarage()` and shorter versions), and they mean different things: in `actions.ts` "E closes it", in `prompt.ts` "it covers the prompt", in `input.ts` "a control can't be pressed". The order in which modules see a key is a chain written by hand (`devcon.takeKey(e) || pause.key(e) || garageHud?.takeKey(e) || menuKey(e)`). The console, the pause menu, the kiosk menu and the garage each keep their own flag to lock the mouse again on close, and the kiosk menu takes over the console's flag when it opens over it. The map in [#766](https://github.com/OliverRomhagen/vrigstad-joyride/pull/766) frees the mouse and never takes it back.
+3. **Who gets the keys and the mouse?** `src/game/main.ts` asks "is something open" in six places, each listing different things (`!kmenu.hidden || pause.isOpen || inGarage()` and shorter versions), and they mean different things: in `actions.ts` "E closes it", in `prompt.ts` "it covers the prompt", in `input.ts` "a control can't be pressed". The order in which modules see a key is a chain written by hand (`devcon.takeKey(e) || pause.key(e) || garageHud.takeKey(e) || menuKey(e)`). The console, the pause menu, the kiosk menu and the garage each keep their own flag to lock the mouse again on close, and the kiosk menu takes over the console's flag when it opens over it. The map in [#766](https://github.com/OliverRomhagen/vrigstad-joyride/pull/766) frees the mouse and never takes it back.
 
 ## Words
 
@@ -59,7 +59,7 @@ A class with `$state` fields, like the settings store (`src/game/settings.svelte
 - **Focus, not just open.** A window takes keys only while focus is inside it. A click on the game gives focus and the mouse lock back to the game and leaves the window open, so you can drive with the tune window up. Esc closes the focused window; with none focused, it does what it does today (pause). Today's console is the opposite: it takes every key while open and closes on a click on the game (`devconsole.ts`).
 - **The mouse lock.** The first window or screen that needs the cursor frees the locked mouse; when the last one closes, the lock comes back if it was on before. This replaces the four relock flags (console, pause menu, kiosk menu, garage), and is what [#335](https://github.com/OliverRomhagen/vrigstad-joyride/issues/335) asks for: `Input` owns the cursor, and windows ask for it through the store.
 - **Freeing the mouse without pausing.** Today the only way out of the lock is Esc, which also pauses the game, so leaving the browser window for a screenshot stops play. A held key (Alt, say) could free the cursor and leave the game running; a click on the game takes the lock back. Letting go of the key doesn't lock it again, since a browser won't take the lock on a key release. It changes what the player can do, so it is its own PR after step 1.
-- **Things that arrive late.** A panel or screen can register at any time: the lab garage loads with `import()`, and a plugin's panel when its flag is on.
+- **Things that arrive late.** A panel or screen can register at any time: a lab experiment's code loads with `import()` behind its flag, as the weapons lab (`pickadoll`) does today, and a plugin's panel when its flag is on.
 
 The geometry (clamping, anchoring, resizing by an edge) is pure functions in `src/game/sim/panel-geometry.ts`, with unit tests. No DOM there.
 
@@ -90,7 +90,7 @@ Subtle first (AGENTS.md, UI and motion):
 - Open: 160 ms fade and a 6 px rise. Close: 100 ms fade only. Plain CSS, inside `prefers-reduced-motion: no-preference`; with reduced motion, nothing moves.
 - Grips show a thin line on hover, for pointers that hover only.
 - While a screen is open (the map, the pause menu), windows are hidden and keep their state, then come back when it closes: closing them would lose a half-typed line.
-- `panels` in the console lists the panels and opens one, since only the console has a key today (§) and nothing opens a panel by touch. `panels reset` puts the layout back to the defaults. A "Reset window layout" button in the pause menu's settings comes with the first panel players see.
+- `panels` in the console lists the panels and opens one, since only the console has a key today and nothing opens a panel by touch. `panels reset` puts the layout back to the defaults. A "Reset window layout" button in the pause menu's settings comes with the first panel players see.
 
 ## How it is built
 
