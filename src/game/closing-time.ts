@@ -31,7 +31,7 @@ export interface ClosingTimeDeps {
   toast(msg: string, secs?: number): void;
 }
 
-/** Counts Plåt-Pelle's patience; `update` runs every frame. */
+/** Counts Plåt-Pelle's patience; `update` runs every fixed step. */
 export class ClosingTime {
   private readonly g: ClosingTimeDeps;
   private reminders = 0; // since it closed: what his anger goes by, and it grows whether or not he gets a word in
