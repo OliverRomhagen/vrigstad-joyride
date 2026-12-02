@@ -42,7 +42,10 @@ export class Smoothing {
 
   /** Forgets where `t` was before the last step, so it is drawn where it is until the next step. */
   forget(t: Posed) {
-    this.beforeByThing.delete(t);
+    // kept, not deleted: the loop forgets everyone who is down on every step, and remember would make a new object each
+    // time. A NaN x is no place: between draws `t` where it is, and the next remember overwrites it
+    const before = this.beforeByThing.get(t);
+    if (before) before.x = Number.NaN;
   }
 
   /**
