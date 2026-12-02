@@ -128,6 +128,81 @@ export interface BoundaryRun {
   slim?: true;
 }
 
+/** where two boundaries of different kinds overlap, the one that yields is tested this often along its middle (m) */
+const OVERLAP_STEP_M = 0.25;
+/** the overlaps are found by a grid of cells this size (m) */
+const OVERLAP_CELL_M = 8;
+
+/**
+ * The runs, cut back where one of a different kind's body overlaps them, as where a side's board fence starts inside the
+ * front hedge at a corner. A body is the band REACH_M into its plot from its line. Of two, a plot's front yields to
+ * nothing of its own, its back only to its front, and its sides to both (by `rankByRun`); between two plots, the one
+ * with the greater key yields, so the data's order picks nothing.
+ */
+function yieldOverlaps(runs: readonly BoundaryRun[], rankByRun: readonly number[]): BoundaryRun[] {
+  // each run's body, piece by piece, as a quad [ax, az, bx, bz, bx', bz', ax', az'] filed by the cells its box touches
+  const quads: { run: number; q: number[] }[] = [];
+  const cells = new Map<number, number[]>();
+  runs.forEach((run, ri) => {
+    const width = REACH_M[run.kind] * run.inward;
+    for (let i = 2; i < run.p.length; i += 2) {
+      const [ax, az, bx, bz] = [run.p[i - 2], run.p[i - 1], run.p[i], run.p[i + 1]];
+      const length = Math.hypot(bx - ax, bz - az) || 1;
+      const [nx, nz] = [(-(bz - az) / length) * width, ((bx - ax) / length) * width];
+      const q = [ax, az, bx, bz, bx + nx, bz + nz, ax + nx, az + nz];
+      const n = quads.push({ run: ri, q }) - 1;
+      // filed by its box grown by half a step, the furthest a test counts as overlapping it
+      const m = OVERLAP_STEP_M / 2;
+      const [x0, x1] = [Math.min(q[0], q[2], q[4], q[6]) - m, Math.max(q[0], q[2], q[4], q[6]) + m];
+      const [z0, z1] = [Math.min(q[1], q[3], q[5], q[7]) - m, Math.max(q[1], q[3], q[5], q[7]) + m];
+      for (let c = Math.floor(x0 / OVERLAP_CELL_M); c <= Math.floor(x1 / OVERLAP_CELL_M); c++)
+        for (let r = Math.floor(z0 / OVERLAP_CELL_M); r <= Math.floor(z1 / OVERLAP_CELL_M); r++) {
+          const key = cellKey(c, r);
+          const cell = cells.get(key);
+          if (cell) cell.push(n);
+          else cells.set(key, [n]);
+        }
+    }
+  });
+  const yieldsTo = (a: number, b: number) =>
+    runs[a].key === runs[b].key ? rankByRun[a] > rankByRun[b] : runs[a].key > runs[b].key;
+  const out: BoundaryRun[] = [];
+  runs.forEach((run, ri) => {
+    const half = (REACH_M[run.kind] / 2) * run.inward;
+    const gaps: [number, number][] = [];
+    let along = 0;
+    for (let i = 2; i < run.p.length; i += 2) {
+      const [ax, az, bx, bz] = [run.p[i - 2], run.p[i - 1], run.p[i], run.p[i + 1]];
+      const length = Math.hypot(bx - ax, bz - az);
+      const [nx, nz] = [(-(bz - az) / (length || 1)) * half, ((bx - ax) / (length || 1)) * half];
+      const n = Math.max(1, Math.ceil(length / OVERLAP_STEP_M));
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = [ax + ((bx - ax) * k) / n + nx, az + ((bz - az) * k) / n + nz];
+        const cell = cells.get(cellKey(Math.floor(x / OVERLAP_CELL_M), Math.floor(z / OVERLAP_CELL_M))) ?? [];
+        const inside = cell.some(qi => {
+          const other = quads[qi].run;
+          return (
+            other !== ri &&
+            runs[other].kind !== run.kind &&
+            yieldsTo(ri, other) &&
+            // or, at its own plot's corners, within half a step of it, as a thin fence's body can lie between two tests;
+            // two plots' boundaries stand back to back on their shared line, touching, and only a true overlap counts
+            (pointInPolygon(quads[qi].q, x, z) ||
+              (runs[other].key === run.key && distanceToRing(quads[qi].q, x, z) < OVERLAP_STEP_M / 2))
+          );
+        });
+        if (!inside) continue;
+        const s = along + (length * k) / n;
+        gaps.push([s - OVERLAP_STEP_M, s + OVERLAP_STEP_M]);
+      }
+      along += length;
+    }
+    if (!gaps.length) out.push(run);
+    else for (const piece of cut(run.p, gaps)) out.push({ ...run, p: piece });
+  });
+  return out;
+}
+
 /** The kind `roll` (in [0, 1)) picks from `shares`, which add up to 1. */
 function pick(shares: Shares, roll: number): BoundaryKind {
   for (const [kind, share] of shares) {
@@ -397,6 +472,8 @@ export function layoutBoundaries(
   { mailboxes = [], buildings = [], roads = [], fences = [] }: BoundarySurroundings = {},
 ): BoundaryRun[] {
   const runs: BoundaryRun[] = [];
+  // each run's edge, by rank: its plot's front (0), back (1) or a side (2), for which yields where two overlap
+  const rankByRun: number[] = [];
   // what a boundary is cut for, with how near is in it: a road or path's half width and the clearance, and half a step
   // more, as a point between two tests is at most that much nearer
   const lines: { p: readonly (readonly [number, number])[]; nearM: number }[] = [];
@@ -462,16 +539,21 @@ export function layoutBoundaries(
       // > 0: the house's middle is right of the line's first piece (x east, z south)
       const cross = (p[2] - p[0]) * (hz - p[1]) - (p[3] - p[1]) * (hx - p[0]);
       const run = { kind, heightM, variant, key: plot.key, inward: cross > 0 ? (1 as const) : (-1 as const) };
-      // a hedge makes room for the mailboxes that stand at it
+      // room for the mailboxes that stand at it: a hedge or a wall is half as thick there, a fence leaves a gap
       const room: [number, number][] = [];
-      if (kind === BoundaryKind.HEDGE)
-        for (const m of mailboxes)
-          if (Math.abs(m.x - hx) < 60 && Math.abs(m.z - hz) < 60 && distanceToLine(p, m.x, m.z) < MAILBOX_NEAR_M) {
-            const at = nearestAlong(p, m.x, m.z);
-            room.push([at - MAILBOX_ROOM_M, at + MAILBOX_ROOM_M]);
-          }
-      for (const piece of cut(p, room)) runs.push({ ...run, p: piece });
-      for (const piece of cut(p, between(room, lineLength(p)))) runs.push({ ...run, p: piece, slim: true });
+      for (const m of mailboxes)
+        if (Math.abs(m.x - hx) < 60 && Math.abs(m.z - hz) < 60 && distanceToLine(p, m.x, m.z) < MAILBOX_NEAR_M) {
+          const at = nearestAlong(p, m.x, m.z);
+          room.push([at - MAILBOX_ROOM_M, at + MAILBOX_ROOM_M]);
+        }
+      const rank = edge === 'front' ? 0 : edge === 'back' ? 1 : 2;
+      const push = (piece: number[], slim?: true) => {
+        runs.push(slim ? { ...run, p: piece, slim } : { ...run, p: piece });
+        rankByRun.push(rank);
+      };
+      for (const piece of cut(p, room)) push(piece);
+      if (kind === BoundaryKind.HEDGE || kind === BoundaryKind.WALL)
+        for (const piece of cut(p, between(room, lineLength(p)))) push(piece, true);
     };
     const o = plot.outline;
     const n = o.length / 4;
@@ -507,7 +589,7 @@ export function layoutBoundaries(
     ];
     for (const [edge, line] of edges) add(line, pick(SIDE_MIX[profile], hash01(plot.key, edge)), edge);
   }
-  return runs;
+  return yieldOverlaps(runs, rankByRun);
 }
 
 export interface IndustrialFenceInputs {

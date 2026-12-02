@@ -11,7 +11,7 @@ import {
   layoutBoundaries,
 } from '../../../src/world/plot-boundaries';
 import type { Plot } from '../../../src/world/plots';
-import { polygonBounds } from '../../../src/world/polygon';
+import { pointInPolygon, polygonBounds } from '../../../src/world/polygon';
 import { RoadNetwork } from '../../../src/world/roads';
 import type { Profile } from '../../../src/world/streetscape-rules';
 import { centred, makeWorld, square } from './fixture';
@@ -162,7 +162,11 @@ describe('layoutBoundaries', () => {
       xs(r).every(x => x === 20 * (Number(r.key.slice(1)) + 1)),
     );
     expect(east.length).toBeGreaterThan(0);
-    for (const r of east) expect([Math.min(...zs(r)), Math.max(...zs(r))]).toEqual([5, 40]);
+    // (at most a hedge's reach shorter at each corner, where a side of another kind yields to the front and back)
+    for (const r of east) {
+      expect(Math.min(...zs(r))).toBeLessThanOrEqual(5 + 1);
+      expect(Math.max(...zs(r))).toBeGreaterThanOrEqual(40 - 1);
+    }
     // a mapped driveway, across the line x = 40 at z 25
     const mapped = {
       p: [
@@ -225,6 +229,54 @@ describe('layoutBoundaries', () => {
     expect(runs.some(r => r.slim)).toBe(true);
     // without mailboxes, nothing is slim
     expect(layoutBoundaries(plots, centre).some(r => r.slim)).toBe(false);
+  });
+
+  it('leaves a gap in a picket or board fence where a mailbox stands at it', () => {
+    const plots = row(100);
+    const mailboxes = plots.map((_, i) => ({ x: 20 * i + 6, z: 5.15 }));
+    const fences = layoutBoundaries(plots, centre, { mailboxes }).filter(
+      r => onFront(r) && (r.kind === BoundaryKind.PICKET || r.kind === BoundaryKind.BOARD),
+    );
+    expect(fences.length).toBeGreaterThan(5);
+    for (const r of fences) {
+      const x0 = 20 * Number(r.key.slice(1));
+      expect(r.slim).toBeUndefined();
+      expect(Math.min(...xs(r)) < x0 + 6.5 && Math.max(...xs(r)) > x0 + 5.5).toBe(false);
+    }
+  });
+
+  it('cuts back a boundary where one of another kind overlaps it, as a side fence starting inside the front hedge', () => {
+    const runs = layoutBoundaries(row(200), centre);
+    // each run's body, the band it stands on into its plot, as drawn: a hedge 0.7 m, a wall 0.5 m, a fence 0.1 m
+    const width = {
+      [BoundaryKind.HEDGE]: 0.7,
+      [BoundaryKind.PICKET]: 0.09,
+      [BoundaryKind.BOARD]: 0.1,
+      [BoundaryKind.WALL]: 0.5,
+    };
+    const body = (r: BoundaryRun) => {
+      const [ax, az, bx, bz] = [r.p[0], r.p[1], r.p.at(-2)!, r.p.at(-1)!];
+      const l = Math.hypot(bx - ax, bz - az);
+      const w = width[r.kind as keyof typeof width] * r.inward;
+      const [nx, nz] = [(-(bz - az) / l) * w, ((bx - ax) / l) * w];
+      return [ax, az, bx, bz, bx + nx, bz + nz, ax + nx, az + nz];
+    };
+    let overlaps = 0;
+    for (const a of runs)
+      for (const b of runs) {
+        if (a === b || a.kind === b.kind || a.key !== b.key) continue;
+        const [qa, qb] = [body(a), body(b)];
+        // the middle of a's body, 0.1 m in from each end, inside b's
+        const l = Math.hypot(qa[2] - qa[0], qa[3] - qa[1]);
+        for (const t of [0.1 / l, 1 - 0.1 / l]) {
+          const [x, z] = [
+            qa[0] + (qa[2] - qa[0]) * t + (qa[6] - qa[0]) / 2,
+            qa[1] + (qa[3] - qa[1]) * t + (qa[7] - qa[1]) / 2,
+          ];
+          if (pointInPolygon(qb, x, z)) overlaps++;
+        }
+      }
+    expect(overlaps).toBe(0);
   });
 
   it('is the same whatever order the plots come in', () => {
