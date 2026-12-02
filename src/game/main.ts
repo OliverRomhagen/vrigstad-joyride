@@ -151,8 +151,8 @@ const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
 // an experiment's code lives where it belongs, and lab.on('<id>') gates it here or where it's wired in below (#323);
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab; the grain
 // is the exception, imported statically as it covers the title screen too, and it creates nothing while its flag is off.
-// After the WebGL check, so none starts behind the fail screen; one that fails to load or start should only warn
-// the older ?grain=on (or iso800) is rewritten as ?lab=grain before the flags are read, so lab.on('grain') is the one gate:
+// After the WebGL check, so none starts behind the fail screen; one that fails to load or start should only warn.
+// The older ?grain=on (or iso800) is rewritten as ?lab=grain before the flags are read, so lab.on('grain') is the one gate:
 // the console's `lab` lists it as on, and `lab off grain` reloads without it. Ids this build doesn't know stay in the
 // address, so a link with a newer preview's experiment keeps it
 if (grainEnabled(location.search)) { const ids = new URLSearchParams(location.search).getAll('lab').join(',').split(',').filter(Boolean); if (!ids.some(id => id.trim().toLowerCase() === 'grain')) ids.push('grain'); history.replaceState(history.state, '', location.pathname + withParam(withParam(location.search, 'lab', ids.map(encodeURIComponent).join(',')), 'grain', null) + location.hash); }
