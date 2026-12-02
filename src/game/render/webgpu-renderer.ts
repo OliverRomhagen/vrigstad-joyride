@@ -8,15 +8,21 @@
 import * as THREE from 'three';
 import { sRGBTransferOETF, toneMapping, toneMappingExposure, vec4 } from 'three/tsl';
 import { ClippingGroup, NodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { AS_WRITTEN, type TslNode as N } from '../../world/mesh/tsl';
-import type { WaterMaterial } from '../../world/mesh/water-material';
-import { WaterNodeMaterial } from '../../world/mesh/water-node-material';
-import type { RenderInfo } from '../presentation/debug-overlay';
+import type { RenderInfo } from '#game/presentation/debug-overlay';
+import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
+import type { WaterMaterial } from '#world/mesh/water-material';
+import { WaterNodeMaterial } from '#world/mesh/water-node-material';
+import { GpuBackend } from './gpu-backend';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
 
-const GpuBackend = { WEBGPU: 'webgpu', WEBGL2: 'webgl2' } as const;
-export type GpuBackend = (typeof GpuBackend)[keyof typeof GpuBackend];
+/**
+ * How long the page waits for WebGPU's device before it draws with a WebGLRenderer instead (ms). The game waits on the
+ * start, so a browser whose adapter or device request never settles would otherwise hang on the intro. A start takes
+ * well under a second on the laptops measured. Once the loader of #542 exists, the start is one of its parts that Start
+ * waits for, and this is when that part counts as failed: the game then plays on WebGL.
+ */
+const START_TIMEOUT_MS = 8000;
 
 export interface WebGPUStart {
   renderer: WebGPURenderer;
@@ -67,6 +73,7 @@ function outputAsWebGLDoes(renderer: WebGPURenderer) {
 async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<WebGPUStart> {
   const forceWebGL = new URLSearchParams(search).get('gpu') === GpuBackend.WEBGL2;
   const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL });
+  // a start that fails here has nothing to free: three r187's dispose() frees only a renderer that finished init()
   await renderer.init();
   // the backends aren't typed in three's declarations past these flags and the context they hold
   const backend = renderer.backend as unknown as {
@@ -113,15 +120,35 @@ export async function startOnCanvas(
   canvas: HTMLCanvasElement,
   search: string,
   start = startWebGPU,
+  timeoutMs = START_TIMEOUT_MS,
 ): Promise<{ gpu: WebGPUStart | null; canvas: HTMLCanvasElement }> {
+  const started = start(canvas, search);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no renderer after ${timeoutMs} ms`)), timeoutMs);
+  });
   try {
-    return { gpu: await start(canvas, search), canvas };
+    return { gpu: await Promise.race([started, timedOut]), canvas };
   } catch (err) {
     console.warn('Lab: webgpu failed', err);
+    // one that starts after all, too late, is freed: the page has already made a WebGLRenderer
+    started.then(
+      late => disposeQuietly(late.renderer),
+      () => {},
+    );
     const fresh = canvas.cloneNode() as HTMLCanvasElement;
     canvas.replaceWith(fresh);
     return { gpu: null, canvas: fresh };
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** Frees a renderer that is no longer used. three's dispose() is async; an error in it changes nothing here. */
+function disposeQuietly(renderer: WebGPURenderer) {
+  Promise.resolve()
+    .then(() => renderer.dispose())
+    .catch(() => {});
 }
 
 /**
@@ -138,13 +165,33 @@ function clipGroup(planes: THREE.Plane[]): THREE.Group {
 
 /**
  * Swaps the ported materials in, once the scene is built, and hides every mesh whose material can't be drawn yet.
- * Returns the names of what it hid, for the console and the PR.
+ * Returns the names of what it hid, for the console and the PR. A port that throws is warned about and left out: the
+ * sky is then hidden, as the renderer would fail on its shader every frame, and the water keeps its own material, drawn
+ * without its patch. This catches only what fails while a port is made (a uniform or define it expects is gone): TSL
+ * builds the shader at the first render, where a mistake in the port still fails. The materials swapped out are freed when their owner frees its own, so dispose() frees the ones
+ * in use.
  */
 export function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMaterial[]): string[] {
-  sky.mesh.material = skyNodeMaterial(sky.uniforms, sky.defines);
-  const ported = new Map<THREE.Material, THREE.Material>();
-  for (const w of water) ported.set(w.material, new WaterNodeMaterial(w));
   const hidden = new Set<string>();
+  try {
+    const glsl = sky.mesh.material;
+    sky.mesh.material = skyNodeMaterial(sky.uniforms, sky.defines);
+    glsl.dispose(); // Sky.dispose() frees the mesh's material, now the port
+  } catch (err) {
+    console.warn('Lab: webgpu could not port the sky', err);
+    sky.mesh.visible = false;
+    hidden.add(sky.mesh.name || 'the sky');
+  }
+  const ported = new Map<THREE.Material, THREE.Material>();
+  for (const w of water)
+    try {
+      const node = new WaterNodeMaterial(w);
+      // WaterMaterial.dispose() frees its own material, no longer drawn: the port goes with it
+      w.material.addEventListener('dispose', () => node.dispose());
+      ported.set(w.material, node);
+    } catch (err) {
+      console.warn('Lab: webgpu could not port the water', err);
+    }
   scene.traverse(object => {
     if (!(object instanceof THREE.Mesh) || object === sky.mesh) return;
     const swap = ported.get(object.material);
