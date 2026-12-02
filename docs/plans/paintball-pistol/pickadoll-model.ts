@@ -565,7 +565,8 @@ const glassMat = new THREE.MeshLambertMaterial({
 
 /** A draft's model, the gun and its glass, and its name; the first draft when there is none by that id. */
 export function draftModel(id: string): { name: string; model: THREE.Group } {
-  const draft = (DRAFTS[id as keyof typeof DRAFTS] ?? DRAFTS[1])(),
+  // hasOwn, so an id such as `constructor` doesn't find a member of every object
+  const draft = (Object.hasOwn(DRAFTS, id) ? DRAFTS[id as keyof typeof DRAFTS] : DRAFTS[1])(),
     model = new THREE.Group(),
     gun = new THREE.Mesh(mergeGeo(draft.parts), paintMat);
   gun.castShadow = true;

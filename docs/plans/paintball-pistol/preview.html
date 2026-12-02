@@ -145,6 +145,10 @@ const MENU = [
   },
 ];
 const FIRST_ID = '1';
+// an id the menu doesn't list, such as a typo, opens the first draft, so the menu marks the one shown
+const leafIds = node => (node.under ? node.under.flatMap(leafIds) : [node.id]);
+const DRAFT_IDS = new Set(MENU.flatMap(leafIds));
+const draftId = id => (DRAFT_IDS.has(id) ? id : FIRST_ID);
 const stage = new THREE.Group();
 if (q.get('hand') !== 'off') {
   // the player's arm, as the game builds it: a 0.14 x 0.6 x 0.16 m box, here held straight out, its hand round the grip
@@ -208,7 +212,7 @@ function show(id) {
 // Lucide's chevron-right, which turns to point down on an open branch
 const CHEVRON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
-const firstId = q.get('model') ?? FIRST_ID;
+const firstId = draftId(q.get('model'));
 const holds = node => (node.under ? node.under.some(holds) : node.id === firstId);
 // a branch starts open when the model shown is somewhere under it
 function menuItem(node) {
@@ -247,7 +251,7 @@ if (!matchMedia('(min-width: 700px)').matches) for (const kind of menu.children)
 if (!q.has('yaw')) document.body.append(menu);
 show(firstId);
 // the browser's back and forward buttons step through the models looked at
-addEventListener('popstate', () => show(new URLSearchParams(location.search).get('model') ?? FIRST_ID));
+addEventListener('popstate', () => show(draftId(new URLSearchParams(location.search).get('model'))));
 
 const fit = () => {
   renderer.setSize(innerWidth, innerHeight, false);
