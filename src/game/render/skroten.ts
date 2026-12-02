@@ -2,6 +2,7 @@
 // the containers, the cars and the scrap heaps, the arrow signs by the road, and Plåt-Pelle, who turns to watch you come.
 // The layout comes from skroten-yard.ts; the static parts are baked into one mesh, so the yard costs a handful of draw calls.
 import * as THREE from 'three';
+import { pointInPolygon } from '../../world/polygon';
 import { makeRnd } from '../../world/random';
 import { col, srgb } from '../../world/three-legacy';
 import type { BoxPart } from '../box-part';
@@ -57,6 +58,7 @@ const CAR_DETAIL_M = 150, // the cars wear the game's car models inside this dis
   CAR_LOAD_M = 300; // and the models start loading when you come this close
 const WRECK_SINK_M = 0.12; // a wreck's flat tyres
 const STACK_SQUASH = 0.8; // a wreck with another on top is pressed this low
+const GROUND_UNDER_FLOOR_M = 0.3; // the yard's asphalt sinks this far under the workshop's floor
 const YARD_TEX_PX = 1024; // the dirty asphalt's width in pixels, over the yard's width
 const CONTAINER_H_M = 2.6;
 // the workshop: a plain shed of ribbed steel sheet, faded green, under a low-pitched roof of rusting sheet, with a row of windows high
@@ -177,8 +179,20 @@ export class SkrotenMeshes {
     const ground = (u0: number, u1: number, v0: number, v1: number) => {
       const geo = new THREE.PlaneGeometry(u1 - u0, v1 - v0, Math.ceil((u1 - u0) / 3), Math.ceil((v1 - v0) / 3));
       geo.rotateX(-Math.PI / 2).translate((u0 + u1) / 2, 0, (v0 + v1) / 2);
-      const pos = geo.attributes.position;
-      for (let i = 0; i < pos.count; i++) pos.setY(i, groundY(pos.getX(i), pos.getZ(i)) + 0.05);
+      const pos = geo.attributes.position,
+        ws = layout.workshop;
+      for (let i = 0; i < pos.count; i++) {
+        const u = pos.getX(i),
+          v = pos.getZ(i),
+          p = yardToWorld(u, v);
+        // under the workshop it sinks below the floor, which stands only FLOOR_CLEAR_M over the ground there, and the asphalt,
+        // drawn pulled towards the camera, would show through it in patches
+        const under = ws && pointInPolygon(ws.outline as number[], p.x, p.z);
+        pos.setY(
+          i,
+          under ? Math.min(groundY(u, v), floorLevel(ws, p.x, p.z)) - GROUND_UNDER_FLOOR_M : groundY(u, v) + 0.05,
+        );
+      }
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, gravel);
       m.receiveShadow = true;
@@ -840,9 +854,9 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
   shade.position.set(sx!, lowFloor - 0.3 + shadeH / 2, sz!);
   shade.rotation.y = -Math.atan2(dw.uz, dw.ux);
   shade.castShadow = true;
-  // a SKROTEN sign on the gable over the garage door
+  // a VERKSTAN sign on the gable over the garage door
   const g = new THREE.Group(),
-    sign = board(Math.min(7, wide - 2), 1.1, 'SKROTEN', null),
+    sign = board(Math.min(7, wide - 2), 1.1, 'VERKSTAN', null),
     mid = (doorFrom + doorTo) / 2;
   g.add(m, shade);
   sign.position.set(dw.x0 + dw.ux * mid + dw.nx * 0.3, top - 0.9, dw.z0 + dw.uz * mid + dw.nz * 0.3);

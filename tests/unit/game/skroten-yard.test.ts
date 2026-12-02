@@ -285,7 +285,7 @@ describe('Skroten yard', () => {
       expect(c.tilt).toBe(0);
       expect(c.pitch).toBe(0);
       expect(c.stack).toBe(0);
-      expect(c.u).toBeGreaterThan(-6); // past the ends of the wrecks' rows
+      expect(c.u).toBeGreaterThan(RING_UV.u + 2); // clear of the drive from the gate to the ring
       expect(c.u).toBeLessThan(wall - 3); // a car's length short of the workshop's side
       // the cars for sale are fleet cars, not outlines, so the clear way above doesn't see them: 3 m clear of the line from the ring
       // to the door, a car's radius each

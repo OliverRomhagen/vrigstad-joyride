@@ -404,9 +404,9 @@ const WRECK_HALF_LEN_M = 2.7; // half the longest car's length, for the row's ou
 const WRECK_SPREAD_M = 0.5; // how far a wreck's jitter (±0.4 m, ±0.15 rad) can carry its ends past its row's line
 export const TRACTORS = [
   // two old tractors: a broken red one among the wrecks, leaning where its wheel came off, and a green one that still runs, for sale
-  // on its own between the wrecks and the rows of cars
+  // at the workshop's end of the front row of cars, in line with them
   { u: -15, v: 42, turn: 0.4, colour: '#8a2f2a', broken: true },
-  { u: -2.5, v: 24.5, turn: 0.3, colour: '#4f7a34', broken: false },
+  { u: 13.9, v: 20, turn: Math.PI, colour: '#4f7a34', broken: false },
 ];
 
 /**
