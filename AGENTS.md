@@ -159,6 +159,13 @@ Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the r
 | `ticket-triage`, `/new-ticket` | Checking and filing issues (Tickets, above) |
 | `/vrigstad-next` | What to work on next: reviews waiting on you, your stuck PRs, then new work. Runs only when you type it; this repo's own, so change it to fit how we work |
 
+A session that hands work to subagents reaches for these first, wherever one covers the area, and for a general-purpose agent only where none does:
+
+- **Advice before building.** Before a change in an agent's area is built, and again after a fix there has failed once, ask that agent how to go about it, and put its answer in the brief of whoever writes the code. The agents can't edit, so a general-purpose agent still writes it; a subagent can't start another, so the session asks the specialist itself.
+- **The review.** The review of a change before it's pushed goes to the agent for its area (`threejs-specialist` for rendering, `ui-programmer` for the HUD, `security-engineer` for saved data or workflows), and to a general-purpose reviewer only for what no agent covers. A change across areas gets one reviewer per area.
+
+The sun shadows in #697 went through three custom fixes, each built and reviewed by general-purpose agents, before anyone asked `threejs-specialist`, the agent for that area; the fourth went back to three's own shadow.
+
 ## Code style
 
 - **Match the surrounding code.** Same naming, comment density and idiom as the file you're in.
