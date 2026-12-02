@@ -2,7 +2,7 @@
 
 A draft for the team to discuss, not decided. What kind of game Vrigstad Joyride is growing into, and the ideas we haven't built yet. [ARCHITECTURE.md](../../ARCHITECTURE.md) is how the code is built; this is what it might build next. Disagree, add ideas, or cross out what we've dropped, in a PR.
 
-Already built, so left out here: the cel-shaded look with outlines ([#598](https://github.com/OliverRomhagen/vrigstad-joyride/pull/598)), ragdolls, emotes, and the driver's view. In the lab and still taking shape, so not repeated here: weapons that fire gegga ([#17](https://github.com/OliverRomhagen/vrigstad-joyride/issues/17)), Rapier physics, the garage on the lift, and film grain ([#673](https://github.com/OliverRomhagen/vrigstad-joyride/pull/673)). The lab itself is in AGENTS.md ("Lab experiments").
+Already built, so left out here: the cel-shaded look with outlines ([#598](https://github.com/OliverRomhagen/vrigstad-joyride/pull/598)), ragdolls, emotes, Rapier physics ([#809](https://github.com/OliverRomhagen/vrigstad-joyride/pull/809)), and the garage on the lift ([#778](https://github.com/OliverRomhagen/vrigstad-joyride/pull/778)). In the lab and still taking shape, so not repeated here: weapons that fire gegga ([#17](https://github.com/OliverRomhagen/vrigstad-joyride/issues/17)), the driver's view, and film grain ([#673](https://github.com/OliverRomhagen/vrigstad-joyride/pull/673)). The lab itself is in AGENTS.md ("Lab experiments").
 
 ## The aim
 
@@ -49,7 +49,7 @@ A smaller set of rules that takes over for a while, in the world or in a quick m
 
 - **A case:** a noir mystery in a cosy village. Question people, find clues, accuse someone.
 - **A party night:** friends play a board of short minigames around the village (the trisslott, bowling, the arcade).
-- **Races, cops and robbers:** the quick modes. The cross track at Hagabanan is being built ([#635](https://github.com/OliverRomhagen/vrigstad-joyride/pull/635)); its race rules aren't.
+- **Races, cops and robbers:** the quick modes. The cross track at Hagabanan is being built ([#765](https://github.com/OliverRomhagen/vrigstad-joyride/pull/765) and the PRs stacked on it); its race rules aren't.
 - **Hobbies:** collect-and-complete loops: photographing birds ([#327](https://github.com/OliverRomhagen/vrigstad-joyride/issues/327)), foraging for a herbarium ([#446](https://github.com/OliverRomhagen/vrigstad-joyride/issues/446)), digging up treasure ([#338](https://github.com/OliverRomhagen/vrigstad-joyride/issues/338)).
 
 An activity's tone can differ from the rest of the game: a case can be darker than driving around.
