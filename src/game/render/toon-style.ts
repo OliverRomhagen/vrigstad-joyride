@@ -83,7 +83,10 @@ export function finishOf(material: THREE.Material): Finish {
   return 'paint';
 }
 
-/** The ink's port, freeing the GLSL material it replaces; the GLSL material itself when the port throws. */
+/**
+ * The ink's port, freeing the GLSL material it replaces; the GLSL material itself when making the port throws. Only
+ * that is caught here: a shader that fails to build does so later, in the renderer, which warns about it itself.
+ */
 function portedInk(
   glsl: THREE.LineBasicMaterial,
   port: (glsl: THREE.LineBasicMaterial) => THREE.Material,
@@ -213,8 +216,8 @@ export class ToonStyle {
   /**
    * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M). `portInk`: for a
    * renderer that ignores the lines' GLSL patch (?lab=webgpu), makes the material that pulls them in its own shader
-   * language. The lines are made with it from the first, so it's never swapped under them. A port that throws is warned
-   * about, and the lines are drawn with the GLSL material, unpulled, as the renderer draws them without a port.
+   * language. The lines are made with it from the first, so it's never swapped under them. If making the port throws,
+   * the lines keep the GLSL material and are drawn unpulled, as the renderer draws them without a port.
    */
   constructor(
     private readonly renderer: Renderer,
