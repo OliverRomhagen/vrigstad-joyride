@@ -36,7 +36,7 @@ export function runRapierWorld(
   now: () => number,
   /** tells of the error that stopped the world */
   warnFailed: (err: unknown) => void,
-) {
+): { readonly failed: boolean; readonly frameMs: number } {
   const moverAt: MoverPose = { x: 0, z: 0, rotationY: 0 };
   const run = { failed: false, frameMs: 0 };
   let rangeS = 0, // the game's time since the range was built, which the movers run by (s)
@@ -45,6 +45,7 @@ export function runRapierWorld(
   // every frame before the camera, the HUD and the drawing, so the first one stops the physics, and the game plays on
   const fail = (err: unknown) => {
     run.failed = true;
+    run.frameMs = 0; // stopped, it takes no time, as `awake` then reads 0
     warnFailed(err);
   };
   // one Rapier step in each of the game's steps, on the game's clock (src/game/sim/fixed-step.ts)
