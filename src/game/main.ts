@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mount } from 'svelte';
 import { DebugOverlay } from './presentation/debug-overlay';
-import { cameraMoved, FilmGrain, grainEnabled } from './presentation/iso800-grain';
+import { cameraMoved, FilmGrain } from './presentation/iso800-grain';
 import { AdoptHearts } from './render/adopt-heart';
 import { CatMeshes } from './render/cat-meshes';
 import { Banknotes } from './render/banknotes';
@@ -19,7 +19,7 @@ import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { type RapierLabState, startRapierLab } from './rapier-lab';
-import { LabFlags, withParam } from '../lab/flags';
+import { grainAsLab, LabFlags } from '../lab/flags';
 import { registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '../lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
@@ -146,10 +146,8 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 // can't start, the check tests the WebGLRenderer made in its place. That is the one exception: every other experiment
 // starts after the check, so none starts behind the fail screen. One that fails to load or start should only warn.
 // The grain is imported statically, not with import(), as it covers the title screen too; it creates nothing while its
-// flag is off. The older ?grain=on (or iso800) is rewritten as ?lab=grain before the flags are read, so lab.on('grain')
-// is the one gate: the console's `lab` lists it as on, and `lab off grain` reloads without it. Ids this build doesn't
-// know stay in the address, so a link with a newer preview's experiment keeps it
-if (grainEnabled(location.search)) { const ids = new URLSearchParams(location.search).getAll('lab').join(',').split(',').filter(Boolean); if (!ids.some(id => id.trim().toLowerCase() === 'grain')) ids.push('grain'); history.replaceState(history.state, '', location.pathname + withParam(withParam(location.search, 'lab', ids.map(encodeURIComponent).join(',')), 'grain', null) + location.hash); }
+// flag is off. The older ?grain=on (or iso800) is rewritten as ?lab=grain (grainAsLab) before the flags are read
+{ const search = grainAsLab(location.search); if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash); }
 const lab = LabFlags.fromSearch(location.search);
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------

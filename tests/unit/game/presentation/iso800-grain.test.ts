@@ -5,20 +5,11 @@ import {
   GRAIN_STILL_UPDATES_PER_SECOND,
   GRAIN_TILE_SIZE,
   GRAIN_UPDATES_PER_SECOND,
-  grainEnabled,
   grainKeyframes,
   grainPixels,
 } from '../../../../src/game/presentation/iso800-grain';
 
 describe('ISO 800 presentation texture', () => {
-  it('defaults off and accepts explicit enable values', () => {
-    for (const query of ['', '?grain=', '?grain=unknown']) expect(grainEnabled(query)).toBe(false);
-    for (const value of ['on', 'iso800', '%20ON%20']) expect(grainEnabled('?grain=' + value)).toBe(true);
-    for (const value of ['subtle', 'strong']) expect(grainEnabled('?grain=' + value)).toBe(false); // no strengths until they differ
-    expect(grainEnabled('?grain=off')).toBe(false);
-    expect(grainEnabled('?grain=%20OFF%20')).toBe(false);
-  });
-
   afterEach(() => vi.unstubAllGlobals());
 
   it('allocates nothing when disabled', () => {

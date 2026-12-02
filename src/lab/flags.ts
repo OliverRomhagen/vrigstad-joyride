@@ -89,6 +89,20 @@ export function withLabFlag(search: string, id: LabId, on: boolean): string {
   return withParam(search, 'lab', lab.length ? lab.join(',') : null);
 }
 
+/**
+ * The older `?grain=on` (or `iso800`) rewritten as `?lab=grain`, so lab.on('grain') is the grain's one gate: the
+ * console's `lab` lists it as on, and `lab off grain` reloads without it. Ids in `lab` this build doesn't know stay, so
+ * a link with a newer preview's experiment keeps it, and `grain` isn't added twice. Any other query string comes back
+ * as it was.
+ */
+export function grainAsLab(search: string): string {
+  const grain = new URLSearchParams(search).get('grain')?.trim().toLowerCase();
+  if (grain !== 'on' && grain !== 'iso800') return search;
+  const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
+  if (!ids.some(id => id.trim().toLowerCase() === 'grain')) ids.push('grain');
+  return withParam(withParam(search, 'lab', ids.map(encodeURIComponent).join(',')), 'grain', null);
+}
+
 /** The experiments switched on for this page load. Everything is off by default. */
 export class LabFlags {
   private readonly ids: ReadonlySet<LabId>;
