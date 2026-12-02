@@ -485,17 +485,21 @@ const REACH_M: Record<BoundaryKind, number> = { 0: 0.75, 1: 0.1, 2: 0.1, 3: 0.55
 
 /** The hedges, fences and walls by where they stand, for what a car drives into. */
 export class BoundaryIndex {
-  /** each piece: its kind and its two ends, flat [kind, ax, az, bx, bz, ...] */
+  /** each piece: its kind and its two ends, flat [kind, ax, az, bx, bz, ...], moved half its reach into its plot */
   private readonly pieces: number[] = [];
   /** the pieces in each cell, by index into `pieces` / 5 */
   private readonly cells = new Map<number, number[]>();
 
-  constructor(runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[]) {
+  constructor(runs: readonly Pick<BoundaryRun, 'kind' | 'p' | 'inward'>[]) {
     for (const run of runs)
       for (let i = 0; i + 3 < run.p.length; i += 2) {
-        const [ax, az, bx, bz] = [run.p[i], run.p[i + 1], run.p[i + 2], run.p[i + 3]],
+        const reach = REACH_M[run.kind],
           n = this.pieces.length / 5,
-          reach = REACH_M[run.kind];
+          length = Math.hypot(run.p[i + 2] - run.p[i], run.p[i + 3] - run.p[i + 1]) || 1,
+          // half the reach to the plot's side, which is right of the piece's direction when inward is 1 (x east, z south)
+          shift = (run.inward * reach) / 2,
+          [sx, sz] = [(-(run.p[i + 3] - run.p[i + 1]) / length) * shift, ((run.p[i + 2] - run.p[i]) / length) * shift],
+          [ax, az, bx, bz] = [run.p[i] + sx, run.p[i + 1] + sz, run.p[i + 2] + sx, run.p[i + 3] + sz];
         this.pieces.push(run.kind, ax, az, bx, bz);
         for (
           let c = Math.floor((Math.min(ax, bx) - reach) / INDEX_CELL_M);
@@ -516,12 +520,10 @@ export class BoundaryIndex {
   }
 
   /**
-   * The kinds a circle at (x, z) of radius `r` touches, as bits: 1 << BoundaryKind. Measured from the line either side,
-   * though a boundary stands on its plot's side of it.
+   * The kinds a circle at (x, z) of radius `r` touches, as bits: 1 << BoundaryKind. A boundary stands on its plot's side
+   * of its line, so a circle on the other side touches it only once it reaches the line.
    */
   touching(x: number, z: number, r: number) {
-    // shortcut: a hedge counts 0.75 m out on its street side too, which nobody feels in a car; measure from its middle if
-    // a person on foot ever walks along one
     let kinds = 0;
     for (let c = Math.floor((x - r) / INDEX_CELL_M); c <= Math.floor((x + r) / INDEX_CELL_M); c++)
       for (let row = Math.floor((z - r) / INDEX_CELL_M); row <= Math.floor((z + r) / INDEX_CELL_M); row++)
@@ -530,7 +532,7 @@ export class BoundaryIndex {
             p = this.pieces,
             kind = p[k] as BoundaryKind;
           if (kinds & (1 << kind)) continue;
-          if (segmentDistance(x, z, p[k + 1], p[k + 2], p[k + 3], p[k + 4]) < r + REACH_M[kind]) kinds |= 1 << kind;
+          if (segmentDistance(x, z, p[k + 1], p[k + 2], p[k + 3], p[k + 4]) < r + REACH_M[kind] / 2) kinds |= 1 << kind;
         }
     return kinds;
   }

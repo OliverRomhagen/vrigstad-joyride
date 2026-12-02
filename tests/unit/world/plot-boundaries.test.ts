@@ -179,10 +179,11 @@ describe('drivewaySurface', () => {
 });
 
 describe('BoundaryIndex', () => {
-  // a hedge along z = 0 from x 0 to 20, and a picket fence along x = 30, from z -10 to 10
+  // a hedge along z = 0 from x 0 to 20, its plot to the south (+z), and a picket fence along x = 30, from z -10 to 10,
+  // its plot to the east
   const index = new BoundaryIndex([
-    { kind: BoundaryKind.HEDGE, p: [0, 0, 10, 0, 20, 0] },
-    { kind: BoundaryKind.PICKET, p: [30, -10, 30, 10] },
+    { kind: BoundaryKind.HEDGE, p: [0, 0, 10, 0, 20, 0], inward: 1 },
+    { kind: BoundaryKind.PICKET, p: [30, -10, 30, 10], inward: -1 },
   ]);
 
   it('tells which kinds a circle touches, as bits, out to how thick each is', () => {
@@ -191,6 +192,12 @@ describe('BoundaryIndex', () => {
     expect(index.touching(30.5, 0, 0.5)).toBe(1 << BoundaryKind.PICKET);
     expect(index.touching(30.7, 0, 0.5)).toBe(0); // a fence is thin
     expect(index.touching(25, 0, 6)).toBe((1 << BoundaryKind.HEDGE) | (1 << BoundaryKind.PICKET));
+  });
+
+  it("counts a boundary only on its plot's side of its line", () => {
+    expect(index.touching(15, -0.3, 0.5)).toBe(1 << BoundaryKind.HEDGE); // reaching over the line
+    expect(index.touching(15, -0.6, 0.5)).toBe(0); // 0.6 m out on the street side: the hedge grows the other way
+    expect(index.touching(29.45, 0, 0.5)).toBe(0); // 0.55 m out: it touched before, when either side counted
   });
 
   it('finds nothing past the ends of a run', () => {

@@ -595,8 +595,8 @@ describe("Skroten's lot", () => {
 describe('hedges, fences and walls round the plots', () => {
   // a hedge across the main road at z 700, and a stone wall along its middle from z 600 to 500
   const index = new BoundaryIndex([
-    { kind: BoundaryKind.HEDGE, p: [-20, 700, 20, 700] },
-    { kind: BoundaryKind.WALL, p: [0, 600, 0, 500] },
+    { kind: BoundaryKind.HEDGE, p: [-20, 700, 20, 700], inward: 1 },
+    { kind: BoundaryKind.WALL, p: [0, 600, 0, 500], inward: 1 },
   ]);
   const touching = (x: number, z: number, r: number) => index.touching(x, z, r);
 
@@ -612,6 +612,20 @@ describe('hedges, fences and walls round the plots', () => {
     expect(c.v).toBeLessThan(free.v);
     expect(c.v).toBeGreaterThan(free.v * 0.75); // on the throttle, it keeps most
     expect(log.crashes).toEqual([]);
+  });
+
+  it('slows a car that drives into a hedge from its street side too', () => {
+    // the same hedge, its plot to the north: the car at z 720 comes at it from the street
+    const street = new BoundaryIndex([{ kind: BoundaryKind.HEDGE, p: [-20, 700, 20, 700], inward: -1 }]);
+    const { cars } = fleet(undefined, undefined, (x, z, r) => street.touching(x, z, r));
+    const c = car('volvo', 0, 720, 0, CarMode.PLAYER);
+    c.v = 14;
+    driveFor(cars, c, 2, 1, 0, false);
+    const free = car('volvo', 300, 720, 0, CarMode.PLAYER);
+    free.v = 14;
+    driveFor(cars, free, 2, 1, 0, false);
+    expect(c.z).toBeLessThan(690);
+    expect(c.v).toBeLessThan(free.v);
   });
 
   it('keeps more of a car’s speed along a hedge than another car or a house would, and the hardest kind wins', () => {
