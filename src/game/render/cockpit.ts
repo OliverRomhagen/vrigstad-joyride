@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { GameState, ViewState } from '../state';
 import type { RenderedCar } from './car-meshes';
 import { DECAL_NODE } from './paint-decals';
-import { BODY_NODE, COCKPIT_NODE, isPaintedPanel } from './vehicle-registry';
+import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG } from './vehicle-registry';
 
 /** The car's cabin in its body's frame (m; -z is forward, +y up, x to the right): its glass from the belt line to the roof. */
 interface Cabin {
@@ -280,6 +280,15 @@ export class Cockpit {
     // for a renderer that clips by group: the group on the mesh, and the paint of the mesh drawn in it in the mesh's place
     standIn: { group: THREE.Group; paint: THREE.Material[] } | null;
   }[] = [];
+  // the cel-shaded style's ink on the clipped meshes, which its own material leaves whole: with WebGLRenderer it wears a
+  // clipped copy of that material (`clone`); with a renderer that clips by group it is taken off (`clone` null), as the
+  // stand-in gets lines of its own in the group, which are cut
+  private readonly ink: {
+    lines: THREE.LineSegments;
+    mesh: THREE.Mesh;
+    material: THREE.Material | THREE.Material[];
+    clone: THREE.Material | null;
+  }[] = [];
   // in the body's frame, what of the body is cut away: what is over the belt line, behind the windscreen's foot and ahead of
   // the rear window, all three, so the bonnet and the boot lid stay where they rise over the belt line (most cars' do)
   private readonly cabinPlanes = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
@@ -326,6 +335,8 @@ export class Cockpit {
       this.enter(car, body);
     }
     if (this.car) this.place(car, body); // else no cabin to sit in: the view stays behind the car
+    // the Outlines setting hides every line by hiding their shared material (ToonStyle.ink): the copies follow it
+    for (const { material, clone } of this.ink) if (clone) clone.visible = (material as THREE.Material).visible;
   }
 
   // the part of the car that shows and rides its springs: the loaded model's, else the simple car
@@ -369,6 +380,14 @@ export class Cockpit {
       const clones = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
       this.clipped.push({ mesh: o, material: o.material, clones, standIn: null });
       o.material = clones;
+      // the toon style's lines are the only line objects on a car (toon-style.ts); a mesh it inks later, as the
+      // Outlines setting comes on while you sit inside, keeps them whole until you next get in
+      for (const lines of o.children.filter(l => l instanceof THREE.LineSegments)) {
+        const clone = this.g.clipGroup || Array.isArray(lines.material) ? null : own(lines.material);
+        this.ink.push({ lines, mesh: o, material: lines.material, clone });
+        if (clone) lines.material = clone;
+        else lines.removeFromParent();
+      }
     });
     // A renderer that clips by group cuts everything that hangs in the group, and a painted mesh has children that must
     // stay whole (a model's trim and lamps, the simple car's interior). So the mesh stays where it is, undrawn, and a
@@ -383,6 +402,10 @@ export class Cockpit {
         const drawn = new THREE.Mesh(c.mesh.geometry, Array.isArray(c.clones) ? paint : paint[0]);
         drawn.castShadow = c.mesh.castShadow; // whole, as the group leaves shadows uncut
         drawn.receiveShadow = c.mesh.receiveShadow;
+        drawn.renderOrder = c.mesh.renderOrder;
+        drawn.layers.mask = c.mesh.layers.mask;
+        drawn.frustumCulled = c.mesh.frustumCulled;
+        drawn.userData[STAND_IN_FLAG] = true;
         const group = clipGroup(this.clips);
         group.add(drawn);
         c.mesh.add(group);
@@ -416,6 +439,12 @@ export class Cockpit {
       if (!swapped) mesh.material = material;
     }
     this.clipped.length = 0;
+    for (const { lines, mesh, material, clone } of this.ink) {
+      if (clone) clone.dispose();
+      else mesh.add(lines);
+      lines.material = material;
+    }
+    this.ink.length = 0;
     if (resprayed) this.g.repaint(this.car);
     if (this.interior) {
       this.interior.group.removeFromParent();

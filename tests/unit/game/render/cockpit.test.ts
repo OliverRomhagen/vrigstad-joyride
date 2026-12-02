@@ -4,10 +4,10 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ClippingGroup } from 'three/webgpu';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { RenderedCar } from '../../../../src/game/render/car-meshes';
-import { Cockpit, type CockpitDeps, needleAngle } from '../../../../src/game/render/cockpit';
-import { DECAL_NODE } from '../../../../src/game/render/paint-decals';
-import { BODY_NODE } from '../../../../src/game/render/vehicle-registry';
+import type { RenderedCar } from '#game/render/car-meshes';
+import { Cockpit, type CockpitDeps, needleAngle } from '#game/render/cockpit';
+import { DECAL_NODE } from '#game/render/paint-decals';
+import { BODY_NODE, STAND_IN_FLAG } from '#game/render/vehicle-registry';
 
 let template: THREE.Group;
 beforeAll(async () => {
@@ -215,6 +215,63 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     k.update();
     expect(k.inside).toBe(true);
     expect(clippingGroupsUnder(sprung)).toHaveLength(0);
+  });
+
+  // the cel-shaded style's ink on a mesh, as ToonStyle.addInk hangs it (toon-style.ts)
+  const inked = (m: THREE.Mesh) => {
+    const material = new THREE.LineBasicMaterial();
+    const lines = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), material);
+    m.add(lines);
+    return { lines, material };
+  };
+
+  it('cuts the ink on the body with the body, follows the Outlines setting, and puts it back when you leave', () => {
+    const { car, body } = volvo();
+    const { lines, material } = inked(body as THREE.Mesh);
+    const { k } = cockpit(car);
+    k.toggle();
+    k.update();
+    const clipped = lines.material as THREE.Material;
+    expect(clipped).not.toBe(material); // the style's own material stays whole: every line in the village shares it
+    expect(clipped.clippingPlanes).toHaveLength(3);
+    expect(clipped.clipIntersection).toBe(true);
+    material.visible = false; // the Outlines setting off
+    k.update();
+    expect(clipped.visible).toBe(false);
+    k.toggle();
+    k.update();
+    expect(lines.material).toBe(material);
+    expect(lines.parent).toBe(body);
+  });
+
+  it('for a renderer that clips by group, takes the ink off the body while inside, and puts it back when you leave', () => {
+    const { car, body } = volvo();
+    const { lines, material } = inked(body as THREE.Mesh);
+    const { k } = cockpit(car, true, clipGroup);
+    k.toggle();
+    k.update();
+    expect(lines.parent).toBeNull(); // the stand-in, in its group, gets ink of its own, which is cut
+    k.toggle();
+    k.update();
+    expect(lines.parent).toBe(body);
+    expect(lines.material).toBe(material);
+  });
+
+  it('marks each stand-in, and draws it in the order and on the layers of the mesh it stands in for', () => {
+    const { car, body } = volvo();
+    const mesh = body as THREE.Mesh;
+    mesh.renderOrder = 3;
+    mesh.layers.enable(2);
+    mesh.frustumCulled = false;
+    const { k } = cockpit(car, true, clipGroup);
+    k.toggle();
+    k.update();
+    const group = mesh.children.find(c => c instanceof ClippingGroup) as ClippingGroup;
+    const drawn = group.children[0] as THREE.Mesh;
+    expect(drawn.userData[STAND_IN_FLAG]).toBe(true); // so a decal's rays leave it out (vehicle-visuals.ts)
+    expect(drawn.renderOrder).toBe(3);
+    expect(drawn.layers.mask).toBe(mesh.layers.mask);
+    expect(drawn.frustumCulled).toBe(false);
   });
 
   it('keeps a shader patch on the clipped paint, so a metallic paint still sparkles from inside', () => {
