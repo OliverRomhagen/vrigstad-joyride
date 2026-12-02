@@ -24,12 +24,26 @@ npm run data:report         # what the streetscape and street furniture rules in
 tools/fetch.sh              # re-download OSM + elevation (rarely needed; hits public APIs)
 ```
 
+`npm run data` is only byte-exact on Linux x86-64, which is what CI checks the committed `data/vrigstad.json` against: on macOS the last bit of `math.cos` differs and some lines split into different pieces. To commit regenerated data from a Mac, run it in CI's Ubuntu: `docker run --rm --platform linux/amd64 -v "$PWD":/w -w /w ubuntu:24.04 sh -c "apt-get update -qq && apt-get install -y -qq python3 && python3 tools/process.py data/raw data/vrigstad.json"`.
+
 Live site: https://oliverromhagen.github.io/vrigstad-joyride/ (GitHub Pages, from the `gh-pages` branch, which `.github/workflows/pages.yml` builds and deploys on every push to `main`).
 
 ## Workflow
 
 - Work on a branch and open a PR; don't push to `main`. For work on an issue, start the branch with `gh issue develop <n> --checkout`: GitHub then links the branch, and the PR made from it, to the issue. For work that only does part of an issue, make the branch yourself (see **Link** below).
 - A `feat` PR gets a playable preview link commented on it; add the `preview` label to get one for any other PR (see "Preview links" in the README).
+- To show pictures in a PR or an issue, commit them to the `pr-assets` branch, which holds only pictures, in a folder named for the PR or issue (`pr-123/`, `issue-123/`): GitHub's API can't attach an image ([#716](https://github.com/OliverRomhagen/vrigstad-joyride/issues/716)).
+  - PNG, JPEG, GIF or WebP only: an image is all the branch should ever serve, so never SVG or HTML. Take them from the built page or a rendered mock, not your own screen, which can show tabs, a terminal or a name. The branch is public and keeps every file in its history, so a picture can't be taken back; strip a photo's EXIF data.
+  - A new commit keeps the folders already there, and nothing is checked out. After `git fetch origin pr-assets`:
+    ```sh
+    blob=$(git hash-object -w shot.png)
+    folder=$(printf '100644 blob %s\tshot.png\n' "$blob" | git mktree)
+    tree=$({ git ls-tree origin/pr-assets | awk -F'\t' '$2 != "pr-123"'; printf '040000 tree %s\tpr-123\n' "$folder"; } | git mktree)
+    commit=$(git commit-tree "$tree" -p origin/pr-assets -m 'docs: pictures for #123')
+    git push origin "${commit}:refs/heads/pr-assets"
+    ```
+    The first `printf` lists the whole folder: add a line for each picture, and to add to a folder that exists, list its old pictures too (`git ls-tree origin/pr-assets:pr-123` prints their lines), or their links break. Keep the braces in `${commit}:refs/…`: in zsh, a bare `$commit:r` is a modifier that cuts the refspec.
+  - Link one as `![what it shows](https://github.com/OliverRomhagen/vrigstad-joyride/blob/pr-assets/pr-123/shot.png?raw=true)`. It's a push like any other and needs the same approval. Nothing cleans old folders up yet (#716).
 - A PR into `main` that changes code, a workflow or AGENTS.md gets a review by Claude once it's out of draft ([#469](https://github.com/OliverRomhagen/vrigstad-joyride/issues/469), an experiment), posted as inline comments with a summary comment that shows what it cost.
   - PRs from forks aren't reviewed. Nor are the upper PRs of a stack until they're retargeted to `main`, when the one below them merges, and then pushed again: the push from `gh stack sync` gets the review, so the lower PR's merged code isn't reviewed again.
   - What the review looks for is in `.github/claude-review.md`. Change it there.
@@ -143,7 +157,7 @@ Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the r
 | `/asset-audit` | Every model, image, sound and font has a licence, is used and fits a budget |
 | `/onboard` | A guide for a new collaborator's area |
 | `ticket-triage`, `/new-ticket` | Checking and filing issues (Tickets, above) |
-| `/vrigstad-focus` | What to work on next: reviews waiting on you, your stuck PRs, then new work. Runs only when you type it; this repo's own, so change it to fit how we work |
+| `/vrigstad-next` | What to work on next: reviews waiting on you, your stuck PRs, then new work. Runs only when you type it; this repo's own, so change it to fit how we work |
 
 ## Code style
 
@@ -220,7 +234,7 @@ Until the migration reaches a given rule, don't make the existing code worse in 
 - **Unit tests** (Vitest, [#52](https://github.com/OliverRomhagen/vrigstad-joyride/issues/52)): game rules and pure helpers such as height lookup, driving model, wanted level, police AI and spatial queries. Write them for new gameplay rules; use the seeded RNG for deterministic scenarios. They live in `tests/unit/`, mirroring `src/`, and run in CI on every PR that changes more than docs, labels, issue forms, agent files or other workflows (`.github/workflows/unit.yml`). Build test worlds small and by hand (`tests/unit/world/fixture.ts`), not from `data/vrigstad.json`, so each expected value can be worked out.
 - **No pixel-diff tests.** Headless WebGL output varies. Assert on state exposed through the test hook instead, and attach screenshots to the PR when visuals change.
 - A script of your own that drives the game in a headless browser hits two problems the smoke tests already solve. A headless browser can't take the pointer lock: fake it as the `game with the pointer locked (faked)` tests do. And dispatch a key event on an element, as `keysNow` does on `document.body`: a keydown sent to `window` throws in the menus' key handler and never reaches the game.
-- Game time runs slower than the clock below 20 frames a second, since a frame moves the game on by at most 50 ms (`src/game/loop.ts`). Software WebGL in a headless browser draws about five, so a 4 s timer there takes about 16 s. A step that waits for something timed polls its state in the test hook (`expect.poll`, as the smoke tests do), not a number of seconds.
+- Game time runs slower than the clock below 15 frames a second, since the rules move in fixed steps of 1/60 s and a frame runs at most four of them (`src/game/sim/fixed-step.ts`). Software WebGL in a headless browser draws about five, so a 4 s timer there takes about 12 s. A step that waits for something timed polls its state in the test hook (`expect.poll`, as the smoke tests do), not a number of seconds.
 - For review screenshots, `?at=x,z,yaw,pitch` starts the player at (x, z) looking that way, `?debug=streetscape` tints the streetscape by its evidence (mapped, derived, inferred), `?debug=furniture` tints street furniture by its source (OSM, override, procedural), `?debug=vegetation` tints the town trees and riverside greenery by context, `?veg=low|medium|high` sets their quality and `?lod=near|medium|far` shows one level of detail everywhere, and `?debug=coords` (or `coords on` in the console) shows where you stand under the minimap, as numbers a tap copies as an `?at=` link.
 - In dev mode (`?dev`), uncaught errors show in a red box over the game (a tap or `errors clear` empties it), and the console's `fps` shows frame times, what the renderer draws and the build's commit, which is also `build` in the test hook (`src/game/presentation/debug-overlay.ts`). A screenshot of it makes a good bug report from a phone.
 - The numbers in the tunables registry take `?dev&tune=driving.grip:8,vehicle.volvo.top-speed:45` (keys in `src/game/sim/car-tunables.ts`), in dev mode only; a key or value it can't use is a warning in the browser's console, and the rest still apply. In the console, `tune set`, `tune get`, `tune list` and `tune reset` change them while you play.
@@ -244,7 +258,7 @@ Until the migration reaches a given rule, don't make the existing code worse in 
 
 ## Data and coordinates
 
-- World units are **metres**. Origin is at 57.3555° N, 14.4756° E (near Torget). **x points east, z points south**, y is up. The playable square is 2200 m × 2200 m, from −1100 to 1100.
+- World units are **metres**. Origin is at 57.3555° N, 14.4756° E (near Torget). **x points east, z points south**, y is up. The world is a 2600 m × 2200 m rectangle, x from −1100 to 1500 and z from −1100 to 1100: east of the old square to take in Hagabanan (#117). Code takes the edges from `WorldData.bounds`, never assumes a centred square.
 - `data/vrigstad.json` is generated by `tools/process.py`. Don't edit it by hand; change the script and rebuild.
 - `data/raw/` is the downloaded source data. Only refresh it on purpose (it changes the map).
 - Map data is © OpenStreetMap contributors (ODbL). Keep the attribution visible in both pages. Any new third-party asset, model, font or sound needs its licence added to `LICENSE`.

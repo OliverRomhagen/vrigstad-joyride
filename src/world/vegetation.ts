@@ -3,6 +3,7 @@
 // grow from the land use, the buildings, the roads and the water. Every choice hashes a cell or bank key, never the
 // game's rnd() or data order, so the forest, the houses and the cars don't shift. The forest (trees.ts) and the street
 // trees (streetscape.ts) are drawn as before; these keep clear of them.
+import { insideBounds } from './bounds';
 import type { BuildingIndex } from './buildings';
 import { LandUse, ROAD_WIDTH_M, RoadClass, type WorldData } from './data';
 import { torgetArea } from './furniture/context';
@@ -203,7 +204,6 @@ interface Bank {
 
 export function placeVegetation(input: VegetationInput): VegetationLayout {
   const { data, roads, water } = input;
-  const half = data.size / 2 - WORLD_MARGIN_M;
   const areas = data.l.map(a => ({ k: a.k, p: a.p, ...polygonBounds(a.p) }));
   const areaKindsAt = (x: number, z: number) => {
     let mask = 0;
@@ -280,7 +280,7 @@ export function placeVegetation(input: VegetationInput): VegetationLayout {
   };
   const check = (c: Candidate): VegetationCheck | null => {
     const tree = c.kind === VegetationKind.TREE;
-    if (Math.abs(c.x) > half || Math.abs(c.z) > half) return VegetationCheck.WORLD;
+    if (!insideBounds(data.bounds, c.x, c.z, WORLD_MARGIN_M)) return VegetationCheck.WORLD;
     if (water.inWater(c.x, c.z) || waterDistance(c.x, c.z, 2) < (tree ? TREE_WATER_M : SHRUB_WATER_M))
       return VegetationCheck.WATER;
     if (roadTooNear(c)) return VegetationCheck.ROAD;
