@@ -334,7 +334,9 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     // edges through it, so an edge already passed stays passed, and one pass will do
     const over = (p: number, q: number, s: number) => {
       const short = s - (height[p] + height[q]) / 2;
-      if (short > 0 && short <= POOL_EDGE_STEP_MAX_M) {
+      // a crest (the sample above both ends) is raised over up to a step, as acrossWall keeps its quad up to that
+      const limit = s > Math.max(height[p], height[q]) + 1e-4 ? POOL_STEP_MAX_M : POOL_EDGE_STEP_MAX_M;
+      if (short > 0 && short <= limit) {
         height[p] += short;
         height[q] += short;
       }

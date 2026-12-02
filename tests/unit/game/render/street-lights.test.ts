@@ -166,6 +166,8 @@ describe('StreetLights (#144 §9.4)', () => {
   it.each([
     // the pool is 18 m across round (0, −1.25): points every 3 m, the ground sampled every 1.5 m, so 1.5 is halfway
     ['a crown, 10 % each side', (x: number) => -0.1 * Math.abs(x - 1.5)],
+    ['a crown, 15 % each side', (x: number) => -0.15 * Math.abs(x - 1.5)],
+    ['a crown, 18 % each side', (x: number) => -0.18 * Math.abs(x - 1.5)],
     ['a hilltop, 10 % all round', (x: number, z: number) => -0.1 * Math.hypot(x - 1.5, z - 0.25)],
     ['a kerb by the rim', (_x: number, z: number) => (z >= -8.5 ? 0.15 : 0)],
     ['a kerb across the corner', (x: number, z: number) => (x + z >= 1 ? 0.15 : 0)],
