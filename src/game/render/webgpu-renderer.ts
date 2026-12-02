@@ -19,7 +19,8 @@ import { skyNodeMaterial } from './sky-node';
 /**
  * How long the page waits for WebGPU's device before it draws with a WebGLRenderer instead (ms). The game waits on the
  * start, so a browser whose adapter or device request never settles would otherwise hang on the intro. A start takes
- * well under a second on the laptops measured.
+ * well under a second on the laptops measured. Once the loader of #542 exists, the start is one of its parts that Start
+ * waits for, and this is when that part counts as failed: the game then plays on WebGL.
  */
 const START_TIMEOUT_MS = 8000;
 
