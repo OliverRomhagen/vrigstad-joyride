@@ -395,8 +395,10 @@ a host:
   different one, in a circle. The host model has no shared clock.
 - **Cars.** A peer can move any car nobody drives, every frame, or say it was sold: a word about where a car was
   left isn't checked against who drove it. A claim on a car can't start before the window first heard the claimant,
-  nor more than 5 s ahead of the room's clock, so a peer can't take a car from one who was in it first. A push or damage to a standing car shows in one window only. A dropped driver's car is stamped by
+  nor more than 5 s ahead of the room's clock, so a player who was in the room first keeps the car they drive. A push or damage to a standing car shows in one window only. A dropped driver's car is stamped by
   every window where it last saw it, and those places differ.
+- **A computer whose clock is more than a minute off** follows no one's clock, and keeps its own. If it runs ahead,
+  the others drop its car snapshots, whose times are too far ahead, and see that player on foot.
 - **Crashes** use the speed a peer reports, up to 150 m/s.
 - **The world** isn't checked beyond the build, so `?vehicle=` gives different cars under the same ids.
 - **Message volume** grows with the cube of the room's size: every pong goes to the whole room, and every new peer
