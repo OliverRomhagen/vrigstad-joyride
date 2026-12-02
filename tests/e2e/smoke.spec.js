@@ -349,6 +349,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?lab=webgpu draws with the WebGPU renderer, or its WebGL 2 fallback, without errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?lab=webgpu');
+    // a renderer that fails to start only warns and the page draws with WebGL, so wait for the lab's own renderer.
+    // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
+    // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
+    await expect
+      .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
+      .toMatch(/^(webgpu|webgl2)$/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).started).toBe(true);
+    await frames(page, 10);
+    expect(errors).toEqual([]);
+  });
+
   test('the pause menu turns the cel-shaded style off after a reload, and the choice is kept', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     const errors = watchErrors(page);

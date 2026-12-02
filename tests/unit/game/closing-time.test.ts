@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ClosingTime, LEAVE_LINES } from '../../../src/game/closing-time';
+import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
+import { OWNER_SAYS } from '#game/skroten';
 
 const DT = 0.5;
 
@@ -14,7 +15,7 @@ function closingTime() {
     get canSpeak() {
       return at.canSpeak;
     },
-    toast: m => void said.push(m.replace('Plåt-Pelle: ', '')),
+    toast: m => void said.push(m.replace(OWNER_SAYS, '')),
   });
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += DT) c.update(DT);

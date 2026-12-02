@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, NO_FLAT } from '../../../src/game/cars';
-import { DECAL_KR, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '../../../src/game/economy';
-import { GARAGE_SHELVES, GARAGE_TAB_IDS, GARAGE_TABS, Garage } from '../../../src/game/garage';
-import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
-import { noMods } from '../../../src/game/sim/upgrades';
-import { type CarType, specFor } from '../../../src/game/sim/vehicle-spec';
-import { LIFT_JOBS, Skroten } from '../../../src/game/skroten';
-import { newGameState } from '../../../src/game/state';
+import { type Car, NO_FLAT } from '#game/cars';
+import { DECAL_KR, RESPRAY_KR, SPECIAL_PAINT_KR, UPGRADE_KR } from '#game/economy';
+import { GARAGE_SHELVES, GARAGE_TAB_IDS, GARAGE_TABS, Garage } from '#game/garage';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { noMods } from '#game/sim/upgrades';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { LIFT_JOBS, Skroten } from '#game/skroten';
+import { newGameState } from '#game/state';
 
 const LIFT = { x: 50, z: 0 };
 
