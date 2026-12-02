@@ -1,7 +1,10 @@
 // When a place is open: one rule for every place that keeps hours (#688). Plain data and functions, on the hours of the game's clock
 // (hourOf in day-cycle.ts), which run through the night.
 
-/** A place's hours, 0 to 24 on the clock. Closing before it opens means it is open over midnight: 20 to 4. */
+/**
+ * A place's hours, 0 to 24 on the clock. Closing before it opens means it is open over midnight: 20 to 4. Open all day is 0 to 24:
+ * opening and closing at the same hour means it never opens.
+ */
 export interface OpeningHours {
   readonly opensH: number;
   readonly closesH: number;

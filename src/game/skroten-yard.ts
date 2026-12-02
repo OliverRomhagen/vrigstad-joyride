@@ -3,8 +3,8 @@
 // containers, the cars and the scrap heaps are laid out once from their own random stream. The workshop is hollow, with a garage door
 // wide enough to drive a car in, and the carport's bays open onto the yard. Plain data: render/skroten.ts draws it, and main.ts adds the outlines
 // to the buildings so cars and people collide with them. No three.js or DOM here.
-import { pointInPolygon } from '../world/polygon';
-import { makeRnd } from '../world/random';
+import { pointInPolygon } from '#world/polygon';
+import { makeRnd } from '#world/random';
 
 /**
  * The yard is laid out in its own frame: u runs along the road (eastwards), v from the road into the yard (southwards), in metres, with

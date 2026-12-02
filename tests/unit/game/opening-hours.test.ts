@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DUSK_H, hourOf } from '../../../src/game/day-cycle';
-import { isOpenAt, SKROTEN_HOURS } from '../../../src/game/opening-hours';
+import { DUSK_H, hourOf } from '#game/day-cycle';
+import { isOpenAt, SKROTEN_HOURS } from '#game/opening-hours';
 
 describe('opening hours', () => {
   it('is open from the moment it opens until the moment it closes', () => {
@@ -19,6 +19,11 @@ describe('opening hours', () => {
       false,
       false,
     ]);
+  });
+
+  it('is open all day from 0 to 24, and never when it opens and closes at the same hour', () => {
+    expect([0, 12, 23.99].map(h => isOpenAt({ opensH: 0, closesH: 24 }, h))).toEqual([true, true, true]);
+    expect([0, 12, 23.99].map(h => isOpenAt({ opensH: 8, closesH: 8 }, h))).toEqual([false, false, false]);
   });
 
   it('keeps Skroten open 8 to 17, and shut all through the night skip', () => {
