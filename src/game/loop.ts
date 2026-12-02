@@ -65,6 +65,7 @@ export interface GameLoopDeps {
   updateTrisslott(dt: number): void;
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
+  updateClosingTime(dt: number): void; // Plåt-Pelle's reminders once Skroten has closed; last in the step
   drawCats(dt: number, between: CatsBetween): void; // after the cars are placed: a riding cat sits on its car
   cats: readonly Cat[];
   // drawing: once a frame, in this order
@@ -330,6 +331,7 @@ export class GameLoop {
     g.updateCats(T, dt);
     this.chased = g.wanted.update(dt, T, player.speed);
     for (const update of this.stepUpdates) update(dt);
+    if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
   }
 
   /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. */

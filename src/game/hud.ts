@@ -1,8 +1,9 @@
-// HUD: toasts, wanted stars, the health and damage bars, the minimap and the street sign. DOM over the canvas.
+// HUD: toasts, the clock, wanted stars, the health and damage bars, the minimap and the street sign. DOM over the canvas.
 // Moved from src/game/main.ts (#177); main.ts passes in what the HUD reads from the rest of the game.
-import type { Label } from '../world/data';
-import type { RoadNetwork } from '../world/roads';
+import type { Label } from '#world/data';
+import type { RoadNetwork } from '#world/roads';
 import { CarMode } from './cars';
+import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr, TRISS_KR } from './economy';
 import { LOW_HP } from './health';
 import { MAX_STARS } from './police';
@@ -29,15 +30,17 @@ export interface HudDeps {
   readonly canChangeView: boolean; // the driver’s view is loaded and the player is in a car
   readonly blink: boolean; // the police lights' phase, so the minimap blinks with them
   readonly kr: number; // in your wallet: the plate follows it, so nothing that spends has to redraw it
+  readonly clock: Readonly<DayClock>; // the time of day, which the clock plate follows
 }
 
-/** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap and the street sign. */
+/** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap, the street sign and the clock. */
 export class Hud {
   private readonly g: HudDeps;
   private readonly mctx: CanvasRenderingContext2D;
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
+  private shownMinute = -1; // what the clock plate shows; -1 until the first draw
 
   constructor(g: HudDeps) {
     this.g = g;
@@ -45,6 +48,7 @@ export class Hud {
     this.mctx = mini.getContext('2d') as CanvasRenderingContext2D;
     this.MW = mini.width;
     this.drawKr();
+    this.drawClock();
   }
 
   /** whether a toast is showing */
@@ -86,10 +90,11 @@ export class Hud {
     el.classList.toggle('bad', bad);
   }
 
-  /** Keeps the money plate in step with the wallet, and fades the toast out at the end of its time. */
+  /** Keeps the money plate in step with the wallet and the clock with the time of day, and fades the toast out at the end of its time. */
   update(dt: number) {
     const { $ } = this.g;
     this.drawKr();
+    this.drawClock();
     const viewHidden = !this.g.canChangeView;
     if ($('p-view').hidden !== viewHidden) $('p-view').hidden = viewHidden;
     if (this.toastT > 0) {
@@ -104,6 +109,14 @@ export class Hud {
     if (this.g.kr === this.shownKr) return;
     this.shownKr = this.g.kr;
     this.g.$('kr').textContent = fmtKr(this.g.kr);
+  }
+
+  /** The clock plate, redrawn only when its time changes. */
+  private drawClock() {
+    const minute = hudMinute(this.g.clock);
+    if (minute === this.shownMinute) return;
+    this.shownMinute = minute;
+    this.g.$('clock').textContent = clockText(minute / 60);
   }
 
   /** The trisslott plate: tickets bought and won, and the money in and out. */
