@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import D from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { BuildingIndex } from '../world/buildings';
+import { DEPA_GRAVEL } from '../world/hagabanan-layout';
 import { ROAD_WIDTH_M as ROAD_W } from '../world/data';
 import { BridgeIndex } from '../world/bridges';
 import { Heightfield } from '../world/heightfield';
@@ -216,6 +217,8 @@ function paint(pal) {
     ctx.strokeStyle = st.type === 'sandy' ? pal.sand : pal.gravel; ctx.beginPath();
     ctx.moveTo(PX(st.x + st.nx - st.tx * 4), PZ(st.z + st.nz - st.tz * 4)); ctx.lineTo(PX(st.x + st.nx + st.tx * 4), PZ(st.z + st.nz + st.tz * 4)); ctx.stroke(); }
   paintStreetscape(pal, true);
+  // Hagabanan's depå gravel (#117), as the game paints it
+  { const [gx0, gz0, gx1, gz1] = DEPA_GRAVEL; ctx.fillStyle = '#a39a88'; ctx.fillRect(PX(gx0), PZ(gz0), (gx1 - gx0) * K, (gz1 - gz0) * K); }
   // Hagabanan's dirt and its verge (#117), as the game paints them
   for (const t of D.rc ?? []) for (const [line, closed] of [[t.loop, true], [t.start, false]]) {
     if (!line) continue;
