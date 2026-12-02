@@ -4,6 +4,7 @@
 import { withParam } from '../lab/flags';
 import type { RoadNetwork } from '../world/roads';
 import { atParam, type CoordsView, nearestStreet, spotLine, type Viewpoint } from './sim/coords';
+import { copyText, type TextClipboard } from './sim/copy-text';
 
 const COPIED_S = 1.4; // the line says Copied this long (s)
 const CANT_COPY_S = 6; // and that it can't copy this long: a sentence to read, not a word (s)
@@ -17,7 +18,7 @@ export interface CoordsLineDeps {
   where(): Viewpoint;
   location: Pick<Location, 'origin' | 'pathname' | 'search' | 'hash'>;
   /** undefined where the page can't write to the clipboard (not https, an old browser) */
-  clipboard: Pick<Clipboard, 'writeText'> | undefined;
+  clipboard: TextClipboard | undefined;
   shown: boolean;
 }
 
@@ -77,11 +78,8 @@ export class CoordsLine implements CoordsView {
         this.update();
       }, forS * 1000);
     };
-    const { clipboard } = this.d;
-    if (!clipboard) return done(CANT_COPY, CANT_COPY_S);
-    clipboard.writeText(this.link()).then(
-      () => done('Copied', COPIED_S),
-      () => done(CANT_COPY, CANT_COPY_S),
+    copyText(this.d.clipboard, this.link()).then(copied =>
+      copied ? done('Copied', COPIED_S) : done(CANT_COPY, CANT_COPY_S),
     );
   }
 }
