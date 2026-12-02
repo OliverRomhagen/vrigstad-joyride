@@ -58,7 +58,7 @@ export interface RapierLabDeps {
   groundAt(x: number, z: number): number;
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
-  /** the picket and board fences round the plots, whose panels a car knocks off (#401) */
+  /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
