@@ -141,6 +141,31 @@ export function skyAt(c: DayClock, out: Sky): Sky {
   return out;
 }
 
+const DAY_H = 24; // hours in a whole day
+/** The hour it is, 0 to 24, through the night too: the skip runs the hours from dusk to the next dawn, while `c.hour` stays at dusk. */
+export function hourOf(c: DayClock): number {
+  if (c.night <= 0) return c.hour;
+  return (DUSK_H + Math.min(1, c.night) * (DAY_H - DUSK_H + DAWN_H)) % DAY_H;
+}
+
+const twoDigits = (n: number) => String(n).padStart(2, '0');
+const DAY_MIN = DAY_H * 60;
+const ROUNDING = 1e-6; // a sum of small steps can land a hair short of a whole hour or minute
+/** An hour as the clock shows it, 24-hour HH:MM: 5.5 → '05:30'. The minute it is, not the nearest: 18:59:59 isn't dusk yet. */
+export function clockText(hour: number): string {
+  const mins = Math.floor(hour * 60 + ROUNDING) % DAY_MIN;
+  return `${twoDigits(Math.floor(mins / 60))}:${twoDigits(mins % 60)}`;
+}
+
+/**
+ * The time the HUD shows, in whole minutes since midnight: to the minute by day, but whole hours in the night skip, whose minutes would
+ * flicker by 60 a second. A number, so the HUD can ask every frame and only write the text (clockText) when it changes.
+ */
+export function hudMinute(c: DayClock): number {
+  const hour = hourOf(c);
+  return (c.night > 0 ? Math.floor(hour + ROUNDING) * 60 : Math.floor(hour * 60 + ROUNDING)) % DAY_MIN;
+}
+
 // ---------- the dev console's `time` (#575) ----------
 const NOON_H = 12;
 const NIGHT_MID = 0.5; // halfway through the skip, where the light is dimmest
@@ -164,13 +189,8 @@ export function clockTime<N extends string>(name: N) {
   });
 }
 
-const twoDigits = (n: number) => String(n).padStart(2, '0');
 function clockLine(c: DayClock, pace: DayPace): string {
-  const mins = Math.floor(c.hour * 60 + 1e-6); // the minute it is, not the nearest: 18:59:59 isn't dusk yet
-  const at =
-    c.night > 0
-      ? `night, ${Math.round(c.night * 100)}% through`
-      : `${twoDigits(Math.floor(mins / 60))}:${twoDigits(mins % 60)}`;
+  const at = c.night > 0 ? `night, ${Math.round(c.night * 100)}% through` : clockText(c.hour);
   // the speed shows while held too, so `time speed 20` on a held clock says it was taken
   return `Time: ${at}, ${pace.running ? 'running' : 'held'} at ${pace.speed}×.`;
 }
