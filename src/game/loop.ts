@@ -188,7 +188,10 @@ export class GameLoop {
     view.camYaw = startCam[0];
     view.camPitch = startCam[1];
     canvas.focus();
-    if ((e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'mouse' : !coarse) input.lockMouse(); // by how Start was pressed: a tap on a touchscreen laptop shouldn't lock
+    const byMouse = (e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'mouse' : !coarse; // by how Start was pressed: a tap on a touchscreen laptop shouldn't lock
+    // A Start tap kept through ?lab=webgpu's renderer start (#870) is replayed after it, maybe past the few seconds a click lets
+    // a page take the pointer: then the lock is left out, and the first click on the game takes it (Input's pointerdown)
+    if (byMouse && (navigator.userActivation?.isActive ?? true)) input.lockMouse();
     toast(START_LINE, 5);
   };
 
