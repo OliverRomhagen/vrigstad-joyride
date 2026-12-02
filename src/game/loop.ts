@@ -123,7 +123,8 @@ export class GameLoop {
   private blinkT = 0;
   private laterLine: string | null = null;
   private style: Pick<ToonStyle, 'render'> | null = null;
-  private readonly frameUpdates: ((dt: number) => void)[] = [];
+  private readonly stepUpdates: ((dt: number) => void)[] = [];
+  private readonly frameUpdates: ((alpha: number) => void)[] = [];
   /** the police lights' phase, so the minimap blinks with them */
   blink = false;
 
@@ -150,11 +151,18 @@ export class GameLoop {
   }
 
   /**
-   * Runs `update` once every frame, after the cars and the people have moved: Rapier's world (#54), once it has
-   * loaded. It is given the time the frame's steps covered, 0 when none ran: Rapier counts its own fixed steps, of the
-   * same length, so it runs as many as the game did, until the two share one clock.
+   * Runs `update` at the end of every fixed step, after the cars, the people and the police have moved, with the step's
+   * length (s): Rapier's world (#54), once it has loaded, steps with the game's rules on their one clock.
    */
-  addFrameUpdate(update: (dt: number) => void) {
+  addStepUpdate(update: (dt: number) => void) {
+    this.stepUpdates.push(update);
+  }
+
+  /**
+   * Runs `update` once every frame, after the steps, with how far the frame is from the last step towards the next, 0
+   * to 1: Rapier's knocked props are drawn that far between their last two steps.
+   */
+  addFrameUpdate(update: (alpha: number) => void) {
     this.frameUpdates.push(update);
   }
 
@@ -321,6 +329,7 @@ export class GameLoop {
     g.updateNpcs(T, dt);
     g.updateCats(T, dt);
     this.chased = g.wanted.update(dt, T, player.speed);
+    for (const update of this.stepUpdates) update(dt);
   }
 
   /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. */
@@ -374,7 +383,7 @@ export class GameLoop {
     }
     g.updateDrivers(T, dt);
     g.updateBodies(T, steppedS);
-    for (const update of this.frameUpdates) update(steppedS);
+    for (const update of this.frameUpdates) update(alpha);
 
     g.updateDaylight(dt);
     g.cameraRig.update(focus, now, dt);

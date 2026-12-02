@@ -59,8 +59,10 @@ export interface RapierLabDeps {
   inCar(): boolean;
   /** the car the player drives, while in one */
   playerCar(): { x: number; z: number } | null;
-  /** runs a function once every frame, after the cars and the player have moved */
-  addFrameUpdate(update: (dt: number) => void): void;
+  /** runs a function at the end of every fixed step, after the cars and the player have moved, with its length (s) */
+  addStepUpdate(update: (dt: number) => void): void;
+  /** runs a function once every frame, after the steps, with how far the frame is into the next step (0 to 1) */
+  addFrameUpdate(update: (alpha: number) => void): void;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -75,7 +77,7 @@ export interface RapierLabState {
   /** the props knocked loose and not yet put back, each drawn on its own meanwhile */
   readonly loose: number;
   readonly awake: number;
-  /** the last frame's physics steps (ms) */
+  /** the last physics step (ms) */
   readonly stepMs: number;
   /** the steps run since the world was built */
   readonly steps: number;
@@ -200,7 +202,12 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   // An experiment that fails only warns (AGENTS.md, Lab experiments), also once it runs: an error thrown here would end
   // every frame before the camera, the HUD and the drawing, so the first one stops the physics, and the game plays on
   let failed = false;
-  g.addFrameUpdate(dt => {
+  const fail = (err: unknown) => {
+    failed = true;
+    console.warn('Lab: rapier failed, and has stopped', err);
+  };
+  // one Rapier step in each of the game's steps, on the game's clock (src/game/sim/fixed-step.ts)
+  g.addStepUpdate(dt => {
     if (failed) return;
     try {
       const viewer = g.playerCar() ?? g.player;
@@ -211,12 +218,18 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
         const at = moverPose(MOVING_TARGETS[k], rangeS, moverAt);
         world.moveStanding(movers[k], at.x, g.groundAt(at.x, at.z), at.z, at.rotationY);
       }
-      world.step(dt, now);
-      draw.update();
-      range?.update();
+      world.step(now);
     } catch (err) {
-      failed = true;
-      console.warn('Lab: rapier failed, and has stopped', err);
+      fail(err);
+    }
+  });
+  g.addFrameUpdate(alpha => {
+    if (failed) return;
+    try {
+      draw.update(alpha);
+      range?.update(alpha);
+    } catch (err) {
+      fail(err);
     }
   });
   console.info(

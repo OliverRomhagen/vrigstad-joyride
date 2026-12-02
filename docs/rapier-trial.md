@@ -38,7 +38,7 @@ Steps 1 to 3 are one draft PR from `main`. Step 4 needs the pickadoll, which onl
 
 - The Rapier world is simulation: no three.js, no DOM, so it goes in `src/game/sim/`, and the architecture checks apply from the first commit.
 - Drawing reads body positions from it and never writes to them (architecture rule 2).
-- Rapier wants a fixed time step, and our loop has none yet ([#49](https://github.com/OliverRomhagen/vrigstad-joyride/issues/49)). The trial steps it at a fixed 1/60 s, catching up when a frame is long. What that teaches us goes into #49.
+- Rapier wants a fixed time step. It steps with the game's rules, one Rapier step in each of the game's fixed 1/60 s steps (`src/game/sim/fixed-step.ts`, [#49](https://github.com/OliverRomhagen/vrigstad-joyride/issues/49)).
 
 ## What we measure
 
@@ -103,7 +103,6 @@ A place to try the weapons on targets that fall (#545), with `?lab=pickadoll`: a
 - **People and the props near the player join only with `?lab=pickadoll`.** Without it, the world holds only the cars, the player and the props a car comes near, as in steps 1 to 3.
 - **People stand on the terrain** in Rapier's world, not on the curbs and floors the game draws them on: a shot at their feet can meet the ground first.
 - **Every player downloads it.** `vite.config.ts` writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), and the game fetches it once the page has loaded, so the game starts without waiting for it. Until it has loaded, or if it fails to, nothing is knocked over and shots use their own checks.
-- **The time step is a stand-in for #49.** The trial keeps its own clock and spreads each frame's move over its steps because it came before the game's own fixed step (`src/game/sim/fixed-step.ts`, the same 1/60 s). The next part of #49 steps Rapier inside the game's steps, and its own clock goes.
 
 ## Questions for the decision
 
