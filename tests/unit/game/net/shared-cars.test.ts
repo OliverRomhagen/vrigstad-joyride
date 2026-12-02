@@ -139,6 +139,18 @@ describe('SharedCars', () => {
     expect(b.cars.at(-1)).toMatchObject({ x: 0, mode: 'idle' });
   });
 
+  it('keeps no word about a car it could not make, or one made here and sold, so the list it sends stays bounded', () => {
+    const b = client('b'),
+      left = (id: string, t = 1000, gone = false): RestingCar => ({ id, t, x: 0, z: 0, h: 0, dmg: 0, look, gone });
+    b.shared.hear(Array.from({ length: MAX_ADDED_CARS + 50 }, (_, i) => left('x:' + i)));
+    b.shared.hear(Array.from({ length: 50 }, (_, i) => left('sold:' + i, 1000, true)));
+    expect(b.shared.known).toHaveLength(MAX_ADDED_CARS);
+    // made and sold again and again: each sale frees its place in the list as well as its car
+    for (let i = 0; i < 3 * MAX_ADDED_CARS; i++) b.shared.hear([left('x:' + i, 2000, true), left('y:' + i)]);
+    expect(b.shared.known.length).toBeLessThanOrEqual(MAX_ADDED_CARS);
+    expect(b.cars).toHaveLength(2 + MAX_ADDED_CARS);
+  });
+
   it("moves the times it keeps when the room's clock jumps, so newer words still win", () => {
     const a = client('a'),
       b = client('b');

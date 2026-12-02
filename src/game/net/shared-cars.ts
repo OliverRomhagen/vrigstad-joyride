@@ -188,14 +188,23 @@ export class SharedCars {
     if (drive.car.mode === CarMode.IDLE) this.left(drive.car, now, false);
   }
 
-  /** Where other players say cars were left. An older word about a car than the one already known is dropped. */
+  /**
+   * Where other players say cars were left. An older word about a car than the one already known is dropped, and so
+   * is one about a car this player has never heard of and can't make: every word kept is sent to each player who
+   * joins, so a peer that sends new ids without end mustn't grow the list.
+   */
   hear(cars: readonly RestingCar[]) {
     for (const r of cars) {
       const known = this.resting.get(r.id);
       if (known && known.t >= r.t) continue;
+      let c = this.byId.get(r.id);
+      if (!known && !c) {
+        if (r.gone) continue; // sold before this player saw it: nothing to take away, or to tell
+        c = this.car(r.id, r.look, r.x, r.z, r.h) ?? undefined;
+        if (!c) continue;
+      }
       this.resting.set(r.id, r);
       this.stamped.delete(r.id);
-      const c = this.byId.get(r.id);
       if (!c || !isDriven(c)) this.put(r); // a driven car is where its driver's snapshots say, until they let go
     }
   }
@@ -205,10 +214,15 @@ export class SharedCars {
     const { g } = this;
     let c = this.byId.get(r.id);
     if (r.gone) {
-      if (c) {
-        this.forget(c, r.id);
-        g.removeCar(c);
+      if (!c) return;
+      // a car made here for another player's id is forgotten whole once sold, so making and selling cars without
+      // end doesn't grow the list either; the player who named it still has the word to tell
+      if (this.madeHere.has(c)) {
+        this.resting.delete(r.id);
+        this.stamped.delete(r.id);
       }
+      this.forget(c, r.id);
+      g.removeCar(c);
       return;
     }
     c ??= this.car(r.id, r.look, r.x, r.z, r.h) ?? undefined;
