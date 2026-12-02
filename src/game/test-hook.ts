@@ -15,6 +15,7 @@ import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { Sky } from './render/sky';
+import type { StreetLights } from './render/street-lights';
 import type { SunStreaks } from './render/sun-streaks';
 import type { GameState, ViewState } from './state';
 
@@ -76,7 +77,12 @@ export interface TestHookDeps {
   readonly fps: boolean; // the console's frame times show
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateShut: number }; // its hours, and its gate: 0 open, 1 shut
-  readonly lights: { readonly mode: string; readonly dark: number; readonly glow: number }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps
+  readonly lights: {
+    readonly mode: string;
+    readonly dark: number;
+    readonly glow: number;
+    readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
+  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 
@@ -265,7 +271,17 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateShut: g.skroten.gateShut },
-        lights: { mode: g.lights.mode, dark: g.lights.dark, glow: g.lights.glow },
+        lights: {
+          mode: g.lights.mode,
+          dark: g.lights.dark,
+          glow: g.lights.glow,
+          street: {
+            lit: g.lights.street.lit,
+            total: g.lights.street.total,
+            cycling: g.lights.street.cycling,
+            dead: g.lights.street.dead,
+          },
+        },
         sunStreaks: g.sunStreaks?.state() ?? null,
         streetscape: streetscapeState(),
         furniture: furnitureState(),

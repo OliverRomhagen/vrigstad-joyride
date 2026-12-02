@@ -1,7 +1,7 @@
 // HUD: toasts, the clock, wanted stars, the health and damage bars, the minimap and the street sign. DOM over the canvas.
 // Moved from src/game/main.ts (#177); main.ts passes in what the HUD reads from the rest of the game.
-import type { Label } from '../world/data';
-import type { RoadNetwork } from '../world/roads';
+import type { Label } from '#world/data';
+import type { RoadNetwork } from '#world/roads';
 import { CarMode } from './cars';
 import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr, TRISS_KR } from './economy';
@@ -33,7 +33,7 @@ export interface HudDeps {
   readonly clock: Readonly<DayClock>; // the time of day, which the clock plate follows
 }
 
-/** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap and the street sign. */
+/** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap, the street sign and the clock. */
 export class Hud {
   private readonly g: HudDeps;
   private readonly mctx: CanvasRenderingContext2D;
