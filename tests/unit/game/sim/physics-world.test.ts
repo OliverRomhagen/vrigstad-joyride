@@ -1059,7 +1059,12 @@ describe('PhysicsWorld', () => {
     expect([...w.loosened].sort()).toEqual([0, 1, 2]);
     // the car goes; the first foot bale is laid 80 m from the player, so it stays down, and the other two by their stands
     w.follow([], null, viewer);
-    const bodies = (w as unknown as { propBodies: { setTranslation(v: object, wake: boolean): void }[] }).propBodies;
+    const inside = w as unknown as {
+        propBodies: { setTranslation(v: object, wake: boolean): void }[];
+        keptByProp: Uint8Array;
+      },
+      bodies = inside.propBodies;
+    inside.keptByProp.fill(0); // knocked as traffic's are: what the player shoots over stays down
     bodies[0].setTranslation({ x: 220, y: d / 2, z: 0 }, true);
     bodies[2].setTranslation({ x: 10 + step / 2, y: d / 2, z: 6 }, true);
     const seconds = (s: number) => {
