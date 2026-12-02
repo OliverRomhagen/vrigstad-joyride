@@ -55,6 +55,9 @@ export class SharedCars {
   private since = 0;
   private made = 0;
   private readonly madeHere = new Set<Car>(); // cars made here for another player's id, at most MAX_ADDED_CARS
+  // the ids of cars made here and sold since, oldest first, at most MAX_ADDED_CARS: their word in `resting` is kept,
+  // so the sale still beats an older word that comes late (every player says where cars were left when one joins)
+  private readonly soldHere = new Set<string>();
 
   constructor(g: SharedCarsDeps) {
     this.g = g;
@@ -205,6 +208,7 @@ export class SharedCars {
       }
       this.resting.set(r.id, r);
       this.stamped.delete(r.id);
+      if (!r.gone) this.soldHere.delete(r.id); // back: made again below, and counted with the cars made here
       if (!c || !isDriven(c)) this.put(r); // a driven car is where its driver's snapshots say, until they let go
     }
   }
@@ -215,11 +219,17 @@ export class SharedCars {
     let c = this.byId.get(r.id);
     if (r.gone) {
       if (!c) return;
-      // a car made here for another player's id is forgotten whole once sold, so making and selling cars without
-      // end doesn't grow the list either; the player who named it still has the word to tell
+      // a car made here for another player's id frees its place once sold, and its sale is kept among the last
+      // MAX_ADDED_CARS, so making and selling cars without end doesn't grow the list either. One sold longer ago is
+      // forgotten whole: the player who named it still has the word to tell
       if (this.madeHere.has(c)) {
-        this.resting.delete(r.id);
-        this.stamped.delete(r.id);
+        this.soldHere.add(r.id);
+        if (this.soldHere.size > MAX_ADDED_CARS) {
+          const [oldest] = this.soldHere;
+          this.soldHere.delete(oldest);
+          this.resting.delete(oldest);
+          this.stamped.delete(oldest);
+        }
       }
       this.forget(c, r.id);
       g.removeCar(c);

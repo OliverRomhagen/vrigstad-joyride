@@ -147,8 +147,19 @@ describe('SharedCars', () => {
     expect(b.shared.known).toHaveLength(MAX_ADDED_CARS);
     // made and sold again and again: each sale frees its place in the list as well as its car
     for (let i = 0; i < 3 * MAX_ADDED_CARS; i++) b.shared.hear([left('x:' + i, 2000, true), left('y:' + i)]);
-    expect(b.shared.known.length).toBeLessThanOrEqual(MAX_ADDED_CARS);
+    expect(b.shared.known.length).toBeLessThanOrEqual(2 * MAX_ADDED_CARS); // the cars made here, and the last sales
     expect(b.cars).toHaveLength(2 + MAX_ADDED_CARS);
+  });
+
+  it('keeps the sale of a car made here, so an older word about where it stood comes too late', () => {
+    const b = client('b'),
+      left = (t: number, gone = false): RestingCar => ({ id: 'x:1', t, x: 30, z: 0, h: 0, dmg: 0, look, gone });
+    b.shared.hear([left(1000)]);
+    expect(b.cars).toHaveLength(3);
+    b.shared.hear([left(2000, true)]);
+    b.shared.hear([left(1500)]); // a player who joins makes everyone say where cars were left, some of it old
+    expect(b.cars).toHaveLength(2);
+    expect(b.shared.known).toMatchObject([{ id: 'x:1', gone: true }]);
   });
 
   it("moves the times it keeps when the room's clock jumps, so newer words still win", () => {
