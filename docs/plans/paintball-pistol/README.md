@@ -7,6 +7,28 @@ The idea: plainly a paintball gun, a little fantastical, village-built, with hos
 container on the gun itself. The first draft, the gumball, read as clownish in its shape, so three plainer ones stand
 beside it. Each is shown alone, and in the player's hand with the arm at its real size (the grip is inside the fist).
 
+## Three tiers of one gun
+
+The latest idea: the shapes below are not rivals but steps. One body, barrel and grip in one colour, and what is
+bolted on grows as the gun is upgraded. The air pistol (C) is left out: too different, perhaps another weapon.
+
+**Tier 1** has the workshop's row of paintballs in a tube, a bare gas cartridge and steel fittings.
+
+![Tier 1 alone](tier-1.png)
+![Tier 1 in the hand](tier-1-hand.png)
+
+**Tier 2** has the jam jar, a bigger gas bottle and a wooden grip.
+
+![Tier 2 alone](tier-2.png)
+![Tier 2 in the hand](tier-2-hand.png)
+
+**Tier 3** has the gumball's glass ball, a bell at the muzzle, brass, a second hose and a pressure dial.
+
+![Tier 3 alone](tier-3.png)
+![Tier 3 in the hand](tier-3-hand.png)
+
+The four shapes they came from follow.
+
 ## A. Gumball
 
 A fat barn-red body, a glass ball of paintballs on top, a gas bottle under the barrel, two hoses, a pressure dial and
@@ -46,7 +68,7 @@ npx vite --config docs/plans/paintball-pistol/vite.config.mjs
 ```
 
 Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft at the top and drag.
-`?model=b` opens one directly, `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
+`?model=2` opens a tier directly and `?model=b` a shape, `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
 has its own light.
 
@@ -55,8 +77,8 @@ mesh, plus its glass. They share the grip and the trigger, so a part of one can 
 
 ## To decide
 
-- Which shape to go on with, or which parts of which.
-- Colours: each draft has its own only to tell them apart.
+- Whether the tiers are the way to go, and what in the game moves the gun from one to the next.
+- The colour: the tiers are barn red only because one had to be picked.
 - Should the balls in the glass take the colour of the ammo loaded, and drop as you fire?
 - Size: the drafts are 0.4 to 0.45 m from the back of the body to the muzzle, big for a pistol, so they read from the
   chase camera. Too big?

@@ -23,6 +23,7 @@ nav {
   right: 0;
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 6px;
   font:
     14px / 1 system-ui,
@@ -77,7 +78,7 @@ const toon = m => {
   if (!old.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
 };
 const stage = new THREE.Group();
-const draft = draftModel(q.get('model') ?? 'a');
+const draft = draftModel(q.get('model') ?? '1');
 stage.add(draft.model);
 // the drafts' names, to step between them; left out of a held view, which is for a picture
 const nav = document.createElement('nav');
