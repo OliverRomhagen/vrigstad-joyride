@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, NO_FLAT, WHEEL } from '../../../src/game/cars';
-import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '../../../src/game/economy';
-import type { MenuItem } from '../../../src/game/pets';
-import { CIVILIAN_CAR_TYPES } from '../../../src/game/render/vehicle-registry';
-import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
-import { noMods } from '../../../src/game/sim/upgrades';
-import { specFor, VEHICLE_SPECS } from '../../../src/game/sim/vehicle-spec';
+import { type Car, NO_FLAT, WHEEL } from '#game/cars';
+import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '#game/economy';
+import type { MenuItem } from '#game/pets';
+import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { noMods } from '#game/sim/upgrades';
+import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import {
   carsForSale,
   LIFT_JOBS,
@@ -15,9 +15,9 @@ import {
   paintsByName,
   Skroten,
   type SkrotenDeps,
-} from '../../../src/game/skroten';
-import { OWNER_UV, type YardCar, yardHeading, yardToWorld } from '../../../src/game/skroten-yard';
-import { newGameState } from '../../../src/game/state';
+} from '#game/skroten';
+import { OWNER_UV, type YardCar, yardHeading, yardToWorld } from '#game/skroten-yard';
+import { newGameState } from '#game/state';
 
 const LIFT = { x: 50, z: 0 };
 
