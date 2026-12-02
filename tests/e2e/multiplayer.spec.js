@@ -5,7 +5,7 @@ import { watchErrors } from './render-helpers.js';
 const state = page => page.evaluate(() => window.__joyride.state());
 
 // Each test runs two pages in software WebGL, a few frames a second each in CI, where the game runs that much slower
-// (its step is capped at 0.05 s). So the two tests take turns rather than run side by side, the sky has no clouds, and
+// (a frame runs at most 4 steps of 1/60 s). So the two tests take turns rather than run side by side, the sky has no clouds, and
 // the walk to the Volvo starts 2.5 m east of Torget, about 1 m from its reach, instead of 3.8 m.
 test.describe.configure({ mode: 'serial' });
 const NO_CLOUDS = 'clouds=off',
