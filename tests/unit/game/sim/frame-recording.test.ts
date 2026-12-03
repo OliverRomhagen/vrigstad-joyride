@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  FrameRecording,
-  percentile,
-  RECORDING_FRAMES_MAX,
-  RECORDING_S,
-  summaryLine,
-} from '../../../../src/game/sim/frame-recording';
+import { FrameRecording, percentile, RECORDING_FRAMES_MAX, RECORDING_S, summaryLine } from '#game/sim/frame-recording';
 
 describe('percentile', () => {
   it('is 0 with no samples', () => {
@@ -67,6 +61,19 @@ describe('FrameRecording', () => {
     expect(r.summary()).toEqual({ frames: 100, medianMs: 100, p95Ms: 100, workMs: 4, calls: 300 });
     expect(r.push(99_999, 16, 2, 100)).toBe(false); // over: a later frame isn't added
     expect(r.summary().frames).toBe(100);
+  });
+
+  it('stops before its time when told, and lets a new one start', () => {
+    const r = new FrameRecording();
+    r.start(0);
+    r.push(16, 16, 2, 100);
+    r.stop();
+    expect(r.running).toBe(false);
+    expect(r.secondsLeft(16)).toBe(0);
+    expect(r.push(32, 16, 2, 100)).toBe(false); // stopped: a later frame isn't added
+    expect(r.summary().frames).toBe(1);
+    r.start(100);
+    expect(r.running).toBe(true);
   });
 
   it('ends early when it is full', () => {

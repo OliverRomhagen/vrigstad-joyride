@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyText } from '../../../../src/game/sim/copy-text';
+import { copyText } from '#game/sim/copy-text';
 
 describe('copyText', () => {
   it('writes the text and says it worked', async () => {

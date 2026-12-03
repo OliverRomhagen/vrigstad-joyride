@@ -286,6 +286,7 @@ const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, rnd, pick, ad
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
+if (new URLSearchParams(location.search).get('debug') === 'fps' && !DEV) console.warn('?debug=fps works in dev mode only: add ?dev');
 const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__, { shown: new URLSearchParams(location.search).get('debug') === 'fps', renderer: lab.on('webgpu') && gpu ? gpu.backend : WEBGL_RENDERER, canvas, pixelRatio: () => renderer.getPixelRatio(), clipboard: navigator.clipboard }) : null;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // gameplay numbers (#217): the cars' are in the registry so far. In dev mode, ?tune=driving.grip:8,vehicle.volvo.top-speed:45
@@ -552,6 +553,7 @@ const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: 
   updateTrisslott: dt => trisslott.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
+  skipFrame: () => debugOverlay?.skipFrame(),
   timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, lab.on('webgpu') && gpu ? gpu.info : renderer.info); } });
 $('go').addEventListener('click', loop.startGame);
 if (startTap) loop.startGame(startTap);

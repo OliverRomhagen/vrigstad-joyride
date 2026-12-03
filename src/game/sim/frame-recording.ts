@@ -75,6 +75,11 @@ export class FrameRecording {
     this.endsAt = now + RECORDING_S * 1000;
   }
 
+  /** Ends a recording before its time is up; its frames stay for `summary`. */
+  stop(): void {
+    this.endsAt = -1;
+  }
+
   /** Whole seconds left at `now`, rounded up; 0 when none runs. */
   secondsLeft(now: number): number {
     return this.running ? Math.max(0, Math.ceil((this.endsAt - now) / 1000)) : 0;

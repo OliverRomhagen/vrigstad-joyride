@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pixelRatioParam } from '../../../../src/game/render/stage';
+import { pixelRatioParam } from '#game/render/stage';
 
 describe('pixelRatioParam', () => {
   it('takes a number as written', () => {

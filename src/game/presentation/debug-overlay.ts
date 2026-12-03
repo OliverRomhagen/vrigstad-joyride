@@ -3,11 +3,12 @@
 // since a phone has no devtools to show them; a tap on the box, or `errors clear`, empties it. `?dev&debug=fps` shows
 // the frame times from the start, for a phone, which has no key for the console; its Record button, or `fps-record`,
 // takes ten seconds of frames and sums them up as one line to copy (#57).
-import { command, group, optional, toggle } from '../command-args';
-import type { Commands } from '../commands';
-import { copyText, type TextClipboard } from '../sim/copy-text';
-import { FrameRecording, RECORDING_S, summaryLine } from '../sim/frame-recording';
-import { FrameStats } from '../sim/frame-stats';
+import { command, group, optional, toggle } from '#game/command-args';
+import type { Commands } from '#game/commands';
+import type { GpuBackend } from '#game/render/gpu-backend';
+import { copyText, type TextClipboard } from '#game/sim/copy-text';
+import { FrameRecording, RECORDING_S, summaryLine } from '#game/sim/frame-recording';
+import { FrameStats } from '#game/sim/frame-stats';
 
 const TEXT_EVERY_MS = 250; // the numbers change this often, so they can be read
 const GRAPH_FRAMES = 120; // bars in the graph, one per frame
@@ -22,6 +23,8 @@ const RECORD = `Record ${RECORDING_S} s`,
   CANT_COPY = 'Can’t copy here: select the line';
 /** What a recording calls today's WebGLRenderer; ?lab=webgpu's renderer goes by its backend, `webgpu` or `webgl2`. */
 export const WEBGL_RENDERER = 'webgl';
+/** The renderers a recording names: WEBGL_RENDERER, or the backend ?lab=webgpu's renderer draws on. */
+export type RecordedRenderer = typeof WEBGL_RENDERER | GpuBackend;
 // the graph's bars, by the budget a frame kept, and its budget lines; the page has no tokens for the green or the lines
 const BAR_60_FPS = '#7fc97f',
   BUDGET_LINE = 'rgba(255, 255, 255, .45)';
@@ -59,8 +62,7 @@ const CSS = `
 export interface DebugView {
   /** whether the frame times show from the start (`?debug=fps`) */
   shown: boolean;
-  /** WEBGL_RENDERER, or the backend ?lab=webgpu's renderer draws on */
-  renderer: string;
+  renderer: RecordedRenderer;
   /** the game's canvas, for the size of its drawing buffer */
   canvas: Pick<HTMLCanvasElement, 'width' | 'height'>;
   pixelRatio(): number;
@@ -184,6 +186,18 @@ export class DebugOverlay {
     this.resultEl.textContent = '';
   }
 
+  /** Stops a recording before its time is up, with nothing to show: the frame times were hidden. */
+  private cancelRecording(): void {
+    this.recording.stop();
+    this.recordBtn.disabled = false;
+    this.recordBtn.textContent = RECORD;
+  }
+
+  /** Tells the overlay a frame went by untimed (the game was paused), so the next one isn't timed from before it. */
+  skipFrame(): void {
+    this.last = -1;
+  }
+
   private finishRecording(): void {
     const { renderer, canvas } = this.view;
     this.resultEl.textContent = summaryLine(
@@ -224,6 +238,8 @@ export class DebugOverlay {
         run: ({ on }) => {
           this.statsEl.hidden = !(on ?? !this.shown);
           this.last = -1; // the time it was hidden isn't a frame
+          // hidden, it sees no frames, so a recording would never end and `fps-record` would stay refused
+          if (!this.shown && this.recording.running) this.cancelRecording();
           return this.shown ? 'Frame times on.' : 'Frame times off.';
         },
       }),

@@ -92,6 +92,7 @@ export interface GameLoopDeps {
   updatePrompt(): void;
   drawHealth(): void;
   timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
+  skipFrame(): void; // a frame drawn while paused, not timed, so the pause doesn't count as one long frame
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
@@ -219,7 +220,10 @@ export class GameLoop {
       frameS = (now - this.last) / 1000,
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
     this.last = now;
-    if (game.paused) return this.draw(); // a resize clears the canvas, so keep drawing
+    if (game.paused) {
+      g.skipFrame();
+      return this.draw(); // a resize clears the canvas, so keep drawing
+    }
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
       my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
     const steps = this.clock.advance(frameS);
