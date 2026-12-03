@@ -351,7 +351,7 @@ function tier(level: 1 | 2 | 3 | 4): Draft {
       ).map(([g, colour], i): Part => [g, legendary && i === winner ? GOLD_LEAF : colour]),
     );
   }
-  return { name: legendary ? 'Trisspuffran' : `Pistol ${level}`, parts, glass };
+  return { name: ['Ärtpuffra', 'Pickadoll', 'Pistol 3', 'Trisspuffran'][level - 1], parts, glass };
 }
 
 // The rifle, Jaktlaget's, the sharpshooter's gun from Luftgevär to Älgstudsare: a wooden stock held to the shoulder,
@@ -552,19 +552,18 @@ function airTier(level: 1 | 2 | 3, gold = false): Draft {
       [tubeZ(gasEndZ, gasEndZ - 0.018, 0.018, 0.018, gasY), metal],
       [box(0.008, 0.04, 0.008, 0, (by + gasY) / 2, gasEndZ + 0.05), STEEL],
       // the hose: from the back of the body, low along the left side, into the gas tube
-      [
-        hose(
-          [
-            [0.0, 0.062, 0.084],
-            [-w - 0.008, 0.054, 0.055],
-            [-w - 0.008, 0.046, -0.03],
-            [-w - 0.006, 0.044, -0.1],
-            [-0.014, gasY, -0.13],
-          ],
-          HOSE_R_M * 0.85,
-        ),
+      ...clampedHose(
+        [
+          [0.0, 0.062, 0.084],
+          [-w - 0.008, 0.054, 0.055],
+          [-w - 0.008, 0.046, -0.03],
+          [-w - 0.006, 0.044, -0.1],
+          [-0.014, gasY, -0.13],
+        ],
         '#a8402f',
-      ],
+        metal,
+        HOSE_R_M * 0.85,
+      ),
     ];
   // the tube of paintballs on the right side, with a foot at the back and a cap at the front
   const tube: Part[] = [
@@ -909,7 +908,7 @@ function caltrop(): Part[] {
   const LEG_M = 0.07,
     TIP_M = 0.02,
     knot = new THREE.Vector3(),
-    parts: Part[] = [[new THREE.IcosahedronGeometry(0.014, 0), WELD]];
+    parts: Part[] = [[new THREE.OctahedronGeometry(0.014), WELD]];
   // the four legs point to a tetrahedron's corners
   for (const [x, y, z] of [
     [1, 1, 1],
@@ -921,13 +920,16 @@ function caltrop(): Part[] {
     parts.push(
       [
         pointAlong(
-          new THREE.CylinderGeometry(0.0035, 0.009, LEG_M - TIP_M, 3).translate(0, (LEG_M - TIP_M) / 2, 0),
+          new THREE.CylinderGeometry(0.0035, 0.009, LEG_M - TIP_M, 3, 1, true).translate(0, (LEG_M - TIP_M) / 2, 0),
           dir,
           knot,
         ),
         RUST,
       ],
-      [pointAlong(new THREE.ConeGeometry(0.0035, TIP_M, 3).translate(0, LEG_M - TIP_M / 2, 0), dir, knot), AMMO],
+      [
+        pointAlong(new THREE.ConeGeometry(0.0035, TIP_M, 3, 1, true).translate(0, LEG_M - TIP_M / 2, 0), dir, knot),
+        AMMO,
+      ],
     );
   }
   // turned so one leg points straight up and the other three stand on the ground

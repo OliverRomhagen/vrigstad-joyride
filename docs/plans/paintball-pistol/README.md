@@ -130,7 +130,8 @@ The first melee weapon, and what you dig treasure up with, so each tier digs bet
 ## Fotanglar (Skroten)
 
 Bent nails welded at a knot, four legs so one always points up, with gegga-coloured tips so they read on asphalt.
-Drawn big, 0.14 m across, or they vanish from the chase camera. About 24 triangles each: in the game, every one
+Drawn big, 0.14 m across, or they vanish from the chase camera. 44 triangles each, with no caps
+where nobody sees them: in the game, every one
 thrown would be an instance of the one geometry (an InstancedMesh used as a ring, as the skid marks are), so a road
 full of them is one draw call.
 
@@ -148,7 +149,7 @@ menu is a tree: a kind, a weapon, then its tiers. `?model=` opens one directly: 
 the pistol, the rifle, the sprayer and the shovel, `4` is Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, and
 `f1` and `f7` the fotanglar. `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
-has its own light.
+has its own light and no tone mapping, so the colours look brighter here than they will in the game.
 
 The models are code, like the people and the cats: `pickadoll-model.ts`, each a few dozen small parts merged into one
 mesh, plus its glass. They share the grip and the trigger, so a part of one can go on another.
@@ -215,3 +216,6 @@ The plan's questions come first: nothing like it exists in the game yet, so they
 - The draft model's code is formatted and linted by `npm run check`, but not typechecked there: `tsconfig.json`
   reads only `src/`. It typechecks by hand today.
 - Not seen under the game's own light or at the chase camera's distance.
+- Cheaper before they go in: the hoses and the balls are most of each gun's triangles (Trisspuffran, the most, is
+  about 3,900). Hoses with 6 sides and straight legs as plain cylinders would about halve it. A model built for the
+  game also needs a `dispose()`.
