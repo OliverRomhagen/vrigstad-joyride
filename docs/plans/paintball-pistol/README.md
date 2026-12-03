@@ -18,6 +18,8 @@ way a gun's maker tells you what it's like before you fire it. Loud and full of 
 | Skroten (Plåt-Pelle) | rust primer welded to a grey-blue sheet that doesn't match, hose clamps | the sprayer, the fotanglar |
 | Jaktlaget | wood, hunter green, orange baler twine | the rifle, Gamla Bettan |
 | Smedjan | black iron and pale ash | the shovel, the shotgun (no draft yet) |
+| EPA-gänget | matte black plastic, a blue LED strip, duct tape, the slow-vehicle triangle | Dunken |
+| Raggarna (Moheda) | chrome, black lacquer, flames, fuzzy dice | Kassettbandaren |
 
 What every weapon shares:
 
@@ -103,6 +105,38 @@ that curves forward, a grip under the front, a squat gasol bottle and a second h
 ![Sprayer 3 alone](spray-tier-3.png)
 ![Sprayer 3 in the hand](spray-tier-3-hand.png)
 
+## The dans weapons (EPA-gänget, Raggarna)
+
+What they fire makes people dance, the ammo players have liked most, so their glass holds the dans ammo's own pink.
+In Vrigstad the raggare are EPA-raggare, teenagers with EPA-traktorer and EPA-dunk from the boot (#704); real
+raggare, in American cars, belong to Moheda (#14), later. Shown from the front, where they have their faces.
+
+**Dunken**, EPA-gänget's, is a bass gun: its wave of EPA-dunk sets everyone it reaches dancing. **Dunken 1** is a
+Bluetooth speaker taped to a plastic pipe, its dans in an upside-down PET bottle.
+
+![Dunken 1](dunken-tier-1.png)
+
+**Dunken 2** is a car subwoofer box with a carry handle, blue LEDs round its front and the slow-vehicle triangle on
+its side; the dans lies in a tube clipped to its left.
+
+![Dunken 2](dunken-tier-2.png)
+
+**Dunken 3** is a twin subwoofer with a brass-ringed bass port between the speakers, an amp on top with its lights,
+and purple underglow.
+
+![Dunken 3](dunken-tier-3.png)
+
+**Kassettbandaren**, Raggarna's, is a pistol built like a muscle car's front: black lacquer with flames down its
+sides, a chrome grille and headlights, a hood scoop, twin chrome tailpipes for barrels, and fuzzy dice and a
+pine-tree air freshener hanging off it. Its glass is a cassette standing in the deck, the dans in its tape window.
+
+![Kassettbandaren](kassettbandaren.png)
+
+**Ljuva åren**, the dans legendary, is a jukebox in gold leaf for the dansband: its arch of light is the glass,
+full of dans, a record on its side is the magazine, and the muzzle is a saxophone's bell.
+
+![Ljuva åren](ljuva-aren.png)
+
 ## Gamla Bettan (Jaktlaget)
 
 The legendary crossbow: an old dark walnut stock held together with a hose clamp, its bow a leaf spring off a Volvo
@@ -146,7 +180,8 @@ npx vite --config docs/plans/paintball-pistol/vite.config.mjs
 
 Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft in the menu and drag. The
 menu is a tree: a kind, a weapon, then its tiers. `?model=` opens one directly: `2`, `r2`, `s2` and `m2` are tiers of
-the pistol, the rifle, the sprayer and the shovel, `4` is Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, and
+the pistol, the rifle, the sprayer, the shovel and Dunken (`d2`), `4` is Trisspuffran, `gp` Guldärtpuffran, `g`
+Gamla Bettan, `k` Kassettbandaren, `j` Ljuva åren, and
 `f1` and `f7` the fotanglar. `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
 has its own light and no tone mapping, so the colours look brighter here than they will in the game.
@@ -182,7 +217,8 @@ tiers and a legendary you find rather than upgrade to, and to keep today's names
 | The sprayer | Kpisten | | (Minigun?) | |
 | The shotgun | Hagelbössa | | | |
 
-Gamla Bettan is a legendary of her own, a crossbow; a bow line could lead up to her. The Knallen has no place yet.
+Gamla Bettan is a legendary of her own, a crossbow; a bow line could lead up to her. The dans weapons are a family
+of their own: Dunken from EPA-gänget, Kassettbandaren from Moheda's raggare, and Ljuva åren at the top. The Knallen has no place yet.
 The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun; the fotanglar fit best thrown
 out of a car in a chase. The shovel is the first melee weapon (#338).
 

@@ -1056,9 +1056,337 @@ function gamlaBettan(): Draft {
   };
 }
 
+// The dans weapons: what they fire makes people dance, so their glass holds the dans ammo's own pink.
+const DANS = '#ff5fd2', // the dans ammo's colour (src/game/sim/ammo.ts)
+  EPA_BLACK = '#1d1f22', // EPA-gänget: matte black plastic, a blue LED strip, duct tape
+  LED_BLUE = '#38d1ff',
+  UNDERGLOW = '#b45cff',
+  DUCT_TAPE = '#a9adb0',
+  PVC = '#cfd2cc',
+  LGF_RED = '#d42a1e', // the slow-vehicle triangle: a red border round a fluorescent orange-red middle
+  LGF_ORANGE = '#ff6a2a',
+  CHROME = '#dfe5ea', // Raggarna: chrome, black lacquer, flames, whitewalls
+  LACQUER = '#111214',
+  FLAME_ORANGE = '#ff7a1a',
+  FLAME_YELLOW = '#ffd400',
+  CONE_GREY = '#555b63';
+
+// A flat shape standing on the gun's side: an outline (z, y) as seen from the right, this thick (m) outwards from x.
+function sidePlate(points: readonly (readonly [number, number])[], x: number, thickM = 0.002): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  // after the turn, the shape's x is the gun's -z, so it is given negated
+  shape.moveTo(-points[0][0], points[0][1]);
+  for (const [z, y] of points.slice(1)) shape.lineTo(-z, y);
+  const out = x < 0 ? -thickM : 0;
+  return new THREE.ExtrudeGeometry(shape, { depth: thickM, bevelEnabled: false })
+    .rotateY(Math.PI / 2)
+    .translate(x + out, 0, 0);
+}
+
+// the slow-vehicle triangle, the EPA-traktor's badge, on the side at x, its bottom edge's middle at (y, z)
+function slowSign(sizeM: number, x: number, y: number, z: number): Part[] {
+  const tri = (s: number, lift: number): [number, number][] => [
+    [z + s / 2, y + lift],
+    [z - s / 2, y + lift],
+    [z, y + lift + s * 0.866],
+  ];
+  const outward = x < 0 ? -0.001 : 0.001;
+  return [
+    [sidePlate(tri(sizeM, 0), x), LGF_RED],
+    [sidePlate(tri(sizeM * 0.55, sizeM * 0.13), x + outward), LGF_ORANGE],
+  ];
+}
+
+// a speaker facing forward (-z) with its front at z: a black surround, a grey cone and a dust cap
+const speaker = (radiusM: number, x: number, y: number, z: number): Part[] => [
+  [new THREE.TorusGeometry(radiusM, radiusM * 0.12, 6, 20).translate(x, y, z), EPA_BLACK],
+  [tubeZ(z, z + radiusM * 0.5, radiusM, radiusM * 0.3, y, 16).translate(x, 0, 0), CONE_GREY],
+  [new THREE.SphereGeometry(radiusM * 0.3, 10, 6).scale(1, 1, 0.5).translate(x, y, z - radiusM * 0.05), EPA_BLACK],
+];
+
+// Dunken, EPA-gänget's: a bass gun for the teenagers with EPA-traktorer, whose wave of EPA-dunk sets everyone it
+// reaches dancing. Matte black plastic, a blue LED strip, duct tape and the slow-vehicle triangle as their badge.
+// 1 is a Bluetooth speaker taped to a plastic pipe, its dans in an upside-down PET bottle; 2 a car subwoofer box with a
+// carry handle and LEDs round its front; 3 a twin subwoofer, an amp on top with its lights, purple underglow and a
+// brass-ringed bass port, the part that works: it breathes with the bass.
+function dunkTier(level: 1 | 2 | 3): Draft {
+  const parts: Part[] = [...grip(EPA_BLACK), ...trigger(level === 3 ? BRASS : STEEL_LIGHT)];
+  let glass: THREE.BufferGeometry;
+  if (level === 1) {
+    const pipeY = 0.07,
+      pipeR = 0.026;
+    // the bottle, upside down in the pipe's top: its neck in a red cap
+    const bottleZ = 0.0,
+      bottleY0 = pipeY + pipeR + 0.02,
+      bottleY1 = bottleY0 + 0.08;
+    // turned from its outline (radius, height): the neck, the shoulder, the body and its bottom, upside down
+    glass = new THREE.LatheGeometry(
+      [
+        [0.009, bottleY0 - 0.014],
+        [0.022, bottleY0],
+        [0.022, bottleY1],
+        [0, bottleY1],
+      ].map(([r, y]) => new THREE.Vector2(r, y)),
+      12,
+    ).translate(0, 0, bottleZ);
+    parts.push(
+      [tubeZ(0.085, -0.25, pipeR, pipeR, pipeY), PVC],
+      [tubeZ(0.095, 0.08, pipeR + 0.003, pipeR + 0.003, pipeY), PVC],
+      [tubeY(pipeY + pipeR - 0.004, bottleY0 - 0.012, 0.012, 0.012, bottleZ), '#c8261c'],
+      ...balls(
+        [bottleY0 + 0.016, bottleY0 + 0.04, bottleY0 + 0.062].map(
+          (y, i): Point => [i === 1 ? 0.004 : -0.003, y, bottleZ],
+        ),
+        DANS,
+      ),
+      // the speaker, taped to the pipe's end
+      [box(0.07, 0.064, 0.085, 0, pipeY, -0.29), EPA_BLACK],
+      ...speaker(0.024, 0, pipeY, -0.3335),
+      [box(0.074, 0.068, 0.018, 0, pipeY, -0.262), DUCT_TAPE],
+      [tubeZ(-0.13, -0.155, pipeR + 0.002, pipeR + 0.002, pipeY), DUCT_TAPE],
+      [box(0.072, 0.004, 0.06, 0, pipeY - 0.034, -0.29), LED_BLUE],
+      ...slowSign(0.05, 0.036, pipeY - 0.022, -0.29),
+    );
+  } else {
+    const wide = level === 3,
+      boxW = wide ? 0.27 : 0.15,
+      boxH = 0.15,
+      boxY = 0.075,
+      boxZ0 = -0.07,
+      boxZ1 = -0.23,
+      frontZ = boxZ1 - 0.001,
+      handleY = boxY + boxH / 2,
+      tubeX = -boxW / 2 - 0.022,
+      ballCount = wide ? 6 : 4;
+    glass = tubeZ(boxZ0 - 0.01, boxZ1 + 0.01, 0.018, 0.018, boxY - 0.03).translate(tubeX, 0, 0);
+    parts.push(
+      // the neck from the grip into the box, and the box, carpeted black
+      [box(0.05, 0.05, 0.1, 0, 0.06, -0.02), EPA_BLACK],
+      [box(boxW, boxH, boxZ0 - boxZ1, 0, boxY, (boxZ0 + boxZ1) / 2), '#24262a'],
+      ...(wide ? [-0.065, 0.065] : [0]).flatMap(x =>
+        speaker(wide ? 0.052 : 0.06, x, boxY + (wide ? 0.012 : 0), frontZ),
+      ),
+      // blue LEDs round the front
+      ...[-1, 1].flatMap((side): Part[] => [
+        [box(boxW + 0.004, 0.006, 0.006, 0, boxY + side * (boxH / 2 + 0.002), frontZ), LED_BLUE],
+        [box(0.006, boxH, 0.006, side * (boxW / 2 + 0.002), boxY, frontZ), LED_BLUE],
+      ]),
+      // the carry handle, and the tube of dans on its left side, held by two clips
+      [
+        hose(
+          [
+            [0, handleY, boxZ0 - 0.03],
+            [0, handleY + 0.035, (boxZ0 + boxZ1) / 2],
+            [0, handleY, boxZ1 + 0.03],
+          ],
+          0.008,
+        ),
+        EPA_BLACK,
+      ],
+      ...[boxZ0 - 0.03, boxZ1 + 0.03].map((z): Part => [box(0.03, 0.01, 0.016, tubeX + 0.012, boxY - 0.03, z), STEEL]),
+      ...balls(
+        Array.from({ length: ballCount }, (_, i): Point => [tubeX, boxY - 0.03, boxZ0 - 0.03 - i * 0.031]),
+        DANS,
+        0.014,
+      ),
+      ...slowSign(0.08, boxW / 2 + 0.001, boxY - 0.05, (boxZ0 + boxZ1) / 2),
+    );
+    if (wide)
+      parts.push(
+        // the bass port between the two speakers, ringed in brass
+        [tubeZ(frontZ, frontZ + 0.03, 0.016, 0.016, boxY - 0.05), '#0c0e10'],
+        [new THREE.TorusGeometry(0.018, 0.004, 6, 14).translate(0, boxY - 0.05, frontZ), BRASS],
+        // the amp on top, its three lights, and the underglow
+        [box(0.12, 0.03, 0.08, 0.06, handleY + 0.015, boxZ0 - 0.04), '#3a3f44'],
+        ...[0.03, 0.05, 0.07].map((x): Part => [box(0.008, 0.006, 0.004, x, handleY + 0.02, boxZ0 - 0.081), LED_BLUE]),
+        [box(boxW - 0.02, 0.006, boxZ0 - boxZ1 - 0.02, 0, boxY - boxH / 2 - 0.005, (boxZ0 + boxZ1) / 2), UNDERGLOW],
+        ...slowSign(0.08, -boxW / 2 - 0.001, boxY - 0.05, (boxZ0 + boxZ1) / 2),
+      );
+  }
+  return { name: `Dunken ${level}`, parts, glass };
+}
+
+// Kassettbandaren, Raggarna's: Moheda's raggare and their American cars, a tier the player meets later. A pistol built
+// like a muscle car's front, black lacquer with flames down its sides, a chrome grille and two headlights, a hood
+// scoop, and twin chrome tailpipes for barrels. Its glass is a cassette standing in the deck on top, the dans in its
+// tape window; fuzzy dice and a pine-tree air freshener hang off it.
+function kassettbandaren(): Draft {
+  const frontZ = -0.2,
+    tapeZ = -0.03,
+    tapeY = 0.145,
+    flame = (x: number): Part[] => {
+      // tongues of flame licking back from the front wheel arch
+      const tongues = (k: number, y0: number): [number, number][] => [
+        [frontZ + 0.02, y0],
+        [frontZ + 0.02, y0 + 0.04 * k],
+        [-0.08, y0 + 0.042 * k],
+        [-0.04, y0 + 0.028 * k],
+        [-0.01, y0 + 0.036 * k],
+        [0.02, y0 + 0.02 * k],
+        [0.05, y0 + 0.022 * k],
+        [0.02, y0 + 0.008 * k],
+        [-0.03, y0 + 0.006 * k],
+      ];
+      return [
+        [sidePlate(tongues(1, 0.045), x), FLAME_ORANGE],
+        [sidePlate(tongues(0.55, 0.052), x + (x < 0 ? -0.001 : 0.001)), FLAME_YELLOW],
+      ];
+    },
+    parts: Part[] = [
+      // the body: a long hood falling to the grille
+      [
+        slab(
+          [
+            [0.085, 0.03],
+            [0.09, 0.1],
+            [0.04, 0.11],
+            [frontZ + 0.01, 0.1],
+            [frontZ, 0.085],
+            [frontZ, 0.035],
+          ],
+          0.034,
+          0.006,
+        ),
+        LACQUER,
+      ],
+      ...grip(HORN),
+      ...trigger(CHROME),
+      ...flame(0.034),
+      ...flame(-0.034),
+      // the grille: a chrome frame, its slots, and the two headlights at its sides
+      [box(0.07, 0.034, 0.008, 0, 0.058, frontZ - 0.004), CHROME],
+      ...[-0.012, 0, 0.012].map((x): Part => [box(0.004, 0.024, 0.004, x, 0.058, frontZ - 0.009), LACQUER]),
+      ...[-1, 1].flatMap((side): Part[] => [
+        [tubeZ(frontZ + 0.002, frontZ - 0.008, 0.014, 0.014, 0.09).translate(side * 0.022, 0, 0), CHROME],
+        [tubeZ(frontZ - 0.008, frontZ - 0.01, 0.01, 0.01, 0.09).translate(side * 0.022, 0, 0), '#fff3c4'],
+        // the tailpipes, chrome, under the bumper
+        [tubeZ(frontZ + 0.02, frontZ - 0.07, 0.011, 0.013, 0.018).translate(side * 0.02, 0, 0), CHROME],
+        [tubeZ(frontZ - 0.0705, frontZ - 0.0715, 0.008, 0.008, 0.018).translate(side * 0.02, 0, 0), BORE],
+      ]),
+      [box(0.08, 0.012, 0.014, 0, 0.034, frontZ - 0.006), CHROME],
+      // the hood scoop
+      [box(0.03, 0.018, 0.06, 0, 0.115, -0.12), CHROME],
+      [box(0.024, 0.012, 0.002, 0, 0.116, -0.151), LACQUER],
+      // the cassette deck's slot, the cassette's label and its two reels
+      [box(0.02, 0.012, 0.11, 0, 0.112, tapeZ), CHROME],
+      [box(0.013, 0.018, 0.1, 0, tapeY + 0.024, tapeZ), HORN],
+      ...[-0.025, 0.025].map(
+        (dz): Part => [
+          new THREE.CylinderGeometry(0.011, 0.011, 0.014, 10)
+            .rotateZ(Math.PI / 2)
+            .translate(0, tapeY + 0.004, tapeZ + dz),
+          '#f4f1ea',
+        ],
+      ),
+      ...balls(
+        [-0.04, -0.012, 0.012, 0.04].map((dz): Point => [0, tapeY - 0.02, tapeZ + dz]),
+        DANS,
+        0.005,
+      ),
+      // fuzzy dice on a string from the back of the body, on the left
+      [
+        hose(
+          [
+            [-0.036, 0.09, 0.06],
+            [-0.046, 0.05, 0.068],
+            [-0.048, 0.02, 0.064],
+          ],
+          0.0012,
+        ),
+        '#f4f1ea',
+      ],
+      [new THREE.BoxGeometry(0.022, 0.022, 0.022).rotateY(0.5).rotateX(0.3).translate(-0.05, 0.004, 0.072), '#f4f1ea'],
+      [new THREE.BoxGeometry(0.022, 0.022, 0.022).rotateY(-0.3).rotateZ(0.4).translate(-0.044, -0.02, 0.054), DANS],
+      // the pine-tree air freshener, hanging from the scoop on the right
+      [
+        hose(
+          [
+            [0.016, 0.12, -0.12],
+            [0.03, 0.11, -0.12],
+            [0.04, 0.09, -0.12],
+          ],
+          0.001,
+        ),
+        '#f4f1ea',
+      ],
+      [
+        sidePlate(
+          [
+            [-0.12, 0.09],
+            [-0.105, 0.07],
+            [-0.11, 0.07],
+            [-0.1, 0.05],
+            [-0.106, 0.05],
+            [-0.1, 0.035],
+            [-0.14, 0.035],
+            [-0.134, 0.05],
+            [-0.14, 0.05],
+            [-0.13, 0.07],
+            [-0.135, 0.07],
+          ],
+          0.04,
+          0.003,
+        ),
+        '#2f8f3a',
+      ],
+    ];
+  return { name: 'Kassettbandaren', parts, glass: box(0.012, 0.064, 0.1, 0, tapeY, tapeZ) };
+}
+
+// Ljuva åren, the dans legendary: a jukebox in gold leaf, for the dansband. Its arch of light is the glass, full of
+// dans; a record on its right side is the magazine; a chrome grille hides the speaker; the muzzle is a saxophone's
+// brass bell; its name is on a cream band on the left.
+function ljuvaAren(): Draft {
+  const bodyY = 0.09,
+    bodyZ = -0.07,
+    archY = bodyY + 0.06,
+    archR = 0.035,
+    frontZ = bodyZ - 0.07,
+    muzzleZ = -0.29,
+    barrelY = 0.045,
+    parts: Part[] = [
+      [box(0.11, 0.12, 0.14, 0, bodyY, bodyZ), GOLD_LEAF],
+      ...grip(WOOD),
+      ...trigger(BRASS),
+      // a chrome rim round the arch, and the grille's slats on the front
+      [new THREE.TorusGeometry(archR + 0.02, 0.005, 6, 20, Math.PI).translate(0, archY, bodyZ), CHROME],
+      [new THREE.TorusGeometry(archR - 0.018, 0.004, 6, 20, Math.PI).translate(0, archY, bodyZ), CHROME],
+      ...[0.06, 0.075, 0.09, 0.105].map((y): Part => [box(0.08, 0.005, 0.004, 0, y, frontZ - 0.002), CHROME]),
+      // the barrel and its saxophone bell
+      [tubeZ(frontZ, muzzleZ + 0.05, 0.014, 0.014, barrelY), CHROME],
+      [tubeZ(muzzleZ + 0.05, muzzleZ, 0.014, 0.04, barrelY, 16), BRASS],
+      [tubeZ(muzzleZ - 0.0005, muzzleZ - 0.0015, 0.034, 0.034, barrelY, 16), BORE],
+      // the record on the right side, its red label in the middle
+      [
+        new THREE.CylinderGeometry(0.052, 0.052, 0.004, 24).rotateZ(Math.PI / 2).translate(0.058, bodyY, bodyZ),
+        '#0c0e10',
+      ],
+      [
+        new THREE.CylinderGeometry(0.016, 0.016, 0.0045, 12).rotateZ(Math.PI / 2).translate(0.059, bodyY, bodyZ),
+        '#c8261c',
+      ],
+      // her name's cream band on the left
+      [box(0.002, 0.024, 0.11, -0.056, bodyY - 0.03, bodyZ), HORN],
+      // the dans in the arch
+      ...balls(
+        Array.from({ length: 9 }, (_, i): Point => {
+          const a = (Math.PI * (i + 0.5)) / 9;
+          return [Math.cos(a) * archR, archY + Math.sin(a) * archR, bodyZ];
+        }),
+        DANS,
+        0.012,
+      ),
+    ];
+  return {
+    name: 'Ljuva åren',
+    parts,
+    glass: new THREE.TorusGeometry(archR, 0.017, 10, 24, Math.PI).translate(0, archY, bodyZ),
+  };
+}
+
 /**
  * The drafts, by what the preview's `?model=` takes: `2`, `r2`, `s2` and `m2` are tiers of the pistol, the rifle, the
- * sprayer and the shovel; `4` is Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, `f1` and `f7` the fotanglar.
+ * sprayer and the shovel; `4` is Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, `d2` a tier of Dunken, `k` Kassettbandaren, `j` Ljuva åren, `f1` and `f7` the fotanglar.
  */
 const DRAFTS = {
   1: () => tier(1),
@@ -1076,6 +1404,11 @@ const DRAFTS = {
   m1: () => shovelTier(1),
   m2: () => shovelTier(2),
   m3: () => shovelTier(3),
+  d1: () => dunkTier(1),
+  d2: () => dunkTier(2),
+  d3: () => dunkTier(3),
+  k: kassettbandaren,
+  j: ljuvaAren,
   f1: () => fotanglar(1),
   f7: () => fotanglar(7),
 } as const;
