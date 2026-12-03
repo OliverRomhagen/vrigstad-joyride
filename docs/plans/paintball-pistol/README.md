@@ -7,6 +7,27 @@ The idea: plainly paintball guns, a little fantastical, village-built, with hose
 gun itself. The guns are shown alone, and the pistol and the sprayer also in the player's hand, with the arm at its
 real size (the grip is inside the fist).
 
+## The workshop: build your own
+
+The tiers below aren't levels you climb: they are **default builds**, starting points like the Sims' ready-made
+houses. In the workshop (`workshop.ts`, "Workshop" at the top of the preview's menu) a weapon is a body and one part
+per slot (barrel, ammo glass, power, sight, under the barrel, charm), plus the ammo and a gold-leaf finish. Every body
+has the same mounting points and the same two fittings, a collar the barrel plugs into and a socket the glass stands
+in, so any part fits any body; the fittings, clamps, straps and scope rings take the body maker's trim colour.
+
+The numbers follow one rule, so any combination is one well-defined weapon: each characteristic belongs to one slot,
+which sets it (the body the trigger and the rate, the barrel the speed and the number of shots, the glass how many it
+holds), other slots only multiply it, and the result is capped (no faster than the Älgstudsare, no harder a push). A
+part changes how it shoots, the ammo what a hit does. The card lists the weapon that comes out, and the console line
+the weapon lab (#511) would build it with. The cars' upgrades in the garage already work this way (a car type, and
+upgrades that multiply what they own), so one foundation could serve both.
+
+Dirt is painted into the vertex colours once, when a gun is built: grime low down, wear where the hand goes, blotches.
+It costs nothing per frame; the ammo and the glass stay clean, so gegga stays bright.
+
+![The workshop: a raggare body with a long barrel, a gumball glass, energy drinks, a super scope and legs](workshop.png)
+![Default builds and mixes across makers](workshop-builds.png)
+
 ## The thread: makers
 
 Every family of weapons is made by someone in Vrigstad, and you can tell who from one colour and one shape, the

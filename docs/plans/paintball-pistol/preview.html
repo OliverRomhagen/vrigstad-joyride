@@ -299,9 +299,9 @@ function buildShown() {
     list = document.createElement('ul'),
     line = document.createElement('code');
   list.append(
-    ...built.traits.map(trait => {
+    ...built.lines.map(text => {
       const item = document.createElement('li');
-      item.textContent = trait.says;
+      item.textContent = text;
       return item;
     }),
   );
@@ -361,7 +361,7 @@ gold.addEventListener('change', () => {
   build = { ...build, gold: gold.checked };
   rebuild();
 });
-goldLabel.append('Gold leaf', gold);
+goldLabel.append('Gold leaf (legendary)', gold);
 workshop.append(goldLabel, card);
 if (!q.has('yaw')) document.body.append(workshop);
 

@@ -17,7 +17,7 @@ interface Draft {
 const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   STEEL_LIGHT = '#59636b',
   BARE_STEEL = '#aeb7bd', // a gas cartridge, a lid
-  BRASS = '#d9a441',
+  BRASS = '#a9803a', // aged, so it never passes for a legendary's gold leaf
   HOSE_DARK = '#23282c',
   WOOD = '#8a5a34', // the grip's cheeks
   BORE = '#0c0e10',
@@ -32,21 +32,23 @@ const GLASS_OPACITY = 0.28;
 // (the pistol): glossy red plastic, kiosk-yellow trim. Skroten (the sprayer, the fotanglar): rust primer welded to a
 // mismatched grey-blue sheet. Jaktlaget (the rifle, Gamla Bettan): wood, hunter green and orange baler twine.
 // Smedjan (the shovel, the shotgun): black iron and pale ash. Gold leaf only on a legendary.
-const KIOSK_RED = '#c2412d',
+// a gas bottle's green, dark enough that it never reads as gegga's
+const GAS_GREEN = '#355e52';
+const KIOSK_RED = '#b3261e',
   KIOSK_YELLOW = '#f2c230', // the kiosk's own (KIOSK_COLOUR in src/game/render/places.ts)
   RUST = '#d2692f', // Skroten's (SKROT_COLOUR)
-  SHEET = '#6f7c86',
+  SHEET = '#56616a',
   WELD = '#3a3a36',
-  HUNTER_GREEN = '#3d5a3a',
+  HUNTER_GREEN = '#2f4a2e',
   TWINE = '#ff6a13',
-  BEECH = '#c99a5b',
+  BEECH = '#a87a45',
   WALNUT = '#6b3f22',
   OLD_WALNUT = '#4a2c18',
   HORN = '#efe6d2',
   IRON = '#26282a',
   ASH = '#d9c39a',
   GALVANISED = '#b7c0c4',
-  GOLD_LEAF = '#e3b33c';
+  GOLD_LEAF = '#d4a52a';
 
 // a side profile (z, y) extruded across the gun, with rounded edges
 function slab(
@@ -214,7 +216,7 @@ function tier(level: 1 | 2 | 3 | 4): Draft {
       ...trigger(metal),
       [tubeZ(-0.105, muzzleZ, r, r, by), STEEL],
       [box(0.005, 0.012, 0.012, 0, by + r + (level >= 3 ? 0.024 : 0.01), muzzleZ + 0.008), metal],
-      ...bottle(gasZ0, gasZ1, gasR, gasY, level >= 3 ? '#3fa58e' : BARE_STEEL, level >= 3 ? BRASS : STEEL),
+      ...bottle(gasZ0, gasZ1, gasR, gasY, level >= 3 ? GAS_GREEN : BARE_STEEL, level >= 3 ? BRASS : STEEL),
       ...(level >= 3 ? [-0.135, -0.19] : [-0.16]).map(
         (z): Part => [box(0.01, by - gasY, 0.008, 0, (by + gasY) / 2, z), STEEL_LIGHT],
       ),
@@ -1065,10 +1067,10 @@ const DANS = '#ff5fd2', // the dans ammo's colour (src/game/sim/ammo.ts)
   PVC = '#cfd2cc',
   LGF_RED = '#d42a1e', // the slow-vehicle triangle: a red border round a fluorescent orange-red middle
   LGF_ORANGE = '#ff6a2a',
-  CHROME = '#dfe5ea', // Raggarna: chrome, black lacquer, flames, whitewalls
+  CHROME = '#c9d0d6', // Raggarna: chrome, black lacquer, flames, whitewalls
   LACQUER = '#111214',
-  FLAME_ORANGE = '#ff7a1a',
-  FLAME_YELLOW = '#ffd400',
+  FLAME_ORANGE = '#d9541a', // not gegga's own orange and yellow: bright and saturated means ammo
+  FLAME_YELLOW = '#e6a419',
   CONE_GREY = '#555b63';
 
 // A flat shape standing on the gun's side: an outline (z, y) as seen from the right, this thick (m) outwards from x.
@@ -1452,6 +1454,7 @@ export {
   EPA_BLACK,
   FLAME_ORANGE,
   FLAME_YELLOW,
+  GAS_GREEN,
   GOLD_LEAF,
   grip,
   HORN,
