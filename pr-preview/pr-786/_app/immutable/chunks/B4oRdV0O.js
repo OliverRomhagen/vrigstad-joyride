@@ -1,1 +1,0 @@
-export{i as load_css,r as start}from"./B2_J6_aM.js";
