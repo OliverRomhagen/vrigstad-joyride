@@ -96,7 +96,7 @@ gh workflow run release.yml -f bump=alpha   # alpha (v0.1.0-alpha.3 → alpha.4)
 
 The workflow finds the next version from the existing tags, tags the latest `main` and publishes the release (alphas and betas as prereleases). Anyone with write access can run it. `patch`, `minor` and `major` count from the latest release that isn't a prerelease, so `minor` after `v0.1.0-alpha.3` releases `v0.1.0`.
 
-The usual order is alphas, then betas of the same version, then the final release. Once a beta is out, `alpha` is refused for that version, since an alpha would sort below its betas.
+The usual order is alphas, then betas of the same version, then the final release. Once a beta is out, `alpha` is refused until that version is released, since an alpha would sort below its betas; alphas for the next version start after the release.
 
 The release notes are generated from merged PR titles, so keep those titles descriptive.
 

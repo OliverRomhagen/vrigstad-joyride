@@ -50,7 +50,7 @@ jobs:
               # the next alpha or beta of the newest version with that kind after the latest release, else the first of the next minor
               base="v$ma.$((mi + 1)).0"
               # an alpha after a beta of the same version would sort below it
-              if [ "$BUMP" = alpha ] && echo "$tags" | grep -q -- "^$base-beta\."; then echo "::error::$base has betas; use beta, not alpha."; exit 1; fi
+              if [ "$BUMP" = alpha ] && echo "$tags" | grep -qF -- "$base-beta."; then echo "::error::$base has betas; use beta, not alpha."; exit 1; fi
               last=$(echo "$tags" | grep -- "-$BUMP\." | sed "s/-$BUMP\./ /" | sort -V -k1,1 -k2,2n | tail -1)
               if [ -n "$last" ] && [ "$(printf '%s\n%s\n' "${last% *}" "$final" | sort -V | tail -1)" != "$final" ]; then
                 next="${last% *}-$BUMP.$(( ${last#* } + 1 ))"
