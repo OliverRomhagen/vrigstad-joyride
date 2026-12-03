@@ -1,8 +1,8 @@
 // The stage: the renderer's settings, and the scene with its fog, lights, sky and camera.
 // Moved from src/game/main.ts (#177); main.ts makes the renderer, since it shows the fail screen when WebGL is missing, and passes it in.
 import * as THREE from 'three';
-import { parseCloudConfig } from '../../world/clouds';
-import { col, LEGACY_LIGHT, srgb } from '../../world/three-legacy';
+import { parseCloudConfig } from '#world/clouds';
+import { col, LEGACY_LIGHT, srgb } from '#world/three-legacy';
 import { Sky } from './sky';
 import {
   SHADOW_BIAS,
@@ -56,11 +56,11 @@ export function wantsMsaa(ratio: number) {
 }
 
 /**
- * Sets up the renderer: pixel ratio, shadows, colour space and tone mapping. The pixel ratio is pixelRatio's, unless
- * `forcedRatio` forces one (`?dpr=`, to raise the load for a measurement).
+ * Sets up the renderer: pixel ratio, shadows, colour space and tone mapping. `ratio` is pixelRatio's, or one `?dpr=`
+ * forces; the caller decides antialiasing from the same number when it makes the renderer (wantsMsaa).
  */
-export function setUpRenderer(renderer: THREE.WebGLRenderer, coarse: boolean, forcedRatio: number | null = null) {
-  renderer.setPixelRatio(forcedRatio ?? pixelRatio(coarse, devicePixelRatio));
+export function setUpRenderer(renderer: THREE.WebGLRenderer, ratio: number) {
+  renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;

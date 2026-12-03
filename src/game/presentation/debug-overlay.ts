@@ -5,7 +5,7 @@
 // takes ten seconds of frames and sums them up as one line to copy (#57).
 import { command, group, optional, toggle } from '#game/command-args';
 import type { Commands } from '#game/commands';
-import { copyText, type TextClipboard } from '#game/sim/copy-text';
+import { CANT_COPY_S, COPIED, COPIED_S, copyText, type TextClipboard } from '#game/sim/copy-text';
 import { FrameRecording, RECORDING_S, summaryLine } from '#game/sim/frame-recording';
 import { FrameStats } from '#game/sim/frame-stats';
 import type { RendererKind } from '#game/sim/renderer-kind';
@@ -16,8 +16,6 @@ const GRAPH_MAX_MS = 50; // a frame this long fills the graph's height
 const BUDGET_60_MS = 1000 / 60,
   BUDGET_30_MS = 1000 / 30;
 const ERRORS_KEPT = 5;
-const COPIED_S = 1.4; // the copy button says Copied this long (s), as the coordinates line does
-const CANT_COPY_S = 6; // and that it can't copy this long: a sentence to read, not a word (s)
 const RECORD = `Record ${RECORDING_S} s`,
   COPY = 'Copy',
   CANT_COPY = 'Can’t copy here: select the line';
@@ -209,7 +207,7 @@ export class DebugOverlay {
   private copy(): void {
     this.copyBtn.blur();
     copyText(this.view.clipboard, this.result).then(copied => {
-      this.copyBtn.textContent = copied ? 'Copied' : CANT_COPY;
+      this.copyBtn.textContent = copied ? COPIED : CANT_COPY;
       // one timer: a second press starts its own wait, and the first press's timer doesn't cut it short
       clearTimeout(this.copiedTimer);
       this.copiedTimer = setTimeout(

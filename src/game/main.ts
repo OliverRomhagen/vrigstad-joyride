@@ -166,8 +166,8 @@ const dprParam = new URLSearchParams(location.search).get('dpr');
 const forcedPixelRatio = dprParam !== null && DEV ? pixelRatioParam(dprParam) : null;
 if (dprParam !== null && !DEV) console.warn('?dpr= works in dev mode only: add ?dev');
 else if (dprParam !== null && forcedPixelRatio === null) console.warn(`?dpr= needs a number from 0.5 to 4, not "${dprParam}"`);
-// antialias is fixed when a renderer is made, so it's decided from the ratio setUpRenderer then gives it, for either
-// renderer; a forced one decides it too, so a measurement at ?dpr=2 costs what a player's 2× screen does
+// the ratio both renderers draw at; antialias is fixed when a renderer is made, so either decides it from this too,
+// a forced one included, so a measurement at ?dpr=2 costs what a player's 2× screen does
 const drawPixelRatio = forcedPixelRatio ?? pixelRatio(coarse, devicePixelRatio);
 // ?lab=webgpu (#57): three's WebGPURenderer, on WebGPU or its WebGL 2 fallback; a WebGLRenderer if it can't start.
 // It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two capabilities read
@@ -183,7 +183,7 @@ if (lab.on('webgpu')) { $('go').addEventListener('click', keepStartTap); ({ gpu,
 let renderer: THREE.WebGLRenderer;
 try { renderer = lab.on('webgpu') && gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(drawPixelRatio) }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
-setUpRenderer(renderer, coarse, forcedPixelRatio);
+setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = lab.on('webgpu') && gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
@@ -294,8 +294,9 @@ const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, rnd, pick, ad
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
-if (new URLSearchParams(location.search).get('debug') === 'fps' && !DEV) console.warn('?debug=fps works in dev mode only: add ?dev');
-const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__, { shown: new URLSearchParams(location.search).get('debug') === 'fps', renderer: lab.on('webgpu') && gpu ? gpu.backend : RendererKind.WEBGL, canvas, pixelRatio: () => renderer.getPixelRatio(), clipboard: navigator.clipboard }) : null;
+const DEBUG_FPS = new URLSearchParams(location.search).get('debug') === 'fps'; // ?debug=fps shows the frame times from the start
+if (DEBUG_FPS && !DEV) console.warn('?debug=fps works in dev mode only: add ?dev');
+const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__, { shown: DEBUG_FPS, renderer: lab.on('webgpu') && gpu ? gpu.backend : RendererKind.WEBGL, canvas, pixelRatio: () => renderer.getPixelRatio(), clipboard: navigator.clipboard }) : null;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // gameplay numbers (#217): the cars' are in the registry so far. In dev mode, ?tune=driving.grip:8,vehicle.volvo.top-speed:45
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)

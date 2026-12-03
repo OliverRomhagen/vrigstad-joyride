@@ -1,13 +1,11 @@
 // The line under the minimap that says where you stand (#637): your position, the way you face and the street, for a
 // bug report or a playtest note. Hidden until `?debug=coords` or `coords on`; a tap or click copies the spot as a link
 // with `?at=`. Page code: the formatting and the command are in src/game/sim/coords.ts.
-import { withParam } from '../lab/flags';
-import type { RoadNetwork } from '../world/roads';
+import { withParam } from '#lab/flags';
+import type { RoadNetwork } from '#world/roads';
 import { atParam, type CoordsView, nearestStreet, spotLine, type Viewpoint } from './sim/coords';
-import { copyText, type TextClipboard } from './sim/copy-text';
+import { CANT_COPY_S, COPIED, COPIED_S, copyText, type TextClipboard } from './sim/copy-text';
 
-const COPIED_S = 1.4; // the line says Copied this long (s)
-const CANT_COPY_S = 6; // and that it can't copy this long: a sentence to read, not a word (s)
 const CANT_COPY = 'Can’t copy here: add ?dev and type coords in the console';
 
 export interface CoordsLineDeps {
@@ -79,7 +77,7 @@ export class CoordsLine implements CoordsView {
       }, forS * 1000);
     };
     copyText(this.d.clipboard, this.link()).then(copied =>
-      copied ? done('Copied', COPIED_S) : done(CANT_COPY, CANT_COPY_S),
+      copied ? done(COPIED, COPIED_S) : done(CANT_COPY, CANT_COPY_S),
     );
   }
 }
