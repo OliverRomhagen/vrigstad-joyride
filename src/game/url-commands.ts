@@ -69,7 +69,6 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       values: Object.keys(DetailLevel).map(k => k.toLowerCase()),
       help: 'one level of tree detail everywhere',
     },
-    { key: 'grain', values: ['on', 'iso800'], help: 'the ISO 800 film grain' },
     { key: 'gpu', values: [GpuBackend.WEBGL2], help: 'with lab=webgpu, draw on its WebGL 2 fallback' },
     {
       key: 'debug',

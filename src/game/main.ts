@@ -3,8 +3,7 @@
 import * as THREE from 'three';
 import { mount } from 'svelte';
 import { DebugOverlay } from './presentation/debug-overlay';
-import { filmGrain } from './presentation/grain-entry';
-import { cameraMoved } from './presentation/iso800-grain';
+import { cameraMoved, FilmGrain } from './presentation/iso800-grain';
 import { AdoptHearts } from './render/adopt-heart';
 import { CatMeshes } from './render/cat-meshes';
 import { Banknotes } from './render/banknotes';
@@ -20,7 +19,7 @@ import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { type RapierLabState, startRapierLab } from './rapier-lab';
-import { LabFlags } from '../lab/flags';
+import { grainAsLab, LabFlags } from '../lab/flags';
 import { registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '../lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
@@ -149,6 +148,9 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 // Read before the renderer, since ?lab=webgpu chooses it: that one starts before the WebGL check below, and if it
 // can't start, the check tests the WebGLRenderer made in its place. That is the one exception: every other experiment
 // starts after the check, so none starts behind the fail screen. One that fails to load or start should only warn.
+// The grain is imported statically, not with import(), as it covers the title screen too; it creates nothing while its
+// flag is off. The older ?grain=on (or iso800) is rewritten as ?lab=grain (grainAsLab) before the flags are read
+{ const search = grainAsLab(location.search); if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash); }
 const lab = LabFlags.fromSearch(location.search);
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
@@ -173,6 +175,8 @@ const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search
 const maxAnisotropy = lab.on('webgpu') && gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
+// ?lab=grain lays the ISO 800 grain over the whole page; static, as it covers the title screen too
+const filmGrain = new FilmGrain(document.body, lab.on('grain'));
 
 // ---------- settings: the player's, saved in the browser (src/game/settings.svelte.ts, #78) ----------
 // localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved
