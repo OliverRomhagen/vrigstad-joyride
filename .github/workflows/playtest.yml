@@ -142,5 +142,5 @@ jobs:
           # The default force push would drop a preview pushed to gh-pages since the checkout; rebase onto it instead
           force: false
       - run: |
-          url="https://vrigstad-joyride.se/pr-preview/playtest/"
+          url="https://$(cat CNAME)/pr-preview/playtest/"
           echo "Deployed: the game at ${url}play/, the front page at $url (it serves a minute or so after this run)." >> "$GITHUB_STEP_SUMMARY"

@@ -41,10 +41,11 @@ jobs:
         run: npm ci --prefix wiki && npm run build --prefix wiki
       - if: steps.wiki.outcome == 'success'
         run: cp -r dist-site/. dist/
-      # media/ holds the teaser the README links to on the live site; .nojekyll serves the files as they are. CNAME keeps the
-      # custom domain with every deploy, rather than trusting the one already on gh-pages: the site is built for its root, and
-      # without the domain github.io/vrigstad-joyride/ would serve pages whose links start at / and 404
-      - run: mkdir site && cp -r media site/ && cp -r dist/. site/ && touch site/.nojekyll && echo vrigstad-joyride.se > site/CNAME
+      # media/ holds the teaser the README links to on the live site; .nojekyll serves the files as they are. The repo's CNAME,
+      # the one place the domain is written, keeps the custom domain with every deploy, rather than trusting the one already on
+      # gh-pages: the site is built for its root, and without the domain github.io/vrigstad-joyride/ would serve pages whose
+      # links start at / and 404
+      - run: mkdir site && cp -r media site/ && cp -r dist/. site/ && touch site/.nojekyll && cp CNAME site/
       - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           folder: site
