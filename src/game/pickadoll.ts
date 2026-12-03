@@ -230,7 +230,7 @@ export class Pickadoll {
   private readonly shots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = [];
   private readonly spareShots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = []; // landed, to be fired again
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
-  private readonly staggering: { npc: Npc; leftS: number; dx: number; dz: number }[] = [];
+  private readonly staggering: { npc: Npc; leftS: number; hopS: number; dx: number; dz: number }[] = []; // hopS: the stumble's time so far by the frame's clock, for a hop as smooth as the screen
   private readonly spikes: Spike[] = [];
   private readonly spikeWorld: { -readonly [K in keyof SpikeWorld]: SpikeWorld[K] };
   private readonly spikeStep = newSpikeStep();
@@ -943,7 +943,7 @@ export class Pickadoll {
     }
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     this.dance(dt);
-    this.hopStumbles();
+    this.hopStumbles(dt);
     this.stepSpikes(dt);
   }
 
@@ -1333,10 +1333,11 @@ export class Pickadoll {
   private stagger(n: Npc, dx: number, dz: number) {
     let s = this.staggering.find(e => e.npc === n);
     if (!s) {
-      s = { npc: n, leftS: 0, dx: 0, dz: 0 };
+      s = { npc: n, leftS: 0, hopS: 0, dx: 0, dz: 0 };
       this.staggering.push(s);
     }
     s.leftS = STAGGER_S;
+    s.hopS = 0;
     s.dx = dx;
     s.dz = dz;
     this.g.crowd.stare(n, 0.1, STAGGER_STARE_S);
@@ -1356,17 +1357,18 @@ export class Pickadoll {
         continue;
       }
       const t = 1 - s.leftS / STAGGER_S,
-        step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to STAGGER_BACK_M
+        step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to about STAGGER_BACK_M
       s.npc.x += s.dx * step;
       s.npc.z += s.dz * step;
     }
   }
 
   // the stumbles' hop, drawn over the crowd's own pose every frame
-  private hopStumbles() {
+  private hopStumbles(dt: number) {
     for (const s of this.staggering) {
       if (s.npc.down) continue;
-      this.hopFromGround(s.npc.mesh, Math.sin(Math.PI * (1 - s.leftS / STAGGER_S)) * STAGGER_HOP_M);
+      s.hopS = Math.min(s.hopS + dt, STAGGER_S); // by the frame, not the step: on a 144 Hz screen the step's clock would hold each height for two frames
+      this.hopFromGround(s.npc.mesh, Math.sin((Math.PI * s.hopS) / STAGGER_S) * STAGGER_HOP_M);
     }
   }
 }
