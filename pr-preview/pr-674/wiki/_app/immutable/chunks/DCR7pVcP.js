@@ -1,1 +1,0 @@
-import{b as e,x as t}from"./DJvD2QD-.js";import{t as n}from"./Bw4gLw74.js";var r={name:`arrow-right`,size:24,node:[[`path`,{d:`M5 12h14`}],[`path`,{d:`m12 5 7 7-7 7`}]]};r.node;var i=new Set([`$$slots`,`$$events`,`$$legacy`]);function a(a,o){let s=e(o,i);n(a,t(()=>s,{get icon(){return r}}))}export{a as t};
