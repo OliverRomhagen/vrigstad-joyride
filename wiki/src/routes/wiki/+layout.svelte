@@ -128,7 +128,7 @@ function drawer(dialog: HTMLDialogElement) {
   <div class="page">
     <div class="shell">
       <header class={['top', { scrolled }]}>
-        <a class="brand" href={resolve('/wiki')}><span lang="sv">Vrigstad</span> <b>wiki</b></a>
+        <a class="brand" href="{resolve('/wiki')}/"><span lang="sv">Vrigstad</span> <b>wiki</b></a>
         <a class="play" rel="external" href={GAME_URL}
           >Play<span class="play-long"> the game</span> <ArrowRight size="1em" strokeWidth={2.5} /></a
         >

@@ -7,7 +7,10 @@ import { defineConfig } from 'vite';
 
 // the live site's address, from the repo's CNAME, the one place the domain is written. Set before Vite reads the
 // environment, so the pages get it as import.meta.env.VITE_SITE_URL like the addresses in wiki/.env; the shell can override it.
-process.env.VITE_SITE_URL ??= `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}/`;
+// With its last slash added, as every address made from it goes on straight after it (`${VITE_SITE_URL}wiki/`).
+process.env.VITE_SITE_URL = (
+  process.env.VITE_SITE_URL ?? `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}`
+).replace(/\/?$/, '/');
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
 const LIVE_WIKI = `${process.env.VITE_SITE_URL}wiki/`;
 

@@ -17,5 +17,5 @@ const missing = $derived(page.status === 404);
     title={missing ? 'Wrong turn' : 'Engine trouble'}
     summary={missing ? 'There is no page at this address.' : 'This page failed to load. Try it again in a moment.'}
   />
-  <p><a class="button" href={resolve('/wiki')}>Back to the wiki</a></p>
+  <p><a class="button" href="{resolve('/wiki')}/">Back to the wiki</a></p>
 </article>

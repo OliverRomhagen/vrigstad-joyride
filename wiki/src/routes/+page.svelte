@@ -103,7 +103,7 @@ const OLD_GAME_LINK_REDIRECT =
         <a class="sign" href="#top" id="top">Vrigstad Joyride<small>Sävsjö kommun</small></a>
         <div class="links">
           <a href="#getaway" class="wide">Getaway</a>
-          <a href={resolve('/wiki')}>Wiki</a>
+          <a href="{resolve('/wiki')}/">Wiki</a>
           <a href={MAP_URL} rel="external" class="wide">3D map</a>
           <a href={DISCORD_URL} class="icon" aria-label="Discord"><BrandIcon name="discord" /></a>
           <a href={SOURCE_URL} class="icon" aria-label="Source on GitHub"><BrandIcon name="github" /></a>
@@ -198,7 +198,7 @@ const OLD_GAME_LINK_REDIRECT =
         <div class="cta">
           <a class="btn go" href={GAME_URL} rel="external"><Play size="1em" strokeWidth={2.5} /> Play now</a>
           <a class="btn" href={MAP_URL} rel="external"><MapIcon size="1em" strokeWidth={2.5} /> Explore the 3D map</a>
-          <a class="btn" href={resolve('/wiki')}><BookOpen size="1em" strokeWidth={2.5} /> Read the wiki</a>
+          <a class="btn" href="{resolve('/wiki')}/"><BookOpen size="1em" strokeWidth={2.5} /> Read the wiki</a>
         </div>
       </div>
     </section>
