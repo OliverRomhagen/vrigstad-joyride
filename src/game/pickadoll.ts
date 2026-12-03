@@ -66,7 +66,7 @@ import {
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import type { GameState, ViewState } from './state';
-import { WeaponWheel } from './weapon-wheel';
+import { WeaponWheel, type WheelSlot } from './weapon-wheel';
 
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
 // The shot still leaves from you, not from the camera, so something close beside you can be in its way
@@ -133,7 +133,18 @@ const SCOPE_ZOOM_MIN_K = 0.5,
 const WHEEL_HOLD_S = 0.22,
   WHEEL_REACH_PX = 90,
   WHEEL_DEAD_PX = 30,
+  WHEEL_TICK_MS = 8, // the buzz as a finger moves onto another slot
   SLOT_LAST = 'last'; // the `slot` command's word for the loadout held before this one
+
+// a loadout as the wheel shows it: the weapon's name, and its ammo's icon and name
+function wheelView(l: Loadout): WheelSlot {
+  const ammo = l.ammo ? AMMOS.find(a => a.id === l.ammo) : undefined;
+  return {
+    name: l.weapon ? (WEAPONS.find(w => w.id === l.weapon)?.name ?? l.weapon) : HANDS_NAME,
+    ammo: ammo?.anyWeapon ? ammo.name : null, // fotanglar fire only their own: the name says it once
+    icon: ammo ? AMMO_ICONS[ammo.id] : Hand,
+  };
+}
 const INTRO_AFTER_S = 5.5; // the lab's own line comes this long after Start, once the start line is gone
 // in Rapier's world, a shot knocks street furniture over with the weapon's push (knockbackOf): the pickadoll's 40 N·s sends a
 // 12 kg mailbox off at about 3 m/s
@@ -314,7 +325,8 @@ export class Pickadoll {
   private scopeTimes: number = WEAPONS[START_WEAPON].scope; // the scope's magnification now, which the wheel changes
   private wheelDownMs = -1; // performance.now() when Q or the weapon button went down, -1 while neither is held
   private readonly wheelPointer = { x: 0, y: 0 };
-  private wheelFinger = { id: -1, x: 0, y: 0 }; // the touch or click on the weapon button that holds it
+  private wheelPointed = -1; // the slot the pointer is on, -1 for none
+  private wheelFinger = { id: -1, x: 0, y: 0, isTouch: false }; // the touch or click on the weapon button that holds it
   private isTriggerSpent = false; // the trigger was down while the wheel was open: it fires again only after a fresh pull
 
   constructor(g: PickadollDeps) {
@@ -393,13 +405,13 @@ export class Pickadoll {
       e.preventDefault();
       // the left button or a finger: a right click opens no wheel. One that isn't taken is kept from the control below
       if (finger.id !== -1 || e.button !== 0) return e.stopImmediatePropagation();
-      Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY });
+      Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY, isTouch: e.pointerType === 'touch' });
       button.setPointerCapture(e.pointerId);
       this.holdWheel();
     });
     button.addEventListener('pointermove', e => {
       if (e.pointerId !== finger.id) return;
-      this.pointWheel(e.clientX - finger.x, e.clientY - finger.y);
+      this.pointWheel(e.clientX - finger.x, e.clientY - finger.y, finger.isTouch);
       finger.x = e.clientX;
       finger.y = e.clientY;
     });
@@ -442,15 +454,9 @@ export class Pickadoll {
 
   private openWheel() {
     this.wheelPointer.x = this.wheelPointer.y = 0;
-    const views = this.slots.map(s => {
-      const ammo = s.ammo ? AMMOS.find(a => a.id === s.ammo) : undefined;
-      return {
-        name: s.weapon ? (WEAPONS.find(w => w.id === s.weapon)?.name ?? s.weapon) : HANDS_NAME,
-        ammo: ammo?.anyWeapon ? ammo.name : null, // fotanglar fire only their own: the name says it once
-        icon: ammo ? AMMO_ICONS[ammo.id] : Hand,
-      };
-    });
-    this.wheel.show(views, heldSlot(this.slots, this.loadout));
+    this.wheelPointed = -1;
+    const held = this.loadout;
+    this.wheel.show(this.slots.map(wheelView), heldSlot(this.slots, held), wheelView(held));
     this.pulledS = -1; // a pull while it opens doesn't fire once it closes
     this.isTriggerSpent = true;
   }
@@ -464,10 +470,15 @@ export class Pickadoll {
   }
 
   // the look or a drag on the weapon button, while the wheel is open, moves its pointer
-  private pointWheel(dx: number, dy: number) {
+  private pointWheel(dx: number, dy: number, isTouch = false) {
     if (!this.wheel.open) return;
-    movePointer(this.wheelPointer, dx, dy, WHEEL_REACH_PX);
-    this.wheel.point(pointedSlot(this.wheelPointer.x, this.wheelPointer.y, this.slots.length, WHEEL_DEAD_PX));
+    const p = this.wheelPointer;
+    movePointer(p, dx, dy, WHEEL_REACH_PX);
+    const index = pointedSlot(p.x, p.y, this.slots.length, WHEEL_DEAD_PX);
+    // a finger covers the slice it moves onto: a tick under it says it changed (Android; iOS has no vibrate)
+    if (isTouch && index >= 0 && index !== this.wheelPointed) navigator.vibrate?.(WHEEL_TICK_MS);
+    this.wheelPointed = index;
+    this.wheel.point(index, p.x / WHEEL_REACH_PX, p.y / WHEEL_REACH_PX);
   }
 
   // Q or the weapon button let go: from the open wheel, the slot pointed at; after a tap, the next weapon. Not when
