@@ -95,8 +95,8 @@ jobs:
           PR: ${{ github.event.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           SITE: ${{ steps.wiki.outcome }}
-          URL: https://vrigstad-joyride.se/pr-preview/pr-${{ github.event.number }}/
         run: |
+          URL="https://$(cat CNAME)/pr-preview/pr-$PR/"
           marker='<!-- Sticky Pull Request Commentpr-preview -->'
           if [[ $SITE == success ]]; then
             site="- **Front page:** ${URL}"$'\n'"- **Wiki:** ${URL}wiki/"
