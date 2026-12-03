@@ -61,6 +61,7 @@ describe('url command', () => {
     expect(commands.complete('url deb')).toEqual([
       'debug=coords',
       'debug=furniture',
+      'debug=plots',
       'debug=streetscape',
       'debug=vegetation',
     ]);

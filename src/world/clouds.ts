@@ -27,6 +27,9 @@ export const CLOUD_PRESETS: Readonly<Record<CloudCover, CloudPreset>> = {
 };
 export const CLOUD_COVERS = Object.keys(CLOUD_PRESETS) as CloudCover[];
 
+/** `?clouds=`: `off` draws no clouds and leaves the sunlight alone. */
+export const CloudsSetting = { OFF: 'off' } as const;
+
 /** height of the cloud layer above the world's lowest ground (m): fair-weather cumulus base */
 export const CLOUD_ALTITUDE_M = 1800;
 /** size of one unit of the cloud field (m); cloud bodies come out a few hundred metres to about 2 km across */
@@ -55,8 +58,8 @@ export const CloudQuality = { LOW: 'low', HIGH: 'high' } as const;
 export type CloudQuality = (typeof CloudQuality)[keyof typeof CloudQuality];
 
 export interface CloudConfig {
-  /** 'off' draws no clouds and leaves the sunlight alone */
-  cover: CloudCover | 'off';
+  /** CloudsSetting.OFF draws no clouds and leaves the sunlight alone */
+  cover: CloudCover | typeof CloudsSetting.OFF;
   /** picks the sky; the same seed and settings give the same sky */
   seed: number;
   /** where the wind blows from, degrees clockwise from north (meteorological), as a forecast says it */
@@ -89,7 +92,7 @@ type Query = { get(name: string): string | null; has(name: string): boolean };
 export function parseCloudConfig(q: Query, coarse = false): CloudConfig {
   const c: CloudConfig = { ...DEFAULT_CLOUDS, quality: coarse ? CloudQuality.LOW : CloudQuality.HIGH };
   const cover = q.get('clouds');
-  if (cover === 'off' || (cover && cover in CLOUD_PRESETS)) c.cover = cover as CloudConfig['cover'];
+  if (cover === CloudsSetting.OFF || (cover && cover in CLOUD_PRESETS)) c.cover = cover as CloudConfig['cover'];
   const seed = Number(q.get('cloudSeed'));
   if (q.has('cloudSeed') && Number.isInteger(seed)) c.seed = seed;
   const [from, speed] = (q.get('wind') ?? '').split(',').map(Number);
@@ -271,7 +274,7 @@ export function sunCover(
   wind: readonly [number, number] = windOffset(cfg, t),
   seed: readonly [number, number] = seedOffset(cfg.seed),
 ) {
-  if (cfg.cover === 'off' || sy <= 0.02) return 0;
+  if (cfg.cover === CloudsSetting.OFF || sy <= 0.02) return 0;
   const reach = (CLOUD_ALTITUDE_M - cy) / (sy + CLOUD_CURVE);
   if (reach <= 0) return 0;
   const f = cloudField(
