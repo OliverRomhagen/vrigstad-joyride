@@ -62,6 +62,8 @@ function drawer(dialog: HTMLDialogElement) {
 </script>
 
 <svelte:head>
+  <!-- a phone's browser bar in the sky's orange at the top of the page -->
+  <meta name="theme-color" content="#e58a5c">
   <!-- without scripts the Menu button can't open the drawer: a phone shows the sidebar in the page instead -->
   <noscript>
     <style>
