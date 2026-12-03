@@ -1,7 +1,7 @@
 // Draws what moves between the game's fixed steps (#49): a step is 1/60 s, so at 144 frames a second most frames run no
 // step at all, and a car drawn where its last step left it would stand still for two frames and then jump. Before each
-// step this remembers where each car and the player were, and each frame gives the pose that far between that one and
-// the current one. Reads the sim; never writes it.
+// step this remembers where each car, the player, each cat and each pedestrian were, and each frame gives the pose that
+// far between that one and the current one. Reads the sim; never writes it.
 import * as THREE from 'three';
 import { wrap } from '#world/math';
 

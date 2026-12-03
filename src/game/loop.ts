@@ -235,7 +235,7 @@ export class GameLoop {
       this.smoothing.remember(g.npcs);
       // someone knocked down gets up between two steps, where their ragdoll lies (ragdolls.ts): drawn from there, not
       // swept from where they were hit
-      for (const n of g.npcs) if (n.down) this.smoothing.forget(n);
+      for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
       this.step(STEP_S, mx, my);
     }
