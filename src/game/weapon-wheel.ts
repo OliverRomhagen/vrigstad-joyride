@@ -9,6 +9,7 @@ export interface WheelSlot {
   name: string; // the weapon's, or Hands
   ammo: string | null; // the ammo's name, null on Hands and on a weapon that fires only its own
   icon: IconNode; // the ammo's, or the hand
+  key?: string; // the number key that takes it, shown near the rim
 }
 
 /** One ammo in a slot's fan. */
@@ -121,7 +122,14 @@ export class WeaponWheel {
       describe(slot, v);
       return slot;
     });
-    this.labels.replaceChildren(...this.slots);
+    const caps = views.flatMap((v, i) => {
+      if (!v.key) return [];
+      const cap = document.createElement('kbd');
+      cap.textContent = v.key;
+      cap.style.setProperty('--turn', (i - 0.3) / n + 'turn'); // in the slice's corner, clear of its name
+      return [cap];
+    });
+    this.labels.replaceChildren(...this.slots, ...caps);
     this.pointed = -2; // so point(-1) below draws the middle
     this.point(-1, 0, 0);
     this.isOpen = true;

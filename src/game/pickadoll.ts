@@ -104,6 +104,9 @@ const LAB_KEYS = {
   AMMO: { code: 'KeyG', label: 'G' },
   HOLSTER: { code: 'KeyH', label: 'H' },
 } as const;
+// the number keys, 1 to 9: each takes the slice in that place on the wheel, counted from the top clockwise, as the
+// `slot` command counts
+const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({ code: 'Digit' + (i + 1), label: String(i + 1) }));
 // each ammo's icon, beside its name on the ammo button, so a glance tells which one is loaded: Lucide, as in the wiki
 const AMMO_ICONS: Record<AmmoId, IconNode> = {
   [AmmoId.GEGGA]: Egg,
@@ -374,6 +377,17 @@ export class Pickadoll {
     });
     g.input.addControl({ codes: [LAB_KEYS.AMMO.code], press: () => this.runFromInput(LAB_COMMANDS.AMMO) });
     g.input.addControl({ codes: [LAB_KEYS.HOLSTER.code], press: () => this.runFromInput(LAB_COMMANDS.HOLSTER) });
+    // a number key takes the slice in its place on the wheel, whatever it holds; the one you already hold stays as it
+    // is (H and Q put a weapon away), and a key past the last slice does nothing
+    for (const [i, key] of SLOT_KEYS.entries())
+      g.input.addControl({
+        codes: [key.code],
+        ignoresRepeats: true, // the menus pick with these keys too: one held as a menu closes takes no slot
+        press: () => {
+          if (!this.wheel.open && i < this.slots.length && heldSlot(this.slots, this.loadout) !== i)
+            this.runFromInput(LAB_COMMANDS.SLOT, String(i + 1));
+        },
+      });
     const fire = document.createElement('button');
     fire.type = 'button';
     fire.id = 'p-fire';
@@ -472,7 +486,11 @@ export class Pickadoll {
     this.wheelPointer.x = this.wheelPointer.y = 0;
     this.wheelPointed = this.fanPointed = -1;
     const held = this.loadout;
-    this.wheel.show(this.slots.map(wheelView), heldSlot(this.slots, held), wheelView(held));
+    this.wheel.show(
+      this.slots.map((s, i) => ({ ...wheelView(s), key: SLOT_KEYS[i]?.label })),
+      heldSlot(this.slots, held),
+      wheelView(held),
+    );
     this.pulledS = -1; // a pull while it opens doesn't fire once it closes
     this.isTriggerSpent = true;
   }
