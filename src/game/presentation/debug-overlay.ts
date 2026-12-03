@@ -153,6 +153,11 @@ export class DebugOverlay {
     this.errorsEl.addEventListener('click', () => this.clearErrors());
     this.recordBtn.addEventListener('click', () => this.record());
     this.copyBtn.addEventListener('click', () => this.copy());
+    // a hidden tab, or a phone's app in the background, draws no frames but doesn't pause the game: the first frame back
+    // would count the whole time away as one, and end a recording at once with it
+    doc.addEventListener('visibilitychange', () => {
+      if (doc.hidden) this.skipFrame();
+    });
     target.addEventListener('error', e => this.error(errorLine(e)));
     target.addEventListener('unhandledrejection', e => this.error(errorLine(e)));
   }
