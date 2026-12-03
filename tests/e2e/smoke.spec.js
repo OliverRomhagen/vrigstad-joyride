@@ -311,6 +311,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#stars')).toHaveText('★★★');
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
+    await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
     await expect(page.locator('#hp')).toHaveAttribute('aria-valuenow', '100'); // full health
     expect(await state(page)).toMatchObject({ hp: 100, carDmg: null });
 
@@ -343,7 +344,23 @@ test.describe('game (index.html)', () => {
     expect(fetched).toContain('/vendor/rapier.mjs');
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
-    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world is stepped every frame
+    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
+    expect(errors).toEqual([]);
+  });
+
+  test('?lab=webgpu draws with the WebGPU renderer, or its WebGL 2 fallback, without errors', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/index.html?lab=webgpu');
+    // a renderer that fails to start only warns and the page draws with WebGL, so wait for the lab's own renderer.
+    // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
+    // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
+    await expect
+      .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
+      .toMatch(/^(webgpu|webgl2)$/);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).started).toBe(true);
+    await frames(page, 10);
     expect(errors).toEqual([]);
   });
 
@@ -367,6 +384,20 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ started: true, styled: false }); // the plain look, saved across the reload
     await page.getByRole('button', { name: 'Menu' }).click();
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeDisabled(); // no ink in the plain look
+    expect(errors).toEqual([]);
+  });
+
+  // A test of its own: each page load costs CI seconds of software WebGL (AGENTS.md, Tests)
+  test('a setting in the address holds for the visit, and a change to it is written back there', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu and the address
+    const errors = watchErrors(page);
+    await page.goto('/index.html?outlines=off');
+    await page.locator('#go').click();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    const outlines = page.getByRole('switch', { name: /Outlines/ });
+    await expect(outlines).not.toBeChecked();
+    await outlines.check();
+    await expect.poll(() => new URL(page.url()).search).toBe('?outlines=on'); // so a reload keeps what you see
     expect(errors).toEqual([]);
   });
 
@@ -695,6 +726,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
+    await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
     await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
     expect(errors).toEqual([]);
   });

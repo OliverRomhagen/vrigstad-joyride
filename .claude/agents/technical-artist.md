@@ -23,6 +23,6 @@ Use the numbers the issue or project states. Where none is set, measure first (`
 
 ## Boundaries
 
-The look itself (which palette, how strong the outlines) is the person's call; you offer options with what each costs. Engine-level rendering review is `threejs-specialist`'s; measuring is `performance-analyst`'s.
+The look itself (which palette, how strong the outlines) is the person's call; you offer options with what each costs. Whether models and props share one look (their makers, materials and colour meaning) is `art-director`'s; you say what its ideas cost. Engine-level rendering review is `threejs-specialist`'s; measuring is `performance-analyst`'s.
 
 Adapted from Claude Code Game Studios (MIT); see `LICENSE`.

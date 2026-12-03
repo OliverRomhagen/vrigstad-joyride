@@ -43,8 +43,11 @@ test('grain covers canvas and UI, boils through resize, and preserves mouse/keyb
     HTMLCanvasElement.prototype.requestPointerLock = undefined;
   });
   await page.setViewportSize({ width: 800, height: 600 });
-  await page.goto('/index.html?grain=on');
+  await page.goto('/index.html?grain=on&lab=from-a-newer-preview');
   await expect(layer(page)).toBeVisible();
+  // the older parameter becomes the lab flag, so the console's lab command sees the grain as on and can switch it off;
+  // an experiment this build doesn't know stays in the address
+  expect(new URL(page.url()).search).toBe('?lab=from-a-newer-preview,grain');
   await expectCoverage(page);
   const texture = await layer(page).evaluate(element => element.style.backgroundImage);
   const position = await layer(page).evaluate(element => getComputedStyle(element).backgroundPosition);
@@ -91,6 +94,15 @@ test('grain=off allocates no overlay and preserves Start', async ({ page }) => {
   await expect(layer(page)).toHaveCount(0);
   await page.locator('#go').click();
   await expect(page.locator('#intro')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+// A test of its own: each page load costs CI seconds of software WebGL (AGENTS.md, Tests)
+test('grain is on with ?lab=grain, the lab experiment beside the older ?grain=on', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.goto('/index.html?lab=grain');
+  await expect(layer(page)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

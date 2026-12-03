@@ -120,7 +120,11 @@ void main() {
  * multiply the sun's intensity by it.
  */
 export class Sky {
-  readonly mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  readonly mesh: THREE.Mesh<THREE.SphereGeometry, THREE.Material>;
+  /** the shader's uniforms, kept here so a ported material (?lab=webgpu) reads the same values */
+  readonly uniforms: Record<string, THREE.IUniform>;
+  /** the shader's defines: whether there are clouds, their quality and their constants */
+  readonly defines: Record<string, unknown>;
   /** 1 under a clear sun, lower while a cloud is in front of it; eased, never jumps */
   sunFactor = 1;
   private readonly cfg: CloudConfig;
@@ -168,6 +172,8 @@ export class Sky {
         'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: FRAGMENT,
     });
+    this.uniforms = material.uniforms;
+    this.defines = material.defines;
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), material);
     this.mesh.renderOrder = -1;
     this.mesh.frustumCulled = false;
@@ -181,7 +187,7 @@ export class Sky {
     this.mesh.position.copy(camera);
     this.timeS = timeS;
     if (this.cfg.cover === 'off') return;
-    const u = this.mesh.material.uniforms;
+    const u = this.uniforms;
     u.camPos.value.copy(camera);
     windOffset(this.cfg, timeS, this.wind);
     u.wind.value.set(this.wind[0], this.wind[1]);
