@@ -1,7 +1,7 @@
 import { resolve } from '$app/paths';
 
-// The site is built into dist/, next to the game and its map: the site's own base path (/vrigstad-joyride/, a PR preview's
-// pr-preview/pr-<n>/). The game is at play/ under it. In `npm run dev` the game and the map are their own dev server (the root's `npm run dev`).
+// The site is built into dist/, next to the game and its map: the site's own base path (/ on vrigstad-joyride.se, a PR
+// preview's /pr-preview/pr-<n>/). The game is at play/ under it. In `npm run dev` the game and the map are their own dev server (the root's `npm run dev`).
 const SITE_URL = import.meta.env.DEV ? 'http://localhost:5173/' : resolve('/').replace(/\/?$/, '/');
 export const GAME_URL = import.meta.env.DEV ? SITE_URL : `${SITE_URL}play/`;
 export const MAP_URL = `${SITE_URL}map.html`;

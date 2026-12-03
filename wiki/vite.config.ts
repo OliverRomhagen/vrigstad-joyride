@@ -34,7 +34,7 @@ export default defineConfig({
       // the game's build, so one deploy serves both: the marketing page at the root, the game at play/ and the wiki at wiki/.
       adapter: adapter({ pages: '../dist-site', assets: '../dist-site' }),
       extensions: ['.svelte', '.md', '.svx'],
-      // served next to the game on GitHub Pages: BASE_PATH=/vrigstad-joyride npm run build
+      // served next to the game, at the root of vrigstad-joyride.se; a PR preview: BASE_PATH=/pr-preview/pr-<n> npm run build
       paths: { base: (process.env.BASE_PATH ?? '') as '' },
       prerender: { handleHttpError: 'fail' },
     }),
