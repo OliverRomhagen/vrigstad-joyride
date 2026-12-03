@@ -10,8 +10,9 @@ const NUMBER_KEY = /^(?:Digit|Numpad)([1-9])$/,
   CLOSE_KEY = 'Escape',
   PETS_KEY = 'KeyP';
 /** Whether the menus use this key, with a menu open or not: Input then refuses it to a module's control. */
-export const menuOwnsKey = (code: string) =>
-  NUMBER_KEY.test(code) || OK_KEYS.includes(code) || code === CLOSE_KEY || code === PETS_KEY;
+export const menuOwnsKey = (code: string) => OK_KEYS.includes(code) || code === CLOSE_KEY || code === PETS_KEY;
+/** Whether the menus use this key only while one is open: the number keys, which a control that ignores repeats may share. */
+export const menuSharesKey = (code: string) => NUMBER_KEY.test(code);
 
 /** What the menu plate reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface MenuPlateDeps {

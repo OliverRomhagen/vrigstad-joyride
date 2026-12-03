@@ -32,6 +32,7 @@ function input(
     started?: boolean;
     menuKey?: (e: KeyboardEvent) => boolean;
     keyTaken?: (code: string) => boolean;
+    keyShared?: (code: string) => boolean;
   } = {},
 ) {
   const win = new EventTarget(),
@@ -65,6 +66,7 @@ function input(
     },
     menuKey: opts.menuKey ?? (() => false),
     keyTaken: opts.keyTaken ?? (() => false),
+    keyShared: opts.keyShared ?? (() => false),
     action: () => {
       calls.push('action');
     },
@@ -504,6 +506,24 @@ describe('Input.addControl', () => {
     expect(() => i.addControl({ codes: ['Digit1'] })).toThrow('Digit1 is already taken');
     expect(() => i.addControl({ codes: ['KeyZ', 'KeyP'] })).toThrow('KeyP');
     expect(() => i.addControl({ codes: ['KeyZ', 'Digit2'] })).not.toThrow();
+  });
+
+  it('lets a control share a key the menus use only while open, when it ignores repeats', () => {
+    const { i } = input({ keyShared: code => code === 'Digit1' || code === 'Digit2' });
+    expect(() => i.addControl({ codes: ['Digit1'] })).toThrow('Digit1 is the menus');
+    expect(() => i.addControl({ codes: ['Digit2'], ignoresRepeats: true })).not.toThrow();
+  });
+
+  it("presses a control that ignores repeats only at a key's first keydown", () => {
+    const { i, win } = input();
+    let presses = 0;
+    i.addControl({ codes: ['Digit1'], ignoresRepeats: true, press: () => presses++ });
+    // a key a menu took, still held as the menu closes: its repeats press nothing
+    fire(win, 'keydown', { code: 'Digit1', repeat: true });
+    expect(presses).toBe(0);
+    fire(win, 'keydown', { code: 'Digit1' });
+    fire(win, 'keydown', { code: 'Digit1', repeat: true });
+    expect(presses).toBe(1);
   });
 
   it('keeps the touch from the browser before the press runs, so a press that throws leaves it kept', () => {
