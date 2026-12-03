@@ -344,7 +344,7 @@ test.describe('game (index.html)', () => {
     expect(fetched).toContain('/vendor/rapier.mjs');
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
-    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world is stepped every frame
+    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
     expect(errors).toEqual([]);
   });
 
