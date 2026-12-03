@@ -83,7 +83,57 @@ canvas {
     transition: rotate 0.15s;
   }
 }
+/* the workshop's panel: a choice per slot, the default builds, and the gun's card */
+.workshop {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  max-height: calc(100% - 24px);
+  width: 248px;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: #2f363c;
+  background: rgb(255 255 255 / 0.62);
+  font:
+    13px / 1.3 system-ui,
+    sans-serif;
+}
+.workshop[hidden] {
+  display: none;
+}
+.workshop label {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.workshop select {
+  font: inherit;
+  min-width: 0;
+}
+.workshop ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+.workshop code {
+  display: block;
+  padding: 6px;
+  border-radius: 6px;
+  background: rgb(47 54 60 / 0.08);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 699px) {
+  .workshop {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    max-height: 45%;
+  }
   .menu {
     right: 12px;
     width: auto;
@@ -92,13 +142,15 @@ canvas {
 </style>
 <!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
      Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
-     The menu is a tree: a kind, a gun, then its tiers. Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft (the ids are DRAFTS' in pickadoll-model.ts), ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
+     The menu is a tree: a kind, a gun, then its tiers. The workshop (?model=w) builds a gun from a part per slot,
+     ?build=body:kiosken,barrel:long,… picks them (workshop.ts). Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft (the ids are DRAFTS' in pickadoll-model.ts), ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toonGradient } from '/src/game/render/toon-style.ts';
 import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
 import { draftModel } from './pickadoll-model.ts';
+import { buildFrom, buildText, buildWeapon, DEFAULT_BUILDS, SLOTS } from './workshop.ts';
 
 const q = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -133,6 +185,7 @@ const MENU = [
   {
     name: 'Weapons',
     under: [
+      { name: 'Workshop: build your own', id: 'w' },
       {
         name: 'Ranged',
         under: [
@@ -217,7 +270,9 @@ function show(id) {
       if (part.isMesh) part.material.dispose();
     });
   }
-  shown = draftModel(id).model;
+  const building = id === WORKSHOP;
+  workshop.hidden = !building;
+  shown = building ? buildShown() : draftModel(id).model;
   shown.traverse(toon);
   stage.add(shown);
   _seenFrom.copy(camera.position).sub(controls.target).normalize();
@@ -230,6 +285,85 @@ function show(id) {
   }
   window.__drawn = false;
 }
+
+// ---------- the workshop: a choice per slot, any part with any other ----------
+const WORKSHOP = 'w';
+let build = buildFrom(q.get('build'));
+const workshop = document.createElement('aside');
+workshop.className = 'workshop';
+workshop.hidden = true;
+const card = document.createElement('div');
+// builds the chosen parts, and writes the gun's characteristics on its card
+function buildShown() {
+  const built = buildWeapon(build),
+    list = document.createElement('ul'),
+    line = document.createElement('code');
+  list.append(
+    ...built.traits.map(trait => {
+      const item = document.createElement('li');
+      item.textContent = trait.says;
+      return item;
+    }),
+  );
+  line.textContent = built.recipe;
+  card.replaceChildren(list, line);
+  return built.model;
+}
+const choice = (labelText, options, value, choose) => {
+  const label = document.createElement('label'),
+    select = document.createElement('select');
+  select.append(
+    ...Object.entries(options).map(([id, name]) => {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = name;
+      return option;
+    }),
+  );
+  select.value = value;
+  select.addEventListener('change', () => choose(select.value));
+  label.append(labelText, select);
+  return { label, select };
+};
+const selects = new Map(); // each slot's select, by its slot
+function rebuild() {
+  q.set('build', buildText(build));
+  history.replaceState(null, '', `?${q}`);
+  show(WORKSHOP);
+}
+const presets = choice(
+  'Start from',
+  { '': 'A default build…', ...Object.fromEntries(Object.keys(DEFAULT_BUILDS).map(name => [name, name])) },
+  '',
+  name => {
+    if (!name) return;
+    build = { ...DEFAULT_BUILDS[name] };
+    for (const [slot, select] of selects) select.value = build[slot];
+    gold.checked = build.gold;
+    presets.select.value = '';
+    rebuild();
+  },
+);
+workshop.append(presets.label);
+for (const [slot, { name, parts }] of Object.entries(SLOTS)) {
+  const { label, select } = choice(name, parts, build[slot], part => {
+    build = { ...build, [slot]: part };
+    rebuild();
+  });
+  selects.set(slot, select);
+  workshop.append(label);
+}
+const goldLabel = document.createElement('label'),
+  gold = document.createElement('input');
+gold.type = 'checkbox';
+gold.checked = build.gold;
+gold.addEventListener('change', () => {
+  build = { ...build, gold: gold.checked };
+  rebuild();
+});
+goldLabel.append('Gold leaf', gold);
+workshop.append(goldLabel, card);
+if (!q.has('yaw')) document.body.append(workshop);
 
 // Lucide's chevron-right, which turns to point down on an open branch
 const CHEVRON =

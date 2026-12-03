@@ -1423,10 +1423,58 @@ const glassMat = new THREE.MeshLambertMaterial({
 /** A draft's model, the gun and its glass, and its name; the first draft when there is none by that id. */
 export function draftModel(id: string): { name: string; model: THREE.Group } {
   // hasOwn, so an id such as `constructor` doesn't find a member of every object
-  const draft = (Object.hasOwn(DRAFTS, id) ? DRAFTS[id as keyof typeof DRAFTS] : DRAFTS[1])(),
-    model = new THREE.Group(),
+  return modelOf((Object.hasOwn(DRAFTS, id) ? DRAFTS[id as keyof typeof DRAFTS] : DRAFTS[1])());
+}
+
+/** A draft as a model: its parts merged into one mesh, and its glass in another. */
+export function modelOf(draft: Draft): { name: string; model: THREE.Group } {
+  const model = new THREE.Group(),
     gun = new THREE.Mesh(mergeGeo(draft.parts), paintMat);
   gun.castShadow = true;
   model.add(gun, new THREE.Mesh(draft.glass, glassMat));
   return { name: draft.name, model };
 }
+
+// what the workshop (workshop.ts) builds its parts from
+export type { Draft, Part, Point };
+export {
+  BALL_R_M,
+  BARE_STEEL,
+  BEECH,
+  BORE,
+  BRASS,
+  balls,
+  box,
+  CHROME,
+  clampedHose,
+  DANS,
+  DUCT_TAPE,
+  EPA_BLACK,
+  FLAME_ORANGE,
+  FLAME_YELLOW,
+  GOLD_LEAF,
+  grip,
+  HORN,
+  HOSE_DARK,
+  HUNTER_GREEN,
+  hose,
+  KIOSK_RED,
+  KIOSK_YELLOW,
+  LACQUER,
+  LED_BLUE,
+  RUST,
+  SHEET,
+  STEEL,
+  STEEL_LIGHT,
+  sidePlate,
+  slab,
+  slowSign,
+  speaker,
+  TWINE,
+  trigger,
+  tubeY,
+  tubeZ,
+  WALNUT,
+  WELD,
+  WOOD,
+};
