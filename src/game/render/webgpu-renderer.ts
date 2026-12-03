@@ -4,7 +4,8 @@
 //
 // WebGPURenderer turns the ordinary materials into node materials by itself, but it can't run hand-written GLSL: a
 // ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky and
-// the water, and hides the shaders that have no port yet, so they're listed rather than throwing every frame.
+// the water, and hides the shaders that have no port yet, so they're listed rather than throwing every frame. A patch
+// on an ordinary material is drawn by the renderer's own conversion instead (drawFlakes, for the paint's flakes).
 import * as THREE from 'three';
 import { sRGBTransferOETF, toneMapping, toneMappingExposure, vec4 } from 'three/tsl';
 import { ClippingGroup, NodeMaterial, WebGPURenderer } from 'three/webgpu';
@@ -14,6 +15,7 @@ import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GpuBackend } from './gpu-backend';
 import { inkNodeMaterial } from './ink-node';
+import { drawFlakes } from './paint-flakes-node';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
 
@@ -34,7 +36,7 @@ export interface WebGPUStart {
   maxTextureSize: number;
   /** the part of `renderer.info` the dev overlay reads, in WebGLRenderer's shape: WebGPU's `calls` counts renders, not draws */
   info: RenderInfo;
-  /** sets the output up as WebGLRenderer's, then portScene; handed out here so the page needs no second import() */
+  /** sets the output up as WebGLRenderer's and the paint's flakes, then portScene; handed out here so the page needs no second import() */
   port: typeof portScene;
   clipGroup: typeof clipGroup;
 }
@@ -99,6 +101,7 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<W
     port: (...args) => {
       // after the page's setUpRenderer, whose tone mapping and exposure this takes over
       outputAsWebGLDoes(renderer);
+      drawFlakes(renderer);
       return portScene(...args);
     },
     info: {
