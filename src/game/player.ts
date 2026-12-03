@@ -28,7 +28,7 @@ const REACH_M = 4.4; // a car closer than this is one you can get into
 const GET_OUT_MAX_MS = 3,
   GET_OUT_M = 2, // you can get out at up to this speed, and step out this far from the car's middle
   GET_OUT_STEPS = 8, // in this many steps (0.25 m each), so a thin wall between stops you
-  GET_OUT_R_M = 0.5, // how wide you are as you do
+  GET_OUT_R_M = 0.5, // your radius as you do (m), the same as when you walk
   RIGHT_ROOM_M = 0.2, // the right has to give this much more room than the left, so between two walls alike you always get the left
   DRY_ROOM_M = 1; // and at least this much (m) for its dry ground to beat water on the left, so you don't end up in the car's body
 

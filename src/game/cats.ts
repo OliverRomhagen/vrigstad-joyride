@@ -649,12 +649,13 @@ export class CatColony {
       }
       return { at, there: true };
     };
-    const ways = spots.map(s => ({ spot: s, ...walk(s) })),
-      out = (w: (typeof ways)[number]) => Math.hypot(w.at.x - c.x, w.at.z - c.z);
+    const ways = spots.map(s => ({ spot: s, ...walk(s) }));
+    type Way = (typeof ways)[number];
+    const out = (w: Way) => Math.hypot(w.at.x - c.x, w.at.z - c.z);
     // none free: as far out from the car's middle as it gets towards one of them, out of petting reach if it can
     const farthest = (l: typeof ways) =>
-      l.reduce<(typeof ways)[number] | undefined>((a, w) => (!a || out(w) > out(a) ? w : a), undefined);
-    const free = (w: (typeof ways)[number]) => w.there && !inReach(w.at),
+      l.reduce<Way | undefined>((a, w) => (!a || out(w) > out(a) ? w : a), undefined);
+    const free = (w: Way) => w.there && !inReach(w.at),
       way =
         ways.find(w => free(w) && !inWater(w.at.x, w.at.z)) ?? // dry ground, even from a car standing in water
         ways.find(free) ??
