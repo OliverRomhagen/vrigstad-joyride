@@ -209,7 +209,8 @@ export class Input {
       } else if (command) {
         if (!e.repeat || command === 'respawn') this.g[command]();
       }
-      // a repeat too: a key held since before Start or a menu closed then presses the control, as it moves the player
+      // a repeat too: a key held since before Start or a menu closed then presses the control, as it moves the player,
+      // unless the control ignores repeats
       else if (!e.ctrlKey && !e.metaKey && !e.altKey) this.byCode.get(e.code)?.take(e.code, e.repeat);
     });
     win.addEventListener('keyup', ev => {
