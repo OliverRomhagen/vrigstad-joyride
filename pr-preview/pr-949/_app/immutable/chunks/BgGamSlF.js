@@ -1,0 +1,1 @@
+import{B as e,O as t,S as n,k as r,st as i}from"./B3_nURQq.js";function a(a,o){var s=r(),c=e(s);n(c,()=>o.children??i),t(a,s)}export{a as t};
