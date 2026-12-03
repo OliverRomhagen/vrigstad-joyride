@@ -156,19 +156,6 @@ const lab = LabFlags.fromSearch(location.search);
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
-// ?lab=webgpu (#57): three's WebGPURenderer, on WebGPU or its WebGL 2 fallback; a WebGLRenderer if it can't start.
-// It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two capabilities read
-// below and renderer.info, which come from gpu instead. Each use checks lab.on('webgpu') too, though gpu alone would
-// do, so the lab's grep finds every one
-let gpu: import('./render/webgpu-renderer').WebGPUStart | null = null;
-// Start isn't wired until the end of this setup, which without the flag is before the page can take a click. A tap on
-// Start while the WebGPU renderer was starting is kept, and starts the game once it can (#870)
-let startTap: MouseEvent | null = null;
-const keepStartTap = (e: MouseEvent) => { startTap = e; };
-// A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
-if (lab.on('webgpu')) { $('go').addEventListener('click', keepStartTap); ({ gpu, canvas } = await import('./render/webgpu-renderer').then(m => m.startOnCanvas(canvas, location.search)).catch(err => { console.warn('Lab: webgpu failed', err); return { gpu: null, canvas }; })); $('go').removeEventListener('click', keepStartTap); }
-let renderer: THREE.WebGLRenderer;
-// antialias is fixed when the context is made, so it's decided from the pixel ratio setUpRenderer then gives it
 const coarse = matchMedia('(pointer: coarse)').matches;
 // dev mode (#218): on with npm run dev, or with ?dev on any build (preview links too). § or ` then opens the dev console.
 // Read before the renderer is made, for ?dpr=
@@ -179,8 +166,21 @@ const dprParam = new URLSearchParams(location.search).get('dpr');
 const forcedPixelRatio = dprParam !== null && DEV ? pixelRatioParam(dprParam) : null;
 if (dprParam !== null && !DEV) console.warn('?dpr= works in dev mode only: add ?dev');
 else if (dprParam !== null && forcedPixelRatio === null) console.warn(`?dpr= needs a number from 0.5 to 4, not "${dprParam}"`);
-// a forced ratio decides antialiasing too, so a measurement at ?dpr=2 costs what a player's 2× screen does
+// antialias is fixed when a renderer is made, so it's decided from the ratio setUpRenderer then gives it, for either
+// renderer; a forced one decides it too, so a measurement at ?dpr=2 costs what a player's 2× screen does
 const drawPixelRatio = forcedPixelRatio ?? pixelRatio(coarse, devicePixelRatio);
+// ?lab=webgpu (#57): three's WebGPURenderer, on WebGPU or its WebGL 2 fallback; a WebGLRenderer if it can't start.
+// It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two capabilities read
+// below and renderer.info, which come from gpu instead. Each use checks lab.on('webgpu') too, though gpu alone would
+// do, so the lab's grep finds every one
+let gpu: import('./render/webgpu-renderer').WebGPUStart | null = null;
+// Start isn't wired until the end of this setup, which without the flag is before the page can take a click. A tap on
+// Start while the WebGPU renderer was starting is kept, and starts the game once it can (#870)
+let startTap: MouseEvent | null = null;
+const keepStartTap = (e: MouseEvent) => { startTap = e; };
+// A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
+if (lab.on('webgpu')) { $('go').addEventListener('click', keepStartTap); ({ gpu, canvas } = await import('./render/webgpu-renderer').then(m => m.startOnCanvas(canvas, location.search, wantsMsaa(drawPixelRatio))).catch(err => { console.warn('Lab: webgpu failed', err); return { gpu: null, canvas }; })); $('go').removeEventListener('click', keepStartTap); }
+let renderer: THREE.WebGLRenderer;
 try { renderer = lab.on('webgpu') && gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(drawPixelRatio) }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 setUpRenderer(renderer, coarse, forcedPixelRatio);
