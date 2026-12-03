@@ -71,6 +71,8 @@ let heroStars = $state(0);
 
 <svelte:head>
   <title>Vrigstad Joyride</title>
+  <!-- a phone's browser bar in the top of the hero's sky (--sky-top in landing.css) -->
+  <meta name="theme-color" content="#34495a">
   <meta
     name="description"
     content="An open-world driving game set in the real village of Vrigstad, Sweden. Borrow a Volvo 240 and outrun the police. Free in your browser."

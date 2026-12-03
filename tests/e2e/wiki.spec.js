@@ -8,9 +8,9 @@ import { watchErrors } from './render-helpers.js';
 // The site is its own build, so a local run of the game's tests doesn't need it: without one built for the root (no
 // BASE_PATH, which is what this server serves) the test is skipped. CI builds it (e2e.yml) and never skips.
 const HOME = 'dist/wiki/index.html';
-const builtForWiki = existsSync(HOME) && !readFileSync(HOME, 'utf8').includes('assets: "/');
+const builtForRoot = existsSync(HOME) && !readFileSync(HOME, 'utf8').includes('assets: "/');
 test.skip(
-  !process.env.CI && !builtForWiki,
+  !process.env.CI && !builtForRoot,
   'the site is not built for the root: npm run build --prefix wiki, with no BASE_PATH',
 );
 
