@@ -7,7 +7,7 @@ A small open-world driving game set in the real village of Vrigstad, Sweden (57.
 
 <p align="center">
   <a href="https://oliverromhagen.github.io/vrigstad-joyride/media/teaser.mp4"><img src="media/teaser.gif" width="640" alt="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"></a><br>
-  <sub><a href="https://oliverromhagen.github.io/vrigstad-joyride/media/teaser.mp4">Watch the full teaser with sound (50 s)</a> · <a href="https://oliverromhagen.github.io/vrigstad-joyride/">Play the game</a></sub>
+  <sub><a href="https://oliverromhagen.github.io/vrigstad-joyride/media/teaser.mp4">Watch the full teaser with sound (50 s)</a> · <a href="https://oliverromhagen.github.io/vrigstad-joyride/play/">Play the game</a></sub>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@ The teaser and poster are rendered from the game itself by the scripts in `tools
 
 ## Play
 
-Play it at https://oliverromhagen.github.io/vrigstad-joyride/, or run `npm install && npm run build && npm run preview` and open the address it prints. It needs WebGL. Opening `dist/index.html` from disk doesn't work: the browser won't load the fonts and models beside it over `file://`.
+Play it at https://oliverromhagen.github.io/vrigstad-joyride/play/, or run `npm install && npm run build && npm run preview` and open the address it prints. It needs WebGL. Opening `dist/play/index.html` from disk doesn't work: the browser won't load the fonts and models beside it over `file://`.
 
 | Action | Keyboard | Phone |
 |---|---|---|

@@ -15,7 +15,7 @@ npm run check               # typecheck, lint and format check (Biome), then the
 npm run format              # apply Biome's formatting and safe lint fixes
 npm test                    # unit tests (Vitest), once
 npm run analyze:report      # reading passes (Fallow): copied code and complexity hotspots; reported, never fails
-npm run build               # production build into dist/ (index.html, map.html)
+npm run build               # production build into dist/ (play/index.html, map.html)
 npm run preview             # serve the built dist/ locally
 npx playwright install chromium   # once, for the smoke tests
 npm run test:e2e            # Playwright smoke tests against the built pages in dist/; build first. Before a commit, run only yours (see Tests)

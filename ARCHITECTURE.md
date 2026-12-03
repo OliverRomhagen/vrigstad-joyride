@@ -9,7 +9,7 @@ tools/fetch.sh ──► data/raw/ (osm.json, tile.png)
                        │
 tools/process.py ──────┴──► data/vrigstad.json
                                    │
-Vite (tools/build.mjs) ── imports it ──► index.html  (from src/index.html + src/game/main.ts)
+Vite (tools/build.mjs) ── imports it ──► play/index.html  (from src/index.html + src/game/main.ts)
                                       └─► map.html    (from src/map.html + src/map/main.ts)
 ```
 

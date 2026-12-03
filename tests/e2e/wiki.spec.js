@@ -50,7 +50,10 @@ test('wiki: the menu leads to a place with its map, a character in 3D and the ga
 
   // a place: a link that starts the game there, and the game's map in a frame, over the place (not always the spot the
   // game starts at: a page can give a `start` of its own), as its "Open full screen" link opens it
-  await expect(page.getByRole('link', { name: 'Drive here' })).toHaveAttribute('href', /^\/\?at=-?[\d.]+,-?[\d.]+$/);
+  await expect(page.getByRole('link', { name: 'Drive here' })).toHaveAttribute(
+    'href',
+    /^\/play\/\?at=-?[\d.]+,-?[\d.]+$/,
+  );
   const fullMap = await page.getByRole('link', { name: 'Open full screen' }).getAttribute('href');
   expect(fullMap).toMatch(/^\/map\.html\?focus=-?[\d.]+,-?[\d.]+$/);
   await expect(page.locator('.map-embed [role=status]')).toHaveCount(0); // the map's page has loaded in the frame
@@ -93,10 +96,10 @@ test('wiki: the marketing page starts a getaway and W drives the Volvo, with no 
   await page.route('**/media/**', route =>
     route.fulfill({ path: `media/${new URL(route.request().url()).pathname.split('/media/')[1]}` }),
   );
-  // about.html: the test server doesn't map /about to it, as GitHub Pages does
-  await page.goto('/about.html');
+  // the front page: the marketing page is the site's root, which the test server serves as GitHub Pages does
+  await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Joyride');
-  await expect(page.getByRole('link', { name: 'Play free in your browser' })).toHaveAttribute('href', '/');
+  await expect(page.getByRole('link', { name: 'Play free in your browser' })).toHaveAttribute('href', '/play/');
   await page.screenshot({ path: info.outputPath('about-hero.png') });
 
   // Drive is enabled once the page has hydrated and the map's data has loaded
