@@ -112,3 +112,14 @@ test('wiki: the marketing page starts a getaway and W drives the Volvo, with no 
 
   expect(errors).toEqual([]);
 });
+
+// The game was the site's root until it moved to play/ (#175): an old link with a game query goes on to it, a campaign tag
+// doesn't. Only the address is checked, at its first byte, so the game itself costs this test no WebGL.
+test('site: an old game link on the front page goes on to play/, a campaign tag stays', async ({ page }) => {
+  await page.goto('/?at=-9,30');
+  await page.waitForURL(/\/play\/\?at=-9,30$/, { waitUntil: 'commit' });
+
+  await page.goto('/?utm_source=discord');
+  await expect(page.locator('h1')).toContainText('Vrigstad');
+  expect(new URL(page.url()).pathname).toBe('/');
+});
