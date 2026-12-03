@@ -2,6 +2,7 @@
 // (./sim/loadout.ts), round a disc that names the slice pointed at, or what you hold. It only draws: the lab
 // (./pickadoll.ts) opens it, says which slice is pointed at and carries out the pick. A page module: it uses the DOM.
 import { createElement, type IconNode } from 'lucide';
+import { FAN_ITEM_TURN } from './sim/loadout';
 
 /** One slot as the wheel shows it. */
 export interface WheelSlot {
@@ -10,11 +11,19 @@ export interface WheelSlot {
   icon: IconNode; // the ammo's, or the hand
 }
 
+/** One ammo in a slot's fan. */
+export interface FanAmmo {
+  name: string;
+  icon: IconNode;
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
-// the ring in the SVG's units, its outer radius 100: the disc in the middle takes this much of it, and the slices
-// are this share of a turn apart
+// the ring in the SVG's units, its outer radius 100: the disc in the middle takes this much of it, the slices are
+// this share of a turn apart, and a slot's ammo fans out between these radii, just beyond the ring
 const DISC_R = 36,
-  GAP_TURN = 0.005;
+  GAP_TURN = 0.005,
+  FAN_IN = 103,
+  FAN_OUT = 124;
 
 // a point on a circle of radius r, a share of a turn clockwise from the top, as pointedSlot counts
 const at = (r: number, turn: number) => {
@@ -22,11 +31,18 @@ const at = (r: number, turn: number) => {
   return `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
 };
 
-// the slice of the ring from one share of a turn to another
-function slicePath(from: number, to: number) {
+// a slice of a ring, from one share of a turn to another
+function slicePath(from: number, to: number, inner = DISC_R, outer = 100) {
   const large = to - from > 0.5 ? 1 : 0;
-  return `M${at(100, from)}A100 100 0 ${large} 1 ${at(100, to)}L${at(DISC_R, to)}A${DISC_R} ${DISC_R} 0 ${large} 0 ${at(DISC_R, from)}Z`;
+  return `M${at(outer, from)}A${outer} ${outer} 0 ${large} 1 ${at(outer, to)}L${at(inner, to)}A${inner} ${inner} 0 ${large} 0 ${at(inner, from)}Z`;
 }
+
+const svgPath = (d: string, cls: string) => {
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', d);
+  path.classList.add(cls);
+  return path;
+};
 
 // a weapon's name over a row with its ammo's icon and name
 function describe(parent: HTMLElement, v: WheelSlot) {
@@ -46,6 +62,12 @@ export class WeaponWheel {
   private readonly dot: HTMLElement; // where the mouse or the drag points, inside the disc
   private readonly centre: HTMLElement; // the slot pointed at, or what you hold, in full
   private paths: SVGPathElement[] = [];
+  // the open fan: its slot (-1 while none is open), its ammos, their slices and labels, and the one pointed at
+  private fanSlot = -1;
+  private fanAmmos: readonly FanAmmo[] = [];
+  private fanPaths: SVGPathElement[] = [];
+  private fanLabels: HTMLElement[] = [];
+  private fanPointed = -1;
   private slots: HTMLElement[] = [];
   private views: readonly WheelSlot[] = [];
   private holding: WheelSlot | null = null;
@@ -86,8 +108,7 @@ export class WeaponWheel {
       half = n > 1 ? 0.5 / n - GAP_TURN / 2 : 0.4995; // a lone slot takes the whole ring, near enough
     for (const p of this.paths) p.remove();
     this.paths = views.map((_v, i) => {
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.setAttribute('d', slicePath(i / n - half, i / n + half));
+      const path = svgPath(slicePath(i / n - half, i / n + half), 'slice');
       path.classList.toggle('held', i === held);
       this.slices.insertBefore(path, this.slices.lastChild); // under the disc
       return path;
@@ -128,8 +149,69 @@ export class WeaponWheel {
     }
   }
 
+  get fanOpen() {
+    return this.fanSlot >= 0;
+  }
+
+  /** Fans out the ammos slot `slot` can hold, beyond the ring, with the one it holds marked. */
+  openFan(slot: number, ammos: readonly FanAmmo[], held: number) {
+    this.closeFan();
+    const mid = slot / this.views.length,
+      half = FAN_ITEM_TURN / 2 - GAP_TURN / 2;
+    this.fanSlot = slot;
+    this.fanAmmos = ammos;
+    this.fanPaths = ammos.map((_a, i) => {
+      const turn = mid + (i - (ammos.length - 1) / 2) * FAN_ITEM_TURN,
+        path = svgPath(slicePath(turn - half, turn + half, FAN_IN, FAN_OUT), 'fan');
+      path.classList.toggle('held', i === held);
+      this.slices.insertBefore(path, this.slices.lastChild);
+      return path;
+    });
+    this.fanLabels = ammos.map((a, i) => {
+      const label = document.createElement('span');
+      label.className = 'fan-item';
+      label.classList.toggle('held', i === held);
+      label.style.setProperty('--turn', mid + (i - (ammos.length - 1) / 2) * FAN_ITEM_TURN + 'turn');
+      label.append(createElement(a.icon, { 'aria-hidden': 'true' })); // the middle names the one pointed at
+      return label;
+    });
+    this.labels.append(...this.fanLabels);
+    this.el.classList.add('fanned');
+    this.fanPointed = -2; // so pointFan(-1) below draws the middle
+    this.pointFan(-1);
+  }
+
+  /** Marks the ammo pointed at in the open fan, -1 for none: then letting go takes the slot as it is. */
+  pointFan(index: number) {
+    if (index === this.fanPointed || this.fanSlot < 0) return;
+    this.fanPaths[this.fanPointed]?.classList.remove('pointed');
+    this.fanLabels[this.fanPointed]?.classList.remove('pointed');
+    this.fanPointed = index;
+    this.fanPaths[index]?.classList.add('pointed');
+    this.fanLabels[index]?.classList.add('pointed');
+    const slot = this.views[this.fanSlot],
+      ammo = this.fanAmmos[index];
+    describe(this.centre, ammo ? { name: slot.name, ammo: ammo.name, icon: ammo.icon } : slot);
+    if (!ammo) {
+      const hint = document.createElement('small');
+      hint.textContent = 'Move out for ammo';
+      this.centre.append(hint);
+    }
+  }
+
+  /** Folds the fan away, if one is open. */
+  closeFan() {
+    if (this.fanSlot < 0) return;
+    for (const el of [...this.fanPaths, ...this.fanLabels]) el.remove();
+    this.fanPaths = [];
+    this.fanLabels = [];
+    this.fanSlot = this.fanPointed = -1;
+    this.el.classList.remove('fanned');
+  }
+
   /** Hides the wheel. */
   hide() {
+    this.closeFan();
     this.holding = null;
     this.pointed = -2; // so the middle empties even when nothing was pointed at
     this.point(-1, 0, 0); // and the middle goes quiet, so a screen reader doesn't find it later

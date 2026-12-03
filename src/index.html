@@ -157,7 +157,7 @@ body { isolation: isolate; }
 /* the pickadoll lab's weapon wheel (#526): a ring of slices round the middle while Q or the weapon button is held. The
    slice pointed at turns gold, the one you hold is outlined, and the disc in the middle names the one pointed at, or
    what you hold. It comes in a little slower than it goes */
-#lab-wheel { --size: min(86vmin, 360px); position: absolute; left: 50%; top: 50%; width: var(--size); aspect-ratio: 1; translate: -50% -50%;
+#lab-wheel { --size: min(80vmin, 360px); position: absolute; left: 50%; top: 50%; width: var(--size); aspect-ratio: 1; translate: -50% -50%;
   pointer-events: none; opacity: 0; visibility: hidden; }
 #lab-wheel.open { opacity: 1; visibility: visible; }
 @media (orientation: portrait) { #lab-wheel { top: 55%; } }   /* clear of the HUD's buttons down the right, and still above the joystick */
@@ -174,7 +174,7 @@ body { isolation: isolate; }
 #lab-wheel .ammo svg { position: static; width: 13px; height: 13px; flex: none; }
 #lab-wheel .slot.pointed { color: #1a1a14; }
 #lab-wheel .slot.pointed .ammo { opacity: 1; }
-#lab-wheel .centre { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: calc(var(--size) * .3); margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px;
+#lab-wheel .centre { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: calc(var(--size) * .33); margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px;
   text-align: center; color: var(--ink); }
 #lab-wheel .centre b { font-size: 20px; }
 #lab-wheel .centre .ammo { font-size: 13px; }
@@ -183,11 +183,21 @@ body { isolation: isolate; }
 #lab-wheel .dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--gold);
   translate: calc(var(--x, 0) * var(--size) * .15) calc(var(--y, 0) * var(--size) * .15); }
 #lab-wheel .dot.dead { opacity: .35; }
+/* held on a slot, its ammo fans out in small slices just beyond the ring, and the rest of the ring steps back */
+#lab-wheel path.fan { fill: rgba(16, 20, 15, .7); }
+#lab-wheel path.fan.pointed { fill: var(--gold); }
+#lab-wheel.fanned path.slice:not(.pointed), #lab-wheel.fanned .slot:not(.pointed) { opacity: .45; }
+#lab-wheel .fan-item { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
+  font: 600 12px/1 var(--body); color: var(--ink); transform: rotate(var(--turn)) translateY(calc(var(--size) * -.5675)) rotate(calc(-1 * var(--turn))); }
+#lab-wheel .fan-item svg { position: static; width: 15px; height: 15px; flex: none; }
+#lab-wheel .fan-item.pointed { color: #1a1a14; }
+@keyframes fan-in { from { opacity: 0; } }
 #stage:has(#lab-wheel.open) #toast { visibility: hidden; }   /* a toast would cover the top of the wheel */
 @media (prefers-reduced-motion: no-preference) {
   #lab-wheel { transition: opacity .08s ease-in, visibility 0s .08s; }
   #lab-wheel.open { transition: opacity .14s ease-out; }
-  #lab-wheel path, #lab-wheel .slot { transition: fill .08s, color .08s; }
+  #lab-wheel path, #lab-wheel .slot { transition: fill .08s, color .08s, opacity .08s; }
+  #lab-wheel path.fan, #lab-wheel .fan-item { animation: fan-in .12s ease-out both; }
 }
 #p-aim[aria-pressed="true"] { background: var(--gold); color: #1a1a14; }
 /* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */

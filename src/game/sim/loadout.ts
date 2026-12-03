@@ -55,6 +55,26 @@ export function pointedSlot(dx: number, dy: number, count: number, deadPx: numbe
   return ((Math.round(turn * count) % count) + count) % count;
 }
 
+/** How much of a turn each ammo of the fan takes: the ammos a slot can hold fan out beyond the ring, side by side. */
+export const FAN_ITEM_TURN = 0.07;
+
+/**
+ * The ammo pointed at in the fan of `count` ammos round the slot at `slotTurn` (a share of a turn clockwise from the
+ * top), by a pointer at dx, dy: the one nearest its direction, so a pointer past either end takes that end's.
+ */
+export function pointedFan(dx: number, dy: number, slotTurn: number, count: number): number {
+  if (count <= 0) return -1;
+  let off = Math.atan2(dx, -dy) / (2 * Math.PI) - slotTurn;
+  off -= Math.round(off); // the shorter way round, from -½ to ½ a turn
+  const i = Math.round(off / FAN_ITEM_TURN + (count - 1) / 2);
+  return Math.min(count - 1, Math.max(0, i));
+}
+
+/** The slots with slot i's ammo changed: a slot is changed by its own choice, so the others are left as they are. */
+export function withAmmo(slots: readonly Loadout[], i: number, ammo: AmmoId): Loadout[] {
+  return slots.map((s, k) => (k === i && s.weapon !== null ? { ...s, ammo } : s));
+}
+
 /** Where the wheel's pointer goes after a move: it follows the mouse or the finger, but no further out than reachPx. */
 export function movePointer(p: { x: number; y: number }, dx: number, dy: number, reachPx: number): void {
   p.x += dx;
