@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CAT_COLS,
-  type Cat,
-  type CatCar,
-  type CatColony,
-  canTend,
-  catParts,
-  seatOnGround,
-} from '../../../src/game/cats';
+import { CAT_COLS, type Cat, type CatCar, type CatColony, canTend, catParts, seatOnGround } from '#game/cats';
 import { type CollideStub, colony, run } from './cat-colony';
 
 // pets until the cat asks to be adopted; returns how many tries it took
@@ -297,6 +289,31 @@ describe('your cat rides along', () => {
     const at = landing({ water: beside, wall: any(behind, ahead, yours) });
     expect(at.right).toBeLessThanOrEqual(0.5);
     expect(Math.hypot(at.right, at.back)).toBeLessThan(3);
+  });
+
+  it('stops short out of petting reach rather than land beside you', () => {
+    // you stand behind the car, with water on the far side and ahead: the dry spots are all within reach of you
+    const you = { right: -0.6, back: 3.2 },
+      at = landing({ water: any(beside, ahead), you });
+    expect(Math.hypot(at.right - you.right, at.back - you.back)).toBeGreaterThan(1.6);
+  });
+
+  it('stops as far from the car as it gets when every way is walled off', () => {
+    const at = landing({ wall: any(beside, behind, ahead, yours) });
+    expect(Math.hypot(at.right, at.back)).toBeGreaterThan(2);
+  });
+
+  it("doesn't hop across a ditch", () => {
+    const ditch = (p: Place) => p.back > 2 && p.back < 2.6;
+    const at = landing({ wall: beside, water: ditch });
+    expect(at.right).toBeCloseTo(0);
+    expect(at.back).toBeCloseTo(-3.2); // ahead
+  });
+
+  it('lands on dry ground behind a car driven nose first into the water', () => {
+    const at = landing({ water: p => p.back < 1 || beside(p) }); // its middle and its far side in the lake
+    expect(at.right).toBeCloseTo(0);
+    expect(at.back).toBeCloseTo(3.2);
   });
 
   it('makes a stray on the EPA flak hop off', () => {
