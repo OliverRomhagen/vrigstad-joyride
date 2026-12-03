@@ -27,6 +27,11 @@ mindmap
       EPA-dunk and EPA-gänget
       Raggare in Moheda
       Dansband
+      Gross on purpose: gas, farts, burps
+      EPA-raggare on energy drinks
+    Who you play
+      Classes, maybe
+      Skills that grow
 ```
 
 ## Touchstones
@@ -37,8 +42,8 @@ Games, and one culture, whose feel we want a piece of. Each piece is something a
 - **Borderlands:** weapons with personalities and silly names, made by makers you recognise at a glance, loud on purpose.
 - **Sly 3:** a crew of oddballs, gadgets, and a plan that runs in clear steps, each one a small game of its own.
 - **South Park: The Stick of Truth** (and the other South Park games): wacko, but you always know what happens next and why; everyday things become weapons and quests; the people you meet remember what you did.
-- **The Sims:** default builds you start from and change, a house or an outfit; the default is a starting point, not a ceiling.
-- **Swedish car culture,** treated with love: EPA-traktorer and EPA-dunk, raggare and their meets, Norway's rånare, dansband.
+- **The Sims:** default builds you start from and change, a house or an outfit; the default is a starting point, not a ceiling. Its build mode matters too: the builder tool for fixing and placing things in the village ([#779](https://github.com/OliverRomhagen/vrigstad-joyride/issues/779)) is a developer's tool for now, and could become the players' own build mode later.
+- **Swedish car culture,** treated with love: EPA-traktorer and EPA-dunk, raggare and their meets, Norway's rånare (their raggare), dansband. And the Ronny & Ragge kind of raggare (the Swedish TV comedy duo): loud, a bit disgusting and proud of it, with stripes on the Ford, farting and bellowing.
 
 ## The look
 
@@ -53,8 +58,16 @@ Games, and one culture, whose feel we want a piece of. Each piece is something a
 
 - **Driving comes first.** The car, the drift and the police chase are the core loop: a car should feel heavy and a little loose, a crash should be a laugh and a jolt, and losing the police should be a thrill, not a chore.
 - **Every action answers.** A hit already does (ticks, splats, people reacting); firing barely does yet: a sound, a small kick and a puff at the muzzle are the next steps.
-- **Silly, not cruel.** Gegga, dans, a stare: people react with humour, nobody really dies. Making people dance is what players have said they like most so far, so it is an effect worth building on.
-- **Build your own, proposed.** A weapon's tiers as **default builds**: a gun is a body with a few slots for parts (the barrel, the glass its ammo sits in, the gas bottle that drives it, the sight), parts from different makers mix, and a legendary is a unique part. A part changes how it shoots; the ammo changes what a hit does. The same thinking could reach cars ([#3](https://github.com/OliverRomhagen/vrigstad-joyride/issues/3)) and clothes.
+- **Silly, not cruel.** Gegga, dans, a stare: people react with humour, nobody really dies. Making people dance is what the people who have played it so far say they like most, so it is an effect worth building on.
+- **Build your own, proposed.** A weapon's tiers as **default builds**: a gun is a body with a few slots for parts (the barrel, the glass its ammo sits in, the gas bottle that drives it, the sight), parts from different makers mix, and a legendary is a unique part. A part changes how it shoots; the ammo changes what a hit does. The same thinking could reach cars ([#3](https://github.com/OliverRomhagen/vrigstad-joyride/issues/3)) and clothes; a plan for one way to build both cars and weapons is in [#918](https://github.com/OliverRomhagen/vrigstad-joyride/pull/918).
+- **EPA-raggare and raggare play their own way, proposed.** Dans is their best effect, but dans every time gets dull, so they get more than one trick. Ours, like Ronny & Ragge, are proud of being disgusting: gas, farts and burps as weapons (a hot-water bottle of gas, a burp horn, a stink ammo, drafted in the workshop). The EPA-raggare live on energy drinks, so their side plays fast, explosive and in your face; the raggare's is louder and slower, chrome, a whitewall drum and dansband.
+
+## Who you play, proposed
+
+Two ideas we have talked about, for later and not for the weapons now (a weapon is built from parts, whoever holds it):
+
+- **Classes:** a few kinds of player, each with its own way to play, such as jägare (hunters), EPA-raggare, raggare and Jönköpingsbor (people from Jönköping, the city up the road). In multiplayer, a team with mixed classes has more to do together, and a rivalry between them is a game in itself.
+- **A skill system:** you get better at what you do, such as driving, shooting or digging, rather than buying it.
 
 ## Sound and voices
 
@@ -64,7 +77,7 @@ Games, and one culture, whose feel we want a piece of. Each piece is something a
 ## Lines we don't cross, proposed
 
 - Real people only with the maintainers' go-ahead, and never in a mean or embarrassing way (AGENTS.md, [#9](https://github.com/OliverRomhagen/vrigstad-joyride/issues/9)); this proposes the same for bands and artists.
-- Real places are fine, and the jokes stay affectionate: Moheda as much as Vrigstad.
+- Real places are fine, and the jokes stay affectionate: Moheda and Jönköping as much as Vrigstad.
 - No real songs or recordings: a nod to a title at most, and our own music in the style.
 - No brand names or logos: a pine-tree air freshener, never the brand.
 - No hate symbols, even where a real scene uses them (the Confederate flag at some raggare meets).
@@ -76,3 +89,6 @@ Games, and one culture, whose feel we want a piece of. Each piece is something a
 - Are the makers the way to go, and do cars and clothes have makers too?
 - How much grit: the models' colours a little darker, a grade over the whole game, or both?
 - How far does "build your own" go before it gets in the way of picking something up and playing?
+- Classes: which ones, what does each change (how you play, what you start with, who likes you), and can you switch?
+- Skills: what grows with use, and how does it sit beside classes and builds without one making the others pointless?
+- How gross is too gross for "(almost) everyone"?
