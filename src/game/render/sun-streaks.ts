@@ -36,9 +36,6 @@ const LOW_SUN_Y = 0.35,
 const DISC_DIST_M = 2000; // inside the sky dome (3000 m) and the far plane; nearer things hide the disc
 const DISC_SIZE = 0.19; // the disc sprite's width over its distance: the lab's 29 at 150
 
-/** `?sunrays=`: `off` leaves out the streaks and the sun disc, for comparing with them on. */
-export const SunraysSetting = { OFF: 'off' } as const;
-
 export interface SunStreakOptions {
   /** unit direction to the sun; shared, not copied */
   sunDir: THREE.Vector3;

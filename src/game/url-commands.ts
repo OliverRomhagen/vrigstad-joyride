@@ -4,16 +4,15 @@
 // in its query string, where you are and how to reload. docs/console.md.
 
 import { LAB_EXPERIMENTS, withParam } from '#lab/flags';
-import { CLOUD_COVERS, CloudQuality } from '#world/clouds';
+import { CLOUD_COVERS, CloudQuality, CloudsSetting } from '#world/clouds';
 import { DetailLevel } from '#world/mesh/tree-models';
 import { VegetationQuality } from '#world/mesh/vegetation-renderer';
 import { LightsMode } from './car-lamps';
 import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
-import { CycleSetting, clockTime, DAWN_H, DUSK_H } from './day-cycle';
+import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
 import { GpuBackend } from './render/gpu-backend';
-import { SunraysSetting } from './render/sun-streaks';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
 export interface UrlCommandDeps {
@@ -57,7 +56,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: `the hour the day starts at, ${DAWN_H} to ${DUSK_H}: 16.5 or 16:30`,
     },
     { key: 'cycle', values: Object.values(CycleSetting), help: 'hold the clock' },
-    { key: 'clouds', values: [...CLOUD_COVERS, 'off'], help: 'cloud cover' },
+    { key: 'clouds', values: [...CLOUD_COVERS, ...Object.values(CloudsSetting)], help: 'cloud cover' },
     { key: 'cloudQuality', values: Object.values(CloudQuality), help: 'cloud detail' },
     { key: 'cloudSeed', help: 'which clouds: a whole number' },
     { key: 'cloudSoft', help: 'cloud softness, 0.3 to 3' },
@@ -75,7 +74,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     {
       key: 'debug',
       values: Object.values(DebugView),
-      help: 'tint by evidence, source or context, or show coords',
+      help: 'tint by evidence, source or context, show coords or outline plots',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },

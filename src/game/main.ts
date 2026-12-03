@@ -109,11 +109,11 @@ import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
-import { CycleSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
+import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
 import { DebugView } from './debug-view';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
-import { SunStreaks, SunraysSetting } from './render/sun-streaks';
+import { SunStreaks } from './render/sun-streaks';
 
 (async function () {
 'use strict';
@@ -246,7 +246,7 @@ const allTreeSpots = addTrees(scene, forestSpots, street.layout.trees, heightfie
 ground.bakeTreeShadows(allTreeSpots, blobTex);
 
 // ---------- plots: the ground each house owns and its driveway, inferred (#401); only drawn by ?debug=plots so far ----------
-if (new URLSearchParams(location.search).get('debug') === 'plots') {
+if (new URLSearchParams(location.search).get('debug') === DebugView.PLOTS) {
   const t0 = performance.now(), fronts = houseFronts(D, roads, () => true);
   const plots = layoutPlots({ data: D, roads, buildings, fronts, inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(street.sides[ri], side), R[ri].c) });
   scene.add(new PlotOutlines(plots, groundAt).mesh);
@@ -404,7 +404,7 @@ const vegetation = (function () {
   const t0 = performance.now(), params = new URLSearchParams(location.search);
   const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
-  const lod = ({ near: DetailLevel.NEAR, medium: DetailLevel.MEDIUM, far: DetailLevel.FAR } as Record<string, DetailLevel>)[params.get('lod') ?? ''];
+  const lod: DetailLevel | undefined = DetailLevel[(params.get('lod') ?? '').toUpperCase() as keyof typeof DetailLevel];   // DetailLevel's names in lower case, as url lists them
   const debug = params.get('debug') === DebugView.VEGETATION;
   const draw = new VegetationRenderer(layout.placements, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), quality, forceLevel: lod, tint: debug ? p => VEG_DEBUG_TINT[p.context] : undefined });
   scene.add(...draw.meshes);
