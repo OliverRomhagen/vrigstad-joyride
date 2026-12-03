@@ -1,78 +1,141 @@
 # The weapons as paintball guns: drafts
 
-Models for the guns, to look at and change before anything goes into the game. Today every gun in the hand is one
-dark box. Nothing here is decided.
+Models for the weapons, to look at and change before anything goes into the game. Today every weapon in the hand is
+one dark box. Nothing here is decided.
 
-The idea: plainly paintball guns, a little fantastical, village-built, with hoses and the paintballs in a small
-container on the gun itself. Each is shown alone, and in the player's hand with the arm at its real size (the grip is
-inside the fist).
+The idea: plainly paintball guns, a little fantastical, village-built, with hoses and the paintballs in glass on the
+gun itself. The guns are shown alone, and the pistol and the sprayer also in the player's hand, with the arm at its
+real size (the grip is inside the fist).
 
-## Three guns, three tiers each
+## The thread: makers
 
-A gun keeps its body and grip in one colour, and what is bolted on grows as it is upgraded.
+Every family of weapons is made by someone in Vrigstad, and you can tell who from one colour and one shape, the
+way a gun's maker tells you what it's like before you fire it. Loud and full of character, in the game's own look.
 
-### The pistol
+| Maker | Looks like | Makes |
+|---|---|---|
+| Kiosken | glossy red plastic, kiosk-yellow trim, a sweet dispenser | the pistol |
+| Skroten (Plåt-Pelle) | rust primer welded to a grey-blue sheet that doesn't match, hose clamps | the sprayer, the fotanglar |
+| Jaktlaget | wood, hunter green, orange baler twine | the rifle, Gamla Bettan |
+| Smedjan | black iron and pale ash | the shovel, the shotgun (no draft yet) |
 
-**Pistol 1** is the plain one: a short thin barrel, three paintballs in a row in a tube along the top, a bare gas
-cartridge and steel fittings.
+What every weapon shares:
+
+- The ammo shows in glass, all of it in the loaded ammo's colour. The drafts show the pink one.
+- Every hose has a clamp ring at each end.
+- A tier means the same for every maker. Tier 1 is the bare gun, with steel fittings. Tier 2 has the maker's full
+  kit. Tier 3 has brass and one part that visibly works: a crank, spinning barrels, two legs.
+- A legendary is gold leaf, with one twist of its own. Gold is on nothing else.
+
+The art direction came from the repo's `art-director` agent.
+
+## The pistol (Kiosken)
+
+**Pistol 1, Ärtpuffra**, is the plain one: a short thin barrel, three paintballs in a tube along the top with yellow
+caps like a sweet dispenser, a bare gas cartridge and yellow grip cheeks.
 
 ![Pistol 1 alone](tier-1.png)
 ![Pistol 1 in the hand](tier-1-hand.png)
 
-**Pistol 2** has a full barrel with a ring at the muzzle, an upright jar of paintballs, a bigger gas bottle, a steel
-band bolted along its side and a wooden grip.
+**Pistol 2, Pickadoll**, has a full barrel with a ring at the muzzle, an upright jar with a yellow lid, a bigger gas
+bottle, a yellow stripe along its side and a wooden grip.
 
 ![Pistol 2 alone](tier-2.png)
 ![Pistol 2 in the hand](tier-2-hand.png)
 
-**Pistol 3** has a glass ball of paintballs, a bell at the muzzle, brass, a second hose and a pressure dial.
+**Pistol 3** is a gumball machine: a glass ball of paintballs with a crank on its collar, a bell at the muzzle,
+brass and a second hose.
 
 ![Pistol 3 alone](tier-3.png)
 ![Pistol 3 in the hand](tier-3-hand.png)
 
-### The air pistol
+**Trisspuffran**, the legendary, is the kiosk's scratch ticket as a gun: the third tier in gold leaf, a scratch
+card bolted to its left side with two symbols scratched free that match and a third still silver, a coin on a chain
+to scratch it with, and one golden ball among the pink. Any shot might win: a hit that floors anyone, or kronor.
 
-Long and thin, in cream: the sharpshooter's gun. Its paintballs lie in one glass tube along the gun's right side,
-level with the barrel. The glass stays small, and what grows is the aiming.
+![Trisspuffran alone](tier-4.png)
+![Trisspuffran in the hand](tier-4-hand.png)
 
-**Air pistol 1** has a plain tube of three, half a gas tube under the barrel and iron sights.
+## The sharpshooter (Jaktlaget)
 
-![Air pistol 1 alone](air-tier-1.png)
-![Air pistol 1 in the hand](air-tier-1-hand.png)
+The rifle, from Luftgevär to Älgstudsare: a wooden stock held to the shoulder, a long thin barrel, a glass tube of
+paintballs under it and a sling of orange baler twine on every tier. What grows is the aiming. It's held with two
+hands, which needs a pose of its own, so it isn't shown in the hand.
 
-**Air pistol 2** has a counted tube of four (a brass ring between each ball, a plunger at its front), a longer
-barrel, the gas tube at full length and a small scope.
+**Luftgevär** is beech, with iron sights.
 
-![Air pistol 2 alone](air-tier-2.png)
-![Air pistol 2 in the hand](air-tier-2-hand.png)
+![Luftgevär](rifle-tier-1.png)
 
-**Air pistol 3** has the same tube in a brass cage and a second one on the left side, the longest barrel with a
-weight at the muzzle, a full scope and two legs to rest it on.
+**Rifle 2** is walnut, with a longer barrel, a small scope, a green cheek rest and brass rings counting the balls.
 
-![Air pistol 3 alone](air-tier-3.png)
-![Air pistol 3 in the hand](air-tier-3-hand.png)
+![Rifle 2](rifle-tier-2.png)
 
-### The sprayer
+**Älgstudsare** has the longest barrel with a weight at the muzzle, a full scope, two legs, a horn tip on the
+fore-end, and a bolt handle that is an antler's tine.
 
-Short and boxy, in teal, the size of a machine pistol, for many shots fast. The grip stands straight under the middle
-of the body and a long glass magazine of paintballs hangs out of it, below the fist. The gas lies along the top, and
-each tier adds a barrel.
+![Älgstudsare](rifle-tier-3.png)
 
-**Sprayer 1** has one barrel and a short magazine of three.
+**Guldärtpuffran**, the legendary, is the long thin pistol its name promises, in gold leaf: a super scope for the
+surest aim in the game, a glass tube of golden peas on each side, and a radio aerial on the scope with a pea on its
+tip, as its fast peas find their way to a target.
 
-![Sprayer 1 alone](spray-tier-1.png)
-![Sprayer 1 in the hand](spray-tier-1-hand.png)
+![Guldärtpuffran](guldartpuffran.png)
 
-**Sprayer 2** has two barrels side by side and a magazine of five.
+## The sprayer (Skroten)
+
+Short and boxy, the size of a machine pistol, for many shots fast: two sheets that don't match welded into one body,
+rust primer in front and grey-blue behind. The grip stands straight under the middle and the paintballs hang out of
+it in glass, below the fist. The gas lies along the top, and each tier adds a barrel.
+
+**Kpisten** has one barrel and runs on a jam jar, screwed in by its red lid.
+
+![Kpisten alone](spray-tier-1.png)
+![Kpisten in the hand](spray-tier-1-hand.png)
+
+**Sprayer 2** has two barrels side by side, a magazine of five and a fire extinguisher for gas.
 
 ![Sprayer 2 alone](spray-tier-2.png)
 ![Sprayer 2 in the hand](spray-tier-2-hand.png)
 
-**Sprayer 3** has three barrels in a brass-ringed bundle, a magazine of seven that curves forward, a grip under the
-front and a second hose.
+**Sprayer 3** has three barrels in a brass-ringed bundle, which could take the Minigun's name, a magazine of seven
+that curves forward, a grip under the front, a squat gasol bottle and a second hose.
 
 ![Sprayer 3 alone](spray-tier-3.png)
 ![Sprayer 3 in the hand](spray-tier-3-hand.png)
+
+## Gamla Bettan (Jaktlaget)
+
+The legendary crossbow: an old dark walnut stock held together with a hose clamp, its bow a leaf spring off a Volvo
+in gold leaf (Plåt-Pelle helped), strung with orange baler twine. A glass quiver of gegga-tipped bolts lies along its
+right side, her name is painted on a cream band on the butt, and the stirrup at the front is a horseshoe, for luck.
+
+![Gamla Bettan](gamla-bettan.png)
+
+## The shovel (Smedjan)
+
+The first melee weapon, and what you dig treasure up with, so each tier digs better.
+
+**Shovel 1** has an ash shaft, a flat galvanised blade and a wrap of black tape.
+
+![Shovel 1](shovel-tier-1.png)
+
+**Shovel 2** has a black iron shaft, a pointed blade with treads for the foot, and a splat of gegga on its back.
+
+![Shovel 2](shovel-tier-2.png)
+
+**Shovel 3** has a brass edge on the point and a dowsing rod taped to the shaft: why it finds treasure.
+
+![Shovel 3](shovel-tier-3.png)
+
+## Fotanglar (Skroten)
+
+Bent nails welded at a knot, four legs so one always points up, with gegga-coloured tips so they read on asphalt.
+Drawn big, 0.14 m across, or they vanish from the chase camera. About 24 triangles each: in the game, every one
+thrown would be an instance of the one geometry (an InstancedMesh used as a ring, as the skid marks are), so a road
+full of them is one draw call.
+
+![One fotangel](fotangel.png)
+![Fotanglar on the road](fotanglar-road.png)
 
 ## Turn them yourself
 
@@ -80,8 +143,10 @@ front and a second hose.
 npx vite --config docs/plans/paintball-pistol/vite.config.mjs
 ```
 
-Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft in the menu and drag. The menu is a tree: a kind, a gun, then its tiers.
-`?model=2` opens a tier of the pistol directly, `?model=l2` one of the air pistol, `?model=s2` one of the sprayer, `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
+Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft in the menu and drag. The
+menu is a tree: a kind, a weapon, then its tiers. `?model=` opens one directly: `2`, `r2`, `s2` and `m2` are tiers of
+the pistol, the rifle, the sprayer and the shovel, `4` is Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, and
+`f1` and `f7` the fotanglar. `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
 has its own light.
 
@@ -106,40 +171,47 @@ also be exported to GLB and opened in Blender to sculpt by hand.
 
 Where these drafts are meant to go. A plan, not a decision: nothing here is built.
 
-The game has eleven weapons today, each a dark box in the hand. The plan is to cut them to four guns, each with a
-model in three tiers, and to keep today's names as the tiers' names where they fit:
+The game has eleven weapons today, each a dark box in the hand. The plan is to cut the guns to four, each with three
+tiers and a legendary you find rather than upgrade to, and to keep today's names where they fit:
 
-| Gun | Tier 1 | Tier 2 | Tier 3 | Draft |
+| Gun | Tier 1 | Tier 2 | Tier 3 | Legendary |
 |---|---|---|---|---|
-| The pistol | Ärtpuffra | Pickadoll | Guldärtpuffran | the pistol, above |
-| The sprayer | Kpisten | | | the sprayer, above |
-| The sniper | Luftgevär | | Älgstudsare | the air pistol, above |
-| The shotgun | Hagelbössa | | | none yet |
+| The pistol | Ärtpuffra | Pickadoll | | Trisspuffran |
+| The sharpshooter | Luftgevär | | Älgstudsare | Guldärtpuffran |
+| The sprayer | Kpisten | | (Minigun?) | |
+| The shotgun | Hagelbössa | | | |
 
-The Minigun and the Knallen have no place in the table yet. The sprayer's third tier, with its three barrels, could
-take the Minigun's name. The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun: they are
-set aside for now, not removed.
+Gamla Bettan is a legendary of her own, a crossbow; a bow line could lead up to her. The Knallen has no place yet.
+The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun; the fotanglar fit best thrown
+out of a car in a chase. The shovel is the first melee weapon (#338).
+
+How they're meant to play, from the `game-designer` agent: the gun is how it shoots, and a tier only makes it better
+at that. The ammo, its colour, is what a hit does. A mod at Plåt-Pelle (#610) only unlocks another ammo for a gun,
+not a third thing to upgrade. A legendary keeps one twist: Trisspuffran's jackpot, Guldärtpuffran's homing peas.
 
 ## To decide
 
 The plan's questions come first: nothing like it exists in the game yet, so they are settled before any of it is built.
 
 - Whether the tiers are the way to go, whether a tier is an upgrade of the gun you own or a weapon of its own, and
-  what in the game moves you from one to the next.
+  what in the game moves you from one to the next. Where each legendary is found.
 - How a weapon names its model, which the first model in the hand sets for every later one.
 - What the empty names in the table are, what each tier does better than the one before, and what each of the four
   guns does that the others don't.
-- The colours: barn red, cream and teal only because each gun needed one.
-- Should the balls in the glass take the colour of the ammo loaded, and drop as you fire?
+- Trisspuffran's odds and prizes: how often a shot wins, and whether kronor from it upset the economy.
 - Size: from the back of the body to the muzzle, the pistol is about 0.31 m at tier 1 and 0.38 to 0.39 m at tiers 2
-  and 3, the air pistol 0.44 to 0.52 m and the sprayer about 0.3 m. Big for handguns, so they read from the chase
-  camera. Too big?
+  to 4, Guldärtpuffran 0.52 m and the sprayer about 0.3 m; the rifle is 1 to 1.2 m with its stock, and the shovel
+  1.2 m. Big for handguns, so they read from the chase camera. Too big?
 
 ## Not done
 
 - None is in the game: the hand still holds the box. Putting one there is the first model of a kind, so how a weapon
   names its model is worth agreeing on first.
-- The other weapons (the shotgun, the thrown ones) have no draft and keep their boxes.
+- The rifle and Gamla Bettan need a two-handed pose, and the shovel a swing.
+- The shotgun has no draft, nor a bow.
+- The balls don't yet take the loaded ammo's colour in code: each draft paints them pink.
+- To check with the `technical-artist` agent before any of it goes into the game: whether the ink lines flicker on
+  the thinnest parts (the hoses, the legs, the aerial), and how the balls get the ammo's colour without a mesh each.
 - The draft model's code is formatted and linted by `npm run check`, but not typechecked there: `tsconfig.json`
   reads only `src/`. It typechecks by hand today.
 - Not seen under the game's own light or at the chase camera's distance.

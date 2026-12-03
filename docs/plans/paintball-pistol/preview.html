@@ -92,7 +92,7 @@ canvas {
 </style>
 <!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
      Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
-     The menu is a tree: a kind, a gun, then its tiers. Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft, ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
+     The menu is a tree: a kind, a gun, then its tiers. Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft (the ids are DRAFTS' in pickadoll-model.ts), ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -127,7 +127,7 @@ const toon = m => {
   if (!old.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
 };
 // The menu's tree: a branch has a name and what is under it, a leaf a name and the `?model=` it opens. The kinds are
-// the ones a workbench for every model would have (#863); only ranged weapons have drafts so far.
+// the ones a workbench for every model would have (#863); the weapons have drafts so far.
 const tiers = ids => ids.map((id, i) => ({ name: `Tier ${i + 1}`, id }));
 const MENU = [
   {
@@ -136,9 +136,23 @@ const MENU = [
       {
         name: 'Ranged',
         under: [
-          { name: 'Pistol', under: tiers(['1', '2', '3']) },
-          { name: 'Air pistol', under: tiers(['l1', 'l2', 'l3']) },
+          { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: '4' }] },
+          { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'gp' }] },
           { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
+          { name: 'Crossbow', under: [{ name: 'Gamla Bettan', id: 'g' }] },
+        ],
+      },
+      { name: 'Melee', under: [{ name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) }] },
+      {
+        name: 'Thrown',
+        under: [
+          {
+            name: 'Fotanglar',
+            under: [
+              { name: 'One', id: 'f1' },
+              { name: 'On the road', id: 'f7' },
+            ],
+          },
         ],
       },
     ],
