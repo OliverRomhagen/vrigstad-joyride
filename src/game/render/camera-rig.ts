@@ -20,8 +20,9 @@ const SHAKE_S = 0.45,
   SHAKE_MIN_M = 0.08,
   SHAKE_MAX_M = 0.5,
   SHAKE_PER_DMG_M = 1 / 150; // s it lasts; camera offset (m) at the smallest and largest hit, and per point of car damage
-const ZOOM_MIN = 0.6,
-  ZOOM_MAX = 2; // camera zoom (#208), times the normal camera distance
+/** the camera's closest zoom (#208), times the normal camera distance; zooming in past it enters first person (lab) */
+export const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 2; // and its furthest
 const RISE_K = 5; // 1/s: how fast the camera follows a new height under your feet (a car's roof, #451): 90% in about 0.45 s
 const HOP_FOLLOW = 0.3; // share of a hop's height the camera lifts with: some life in a jump, without the view bobbing
 
