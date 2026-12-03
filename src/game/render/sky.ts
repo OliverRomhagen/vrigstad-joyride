@@ -3,6 +3,7 @@
 // ray meets the layer and reads the cloud field there, so the clouds stay put in the world when the camera turns and
 // drift past with parallax when it moves. The field is src/world/clouds.ts's, mirrored in GLSL below.
 import * as THREE from 'three';
+import { approach } from '#game/sim/handling';
 import {
   CLOUD_ALTITUDE_M,
   CLOUD_CURVE,
@@ -11,6 +12,7 @@ import {
   CLOUD_SCALE_M,
   type CloudConfig,
   CloudQuality,
+  CloudsSetting,
   EROSION,
   evolveAt,
   octavesFor,
@@ -18,9 +20,8 @@ import {
   seedOffset,
   sunCover,
   windOffset,
-} from '../../world/clouds';
-import { srgb } from '../../world/three-legacy';
-import { approach } from '../sim/handling';
+} from '#world/clouds';
+import { srgb } from '#world/three-legacy';
 
 export interface SkyOptions {
   /** sRGB colours, used as written (colour management is off, see three-legacy.ts) */
@@ -139,7 +140,7 @@ export class Sky {
     this.cfg = { ...clouds };
     this.seed = seedOffset(clouds.seed);
     this.sunDir = sunDir;
-    const on = clouds.cover !== 'off';
+    const on = clouds.cover !== CloudsSetting.OFF;
     const preset = CLOUD_PRESETS[on ? (clouds.cover as keyof typeof CLOUD_PRESETS) : 'partly'];
     const material = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -187,7 +188,7 @@ export class Sky {
   update(camera: THREE.Vector3, timeS: number, dt: number) {
     this.mesh.position.copy(camera);
     this.timeS = timeS;
-    if (this.cfg.cover === 'off') return;
+    if (this.cfg.cover === CloudsSetting.OFF) return;
     const u = this.uniforms;
     u.camPos.value.copy(camera);
     windOffset(this.cfg, timeS, this.wind);

@@ -404,7 +404,7 @@ const vegetation = (function () {
   const t0 = performance.now(), params = new URLSearchParams(location.search);
   const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
-  const lod: DetailLevel | undefined = DetailLevel[(params.get('lod') ?? '').toUpperCase() as keyof typeof DetailLevel];   // DetailLevel's names in lower case, as url lists them
+  const lod: DetailLevel | undefined = DetailLevel[(params.get('lod') ?? '').toUpperCase() as keyof typeof DetailLevel];   // DetailLevel's names, in any case: url lists them in lower case
   const debug = params.get('debug') === DebugView.VEGETATION;
   const draw = new VegetationRenderer(layout.placements, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), quality, forceLevel: lod, tint: debug ? p => VEG_DEBUG_TINT[p.context] : undefined });
   scene.add(...draw.meshes);
