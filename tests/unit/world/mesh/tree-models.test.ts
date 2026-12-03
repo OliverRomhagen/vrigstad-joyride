@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DetailLevel, lobesOf, vegetationModel } from '../../../../src/world/mesh/tree-models';
-import { TEMPLATES, TreeArchetype } from '../../../../src/world/vegetation';
-import { VEGETATION_PALETTE } from '../../../../src/world/vegetation-palette';
+import { DetailLevel, lobesOf, vegetationModel } from '#world/mesh/tree-models';
+import { TEMPLATES, TreeArchetype } from '#world/vegetation';
+import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 
 const colour = (token: keyof typeof VEGETATION_PALETTE) => new THREE.Color(VEGETATION_PALETTE[token]);
 const kinds = [...Object.values(TreeArchetype), null];

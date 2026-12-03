@@ -3,7 +3,7 @@
 // envelope over the body, so while you sit in your own car its glass is hidden and its body clipped above the belt line
 // between the windscreen and the rear window; the interior builds the cabin's frame there. Reads the car and the view, never changes them.
 import * as THREE from 'three';
-import type { GameState, ViewState } from '../state';
+import type { GameState, ViewState } from '#game/state';
 import type { RenderedCar } from './car-meshes';
 import { DECAL_NODE } from './paint-decals';
 import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG } from './vehicle-registry';

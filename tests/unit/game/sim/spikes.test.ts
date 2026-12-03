@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HitKind } from '../../../../src/game/sim/shots';
+import { HitKind } from '#game/sim/shots';
 import {
   dropSpike,
   newSpikeStep,
@@ -11,7 +11,7 @@ import {
   stepSpikes,
   tyreHit,
   wheelOver,
-} from '../../../../src/game/sim/spikes';
+} from '#game/sim/spikes';
 
 const flat = () => 0;
 const spike = (x = 0, z = 0): Spike => ({ x, y: 0, z, turn: 0, leftS: SPIKE_S });

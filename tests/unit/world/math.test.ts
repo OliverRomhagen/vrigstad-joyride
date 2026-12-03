@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, wrap } from '../../../src/world/math';
+import { clamp, wrap } from '#world/math';
 
 describe('math', () => {
   it('clamps into a range', () => {

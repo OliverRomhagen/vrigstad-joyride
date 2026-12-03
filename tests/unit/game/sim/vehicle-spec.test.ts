@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { vehicleDefinition } from '../../../../src/game/render/vehicle-registry';
-import { type CarType, specFor, VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { vehicleDefinition } from '#game/render/vehicle-registry';
+import { type CarType, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 describe('specFor', () => {
   it('returns the type as it is when the model changes nothing', () => {

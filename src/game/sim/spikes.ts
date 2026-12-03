@@ -1,7 +1,7 @@
 // Fotanglar (#17, lab: pickadoll): spikes that lie where they were thrown for a while, and which tyre a shot bursts
 // (tyreHit). This file says where one comes to lie and who is on one each step; what that does to them (a limp, a
 // puncture, a hurt foot) is decided by the page module, ../pickadoll.ts. Plain data, metres and seconds.
-import { WHEEL, type Wheel } from '../cars';
+import { WHEEL, type Wheel } from '#game/cars';
 import type { Handling } from './handling';
 import { HitKind, type ShotHit } from './shots';
 
