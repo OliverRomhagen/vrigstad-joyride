@@ -106,7 +106,10 @@ const LAB_KEYS = {
 } as const;
 // the number keys, 1 to 9: each takes the slice in that place on the wheel, counted from the top clockwise, as the
 // `slot` command counts
-const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({ code: 'Digit' + (i + 1), label: String(i + 1) }));
+const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({
+  codes: ['Digit' + (i + 1), 'Numpad' + (i + 1)],
+  label: String(i + 1),
+}));
 // each ammo's icon, beside its name on the ammo button, so a glance tells which one is loaded: Lucide, as in the wiki
 const AMMO_ICONS: Record<AmmoId, IconNode> = {
   [AmmoId.GEGGA]: Egg,
@@ -345,6 +348,7 @@ export class Pickadoll {
   private wheelPointed = -1; // the slot the pointer is on, -1 for none
   private wheelPointedMs = -1; // performance.now() when the pointer came onto that slot: held there, its ammo fans out
   private fanPointed = -1; // the ammo pointed at in the open fan, -1 for none
+  private wheelAmmos: Ammo[][] = []; // the ammos each slot can hold, worked out as the wheel opens
   private wheelFinger = { id: -1, x: 0, y: 0, isTouch: false }; // the touch or click on the weapon button that holds it
   private isTriggerSpent = false; // the trigger was down while the wheel was open: it fires again only after a fresh pull
 
@@ -381,10 +385,16 @@ export class Pickadoll {
     // is (H and Q put a weapon away), and a key past the last slice does nothing
     for (const [i, key] of SLOT_KEYS.entries())
       g.input.addControl({
-        codes: [key.code],
+        codes: key.codes,
         ignoresRepeats: true, // the menus pick with these keys too: one held as a menu closes takes no slot
         press: () => {
-          if (!this.wheel.open && i < this.slots.length && heldSlot(this.slots, this.loadout) !== i)
+          // not while Q is down either: its tap would step on from the slot at once
+          if (
+            !this.wheel.open &&
+            this.wheelDownMs < 0 &&
+            i < this.slots.length &&
+            heldSlot(this.slots, this.loadout) !== i
+          )
             this.runFromInput(LAB_COMMANDS.SLOT, String(i + 1));
         },
       });
@@ -485,6 +495,7 @@ export class Pickadoll {
   private openWheel() {
     this.wheelPointer.x = this.wheelPointer.y = 0;
     this.wheelPointed = this.fanPointed = -1;
+    this.wheelAmmos = this.slots.map(slotAmmos);
     const held = this.loadout;
     this.wheel.show(
       this.slots.map((s, i) => ({ ...wheelView(s), key: SLOT_KEYS[i]?.label })),
@@ -517,7 +528,7 @@ export class Pickadoll {
     if (fan && far) index = this.wheelPointed;
     else if (fan && index !== this.wheelPointed) this.wheel.closeFan();
     const fanIndex =
-      fan && far && this.wheel.fanOpen ? pointedFan(p.x, p.y, index / n, slotAmmos(this.slots[index]).length) : -1;
+      fan && far && this.wheel.fanOpen ? pointedFan(p.x, p.y, index / n, this.wheelAmmos[index].length) : -1;
     // a finger covers the slice it moves onto: a tick under it says it changed (Android; iOS has no vibrate)
     if (isTouch && (index !== this.wheelPointed || fanIndex !== this.fanPointed) && (index >= 0 || fanIndex >= 0))
       navigator.vibrate?.(WHEEL_TICK_MS);
@@ -535,7 +546,7 @@ export class Pickadoll {
     const i = this.wheelPointed;
     if (!this.wheel.open || this.wheel.fanOpen || i < 0) return;
     if (performance.now() - this.wheelPointedMs < FAN_AFTER_S * 1000) return;
-    const ammos = slotAmmos(this.slots[i]);
+    const ammos = this.wheelAmmos[i];
     if (!ammos.length) return;
     this.wheel.openFan(
       i,
@@ -554,7 +565,7 @@ export class Pickadoll {
     if (downMs < 0) return;
     if (this.wheel.open) {
       const index = this.wheelPointed,
-        ammo = this.fanPointed >= 0 ? slotAmmos(this.slots[index])[this.fanPointed] : undefined;
+        ammo = this.fanPointed >= 0 ? this.wheelAmmos[index][this.fanPointed] : undefined;
       this.wheel.hide();
       if (picks && index >= 0) this.runFromInput(LAB_COMMANDS.SLOT, String(index + 1) + (ammo ? ' ' + ammo.id : ''));
     } else if (picks) this.runFromInput(LAB_COMMANDS.WEAPON, this.isStepBack ? WEAPON_BACK : undefined);
@@ -737,7 +748,8 @@ export class Pickadoll {
         run: ({ slot, ammo }) => {
           if (ammo !== undefined) {
             const i = Number(slot) - 1,
-              ammos = slot === SLOT_LAST ? [] : slotAmmos(this.slots[i]);
+              ammos = slot === SLOT_LAST ? null : slotAmmos(this.slots[i]);
+            if (!ammos) throw new UsageError('Only a numbered slot takes an ammo.');
             if (!ammos.some(a => a.id === ammo))
               throw new UsageError(
                 ammos.length

@@ -69,7 +69,7 @@ export class WeaponWheel {
   private fanPaths: SVGPathElement[] = [];
   private fanLabels: HTMLElement[] = [];
   private fanPointed = -1;
-  private slots: HTMLElement[] = [];
+  private slotLabels: HTMLElement[] = [];
   private views: readonly WheelSlot[] = [];
   private holding: WheelSlot | null = null;
   private pointed = -1;
@@ -93,6 +93,7 @@ export class WeaponWheel {
     this.centre = document.createElement('p');
     this.centre.className = 'centre';
     this.centre.setAttribute('aria-live', 'polite');
+    this.centre.setAttribute('aria-atomic', 'true'); // its lines are rebuilt together: read them as one
     this.el.append(this.slices, this.labels, this.dot, this.centre);
     parent.append(this.el);
   }
@@ -114,7 +115,7 @@ export class WeaponWheel {
       this.slices.insertBefore(path, this.slices.lastChild); // under the disc
       return path;
     });
-    this.slots = views.map((v, i) => {
+    this.slotLabels = views.map((v, i) => {
       const slot = document.createElement('div');
       slot.className = 'slot';
       slot.classList.toggle('held', i === held);
@@ -129,11 +130,12 @@ export class WeaponWheel {
       cap.style.setProperty('--turn', (i - 0.3) / n + 'turn'); // in the slice's corner, clear of its name
       return [cap];
     });
-    this.labels.replaceChildren(...this.slots, ...caps);
-    this.pointed = -2; // so point(-1) below draws the middle
-    this.point(-1, 0, 0);
+    this.labels.replaceChildren(...this.slotLabels, ...caps);
+    // shown before the middle is written: a screen reader doesn't read a live region that changes while hidden
     this.isOpen = true;
     this.el.classList.add('open');
+    this.pointed = -2; // so point(-1) below draws the middle
+    this.point(-1, 0, 0);
   }
 
   /** Marks the slot pointed at, -1 for none, and moves the dot to the pointer: x and y from -1 to 1 of its reach. */
@@ -143,10 +145,10 @@ export class WeaponWheel {
     this.dot.classList.toggle('dead', index < 0);
     if (index === this.pointed) return;
     this.paths[this.pointed]?.classList.remove('pointed');
-    this.slots[this.pointed]?.classList.remove('pointed');
+    this.slotLabels[this.pointed]?.classList.remove('pointed');
     this.pointed = index;
     this.paths[index]?.classList.add('pointed');
-    this.slots[index]?.classList.add('pointed');
+    this.slotLabels[index]?.classList.add('pointed');
     const v = this.views[index] ?? this.holding;
     if (!v) return this.centre.replaceChildren();
     describe(this.centre, v);
