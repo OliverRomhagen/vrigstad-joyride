@@ -12,6 +12,8 @@ describe('pixel ratio and antialiasing', () => {
   it('keeps multisampling below 2× and drops it at 2×', () => {
     expect(wantsMsaa(pixelRatio(false, 1))).toBe(true);
     expect(wantsMsaa(pixelRatio(true, 3))).toBe(true);
+    expect(wantsMsaa(pixelRatio(false, 1.25))).toBe(true);
+    expect(wantsMsaa(pixelRatio(false, 1.99))).toBe(true);
     expect(wantsMsaa(pixelRatio(false, 2))).toBe(false);
     expect(wantsMsaa(pixelRatio(false, 3))).toBe(false);
   });
