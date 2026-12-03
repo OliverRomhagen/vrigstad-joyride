@@ -38,7 +38,7 @@ Steps 1 to 3 are one draft PR from `main`. Step 4 needs the pickadoll, which onl
 
 - The Rapier world is simulation: no three.js, no DOM, so it goes in `src/game/sim/`, and the architecture checks apply from the first commit.
 - Drawing reads body positions from it and never writes to them (architecture rule 2).
-- Rapier wants a fixed time step, and our loop has none yet ([#49](https://github.com/OliverRomhagen/vrigstad-joyride/issues/49)). The trial steps it at a fixed 1/60 s, catching up when a frame is long. What that teaches us goes into #49.
+- Rapier wants a fixed time step. It steps with the game's rules, one Rapier step in each of the game's fixed 1/60 s steps (`src/game/sim/fixed-step.ts`, [#49](https://github.com/OliverRomhagen/vrigstad-joyride/issues/49)).
 
 ## What we measure
 
@@ -59,11 +59,11 @@ And by eye: does a mailbox you drive into look and feel right? Screenshots or a 
 - **Props join the world only near a moving car.** Rapier pairs every body with any shape whose bounds overlap its own, and on uneven ground the ground's bounds overlap everything, so 1,660 mailboxes and bins sleeping in the world all woke on the first step. Instead a prop joins when a moving car comes within 12 m, and leaves again once nothing has been within 32 m of it for a second, unless it has been knocked. Kept for good, traffic had brought 277 props into the world after 90 s, and the step had grown by a quarter.
 - **A prop is anchored until a car reaches it.** A tall, narrow box on a slope tips over by itself once it can move. So a prop joins as a fixed body, exactly where it is drawn, as a mailbox on its post. It comes loose one physics step before a car's capsule reaches it, so the car pushes it. Loosened only once the car touched it, a fast or glancing hit found the car already inside the box, and Rapier pushed it out sideways: at 90 km/h, 0.6 m off the car's middle, the mailbox didn't move. Untouched props never move and stay in their batch of street furniture, so they cost no extra draw calls.
 - **The player knocks nothing loose.** A person is a kinematic body to Rapier, so it can't be pushed back: walking into a mailbox laid it flat and shoved it 3 m. Walking past one now leaves it standing; one already down still gets pushed.
-- **A frame's move is spread over its steps.** Below 60 fps the world runs two or three steps a frame (the loop caps a frame at 0.05 s), and Rapier gives a car the whole frame's move in the first of them. A car going 15 m/s at 15 fps threw a mailbox 50 m instead of 15 m. Each car and the player now cover their move evenly over the frame's steps, and one that is put far away (a respawn, *Gripen!*, getting out of a car) jumps there instead of sweeping across the village.
+- **Each step gets its own move.** Rapier gives a kinematic body the whole move it is told of in one step. When the trial still kept its own clock, below 60 fps it ran two or three steps a frame with the whole frame's move in the first, and a car going 15 m/s at 15 fps threw a mailbox 50 m instead of 15 m. Rapier now steps inside the game's own steps, so each step moves a car only as far as the game's rules did in that step. One that is put far away (a respawn, *Gripen!*, getting out of a car) jumps there instead of sweeping across the village.
 - **Measured** (`performance-analyst`, headless Chromium; "slowed" is the CPU slowed 4× as a rough stand-in for a phone, which leaves out a phone's GPU and network):
   - Rapier's file is 1.65 MB compressed and takes about 26 ms to load and start on its own (57 ms slowed). In the game it is ready about 2.5 s after the page's `load` event, behind the game's own start-up; the flag doesn't delay the first frame or Start.
   - Building the world took 66 ms (309 ms slowed) with the 2 m grid. With the grid ground the walls, 12,318 triangles, are most of what is left.
-  - The physics step took 0.3 to 0.5 ms a frame (1.1 to 1.9 ms slowed) at Torget and on a drive, running three steps a frame in headless Chrome's slow frames.
+  - The physics step took 0.3 to 0.5 ms a frame (1.1 to 1.9 ms slowed) at Torget and on a drive, running three steps a frame in headless Chrome's slow frames. That was measured while the trial kept its own clock, as all of a frame's steps; the test hook's `rapier.frameMs` measures the same now, moving the cars and people into the world included, while `rapier.stepMs` is only the frame's last step.
   - Rapier's memory was 10 MB with the 2 m grid, 48 MB with the drawn mesh's triangles; the JS heap grows about 6 MB.
   - Traffic brings about 470 props into the world in a minute. A loose prop on screen costs about 1.3 draw calls (its mesh and its shadow).
   - The page with the flag off grows 3.8 to 4.5 KB compressed.
@@ -104,7 +104,6 @@ A place to try the weapons on targets that fall (#545), with `?lab=pickadoll`: a
 - **People and the props near the player join only with `?lab=pickadoll`.** Without it, the world holds only the cars, the player and the props a car comes near, as in steps 1 to 3.
 - **People stand on the terrain** in Rapier's world, not on the curbs and floors the game draws them on: a shot at their feet can meet the ground first.
 - **Every player downloads it.** `vite.config.ts` writes `vendor/rapier.mjs` into `dist/` and every PR preview, 4.3 MB (1.65 MB compressed), and the game fetches it once the page has loaded, so the game starts without waiting for it. Until it has loaded, or if it fails to, nothing is knocked over and shots use their own checks.
-- **The time step is a stand-in for #49.** The trial keeps its own clock and spreads each frame's move over its steps because it came before the game's own fixed step (`src/game/sim/fixed-step.ts`, the same 1/60 s). The next part of #49 steps Rapier inside the game's steps, and its own clock goes.
 
 ## Questions for the decision
 

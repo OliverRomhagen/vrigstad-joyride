@@ -1,9 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { CarBody } from '../../../../src/game/sim/car-body';
-import { PHYSICS, registerPhysicsTunables } from '../../../../src/game/sim/physics-tunables';
-import { PHYSICS_STEP_S, PhysicsWorld, type PropSpec } from '../../../../src/game/sim/physics-world';
-import { Tunables } from '../../../../src/game/sim/tunables';
+import type { CarBody } from '#game/sim/car-body';
+import { STEP_S } from '#game/sim/fixed-step';
+import { PHYSICS, registerPhysicsTunables } from '#game/sim/physics-tunables';
+import { PhysicsWorld, type PropSpec } from '#game/sim/physics-world';
+import { Tunables } from '#game/sim/tunables';
 import { makeWorld } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());
@@ -76,9 +77,9 @@ describe('registerPhysicsTunables', () => {
     const w = new PhysicsWorld(RAPIER, { data: makeWorld({}), heightfield: flat, props: [mailbox(10, 0)] }),
       c = car(0);
     for (let i = 0; i < 45; i++) {
-      c.x += 15 * PHYSICS_STEP_S;
+      c.x += 15 * STEP_S;
       w.follow([c], null, c, null);
-      w.step(PHYSICS_STEP_S);
+      w.step();
     }
     c.x = 500;
     w.follow([c], null, c, null);
@@ -90,7 +91,7 @@ describe('registerPhysicsTunables', () => {
     const heightAfter = (g: number) => {
       const w = knocked();
       t.set('physics.gravity', g); // after the world was built, while the mailbox is on its way
-      for (let i = 0; i < 30; i++) w.step(PHYSICS_STEP_S);
+      for (let i = 0; i < 30; i++) w.step();
       const y = w.propPose(0, pose).y;
       w.dispose();
       t.reset();
@@ -101,10 +102,10 @@ describe('registerPhysicsTunables', () => {
 
   it("wakes the knocked props when gravity changes, so one that was asleep doesn't hang where it was", () => {
     const w = knocked();
-    for (let i = 0; i < 600; i++) w.step(PHYSICS_STEP_S);
+    for (let i = 0; i < 600; i++) w.step();
     expect(w.awakeProps).toBe(0); // landed and asleep
     t.set('physics.gravity', 30);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     expect(w.awakeProps).toBe(1);
     w.dispose();
   });
@@ -117,13 +118,13 @@ describe('registerPhysicsTunables', () => {
       c.x += 0.5; // props join only round a car that moves
       w.follow([c], null, c, null);
     }
-    w.step(PHYSICS_STEP_S);
+    w.step();
     w.knockProp(0, 10, 0.75, 0, 0, 0, 0);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     const body = (w as unknown as { propBodies: { angularDamping(): number }[] }).propBodies[0];
     expect(body.angularDamping()).toBe(2);
     t.set('physics.roll-damping', 0);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     expect(body.angularDamping()).toBe(0);
     w.dispose();
   });
