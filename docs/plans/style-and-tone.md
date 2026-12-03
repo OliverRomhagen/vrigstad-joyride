@@ -23,6 +23,7 @@ mindmap
     Build your own
       Default builds, not set levels
       Parts that mix like LEGO
+      A garage like Need for Speed
     Swedish car culture
       EPA-dunk and EPA-gänget
       Raggare in Moheda
@@ -43,6 +44,8 @@ Games, and one culture, whose feel we want a piece of. Each piece is something a
 - **Sly 3:** a crew of oddballs, gadgets, and a plan that runs in clear steps, each one a small game of its own.
 - **South Park: The Stick of Truth** (and the other South Park games): wacko, but you always know what happens next and why; everyday things become weapons and quests; the people you meet remember what you did.
 - **The Sims:** default builds you start from and change, a house or an outfit; the default is a starting point, not a ceiling. Its build mode matters too: the builder tool for fixing and placing things in the village ([#779](https://github.com/OliverRomhagen/vrigstad-joyride/issues/779)) is a developer's tool for now, and could become the players' own build mode later.
+- **GTA:** where the open world started: wanted stars, safehouses to lie low in ([#2](https://github.com/OliverRomhagen/vrigstad-joyride/issues/2)), minigames inside the world such as bowling and the arcade ([#11](https://github.com/OliverRomhagen/vrigstad-joyride/issues/11)), and a full-screen map ([#766](https://github.com/OliverRomhagen/vrigstad-joyride/pull/766)). We take its shape; the humour stays warmer than its satire.
+- **Need for Speed,** above all *Underground 2*, for the cars and modding: you roll into the garage, the camera shows the car off, and every part you pick shows on the car right away; paint, vinyls and stripes make it yours ([#3](https://github.com/OliverRomhagen/vrigstad-joyride/issues/3), [#441](https://github.com/OliverRomhagen/vrigstad-joyride/pull/441), [#442](https://github.com/OliverRomhagen/vrigstad-joyride/pull/442)). Ours is Plåt-Pelle's garage at Skroten ([#778](https://github.com/OliverRomhagen/vrigstad-joyride/pull/778)), with our own mechanics, look and names, and a proposed Raggarpoäng score in place of its star rating. *Most Wanted* is the model for a chase worth having: heat that builds, and ways to shake the police off.
 - **Swedish car culture,** treated with love: EPA-traktorer and EPA-dunk, raggare and their meets, Norway's rånare (their raggare), dansband. And the Ronny & Ragge kind of raggare (the Swedish TV comedy duo): loud, a bit disgusting and proud of it, with stripes on the Ford, farting and bellowing.
 
 ## The look
@@ -56,7 +59,7 @@ Games, and one culture, whose feel we want a piece of. Each piece is something a
 
 ## The feel
 
-- **Driving comes first.** The car, the drift and the police chase are the core loop: a car should feel heavy and a little loose, a crash should be a laugh and a jolt, and losing the police should be a thrill, not a chore.
+- **Driving comes first.** The car, the drift and the police chase are the core loop: a car should feel heavy and a little loose, a crash should be a laugh and a jolt, and losing the police should be a thrill, not a chore. The drift already borrows Mario Kart's mini-turbo: hold the slide and the sparks change colour, let go for a boost ([#174](https://github.com/OliverRomhagen/vrigstad-joyride/pull/174)).
 - **Every action answers.** A hit already does (ticks, splats, people reacting); firing barely does yet: a sound, a small kick and a puff at the muzzle are the next steps.
 - **Silly, not cruel.** Gegga, dans, a stare: people react with humour, nobody really dies. Making people dance is what the people who have played it so far say they like most, so it is an effect worth building on.
 - **Build your own, proposed.** A weapon's tiers as **default builds**: a gun is a body with a few slots for parts (the barrel, the glass its ammo sits in, the gas bottle that drives it, the sight), parts from different makers mix, and a legendary is a unique part. A part changes how it shoots; the ammo changes what a hit does. The same thinking could reach cars ([#3](https://github.com/OliverRomhagen/vrigstad-joyride/issues/3)) and clothes; a plan for one way to build both cars and weapons is in [#918](https://github.com/OliverRomhagen/vrigstad-joyride/pull/918).

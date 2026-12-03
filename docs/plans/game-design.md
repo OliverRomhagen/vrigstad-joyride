@@ -34,6 +34,18 @@ Add a row for your favourite: a game, one mechanic, why it fits, and what it cos
 | Sly 3 | A crew of oddballs and a heist plan in clear steps, each a small game | Gives quests a shape that's easy to follow, and the village's characters a job | Content more than code: each step is an activity |
 | South Park: The Stick of Truth | Everyday things as weapons and quests; wacko, but the chain of events is easy to follow | Our gegga, trisslott and EPA-traktorer are exactly that kind of everyday | None beyond writing |
 | The Sims | Default builds you start from and change | A car's tuning, an outfit or a weapon's tiers as ready-made builds, not a ceiling | A slot for each part, which the inventory ([#713](https://github.com/OliverRomhagen/vrigstad-joyride/issues/713)) has to hold |
+| GTA | Wanted stars, safehouses and minigames inside the world | Where our open world started ([#2](https://github.com/OliverRomhagen/vrigstad-joyride/issues/2), [#11](https://github.com/OliverRomhagen/vrigstad-joyride/issues/11)) | Built in part; each minigame is content of its own |
+| Need for Speed: Underground 2 | A garage where every part you pick shows on the car right away, with a score for how far it's built | The car modding at Skroten ([#3](https://github.com/OliverRomhagen/vrigstad-joyride/issues/3), [#441](https://github.com/OliverRomhagen/vrigstad-joyride/pull/441)) | Low: parts are meshes built from code; a camera that circles the car |
+| Need for Speed: Most Wanted | Heat that rises the longer a chase lasts, things to knock down on the police behind you, and spots to hide in while it cools | Gives the stars and the evade more to play with: a barn door, a stack of hay bales | Physics for what falls, which Rapier has |
+| Goat Simulator | A chaos sandbox: the physics is the joke | Behind the sandbox mode ([#544](https://github.com/OliverRomhagen/vrigstad-joyride/issues/544)) | Many physics objects at once |
+| Wind Waker, Red Dead Redemption 2 | A photo mode | Keeps the moments the game makes; the birding hobby builds on it ([#327](https://github.com/OliverRomhagen/vrigstad-joyride/issues/327)) | Low: a free camera and a screenshot |
+| DayZ, Rust | A shared world where players are each other's story: bases, raids, survival | Safehouse gangs ([#746](https://github.com/OliverRomhagen/vrigstad-joyride/issues/746)) | Needs multiplayer ([#1](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1)) |
+| The Simpsons: Hit & Run | A small comic town to drive around: a gag on every corner, things to collect, the townspeople's errands as missions | The nearest game to ours in shape: one known place, small and dense, driving between jokes | Content more than code |
+| Burnout 3 | Crashes as the reward: a slow crash camera, takedowns that score | "A crash should be a laugh and a jolt" | Slow motion has to fit the deterministic sim, as for Dead Eye |
+| Wreckfest, FlatOut | Racing where contact is the point, and wrecks that stay bent | Races at the Hagabanan cross track ([#765](https://github.com/OliverRomhagen/vrigstad-joyride/pull/765)) and the car damage we have | Damage is built; drivers that race aren't |
+| My Summer Car | A rural Nordic car built bolt by bolt, between chores, beer and the sauna | The closest cousin to our car culture, in Finland | Bolt by bolt is too fine for a phone: borrow its tone, not its depth |
+| Untitled Goose Game | A village and a to-do list of pranks; people react and put things right | Mischief without cruelty, and errands with a twist ([#720](https://github.com/OliverRomhagen/vrigstad-joyride/issues/720)) | Low: rules and reactions on what's already there |
+| Animal Crossing | A village on the real clock, with neighbours who remember you | The real-clock village ([#755](https://github.com/OliverRomhagen/vrigstad-joyride/issues/755)) and the village remembering you ([#702](https://github.com/OliverRomhagen/vrigstad-joyride/issues/702)) | Low |
 
 ## Ways to play
 
@@ -50,8 +62,8 @@ Newer issues replaced the first idea of three modes (Story, Versus, Sandbox). Wh
 
 A smaller set of rules that takes over for a while, in the world or in a quick mode. Ideas:
 
-- **A case:** a noir mystery in a cosy village. Question people, find clues, accuse someone.
-- **A party night:** friends play a board of short minigames around the village (the trisslott, bowling, the arcade).
+- **A case:** a noir mystery in a cosy village, as in Cluedo or Among Us. Question people, find clues, accuse someone.
+- **A party night:** friends play a board of short minigames around the village, Mario Party style (the trisslott, bowling, the arcade).
 - **Races, cops and robbers:** the quick modes. The cross track at Hagabanan is being built ([#765](https://github.com/OliverRomhagen/vrigstad-joyride/pull/765) and the PRs stacked on it); its race rules aren't.
 - **Hobbies:** collect-and-complete loops: photographing birds ([#327](https://github.com/OliverRomhagen/vrigstad-joyride/issues/327)), foraging for a herbarium ([#446](https://github.com/OliverRomhagen/vrigstad-joyride/issues/446)), digging up treasure ([#338](https://github.com/OliverRomhagen/vrigstad-joyride/issues/338)).
 
