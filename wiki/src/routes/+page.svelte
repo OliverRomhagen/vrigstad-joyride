@@ -209,8 +209,8 @@ const OLD_GAME_LINK_REDIRECT =
     <div class="ground">
       <div class="wrap credits">
         <span
-          >Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation:
-          Mapzen terrain tiles.</span
+          >Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
+          Elevation: Mapzen terrain tiles.</span
         >
         <span
           >Made with love for Vrigstad · <a href={DISCORD_URL}>Discord</a> · <a href={SOURCE_URL}>GitHub</a> ·
@@ -232,7 +232,13 @@ section {
   min-height: 100svh;
   display: grid;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky) 46%, color-mix(in srgb, var(--sky) 30%, var(--road)) 70%, var(--road) 100%);
+  background: linear-gradient(
+    180deg,
+    var(--sky-top) 0%,
+    var(--sky) 46%,
+    color-mix(in srgb, var(--sky) 30%, var(--road)) 70%,
+    var(--road) 100%
+  );
 }
 .hero::after {
   content: "";
