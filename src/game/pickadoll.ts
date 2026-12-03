@@ -943,7 +943,7 @@ export class Pickadoll {
     }
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     this.dance(dt);
-    this.stumble(dt);
+    this.hopStumbles();
     this.stepSpikes(dt);
   }
 
@@ -1342,8 +1342,12 @@ export class Pickadoll {
     this.g.crowd.stare(n, 0.1, STAGGER_STARE_S);
   }
 
-  // the stumbles, drawn over the crowd's own steps: quick at first and slowing, with a hop
-  private stumble(dt: number) {
+  /**
+   * On each of the game's steps, after the crowd's: moves the stumbling back, quick at first and slowing. A step's move,
+   * so the pedestrians' drawing smooths it between steps as it does their walk; moved every frame, it would show a frame
+   * late and only partly.
+   */
+  stepStumbles(dt: number) {
     for (let i = this.staggering.length - 1; i >= 0; i--) {
       const s = this.staggering[i];
       s.leftS -= dt;
@@ -1355,7 +1359,14 @@ export class Pickadoll {
         step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to STAGGER_BACK_M
       s.npc.x += s.dx * step;
       s.npc.z += s.dz * step;
-      this.hopFromGround(s.npc.mesh, Math.sin(Math.PI * t) * STAGGER_HOP_M);
+    }
+  }
+
+  // the stumbles' hop, drawn over the crowd's own pose every frame
+  private hopStumbles() {
+    for (const s of this.staggering) {
+      if (s.npc.down) continue;
+      this.hopFromGround(s.npc.mesh, Math.sin(Math.PI * (1 - s.leftS / STAGGER_S)) * STAGGER_HOP_M);
     }
   }
 }
