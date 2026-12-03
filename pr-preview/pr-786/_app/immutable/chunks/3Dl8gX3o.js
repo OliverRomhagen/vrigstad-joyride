@@ -1,1 +1,0 @@
-import{t as e}from"./B8J6kD6r.js";import"./Cw2Qe4gi.js";var t=e(`/`).replace(/\/?$/,`/`),n=`${t}play/`,r=`${t}map.html`,i=`https://github.com/OliverRomhagen/vrigstad-joyride`,a=`https://discord.gg/HcGzsUqY9h`;export{i,n,r,a as t};
