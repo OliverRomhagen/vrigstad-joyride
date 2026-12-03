@@ -35,12 +35,32 @@ export function pixelRatioParam(raw: string): number | null {
   return Math.min(PIXEL_RATIO_MAX, Math.max(PIXEL_RATIO_MIN, ratio));
 }
 
+/** Highest pixel ratio the game draws at with a mouse: a 3× screen gets 2×, which costs less and looks the same. */
+const MAX_PIXEL_RATIO = 2;
+/** Highest pixel ratio on a touch screen, whose GPU is a phone's. */
+const MAX_TOUCH_PIXEL_RATIO = 1.5;
 /**
- * Sets up the renderer: pixel ratio, shadows, colour space and tone mapping. The pixel ratio is the screen's, up to a
- * limit that keeps a phone's frame cheap, unless `pixelRatio` forces one (`?dpr=`, to raise the load for a measurement).
+ * Multisample antialiasing only below this pixel ratio: at 2× the extra pixels already hide the jaggies, and MSAA there
+ * was most of a WebGL frame (at Torget on a Mac, a typical frame 17.8 ms with it, 10.7 ms without).
  */
-export function setUpRenderer(renderer: THREE.WebGLRenderer, coarse: boolean, pixelRatio: number | null = null) {
-  renderer.setPixelRatio(pixelRatio ?? Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2));
+const MSAA_BELOW_PIXEL_RATIO = 2;
+
+/** The pixel ratio the game draws at, from the screen's and whether the pointer is coarse (touch). */
+export function pixelRatio(coarse: boolean, screenRatio: number) {
+  return Math.min(screenRatio || 1, coarse ? MAX_TOUCH_PIXEL_RATIO : MAX_PIXEL_RATIO);
+}
+
+/** Whether a renderer drawing at `ratio` (from pixelRatio) asks for multisample antialiasing, which is fixed when its context is made. */
+export function wantsMsaa(ratio: number) {
+  return ratio < MSAA_BELOW_PIXEL_RATIO;
+}
+
+/**
+ * Sets up the renderer: pixel ratio, shadows, colour space and tone mapping. The pixel ratio is pixelRatio's, unless
+ * `forcedRatio` forces one (`?dpr=`, to raise the load for a measurement).
+ */
+export function setUpRenderer(renderer: THREE.WebGLRenderer, coarse: boolean, forcedRatio: number | null = null) {
+  renderer.setPixelRatio(forcedRatio ?? pixelRatio(coarse, devicePixelRatio));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
