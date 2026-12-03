@@ -224,7 +224,9 @@ export interface PickadollDeps {
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
-  readonly firstPerson: boolean; // you look from your own eyes (lab: firstperson): the crosshair is in the middle, and aiming stays at your eyes
+  // you look from your own eyes (lab: firstperson): the crosshair is in the middle, aiming stays at your eyes, and the
+  // aim's pitch is handed back as you stop, so the view doesn't jump; null without the lab
+  readonly firstPerson: { readonly on: boolean; pitch: number } | null;
 }
 
 /** The lab's weapons: built once, stepped every frame. */
@@ -783,11 +785,13 @@ export class Pickadoll {
         ? 1
         : 0
       : clamp(this.aimK + (aiming ? 1 : -1) * AIM_IN_PER_S * dt, 0, 1);
-    const crossY = this.g.firstPerson ? 0 : CROSSHAIR_NDC_Y * (1 - this.aimK);
+    const crossY = this.g.firstPerson?.on ? 0 : CROSSHAIR_NDC_Y * (1 - this.aimK);
     if (crossY !== this.crossY) {
       this.crossY = crossY;
       this.crosshair.style.top = 50 - crossY * 50 + '%';
     }
+    const fp = this.g.firstPerson;
+    if (aiming && fp?.on) fp.pitch = this.aimPitch; // first person goes on from where the aim looked
     if (aiming) {
       player.h = view.camYaw; // you face where you aim, and walk sideways
       player.mesh.rotation.y = -player.h;
@@ -1018,7 +1022,7 @@ export class Pickadoll {
       this.isScoped = isScoped;
       this.scope.classList.toggle('on', isScoped);
       // through the scope you see from your own eye, so you are not in the picture
-      player.mesh.visible = !isScoped && !game.inCar && !this.g.inside && !this.g.firstPerson;
+      player.mesh.visible = !isScoped && !game.inCar && !this.g.inside && !this.g.firstPerson?.on;
     }
     if (this.aimK <= 0) {
       fx.aimCamera(0, 0, 0, 0, 0, 0, 0, 1);
@@ -1034,13 +1038,15 @@ export class Pickadoll {
       { x: px, z: pz } = player.mesh.position,
       ground = world.groundAt(px, pz);
     // through a scope, or in first person, you aim from your own eye
-    if (scope || this.g.firstPerson) {
+    if (scope || this.g.firstPerson?.on) {
       // forward of your middle, but back from a wall you stand against: nearer than the camera draws, the wall would
       // be cut away and you would look into the house
-      let fwd = SCOPE_FWD_M;
-      for (let d = 0; d < SCOPE_CLEAR_M; d += 0.15)
-        if (!this.clear(px + Math.sin(yaw) * (SCOPE_FWD_M + d), pz - Math.cos(yaw) * (SCOPE_FWD_M + d))) {
-          fwd = SCOPE_FWD_M + d - SCOPE_CLEAR_M;
+      // in first person without a scope the eye stays where first person puts it, so aiming doesn't push the view on
+      const ahead = scope ? SCOPE_FWD_M : 0;
+      let fwd = ahead;
+      for (let d = 0; scope && d < SCOPE_CLEAR_M; d += 0.15)
+        if (!this.clear(px + Math.sin(yaw) * (ahead + d), pz - Math.cos(yaw) * (ahead + d))) {
+          fwd = ahead + d - SCOPE_CLEAR_M;
           break;
         }
       const ex = px + Math.sin(yaw) * fwd,

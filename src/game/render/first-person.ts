@@ -3,7 +3,7 @@
 // up and down. In a car, in a house or in the garage the game's own camera takes over, and you come back to first
 // person when you step out. Reads the player and the view; turns only the view's yaw, as the game's own look does.
 import type * as THREE from 'three';
-import { clamp, wrap } from '../../world/math';
+import { clamp, wrap } from '#world/math';
 import type { GameState, ViewState } from '../state';
 import { ZOOM_MIN } from './camera-rig';
 
@@ -29,7 +29,8 @@ export interface FirstPersonDeps {
 export class FirstPerson {
   private readonly g: FirstPersonDeps;
   private isChosen = false; // zoomed in to first person; it shows whenever you are on foot
-  private pitch = 0; // rad above level
+  /** rad above level: the weapons lab's aim hands its own back when you stop aiming, so the view doesn't jump */
+  pitch = 0;
   private isHiding = false; // the body was hidden here, and is shown again here
   private readonly near: number;
 
@@ -82,7 +83,8 @@ export class FirstPerson {
       this.isHiding = false;
       return;
     }
-    if (!this.isHiding) {
+    // every frame, not once: stepping out of a car, the driver's view puts its own back after this has run (cockpit.ts)
+    if (camera.near !== NEAR_M) {
       camera.near = NEAR_M;
       camera.updateProjectionMatrix();
     }
