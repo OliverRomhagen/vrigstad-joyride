@@ -8,5 +8,7 @@ export const GAME_URL = import.meta.env.DEV
   ? import.meta.env.VITE_GAME_URL.replace(/\/?$/, '/')
   : resolve('/about').replace(/about$/, '');
 export const MAP_URL = `${GAME_URL}map.html`;
+// the live site, which serves what only the deploy puts there, such as media/
+export const LIVE_SITE_URL = import.meta.env.VITE_SITE_URL;
 export const SOURCE_URL = import.meta.env.VITE_SOURCE_URL;
 export const DISCORD_URL = import.meta.env.VITE_DISCORD_URL;

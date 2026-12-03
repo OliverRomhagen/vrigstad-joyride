@@ -1,11 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { mdsvex } from 'mdsvex';
 import { defineConfig } from 'vite';
 
+// the live site's address, from the repo's CNAME, the one place the domain is written. Set before Vite reads the
+// environment, so the pages get it as import.meta.env.VITE_SITE_URL like the addresses in wiki/.env; the shell can override it.
+process.env.VITE_SITE_URL ??= `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}/`;
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
-const LIVE_WIKI = 'https://oliverromhagen.github.io/vrigstad-joyride/wiki/';
+const LIVE_WIKI = `${process.env.VITE_SITE_URL}wiki/`;
 
 export default defineConfig({
   plugins: [
