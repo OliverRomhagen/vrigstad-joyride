@@ -2,10 +2,8 @@
 // the containers, the cars and the scrap heaps, the arrow signs by the road, and Plåt-Pelle, who turns to watch you come.
 // The layout comes from skroten-yard.ts; the static parts are baked into one mesh, so the yard costs a handful of draw calls.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
-import { col, srgb } from '../../world/three-legacy';
-import type { BoxPart } from '../box-part';
-import { SKROTEN_HOURS } from '../opening-hours';
+import type { BoxPart } from '#game/box-part';
+import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
   type Carport,
   CONTAINERS,
@@ -31,7 +29,9 @@ import {
   type YardLayout,
   yardFloorAt,
   yardToWorld,
-} from '../skroten-yard';
+} from '#game/skroten-yard';
+import { makeRnd } from '#world/random';
+import { col, srgb } from '#world/three-legacy';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { HAND_FONT } from './price-tags';

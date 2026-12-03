@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CarMode } from '../../../src/game/cars';
-import { SkrotenGate } from '../../../src/game/skroten-gate';
-import { inYard, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '../../../src/game/skroten-yard';
-import { BuildingIndex } from '../../../src/world/buildings';
-import type { WorldData } from '../../../src/world/data';
+import { CarMode } from '#game/cars';
+import { SkrotenGate } from '#game/skroten-gate';
+import { inYard, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '#game/skroten-yard';
+import { BuildingIndex } from '#world/buildings';
+import type { WorldData } from '#world/data';
 
 const DT = 0.05,
   CAR_R = 0.85,
