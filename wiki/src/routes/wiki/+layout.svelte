@@ -113,7 +113,7 @@ function drawer(dialog: HTMLDialogElement) {
   <ul>
     <li><a href={resolve('/wiki/map')} aria-current={here('/wiki/map') ? 'page' : undefined}>The map</a></li>
     <li><a href={resolve('/wiki/garage')}>The garage</a></li>
-    <li><a href={resolve('/about')}>About the game</a></li>
+    <li><a href={resolve('/')}>About the game</a></li>
   </ul>
 {/snippet}
 
