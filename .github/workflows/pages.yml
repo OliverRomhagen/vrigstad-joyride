@@ -50,8 +50,10 @@ jobs:
         with:
           folder: site
           branch: gh-pages
-          # one pattern per line; the site's pages too when it didn't build, so the live site keeps the last one that did
-          clean-exclude: ${{ steps.wiki.outcome == 'failure' && fromJSON('"pr-preview\nindex.html\nwiki\nabout\nabout.html\n_app"') || 'pr-preview' }}
+          # When the site didn't build, nothing is cleaned, so the live site keeps every page of the last one that did, a page
+          # added since included, with no list of them to keep up to date. The game's own files are written over as usual.
+          clean: ${{ steps.wiki.outcome == 'success' }}
+          clean-exclude: pr-preview
           # The default force push would drop a preview pushed to gh-pages since the checkout; rebase onto it instead
           force: false
       - if: steps.wiki.outcome == 'failure'
