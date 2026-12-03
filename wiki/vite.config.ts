@@ -34,7 +34,7 @@ export default defineConfig({
       // the game's build, so one deploy serves both: the marketing page at the root, the game at play/ and the wiki at wiki/.
       adapter: adapter({ pages: '../dist-site', assets: '../dist-site' }),
       extensions: ['.svelte', '.md', '.svx'],
-      // served next to the game on GitHub Pages: BASE_PATH=/vrigstad-joyride npm run build
+      // served next to the game, at the root of vrigstad-joyride.se; a PR preview: BASE_PATH=/pr-preview/pr-<n> npm run build
       paths: { base: (process.env.BASE_PATH ?? '') as '' },
       prerender: { handleHttpError: 'fail' },
     }),
@@ -44,8 +44,9 @@ export default defineConfig({
   server: { fs: { allow: ['..'] }, port: 5174, strictPort: true },
   resolve: {
     // the game's own code, which the infoboxes, tables and garage show, its world code, data and fonts: one path to each,
-    // so a move in src/ or data/ is an edit here and in tsconfig.json (for tsc and Fallow), and for #game/ also in the
-    // root's vitest.config.ts and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
+    // so a move in src/ or data/ is an edit here and in tsconfig.json (for tsc and Fallow), for #game/ and #world/ also in
+    // the root's package.json (`imports`, which the game's own code uses), and for #game/ in the root's vitest.config.ts
+    // and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
     // import can't leave wiki/
     alias: [
       { find: /^#game\//, replacement: fileURLToPath(new URL('../src/game/', import.meta.url)) },

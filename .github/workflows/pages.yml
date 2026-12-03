@@ -33,14 +33,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       # the site (the wiki at wiki/, the marketing page at about/) is built after the game, into dist-site/, and copied into dist/
-      # once it has built: the game's build empties dist/. Its links and its map embed follow the base path, the repository's
-      # page. A site that fails to build doesn't stop the game's deploy: the live site keeps the last one that built, and the run
-      # goes red after the deploy.
+      # once it has built: the game's build empties dist/. Built for the root, with no BASE_PATH: gh-pages' CNAME serves the site
+      # at vrigstad-joyride.se/, so its links to the game and the map start at /. A site that fails to build doesn't stop the
+      # game's deploy: the live site keeps the last one that built, and the run goes red after the deploy.
       - id: wiki
         continue-on-error: true
         run: npm ci --prefix wiki && npm run build --prefix wiki
-        env:
-          BASE_PATH: /${{ github.event.repository.name }}
       - if: steps.wiki.outcome == 'success'
         run: cp -r dist-site/. dist/
       # media/ holds the teaser the README links to on the live site; .nojekyll serves the files as they are

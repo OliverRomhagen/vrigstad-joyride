@@ -5,7 +5,7 @@ import type { Car } from './cars';
 export interface GameState {
   started: boolean; // Start was pressed
   paused: boolean; // the pause menu is open: the frames draw, nothing moves
-  clockS: number; // s since the page loaded, for hit cool-downs
+  clockS: number; // the game's time (s): the fixed steps run since the page loaded, so it stops while paused. For cool-downs and timers
   inCar: boolean;
   pcar: Car | null; // the car you drive, while inCar
   jumpQ: boolean; // set by a fresh Space / Jump press on foot, used up by the next frame: a held key (braking, then getting out) never jumps, a tap between frames isn't lost
