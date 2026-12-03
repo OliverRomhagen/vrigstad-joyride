@@ -76,7 +76,7 @@ npm run test:e2e
 
 ## Preview links
 
-A `feat` pull request gets a playable build at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, and a bot comments the link on the PR a minute or two after each push. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
+A `feat` pull request gets a preview of the whole site at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, with the game at `play/` under it, and a bot comments the links (the game, the front page, the wiki and the 3D map) on the PR a minute or two after each push. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
 
 To play several PRs together, add the `playtest` label to each and run **Actions → Playtest → Run workflow**: it merges them on top of `main` in a throwaway branch (`main` itself is not changed), oldest first, and deploys the result to `https://vrigstad-joyride.se/pr-preview/playtest/`. A PR that conflicts, or comes from a fork, is left out and named in the run's summary; one that merges but doesn't build fails the whole run, and the summary says to drop its label. There is one playtest link, so each run that deploys replaces the last; a run that merges nothing leaves the last one up. The build runs the labelled PRs' code and publishes it on the site, so only people with triage or write access, who can add labels, decide what goes in.
 
