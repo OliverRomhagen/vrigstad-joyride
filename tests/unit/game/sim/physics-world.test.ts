@@ -1,16 +1,16 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { CarBody } from '../../../../src/game/sim/car-body';
-import { PHYSICS } from '../../../../src/game/sim/physics-tunables';
+import type { CarBody } from '#game/sim/car-body';
+import { STEP_S } from '#game/sim/fixed-step';
+import { PHYSICS } from '#game/sim/physics-tunables';
 import {
   newSegmentHit,
-  PHYSICS_STEP_S,
   PhysicsWorld,
   type PhysicsWorldOptions,
   type PropPose,
   type PropSpec,
-} from '../../../../src/game/sim/physics-world';
-import { BuildingKind } from '../../../../src/world/data';
+} from '#game/sim/physics-world';
+import { BuildingKind } from '#world/data';
 import { makeWorld, square } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());
@@ -50,14 +50,14 @@ const car = (x: number, z = 0): CarBody => ({ x, z, h: Math.PI / 2, T: { lengthM
 const pose = (): PropPose => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
 const world = (heightfield: PhysicsWorldOptions['heightfield'], props: PropSpec[] = []) =>
   new PhysicsWorld(RAPIER, { data: makeWorld({}), heightfield, props });
-// drives a car east from x 0 at `speed` (m/s) for 1.5 s at `fps`, along z = `z`; returns how far the mailbox at (10, 0) went
-function drive(speed: number, z = 0, fps = 60) {
+// drives a car east from x 0 at `speed` (m/s) for 1.5 s, a step at a time, along z = `z`; returns how far the mailbox at (10, 0) went
+function drive(speed: number, z = 0) {
   const w = world(flat, [mailbox(10, 0)]),
     c = car(0, z);
-  for (let t = 0; t < 1.5; t += 1 / fps) {
-    c.x += speed / fps;
+  for (let t = 0; t < 1.5; t += STEP_S) {
+    c.x += speed * STEP_S;
     w.follow([c], null, c);
-    w.step(1 / fps);
+    w.step();
   }
   const p = w.propPose(0, pose());
   w.dispose();
@@ -82,7 +82,7 @@ function driveInto(prop: PropSpec) {
   for (let k = 0; k < 360; k++) {
     if (c.x < 8) c.x += 25 / 60;
     w.follow([c], null, c);
-    w.step(1 / 60);
+    w.step();
   }
   const p = w.propPose(0, pose());
   w.dispose();
@@ -181,7 +181,11 @@ describe('PhysicsWorld', () => {
         props: [{ ...mailbox(10, 0), baseY: groundAt ? CURB_M : 0, isTarget: true }],
       });
       w.knockProp(0, 10, 1.2, 0, 8, 0, 0); // a push at the top, along x
-      for (let t = 0; t < 3; t += 1 / 60) w.step(1 / 60);
+      // a frame a step, as at 60 fps: the cells beside its own are built a frame at a time
+      for (let t = 0; t < 3; t += 1 / 60) {
+        w.step();
+        w.buildRaisedGround();
+      }
       return { y: w.propPose(0, pose()).y, w };
     };
     // lying on any side, its middle is at least half its thinnest side (0.2 m deep) above what it lies on
@@ -195,9 +199,9 @@ describe('PhysicsWorld', () => {
     expect(hit.y).toBeCloseTo(CURB_M, 2);
     expect(hit.kind).toBe('ground');
     // once it is back on its stand, nothing needs the pavement, and it goes: a cast meets the terrain
-    for (let t = 0; t < 120 && onPavement.w.loosened.length; t += 1 / 60) onPavement.w.step(1 / 60);
+    for (let t = 0; t < 120 && onPavement.w.loosened.length; t += 1 / 60) onPavement.w.step();
     expect(onPavement.w.loosened).toEqual([]);
-    for (let t = 0; t < 2; t += 1 / 60) onPavement.w.step(1 / 60);
+    for (let t = 0; t < 2; t += 1 / 60) onPavement.w.step();
     expect(onPavement.w.castRay(5, 3, 5, 0, -1, 0, 10)).toBeCloseTo(3, 2);
     onTerrain.w.dispose();
     onPavement.w.dispose();
@@ -219,7 +223,7 @@ describe('PhysicsWorld', () => {
     // and the second's own cell must still be built before it falls
     w.knockProp(0, 31, 1.2, 31, 8, 0, 0);
     w.knockProp(1, 50, 1.2 + CURB_M, 50, 8, 0, 0);
-    w.step(1 / 60);
+    w.step();
     expect(w.castRay(60, 3, 60, 0, -1, 0, 10)).toBeCloseTo(3 - CURB_M, 2); // the pavement in its cell, beside it
     w.dispose();
   });
@@ -234,7 +238,7 @@ describe('PhysicsWorld', () => {
     c.x = -90; // it drives off, and someone stands at the mailbox, 100 m from it
     w.follow([c], null, c);
     w.followPeople([{ x: 10.6, z: 0, scale: 1 }], c);
-    for (let i = 0; i < 60; i++) w.step(PHYSICS_STEP_S);
+    for (let i = 0; i < 60; i++) w.step();
     expect(w.joined).toEqual([]);
     w.dispose();
   });
@@ -250,7 +254,7 @@ describe('PhysicsWorld', () => {
     w.knockProp(1, 10, 0.6, 15, 0, 0, 30);
     c.x = -90;
     w.follow([c], null, c);
-    for (let i = 0; i < 60; i++) w.step(PHYSICS_STEP_S);
+    for (let i = 0; i < 60; i++) w.step();
     expect(w.joined).toEqual([1]); // the anchored one has left; the knocked one stays until it's back on its stand
     expect(w.propPose(0, pose()).x).toBe(10); // back to data, standing where it's drawn
     w.dispose();
@@ -265,7 +269,7 @@ describe('PhysicsWorld', () => {
     w.knockProp(1, 10, 0.6, 1.5, 0, 0, 5); // tipped over beside the first
     c.x = -90;
     w.follow([c], null, c);
-    for (let i = 0; i < 60; i++) w.step(PHYSICS_STEP_S);
+    for (let i = 0; i < 60; i++) w.step();
     expect([...w.joined].sort()).toEqual([0, 1]); // else the knocked one could slide through where the first stood
     w.dispose();
   });
@@ -277,12 +281,11 @@ describe('PhysicsWorld', () => {
     c.x += 1;
     w.follow([c], null, c);
     w.knockProp(0, 10, 1.2, 0, 0, 20, 30); // up and away
-    for (let i = 0; i < 5; i++) w.step(PHYSICS_STEP_S);
+    for (let i = 0; i < 5; i++) w.step();
     const before = w.propPose(0, pose());
-    w.step(PHYSICS_STEP_S);
+    w.step();
     const after = w.propPose(0, pose());
-    w.step(PHYSICS_STEP_S / 2); // half a step: a 120 Hz frame with no step in it
-    const drawn = w.drawnPose(0, pose());
+    const drawn = w.drawnPose(0, 0.5, pose()); // half way to the next step: a 120 Hz frame with no step in it
     expect(after.z).not.toBeCloseTo(before.z, 2); // it moved in that step
     expect(drawn.z).toBeCloseTo((before.z + after.z) / 2, 6);
     expect(drawn.y).toBeCloseTo((before.y + after.y) / 2, 6);
@@ -292,7 +295,7 @@ describe('PhysicsWorld', () => {
 
   it('leaves the props out of the world until a car drives near, not the player', () => {
     const w = world(bumpy, [mailbox(10, 0), mailbox(60, 0)]);
-    for (let i = 0; i < 30; i++) w.step(PHYSICS_STEP_S);
+    for (let i = 0; i < 30; i++) w.step();
     w.follow([], { x: 0, z: 0 }, { x: 0, z: 0 });
     expect(w.joined).toEqual([]);
     const c = car(-1);
@@ -315,9 +318,9 @@ describe('PhysicsWorld', () => {
     for (let i = 0; i < 10; i++) {
       c.x += 0.5;
       w.follow([c], null, c);
-      w.step(PHYSICS_STEP_S);
+      w.step();
     }
-    for (let i = 0; i < 180; i++) w.step(PHYSICS_STEP_S);
+    for (let i = 0; i < 180; i++) w.step();
     expect(w.joined.length).toBeGreaterThan(10);
     expect(w.loosened).toEqual([]);
     expect(w.awakeProps).toBe(0);
@@ -329,9 +332,9 @@ describe('PhysicsWorld', () => {
     const c = car(0);
     // 15 m/s, about 54 km/h, for a second
     for (let i = 0; i < 60; i++) {
-      c.x += 15 * PHYSICS_STEP_S;
+      c.x += 15 * STEP_S;
       w.follow([c], null, c);
-      w.step(PHYSICS_STEP_S);
+      w.step();
     }
     const p = w.propPose(0, pose());
     expect(Math.hypot(p.x - 10, p.z)).toBeGreaterThan(2); // knocked metres from where it stood
@@ -354,14 +357,6 @@ describe('PhysicsWorld', () => {
     },
   );
 
-  it("knocks a mailbox about as far at 20 fps as at 60, a frame's move spread over its steps", () => {
-    // 20 fps: the loop caps a frame at 0.05 s (src/game/loop.ts), three steps
-    const at60 = drive(15),
-      at20 = drive(15, 0, 20);
-    expect(at20).toBeGreaterThan(at60 * 0.6);
-    expect(at20).toBeLessThan(at60 * 1.6);
-  });
-
   it('lets the player walk into a mailbox that stands, and leaves it standing', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(0),
@@ -370,7 +365,7 @@ describe('PhysicsWorld', () => {
       c.x += 0.5; // the car brings it into the world
       player.x += 0.1; // the player walks into it: 0.4 m round, they reach its face at 9.83 on the second step
       w.follow([c], player, player);
-      w.step(PHYSICS_STEP_S);
+      w.step();
     }
     expect(w.joined).toEqual([0]);
     expect(w.loosened).toEqual([]);
@@ -387,7 +382,7 @@ describe('PhysicsWorld', () => {
     // the first step it takes moves its body that step's length, not the 1000 m up from where it waited
     player.x += 0.05;
     w.follow([], player, player);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     expect(Math.hypot(w['playerBody'].linvel().x, w['playerBody'].linvel().y)).toBeLessThan(5);
     w.dispose();
   });
@@ -402,7 +397,7 @@ describe('PhysicsWorld', () => {
         c = { ...car(0), h };
       c.T.bodyAheadM = 0.5;
       w.follow([c], null, c);
-      w.step(PHYSICS_STEP_S); // ray casts read the broad phase, which a step builds
+      w.step(); // ray casts read the broad phase, which a step builds
       const y = c.T.widthM / 2, // the capsule's middle
         // how far along the car's heading a ray from 10 m ahead, or behind, first meets it
         meets = (from: number) => {
@@ -447,10 +442,10 @@ describe('PhysicsWorld', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(-60);
     w.follow([c], null, c);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     c.x = 50; // a respawn: past the mailbox, in one frame
     w.follow([c], null, c);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     expect(w.loosened).toEqual([]);
     w.dispose();
   });
@@ -459,16 +454,16 @@ describe('PhysicsWorld', () => {
     const w = world(flat, [mailbox(10, 0)]),
       c = car(0);
     for (let i = 0; i < 60; i++) {
-      c.x += 15 * PHYSICS_STEP_S;
+      c.x += 15 * STEP_S;
       w.follow([c], null, c);
-      w.step(PHYSICS_STEP_S);
+      w.step();
     }
     expect(w.loosened).toEqual([0]);
     // the car is put 500 m away at once, out of sight of both where the mailbox lies and where it stood
     c.x = 500;
     w.follow([c], null, c);
     const seconds = (s: number) => {
-      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+      for (let i = 0; i < s * 60; i++) w.step();
     };
     seconds(84); // 85 s since the start, 84 and a bit since the knock: still down
     expect(w.loosened).toEqual([0]);
@@ -488,13 +483,13 @@ describe('PhysicsWorld', () => {
       const w = world(flat, [mailbox(10, 0)]),
         c = car(0);
       for (let i = 0; i < 60; i++) {
-        c.x += 15 * PHYSICS_STEP_S;
+        c.x += 15 * STEP_S;
         w.follow([c], null, viewer);
-        w.step(PHYSICS_STEP_S);
+        w.step();
       }
       c.x = 500;
       w.follow([c], null, viewer);
-      for (let i = 0; i < 120 * 60; i++) w.step(PHYSICS_STEP_S);
+      for (let i = 0; i < 120 * 60; i++) w.step();
       expect(w.loosened, `with the player at (${viewer.x}, ${viewer.z})`).toEqual([0]);
       w.dispose();
     }
@@ -505,13 +500,13 @@ describe('PhysicsWorld', () => {
       c = car(0),
       viewer = { x: 500, z: 0 }; // the player is far from it all along
     for (let i = 0; i < 60; i++) {
-      c.x += 15 * PHYSICS_STEP_S;
+      c.x += 15 * STEP_S;
       w.follow([c], null, viewer);
-      w.step(PHYSICS_STEP_S);
+      w.step();
     }
     expect(w.loosened).toEqual([0]);
     const seconds = (s: number) => {
-      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+      for (let i = 0; i < s * 60; i++) w.step();
     };
     // parked across the stand, heading east: its body reaches from x 7.6 to 12.4, and 0.875 m either side of z 0.5
     c.x = 10;
@@ -522,12 +517,12 @@ describe('PhysicsWorld', () => {
     // beside the stand, its side 0.3 m from the mailbox's corner: still too near
     c.z = 0.875 + Math.hypot(0.17, 0.1) + 0.3;
     w.follow([c], null, viewer);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     seconds(2);
     expect(w.loosened).toEqual([0]);
     c.z = 4; // a lane away
     w.follow([c], null, viewer);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     seconds(2);
     expect(w.loosened).toEqual([]);
     const p = w.propPose(0, pose());
@@ -542,14 +537,14 @@ describe('PhysicsWorld', () => {
     const knock = (z: number) => {
       const c = car(0, z);
       for (let i = 0; i < 60; i++) {
-        c.x += 15 * PHYSICS_STEP_S;
+        c.x += 15 * STEP_S;
         w.follow([c], null, viewer);
-        w.step(PHYSICS_STEP_S);
+        w.step();
       }
       w.follow([], null, viewer); // and it is gone
     };
     const seconds = (s: number) => {
-      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+      for (let i = 0; i < s * 60; i++) w.step();
     };
     knock(0);
     seconds(59);
@@ -574,14 +569,14 @@ describe('PhysicsWorld', () => {
     const knock = (z: number) => {
       const c = car(0, z);
       for (let i = 0; i < 60; i++) {
-        c.x += 15 * PHYSICS_STEP_S;
+        c.x += 15 * STEP_S;
         w.follow([c], null, viewer);
-        w.step(PHYSICS_STEP_S);
+        w.step();
       }
       w.follow([], null, viewer); // and it is gone
     };
     const seconds = (s: number) => {
-      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+      for (let i = 0; i < s * 60; i++) w.step();
     };
     knock(0);
     knock(30);
@@ -628,14 +623,14 @@ describe('PhysicsWorld', () => {
     const knock = (z: number) => {
       const c = car(0, z);
       for (let i = 0; i < 60; i++) {
-        c.x += 15 * PHYSICS_STEP_S;
+        c.x += 15 * STEP_S;
         w.follow([c], null, viewer);
-        w.step(PHYSICS_STEP_S);
+        w.step();
       }
       w.follow([], null, viewer); // and it is gone
     };
     const seconds = (s: number) => {
-      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+      for (let i = 0; i < s * 60; i++) w.step();
     };
     knock(0);
     seconds(59);
@@ -673,7 +668,7 @@ describe('PhysicsWorld', () => {
     w.follow([c], null, c);
     c.x += 1;
     w.follow([c], null, c);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     expect(w.joined).toEqual([0]);
     // straight down onto the arm, 1 m out from the pole along +x: it is there, 5.7 to 6 m up
     expect(10 - (w.castRay(11, 10, 0, 0, -1, 0, 20) ?? 0)).toBeCloseTo(6, 2);
@@ -700,13 +695,13 @@ describe('PhysicsWorld', () => {
     expect(w.joined).toEqual([0]); // in the world from the start, with nothing near
     let x = 0;
     const frame = () => {
-      x += speed * PHYSICS_STEP_S;
+      x += speed * STEP_S;
       w.moveStanding(0, x, 0, 20, 0);
-      w.step(PHYSICS_STEP_S);
+      w.step();
     };
     for (let k = 0; k < 60; k++) frame();
     expect(w.isLoose(0)).toBe(false);
-    expect(w.drawnPose(0, p).x).toBeCloseTo(4, 6); // drawn where it is: 4 m along after a second
+    expect(w.drawnPose(0, 0, p).x).toBeCloseTo(4, 6); // drawn where it is: 4 m along after a second
     expect(p.y).toBeCloseTo(0.9, 6); // standing
     // a shot from the south, at the board's height, meets it where it is now, and not where it started
     const at = (x: number) => w.castSegment(x, 1.3, 30, x, 1.3, 10, null, hit) && hit.prop === 0;
@@ -728,9 +723,9 @@ describe('PhysicsWorld', () => {
       p = pose();
     let x = 0;
     const frame = () => {
-      x += PHYSICS_STEP_S; // east at 1 m/s
+      x += STEP_S; // east at 1 m/s
       w.moveStanding(0, x, 0, 20, Math.PI);
-      w.step(PHYSICS_STEP_S);
+      w.step();
     };
     frame();
     w.knockProp(0, x, 1, 20.1, 0, 0, -10);
@@ -760,7 +755,7 @@ describe('PhysicsWorld', () => {
       for (let k = 0; k < n; k++) {
         w.followPeople([], { x: 0, z: 15 }); // the player near the range, so the mailbox is in the world for the shots
         w.moveStanding(0, 0, 0, 20, 0); // held still on its rail
-        w.step(PHYSICS_STEP_S);
+        w.step();
       }
     };
     frames(1);
@@ -793,9 +788,9 @@ describe('PhysicsWorld', () => {
       for (let k = 0; k < 180 && Number.isNaN(knockedAt); k++) {
         if (what === 'car') w.follow([parked], null, parked);
         else w.follow([], { x: 10, z: 20 }, { x: 10, z: 20 });
-        x += 4 * PHYSICS_STEP_S;
+        x += 4 * STEP_S;
         w.moveStanding(0, x, 0, 20, 0);
-        w.step(PHYSICS_STEP_S);
+        w.step();
         if (w.isLoose(0)) knockedAt = x;
       }
       // its nose, 2 m ahead of its post, meets the car's tail 2.4 m short of its middle, or the player's 0.3 m capsule
@@ -811,25 +806,16 @@ describe('PhysicsWorld', () => {
       p = pose();
     // half a turn in one step: Rapier gives its body the spin that takes, 188 rad/s
     w.moveStanding(0, 0, 0, 20, Math.PI);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     expect(Math.abs(w.propPose(0, p).qy)).toBeCloseTo(1, 6);
     w.knockProp(0, 0, 1, 20.1, 0, 0, 0);
-    w.step(PHYSICS_STEP_S);
+    w.step();
     const before = w.propPose(0, pose());
-    w.step(PHYSICS_STEP_S);
+    w.step();
     w.propPose(0, p);
     // how far it turned in the step after: next to nothing, where that spin would turn it three radians
     const dot = Math.abs(before.qx * p.qx + before.qy * p.qy + before.qz * p.qz + before.qw * p.qw);
     expect(2 * Math.acos(Math.min(1, dot))).toBeLessThan(0.05);
-    w.dispose();
-  });
-
-  it('runs fixed steps, catching up a long frame but no more than four steps at once', () => {
-    const w = world(flat);
-    expect(w.step(PHYSICS_STEP_S / 2)).toBe(0);
-    expect(w.step(PHYSICS_STEP_S / 2)).toBe(1);
-    expect(w.step(1)).toBe(4);
-    expect(w.steps).toBe(5);
     w.dispose();
   });
 
@@ -865,7 +851,7 @@ describe('PhysicsWorld', () => {
     for (let k = 0; k < 30; k++) {
       c.x += 0.001;
       w.follow([c], null, c);
-      w.step(1 / 60);
+      w.step();
     }
     expect(w.loosened).toEqual([]);
     let lastY = w.propPose(9, pose()).y,
@@ -873,7 +859,7 @@ describe('PhysicsWorld', () => {
     for (let t = 0; t < 3; t += 1 / 60) {
       if (c.x < 8) c.x += 10 / 60; // into the foot at 36 km/h, then stops
       w.follow([c], null, c);
-      w.step(1 / 60);
+      w.step();
       const y = w.propPose(9, pose()).y;
       fastestFallMs = Math.max(fastestFallMs, (lastY - y) * 60);
       lastY = y;
@@ -902,7 +888,7 @@ describe('PhysicsWorld', () => {
       c.x += 0.5; // props join only round a car that moves
       w.follow([c], null, c);
     }
-    w.step(PHYSICS_STEP_S);
+    w.step();
     for (const i of [0, 1, 2]) w.knockProp(i, props[i].x, 1, 0, 0, 0, 0);
     expect([...w.loosened].sort()).toEqual([0, 1, 2]);
     // the car goes; the first foot bale is laid 80 m from the player, so it stays down, and the other two by their stands
@@ -911,7 +897,7 @@ describe('PhysicsWorld', () => {
     bodies[0].setTranslation({ x: 220, y: d / 2, z: 0 }, true);
     bodies[2].setTranslation({ x: 10 + step / 2, y: d / 2, z: 6 }, true);
     const seconds = (s: number) => {
-      for (let i = 0; i < s * 60; i++) w.step(PHYSICS_STEP_S);
+      for (let i = 0; i < s * 60; i++) w.step();
     };
     seconds(100);
     expect([...w.loosened].sort()).toEqual([0, 2]); // the other foot bale is back, but not the one on top
