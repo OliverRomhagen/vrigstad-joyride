@@ -1118,13 +1118,19 @@ export class PhysicsWorld {
       else if (this.looseByProp[j]) this.setLoose(i, this.keptByProp[j] === 1);
       return;
     }
-    // a loose prop the player's car runs into is theirs from then on: one traffic knocked over that they throw on, and
-    // what it lays down after. Not while the car stands: a prop thrown against it parked isn't the player's doing
-    const prop = i ?? j;
-    if (prop === undefined || !this.yours || this.carByCollider.get(i === undefined ? a : b) !== this.yours) return;
+    if (i !== undefined) this.keepIfDrivenCarMoving(i, b);
+    else if (j !== undefined) this.keepIfDrivenCarMoving(j, a);
+  };
+
+  /**
+   * A loose prop the player's car runs into is theirs from then on: one traffic knocked over that they throw on, and
+   * what it lays down after. Not while the car stands: a prop thrown against it parked isn't the player's doing.
+   */
+  private keepIfDrivenCarMoving(prop: number, carCollider: number) {
+    if (!this.yours || this.carByCollider.get(carCollider) !== this.yours) return;
     const body = this.carBodies.get(this.yours);
     if (body && this.targets.get(body)?.moving) this.keep(prop);
-  };
+  }
 
   /**
    * Puts back on its stand, anchored, every prop knocked PHYSICS.PROP_RESPAWN_S ago that the player didn't knock over
