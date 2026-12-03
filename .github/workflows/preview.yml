@@ -73,7 +73,8 @@ jobs:
         continue-on-error: true
         run: npm ci --prefix wiki && npm run build --prefix wiki
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/pr-preview/pr-${{ github.event.number }}
+          # under the custom domain's root (vrigstad-joyride.se/pr-preview/pr-<n>/), not the repository's github.io path
+          BASE_PATH: /pr-preview/pr-${{ github.event.number }}
       - if: steps.wiki.outcome == 'success'
         run: cp -r dist-site/. dist/
       # No wait-for-pages-deployment: it needs pages: read, and it times out until Pages serves gh-pages.
