@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { blastShake, GUN_FEEL, kickOf, puffOf, registerGunFeelTunables } from '#game/sim/gun-feel';
+import {
+  blastShake,
+  GUN_FEEL,
+  kickOf,
+  puffOf,
+  pushViewKick,
+  registerGunFeelTunables,
+  stepViewKick,
+} from '#game/sim/gun-feel';
 import { WEAPONS, WeaponId } from '#game/sim/shots';
 import { Tunables } from '#game/sim/tunables';
 
@@ -50,5 +58,42 @@ describe('blastShake', () => {
     expect(blastShake(0)).toBe(GUN_FEEL.BLAST_SHAKE_DMG);
     expect(blastShake(GUN_FEEL.BLAST_SHAKE_M / 2)).toBeCloseTo(GUN_FEEL.BLAST_SHAKE_DMG / 2);
     expect(blastShake(GUN_FEEL.BLAST_SHAKE_M)).toBe(0);
+  });
+});
+
+describe('the view kick', () => {
+  const run = (kickRad: number, forS: number) => {
+    const v = { angle: 0, speed: 0 };
+    pushViewKick(v, kickRad);
+    let peak = 0,
+      peakAtS = 0,
+      lowest = 0;
+    for (let s = 0; s < forS; s += 1 / 60) {
+      stepViewKick(v, 1 / 60);
+      if (v.angle > peak) [peak, peakAtS] = [v.angle, s + 1 / 60];
+      lowest = Math.min(lowest, v.angle);
+    }
+    return { v, peak, peakAtS, lowest };
+  };
+
+  it('rises to its share of the gun kick over a few frames, not at once', () => {
+    const { peak, peakAtS } = run(0.06, 1);
+    expect(peak).toBeCloseTo(0.06 * GUN_FEEL.VIEW_KICK_SHARE, 2);
+    expect(peakAtS).toBeGreaterThan(0.02);
+    expect(peakAtS).toBeLessThan(0.1);
+  });
+
+  it('settles with a small overshoot, and comes to rest', () => {
+    const { v, lowest } = run(0.06, 2);
+    expect(lowest).toBeLessThan(0);
+    expect(lowest).toBeGreaterThan(-0.06 * GUN_FEEL.VIEW_KICK_SHARE * 0.2);
+    expect(v).toEqual({ angle: 0, speed: 0 });
+  });
+
+  it('stays steady on a slow frame', () => {
+    const v = { angle: 0, speed: 0 };
+    pushViewKick(v, 0.06);
+    stepViewKick(v, 0.25);
+    expect(Math.abs(v.angle)).toBeLessThan(0.06);
   });
 });

@@ -24,7 +24,7 @@ import type { Person } from './render/models';
 import type { ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
-import { blastShake, GUN_FEEL, kickOf, puffOf } from './sim/gun-feel';
+import { blastShake, GUN_FEEL, kickOf, puffOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -249,10 +249,12 @@ export class Pickadoll {
   private markS = 0; // s the crosshair's hit ticks stay on
   private markedHits = 0; // hits on a person or a car, for the test hook
   private headMarkS = 0; // s the crosshair stays red after a headshot
-  // the feel of firing (./sim/gun-feel.ts): the view's kick up and to the side (rad) and a hit's punch (share of the
-  // field of view), each easing back to 0; and what the crosshair last showed of them, so it changes only on a change
+  // the feel of firing (./sim/gun-feel.ts): the gun's kick (rad), which the arm, the gun and the crosshair show, the
+  // view's spring that follows a share of it, the side the last shot's view kick went (-1..1), and a hit's punch (share
+  // of the field of view); and what the crosshair last showed of them, so it changes only on a change
   private kickUp = 0;
-  private kickSide = 0;
+  private readonly viewKick: ViewKick = { angle: 0, speed: 0 };
+  private kickSideSign = 0;
   private punch = 0;
   private shownBloom = 1;
   private shownCool = -1;
@@ -1002,7 +1004,9 @@ export class Pickadoll {
   aimCamera() {
     this.placeAim();
     // the kick and the punch go on top, wherever the camera is; none with less motion
-    if (!this.g.calmMotion.matches) this.g.fx.kickView(this.kickUp, this.kickSide, this.punch);
+    const up = this.viewKick.angle;
+    if (!this.g.calmMotion.matches)
+      this.g.fx.kickView(up, up * GUN_FEEL.KICK_SIDE_SHARE * this.kickSideSign, this.punch);
   }
 
   private placeAim() {
@@ -1024,30 +1028,32 @@ export class Pickadoll {
       lookX = Math.sin(yaw) * cp,
       lookY = Math.sin(this.aimPitch),
       lookZ = -Math.cos(yaw) * cp,
-      ground = world.groundAt(player.x, player.z);
+      // where you are drawn, between the game's steps (loop.ts), not where the last step left you: the camera followed
+      // the steps and you were drawn between them, so you shook in the view while you walked and aimed
+      { x: px, z: pz } = player.mesh.position,
+      ground = world.groundAt(px, pz);
     if (scope) {
       // forward of your middle, but back from a wall you stand against: nearer than the camera draws, the wall would
       // be cut away and you would look into the house
       let fwd = SCOPE_FWD_M;
       for (let d = 0; d < SCOPE_CLEAR_M; d += 0.15)
-        if (!this.clear(player.x + Math.sin(yaw) * (SCOPE_FWD_M + d), player.z - Math.cos(yaw) * (SCOPE_FWD_M + d))) {
+        if (!this.clear(px + Math.sin(yaw) * (SCOPE_FWD_M + d), pz - Math.cos(yaw) * (SCOPE_FWD_M + d))) {
           fwd = SCOPE_FWD_M + d - SCOPE_CLEAR_M;
           break;
         }
-      const ex = player.x + Math.sin(yaw) * fwd,
+      const ex = px + Math.sin(yaw) * fwd,
         ey = ground + player.y + SCOPE_EYE_M,
-        ez = player.z - Math.cos(yaw) * fwd;
+        ez = pz - Math.cos(yaw) * fwd;
       fx.aimCamera(this.aimK, ex, ey, ez, ex + lookX, ey + lookY, ez + lookZ, fx.magnified(this.scopeTimes));
       return;
     }
     // the shoulder, pulled in when a wall is beside you
     let side = AIM_SIDE_M;
-    for (; side > 0; side -= 0.2)
-      if (this.clear(player.x + Math.cos(yaw) * side, player.z + Math.sin(yaw) * side)) break;
+    for (; side > 0; side -= 0.2) if (this.clear(px + Math.cos(yaw) * side, pz + Math.sin(yaw) * side)) break;
     side = Math.max(0, side);
-    const sx = player.x + Math.cos(yaw) * side,
+    const sx = px + Math.cos(yaw) * side,
       sy = ground + player.y + AIM_UP_M,
-      sz = player.z + Math.sin(yaw) * side;
+      sz = pz + Math.sin(yaw) * side;
     // back from the shoulder as far as there is room: not into a wall, not under the ground
     let back = AIM_BACK_M;
     for (; back > 0.3; back -= 0.25) {
@@ -1115,7 +1121,8 @@ export class Pickadoll {
     const kick = kickOf(weapon),
       last = this.shots[this.shots.length - 1];
     this.kickUp += kick;
-    this.kickSide += kick * GUN_FEEL.KICK_SIDE_SHARE * ((last?.seed ?? 0.5) * 2 - 1);
+    pushViewKick(this.viewKick, kick);
+    this.kickSideSign = (last?.seed ?? 0.5) * 2 - 1;
     // a puff at the gun's end, or just outside the car, along the aim
     const cp = Math.cos(pitch),
       dx = Math.sin(yaw) * cp,
@@ -1140,9 +1147,9 @@ export class Pickadoll {
   private feel(dt: number, weapon: (typeof WEAPONS)[number], armed: boolean) {
     const back = Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * dt);
     this.kickUp *= back;
-    this.kickSide *= back;
+    stepViewKick(this.viewKick, dt);
     this.punch *= Math.exp(-GUN_FEEL.PUNCH_RETURN_PER_S * dt);
-    if (this.kickUp < 1e-5) this.kickUp = this.kickSide = 0;
+    if (this.kickUp < 1e-5) this.kickUp = 0;
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
     const bloom = this.g.calmMotion.matches ? 1 : 1 + this.kickUp * GUN_FEEL.BLOOM_PER_RAD;
     if (Math.abs(bloom - this.shownBloom) > 0.01 || (bloom === 1 && this.shownBloom !== 1)) {
