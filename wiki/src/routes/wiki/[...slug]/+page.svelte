@@ -11,7 +11,7 @@ const entry = $derived(data.entry);
 <Head title={entry.title} description={entry.summary} />
 
 <nav class="crumbs" aria-label="Breadcrumb">
-  <a href={resolve('/wiki')}>Wiki</a>
+  <a href="{resolve('/wiki')}/">Wiki</a>
   {#if data.section}
     <span aria-hidden="true">/</span><span>{data.section}</span>
   {/if}
