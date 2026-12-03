@@ -60,6 +60,28 @@ describe('drawing the pedestrians', () => {
     expect(n.mesh.position.x).toBeCloseTo(4, 6);
   });
 
+  it('looks up the ground only when someone has moved, and keeps it under whatever lifts the model', () => {
+    const n = person(3),
+      calls: number[] = [],
+      meshes = new PedestrianMeshes({
+        groundAt: x => {
+          calls.push(x);
+          return slope(x);
+        },
+        crowd: { npcs: [n] },
+      }),
+      draw = () => meshes.update((p, out) => Object.assign(out, { x: p.x, z: p.z, h: p.h }));
+    draw();
+    n.mesh.position.y = 5; // a hop, set over the drawing
+    draw(); // standing still
+    expect(calls).toEqual([3]);
+    expect(n.mesh.position.y).toBeCloseTo(0.3, 6); // back on the ground, not left at the hop
+    n.x = 4;
+    draw();
+    expect(calls).toEqual([3, 4]);
+    expect(n.mesh.position.y).toBeCloseTo(0.4, 6);
+  });
+
   it('leaves someone knocked down to the ragdolls', () => {
     const n = person(5),
       { draw } = setUp(n);
