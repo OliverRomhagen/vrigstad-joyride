@@ -1,10 +1,10 @@
 // Pedestrians: walk the streets and footpaths, now and then stop for a while.
 // Moved from src/game/main.ts (#177); main.ts passes in what the pedestrians read from the rest of the game.
 import type * as THREE from 'three';
-import type { BuildingIndex } from '../world/buildings';
-import type { Label } from '../world/data';
-import { wrap } from '../world/math';
-import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '../world/roads';
+import type { BuildingIndex } from '#world/buildings';
+import type { Label } from '#world/data';
+import { wrap } from '#world/math';
+import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.

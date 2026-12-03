@@ -3,7 +3,7 @@
 // step this remembers where each car and the player were, and each frame gives the pose that far between that one and
 // the current one. Reads the sim; never writes it.
 import * as THREE from 'three';
-import { wrap } from '../../world/math';
+import { wrap } from '#world/math';
 
 /** Where something is on the ground and which way it faces: x and z in m, h in rad, as the sim keeps them. */
 export type Pose = { x: number; z: number; h: number };
