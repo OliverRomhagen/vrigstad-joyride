@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_REFUSAL, Actions, type ActionsDeps } from '../../../src/game/actions';
-import { type Car, CarMode } from '../../../src/game/cars';
-import type { Cat } from '../../../src/game/cats';
-import { Commands } from '../../../src/game/commands';
-import { FINE_PER_STAR_KR } from '../../../src/game/economy';
-import { HP_MAX } from '../../../src/game/health';
-import type { Place } from '../../../src/game/places';
-import { HOME } from '../../../src/game/player';
-import { newGameState, newViewState } from '../../../src/game/state';
+import { ACTION_REFUSAL, Actions, type ActionsDeps } from '#game/actions';
+import { type Car, CarMode } from '#game/cars';
+import type { Cat } from '#game/cats';
+import { Commands } from '#game/commands';
+import { FINE_PER_STAR_KR } from '#game/economy';
+import { HP_MAX } from '#game/health';
+import type { Place } from '#game/places';
+import { HOME } from '#game/player';
+import { newGameState, newViewState } from '#game/state';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
 const parked = (o: Partial<Car> = {}) =>
@@ -102,6 +102,7 @@ function actions(
     talkToOwner: () => void calls.push('owner'),
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
+    inWater: () => false,
     placeCar: () => {},
     rnd: () => o.roll ?? 0.9,
     pick: a => a[0],
