@@ -17,7 +17,7 @@ import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
 import Nightfall from '#lib/Nightfall.svelte';
-import { DISCORD_URL, GAME_URL, MAP_URL, SOURCE_URL } from '#lib/site';
+import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, SOURCE_URL } from '#lib/site';
 import { resolve } from '$app/paths';
 import '#lib/landing/landing.css';
 
@@ -25,7 +25,7 @@ let { data } = $props();
 
 // the poster and the teaser are on the live site: only the deploy copies media/ next to the pages, so a preview and
 // `npm run dev` have none of their own
-const MEDIA = 'https://oliverromhagen.github.io/vrigstad-joyride/media/';
+const MEDIA = `${LIVE_SITE_URL}media/`;
 
 const FEATURES = [
   {
