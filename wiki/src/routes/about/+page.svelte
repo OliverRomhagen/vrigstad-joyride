@@ -16,7 +16,7 @@ import { EVADE_DIST_M, EVADE_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
-import { DISCORD_URL, GAME_URL, MAP_URL, SOURCE_URL } from '#lib/site';
+import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, SOURCE_URL } from '#lib/site';
 import { resolve } from '$app/paths';
 import '#lib/landing/landing.css';
 
@@ -24,7 +24,7 @@ let { data } = $props();
 
 // the poster and the teaser are on the live site: only the deploy copies media/ next to the pages, so a preview and
 // `npm run dev` have none of their own
-const MEDIA = 'https://oliverromhagen.github.io/vrigstad-joyride/media/';
+const MEDIA = `${LIVE_SITE_URL}media/`;
 
 const FEATURES = [
   {
@@ -71,6 +71,8 @@ let heroStars = $state(0);
 
 <svelte:head>
   <title>Vrigstad Joyride</title>
+  <!-- a phone's browser bar in the top of the hero's sky (--sky-top in landing.css) -->
+  <meta name="theme-color" content="#34495a">
   <meta
     name="description"
     content="An open-world driving game set in the real village of Vrigstad, Sweden. Borrow a Volvo 240 and outrun the police. Free in your browser."
@@ -90,7 +92,7 @@ let heroStars = $state(0);
         <a class="sign" href="#top" id="top">Vrigstad Joyride<small>Sävsjö kommun</small></a>
         <div class="links">
           <a href="#getaway" class="wide">Getaway</a>
-          <a href={resolve('/')}>Wiki</a>
+          <a href="{resolve('/wiki')}/">Wiki</a>
           <a href={MAP_URL} rel="external" class="wide">3D map</a>
           <a href={DISCORD_URL} class="icon" aria-label="Discord"><BrandIcon name="discord" /></a>
           <a href={SOURCE_URL} class="icon" aria-label="Source on GitHub"><BrandIcon name="github" /></a>
@@ -185,7 +187,7 @@ let heroStars = $state(0);
         <div class="cta">
           <a class="btn go" href={GAME_URL} rel="external"><Play size="1em" strokeWidth={2.5} /> Play now</a>
           <a class="btn" href={MAP_URL} rel="external"><MapIcon size="1em" strokeWidth={2.5} /> Explore the 3D map</a>
-          <a class="btn" href={resolve('/')}><BookOpen size="1em" strokeWidth={2.5} /> Read the wiki</a>
+          <a class="btn" href="{resolve('/wiki')}/"><BookOpen size="1em" strokeWidth={2.5} /> Read the wiki</a>
         </div>
       </div>
     </section>
