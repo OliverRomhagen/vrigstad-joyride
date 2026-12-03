@@ -16,7 +16,7 @@ We don't pin the game to one style. We agree on a core, and check features again
 - **Fun:** easy to get into, nothing taken too seriously. Not a children's game, though: adult humour and the funny Småland kind of swearing belong.
 - **Exciting to play:** chases, fights and challenges with real stakes and skill, that feel good on the controls.
 
-Where we started: the charm of the LEGO games with the excitement of Borderlands. Anything grimmer would be a mod.
+Where we started: the charm of the LEGO games with the excitement of Borderlands. Anything grimmer would be a mod. The look, the feel and the lines we don't cross are discussed in [Style, feel and tone](style-and-tone.md).
 
 **Open:** does this core hold?
 
@@ -31,6 +31,9 @@ Add a row for your favourite: a game, one mechanic, why it fits, and what it cos
 | Borderlands | Weapons with silly names and stats | Humour in every pickup | None beyond the weapons lab |
 | Red Dead Revolver | A strong colour grade on simple scenes | Does a lot with little; gives grading a job ([#140](https://github.com/OliverRomhagen/vrigstad-joyride/issues/140)) | Low: a post effect |
 | LEGO games | Things that break into pieces; collectibles everywhere | Rewards poking around | Many small physics objects |
+| Sly 3 | A crew of oddballs and a heist plan in clear steps, each a small game | Gives quests a shape that's easy to follow, and the village's characters a job | Content more than code: each step is an activity |
+| South Park: The Stick of Truth | Everyday things as weapons and quests; wacko, but the chain of events is easy to follow | Our gegga, trisslott and EPA-traktorer are exactly that kind of everyday | None beyond writing |
+| The Sims | Default builds you start from and change | A car's tuning, an outfit or a weapon's tiers as ready-made builds, not a ceiling | A slot for each part, which the inventory ([#713](https://github.com/OliverRomhagen/vrigstad-joyride/issues/713)) has to hold |
 
 ## Ways to play
 
