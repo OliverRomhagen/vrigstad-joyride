@@ -86,15 +86,17 @@ Add `?lab=<id>,<id>` to the game's link, a preview's or the live one, to switch 
 
 ## Releases
 
-Versions use semver tags on `main`: `vMAJOR.MINOR.PATCH`, and `vMAJOR.MINOR.PATCH-alpha.N` for prereleases. Bump the minor version for new features and the patch version for fixes.
+Versions use semver tags on `main`: `vMAJOR.MINOR.PATCH`, and `vMAJOR.MINOR.PATCH-alpha.N` or `vMAJOR.MINOR.PATCH-beta.N` for prereleases. Bump the minor version for new features and the patch version for fixes.
 
 To cut a release, open **Actions → release → Run workflow** and pick what to bump, or from a terminal:
 
 ```sh
-gh workflow run release.yml -f bump=alpha   # alpha (v0.1.0-alpha.3 → alpha.4), patch, minor or major
+gh workflow run release.yml -f bump=alpha   # alpha (v0.1.0-alpha.3 → alpha.4), beta (v0.1.0-beta.1 → beta.2), patch, minor or major
 ```
 
-The workflow finds the next version from the existing tags, tags the latest `main` and publishes the release (alphas as prereleases). Anyone with write access can run it. `patch`, `minor` and `major` count from the latest release that isn't an alpha, so `minor` after `v0.1.0-alpha.3` releases `v0.1.0`.
+The workflow finds the next version from the existing tags, tags the latest `main` and publishes the release (alphas and betas as prereleases). Anyone with write access can run it. `patch`, `minor` and `major` count from the latest release that isn't a prerelease, so `minor` after `v0.1.0-alpha.3` releases `v0.1.0`.
+
+The usual order is alphas, then betas of the same version, then the final release. Once a beta is out, `alpha` is refused until that version is released, since an alpha would sort below its betas; alphas for the next version start after the release.
 
 The release notes are generated from merged PR titles, so keep those titles descriptive.
 
