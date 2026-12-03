@@ -35,8 +35,8 @@ export class PhysicsProps {
     this.propAwakeWhenDrawn = new Uint8Array(g.placements.length);
   }
 
-  /** Moves every knocked prop's model to its body, taking it out of its batch the first time it leaves its stand. */
-  update() {
+  /** Moves every knocked prop's model to its body, taking it out of its batch the first time it leaves its stand: `alpha` of the way from its pose before the last step to its pose now (PhysicsWorld.drawnPose). */
+  update(alpha: number) {
     const { scene, furniture, world, placements, heightByProp } = this.g;
     // back on its stand: back in its batch
     for (let k = this.detached.length - 1; k >= 0; k--) {
@@ -61,7 +61,7 @@ export class PhysicsProps {
       } else if (!awake && !this.propAwakeWhenDrawn[i]) continue;
       // once more the frame it falls asleep: the last frame drew it blended, a little short of where it rests
       this.propAwakeWhenDrawn[i] = awake ? 1 : 0;
-      const p = world.drawnPose(i, _pose);
+      const p = world.drawnPose(i, alpha, _pose);
       model.quaternion.set(p.qx, p.qy, p.qz, p.qw);
       _v.set(0, -heightByProp[i] / 2, 0).applyQuaternion(model.quaternion);
       model.position.set(p.x + _v.x, p.y + _v.y, p.z + _v.z);
