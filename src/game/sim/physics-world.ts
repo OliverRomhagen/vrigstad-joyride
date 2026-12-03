@@ -994,7 +994,8 @@ export class PhysicsWorld {
             pz = s[k + 2] + az * along,
             on = Math.max(-spine, Math.min(spine, (px - tx) * ux + (pz - tz) * uz));
           if (Math.hypot(px - (tx + ux * on), pz - (tz + uz * on)) - radius < MOVER_TOUCH_M) {
-            this.setLoose(i, t.isDriven);
+            // the player's only while their car moves: a moose that walks into it parked isn't their doing
+            this.setLoose(i, t.isDriven && t.moving);
             break meeting;
           }
         }

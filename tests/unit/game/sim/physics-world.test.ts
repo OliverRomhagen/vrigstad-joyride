@@ -969,6 +969,31 @@ describe('PhysicsWorld', () => {
     }
   });
 
+  it("puts back a moving prop that isn't a target and walks into the player's car while it stands", () => {
+    // every moving prop in the game is a range target, which is never kept; this pins the rule for one that isn't
+    const board: PropSpec = {
+      ...mailbox(0, 20),
+      widthM: 0.1,
+      depthM: 0.05,
+      heightM: 1.8,
+      moves: true,
+      parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
+    };
+    const w = world(flat, [board]),
+      mine = car(10, 20); // parked across the board's way, the player in it
+    let x = 0;
+    for (let k = 0; k < 180 && !w.isLoose(0); k++) {
+      w.follow([mine], null, mine, mine);
+      x += 4 * STEP_S;
+      w.moveStanding(0, x, 0, 20, 0);
+      w.step();
+    }
+    expect(w.isLoose(0)).toBe(true);
+    awayFor(w, [mine], 100);
+    expect(w.loosened).toEqual([]); // not kept: the player's car stood still
+    w.dispose();
+  });
+
   it('turns a moving prop with its path, and lets it fall without the spin of its last turn', () => {
     const w = world(flat, [{ ...mailbox(0, 20), moves: true }]),
       p = pose();
