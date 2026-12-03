@@ -71,7 +71,7 @@ const HALL_WALL_M = 0.25,
   CEILING = '#4a4c4e',
   CONCRETE = '#8e8b84',
   WINDOW_EVERY_M = 4.5,
-  ROOF_LIFT_M = 0.05, // the roof stands this far over the walls' top at their middle lines, clear of their outer edges and the trim
+  ROOF_LIFT_M = 0.08, // the roof stands this far over the walls' top at their middle lines, clear of their outer edges and the trim
   PLINTH_M = 0.1; // the concrete plinth's depth out from the walls
 /** The workshop's floor and ramp: drawn over the yard's asphalt (polygonOffset -1/-2) where the two meet, as it stands only a few cm over it. */
 const FLOOR_MAT = new THREE.MeshLambertMaterial({
@@ -760,7 +760,7 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse:
     pieces.push(
       wallBox(w, -half - PLINTH_M, w.len + half + PLINTH_M, base, base + 0.75, half + PLINTH_M / 2, PLINTH_M, CONCRETE),
     );
-    pieces.push(wallBox(w, -half - 0.11, w.len + half + 0.11, top - 0.2, top, half + 0.05, 0.1, TRIM)); // the trim under the eaves
+    pieces.push(wallBox(w, -half - 0.1, w.len + half + 0.1, top - 0.2, top, half + 0.05, 0.1, TRIM)); // the trim under the eaves
     // windows high along the sides, white frames round dark glass: where each stands along the wall, and its sill's height
     const windows: [number, number][] = [];
     if (!gableEnd) {
@@ -817,8 +817,12 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse:
     RUST_ROOF,
     true,
   );
-  for (const d of [-half, deep + half])
-    sf.tri(at(-half, d, top), at(wide + half, d, top), at(wide / 2, d, ridge - 0.02), STEEL, true);
+  // the gable ends: up from the walls' top to under the roof's edge at their outer faces, then up to the ridge
+  const under = eaves - half * ROOF_PITCH;
+  for (const d of [-half, deep + half]) {
+    sf.quad(at(-half, d, top), at(wide + half, d, top), at(wide + half, d, under), at(-half, d, under), STEEL, true);
+    sf.tri(at(-half, d, under), at(wide + half, d, under), at(wide / 2, d, ridge), STEEL, true);
+  }
   sf.quad(at(0, 0, top), at(wide, 0, top), at(wide, deep, top), at(0, deep, top), CEILING, true);
   pieces.push(sf.geometry());
   const m = new THREE.Mesh(bake(pieces), paintMat);
