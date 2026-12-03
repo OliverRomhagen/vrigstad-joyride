@@ -16,6 +16,7 @@ import { EVADE_DIST_M, EVADE_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
+import Nightfall from '#lib/Nightfall.svelte';
 import { DISCORD_URL, GAME_URL, MAP_URL, SOURCE_URL } from '#lib/site';
 import { resolve } from '$app/paths';
 import '#lib/landing/landing.css';
@@ -191,16 +192,20 @@ let heroStars = $state(0);
     </section>
   </main>
 
+  <!-- the page starts by day and ends as the wiki's pages do: the village at nightfall, the credit on the ground under it -->
   <footer>
-    <div class="wrap credits">
-      <span
-        >Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation:
-        Mapzen terrain tiles.</span
-      >
-      <span
-        >Made with love for Vrigstad · <a href={DISCORD_URL}>Discord</a> · <a href={SOURCE_URL}>GitHub</a> ·
-        <a href="{SOURCE_URL}/issues/new/choose">Got an idea?</a></span
-      >
+    <Nightfall />
+    <div class="ground">
+      <div class="wrap credits">
+        <span
+          >Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation:
+          Mapzen terrain tiles.</span
+        >
+        <span
+          >Made with love for Vrigstad · <a href={DISCORD_URL}>Discord</a> · <a href={SOURCE_URL}>GitHub</a> ·
+          <a href="{SOURCE_URL}/issues/new/choose">Got an idea?</a></span
+        >
+      </div>
     </div>
   </footer>
 </div>
@@ -472,7 +477,7 @@ nav {
 /* ---------- finale and footer ---------- */
 .finale {
   text-align: center;
-  background: linear-gradient(180deg, var(--road), var(--panel));
+  padding-bottom: 0; /* the village at nightfall, under it, is the end of the page */
 }
 .finale h2 {
   font-size: clamp(3rem, 10vw, 6.875rem);
@@ -481,10 +486,12 @@ nav {
   margin-top: 36px;
 }
 footer {
-  padding: 32px 0 calc(32px + env(safe-area-inset-bottom, 0px));
   color: var(--muted);
   font-size: 0.875rem;
-  border-top: 1px solid var(--line);
+}
+.ground {
+  background: var(--ground);
+  padding: 4px 0 calc(24px + env(safe-area-inset-bottom, 0px));
 }
 .credits {
   display: flex;
