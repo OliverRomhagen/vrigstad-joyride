@@ -131,7 +131,7 @@ body { isolation: isolate; }
 #card .fine a { color: inherit; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
 /* the pickadoll lab's crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
-#lab-crosshair { position: absolute; left: 50%; top: 35%; width: 16px; height: 16px; margin: -10px 0 0 -10px; border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(16, 20, 15, .45), inset 0 0 0 1.5px rgba(16, 20, 15, .45); pointer-events: none; }
+#lab-crosshair { position: absolute; left: 50%; top: 35%; width: calc(16px * var(--bloom, 1)); height: calc(16px * var(--bloom, 1)); margin: calc(-8px * var(--bloom, 1) - 2px) 0 0 calc(-8px * var(--bloom, 1) - 2px); border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(16, 20, 15, .45), inset 0 0 0 1.5px rgba(16, 20, 15, .45); pointer-events: none; }
 #lab-crosshair { --tick: rgba(255, 255, 255, .95); }
 #lab-crosshair.on { border-color: var(--gold); }
 /* a hit on a person or a car: four ticks around the ring, there at once and fading out. Each bar is two ticks, with the ring in its gap */

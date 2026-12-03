@@ -1147,7 +1147,8 @@ export class Pickadoll {
     const bloom = this.g.calmMotion.matches ? 1 : 1 + this.kickUp * GUN_FEEL.BLOOM_PER_RAD;
     if (Math.abs(bloom - this.shownBloom) > 0.01 || (bloom === 1 && this.shownBloom !== 1)) {
       this.shownBloom = bloom;
-      this.crosshair.style.transform = bloom === 1 ? '' : `scale(${bloom.toFixed(3)})`;
+      // its size grows, not a scale, which would thicken its line too (index.html)
+      this.crosshair.style.setProperty('--bloom', bloom.toFixed(3));
     }
     // the share of the wait done, in steps of 2%; -1 hides the ring
     const cool =
