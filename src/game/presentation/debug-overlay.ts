@@ -5,10 +5,10 @@
 // takes ten seconds of frames and sums them up as one line to copy (#57).
 import { command, group, optional, toggle } from '#game/command-args';
 import type { Commands } from '#game/commands';
-import type { GpuBackend } from '#game/render/gpu-backend';
 import { copyText, type TextClipboard } from '#game/sim/copy-text';
 import { FrameRecording, RECORDING_S, summaryLine } from '#game/sim/frame-recording';
 import { FrameStats } from '#game/sim/frame-stats';
+import type { RendererKind } from '#game/sim/renderer-kind';
 
 const TEXT_EVERY_MS = 250; // the numbers change this often, so they can be read
 const GRAPH_FRAMES = 120; // bars in the graph, one per frame
@@ -21,10 +21,6 @@ const CANT_COPY_S = 6; // and that it can't copy this long: a sentence to read, 
 const RECORD = `Record ${RECORDING_S} s`,
   COPY = 'Copy',
   CANT_COPY = 'Can’t copy here: select the line';
-/** What a recording calls today's WebGLRenderer; ?lab=webgpu's renderer goes by its backend, `webgpu` or `webgl2`. */
-export const WEBGL_RENDERER = 'webgl';
-/** The renderers a recording names: WEBGL_RENDERER, or the backend ?lab=webgpu's renderer draws on. */
-export type RecordedRenderer = typeof WEBGL_RENDERER | GpuBackend;
 // the graph's bars, by the budget a frame kept, and its budget lines; the page has no tokens for the green or the lines
 const BAR_60_FPS = '#7fc97f',
   BUDGET_LINE = 'rgba(255, 255, 255, .45)';
@@ -62,7 +58,7 @@ const CSS = `
 export interface DebugView {
   /** whether the frame times show from the start (`?debug=fps`) */
   shown: boolean;
-  renderer: RecordedRenderer;
+  renderer: RendererKind;
   /** the game's canvas, for the size of its drawing buffer */
   canvas: Pick<HTMLCanvasElement, 'width' | 'height'>;
   pixelRatio(): number;

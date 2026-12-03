@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FrameRecording, percentile, RECORDING_FRAMES_MAX, RECORDING_S, summaryLine } from '#game/sim/frame-recording';
+import { RendererKind } from '#game/sim/renderer-kind';
 
 describe('percentile', () => {
   it('is 0 with no samples', () => {
@@ -104,7 +105,7 @@ describe('summaryLine', () => {
   it('is one line with the renderer, the canvas and the frame times', () => {
     expect(
       summaryLine(
-        { renderer: 'webgpu', pixelRatio: 2, width: 780, height: 1688 },
+        { renderer: RendererKind.WEBGPU, pixelRatio: 2, width: 780, height: 1688 },
         { frames: 601, medianMs: 16.66, p95Ms: 18.04, workMs: 3.21, calls: 312.5 },
       ),
     ).toBe('webgpu · dpr 2 · 780×1688 · 601 frames · median 16.7 ms · p95 18.0 ms · work 3.2 ms · 313 calls');
@@ -112,7 +113,7 @@ describe('summaryLine', () => {
 
   it('keeps two decimals of an uneven pixel ratio', () => {
     const line = summaryLine(
-      { renderer: 'webgl', pixelRatio: 2.625, width: 1, height: 1 },
+      { renderer: RendererKind.WEBGL, pixelRatio: 2.625, width: 1, height: 1 },
       { frames: 0, medianMs: 0, p95Ms: 0, workMs: 0, calls: 0 },
     );
     expect(line).toContain('webgl · dpr 2.63 · 1×1 · 0 frames');

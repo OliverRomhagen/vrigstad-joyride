@@ -1,5 +1,6 @@
 // A recording of frame times for the fps overlay (#57): ten seconds of frames, summed up as one line to paste, so two
 // renderers can be compared on a phone. Plain numbers, no DOM, as frame-stats.ts beside it and for the same reason.
+import type { RendererKind } from './renderer-kind';
 
 /** How long a recording runs (s). */
 export const RECORDING_S = 10;
@@ -34,8 +35,7 @@ export interface FrameSummary {
 
 /** What drew the recorded frames. */
 export interface RenderFacts {
-  /** `webgl`, or the backend of ?lab=webgpu's renderer: `webgpu` or `webgl2` */
-  renderer: string;
+  renderer: RendererKind;
   pixelRatio: number;
   /** the canvas's drawing buffer (pixels) */
   width: number;
