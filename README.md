@@ -7,7 +7,7 @@ A small open-world driving game set in the real village of Vrigstad, Sweden (57.
 
 <p align="center">
   <a href="https://vrigstad-joyride.se/media/teaser.mp4"><img src="media/teaser.gif" width="640" alt="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"></a><br>
-  <sub><a href="https://vrigstad-joyride.se/media/teaser.mp4">Watch the full teaser with sound (50 s)</a> · <a href="https://vrigstad-joyride.se/">Play the game</a></sub>
+  <sub><a href="https://vrigstad-joyride.se/media/teaser.mp4">Watch the full teaser with sound (50 s)</a> · <a href="https://vrigstad-joyride.se/play/">Play the game</a></sub>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@ The teaser and poster are rendered from the game itself by the scripts in `tools
 
 ## Play
 
-Play it at https://vrigstad-joyride.se/, or run `npm install && npm run build && npm run preview` and open the address it prints. It needs WebGL. Opening `dist/index.html` from disk doesn't work: the browser won't load the fonts and models beside it over `file://`.
+Play it at https://vrigstad-joyride.se/play/, or run `npm install && npm run build && npm run preview` and open the address it prints. It needs WebGL. Opening `dist/play/index.html` from disk doesn't work: the browser won't load the fonts and models beside it over `file://`.
 
 | Action | Keyboard | Phone |
 |---|---|---|
@@ -76,9 +76,9 @@ npm run test:e2e
 
 ## Preview links
 
-A `feat` pull request gets a playable build at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, and a bot comments the link on the PR a minute or two after each push. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
+A `feat` pull request gets a preview of the whole site at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, with the game at `play/` under it, and a bot comments the links (the game, the front page, the wiki and the 3D map) on the PR a minute or two after each push. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
 
-To play several PRs together, add the `playtest` label to each and run **Actions → Playtest → Run workflow**: it merges them on top of `main` in a throwaway branch (`main` itself is not changed), oldest first, and deploys the result to `https://vrigstad-joyride.se/pr-preview/playtest/`. A PR that conflicts, or comes from a fork, is left out and named in the run's summary; one that merges but doesn't build fails the whole run, and the summary says to drop its label. There is one playtest link, so each run that deploys replaces the last; a run that merges nothing leaves the last one up. The build runs the labelled PRs' code and publishes it on the site, so only people with triage or write access, who can add labels, decide what goes in.
+To play several PRs together, add the `playtest` label to each and run **Actions → Playtest → Run workflow**: it merges them on top of `main` in a throwaway branch (`main` itself is not changed), oldest first, and deploys the result to `https://vrigstad-joyride.se/pr-preview/playtest/` (the game at `play/` under it). A PR that conflicts, or comes from a fork, is left out and named in the run's summary; one that merges but doesn't build fails the whole run, and the summary says to drop its label. There is one playtest link, so each run that deploys replaces the last; a run that merges nothing leaves the last one up. The build runs the labelled PRs' code and publishes it on the site, so only people with triage or write access, who can add labels, decide what goes in.
 
 The wiki (`wiki/`, built from `docs/lore/`; the rest of `docs/` is internal) is deployed with the game, to `wiki/` under the live site and under each preview (`.../pr-preview/pr-<number>/wiki/`). The marketing page is a route of the same app, at `about/` beside it ([#170](https://github.com/OliverRomhagen/vrigstad-joyride/issues/170); whether it becomes the site's front page is [#175](https://github.com/OliverRomhagen/vrigstad-joyride/issues/175)). In dev, run `npm run dev` for the game (port 5173) and `npm run dev --prefix wiki` for the wiki (5174); the wiki's map, "Play" links and the garage's car models come from the game's dev server, so run both. When the game's dev server isn't on 5173 (another worktree's holds it, and Vite moves on), start the wiki with `VITE_GAME_URL=http://localhost:<its port>/`, or set it in `wiki/.env.local`. The site's addresses are in `wiki/.env`. `npm run check --prefix wiki` checks its types and Svelte code (`svelte-check`), as CI does. The wiki takes `three` from the root's packages, so there is one copy to update, but has its own TypeScript 6: `svelte-check` needs TypeScript's JavaScript API, which the root's TypeScript 7 doesn't have.
 

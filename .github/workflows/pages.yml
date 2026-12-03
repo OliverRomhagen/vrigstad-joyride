@@ -58,5 +58,5 @@ jobs:
           force: false
       - if: steps.wiki.outcome == 'failure'
         run: |
-          echo "::error::The site didn't build (see its step above). The game is deployed; the live site keeps the last wiki and about page that built."
+          echo "::error::The site didn't build (see its step above). The game is deployed; the live site keeps the last front page, wiki and about page that built."
           exit 1

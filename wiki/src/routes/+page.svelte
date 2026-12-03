@@ -67,9 +67,20 @@ const HINTS = [
   'Well, now you have done it. Click once more to calm down.',
 ];
 let heroStars = $state(0);
+
+// The game was the site's root until it moved to play/ (#175), so links shared before then (?at=x,z, ?lab=…) land here. This
+// page reads no query of its own: a visit with one goes on to the game, with the same query, before the page draws.
+// Campaign tags (utm_…, fbclid, gclid, ref) don't count, so a shared link to the front page stays on it. Inline in the
+// prerendered page, so it runs before Svelte loads; split '</' so this <script> doesn't end here.
+const OLD_GAME_LINK_REDIRECT =
+  '<script>(function(){for(var k of new URLSearchParams(location.search).keys())' +
+  "if(!/^utm_|^(fbclid|gclid|ref)$/.test(k)){location.replace(location.pathname.replace(/[^/]*$/,'')+'play/'+location.search+location.hash);return}})()<" +
+  '/script>';
 </script>
 
 <svelte:head>
+  <!-- {@html}: a fixed string of ours with no input in it, so it is safe to write as it is -->
+  {@html OLD_GAME_LINK_REDIRECT}
   <title>Vrigstad Joyride</title>
   <!-- a phone's browser bar in the top of the hero's sky (--sky-top in landing.css) -->
   <meta name="theme-color" content="#34495a">
