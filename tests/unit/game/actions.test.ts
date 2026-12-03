@@ -102,6 +102,7 @@ function actions(
     talkToOwner: () => void calls.push('owner'),
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
+    inWater: () => false,
     placeCar: () => {},
     rnd: () => o.roll ?? 0.9,
     pick: a => a[0],
