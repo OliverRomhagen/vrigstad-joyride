@@ -84,3 +84,31 @@ jobs:
         with:
           source-dir: dist
           action: ${{ steps.decide.outputs.action }}
+          # its comment links only the preview's root, which is the marketing page now (the game is at play/): the step below
+          # writes the deploy's comment; the action still writes "Preview removed"
+          comment: ${{ steps.decide.outputs.action == 'remove' }}
+      # The deploy's comment, with the game first. It edits the action's own sticky comment, found by the marker the action
+      # writes (marocchino/sticky-pull-request-comment, header pr-preview), so a later "Preview removed" replaces it.
+      - if: steps.decide.outputs.action == 'deploy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          SITE: ${{ steps.wiki.outcome }}
+          URL: https://vrigstad-joyride.se/pr-preview/pr-${{ github.event.number }}/
+        run: |
+          marker='<!-- Sticky Pull Request Commentpr-preview -->'
+          if [[ $SITE == success ]]; then
+            site="- **Front page:** ${URL}"$'\n'"- **Wiki:** ${URL}wiki/"
+          else
+            site="- The front page and the wiki didn't build, so this preview has only the game; the Wiki build check says why."
+          fi
+          body=":rocket: **Preview** of ${SHA:0:7}, ready a minute or two after this comment:"$'\n\n'
+          body+="- **Game:** ${URL}play/"$'\n'"${site}"$'\n'"- **3D map:** ${URL}map.html"$'\n\n'"${marker}"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)
+          if [[ -n $id ]]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" --silent
+          fi
