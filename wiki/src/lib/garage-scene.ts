@@ -47,7 +47,7 @@ export type Margins = { top: number; bottom: number };
 /** What the scene reads from the page. */
 export interface GarageSceneDeps {
   host: HTMLElement;
-  /** the outlines of Skroten's hall and carport, from the map's data */
+  /** the outline of the hall Skroten's workshop is cut from, from the map's data */
   footprints: { p: number[] }[];
   /** the picked car stands on the ring */
   carShown(): void;

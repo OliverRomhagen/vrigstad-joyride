@@ -177,10 +177,10 @@ const elements = [
   way(
     41,
     [
-      [-200, 1050],
-      [-200, 1150],
+      [-200, 1200],
+      [-200, 1300],
     ],
-    { highway: 'residential' }, // crosses the south edge, which stays at z 1100
+    { highway: 'residential' }, // crosses the south edge, at z 1250
   ),
 ];
 
@@ -215,14 +215,14 @@ beforeAll(() => {
 
 describe('tools/process.py world bounds', () => {
   it('writes the rectangle and its elevation grid, 25 m apart', () => {
-    expect(out.bounds).toEqual([-1100, -1100, 1500, 1100]);
+    expect(out.bounds).toEqual([-1100, -1100, 1500, 1250]);
     expect(out.nx).toBe(105);
-    expect(out.nz).toBe(89);
-    expect(out.elev).toHaveLength(105 * 89);
+    expect(out.nz).toBe(95);
+    expect(out.elev).toHaveLength(105 * 95);
   });
 
-  it('keeps the south edge at z 1100', () => {
-    expect(out.r.find(r => r.i === 41)?.p).toEqual([-200, 1050, -200, 1100]);
+  it('clips at the south edge, z 1250', () => {
+    expect(out.r.find(r => r.i === 41)?.p).toEqual([-200, 1200, -200, 1250]);
   });
 
   it('keeps the raceway out of the road network', () => {

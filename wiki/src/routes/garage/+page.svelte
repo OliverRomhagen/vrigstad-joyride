@@ -140,7 +140,7 @@ function steer(e: KeyboardEvent) {
     <!-- the yard's gate sign, in Swedish as it hangs there: the page's heading -->
     <div class="sign" lang="sv">
       <h1>Skroten</h1>
-      <p>Plåt-Pelles garage · Stockarydsvägen</p>
+      <p>Plåt-Pelles garage · vid reningsverket</p>
     </div>
     <button type="button" class="pane" aria-haspopup="dialog" onclick={() => papers?.showModal()}>
       <FileText size="1em" strokeWidth={2.5} /> The papers
@@ -219,7 +219,7 @@ function steer(e: KeyboardEvent) {
       <ChevronRight size="1em" strokeWidth={2.5} />
     </button>
   </section>
-  <!-- the wiki's footer isn't drawn here, and the hall and carport are OSM outlines, so their credit stays in sight
+  <!-- the wiki's footer isn't drawn here, and the workshop is an OSM outline, so its credit stays in sight
        (AGENTS.md, Data and coordinates): a quiet line along the window's foot, as on a map. The car models' credit is in
        the papers. -->
   <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></p>
