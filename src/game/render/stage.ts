@@ -23,9 +23,29 @@ export const SUN_DIR = new THREE.Vector3(-0.55, 0.75, 0.37).normalize();
 // sky: a gradient dome with the sun's glow and drifting fair-weather clouds (src/game/render/sky.ts); it follows the camera
 // and fades into the fog at the horizon. ?clouds=clear|scattered|partly|mostly|off, cloudSeed, wind=from°,m/s (see clouds.ts)
 
+/** Highest pixel ratio the game draws at with a mouse: a 3× screen gets 2×, which costs less and looks the same. */
+const MAX_PIXEL_RATIO = 2;
+/** Highest pixel ratio on a touch screen, whose GPU is a phone's. */
+const MAX_TOUCH_PIXEL_RATIO = 1.5;
+/**
+ * Multisample antialiasing only below this pixel ratio: at 2× the extra pixels already hide the jaggies, and MSAA there
+ * was most of a WebGL frame (at Torget on a Mac, a typical frame 17.8 ms with it, 10.7 ms without).
+ */
+const MSAA_BELOW_PIXEL_RATIO = 2;
+
+/** The pixel ratio the game draws at, from the screen's and whether the pointer is coarse (touch). */
+export function pixelRatio(coarse: boolean, screenRatio: number) {
+  return Math.min(screenRatio || 1, coarse ? MAX_TOUCH_PIXEL_RATIO : MAX_PIXEL_RATIO);
+}
+
+/** Whether a renderer drawing at `ratio` (from pixelRatio) asks for multisample antialiasing, which is fixed when its context is made. */
+export function wantsMsaa(ratio: number) {
+  return ratio < MSAA_BELOW_PIXEL_RATIO;
+}
+
 /** Sets up the renderer: pixel ratio, shadows, colour space and tone mapping. */
 export function setUpRenderer(renderer: THREE.WebGLRenderer, coarse: boolean) {
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2));
+  renderer.setPixelRatio(pixelRatio(coarse, devicePixelRatio));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
