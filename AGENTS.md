@@ -148,6 +148,7 @@ Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the r
 | `systems-designer`, `economy-designer` | The maths behind a mechanic; money, prices and payouts |
 | `ai-programmer` | How police, traffic, pedestrians and animals decide and move |
 | `level-designer` | Choosing and laying out a real place for play |
+| `art-director` | One look and one concept for models and props: the shared thread, a set's tiers, the detail that makes a model fun |
 | `technical-artist` | Art styles, post-processing, effects, model and texture budgets |
 | `ux-designer`, `ui-programmer`, `accessibility-specialist` | Flows, controls and the HUD; reviewing UI code; barriers for disabled players |
 | `sound-designer` | Specifying sounds and the mix before they're made |
