@@ -83,6 +83,8 @@ const OLD_GAME_LINK_REDIRECT =
   <!-- {@html}: a fixed string of ours with no input in it, so it is safe to write as it is -->
   {@html OLD_GAME_LINK_REDIRECT}
   <title>Vrigstad Joyride</title>
+  <!-- a phone's browser bar in the top of the hero's sky (--sky-top in landing.css) -->
+  <meta name="theme-color" content="#34495a">
   <meta
     name="description"
     content="An open-world driving game set in the real village of Vrigstad, Sweden. Borrow a Volvo 240 and outrun the police. Free in your browser."
