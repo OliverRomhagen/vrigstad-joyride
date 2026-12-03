@@ -50,13 +50,18 @@ export function summaryLine(facts: RenderFacts, s: FrameSummary): string {
   );
 }
 
-/** Frames kept for RECORDING_S from `start`, in arrays made once, so recording allocates nothing per frame. */
+/**
+ * Frames kept until they add up to RECORDING_S, in arrays made once, so recording allocates nothing per frame. It counts
+ * the frames' own times, not the clock: a frame that isn't timed (the game paused) isn't pushed, so a pause neither
+ * uses up the recording nor ends it with too few frames.
+ */
 export class FrameRecording {
   private readonly ms: Float32Array;
   private readonly work: Float32Array;
   private readonly calls: Uint32Array;
   private count = 0;
-  private endsAt = -1; // when the recording ends (ms); -1 while none runs
+  private timedMs = 0; // the recorded frames' times added up (ms)
+  private isRunning = false;
 
   constructor(capacity = RECORDING_FRAMES_MAX) {
     this.ms = new Float32Array(capacity);
@@ -66,37 +71,39 @@ export class FrameRecording {
 
   /** Whether a recording runs. */
   get running() {
-    return this.endsAt >= 0;
+    return this.isRunning;
   }
 
-  /** Starts a recording at `now` (ms, performance.now), dropping the one before. */
-  start(now: number): void {
+  /** Starts a recording, dropping the one before. */
+  start(): void {
     this.count = 0;
-    this.endsAt = now + RECORDING_S * 1000;
+    this.timedMs = 0;
+    this.isRunning = true;
   }
 
   /** Ends a recording before its time is up; its frames stay for `summary`. */
   stop(): void {
-    this.endsAt = -1;
+    this.isRunning = false;
   }
 
-  /** Whole seconds left at `now`, rounded up; 0 when none runs. */
-  secondsLeft(now: number): number {
-    return this.running ? Math.max(0, Math.ceil((this.endsAt - now) / 1000)) : 0;
+  /** Whole seconds of frames still to record, rounded up; 0 when none runs. */
+  secondsLeft(): number {
+    return this.isRunning ? Math.max(0, Math.ceil((RECORDING_S * 1000 - this.timedMs) / 1000)) : 0;
   }
 
   /**
-   * Records a frame that ended at `now`, `frameMs` after the one before, with `workMs` of our own work and `calls` draw
-   * calls. Returns true when that ended the recording: its time is up, or it is full.
+   * Records a frame that came `frameMs` after the one before, with `workMs` of our own work and `calls` draw calls.
+   * Returns true when that ended the recording: its frames add up to RECORDING_S, or it is full.
    */
-  push(now: number, frameMs: number, workMs: number, calls: number): boolean {
-    if (!this.running) return false;
+  push(frameMs: number, workMs: number, calls: number): boolean {
+    if (!this.isRunning) return false;
     this.ms[this.count] = frameMs;
     this.work[this.count] = workMs;
     this.calls[this.count] = calls;
     this.count++;
-    if (now < this.endsAt && this.count < this.ms.length) return false;
-    this.endsAt = -1;
+    this.timedMs += frameMs;
+    if (this.timedMs < RECORDING_S * 1000 && this.count < this.ms.length) return false;
+    this.isRunning = false;
     return true;
   }
 

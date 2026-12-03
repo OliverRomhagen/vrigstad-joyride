@@ -176,7 +176,7 @@ export class DebugOverlay {
     if (this.recording.running) return;
     if (!this.shown) this.last = -1; // the time it was hidden isn't a frame
     this.statsEl.hidden = false;
-    this.recording.start(performance.now());
+    this.recording.start();
     this.recordBtn.disabled = true;
     this.copyBtn.hidden = true;
     this.resultEl.textContent = '';
@@ -285,14 +285,14 @@ export class DebugOverlay {
     if (!this.shown) return;
     if (this.last >= 0) {
       this.stats.push(now, now - this.last, workMs);
-      if (this.recording.push(now, now - this.last, workMs, info.render.calls)) this.finishRecording();
+      if (this.recording.push(now - this.last, workMs, info.render.calls)) this.finishRecording();
     }
     this.last = now;
     this.drawGraph();
     if (now - this.textAt < TEXT_EVERY_MS) return;
     this.textAt = now;
     if (this.recording.running) {
-      const label = `Recording ${this.recording.secondsLeft(now)} s`;
+      const label = `Recording ${this.recording.secondsLeft()} s`;
       if (this.recordBtn.textContent !== label) this.recordBtn.textContent = label;
     }
     const s = this.stats,
