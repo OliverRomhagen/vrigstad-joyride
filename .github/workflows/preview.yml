@@ -104,7 +104,7 @@ jobs:
             site="- The front page and the wiki didn't build, so this preview has only the game; the Wiki build check says why."
           fi
           body=":rocket: **Preview** of ${SHA:0:7}, ready a minute or two after this comment:"$'\n\n'
-          body+="- **Game:** ${URL}play/"$'\n'"${site}"$'\n'"- **3D map:** ${URL}map.html"$'\n\n'"${marker}"
+          body+="- **Game:** ${URL}play/"$'\n'"${site}"$'\n'"- **3D map:** ${URL}play/map.html"$'\n\n'"${marker}"
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
             --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)
           if [[ -n $id ]]; then

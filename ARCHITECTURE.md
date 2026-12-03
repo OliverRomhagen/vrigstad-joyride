@@ -10,7 +10,7 @@ tools/fetch.sh ──► data/raw/ (osm.json, tile.png)
 tools/process.py ──────┴──► data/vrigstad.json
                                    │
 Vite (tools/build.mjs) ── imports it ──► play/index.html  (from src/index.html + src/game/main.ts)
-                                      └─► map.html    (from src/map.html + src/map/main.ts)
+                                      └─► play/map.html    (from src/map.html + src/map/main.ts)
 ```
 
 - Each page is one HTML file (CSS and DOM) and one script. The game's, `src/game/main.ts`, creates the modules in `src/game/` and connects them (#177); the map's, `src/map/main.ts`, is still one big script, moved as-is with `// @ts-nocheck`. Each page builds to a single HTML file, with its fonts and models beside it (#44).

@@ -55,7 +55,7 @@ test('wiki: the menu leads to a place with its map, a character in 3D and the ga
     /^\/play\/\?at=-?[\d.]+,-?[\d.]+$/,
   );
   const fullMap = await page.getByRole('link', { name: 'Open full screen' }).getAttribute('href');
-  expect(fullMap).toMatch(/^\/map\.html\?focus=-?[\d.]+,-?[\d.]+$/);
+  expect(fullMap).toMatch(/^\/play\/map\.html\?focus=-?[\d.]+,-?[\d.]+$/);
   await expect(page.locator('.map-embed [role=status]')).toHaveCount(0); // the map's page has loaded in the frame
   expect(page.frames().map(frame => new URL(frame.url()).pathname + new URL(frame.url()).search)).toContain(
     `${fullMap}&embed`,
@@ -115,9 +115,13 @@ test('wiki: the marketing page starts a getaway and W drives the Volvo, with no 
 
 // The game was the site's root until it moved to play/ (#175): an old link with a game query goes on to it, a campaign tag
 // doesn't. Only the address is checked, at its first byte, so the game itself costs this test no WebGL.
-test('site: an old game link on the front page goes on to play/, a campaign tag stays', async ({ page }) => {
+test('site: an old game or map link goes on to play/, a campaign tag on the front page stays', async ({ page }) => {
   await page.goto('/?at=-9,30');
   await page.waitForURL(/\/play\/\?at=-9,30$/, { waitUntil: 'commit' });
+
+  // the map moved beside the game, to play/map.html: its old address goes on there, query and all (wiki/static/map.html)
+  await page.goto('/map.html?focus=-433,-835');
+  await page.waitForURL(/\/play\/map\.html\?focus=-433,-835$/, { waitUntil: 'commit' });
 
   await page.goto('/?utm_source=discord');
   await expect(page.locator('h1')).toContainText('Vrigstad');

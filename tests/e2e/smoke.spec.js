@@ -323,7 +323,7 @@ test.describe('game (index.html)', () => {
     expect(s.startGapM).toBeGreaterThanOrEqual(7); // no car was placed inside another, the Volvo at Torget included (#409)
     const fleet = { volvo: ['volvo240', 'impala1970'], saab: ['saab900', 'xc70', 'micra-k11'], epa: ['duett-epa'] };
     for (const c of s.traffic) expect(fleet[c.type] ?? [null]).toContain(c.vehicle?.id ?? null);
-    const notice = await page.request.get('/media/vehicles/NOTICE.txt');
+    const notice = await page.request.get('/play/media/vehicles/NOTICE.txt');
     expect(notice.ok()).toBe(true);
     expect(await notice.text()).toContain('Vehicle models by Axel Tidehorn');
     expect(errors).toEqual([]);
@@ -1303,10 +1303,10 @@ test.describe('game with the pointer locked (faked)', () => {
   });
 });
 
-test.describe('map (map.html)', () => {
+test.describe('map (play/map.html)', () => {
   test('loads with no console errors and draws the map', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/map.html');
+    await page.goto('/play/map.html');
     await expectWebGL(page);
     // A place label only gets a screen position once a frame has been drawn with the camera.
     await expect(page.locator('#labels .lbl', { hasText: /^Torget$/ })).toHaveAttribute('style', /translate/);
@@ -1318,7 +1318,7 @@ test.describe('map (map.html)', () => {
   test('embeds focused on a place, without its tools', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/map.html?focus=-433,-835&embed');
+    await page.goto('/play/map.html?focus=-433,-835&embed');
     await expectWebGL(page);
     // the label gets its translate once a frame is drawn; focused on the lake, the label sits near the frame's middle,
     // where the overview would put it off to the upper left
