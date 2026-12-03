@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { describe, expect, it } from 'vitest';
-import { VEHICLES } from '../../../src/game/render/vehicle-registry';
-import { PhysicsWorld } from '../../../src/game/sim/physics-world';
+import { VEHICLES } from '#game/render/vehicle-registry';
+import { PhysicsWorld } from '#game/sim/physics-world';
 import {
   FENCE_PANEL_M,
   floorAt,
@@ -19,10 +19,10 @@ import {
   type YardSolid,
   yardLayout,
   yardToWorld,
-} from '../../../src/game/skroten-yard';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind } from '../../../src/world/data';
-import { pointInPolygon, segmentDistance } from '../../../src/world/polygon';
+} from '#game/skroten-yard';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind } from '#world/data';
+import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { makeWorld } from '../world/fixture';
 
 // the treatment plant's hall, whose front becomes the workshop, as data/vrigstad.json has it, after another building

@@ -65,6 +65,7 @@ export interface GameLoopDeps {
   updateTrisslott(dt: number): void;
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
+  updateClosingTime(dt: number): void; // Plåt-Pelle's reminders once Skroten has closed; last in the step
   drawCats(dt: number, between: CatsBetween): void; // after the cars are placed: a riding cat sits on its car
   cats: readonly Cat[];
   // drawing: once a frame, in this order
@@ -188,7 +189,10 @@ export class GameLoop {
     view.camYaw = startCam[0];
     view.camPitch = startCam[1];
     canvas.focus();
-    if ((e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'mouse' : !coarse) input.lockMouse(); // by how Start was pressed: a tap on a touchscreen laptop shouldn't lock
+    const byMouse = (e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'mouse' : !coarse; // by how Start was pressed: a tap on a touchscreen laptop shouldn't lock
+    // A Start tap kept through ?lab=webgpu's renderer start (#870) is replayed after it, maybe past the few seconds a click lets
+    // a page take the pointer: then the lock is left out, and the first click on the game takes it (Input's pointerdown)
+    if (byMouse && (navigator.userActivation?.isActive ?? true)) input.lockMouse();
     toast(START_LINE, 5);
   };
 
@@ -321,6 +325,7 @@ export class GameLoop {
     g.updateNpcs(T, dt);
     g.updateCats(T, dt);
     this.chased = g.wanted.update(dt, T, player.speed);
+    if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
   }
 
   /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. */

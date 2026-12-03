@@ -2,6 +2,7 @@
 // He mends, upgrades and paints the car you drive onto the workshop's lift (special paints and decals too), and sells the cars on his lot: press E by one for his price. None of it with the police after you or outside his opening hours, and he never buys a police car.
 // On foot you can talk to him. main.ts passes in the menu plate, the wallet and what happens to the car. No three.js or DOM here.
 import { type Car, type CarForSale, NO_FLAT } from './cars';
+import { clockText } from './day-cycle';
 import {
   carPrice,
   DECAL_KR,
@@ -31,8 +32,15 @@ const TALK_M = 3; // how close you stand to talk to him
 const SALE_REACH_M = 5; // his price stays on the plate while you stand this close to the car; a little over the reach to get in
 const NO_POLICE = OWNER_SAYS + '”En polisbil? Ä du inte klok? Den rör ja inte.”';
 const CHASED = OWNER_SAYS + '”Inte mä snuten i hälarna! Kom tebaks när du ä av mä dom.”';
+// an hour as he says it: 8 on the hour, 8.30 for half past, as a Swede writes the time
+const spokenHour = (h: number) => (Number.isInteger(h) ? String(h) : clockText(h).replace(/^0/, '').replace(':', '.'));
 const CLOSED =
-  OWNER_SAYS + '”Dä ä stängt. Ja har öppet ' + SKROTEN_HOURS.opensH + ' te ' + SKROTEN_HOURS.closesH + '.”';
+  OWNER_SAYS +
+  '”Dä ä stängt. Ja har öppet ' +
+  spokenHour(SKROTEN_HOURS.opensH) +
+  ' te ' +
+  spokenHour(SKROTEN_HOURS.closesH) +
+  '.”';
 /** Plåt-Pelle's line when the wallet is short, without his name: the garage says it over the shelf. */
 export const shortLine = (kr: number) => '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
 const SHORT = (kr: number) => OWNER_SAYS + shortLine(kr);
