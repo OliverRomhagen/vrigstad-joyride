@@ -12,6 +12,8 @@ export const WHEEL_NODES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'] as c
 export const GLASS_PREFIX = 'glass_';
 /** The driver's view's interior (cockpit.ts), hung on the sprung body while you sit in it: not part of the model. */
 export const COCKPIT_NODE = 'cockpit';
+/** On a userData: a copy of the paint the driver's view draws in a mesh's place (cockpit.ts), not part of the model. */
+export const STAND_IN_FLAG = 'cockpitStandIn';
 export const BEACON_PARTS = /^lamp_(blue_module|police_grille)/;
 /** Whether a model's node by this name is painted bodywork: the body, or a panel of it named body_… */
 export const isPaintedPanel = (name: string) => name === BODY_NODE || name.startsWith(BODY_NODE + '_');

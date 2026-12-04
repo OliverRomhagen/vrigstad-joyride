@@ -193,7 +193,7 @@ in Blender before export.
 
 ## Delivery and checks
 
-Vite copies the only tracked GLBs from `src/public` to `dist/media/vehicles`.
+Vite copies the only tracked GLBs from `src/public` to `dist/play/media/vehicles`, beside the game and the map.
 Relative URLs work under a GitHub Pages project/preview prefix. #167 has landed:
 the built HTML files are no longer tracked, and E2E serves `dist` directly.
 The fleet's Pages workflow publishes root teaser media followed by the entire

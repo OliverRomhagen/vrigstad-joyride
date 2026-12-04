@@ -142,7 +142,7 @@ export class Garage {
     if (this.c) this.turn = wrap(this.turn + px * SPIN_RAD_PER_PX);
   }
 
-  /** Every frame: closes once the car leaves the lift, drives off, or the police come (he won't work then). */
+  /** Every frame: closes once the car leaves the lift, drives off, the police come or Skroten closes (he won't work then). */
   settle() {
     const c = this.c;
     if (c && (this.g.game.pcar !== c || this.g.skroten.liftRepairKr() === null || tooFastToGetOut(c))) this.close();

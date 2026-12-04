@@ -22,7 +22,11 @@ function car(x = 0) {
   return { mesh, fallback, x, z: 0, h: 0 };
 }
 async function settle(assets: VehicleVisuals, cars: ReturnType<typeof car>[]) {
-  await vi.waitFor(() => expect(cars.every(c => assets.state(c)?.status !== 'loading')).toBe(true));
+  // waitFor gives up after 1 s by default, whatever the config's limits: a GLB can take longer to parse under load.
+  // Shorter than the test's own 30 s, so a model that never loads fails here, with this assertion's message
+  await vi.waitFor(() => expect(cars.every(c => assets.state(c)?.status !== 'loading')).toBe(true), {
+    timeout: 20_000,
+  });
 }
 function mesh(root: THREE.Object3D, name: string) {
   const node = root.getObjectByName(name);
