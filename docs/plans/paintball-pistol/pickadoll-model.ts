@@ -124,7 +124,8 @@ function clampedHose(points: readonly Point[], colour: string, clamp: string, ra
 }
 
 const balls = (spots: readonly Point[], colour = AMMO, radiusM = BALL_R_M): Part[] =>
-  spots.map(([x, y, z]): Part => [new THREE.IcosahedronGeometry(radiusM, 1).translate(x, y, z), colour]);
+  // 20 faces, each inked, so a ball reads as a die: this world's ammo, a quarter of a rounder ball's triangles
+  spots.map(([x, y, z]): Part => [new THREE.IcosahedronGeometry(radiusM, 0).translate(x, y, z), colour]);
 
 // a flat plate: an outline (x, z) seen from above, this thick (m), its top at y
 function plate(points: readonly (readonly [number, number])[], thickM: number, y: number): THREE.BufferGeometry {
