@@ -11,7 +11,7 @@ and a Jönköpingsbo.
 
 **A · Tidier boxes:** the same boxes and size, with shoes, hands, a face (eyes, brows, a nose) and one thing each
 kind wears that nobody else does: the hunting club's orange vest and cap, a backwards cap and an energy drink, a
-quiff and rolled-up jeans, glasses, a scarf and a coffee to go. About 300 triangles, still one mesh.
+quiff and rolled-up jeans, glasses, a scarf and a coffee to go. About 300 triangles.
 
 ![A: tidier boxes](people-a.png)
 
@@ -38,7 +38,7 @@ height, width and outline, from the `art-director` agent's proposal, and a pensi
 - the pensioner: 1.60 m, stooped behind a walker
 - the Jönköpingsbo: 1.90 m, narrow in a long coat
 
-Each has one colour nobody else wears. Between 10 and 26 boxes each (up to about 310 triangles), still one mesh.
+Each has one colour nobody else wears. Between 10 and 39 boxes each (the jägare with his dog and face is the most, 468 triangles). Triangles are cheap; draw calls are what count: the game draws a person as a body and two swinging legs, each with its ink lines, and a shadow blob, about 7 draw calls, and the props and the dog stay in the body so it stays at that.
 
 ![D: a body each](people-d.png)
 
@@ -184,6 +184,30 @@ page draws them roughly as the game does (the cel shading's bands and ink lines)
 - Not seen at the chase camera's distance or under the game's light.
 - No animation: B's arms and C's textures would each need the walk checked.
 - The props in a hand (the can, the coffee) are part of the body; in the game they would follow the arm.
-- D's heights and the walker change what the pedestrians' code assumes (one height for hits and ragdolls, one radius
-  for bumping into things): for the `ai-programmer` agent before it goes in.
 - D can take A's faces, or C's pixel skins: the body and the surface are separate choices.
+
+## Before it goes in the game
+
+From reviews by the repo's `threejs-specialist`, `technical-artist` and `ai-programmer` agents:
+
+- **Drawn here, not by the game.** This page copies the toon look with its own light, no tone mapping and ink that
+  isn't pulled towards the camera, so the faces, thin parts and dark cloth look better here than they will at 8–20 m.
+  The model workbench ([#863](https://github.com/OliverRomhagen/vrigstad-joyride/issues/863)) draws with the game's
+  own `ToonStyle` and lights; judge the cast there.
+- **Dark cloth may meet the ink.** In the game's two darkest light bands, the near-black hoodies, jackets and polo
+  reach the ink's colour, and the hood, the brims and the gang's inner shapes vanish: lift large dark areas to about
+  `#3a3d44` once seen in the game's light (`time dawn`, `noon`, `dusk` in `?dev`).
+- **Faces and thin parts at a distance.** An eye is 1–2 pixels at 10–20 m on a phone, and the poles, walker tubes,
+  straw and drawstrings under one pixel: they turn into ink lines. Levels of detail per kind: as drafted under 12 m,
+  no face or thin props to 40 m, about 7 boxes beyond. Make the walker and poles 4–5 cm thick.
+- **The legs must swing.** D merges the legs into the body; the game swings them as their own meshes. Build each kind
+  once and cache it, as `personParts` does: a body, and one leg with its origin at the hip; the dog its own mesh.
+- **Draw calls, not triangles.** A person is about 7 draw calls (body, two legs, their ink, the blob). Instancing per
+  kind would cut that, but the ink can't follow instances yet.
+- **The pedestrians' code assumes one body.** Nothing yet stops a car knocking a child over: the ragdoll needs to
+  refuse children, and the step-aside is for show on top. Everyone shares one 0.4 m radius and a ±7% size spread; the
+  walker, pram and dog need a shape ahead of the body and slower turns; groups split within seconds without a leader
+  to follow; a knocked-over person's ragdoll is one generic body; new rolls should come from the crowd's own random
+  stream, not the game's.
+- **Grime barely reads.** The mud is near the jägare's own trousers, and a box fades it over the whole leg; a mud band
+  box at the knee would read where it matters.
