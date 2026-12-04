@@ -1427,79 +1427,118 @@ function ljuvaAren(): Draft {
 
 // ---------- Freddie's legendary: the Minigun returns ----------
 // Freddie För Tusan's own gun (#977), the raggare's legend who is a Pigga Pensionär too: the old Minigun, back as his
-// legendary: a six-barrel bundle that turns, in his colours: black leather, the raggare's cream and fox rust, the
-// pensioners' lilac, and gold leaf, as only a legendary wears. It fires his song's notes, so its glass holds them in
-// every family's colours. Picked from three looks (an engine and a walker were the others).
+// legendary. A heavy rotary gun carried from the hip, worn rather than shiny: gunmetal with a mismatched plate bolted
+// on, rust where the paint went, gaffer tape round the barrels, his old stage mic taped on top for a sight and his fox
+// tail on the handle. One clamp of gold leaf at the muzzle is the legendary's mark, worn like the rest. It fires his
+// song, so its ammo can, lid open, is heaped with notes in every family's colours. Picked from three looks (an engine
+// and a walker were the others), then made bigger and scruffier, the barrels the heaviest part.
 const LEATHER = '#16181b',
   CREAM = '#f2f0ea',
   FOX = '#b5562a',
   LILAC = '#7d6a86',
+  TAPE = '#8c8f8a', // gaffer tape, grey and dull
+  ARMY = '#4b5134', // the ammo can's olive
   NOTE_COLOURS = [CREAM, FOX, LILAC, LED_GREEN];
+const MINIGUN = {
+  Y: 0.09, // the barrels' axis, above the grip
+  BARREL_R: 0.014, // each barrel's radius: fat, so the bundle reads from the chase camera
+  BUNDLE_R: 0.048, // the barrels' circle
+  REAR_Z: -0.38, // where the barrels leave the motor's drum
+  MUZZLE_Z: -1.02,
+};
 
-// six barrels round the z axis at y, from z0 forward to z1, ringed where they start and end
-function barrelBundle(z0: number, z1: number, y: number, ringColour: string, bundleR = 0.03): Part[] {
-  const barrels = Array.from({ length: 6 }, (_, i): Part => {
+// six barrels round the z axis at y, from z0 forward to z1, on a spindle, each with its bore at the front
+function barrelBundle(z0: number, z1: number, y: number): Part[] {
+  const around = (i: number): [number, number] => {
     const a = (i / 6) * Math.PI * 2;
-    return [tubeZ(z0, z1, 0.008, 0.008, y).translate(Math.cos(a) * bundleR, Math.sin(a) * bundleR, 0), CHROME];
-  });
+    return [Math.cos(a) * MINIGUN.BUNDLE_R, Math.sin(a) * MINIGUN.BUNDLE_R];
+  };
   return [
-    ...barrels,
-    [tubeZ(z0, z0 - 0.02, bundleR + 0.014, bundleR + 0.014, y), ringColour],
-    [tubeZ(z1 + 0.04, z1 + 0.025, bundleR + 0.012, bundleR + 0.012, y), ringColour],
-    [tubeZ(z1 + 0.002, z1, bundleR + 0.012, bundleR + 0.012, y), ringColour],
-    [tubeZ(z0 + 0.01, z1 + 0.01, 0.006, 0.006, y), STEEL], // the spindle they turn on
+    ...Array.from({ length: 6 }, (_, i): Part[] => {
+      const [x, dy] = around(i);
+      return [
+        [tubeZ(z0, z1, MINIGUN.BARREL_R, MINIGUN.BARREL_R, y).translate(x, dy, 0), STEEL],
+        [tubeZ(z1, z1 - 0.004, MINIGUN.BARREL_R * 0.6, MINIGUN.BARREL_R * 0.6, y).translate(x, dy, 0), BORE],
+      ];
+    }).flat(),
+    [tubeZ(z0, z1 + 0.02, 0.012, 0.012, y), IRON], // the spindle they turn on
   ];
 }
-// the notes in his colours, in a ring round a drum's axis along x, at (y, z)
-const noteDrum = (y: number, z: number, r: number, count: number): Part[] =>
-  Array.from({ length: count }, (_, i): Part => {
-    const a = (i / count) * Math.PI * 2;
-    return [
-      new THREE.IcosahedronGeometry(0.018, 0).translate(0, y + Math.sin(a) * r, z + Math.cos(a) * r),
-      NOTE_COLOURS[i % NOTE_COLOURS.length],
-    ];
-  });
 
-// Rock-Rullen: the minigun inside his old stage mic: the bundle runs through a chrome 50s mic capsule with its
-// grille's slats, a carry handle that is his mic stand's chrome bar with the fox tail tied on, and a record for a drum.
+// Rock-Rullen
 function rockRullen(): Draft {
-  const y = 0.07,
-    capZ = -0.36,
+  const { Y: y, REAR_Z: rearZ, MUZZLE_Z: muzzleZ } = MINIGUN,
+    clamp = (z: number, r: number, colour: string): Part => [tubeZ(z, z - 0.03, r, r, y), colour],
+    notes = [
+      [-0.16, 0.0],
+      [-0.12, -0.03],
+      [-0.1, 0.035],
+      [-0.14, 0.05],
+      [-0.165, -0.05],
+      [-0.11, -0.07],
+    ].map(
+      ([x, dz], i): Part => [
+        new THREE.IcosahedronGeometry(0.02, 0).translate(x, y + 0.04 + (i % 2) * 0.012, -0.08 + dz),
+        NOTE_COLOURS[i % NOTE_COLOURS.length],
+      ],
+    ),
     parts: Part[] = [
-      [box(0.09, 0.1, 0.2, 0, y, -0.08), LEATHER], // the body, in his jacket's leather
-      [box(0.092, 0.02, 0.2, 0, y - 0.035, -0.08), CREAM], // the tee's cream band
-      [box(0.094, 0.006, 0.2, 0, y + 0.052, -0.08), GOLD_LEAF],
-      ...grip(CREAM),
-      ...trigger(GOLD_LEAF),
-      ...barrelBundle(-0.18, -0.6, y, GOLD_LEAF),
-      // the mic capsule: a chrome barrel-shaped head round the bundle, its grille in slats
-      [new THREE.SphereGeometry(0.065, 16, 10).scale(1, 1, 1.5).translate(0, y, capZ), CHROME],
-      ...[-0.06, -0.03, 0, 0.03, 0.06].map(
-        (dz): Part => [
-          new THREE.TorusGeometry(0.066 - Math.abs(dz) * 0.25, 0.004, 6, 20).translate(0, y, capZ + dz),
-          LEATHER,
+      // the receiver, gunmetal, with a mismatched sheet bolted over the back and rust where the paint went
+      [box(0.13, 0.14, 0.3, 0, y, -0.05), IRON],
+      [box(0.134, 0.06, 0.09, 0, y + 0.025, 0.03), SHEET],
+      [box(0.136, 0.022, 0.05, 0, y - 0.045, -0.13), RUST],
+      [box(0.136, 0.05, 0.03, 0, y + 0.03, -0.17), RUST],
+      ...grip(LEATHER),
+      ...trigger(STEEL),
+      // the motor's drum behind the barrels, a band of the bolted-on sheet round it
+      [tubeZ(-0.2, rearZ, 0.08, 0.08, y), IRON],
+      [tubeZ(-0.25, -0.28, 0.083, 0.083, y), SHEET],
+      ...barrelBundle(rearZ, muzzleZ, y),
+      clamp(-0.66, 0.07, IRON),
+      [tubeZ(-0.8, -0.85, 0.067, 0.067, y), TAPE], // gaffer tape where a clamp went missing
+      clamp(muzzleZ + 0.04, 0.069, GOLD_LEAF), // the legendary's one mark
+      // the carry handle on two posts, its bar wrapped in leather from his jacket
+      [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, 0.02), STEEL],
+      [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, -0.26), STEEL],
+      [tubeZ(0.04, -0.28, 0.012, 0.012, y + 0.16), STEEL],
+      [tubeZ(-0.04, -0.2, 0.017, 0.017, y + 0.16), LEATHER],
+      // a front grip under the drum, for the other hand
+      [box(0.04, 0.03, 0.05, 0, y - 0.085, -0.3), IRON],
+      [tubeY(y - 0.21, y - 0.09, 0.017, 0.017, -0.3), LEATHER],
+      // his old stage mic, taped on top for a sight, its cable looped down into the receiver
+      [new THREE.SphereGeometry(0.03, 12, 8).scale(1, 1, 1.4).translate(0, y + 0.105, -0.12), CHROME],
+      [box(0.066, 0.012, 0.014, 0, y + 0.083, -0.1), TAPE],
+      [box(0.066, 0.012, 0.014, 0, y + 0.083, -0.145), TAPE],
+      ...clampedHose(
+        [
+          [0, y + 0.1, -0.07],
+          [0.04, y + 0.12, -0.02],
+          [0.068, y + 0.05, 0.0],
         ],
+        HOSE_DARK,
+        STEEL,
+        0.005,
       ),
-      [tubeZ(capZ + 0.1, capZ + 0.08, 0.035, 0.05, y), GOLD_LEAF], // its gold collar
-      // the carry handle: the mic stand's bar, with the fox tail tied to its clip
-      [tubeY(y + 0.05, y + 0.12, 0.006, 0.006, -0.02), CHROME],
-      [tubeY(y + 0.05, y + 0.12, 0.006, 0.006, -0.2), CHROME],
-      [tubeZ(0.0, -0.22, 0.008, 0.008, y + 0.12), CHROME],
-      // the tail hangs from the handle's front end, past the body, down onto the barrels, its white tip last
-      [new THREE.ConeGeometry(0.02, 0.075, 8).rotateX(Math.PI).translate(0, y + 0.0825, -0.215), FOX],
-      [new THREE.ConeGeometry(0.009, 0.02, 8).rotateX(Math.PI).translate(0, y + 0.04, -0.215), CREAM],
-      // the drum: a record on the left, gold label, the notes in a glass ring round it
-      [new THREE.CylinderGeometry(0.075, 0.075, 0.006, 24).rotateZ(Math.PI / 2).translate(-0.05, y, -0.09), LACQUER],
-      // a cream rim behind it, so the black disc shows against the black leather
-      [new THREE.CylinderGeometry(0.079, 0.079, 0.004, 24).rotateZ(Math.PI / 2).translate(-0.047, y, -0.09), CREAM],
-      [new THREE.CylinderGeometry(0.024, 0.024, 0.007, 12).rotateZ(Math.PI / 2).translate(-0.051, y, -0.09), GOLD_LEAF],
-      ...noteDrum(y, -0.09, 0.055, 6).map(([g, c]): Part => [g.translate(-0.066, 0, 0), c]),
+      // the fox tail on the handle's front post
+      [new THREE.ConeGeometry(0.02, 0.075, 8).rotateX(Math.PI).translate(0.03, y + 0.12, -0.26), FOX],
+      [new THREE.ConeGeometry(0.009, 0.02, 8).rotateX(Math.PI).translate(0.03, y + 0.075, -0.26), CREAM],
+      // the ammo can on the left, its lid open on a heap of notes, a chute feeding them into the receiver
+      [box(0.12, 0.15, 0.2, -0.13, y - 0.05, -0.08), ARMY],
+      [new THREE.BoxGeometry(0.006, 0.11, 0.2).rotateZ(0.6).translate(-0.215, y + 0.06, -0.08), ARMY],
+      ...notes,
+      ...clampedHose(
+        [
+          [-0.13, y + 0.03, -0.17],
+          [-0.14, y + 0.11, -0.23],
+          [-0.066, y + 0.05, -0.19],
+        ],
+        HOSE_DARK,
+        STEEL,
+        0.02,
+      ),
     ];
-  return {
-    name: 'Rock-Rullen',
-    parts,
-    glass: new THREE.TorusGeometry(0.055, 0.016, 10, 24).rotateY(Math.PI / 2).translate(-0.066, y, -0.09),
-  };
+  // no glass: its ammo is in the open can
+  return { name: 'Rock-Rullen', parts, glass: new THREE.BufferGeometry() };
 }
 
 /**
