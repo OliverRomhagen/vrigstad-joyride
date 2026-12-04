@@ -122,7 +122,8 @@ module.exports = [
       if (i > 14) v = Math.min(15, v + 0.5);
       if (i > 14) p.h = car.h;
       if (i === 40) { G.wanted.addStar(); G.wanted.addStar(); G.wanted.addStar(); }
-      if (i === 42) { X.hideToast(); G.wanted.police.forEach((c, j) => { const q = X.along(pts, Math.max(0, s - 15 - j * 8)); c.x = q.x; c.z = q.z; c.h = q.h; c.v = 15; G.placeCar(c); }); }
+      if (i === 0) { G.wanted.police.forEach((c, j) => { const q = X.along(pts, Math.max(0, s - 25 - j * 8)); c.x = q.x; c.z = q.z; c.h = q.h; c.v = 0; G.placeCar(c); }); }
+      if (i === 42) { X.hideToast(); G.wanted.police.forEach(c => { c.v = 15; }); }
       X.caps(i, [[10, 58, '<small>Plan D</small>Take the roof'], [72, 114, '<small>Plan E</small>There is no plan E']]); }; } },
 
   // cinematic: the chase car goes straight through a silage-bale pyramid (the Rapier lab knocks the bales about once it has loaded)
