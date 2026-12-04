@@ -42,6 +42,31 @@ Each has one colour nobody else wears. Between 10 and 26 boxes each (up to about
 
 ![D: a body each](people-d.png)
 
+### Charm
+
+Each kind has one signature thing, and a family is told by a colour only it wears: orange for the hunting club,
+green and white trainers for the EPA gang.
+
+- **The EPA gang goes about in threes:** the tall one, a girl in a pink balaclava (a nod to Fröken Snusk, which
+  needs the maintainers' go-ahead before it ships, as a real person does: AGENTS.md, Language and tone), and a little
+  brother on the child's frame who copies the big one, cap on backwards and a size too big, a green can of soda.
+  Dark hoodies, one green stripe each, and spotless white trainers: the grime leaves those clean, that's the joke.
+- **The jägare's jämthund** stands at his heel: grey, pricked ears, the tail curled over its back, the club's
+  orange collar with a GPS box.
+- **The rest:** a fox tail on the raggare's belt, as on his car's aerial; rhubarb in the pensioner's basket; a bag
+  of polkagris from Gränna for the day-tripper from Jönköping; a stick taller than the child.
+
+![The EPA gang](people-d-epa-girl.png)
+![The jägare and his dog, beside the child](people-d-jagare.png)
+
+### Grime
+
+Wear and dirt are painted into the vertex colours once, when a person is built, as the weapon drafts' workshop does
+([#868](https://github.com/OliverRomhagen/vrigstad-joyride/pull/868)): mud rises from the ground to a height each
+kind has (the jägare and the child to the knee, the man from Jönköping barely a speck), and every face is a shade
+lighter or darker than its neighbours, so flat colour reads as worn cloth. No texture and no shader of our own, so it
+draws the same on WebGL and WebGPU and costs nothing per frame.
+
 ## The two tests
 
 A cast should pass two tests: in solid black, each kind is told apart by its shape alone; in grey, by its light and
@@ -69,7 +94,7 @@ npx vite --config docs/plans/npc-drafts/vite.config.mjs
 
 Then open <http://localhost:5198/docs/plans/npc-drafts/preview.html>, pick a variant at the top and drag.
 `?variant=now|a|b|c|d` opens one, `?yaw=20&pitch=8` holds one view, `?test=silhouette` or `?test=gray` runs a
-test, and `?turn=90` turns everyone side-on. The page draws them roughly as the game does (the
+test, `?turn=90` turns everyone side-on, and `?only=epa-girl,epa,epa-kid` shows just those. The page draws them roughly as the game does (the
 cel shading's bands and ink lines), with its own light.
 
 ## Not done

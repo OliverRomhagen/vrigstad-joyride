@@ -75,17 +75,17 @@ const SKIN_SHADE = '#cf9f7c';
 export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Variant.BODIES ? BODY_KINDS : KINDS);
 
 /** What a kind is called in the lineup's caption. */
-export const kindName = (kind: AnyKind) =>
-  kind === BodyKind.PENSIONER ? 'Pensioner' : kind === BodyKind.CHILD ? 'Child' : VILLAGERS[kind].name;
+export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
 
 /** A villager of `kind` as `variant` draws them. */
 export function draftPerson(variant: Variant, kind: AnyKind): THREE.Group {
   if (variant === Variant.BODIES) return bodyOf(kind);
-  if (kind === BodyKind.PENSIONER || kind === BodyKind.CHILD) throw new Error(`only D draws a ${kind}`);
-  const v = VILLAGERS[kind];
-  if (variant === Variant.TIDY) return single(tidy(kind, v));
-  if (variant === Variant.TOY) return toy(kind, v);
-  if (variant === Variant.PIXEL) return pixel(kind, v);
+  if (!Object.hasOwn(VILLAGERS, kind)) throw new Error(`only D draws a ${kind}`);
+  const villager = kind as Kind,
+    v = VILLAGERS[villager];
+  if (variant === Variant.TIDY) return single(tidy(villager, v));
+  if (variant === Variant.TOY) return toy(villager, v);
+  if (variant === Variant.PIXEL) return pixel(villager, v);
   return personParts(v.jacket, v.pants, v.hair);
 }
 
@@ -397,17 +397,54 @@ export function trianglesOf(model: THREE.Object3D): number {
 // cast passes the silhouette test (solid black) and the grayscale test (light and dark only), as the TF2 and Overwatch
 // casts do. From the art-director agent's proposal: between 10 and 26 boxes each, still one mesh. The legs hang from
 // `hipY` at ±`legX`, their boxes measured down from the hip, so a walk can swing them as today.
-export const BodyKind = { ...Kind, PENSIONER: 'pensioner', CHILD: 'child' } as const;
+export const BodyKind = {
+  ...Kind,
+  EPA_GIRL: 'epa-girl',
+  EPA_KID: 'epa-kid',
+  PENSIONER: 'pensioner',
+  CHILD: 'child',
+} as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
-// ordered so each neighbour contrasts
+// ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
 const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.CHILD,
   BodyKind.JAGARE,
+  BodyKind.EPA_GIRL,
   BodyKind.EPA,
+  BodyKind.EPA_KID,
   BodyKind.RAGGARE,
   BodyKind.PENSIONER,
   BodyKind.JKPG,
 ];
+
+const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
+
+const BODY_NAMES: Partial<Record<AnyKind, string>> = {
+  [BodyKind.EPA_GIRL]: 'EPA-tjej',
+  [BodyKind.EPA_KID]: 'EPA-lillebror',
+  [BodyKind.PENSIONER]: 'Pensioner',
+  [BodyKind.CHILD]: 'Child',
+};
+
+// The jägare's jämthund: grey, pricked ears, the tail curled over its back, the hunting club's orange collar. Feet at
+// y = 0, nose to +z; it stands at his left heel.
+const DOG: BoxPart[] = [
+  [0.2, 0.2, 0.5, 0, 0.5, 0, '#8f8a82'],
+  [0.21, 0.03, 0.3, 0, 0.61, -0.02, '#6a655d'], // a darker saddle
+  [0.16, 0.12, 0.06, 0, 0.46, 0.24, '#d8d0c0'], // a light chest
+  ...mirrored([0.07, 0.42, 0.07, 0.065, 0.21, 0.18, '#8f8a82']),
+  ...mirrored([0.08, 0.42, 0.08, 0.065, 0.21, -0.18, '#8f8a82']),
+  [0.14, 0.16, 0.14, 0, 0.64, 0.25, '#8f8a82'],
+  [0.15, 0.04, 0.15, 0, 0.66, 0.26, '#f07a22'], // the club's orange collar
+  [0.06, 0.05, 0.04, 0, 0.62, 0.34, '#1b1b1b'], // its GPS box
+  [0.16, 0.15, 0.18, 0, 0.72, 0.33, '#8f8a82'],
+  [0.08, 0.07, 0.12, 0, 0.69, 0.47, '#d8d0c0'],
+  [0.04, 0.03, 0.02, 0, 0.71, 0.535, INK],
+  ...mirrored([0.04, 0.08, 0.03, 0.05, 0.835, 0.32, '#8f8a82']),
+  [0.06, 0.14, 0.06, 0, 0.66, -0.24, '#8f8a82'], // the tail up,
+  [0.07, 0.06, 0.18, 0, 0.74, -0.16, '#d8d0c0'], // and curled over the back
+];
+const DOG_AT = [0.55, 0, 0.15];
 
 interface Body {
   hipY: number;
@@ -415,8 +452,6 @@ interface Body {
   leg: BoxPart[];
   body: BoxPart[];
 }
-
-const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
 
 const BODIES: Record<AnyKind, Body> = {
   // 1.85 m, a square: wide and low, a belly under the vest, a felt hat's wide brim; dark with one orange band
@@ -459,6 +494,52 @@ const BODIES: Record<AnyKind, Body> = {
       [0.25, 0.26, 0.24, 0, 1.58, 0.04, SKIN],
       [0.33, 0.32, 0.3, 0, 1.6, -0.02, '#25272b'],
       [0.22, 0.02, 0.12, 0, 1.7, 0.2, '#1b1b1b'],
+      [0.26, 0.03, 0.01, 0, 1.3, 0.131, '#3fd14a'], // the gang's green stripe
+    ],
+  },
+  // The EPA gang goes about in threes: dark hoodies, spotless white trainers and one green stripe each. 1.62 m, a
+  // cropped puffer, wide on top over slim legs and platform trainers, a pink balaclava and a ponytail out the back.
+  // A nod to Fröken Snusk, which needs the maintainers' go-ahead before it ships (AGENTS.md, Language and tone).
+  [BodyKind.EPA_GIRL]: {
+    hipY: 0.82,
+    legX: 0.09,
+    leg: [
+      [0.14, 0.7, 0.16, 0, -0.35, 0, '#3a3d44'],
+      [0.17, 0.14, 0.28, 0, -0.75, 0.04, '#ececec'],
+    ],
+    body: [
+      [0.34, 0.1, 0.22, 0, 0.84, 0, '#3a3d44'],
+      [0.5, 0.42, 0.32, 0, 1.1, 0, '#25272b'], // the puffer
+      [0.52, 0.04, 0.34, 0, 1.06, 0, '#1b1c1f'], // one quilted rib, so it reads as padded
+      [0.32, 0.1, 0.28, 0, 1.34, 0, '#25272b'],
+      [0.24, 0.03, 0.01, 0, 1.18, 0.161, '#3fd14a'],
+      ...mirrored([0.14, 0.42, 0.18, 0.3, 1.08, 0, '#25272b']),
+      ...mirrored([0.09, 0.08, 0.1, 0.3, 0.83, 0.01, SKIN]),
+      [0.25, 0.27, 0.25, 0, 1.49, 0, '#f28dbb'], // the rosa rånarluva
+      [0.17, 0.05, 0.01, 0, 1.51, 0.126, SKIN], // its eye slit
+      ...mirrored([0.03, 0.03, 0.01, 0.045, 1.51, 0.131, INK]),
+      [0.07, 0.2, 0.07, 0, 1.45, -0.15, '#e6c98a'], // the ponytail: a hook behind, as the raggare's quiff is in front
+    ],
+  },
+  // 1.17 m with the cap: the child's frame in his big brother's clothes. He copies him: the same green can (soda),
+  // the cap on backwards and a size too big, a hoodie to mid-thigh.
+  [BodyKind.EPA_KID]: {
+    hipY: 0.45,
+    legX: 0.07,
+    leg: [
+      [0.13, 0.36, 0.15, 0, -0.18, 0, '#3a3d44'],
+      [0.15, 0.1, 0.24, 0, -0.4, 0.03, '#ececec'],
+    ],
+    body: [
+      [0.4, 0.46, 0.26, 0, 0.66, 0, '#25272b'],
+      [0.26, 0.1, 0.1, 0, 0.86, -0.15, '#25272b'],
+      [0.2, 0.03, 0.01, 0, 0.74, 0.131, '#3fd14a'],
+      ...mirrored([0.11, 0.4, 0.13, 0.25, 0.66, 0, '#25272b']),
+      ...mirrored([0.08, 0.06, 0.09, 0.25, 0.44, 0.01, SKIN]),
+      [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, '#3fd14a'],
+      [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
+      [0.29, 0.08, 0.27, 0, 1.13, 0, '#1b1b1b'],
+      [0.2, 0.02, 0.12, 0, 1.105, -0.19, '#1b1b1b'],
     ],
   },
   // 1.95 m with the quiff, an inverted triangle: broad shoulders, bare forearms, the quiff a hook over the face
@@ -482,6 +563,8 @@ const BODIES: Record<AnyKind, Body> = {
       [0.28, 0.14, 0.24, 0, 1.79, -0.03, '#1a1614'],
       [0.24, 0.12, 0.16, 0, 1.89, 0.08, '#1a1614'],
       [0.2, 0.06, 0.1, 0, 1.88, 0.18, '#1a1614'],
+      [0.08, 0.3, 0.06, 0.1, 0.78, -0.15, '#b5562a'], // a fox tail on his belt, as on his car's aerial
+      [0.07, 0.07, 0.05, 0.1, 0.6, -0.15, '#f2f0ea'],
     ],
   },
   // 1.90 m, tall and narrow: a light coat to the knee with a dark scarf, a coffee to go
@@ -503,6 +586,9 @@ const BODIES: Record<AnyKind, Body> = {
       [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
       [0.27, 0.05, 0.27, 0, 1.87, 0, '#6b4a2e'],
       [0.14, 0.03, 0.27, 0.06, 1.895, 0, '#6b4a2e'],
+      [0.16, 0.2, 0.1, 0.3, 0.78, 0.02, '#d9c7a0'], // a bag of polkagris from Gränna: the day-tripper
+      [0.035, 0.22, 0.035, 0.33, 0.95, 0.06, '#f4f1ea'],
+      [0.04, 0.04, 0.04, 0.33, 0.98, 0.06, '#c8283a'],
     ],
   },
   // 1.60 m, stooped behind a walker: each part higher up sits further forward; a white perm, a blue rollator
@@ -526,6 +612,9 @@ const BODIES: Record<AnyKind, Body> = {
       ...mirrored([0.03, 0.7, 0.03, 0.23, 0.4, 0.78, '#2f5fa8']),
       ...mirrored([0.03, 0.03, 0.32, 0.24, 0.62, 0.63, '#2f5fa8']),
       [0.42, 0.12, 0.26, 0, 0.62, 0.63, '#2b2b2b'],
+      [0.3, 0.14, 0.18, 0, 0.73, 0.63, '#d8d2c4'], // rhubarb in a cloth bag, up past the handles
+      [0.04, 0.3, 0.04, 0.06, 0.9, 0.66, '#b8324a'],
+      [0.18, 0.06, 0.14, 0.06, 1.07, 0.66, '#4f8a3a'],
       ...mirrored([0.04, 0.14, 0.14, 0.25, 0.07, 0.48, '#1b1b1b']),
       ...mirrored([0.04, 0.14, 0.14, 0.23, 0.07, 0.8, '#1b1b1b']),
     ],
@@ -545,6 +634,8 @@ const BODIES: Record<AnyKind, Body> = {
       [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
       [0.27, 0.06, 0.26, 0, 1.11, 0, '#c9a46a'],
       [0.28, 0.3, 0.14, 0, 0.7, -0.19, '#3b6fb8'],
+      [0.035, 1.15, 0.035, 0.23, 0.67, 0.06, '#6b4a2e'], // a stick taller than he is
+      [0.12, 0.03, 0.03, 0.26, 1.2, 0.06, '#6b4a2e'],
     ],
   },
 };
@@ -553,6 +644,68 @@ function bodyOf(kind: AnyKind): THREE.Group {
   const b = BODIES[kind],
     legs = [-b.legX, b.legX].flatMap(x =>
       b.leg.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
-    );
-  return single([...b.body, ...legs]);
+    ),
+    dog =
+      kind === BodyKind.JAGARE
+        ? DOG.map((p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]])
+        : [],
+    g = single([...b.body, ...legs, ...dog]);
+  grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
+  return g;
+}
+
+// ---------- grime, painted into the vertex colours ----------
+// Wear and dirt, painted once when a person is built, as the weapon drafts' workshop does (#868): no texture, no
+// shader of our own, so it draws the same in WebGL and WebGPU and costs nothing per frame. Mud rises from the ground to
+// `mudM` (boots, trouser hems); every face is a shade lighter or darker than its neighbours, so a flat colour reads as
+// worn cloth; skin is left clean, or a face would look ill.
+interface Grime {
+  mudM: number; // how high the mud reaches, m
+  mud: number; // how strongly, 0 to 1
+  wear: number; // how far a face's shade wanders, 0 to 1
+}
+
+const GRIME: Record<AnyKind, Grime> = {
+  [BodyKind.JAGARE]: { mudM: 0.45, mud: 0.55, wear: 0.1 }, // in the forest every morning
+  // the gang's trainers stay spotless: that's the joke
+  [BodyKind.EPA]: { mudM: 0, mud: 0, wear: 0.08 },
+  [BodyKind.EPA_GIRL]: { mudM: 0, mud: 0, wear: 0.05 },
+  [BodyKind.EPA_KID]: { mudM: 0, mud: 0, wear: 0.1 },
+  [BodyKind.RAGGARE]: { mudM: 0.08, mud: 0.15, wear: 0.06 }, // keeps himself as shiny as the car
+  [BodyKind.JKPG]: { mudM: 0.05, mud: 0.08, wear: 0.03 }, // from the city: barely a speck
+  [BodyKind.PENSIONER]: { mudM: 0.12, mud: 0.2, wear: 0.07 },
+  [BodyKind.CHILD]: { mudM: 0.4, mud: 0.6, wear: 0.09 }, // every puddle on the way
+};
+
+const MUD = new THREE.Color('#4a3a28').convertSRGBToLinear();
+const SKIN_LINEAR = new THREE.Color(SKIN).convertSRGBToLinear();
+
+function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
+  const pos = geo.attributes.position,
+    colour = geo.attributes.color,
+    c = new THREE.Color();
+  // a non-indexed box face is two triangles: six vertices that share a shade
+  for (let face = 0; face < pos.count; face += 6) {
+    let cx = 0,
+      cy = 0,
+      cz = 0;
+    for (let i = face; i < face + 6; i++) {
+      cx += pos.getX(i);
+      cy += pos.getY(i);
+      cz += pos.getZ(i);
+    }
+    const n = Math.sin(cx * 91.7 + cy * 47.3 + cz * 13.1 + seed) * 43758.5453,
+      shade = 1 + (n - Math.floor(n) - 0.5) * 2 * how.wear;
+    for (let i = face; i < face + 6; i++) {
+      c.fromBufferAttribute(colour, i);
+      if (Math.abs(c.r - SKIN_LINEAR.r) + Math.abs(c.g - SKIN_LINEAR.g) + Math.abs(c.b - SKIN_LINEAR.b) < 0.01)
+        continue;
+      c.multiplyScalar(shade);
+      const y = pos.getY(i);
+      // a box's bottom can sit a hair below 0 m, so the share is clamped rather than divided by a mudM of 0
+      if (how.mud > 0 && y < how.mudM) c.lerp(MUD, how.mud * Math.min(1, 1 - y / how.mudM));
+      colour.setXYZ(i, c.r, c.g, c.b);
+    }
+  }
+  colour.needsUpdate = true;
 }
