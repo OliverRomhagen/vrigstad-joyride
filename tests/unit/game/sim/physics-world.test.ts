@@ -1138,8 +1138,27 @@ describe('PhysicsWorld', () => {
 
   it('slows a car hard on a 700 kg prop at 90 km/h, and throws the prop on ahead', () => {
     const { speeds, prop } = coastInto(heavy());
-    expect(Math.min(...speeds.slice(0, 60))).toBeLessThan(15); // the knock takes a good part of its speed
+    // the knock takes what momentum gives: 700 · 25 · (1 + e) / (1500 + 700), so 8 m/s and a little more, to about 60 km/h
+    const lowest = Math.min(...speeds.slice(0, 60));
+    expect(lowest).toBeGreaterThan(14);
+    expect(lowest).toBeLessThan(18);
     expect(prop.x - 10).toBeGreaterThan(1); // it was pushed on
+  });
+
+  it('lets a car pull away through a fallen lamp post it pushes, foot down', () => {
+    // a 120 kg pole lying across the road just ahead of a car at a stop, which speeds up at 4 m/s² for 4 s. Counted as
+    // Rapier reports it, the solver's push to part them stopped the car dead about 5 m on
+    const w = world(flat, [{ ...mailbox(10, 0), widthM: 0.25, depthM: 6, heightM: 0.25, massKg: 120 }]),
+      c = { ...car(7.5), v: 0 };
+    for (let k = 0; k < 240; k++) {
+      c.v += 4 / 60;
+      c.x += c.v / 60;
+      w.follow([c], null, c, null);
+      w.step();
+      c.v = speedAfterPushBack(c.v, w.takePushBack(c), PHYSICS.CAR_MASS_KG);
+    }
+    w.dispose();
+    expect(c.v).toBeGreaterThan(14); // 16 m/s with nothing in the way
   });
 
   it('lets a car through a roadside post with next to no loss of speed', () => {

@@ -297,6 +297,9 @@ export class PhysicsWorld {
   /** each loose prop's pose before the last step, 7 numbers a prop (x, y, z, qx, qy, qz, qw), for drawnPose */
   private readonly prevPose: Float64Array;
   private readonly hasPrev: Uint8Array;
+  /** each prop's speed along the way of the car that last pushed it (m/s), and the step that was, for addPushBack */
+  private readonly pushedSpeedByProp: Float64Array;
+  private readonly pushedAtStepByProp: Float64Array;
   /**
    * where each prop stands now, 4 numbers a prop (x, the middle's y, z, rotationY): where its spec puts it, or for one
    * that moves, where `moveStanding` last put it
@@ -397,6 +400,8 @@ export class PhysicsWorld {
     this.looseByProp = new Uint8Array(props.length);
     this.prevPose = new Float64Array(props.length * 7);
     this.hasPrev = new Uint8Array(props.length);
+    this.pushedSpeedByProp = new Float64Array(props.length);
+    this.pushedAtStepByProp = new Float64Array(props.length).fill(-2);
     this.goesBackByProp = new Uint8Array(props.length);
     this.looseAtStepByProp = new Uint32Array(props.length);
     this.keptByProp = new Uint8Array(props.length);
@@ -1176,6 +1181,13 @@ export class PhysicsWorld {
    * A car and a prop pushed on each other this step: what the prop pushed back on the car, against the car's move, is
    * held for the car. Rapier lists the force as acting on the second collider, so which of the two is the car gives its
    * sign. Each contact counts only when it opposes the move: one that would speed the car up counts for nothing.
+   *
+   * It counts no more than the momentum the prop took along the car's way in this step: its speed now against its speed
+   * after the step before, or none if no car pushed it then. A prop pinned against the ground or a wall, or one already
+   * pushed along at the car's speed, takes next to none, and the solver's push to part them, which grows for as long as
+   * the car drives into it, isn't the car's loss: otherwise a car pushing a fallen lamp post stops dead with its foot
+   * down. And as the car is kinematic, Rapier hands the prop the impulse of a car that weighs without end: shared as
+   * momentum is, the car keeps M / (M + m) of it.
    */
   private readonly addPushBack = (e: InstanceType<Rapier['TempContactForceEvent']>) => {
     const a = e.collider1(),
@@ -1183,12 +1195,22 @@ export class PhysicsWorld {
       car = this.carByCollider.get(a) ?? this.carByCollider.get(b),
       i = this.propByCollider.get(a) ?? this.propByCollider.get(b),
       body = car && this.carBodies.get(car),
-      t = body && this.targets.get(body);
-    if (!t || i === undefined || (t.dirX === 0 && t.dirZ === 0)) return;
+      t = body && this.targets.get(body),
+      prop = i === undefined ? null : this.propBodies[i];
+    if (!t || !prop || i === undefined || (t.dirX === 0 && t.dirZ === 0)) return;
     const f = e.totalForce(_f),
       onCar = this.carByCollider.has(b) ? 1 : -1,
       against = -onCar * (f.x * t.dirX + f.z * t.dirZ) * STEP_S;
-    if (against > 0) t.pushBackNs += against;
+    if (against <= 0) return;
+    const vel = prop.linvel(),
+      speed = vel.x * t.dirX + vel.z * t.dirZ,
+      before = this.pushedAtStepByProp[i] === this.stepCount - 1 ? this.pushedSpeedByProp[i]! : 0,
+      m = prop.mass(),
+      took = m * Math.max(0, speed - before),
+      carKg = PHYSICS.CAR_MASS_KG;
+    this.pushedSpeedByProp[i] = speed;
+    this.pushedAtStepByProp[i] = this.stepCount;
+    t.pushBackNs += (Math.min(against, took) * carKg) / (carKg + m);
   };
 
   /**
