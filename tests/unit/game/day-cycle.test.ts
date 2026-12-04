@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Commands } from '../../../src/game/commands';
+import { Commands } from '#game/commands';
 import {
+  clockText,
   DAWN_H,
   DAY_S,
   DUSK_H,
+  hourOf,
+  hudMinute,
   makeClock,
   makePace,
   NIGHT_S,
@@ -13,7 +16,7 @@ import {
   skyAt,
   stepClock,
   tickClock,
-} from '../../../src/game/day-cycle';
+} from '#game/day-cycle';
 
 const blank = (): Sky => ({ x: 0, y: 1, z: 0, sun: 0, warm: 0, light: 0 });
 const DT = 1 / 30;
@@ -46,6 +49,34 @@ describe('day clock', () => {
     tickClock(c, NIGHT_S / 2 + DT);
     expect(c.night).toBe(0);
     expect(c.hour).toBeCloseTo(DAWN_H + (DT * (DUSK_H - DAWN_H)) / DAY_S, 9); // the frame past the skip counts into the morning
+  });
+});
+
+describe('the time it is', () => {
+  it('shows an hour as 24-hour HH:MM, rounded down to the minute', () => {
+    expect(clockText(DAWN_H)).toBe('05:00');
+    expect(clockText(10.5)).toBe('10:30');
+    expect(clockText(DUSK_H - 1 / 3600)).toBe('18:59');
+    expect(clockText(24)).toBe('00:00');
+  });
+
+  it('runs on through midnight in the night skip, from dusk to dawn', () => {
+    expect(hourOf({ hour: 12.25, night: 0 })).toBe(12.25);
+    expect(hourOf({ hour: DUSK_H, night: 0.25 })).toBe(21.5);
+    expect(hourOf({ hour: DUSK_H, night: 0.5 })).toBe(0);
+    expect(hourOf({ hour: DUSK_H, night: 0.75 })).toBe(2.5);
+    expect(hourOf({ hour: DUSK_H, night: 1 })).toBe(DAWN_H);
+  });
+
+  it('shows minutes by day and whole hours at night', () => {
+    const shown = (hour: number, night: number) => clockText(hudMinute({ hour, night }) / 60);
+    expect(shown(12.25, 0)).toBe('12:15');
+    expect(shown(DUSK_H - 1 / 3600, 0)).toBe('18:59');
+    expect(shown(DUSK_H, 0.25)).toBe('21:00');
+    expect(shown(DUSK_H, 0.2 - 1e-12)).toBe('21:00'); // a hair short of the hour
+    expect(shown(DUSK_H, 0.5)).toBe('00:00');
+    expect(shown(DUSK_H, 0.99)).toBe('04:00');
+    expect(shown(DUSK_H, 1)).toBe('05:00');
   });
 });
 
