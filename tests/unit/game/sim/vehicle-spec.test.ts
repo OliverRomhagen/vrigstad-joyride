@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { vehicleDefinition } from '../../../../src/game/render/vehicle-registry';
-import { type CarType, specFor, VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { vehicleDefinition } from '#game/render/vehicle-registry';
+import { type CarType, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 describe('specFor', () => {
   it('returns the type as it is when the model changes nothing', () => {
@@ -37,7 +37,7 @@ describe('specFor', () => {
   it('lets the John Deere look and collide as its model, but turn and stand you on its bonnet as measured (#662)', () => {
     const deere = specFor('traktor', vehicleDefinition('jd6820'));
     expect(deere.handling.wheelbaseM).toBe(VEHICLE_SPECS.traktor.handling.wheelbaseM); // turns as the tractor did
-    expect(deere.handling.rearAxleM).toBe(VEHICLE_SPECS.traktor.handling.rearAxleM);
+    expect(deere.handling.rearAxleM).toBe(1.3495); // about the rear wheels it draws, so they roll rather than slide
     expect([deere.lengthM, deere.widthM]).toEqual([4.75, 2.38]); // what you see is what you hit
     expect(deere.deckM).toBe(1.8);
     expect(deere.tyresM).toEqual({ aheadM: 2.778 - 1.3495, behindM: 1.3495 }); // where a spike finds its tyres

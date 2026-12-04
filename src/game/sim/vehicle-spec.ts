@@ -45,8 +45,8 @@ export type VehicleSpec = {
   roofFrontM: number;
   handling: Handling;
   /**
-   * Where its tyres are, in m ahead of and behind the car's centre, when they aren't where `handling` turns it from: a
-   * model that turns as its type (`steersAsType`) and is drawn with longer axles. What a spike hits (spikes.ts tyreHit).
+   * Where its tyres are, in m ahead of and behind the car's centre, when they aren't where `handling` puts them: a
+   * model that turns as its type (`steersAsType`) and is drawn with a longer wheelbase. What a spike hits (spikes.ts tyreHit).
    */
   tyresM?: { aheadM: number; behindM: number };
   /** How the body moves on its springs; only rendering reads it. */
@@ -136,7 +136,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     max: 11,
     acc: 3.5,
     off: 1,
-    cols: ['#367c2b'], // John Deere green, for the procedural fallback: the model's paint is baked in (`livery`), so one colour, and no respray
+    cols: ['#367c2b'], // John Deere green, for the procedural fallback: the model's paint is baked in (`bakedPaint`), so one colour, and no respray
     lengthM: 3.8,
     widthM: 1.9,
     deckM: 1.52, // the bonnet; the cab's roof over the rear wheels
@@ -190,7 +190,7 @@ export type ModelOverrides = {
   bodyAhead?: number;
   height?: number; // the roof's height (m), from the car's spec sheet: what you stand on up there (#451)
   deck?: number; // what you stand on off the roof (m): the bonnet, measured on the model
-  // keeps its type's wheelbase and rear axle, so it turns as the type does: a model may look bigger without steering wider
+  // keeps its type's wheelbase, so it turns as wide as the type does: a model may look bigger without steering wider
   steersAsType?: true;
   // where its roof runs, in m ahead of its middle (behind it is negative), measured on the model: a model needn't have its type's shape
   roofRear?: number;
@@ -270,7 +270,9 @@ function mergeModel(type: CarType, base: VehicleSpec, model: ModelOverrides): Ve
       ...model.handling,
       ...tunedResponse[type],
       wheelbaseM: model.steersAsType ? base.handling.wheelbaseM : (model.wheelbase ?? base.handling.wheelbaseM),
-      rearAxleM: model.steersAsType ? base.handling.rearAxleM : (model.rearAxle ?? base.handling.rearAxleM),
+      // the model's own rear axle even when it steers as its type: the car turns about the rear wheels it draws, so they
+      // roll rather than slide sideways, and only the wheelbase sets how wide it turns (yawRate)
+      rearAxleM: model.rearAxle ?? base.handling.rearAxleM,
     },
     suspension: { ...base.suspension, ...model.suspension },
     ...(model.steersAsType && model.wheelbase && model.rearAxle
