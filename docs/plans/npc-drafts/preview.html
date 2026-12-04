@@ -138,7 +138,7 @@ canvas {
   }
   .options {
     top: auto;
-    bottom: 52px;
+    bottom: 72px; /* above a caption of two lines */
     left: 12px;
     width: auto;
     display: flex;
@@ -327,6 +327,7 @@ const toon = m => {
 function villager(variant, kind) {
   const p = draftPerson(variant, kind),
     armed = state.armed && variant === 'd' && ARMED[kind];
+  p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   if (armed) {
     const gun = weapons.draftModel(armed.gun).model;
     gun.rotation.y = Math.PI;
@@ -402,16 +403,21 @@ function show() {
   _bounds.setFromObject(shown).getCenter(controls.target);
   const size = _bounds.getSize(_size),
     across = Math.max(size.x, size.y, size.z),
-    fitWide = built.group ? (size.x * 1.9) / Math.max(camera.aspect, 0.4) : 0;
-  const dist = Math.max(built.weapon ? 1.1 : 2.4, across * 2.4, fitWide);
+    // wide enough for the narrower side too; on a phone the menu and the switches cover a third, so stand back more
+    fitWide = (Math.max(size.x, size.z) * 1.9) / Math.max(camera.aspect, 0.4),
+    narrow = innerWidth < 700 ? 1.5 : 1;
+  const dist = Math.max(built.weapon ? 1.1 : 2.4, across * 2.4, fitWide) * narrow;
   camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
-  caption.textContent = `${built.caption} — up to ${maxTriangles(shown)} triangles a person`;
+  caption.textContent = built.weapon
+    ? `${built.caption} — ${trianglesOf(shown)} triangles`
+    : `${built.caption} — up to ${maxTriangles(shown)} triangles a person`;
   for (const [linkId, link] of links)
     if (linkId === state.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   window.__drawn = false;
 }
-const maxTriangles = model => Math.max(...(model.children.length ? model.children : [model]).map(trianglesOf));
+// each person's own count, weapon left out; Plåt-Pelle, built elsewhere, is counted as he is
+const maxTriangles = row => Math.max(...row.children.map(p => p.userData.triangles ?? trianglesOf(p)));
 
 // ---------- the menu and the switches ----------
 const links = new Map();
