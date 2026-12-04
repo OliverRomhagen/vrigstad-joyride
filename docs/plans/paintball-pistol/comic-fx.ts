@@ -216,7 +216,7 @@ const DANS_DRAFTS = new Set(['k', 'j']);
 // none for the Dunken, the shovel and the fotanglar; none for the Minigun either, which fires Freddie's song: its notes
 // are his effect, drawn by the people drafts (#977)
 const shotAmmo = (id: string): AmmoId | null =>
-  /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) || id === 'mg'
+  /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) || id === 'rr'
     ? null
     : DANS_DRAFTS.has(id)
       ? AmmoId.DANS

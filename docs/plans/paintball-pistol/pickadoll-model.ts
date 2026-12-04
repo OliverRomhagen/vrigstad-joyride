@@ -1425,20 +1425,16 @@ function ljuvaAren(): Draft {
   };
 }
 
-// ---------- Freddie's legendary: the Minigun returns ----------
-// Freddie För Tusan's own gun (#977), the raggare's legend who is a Pigga Pensionär too: the old Minigun, back as his
-// legendary. A heavy rotary gun carried from the hip, worn rather than shiny: gunmetal with a mismatched plate bolted
-// on, rust where the paint went, gaffer tape round the barrels, his old stage mic taped on top for a sight and his fox
-// tail on the handle. One clamp of gold leaf at the muzzle is the legendary's mark, worn like the rest. It fires his
-// song, so its ammo can, lid open, is heaped with notes in every family's colours. Picked from three looks (an engine
-// and a walker were the others), then made bigger and scruffier, the barrels the heaviest part.
-const LEATHER = '#16181b',
-  CREAM = '#f2f0ea',
+// ---------- the Minigun: the old one back, a gun with no gang ----------
+// A heavy rotary gun carried from the hip, worn rather than shiny: gunmetal with a mismatched plate bolted on, rust
+// where the paint went, gaffer tape round the barrels, an army ammo can of paintballs on a feed chute. Drafted first as
+// Freddie För Tusan's legendary; he has a six-shooter now (below), and the Minigun waits for whoever it fits.
+const CREAM = '#f2f0ea',
   FOX = '#b5562a',
   LILAC = '#7d6a86',
   TAPE = '#8c8f8a', // gaffer tape, grey and dull
   ARMY = '#4b5134', // the ammo can's olive
-  NOTE_COLOURS = [CREAM, FOX, LILAC, LED_GREEN];
+  NOTE_COLOURS = [CREAM, FOX, LILAC, LED_GREEN]; // Freddie's notes, in every family's colours
 const MINIGUN = {
   Y: 0.09, // the barrels' axis, above the grip
   BARREL_R: 0.02, // each barrel's radius: fat, so the bundle reads from the chase camera
@@ -1465,30 +1461,17 @@ function barrelBundle(z0: number, z1: number, y: number): Part[] {
   ];
 }
 
-// Rock-Rullen
-function rockRullen(): Draft {
+// the Minigun
+function minigun(): Draft {
   const { Y: y, REAR_Z: rearZ, MUZZLE_Z: muzzleZ } = MINIGUN,
     clamp = (z: number, r: number, colour: string): Part => [tubeZ(z, z - 0.03, r, r, y), colour],
-    notes = [
-      [-0.16, 0.0],
-      [-0.12, -0.03],
-      [-0.1, 0.035],
-      [-0.14, 0.05],
-      [-0.165, -0.05],
-      [-0.11, -0.07],
-    ].map(
-      ([x, dz], i): Part => [
-        new THREE.IcosahedronGeometry(0.018, 0).translate(x * 0.85, y - 0.02 + (i % 2) * 0.01, -0.08 + dz * 0.9),
-        NOTE_COLOURS[i % NOTE_COLOURS.length],
-      ],
-    ),
     parts: Part[] = [
       // the receiver, gunmetal, with a mismatched sheet bolted over the back and rust where the paint went
       [box(0.13, 0.14, 0.3, 0, y, -0.05), IRON],
       [box(0.134, 0.06, 0.09, 0, y + 0.025, 0.03), SHEET],
       [box(0.136, 0.022, 0.05, 0, y - 0.045, -0.13), RUST],
       [box(0.06, 0.012, 0.08, 0, y + 0.08, -0.3), RUST],
-      ...grip(LEATHER),
+      ...grip(HOSE_DARK),
       ...trigger(STEEL),
       // the motor's drum behind the barrels, a band of the bolted-on sheet round it
       [tubeZ(-0.2, rearZ, 0.08, 0.08, y), IRON],
@@ -1496,36 +1479,27 @@ function rockRullen(): Draft {
       ...barrelBundle(rearZ, muzzleZ, y),
       clamp(-0.66, 0.085, IRON),
       [tubeZ(-0.8, -0.85, 0.083, 0.083, y), TAPE], // gaffer tape where a clamp went missing
-      clamp(muzzleZ + 0.04, 0.086, GOLD_LEAF), // the legendary's one mark
-      // the carry handle on two posts, its bar wrapped in leather from his jacket
+      clamp(muzzleZ + 0.04, 0.086, IRON),
+      // the carry handle on two posts, its bar wrapped in tape
       [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, 0.02), STEEL],
       [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, -0.26), STEEL],
       [tubeZ(0.04, -0.28, 0.012, 0.012, y + 0.16), STEEL],
-      [tubeZ(-0.04, -0.2, 0.017, 0.017, y + 0.16), LEATHER],
+      [tubeZ(-0.04, -0.2, 0.017, 0.017, y + 0.16), TAPE],
       // a front grip under the drum, for the other hand
       [box(0.04, 0.03, 0.05, 0, y - 0.085, -0.3), IRON],
-      [tubeY(y - 0.21, y - 0.09, 0.017, 0.017, -0.3), LEATHER],
-      // his old stage mic, taped on top for a sight, its cable looped down into the receiver
-      [new THREE.SphereGeometry(0.03, 12, 8).scale(1, 1, 1.4).translate(0, y + 0.105, -0.12), CHROME],
-      [box(0.066, 0.012, 0.014, 0, y + 0.083, -0.1), TAPE],
-      [box(0.066, 0.012, 0.014, 0, y + 0.083, -0.145), TAPE],
-      ...clampedHose(
-        [
-          [0, y + 0.1, -0.07],
-          [0.04, y + 0.12, -0.02],
-          [0.068, y + 0.05, 0.0],
-        ],
-        HOSE_DARK,
-        STEEL,
-        0.005,
-      ),
-      // the fox tail on the handle's front post
-      [new THREE.ConeGeometry(0.02, 0.075, 8).rotateX(Math.PI).translate(0.03, y + 0.12, -0.26), FOX],
-      [new THREE.ConeGeometry(0.009, 0.02, 8).rotateX(Math.PI).translate(0.03, y + 0.075, -0.26), CREAM],
-      // the ammo can on the left, its lid open on a heap of notes, a chute feeding them into the receiver
+      [tubeY(y - 0.21, y - 0.09, 0.017, 0.017, -0.3), HOSE_DARK],
+      // the ammo can on the left, its lid open on paintballs, a chute feeding them into the receiver
       [box(0.09, 0.1, 0.14, -0.13, y - 0.08, -0.08), ARMY],
       [new THREE.BoxGeometry(0.006, 0.08, 0.14).rotateZ(0.6).translate(-0.195, y, -0.08), ARMY],
-      ...notes,
+      ...balls(
+        [
+          [-0.14, y - 0.022, -0.08],
+          [-0.11, y - 0.018, -0.05],
+          [-0.12, y - 0.02, -0.11],
+          [-0.15, y - 0.016, -0.03],
+        ],
+        AMMO,
+      ),
       ...clampedHose(
         [
           [-0.13, y - 0.03, -0.14],
@@ -1537,7 +1511,58 @@ function rockRullen(): Draft {
         0.02,
       ),
     ];
-  // no glass: its ammo is in the open can
+  // its paintballs are in the open can, not behind glass
+  return { name: 'Minigun', parts, glass: new THREE.BufferGeometry() };
+}
+
+// ---------- Freddie's legendary: Rock-Rullen, a six-shooter ----------
+// Freddie För Tusan's own gun (#977), the raggare's legend who is a Pigga Pensionär too: a long-barrelled single-action
+// revolver, the cowboy, country and rebel side of the rockabilly the raggare took from America. Its cylinder, the
+// "rulle", is loaded with his song: a note in each chamber, in every family's colours. Nickel and black, an ivory grip
+// with a fox-rust inlay, a fox tail on the lanyard ring; gold leaf scrolled round the cylinder and the muzzle, as only a
+// legendary wears. One hand, so the mic stand stays in the other.
+const NICKEL = '#c9ccc8',
+  IVORY = '#ece3cc';
+const REVOLVER = { Y: 0.045, CYLINDER_R: 0.028, CYLINDER_Z: [-0.012, -0.072], MUZZLE_Z: -0.34 };
+function rockRullen(): Draft {
+  const { Y: y, CYLINDER_R: cr, MUZZLE_Z: muzzleZ } = REVOLVER,
+    [c0, c1] = REVOLVER.CYLINDER_Z,
+    chambers = Array.from({ length: 6 }, (_, i): Part => {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+      return [
+        new THREE.IcosahedronGeometry(0.007, 0).translate(
+          Math.cos(a) * cr * 0.62,
+          y + Math.sin(a) * cr * 0.62,
+          c1 - 0.002,
+        ),
+        NOTE_COLOURS[i % NOTE_COLOURS.length],
+      ];
+    }),
+    parts: Part[] = [
+      // the frame round the cylinder, and the top strap to the barrel
+      [box(0.03, 0.07, 0.11, 0, y - 0.005, -0.04), LACQUER],
+      [box(0.016, 0.012, 0.13, 0, y + 0.035, -0.08), LACQUER],
+      // the cylinder, the "rulle", with gold leaf scrolled round both ends and his notes in the chambers
+      [tubeZ(c0, c1, cr, cr, y), NICKEL],
+      ...[c0, c1 + 0.006].map((z): Part => [tubeZ(z, z - 0.006, cr + 0.002, cr + 0.002, y), GOLD_LEAF]),
+      ...chambers,
+      // the long barrel, its ejector rod under it, the blade sight on the muzzle and gold leaf round it
+      [tubeZ(-0.075, muzzleZ, 0.011, 0.011, y), NICKEL],
+      [tubeZ(-0.08, muzzleZ + 0.09, 0.005, 0.005, y - 0.017), NICKEL],
+      [tubeZ(muzzleZ + 0.02, muzzleZ, 0.0135, 0.0135, y), GOLD_LEAF],
+      [tubeZ(muzzleZ - 0.001, muzzleZ - 0.003, 0.006, 0.006, y), BORE],
+      [box(0.003, 0.012, 0.016, 0, y + 0.016, muzzleZ + 0.012), NICKEL],
+      // the hammer, cocked back for a thumb to fan it
+      [new THREE.BoxGeometry(0.01, 0.034, 0.012).rotateX(0.5).translate(0, y + 0.04, 0.022), LACQUER],
+      // the grip: ivory with a fox-rust inlay, a lanyard ring at its butt with a fox tail on it
+      ...grip(IVORY),
+      [box(0.031, 0.022, 0.02, 0, -0.035, 0.06), FOX],
+      ...trigger(NICKEL),
+      [new THREE.TorusGeometry(0.008, 0.002, 6, 12).rotateY(Math.PI / 2).translate(0, -0.106, 0.07), NICKEL],
+      [new THREE.ConeGeometry(0.012, 0.06, 8).rotateX(Math.PI).translate(0, -0.143, 0.07), FOX],
+      [new THREE.ConeGeometry(0.005, 0.014, 8).rotateX(Math.PI).translate(0, -0.179, 0.07), CREAM],
+    ];
+  // no glass: his song is in the cylinder
   return { name: 'Rock-Rullen', parts, glass: new THREE.BufferGeometry() };
 }
 
@@ -1566,7 +1591,8 @@ const DRAFTS = {
   d3: basbazookan,
   k: kassettbandaren,
   j: ljuvaAren,
-  mg: rockRullen, // the Minigun, back as Freddie För Tusan's legendary (#977)
+  mg: minigun, // the old Minigun, back with no gang
+  rr: rockRullen, // Freddie För Tusan's legendary six-shooter (#977)
   f1: () => fotanglar(1),
   f7: () => fotanglar(7),
 } as const;

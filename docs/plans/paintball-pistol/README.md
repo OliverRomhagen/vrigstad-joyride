@@ -240,12 +240,12 @@ tiers and a legendary you find rather than upgrade to, and to keep today's names
 | The sprayer | Kpisten | | | |
 | The shotgun | Hagelbössa | | | |
 
-Gamla Bettan is a legendary of her own, a crossbow; a bow line could lead up to her. The Minigun comes back as one
-too: **Rock-Rullen**, Freddie För Tusan's (#977), a heavy rotary gun carried from the hip, 1.1 m of worn gunmetal:
-six fat barrels behind a motor's drum, a mismatched plate bolted on, rust, gaffer tape where a clamp went missing,
-his old stage mic taped on top for a sight and his fox tail on the carry handle. One worn clamp of gold leaf at the
-muzzle is the legendary's mark. It fires his song, so its shot is his notes, not paint, and it has no glass: its ammo
-can hangs open, heaped with notes in every family's colours. The dans weapons are a family
+Gamla Bettan is a legendary of her own, a crossbow; a bow line could lead up to her. Freddie För Tusan (#977) has one
+too: **Rock-Rullen**, a long-barrelled six-shooter, the cowboy, country and rebel side of rockabilly. Its cylinder, the
+"rulle", is loaded with his song, a note in each chamber; nickel and black, an ivory grip with a fox-rust inlay, a fox
+tail on the lanyard ring, gold leaf round the cylinder and the muzzle. It fires his song, so its shot is his notes, not
+paint. **The Minigun** comes back with no gang: a heavy rotary gun of worn gunmetal, six fat barrels, an ammo can of
+paintballs. It was Freddie's first draft and waits for whoever it fits. The dans weapons are a family
 of their own: Dunken from EPA-gänget, Kassettbandaren from Moheda's raggare, and Ljuva åren at the top. The Knallen has no place yet.
 The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun; the fotanglar fit best thrown
 out of a car in a chase. The shovel is the first melee weapon (#338).
