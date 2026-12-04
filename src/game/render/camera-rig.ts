@@ -6,10 +6,11 @@ import { clamp, wrap } from '../../world/math';
 import type { GameState, ViewState } from '../state';
 import type { Sky } from './sky';
 import { SUN_DIR } from './stage';
-import { shadowFocus, steadyShadowCentre } from './sun-shadow';
+import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
 
 type Point = { x: number; z: number };
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
+const _feet = { x: 0, y: 0, z: 0 }; // where the player stands, for the shadow's pivot: no allocation per frame
 
 /** the camera layer the garage draws on, the showroom, the car on the lift and the lights (render/showroom.ts). */
 export const SHOWROOM_LAYER = 1;
@@ -63,6 +64,7 @@ export class CameraRig {
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
   private pitchBefore = 0; // the pitch the garage found, given back when it closes
+  private readonly shadowPivot = { x: Number.NaN, y: 0, z: 0 }; // a point of the shadow image's pixel grid at the player: the image turns about it as the sun turns
 
   constructor(g: CameraRigDeps) {
     this.g = g;
@@ -167,8 +169,18 @@ export class CameraRig {
     const box = sun.shadow.camera,
       map = sun.shadow.mapSize,
       target = sun.target.position;
-    steadyShadowCentre(target, target, _focus, SUN_DIR, (box.right - box.left) / map.x, (box.top - box.bottom) / map.y);
-    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 400);
+    const texelX = (box.right - box.left) / map.x,
+      texelY = (box.top - box.bottom) / map.y,
+      pivot = this.shadowPivot;
+    _feet.x = T.x;
+    _feet.y = ty;
+    _feet.z = T.z;
+    if (Number.isNaN(pivot.x)) Object.assign(pivot, _feet);
+    // the grid is counted from a point at the player, not from the box's centre ahead: as the sun turns, the image turns
+    // about the player, and the shadows near them, which fill most of the view, are redrawn least (#695)
+    steadyShadowCentre(pivot, pivot, _feet, SUN_DIR, texelX, texelY);
+    steadyShadowCentre(target, pivot, _focus, SUN_DIR, texelX, texelY);
+    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, SHADOW_SUN_M);
     skyDome.update(camera.position, now / 1000, dt);
     sun.intensity = this.g.sunIntensity * skyDome.sunFactor; // also centres the dome; the time of day sets the base, a cloud in front of the sun takes some away
   }
