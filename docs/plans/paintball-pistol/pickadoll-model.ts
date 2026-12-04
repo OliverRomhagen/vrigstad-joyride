@@ -72,14 +72,25 @@ function slab(
   return g.rotateY(-Math.PI / 2).translate(depth / 2, 0, 0);
 }
 
+// A thin rod under 2 cm across is a few pixels wide in play: 8 sides there, 12 on anything thicker
+const SMALL_TUBE_R_M = 0.01;
+const sidesFor = (r0: number, r1: number) => (Math.max(r0, r1) < SMALL_TUBE_R_M ? 8 : 12);
+
 // a tube along the barrel's direction, from z0 to z1 (m), its radius r0 at z0 and r1 at z1
-function tubeZ(z0: number, z1: number, r0: number, r1: number, y: number, sides = 12): THREE.BufferGeometry {
+function tubeZ(
+  z0: number,
+  z1: number,
+  r0: number,
+  r1: number,
+  y: number,
+  sides = sidesFor(r0, r1),
+): THREE.BufferGeometry {
   return new THREE.CylinderGeometry(r1, r0, Math.abs(z1 - z0), sides)
     .rotateX(z1 < z0 ? -Math.PI / 2 : Math.PI / 2)
     .translate(0, y, (z0 + z1) / 2);
 }
 
-const tubeY = (y0: number, y1: number, r0: number, r1: number, z: number, sides = 12) =>
+const tubeY = (y0: number, y1: number, r0: number, r1: number, z: number, sides = sidesFor(r0, r1)) =>
   new THREE.CylinderGeometry(r1, r0, y1 - y0, sides).translate(0, (y0 + y1) / 2, z);
 
 const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number) =>
