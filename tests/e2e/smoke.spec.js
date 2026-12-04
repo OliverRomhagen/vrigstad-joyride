@@ -868,7 +868,8 @@ test.describe('game (index.html)', () => {
     const begun = s => s.night > 0 || s.hour < 6;
     await expect.poll(async () => begun(await state(page))).toBe(true);
     const s = await state(page);
-    if (s.night > 0) expect(s.hour).toBe(19);
+    // the hour runs on through the skip, from 19:00 past midnight to 05:00
+    if (s.night > 0) expect(s.hour >= 19 || s.hour <= 5).toBe(true);
     else expect(s.hour).toBeGreaterThanOrEqual(5);
     expect(errors).toEqual([]);
   });

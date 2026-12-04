@@ -77,7 +77,7 @@ export interface TestHookDeps {
   readonly devcon: boolean; // the dev console is open
   build: string; // the commit the page was built from (vite.config.ts)
   readonly fps: boolean; // the console's frame times show
-  readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
+  readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly lights: {
     readonly mode: string;
     readonly dark: number;

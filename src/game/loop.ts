@@ -62,6 +62,7 @@ export interface GameLoopDeps {
   toast(msg: string, secs?: number): void;
   hideTitleCard(): void; // when titleCardT runs out
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
+  stepDay(dt: number): void; // the time of day, first: it runs on the game's time like every other rule
   updateTrisslott(dt: number): void;
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
@@ -81,7 +82,7 @@ export interface GameLoopDeps {
   // after every car has moved this frame; steppedS is the time this frame's steps covered, 0 when none ran: the suspension
   // reads the cars' speed and turn, which change only on a step, so it moves with the steps rather than in bursts
   updateBodies(T: Point, steppedS: number): void;
-  updateDaylight(dt: number): void; // the time of day: before the camera, which places the sun along its direction
+  updateDaylight(dt: number): void; // the light for the time of day the steps reached: before the camera, which places the sun along its direction
   drawHearts(dt: number): void;
   updateHud(dt: number): void;
   drawMini(T: Point & { h: number }): void;
@@ -255,6 +256,7 @@ export class GameLoop {
         input: { keys, joy },
       } = g;
     game.clockS += dt;
+    g.stepDay(dt);
     if (game.started) regen(health, dt);
     if (health.hp <= 0) g.knockedOut(); // here, not where the hit lands: that can be halfway through moving the car
     if (game.titleCardT > 0) {

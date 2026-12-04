@@ -9,8 +9,11 @@ import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 
 const noop = () => {};
 
-/** A loop whose player sits in a parked car, so a step runs no walking or traffic, with the clock starting at 0 ms. */
-function makeLoop() {
+/**
+ * A loop whose player sits in a parked car, so a step runs no walking or traffic, with the clock starting at 0 ms.
+ * `extra` replaces deps, such as a spy.
+ */
+function makeLoop(extra: Partial<GameLoopDeps> = {}) {
   const car = { x: 0, z: 0, h: 0, vh: 0, v: 0, mode: CarMode.PLAYER };
   const known: Partial<GameLoopDeps> = {
     game: { paused: false, started: false, inCar: true, pcar: car, clockS: 0, titleCardT: 0, ramCool: 0, jumpQ: false },
@@ -24,6 +27,7 @@ function makeLoop() {
     toasting: false,
     cameraRig: { update: noop },
     renderer: { render: noop },
+    ...extra,
   } as unknown as Partial<GameLoopDeps>;
   const deps = new Proxy(known, {
     get: (target, key: string) => (key in target ? target[key as keyof GameLoopDeps] : noop),
@@ -31,7 +35,7 @@ function makeLoop() {
   vi.spyOn(performance, 'now').mockReturnValue(0); // where the loop's clock starts
   const loop = new GameLoop(deps);
   const frame = (loop as unknown as { frame(now: number): void }).frame;
-  return { loop, frame };
+  return { loop, frame, game: known.game as GameLoopDeps['game'] };
 }
 
 describe('GameLoop', () => {
@@ -73,5 +77,16 @@ describe('GameLoop', () => {
     loop.addFrameUpdate(alpha => alphas.push(alpha));
     frame(STEP_S * 1500); // a step and a half (ms)
     expect(alphas[0]).toBeCloseTo(0.5);
+  });
+
+  it('moves the time of day once a step, by the step, and not while paused', () => {
+    const stepDay = vi.fn(),
+      { frame, game } = makeLoop({ stepDay });
+    for (let i = 1; i <= 144; i++) frame((i * 1000) / 144); // a second at 144 frames a second
+    expect(stepDay).toHaveBeenCalledTimes(60);
+    expect(stepDay.mock.calls.every(([dt]) => dt === STEP_S)).toBe(true);
+    game.paused = true;
+    for (let i = 145; i <= 288; i++) frame((i * 1000) / 144);
+    expect(stepDay).toHaveBeenCalledTimes(60);
   });
 });

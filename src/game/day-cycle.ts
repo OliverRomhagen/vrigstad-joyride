@@ -49,7 +49,10 @@ export function makePace(running = true): DayPace {
   return { running, speed: 1 };
 }
 
-/** One frame of the clock at its pace. Returns whether the time moved, so the light is only worked out when it did. */
+/**
+ * One fixed step of the game's rules (dt s) at the clock's pace, so it stands still while paused and keeps time with the
+ * rules. Returns whether the time moved, so the light is only worked out when it did.
+ */
 export function stepClock(c: DayClock, pace: DayPace, dt: number): boolean {
   if (!pace.running) return false;
   tickClock(c, dt * pace.speed);
