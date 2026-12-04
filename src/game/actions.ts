@@ -150,7 +150,6 @@ export class Actions {
     c.mode = CarMode.IDLE;
     c.v = c.slip = c.drift = c.boost = c.thr = c.st = 0;
     placeCar(c);
-    game.lastCar = c;
     game.pcar = null;
     game.inCar = false;
     showPlayer(true);
@@ -159,6 +158,8 @@ export class Actions {
   getOut = () => {
     const { game, view, player, collide, inWater } = this.g;
     stepOut(player, game.pcar!, collide, inWater);
+    // only here, where you step out yourself: a car you were busted or knocked out in stays behind, and goes with the rest
+    game.lastCar = game.pcar;
     this.leaveCar();
     game.jumpQ = false;
     view.camYaw = wrap(view.camYaw + view.lookOff);
