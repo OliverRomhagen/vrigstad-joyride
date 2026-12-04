@@ -181,8 +181,18 @@ import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts, the PR below this one (#868)
 import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
-import { EFFECT_STYLE_NAMES, EffectStyle, effectsFor, TICK_EFFECTS } from './effects-model.ts';
-import { BodyKind, draftPerson, EDGES_NAMES, Edges, KINDS, kindName, kindsOf, trianglesOf } from './people-model.ts';
+import { EFFECT_STYLE_NAMES, EffectStyle, effectsFor, knockoutFor, TICK_EFFECTS } from './effects-model.ts';
+import {
+  BodyKind,
+  draftPerson,
+  EDGES_NAMES,
+  Edges,
+  headOf,
+  KINDS,
+  kindName,
+  kindsOf,
+  trianglesOf,
+} from './people-model.ts';
 
 const K = BodyKind;
 const q = new URLSearchParams(location.search);
@@ -373,6 +383,7 @@ const state = {
   armed: q.has('armed'),
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
+  ko: q.has('ko'),
   effects: q.get('effects') !== 'off', // on unless asked off: they're part of the people
   fx: Object.values(EffectStyle).includes(q.get('fx')) ? q.get('fx') : EffectStyle.COMIC,
   edges: Object.values(Edges).includes(q.get('edges')) ? q.get('edges') : Edges.BOX,
@@ -406,6 +417,7 @@ function villager(variant, kind) {
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   const fx = state.effects && effectsFor(kind, state.armed, state.fx);
   if (fx) p.add(fx);
+  if (state.ko && variant === 'd') p.add(knockoutFor(headOf(kind)));
   if (KEEPERS.has(kind)) p.add(new THREE.Mesh(boxGeo(COUNTER), paintMat));
   if (armed) {
     const gun = weapons.draftModel(armed.gun).model;
@@ -761,6 +773,7 @@ function save() {
   for (const [key, on] of [
     ['armed', state.armed],
     ['side', state.side],
+    ['ko', state.ko],
   ])
     on ? q.set(key, '') : q.delete(key);
   state.test === Test.COLOUR ? q.delete('test') : q.set('test', state.test);
@@ -841,7 +854,13 @@ const fxChoice = choice('Effects look', 'fx', EFFECT_STYLE_NAMES);
 const cost = document.createElement('p');
 cost.className = 'cost';
 options.append(
-  fieldset('Show', check('Weapons in hand', 'armed'), check('Side-on', 'side'), check('Effects', 'effects')),
+  fieldset(
+    'Show',
+    check('Weapons in hand', 'armed'),
+    check('Side-on', 'side'),
+    check('Effects', 'effects'),
+    check('Knockout', 'ko'),
+  ),
   fieldset('Test', ...radios),
   edgesChoice,
   fxChoice,

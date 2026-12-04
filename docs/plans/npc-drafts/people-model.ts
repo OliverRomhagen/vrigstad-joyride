@@ -1433,3 +1433,6 @@ function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
   }
   colour.needsUpdate = true;
 }
+
+/** A person's head box, for what happens to it (the effects' knockout). */
+export const headOf = (kind: string): BoxPart => HEADS[kind as AnyKind];

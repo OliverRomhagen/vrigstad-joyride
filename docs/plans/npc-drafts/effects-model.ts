@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { BoxPart } from '../../../src/game/box-part';
 import { INK_COLOR } from '../../../src/game/render/ink-flag';
-import { boxGeo } from '../../../src/game/render/models';
+import { boxGeo, paintMat } from '../../../src/game/render/models';
 import { col } from '../../../src/world/three-legacy';
 import { BodyKind } from './people-model';
 
@@ -72,12 +72,17 @@ const WORD_FILL: Partial<Record<EffectKind, string>> = {
   [EffectKind.FART]: '#b5562a',
   [EffectKind.HORN]: '#b5562a',
 };
-const WORDS: Partial<Record<EffectKind, string>> = {
-  [EffectKind.BASS]: 'DUNK!',
-  [EffectKind.DUNK]: 'DUU DUU!',
-  [EffectKind.BURP]: 'BÖÖRP!',
-  [EffectKind.FART]: 'PRRRT!',
-  [EffectKind.HORN]: 'TUUUT!',
+const WORDS: Partial<Record<EffectKind, readonly string[]>> = {
+  [EffectKind.BASS]: ['DUNK!', 'BOM!', 'WUMM!'],
+  [EffectKind.DUNK]: ['DUNKA!', 'BOM BOM!', 'DUNK!', 'WUMM!'],
+  [EffectKind.BURP]: ['RAAAP!', 'BÖÖRP!', 'RAP!'],
+  [EffectKind.FART]: ['PRUTT!', 'PRRRT!', 'PFFT!'],
+  [EffectKind.HORN]: ['TUUUT!', 'HONK!', 'TUUT-TUT!'],
+};
+// which of a list goes off in round n of an effect's loop: shuffled by a hash, so it doesn't just count round
+const pick = (n: number, count: number) => {
+  const h = Math.sin(n * 91.31 + count * 7.17) * 43758.5453;
+  return Math.floor((h - Math.floor(h)) * count);
 };
 const GAS_GROWTH = 1.8; // how much a gas cloud swells over its life: more, and its outline outgrows the models' ink
 const isBass = (kind: EffectKind) => kind === EffectKind.BASS || kind === EffectKind.DUNK;
@@ -196,14 +201,30 @@ const note = (fill: string) =>
       },
     ]),
   );
-const squareRing = () =>
-  sticker('ring', c => {
-    c.strokeStyle = INK;
-    c.lineWidth = 40;
-    c.strokeRect(40, 40, 176, 176);
-    c.strokeStyle = BASS_COLOUR;
-    c.lineWidth = 28;
-    c.strokeRect(40, 40, 176, 176);
+// the bass ring: the slow-vehicle triangle every EPA must carry, and #868's weapons wear, hollow, in its own red border
+// and orange-red middle band, inked round, flying out of the speaker
+const SIGN_RED = '#d42a1e',
+  SIGN_ORANGE = '#ff6a2a';
+const signRing = () =>
+  sticker('sign', c => {
+    const tri = (r: number) => {
+      c.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = -Math.PI / 2 + (i / 3) * Math.PI * 2;
+        c.lineTo(128 + Math.cos(a) * r, 150 + Math.sin(a) * r);
+      }
+      c.closePath();
+    };
+    for (const [width, colour] of [
+      [44, INK],
+      [32, SIGN_RED],
+      [12, SIGN_ORANGE],
+    ] as const) {
+      tri(98);
+      c.lineWidth = width;
+      c.strokeStyle = colour;
+      c.stroke();
+    }
   });
 const word = (text: string, fill: string) =>
   sticker(`word${text}`, c => {
@@ -309,51 +330,63 @@ const RAYS: Partial<Record<EffectKind, RaySet>> = {
   },
 };
 const _up = new THREE.Vector3(0, 1, 0);
-// a set's rays, each a spike with its direction, its reach and its moment, placed by a fixed seed
-function rays(set: RaySet, seed0: number) {
-  let seed = seed0;
-  const rnd = () => {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    },
-    main = new THREE.Vector3(...set.DIR).normalize(),
+interface Ray {
+  mesh: THREE.Mesh;
+  beat: number; // s into the loop its burst goes off
+  slot: number; // its place round the shot
+  dir: THREE.Vector3;
+  reach: number;
+  width: number;
+  delay: number;
+}
+// a set's rays, each a spike, and `roll` that gives them new directions, reaches and moments from a seed
+function rays(set: RaySet) {
+  const list: Ray[] = (set.BEATS_S ?? [0]).flatMap(beat =>
+    Array.from({ length: set.COUNT }, (_, slot) => {
+      const mesh = new THREE.Mesh(RAY_GEO, rayMat(set.COLOURS[slot % set.COLOURS.length]));
+      mesh.userData.shared = true; // the spike and its material are the module's
+      mesh.userData.owned = [];
+      mesh.renderOrder = 1;
+      return { mesh, beat, slot, dir: new THREE.Vector3(), reach: 0, width: 0, delay: 0 };
+    }),
+  );
+  const main = new THREE.Vector3(...set.DIR).normalize(),
     // two directions across the shot, to spread the rays round it
     across = new THREE.Vector3()
       .crossVectors(main, Math.abs(main.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : _up)
       .normalize(),
     across2 = new THREE.Vector3().crossVectors(main, across);
-  return (set.BEATS_S ?? [0]).flatMap(beat =>
-    Array.from({ length: set.COUNT }, (_, i) => {
-      const turn = (i / set.COUNT) * Math.PI * 2 + rnd() * 0.5,
-        off = set.SPREAD_RAD * Math.sqrt(rnd()),
-        dir = main
-          .clone()
-          .multiplyScalar(Math.cos(off))
-          .addScaledVector(across, Math.sin(off) * Math.cos(turn))
-          .addScaledVector(across2, Math.sin(off) * Math.sin(turn))
-          .normalize(),
-        mesh = new THREE.Mesh(RAY_GEO, rayMat(set.COLOURS[i % set.COLOURS.length]));
-      mesh.quaternion.setFromUnitVectors(_up, dir);
-      mesh.userData.shared = true; // the spike and its material are the module's
-      mesh.userData.owned = [];
-      mesh.renderOrder = 1;
-      return {
-        mesh,
-        dir,
-        reach: set.LENGTH_M * (0.55 + rnd() * 0.45),
-        width: set.WIDTH_M * (0.6 + rnd() * 0.8),
-        delay: beat + rnd() * 0.06,
-      };
-    }),
-  );
+  const roll = (seed0: number) => {
+    let seed = (Math.abs(Math.floor(seed0)) % 2147483646) + 1;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (const r of list) {
+      const turn = (r.slot / set.COUNT) * Math.PI * 2 + rnd() * 0.8,
+        off = set.SPREAD_RAD * Math.sqrt(rnd());
+      r.dir
+        .copy(main)
+        .multiplyScalar(Math.cos(off))
+        .addScaledVector(across, Math.sin(off) * Math.cos(turn))
+        .addScaledVector(across2, Math.sin(off) * Math.sin(turn))
+        .normalize();
+      r.mesh.quaternion.setFromUnitVectors(_up, r.dir);
+      r.reach = set.LENGTH_M * (0.55 + rnd() * 0.45);
+      r.width = set.WIDTH_M * (0.6 + rnd() * 0.8);
+      r.delay = r.beat + rnd() * 0.06;
+    }
+  };
+  roll(7);
+  return { list, roll };
 }
 
-// the bass ring's picture on a flat square facing along the cone (+z), not turned to the camera as a sticker is;
+// the bass ring's picture on a flat square facing along the speaker (+z), not turned to the camera as a sticker is;
 // unlit and cut out like the stickers, and shared the same way
 const ringPlaneGeo = new THREE.PlaneGeometry(1, 1);
 let ringPlaneMat: THREE.MeshBasicMaterial | null = null;
 function ringPlane(sizeM: number) {
-  ringPlaneMat ??= new THREE.MeshBasicMaterial({ map: squareRing().map, alphaTest: 0.5, side: THREE.DoubleSide });
+  ringPlaneMat ??= new THREE.MeshBasicMaterial({ map: signRing().map, alphaTest: 0.5, side: THREE.DoubleSide });
   const m = new THREE.Mesh(ringPlaneGeo, ringPlaneMat);
   m.userData.sizeM = sizeM;
   m.userData.shared = true;
@@ -403,15 +436,17 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     g.add(p);
   }
   // the comic word, and action rays shot along the effect's direction; the notes are their own word
-  const text = WORDS[kind],
-    wordSticker = text && words ? stickerPiece(word(text, WORD_FILL[kind] ?? BASS_COLOUR), 0.5) : null,
+  const wordStickers = words
+      ? (WORDS[kind] ?? []).map(text => stickerPiece(word(text, WORD_FILL[kind] ?? BASS_COLOUR), 0.5))
+      : [],
     raySet = words ? RAYS[kind] : undefined,
-    shot = raySet ? rays(raySet, 7 + kind.length) : [];
-  if (wordSticker) {
-    wordSticker.renderOrder = 2;
-    g.add(wordSticker);
+    shot = raySet ? rays(raySet) : null;
+  for (const w of wordStickers) {
+    w.renderOrder = 2;
+    g.add(w);
   }
-  for (const r of shot) g.add(r.mesh);
+  if (shot) for (const r of shot.list) g.add(r.mesh);
+  let round = -1;
   const out = kind === EffectKind.FART ? -1 : 1;
 
   // where piece i is at u (0 to 1 of its life) at time t: its position, size and, for SOFT, opacity
@@ -445,7 +480,13 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
       ((m as THREE.Mesh).material as THREE.MeshLambertMaterial).opacity = fadeIn * fadeOut * (isGas(kind) ? 0.85 : 1);
   };
   g.userData.tick = (t: number) => {
-    const loop = (t + (OFFSET_S[kind] ?? 0)) % time.PERIOD_S;
+    const loop = (t + (OFFSET_S[kind] ?? 0)) % time.PERIOD_S,
+      now = Math.floor((t + (OFFSET_S[kind] ?? 0)) / time.PERIOD_S);
+    // each time it goes off: new rays, and another word
+    if (now !== round && shot) shot.roll((now + 1) * 7919 + kind.length * 31);
+    round = now;
+    const wordSticker = wordStickers.length ? wordStickers[pick(now, wordStickers.length)] : null;
+    for (const w of wordStickers) w.visible = false;
     pieces.forEach((m, i) => {
       const u = (loop - (i / time.PIECES) * time.SPREAD_S) / time.LIFE_S,
         // a stream (the notes) wraps round; a burst waits for the next loop
@@ -461,8 +502,8 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
       wordSticker.scale.set(size, size * 0.75, 1);
       wordSticker.position.set(...wordAt(u * 0.08));
     }
-    if (raySet)
-      for (const r of shot) {
+    if (raySet && shot)
+      for (const r of shot.list) {
         // the head shoots out to the ray's reach; the tail follows a beat later, so it flies off its own tip
         const u = (loop - r.delay) / raySet.LIFE_S,
           head = ease(Math.min(1, Math.max(0, u * 1.6))),
@@ -489,6 +530,103 @@ export function effectsFor(kind: string, armed: boolean, style: EffectStyle): TH
   g.add(...effects);
   g.userData[TICK_EFFECTS] = (t: number) => {
     for (const e of effects) e.userData.tick(t);
+  };
+  return g;
+}
+
+// ---------- the knockout ----------
+// A knock on the head, from the Super Battle Golf read: a flash of white rays off the head, X eyes on the face, and
+// three stars circling the head while they're out. Any person, from their head's box; looped in the workbench.
+const KO = {
+  PERIOD_S: 3.2,
+  OUT_S: [0.08, 2.4] as const, // from the flash, the stars circle and the eyes are crossed out for this long
+  STAR_ORBIT_M: 0.24, // from the head's middle
+  STAR_LIFT_M: 0.1, // above the head's top
+  STAR_TURN_RAD_S: 4.5,
+};
+const KO_RAYS: RaySet = {
+  COLOURS: ['#ffffff', '#ffffff', '#f4f1ea'],
+  DIR: [0, 1, 0.35],
+  COUNT: 12,
+  SPREAD_RAD: 1.3,
+  LENGTH_M: 0.55,
+  WIDTH_M: 0.035,
+  LIFE_S: 0.3,
+};
+const star = () =>
+  sticker('star', c =>
+    inked(c, '#ffd93b', [
+      cx => {
+        for (let i = 0; i <= 10; i++) {
+          const a = -Math.PI / 2 + (i / 10) * Math.PI * 2,
+            r = i % 2 ? 46 : 110;
+          cx.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
+        }
+      },
+    ]),
+  );
+const KO_INK = new THREE.MeshBasicMaterial({ color: col(INK), transparent: true }); // see-through at full: no ink on ink
+
+/** A knockout on a head, given its box (people-model's HEADS), in the person's frame; ticked like the effects. */
+export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
+  const g = new THREE.Group(),
+    top = y + h / 2,
+    flash = rays(KO_RAYS),
+    stars = [0, 1, 2].map(() => stickerPiece(star(), 0.17)),
+    // an X over each eye: a patch of the head's skin over the eye, two thin bars crossed in front of it; the eyes are
+    // black, so an X straight on them wouldn't show
+    eyeY = y + h * 0.1,
+    front = z + d / 2,
+    eyes = [-1, 1].flatMap(side => {
+      const patch = new THREE.Mesh(boxGeo([[w * 0.26, h * 0.2, 0.004, 0, 0, 0, skin]]), paintMat);
+      patch.position.set(x + side * w * 0.21, eyeY, front + 0.013);
+      return [
+        patch,
+        ...[-1, 1].map(turn => {
+          const bar = new THREE.Mesh(boxGeo([[w * 0.22, w * 0.05, 0.004, 0, 0, 0, INK]]), KO_INK);
+          bar.position.set(x + side * w * 0.21, eyeY, front + 0.017);
+          bar.rotation.z = (turn * Math.PI) / 4;
+          return bar;
+        }),
+      ];
+    });
+  for (const r of flash.list) {
+    r.mesh.position.set(x, top, z);
+    g.add(r.mesh);
+  }
+  g.add(...stars, ...eyes);
+  let round = -1;
+  g.userData[TICK_EFFECTS] = (t: number) => {
+    const loop = t % KO.PERIOD_S,
+      now = Math.floor(t / KO.PERIOD_S),
+      out = loop >= KO.OUT_S[0] && loop <= KO.OUT_S[1];
+    if (now !== round) flash.roll(now * 7919 + 13); // a different flash each knock
+    round = now;
+    for (const r of flash.list) {
+      const u = (loop - r.delay) / KO_RAYS.LIFE_S,
+        head = ease(Math.min(1, Math.max(0, u * 1.6))),
+        tail = ease(Math.min(1, Math.max(0, (u - 0.3) / 0.7))),
+        width = r.width * (1 - tail * 0.6);
+      r.mesh.visible = u >= 0 && u <= 1;
+      r.mesh.position.set(x, top, z).addScaledVector(r.dir, tail * r.reach);
+      r.mesh.scale.set(width, Math.max((head - tail) * r.reach, 0.001), width);
+    }
+    stars.forEach((s, i) => {
+      const a = t * KO.STAR_TURN_RAD_S + (i / 3) * Math.PI * 2,
+        // in with a pop over the first 0.2 s, out over the last 0.12 s, a hand-drawn wobble between
+        inS = loop - KO.OUT_S[0],
+        leftS = KO.OUT_S[1] - loop,
+        grow = inS < 0.2 ? (pop((inS / 0.2) * 0.16) / 1.2) * 1.2 : leftS < 0.12 ? leftS / 0.12 : 1,
+        size = s.userData.sizeM * grow * (1 + boil(t, 20 + i) * BOIL_SIZE);
+      s.visible = out;
+      s.position.set(
+        x + Math.cos(a) * KO.STAR_ORBIT_M,
+        top + KO.STAR_LIFT_M + Math.sin(a * 2) * 0.02,
+        z + Math.sin(a) * KO.STAR_ORBIT_M,
+      );
+      s.scale.set(size, size, 1);
+    });
+    for (const e of eyes) e.visible = out;
   };
   return g;
 }
