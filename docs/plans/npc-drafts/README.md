@@ -47,8 +47,8 @@ Each has one colour nobody else wears. Between 10 and 39 boxes each (the jägare
 Each kind has one signature thing, and a family is told by a colour only it wears: orange for the hunting club,
 green and white trainers for the EPA gang.
 
-- **The EPA gang goes about in threes:** the tall one, a girl in a pink balaclava (a nod to Fröken Snusk, which
-  needs the maintainers' go-ahead before it ships, as a real person does: AGENTS.md, Language and tone), and a little
+- **The EPA gang goes about in threes:** the tall one, a girl in a pink balaclava (a nod to Fröken Snusk, with
+  the maintainers' go-ahead, as a real person needs: AGENTS.md, Language and tone), and a little
   brother on the child's frame who copies the big one, cap on backwards and a size too big, a green can of soda.
   Dark hoodies, one green stripe each, and spotless white trainers: the grime leaves those clean, that's the joke.
 - **The jägare's jämthund** stands at his heel: grey, pricked ears, the tail curled over its back, the club's
@@ -178,8 +178,8 @@ A retired rocker who played every raggare meet in the 80s; the raggare quote his
 He joins two families: the raggare's cream tee under a black leather jacket, Wagge's turn-ups and the quiff Wagge
 copied, and Pigga Pensionärer's lilac windbreaker knotted round his waist. Where the club has walkers, he walks with a
 chrome mic stand, the mic still at mouth height and a fox tail tied to its clip. Reading glasses pushed up on the
-quiff, over sunglasses worn at night. Under Raggarna and Special NPCs. A nod to a real person, so it needs the
-maintainers' go-ahead before it ships (AGENTS.md, Language and tone). From the `art-director` agent's design.
+quiff, over sunglasses worn at night. Under Raggarna and Special NPCs. A nod to a real person, with the
+maintainers' go-ahead (AGENTS.md, Language and tone). From the `art-director` agent's design.
 
 ![Wagge, Freddie För Tusan and a pensioner](freddie.png)
 
