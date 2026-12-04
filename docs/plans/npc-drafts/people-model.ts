@@ -493,6 +493,7 @@ export const BodyKind = {
   RAGGARE_BRUD: 'raggare-brud',
   RAGGARE_CONNY: 'raggare-conny',
   RAGGARE_FUSION: 'raggare-fusion',
+  RAGGARE_LEGEND: 'raggare-legend',
   EPA_SHORT: 'epa-short',
   JAGARE_SHORT: 'jagare-short',
   PRAM_PARENT: 'pram-parent',
@@ -520,6 +521,7 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.RAGGARE,
   BodyKind.RAGGARE_CONNY,
   BodyKind.RAGGARE_FUSION,
+  BodyKind.RAGGARE_LEGEND, // between the raggare and the pensioners: he's the bridge
   BodyKind.PENSIONER,
   BodyKind.PENSIONER_MAN,
   BodyKind.FARMER,
@@ -540,6 +542,8 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.RAGGARE]: 'Wagge',
   [BodyKind.RAGGARE_CONNY]: 'Conny',
   [BodyKind.RAGGARE_FUSION]: 'Tvåvåningsraggarn',
+  // the raggare's legend: a tribute to Småland's raggare rock, invented, with none of a real singer's name, face or lyrics
+  [BodyKind.RAGGARE_LEGEND]: 'Freddie För Tusan',
   // named for what they do in their family, never for their height
   [BodyKind.EPA_SHORT]: 'EPA-DJ',
   [BodyKind.JAGARE_SHORT]: 'Jägarinna',
@@ -947,6 +951,57 @@ const BODIES: Record<AnyKind, Body> = {
       [0.116, 0.0145, 0.01, 0, 2.311, -0.157, '#f2efe6'],
     ],
   },
+  // 1.97 m with the quiff and stooped like the pensioners, each part higher up sitting further forward: the raggare's
+  // legend, retired, a tribute to Småland's raggare rock, invented, with none of a real singer's name, face or lyrics
+  // (it needs the maintainers' go-ahead before it ships, as a real person would: AGENTS.md, Language and tone). A black
+  // leather jacket open over the pair's cream tee, Wagge's turn-ups, and snakeskin boots. Pigga Pensionärer's lilac
+  // windbreaker is knotted round his waist, with the club's pin on his lapel. Where the club has a walker, he has a
+  // chrome mic stand for a walking stick, the mic still on top at mouth height, and a fox tail tied to its clip as on a
+  // car's aerial. A grey quiff, Wagge's copied from it, and reading glasses pushed up on it over the sunglasses. Chrome
+  // and steel, never gold. From the art-director agent's design.
+  [BodyKind.RAGGARE_LEGEND]: {
+    hipY: 0.92,
+    legX: 0.1,
+    leg: [
+      [0.15, 0.74, 0.17, 0, -0.37, 0, '#3d5a85'],
+      [0.17, 0.07, 0.19, 0, -0.71, 0, '#8fa9cc'], // Wagge's turn-ups
+      [0.15, 0.18, 0.3, 0, -0.83, 0.05, '#9c9470'], // snakeskin boots, pale python,
+      [0.155, 0.03, 0.305, 0, -0.86, 0.05, '#4a4434'], // banded dark across the instep
+    ],
+    body: [
+      [0.4, 0.1, 0.25, 0, 0.94, 0, '#7d6a86'], // the club's lilac windbreaker, knotted round his waist,
+      [0.34, 0.3, 0.04, 0, 0.8, -0.145, '#7d6a86'], // its back hanging over the seat of his jeans,
+      [0.14, 0.1, 0.06, 0, 0.92, 0.15, '#7d6a86'], // the sleeves' knot in front
+      [0.38, 0.07, 0.23, 0, 1.025, 0.01, '#f2f0ea'], // the cream tee, out under the jacket all round
+      [0.42, 0.28, 0.26, 0, 1.2, 0.02, '#24201e'], // the leather jacket,
+      [0.14, 0.28, 0.01, 0, 1.2, 0.155, '#f2f0ea'], // open over the tee,
+      [0.52, 0.24, 0.28, 0, 1.44, 0.08, '#24201e'], // stooped forward at the shoulders
+      [0.16, 0.24, 0.01, 0, 1.44, 0.225, '#f2f0ea'],
+      [0.32, 0.08, 0.07, 0, 1.58, -0.03, '#24201e'], // the collar turned up
+      [0.05, 0.05, 0.01, 0.13, 1.47, 0.225, '#ece8e0'], // the club's pin on a rocker's lapel
+      [0.13, 0.54, 0.15, 0.3, 1.27, 0.08, '#24201e'], // his left arm down,
+      [0.1, 0.09, 0.11, 0.3, 0.955, 0.09, SKIN],
+      [0.13, 0.3, 0.15, -0.3, 1.39, 0.08, '#24201e'], // his right upper arm,
+      [0.12, 0.11, 0.26, -0.31, 1.2, 0.2, '#24201e'], // the forearm forward,
+      [0.1, 0.1, 0.1, -0.32, 1.2, 0.36, SKIN], // the hand on the stand, high, as on a shepherd's crook
+      [0.2, 0.03, 0.2, -0.32, 0.015, 0.36, '#2a2a2a'], // the mic stand: its heavy round foot,
+      [0.025, 1.56, 0.025, -0.32, 0.78, 0.36, '#b8bcc0'], // the chrome pole,
+      [0.045, 0.15, 0.045, -0.32, 1.635, 0.36, '#1b1b1b'], // the mic, still on it,
+      [0.075, 0.075, 0.075, -0.32, 1.7475, 0.36, '#9aa0a6'], // its grille at mouth height: always about to sing
+      [0.06, 0.22, 0.05, -0.32, 1.44, 0.395, '#b5562a'], // a fox tail tied to the clip, as on a car's aerial
+      [0.05, 0.05, 0.045, -0.32, 1.305, 0.395, '#f2f0ea'],
+      [0.1, 0.07, 0.1, 0, 1.585, 0.14, SKIN],
+      [0.24, 0.26, 0.24, 0, 1.73, 0.16, SKIN],
+      [0.26, 0.12, 0.22, 0, 1.84, 0.13, '#bdb8ae'], // grey hair, combed back,
+      [0.22, 0.14, 0.06, 0, 1.72, 0.03, '#bdb8ae'], // into a ducktail at the nape
+      [0.22, 0.11, 0.14, 0, 1.915, 0.24, '#bdb8ae'], // the quiff, Wagge's original,
+      [0.18, 0.06, 0.09, 0, 1.9, 0.335, '#bdb8ae'], // its hook over the face
+      ...mirrored([0.07, 0.035, 0.01, 0.045, 1.95, 0.315, '#9aa0a6']), // reading glasses pushed up on the quiff
+      // sunglasses at night, clear of the nose so neither buries an edge in the other
+      ...mirrored([0.08, 0.05, 0.01, 0.065, 1.758, 0.285, '#1b1b1b']),
+      [0.05, 0.015, 0.01, 0, 1.775, 0.285, '#1b1b1b'],
+    ],
+  },
   // 1.86 m with the backcombed hair, a straight column on narrow shoulders: she rides in the raggare's passenger seat.
   // His cream tee under a cropped leather jacket, his turn-ups, a headscarf the colour of his fox tail; the cat-eye
   // sunglasses are hers alone.
@@ -1320,6 +1375,7 @@ const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.RAGGARE]: [0.26, 0.27, 0.26, 0, 1.71, 0, SKIN],
   [BodyKind.RAGGARE_CONNY]: [0.27, 0.24, 0.27, 0, 1.55, 0.01, SKIN],
   [BodyKind.RAGGARE_FUSION]: [0.26, 0.27, 0.26, 0, 1.71, 0, SKIN], // Wagge's head: the face kit draws his face
+  [BodyKind.RAGGARE_LEGEND]: [0.24, 0.26, 0.24, 0, 1.73, 0.16, SKIN],
   [BodyKind.PENSIONER]: [0.24, 0.25, 0.24, 0, 1.43, 0.16, SKIN],
   [BodyKind.PENSIONER_MAN]: [0.23, 0.26, 0.23, 0, 1.69, 0.01, SKIN],
   [BodyKind.JKPG]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
@@ -1349,6 +1405,16 @@ const FACES: Record<AnyKind, Face | null> = {
     browCock: 0.02,
     eyeH: 0.6,
     mouth: [0.3, 0.05, 0.1],
+  },
+  // shades on; grey brows over them, one cocked, and a crooked grin: Wagge copied both, his smirk the mirror image
+  [BodyKind.RAGGARE_LEGEND]: {
+    eyes: false,
+    brow: '#bdb8ae',
+    browH: 0.035,
+    browW: 0.3,
+    browCock: 0.012,
+    mouth: [0.32, 0.06, -0.08],
+    teeth: true,
   },
   [BodyKind.PENSIONER]: { glasses: '#9aa0a6' }, // steel rims; her brows are under the perm
   [BodyKind.PENSIONER_MAN]: { brow: '#ece8e0', browH: 0.045, browW: 0.34 }, // bushy, nearly meeting in the middle
@@ -1385,6 +1451,7 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.EPA_GIRL]: { mudM: 0, mud: 0, wear: 0.05 },
   [BodyKind.EPA_KID]: { mudM: 0, mud: 0, wear: 0.1 },
   [BodyKind.RAGGARE_BRUD]: { mudM: 0.06, mud: 0.1, wear: 0.05 }, // as shiny as his car
+  [BodyKind.RAGGARE_LEGEND]: { mudM: 0.06, mud: 0.1, wear: 0.1 }, // boots polished; the leather broken in since the 80s
   [BodyKind.RAGGARE_FUSION]: { mudM: 0.08, mud: 0.15, wear: 0.08 }, // Wagge's shine below, Conny's vest above
   [BodyKind.RAGGARE_CONNY]: { mudM: 0.1, mud: 0.2, wear: 0.09 }, // the vest has never been washed: it's broken in
   [BodyKind.EPA_SHORT]: { mudM: 0, mud: 0, wear: 0.07 }, // spotless trainers, like the rest of the gang
