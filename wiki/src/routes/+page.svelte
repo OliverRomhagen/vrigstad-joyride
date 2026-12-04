@@ -493,7 +493,8 @@ nav {
   background: var(--line);
   border: 1px solid var(--line);
   border-radius: 6px;
-  overflow: hidden;
+  /* clip, not hidden: hidden makes the grid a scroll box, and the rows' scroll timelines would follow it instead of the page */
+  overflow: clip;
   margin: 40px 0 0;
   padding: 0;
   list-style: none;
