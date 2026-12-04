@@ -1640,7 +1640,7 @@ function dackjarnet(): Draft {
   return {
     name: 'Däckjärnet',
     parts: [
-      [tubeZ(0.07, -0.55, 0.011, 0.011, 0), STEEL],
+      [tubeZ(0.07, -0.55, 0.016, 0.016, 0), STEEL],
       [box(0.026, 0.006, 0.05, 0, 0, 0.09), STEEL],
       [tubeY(-0.075, 0.012, 0.018, 0.018, -0.56), STEEL],
       [tubeY(-0.08, -0.07, 0.012, 0.012, -0.56), BORE],
@@ -1670,17 +1670,20 @@ function hjulkorset(): Draft {
         ],
       ),
       [box(0.032, 0.032, 0.032, 0, 0, hub), CHROME],
-      // flames licking back along the arms
-      ...[
-        [0, hub + 0.13, 0.07, 0.03],
-        [0, hub - 0.15, 0.07, 0.03],
-        [0.15, hub, 0.03, 0.07],
-        [-0.15, hub, 0.03, 0.07],
-      ].map(([x, z, w, d]): Part => [box(w, 0.004, d, x, 0.012, z), FOX]),
+      // its arms' ends in fox rust, the raggare's flame colour, so it reads from the side
+      [tubeZ(hub - arm + 0.1, hub - arm, 0.0135, 0.0135, 0), FOX],
+      ...[-1, 1].map(
+        (side): Part => [
+          new THREE.CylinderGeometry(0.0135, 0.0135, 0.1, 12)
+            .rotateZ(Math.PI / 2)
+            .translate(side * (arm - 0.05), 0, hub),
+          FOX,
+        ],
+      ),
       // the fuzzy die on a string
       [tubeY(-0.05, -0.012, 0.002, 0.002, hub + 0.03), HOSE_DARK],
-      [box(0.034, 0.034, 0.034, 0, -0.068, hub + 0.03), CREAM],
-      ...[-0.009, 0.009].map((dx): Part => [box(0.007, 0.007, 0.002, dx, -0.068, hub + 0.047), LACQUER]),
+      [box(0.06, 0.06, 0.06, 0, -0.08, hub + 0.03), CREAM],
+      ...[-0.015, 0.015].map((dx): Part => [box(0.012, 0.012, 0.002, dx, -0.08, hub + 0.061), LACQUER]),
     ],
     glass: NO_GLASS(),
   };
