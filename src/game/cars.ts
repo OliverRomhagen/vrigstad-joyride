@@ -1,12 +1,12 @@
 // The cars as the game rules see them: the driving model the player and the police share, traffic that follows the street network, and the cars parked along the streets.
 // Moved from src/game/main.ts (#177, #283); main.ts passes in how a car is made with its meshes (addCar) and placed (placeCar), what a crash does to you and what ramming the police does. No three.js or DOM here.
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
-import { clampInside, insideBounds } from '../world/bounds';
-import type { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '../world/data';
-import { clamp, wrap } from '../world/math';
-import { nodeKey, type RoadNetwork } from '../world/roads';
-import type { Water } from '../world/water';
+import { clampInside, insideBounds } from '#world/bounds';
+import type { BuildingIndex } from '#world/buildings';
+import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
+import { clamp, wrap } from '#world/math';
+import { nodeKey, type RoadNetwork } from '#world/roads';
+import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
 import { type Commands, refuse } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
@@ -290,7 +290,9 @@ export class Fleet {
               !choices || specFor(t).cols.length > 1 || choices.some(p => specFor(t).cols.includes(p));
           if (model !== undefined && !takes(models.get(model)!))
             return refuse(CAR_REFUSAL.ONE_PAINT, `The ${specFor(models.get(model)!).name} comes in one paint only.`);
-          const id = model ?? this.g.pick(ids.filter(i => takes(models.get(i)!))),
+          // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
+          const rolled = (i: string) => i === models.get(i) || !models.has(models.get(i)!);
+          const id = model ?? this.g.pick(ids.filter(i => rolled(i) && takes(models.get(i)!))),
             type = models.get(id)!, // choice() only gives back a name from the list
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
             colour = choices && (choices.find(p => own.includes(p)) ?? this.g.pick(choices));

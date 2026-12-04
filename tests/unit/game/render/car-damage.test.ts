@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CRACK_AT } from '../../../../src/game/health';
-import type { RenderedCar } from '../../../../src/game/render/car-meshes';
+import { CRACK_AT } from '#game/health';
+import type { RenderedCar } from '#game/render/car-meshes';
 
 describe('car-damage', () => {
   afterEach(() => vi.unstubAllGlobals());

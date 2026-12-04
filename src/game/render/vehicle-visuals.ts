@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { LampState } from '../car-lamps';
-import { NO_FLAT } from '../cars';
-import { DECALS, type Decal, isMetallicPaint } from '../sim/paint-jobs';
+import type { LampState } from '#game/car-lamps';
+import { NO_FLAT } from '#game/cars';
+import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 import type { Pose } from './smoothing';
@@ -267,7 +267,7 @@ export class VehicleVisuals {
   }
   paint(car: Car, color: string) {
     const view = this.records.get(car);
-    if (!view || view.definition.police || 'livery' in view.definition) return;
+    if (!view || view.definition.police || 'bakedPaint' in view.definition) return;
     view.color = color;
     if (!view.root) return;
     const body = view.root.getObjectByName(BODY_NODE);

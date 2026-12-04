@@ -11,17 +11,17 @@ import {
   type TrafficCar,
   TURBO_AT,
   WHEEL,
-} from '../../../src/game/cars';
-import { Commands } from '../../../src/game/commands';
-import { CRASH_COOL_S, DMG_MAX } from '../../../src/game/health';
-import { WHEEL_NODES } from '../../../src/game/render/vehicle-registry';
-import { UPGRADES } from '../../../src/game/sim/upgrades';
-import { type CarType, specFor } from '../../../src/game/sim/vehicle-spec';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '../../../src/world/data';
-import { makeRnd } from '../../../src/world/random';
-import { RoadNetwork } from '../../../src/world/roads';
-import { Water } from '../../../src/world/water';
+} from '#game/cars';
+import { Commands } from '#game/commands';
+import { CRASH_COOL_S, DMG_MAX } from '#game/health';
+import { WHEEL_NODES } from '#game/render/vehicle-registry';
+import { UPGRADES } from '#game/sim/upgrades';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { makeRnd } from '#world/random';
+import { RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
 import { centred, makeWorld, square } from '../world/fixture';
 
 const DT = 1 / 60;
@@ -524,6 +524,21 @@ describe('the car command', () => {
     expect(log.models).toEqual([]);
     for (let k = 0; k < 20; k++) c.run('car guldmetallic');
     expect(log.models.every(m => m === 'volvo240')).toBe(true); // never the tractor, which can't wear it
+  });
+
+  it('rolls a type once, not again for its model, when both are on the list (#662)', () => {
+    const f = fleet(undefined),
+      c = new Commands();
+    f.cars.registerCommands(
+      c,
+      new Map([...MODELS, ['jd6820', 'traktor']]),
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+    );
+    for (let k = 0; k < 30; k++) c.run('car');
+    expect(f.log.models).not.toContain('jd6820'); // the tractor comes as its type, which picks its model
+    expect(c.run('car jd6820')).toContain('Parked'); // named, it still parks
   });
 
   it("takes the car's own of the paints a name shares", () => {

@@ -1,4 +1,4 @@
-import type { CarType } from '../sim/vehicle-spec';
+import type { CarType } from '#game/sim/vehicle-spec';
 
 // Metres, +Y up, -Z forward; normalized exports share these node names. rearAxle is metres behind the model's centre.
 // length is the model's, measured along Z; width is the body's without mirrors, from the car's spec sheet: the hitbox (#201).
@@ -210,7 +210,7 @@ export const VEHICLES = [
     steersAsType: true,
     roofRear: -1.39,
     roofFront: 0.16,
-    livery: true, // its paint is baked into its texture: a colour would only darken it
+    bakedPaint: true, // its paint is baked into its texture: a colour would only darken it
     lamps: { head: [], rear: [] }, // one baked mesh with one material: no lamp of its own to light
     police: false,
   },

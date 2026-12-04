@@ -3,7 +3,7 @@ import { Box3, Mesh, Texture, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
-import { hasLamps } from '../../../src/game/car-lamps';
+import { hasLamps } from '#game/car-lamps';
 import {
   BODY_NODE,
   pickVariant,
@@ -11,7 +11,7 @@ import {
   VEHICLES,
   type VehicleLamps,
   WHEEL_NODES,
-} from '../../../src/game/render/vehicle-registry';
+} from '#game/render/vehicle-registry';
 import { type Gltf, staticPartGroups } from '../../../tools/vehicle-parts';
 
 const loader = new GLTFLoader()
