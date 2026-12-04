@@ -12,18 +12,18 @@ import {
   type TrafficCar,
   TURBO_AT,
   WHEEL,
-} from '../../../src/game/cars';
-import { Commands } from '../../../src/game/commands';
-import { CRASH_COOL_S, DMG_MAX } from '../../../src/game/health';
-import { WHEEL_NODES } from '../../../src/game/render/vehicle-registry';
-import { UPGRADES } from '../../../src/game/sim/upgrades';
-import { type CarType, specFor } from '../../../src/game/sim/vehicle-spec';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '../../../src/world/data';
-import { BoundaryIndex, BoundaryKind } from '../../../src/world/plot-boundaries';
-import { makeRnd } from '../../../src/world/random';
-import { RoadNetwork } from '../../../src/world/roads';
-import { Water } from '../../../src/world/water';
+} from '#game/cars';
+import { Commands } from '#game/commands';
+import { CRASH_COOL_S, DMG_MAX } from '#game/health';
+import { WHEEL_NODES } from '#game/render/vehicle-registry';
+import { UPGRADES } from '#game/sim/upgrades';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
+import { makeRnd } from '#world/random';
+import { RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
 import { centred, makeWorld, square } from '../world/fixture';
 
 const DT = 1 / 60;

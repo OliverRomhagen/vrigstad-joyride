@@ -1,13 +1,13 @@
 // The cars as the game rules see them: the driving model the player and the police share, traffic that follows the street network, and the cars parked along the streets.
 // Moved from src/game/main.ts (#177, #283); main.ts passes in how a car is made with its meshes (addCar) and placed (placeCar), what a crash does to you and what ramming the police does. No three.js or DOM here.
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
-import { clampInside, insideBounds } from '../world/bounds';
-import type { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '../world/data';
-import { clamp, wrap } from '../world/math';
-import { BoundaryKind } from '../world/plot-boundaries';
-import { nodeKey, type RoadNetwork } from '../world/roads';
-import type { Water } from '../world/water';
+import { clampInside, insideBounds } from '#world/bounds';
+import type { BuildingIndex } from '#world/buildings';
+import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
+import { clamp, wrap } from '#world/math';
+import { BoundaryKind } from '#world/plot-boundaries';
+import { nodeKey, type RoadNetwork } from '#world/roads';
+import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
 import type { Commands } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
