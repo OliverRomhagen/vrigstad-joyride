@@ -21,7 +21,7 @@ export default defineConfig({
   },
   webServer: {
     command: `python3 -m http.server ${PORT} --bind 127.0.0.1 --directory dist`,
-    url: `http://127.0.0.1:${PORT}/index.html`,
+    url: `http://127.0.0.1:${PORT}/play/`,
     reuseExistingServer: !process.env.CI,
   },
 });
