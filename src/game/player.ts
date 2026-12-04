@@ -1,8 +1,8 @@
 // The player on foot: walking, wading, jumping, and where you stand when you get out of a car or start over.
 // Moved from src/game/main.ts (#177); main.ts keeps the mesh, the collisions, being run over and what E does. No three.js or DOM here.
-import { clampInside } from '../world/bounds';
-import type { WorldBounds } from '../world/data';
-import { wrap } from '../world/math';
+import { clampInside } from '#world/bounds';
+import type { WorldBounds } from '#world/data';
+import { wrap } from '#world/math';
 import { CarMode } from './cars';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import type { VehicleSpec } from './sim/vehicle-spec';
@@ -26,7 +26,11 @@ const MANTLE_M = 0.75, // in the air, a car's top this far above your feet is in
 const EDGE_M = 2; // you stay this far inside the map's edge
 const REACH_M = 4.4; // a car closer than this is one you can get into
 const GET_OUT_MAX_MS = 3,
-  GET_OUT_M = 2; // you can get out at up to this speed, and step out this far to the car's left
+  GET_OUT_M = 2, // you can get out at up to this speed, and step out this far from the car's middle
+  GET_OUT_STEPS = 8, // in this many steps (0.25 m each), so a thin wall between stops you
+  GET_OUT_R_M = 0.5, // your radius as you do (m), the same as when you walk
+  RIGHT_ROOM_M = 0.2, // the right has to give this much more room than the left, so between two walls alike you always get the left
+  DRY_ROOM_M = 1; // and at least this much (m) for its dry ground to beat water on the left, so you don't end up in the car's body
 
 type Point = { x: number; z: number };
 /**
@@ -65,11 +69,40 @@ export function carInReach<C extends CarNearby>(p: Point, cars: readonly C[], on
 
 export const tooFastToGetOut = (c: Pick<CarNearby, 'v'>) => Math.abs(c.v) > GET_OUT_MAX_MS;
 
-/** Puts you on the ground beside the car, on its left, facing the way it faces. */
-export function stepOut(p: PlayerState, c: CarNearby) {
-  p.x = c.x - Math.cos(c.h) * GET_OUT_M;
-  p.z = c.z - Math.sin(c.h) * GET_OUT_M;
+/**
+ * Puts you on the ground beside the car, facing the way it faces: on its left, or on its right when something stands in the way on the
+ * left (a fence, a wall, a shut gate) and there is more room on the right, or when only the right is dry. `collide` pushes a circle out
+ * of what it overlaps, as the buildings' does.
+ */
+export function stepOut(
+  p: PlayerState,
+  c: CarNearby,
+  collide: (o: Point, r: number) => unknown,
+  inWater: (x: number, z: number) => boolean,
+) {
   p.h = c.h;
+  const left = walkOut(p, c, -1, collide),
+    { x, z } = p,
+    leftWet = inWater(x, z);
+  if (!leftWet && left > GET_OUT_M - RIGHT_ROOM_M) return;
+  const right = walkOut(p, c, 1, collide),
+    rightWet = inWater(p.x, p.z);
+  if (leftWet && !rightWet ? right >= DRY_ROOM_M : leftWet === rightWet && right > left + RIGHT_ROOM_M) return;
+  p.x = x;
+  p.z = z;
+}
+
+// from the car's middle out to one side of it (1 right, -1 left); returns how far from it you came
+function walkOut(p: PlayerState, c: CarNearby, side: 1 | -1, collide: (o: Point, r: number) => unknown) {
+  const step = (side * GET_OUT_M) / GET_OUT_STEPS;
+  p.x = c.x;
+  p.z = c.z;
+  for (let i = 0; i < GET_OUT_STEPS; i++) {
+    p.x += Math.cos(c.h) * step;
+    p.z += Math.sin(c.h) * step;
+    collide(p, GET_OUT_R_M);
+  }
+  return Math.hypot(p.x - c.x, p.z - c.z);
 }
 
 /** While you drive, you are where the car is. */
