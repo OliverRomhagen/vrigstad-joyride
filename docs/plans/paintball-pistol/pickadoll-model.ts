@@ -1554,13 +1554,46 @@ function rockRullen(): Draft {
       [box(0.003, 0.012, 0.016, 0, y + 0.016, muzzleZ + 0.012), NICKEL],
       // the hammer, cocked back for a thumb to fan it
       [new THREE.BoxGeometry(0.01, 0.034, 0.012).rotateX(0.5).translate(0, y + 0.04, 0.022), LACQUER],
-      // the grip: ivory with a fox-rust inlay, a lanyard ring at its butt with a fox tail on it
-      ...grip(IVORY),
-      [box(0.031, 0.022, 0.02, 0, -0.035, 0.06), FOX],
+      // the plow-handle grip of an old single-action, curving back and down: a nickel strap round ivory cheeks with a
+      // fox-rust inlay, a lanyard ring at its butt with a fox tail on it
+      [
+        slab(
+          [
+            [-0.002, 0.02],
+            [0.03, 0.03],
+            [0.06, 0.005],
+            [0.078, -0.05],
+            [0.072, -0.095],
+            [0.045, -0.1],
+            [0.032, -0.06],
+            [0.012, -0.02],
+          ],
+          0.015,
+          0.004,
+        ),
+        NICKEL,
+      ],
+      [
+        slab(
+          [
+            [0.022, 0.012],
+            [0.05, 0.0],
+            [0.064, -0.05],
+            [0.058, -0.086],
+            [0.045, -0.088],
+            [0.035, -0.055],
+            [0.018, -0.018],
+          ],
+          0.0175,
+          0.003,
+        ),
+        IVORY,
+      ],
+      [box(0.036, 0.016, 0.014, 0, -0.04, 0.048), FOX],
       ...trigger(NICKEL),
-      [new THREE.TorusGeometry(0.008, 0.002, 6, 12).rotateY(Math.PI / 2).translate(0, -0.106, 0.07), NICKEL],
-      [new THREE.ConeGeometry(0.012, 0.06, 8).rotateX(Math.PI).translate(0, -0.143, 0.07), FOX],
-      [new THREE.ConeGeometry(0.005, 0.014, 8).rotateX(Math.PI).translate(0, -0.179, 0.07), CREAM],
+      [new THREE.TorusGeometry(0.008, 0.002, 6, 12).rotateY(Math.PI / 2).translate(0, -0.106, 0.058), NICKEL],
+      [new THREE.ConeGeometry(0.012, 0.06, 8).rotateX(Math.PI).translate(0, -0.143, 0.058), FOX],
+      [new THREE.ConeGeometry(0.005, 0.014, 8).rotateX(Math.PI).translate(0, -0.179, 0.058), CREAM],
     ];
   // no glass: his song is in the cylinder
   return { name: 'Rock-Rullen', parts, glass: new THREE.BufferGeometry() };
