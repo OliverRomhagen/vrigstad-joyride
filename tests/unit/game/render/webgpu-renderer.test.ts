@@ -111,6 +111,7 @@ describe('portScene: the street lamps (?lab=webgpu)', () => {
     expect(pool.map).toBe(oldPools.map);
     expect(halo.size).toBe(oldHalos.size);
     expect(halo.toneMapped).toBe(false);
+    // only that the override is there, not its maths: written against three r187's setupFog, re-check on a bump
     expect(Object.hasOwn(pool, 'setupFog')).toBe(true); // its own fog, toward black
     expect(freed).toHaveBeenCalledTimes(2);
   });

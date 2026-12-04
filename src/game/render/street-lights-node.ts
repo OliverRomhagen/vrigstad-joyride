@@ -17,7 +17,8 @@ import type { TslNode as N } from '#world/mesh/tsl';
  */
 function fogToBlack(material: NodeMaterial, fog: THREE.FogExp2) {
   const density: N = reference('density', 'float', fog);
-  // three's own takes the scene's fog from the builder; this one is the scene's too, given, so only its colour differs
+  // three's own takes the scene's fog from the builder; this one is the scene's too, given, so only its colour differs.
+  // three r187's setupFog(builder, out): re-check this override when three moves past r187
   (material as unknown as { setupFog(builder: unknown, out: N): N }).setupFog = (_builder, out) =>
     vec4(out.rgb.mul(densityFogFactor(density).oneMinus()), out.a);
   return material;
@@ -61,5 +62,7 @@ export function haloNodeMaterial(source: THREE.PointsMaterial, fog: THREE.FogExp
 
 /** The scene's fog, as the ports need it: three's FogExp2, the only kind the game uses (render/stage.ts) */
 export function expFog(scene: THREE.Scene): THREE.FogExp2 | null {
-  return scene.fog instanceof THREE.FogExp2 ? scene.fog : null;
+  if (scene.fog instanceof THREE.FogExp2) return scene.fog;
+  console.warn("Lab: webgpu: the street lamps' fog is not FogExp2, so they keep three's fog");
+  return null;
 }
