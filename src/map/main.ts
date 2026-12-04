@@ -101,7 +101,7 @@ scene.add(new THREE.AmbientLight(0xffffff, 0.64 * LEGACY_LIGHT));
 const sun = new THREE.DirectionalLight(0xffffff, 0.56 * LEGACY_LIGHT);
 sun.position.set(-1500, 1700, 1100);
 sun.castShadow = true;
-sun.shadow.autoUpdate = false;   // drawn once, at the end: WebGPU reads this light's flags, WebGL the renderer's shadowMap's
+sun.shadow.autoUpdate = false;   // drawn once, at the end: WebGPU reads only this light's flags, WebGL the renderer's shadowMap's as well
 sun.shadow.mapSize.set(4096, 4096);
 // the shadow camera's box fits the world's bounds as the sun sees them: a fixed box missed the east edge once the world grew
 {
