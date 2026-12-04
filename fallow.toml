@@ -8,12 +8,13 @@
 # - src/map/main.ts is map.html's script, and tools/build.mjs builds map.html, but Fallow's Vite plugin finds only index.html.
 # - tools/trailer/rig.js reads inpage.js with fs.readFileSync and runs it in the page.
 # - wiki/src/lib/Page.svelte: mdsvex wraps every Markdown page in it (templates in wiki/vite.config.ts).
-# - docs/plans/npc-drafts/people-model.ts: a draft, drawn by preview.html beside it, until it moves into the game.
+# - docs/plans/npc-drafts/people-model.ts and animals-model.ts: drafts, drawn by preview.html beside them, until they move into the game.
 entry = [
   "src/map/main.ts",
   "tools/trailer/inpage.js",
   "wiki/src/lib/Page.svelte",
   "docs/plans/npc-drafts/people-model.ts",
+  "docs/plans/npc-drafts/animals-model.ts",
 ]
 
 # wiki/package.json's scripts run svelte-kit, which the wiki's own packages provide (npm ci --prefix wiki). `npm run check`
