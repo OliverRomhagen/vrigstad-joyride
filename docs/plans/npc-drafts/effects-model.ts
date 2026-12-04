@@ -59,7 +59,7 @@ interface Emitter {
   kind: EffectKind;
   at: Vec; // in the person's frame: metres, face along +z, feet at y = 0
   armed?: boolean; // only with the weapons on (lillebror's sub is there only then)
-  unarmed?: boolean; // only with the weapons off (Freddie sings into the mic until he has his Minigun)
+  unarmed?: boolean; // only with the weapons off (Freddie sings into the mic until he draws his revolver)
 }
 
 // where each person's effects come from, by kind; a person not listed has none
@@ -72,7 +72,7 @@ const EMITTERS: Partial<Record<string, Emitter[]>> = {
   [BodyKind.RAGGARE_FUSION]: [{ kind: EffectKind.HORN, at: [-0.45, 2.33, 0.24] }], // Wagge's gas out of Conny's horn
   [BodyKind.RAGGARE_LEGEND]: [
     { kind: EffectKind.SING, at: [-0.32, 1.75, 0.42], unarmed: true }, // Freddie's mic, its grille,
-    { kind: EffectKind.SING, at: [0.3, 0.99, 1.17], armed: true }, // or his song out of the Minigun's barrels, at his hip
+    { kind: EffectKind.SING, at: [0.3, 0.945, 0.49], armed: true }, // or his song out of his six-shooter's muzzle
   ],
 };
 
