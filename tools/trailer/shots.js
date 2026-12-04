@@ -192,7 +192,7 @@ const dist = () => Math.hypot(car.x - cx, car.z - cz); while (car.v < 9) __step(
 
   { name: '16_title', n: 150, setup: () => { const X = __X; X.mode('cine'); X.fov(50); X.fade(0.74); __step(200);
     window.__frame = (i, n) => { X.fade(i < 12 ? X.lerp(1, 0.74, i / 12) : i > n - 24 ? X.lerp(0.74, 1, (i - (n - 24)) / 20) : 0.74);
-      X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>Play it free in your browser</p><div class="url">oliverromhagen.github.io/vrigstad-joyride</div>', X.io(i, 10, n - 4, 10)); }; } }
+      X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>Play it free in your browser</p><div class="url">vrigstad-joyride.se/play/</div>', X.io(i, 10, n - 4, 10)); }; } }
 ];
 
 // The cut, in the order the shots play (57 s). The rest of ALL (the cards, the drone, the side and HUD chases, the lie-low, the dusk) are spare:
