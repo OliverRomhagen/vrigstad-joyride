@@ -68,6 +68,9 @@ export function drawPointsAtSize(points: THREE.Points): THREE.Sprite {
   material.vertexColors = false; // the sprite's quad has no colours of its own
 
   const sprite = new THREE.Sprite(material);
+  // a quad of its own, freed with the points: three frees the instanced copies only through the geometry's dispose (#973)
+  sprite.geometry = sprite.geometry.clone();
+  geometry.addEventListener('dispose', () => sprite.geometry.dispose());
   sprite.name = `${points.name || 'points'}:sized`;
   sprite.frustumCulled = false; // its points are anywhere; the quad's own bounds say nothing about them
   sprite.renderOrder = points.renderOrder;
