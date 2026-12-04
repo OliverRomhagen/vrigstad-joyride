@@ -474,7 +474,7 @@ export function trianglesOf(model: THREE.Object3D): number {
   model.traverse(o => {
     const g = (o as THREE.Mesh).geometry;
     if (!(o as THREE.Mesh).isMesh || !g) return;
-    n += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    n += (g.index?.count ?? g.attributes.position?.count ?? 0) / 3;
   });
   return n;
 }
