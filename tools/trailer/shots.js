@@ -115,7 +115,7 @@ module.exports = [
     const o = X.along(pts, 24), car = X.makeCar('volvo', '#7a2530', o.x, o.z, o.h); let s = 24, v = 0;
     const p = G.player; p.x = car.x - Math.cos(car.h) * 1.22; p.z = car.z - Math.sin(car.h) * 1.22; p.h = car.h; G.view.camYaw = car.h; __step(12); X.hideToast();
     G.wanted.addStar(); G.wanted.addStar(); G.wanted.addStar(); __step(2); X.hideToast();   // the police spawn now, so frame 0 can place them
-    X.pre.push(dt => { if (v > 0 || s > 4) { s += v * dt; const q = X.along(pts, s); car.x = q.x; car.z = q.z; car.h = q.h; car.v = v; G.placeCar(car); } });
+    X.pre.push(dt => { if (v > 0 || s > 4) { s += v * dt; const q = X.along(pts, s); car.x = q.x; car.z = q.z; const dh = Math.atan2(Math.sin(q.h - car.h), Math.cos(q.h - car.h)); car.h += Math.max(-0.05, Math.min(0.05, dh)); car.v = v; G.placeCar(car); } });   // turn at a limited rate: the road's corners would cut the camera
     // ahead of the car and to its side, looking back, so the police behind are in the frame with the car
     X.setCam(cam => { const h = car.h, fx = Math.sin(h), fz = -Math.cos(h), k = X.k, x = car.x + fx * (6 - 2 * k) - fz * 4, z = car.z + fz * (6 - 2 * k) + fx * 4;
       cam.position.set(x, G.hAt(x, z) + 2.2, z); cam.lookAt(car.x - fx * 14, G.hAt(car.x, car.z) + 1.5, car.z - fz * 14); });
@@ -124,7 +124,7 @@ module.exports = [
       if (i > 14) v = Math.min(12, v + 0.5);
       if (i > 14) p.h = car.h;
       if (i === 0) { G.wanted.police.forEach((c, j) => { const q = X.along(pts, Math.max(0, s - 12 - j * 8)); c.x = q.x; c.z = q.z; c.h = q.h; c.v = 0; G.placeCar(c); }); }
-      if (i === 42) { X.hideToast(); G.wanted.police.forEach(c => { c.v = 15; }); }
+      if (i === 42) { X.hideToast(); G.wanted.police.forEach(c => { c.v = 11; }); }
       X.caps(i, [[10, 58, '<small>Plan D</small>Take the roof'], [72, 114, '<small>Plan E</small>There is no plan E']]); }; } },
 
   // cinematic: the player's own car drifts through a left bend. The game's drift rule (src/game/cars.ts drive) does it: brake plus steering above 7.5 m/s
