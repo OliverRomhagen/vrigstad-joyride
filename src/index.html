@@ -103,6 +103,10 @@ body { isolation: isolate; }
 /* the build mode's panel (#779, src/game/build-mode.ts): dev only, so no styling for players to see */
 #build-panel { position: absolute; left: 16px; top: 240px; width: min(300px, calc(100% - 32px)); padding: 12px 14px; display: grid; gap: 8px; font: 14px/1.35 var(--display); }
 #build-panel[hidden] { display: none; }
+/* a phone is too narrow for the panel beside the scene: it becomes a sheet along the bottom, so the houses above it stay in view */
+@media (max-width: 600px) {
+  #build-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 45vh; overflow-y: auto; border-radius: 12px 12px 0 0; }
+}
 #build-panel p { margin: 0; }
 #build-panel .help { opacity: .75; font-size: 12px; }
 #build-panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
