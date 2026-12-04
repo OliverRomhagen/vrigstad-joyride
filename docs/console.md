@@ -322,8 +322,8 @@ order and shows each line's answer; `macro list` (or `macro` alone) shows them, 
   removed.
 - **A line that loads the page again ends what runs.** `url`, `lab on` and `lab off` return `reloading(…)` (`src/game/commands.ts`)
   when they reload, and `executeLines` refuses the line after one (`after-reload`) rather than run it on a page that
-  is going away, which stops the macro. So `url` goes last. Carrying the lines after it across the reload waits for
-  `?cmd=` (step 7).
+  is going away, which stops the macro. So `url` goes last: the built-ins `low-spec`, `review-light` and `night-lamps`
+  are one `url` line each. Carrying the lines after it across the reload waits for `?cmd=` (step 7).
 - Not built: macros with arguments (`macro goto <place>`), and sharing them between browsers or in a link.
 
 ### Commands that take time
