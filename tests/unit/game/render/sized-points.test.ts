@@ -93,4 +93,16 @@ describe('drawPointsAtSize (?lab=webgpu)', () => {
     (points.material as THREE.Material).dispose();
     expect(freed).toHaveBeenCalledOnce();
   });
+
+  it('draws from a quad of its own, freed when the owner frees the points’ geometry', () => {
+    const points = glow(4);
+    const shared = new THREE.Sprite().geometry;
+    const sprite = drawPointsAtSize(points);
+    expect(sprite.geometry).not.toBe(shared);
+    expect(sprite.geometry.getAttribute('position')).toBeInstanceOf(THREE.InterleavedBufferAttribute);
+    const freed = vi.fn();
+    sprite.geometry.addEventListener('dispose', freed);
+    points.geometry.dispose();
+    expect(freed).toHaveBeenCalledOnce();
+  });
 });
