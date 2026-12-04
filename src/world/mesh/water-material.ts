@@ -99,7 +99,8 @@ const FRAGMENT_LIGHT = /* glsl */ `
  */
 export class WaterMaterial {
   readonly material: THREE.MeshLambertMaterial;
-  private readonly uniforms: Record<string, THREE.IUniform>;
+  /** the patch's uniforms, read by reference by a ported material (?lab=webgpu) */
+  readonly uniforms: Record<string, THREE.IUniform>;
   private readonly convert: boolean;
 
   constructor({ colours, sunDir, horizon, flowing, detail, colourSpace = 'linear' }: WaterMaterialOptions) {

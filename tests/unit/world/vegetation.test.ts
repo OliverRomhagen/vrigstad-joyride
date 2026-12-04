@@ -150,10 +150,8 @@ describe('placeVegetation', () => {
   });
 
   it('keeps new crowns apart', () => {
-    // one expect on the closest pair: an expect per pair of trees timed out on a loaded runner
-    let closest = Infinity;
     for (const a of trees)
-      for (const b of trees) if (a !== b) closest = Math.min(closest, Math.hypot(a.x - b.x, a.z - b.z));
-    expect(closest).toBeGreaterThan(0.8 * 2.5 * 0.85 * 2 - 1e-9);
+      for (const b of trees)
+        if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.8 * 2.5 * 0.85 * 2 - 1e-9);
   });
 });
