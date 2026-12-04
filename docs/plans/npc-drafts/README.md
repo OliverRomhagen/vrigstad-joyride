@@ -145,20 +145,16 @@ draws the same on WebGL and WebGPU and costs nothing per frame.
 ### Softer edges: a reference, not decided
 
 How the box people and the game's realistic cars come together is decided once the people are in the game. For
-reference, the workbench's **Edges** choice (`?edges=`) rebuilds every person of D two ways. Parts under 4 cm (a
-face's plates, straps) stay sharp in both.
-
-- **Bevelled heads, hands, shoes** (`bevel`): one flat cut along every edge and corner, only where the eye reads a
-  person as blocky: the head, every skin-coloured part and whatever stands on the ground. An edge stays sharp where
-  another part sits on its face, so a head meets its hat or hair square and a shoe its trouser leg, with no notch
-  under them. About 1.4 times the triangles (the jägare 468 to 662).
-- **Rounder, all over** (`round`): every part's edges rounded, the radius a share of its thinnest side. Softer still,
-  but about 19 times the triangles (the jägare 468 to 8,820): not worth it, as decided.
+reference, the workbench's **Edges** choice (`?edges=bevel`, shown only for the people) bevels the heads, hands and
+shoes of every person of D: one flat cut along every edge and corner, only where the eye reads a person as blocky (the
+head, every skin-coloured part and whatever stands on the ground). Parts under 4 cm (a face's plates, straps) stay
+sharp, and so does an edge where another part sits on its face, so a head meets its hat or hair square and a shoe its
+trouser leg, with no notch under them. About 1.4 times the triangles (the jägare 468 to 662). It needs refining in
+places. Rounding every part was tried and dropped: softer still, but 19 times the triangles.
 
 More detail up close, the other half of option 2, isn't drawn.
 
 ![The jägare, bevelled](bevel-jagare.png)
-![The jägare, rounder](rounder-jagare.png)
 
 ### The kiosk keeper after dark
 
@@ -219,7 +215,7 @@ edges.
 
 The weapons come from the weapon drafts' branch, so they show only where that branch is merged in; without it their
 switch is off and their menu is gone. `?model=` opens one thing (`p:jagare`, `g:epa-girl,epa,epa-kid`, `w:d2`,
-`pelle`), `?armed`, `?side`, `?test=silhouette|gray` and `?edges=bevel|round` set the switches, and `?yaw=20&pitch=8` holds one view. The
+`pelle`), `?armed`, `?side`, `?test=silhouette|gray` and `?edges=bevel` set the switches, and `?yaw=20&pitch=8` holds one view. The
 page draws them roughly as the game does (the cel shading's bands and ink lines), with its own light.
 
 ## Not done
