@@ -139,6 +139,21 @@ canvas {
     width: auto;
   }
 }
+.shot-switch {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: #2f363c;
+  background: rgb(255 255 255 / 0.55);
+  font:
+    13px / 1.2 system-ui,
+    sans-serif;
+}
 </style>
 <!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
      Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
@@ -149,6 +164,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toonGradient } from '/src/game/render/toon-style.ts';
 import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
+import { shotEffectFor, TICK_EFFECTS } from './comic-fx.ts';
 import { draftModel } from './pickadoll-model.ts';
 import { buildFrom, buildText, buildWeapon, DEFAULT_BUILDS, SLOTS } from './workshop.ts';
 
@@ -258,10 +274,16 @@ const _seenFrom = new THREE.Vector3(),
   _bounds = new THREE.Box3(),
   _size = new THREE.Vector3();
 let shown = null; // the model on the turntable
+// the shot: rays, a puff and a word out of the muzzle (comic-fx.ts); on unless ?shot=off, and switched on the page
+let shooting = q.get('shot') !== 'off',
+  shot = null,
+  currentId = null; // the draft on the turntable, to show again when the shot is switched
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Puts a draft on the turntable in the place of the one there, without loading the page again. The camera keeps the
 // side it looks from, and moves to look at the new gun's middle from far enough to fit it: a long magazine makes a
 // draft much bigger.
 function show(id) {
+  currentId = id;
   if (shown) {
     stage.remove(shown);
     // the ink lines share one material, which stays
@@ -274,6 +296,9 @@ function show(id) {
   workshop.hidden = !building;
   shown = building ? buildShown() : draftModel(id).model;
   shown.traverse(toon);
+  // after the toon look, which would otherwise make the shot's flat rays and stickers lit and inked
+  shot = shooting && !building ? shotEffectFor(id, shown) : null;
+  if (shot) shown.add(shot);
   stage.add(shown);
   _seenFrom.copy(camera.position).sub(controls.target).normalize();
   _bounds.setFromObject(shown).getCenter(controls.target);
@@ -363,6 +388,21 @@ gold.addEventListener('change', () => {
 });
 goldLabel.append('Gold leaf (legendary)', gold);
 workshop.append(goldLabel, card);
+// the shot's switch, in a corner of its own, as the workshop panel shows only for a build
+const shotLabel = document.createElement('label'),
+  shotBox = document.createElement('input');
+shotLabel.className = 'shot-switch';
+shotBox.type = 'checkbox';
+shotBox.checked = shooting;
+shotBox.addEventListener('change', () => {
+  shooting = shotBox.checked;
+  if (shooting) q.delete('shot');
+  else q.set('shot', 'off');
+  history.replaceState(null, '', `?${q}`);
+  show(currentId);
+});
+shotLabel.append(shotBox, 'Shot effects');
+if (!q.has('yaw')) document.body.append(shotLabel);
 if (!q.has('yaw')) document.body.append(workshop);
 
 // Lucide's chevron-right, which turns to point down on an open branch
@@ -420,6 +460,8 @@ addEventListener('resize', fit);
 fit();
 renderer.setAnimationLoop(() => {
   controls.update();
+  // with less motion asked for, the shot holds still, caught mid-way
+  shot?.userData[TICK_EFFECTS](calm ? 0.12 : performance.now() / 1000);
   renderer.render(scene, camera);
   window.__drawn = true;
 });
