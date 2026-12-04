@@ -53,7 +53,7 @@ export const temper = (n: number) => (n < 3 ? 0 : n < 5 ? 1 : n < 8 ? 2 : 3);
 export interface TrisslottDeps {
   random(): number; // the ticket's roll, from its own seeded stream
   pick<T>(a: readonly T[]): T; // a random line, from the seeded stream
-  now(): number; // a clock in s, for the temper window
+  now(): number; // the game's time (s), for the temper window: it stops while paused
   toast(msg: string, secs?: number, cls?: string): void;
   wallet: Wallet; // pays for each ticket, and gets the winnings
   celebrate(kr: number): void; // a winning ticket's effects, bigger for a bigger win
