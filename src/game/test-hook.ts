@@ -1,16 +1,16 @@
 // The test hook: read-only state for the smoke tests (tests/e2e), so they do not have to read pixels. Keep it read-only.
 // Moved from src/game/main.ts (#177).
 
-import type { BridgeIndex } from '../world/bridges';
-import { FURNITURE } from '../world/furniture/definitions';
-import type { FurnitureLayout } from '../world/furniture/placement';
-import type { VegetationRenderer } from '../world/mesh/vegetation-renderer';
-import type { BoundaryRun } from '../world/plot-boundaries';
-import { DrivewaySource, type Plot } from '../world/plots';
-import type { ShoreLayout } from '../world/shore';
-import type { StreetscapeLayout } from '../world/streetscape';
-import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
-import type { WaterBodies } from '../world/water-shapes';
+import type { BridgeIndex } from '#world/bridges';
+import { FURNITURE } from '#world/furniture/definitions';
+import type { FurnitureLayout } from '#world/furniture/placement';
+import type { VegetationRenderer } from '#world/mesh/vegetation-renderer';
+import { BoundaryKind, type BoundaryRun } from '#world/plot-boundaries';
+import { DrivewaySource, type Plot } from '#world/plots';
+import type { ShoreLayout } from '#world/shore';
+import type { StreetscapeLayout } from '#world/streetscape';
+import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
+import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
@@ -131,14 +131,20 @@ export function installTestHook(g: TestHookDeps) {
     for (const r of runs)
       for (let i = 2; i < r.p.length; i += 2)
         boundaryM[r.kind] += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]);
-    const [hedge, picket, board, wall, mesh] = boundaryM.map(Math.round);
+    const metres = (k: BoundaryKind) => Math.round(boundaryM[k]);
     return {
       plots: layout.length,
       driveways: {
         mapped: layout.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length,
         generated: layout.filter(p => p.driveway?.source === DrivewaySource.INFERRED).length,
       },
-      boundaryM: { hedge, picket, board, wall, mesh },
+      boundaryM: {
+        hedge: metres(BoundaryKind.HEDGE),
+        picket: metres(BoundaryKind.PICKET),
+        board: metres(BoundaryKind.BOARD),
+        wall: metres(BoundaryKind.WALL),
+        mesh: metres(BoundaryKind.MESH),
+      },
       meshes: draw.meshes.length,
       triangles: draw.triangles,
       buildMs: Math.round(ms),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind, LandUse, type Road, RoadClass, RoadUse, Surface } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind, LandUse, type Road, RoadClass, RoadUse, Surface } from '#world/data';
+import { Heightfield } from '#world/heightfield';
 import {
   BoundaryIndex,
   BoundaryKind,
@@ -9,11 +9,11 @@ import {
   drivewaySurface,
   industrialFences,
   layoutBoundaries,
-} from '../../../src/world/plot-boundaries';
-import type { Plot } from '../../../src/world/plots';
-import { pointInPolygon, polygonBounds } from '../../../src/world/polygon';
-import { RoadNetwork } from '../../../src/world/roads';
-import type { Profile } from '../../../src/world/streetscape-rules';
+} from '#world/plot-boundaries';
+import type { Plot } from '#world/plots';
+import { pointInPolygon, polygonBounds } from '#world/polygon';
+import { RoadNetwork } from '#world/roads';
+import type { Profile } from '#world/streetscape-rules';
 import { centred, makeWorld, square } from './fixture';
 
 // A row of 20 m plots along a street at z = 0, from x = 0 eastwards: front edge at z = 5, back at z = 40. Each house is

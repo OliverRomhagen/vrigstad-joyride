@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PlotBoundaries } from '../../../../src/world/mesh/plot-boundaries';
-import { BoundaryKind, type BoundaryRun } from '../../../../src/world/plot-boundaries';
+import { PlotBoundaries } from '#world/mesh/plot-boundaries';
+import { BoundaryKind, type BoundaryRun } from '#world/plot-boundaries';
 
 const run = (kind: BoundaryKind, p: number[]): BoundaryRun => ({
   kind,

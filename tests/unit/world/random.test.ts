@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fnv1a, hash01, hashInts, makeRnd } from '../../../src/world/random';
+import { fnv1a, hash01, hashInts, makeRnd } from '#world/random';
 
 const take = (seed: number, count: number) => {
   const rnd = makeRnd(seed);
