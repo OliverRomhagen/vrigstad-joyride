@@ -9,10 +9,10 @@ body {
   height: 100%;
   background: #dfe7ea;
   overflow: hidden;
-  font:
-    14px / 1.3 system-ui,
-    sans-serif;
   color: #2f363c;
+  font:
+    14px / 1.25 system-ui,
+    sans-serif;
 }
 canvas {
   display: block;
@@ -20,68 +20,277 @@ canvas {
   height: 100%;
   touch-action: none;
 }
-nav {
+/* the menu: a tree of the people and the weapons, down the left side, as in the weapon drafts' preview (#868) */
+.menu,
+.options {
   position: fixed;
   top: 12px;
-  left: 12px;
-  right: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.55);
 }
-nav a {
-  padding: 7px 10px;
+.menu {
+  left: 12px;
+  width: 232px;
+}
+.menu summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu > details > summary {
+  font-weight: 600;
+}
+.menu svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+.menu details[open] > summary > svg {
+  rotate: 90deg;
+}
+.menu details details {
+  margin-left: 12px;
+}
+.menu a {
+  display: block;
+  margin-left: 12px;
+  padding: 7px 8px 7px 24px;
   border-radius: 8px;
   color: inherit;
   text-decoration: none;
-  background: rgb(255 255 255 / 0.55);
 }
-nav a[aria-current] {
+.menu a.group {
+  font-style: italic;
+}
+.menu a[aria-current] {
   background: #2f363c;
   color: #fff;
 }
-@media (hover: hover) {
-  nav a:not([aria-current]):hover {
-    background: rgb(255 255 255 / 0.8);
-  }
+/* the switches: what the shown model wears and how it's drawn */
+.options {
+  right: 12px;
+  width: 200px;
+  padding: 10px 12px;
 }
-p {
+.options fieldset {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+.options legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.options label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+.options label:has(input:disabled) {
+  opacity: 0.5;
+}
+.options small {
+  display: block;
+  color: #5b646b;
+}
+.caption {
   position: fixed;
-  left: 12px;
+  left: 50%;
   bottom: 12px;
-  margin: 0;
+  translate: -50% 0;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
   padding: 6px 10px;
   border-radius: 8px;
   background: rgb(255 255 255 / 0.55);
+  text-align: center;
+}
+@media (hover: hover) {
+  .menu summary:hover,
+  .menu a:not([aria-current]):hover {
+    background: rgb(47 54 60 / 0.08);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu svg {
+    transition: rotate 0.15s;
+  }
+}
+@media (max-width: 699px) {
+  .menu {
+    right: 12px;
+    width: auto;
+    max-height: 40%;
+  }
+  .options {
+    top: auto;
+    bottom: 52px;
+    left: 12px;
+    width: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+  }
+  .options fieldset {
+    margin: 0;
+  }
 }
 </style>
-<!-- A turntable for the people drafts, drawn roughly as the game draws them (toon bands, ink lines), as the weapon
-     drafts' preview does (#868). Serve it with `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open
-     this file's path. ?variant=now|a|b|c picks one, ?yaw=20&pitch=8 holds one view. -->
-<nav></nav>
-<p></p>
+<!-- A workbench for the people drafts, drawn roughly as the game draws them (toon bands, ink lines): one person or
+     one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
+     `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
+     ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
+     weapon, pelle); ?armed, ?test=silhouette|gray, ?side and ?short set the switches; ?yaw=20&pitch=8 holds one view.
+     The weapons come from the weapon drafts (#868) when they're on this branch; without them, their switch is off. -->
+<nav class="menu"></nav>
+<aside class="options"></aside>
+<p class="caption"></p>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { platPelle } from '/src/game/render/skroten.ts';
 import { toonGradient } from '/src/game/render/toon-style.ts';
 import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
-import { draftPerson, kindName, kindsOf, trianglesOf, VARIANT_NAMES } from './people-model.ts';
+import { BodyKind, draftPerson, KINDS, kindName, kindsOf, trianglesOf } from './people-model.ts';
 
+const K = BodyKind;
 const q = new URLSearchParams(location.search);
-const variant = Object.hasOwn(VARIANT_NAMES, q.get('variant')) ? q.get('variant') : 'a';
-const only = q.get('only')?.split(','); // ?only=epa-girl,epa,epa-kid shows just those
-const KINDS = kindsOf(variant, q.has('short')).filter(kind => !only || only.includes(kind));
+
+// the weapon drafts live on their own branch (#868); loaded by path, so this page works with or without them
+const WEAPON_DRAFTS = '/docs/plans/paintball-pistol/pickadoll-model.ts'; // a variable, so Vite doesn't insist it exists
+const weapons = await import(/* @vite-ignore */ WEAPON_DRAFTS).catch(() => null);
+
+// ---------- what can be shown ----------
+// A leaf is a person, a group (shown as a row), an earlier sketch's lineup or a weapon; a branch has what's under it.
+const person = kind => ({ name: kindName(kind), id: `p:${kind}` });
+const group = (name, kinds) => ({ name, id: `g:${kinds.join(',')}`, group: true });
+const MENU = [
+  {
+    name: 'The cast',
+    open: true,
+    under: [group('Everyone', kindsOf('d')), group('Everyone, short adults', kindsOf('d', true))],
+  },
+  {
+    name: 'Families',
+    open: true,
+    under: [
+      {
+        name: 'Jaktlaget',
+        under: [person(K.JAGARE), person(K.JAGARE_SHORT), group('The club', [K.JAGARE_SHORT, K.JAGARE])],
+      },
+      {
+        name: 'EPA-gänget',
+        under: [
+          person(K.EPA_GIRL),
+          person(K.EPA),
+          person(K.EPA_KID),
+          person(K.EPA_SHORT),
+          group('The three', [K.EPA_GIRL, K.EPA, K.EPA_KID]),
+          group('The three, short adult', [K.EPA_GIRL, K.EPA, K.EPA_SHORT]),
+        ],
+      },
+      {
+        name: 'Raggarna',
+        under: [
+          person(K.RAGGARE_BRUD),
+          person(K.RAGGARE),
+          person(K.RAGGARE_CONNY),
+          group('The three', [K.RAGGARE_BRUD, K.RAGGARE, K.RAGGARE_CONNY]),
+        ],
+      },
+      {
+        name: 'Pigga Pensionärer',
+        under: [person(K.PENSIONER), person(K.PENSIONER_MAN), group('The couple', [K.PENSIONER, K.PENSIONER_MAN])],
+      },
+    ],
+  },
+  {
+    name: 'Special NPCs',
+    under: [person(K.KIOSK_KEEPER), { name: 'Plåt-Pelle (today’s; Martina’s)', id: 'pelle' }],
+  },
+  {
+    name: 'Regular crowd',
+    under: [
+      person(K.JOGGER),
+      person(K.PRAM_PARENT),
+      person(K.FARMER),
+      person(K.JKPG),
+      person(K.CHILD),
+      group('The crowd', [K.JOGGER, K.PRAM_PARENT, K.FARMER, K.JKPG, K.CHILD]),
+    ],
+  },
+  {
+    name: 'Earlier sketches',
+    under: [
+      { name: 'Today’s one body', id: 'v:now', group: true },
+      { name: 'A · Tidier boxes', id: 'v:a', group: true },
+      { name: 'B · Toy figures', id: 'v:b', group: true },
+      { name: 'C · Pixel skins', id: 'v:c', group: true },
+    ],
+  },
+];
+// the weapon drafts' own menu (#868), when they're here
+const tiers = ids => ids.map((id, i) => ({ name: `Tier ${i + 1}`, id: `w:${id}` }));
+if (weapons)
+  MENU.push({
+    name: 'Weapons',
+    under: [
+      { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: 'w:4' }] },
+      { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'w:gp' }] },
+      { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
+      { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
+      { name: 'Kassettbandaren', id: 'w:k' },
+      { name: 'Ljuva åren', id: 'w:j' },
+      { name: 'Gamla Bettan', id: 'w:g' },
+      { name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) },
+      { name: 'Fotanglar', id: 'w:f7' },
+    ],
+  });
+
+// each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
+// the origin, so it is turned to face the way the person does (+z). The plain crowd goes unarmed.
+const ARMED = {
+  [K.CHILD]: { hand: [-0.23, 0.45, 0.03], gun: '1' }, // Kiosken's Ärtpuffra: pocket money
+  [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
+  [K.JAGARE_SHORT]: { hand: [-0.26, 0.72, 0.05], gun: 'r1' }, // the club's Luftgevär
+  [K.EPA_GIRL]: { hand: [-0.3, 0.83, 0.05], gun: 'd2' }, // the gang's Dunken, a tier each
+  [K.EPA]: { hand: [-0.27, 0.82, 0.05], gun: 'd3' },
+  [K.EPA_KID]: { hand: [-0.25, 0.44, 0.04], gun: 'd1' },
+  [K.EPA_SHORT]: { hand: [0.28, 0.71, 0.05], gun: 'd1' },
+  [K.RAGGARE_BRUD]: { hand: [-0.27, 0.89, 0.05], gun: '2' }, // a Pickadoll from the kiosk
+  [K.RAGGARE]: { hand: [-0.37, 0.88, 0.05], gun: 'k' }, // Raggarna's Kassettbandaren
+  [K.RAGGARE_CONNY]: { hand: [-0.35, 0.845, 0.05], gun: 's1' }, // a Kpisten bought off Plåt-Pelle
+  [K.PENSIONER_MAN]: { hand: [-0.26, 0.93, 0.05], gun: 'm1' }, // Smedjan's shovel, for the allotment
+  [K.JKPG]: { hand: [0.3, 0.89, 0.05], gun: '3' }, // the kiosk's gumball pistol: a city boy's toy
+};
+
+// ---------- drawing, roughly as the game does ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = srgb('#dfe7ea');
-const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.02, 80);
 const sun = new THREE.DirectionalLight(0xffffff, 0.75 * LEGACY_LIGHT);
 sun.position.set(-1.5, 3, 2);
 scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.3 * LEGACY_LIGHT));
 const gradientMap = toonGradient();
 const ink = new THREE.LineBasicMaterial({ color: col(0x10151c), transparent: true, opacity: 0.67 });
+const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
 const toonOf = old =>
   new THREE.MeshToonMaterial({
     gradientMap,
@@ -92,66 +301,220 @@ const toonOf = old =>
     opacity: old.opacity,
     depthWrite: old.depthWrite,
   });
-// the two tests a cast has to pass: in solid black (?test=silhouette) each kind is told apart by its shape alone, and
-// in grey (?test=gray) by its light and dark parts
-const test = q.get('test');
-const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
-if (test === 'gray') renderer.domElement.style.filter = 'grayscale(1)';
+// the two tests a cast has to pass: in solid black each kind is told apart by its shape alone, in grey by its light
+// and dark parts
+const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
+const state = {
+  id: q.get('model') ?? `g:${kindsOf('d').join(',')}`,
+  armed: q.has('armed') && !!weapons,
+  test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
+  side: q.has('side'),
+};
 const toon = m => {
   if (!m.isMesh) return;
-  const old = m.material;
-  if (test === 'silhouette') {
-    if ((Array.isArray(old) ? old[0] : old).transparent) m.visible = false;
+  const old = m.material,
+    first = Array.isArray(old) ? old[0] : old;
+  if (state.test === Test.SILHOUETTE) {
+    if (first.transparent) m.visible = false;
     m.material = black;
     return;
   }
   m.material = Array.isArray(old) ? old.map(toonOf) : toonOf(old);
-  if (!(Array.isArray(old) ? old[0] : old).transparent)
-    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
+  if (!first.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
 };
-// the kinds in a row
-const row = new THREE.Group();
-let tris = 0;
-KINDS.forEach((kind, i) => {
-  const person = draftPerson(variant, kind);
-  tris = Math.max(tris, trianglesOf(person));
-  person.position.x = (i - (KINDS.length - 1) / 2) * 1.15; // apart enough that the walker clears side-on
-  person.rotation.y = THREE.MathUtils.degToRad(Number(q.get('turn')) || 0); // ?turn=90 shows everyone side-on
-  person.traverse(toon);
-  row.add(person);
-});
-scene.add(row);
-const nav = document.querySelector('nav');
-for (const [id, name] of Object.entries(VARIANT_NAMES)) {
-  const a = document.createElement('a');
-  a.href = `?variant=${id}${test ? `&test=${test}` : ''}`;
-  a.textContent = name;
-  if (id === variant) a.setAttribute('aria-current', 'page');
-  nav.append(a);
+
+// ---------- building what's shown ----------
+function villager(variant, kind) {
+  const p = draftPerson(variant, kind),
+    armed = state.armed && variant === 'd' && ARMED[kind];
+  if (armed) {
+    const gun = weapons.draftModel(armed.gun).model;
+    gun.rotation.y = Math.PI;
+    gun.position.set(...armed.hand);
+    p.add(gun);
+  }
+  return p;
 }
-document.querySelector('p').textContent = `${KINDS.map(kindName).join(' · ')} — up to ${tris} triangles a person`;
+function row(people) {
+  const g = new THREE.Group();
+  people.forEach((p, i) => {
+    p.position.x = (i - (people.length - 1) / 2) * 1.15; // apart enough that the walker clears side-on
+    p.rotation.y += state.side ? Math.PI / 2 : 0;
+    g.add(p);
+  });
+  return g;
+}
+function build(id) {
+  const [kind, rest] = id.includes(':') ? id.split(/:(.*)/s) : [id, ''];
+  if (kind === 'p') return { model: row([villager('d', rest)]), caption: kindName(rest) };
+  if (kind === 'g') {
+    const kinds = rest.split(',');
+    return { model: row(kinds.map(k => villager('d', k))), caption: kinds.map(kindName).join(' · '), group: true };
+  }
+  if (kind === 'v')
+    return { model: row(KINDS.map(k => draftPerson(rest, k))), caption: KINDS.map(kindName).join(' · '), group: true };
+  if (kind === 'w' && weapons) {
+    const { name, model } = weapons.draftModel(rest);
+    return { model, caption: name, weapon: true };
+  }
+  // Plåt-Pelle as the game draws him today: facing -z, so turned to face the camera like everyone else
+  const pelle = platPelle();
+  pelle.rotation.y = Math.PI;
+  return { model: row([pelle]), caption: 'Plåt-Pelle, as the game draws him today (Martina’s)' };
+}
+
+// ---------- the turntable ----------
+const stage = new THREE.Group();
+scene.add(stage);
 const angle = (key, fallback) => {
   const v = Number(q.get(key) ?? fallback);
   return Number.isFinite(v) ? v : fallback;
 };
-const yaw = THREE.MathUtils.degToRad(angle('yaw', 18)),
+const yaw = THREE.MathUtils.degToRad(angle('yaw', 20)),
   pitch = THREE.MathUtils.degToRad(angle('pitch', 8));
+camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.95, 0);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+controls.autoRotateSpeed = 1.5;
+controls.addEventListener('start', () => (controls.autoRotate = false));
+const caption = document.querySelector('.caption');
+const _seenFrom = new THREE.Vector3(),
+  _bounds = new THREE.Box3(),
+  _size = new THREE.Vector3();
+let shown = null;
+
+function show() {
+  if (shown) {
+    stage.remove(shown);
+    shown.traverse(part => {
+      part.geometry?.dispose();
+      if (part.isMesh && part.material !== black) [part.material].flat().forEach(m => m.dispose());
+    });
+  }
+  const built = build(state.id);
+  shown = built.model;
+  shown.traverse(toon);
+  stage.add(shown);
+  renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
+  // a single model turns by itself, a row stands still; never by itself with reduced motion or a held view
+  controls.autoRotate = !built.group && !q.has('yaw') && !calm;
+  _seenFrom.copy(camera.position).sub(controls.target).normalize();
+  _bounds.setFromObject(shown).getCenter(controls.target);
+  const size = _bounds.getSize(_size),
+    across = Math.max(size.x, size.y, size.z),
+    fitWide = built.group ? (size.x * 1.9) / Math.max(camera.aspect, 0.4) : 0;
+  const dist = Math.max(built.weapon ? 1.1 : 2.4, across * 2.4, fitWide);
+  camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
+  caption.textContent = `${built.caption} — up to ${maxTriangles(shown)} triangles a person`;
+  for (const [linkId, link] of links)
+    if (linkId === state.id) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  window.__drawn = false;
+}
+const maxTriangles = model => Math.max(...(model.children.length ? model.children : [model]).map(trianglesOf));
+
+// ---------- the menu and the switches ----------
+const links = new Map();
+const chevron =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+const leafIds = node => (node.under ? node.under.flatMap(leafIds) : [node.id]);
+function entry(node) {
+  if (!node.under) {
+    const a = document.createElement('a');
+    a.href = `?model=${encodeURIComponent(node.id)}`;
+    a.textContent = node.name;
+    if (node.group) a.className = 'group';
+    a.addEventListener('click', e => {
+      e.preventDefault();
+      state.id = node.id;
+      save();
+      show();
+    });
+    links.set(node.id, a);
+    return a;
+  }
+  const details = document.createElement('details'),
+    summary = document.createElement('summary');
+  summary.innerHTML = chevron;
+  summary.append(node.name);
+  details.append(summary, ...node.under.map(entry));
+  // open where the shown model is, and the top kinds that ask for it on a wide window
+  details.open = leafIds(node).includes(state.id) || (node.open && innerWidth >= 700);
+  return details;
+}
+document.querySelector('.menu').append(...MENU.map(entry));
+
+function save() {
+  q.set('model', state.id);
+  for (const [key, on] of [
+    ['armed', state.armed],
+    ['side', state.side],
+  ])
+    on ? q.set(key, '') : q.delete(key);
+  state.test === Test.COLOUR ? q.delete('test') : q.set('test', state.test);
+  history.replaceState(null, '', `?${q}`.replaceAll('=&', '&').replace(/=$/, ''));
+}
+const options = document.querySelector('.options');
+const check = (label, key, disabledNote) => {
+  const l = document.createElement('label'),
+    input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = state[key];
+  input.disabled = !!disabledNote;
+  input.addEventListener('change', () => {
+    state[key] = input.checked;
+    save();
+    show();
+  });
+  l.append(input, label);
+  if (disabledNote) {
+    const small = document.createElement('small');
+    small.textContent = disabledNote;
+    l.append(small);
+  }
+  return l;
+};
+const fieldset = (title, ...children) => {
+  const f = document.createElement('fieldset'),
+    legend = document.createElement('legend');
+  legend.textContent = title;
+  f.append(legend, ...children);
+  return f;
+};
+const radios = Object.entries({ [Test.COLOUR]: 'Colour', [Test.SILHOUETTE]: 'Silhouette', [Test.GRAY]: 'Grey' }).map(
+  ([value, label]) => {
+    const l = document.createElement('label'),
+      input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'test';
+    input.value = value;
+    input.checked = state.test === value;
+    input.addEventListener('change', () => {
+      state.test = value;
+      save();
+      show();
+    });
+    l.append(input, label);
+    return l;
+  },
+);
+options.append(
+  fieldset('Show', check('Weapons in hand', 'armed', weapons ? '' : 'needs the weapon drafts (#868)'), check('Side-on', 'side')),
+  fieldset('Test', ...radios),
+);
+
+// ---------- go ----------
 const fit = () => {
-  const w = innerWidth,
-    h = innerHeight;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  // far enough that the whole row fits the narrower side
-  const span = KINDS.length * 1.15 + 0.7,
-    dist = Math.max(span * 1.4, (span * 2.1) / camera.aspect);
-  camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-  camera.position.multiplyScalar(dist).add(controls.target);
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 };
 fit();
-addEventListener('resize', fit);
+show();
+addEventListener('resize', () => {
+  fit();
+  show();
+});
 renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(scene, camera);
