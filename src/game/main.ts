@@ -47,7 +47,7 @@ import { houseFronts } from '#world/furniture/houses';
 import { layoutPlots, propertyLineM } from '#world/plots';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { PlotBoundaries } from '#world/mesh/plot-boundaries';
-import { BoundaryIndex, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
+import { BoundaryIndex, type BoundaryRun, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
 import { treeSpots } from '../world/trees';
 import { layoutShore } from '../world/shore';
 import { Water } from '../world/water';
@@ -395,17 +395,27 @@ const furniture = (function () {
 // ---------- plots: the ground each house owns, its driveway and the hedges, fences and walls round it, and the fences round industrial land, inferred (#401) ----------
 // after the furniture: the hedges make room for the mailboxes
 const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === 'plots';   // ?debug=plots outlines the plots and driveways
+// the boundaries and the industrial fences cost a good part of the page's start: they are built after the first frame,
+// behind the intro, and test-hook readers wait for `ready`
 const plots = (function () {
   const t0 = performance.now(), fronts = houseFronts(D, roads, () => true);
   const layout = layoutPlots({ data: D, roads, buildings, fronts, inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(street.sides[ri], side), R[ri].c) });
+  if (DEBUG_PLOTS) scene.add(new PlotOutlines(layout, groundAt).mesh);
+  return { layout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: performance.now() - t0 };
+})();
+let builtFences: (fences: PlotBoundaries) => void = () => {}, failedFences: (err: unknown) => void = () => {};
+// for the Rapier world, which knocks their panels off
+const fencesBuilt = new Promise<PlotBoundaries>((resolve, reject) => { builtFences = resolve; failedFences = reject; });
+fencesBuilt.catch(() => {});   // handled here, so a failure isn't an unhandled rejection; the build's own catch warns
+requestAnimationFrame(() => setTimeout(() => { try {
+  const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
   const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: layout.flatMap(p => (p.driveway ? [p.driveway] : [])), inWater });
-  const runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
-  const draw = new PlotBoundaries(runs, { groundAt }); scene.add(...draw.meshes);
-  if (DEBUG_PLOTS) scene.add(new PlotOutlines(layout, groundAt).mesh);
-  boundaryIndex = new BoundaryIndex(runs);
-  return { layout, runs, draw, ms: performance.now() - t0 };
-})();
+  plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
+  const fences = new PlotBoundaries(plots.runs, { groundAt }); scene.add(...fences.meshes); plots.draw = fences;
+  boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
+  plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
+} catch (err) { console.warn('Plots: the boundaries failed to build', err); failedFences(err); } }));
 
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
 // after the furniture, which trunks keep clear of. ?veg=low|medium|high overrides the quality (touch screens get low until #72),
@@ -580,9 +590,12 @@ if (celShaded) {
 // It is fetched once the page has loaded (1.65 MB compressed), so it doesn't compete with what the game needs to start, and
 // a failure only warns: the game plays on with its own collisions
 let rapierLab: RapierLabState | null = null;
-const startRapier = () => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, fences: plots.draw, yard,
+// the fences' panels join it once they're built, after the first frame;
+// a fence that failed to build leaves Rapier with no panels, not off for everyone
+const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
+const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, fences, yard,
   cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: update => loop.addStepUpdate(update), addFrameUpdate: update => loop.addFrameUpdate(update), knockDown: (id, down) => streetLights.knockDown(id, down),
-  fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, plots.draw.panels[k]); else boundaryIndex?.putBack(k); } }).then(s => { rapierLab = s; }).catch(err => console.warn('Rapier failed', err));
+  fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })).then(s => { rapierLab = s; }).catch(err => console.warn('Rapier failed', err));
 if (document.readyState === 'complete') startRapier(); else addEventListener('load', startRapier, { once: true });
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
