@@ -39,7 +39,7 @@ way a gun's maker tells you what it's like before you fire it. Loud and full of 
 | Skroten (Plåt-Pelle) | rust primer welded to a grey-blue sheet that doesn't match, hose clamps | the sprayer, the fotanglar |
 | Jaktlaget | wood, hunter green, orange baler twine | the rifle, Gamla Bettan |
 | Smedjan | black iron and pale ash | the shovel, the shotgun (no draft yet) |
-| EPA-gänget | matte black plastic, a blue LED strip, duct tape, the slow-vehicle triangle | Dunken |
+| EPA-gänget | matte black plastic, a green LED strip (the gang's green, as on their hoodies), duct tape, the slow-vehicle triangle | Dunken |
 | Raggarna (Moheda) | chrome, black lacquer, flames, fuzzy dice | Kassettbandaren |
 
 What every weapon shares:
@@ -137,13 +137,15 @@ Bluetooth speaker taped to a plastic pipe, its dans in an upside-down PET bottle
 
 ![Dunken 1](dunken-tier-1.png)
 
-**Dunken 2** is a car subwoofer box with a carry handle, blue LEDs round its front and the slow-vehicle triangle on
+**Dunken 2** is a car subwoofer box with a carry handle, green LEDs round its front and the slow-vehicle triangle on
 its side; the dans lies in a tube clipped to its left.
 
 ![Dunken 2](dunken-tier-2.png)
 
-**Dunken 3** is a twin subwoofer with a brass-ringed bass port between the speakers, an amp on top with its lights,
-and purple underglow.
+**Dunken 3** is the Basbazookan, EPA-lillebror's (the people drafts, #977): the sub out of the EPA's boot, carried on
+the shoulder and fired by the amp's bass remote taped to a BMX grip, the cone at you with its dust cap in the gang's
+green. A car-audio sticker brags about 3000 W. Its bass drop knocks you over. It used to be a twin subwoofer; the top
+tier is now the one weapon of the gang's youngest, who is the hardest of them to beat, and the EPA-DJ carries no Dunken.
 
 ![Dunken 3](dunken-tier-3.png)
 

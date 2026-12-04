@@ -34,7 +34,7 @@ import {
   KIOSK_RED,
   KIOSK_YELLOW,
   LACQUER,
-  LED_BLUE,
+  LED_GREEN,
   modelOf,
   type Part,
   type Point,
@@ -317,7 +317,7 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
             ),
             paint(EPA_BLACK),
           ],
-          [box(0.068, 0.005, 0.17, 0, 0.034, -0.005), LED_BLUE],
+          [box(0.068, 0.005, 0.17, 0, 0.034, -0.005), LED_GREEN],
           [box(0.066, 0.014, 0.03, 0, 0.09, 0.05), '#3a3d42'], // scuffed tape
           ...slowSign(0.05, 0.033, 0.05, -0.02),
           ...grip(EPA_BLACK),

@@ -1060,9 +1060,8 @@ function gamlaBettan(): Draft {
 
 // The dans weapons: what they fire makes people dance, so their glass holds the dans ammo's own pink.
 const DANS = '#ff5fd2', // the dans ammo's colour (src/game/sim/ammo.ts)
-  EPA_BLACK = '#1d1f22', // EPA-gänget: matte black plastic, a blue LED strip, duct tape
-  LED_BLUE = '#38d1ff',
-  UNDERGLOW = '#b45cff',
+  EPA_BLACK = '#1d1f22', // EPA-gänget: matte black plastic, a green LED strip, duct tape
+  LED_GREEN = '#3fd14a', // the gang's own green, as on their hoodies in the people drafts (#977)
   DUCT_TAPE = '#a9adb0',
   PVC = '#cfd2cc',
   LGF_RED = '#d42a1e', // the slow-vehicle triangle: a red border round a fluorescent orange-red middle
@@ -1107,12 +1106,11 @@ const speaker = (radiusM: number, x: number, y: number, z: number): Part[] => [
 ];
 
 // Dunken, EPA-gänget's: a bass gun for the teenagers with EPA-traktorer, whose wave of EPA-dunk sets everyone it
-// reaches dancing. Matte black plastic, a blue LED strip, duct tape and the slow-vehicle triangle as their badge.
+// reaches dancing. Matte black plastic, a green LED strip, duct tape and the slow-vehicle triangle as their badge.
 // 1 is a Bluetooth speaker taped to a plastic pipe, its dans in an upside-down PET bottle; 2 a car subwoofer box with a
-// carry handle and LEDs round its front; 3 a twin subwoofer, an amp on top with its lights, purple underglow and a
-// brass-ringed bass port, the part that works: it breathes with the bass.
-function dunkTier(level: 1 | 2 | 3): Draft {
-  const parts: Part[] = [...grip(EPA_BLACK), ...trigger(level === 3 ? BRASS : STEEL_LIGHT)];
+// carry handle and LEDs round its front; 3 is the Basbazookan, below.
+function dunkTier(level: 1 | 2): Draft {
+  const parts: Part[] = [...grip(EPA_BLACK), ...trigger(STEEL_LIGHT)];
   let glass: THREE.BufferGeometry;
   if (level === 1) {
     const pipeY = 0.07,
@@ -1146,12 +1144,11 @@ function dunkTier(level: 1 | 2 | 3): Draft {
       ...speaker(0.024, 0, pipeY, -0.3335),
       [box(0.074, 0.068, 0.018, 0, pipeY, -0.262), DUCT_TAPE],
       [tubeZ(-0.13, -0.155, pipeR + 0.002, pipeR + 0.002, pipeY), DUCT_TAPE],
-      [box(0.072, 0.004, 0.06, 0, pipeY - 0.034, -0.29), LED_BLUE],
+      [box(0.072, 0.004, 0.06, 0, pipeY - 0.034, -0.29), LED_GREEN],
       ...slowSign(0.05, 0.036, pipeY - 0.022, -0.29),
     );
   } else {
-    const wide = level === 3,
-      boxW = wide ? 0.27 : 0.15,
+    const boxW = 0.15,
       boxH = 0.15,
       boxY = 0.075,
       boxZ0 = -0.07,
@@ -1159,19 +1156,17 @@ function dunkTier(level: 1 | 2 | 3): Draft {
       frontZ = boxZ1 - 0.001,
       handleY = boxY + boxH / 2,
       tubeX = -boxW / 2 - 0.022,
-      ballCount = wide ? 6 : 4;
+      ballCount = 4;
     glass = tubeZ(boxZ0 - 0.01, boxZ1 + 0.01, 0.018, 0.018, boxY - 0.03).translate(tubeX, 0, 0);
     parts.push(
       // the neck from the grip into the box, and the box, carpeted black
       [box(0.05, 0.05, 0.1, 0, 0.06, -0.02), EPA_BLACK],
       [box(boxW, boxH, boxZ0 - boxZ1, 0, boxY, (boxZ0 + boxZ1) / 2), '#24262a'],
-      ...(wide ? [-0.065, 0.065] : [0]).flatMap(x =>
-        speaker(wide ? 0.052 : 0.06, x, boxY + (wide ? 0.012 : 0), frontZ),
-      ),
-      // blue LEDs round the front
+      ...speaker(0.06, 0, boxY, frontZ),
+      // green LEDs round the front
       ...[-1, 1].flatMap((side): Part[] => [
-        [box(boxW + 0.004, 0.006, 0.006, 0, boxY + side * (boxH / 2 + 0.002), frontZ), LED_BLUE],
-        [box(0.006, boxH, 0.006, side * (boxW / 2 + 0.002), boxY, frontZ), LED_BLUE],
+        [box(boxW + 0.004, 0.006, 0.006, 0, boxY + side * (boxH / 2 + 0.002), frontZ), LED_GREEN],
+        [box(0.006, boxH, 0.006, side * (boxW / 2 + 0.002), boxY, frontZ), LED_GREEN],
       ]),
       // the carry handle, and the tube of dans on its left side, held by two clips
       [
@@ -1193,19 +1188,50 @@ function dunkTier(level: 1 | 2 | 3): Draft {
       ),
       ...slowSign(0.08, boxW / 2 + 0.001, boxY - 0.05, (boxZ0 + boxZ1) / 2),
     );
-    if (wide)
-      parts.push(
-        // the bass port between the two speakers, ringed in brass
-        [tubeZ(frontZ, frontZ + 0.03, 0.016, 0.016, boxY - 0.05), '#0c0e10'],
-        [new THREE.TorusGeometry(0.018, 0.004, 6, 14).translate(0, boxY - 0.05, frontZ), BRASS],
-        // the amp on top, its three lights, and the underglow
-        [box(0.12, 0.03, 0.08, 0.06, handleY + 0.015, boxZ0 - 0.04), '#3a3f44'],
-        ...[0.03, 0.05, 0.07].map((x): Part => [box(0.008, 0.006, 0.004, x, handleY + 0.02, boxZ0 - 0.081), LED_BLUE]),
-        [box(boxW - 0.02, 0.006, boxZ0 - boxZ1 - 0.02, 0, boxY - boxH / 2 - 0.005, (boxZ0 + boxZ1) / 2), UNDERGLOW],
-        ...slowSign(0.08, -boxW / 2 - 0.001, boxY - 0.05, (boxZ0 + boxZ1) / 2),
-      );
   }
   return { name: `Dunken ${level}`, parts, glass };
+}
+
+// Dunken 3 is the Basbazookan, EPA-lillebror's (the people drafts, #977): the sub out of the EPA's boot, carried on the
+// shoulder and fired by the amp's bass remote taped to a BMX grip, the grip under the box. The cone at you, its dust
+// cap in the gang's green; a car-audio sticker that brags about 3000 W. A fat grey cube, never the DJ's white tube:
+// his plays music, this one knocks you over. The dans rides in a tube clipped to its inner side. From the art-director
+// agent's design, moved here so the weapon is drawn in one place.
+function basbazookan(): Draft {
+  const boxGrey = '#55585e',
+    surround = '#1b1b1b',
+    coneZ = -0.1025, // the cone's face, in front of the box
+    boxY = 0.235,
+    tubeX = -0.15, // the inner side, against his head
+    ballCount = 6;
+  const parts: Part[] = [
+    [box(0.045, 0.15, 0.045, 0, 0, 0), LED_GREEN], // the grip: a BMX handlebar grip, taped under the box
+    [box(0.06, 0.05, 0.045, 0, 0.045, -0.045), surround], // the trigger: the amp's bass remote, taped to the grip,
+    [box(0.03, 0.03, 0.02, 0, 0.045, -0.0775), STEEL_LIGHT], // its knob, turned all the way up
+    [box(0.32, 0.32, 0.46, 0.03, boxY, 0.14), boxGrey], // the sub box, in the boot's grey carpet
+    [box(0.28, 0.04, 0.025, 0.03, boxY + 0.12, coneZ), surround], // the rubber surround, a square ring proud of the face,
+    [box(0.28, 0.04, 0.025, 0.03, boxY - 0.12, coneZ), surround],
+    [box(0.04, 0.2, 0.025, -0.09, boxY, coneZ), surround],
+    [box(0.04, 0.2, 0.025, 0.15, boxY, coneZ), surround],
+    [box(0.2, 0.2, 0.01, 0.03, boxY, -0.095), CONE_GREY], // the cone, sunk inside it,
+    [box(0.1, 0.1, 0.035, 0.03, boxY, -0.1075), LED_GREEN], // and the dust cap out past it, in the gang's green
+    [box(0.33, 0.33, 0.05, 0.03, boxY, 0), DUCT_TAPE], // a band of gaffer round the box, holding the grip on
+    [box(0.01, 0.08, 0.26, 0.195, boxY + 0.03, 0.21), '#f4f1ea'], // a car-audio sticker on the outer side,
+    [box(0.01, 0.03, 0.16, 0.2, boxY + 0.03, 0.22), LED_GREEN], // its name in green: "3000 W" or the like
+    // the tube of dans, clipped to the inner side
+    ...[0.3, 0.05].map((z): Part => [box(0.03, 0.01, 0.016, tubeX - 0.012, boxY - 0.1, z), STEEL]),
+    ...balls(
+      Array.from({ length: ballCount }, (_, i): Point => [tubeX - 0.02, boxY - 0.1, 0.32 - i * 0.031]),
+      DANS,
+      0.014,
+    ),
+    ...slowSign(0.1, 0.18, boxY - 0.13, 0.06),
+  ];
+  return {
+    name: 'Dunken 3 (Basbazookan)',
+    parts,
+    glass: tubeZ(0.34, 0.14, 0.018, 0.018, boxY - 0.1).translate(tubeX - 0.02, 0, 0),
+  };
 }
 
 // Kassettbandaren, Raggarna's: Moheda's raggare and their American cars, a tier the player meets later. A pistol built
@@ -1408,7 +1434,7 @@ const DRAFTS = {
   m3: () => shovelTier(3),
   d1: () => dunkTier(1),
   d2: () => dunkTier(2),
-  d3: () => dunkTier(3),
+  d3: basbazookan,
   k: kassettbandaren,
   j: ljuvaAren,
   f1: () => fotanglar(1),
@@ -1464,7 +1490,7 @@ export {
   KIOSK_RED,
   KIOSK_YELLOW,
   LACQUER,
-  LED_BLUE,
+  LED_GREEN,
   RUST,
   SHEET,
   STEEL,
