@@ -3,6 +3,7 @@ import { MeshBasicNodeMaterial, NodeMaterial, PointsNodeMaterial } from 'three/w
 import { describe, expect, it, vi } from 'vitest';
 import { Sky } from '#game/render/sky';
 import { StreetLights } from '#game/render/street-lights';
+import { SunStreaks } from '#game/render/sun-streaks';
 import { portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
 import { DEFAULT_CLOUDS } from '#world/clouds';
 import { WaterMaterial } from '#world/mesh/water-material';
@@ -26,7 +27,7 @@ function stage() {
   const water = new THREE.Mesh(box, lake.material);
   const plain = new THREE.Mesh(box, new THREE.MeshLambertMaterial());
   const custom = new THREE.Mesh(box, new THREE.ShaderMaterial());
-  custom.name = 'streaks';
+  custom.name = 'unported';
   scene.add(sky.mesh, water, plain, custom);
   return { scene, sky, lake, water, plain, custom };
 }
@@ -35,15 +36,53 @@ describe('portScene (?lab=webgpu)', () => {
   it('swaps the sky and the water for their TSL ports, and leaves ordinary materials to the renderer', () => {
     const { scene, sky, lake, water, plain } = stage();
     const plainMaterial = plain.material;
-    portScene(scene, sky, [lake], null);
+    portScene(scene, sky, [lake], null, null);
     expect(sky.mesh.material).toBeInstanceOf(NodeMaterial);
     expect(water.material).toBeInstanceOf(WaterNodeMaterial);
     expect(plain.material).toBe(plainMaterial);
   });
 
+  it('swaps the sunlight streaks for their TSL port, keeps them drawn and frees their GLSL material', () => {
+    const { scene, sky, lake } = stage();
+    const streaks = new SunStreaks({ sunDir });
+    scene.add(streaks.object);
+    const glsl = streaks.quad.material,
+      freed = vi.fn();
+    glsl.addEventListener('dispose', freed);
+    expect(portScene(scene, sky, [lake], streaks, null)).toEqual(['unported']);
+    expect(streaks.quad.material).toBeInstanceOf(NodeMaterial);
+    expect(streaks.quad.material.blending).toBe(THREE.CustomBlending);
+    expect(streaks.quad.visible).toBe(true);
+    expect(freed).toHaveBeenCalledOnce();
+  });
+
+  it('takes the streaks out of the scene when their port fails, so a sunny frame cannot show them again', () => {
+    const { scene, sky, lake } = stage();
+    const streaks = new SunStreaks({ sunDir });
+    scene.add(streaks.object);
+    const { uniforms } = streaks;
+    Object.defineProperty(streaks, 'uniforms', {
+      configurable: true,
+      get() {
+        throw new Error('a uniform the port expects is gone');
+      },
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(portScene(scene, sky, [lake], streaks, null)).toEqual(['the sunlight streaks', 'unported']);
+    expect(streaks.quad.parent).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    // a sunny frame after the failed port: the test hook must not report streaks that nothing draws
+    Object.defineProperty(streaks, 'uniforms', { value: uniforms });
+    const cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.8, 4200);
+    cam.lookAt(0, 1, -1);
+    streaks.update(cam, 1, 0, new THREE.Color(1, 1, 1));
+    expect(streaks.state().streaks).toBe(false);
+    warn.mockRestore();
+  });
+
   it('hides a mesh whose hand-written shader has no port, and names it', () => {
     const { scene, sky, lake, custom } = stage();
-    expect(portScene(scene, sky, [lake], null)).toEqual(['streaks']);
+    expect(portScene(scene, sky, [lake], null, null)).toEqual(['unported']);
     expect(custom.visible).toBe(false);
   });
 
@@ -52,7 +91,7 @@ describe('portScene (?lab=webgpu)', () => {
     const glsl = sky.mesh.material,
       freed = vi.fn();
     glsl.addEventListener('dispose', freed);
-    portScene(scene, sky, [lake], null);
+    portScene(scene, sky, [lake], null, null);
     expect(freed).toHaveBeenCalledOnce();
     const node = water.material as unknown as WaterNodeMaterial,
       nodeFreed = vi.fn();
@@ -70,7 +109,7 @@ describe('portScene (?lab=webgpu)', () => {
       },
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(portScene(scene, sky, [lake], null)).toEqual(['sky', 'streaks']);
+    expect(portScene(scene, sky, [lake], null, null)).toEqual(['sky', 'unported']);
     expect(sky.mesh.visible).toBe(false);
     expect(water.material).toBeInstanceOf(WaterNodeMaterial);
     expect(warn).toHaveBeenCalledOnce();
@@ -101,7 +140,7 @@ describe('portScene: the street lamps (?lab=webgpu)', () => {
       freed = vi.fn();
     oldPools.addEventListener('dispose', freed);
     oldHalos.addEventListener('dispose', freed);
-    expect(portScene(scene, sky, [lake], lights)).toEqual(['streaks']);
+    expect(portScene(scene, sky, [lake], null, lights)).toEqual(['unported']);
     const pool = pools.material as MeshBasicNodeMaterial,
       halo = halos.material as PointsNodeMaterial;
     expect(pool).toBeInstanceOf(MeshBasicNodeMaterial);
@@ -121,7 +160,7 @@ describe('portScene: the street lamps (?lab=webgpu)', () => {
     const { pools, halos } = lamps(scene);
     const before = [pools.material, halos.material];
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    portScene(scene, sky, [lake], {
+    portScene(scene, sky, [lake], null, {
       portMaterials: () => {
         throw new Error('a setting the port expects is gone');
       },
