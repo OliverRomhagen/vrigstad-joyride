@@ -410,7 +410,7 @@ const furniture = (function () {
 const VEG_DEBUG_TINT = { [VegetationContext.TOWN_GREEN]: col(0xe0a020), [VegetationContext.RIVERSIDE]: col(0x2080e0), [VegetationContext.OPEN_GRASS]: col(0xd040c0) };
 const vegetation = (function () {
   const t0 = performance.now(), params = new URLSearchParams(location.search);
-  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined });
+  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined, track: raceTrack });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
   const lod = ({ near: DetailLevel.NEAR, medium: DetailLevel.MEDIUM, far: DetailLevel.FAR } as Record<string, DetailLevel>)[params.get('lod') ?? ''];
   const debug = params.get('debug') === 'vegetation';
