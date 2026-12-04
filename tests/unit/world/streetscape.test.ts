@@ -33,7 +33,12 @@ import {
   sidewalkCentreM,
   streetsideBackM,
 } from '../../../src/world/streetscape';
-import { CURB_RESIDENTIAL_M, classifyStreetscape, SIDEWALK_RESIDENTIAL_M } from '../../../src/world/streetscape-rules';
+import {
+  CURB_RESIDENTIAL_M,
+  classifyStreetscape,
+  SIDEWALK_RESIDENTIAL_M,
+  VERGE_M,
+} from '../../../src/world/streetscape-rules';
 import { centred, makeWorld, square } from './fixture';
 
 // A 400 m world with uneven ground: a 5 × 5 grid, samples 100 m apart, heights in decimetres, so nothing is planar.
@@ -333,6 +338,29 @@ describe('buildStreetscape: junctions', () => {
     for (const c of south) expect(c.h).toBeCloseTo(LOWERED_CURB_M, 9);
     for (const c of heights.filter(c => c.z < 0 && Math.abs(c.x - 20) <= 2.1))
       expect(c.h).toBeCloseTo(CURB_RESIDENTIAL_M, 9);
+  });
+
+  it('paves the verge across a generated driveway, and leaves it grass beside it', () => {
+    // the south side gets a 0.8 m verge; a 3.2 m driveway meets that side at x = 20 (a 2.1 m half opening)
+    const data = makeWorld({ bounds: centred(400), nx: 5, nz: 5, elev: BUMPY, r: [street([-150, 0, 150, 0])] });
+    const heightfield = new Heightfield(data);
+    const roads = new RoadNetwork(data, heightfield);
+    const buildings = new BuildingIndex(data);
+    const sides = classifyStreetscape(data, roads, buildings);
+    sides[0].right = { ...sides[0].right, vergeM: VERGE_M };
+    const driveways = [{ ri: 0, x: 20, z: ROAD_WIDTH_M[RoadClass.STREET] / 2, widthM: 3.2 }];
+    const { surface } = buildStreetscape({ data, roads, heightfield, buildings, sides, driveways });
+    const verge = triangles(surface)
+      .filter(t => t.part === Part.VERGE)
+      .map(t => centroid(t.v));
+    expect(verge.some(c => c[2] > 0)).toBe(true); // grass on the south side away from the driveway
+    expect(verge.filter(c => c[2] > 0 && Math.abs(c[0] - 20) < 2.1)).toHaveLength(0);
+    const paved = triangles(surface).filter(t => {
+      const c = centroid(t.v);
+      const fromEdge = c[2] - ROAD_WIDTH_M[RoadClass.STREET] / 2 - CURB_TOP_M;
+      return t.part === Part.SIDEWALK && Math.abs(c[0] - 20) < 2.1 && fromEdge > 0 && fromEdge < VERGE_M;
+    });
+    expect(paved.length).toBeGreaterThan(0);
   });
 
   it('lowers the curb across a driveway and runs the sidewalk on, on that side only', () => {

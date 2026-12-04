@@ -775,6 +775,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     width: number;
     curb: number;
     bay: number;
+    /** inside a driveway's opening, mapped or generated: the verge there is paved like the sidewalk, as a car crosses it */
+    inDriveway?: boolean;
   }
   const strips: Strip[] = [];
   const sidewalkM: Record<Source, number> = { mapped: 0, derived: 0, inferred: 0 };
@@ -834,6 +836,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
                 ? sp.curbM
                 : LOWERED_CURB_M + ((sp.curbM - LOWERED_CURB_M) * d) / OPENING_EASE_M;
           st.curb = Math.min(st.curb, h);
+          if (o.kind === 'driveway' && d <= 1e-6) st.inDriveway = true;
         }
       }
       // runs of kept stations; emitted once every run is known, so a corner is only counted on when both its ends exist
@@ -931,6 +934,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
           width: a.width + (b.width - a.width) * t,
           curb: a.curb + (b.curb - a.curb) * t,
           bay: a.bay,
+          inDriveway: a.inDriveway && b.inDriveway,
         });
       }
       run = [...run, ...extra].sort((a, b) => a.s - b.s);
@@ -965,6 +969,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
         curb: st.curb,
         innerY: st.bay ? bayY : roadY,
         bay: st.bay,
+        inDriveway: st.inDriveway,
         n: [p1[0] - e[0], p1[1] - e[1]] as V2,
       };
     });
@@ -978,7 +983,9 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
         quad(roadPatches[lines[ri].c], a.e, a.b0, b.b0, b.e, [0, 1, 0], Part.ROAD, src, surfaceOf(lines[ri]), tone);
       quad(surface, a.b0, a.t0, b.t0, b.b0, toward, Part.CURB_FACE, src, surf, tone);
       quad(surface, a.t0, a.t1, b.t1, b.t0, [0, 1, 0], Part.CURB_TOP, src, surf, tone);
-      if (sp.vergeM > 0) quad(surface, a.t1, a.t2, b.t2, b.t1, [0, 1, 0], Part.VERGE, src, Surface.GRASS, tone);
+      if (sp.vergeM > 0 && a.inDriveway && b.inDriveway)
+        quad(surface, a.t1, a.t2, b.t2, b.t1, [0, 1, 0], Part.SIDEWALK, src, surf, tone);
+      else if (sp.vergeM > 0) quad(surface, a.t1, a.t2, b.t2, b.t1, [0, 1, 0], Part.VERGE, src, Surface.GRASS, tone);
       quad(surface, a.t2, a.t3, b.t3, b.t2, [0, 1, 0], Part.SIDEWALK, src, surf, tone);
       quad(surface, a.t3, a.g3, b.g3, b.t3, out, Part.SKIRT, src, surf, tone);
     }
