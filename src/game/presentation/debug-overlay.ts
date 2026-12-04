@@ -170,6 +170,17 @@ export class DebugOverlay {
       `build ${this.build}`;
   }
 
+  /**
+   * The game is paused, and draws only when something changes: the numbers say so rather than freeze, and the time until
+   * the next frame drawn isn't counted as one long frame.
+   */
+  pause(): void {
+    if (!this.shown) return;
+    this.last = -1;
+    const [, ...rest] = (this.text.textContent ?? '').split('\n'); // the fps line goes; what was drawn and the build stay
+    this.text.textContent = ['paused', ...(rest.length ? rest : [`build ${this.build}`])].join('\n');
+  }
+
   /** Shows an error line; a repeat counts up instead of filling the box. */
   private error(line: string): void {
     const seen = this.errors.find(e => e.line === line);

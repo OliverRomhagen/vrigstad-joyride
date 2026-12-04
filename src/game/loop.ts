@@ -93,6 +93,7 @@ export interface GameLoopDeps {
   updatePrompt(): void;
   drawHealth(): void;
   timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
+  pausedFrame(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
@@ -124,6 +125,7 @@ export class GameLoop {
   private signT = 0;
   private blinkT = 0;
   private laterLine: string | null = null;
+  private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private readonly stepUpdates: ((dt: number) => void)[] = [];
   private readonly frameUpdates: ((alpha: number) => void)[] = [];
@@ -178,6 +180,11 @@ export class GameLoop {
     return this.style !== null;
   }
 
+  /** Draws the scene again on the next frame while paused, for a change made in the pause menu or the console. */
+  redraw() {
+    this.drawnPaused = false;
+  }
+
   // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said
   sayLater = (line: string) => {
     this.laterLine = line;
@@ -213,6 +220,7 @@ export class GameLoop {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    this.drawnPaused = false; // the resize cleared the canvas
   };
 
   private frame = (now: number) => {
@@ -228,7 +236,16 @@ export class GameLoop {
       frameS = (now - this.last) / 1000,
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
     this.last = now;
-    if (game.paused) return this.draw(); // a resize clears the canvas, so keep drawing
+    if (game.paused) {
+      // the scene stands still: draw it as the menu opens, and again only when it changed, rather than every frame
+      if (!this.drawnPaused) {
+        this.drawnPaused = true;
+        this.draw();
+        g.pausedFrame();
+      }
+      return;
+    }
+    this.drawnPaused = false;
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
       my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
     const steps = this.clock.advance(frameS);

@@ -89,4 +89,38 @@ describe('GameLoop', () => {
     for (let i = 145; i <= 288; i++) frame((i * 1000) / 144);
     expect(stepDay).toHaveBeenCalledTimes(60);
   });
+
+  it('draws once as the pause menu opens, then only after a resize or a redraw, and every frame again on Resume', () => {
+    const render = vi.fn(),
+      pausedFrame = vi.fn(),
+      { loop, frame, game } = makeLoop({
+        renderer: { render, setSize: noop } as unknown as GameLoopDeps['renderer'],
+        canvas: { clientWidth: 640, clientHeight: 360 } as GameLoopDeps['canvas'],
+        camera: { updateProjectionMatrix: noop } as unknown as GameLoopDeps['camera'],
+        pausedFrame,
+      }),
+      resize = (loop as unknown as { resize(): void }).resize;
+    let t = 0;
+    const frames = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        t += 1000 / 60;
+        frame(t);
+      }
+    };
+    frames(3);
+    expect(render).toHaveBeenCalledTimes(3);
+    game.paused = true;
+    frames(10);
+    expect(render).toHaveBeenCalledTimes(4);
+    expect(pausedFrame).toHaveBeenCalledOnce();
+    loop.redraw();
+    frames(10);
+    expect(render).toHaveBeenCalledTimes(5);
+    resize(); // which clears the canvas
+    frames(10);
+    expect(render).toHaveBeenCalledTimes(6);
+    game.paused = false;
+    frames(3);
+    expect(render).toHaveBeenCalledTimes(9);
+  });
 });
