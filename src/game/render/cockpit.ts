@@ -83,6 +83,8 @@ export interface CockpitDeps {
   doc: Pick<Document, 'createElement'>; // the dials' canvas
   readonly hour: number; // the clock on the dashboard: the hour of the day, through the night skip too (hourOf)
   repaint(car: RenderedCar): void; // gives the model its car's paint again (VehicleVisuals.paint), after a respray inside
+  /** A loaded model's cab, measured on it, for a model with no glass meshes to find it by (the registry's `cab`). */
+  modelCab?(car: RenderedCar): CarProfile | undefined;
 }
 
 /** The part of a simple car's side profile the cabin is read from: its glass, as (z, y) points, and the glass's width (m). */
@@ -351,8 +353,11 @@ export class Cockpit {
   }
 
   private enter(car: RenderedCar, body: THREE.Object3D) {
-    // a model with no glass of its own (the John Deere) sits you in its type's cabin, measured on the simple car: #964
-    const cabin = (body === car.body ? null : modelCabin(body)) ?? profileCabin(this.g.profiles[car.type]);
+    // a model with no glass of its own (the John Deere: one baked mesh) has its cab measured in the registry instead
+    const cabin =
+      body === car.body
+        ? profileCabin(this.g.profiles[car.type])
+        : (modelCabin(body) ?? profileCabin(this.g.modelCab?.(car)));
     this.noCabin = cabin ? null : body;
     if (!cabin) return;
     this.eye.copy(eyeIn(cabin));

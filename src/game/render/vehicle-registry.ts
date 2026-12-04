@@ -211,6 +211,17 @@ export const VEHICLES = [
     roofRear: -1.39,
     roofFront: 0.16,
     bakedPaint: true, // its paint is baked into its texture: a colour would only darken it
+    // the cab for the driver's view (?lab=cockpit), measured on the model, which has no glass meshes to find it by: (z, y)
+    // corners from the windscreen, roof overhang included, to the rear glass, from the window sills to under the roof
+    cab: {
+      glass: [
+        [-0.3, 1.95],
+        [1.45, 1.95],
+        [1.45, 2.62],
+        [-0.3, 2.62],
+      ],
+      gw: 1.8,
+    },
     lamps: { head: [], rear: [] }, // one baked mesh with one material: no lamp of its own to light
     police: false,
   },
