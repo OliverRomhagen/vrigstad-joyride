@@ -17,8 +17,11 @@ import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GpuBackend } from './gpu-backend';
 import { inkNodeMaterial } from './ink-node';
 import { drawFlakes } from './paint-flakes-node';
+import { drawPointsAtSize } from './sized-points';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
+import type { StreetLights } from './street-lights';
+import { expFog, haloNodeMaterial, poolNodeMaterial } from './street-lights-node';
 import type { SunStreaks } from './sun-streaks';
 import { sunStreaksNodeMaterial } from './sun-streaks-node';
 
@@ -186,6 +189,8 @@ export function portScene(
   sky: Sky,
   water: readonly WaterMaterial[],
   streaks: SunStreaks | null,
+
+  lamps: Pick<StreetLights, 'portMaterials'> | null,
 ): string[] {
   const hidden = new Set<string>();
   // the streaks' quad, like the sky, is swapped before the walk below, which would hide its ShaderMaterial
@@ -199,6 +204,24 @@ export function portScene(
       // out of the scene, not hidden: SunStreaks.update shows a hidden quad again, but keeps one out of the scene hidden
       streaks.quad.removeFromParent();
       hidden.add('the sunlight streaks');
+    }
+  // the lamps' pools and halos fade to black in the fog; a port that throws while it is made leaves three's own
+  // conversion of them, drawn with the fog's pale colour, as before the port (a mistake in its shader fails at the first
+  // render instead, as above)
+  const fog = expFog(scene);
+  if (lamps && fog)
+    try {
+      lamps.portMaterials((pools, halos) => {
+        const pool = poolNodeMaterial(pools, fog);
+        try {
+          return [pool, haloNodeMaterial(halos, fog)];
+        } catch (err) {
+          pool.dispose(); // made, but never drawn
+          throw err;
+        }
+      });
+    } catch (err) {
+      console.warn("Lab: webgpu could not port the street lamps' fog", err);
     }
   try {
     const glsl = sky.mesh.material;
@@ -219,7 +242,10 @@ export function portScene(
     } catch (err) {
       console.warn('Lab: webgpu could not port the water', err);
     }
+  // after the material ports above, so a sprite takes over a ported points material rather than the one it replaced
+  const points: THREE.Points[] = [];
   scene.traverse(object => {
+    if (object instanceof THREE.Points) points.push(object);
     if (!(object instanceof THREE.Mesh) || object === sky.mesh) return;
     const swap = ported.get(object.material);
     if (swap) object.material = swap;
@@ -228,5 +254,11 @@ export function portScene(
       hidden.add(object.name || object.material.name || 'a ShaderMaterial');
     }
   });
+  for (const p of points)
+    try {
+      drawPointsAtSize(p);
+    } catch (err) {
+      console.warn(`Lab: webgpu could not draw ${p.name || 'a glow'} at its size`, err); // drawn one pixel wide, as before
+    }
   return [...hidden];
 }
