@@ -163,7 +163,7 @@ canvas {
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { INK_FLAG } from '/src/game/render/ink-flag.ts';
-import { carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
+import { boxGeo, carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
 import { platPelle } from '/src/game/render/skroten.ts';
 import { gameLights, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
 import { ToonStyle } from '/src/game/render/toon-style.ts';
@@ -385,10 +385,20 @@ const prepare = m => {
 };
 
 // ---------- building what's shown ----------
+// The kiosk keepers are only ever seen through the hatch, their forearms on its counter: without one their pose reads
+// as stubs pointing at you. A stand-in for the kiosk's counter, 1.05 m high, in front of them; not counted as theirs.
+const KEEPERS = new Set([K.KIOSK_KEEPER, K.KIOSK_KEEPER_NIGHT]);
+const COUNTER = [
+  // narrower than the row's 1.15 m spacing, so two keepers side by side get two counters, not one with a seam
+  [1.06, 1.0, 0.5, 0, 0.5, 0.45, '#e9e4d8'], // the front panel, the kiosk's white
+  [1.1, 0.05, 0.54, 0, 1.025, 0.45, '#b8bcc0'], // the steel top
+  [1.06, 0.08, 0.02, 0, 0.92, 0.71, '#f2c230'], // a stripe in the sign's yellow
+];
 function villager(variant, kind) {
   const p = draftPerson(variant, kind, state.edges),
     armed = state.armed && variant === 'd' && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
+  if (KEEPERS.has(kind)) p.add(new THREE.Mesh(boxGeo(COUNTER), paintMat));
   if (armed) {
     const gun = weapons.draftModel(armed.gun).model;
     gun.rotation.y = Math.PI;
