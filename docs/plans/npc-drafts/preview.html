@@ -162,9 +162,15 @@ canvas {
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { INK_FLAG } from '/src/game/render/ink-flag.ts';
 import { platPelle } from '/src/game/render/skroten.ts';
-import { toonGradient } from '/src/game/render/toon-style.ts';
-import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
+import { gameLights, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
+import { ToonStyle } from '/src/game/render/toon-style.ts';
+import { isPaintedPanel, vehicleDefinition } from '/src/game/render/vehicle-registry.ts';
+import { VehicleVisuals } from '/src/game/render/vehicle-visuals.ts';
+import { addBuildings } from '/src/game/render/world-meshes.ts';
+import { col, srgb } from '/src/world/three-legacy.ts';
+import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
 import { BodyKind, draftPerson, KINDS, kindName, kindsOf, trianglesOf } from './people-model.ts';
 
 const K = BodyKind;
@@ -235,6 +241,17 @@ const MENU = [
     ],
   },
   {
+    name: 'Animals (style samples)',
+    under: [
+      ...ANIMAL_IDS.map(id => ({ name: animalName(id), id: `a:${id}` })),
+      { name: 'All of them', id: `a:${ANIMAL_IDS.join(',')}`, group: true },
+    ],
+  },
+  {
+    name: 'In context',
+    under: [{ name: 'By a Volvo and a house', id: 'ctx:volvo-house', group: true }],
+  },
+  {
     name: 'Earlier sketches',
     under: [
       { name: 'Today’s one body', id: 'v:now', group: true },
@@ -279,29 +296,31 @@ const ARMED = {
   [K.JKPG]: { hand: [0.3, 0.89, 0.05], gun: '3' }, // the kiosk's gumball pistol: a city boy's toy
 };
 
-// ---------- drawing, roughly as the game does ----------
+// ---------- drawing, by the game's own code ----------
+// The game's renderer set-up (shadows, sRGB out, ACES tone mapping), its lights and its toon pass with the ink, so a
+// model looks here as it will in the game: a copy of the look misled (the reviews found faces, thin parts and dark
+// cloth looking better on the drafts' own copy than they would in the game).
+const coarse = matchMedia('(pointer: coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+setUpRenderer(renderer, coarse);
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = srgb('#dfe7ea');
-const camera = new THREE.PerspectiveCamera(30, 1, 0.02, 80);
-const sun = new THREE.DirectionalLight(0xffffff, 0.75 * LEGACY_LIGHT);
-sun.position.set(-1.5, 3, 2);
-scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.3 * LEGACY_LIGHT));
-const gradientMap = toonGradient();
-const ink = new THREE.LineBasicMaterial({ color: col(0x10151c), transparent: true, opacity: 0.67 });
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 120);
+const { hemi, sun } = gameLights(14); // m either side: wide enough for a scene with a car and a house
+sun.position.copy(SUN_DIR).multiplyScalar(20);
+sun.shadow.camera.far = 60;
+scene.add(hemi, sun, sun.target);
+const toonStyle = new ToonStyle(renderer, { coarse });
+// the silhouette test draws everything in this one material, with the ink off
 const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
-const toonOf = old =>
-  new THREE.MeshToonMaterial({
-    gradientMap,
-    vertexColors: old.vertexColors,
-    color: old.color,
-    map: old.map ?? null,
-    transparent: old.transparent,
-    opacity: old.opacity,
-    depthWrite: old.depthWrite,
-  });
+// the ground takes the shadows and nothing else, so the page's background stays plain
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+  new THREE.ShadowMaterial({ opacity: 0.22 }),
+);
+ground.receiveShadow = true;
+scene.add(ground);
 // the two tests a cast has to pass: in solid black each kind is told apart by its shape alone, in grey by its light
 // and dark parts
 const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
@@ -311,22 +330,16 @@ const state = {
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
 };
-const toon = m => {
+// every mesh casts and takes shadows, as the game's close-up models do; the blob shadow isn't drawn with the sun's
+const prepare = m => {
   if (!m.isMesh) return;
-  if (m.material.isMeshBasicMaterial) {
-    // the blob shadow stays unlit, as in the game, and has no outline to show in the silhouette test
-    if (state.test === Test.SILHOUETTE) m.visible = false;
+  const first = Array.isArray(m.material) ? m.material[0] : m.material;
+  if (first.isMeshBasicMaterial) {
+    m.visible = state.test !== Test.SILHOUETTE; // a blob has no outline of its own to show in black
     return;
   }
-  const old = m.material,
-    first = Array.isArray(old) ? old[0] : old;
-  if (state.test === Test.SILHOUETTE) {
-    if (first.transparent) m.visible = false;
-    m.material = black;
-    return;
-  }
-  m.material = Array.isArray(old) ? old.map(toonOf) : toonOf(old);
-  if (!first.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
+  m.castShadow = !first.transparent;
+  m.receiveShadow = true;
 };
 
 // ---------- building what's shown ----------
@@ -351,6 +364,79 @@ function row(people) {
   });
   return g;
 }
+// side by side by each one's own width, for models of very different sizes (a magpie, an eagle, an älg)
+function rowBySize(models, gapM = 0.6) {
+  const g = new THREE.Group(),
+    widths = models.map(m => new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).x),
+    total = widths.reduce((a, w) => a + w, 0) + gapM * (models.length - 1);
+  let x = -total / 2;
+  models.forEach((m, i) => {
+    m.position.x = x + widths[i] / 2;
+    m.rotation.y += state.side ? Math.PI / 2 : 0;
+    x += widths[i] + gapM;
+    g.add(m);
+  });
+  return g;
+}
+
+// ---------- in context: the cast beside a GLB car and a house, as the game draws them ----------
+const VOLVO_PAINT = '#27406b'; // one of the Volvo's own colours (VEHICLE_SPECS)
+let windowFrames = null; // the house's 3D window frames, placed by the camera each frame as the game does
+async function volvo() {
+  const def = vehicleDefinition('volvo240');
+  // the registry's url is relative to the game's page; this page is served from the repo's root
+  const car = (await new VehicleVisuals(false).template({ id: def.id, url: `/src/public/${def.url}` })).clone(true);
+  car.traverse(n => {
+    if (!n.isMesh || !isPaintedPanel(n.name)) return;
+    n.material = n.material.clone();
+    n.material.color.copy(col(VOLVO_PAINT));
+  });
+  return car;
+}
+function house() {
+  // a 10 × 8 m two-storey house with a gable roof, through the game's own builder, given a world of one building
+  const village = new THREE.Group(),
+    footprint = [-5, -4, -5, 4, 5, 4, 5, -4];
+  windowFrames = addBuildings(
+    village,
+    { b: [{ p: footprint, h: 5.5, k: 0, g: [-5, 0, 5, 0, 4] }] },
+    { heightAt: () => 0 },
+    {
+      rnd: () => 0.5, // the tiled roof
+      pick: a => a[0], // Falu red walls
+      maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+      flatWalls: true,
+      boardSeams: true,
+      toonWindows: true,
+      windowFramesM: 80,
+    },
+  );
+  return village;
+}
+async function inContext() {
+  const g = new THREE.Group(),
+    people = row([K.JAGARE, K.EPA_GIRL, K.RAGGARE].map(k => villager('d', k))),
+    car = await volvo(),
+    home = house(),
+    grass = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshLambertMaterial({ color: col('#7d8f5a') }),
+    );
+  car.rotation.y = -Math.PI / 2; // side-on to the camera, nose to +x
+  car.position.set(4, 0, 0.6);
+  home.position.set(0.5, 0, -9);
+  grass.position.y = -0.005; // the house's walls run on below the ground, as in the game
+  g.add(people, car, home, grass);
+  return {
+    model: g,
+    caption: 'By a Volvo 240 and a house, as the game draws them',
+    context: true,
+    fit: [people, car], // framed on the people and the car, as the chase camera sees a street; the house stands behind
+    fitK: 2.2,
+    group: true,
+  };
+}
+
 const PERSON_KINDS = new Set(Object.values(K));
 let menuIds = null; // the ids the menu lists, built on first use (leafIds is declared further down)
 const inMenu = id => {
@@ -370,6 +456,16 @@ function build(id) {
     const { name, model } = weapons.draftModel(rest);
     return { model, caption: name, weapon: true };
   }
+  if (kind === 'a' && kinds.every(k => ANIMAL_IDS.includes(k))) {
+    const animals = kinds.map(k => draftAnimal(k));
+    return {
+      model: rowBySize(animals),
+      caption: `${kinds.map(animalName).join(' · ')}, birds bigger than life to read from the chase camera`,
+      group: kinds.length > 1,
+      animals: true,
+    };
+  }
+  if (id === 'ctx:volvo-house') return inContext();
   if (id === 'pelle') {
     // Plåt-Pelle as the game draws him today: facing -z, so turned to face the camera like everyone else
     const pelle = platPelle();
@@ -386,6 +482,7 @@ function build(id) {
 
 // ---------- the turntable ----------
 const stage = new THREE.Group();
+stage.userData[INK_FLAG] = true; // what the page shows is inked by the toon pass, as the game inks its people and cars
 scene.add(stage);
 // a faint floor in 1 m squares, so heights and lengths read against something
 const grid = new THREE.GridHelper(20, 20, col(0x9aa6ad), col(0xc2ccd1));
@@ -415,7 +512,11 @@ const _seenFrom = new THREE.Vector3(),
   _size = new THREE.Vector3();
 let shown = null;
 
-function show() {
+let showing = 0; // which call of show() is the latest, so a car still loading for an earlier pick is dropped
+async function show() {
+  const ticket = ++showing,
+    built = await build(state.id);
+  if (ticket !== showing) return;
   if (shown) {
     stage.remove(shown);
     shown.traverse(part => {
@@ -423,13 +524,13 @@ function show() {
       if (part.isMesh && part.material !== black) for (const m of [part.material].flat()) m.dispose();
     });
   }
-  const built = build(state.id);
+  if (!built.context) windowFrames = null; // only the house has window frames to place
   shown = built.model;
-  shown.traverse(toon);
+  shown.traverse(prepare);
   stage.add(shown);
   renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
   // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
-  grid.visible = !built.weapon && !built.unknown && state.test !== Test.SILHOUETTE;
+  grid.visible = !built.weapon && !built.unknown && !built.context && state.test !== Test.SILHOUETTE;
   for (const [linkId, link] of links)
     if (linkId === state.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -446,18 +547,25 @@ let shownBuilt = null;
 // fits the camera to what's shown, from the side it looks from now; on a resize only this runs, nothing is rebuilt
 function frame(built) {
   _seenFrom.copy(camera.position).sub(controls.target).normalize();
-  _bounds.setFromObject(shown).getCenter(controls.target);
+  // fitted to what the entry names (a context scene leaves out its lawn), else to all of it
+  _bounds.makeEmpty();
+  for (const o of built.fit ?? [shown]) _bounds.expandByObject(o);
+  _bounds.getCenter(controls.target);
   const size = _bounds.getSize(_size),
     across = Math.max(size.x, size.y, size.z),
     // wide enough for the narrower side too; on a phone the menu and the switches cover a third, so stand back more
     fitWide = (Math.max(size.x, size.z) * 1.9) / Math.max(camera.aspect, 0.4),
     narrow = innerWidth < 700 ? 1.5 : 1;
-  const dist = Math.max(built.weapon ? 1.1 : 2.4, across * 2.4, fitWide) * narrow;
+  const dist = Math.max(built.weapon ? 1.1 : 2.4, across * (built.fitK ?? 2.4), fitWide) * narrow;
   camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
   const metres = v => (v < 1 ? `${Math.round(v * 100)} cm` : `${v.toFixed(2)} m`);
-  caption.textContent = built.weapon
-    ? `${built.caption} — ${metres(size.z)} long, ${trianglesOf(shown)} triangles`
-    : `${built.caption} — ${built.group ? 'up to ' : ''}${maxTriangles(shown)} triangles${built.group ? ' a person' : `, ${metres(size.y)} tall`}`;
+  caption.textContent = built.context
+    ? built.caption
+    : built.weapon
+      ? `${built.caption} — ${metres(size.z)} long, ${trianglesOf(shown)} triangles`
+      : built.animals
+        ? `${built.caption} — up to ${maxTriangles(shown)} triangles each`
+        : `${built.caption} — ${built.group ? 'up to ' : ''}${maxTriangles(shown)} triangles${built.group ? ' a person' : `, ${metres(size.y)} tall`}`;
   window.__drawn = false;
 }
 // each person's own count, weapon left out; Plåt-Pelle, built elsewhere, is counted as he is
@@ -571,7 +679,13 @@ addEventListener('resize', () => {
 });
 renderer.setAnimationLoop(() => {
   controls.update();
-  renderer.render(scene, camera);
+  // the silhouette test: everything in black, no ink, no floor; otherwise the game's own toon pass and ink
+  const silhouette = state.test === Test.SILHOUETTE;
+  scene.overrideMaterial = silhouette ? black : null;
+  toonStyle.ink = !silhouette;
+  ground.visible = !silhouette;
+  windowFrames?.update(camera.position.x, camera.position.z);
+  toonStyle.render(scene, camera);
   window.__drawn = true;
 });
 </script>
