@@ -43,7 +43,9 @@ export const GUN_FEEL = {
   BLAST_SHAKE_DMG: 45,
 };
 
-/** The gun's kick (rad) when `w` fires one pull, which the arm, the gun and the crosshair show (the view follows a share): its push, every pellet's, within the kick's bounds. None for a throw. */
+/**
+ * The gun's kick (rad) when `w` fires one pull, which the arm, the gun and the crosshair show (the view follows a
+ * share): its push, every pellet's, within the kick's bounds. None for a throw. */
 export function kickOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 'thrown'>): number {
   if (w.thrown) return 0;
   const push = knockbackOf(w) * w.pellets;
@@ -114,7 +116,7 @@ export function registerGunFeelTunables(t: Tunables): void {
       unit: '1/s',
       min: 1,
       max: 60,
-      help: 'how fast the gun and the crosshair come back after a kick; the view follows view-kick-speed',
+      help: 'how fast the arm, the gun and the crosshair come back after a kick; the view follows view-kick-speed',
     },
     VIEW_KICK_SHARE: {
       name: 'view-kick',
