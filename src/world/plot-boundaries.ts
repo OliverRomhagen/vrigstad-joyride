@@ -154,6 +154,8 @@ export interface BoundaryRun {
 const OVERLAP_STEP_M = 0.25;
 /** the overlaps are found by a grid of cells this size (m) */
 const OVERLAP_CELL_M = 8;
+/** how far in from its line a body's cross-section starts, so two bodies back to back on one line don't overlap (m) */
+const TOUCH_M = 0.001;
 
 /**
  * The runs, cut back where one of a different kind's body overlaps them, as where a side's board fence starts inside the
@@ -165,6 +167,7 @@ function yieldOverlaps(runs: readonly BoundaryRun[], rankByRun: readonly number[
   // each run's body, piece by piece, as a quad [ax, az, bx, bz, bx', bz', ax', az'] filed by the cells its box touches
   const quads: { run: number; q: number[] }[] = [];
   const cells = new Map<number, number[]>();
+  const margin = OVERLAP_STEP_M / 2 + Math.max(...Object.values(REACH_M));
   runs.forEach((run, ri) => {
     const width = REACH_M[run.kind] * run.inward;
     for (let i = 2; i < run.p.length; i += 2) {
@@ -173,8 +176,8 @@ function yieldOverlaps(runs: readonly BoundaryRun[], rankByRun: readonly number[
       const [nx, nz] = [(-(bz - az) / length) * width, ((bx - ax) / length) * width];
       const q = [ax, az, bx, bz, bx + nx, bz + nz, ax + nx, az + nz];
       const n = quads.push({ run: ri, q }) - 1;
-      // filed by its box grown by half a step, the furthest a test counts as overlapping it
-      const m = OVERLAP_STEP_M / 2;
+      // filed by its box grown by half a step and the thickest body, as far as a test's cross-section reaches from it
+      const m = margin;
       const [x0, x1] = [Math.min(q[0], q[2], q[4], q[6]) - m, Math.max(q[0], q[2], q[4], q[6]) + m];
       const [z0, z1] = [Math.min(q[1], q[3], q[5], q[7]) - m, Math.max(q[1], q[3], q[5], q[7]) + m];
       for (let c = Math.floor(x0 / OVERLAP_CELL_M); c <= Math.floor(x1 / OVERLAP_CELL_M); c++)
@@ -190,16 +193,20 @@ function yieldOverlaps(runs: readonly BoundaryRun[], rankByRun: readonly number[
     runs[a].key === runs[b].key ? rankByRun[a] > rankByRun[b] : runs[a].key > runs[b].key;
   const out: BoundaryRun[] = [];
   runs.forEach((run, ri) => {
-    const half = (REACH_M[run.kind] / 2) * run.inward;
+    const reach = REACH_M[run.kind] * run.inward;
     const gaps: [number, number][] = [];
     let along = 0;
     for (let i = 2; i < run.p.length; i += 2) {
       const [ax, az, bx, bz] = [run.p[i - 2], run.p[i - 1], run.p[i], run.p[i + 1]];
       const length = Math.hypot(bx - ax, bz - az);
-      const [nx, nz] = [(-(bz - az) / (length || 1)) * half, ((bx - ax) / (length || 1)) * half];
+      const [ux, uz] = [-(bz - az) / (length || 1), (bx - ax) / (length || 1)];
       const n = Math.max(1, Math.ceil(length / OVERLAP_STEP_M));
       for (let k = 0; k <= n; k++) {
-        const [x, z] = [ax + ((bx - ax) * k) / n + nx, az + ((bz - az) * k) / n + nz];
+        // a cross-section of its body: its line point, the middle and the far side
+        const [lx, lz] = [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n];
+        const [x, z] = [lx + (ux * reach) / 2, lz + (uz * reach) / 2];
+        const [x0, z0] = [lx + ux * TOUCH_M * run.inward, lz + uz * TOUCH_M * run.inward];
+        const [x1, z1] = [lx + ux * reach, lz + uz * reach];
         const cell = cells.get(cellKey(Math.floor(x / OVERLAP_CELL_M), Math.floor(z / OVERLAP_CELL_M))) ?? [];
         const inside = cell.some(qi => {
           const other = quads[qi].run;
@@ -207,9 +214,12 @@ function yieldOverlaps(runs: readonly BoundaryRun[], rankByRun: readonly number[
             other !== ri &&
             runs[other].kind !== run.kind &&
             yieldsTo(ri, other) &&
-            // or, at its own plot's corners, within half a step of it, as a thin fence's body can lie between two tests;
-            // two plots' boundaries stand back to back on their shared line, touching, and only a true overlap counts
+            // its middle inside the other's body, or the other's crossing its cross-section, as a thin fence inside a
+            // hedge does; or, at its own plot's corners, within half a step of it, as a thin fence's body can lie between
+            // two tests. Two plots' boundaries stand back to back on their shared line, touching, and only a true overlap
+            // counts, so the cross-section starts TOUCH_M in from the line
             (pointInPolygon(quads[qi].q, x, z) ||
+              crossesRing(quads[qi].q, x0, z0, x1, z1) ||
               (runs[other].key === run.key && distanceToRing(quads[qi].q, x, z) < OVERLAP_STEP_M / 2))
           );
         });
@@ -320,6 +330,21 @@ function distanceToRing(q: readonly number[], x: number, z: number) {
   for (let k = 0, j = q.length - 2; k < q.length; j = k, k += 2)
     d = Math.min(d, segmentDistance(x, z, q[j], q[j + 1], q[k], q[k + 1]));
   return d;
+}
+
+/** Whether the segment a–b crosses an edge of the ring q, not only touching it. */
+function crossesRing(q: readonly number[], ax: number, az: number, bx: number, bz: number) {
+  const side = (px: number, pz: number, qx: number, qz: number, x: number, z: number) =>
+    (qx - px) * (z - pz) - (qz - pz) * (x - px);
+  for (let k = 0, j = q.length - 2; k < q.length; j = k, k += 2) {
+    const [cx, cz, dx, dz] = [q[j], q[j + 1], q[k], q[k + 1]];
+    if (
+      side(ax, az, bx, bz, cx, cz) * side(ax, az, bx, bz, dx, dz) < 0 &&
+      side(cx, cz, dx, dz, ax, az) * side(cx, cz, dx, dz, bx, bz) < 0
+    )
+      return true;
+  }
+  return false;
 }
 
 /** The stretches of [0, total] (m) that the intervals leave out, as gaps for `cut`: what is not in them. */
