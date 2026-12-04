@@ -37,7 +37,7 @@ const mailbox = (x: number, z: number): PropSpec => ({
 const car = (x: number, z = 0): CarBody => ({ x, z, h: Math.PI / 2, T: { lengthM: 4.8, widthM: 1.75 } });
 
 describe('registerPhysicsTunables', () => {
-  it('registers gravity, the props’ join and respawn numbers, the targets’ reset and the roll damping, with the values the world uses', () => {
+  it('registers gravity, the props’ join and respawn numbers, how many stay down, the targets’ reset and the roll damping, with the values the world uses', () => {
     expect(
       t
         .keys()
@@ -48,6 +48,7 @@ describe('registerPhysicsTunables', () => {
       'physics.prop-join-distance',
       'physics.prop-respawn-distance',
       'physics.prop-respawn-time',
+      'physics.props-kept',
       'physics.roll-damping',
       'physics.target-reset-time',
     ]);
@@ -60,7 +61,7 @@ describe('registerPhysicsTunables', () => {
       c = car(0, 0);
     const nudge = () => {
       c.x += 0.5;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
     };
     nudge();
     nudge();
@@ -77,11 +78,11 @@ describe('registerPhysicsTunables', () => {
       c = car(0);
     for (let i = 0; i < 45; i++) {
       c.x += 15 * STEP_S;
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
       w.step();
     }
     c.x = 500;
-    w.follow([c], null, c);
+    w.follow([c], null, c, null);
     return w;
   }
   const pose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
@@ -115,7 +116,7 @@ describe('registerPhysicsTunables', () => {
       c = car(0);
     for (let k = 0; k < 2; k++) {
       c.x += 0.5; // props join only round a car that moves
-      w.follow([c], null, c);
+      w.follow([c], null, c, null);
     }
     w.step();
     w.knockProp(0, 10, 0.75, 0, 0, 0, 0);

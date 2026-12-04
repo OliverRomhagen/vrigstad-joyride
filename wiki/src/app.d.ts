@@ -1,12 +1,17 @@
 declare global {
+  /** the site's addresses, from wiki/.env (lib/site.ts) */
+  interface ImportMetaEnv {
+    /** the live site, from the repo's CNAME (vite.config.ts) */
+    readonly VITE_SITE_URL: string;
+    /** the game's dev server, for `npm run dev` only */
+    readonly VITE_GAME_URL: string;
+    readonly VITE_SOURCE_URL: string;
+    readonly VITE_DISCORD_URL: string;
+  }
   namespace App {
     interface PageState {
       /** the phone's menu drawer is open: a shallow history entry, so going back closes it (routes/+layout.svelte) */
       menu?: boolean;
-    }
-    interface PageData {
-      /** the page draws its own header and footer, not the wiki's (the marketing page, routes/about/) */
-      ownShell?: boolean;
     }
   }
 }
