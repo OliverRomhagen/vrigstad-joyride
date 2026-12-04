@@ -30,7 +30,8 @@ export function sticker(key: string, draw: (c: CanvasRenderingContext2D) => void
     draw(c);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
-    material = new THREE.SpriteMaterial({ map, alphaTest: 0.5 });
+    // cut out by alphaTest alone, so out of the sorted see-through pass (a SpriteMaterial is see-through by default)
+    material = new THREE.SpriteMaterial({ map, alphaTest: 0.5, transparent: false });
     stickerCache.set(key, material);
   }
   return material;
@@ -244,7 +245,9 @@ export function shotEffectFor(draftId: string, model: THREE.Object3D): THREE.Gro
     g = new THREE.Group(),
     shot = rays(set),
     puffs = Array.from({ length: SHOT.PUFFS }, () => stickerPiece(cloud('#f4f1ea'), 0.05)),
-    words = (SHOT_WORDS[ammo] ?? []).map((text, i) => stickerPiece(word(text, colours[i % colours.length]), 0.22));
+    // in the ammo's first colour, so a gun's word never lands on a family's own (gegga's teal on the EPA's green);
+    // smaller than a burp's 0.5 m, big enough to read
+    words = (SHOT_WORDS[ammo] ?? []).map(text => stickerPiece(word(text, colours[0]), 0.32));
   g.position.copy(muzzleOf(model));
   for (const r of shot.list) g.add(r.mesh);
   for (const w of words) w.renderOrder = 2;
