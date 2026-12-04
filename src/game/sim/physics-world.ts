@@ -239,8 +239,10 @@ export function speedAfterPushBack(v: number, pushBackNs: number, carKg: number)
   return slowed <= 0 ? 0 : Math.sign(v) * slowed;
 }
 
-// a contact pushes back on a car only above this (N): a prop resting against a stopped car would otherwise report every
-// step, while a knock at speed is many times this, and one below it would slow a car by under 0.006 m/s a step
+// a contact is reported only above this (N), whole force, the vertical part too: a light prop resting on a stopped car
+// stays quiet, but a heavy one (a 700 kg bale weighs about 6.9 kN) still reports every step, which `addPushBack` drops
+// as the car's direction is 0. A knock at speed is many times this, and one below it would slow a car by under
+// 0.006 m/s a step
 const PUSH_BACK_THRESHOLD_N = 500;
 const _v = { x: 0, y: 0, z: 0 };
 const _vel = { x: 0, y: 0, z: 0 }; // a rolling bale's velocity, read and written back each step
