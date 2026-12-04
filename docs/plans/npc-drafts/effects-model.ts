@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { BoxPart } from '../../../src/game/box-part';
 import { INK_COLOR } from '../../../src/game/render/ink-flag';
 import { boxGeo } from '../../../src/game/render/models';
+import { col } from '../../../src/world/three-legacy';
 import { BodyKind } from './people-model';
 
 export const EffectKind = { NOTES: 'notes', BASS: 'bass', BURP: 'burp', FART: 'fart', HORN: 'horn' } as const;
@@ -17,7 +18,8 @@ export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
  * How the effects look. SOFT: see-through boxes that drift and fade (the first draft). COMIC: flat cut-out stickers
  * with the models' ink round them and a sound-effect word, Scott Pilgrim's comic panels over the 3D. INKED: the boxes,
  * solid and inked like the models. MIXED: the inked boxes, with the comic word on the big moments. The comic word comes
- * over a speed burst in its family's colours. All but SOFT pop in and out instead of fading, as a comic's panels do,
+ * with action rays shot out along the effect's direction. All but SOFT pop in and out instead of fading, as a comic's
+ * panels do,
  * and boil: they move smoothly, while their drawing wobbles BOIL_FPS times a second.
  */
 export const EffectStyle = { SOFT: 'soft', COMIC: 'comic', INKED: 'inked', MIXED: 'mixed' } as const;
@@ -216,63 +218,108 @@ const word = (text: string, fill: string) =>
     c.fillText(text, 0, 0);
     c.restore();
   });
-// The speed burst behind a sound-effect word, as comic panels frame a POW: long wedges radiating from an empty middle,
-// in the family's colours, some filled with halftone dots, no outline. Drawn larger than the other stickers, as the dots
-// need the pixels. Its rays are placed by a fixed seed, so every burst of a family is the same picture.
-const BURST_PX = 512;
-// a family's three colours: its own, a dark, and a light; the EPA gang's green, black and pink echo, the raggare's fox
-// rust, Conny's navy and their cream
-const BURST_COLOURS: Partial<Record<EffectKind, readonly string[]>> = {
-  [EffectKind.BASS]: ['#3fd14a', '#1d1f22', '#f28dbb'],
-  [EffectKind.BURP]: ['#b5562a', '#2b3f60', '#f2f0ea'],
-  [EffectKind.FART]: ['#b5562a', '#2b3f60', '#f2f0ea'],
-  [EffectKind.HORN]: ['#b5562a', '#2b3f60', '#f2f0ea'],
+// ---------- action rays: speed lines in the world ----------
+// Thin spikes shot out of where the effect starts (a mouth, a horn's bell, a backside, a sub's cone), along its
+// direction, so they say which way it went and how fast: thick at the source, tapering to a point, each shooting out
+// and then flying off its own tip. 3D, seen from any angle, not a sticker on the screen. Unlit and see-through (at full
+// opacity), so the toon pass leaves them without ink, as the effects' flat colour wants. One shared spike and one
+// material a colour, so a scene's disposal skips them; in the game they'd be one batch for every ray in view.
+const RAY_GEO = new THREE.ConeGeometry(0.5, 1, 3).translate(0, 0.5, 0); // base at 0, tip at 1, along +y
+const rayMats = new Map<string, THREE.MeshBasicMaterial>();
+const rayMat = (colour: string) => {
+  let m = rayMats.get(colour);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color: col(colour), transparent: true, depthWrite: true });
+    rayMats.set(colour, m);
+  }
+  return m;
 };
-const speedBurst = (colours: readonly string[]) =>
-  sticker(
-    `burst${colours.join()}`,
-    c => {
-      let seed = 7;
-      const rnd = () => {
-          seed = (seed * 16807) % 2147483647;
-          return seed / 2147483647;
-        },
-        mid = BURST_PX / 2,
-        rays = 64; // two layers of 32: wide rays first, thin ones over them, so they overlap as in a printed burst
-      for (let i = 0; i < rays; i++) {
-        // a long thin wedge from near the middle to past the edge, a little off the even spacing
-        const wide = i < rays / 2,
-          a = (((i % (rays / 2)) + rnd()) / (rays / 2)) * Math.PI * 2,
-          half = wide ? 0.06 + rnd() * 0.06 : 0.015 + rnd() * 0.03,
-          inner = mid * (wide ? 0.22 + rnd() * 0.12 : 0.3 + rnd() * 0.25),
-          outer = mid * 1.05,
-          colour = colours[Math.floor(rnd() * colours.length)];
-        c.beginPath();
-        c.moveTo(mid + Math.cos(a) * inner, mid + Math.sin(a) * inner);
-        c.lineTo(mid + Math.cos(a - half) * outer, mid + Math.sin(a - half) * outer);
-        c.lineTo(mid + Math.cos(a + half) * outer, mid + Math.sin(a + half) * outer);
-        c.closePath();
-        if (rnd() < 0.4) {
-          // halftone: dots in the wedge, bigger towards the edge, as printed comics shade
-          c.save();
-          c.clip();
-          c.fillStyle = colour;
-          for (let y = 0; y < BURST_PX; y += 9)
-            for (let x = (y / 9) % 2 ? 4.5 : 0; x < BURST_PX; x += 9) {
-              const r = (Math.hypot(x - mid, y - mid) / mid) * 3.4;
-              c.beginPath();
-              c.arc(x, y, Math.min(r, 4.4), 0, Math.PI * 2);
-              c.fill();
-            }
-          c.restore();
-        } else {
-          c.fillStyle = colour;
-          c.fill();
-        }
-      }
+interface RaySet {
+  COLOURS: readonly string[]; // the family's own, a dark, a light, and white
+  DIR: Vec; // the shot's direction, in the person's frame
+  COUNT: number;
+  SPREAD_RAD: number; // how far from DIR a ray may point
+  LENGTH_M: number; // how far the longest ray reaches
+  WIDTH_M: number; // its base
+  LIFE_S: number; // from out to gone
+}
+const RAYS_RAGGARE = ['#b5562a', '#2b3f60', '#f2f0ea', '#ffffff'];
+const RAYS: Partial<Record<EffectKind, RaySet>> = {
+  [EffectKind.BASS]: {
+    COLOURS: ['#3fd14a', '#1d1f22', '#f28dbb', '#ffffff'],
+    DIR: [0, 0, 1],
+    COUNT: 10,
+    SPREAD_RAD: 0.32,
+    LENGTH_M: 1.6,
+    WIDTH_M: 0.05,
+    LIFE_S: 0.35, // the bass drop is the fastest thing here
+  },
+  [EffectKind.BURP]: {
+    COLOURS: RAYS_RAGGARE,
+    DIR: [0, 0.25, 1],
+    COUNT: 8,
+    SPREAD_RAD: 0.4,
+    LENGTH_M: 0.9,
+    WIDTH_M: 0.04,
+    LIFE_S: 0.5,
+  },
+  [EffectKind.FART]: {
+    COLOURS: RAYS_RAGGARE,
+    DIR: [0, -0.2, -1],
+    COUNT: 7,
+    SPREAD_RAD: 0.45,
+    LENGTH_M: 0.8,
+    WIDTH_M: 0.045,
+    LIFE_S: 0.55,
+  },
+  [EffectKind.HORN]: {
+    COLOURS: RAYS_RAGGARE,
+    DIR: [0, 0.1, 1],
+    COUNT: 10,
+    SPREAD_RAD: 0.3,
+    LENGTH_M: 1.3,
+    WIDTH_M: 0.045,
+    LIFE_S: 0.45,
+  },
+};
+const _up = new THREE.Vector3(0, 1, 0);
+// a set's rays, each a spike with its direction, its reach and its moment, placed by a fixed seed
+function rays(set: RaySet, seed0: number) {
+  let seed = seed0;
+  const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
     },
-    BURST_PX,
-  );
+    main = new THREE.Vector3(...set.DIR).normalize(),
+    // two directions across the shot, to spread the rays round it
+    across = new THREE.Vector3()
+      .crossVectors(main, Math.abs(main.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : _up)
+      .normalize(),
+    across2 = new THREE.Vector3().crossVectors(main, across);
+  return Array.from({ length: set.COUNT }, (_, i) => {
+    const turn = (i / set.COUNT) * Math.PI * 2 + rnd() * 0.5,
+      off = set.SPREAD_RAD * Math.sqrt(rnd()),
+      dir = main
+        .clone()
+        .multiplyScalar(Math.cos(off))
+        .addScaledVector(across, Math.sin(off) * Math.cos(turn))
+        .addScaledVector(across2, Math.sin(off) * Math.sin(turn))
+        .normalize(),
+      mesh = new THREE.Mesh(RAY_GEO, rayMat(set.COLOURS[i % set.COLOURS.length]));
+    mesh.quaternion.setFromUnitVectors(_up, dir);
+    mesh.userData.shared = true; // the spike and its material are the module's
+    mesh.userData.owned = [];
+    mesh.renderOrder = 1;
+    return {
+      mesh,
+      dir,
+      reach: set.LENGTH_M * (0.55 + rnd() * 0.45),
+      width: set.WIDTH_M * (0.6 + rnd() * 0.8),
+      delay: rnd() * 0.08,
+    };
+  });
+}
+
 // the bass ring's picture on a flat square facing along the cone (+z), not turned to the camera as a sticker is;
 // unlit and cut out like the stickers, and shared the same way
 const ringPlaneGeo = new THREE.PlaneGeometry(1, 1);
@@ -313,7 +360,6 @@ const boil = (t: number, i: number) => {
   const n = Math.sin((Math.floor(t * BOIL_FPS) + 1) * 12.9898 + i * 78.233) * 43758.5453;
   return n - Math.floor(n) - 0.5;
 };
-const BURST_LIFE_S = 0.5; // the speed burst, from the effect's start: it lands with the word and leaves before it
 
 function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
   const g = new THREE.Group(),
@@ -328,19 +374,16 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     pieces.push(p);
     g.add(p);
   }
-  // the comic word over a speed burst in the family's colours; the notes are their own word
+  // the comic word, and action rays shot along the effect's direction; the notes are their own word
   const text = WORDS[kind],
-    burstColours = BURST_COLOURS[kind],
     wordSticker = text && words ? stickerPiece(word(text, WORD_FILL[kind] ?? BASS_COLOUR), 0.5) : null,
-    burst = wordSticker && burstColours ? stickerPiece(speedBurst(burstColours), 1.3) : null;
-  for (const [s, order] of [
-    [burst, 1],
-    [wordSticker, 2], // drawn after the burst, so it wins where they meet
-  ] as const)
-    if (s) {
-      s.renderOrder = order;
-      g.add(s);
-    }
+    raySet = words ? RAYS[kind] : undefined,
+    shot = raySet ? rays(raySet, 7 + kind.length) : [];
+  if (wordSticker) {
+    wordSticker.renderOrder = 2;
+    g.add(wordSticker);
+  }
+  for (const r of shot) g.add(r.mesh);
   const out = kind === EffectKind.FART ? -1 : 1;
 
   // where piece i is at u (0 to 1 of its life) at time t: its position, size and, for SOFT, opacity
@@ -390,14 +433,18 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
       wordSticker.scale.set(size, size * 0.75, 1);
       wordSticker.position.set(...wordAt(u * 0.08));
     }
-    if (burst) {
-      // it bursts out round the word as it lands, holds a beat, and is gone first
-      const u = loop / BURST_LIFE_S,
-        size = burst.userData.sizeM * (u < 0.25 ? 0.5 + (u / 0.25) * 0.5 : 1) * (u > 0.8 ? (1 - u) / 0.2 : 1);
-      burst.visible = u <= 1;
-      burst.scale.set(size, size * 0.7, 1);
-      burst.position.set(...wordAt(0));
-    }
+    if (raySet)
+      for (const r of shot) {
+        // the head shoots out to the ray's reach; the tail follows a beat later, so it flies off its own tip
+        const u = (loop - r.delay) / raySet.LIFE_S,
+          head = ease(Math.min(1, Math.max(0, u * 1.6))),
+          tail = ease(Math.min(1, Math.max(0, (u - 0.3) / 0.7))),
+          length = Math.max((head - tail) * r.reach, 0.001),
+          width = r.width * (1 - tail * 0.6);
+        r.mesh.visible = u >= 0 && u <= 1;
+        r.mesh.position.copy(r.dir).multiplyScalar(tail * r.reach);
+        r.mesh.scale.set(width, length, width);
+      }
   };
   return g;
 }
