@@ -25,7 +25,7 @@ flowchart LR
 ## What there is today
 
 - **Cars** (`src/game/sim/upgrades.ts`): a car is a type from `VEHICLE_SPECS` plus three upgrades, each on or off: the engine multiplies top speed and acceleration, the springs grip and steering, the body the share of crash damage taken. A tuned EPA engine adds a switch that takes the limiter off. The multipliers are in the tunables registry ([#217](https://github.com/OliverRomhagen/vrigstad-joyride/issues/217)). This is already the rule above, with one part per slot and two choices per part.
-- **Weapons** (`src/game/sim/shots.ts`): each weapon is one row of numbers; the weapon lab ([#511](https://github.com/OliverRomhagen/vrigstad-joyride/issues/511)) plans to build them from characteristics in the console instead. The workshop draft (`docs/plans/paintball-pistol/workshop.ts`) shows the rule working on a gun, with seven slots, five makers and a card that lists the weapon that comes out.
+- **Weapons** (`src/game/sim/shots.ts`): each weapon is one row of numbers; the weapon lab ([#511](https://github.com/OliverRomhagen/vrigstad-joyride/issues/511)) plans to build them from characteristics in the console instead. The workshop draft (`docs/plans/paintball-pistol/workshop.ts`, which comes with [#868](https://github.com/OliverRomhagen/vrigstad-joyride/pull/868)) shows the rule working on a gun, with seven slots, five makers and a card that lists the weapon that comes out.
 
 ## What it would add
 
