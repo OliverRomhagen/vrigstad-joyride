@@ -239,6 +239,9 @@ export function speedAfterPushBack(v: number, pushBackNs: number, carKg: number)
   return slowed <= 0 ? 0 : Math.sign(v) * slowed;
 }
 
+// a contact pushes back on a car only above this (N): a prop resting against a stopped car would otherwise report every
+// step, while a knock at speed is many times this, and one below it would slow a car by under 0.006 m/s a step
+const PUSH_BACK_THRESHOLD_N = 500;
 const _v = { x: 0, y: 0, z: 0 };
 const _vel = { x: 0, y: 0, z: 0 }; // a rolling bale's velocity, read and written back each step
 const _f = { x: 0, y: 0, z: 0 }; // a contact's force on the car (addPushBack)
@@ -496,7 +499,7 @@ export class PhysicsWorld {
             // the props it pushes report how hard they push back (addPushBack); only a car's contacts, so a prop resting
             // on the ground or on another prop costs no event a step
             .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS)
-            .setContactForceEventThreshold(0),
+            .setContactForceEventThreshold(PUSH_BACK_THRESHOLD_N),
           body,
         );
         this.carBodies.set(car, body);
