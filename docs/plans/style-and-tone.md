@@ -93,6 +93,7 @@ Two ideas we have talked about, for later and not for the weapons now (a weapon 
 - Does this picture hold, and what is missing from it?
 - Are the makers the way to go, and do cars and clothes have makers too?
 - How much grit: the models' colours a little darker, a grade over the whole game, or both?
+- How dramatic is a crash: do cars spin and roll? A proposal on [#789](https://github.com/OliverRomhagen/vrigstad-joyride/issues/789) lets Rapier carry the player's and the police's cars, so how often one rolls becomes a tuning number per vehicle: spins common and rolls earned (a big hit, a bad landing), with a way back onto the wheels.
 - How far does "build your own" go before it gets in the way of picking something up and playing?
 - Classes: which ones, what does each change (how you play, what you start with, who likes you), and can you switch?
 - Skills: what grows with use, and how does it sit beside classes and builds without one making the others pointless?
