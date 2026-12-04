@@ -332,9 +332,11 @@ const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.EPA_KID]);
 const ARMED = {
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
   [K.JAGARE_SHORT]: { hand: [-0.26, 0.72, 0.05], gun: 'r1' }, // the club's Luftgevär
-  [K.EPA_GIRL]: { hand: [-0.3, 0.83, 0.05], gun: 'd2' }, // the gang's Dunken, a tier each
-  [K.EPA]: { hand: [-0.27, 0.82, 0.05], gun: 'd3' },
-  [K.EPA_SHORT]: { hand: [0.28, 0.71, 0.05], gun: 'd1' },
+  // the gang's Dunken, a tier each, the top one lillebror's: the Basbazookan (decided). The DJ carries none: his
+  // speaker is his.
+  [K.EPA_GIRL]: { hand: [-0.3, 0.83, 0.05], gun: 'd1' },
+  [K.EPA]: { hand: [-0.27, 0.82, 0.05], gun: 'd2' },
+  [K.EPA_KID]: { hand: [-0.3, 0.815, 0.18], gun: 'd3' }, // on the BMX grip, his arms posed for it (people-model.ts)
 };
 
 // ---------- drawing, by the game's own code ----------
