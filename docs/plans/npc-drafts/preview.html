@@ -160,7 +160,7 @@ canvas {
      one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?effects=off, ?fx=soft|inked|mixed and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
+     weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?fx-off=music,bass,gas,shots, ?ko, ?fx=soft|inked|mixed and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
      The weapons are the weapon drafts', from the PR below this one (#868). -->
 <nav class="menu"></nav>
 <aside class="options"></aside>
@@ -179,9 +179,18 @@ import { addBuildings } from '/src/game/render/world-meshes.ts';
 import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
+import { shotEffectFor } from '../paintball-pistol/comic-fx.ts';
 import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts, the PR below this one (#868)
 import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
-import { EFFECT_STYLE_NAMES, EffectStyle, effectsFor, knockoutFor, TICK_EFFECTS } from './effects-model.ts';
+import {
+  EFFECT_GROUP_NAMES,
+  EFFECT_STYLE_NAMES,
+  EffectGroup,
+  EffectStyle,
+  effectsFor,
+  knockoutFor,
+  TICK_EFFECTS,
+} from './effects-model.ts';
 import {
   BodyKind,
   draftPerson,
@@ -383,11 +392,15 @@ const state = {
   armed: q.has('armed'),
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
-  ko: q.has('ko'),
-  effects: q.get('effects') !== 'off', // on unless asked off: they're part of the people
   fx: Object.values(EffectStyle).includes(q.get('fx')) ? q.get('fx') : EffectStyle.COMIC,
   edges: Object.values(Edges).includes(q.get('edges')) ? q.get('edges') : Edges.BOX,
 };
+// the effect groups, each on or off: all on but the knockout, unless the address says otherwise
+const FX_GROUPS = Object.values(EffectGroup),
+  fxKey = group => `fx:${group}`,
+  fxOn = group => state[fxKey(group)];
+const fxOffAtStart = new Set((q.get('fx-off') ?? '').split(','));
+for (const g of FX_GROUPS) state[fxKey(g)] = g === EffectGroup.KNOCKOUT ? q.has('ko') : !fxOffAtStart.has(g);
 // every mesh casts and takes shadows, as the game's close-up models do; the blob shadow isn't drawn with the sun's
 const prepare = m => {
   if (!m.isMesh) return;
@@ -415,12 +428,14 @@ function villager(variant, kind) {
   const p = draftPerson(variant, kind, state.edges, state.armed && OWN_WEAPON.has(kind)),
     armed = state.armed && variant === 'd' && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
-  const fx = state.effects && effectsFor(kind, state.armed, state.fx);
+  const fx = effectsFor(kind, state.armed, state.fx, fxOn);
   if (fx) p.add(fx);
-  if (state.ko && variant === 'd') p.add(knockoutFor(headOf(kind)));
+  if (fxOn(EffectGroup.KNOCKOUT) && variant === 'd') p.add(knockoutFor(headOf(kind)));
   if (KEEPERS.has(kind)) p.add(new THREE.Mesh(boxGeo(COUNTER), paintMat));
   if (armed) {
-    const gun = weapons.draftModel(armed.gun).model;
+    const gun = weapons.draftModel(armed.gun).model,
+      shot = fxOn(EffectGroup.SHOTS) && shotEffectFor(armed.gun, gun); // in the gun's frame, so it follows the hand
+    if (shot) gun.add(shot);
     gun.rotation.y = Math.PI;
     gun.position.set(...armed.hand);
     p.add(gun);
@@ -553,7 +568,9 @@ function build(id) {
   if (kind === 'v' && inMenu(id))
     return { model: row(KINDS.map(k => draftPerson(rest, k))), caption: KINDS.map(kindName).join(' · '), group: true };
   if (kind === 'w' && inMenu(id)) {
-    const { name, model } = weapons.draftModel(rest);
+    const { name, model } = weapons.draftModel(rest),
+      shot = fxOn(EffectGroup.SHOTS) && shotEffectFor(rest, model);
+    if (shot) model.add(shot);
     return { model, caption: name, weapon: true };
   }
   if (kind === 'a' && kinds.every(k => ANIMAL_IDS.includes(k))) {
@@ -692,7 +709,9 @@ async function show() {
   grid.visible = !built.weapon && !built.unknown && !built.context && state.test !== Test.SILHOUETTE;
   const peopleView = EDGE_VIEWS.some(view => state.id.startsWith(view));
   edgesChoice.hidden = !peopleView;
-  fxChoice.hidden = !peopleView || !state.effects;
+  const firing = peopleView || state.id.startsWith('w:');
+  effectsField.hidden = !firing;
+  fxChoice.hidden = !firing || !FX_GROUPS.some(fxOn);
   for (const [linkId, link] of links)
     if (linkId === state.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -773,12 +792,13 @@ function save() {
   for (const [key, on] of [
     ['armed', state.armed],
     ['side', state.side],
-    ['ko', state.ko],
   ])
     on ? q.set(key, '') : q.delete(key);
   state.test === Test.COLOUR ? q.delete('test') : q.set('test', state.test);
   state.edges === Edges.BOX ? q.delete('edges') : q.set('edges', state.edges);
-  state.effects ? q.delete('effects') : q.set('effects', 'off');
+  const off = FX_GROUPS.filter(g => g !== EffectGroup.KNOCKOUT && !fxOn(g));
+  off.length ? q.set('fx-off', off.join(',')) : q.delete('fx-off');
+  fxOn(EffectGroup.KNOCKOUT) ? q.set('ko', '') : q.delete('ko');
   state.fx === EffectStyle.COMIC ? q.delete('fx') : q.set('fx', state.fx);
   history.replaceState(null, '', `?${q}`.replaceAll('=&', '&').replace(/=$/, ''));
 }
@@ -850,19 +870,16 @@ const choice = (title, key, names) =>
   );
 const edgesChoice = choice('Edges', 'edges', EDGES_NAMES);
 const fxChoice = choice('Effects look', 'fx', EFFECT_STYLE_NAMES);
+// one switch an effect group, each under its own key in state
+const effectsField = fieldset('Effects', ...FX_GROUPS.map(g => check(EFFECT_GROUP_NAMES[g], fxKey(g))));
 // what the view costs to draw, every frame: the draw calls and triangles of every pass, ink included
 const cost = document.createElement('p');
 cost.className = 'cost';
 options.append(
-  fieldset(
-    'Show',
-    check('Weapons in hand', 'armed'),
-    check('Side-on', 'side'),
-    check('Effects', 'effects'),
-    check('Knockout', 'ko'),
-  ),
+  fieldset('Show', check('Weapons in hand', 'armed'), check('Side-on', 'side')),
   fieldset('Test', ...radios),
   edgesChoice,
+  effectsField,
   fxChoice,
   cost,
 );

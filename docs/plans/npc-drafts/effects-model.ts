@@ -6,9 +6,26 @@
 // the workbench calls every frame; nothing moves on its own.
 import * as THREE from 'three';
 import type { BoxPart } from '../../../src/game/box-part';
-import { INK_COLOR } from '../../../src/game/render/ink-flag';
 import { boxGeo, paintMat } from '../../../src/game/render/models';
 import { col } from '../../../src/world/three-legacy';
+import {
+  BOIL_SIZE,
+  BOIL_TURN_RAD,
+  boil,
+  cloud,
+  ease,
+  INK,
+  inked,
+  pick,
+  pop,
+  type RaySet,
+  rays,
+  sticker,
+  stickerPiece,
+  TICK_EFFECTS,
+  type Vec,
+  word,
+} from '../paintball-pistol/comic-fx';
 import { BodyKind } from './people-model';
 
 export const EffectKind = {
@@ -38,7 +55,6 @@ export const EFFECT_STYLE_NAMES: Record<EffectStyle, string> = {
   [EffectStyle.MIXED]: 'Inked boxes and words',
 };
 
-type Vec = [x: number, y: number, z: number];
 interface Emitter {
   kind: EffectKind;
   at: Vec; // in the person's frame: metres, face along +z, feet at y = 0
@@ -78,11 +94,6 @@ const WORDS: Partial<Record<EffectKind, readonly string[]>> = {
   [EffectKind.BURP]: ['RAAAP!', 'BÖÖRP!', 'RAP!'],
   [EffectKind.FART]: ['PRUTT!', 'PRRRT!', 'PFFT!'],
   [EffectKind.HORN]: ['TUUUT!', 'HONK!', 'TUUT-TUT!'],
-};
-// which of a list goes off in round n of an effect's loop: shuffled by a hash, so it doesn't just count round
-const pick = (n: number, count: number) => {
-  const h = Math.sin(n * 91.31 + count * 7.17) * 43758.5453;
-  return Math.floor((h - Math.floor(h)) * count);
 };
 const GAS_GROWTH = 1.8; // how much a gas cloud swells over its life: more, and its outline outgrows the models' ink
 const isBass = (kind: EffectKind) => kind === EffectKind.BASS || kind === EffectKind.DUNK;
@@ -139,54 +150,6 @@ function boxPiece(kind: EffectKind, i: number, solid: boolean) {
   );
 }
 
-// ---------- the comic pieces: flat stickers ----------
-// Drawn once on a canvas each and shared by every sticker of that look, cut out by alphaTest (no blending, no
-// sorting): a flat colour with the models' ink round it, as a comic panel's. Shared, so a scene's disposal skips them.
-const TEX_PX = 256;
-const INK = `#${INK_COLOR.toString(16).padStart(6, '0')}`;
-const stickerCache = new Map<string, THREE.SpriteMaterial>();
-function sticker(key: string, draw: (c: CanvasRenderingContext2D) => void, px = TEX_PX): THREE.SpriteMaterial {
-  let material = stickerCache.get(key);
-  if (!material) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = px;
-    const c = canvas.getContext('2d') as CanvasRenderingContext2D;
-    c.lineJoin = 'round';
-    c.lineCap = 'round';
-    draw(c);
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    material = new THREE.SpriteMaterial({ map, alphaTest: 0.5 });
-    stickerCache.set(key, material);
-  }
-  return material;
-}
-// the outline trick: every shape stroked thick in ink first, then filled on top, so the ink shows only round the edge
-function inked(c: CanvasRenderingContext2D, fill: string, shapes: ((c: CanvasRenderingContext2D) => void)[]) {
-  c.strokeStyle = INK;
-  c.lineWidth = 10; // near the models' ink at the size a sticker is seen; thicker read as a second style
-  for (const s of shapes) {
-    c.beginPath();
-    s(c);
-    c.stroke();
-  }
-  c.fillStyle = fill;
-  for (const s of shapes) {
-    c.beginPath();
-    s(c);
-    c.fill();
-  }
-}
-const circle = (x: number, y: number, r: number) => (c: CanvasRenderingContext2D) => c.arc(x, y, r, 0, Math.PI * 2);
-const cloud = (fill: string) =>
-  sticker(`cloud${fill}`, c => {
-    inked(c, fill, [circle(90, 150, 60), circle(150, 120, 70), circle(180, 170, 50), circle(120, 185, 45)]);
-    c.fillStyle = 'rgba(255,255,255,0.35)'; // one flat highlight, a comic's
-    c.beginPath();
-    c.arc(130, 100, 26, Math.PI, Math.PI * 1.6);
-    c.lineTo(130, 100);
-    c.fill();
-  });
 const note = (fill: string) =>
   sticker(`note${fill}`, c =>
     inked(c, fill, [
@@ -226,58 +189,6 @@ const signRing = () =>
       c.stroke();
     }
   });
-const word = (text: string, fill: string) =>
-  sticker(`word${text}`, c => {
-    // a starburst behind the word, as a comic's sound effect sits in one
-    const spikes = 12;
-    inked(c, fill, [
-      cx => {
-        for (let i = 0; i <= spikes * 2; i++) {
-          const a = (i / (spikes * 2)) * Math.PI * 2,
-            r = i % 2 ? 78 : 120;
-          cx.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r * 0.75);
-        }
-      },
-    ]);
-    c.save();
-    c.translate(128, 132);
-    c.rotate(-0.12);
-    c.font = `900 ${text.length > 5 ? 46 : 58}px "Arial Black", Impact, sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.lineWidth = 8;
-    c.strokeStyle = INK;
-    c.strokeText(text, 0, 0);
-    c.fillStyle = '#ffffff';
-    c.fillText(text, 0, 0);
-    c.restore();
-  });
-// ---------- action rays: speed lines in the world ----------
-// Thin spikes shot out of where the effect starts (a mouth, a horn's bell, a backside, a sub's cone), along its
-// direction, so they say which way it went and how fast: thick at the source, tapering to a point, each shooting out
-// and then flying off its own tip. 3D, seen from any angle, not a sticker on the screen. Unlit and see-through (at full
-// opacity), so the toon pass leaves them without ink, as the effects' flat colour wants. One shared spike and one
-// material a colour, so a scene's disposal skips them; in the game they'd be one batch for every ray in view.
-const RAY_GEO = new THREE.ConeGeometry(0.5, 1, 3).translate(0, 0.5, 0); // base at 0, tip at 1, along +y
-const rayMats = new Map<string, THREE.MeshBasicMaterial>();
-const rayMat = (colour: string) => {
-  let m = rayMats.get(colour);
-  if (!m) {
-    m = new THREE.MeshBasicMaterial({ color: col(colour), transparent: true, depthWrite: true });
-    rayMats.set(colour, m);
-  }
-  return m;
-};
-interface RaySet {
-  COLOURS: readonly string[]; // the family's own, a dark, a light, and white
-  DIR: Vec; // the shot's direction, in the person's frame
-  COUNT: number;
-  SPREAD_RAD: number; // how far from DIR a ray may point
-  LENGTH_M: number; // how far the longest ray reaches
-  WIDTH_M: number; // its base
-  LIFE_S: number; // from out to gone
-  BEATS_S?: readonly number[]; // fired again on each of these moments of the loop (s), for a beat; once at 0 without
-}
 const RAYS_RAGGARE = ['#b5562a', '#2b3f60', '#f2f0ea', '#ffffff'];
 // the EPA side's rays led by the gang's green, with white to make it flash and one in black
 const RAYS_EPA = ['#3fd14a', '#3fd14a', '#ffffff', '#3fd14a', '#1d1f22'];
@@ -329,58 +240,6 @@ const RAYS: Partial<Record<EffectKind, RaySet>> = {
     LIFE_S: 0.45,
   },
 };
-const _up = new THREE.Vector3(0, 1, 0);
-interface Ray {
-  mesh: THREE.Mesh;
-  beat: number; // s into the loop its burst goes off
-  slot: number; // its place round the shot
-  dir: THREE.Vector3;
-  reach: number;
-  width: number;
-  delay: number;
-}
-// a set's rays, each a spike, and `roll` that gives them new directions, reaches and moments from a seed
-function rays(set: RaySet) {
-  const list: Ray[] = (set.BEATS_S ?? [0]).flatMap(beat =>
-    Array.from({ length: set.COUNT }, (_, slot) => {
-      const mesh = new THREE.Mesh(RAY_GEO, rayMat(set.COLOURS[slot % set.COLOURS.length]));
-      mesh.userData.shared = true; // the spike and its material are the module's
-      mesh.userData.owned = [];
-      mesh.renderOrder = 1;
-      return { mesh, beat, slot, dir: new THREE.Vector3(), reach: 0, width: 0, delay: 0 };
-    }),
-  );
-  const main = new THREE.Vector3(...set.DIR).normalize(),
-    // two directions across the shot, to spread the rays round it
-    across = new THREE.Vector3()
-      .crossVectors(main, Math.abs(main.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : _up)
-      .normalize(),
-    across2 = new THREE.Vector3().crossVectors(main, across);
-  const roll = (seed0: number) => {
-    let seed = (Math.abs(Math.floor(seed0)) % 2147483646) + 1;
-    const rnd = () => {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    };
-    for (const r of list) {
-      const turn = (r.slot / set.COUNT) * Math.PI * 2 + rnd() * 0.8,
-        off = set.SPREAD_RAD * Math.sqrt(rnd());
-      r.dir
-        .copy(main)
-        .multiplyScalar(Math.cos(off))
-        .addScaledVector(across, Math.sin(off) * Math.cos(turn))
-        .addScaledVector(across2, Math.sin(off) * Math.sin(turn))
-        .normalize();
-      r.mesh.quaternion.setFromUnitVectors(_up, r.dir);
-      r.reach = set.LENGTH_M * (0.55 + rnd() * 0.45);
-      r.width = set.WIDTH_M * (0.6 + rnd() * 0.8);
-      r.delay = r.beat + rnd() * 0.06;
-    }
-  };
-  roll(7);
-  return { list, roll };
-}
-
 // the bass ring's picture on a flat square facing along the speaker (+z), not turned to the camera as a sticker is;
 // unlit and cut out like the stickers, and shared the same way
 const ringPlaneGeo = new THREE.PlaneGeometry(1, 1);
@@ -393,34 +252,12 @@ function ringPlane(sizeM: number) {
   m.userData.owned = [];
   return m;
 }
-function stickerPiece(material: THREE.SpriteMaterial, sizeM: number) {
-  const s = new THREE.Sprite(material);
-  s.userData.sizeM = sizeM;
-  s.userData.shared = true; // the material and its picture are the cache's, kept for the next scene
-  s.userData.owned = [];
-  return s;
-}
 const comicPiece = (kind: EffectKind, i: number) =>
   kind === EffectKind.NOTES
     ? stickerPiece(note(NOTE_COLOURS[i % NOTE_COLOURS.length]), 0.22)
     : isBass(kind)
       ? ringPlane(0.34)
       : stickerPiece(cloud(GAS_COLOUR[kind]), 0.16);
-
-// ---------- motion ----------
-const ease = (u: number) => 1 - (1 - u) ** 3;
-// a comic's pop: overshoot in, hold, and out quicker than in (exits are quicker and plainer than entrances)
-const pop = (u: number) =>
-  u < 0.08 ? (u / 0.08) * 1.2 : u < 0.16 ? 1.2 - ((u - 0.08) / 0.08) * 0.2 : u > 0.9 ? (1 - u) / 0.1 : 1;
-// The boil: a hand-drawn line never sits still, so each piece is a hair bigger or smaller, BOIL_FPS times a second,
-// while its movement stays smooth. Stepping the movement itself (drawn "on twos") read as lag.
-const BOIL_FPS = 8,
-  BOIL_SIZE = 0.07, // ± a share of its size
-  BOIL_TURN_RAD = 0.08; // ± a box's tilt
-const boil = (t: number, i: number) => {
-  const n = Math.sin((Math.floor(t * BOIL_FPS) + 1) * 12.9898 + i * 78.233) * 43758.5453;
-  return n - Math.floor(n) - 0.5;
-};
 
 function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
   const g = new THREE.Group(),
@@ -518,12 +355,36 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
   return g;
 }
 
-/** The userData key of the function that moves a person's effects to time t (s). */
-export const TICK_EFFECTS = 'tickEffects';
+export { TICK_EFFECTS };
 
-/** A person's effects, in their frame, or null when they have none; armed: with the weapons on. */
-export function effectsFor(kind: string, armed: boolean, style: EffectStyle): THREE.Group | null {
-  const emitters = (EMITTERS[kind] ?? []).filter(e => !e.armed || armed);
+/** The effects switched on and off together in the workbench. */
+export const EffectGroup = { MUSIC: 'music', BASS: 'bass', GAS: 'gas', SHOTS: 'shots', KNOCKOUT: 'knockout' } as const;
+export type EffectGroup = (typeof EffectGroup)[keyof typeof EffectGroup];
+export const EFFECT_GROUP_NAMES: Record<EffectGroup, string> = {
+  [EffectGroup.MUSIC]: 'Music (the DJ)',
+  [EffectGroup.BASS]: 'Bass (the Dunkens)',
+  [EffectGroup.GAS]: 'Gas (burps, farts, the horn)',
+  [EffectGroup.SHOTS]: 'Shots (the guns)',
+  [EffectGroup.KNOCKOUT]: 'Knockout',
+};
+const GROUP_OF: Record<EffectKind, EffectGroup> = {
+  [EffectKind.NOTES]: EffectGroup.MUSIC,
+  [EffectKind.BASS]: EffectGroup.BASS,
+  [EffectKind.DUNK]: EffectGroup.BASS,
+  [EffectKind.BURP]: EffectGroup.GAS,
+  [EffectKind.FART]: EffectGroup.GAS,
+  [EffectKind.HORN]: EffectGroup.GAS,
+};
+
+/** A person's effects, in their frame, or null when they have none; armed: with the weapons on; on: whether a group
+ * is switched on. */
+export function effectsFor(
+  kind: string,
+  armed: boolean,
+  style: EffectStyle,
+  on: (group: EffectGroup) => boolean,
+): THREE.Group | null {
+  const emitters = (EMITTERS[kind] ?? []).filter(e => (!e.armed || armed) && on(GROUP_OF[e.kind]));
   if (!emitters.length) return null;
   const g = new THREE.Group(),
     effects = emitters.map(e => effect(e, style));
