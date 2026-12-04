@@ -83,8 +83,9 @@ export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Va
 export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
 
 /** A villager of `kind` as `variant` draws them. */
-export function draftPerson(variant: Variant, kind: AnyKind, edges: Edges = Edges.BOX): THREE.Group {
-  if (variant === Variant.BODIES) return bodyOf(kind, edges);
+// armed: the day kiosk keeper with her hagelbössa up; the others' weapons are the weapon drafts', put in their hand
+export function draftPerson(variant: Variant, kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
+  if (variant === Variant.BODIES) return bodyOf(kind, edges, armed);
   if (!Object.hasOwn(VILLAGERS, kind)) throw new Error(`only D draws a ${kind}`);
   const villager = kind as Kind,
     v = VILLAGERS[villager];
@@ -562,6 +563,69 @@ interface Body {
   body: BoxPart[];
 }
 
+// ---------- the kiosk's hagelbössa ----------
+// The day keeper's answer to a player who attacks her: a sawn-off double barrel that fires a spray of the dried yellow
+// peas she keeps for the ärtsoppa, the big sister of the puffra she sells after dark. The fore-end is taped in the
+// kiosk's yellow, and the stock has a price sticker like everything she sells, the only one in the kiosk crossed out
+// "not for sale" in felt pen. No red on it: no dark red at the chest. From the art-director agent's design.
+// Her forearms on the counter, with the korvtång and its korv: what the gun replaces when it comes up.
+const KEEPER_AT_COUNTER: BoxPart[] = [
+  ...mirrored([0.1, 0.1, 0.4, 0.29, 1.105, 0.26, SKIN]), // forearms on the counter
+  [0.02, 0.26, 0.03, 0.29, 1.27, 0.42, '#b8bcc0'], // the korvtång, up,
+  [0.035, 0.035, 0.16, 0.29, 1.39, 0.42, '#a8643f'], // with a korv in it
+];
+// Hanging at knee height on two hooks on the counter's back, muzzle to +x: seen side-on and from behind, between her
+// legs. Higher, it would run through her apron and hips.
+const KIOSK_HAGELBOSSA: BoxPart[] = [
+  [0.34, 0.04, 0.04, 0.1, 0.61, 0.129, '#5f656b'], // the barrels, side by side, sawn short
+  [0.34, 0.04, 0.04, 0.1, 0.61, 0.171, '#5f656b'],
+  [0.01, 0.022, 0.022, 0.275, 0.61, 0.129, '#151515'], // their bores
+  [0.01, 0.022, 0.022, 0.275, 0.61, 0.171, '#151515'],
+  [0.025, 0.052, 0.092, 0.23, 0.61, 0.15, '#b8bcc0'], // a hose clamp where they were sawn
+  [0.15, 0.04, 0.07, 0.02, 0.57, 0.15, '#f2c230'], // the fore-end, taped in the kiosk's yellow
+  [0.1, 0.07, 0.09, -0.12, 0.6, 0.15, '#4a4e53'], // the action
+  [0.03, 0.04, 0.02, -0.155, 0.645, 0.122, '#4a4e53'], // two hammers, an old gun
+  [0.03, 0.04, 0.02, -0.155, 0.645, 0.178, '#4a4e53'],
+  [0.06, 0.035, 0.02, -0.14, 0.55, 0.15, '#4a4e53'], // the trigger guard
+  [0.12, 0.06, 0.045, -0.23, 0.58, 0.15, '#7a4a2c'], // the wrist
+  [0.18, 0.12, 0.055, -0.37, 0.55, 0.15, '#7a4a2c'], // the stock
+  [0.02, 0.125, 0.058, -0.47, 0.55, 0.15, '#24201e'], // the butt pad
+  [0.08, 0.06, 0.01, -0.37, 0.55, 0.12, '#f4f1ea'], // a price sticker,
+  [0.06, 0.015, 0.01, -0.37, 0.555, 0.114, '#24201e'], // written over in felt pen
+  // the two hooks it rests on, screwed into the counter's back (the kiosk's, not the gun's)
+  [0.02, 0.02, 0.11, 0.02, 0.54, 0.145, '#9aa0a6'],
+  [0.02, 0.05, 0.015, 0.02, 0.555, 0.0975, '#9aa0a6'],
+  [0.02, 0.02, 0.11, -0.23, 0.54, 0.145, '#9aa0a6'],
+  [0.02, 0.05, 0.015, -0.23, 0.555, 0.0975, '#9aa0a6'],
+];
+// Up over the counter: elbows on it, the gun level on her forearms, the butt against the apron and the muzzle 23 cm
+// past the counter's front, two black holes under her face. Her arms are steps, as a box can't turn.
+const KEEPER_ARMED: BoxPart[] = [
+  [0.1, 0.1, 0.32, -0.29, 1.105, 0.2, SKIN], // the right forearm on the counter,
+  [0.2, 0.09, 0.1, -0.18, 1.17, 0.4, SKIN], // its hand turned in round the grip
+  [0.1, 0.1, 0.44, 0.29, 1.105, 0.26, SKIN], // the left forearm, further forward,
+  [0.3, 0.09, 0.1, 0.13, 1.11, 0.53, SKIN], // turned in,
+  [0.11, 0.07, 0.12, -0.06, 1.135, 0.64, SKIN], // the hand under the fore-end
+  [0.04, 0.04, 0.34, -0.039, 1.23, 0.75, '#5f656b'], // the barrels
+  [0.04, 0.04, 0.34, -0.081, 1.23, 0.75, '#5f656b'],
+  [0.022, 0.022, 0.01, -0.039, 1.23, 0.925, '#151515'], // two black holes, at you
+  [0.022, 0.022, 0.01, -0.081, 1.23, 0.925, '#151515'],
+  [0.092, 0.052, 0.025, -0.06, 1.23, 0.88, '#b8bcc0'], // the hose clamp
+  [0.07, 0.04, 0.15, -0.06, 1.19, 0.67, '#f2c230'], // the yellow-taped fore-end
+  [0.09, 0.07, 0.1, -0.06, 1.22, 0.53, '#4a4e53'], // the action
+  [0.02, 0.04, 0.03, -0.032, 1.265, 0.495, '#4a4e53'], // the hammers, cocked
+  [0.02, 0.04, 0.03, -0.088, 1.265, 0.495, '#4a4e53'],
+  [0.02, 0.035, 0.06, -0.06, 1.17, 0.51, '#4a4e53'], // the trigger guard
+  [0.045, 0.06, 0.12, -0.06, 1.2, 0.42, '#7a4a2c'], // the wrist
+  [0.055, 0.12, 0.18, -0.06, 1.17, 0.28, '#7a4a2c'], // the stock
+  [0.058, 0.125, 0.02, -0.06, 1.17, 0.18, '#24201e'], // the butt pad, against the apron
+  [0.01, 0.06, 0.08, -0.03, 1.17, 0.28, '#f4f1ea'], // the price sticker,
+  [0.01, 0.015, 0.06, -0.024, 1.175, 0.28, '#24201e'], // written over
+];
+// the day keeper's body with the hagelbössa: on its hooks, or up in her hands instead of the korvtång
+const keeperBody = (body: BoxPart[], armed: boolean) =>
+  armed ? [...body.filter(p => !KEEPER_AT_COUNTER.includes(p)), ...KEEPER_ARMED] : [...body, ...KIOSK_HAGELBOSSA];
+
 const BODIES: Record<AnyKind, Body> = {
   // 1.85 m, a square: wide and low, a belly under the vest, a felt hat's wide brim; dark with one orange band
   [BodyKind.JAGARE]: {
@@ -937,9 +1001,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.4, 0.03, 0.035, 0, 1.35, 0.15, '#f2c230'], // its edge in the kiosk's yellow
       ...mirrored([0.14, 0.16, 0.16, 0.31, 1.34, 0, '#2b2d33']),
       ...mirrored([0.11, 0.14, 0.13, 0.31, 1.2, 0.02, SKIN]),
-      ...mirrored([0.1, 0.1, 0.4, 0.29, 1.105, 0.26, SKIN]), // forearms on the counter
-      [0.02, 0.26, 0.03, 0.29, 1.27, 0.42, '#b8bcc0'], // the korvtång, up,
-      [0.035, 0.035, 0.16, 0.29, 1.39, 0.42, '#a8643f'], // with a korv in it
+      ...KEEPER_AT_COUNTER,
       [0.11, 0.05, 0.11, 0, 1.445, 0, SKIN],
       [0.26, 0.26, 0.25, 0, 1.58, 0.01, SKIN],
       [0.28, 0.16, 0.2, 0, 1.6, -0.04, '#3a2a22'], // a bob under the cap
@@ -1049,28 +1111,29 @@ const BODIES: Record<AnyKind, Body> = {
       ...mirrored([0.04, 0.14, 0.14, 0.23, 0.07, 0.8, '#1b1b1b']),
     ],
   },
-  // 1.14 m, small and top-heavy: a big head, a yellow rain suit, wellies and a backpack nearly the size of the body
+  // 1.14 m, small and top-heavy: a big head, a sky-blue rain suit (yellow is the kiosk’s), wellies and a backpack
+  // nearly the size of the body
   [BodyKind.CHILD]: {
     hipY: 0.45,
     legX: 0.07,
     leg: [
-      [0.12, 0.33, 0.14, 0, -0.165, 0, '#f2c230'],
+      [0.12, 0.33, 0.14, 0, -0.165, 0, '#6fa3cf'],
       [0.13, 0.14, 0.2, 0, -0.38, 0.02, '#2f5a3c'],
     ],
     body: [
-      [0.36, 0.4, 0.24, 0, 0.66, 0, '#f2c230'],
-      ...mirrored([0.1, 0.36, 0.12, 0.23, 0.66, 0, '#f2c230']),
+      [0.36, 0.4, 0.24, 0, 0.66, 0, '#6fa3cf'],
+      ...mirrored([0.1, 0.36, 0.12, 0.23, 0.66, 0, '#6fa3cf']),
       ...mirrored([0.08, 0.07, 0.09, 0.23, 0.45, 0, SKIN]),
       [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
       [0.27, 0.06, 0.26, 0, 1.11, 0, '#c9a46a'],
-      [0.28, 0.3, 0.14, 0, 0.7, -0.19, '#3b6fb8'],
+      [0.28, 0.3, 0.14, 0, 0.7, -0.19, '#2c3e66'],
       [0.035, 1.15, 0.035, 0.23, 0.67, 0.06, '#6b4a2e'], // a stick taller than he is
       [0.12, 0.03, 0.03, 0.26, 1.2, 0.06, '#6b4a2e'],
     ],
   },
 };
 
-function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX): THREE.Group {
+function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
   const b = BODIES[kind],
     legs = [-b.legX, b.legX].flatMap(x =>
       b.leg.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
@@ -1080,7 +1143,8 @@ function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX): THREE.Group {
         ? DOG.map((p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]])
         : [],
     f = FACES[kind],
-    g = single([...b.body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog], edges, HEADS[kind]);
+    body = kind === BodyKind.KIOSK_KEEPER ? keeperBody(b.body, armed) : b.body,
+    g = single([...body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog], edges, HEADS[kind]);
   grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
   return g;
 }
