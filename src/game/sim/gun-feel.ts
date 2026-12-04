@@ -69,13 +69,15 @@ export function pushViewKick(v: ViewKick, kickRad: number): void {
   v.speed += (kickRad * GUN_FEEL.VIEW_KICK_SHARE * w) / peakShare(GUN_FEEL.VIEW_KICK_DAMPING);
 }
 
-const VIEW_STEP_S = 1 / 120; // the spring is stepped no coarser than this, or it can fly apart on a slow frame
+// the spring is stepped no coarser than this, or it can fly apart on a slow frame; and no coarser than half a radian of
+// its own turn, which keeps it stable at every speed and damping the registry allows (h·ω ≤ 0.5)
+const VIEW_STEP_S = 1 / 120;
 
 /** Moves the view's spring on by `dt` seconds, back towards 0. */
 export function stepViewKick(v: ViewKick, dt: number): void {
   const w = 2 * Math.PI * GUN_FEEL.VIEW_KICK_HZ,
     c = 2 * GUN_FEEL.VIEW_KICK_DAMPING * w,
-    n = Math.ceil(dt / VIEW_STEP_S);
+    n = Math.ceil(dt / Math.min(VIEW_STEP_S, 0.5 / w));
   for (let i = 0; i < n; i++) {
     v.speed += (-w * w * v.angle - c * v.speed) * (dt / n);
     v.angle += v.speed * (dt / n);
