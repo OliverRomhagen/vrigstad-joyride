@@ -309,7 +309,10 @@ export class Actions {
   respawn = () => {
     const { game, player, leaveHouse, collide } = this.g;
     leaveHouse();
-    if (game.inCar) this.leaveCar();
+    if (game.inCar) {
+      if (game.lastCar === game.pcar) game.lastCar = null; // one you'd got out of before stays behind too, not for good
+      this.leaveCar();
+    }
     standAt(player, HOME.x, HOME.z);
     game.jumpQ = false;
     collide(player, 0.6);
