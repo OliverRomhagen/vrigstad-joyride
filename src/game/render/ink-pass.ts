@@ -27,6 +27,7 @@ import {
   unpackRGBToNormal,
   userData,
   vec2,
+  vec3,
   vec4,
 } from 'three/tsl';
 import { BlendMode, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
@@ -48,6 +49,9 @@ const SMALL_FADE_M = { near: 50, far: 60 } as const;
 const SMALL_FADE_COARSE_M = { near: 30, far: 40 } as const;
 // a pixel is inked when at least this much of it belongs to something inked: multisampling averages the mask at edges
 const INKED_COVERAGE = 0.1;
+// a crease isn't drawn on a surface about as dark as the ink, where a line shows nothing but noise: dark cloth, a
+// window pane. The brightness of its colour as drawn (encoded sRGB, so about 8% in linear light); a silhouette still is
+const DARK_SURFACE = 0.3;
 /**
  * The layer the drawn-on-top objects (`overlays`) are moved to, out of the scene pass: a full-screen effect with its
  * own fragment shader (the sun's streaks) writes no normals or mask, which WebGPU refuses to draw into these targets,
@@ -166,7 +170,8 @@ export function screenInk(
         .lessThan(cosCrease)
         .and(inkedAt(right))
         .or(n.dot(normalAt(down)).lessThan(cosCrease).and(inkedAt(down)));
-      const line: N = farther.or(creased).select(float(1), float(0));
+      const lit: N = here.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).greaterThan(DARK_SURFACE);
+      const line: N = farther.or(creased.and(lit)).select(float(1), float(0));
       // a small thing's ink fades out with distance; a piece of the houses' keeps it
       const small: N = inkHere.y.greaterThan(inkHere.x.mul(0.5));
       const distanceFade: N = small.select(float(1).sub(smoothstep(fade.near, fade.far, d)), float(1));
