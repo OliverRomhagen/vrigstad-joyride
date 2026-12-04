@@ -9,6 +9,11 @@ A review of the 3D model work as of 2026-12-04, by three of the repo's agents (`
 - **The foundations hold for looking at models, not for a crowd.** The first thing blocking 30–50 posed, armed villagers is how the ink outlines are drawn, not the triangle count.
 - **Lots of drafts, nothing in the game.** There are about 30 weapons, about 20 villagers, 4 effect styles and 3 plans. Only the weapons lab has reached the game.
 
+## Decided after the review
+
+- **The outline pass comes first.** Drawing the outlines in one pass over the whole screen is settled before more villagers are drafted, since the rig, the weapon sockets and the crowd's budget all depend on it.
+- **A weapon tier is a default build of swappable parts, none strictly better.** The weapon README's table, its "To decide" and the brawlers draft get reworded to match.
+
 ## How it ties together visually
 
 1. **Bright colour is meant to mean ammo, and the weapons break that.** Gegga's six colours are bright "so nobody reads it as blood" (`src/game/sim/ammo.ts:53`). Several maker colours sit almost on them:
