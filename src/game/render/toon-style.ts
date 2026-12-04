@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { col } from '#world/three-legacy';
+import { GROUND_RELIEF_MATERIAL } from './ground-materials';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { inkEdges } from './ink-edges';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
-import { GROUND_RELIEF_MATERIAL } from './normal-tile';
 import { hasFlakes, setFlakes } from './paint-flakes';
 
 // The look follows the "Kraftig" (bold) cel shading of the art direction lab (v20).

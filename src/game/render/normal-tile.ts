@@ -3,8 +3,9 @@
 // pattern, size, relief and seed per surface and call normalTile with them. Each tile rolls its own stream from its seed,
 // so it never shifts the game's rnd().
 import * as THREE from 'three';
-import type { WorldBounds } from '../../world/data';
-import { makeRnd } from '../../world/random';
+import type { WorldBounds } from '#world/data';
+import { makeRnd } from '#world/random';
+import { GROUND_RELIEF_MATERIAL } from './ground-materials';
 
 /** The patterns a height field can be generated from; brick, boards and roof tiles join with #1040 and #1041. */
 export const NormalPattern = { FBM: 'fbm' } as const;
@@ -99,8 +100,6 @@ export function normalTile(spec: NormalTileSpec, maxAnisotropy: number): THREE.D
 }
 
 // ---------- the ground's relief (#1039) ----------
-/** The terrain's material name when it wears the relief, which gives it the ground's own toon ramp (toon-style.ts) */
-export const GROUND_RELIEF_MATERIAL = 'ground relief';
 const GROUND_TILE_M = 6; // one tile's width on the ground
 const GROUND_NORMAL_SCALE = 0.6;
 const GROUND_SPEC: NormalTileSpec = { pattern: NormalPattern.FBM, size: 512, relief: 0.16, seed: 1039 };

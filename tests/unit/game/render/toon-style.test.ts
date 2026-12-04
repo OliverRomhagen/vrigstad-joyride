@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
+import { GROUND_RELIEF_MATERIAL } from '#game/render/ground-materials';
 import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '#game/render/house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '#game/render/ink-flag';
-import { GROUND_RELIEF_MATERIAL } from '#game/render/normal-tile';
 import { hasFlakes, setFlakes } from '#game/render/paint-flakes';
 import {
   FINISH_LEVELS,
