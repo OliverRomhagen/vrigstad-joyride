@@ -166,10 +166,17 @@ dark:
 npx vite --config docs/plans/npc-drafts/vite.config.mjs
 ```
 
-Then open <http://localhost:5198/docs/plans/npc-drafts/preview.html>, pick a variant at the top and drag.
-`?variant=now|a|b|c|d` opens one, `?yaw=20&pitch=8` holds one view, `?test=silhouette` or `?test=gray` runs a
-test, `?turn=90` turns everyone side-on, and `?only=epa-girl,epa,epa-kid` shows just those. The page draws them roughly as the game does (the
-cel shading's bands and ink lines), with its own light.
+Then open <http://localhost:5198/docs/plans/npc-drafts/preview.html>: a workbench, as the weapon drafts have
+([#868](https://github.com/OliverRomhagen/vrigstad-joyride/pull/868)). The menu on the left groups the cast: the
+whole cast, the families (Jaktlaget, EPA-gänget, Raggarna, Pigga Pensionärer) one by one or together, the special
+NPCs (the kiosk keeper, and Plåt-Pelle as the game draws him today), the regular crowd, the earlier sketches, and the
+weapons on their own. Picking one swaps it in place; drag to turn it. The switches on the right put each villager's
+maker's weapon in a hand, turn everyone side-on, and run the silhouette or the grey test.
+
+The weapons come from the weapon drafts' branch, so they show only where that branch is merged in; without it their
+switch is off and their menu is gone. `?model=` opens one thing (`p:jagare`, `g:epa-girl,epa,epa-kid`, `w:d2`,
+`pelle`), `?armed`, `?side` and `?test=silhouette|gray` set the switches, and `?yaw=20&pitch=8` holds one view. The
+page draws them roughly as the game does (the cel shading's bands and ink lines), with its own light.
 
 ## Not done
 
