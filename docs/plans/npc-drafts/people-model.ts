@@ -82,7 +82,7 @@ export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Va
 export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
 
 /** A villager of `kind` as `variant` draws them. */
-// armed: the day kiosk keeper with her hagelbössa up; the others' weapons are the weapon drafts', put in their hand
+// armed: the day kiosk keeper with her hagelbössa up, EPA-lillebror with his Basbazookan; the others' weapons are the weapon drafts', put in their hand
 export function draftPerson(variant: Variant, kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
   if (variant === Variant.BODIES) return bodyOf(kind, edges, armed);
   if (!Object.hasOwn(VILLAGERS, kind)) throw new Error(`only D draws a ${kind}`);
@@ -638,6 +638,49 @@ const KEEPER_ARMED: BoxPart[] = [
 const keeperBody = (body: BoxPart[], armed: boolean) =>
   armed ? [...body.filter(p => !KEEPER_AT_COUNTER.includes(p)), ...KEEPER_ARMED] : [...body, ...KIOSK_HAGELBOSSA];
 
+// ---------- the Basbazookan ----------
+// EPA-lillebror's answer, as decided: the hardest one in the village to beat, quick and agile, with the sub out of the
+// EPA's boot on his shoulder, firing a bass drop whose shockwave knocks you over and rocks cars. A fat grey cube with
+// the cone at you, never the DJ's white tube: the DJ's plays music, this one knocks you over. Unarmed, it isn't there:
+// nothing gives him away. The sticker brags about 3000 W; it runs off a pink phone powerbank taped to his back. From
+// the art-director agent's design.
+// His arms down and the can: what the sub replaces when it comes up.
+const EPA_KID_AT_REST: BoxPart[] = [
+  ...mirrored([0.11, 0.4, 0.13, 0.25, 0.66, 0, '#25272b']),
+  ...mirrored([0.08, 0.06, 0.09, 0.25, 0.44, 0.01, SKIN]),
+  [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, '#3fd14a'],
+  [0.055, 0.04, 0.055, 0.25, 0.43, 0.08, '#f28dbb'], // a pink band on his can
+];
+// On his right shoulder, beside his head, its top over his cap: bigger than he can hold, which is the joke. The right
+// hand on a BMX grip taped under it, the left across his chest steadying its inner corner. Arms are steps.
+const EPA_KID_ARMED: BoxPart[] = [
+  [0.11, 0.24, 0.13, -0.25, 0.77, 0, '#25272b'], // the right upper arm, up under the box,
+  [0.1, 0.1, 0.2, -0.28, 0.7, 0.1, '#25272b'], // the forearm forward,
+  [0.08, 0.08, 0.09, -0.3, 0.785, 0.18, SKIN], // the fist round the grip
+  [0.11, 0.14, 0.2, 0.25, 0.8, 0.08, '#25272b'], // the left upper arm, the elbow forward,
+  [0.39, 0.09, 0.1, 0.075, 0.86, 0.2, '#25272b'], // the forearm across his chest,
+  [0.08, 0.09, 0.09, -0.13, 0.93, 0.2, SKIN], // the hand on the box's inner corner
+  [0.32, 0.32, 0.46, -0.33, 1.05, 0.04, '#55585e'], // the sub box, in the boot's grey carpet
+  [0.28, 0.04, 0.025, -0.33, 1.17, 0.2825, '#1b1b1b'], // the rubber surround, a square ring proud of the face,
+  [0.28, 0.04, 0.025, -0.33, 0.93, 0.2825, '#1b1b1b'],
+  [0.04, 0.2, 0.025, -0.21, 1.05, 0.2825, '#1b1b1b'],
+  [0.04, 0.2, 0.025, -0.45, 1.05, 0.2825, '#1b1b1b'],
+  [0.2, 0.2, 0.01, -0.33, 1.05, 0.275, '#34363a'], // the cone, sunk inside it,
+  [0.1, 0.1, 0.035, -0.33, 1.05, 0.2875, '#3fd14a'], // and the dust cap out past it, in the gang's green
+  [0.33, 0.33, 0.05, -0.33, 1.05, 0.18, '#a3a6ab'], // a band of gaffer round the box, holding the grip on
+  [0.045, 0.15, 0.045, -0.3, 0.815, 0.18, '#3fd14a'], // the grip: a BMX handlebar grip, taped under it
+  [0.06, 0.05, 0.045, -0.3, 0.86, 0.225, '#1b1b1b'], // the trigger: the amp's bass remote, taped to the grip,
+  [0.03, 0.03, 0.02, -0.3, 0.86, 0.2575, '#b8bcc0'], // its knob, turned all the way up
+  [0.01, 0.08, 0.26, -0.495, 1.08, -0.03, '#f4f1ea'], // a car-audio sticker on the outer side,
+  [0.01, 0.03, 0.16, -0.5, 1.08, -0.04, '#3fd14a'], // its name in green: "3000 W" or the like
+  [0.015, 0.39, 0.015, -0.22, 0.705, -0.15, '#e4e4e0'], // the power cable out of the box, down his back,
+  [0.1, 0.015, 0.015, -0.17, 0.515, -0.15, '#e4e4e0'],
+  [0.1, 0.06, 0.03, -0.07, 0.52, -0.145, '#f28dbb'], // to a pink phone powerbank,
+  [0.03, 0.08, 0.04, -0.07, 0.52, -0.15, '#a3a6ab'], // gaffer-taped to his hoodie
+  [0.01, 0.11, 0.01, 0.03, 0.765, 0.141, '#3fd14a'], // his brother's key on a green lanyard, under his arm
+  [0.03, 0.05, 0.012, 0.03, 0.685, 0.142, '#b8bcc0'], // steel, never gold
+];
+
 const BODIES: Record<AnyKind, Body> = {
   // 1.85 m, a square: wide and low, a belly under the vest, a felt hat's wide brim; dark with one orange band
   [BodyKind.JAGARE]: {
@@ -723,10 +766,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.4, 0.46, 0.26, 0, 0.66, 0, '#25272b'],
       [0.26, 0.1, 0.1, 0, 0.86, -0.15, '#25272b'],
       [0.2, 0.03, 0.01, 0, 0.74, 0.131, '#3fd14a'],
-      ...mirrored([0.11, 0.4, 0.13, 0.25, 0.66, 0, '#25272b']),
-      ...mirrored([0.08, 0.06, 0.09, 0.25, 0.44, 0.01, SKIN]),
-      [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, '#3fd14a'],
-      [0.055, 0.04, 0.055, 0.25, 0.43, 0.08, '#f28dbb'], // a pink band on his can
+      ...EPA_KID_AT_REST,
       [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
       [0.29, 0.08, 0.27, 0, 1.13, 0, '#1b1b1b'],
       [0.2, 0.02, 0.12, 0, 1.105, -0.19, '#f28dbb'], // a pink brim, facing the chase camera behind him
@@ -1155,7 +1195,12 @@ function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.G
         ? DOG.map((p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]])
         : [],
     f = FACES[kind],
-    body = kind === BodyKind.KIOSK_KEEPER ? keeperBody(b.body, armed) : b.body,
+    body =
+      kind === BodyKind.KIOSK_KEEPER
+        ? keeperBody(b.body, armed)
+        : kind === BodyKind.EPA_KID && armed
+          ? [...b.body.filter(p => !EPA_KID_AT_REST.includes(p)), ...EPA_KID_ARMED]
+          : b.body,
     g = single([...body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog], edges, HEADS[kind]);
   grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
   return g;
