@@ -76,7 +76,7 @@ export function registerBuilderCommands(
   deps: {
     base: WorldData;
     caller(): { x: number; z: number };
-    save(edits: BuildingEdit[]): void;
+    save(edits: BuildingEdit[]): Promise<void>;
     /** `build` with no words: opens or closes the build mode (build-mode.ts) */
     toggleMode(): string;
   },
@@ -133,9 +133,17 @@ export function registerBuilderCommands(
         help: 'save the last printed edit to src/world/edits.ts (the page reloads)',
         run: () => {
           if (!lastEdit) throw new UsageError('Nothing to save yet: build move or build colour first.');
-          deps.save([lastEdit]);
-          lastEdit = null;
-          return 'Saving. The page reloads when the file is written.';
+          const edit = lastEdit;
+          // the edit is forgotten only once it's saved: a refused save can be tried again
+          deps.save([edit]).then(
+            () => {
+              if (lastEdit === edit) lastEdit = null;
+            },
+            () => {
+              // the page's save logs why it failed; the edit stays for another try
+            },
+          );
+          return 'Saving. The change shows at once when it is written.';
         },
       },
     },

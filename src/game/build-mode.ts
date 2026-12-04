@@ -36,7 +36,7 @@ export interface BuildModeDeps {
   groundAt(x: number, z: number): number;
   /** the world stops while building: traffic, police and the player stand still; the camera is ours */
   setPaused(on: boolean): void;
-  save(edits: BuildingEdit[], furniture: FurnitureOverride[]): void;
+  save(edits: BuildingEdit[], furniture: FurnitureOverride[]): Promise<void>;
   /** redraws the street furniture with these unsaved edits on top of the game's list as it was at load */
   furnitureChanged(pending: FurnitureOverride[]): void;
   /** opens a draft PR with the saved edits, as the developer's own GitHub account; resolves with a line to show */
@@ -623,9 +623,17 @@ export class BuildMode {
   }
 
   /** The game already shows the pending edits, so nothing is redrawn: the game keeps them as saved, and the lists empty. */
-  private save() {
+  private async save() {
     if (!this.unsavedCount()) return;
-    this.d.save(this.pending, this.pendingFurniture);
+    this.ui.save.disabled = true;
+    try {
+      await this.d.save(this.pending, this.pendingFurniture);
+    } catch (err) {
+      // nothing is lost: the changes stay pending, so Save can be tried again
+      this.refresh();
+      this.ui.title.textContent = `Save failed: ${err instanceof Error ? err.message : String(err)}. Your changes are still here.`;
+      return;
+    }
     this.pending = [];
     this.pendingFurniture = [];
     this.refresh();

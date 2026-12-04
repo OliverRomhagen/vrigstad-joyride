@@ -438,10 +438,11 @@ if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? g
 registerTunableCommands(commands, tunables);
 // the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
 // the dev server (vite.config.ts) writes the edits in one request, so the page reloads once; a build without it, such as a preview, answers 404
-const saveBuildingEdits = (edits: BuildingEdit[], furnitureEdits: FurnitureOverride[] = []) => {
-  fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buildings: edits, furniture: furnitureEdits }) })
-    .then(async r => console.info(r.ok ? `Builder: saved ${edits.length} house and ${furnitureEdits.length} furniture edit(s)` : `Builder: save failed: ${await r.text()}`))
-    .catch(err => console.warn('Builder: save failed', err));
+// resolves once the file is written; rejects with the reason when the dev server refuses or can't be reached
+const saveBuildingEdits = async (edits: BuildingEdit[], furnitureEdits: FurnitureOverride[] = []) => {
+  const r = await fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buildings: edits, furniture: furnitureEdits }) });
+  if (!r.ok) throw new Error(await r.text());
+  console.info(`Builder: saved ${edits.length} house and ${furnitureEdits.length} furniture edit(s)`);
 };
 // the builder's preview of the houses (#779): the edits saved in the file, those saved this session and the unsaved ones,
 // applied to the unedited data, drawn, collided with and picked from as one list. A save adds to appliedEdits, so the next
@@ -479,7 +480,7 @@ const buildMode = new BuildMode({
   },
   focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
   // the game already shows what's saved: it becomes the base the next previews start from, so nothing flashes back
-  save: (edits, furnitureEdits) => { saveBuildingEdits(edits, furnitureEdits); appliedEdits.push(...edits); furnitureAtLoad = furniture.layout.placements; },
+  save: async (edits, furnitureEdits) => { await saveBuildingEdits(edits, furnitureEdits); appliedEdits.push(...edits); furnitureAtLoad = furniture.layout.placements; },
   groundAt, setPaused: on => { game.paused = on; },
   publish: async () => {
     // the dev server runs the git and gh commands as the developer's own accounts (tools/builder-publish.mjs)
@@ -494,7 +495,17 @@ const buildMode = new BuildMode({
 registerBuilderCommands(commands, {
   base: data as unknown as WorldData,
   caller: () => (game.inCar && game.pcar ? game.pcar : player),
-  save: saveBuildingEdits,
+  // the console's save shows at once too: the edit joins the applied list, and the preview is redrawn from it
+  save: async edits => {
+    try {
+      await saveBuildingEdits(edits);
+    } catch (err) {
+      console.warn('Builder: save failed', err);
+      throw err;
+    }
+    appliedEdits.push(...edits);
+    buildingsChanged(buildMode.pending);
+  },
   toggleMode: () => buildMode.toggle(),
 });
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
