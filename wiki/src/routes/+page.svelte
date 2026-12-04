@@ -3,13 +3,16 @@
 <script lang="ts">
 import ArrowDown from '@lucide/svelte/icons/arrow-down';
 import BookOpen from '@lucide/svelte/icons/book-open';
+import Car from '@lucide/svelte/icons/car';
 import Cat from '@lucide/svelte/icons/cat';
+import Gauge from '@lucide/svelte/icons/gauge';
 import House from '@lucide/svelte/icons/house';
 import MapIcon from '@lucide/svelte/icons/map';
 import MapPin from '@lucide/svelte/icons/map-pin';
 import Play from '@lucide/svelte/icons/play';
 import Siren from '@lucide/svelte/icons/siren';
 import Smartphone from '@lucide/svelte/icons/smartphone';
+import Sun from '@lucide/svelte/icons/sun';
 import Tractor from '@lucide/svelte/icons/tractor';
 import { SAFE_S, SAFE_SEEN_M, SAFEHOUSES } from '#game/places';
 import { EVADE_DIST_M, EVADE_S } from '#game/police';
@@ -51,6 +54,21 @@ const FEATURES = [
     icon: Cat,
     title: 'Cats',
     text: "They live around the village. Some let you pet them. Some don't. A treat helps.",
+  },
+  {
+    icon: Car,
+    title: 'Skroten, the scrapyard',
+    text: "Sell a stolen car at Skroten. Plåt-Pelle's lift mends, sprays and reinforces cars, and the lot sells them.",
+  },
+  {
+    icon: Gauge,
+    title: 'Drift and boost',
+    text: 'Hold Space at speed to slide. Let go once the sparks turn blue or orange, for a boost.',
+  },
+  {
+    icon: Sun,
+    title: 'A day in Vrigstad',
+    text: 'The day runs from dawn to dusk, then the night skips by in a few seconds. Street lamps light up as it gets dark.',
   },
   {
     icon: Smartphone,
