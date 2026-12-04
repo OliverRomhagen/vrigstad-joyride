@@ -63,7 +63,14 @@ green and white trainers for the EPA gang.
 cream tee under a cropped leather jacket, his turn-ups, a headscarf the rust of his fox tail, and cat-eye sunglasses
 of her own. Light on top over dark for him, dark over light for her, so the pair tells apart in grey too.
 
-![The raggarbrud and the raggare](people-d-raggare-brud.png)
+**Wagge and Conny:** the tall raggare has a sidekick, Conny, 1.70 m with a mullet: a pear where Wagge is an
+inverted triangle, wide at the hips with the belly out front, his cream tee riding up over the belt, and a denim vest
+that won't close over it, with the rust fox of Wagge's tail sewn on its back, where the chase camera sees it. The
+nicknames wink at Ronny & Ragge without using their names or likeness.
+
+![The raggarbrud, Wagge and Conny](people-d-raggare-brud.png)
+![From behind: the rust ties the three together](people-d-back-side-raggare-brud.png)
+![Side-on, in solid black](people-d-silhouette-side-raggare-brud.png)
 
 **The pensioners' couple, from a made-up village club** (*Pigga Pensionärer i Vrigstad*, the art-director's
 suggestion; no real organisation's name or badge): matching lilac windbreakers with a cream band and a pin. She rolls
