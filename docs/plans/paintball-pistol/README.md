@@ -46,8 +46,9 @@ What every weapon shares:
 
 - The ammo shows in glass, all of it in the loaded ammo's colour. The drafts show the pink one.
 - Every hose has a clamp ring at each end.
-- A tier means the same for every maker. Tier 1 is the bare gun, with steel fittings. Tier 2 has the maker's full
-  kit. Tier 3 has brass and one part that visibly works: a crank, spinning barrels, two legs.
+- A tier, a default build, looks the same way for every maker. Tier 1 is the bare gun, with steel fittings. Tier 2
+  has the maker's full kit. Tier 3 has brass and one part that visibly works: a crank, spinning barrels, two legs.
+  More parts don't make it strictly better: each build trades something for what it adds.
 - A legendary is gold leaf, with one twist of its own. Gold is on nothing else.
 
 The art direction came from the repo's `art-director` agent.
@@ -170,7 +171,8 @@ right side, her name is painted on a cream band on the butt, and the stirrup at 
 
 ## The shovel (Smedjan)
 
-The first melee weapon, and what you dig treasure up with, so each tier digs better.
+The first melee weapon, and what you dig treasure up with; each tier digs differently, and the third finds treasure
+with its dowsing rod.
 
 **Shovel 1** has an ash shaft, a flat galvanised blade and a wrap of black tape.
 
@@ -231,7 +233,7 @@ also be exported to GLB and opened in Blender to sculpt by hand.
 Where these drafts are meant to go. A plan, not a decision: nothing here is built.
 
 The game has eleven weapons today, each a dark box in the hand. The plan is to cut the guns to four, each with three
-tiers and a legendary you find rather than upgrade to, and to keep today's names where they fit:
+tiers (default builds, as the workshop has them) and a legendary you find, and to keep today's names where they fit:
 
 | Gun | Tier 1 | Tier 2 | Tier 3 | Legendary |
 |---|---|---|---|---|
@@ -250,18 +252,18 @@ of their own: Dunken from EPA-gänget, Kassettbandaren from Moheda's raggare, an
 The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun; the fotanglar fit best thrown
 out of a car in a chase. The shovel is the first melee weapon (#338).
 
-How they're meant to play, from the `game-designer` agent: the gun is how it shoots, and a tier only makes it better
-at that. The ammo, its colour, is what a hit does. A mod at Plåt-Pelle (#610) only unlocks another ammo for a gun,
-not a third thing to upgrade. A legendary keeps one twist: Trisspuffran's jackpot, Guldärtpuffran's homing peas.
+How they're meant to play, from the `game-designer` agent: the gun is how it shoots, and a tier is another build of
+it, none strictly better: each trades something for what it adds. The ammo, its colour, is what a hit does. A mod at
+Plåt-Pelle (#610) only unlocks another ammo for a gun, not a third thing to upgrade. A legendary keeps one twist: Trisspuffran's jackpot, Guldärtpuffran's homing peas.
 
 ## To decide
 
 The plan's questions come first: nothing like it exists in the game yet, so they are settled before any of it is built.
 
-- Whether the tiers are the way to go, whether a tier is an upgrade of the gun you own or a weapon of its own, and
-  what in the game moves you from one to the next. Where each legendary is found.
+- Decided on 2026-12-04, in the model review (#1026): a tier is a default build of swappable parts, none strictly
+  better, not an upgrade. Still open: how you get parts, and where each legendary is found.
 - How a weapon names its model, which the first model in the hand sets for every later one.
-- What the empty names in the table are, what each tier does better than the one before, and what each of the four
+- What the empty names in the table are, what each tier trades against the others, and what each of the four
   guns does that the others don't.
 - Trisspuffran's odds and prizes: how often a shot wins, and whether kronor from it upset the economy.
 - Size: from the back of the body to the muzzle, the pistol is about 0.31 m at tier 1 and 0.38 to 0.39 m at tiers 2
