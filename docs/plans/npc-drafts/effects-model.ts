@@ -16,8 +16,9 @@ export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
 /**
  * How the effects look. SOFT: see-through boxes that drift and fade (the first draft). COMIC: flat cut-out stickers
  * with the models' ink round them and a sound-effect word, Scott Pilgrim's comic panels over the 3D. INKED: the boxes,
- * solid and inked like the models. MIXED: the inked boxes, with the comic word on the big moments. All but SOFT move
- * in steps, COMIC_FPS a second, and pop in and out instead of fading, as a comic's panels do.
+ * solid and inked like the models. MIXED: the inked boxes, with the comic word on the big moments. The comic word comes
+ * with impact lines, and a gas with stink lines. All but SOFT pop in and out instead of fading, as a comic's panels do,
+ * and boil: they move smoothly, while their drawing wobbles BOIL_FPS times a second.
  */
 export const EffectStyle = { SOFT: 'soft', COMIC: 'comic', INKED: 'inked', MIXED: 'mixed' } as const;
 export type EffectStyle = (typeof EffectStyle)[keyof typeof EffectStyle];
@@ -27,7 +28,6 @@ export const EFFECT_STYLE_NAMES: Record<EffectStyle, string> = {
   [EffectStyle.INKED]: 'Inked boxes',
   [EffectStyle.MIXED]: 'Inked boxes and words',
 };
-const COMIC_FPS = 12;
 
 type Vec = [x: number, y: number, z: number];
 interface Emitter {
@@ -208,6 +208,36 @@ const word = (text: string, fill: string) =>
     c.fillText(text, 0, 0);
     c.restore();
   });
+// impact lines: the radiating strokes a comic puts behind a POW, round an empty middle the word sits in
+const impactLines = () =>
+  sticker('impact', c => {
+    c.strokeStyle = INK;
+    const strokes = 22;
+    for (let i = 0; i < strokes; i++) {
+      const a = (i / strokes) * Math.PI * 2 + (i % 2) * 0.06,
+        inner = 72 + (i % 3) * 10,
+        outer = 122 - (i % 2) * 16;
+      c.lineWidth = i % 2 ? 5 : 9;
+      c.beginPath();
+      c.moveTo(128 + Math.cos(a) * inner, 128 + Math.sin(a) * inner);
+      c.lineTo(128 + Math.cos(a) * outer, 128 + Math.sin(a) * outer);
+      c.stroke();
+    }
+  });
+// stink lines: three wavy strokes rising off a gas, a comic's sign for a smell, in the gas's colour inked round
+const stinkLines = (colour: string) =>
+  sticker(`stink${colour}`, c => {
+    for (const x of [80, 128, 176]) {
+      c.beginPath();
+      for (let y = 230; y >= 40; y -= 4) c.lineTo(x + Math.sin(y / 22 + x) * 14, y);
+      c.strokeStyle = INK;
+      c.lineWidth = 18;
+      c.stroke();
+      c.strokeStyle = colour;
+      c.lineWidth = 8;
+      c.stroke();
+    }
+  });
 function stickerPiece(material: THREE.SpriteMaterial, sizeM: number) {
   const s = new THREE.Sprite(material);
   s.userData.sizeM = sizeM;
@@ -227,12 +257,23 @@ const ease = (u: number) => 1 - (1 - u) ** 3;
 // a comic's pop: overshoot in, hold, and out quicker than in (exits are quicker and plainer than entrances)
 const pop = (u: number) =>
   u < 0.08 ? (u / 0.08) * 1.2 : u < 0.16 ? 1.2 - ((u - 0.08) / 0.08) * 0.2 : u > 0.9 ? (1 - u) / 0.1 : 1;
+// The boil: a hand-drawn line never sits still, so each piece is a hair bigger or smaller, BOIL_FPS times a second,
+// while its movement stays smooth. Stepping the movement itself (drawn "on twos") read as lag.
+const BOIL_FPS = 8,
+  BOIL_SIZE = 0.07, // ± a share of its size
+  BOIL_TURN_RAD = 0.08; // ± a box's tilt
+const boil = (t: number, i: number) => {
+  const n = Math.sin((Math.floor(t * BOIL_FPS) + 1) * 12.9898 + i * 78.233) * 43758.5453;
+  return n - Math.floor(n) - 0.5;
+};
+const IMPACT_LIFE_S = 0.3; // the impact lines' flash, from the burst on: quicker than the word they frame
 
 function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
   const g = new THREE.Group(),
     time = TIMING[kind],
     comic = style === EffectStyle.COMIC,
-    stepped = style !== EffectStyle.SOFT,
+    popping = style !== EffectStyle.SOFT,
+    words = comic || style === EffectStyle.MIXED,
     pieces: THREE.Object3D[] = [];
   g.position.set(...at);
   for (let i = 0; i < time.PIECES; i++) {
@@ -240,64 +281,85 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     pieces.push(p);
     g.add(p);
   }
-  // the comic word, over the burst, for the comic looks; the notes are their own word
+  // the comic word over the burst, framed by impact lines, and stink lines off a gas; the notes are their own word
   const text = WORDS[kind],
     wordSticker =
-      text && (comic || style === EffectStyle.MIXED)
-        ? stickerPiece(word(text, kind === EffectKind.BASS ? BASS_COLOUR : '#e8b23a'), 0.5)
-        : null;
-  if (wordSticker) g.add(wordSticker);
+      text && words ? stickerPiece(word(text, kind === EffectKind.BASS ? BASS_COLOUR : '#e8b23a'), 0.5) : null,
+    impact = wordSticker ? stickerPiece(impactLines(), 0.9) : null,
+    stink = words && isGas(kind) ? stickerPiece(stinkLines(GAS_COLOUR[kind]), 0.36) : null;
+  for (const [s, order] of [
+    [impact, 1],
+    [wordSticker, 2], // drawn after the lines, so it wins where they meet
+    [stink, 1],
+  ] as const)
+    if (s) {
+      s.renderOrder = order;
+      g.add(s);
+    }
+  const out = kind === EffectKind.FART ? -1 : 1;
 
-  // where piece i is at u (0 to 1 of its life): its position, size and, for SOFT, opacity
-  const place = (m: THREE.Object3D, i: number, u: number) => {
+  // where piece i is at u (0 to 1 of its life) at time t: its position, size and, for SOFT, opacity
+  const place = (m: THREE.Object3D, i: number, u: number, t: number) => {
     const fadeIn = Math.min(1, u / 0.12),
       fadeOut = Math.min(1, (1 - u) / 0.4),
-      side = i % 2 ? 1 : -1;
+      side = i % 2 ? 1 : -1,
+      wobble = popping ? boil(t, i) : 0;
     let grow = 1;
     if (kind === EffectKind.NOTES) {
       // up and out of the speaker, swaying, tipping as it goes
       m.position.set(Math.sin(u * 6 + i) * 0.12, ease(u) * 0.8, ease(u) * 0.35);
-      if (!comic) m.rotation.z = Math.sin(u * 5 + i) * 0.4;
-      grow = stepped ? 1 : 0.4 + 0.6 * fadeIn;
+      if (!comic) m.rotation.z = Math.sin(u * 5 + i) * 0.4 + wobble * BOIL_TURN_RAD * 2;
+      grow = popping ? 1 : 0.4 + 0.6 * fadeIn;
     } else if (kind === EffectKind.BASS) {
       // a square ring the shape of the surround, flying out and growing
       m.position.set(0, 0, ease(u) * 1.4);
+      if (!comic) m.rotation.z = wobble * BOIL_TURN_RAD;
       grow = 0.8 + ease(u) * 1.8;
     } else {
       // a gas cloud: forward and up from the mouth or the horn, back and low from behind, swelling as it goes
-      const out = kind === EffectKind.FART ? -1 : 1,
-        spread = (i / time.PIECES - 0.5) * 0.3,
+      const spread = (i / time.PIECES - 0.5) * 0.3,
         up = kind === EffectKind.FART ? u * 0.1 - u * u * 0.05 : u * 0.35;
       m.position.set(spread + side * u * 0.12, up, out * ease(u) * 0.55);
-      if (!comic) m.rotation.set(u * 2 + i, u * 1.5 + i * 0.7, 0);
+      if (!comic) m.rotation.set(u * 2 + i, u * 1.5 + i * 0.7, wobble * BOIL_TURN_RAD);
       grow = 0.6 + ease(u) * (kind === EffectKind.FART ? 3 : 2.4);
     }
-    const size = (m.userData.sizeM ?? 1) * grow * (stepped ? pop(u) : 1);
+    const size = (m.userData.sizeM ?? 1) * grow * (popping ? pop(u) * (1 + wobble * BOIL_SIZE * 2) : 1);
     m.scale.set(size, size, size);
-    if (!stepped)
+    if (!popping)
       ((m as THREE.Mesh).material as THREE.MeshLambertMaterial).opacity = fadeIn * fadeOut * (isGas(kind) ? 0.85 : 1);
   };
-  g.userData.tick = (t0: number) => {
-    // the stepped looks hold each pose for a twelfth of a second, as a comic's frames do
-    const t = stepped ? Math.floor(t0 * COMIC_FPS) / COMIC_FPS : t0,
-      loop = (t + (OFFSET_S[kind] ?? 0)) % time.PERIOD_S;
+  g.userData.tick = (t: number) => {
+    const loop = (t + (OFFSET_S[kind] ?? 0)) % time.PERIOD_S;
     pieces.forEach((m, i) => {
       const u = (loop - (i / time.PIECES) * time.SPREAD_S) / time.LIFE_S,
         // a stream (the notes) wraps round; a burst waits for the next loop
         v = kind === EffectKind.NOTES ? ((u % 1) + 1) % 1 : u;
       m.visible = v >= 0 && v <= 1;
-      if (m.visible) place(m, i, v);
+      if (m.visible) place(m, i, v, t);
     });
+    const wordAt = (lift: number): Vec => [kind === EffectKind.FART ? -0.25 : 0.25, 0.3 + lift, out * 0.1];
     if (wordSticker) {
-      const u = loop / WORD_LIFE_S;
+      const u = loop / WORD_LIFE_S,
+        size = wordSticker.userData.sizeM * pop(Math.min(u, 1)) * (1 + boil(t, 7) * BOIL_SIZE);
       wordSticker.visible = u <= 1;
-      const size = wordSticker.userData.sizeM * pop(Math.min(u, 1));
       wordSticker.scale.set(size, size * 0.75, 1);
-      wordSticker.position.set(
-        kind === EffectKind.FART ? -0.25 : 0.25,
-        0.3 + u * 0.08,
-        kind === EffectKind.FART ? -0.2 : 0.1,
-      );
+      wordSticker.position.set(...wordAt(u * 0.08));
+    }
+    if (impact) {
+      // a flash of lines round the word as it lands, bursting outwards, gone before the word
+      const u = loop / IMPACT_LIFE_S,
+        size = impact.userData.sizeM * (0.6 + ease(Math.min(u, 1)) * 0.6);
+      impact.visible = u <= 1;
+      impact.scale.set(size, size * 0.75, 1);
+      impact.position.set(...wordAt(0));
+    }
+    if (stink) {
+      // rising off the cloud while it hangs, swaying
+      const u = (loop - time.SPREAD_S) / time.LIFE_S,
+        size = stink.userData.sizeM * pop(Math.max(0, Math.min(u, 1))) * (1 + boil(t, 11) * BOIL_SIZE);
+      stink.visible = u >= 0 && u <= 1;
+      stink.scale.set(size, size, 1);
+      stink.position.set(Math.sin(u * 4) * 0.05, (kind === EffectKind.FART ? 0.25 : 0.5) + u * 0.3, out * 0.45);
     }
   };
   return g;
