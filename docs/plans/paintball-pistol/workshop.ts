@@ -1080,11 +1080,12 @@ const hash = (x: number, y: number, z: number) => {
   return v - Math.floor(v);
 };
 
-/** Darkens a merged geometry's colours: grime low down, wear where the hand goes, blotches here and there. */
-function dirty(geometry: THREE.BufferGeometry) {
-  geometry.computeBoundingBox();
-  const bounds = geometry.boundingBox as THREE.Box3,
-    pos = geometry.attributes.position,
+/**
+ * Darkens a merged geometry's colours: grime low down, wear where the hand goes, blotches here and there. `bounds` is
+ * the whole gun's, so a piece built on its own gets the dirt it would have as part of the gun.
+ */
+function dirty(geometry: THREE.BufferGeometry, bounds: THREE.Box3) {
+  const pos = geometry.attributes.position,
     colour = geometry.attributes.color,
     height = Math.max(0.001, bounds.max.y - bounds.min.y);
   for (let i = 0; i < pos.count; i++) {
@@ -1133,7 +1134,37 @@ function describe(stats: Stats, twists: { says: string }[]): string[] {
   ];
 }
 
-/** The model of a build, the card's lines, and the weapon lab's console line that would build it. */
+/** A slot whose part is built as a piece of its own; the ammo isn't one, its balls are in the glass. */
+type PieceSlot = Exclude<keyof typeof SLOTS, 'ammo'>;
+
+/**
+ * Where each slot's piece goes when a build is pulled apart (m, at full spread), away from the body and clear of the
+ * others: the barrel forwards, the glass and the sight up, the power out to the right where its hose goes in, and the
+ * charm up and back over the hand, since on its own side, the left, the arm would hide it. The body stays put.
+ */
+export const APART_M: Record<PieceSlot, Point> = {
+  body: [0, 0, 0],
+  barrel: [0, 0, -0.15],
+  feed: [0, 0.12, 0.02],
+  power: [0.14, 0, 0.06],
+  sight: [0, 0.22, -0.08],
+  under: [0, -0.13, -0.06],
+  charm: [-0.05, 0.07, 0.13],
+};
+
+/** Moves each piece of a built weapon out along its slot's direction: 0 is the gun together, 1 fully apart. */
+export function pullApart(model: THREE.Group, amount: number) {
+  for (const piece of model.children) {
+    const [x, y, z] = APART_M[piece.name as PieceSlot];
+    piece.position.set(x * amount, y * amount, z * amount);
+  }
+}
+
+/**
+ * The model of a build, the card's lines, and the weapon lab's console line that would build it. The model holds a
+ * group for each slot's part, named for its slot (`pullApart` moves them), with the body's fittings in the body's;
+ * an empty slot has none. In the game a weapon would be merged into one mesh again: the pieces are for looking.
+ */
 export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]; recipe: string } {
   const b = body(build.body, build.gold),
     m = b.mounts,
@@ -1149,15 +1180,29 @@ export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]
       build.charm === Charm.SLOW_SIGN,
     ),
     twists = pieces.flatMap(p => (p.effect.twist ? [p.effect.twist] : [])),
-    { model } = modelOf({
-      name: 'Workshop',
-      parts: [...fittings(m), ...pieces.flatMap(p => p.parts)],
-      glass: fd.glass ?? new THREE.BufferGeometry(),
-    }),
-    gun = model.children[0] as THREE.Mesh;
-  dirty(gun.geometry);
-  // the ammo, bright and clean, in a mesh of its own beside the gun's
-  model.add(new THREE.Mesh(mergeGeo(pieces.flatMap(p => p.ammo ?? [])), gun.material));
+    model = new THREE.Group(),
+    bounds = new THREE.Box3(),
+    bySlot: [PieceSlot, Piece][] = [
+      ['body', { ...b, parts: [...fittings(m), ...b.parts] }],
+      ['barrel', br],
+      ['feed', fd],
+      ['power', pw],
+      ['sight', st],
+      ['under', un],
+      ['charm', ch],
+    ];
+  for (const [slot, piece] of bySlot) {
+    if (!piece.parts.length) continue;
+    const built = modelOf({ name: slot, parts: piece.parts, glass: piece.glass ?? new THREE.BufferGeometry() }).model,
+      gun = built.children[0] as THREE.Mesh;
+    built.name = slot;
+    gun.geometry.computeBoundingBox();
+    bounds.union(gun.geometry.boundingBox as THREE.Box3);
+    // the ammo, bright and clean, in a mesh of its own beside the piece's
+    if (piece.ammo?.length) built.add(new THREE.Mesh(mergeGeo(piece.ammo), gun.material));
+    model.add(built);
+  }
+  for (const piece of model.children) dirty((piece.children[0] as THREE.Mesh).geometry, bounds);
   // before the tokens, so the console line says legendary as the card does
   if (build.gold) twists.push({ says: 'gold leaf: a legendary', token: 'legendary' });
   const tokens = [

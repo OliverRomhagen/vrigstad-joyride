@@ -25,6 +25,10 @@ upgrades that multiply what they own), so one foundation could serve both.
 Dirt is painted into the vertex colours once, when a gun is built: grime low down, wear where the hand goes, blotches.
 It costs nothing per frame; the ammo and the glass stay clean, so gegga stays bright.
 
+"Pull apart" in the workshop's panel (`?explode=on`) slides each slot's part out from the body, with its slot and
+name beside it, to see what a build is made of. Each part is a piece of its own for this; in the game a weapon would
+be merged into one mesh again. The tiers below come apart once they're rebuilt as workshop builds (#1046).
+
 ![The workshop: a raggare body with a long barrel, a gumball glass, energy drinks, a super scope and legs](workshop.png)
 ![Default builds and mixes across makers](workshop-builds.png)
 
