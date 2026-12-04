@@ -154,7 +154,7 @@ canvas {
      one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, pelle); ?armed, ?test=silhouette|gray, ?side and ?edges=bevel|round set the switches; ?yaw=20&pitch=8 holds one view.
+     weapon, pelle); ?armed, ?test=silhouette|gray, ?side and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
      The weapons come from the weapon drafts (#868) when they're on this branch; without them, their switch is off. -->
 <nav class="menu"></nav>
 <aside class="options"></aside>
@@ -657,6 +657,7 @@ async function show() {
   renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
   // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
   grid.visible = !built.weapon && !built.unknown && !built.context && state.test !== Test.SILHOUETTE;
+  edgesChoice.hidden = !EDGE_VIEWS.some(view => state.id.startsWith(view));
   for (const [linkId, link] of links)
     if (linkId === state.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -783,6 +784,26 @@ const radios = Object.entries({ [Test.COLOUR]: 'Colour', [Test.SILHOUETTE]: 'Sil
     return l;
   },
 );
+// the edges apply only to the people (the D bodies), alone, in a group or in a street scene: hidden elsewhere
+const EDGE_VIEWS = ['p:', 'g:', 'ctx:'];
+const edgesChoice = fieldset(
+  'Edges',
+  ...Object.entries(EDGES_NAMES).map(([value, label]) => {
+    const l = document.createElement('label'),
+      input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'edges';
+    input.value = value;
+    input.checked = state.edges === value;
+    input.addEventListener('change', () => {
+      state.edges = value;
+      save();
+      show();
+    });
+    l.append(input, label);
+    return l;
+  }),
+);
 options.append(
   fieldset(
     'Show',
@@ -790,24 +811,7 @@ options.append(
     check('Side-on', 'side'),
   ),
   fieldset('Test', ...radios),
-  fieldset(
-    'Edges',
-    ...Object.entries(EDGES_NAMES).map(([value, label]) => {
-      const l = document.createElement('label'),
-        input = document.createElement('input');
-      input.type = 'radio';
-      input.name = 'edges';
-      input.value = value;
-      input.checked = state.edges === value;
-      input.addEventListener('change', () => {
-        state.edges = value;
-        save();
-        show();
-      });
-      l.append(input, label);
-      return l;
-    }),
-  ),
+  edgesChoice,
 );
 
 // ---------- go ----------
