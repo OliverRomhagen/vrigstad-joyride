@@ -130,7 +130,7 @@ function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: re
     else if (o.op === 'move')
       result = withoutStackedOn(
         o.id,
-        result.map(p => (p.id === o.id ? movedTo(p, o.x, o.z) : p)),
+        result.map(p => (p.id === o.id ? { ...movedTo(p, o.x, o.z), rotationY: o.rotationY ?? p.rotationY } : p)),
       );
   }
   return result.sort(
@@ -163,6 +163,18 @@ function withoutStackedOn(id: string, placements: FurniturePlacement[]) {
 
 /** How many Torget should have, for the report and tests. */
 export const TORGET_TARGETS = { benches: TORGET_BENCHES, bins: TORGET_BINS } as const;
+
+/**
+ * The placements with some override edits applied on top, for the builder's preview (#779): the game's list as it stands
+ * at load, plus the edits not saved yet. Adds and moves are absolute, so applying the same edits twice gives the same list.
+ */
+export function previewFurniture(
+  placements: readonly FurniturePlacement[],
+  edits: readonly FurnitureOverride[],
+): FurniturePlacement[] {
+  const added = edits.flatMap(o => (o.op === 'add' ? [overrideAddition(o)] : []));
+  return applyOverrideEdits([...placements, ...added], edits);
+}
 
 /**
  * Where each lamp's light comes from, in world space, for the day and night cycle (#99); y is above the ground at the

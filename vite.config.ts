@@ -1,9 +1,12 @@
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { insertBuildingEdits, parseBuildingEdits } from './src/world/edits';
+import { insertFurnitureEdits, parseFurnitureEdits } from './src/world/furniture/overrides';
+import { publishBuilderEdits } from './tools/builder-publish';
 
 // The commit a page is built from, shown by the console's fps and in the test hook, so a bug report or a preview
 // screenshot says which build it was. A PR's preview builds GitHub's temporary merge commit, which no one can look
@@ -57,6 +60,73 @@ function rapierAsFile(): Plugin {
   };
 }
 
+// The builder's save (#779, slice 4): the dev server only, so no built page can write to the repo. The game posts one
+// edit; the server checks it, and inserts it above the marker in src/world/edits.ts. Vite then reloads the page.
+function builderSave(): Plugin {
+  const file = fileURLToPath(new URL('./src/world/edits.ts', import.meta.url));
+  const overridesFile = fileURLToPath(new URL('./src/world/furniture/overrides.ts', import.meta.url));
+  return {
+    name: 'builder-save',
+    apply: 'serve',
+    configureServer(server) {
+      // a write to these files would otherwise reload the page (they are imported by the game); the save does its own bookkeeping
+      server.watcher.unwatch([file, overridesFile]);
+      server.middlewares.use('/__builder/edit', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('POST only');
+          return;
+        }
+        let body = '';
+        req.on('data', chunk => (body += chunk));
+        req.on('end', () => {
+          try {
+            // one request for both lists, so the page reloads once: { buildings: [...], furniture: [...] }
+            const { buildings = [], furniture = [] } = JSON.parse(body) as { buildings?: unknown; furniture?: unknown };
+            const houseEdits = parseBuildingEdits(buildings);
+            const furnitureEdits = parseFurnitureEdits(furniture);
+            if (houseEdits.length) writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), houseEdits));
+            if (furnitureEdits.length)
+              writeFileSync(overridesFile, insertFurnitureEdits(readFileSync(overridesFile, 'utf8'), furnitureEdits));
+            // The page already shows these edits, so the save must not reload it: the files are no longer watched
+            // (see configureServer). Their cached copies are marked stale instead, so a later reload reads the new text.
+            for (const f of [file, overridesFile]) {
+              const mod = server.moduleGraph.getModuleById(f);
+              if (mod) server.moduleGraph.invalidateModule(mod);
+            }
+            res.end(`saved ${houseEdits.length} house and ${furnitureEdits.length} furniture edit(s)`);
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(err instanceof Error ? err.message : String(err));
+          }
+        });
+      });
+      // Opens a draft PR with the saved edits, as the developer's own git and gh accounts (tools/builder-publish.mjs)
+      server.middlewares.use('/__builder/publish', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('POST only');
+          return;
+        }
+        let body = '';
+        req.on('data', chunk => (body += chunk));
+        req.on('end', () => {
+          try {
+            const { dryRun = false } = body ? JSON.parse(body) : {};
+            const repo = fileURLToPath(new URL('.', import.meta.url));
+            const out = publishBuilderEdits({ repo, dryRun: dryRun === true });
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(out));
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(err instanceof Error ? err.message : String(err));
+          }
+        });
+      });
+    },
+  };
+}
+
 // The pages live in src/ (index.html is the game, map.html the map). Each page builds to one file in dist/, with
 // everything but the fonts and Rapier inlined, which CI deploys to GitHub Pages (.github/workflows/pages.yml).
 export default defineConfig({
@@ -65,5 +135,5 @@ export default defineConfig({
   // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
   build: { outDir: '../dist', rolldownOptions: { output: { comments: { legal: true } } } },
   // Svelte for the DOM UI over the canvas (src/game/ui/, #51), never for the scene (ARCHITECTURE.md)
-  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile()],
+  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile(), builderSave()],
 });

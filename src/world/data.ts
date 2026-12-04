@@ -10,6 +10,8 @@ export interface Building {
   g?: [number, number, number, number, number];
   /** spire height above the walls (m) */
   s?: number;
+  /** a builder edit's wall colour (edits.ts); never in the data file */
+  colour?: string;
 }
 
 export interface Road {
