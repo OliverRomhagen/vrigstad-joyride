@@ -654,8 +654,9 @@ const EPA_KID_AT_REST: BoxPart[] = [
   [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, '#3fd14a'],
   [0.055, 0.04, 0.055, 0.25, 0.43, 0.08, '#f28dbb'], // a pink band on his can
 ];
-// On his right shoulder, beside his head, its top over his cap: bigger than he can hold, which is the joke. The right
-// hand on a BMX grip taped under it, the left across his chest steadying its inner corner. Arms are steps.
+// How he carries it on his right shoulder, beside his head, its top over his cap: bigger than he can hold, which is
+// the joke. The right hand on the BMX grip under it, the left across his chest steadying its inner corner. Arms are
+// steps. The sub itself is the weapon drafts' Dunken 3 (#868), put in his right hand as every gun is.
 const EPA_KID_ARMED: BoxPart[] = [
   [0.11, 0.24, 0.13, -0.25, 0.77, 0, '#25272b'], // the right upper arm, up under the box,
   [0.1, 0.1, 0.2, -0.28, 0.7, 0.1, '#25272b'], // the forearm forward,
@@ -663,19 +664,6 @@ const EPA_KID_ARMED: BoxPart[] = [
   [0.11, 0.14, 0.2, 0.25, 0.8, 0.08, '#25272b'], // the left upper arm, the elbow forward,
   [0.39, 0.09, 0.1, 0.075, 0.86, 0.2, '#25272b'], // the forearm across his chest,
   [0.08, 0.09, 0.09, -0.13, 0.93, 0.2, SKIN], // the hand on the box's inner corner
-  [0.32, 0.32, 0.46, -0.33, 1.05, 0.04, '#55585e'], // the sub box, in the boot's grey carpet
-  [0.28, 0.04, 0.025, -0.33, 1.17, 0.2825, '#1b1b1b'], // the rubber surround, a square ring proud of the face,
-  [0.28, 0.04, 0.025, -0.33, 0.93, 0.2825, '#1b1b1b'],
-  [0.04, 0.2, 0.025, -0.21, 1.05, 0.2825, '#1b1b1b'],
-  [0.04, 0.2, 0.025, -0.45, 1.05, 0.2825, '#1b1b1b'],
-  [0.2, 0.2, 0.01, -0.33, 1.05, 0.275, '#34363a'], // the cone, sunk inside it,
-  [0.1, 0.1, 0.035, -0.33, 1.05, 0.2875, '#3fd14a'], // and the dust cap out past it, in the gang's green
-  [0.33, 0.33, 0.05, -0.33, 1.05, 0.18, '#a3a6ab'], // a band of gaffer round the box, holding the grip on
-  [0.045, 0.15, 0.045, -0.3, 0.815, 0.18, '#3fd14a'], // the grip: a BMX handlebar grip, taped under it
-  [0.06, 0.05, 0.045, -0.3, 0.86, 0.225, '#1b1b1b'], // the trigger: the amp's bass remote, taped to the grip,
-  [0.03, 0.03, 0.02, -0.3, 0.86, 0.2575, '#b8bcc0'], // its knob, turned all the way up
-  [0.01, 0.08, 0.26, -0.495, 1.08, -0.03, '#f4f1ea'], // a car-audio sticker on the outer side,
-  [0.01, 0.03, 0.16, -0.5, 1.08, -0.04, '#3fd14a'], // its name in green: "3000 W" or the like
   [0.015, 0.39, 0.015, -0.22, 0.705, -0.15, '#e4e4e0'], // the power cable out of the box, down his back,
   [0.1, 0.015, 0.015, -0.17, 0.515, -0.15, '#e4e4e0'],
   [0.1, 0.06, 0.03, -0.07, 0.52, -0.145, '#f28dbb'], // to a pink phone powerbank,
@@ -726,7 +714,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.25, 0.26, 0.24, 0, 1.58, 0.04, SKIN],
       [0.33, 0.32, 0.3, 0, 1.6, -0.02, '#25272b'],
       [0.22, 0.02, 0.12, 0, 1.7, 0.2, '#1b1b1b'],
-      [0.26, 0.03, 0.01, 0, 1.3, 0.131, '#3fd14a'], // the gang's green stripe
+      [0.26, 0.08, 0.01, 0, 1.3, 0.131, '#3fd14a'], // the gang's green stripe, 8 cm so it reads at 20 m
       ...mirrored([0.02, 0.16, 0.02, 0.06, 1.36, 0.14, '#f28dbb']), // pink drawstrings: she chose them
     ],
   },
@@ -746,7 +734,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.5, 0.42, 0.32, 0, 1.1, 0, '#25272b'], // the puffer
       [0.52, 0.04, 0.34, 0, 1.06, 0, '#1b1c1f'], // one quilted rib, so it reads as padded
       [0.32, 0.1, 0.28, 0, 1.34, 0, '#25272b'],
-      [0.24, 0.03, 0.01, 0, 1.18, 0.161, '#3fd14a'],
+      [0.24, 0.08, 0.01, 0, 1.18, 0.161, '#3fd14a'],
       ...mirrored([0.14, 0.42, 0.18, 0.3, 1.08, 0, '#25272b']),
       ...mirrored([0.09, 0.08, 0.1, 0.3, 0.83, 0.01, SKIN]),
       [0.25, 0.27, 0.25, 0, 1.49, 0, '#f28dbb'], // the rosa rånarluva
@@ -768,7 +756,7 @@ const BODIES: Record<AnyKind, Body> = {
     body: [
       [0.4, 0.46, 0.26, 0, 0.66, 0, '#25272b'],
       [0.26, 0.1, 0.1, 0, 0.86, -0.15, '#25272b'],
-      [0.2, 0.03, 0.01, 0, 0.74, 0.131, '#3fd14a'],
+      [0.2, 0.08, 0.01, 0, 0.74, 0.131, '#3fd14a'],
       ...EPA_KID_AT_REST,
       [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
       [0.29, 0.08, 0.27, 0, 1.13, 0, '#1b1b1b'],
@@ -819,7 +807,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.08, 0.08, 0.01, 0.09, 0.7, -0.125, '#6e7380'], // the snus tin's ring
       [0.44, 0.44, 0.27, 0, 0.98, 0, '#25272b'],
       [0.3, 0.1, 0.1, 0, 1.19, -0.15, '#25272b'],
-      [0.26, 0.03, 0.01, 0, 1.05, 0.136, '#3fd14a'],
+      [0.26, 0.08, 0.01, 0, 1.05, 0.136, '#3fd14a'],
       [0.12, 0.44, 0.14, 0.28, 0.97, 0, '#25272b'],
       [0.1, 0.08, 0.11, 0.28, 0.71, 0.02, SKIN],
       [0.03, 0.08, 0.02, 0.28, 0.63, 0.07, '#b8bcc0'], // the EPA's key: steel, never gold
