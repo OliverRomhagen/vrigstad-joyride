@@ -153,27 +153,26 @@ const boxesOf = (kind: EffectKind, i: number): BoxPart[] =>
 
 // See-through for SOFT, so each fades on its own; solid for the inked looks, so the game's toon pass inks them as it
 // does the models (it inks only solid materials)
+// Each piece's shape is built once for every effect that shows it (a note in one colour, a ring, a puff), so the toon
+// pass inks it once too: its ink lines are cached by geometry. A see-through piece fades on its own, so its material is
+// its own.
+const pieceGeos = new Map<string, THREE.BufferGeometry>();
 function boxPiece(kind: EffectKind, i: number, solid: boolean) {
-  return new THREE.Mesh(
-    boxGeo(boxesOf(kind, i)),
+  const boxes = boxesOf(kind, i),
+    key = JSON.stringify(boxes),
+    geo = pieceGeos.get(key) ?? boxGeo(boxes);
+  pieceGeos.set(key, geo);
+  const m = new THREE.Mesh(
+    geo,
     solid ? paintMat : new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
   );
+  m.castShadow = solid;
+  m.receiveShadow = true;
+  m.userData.shared = true; // the shape is shared; only a see-through piece's own material goes with it
+  m.userData.owned = solid ? [] : [m.material];
+  return m;
 }
 
-const _note = (fill: string) =>
-  sticker(`note${fill}`, c =>
-    inked(c, fill, [
-      cx => cx.ellipse(100, 190, 46, 32, -0.4, 0, Math.PI * 2),
-      cx => cx.rect(130, 40, 20, 150),
-      cx => {
-        cx.moveTo(140, 40);
-        cx.lineTo(210, 80);
-        cx.lineTo(210, 110);
-        cx.lineTo(140, 75);
-        cx.closePath();
-      },
-    ]),
-  );
 // The bass ring: a real slow-vehicle triangle, the one every EPA must carry and #868's weapons wear, flying out of the
 // speaker. A frame with thickness, its red border outside and its orange-red band inside, solid and inked by the toon
 // pass like the models, so it reads from every side (two crossed flat pictures read as one merged shape). Built once,
@@ -342,20 +341,20 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     round = now;
     const wordSticker = wordStickers.length ? wordStickers[pick(now, wordStickers.length)] : null;
     for (const w of wordStickers) w.visible = false;
-    pieces.forEach((m, i) => {
-      const u = (loop - (i / time.PIECES) * time.SPREAD_S) / time.LIFE_S,
+    for (let i = 0; i < pieces.length; i++) {
+      const m = pieces[i],
+        u = (loop - (i / time.PIECES) * time.SPREAD_S) / time.LIFE_S,
         // a stream (the notes) wraps round; a burst waits for the next loop
         v = kind === EffectKind.NOTES ? ((u % 1) + 1) % 1 : u;
       m.visible = v >= 0 && v <= 1;
       if (m.visible) place(m, i, v, t);
-    });
-    const wordAt = (lift: number): Vec => [kind === EffectKind.FART ? -0.25 : 0.25, 0.3 + lift, out * 0.1];
+    }
     if (wordSticker) {
       const u = loop / WORD_LIFE_S,
         size = wordSticker.userData.sizeM * pop(Math.min(u, 1)) * (1 + boil(t, 7) * BOIL_SIZE);
       wordSticker.visible = u <= 1;
       wordSticker.scale.set(size, size * 0.75, 1);
-      wordSticker.position.set(...wordAt(u * 0.08));
+      wordSticker.position.set(kind === EffectKind.FART ? -0.25 : 0.25, 0.3 + u * 0.08, out * 0.1);
     }
     if (raySet && shot)
       for (const r of shot.list) {
@@ -482,6 +481,9 @@ export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
     r.mesh.position.set(x, top, z);
     g.add(r.mesh);
   }
+  eyes.receiveShadow = true;
+  eyes.userData.shared = true; // KO_EYES is every knockout's: only this one's shape goes with it
+  eyes.userData.owned = [eyes.geometry];
   g.add(...stars, eyes);
   let round = -1;
   g.userData[TICK_EFFECTS] = (t: number) => {
@@ -499,8 +501,9 @@ export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
       r.mesh.position.set(x, top, z).addScaledVector(r.dir, tail * r.reach);
       r.mesh.scale.set(width, Math.max((head - tail) * r.reach, 0.001), width);
     }
-    stars.forEach((s, i) => {
-      const a = t * KO.STAR_TURN_RAD_S + (i / 3) * Math.PI * 2,
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i],
+        a = t * KO.STAR_TURN_RAD_S + (i / 3) * Math.PI * 2,
         // in with a pop over the first 0.2 s, out over the last 0.12 s, a hand-drawn wobble between
         inS = loop - KO.OUT_S[0],
         leftS = KO.OUT_S[1] - loop,
@@ -513,7 +516,7 @@ export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
         z + Math.sin(a) * KO.STAR_ORBIT_M,
       );
       s.scale.set(size, size, 1);
-    });
+    }
     eyes.visible = out;
   };
   return g;
