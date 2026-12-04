@@ -14,7 +14,7 @@ const shots = require('./shots');
     if (want.length && !want.some(w => s.name.startsWith(w))) continue;
     const dir = path.join(WORK, 'frames', s.name);
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-    const t0 = Date.now(), { browser, page } = await open({ file }), ev = {};
+    const t0 = Date.now(), { browser, page } = await open({ file, query: s.query }), ev = {};
     await page.evaluate(s.setup);
     await modelsReady(page);
     for (let i = 0; i < s.n; i++) {

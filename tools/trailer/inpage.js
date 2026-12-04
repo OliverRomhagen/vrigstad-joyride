@@ -1,6 +1,8 @@
 // Runs inside the game page: helpers for scripted shots (overlays, autopilot, staging, camera rigs).
 (() => {
   const G = window.__G;
+  // headless Chrome grants and then drops the mouse lock; the game answers a dropped lock by pausing, which would freeze the shot
+  Element.prototype.requestPointerLock = () => {};
   const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   // k: a shot's progress, 0 to 1; its camera already runs while the setup steps frames, before __frame sets it
@@ -25,6 +27,8 @@
   #tx .card .rule { width: 120px; height: 5px; background: #f2c230; margin: 26px auto 0; }
   #tx .card .url { margin-top: 22px; font: 500 20px "Barlow", sans-serif; letter-spacing: .06em; color: rgba(244,241,230,.75); }
   body.cine #ui, body.cine #prompt, body.cine #toast, body.cine #hide, body.cine #intro { display: none !important; }
+  /* the pause menu (and the settings panel in it) never belongs in a capture, cine or not */
+  #pause { display: none !important; }
   /* keep the game's HUD inside the letterbox */
   #ui { padding-block: calc(9.5vh + 12px) !important; }
   #prompt { bottom: calc(9.5vh + 14px) !important; }
