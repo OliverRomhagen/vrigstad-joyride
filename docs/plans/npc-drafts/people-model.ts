@@ -724,7 +724,7 @@ const BODIES: Record<AnyKind, Body> = {
   },
   // The EPA gang goes about in threes: dark hoodies, spotless white trainers and one green stripe each. 1.62 m, a
   // cropped puffer, wide on top over slim legs and platform trainers, a pink balaclava and a ponytail out the back.
-  // A nod to Fröken Snusk, which needs the maintainers' go-ahead before it ships (AGENTS.md, Language and tone).
+  // A nod to Fröken Snusk, with the maintainers' go-ahead (AGENTS.md, Language and tone).
   [BodyKind.EPA_GIRL]: {
     hipY: 0.82,
     legX: 0.09,
@@ -953,7 +953,7 @@ const BODIES: Record<AnyKind, Body> = {
   },
   // 1.97 m with the quiff and stooped like the pensioners, each part higher up sitting further forward: the raggare's
   // legend, retired, a tribute to Småland's raggare rock, invented, with none of a real singer's name, face or lyrics
-  // (it needs the maintainers' go-ahead before it ships, as a real person would: AGENTS.md, Language and tone). A black
+  // (with the maintainers' go-ahead, as a real person needs: AGENTS.md, Language and tone). A black
   // leather jacket open over the pair's cream tee, Wagge's turn-ups, and snakeskin boots. Pigga Pensionärer's lilac
   // windbreaker is knotted round his waist, with the club's pin on his lapel. Where the club has a walker, he has a
   // chrome mic stand for a walking stick, the mic still on top at mouth height, and a fox tail tied to its clip as on a
