@@ -424,6 +424,15 @@ describe('BoundaryIndex', () => {
     expect(index.touching(29.45, 0, 0.5)).toBe(0); // 0.55 m out: it touched before, when either side counted
   });
 
+  it('counts a slim hedge, at a mailbox, only where it is drawn: the inner half of a full one', () => {
+    const slim = new BoundaryIndex([{ kind: BoundaryKind.HEDGE, p: [0, 0, 20, 0], inward: 1, slim: true }]);
+    expect(index.touching(15, -0.3, 0.5)).toBe(1 << BoundaryKind.HEDGE); // a full one reaches out to the line
+    expect(slim.touching(15, -0.3, 0.5)).toBe(0); // a slim one starts 0.375 m in from it
+    expect(slim.touching(15, 0, 0.5)).toBe(1 << BoundaryKind.HEDGE);
+    expect(slim.touching(15, 1.2, 0.5)).toBe(1 << BoundaryKind.HEDGE); // its inner face is a full one's, 0.75 m in
+    expect(slim.touching(15, 1.3, 0.5)).toBe(0);
+  });
+
   it('stops counting a fence panel where it stood once knocked off, and only that panel', () => {
     // a picket fence along x = 30, its plot to the east, and a neighbour's back to back on the same line, to the west
     const fences = new BoundaryIndex([
