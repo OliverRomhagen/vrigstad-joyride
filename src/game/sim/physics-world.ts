@@ -298,13 +298,14 @@ export class PhysicsWorld {
   private readonly prevPose: Float64Array;
   private readonly hasPrev: Uint8Array;
   /**
-   * For addPushBack, each prop a car pushed: the step that was, its speed along the car's way then (m/s), and what of
-   * the momentum it took in that step (N·s) its contacts haven't counted yet: a lamp's pole and arm are two contacts,
-   * and they share one prop's take
+   * For addPushBack, each prop a car pushed: the step that was, and what of the momentum it took in that step (N·s)
+   * its contacts haven't counted yet: a lamp's pole and arm are two contacts, and they share one prop's take
    */
   private readonly pushedAtStepByProp: Float64Array;
-  private readonly pushedSpeedByProp: Float64Array;
   private readonly pushLeftByProp: Float64Array;
+  /** each loose prop's horizontal velocity (x, z) just before a step, and the step that was, for addPushBack */
+  private readonly preVelByProp: Float64Array;
+  private readonly preVelAtStepByProp: Float64Array;
   /**
    * where each prop stands now, 4 numbers a prop (x, the middle's y, z, rotationY): where its spec puts it, or for one
    * that moves, where `moveStanding` last put it
@@ -406,7 +407,8 @@ export class PhysicsWorld {
     this.prevPose = new Float64Array(props.length * 7);
     this.hasPrev = new Uint8Array(props.length);
     this.pushedAtStepByProp = new Float64Array(props.length).fill(-2);
-    this.pushedSpeedByProp = new Float64Array(props.length);
+    this.preVelByProp = new Float64Array(props.length * 2);
+    this.preVelAtStepByProp = new Float64Array(props.length).fill(-2);
     this.pushLeftByProp = new Float64Array(props.length);
     this.goesBackByProp = new Uint8Array(props.length);
     this.looseAtStepByProp = new Uint32Array(props.length);
@@ -654,7 +656,10 @@ export class PhysicsWorld {
       this.loosenAhead(t.x, t.z, t.angle, t, Math.hypot(t.x - t.fromX, t.z - t.fromZ));
     }
     for (const i of this.movers) this.moveMover(i);
-    for (const i of this.loosened) this.keepPrev(i);
+    for (const i of this.loosened) {
+      this.keepPrev(i);
+      this.keepPreVel(i);
+    }
     this.world.step(this.events);
     this.dampRolls();
     this.events.drainCollisionEvents(this.loosenTouched);
@@ -1189,7 +1194,7 @@ export class PhysicsWorld {
    * sign. Each contact counts only when it opposes the move: one that would speed the car up counts for nothing.
    *
    * It counts no more than the momentum the prop took along the car's way in this step: its speed now against its speed
-   * after the step before, or none if no car pushed it then. A prop pinned against the ground or a wall, or one already
+   * just before the step (`preVelByProp`), whether or not a contact was reported then. A prop pinned against the ground or a wall, or one already
    * pushed along at the car's speed, takes next to none, and the solver's push to part them, which grows for as long as
    * the car drives into it, isn't the car's loss: otherwise a car pushing a fallen lamp post stops dead with its foot
    * down. And as the car is kinematic, Rapier hands the prop the impulse of a car that weighs without end: shared as
@@ -1213,9 +1218,9 @@ export class PhysicsWorld {
       // the prop's first contact this step: what it took since the step before, which its contacts share
       const vel = prop.linvel(_vel),
         speed = vel.x * t.dirX + vel.z * t.dirZ,
-        before = this.pushedAtStepByProp[i] === this.stepCount - 1 ? this.pushedSpeedByProp[i]! : 0;
+        had = this.preVelAtStepByProp[i] === this.stepCount,
+        before = had ? this.preVelByProp[i * 2]! * t.dirX + this.preVelByProp[i * 2 + 1]! * t.dirZ : 0;
       this.pushedAtStepByProp[i] = this.stepCount;
-      this.pushedSpeedByProp[i] = speed;
       this.pushLeftByProp[i] = m * Math.max(0, speed - before);
     }
     const counted = Math.min(against, this.pushLeftByProp[i]!),
@@ -1343,6 +1348,16 @@ export class PhysicsWorld {
       if (Math.hypot(at.x - x, at.z - z) < clearPropM) return false;
     }
     return true;
+  }
+
+  /** Keeps prop i's velocity before the step about to run, for addPushBack. */
+  private keepPreVel(i: number) {
+    const body = this.propBodies[i];
+    if (!body) return;
+    const v = body.linvel(_vel);
+    this.preVelByProp[i * 2] = v.x;
+    this.preVelByProp[i * 2 + 1] = v.z;
+    this.preVelAtStepByProp[i] = this.stepCount;
   }
 
   /** Keeps prop i's pose before the step about to run, for drawnPose. */
