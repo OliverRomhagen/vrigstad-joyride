@@ -164,7 +164,10 @@ function withoutStackedOn(id: string, placements: FurniturePlacement[]) {
 /** How many Torget should have, for the report and tests. */
 export const TORGET_TARGETS = { benches: TORGET_BENCHES, bins: TORGET_BINS } as const;
 
-/** Where each lamp's light comes from, in world space, for the day and night cycle (#99); y is above the ground. */
+/**
+ * Where each lamp's light comes from, in world space, for the day and night cycle (#99); y is above the ground at the
+ * pole's foot (footX, footZ), which is the ground the lamp stands on, not the ground under the head.
+ */
 export function lampEmitters(placements: readonly FurniturePlacement[]) {
   return placements
     .filter(p => p.kind === 'street-lamp')
@@ -179,6 +182,8 @@ export function lampEmitters(placements: readonly FurniturePlacement[]) {
         x: p.x + ox * c + oz * s,
         y: oy,
         z: p.z - ox * s + oz * c,
+        footX: p.x,
+        footZ: p.z,
         direction: e.direction,
         coneDeg: e.coneDeg,
         rangeM: e.rangeM,
