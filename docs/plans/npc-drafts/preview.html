@@ -163,6 +163,7 @@ canvas {
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { INK_FLAG } from '/src/game/render/ink-flag.ts';
+import { paintMat } from '/src/game/render/models.ts';
 import { platPelle } from '/src/game/render/skroten.ts';
 import { gameLights, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
 import { ToonStyle } from '/src/game/render/toon-style.ts';
@@ -381,15 +382,25 @@ function rowBySize(models, gapM = 0.6) {
 
 // ---------- in context: the cast beside a GLB car and a house, as the game draws them ----------
 const VOLVO_PAINT = '#27406b'; // one of the Volvo's own colours (VEHICLE_SPECS)
-let windowFrames = null; // the house's 3D window frames, placed by the camera each frame as the game does
+let windowFrames = null; // the shown house's 3D window frames, placed by the camera each frame as the game does
+// one loader for the page, so the GLB is fetched and parsed once, however often the scene is picked
+const vehicles = new VehicleVisuals(false);
 async function volvo() {
   const def = vehicleDefinition('volvo240');
   // the registry's url is relative to the game's page; this page is served from the repo's root
-  const car = (await new VehicleVisuals(false).template({ id: def.id, url: `/src/public/${def.url}` })).clone(true);
+  const car = (await vehicles.template({ id: def.id, url: `/src/public/${def.url}` })).clone(true);
+  // its geometry and materials are the loader's, shared by every clone: freed with nothing but its own paint
+  car.userData.shared = true;
+  car.userData.owned = [];
   car.traverse(n => {
-    if (!n.isMesh || !isPaintedPanel(n.name)) return;
+    if (!n.isMesh) return;
+    // as the game decides (VehicleVisuals): glass casts no shadow
+    n.castShadow = !n.name.startsWith('glass_');
+    n.receiveShadow = true;
+    if (!isPaintedPanel(n.name)) return;
     n.material = n.material.clone();
     n.material.color.copy(col(VOLVO_PAINT));
+    car.userData.owned.push(n.material);
   });
   return car;
 }
@@ -397,7 +408,8 @@ function house() {
   // a 10 × 8 m two-storey house with a gable roof, through the game's own builder, given a world of one building
   const village = new THREE.Group(),
     footprint = [-5, -4, -5, 4, 5, 4, 5, -4];
-  windowFrames = addBuildings(
+  village.userData.ownShadows = true; // the builder sets who casts and who takes shadows; the page leaves them
+  const frames = addBuildings(
     village,
     { b: [{ p: footprint, h: 5.5, k: 0, g: [-5, 0, 5, 0, 4] }] },
     { heightAt: () => 0 },
@@ -411,13 +423,14 @@ function house() {
       windowFramesM: 80,
     },
   );
-  return village;
+  return { village, frames };
 }
 async function inContext() {
   const g = new THREE.Group(),
     people = row([K.JAGARE, K.EPA_GIRL, K.RAGGARE].map(k => villager('d', k))),
     car = await volvo(),
-    home = house(),
+    { village: home, frames } = house(),
+    // the lawn isn't inked (the game never inks the ground), so it lies outside the stage, added in show()
     grass = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2),
       new THREE.MeshLambertMaterial({ color: col('#7d8f5a') }),
@@ -426,9 +439,12 @@ async function inContext() {
   car.position.set(4, 0, 0.6);
   home.position.set(0.5, 0, -9);
   grass.position.y = -0.005; // the house's walls run on below the ground, as in the game
-  g.add(people, car, home, grass);
+  grass.receiveShadow = true;
+  g.add(people, car, home);
   return {
     model: g,
+    lawn: grass,
+    frames,
     caption: 'By a Volvo 240 and a house, as the game draws them',
     context: true,
     fit: [people, car], // framed on the people and the car, as the chase camera sees a street; the house stands behind
@@ -512,21 +528,66 @@ const _seenFrom = new THREE.Vector3(),
   _size = new THREE.Vector3();
 let shown = null;
 
+// The page's own models get shadows here; a part whose builder already chose (the car, the house) keeps its choice.
+function prepareTree(o) {
+  if (o.userData.shared || o.userData.ownShadows) return;
+  prepare(o);
+  for (const child of o.children) prepareTree(child);
+}
+// Frees what a model owns and nothing the game still uses: not the materials every box model shares (paintMat), not
+// geometry the next model already uses (personParts caches its body and legs), and of a GLB car only its own paint,
+// as its geometry and materials are the loader's, shared by every clone. A material's textures go with it.
+const SHARED = new Set([paintMat, black]);
+function release(o, keep) {
+  if (o.userData.shared) {
+    for (const m of o.userData.owned ?? []) m.dispose();
+    return;
+  }
+  // the ink lines under a mesh are ToonStyle's, cached and sharing one material: it frees them itself
+  if (o.isMesh) {
+    if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
+    for (const m of [o.material].flat())
+      if (m && !SHARED.has(m) && !keep.has(m)) {
+        m.map?.dispose();
+        m.dispose();
+      }
+  }
+  for (const child of o.children) release(child, keep);
+}
+const inUse = model => {
+  const used = new Set();
+  model.traverse(o => {
+    if (o.geometry) used.add(o.geometry);
+    for (const m of [o.material ?? []].flat()) used.add(m);
+  });
+  return used;
+};
+let lawn = null; // a context scene's ground, outside the inked stage
+
 let showing = 0; // which call of show() is the latest, so a car still loading for an earlier pick is dropped
 async function show() {
   const ticket = ++showing,
     built = await build(state.id);
-  if (ticket !== showing) return;
+  if (ticket !== showing) {
+    // picked away from while it loaded: free it, never show it
+    release(built.model, inUse(shown ?? new THREE.Group()));
+    if (built.lawn) release(built.lawn, new Set());
+    return;
+  }
+  const keep = inUse(built.model);
   if (shown) {
     stage.remove(shown);
-    shown.traverse(part => {
-      part.geometry?.dispose();
-      if (part.isMesh && part.material !== black) for (const m of [part.material].flat()) m.dispose();
-    });
+    release(shown, keep);
   }
-  if (!built.context) windowFrames = null; // only the house has window frames to place
+  if (lawn) {
+    scene.remove(lawn);
+    release(lawn, keep);
+  }
+  lawn = built.lawn ?? null;
+  if (lawn) scene.add(lawn);
+  windowFrames = built.frames ?? null; // only a house has window frames to place
   shown = built.model;
-  shown.traverse(prepare);
+  prepareTree(shown);
   stage.add(shown);
   renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
   // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
@@ -534,13 +595,13 @@ async function show() {
   for (const [linkId, link] of links)
     if (linkId === state.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
+  shownBuilt = built; // before the unknown case, so a resize never frames the model this replaced
   if (built.unknown) {
     caption.textContent = built.caption;
     return;
   }
   // a single model turns by itself, a row stands still; never by itself with reduced motion or a held view
   controls.autoRotate = !built.group && !q.has('yaw') && !calm;
-  shownBuilt = built;
   frame(built);
 }
 let shownBuilt = null;
@@ -683,7 +744,7 @@ renderer.setAnimationLoop(() => {
   const silhouette = state.test === Test.SILHOUETTE;
   scene.overrideMaterial = silhouette ? black : null;
   toonStyle.ink = !silhouette;
-  ground.visible = !silhouette;
+  ground.visible = !silhouette && !lawn; // a lawn takes its own shadows; both would draw each one twice
   windowFrames?.update(camera.position.x, camera.position.z);
   toonStyle.render(scene, camera);
   window.__drawn = true;
