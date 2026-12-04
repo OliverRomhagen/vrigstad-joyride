@@ -1011,10 +1011,9 @@ renderer.setAnimationLoop(() => {
   toonStyle.render(scene, camera);
   drawMs += (performance.now() - now - drawMs) * 0.2;
   drawsThisSecond++;
-  showCost();
   window.__drawn = true;
 });
-// written only when the text changes, so a still view touches the page no more than once a second
+// written once a second, and only when the text changes, so the line itself never costs a frame
 function showCost() {
   const { calls, triangles } = renderer.info.render;
   const text = `${calls} draw calls · ${triangles.toLocaleString('en')} triangles · ${drawsPerSecond} draws/s · ${drawMs.toFixed(1)} ms each`;
