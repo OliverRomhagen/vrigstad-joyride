@@ -401,13 +401,27 @@ nav {
   background: linear-gradient(-90deg, rgba(31, 95, 168, 0.55), transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* step-end: each side is hard on, then off; the 0.4 s delay puts the right side half a cycle behind the left */
-  .sirens::before,
-  .sirens::after {
-    animation: siren 0.8s step-end infinite;
+  /* step-end: each side is hard on, then off; the 0.4 s delay puts the right side half a cycle behind the left.
+     On the third star each side slides in from its edge (the police arriving), on transform, so the flashes stay on opacity. */
+  .sirens::before {
+    animation:
+      siren 0.8s step-end infinite,
+      siren-in-left 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
   .sirens::after {
-    animation-delay: 0.4s;
+    animation:
+      siren 0.8s step-end 0.4s infinite,
+      siren-in-right 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+@keyframes siren-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes siren-in-right {
+  from {
+    transform: translateX(100%);
   }
 }
 @keyframes siren {
@@ -488,6 +502,33 @@ nav {
   background: var(--road);
   padding: 26px 24px 28px;
   color: var(--gold);
+}
+/* Each row rises into view a beat after the one above it. Scroll-driven, so it needs no script; a browser without
+   scroll timelines shows every card at once, as the page did before. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .grid li {
+      animation: grid-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+    .grid li:nth-child(n + 4) {
+      animation-range: entry 8% entry 43%;
+    }
+    .grid li:nth-child(n + 7) {
+      animation-range: entry 16% entry 51%;
+    }
+  }
+}
+@keyframes grid-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .grid h3 {
   font-size: 1.625rem;
