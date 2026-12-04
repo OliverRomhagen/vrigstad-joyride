@@ -2,8 +2,10 @@
 // and the police, places the camera, updates the HUD and renders. Also the Start button and fitting the canvas.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in the modules it steps.
 import type * as THREE from 'three';
-import { clamp } from '../world/math';
+import type { WorldBounds } from '#world/data';
+import { clamp } from '#world/math';
 import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
+import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
 import type { Input } from './input';
@@ -11,15 +13,19 @@ import type { Places } from './places';
 import { type CarHold, carry, carTopAt, holdCar, hop, type PlayerState, ride, standOn, walk } from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
+import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { PlayerPose } from './render/player-pose';
+import { type Pose, Smoothing } from './render/smoothing';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from './sim/fixed-step';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per car per frame
 const SIGN_S = 0.25; // the street sign, the prompt and the speed plate redraw this often (s)
+const PRUNE_S = 0.5; // the cars left far behind are looked for this often (s): 400 m takes far longer to cover
 const BLINK_S = 0.22; // the police lights change colour this often (s)
 const START_LINE = 'Find a car and press E to take it. Occupied cars always get you a wanted star.';
 
@@ -31,7 +37,7 @@ export interface GameLoopDeps {
   camera: THREE.PerspectiveCamera;
   canvas: HTMLCanvasElement;
   coarse: boolean;
-  half: number; // half the playable square (m)
+  bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
@@ -51,23 +57,32 @@ export interface GameLoopDeps {
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   updateTraffic: Fleet['updateTraffic'];
+  pruneCars(T: Point): void; // takes away the cars left far behind (#70)
   knockedOut(): void;
   hurtPlayer(n: number): void;
   shake(dmg: number): void;
   toast(msg: string, secs?: number): void;
   hideTitleCard(): void; // when titleCardT runs out
-  // stepped every frame, in this order
+  // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
   updateTrisslott(dt: number): void;
+  updateNpcs(T: Point, dt: number): void; // the pedestrians
+  updateCats(T: Point, dt: number): void;
+  updateClosingTime(dt: number): void; // Plåt-Pelle's reminders once Skroten has closed; last in the step
+  drawCats(dt: number, between: CatsBetween): void; // after the cars are placed: a riding cat sits on its car
+  cats: readonly Cat[];
+  // drawing: once a frame, in this order
+  drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
-  updateDriftFx(c: Car | null): void;
+  updateDriftFx(c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
   updateVehicles(T: Point, dt: number): void;
   updateSmoke(dt: number, T: Point): void;
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
   updateConfetti(dt: number): void; // from a trisslott win
-  updateNpcs(T: Point, dt: number): void;
-  updateCats(T: Point, dt: number): void;
+  updateRagdolls(dt: number): void; // the ragdolls, which have their own fixed step, and ?lab=pickadoll's weapons
   updateDrivers(T: Point, dt: number): void;
-  updateBodies(T: Point, dt: number): void; // after every car has moved this frame
+  // after every car has moved this frame; steppedS is the time this frame's steps covered, 0 when none ran: the suspension
+  // reads the cars' speed and turn, which change only on a step, so it moves with the steps rather than in bursts
+  updateBodies(T: Point, steppedS: number): void;
   updateDaylight(dt: number): void; // the time of day: before the camera, which places the sun along its direction
   drawHearts(dt: number): void;
   updateHud(dt: number): void;
@@ -88,19 +103,38 @@ export class GameLoop {
   private readonly g: GameLoopDeps;
   private last = performance.now();
   private runOverAt = -9; // the player's own cooldown for being run over, apart from the cars' crash cooldowns
-  private stood: Car | null = null; // the car you stood on last frame
-  private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last frame, standing or not, and where it was
+  private stood: Car | null = null; // the car you stood on last step
+  private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last step, standing or not, and where it was
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
+  private readonly clock = new FixedStep();
+  private readonly smoothing = new Smoothing();
+  /** where the cats are drawn: between their last two steps, as the cars are */
+  private readonly catsBetween: CatsBetween = {
+    pose: (k, out) => {
+      this.smoothing.between(k, this.clock.alpha, out);
+    },
+    behindS: 0,
+  };
+  private readonly playerOnly: readonly PlayerState[];
+  private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
+  private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
+  private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
+  private wetNow = false; // whether the player stands in water after the last step
+  private chased = false; // whether the police chased you in the last step: their light bars blink while they do
+  private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
+  private pruneT = 0;
   private blinkT = 0;
   private laterLine: string | null = null;
   private style: Pick<ToonStyle, 'render'> | null = null;
-  private readonly frameUpdates: ((dt: number) => void)[] = [];
+  private readonly stepUpdates: ((dt: number) => void)[] = [];
+  private readonly frameUpdates: ((alpha: number) => void)[] = [];
   /** the police lights' phase, so the minimap blinks with them */
   blink = false;
 
   constructor(g: GameLoopDeps) {
     this.g = g;
+    this.playerOnly = [g.player];
   }
 
   /**
@@ -112,11 +146,33 @@ export class GameLoop {
   }
 
   /**
-   * Runs `update` once every frame, after the cars and the people have moved: ?lab=rapier's world (#54), once it has
-   * loaded. Once a frame, not once a fixed step: #49 gives the sim its own steps.
+   * Has the frame place `c`'s meshes where it is, after the steps: the sim calls it when it moves or changes a car (its
+   * paint, or sinking into water). The frame draws a moving car between two steps anyway, so a step placing it would be
+   * work the frame throws away.
    */
-  addFrameUpdate(update: (dt: number) => void) {
+  placeAfterSteps(c: Car) {
+    this.carsToPlace.add(c);
+  }
+
+  /**
+   * Runs `update` at the end of every fixed step, after the cars, the people and the police have moved, with the step's
+   * length (s): Rapier's world (#54), once it has loaded, steps with the game's rules on their one clock.
+   */
+  addStepUpdate(update: (dt: number) => void) {
+    this.stepUpdates.push(update);
+  }
+
+  /**
+   * Runs `update` once every frame, after the steps, with how far the frame is from the last step towards the next, 0
+   * to 1: Rapier's knocked props are drawn that far between their last two steps.
+   */
+  addFrameUpdate(update: (alpha: number) => void) {
     this.frameUpdates.push(update);
+  }
+
+  /** What the camera follows this frame: you or your car, where it is drawn between two steps. */
+  get cameraTarget(): Readonly<Pose> {
+    return this.focus;
   }
 
   /** Whether frames are drawn through a style. */
@@ -144,7 +200,10 @@ export class GameLoop {
     view.camYaw = startCam[0];
     view.camPitch = startCam[1];
     canvas.focus();
-    if ((e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'mouse' : !coarse) input.lockMouse(); // by how Start was pressed: a tap on a touchscreen laptop shouldn't lock
+    const byMouse = (e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'mouse' : !coarse; // by how Start was pressed: a tap on a touchscreen laptop shouldn't lock
+    // A Start tap kept through ?lab=webgpu's renderer start (#870) is replayed after it, maybe past the few seconds a click lets
+    // a page take the pointer: then the lock is left out, and the first click on the game takes it (Input's pointerdown)
+    if (byMouse && (navigator.userActivation?.isActive ?? true)) input.lockMouse();
     toast(START_LINE, 5);
   };
 
@@ -162,6 +221,35 @@ export class GameLoop {
     const g = this.g,
       {
         game,
+        player,
+        cars,
+        input: { keys, joy },
+      } = g;
+    requestAnimationFrame(this.frame);
+    const workStart = performance.now(),
+      frameS = (now - this.last) / 1000,
+      dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
+    this.last = now;
+    if (game.paused) return this.draw(); // a resize clears the canvas, so keep drawing
+    const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
+      my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
+    const steps = this.clock.advance(frameS);
+    for (let n = steps; n > 0; n--) {
+      this.smoothing.remember(cars);
+      this.smoothing.remember(this.playerOnly);
+      this.smoothing.remember(g.cats);
+      this.playerYBefore = player.y;
+      this.step(STEP_S, mx, my);
+    }
+    this.drawFrame(now, dt, steps * STEP_S);
+    g.timeFrame(workStart);
+  };
+
+  /** One fixed step of the game's rules: the clock, health, you, the traffic, the people, the cats and the police. */
+  private step(dt: number, mx: number, my: number) {
+    const g = this.g,
+      {
+        game,
         view,
         player,
         health,
@@ -169,13 +257,6 @@ export class GameLoop {
         cars,
         input: { keys, joy },
       } = g;
-    requestAnimationFrame(this.frame);
-    const workStart = performance.now();
-    const dt = clamp((now - this.last) / 1000, 0, 0.05);
-    this.last = now;
-    if (game.paused) return this.draw(); // a resize clears the canvas, so keep drawing
-    const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
-      my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
     game.clockS += dt;
     if (game.started) regen(health, dt);
     if (health.hp <= 0) g.knockedOut(); // here, not where the hit lands: that can be halfway through moving the car
@@ -185,7 +266,6 @@ export class GameLoop {
     }
     if (game.ramCool > 0) game.ramCool -= dt;
     g.updateTrisslott(dt);
-    g.updatePlaces(dt);
 
     const jump = game.jumpQ;
     game.jumpQ = false;
@@ -194,8 +274,9 @@ export class GameLoop {
       ride(player, game.pcar);
       player.emote = null;
       this.hold.car = this.stood = this.left = null;
+      this.wetNow = false;
     } else {
-      carry(player, this.hold); // the car you're on moved since last frame, and turned (#451)
+      carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
       walk(
         player,
         dt,
@@ -207,7 +288,7 @@ export class GameLoop {
           wet: player.floor === 0 && g.inWater(player.x, player.z), // on a car's roof in the lake, you're dry
           still: game.titleCardT > 0 || !!places.inside,
         },
-        g.half,
+        g.bounds,
       );
       g.collide(player, 0.5);
       let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
@@ -237,7 +318,8 @@ export class GameLoop {
             }
           }
         }
-      const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this frame's move: take-off and wading depth follow where the player stands now
+      const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this step's move: take-off and wading depth follow where the player stands now
+      this.wetNow = wetNow;
       hop(player, dt, jump && !wetNow && !places.inside && game.titleCardT <= 0); // on foot, Space and the touch Brake button jump
       const standing = player.y === player.floor;
       if (this.stood && on !== this.stood) this.left = this.stood; // stepped off it
@@ -248,25 +330,63 @@ export class GameLoop {
       // safehouse end an emote at once (#296)
       const air = player.y > player.floor;
       stepEmote(player, dt, player.speed > 0 || air || wetNow || game.titleCardT > 0 || !!places.inside);
-      const e = player.emote,
-        at = e ? g.pose.emote(e.id, e.t) : g.pose.walk(player.phase, air),
-        lift = player.y + at.lift,
+    }
+    const T = game.inCar && game.pcar ? game.pcar : player;
+    for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
+    this.pruneT -= dt;
+    if (this.pruneT <= 0) {
+      this.pruneT = PRUNE_S;
+      g.pruneCars(T);
+    }
+    g.updateNpcs(T, dt);
+    g.updateCats(T, dt);
+    this.chased = g.wanted.update(dt, T, player.speed);
+    for (const update of this.stepUpdates) update(dt);
+    if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
+  }
+
+  /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. */
+  private drawFrame(now: number, dt: number, steppedS: number) {
+    const g = this.g,
+      { game, player, cars } = g,
+      alpha = this.clock.alpha,
+      at = this.at,
+      focus = this.focus;
+    for (const c of cars) if (this.smoothing.between(c, alpha, at) || this.carsToPlace.has(c)) g.drawCarAt(c, at); // between writes at either way
+    this.carsToPlace.clear();
+    if (game.inCar && game.pcar) {
+      this.smoothing.between(game.pcar, alpha, at);
+      focus.floor = focus.y = 0;
+    } else {
+      this.smoothing.between(player, alpha, at);
+      const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
+        e = player.emote,
+        air = player.y > player.floor,
+        pose = e ? g.pose.emote(e.id, e.t) : g.pose.walk(player.phase, air),
+        lift = y + pose.lift,
         m = player.mesh;
       m.blob.position.y = 0.06 - lift; // the blob shadow stays flat on the ground
-      m.blob.rotation.x = -at.lean;
-      m.position.set(player.x, g.groundAt(player.x, player.z) - (wetNow ? 0.95 : 0) + lift, player.z);
-      m.rotation.set(at.lean, -player.h + at.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
+      m.blob.rotation.x = -pose.lean;
+      m.position.set(at.x, g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + lift, at.z);
+      m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
+      focus.floor = player.floor;
+      focus.y = y;
     }
-    g.updateDriftFx(game.inCar ? game.pcar : null);
+    focus.x = at.x;
+    focus.h = at.h; // the trailer rig's cameras (capture-hook.ts) aim by it
+    focus.z = at.z;
+
     const T = game.inCar && game.pcar ? game.pcar : player;
+    this.catsBetween.behindS = (1 - alpha) * STEP_S;
+    g.drawCats(dt, this.catsBetween);
+    g.updatePlaces(dt);
+    g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);
     g.updateSmoke(dt, T);
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
-    for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
-    g.updateNpcs(T, dt);
-    g.updateCats(T, dt);
-    if (g.wanted.update(dt, T, player.speed)) {
+    g.updateRagdolls(dt);
+    if (this.chased) {
       this.blinkT += dt;
       if (this.blinkT > BLINK_S) {
         this.blinkT = 0;
@@ -275,11 +395,11 @@ export class GameLoop {
       }
     }
     g.updateDrivers(T, dt);
-    g.updateBodies(T, dt);
-    for (const update of this.frameUpdates) update(dt);
+    g.updateBodies(T, steppedS);
+    for (const update of this.frameUpdates) update(alpha);
 
     g.updateDaylight(dt);
-    g.cameraRig.update(T, now, dt);
+    g.cameraRig.update(focus, now, dt);
 
     // HUD
     g.drawHearts(dt);
@@ -299,8 +419,7 @@ export class GameLoop {
     }
     g.drawMini(T);
     this.draw();
-    g.timeFrame(workStart);
-  };
+  }
 
   // through the style when it's on, so pausing keeps the look
   private draw() {

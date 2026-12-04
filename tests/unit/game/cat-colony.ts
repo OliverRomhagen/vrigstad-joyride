@@ -1,0 +1,77 @@
+// A colony of cats for the tests: no houses (so nothing spawns), flat dry ground (unless `water` says where it is wet),
+// nothing to bump into (unless `collide` says what) and the player at the origin, walking, with one sitting stray 1 m
+// east of them.
+import { CAT_COLS, type Cat, type CatCar, CatColony, type CatDeps } from '#game/cats';
+import type { BuildingIndex } from '#world/buildings';
+
+/** What a building index's `collide` does: pushes `o` out of what it overlaps, and says whether it did. */
+export type CollideStub = (o: { x: number; z: number }, r: number) => boolean;
+
+export function colony(water: (x: number, z: number) => boolean = () => false, collide: CollideStub = () => false) {
+  const toasts: string[] = [];
+  const player = { x: 0, z: 0, speed: 0 };
+  const drive = { inCar: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
+  const pockets = { treats: 0 };
+  const deps: CatDeps = {
+    // only what the cats touch; a real index needs the map data
+    buildings: { collide, grid: new Map(), footprints: [] } as unknown as BuildingIndex,
+    inWater: water,
+    bounds: [-1100, -1100, 1100, 1100],
+    coarse: false,
+    cars: drive.cars,
+    toast: msg => {
+      toasts.push(msg);
+    },
+    player,
+    keys: {},
+    joy: { on: false },
+    kmenu: { hidden: true },
+    get inCar() {
+      return drive.inCar;
+    },
+    get pcar() {
+      return drive.pcar;
+    },
+    inside: null,
+    useTreat: () => {
+      if (pockets.treats <= 0) return false;
+      pockets.treats--;
+      return true;
+    },
+    scratched: () => {},
+  };
+  const c = new CatColony(deps);
+  const cat = stray({ x: 1, z: 0 });
+  c.cats.push(cat);
+  return { c, cat, player, toasts, drive, pockets };
+}
+
+/** A sitting stray, with `over` changed. */
+function stray(over: Partial<Cat> = {}): Cat {
+  return {
+    x: 0,
+    z: 0,
+    h: 0,
+    want: 0,
+    state: 'sit',
+    t: 5,
+    nope: 0,
+    phase: 0,
+    speed: 0,
+    coat: CAT_COLS[0],
+    size: 1.2,
+    epa: null,
+    hop: null,
+    ride: null,
+    seat: null,
+    pets: 0,
+    owned: false,
+    name: 'Kisse',
+    ...over,
+  };
+}
+
+/** Steps the colony for `s` seconds at 30 steps a second. */
+export function run(c: CatColony, p: { x: number; z: number }, s: number) {
+  for (let i = 0; i < s * 30; i++) c.update(p, 1 / 30);
+}

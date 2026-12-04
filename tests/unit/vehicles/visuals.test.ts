@@ -19,7 +19,11 @@ function car(x = 0) {
   return { mesh, fallback, x, z: 0, h: 0 };
 }
 async function settle(assets: VehicleVisuals, cars: ReturnType<typeof car>[]) {
-  await vi.waitFor(() => expect(cars.every(c => assets.state(c)?.status !== 'loading')).toBe(true));
+  // waitFor gives up after 1 s by default, whatever the config's limits: a GLB can take longer to parse under load.
+  // Shorter than the test's own 30 s, so a model that never loads fails here, with this assertion's message
+  await vi.waitFor(() => expect(cars.every(c => assets.state(c)?.status !== 'loading')).toBe(true), {
+    timeout: 20_000,
+  });
 }
 function mesh(root: THREE.Object3D, name: string) {
   const node = root.getObjectByName(name);
@@ -241,12 +245,17 @@ test('a flat tyre is drawn squashed, still on the ground', async () => {
   assets.attach(c, 'volvo240', c.fallback);
   assets.update(focus, 0.4);
   await settle(assets, [c]);
-  assets.sync(c);
+  assets.update(focus, 0); // every frame, with no sync: the car stands still
   c.mesh.updateMatrixWorld(true);
   const whole = new THREE.Box3().setFromObject(c.mesh.getObjectByName('wheel_fl')!),
     flat = new THREE.Box3().setFromObject(c.mesh.getObjectByName('wheel_fr')!);
   expect(flat.min.y).toBeCloseTo(whole.min.y, 2);
   expect(flat.max.y - flat.min.y).toBeLessThan((whole.max.y - whole.min.y) * 0.8);
+  c.flat = -1; // mended at Skroten, standing still
+  assets.update(focus, 0);
+  c.mesh.updateMatrixWorld(true);
+  const mended = new THREE.Box3().setFromObject(c.mesh.getObjectByName('wheel_fr')!);
+  expect(mended.max.y - mended.min.y).toBeCloseTo(whole.max.y - whole.min.y, 3);
 });
 
 test('disposing an instance during loading cannot resurrect its visual', async () => {

@@ -1,8 +1,9 @@
 // The cars as the game rules see them: the driving model the player and the police share, traffic that follows the street network, and the cars parked along the streets.
 // Moved from src/game/main.ts (#177, #283); main.ts passes in how a car is made with its meshes (addCar) and placed (placeCar), what a crash does to you and what ramming the police does. No three.js or DOM here.
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
+import { clampInside, insideBounds } from '../world/bounds';
 import type { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W } from '../world/data';
+import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '../world/data';
 import { clamp, wrap } from '../world/math';
 import { nodeKey, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
@@ -81,6 +82,7 @@ const STUCK_S = 6,
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
 const PARKED_CARS = 58; // parked when the village is built
 const SPAWN_CLEAR_M = 7; // a new car, parked or in traffic, appears at least this far from every other car (#409)
+const ABANDONED_FAR_M = 400; // a car you got out of and left is taken away once you are this far from it (#70)
 const PARK_AWAY_TRIES = 300; // tries at a far kerbside spot before giving up
 
 type Point = { x: number; z: number };
@@ -109,6 +111,7 @@ export interface Car extends Point {
   mode: CarMode;
   wet: boolean;
   owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
+  bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
   blocked: number; // traffic: s stuck behind something; then it drives through it as a ghost for `ghost` s
   ghost: number;
@@ -158,6 +161,7 @@ export function newCar(
     mode,
     wet: false,
     owned: false,
+    bought: false,
     saleKr: 0,
     blocked: 0,
     ghost: 0,
@@ -194,7 +198,7 @@ export interface FleetDeps {
   roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad'>;
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
-  half: number; // half the map's side (m)
+  bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   rnd: () => number; // the game's seeded stream, so the rolls stay in the order they were
   pick: <T>(a: readonly T[]) => T;
   addCar: (
@@ -206,7 +210,7 @@ export interface FleetDeps {
     model?: string | null,
     colour?: string,
   ) => Car; // makes a car (of that model, or with null of no model, and of that paint, if given), gives it its meshes and adds it with `add`
-  placeCar: (c: Car) => void; // puts the car's meshes where the car is
+  placeCar: (c: Car) => void; // has the car's meshes put where the car is, when the frame is drawn (GameLoop's placeAfterSteps)
   crash: (c: Car, o: Car | null, impact: number) => void; // c hit o, or a wall, at `impact` m/s: the damage, and what you hear and feel
   rammed: (c: Car, o: Car) => void; // c hit police car o at speed
   canPark: (x: number, z: number) => boolean; // not on a curb, verge or pavement
@@ -315,6 +319,29 @@ export class Fleet {
     if (i >= 0) this.cars.splice(i, 1);
   }
 
+  /**
+   * Takes away the cars nobody drives and that are far from `from`: the ones you stole and left, and parked ones you moved, so the
+   * list the car loops walk doesn't grow all session (#70). Not `keep` (the car you last got out of, still where you left it), nor
+   * one on Skroten's lot, nor one you bought there. `drop` takes each out of the game; it is where the meshes go. A car taken away is
+   * replaced as a sale is, so the village keeps its parked cars.
+   */
+  pruneAbandoned(from: Point, keep: Car | null, drop: (c: Car) => void) {
+    // backwards, so the removals (and the replacements added at the end) don't shift the cars still to come
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const o = this.cars[i];
+      if (
+        o.mode !== CarMode.IDLE ||
+        o === keep ||
+        o.saleKr ||
+        o.bought ||
+        Math.hypot(o.x - from.x, o.z - from.z) <= ABANDONED_FAR_M
+      )
+        continue;
+      drop(o);
+      this.replaceSold(o, from);
+    }
+  }
+
   civType(): CarType {
     const r = this.g.rnd();
     return r < 0.45 ? 'volvo' : r < 0.75 ? 'saab' : r < 0.9 ? 'epa' : 'traktor';
@@ -344,7 +371,7 @@ export class Fleet {
       roads: { lines: R },
       buildings,
       water,
-      half: HALF,
+      bounds,
       canPark,
     } = this.g;
     const r = pick(R);
@@ -360,7 +387,7 @@ export class Fleet {
       side = rnd() < 0.5 ? 1 : -1,
       off = (ROAD_W[r.c] / 2 + 1.35) * side;
     const o = { x: a[0] + (b[0] - a[0]) * t - dz * off, z: a[1] + (b[1] - a[1]) * t + dx * off };
-    if (Math.abs(o.x) > HALF - 20 || Math.abs(o.z) > HALF - 20) return false;
+    if (!insideBounds(bounds, o.x, o.z, 20)) return false;
     const ox = o.x,
       oz = o.z;
     if (buildings.collide(o, PARK_CLEAR_M) || water.inWater(ox, oz) || !canPark(ox, oz)) return false;
@@ -486,7 +513,7 @@ export class Fleet {
   }
   // shared driving model for the player and the police; only the player passes canDrift
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
-    const { roads, water, half: HALF, crash, rammed, placeCar } = this.g,
+    const { roads, water, bounds, crash, rammed, placeCar } = this.g,
       cars = this.cars,
       v0 = c.v;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
@@ -588,8 +615,7 @@ export class Fleet {
     } // gripping, the car turns about its rear axle; sliding, the rear swings out instead
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
-    c.x = clamp(c.x, -HALF + 4, HALF - 4);
-    c.z = clamp(c.z, -HALF + 4, HALF - 4);
+    clampInside(bounds, c, 4);
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,

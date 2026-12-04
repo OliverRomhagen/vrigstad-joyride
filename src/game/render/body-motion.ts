@@ -5,7 +5,8 @@ import type { Suspension } from '../sim/vehicle-spec';
 import { type BodyForces, type BodyState, restingBody, stepBody } from './suspension';
 
 // Reads only what the simulation already has: position, direction of travel and speed. The ride height comes
-// from the mesh, which placeCar puts on the ground. Traffic ('ai') steers by h alone; drive() keeps vh for the rest.
+// from rideY, at the car's pose after the last step: the mesh is drawn between two steps (render/smoothing.ts), and
+// update's dt is the time the steps covered, so a height read from the mesh would be divided by the wrong time. Traffic ('ai') steers by h alone; drive() keeps vh for the rest.
 type Car = { mesh: THREE.Object3D; mode: CarMode; x: number; z: number; h: number; vh: number; v: number };
 const travel = (car: Car) => (car.mode === CarMode.AI ? car.h : car.vh);
 type Entry = {
@@ -32,6 +33,8 @@ const _forces: BodyForces = { lateral: 0, longitudinal: 0, vertical: 0 };
 // Rendering only: tilts each car's sprung nodes from how the car moved since the last frame.
 export class BodyMotion {
   private readonly entries = new Map<Car, Entry>();
+  /** `rideY` gives how high the car's mesh sits where the car is (m): on the ground, or sunk in water. */
+  constructor(private readonly rideY: (car: Car) => number) {}
   add(car: Car, suspension: Suspension, ...nodes: THREE.Object3D[]) {
     this.entries.set(car, {
       car,
@@ -61,7 +64,7 @@ export class BodyMotion {
     if (dt <= 0) return;
     for (const e of this.entries.values()) {
       const car = e.car,
-        y = car.mesh.position.y,
+        y = this.rideY(car),
         vy = (y - e.y) / dt;
       if (
         e.fresh ||

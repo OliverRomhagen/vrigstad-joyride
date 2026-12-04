@@ -1,14 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { CarBody } from '../../../../src/game/sim/car-body';
-import {
-  type PersonBody,
-  PHYSICS_STEP_S,
-  PhysicsWorld,
-  type PropPose,
-  type PropSpec,
-} from '../../../../src/game/sim/physics-world';
-import { physicsCast } from '../../../../src/game/sim/shot-physics';
+import type { CarBody } from '#game/sim/car-body';
+import { type PersonBody, PhysicsWorld, type PropPose, type PropSpec } from '#game/sim/physics-world';
+import { physicsCast } from '#game/sim/shot-physics';
 import {
   aimShot,
   MUZZLE_M,
@@ -21,8 +15,8 @@ import {
   stepShot,
   WEAPONS,
   WeaponId,
-} from '../../../../src/game/sim/shots';
-import { BuildingKind } from '../../../../src/world/data';
+} from '#game/sim/shots';
+import { BuildingKind } from '#world/data';
 import { makeWorld, square } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());
@@ -31,8 +25,10 @@ const PICKADOLL = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 
 // flat ground, sampled every 5 m over a 200 m square
 const flat = {
-  samples: 41,
-  sampleCoord: (i: number) => -100 + i * 5,
+  nx: 41,
+  nz: 41,
+  sampleCoordX: (i: number) => -100 + i * 5,
+  sampleCoordZ: (j: number) => -100 + j * 5,
   sampleHeight: () => 0,
   heightAt: () => 0,
 };
@@ -59,9 +55,9 @@ function setUp(
   const people = o.people ?? [],
     cars = o.cars ?? [];
   const player = { x: 0, z: 0 };
-  physics.follow(cars, player, player);
+  physics.follow(cars, player, player, null);
   physics.followPeople(people, player);
-  physics.step(PHYSICS_STEP_S); // ray casts see what a step has put in place
+  physics.step(); // ray casts see what a step has put in place
   const world: ShotWorld = {
     groundAt: () => 0,
     collide: () => false, // only Rapier's walls, so a hit on one shows the ray cast found it
@@ -172,7 +168,7 @@ describe('shots through the physics world', () => {
     expect(hit.kind).toBe('prop');
     expect(hit.target).toBe(0);
     physics.knockProp(hit.target, hit.x, hit.y, hit.z, 0, 12, -40);
-    for (let i = 0; i < 30; i++) physics.step(PHYSICS_STEP_S);
+    for (let i = 0; i < 30; i++) physics.step();
     const pose: PropPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
     expect(physics.isLoose(0)).toBe(true);
     expect(physics.propPose(0, pose).z).toBeLessThan(-20.5); // pushed north, the way the shot flew

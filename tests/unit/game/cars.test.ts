@@ -22,7 +22,7 @@ import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '../../../
 import { makeRnd } from '../../../src/world/random';
 import { RoadNetwork } from '../../../src/world/roads';
 import { Water } from '../../../src/world/water';
-import { makeWorld, square } from '../world/fixture';
+import { centred, makeWorld, square } from '../world/fixture';
 
 const DT = 1 / 60;
 const SIZE_M = 2000; // big enough that no test reaches the map's edge
@@ -37,7 +37,7 @@ function car(type: CarType, x: number, z: number, h: number, mode: CarMode): Car
 }
 
 function fleet(world: Partial<WorldData> = { r: [MAIN_ROAD] }, canPark = (_x: number, _z: number) => true) {
-  const data = makeWorld({ size: SIZE_M, ...world });
+  const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
   const base = makeRnd(1);
   let rolls = 0; // how often the game's main stream was rolled
@@ -57,7 +57,7 @@ function fleet(world: Partial<WorldData> = { r: [MAIN_ROAD] }, canPark = (_x: nu
     roads,
     buildings: new BuildingIndex(data),
     water: new Water(data, roads),
-    half: SIZE_M / 2,
+    bounds: centred(SIZE_M),
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
     addCar: (type, x, z, h, mode, model, colour) => {
@@ -104,6 +104,45 @@ describe('newCar', () => {
       color: '#8c1c1c',
     });
     expect(c.hitAt).toBeLessThan(-CRASH_COOL_S); // a new car can take a hit at once
+  });
+});
+
+describe('Fleet.pruneAbandoned', () => {
+  const at = (cars: Fleet, x: number, mode: CarMode) => cars.add(car('volvo', x, 0, 0, mode));
+  const pruned = (cars: Fleet, keep: Car | null = null) => {
+    const gone: Car[] = [];
+    cars.pruneAbandoned({ x: 0, z: 0 }, keep, c => {
+      cars.remove(c);
+      gone.push(c);
+    });
+    return gone;
+  };
+
+  it('drops idle cars far from you, and keeps near ones, driven ones and the one you last left', () => {
+    const { cars } = fleet();
+    const far = at(cars, 500, CarMode.IDLE),
+      last = at(cars, -500, CarMode.IDLE);
+    at(cars, 100, CarMode.IDLE);
+    at(cars, 500, CarMode.PARKED);
+    at(cars, 500, CarMode.AI);
+    at(cars, 500, CarMode.POLICE);
+    expect(pruned(cars, last)).toEqual([far]);
+  });
+
+  it('keeps a car for sale on Skroten’s lot, and one you bought there', () => {
+    const { cars } = fleet();
+    at(cars, 500, CarMode.IDLE).saleKr = 9000;
+    at(cars, 500, CarMode.IDLE).bought = true;
+    expect(pruned(cars)).toEqual([]);
+  });
+
+  it('replaces a car it takes away, so the village keeps its parked cars', () => {
+    const { cars } = fleet({ r: [STREET] });
+    cars.parkCars();
+    at(cars, 500, CarMode.IDLE);
+    const before = cars.cars.length;
+    expect(pruned(cars)).toHaveLength(1);
+    expect(cars.cars.length).toBe(before); // one gone, one parked in its place
   });
 });
 
