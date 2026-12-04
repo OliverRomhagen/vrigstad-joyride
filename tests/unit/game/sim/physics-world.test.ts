@@ -1147,8 +1147,10 @@ describe('PhysicsWorld', () => {
 
   it('lets a car pull away through a fallen lamp post it pushes, foot down', () => {
     // a 120 kg pole lying across the road just ahead of a car at a stop, which speeds up at 4 m/s² for 4 s. Counted as
-    // Rapier reports it, the solver's push to part them stopped the car dead about 5 m on
-    const w = world(flat, [{ ...mailbox(10, 0), widthM: 0.25, depthM: 6, heightM: 0.25, massKg: 120 }]),
+    // Rapier reports it, the solver's push to part them stopped the car dead about 5 m on. A second part, both in the
+    // car's way, as a street lamp's pole and arm are: two contacts, one prop's take
+    const arm = { x: 0, y: 0, z: 0.4, hx: 0.15, hy: 0.15, hz: 0.3, massKg: 20 },
+      w = world(flat, [{ ...mailbox(10, 0), widthM: 0.25, depthM: 6, heightM: 0.25, massKg: 100, parts: [arm] }]),
       c = { ...car(7.5), v: 0 };
     for (let k = 0; k < 240; k++) {
       c.v += 4 / 60;

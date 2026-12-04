@@ -297,9 +297,14 @@ export class PhysicsWorld {
   /** each loose prop's pose before the last step, 7 numbers a prop (x, y, z, qx, qy, qz, qw), for drawnPose */
   private readonly prevPose: Float64Array;
   private readonly hasPrev: Uint8Array;
-  /** each prop's speed along the way of the car that last pushed it (m/s), and the step that was, for addPushBack */
-  private readonly pushedSpeedByProp: Float64Array;
+  /**
+   * For addPushBack, each prop a car pushed: the step that was, its speed along the car's way then (m/s), and what of
+   * the momentum it took in that step (N·s) its contacts haven't counted yet: a lamp's pole and arm are two contacts,
+   * and they share one prop's take
+   */
   private readonly pushedAtStepByProp: Float64Array;
+  private readonly pushedSpeedByProp: Float64Array;
+  private readonly pushLeftByProp: Float64Array;
   /**
    * where each prop stands now, 4 numbers a prop (x, the middle's y, z, rotationY): where its spec puts it, or for one
    * that moves, where `moveStanding` last put it
@@ -400,8 +405,9 @@ export class PhysicsWorld {
     this.looseByProp = new Uint8Array(props.length);
     this.prevPose = new Float64Array(props.length * 7);
     this.hasPrev = new Uint8Array(props.length);
-    this.pushedSpeedByProp = new Float64Array(props.length);
     this.pushedAtStepByProp = new Float64Array(props.length).fill(-2);
+    this.pushedSpeedByProp = new Float64Array(props.length);
+    this.pushLeftByProp = new Float64Array(props.length);
     this.goesBackByProp = new Uint8Array(props.length);
     this.looseAtStepByProp = new Uint32Array(props.length);
     this.keptByProp = new Uint8Array(props.length);
@@ -1202,15 +1208,20 @@ export class PhysicsWorld {
       onCar = this.carByCollider.has(b) ? 1 : -1,
       against = -onCar * (f.x * t.dirX + f.z * t.dirZ) * STEP_S;
     if (against <= 0) return;
-    const vel = prop.linvel(),
-      speed = vel.x * t.dirX + vel.z * t.dirZ,
-      before = this.pushedAtStepByProp[i] === this.stepCount - 1 ? this.pushedSpeedByProp[i]! : 0,
-      m = prop.mass(),
-      took = m * Math.max(0, speed - before),
+    const m = prop.mass();
+    if (this.pushedAtStepByProp[i] !== this.stepCount) {
+      // the prop's first contact this step: what it took since the step before, which its contacts share
+      const vel = prop.linvel(_vel),
+        speed = vel.x * t.dirX + vel.z * t.dirZ,
+        before = this.pushedAtStepByProp[i] === this.stepCount - 1 ? this.pushedSpeedByProp[i]! : 0;
+      this.pushedAtStepByProp[i] = this.stepCount;
+      this.pushedSpeedByProp[i] = speed;
+      this.pushLeftByProp[i] = m * Math.max(0, speed - before);
+    }
+    const counted = Math.min(against, this.pushLeftByProp[i]!),
       carKg = PHYSICS.CAR_MASS_KG;
-    this.pushedSpeedByProp[i] = speed;
-    this.pushedAtStepByProp[i] = this.stepCount;
-    t.pushBackNs += (Math.min(against, took) * carKg) / (carKg + m);
+    this.pushLeftByProp[i]! -= counted;
+    t.pushBackNs += (counted * carKg) / (carKg + m);
   };
 
   /**
