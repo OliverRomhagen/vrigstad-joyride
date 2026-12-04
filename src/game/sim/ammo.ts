@@ -50,8 +50,9 @@ export interface Ammo {
   effects: readonly Effect[];
 }
 
-// gegga's colours: bright, so nobody reads it as blood
-const GEGGA_COLOURS = ['#ff3b6b', '#ffd400', '#22d3a0', '#2e9bff', '#b45cff', '#ff7a1a'] as const;
+// gegga's colours: bright, so nobody reads it as blood. Lime, not orange: orange is kept for the hunting club's vests
+// in the villager drafts, where a splat on a jägare would vanish into it
+const GEGGA_COLOURS = ['#ff3b6b', '#ffd400', '#22d3a0', '#2e9bff', '#b45cff', '#b8f03a'] as const;
 
 /**
  * The ammo in the order the lab steps through it. Every weapon fires the first three for now. Ideas for later (#611):
