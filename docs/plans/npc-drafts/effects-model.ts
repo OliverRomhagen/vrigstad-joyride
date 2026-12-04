@@ -12,9 +12,11 @@ import {
   BOIL_TURN_RAD,
   boil,
   cloud,
+  EffectLayer,
   ease,
   INK,
   inked,
+  layerGroup,
   pick,
   pop,
   type RaySet,
@@ -41,18 +43,17 @@ export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
 /**
  * How the effects look. SOFT: see-through boxes that drift and fade (the first draft). COMIC: flat cut-out stickers
  * with the models' ink round them and a sound-effect word, Scott Pilgrim's comic panels over the 3D. INKED: the boxes,
- * solid and inked like the models. MIXED: the inked boxes, with the comic word on the big moments. The comic word comes
- * with action rays shot out along the effect's direction. All but SOFT pop in and out instead of fading, as a comic's
- * panels do,
+ * solid and inked like the models. All but SOFT have the comic layers too, each switched on its own (EffectLayer): a
+ * sound-effect word on the big moments, and action rays shot out along the effect's direction. All but SOFT pop in and
+ * out instead of fading, as a comic's panels do,
  * and boil: they move smoothly, while their drawing wobbles BOIL_FPS times a second.
  */
-export const EffectStyle = { SOFT: 'soft', COMIC: 'comic', INKED: 'inked', MIXED: 'mixed' } as const;
+export const EffectStyle = { SOFT: 'soft', COMIC: 'comic', INKED: 'inked' } as const;
 export type EffectStyle = (typeof EffectStyle)[keyof typeof EffectStyle];
 export const EFFECT_STYLE_NAMES: Record<EffectStyle, string> = {
   [EffectStyle.SOFT]: 'See-through boxes',
   [EffectStyle.COMIC]: 'Comic stickers',
   [EffectStyle.INKED]: 'Inked boxes',
-  [EffectStyle.MIXED]: 'Inked boxes and words',
 };
 
 interface Emitter {
@@ -279,7 +280,8 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     time = TIMING[kind],
     comic = style === EffectStyle.COMIC,
     popping = style !== EffectStyle.SOFT,
-    words = comic || style === EffectStyle.MIXED,
+    // the rays and the words with every popping look; each is a layer the page switches on its own
+    layered = popping,
     pieces: THREE.Object3D[] = [];
   g.position.set(...at);
   for (let i = 0; i < time.PIECES; i++) {
@@ -288,16 +290,16 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     g.add(p);
   }
   // the comic word, and action rays shot along the effect's direction; the notes are their own word
-  const wordStickers = words
+  const wordStickers = layered
       ? (WORDS[kind] ?? []).map(text => stickerPiece(word(text, WORD_FILL[kind] ?? BASS_COLOUR), 0.5))
       : [],
-    raySet = words ? RAYS[kind] : undefined,
+    raySet = layered ? RAYS[kind] : undefined,
     shot = raySet ? rays(raySet) : null;
-  for (const w of wordStickers) {
-    w.renderOrder = 2;
-    g.add(w);
-  }
-  if (shot) for (const r of shot.list) g.add(r.mesh);
+  for (const w of wordStickers) w.renderOrder = 2;
+  g.add(
+    layerGroup(EffectLayer.WORDS, wordStickers),
+    layerGroup(EffectLayer.RAYS, shot ? shot.list.map(r => r.mesh) : []),
+  );
   let round = -1;
   const out = kind === EffectKind.FART ? -1 : 1;
 
@@ -483,10 +485,13 @@ export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
       ),
       KO_EYES,
     );
-  for (const r of flash.list) {
-    r.mesh.position.set(x, top, z);
-    g.add(r.mesh);
-  }
+  for (const r of flash.list) r.mesh.position.set(x, top, z);
+  g.add(
+    layerGroup(
+      EffectLayer.RAYS,
+      flash.list.map(r => r.mesh),
+    ),
+  );
   eyes.receiveShadow = true;
   eyes.userData.shared = true; // KO_EYES is every knockout's: only this one's shape goes with it
   eyes.userData.owned = [eyes.geometry];

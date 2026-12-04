@@ -8,6 +8,19 @@ import { AMMOS, AmmoId } from '../../../src/game/sim/ammo';
 import { col } from '../../../src/world/three-legacy';
 
 export type Vec = [x: number, y: number, z: number];
+
+/** The comic layers a viewer switches on and off on their own, over every effect: the action rays, and the sound-effect
+ * words in their bursts. */
+export const EffectLayer = { RAYS: 'rays', WORDS: 'words' } as const;
+export type EffectLayer = (typeof EffectLayer)[keyof typeof EffectLayer];
+// One layer's parts in a group of their own at the effect's origin, marked with its layer, so a page hides the layer by
+// hiding the group: an effect's tick sets each part's own visibility every frame, and would undo it on the part.
+export function layerGroup(layer: EffectLayer, parts: THREE.Object3D[]): THREE.Group {
+  const g = new THREE.Group();
+  g.userData.effectLayer = layer;
+  if (parts.length) g.add(...parts);
+  return g;
+}
 // which of a list goes off in round n of an effect's loop: shuffled by a hash, so it doesn't just count round
 export const pick = (n: number, count: number) => {
   const h = Math.sin(n * 91.31 + count * 7.17) * 43758.5453;
@@ -268,9 +281,15 @@ export function shotEffectFor(draftId: string, model: THREE.Object3D): THREE.Gro
       ? (SHOT_WORDS[ammo] ?? []).map(text => stickerPiece(word(text, colours[0]), 0.32))
       : [];
   g.position.copy(muzzleOf(model));
-  for (const r of shot.list) g.add(r.mesh);
   for (const w of words) w.renderOrder = 2;
-  g.add(...puffs, ...words);
+  g.add(
+    layerGroup(
+      EffectLayer.RAYS,
+      shot.list.map(r => r.mesh),
+    ),
+    ...puffs,
+    layerGroup(EffectLayer.WORDS, words),
+  );
   let round = -1;
   g.userData[TICK_EFFECTS] = (t: number) => {
     const loop = t % SHOT.PERIOD_S,
