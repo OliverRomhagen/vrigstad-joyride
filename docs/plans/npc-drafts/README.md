@@ -59,6 +59,38 @@ green and white trainers for the EPA gang.
 ![The EPA gang](people-d-epa-girl.png)
 ![The jägare and his dog, beside the child](people-d-jagare.png)
 
+**The raggare's pair:** a raggarbrud rides in his passenger seat, 1.86 m to the top of her backcombed hair. His
+cream tee under a cropped leather jacket, his turn-ups, a headscarf the rust of his fox tail, and cat-eye sunglasses
+of her own. Light on top over dark for him, dark over light for her, so the pair tells apart in grey too.
+
+![The raggarbrud and the raggare](people-d-raggare-brud.png)
+
+**The pensioners' couple, from a made-up village club** (*Pigga Pensionärer i Vrigstad*, the art-director's
+suggestion; no real organisation's name or badge): matching lilac windbreakers with a cream band and a pin. She rolls
+behind her walker; he walks upright with poles, a flat cap, and a thermos in his rucksack whose cup is the blue of her
+walker.
+
+![The pensioners' couple](people-d-pensioner.png)
+
+### Colour
+
+One scheme ties the cast together:
+
+- **Shared neutrals** never mark a family: skin, denim, dark cloth, cream, earth browns.
+- **One signature colour per family,** on a part big enough to read at 20 m, worn by every member: blaze orange for
+  the hunting club (the vest, the hat band, the dog's collar), green and white trainers for the EPA gang, the cream
+  tee over dark for the raggare's pair, lilac windbreakers for the pensioners' club.
+- **One small echo** that ties a group together up close: the girl's pink comes back on all three gang members'
+  soles, the tall one's drawstrings and the kid's cap brim and can; the raggarbrud's headscarf is the rust of his fox
+  tail; the old man's thermos cup is the blue of her walker.
+- **People are a step duller than gegga,** so the paint is always the brightest thing on screen, and no dark red
+  sits at a person's chest or neck, where it would read as blood beside the pink-red gegga: the Jönköpingsbo's scarf
+  is Vättern teal for that reason.
+- **Gold is only for legendary weapons:** metal on a person is steel or chrome.
+
+The hunting club's orange (`#f07a22`) is nearly gegga's orange (`#ff7a1a`, `src/game/sim/ammo.ts`), so a splat on a
+jägare would vanish. Changing the ammo's colour is a decision outside these drafts.
+
 ### Grime
 
 Wear and dirt are painted into the vertex colours once, when a person is built, as the weapon drafts' workshop does
