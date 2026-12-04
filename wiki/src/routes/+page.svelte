@@ -135,7 +135,7 @@ const OLD_GAME_LINK_REDIRECT =
         </button>
         <span class="hint" aria-live="polite">{HINTS[heroStars]}</span>
       </div>
-      <HeroCars stars={heroStars} />
+      <HeroCars />
     </div>
   </header>
 
