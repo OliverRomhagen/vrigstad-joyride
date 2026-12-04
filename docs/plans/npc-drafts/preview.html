@@ -154,7 +154,7 @@ canvas {
      one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, pelle); ?armed, ?test=silhouette|gray, ?side and ?short set the switches; ?yaw=20&pitch=8 holds one view.
+     weapon, pelle); ?armed, ?test=silhouette|gray and ?side set the switches; ?yaw=20&pitch=8 holds one view.
      The weapons come from the weapon drafts (#868) when they're on this branch; without them, their switch is off. -->
 <nav class="menu"></nav>
 <aside class="options"></aside>
@@ -183,7 +183,7 @@ const MENU = [
   {
     name: 'The cast',
     open: true,
-    under: [group('Everyone', kindsOf('d')), group('Everyone, short adults', kindsOf('d', true))],
+    under: [group('Everyone', kindsOf('d'))],
   },
   {
     name: 'Families',
@@ -201,7 +201,7 @@ const MENU = [
           person(K.EPA_KID),
           person(K.EPA_SHORT),
           group('The three', [K.EPA_GIRL, K.EPA, K.EPA_KID]),
-          group('The three, short adult', [K.EPA_GIRL, K.EPA, K.EPA_SHORT]),
+          group('The four', [K.EPA_GIRL, K.EPA, K.EPA_SHORT, K.EPA_KID]),
         ],
       },
       {

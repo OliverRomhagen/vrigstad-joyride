@@ -103,16 +103,17 @@ smirks, Conny grins, the jägare squints into the wind, the old man has bushy wh
 ![Faces](faces-a.png)
 ![Faces](faces-b.png)
 
-### Short adults, to compare with the children
+### Short adults, and children who step aside
 
-A car can knock over anyone in the village today, and a child ragdolled by a car breaks the game's tone. One option
-keeps the heights and leaves the children out: short adults in their places (`?short` in the preview). Short is
+A car can knock over anyone in the village today, and a child ragdolled by a car breaks the game's tone. **Decided:**
+both. Short adults keep the range of heights across the crowd, and the children stay, but always hop onto the
+pavement, so a car never hits one. The step-aside rule is the pedestrians' code, not in these drafts. Short is
 only height and a smaller frame; each has adult proportions and a grown-up's job in their family, never a joke about
 size. In the gang, a 1.50 m lad with a speaker on his shoulder; in the hunting club, a 1.48 m woman with the coffee,
 binoculars, an orange cap with ear flaps, and her seat pad on its elastic for the morning on the stand.
 
 ![The children](kids-pair.png)
-![Short adults in their places](short-pair.png)
+![The short adults](short-pair.png)
 
 ### Colour
 
