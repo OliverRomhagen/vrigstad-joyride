@@ -1441,8 +1441,8 @@ const LEATHER = '#16181b',
   NOTE_COLOURS = [CREAM, FOX, LILAC, LED_GREEN];
 const MINIGUN = {
   Y: 0.09, // the barrels' axis, above the grip
-  BARREL_R: 0.014, // each barrel's radius: fat, so the bundle reads from the chase camera
-  BUNDLE_R: 0.048, // the barrels' circle
+  BARREL_R: 0.02, // each barrel's radius: fat, so the bundle reads from the chase camera
+  BUNDLE_R: 0.06, // the barrels' circle, nearly the drum's width
   REAR_Z: -0.38, // where the barrels leave the motor's drum
   MUZZLE_Z: -1.02,
 };
@@ -1478,7 +1478,7 @@ function rockRullen(): Draft {
       [-0.11, -0.07],
     ].map(
       ([x, dz], i): Part => [
-        new THREE.IcosahedronGeometry(0.02, 0).translate(x, y + 0.04 + (i % 2) * 0.012, -0.08 + dz),
+        new THREE.IcosahedronGeometry(0.018, 0).translate(x * 0.85, y - 0.02 + (i % 2) * 0.01, -0.08 + dz * 0.9),
         NOTE_COLOURS[i % NOTE_COLOURS.length],
       ],
     ),
@@ -1487,16 +1487,16 @@ function rockRullen(): Draft {
       [box(0.13, 0.14, 0.3, 0, y, -0.05), IRON],
       [box(0.134, 0.06, 0.09, 0, y + 0.025, 0.03), SHEET],
       [box(0.136, 0.022, 0.05, 0, y - 0.045, -0.13), RUST],
-      [box(0.136, 0.05, 0.03, 0, y + 0.03, -0.17), RUST],
+      [box(0.06, 0.012, 0.08, 0, y + 0.08, -0.3), RUST],
       ...grip(LEATHER),
       ...trigger(STEEL),
       // the motor's drum behind the barrels, a band of the bolted-on sheet round it
       [tubeZ(-0.2, rearZ, 0.08, 0.08, y), IRON],
       [tubeZ(-0.25, -0.28, 0.083, 0.083, y), SHEET],
       ...barrelBundle(rearZ, muzzleZ, y),
-      clamp(-0.66, 0.07, IRON),
-      [tubeZ(-0.8, -0.85, 0.067, 0.067, y), TAPE], // gaffer tape where a clamp went missing
-      clamp(muzzleZ + 0.04, 0.069, GOLD_LEAF), // the legendary's one mark
+      clamp(-0.66, 0.085, IRON),
+      [tubeZ(-0.8, -0.85, 0.083, 0.083, y), TAPE], // gaffer tape where a clamp went missing
+      clamp(muzzleZ + 0.04, 0.086, GOLD_LEAF), // the legendary's one mark
       // the carry handle on two posts, its bar wrapped in leather from his jacket
       [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, 0.02), STEEL],
       [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, -0.26), STEEL],
@@ -1523,13 +1523,13 @@ function rockRullen(): Draft {
       [new THREE.ConeGeometry(0.02, 0.075, 8).rotateX(Math.PI).translate(0.03, y + 0.12, -0.26), FOX],
       [new THREE.ConeGeometry(0.009, 0.02, 8).rotateX(Math.PI).translate(0.03, y + 0.075, -0.26), CREAM],
       // the ammo can on the left, its lid open on a heap of notes, a chute feeding them into the receiver
-      [box(0.12, 0.15, 0.2, -0.13, y - 0.05, -0.08), ARMY],
-      [new THREE.BoxGeometry(0.006, 0.11, 0.2).rotateZ(0.6).translate(-0.215, y + 0.06, -0.08), ARMY],
+      [box(0.09, 0.1, 0.14, -0.13, y - 0.08, -0.08), ARMY],
+      [new THREE.BoxGeometry(0.006, 0.08, 0.14).rotateZ(0.6).translate(-0.195, y, -0.08), ARMY],
       ...notes,
       ...clampedHose(
         [
-          [-0.13, y + 0.03, -0.17],
-          [-0.14, y + 0.11, -0.23],
+          [-0.13, y - 0.03, -0.14],
+          [-0.14, y + 0.06, -0.21],
           [-0.066, y + 0.05, -0.19],
         ],
         HOSE_DARK,
