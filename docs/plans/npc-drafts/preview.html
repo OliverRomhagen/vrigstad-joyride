@@ -394,7 +394,8 @@ MENU.push({
     { name: 'Kassettbandaren', id: 'w:k' },
     { name: 'Ljuva åren', id: 'w:j' },
     { name: 'Gamla Bettan', id: 'w:g' },
-    { name: 'Rock-Rullen, Freddie’s Minigun', id: 'w:mg' },
+    { name: 'Rock-Rullen, Freddie’s six-shooter', id: 'w:rr' },
+    { name: 'Minigun', id: 'w:mg' },
     { name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) },
     { name: 'Fotanglar', id: 'w:f7' },
   ],
@@ -413,9 +414,9 @@ const ARMED = {
   [K.EPA_GIRL]: { hand: [-0.3, 0.83, 0.05], gun: 'd1' },
   [K.EPA]: { hand: [-0.27, 0.82, 0.05], gun: 'd2' },
   [K.EPA_KID]: { hand: [-0.3, 0.815, 0.18], gun: 'd3' }, // on the BMX grip, his arms posed for it (people-model.ts)
-  // the Minigun back as Freddie's legendary, Rock-Rullen, from the hip in his free left hand; the mic stand stays in his
-  // right, and his song fires out of its barrels (effects-model.ts)
-  [K.RAGGARE_LEGEND]: { hand: [0.3, 0.9, 0.15], gun: 'mg' },
+  // Freddie's legendary, Rock-Rullen, a six-shooter in his free left hand; the mic stand stays in his right, and his song
+  // fires out of its muzzle (effects-model.ts)
+  [K.RAGGARE_LEGEND]: { hand: [0.3, 0.9, 0.15], gun: 'rr' },
 };
 
 // ---------- drawing, by the game's own code ----------
