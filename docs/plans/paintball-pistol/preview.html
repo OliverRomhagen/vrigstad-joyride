@@ -250,7 +250,21 @@ const MENU = [
     name: 'Weapons',
     under: [
       ...byMaker,
-      { name: 'Melee', under: [{ name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) }] },
+      {
+        name: 'Melee',
+        under: [
+          { name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) },
+          {
+            name: 'Garage (Raggarna)',
+            under: [
+              { name: 'Däckjärnet', id: 'tj' },
+              { name: 'Hjulkorset', id: 'hk' },
+              { name: 'Domkraften', id: 'dk' },
+              { name: 'Kammen', id: 'km' },
+            ],
+          },
+        ],
+      },
       {
         name: 'Thrown',
         under: [
