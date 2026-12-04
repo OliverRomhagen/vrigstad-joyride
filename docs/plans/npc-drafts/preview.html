@@ -321,20 +321,16 @@ if (weapons)
   });
 
 // each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
-// the origin, so it is turned to face the way the person does (+z). The plain crowd goes unarmed.
+// the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
+// (decided): the hunting club, the EPA gang and the two kiosk keepers, whose weapons are built into them; the raggare,
+// the pensioners, the Jönköpingsbo, the child and the plain crowd go unarmed.
 const ARMED = {
-  [K.CHILD]: { hand: [-0.23, 0.45, 0.03], gun: '1' }, // Kiosken's Ärtpuffra: pocket money
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
   [K.JAGARE_SHORT]: { hand: [-0.26, 0.72, 0.05], gun: 'r1' }, // the club's Luftgevär
   [K.EPA_GIRL]: { hand: [-0.3, 0.83, 0.05], gun: 'd2' }, // the gang's Dunken, a tier each
   [K.EPA]: { hand: [-0.27, 0.82, 0.05], gun: 'd3' },
   [K.EPA_KID]: { hand: [-0.25, 0.44, 0.04], gun: 'd1' },
   [K.EPA_SHORT]: { hand: [0.28, 0.71, 0.05], gun: 'd1' },
-  [K.RAGGARE_BRUD]: { hand: [-0.27, 0.89, 0.05], gun: '2' }, // a Pickadoll from the kiosk
-  [K.RAGGARE]: { hand: [-0.37, 0.88, 0.05], gun: 'k' }, // Raggarna's Kassettbandaren
-  [K.RAGGARE_CONNY]: { hand: [-0.35, 0.845, 0.05], gun: 's1' }, // a Kpisten bought off Plåt-Pelle
-  [K.PENSIONER_MAN]: { hand: [-0.26, 0.93, 0.05], gun: 'm1' }, // Smedjan's shovel, for the allotment
-  [K.JKPG]: { hand: [0.3, 0.89, 0.05], gun: '3' }, // the kiosk's gumball pistol: a city boy's toy
 };
 
 // ---------- drawing, by the game's own code ----------
