@@ -204,10 +204,16 @@ npx vite --config docs/plans/paintball-pistol/vite.config.mjs
 ```
 
 Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft in the menu and drag. The
-menu is a tree: a kind, a weapon, then its tiers. `?model=` opens one directly: `2`, `r2`, `s2` and `m2` are tiers of
-the pistol, the rifle, the sprayer, the shovel and Dunken (`d2`), `4` is Trisspuffran, `gp` Guldärtpuffran, `g`
-Gamla Bettan, `k` Kassettbandaren, `j` Ljuva åren, and
-`f1` and `f7` the fotanglar. `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
+menu is a tree: a kind, a weapon, then its tiers. `?model=` opens one directly:
+
+- the tiers: `1` to `3` the pistol, `r1` to `r3` the rifle, `s1` to `s3` the sprayer, `d1` to `d3` Dunken and `m1` to
+  `m3` the shovel;
+- the legendaries and the others: `4` Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, `rr` Rock-Rullen, `mg` the
+  Minigun, `k` Kassettbandaren, `j` Ljuva åren;
+- the fotanglar: `f1` one, `f7` on the road;
+- `w` the workshop.
+
+`?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
 has its own light and no tone mapping, so the colours look brighter here than they will in the game.
 

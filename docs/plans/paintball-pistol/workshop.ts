@@ -1158,6 +1158,8 @@ export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]
   dirty(gun.geometry);
   // the ammo, bright and clean, in a mesh of its own beside the gun's
   model.add(new THREE.Mesh(mergeGeo(pieces.flatMap(p => p.ammo ?? [])), gun.material));
+  // before the tokens, so the console line says legendary as the card does
+  if (build.gold) twists.push({ says: 'gold leaf: a legendary', token: 'legendary' });
   const tokens = [
     stats.auto ? 'spray' : 'single',
     `speed:${Math.round(stats.speedMs)}`,
@@ -1172,7 +1174,6 @@ export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]
     `capacity:${stats.capacity}`,
     ...twists.map(t => t.token),
   ];
-  if (build.gold) twists.push({ says: 'gold leaf: a legendary', token: 'legendary' });
   return {
     model,
     lines: describe(stats, twists),

@@ -68,7 +68,7 @@ export const cloud = (fill: string) =>
     c.fill();
   });
 export const word = (text: string, fill: string) =>
-  sticker(`word${text}`, c => {
+  sticker(`word${text}${fill}`, c => {
     // a starburst behind the word, as a comic's sound effect sits in one
     const spikes = 12;
     inked(c, fill, [
@@ -213,8 +213,8 @@ const SHOT_WORDS: Partial<Record<AmmoId, readonly string[]>> = {
 };
 // which ammo a draft fires, by its id (draftModel's): the dans weapons dans, the shovel and the fotanglar nothing
 const DANS_DRAFTS = new Set(['k', 'j']);
-// none for the Dunken, the shovel and the fotanglar; none for the Minigun either, which fires Freddie's song: its notes
-// are his effect, drawn by the people drafts (#977)
+// none for the Dunken, the shovel and the fotanglar; none for Rock-Rullen either, which fires Freddie's song: its notes
+// are his effect, drawn by the people drafts (#977). The Minigun fires paint, so it gets gegga's
 const shotAmmo = (id: string): AmmoId | null =>
   /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) || id === 'rr'
     ? null

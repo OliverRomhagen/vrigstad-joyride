@@ -1600,8 +1600,10 @@ function rockRullen(): Draft {
 }
 
 /**
- * The drafts, by what the preview's `?model=` takes: `2`, `r2`, `s2` and `m2` are tiers of the pistol, the rifle, the
- * sprayer and the shovel; `4` is Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, `d2` a tier of Dunken, `k` Kassettbandaren, `j` Ljuva åren, `f1` and `f7` the fotanglar.
+ * The drafts, by what the preview's `?model=` takes: the tiers are `1`–`3` (the pistol), `r1`–`r3` (the rifle),
+ * `s1`–`s3` (the sprayer), `d1`–`d3` (Dunken) and `m1`–`m3` (the shovel); `4` is Trisspuffran, `gp` Guldärtpuffran,
+ * `g` Gamla Bettan, `rr` Rock-Rullen, `mg` the Minigun, `k` Kassettbandaren, `j` Ljuva åren, `f1` one fotangel and `f7`
+ * the fotanglar on the road. The preview's workshop is `w`, which isn't a draft here.
  */
 const DRAFTS = {
   1: () => tier(1),

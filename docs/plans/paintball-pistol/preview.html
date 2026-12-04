@@ -290,6 +290,7 @@ function show(id) {
     stage.remove(shown);
     // the ink lines share one material, which stays
     shown.traverse(part => {
+      if (part.userData.shared) return; // the shot's rays and stickers are comic-fx's cache, kept for the next one
       part.geometry?.dispose();
       if (part.isMesh) part.material.dispose();
     });
@@ -300,12 +301,13 @@ function show(id) {
   shown.traverse(toon);
   // after the toon look, which would otherwise make the shot's flat rays and stickers lit and inked
   shot = shooting && !building ? shotEffectFor(id, shown) : null;
-  if (shot) shown.add(shot);
   stage.add(shown);
   _seenFrom.copy(camera.position).sub(controls.target).normalize();
   _bounds.setFromObject(shown).getCenter(controls.target);
   const dist = Number(q.get('dist')) || Math.max(1.15, _bounds.getSize(_size).length() * 2.4);
   camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
+  // after the framing, so the shot's rays don't count towards the gun's size
+  if (shot) shown.add(shot);
   for (const [linkId, link] of links) {
     if (linkId === id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
