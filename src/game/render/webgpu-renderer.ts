@@ -80,10 +80,13 @@ function outputAsWebGLDoes(renderer: WebGPURenderer) {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 }
 
-/** Makes the renderer and waits for its device; throws where neither WebGPU nor WebGL 2 can start. */
-async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<WebGPUStart> {
+/**
+ * Makes the renderer and waits for its device; throws where neither WebGPU nor WebGL 2 can start. `antialias` is
+ * fixed when the renderer is made, so the page decides it from the pixel ratio it will draw at (wantsMsaa in stage.ts).
+ */
+async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias: boolean): Promise<WebGPUStart> {
   const forceWebGL = new URLSearchParams(search).get('gpu') === GpuBackend.WEBGL2;
-  const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL });
+  const renderer = new WebGPURenderer({ canvas, antialias, forceWebGL });
   // a start that fails here has nothing to free: three r187's dispose() frees only a renderer that finished init()
   await renderer.init();
   // the backends aren't typed in three's declarations past these flags and the context they hold
@@ -132,10 +135,11 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string): Promise<W
 export async function startOnCanvas(
   canvas: HTMLCanvasElement,
   search: string,
+  antialias: boolean,
   start = startWebGPU,
   timeoutMs = START_TIMEOUT_MS,
 ): Promise<{ gpu: WebGPUStart | null; canvas: HTMLCanvasElement }> {
-  const started = start(canvas, search);
+  const started = start(canvas, search, antialias);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`no renderer after ${timeoutMs} ms`)), timeoutMs);

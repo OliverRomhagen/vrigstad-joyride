@@ -198,14 +198,14 @@ describe('startOnCanvas (?lab=webgpu)', () => {
   it('keeps the canvas when the renderer starts', async () => {
     const { canvas, replaceWith } = stubCanvas();
     const gpu = {} as WebGPUStart;
-    expect(await startOnCanvas(canvas, '', async () => gpu)).toEqual({ gpu, canvas });
+    expect(await startOnCanvas(canvas, '', true, async () => gpu)).toEqual({ gpu, canvas });
     expect(replaceWith).not.toHaveBeenCalled();
   });
 
   it("warns and puts a fresh canvas in the old one's place when the renderer cannot start", async () => {
     const { canvas, fresh, replaceWith } = stubCanvas();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const result = await startOnCanvas(canvas, '', async () => {
+    const result = await startOnCanvas(canvas, '', true, async () => {
       throw new Error('no adapter');
     });
     expect(result.gpu).toBeNull();
@@ -226,7 +226,7 @@ describe('startOnCanvas (?lab=webgpu)', () => {
     const late = new Promise<WebGPUStart>(resolve => {
       finish = resolve;
     });
-    const result = await startOnCanvas(canvas, '', () => late, 10);
+    const result = await startOnCanvas(canvas, '', true, () => late, 10);
     expect(result).toEqual({ gpu: null, canvas: fresh });
     finish({ renderer: { dispose } } as unknown as WebGPUStart);
     await late;
