@@ -465,7 +465,7 @@ const prepare = m => {
     m.visible = state.test !== Test.SILHOUETTE; // a blob has no outline of its own to show in black
     return;
   }
-  m.castShadow = !first.transparent;
+  m.castShadow = !first.transparent && !m.userData.inHand;
   m.receiveShadow = true;
 };
 
@@ -491,6 +491,9 @@ function villager(variant, kind) {
   if (armed) {
     const gun = weapons.draftModel(armed.gun).model,
       shot = fxOn(EffectGroup.SHOTS) && shotEffectFor(armed.gun, gun); // in the gun's frame, so it follows the hand
+    // a gun in a hand casts no shadow: its triangles would be drawn again, in the sun's shadow pass, for a shadow
+    // that falls on the body holding it and hardly shows
+    for (const part of gun.children) part.userData.inHand = true;
     if (shot) gun.add(shot);
     gun.rotation.y = Math.PI;
     gun.position.set(...armed.hand);
