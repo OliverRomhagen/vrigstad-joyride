@@ -79,6 +79,41 @@ walker.
 
 ![The pensioners' couple](people-d-pensioner.png)
 
+### Ordinary villagers and the kiosk keeper
+
+A street of only families reads as a theme park, and the families stand out only against ordinary people. Three plain
+villagers wear shared neutrals and no family's colour: a jogger, the thinnest in the village, fists up and a reflex
+on his zip; a mother upright behind a big Swedish pram with a sheepskin spilling over its edge; a farmer in a
+blåställ, hands on her hips and a straw in her mouth. The jogger has a second skin tone, so the village isn't one
+complexion.
+
+The kiosk keeper wears the kiosk's own colours on her head, its roof's red as a glossy cap and its sign's yellow on
+the brim, so she reads through the hatch from across Torget, with the korvtång up. The kiosk today is one solid box,
+so it needs an open hatch before she can be seen in the game.
+
+![The ordinary villagers and the kiosk keeper](plain.png)
+
+### Faces
+
+One face kit for every head, sized from its box, so a new body gets a face with nothing placed by hand: two eyes, two
+brows and a nose, and a mouth, glasses or a grin only where a kind's character needs one. Wagge raises one brow and
+smirks, Conny grins, the jägare squints into the wind, the old man has bushy white brows, the EPA gang look bored.
+2 to 6 boxes a face.
+
+![Faces](faces-a.png)
+![Faces](faces-b.png)
+
+### Short adults, to compare with the children
+
+A car can knock over anyone in the village today, and a child ragdolled by a car breaks the game's tone. One option
+keeps the heights and leaves the children out: short adults in their places (`?short` in the preview). Short is
+only height and a smaller frame; each has adult proportions and a grown-up's job in their family, never a joke about
+size. In the gang, a 1.50 m lad with a speaker on his shoulder; in the hunting club, a 1.48 m woman with the coffee,
+binoculars, an orange cap with ear flaps, and her seat pad on its elastic for the morning on the stand.
+
+![The children](kids-pair.png)
+![Short adults in their places](short-pair.png)
+
 ### Colour
 
 One scheme ties the cast together:
