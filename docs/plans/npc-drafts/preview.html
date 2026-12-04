@@ -138,7 +138,7 @@ canvas {
   }
   .options {
     top: auto;
-    bottom: 72px; /* above a caption of two lines */
+    bottom: 92px; /* above a caption of three lines: the street scenes' run to three at 390 px */
     left: 12px;
     width: auto;
     display: flex;
@@ -154,7 +154,7 @@ canvas {
      one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, pelle); ?armed, ?test=silhouette|gray, ?side and ?round set the switches; ?yaw=20&pitch=8 holds one view.
+     weapon, pelle); ?armed, ?test=silhouette|gray, ?side and ?edges=bevel|round set the switches; ?yaw=20&pitch=8 holds one view.
      The weapons come from the weapon drafts (#868) when they're on this branch; without them, their switch is off. -->
 <nav class="menu"></nav>
 <aside class="options"></aside>
@@ -163,16 +163,18 @@ canvas {
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { INK_FLAG } from '/src/game/render/ink-flag.ts';
-import { paintMat } from '/src/game/render/models.ts';
+import { carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
 import { platPelle } from '/src/game/render/skroten.ts';
 import { gameLights, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
 import { ToonStyle } from '/src/game/render/toon-style.ts';
-import { isPaintedPanel, vehicleDefinition } from '/src/game/render/vehicle-registry.ts';
+import { isPaintedPanel, VEHICLES, vehicleDefinition } from '/src/game/render/vehicle-registry.ts';
 import { VehicleVisuals } from '/src/game/render/vehicle-visuals.ts';
 import { addBuildings } from '/src/game/render/world-meshes.ts';
+import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
+import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
-import { BodyKind, draftPerson, KINDS, kindName, kindsOf, trianglesOf } from './people-model.ts';
+import { BodyKind, draftPerson, EDGES_NAMES, Edges, KINDS, kindName, kindsOf, trianglesOf } from './people-model.ts';
 
 const K = BodyKind;
 const q = new URLSearchParams(location.search);
@@ -181,6 +183,32 @@ const q = new URLSearchParams(location.search);
 const WEAPON_DRAFTS = '/docs/plans/paintball-pistol/pickadoll-model.ts'; // a variable, so Vite doesn't insist it exists
 // fallow-ignore-next-line unresolved-import -- the weapon drafts are on their own branch (#868); the page works without them
 const weapons = await import(/* @vite-ignore */ WEAPON_DRAFTS).catch(() => null);
+
+// ---------- the game's cars and props, for the street scene and the props menu ----------
+// every car the game has, its GLB from the registry, and the tractor, the one the game builds in code
+const TRACTOR = 'traktor';
+const CONTEXT_CARS = [
+  ...VEHICLES.map(v => ({ id: v.id, name: v.name })),
+  { id: TRACTOR, name: VEHICLE_SPECS.traktor.name },
+];
+const PROP_IDS = Object.keys(FURNITURE_MODELS);
+const propName = id => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
+function prop(id) {
+  // as the game draws street furniture: a vertex-coloured Lambert body, and the lamp glass apart
+  const model = FURNITURE_MODELS[id](),
+    g = new THREE.Group();
+  g.add(new THREE.Mesh(model.body, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  if (model.glass) g.add(new THREE.Mesh(model.glass, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  return g;
+}
+// a few of the props a street has, in a row along the kerb behind the people
+const STREET_PROPS = [
+  ['lamp-arm', -6.5],
+  ['bench-wood', -4.6],
+  ['bin-green', -3.4],
+  ['mailbox-stand-3', 8.4],
+  ['silage-bale-white', 10.4],
+];
 
 // ---------- what can be shown ----------
 // A leaf is a person, a group (shown as a row), an earlier sketch's lineup or a weapon; a branch has what's under it.
@@ -228,7 +256,12 @@ const MENU = [
   },
   {
     name: 'Special NPCs',
-    under: [person(K.KIOSK_KEEPER), { name: 'Plåt-Pelle (today’s; Martina’s)', id: 'pelle' }],
+    under: [
+      person(K.KIOSK_KEEPER),
+      person(K.KIOSK_KEEPER_NIGHT),
+      group('Kioskägaren, day and night', [K.KIOSK_KEEPER, K.KIOSK_KEEPER_NIGHT]),
+      { name: 'Plåt-Pelle (today’s; Martina’s)', id: 'pelle' },
+    ],
   },
   {
     name: 'Regular crowd',
@@ -250,7 +283,14 @@ const MENU = [
   },
   {
     name: 'In context',
-    under: [{ name: 'By a Volvo and a house', id: 'ctx:volvo-house', group: true }],
+    under: CONTEXT_CARS.map(c => ({ name: `By the ${c.name}`, id: `ctx:${c.id}`, group: true })),
+  },
+  {
+    name: 'Props (the game’s own)',
+    under: [
+      ...PROP_IDS.map(id => ({ name: propName(id), id: `prop:${id}` })),
+      { name: 'All of them', id: `prop:${PROP_IDS.join(',')}`, group: true },
+    ],
   },
   {
     name: 'Earlier sketches',
@@ -330,7 +370,7 @@ const state = {
   armed: q.has('armed') && !!weapons,
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
-  round: q.has('round'),
+  edges: Object.values(Edges).includes(q.get('edges')) ? q.get('edges') : Edges.BOX,
 };
 // every mesh casts and takes shadows, as the game's close-up models do; the blob shadow isn't drawn with the sun's
 const prepare = m => {
@@ -346,7 +386,7 @@ const prepare = m => {
 
 // ---------- building what's shown ----------
 function villager(variant, kind) {
-  const p = draftPerson(variant, kind, state.round),
+  const p = draftPerson(variant, kind, state.edges),
     armed = state.armed && variant === 'd' && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   if (armed) {
@@ -382,12 +422,19 @@ function rowBySize(models, gapM = 0.6) {
 }
 
 // ---------- in context: the cast beside a GLB car and a house, as the game draws them ----------
-const VOLVO_PAINT = '#27406b'; // one of the Volvo's own colours (VEHICLE_SPECS)
 let windowFrames = null; // the shown house's 3D window frames, placed by the camera each frame as the game does
 // one loader for the page, so the GLB is fetched and parsed once, however often the scene is picked
 const vehicles = new VehicleVisuals(false);
-async function volvo() {
-  const def = vehicleDefinition('volvo240');
+async function vehicle(id) {
+  if (id === TRACTOR) {
+    // the stand-in geometry is the game's, cached and shared: nothing of it is freed with the scene
+    const paint = VEHICLE_SPECS.traktor.cols[0],
+      tractor = new THREE.Mesh(carGeo(TRACTOR, paint), carMatFor(paint));
+    tractor.castShadow = tractor.receiveShadow = true;
+    return Object.assign(new THREE.Group().add(tractor), { userData: { shared: true, owned: [] } });
+  }
+  const def = vehicleDefinition(id),
+    paint = VEHICLE_SPECS[def.archetype].cols[0]; // its type's first colour, as the game paints one
   // the registry's url is relative to the game's page; this page is served from the repo's root
   const car = (await vehicles.template({ id: def.id, url: `/src/public/${def.url}` })).clone(true);
   // its geometry and materials are the loader's, shared by every clone: freed with nothing but its own paint
@@ -400,7 +447,7 @@ async function volvo() {
     n.receiveShadow = true;
     if (!isPaintedPanel(n.name)) return;
     n.material = n.material.clone();
-    n.material.color.copy(col(VOLVO_PAINT));
+    n.material.color.copy(col(paint));
     car.userData.owned.push(n.material);
   });
   return car;
@@ -426,10 +473,11 @@ function house() {
   );
   return { village, frames };
 }
-async function inContext() {
+async function inContext(carId) {
   const g = new THREE.Group(),
     people = row([K.JAGARE, K.EPA_GIRL, K.RAGGARE].map(k => villager('d', k))),
-    car = await volvo(),
+    car = await vehicle(carId),
+    props = new THREE.Group(),
     { village: home, frames } = house(),
     // the lawn isn't inked (the game never inks the ground), so it lies outside the stage, added in show()
     grass = new THREE.Mesh(
@@ -441,12 +489,17 @@ async function inContext() {
   home.position.set(0.5, 0, -9);
   grass.position.y = -0.005; // the house's walls run on below the ground, as in the game
   grass.receiveShadow = true;
-  g.add(people, car, home);
+  for (const [id, x] of STREET_PROPS) {
+    const p = prop(id);
+    p.position.set(x, 0, -2.2);
+    props.add(p);
+  }
+  g.add(people, car, home, props);
   return {
     model: g,
     lawn: grass,
     frames,
-    caption: 'By a Volvo 240 and a house, as the game draws them',
+    caption: `By the ${CONTEXT_CARS.find(c => c.id === carId).name}, a house and street props, as the game draws them`,
     context: true,
     fit: [people, car], // framed on the people and the car, as the chase camera sees a street; the house stands behind
     fitK: 2.2,
@@ -482,7 +535,11 @@ function build(id) {
       animals: true,
     };
   }
-  if (id === 'ctx:volvo-house') return inContext();
+  if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
+  if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
+    const props = kinds.map(prop);
+    return { model: rowBySize(props), caption: kinds.map(propName).join(' · '), group: kinds.length > 1, props: true };
+  }
   if (id === 'pelle') {
     // Plåt-Pelle as the game draws him today: facing -z, so turned to face the camera like everyone else
     const pelle = platPelle();
@@ -625,7 +682,7 @@ function frame(built) {
     ? built.caption
     : built.weapon
       ? `${built.caption} — ${metres(size.z)} long, ${trianglesOf(shown)} triangles`
-      : built.animals
+      : built.animals || built.props
         ? `${built.caption} — up to ${maxTriangles(shown)} triangles each`
         : `${built.caption} — ${built.group ? 'up to ' : ''}${maxTriangles(shown)} triangles${built.group ? ' a person' : `, ${metres(size.y)} tall`}`;
   window.__drawn = false;
@@ -669,10 +726,10 @@ function save() {
   for (const [key, on] of [
     ['armed', state.armed],
     ['side', state.side],
-    ['round', state.round],
   ])
     on ? q.set(key, '') : q.delete(key);
   state.test === Test.COLOUR ? q.delete('test') : q.set('test', state.test);
+  state.edges === Edges.BOX ? q.delete('edges') : q.set('edges', state.edges);
   history.replaceState(null, '', `?${q}`.replaceAll('=&', '&').replace(/=$/, ''));
 }
 const options = document.querySelector('.options');
@@ -724,9 +781,26 @@ options.append(
     'Show',
     check('Weapons in hand', 'armed', weapons ? '' : 'needs the weapon drafts (#868)'),
     check('Side-on', 'side'),
-    check('Rounder (option 2)', 'round'),
   ),
   fieldset('Test', ...radios),
+  fieldset(
+    'Edges',
+    ...Object.entries(EDGES_NAMES).map(([value, label]) => {
+      const l = document.createElement('label'),
+        input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'edges';
+      input.value = value;
+      input.checked = state.edges === value;
+      input.addEventListener('change', () => {
+        state.edges = value;
+        save();
+        show();
+      });
+      l.append(input, label);
+      return l;
+    }),
+  ),
 );
 
 // ---------- go ----------
