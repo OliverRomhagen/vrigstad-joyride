@@ -1,8 +1,8 @@
 // Time of day (#99). The clock runs from dawn to dusk and then skips the night: over a few seconds the light blends from
 // dusk into the next dawn, dimming a little halfway, so the game never gets dark enough to need headlights.
 // Plain data and functions: src/game/render/daylight.ts turns a Sky into lights and sky colours.
-import { clamp } from '../world/math';
-import { type SunPosition, sunAt } from '../world/sun';
+import { clamp } from '#world/math';
+import { type SunPosition, sunAt } from '#world/sun';
 import { arg, choice, command, described, either, group, num, optional } from './command-args';
 import type { Commands } from './commands';
 

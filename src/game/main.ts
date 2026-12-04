@@ -38,7 +38,7 @@ import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
 import { FURNITURE_OVERRIDES } from '../world/furniture/overrides';
 import { furnitureExclusions, lampEmitters, placeFurniture } from '../world/furniture/placement';
 import { StreetFurniture } from '../world/mesh/street-furniture';
-import { DetailLevel } from '../world/mesh/tree-models';
+import { detailLevelNamed } from '../world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '../world/mesh/vegetation-renderer';
 import { crownRadiusM, placeVegetation, VegetationContext } from '../world/vegetation';
 import { VEGETATION_PALETTE } from '../world/vegetation-palette';
@@ -405,7 +405,7 @@ const vegetation = (function () {
   const t0 = performance.now(), params = new URLSearchParams(location.search);
   const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
-  const lod: DetailLevel | undefined = DetailLevel[(params.get('lod') ?? '').toUpperCase() as keyof typeof DetailLevel];   // DetailLevel's names, in any case: url lists them in lower case
+  const lod = detailLevelNamed(params.get('lod'));
   const debug = params.get('debug') === DebugView.VEGETATION;
   const draw = new VegetationRenderer(layout.placements, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), quality, forceLevel: lod, tint: debug ? p => VEG_DEBUG_TINT[p.context] : undefined });
   scene.add(...draw.meshes);
