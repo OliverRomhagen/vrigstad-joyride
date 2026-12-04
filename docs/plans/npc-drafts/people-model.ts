@@ -3,6 +3,7 @@
 // the classes the style discussion proposes (docs/plans/style-and-tone.md): a jägare, an EPA-raggare, a raggare and a
 // Jönköpingsbo. Nothing here is decided. The face looks along +z; metres, feet at y = 0.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { BoxPart } from '../../../src/game/box-part';
 import { boxGeo, mergeGeo, paintMat, personParts, SKIN } from '../../../src/game/render/models';
 
@@ -81,8 +82,8 @@ export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Va
 export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
 
 /** A villager of `kind` as `variant` draws them. */
-export function draftPerson(variant: Variant, kind: AnyKind): THREE.Group {
-  if (variant === Variant.BODIES) return bodyOf(kind);
+export function draftPerson(variant: Variant, kind: AnyKind, round = false): THREE.Group {
+  if (variant === Variant.BODIES) return bodyOf(kind, round);
   if (!Object.hasOwn(VILLAGERS, kind)) throw new Error(`only D draws a ${kind}`);
   const villager = kind as Kind,
     v = VILLAGERS[villager];
@@ -92,11 +93,32 @@ export function draftPerson(variant: Variant, kind: AnyKind): THREE.Group {
   return personParts(v.jacket, v.pants, v.hair);
 }
 
-const single = (parts: BoxPart[]) => {
+const single = (parts: BoxPart[], round = false) => {
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(boxGeo(parts), paintMat));
+  g.add(new THREE.Mesh(round ? roundGeo(parts) : boxGeo(parts), paintMat));
   return g;
 };
+
+// ---------- rounder: option 2 of the style question, for reference ----------
+// The same parts with their edges rounded, the radius a share of each part's thinnest side, so a head rounds more
+// than an arm. Parts thinner than ROUND_MIN_SIDE_M (a face's plates, straps, a stick) stay sharp: rounded, they'd
+// shrink to nothing. Not decided: kept beside the boxes until the people are in the game.
+const ROUND_SHARE = 0.3,
+  ROUND_MAX_M = 0.045,
+  ROUND_MIN_SIDE_M = 0.04,
+  ROUND_SEGMENTS = 2; // per rounded edge; 2 reads as round at the chase camera's distance and costs ~10x a box's triangles
+function roundGeo(parts: BoxPart[]) {
+  return mergeGeo(
+    parts.map(([sx, sy, sz, x, y, z, colour]) => {
+      const thinnest = Math.min(sx, sy, sz),
+        g =
+          thinnest < ROUND_MIN_SIDE_M
+            ? new THREE.BoxGeometry(sx, sy, sz)
+            : new RoundedBoxGeometry(sx, sy, sz, ROUND_SEGMENTS, Math.min(thinnest * ROUND_SHARE, ROUND_MAX_M));
+      return [g.translate(x, y, z), colour];
+    }),
+  );
+}
 
 // ---------- A: tidier boxes ----------
 // Today's box language and size, with what lets you tell people apart from the chase camera: shoes, hands, a face
@@ -951,7 +973,7 @@ const BODIES: Record<AnyKind, Body> = {
   },
 };
 
-function bodyOf(kind: AnyKind): THREE.Group {
+function bodyOf(kind: AnyKind, round = false): THREE.Group {
   const b = BODIES[kind],
     legs = [-b.legX, b.legX].flatMap(x =>
       b.leg.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
@@ -961,7 +983,7 @@ function bodyOf(kind: AnyKind): THREE.Group {
         ? DOG.map((p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]])
         : [],
     f = FACES[kind],
-    g = single([...b.body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog]);
+    g = single([...b.body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog], round);
   grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
   return g;
 }
