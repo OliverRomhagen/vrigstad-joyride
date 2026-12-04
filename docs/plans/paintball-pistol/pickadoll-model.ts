@@ -1455,7 +1455,7 @@ const noteDrum = (y: number, z: number, r: number, count: number): Part[] =>
   Array.from({ length: count }, (_, i): Part => {
     const a = (i / count) * Math.PI * 2;
     return [
-      new THREE.IcosahedronGeometry(0.012, 0).translate(0, y + Math.sin(a) * r, z + Math.cos(a) * r),
+      new THREE.IcosahedronGeometry(0.018, 0).translate(0, y + Math.sin(a) * r, z + Math.cos(a) * r),
       NOTE_COLOURS[i % NOTE_COLOURS.length],
     ];
   });
@@ -1485,12 +1485,15 @@ function rockRullen(): Draft {
       [tubeY(y + 0.05, y + 0.12, 0.006, 0.006, -0.02), CHROME],
       [tubeY(y + 0.05, y + 0.12, 0.006, 0.006, -0.2), CHROME],
       [tubeZ(0.0, -0.22, 0.008, 0.008, y + 0.12), CHROME],
-      [new THREE.ConeGeometry(0.018, 0.12, 8).rotateX(Math.PI).translate(0.02, y + 0.05, -0.11), FOX],
-      [new THREE.ConeGeometry(0.01, 0.03, 8).rotateX(Math.PI).translate(0.02, y - 0.02, -0.11), CREAM],
+      // the tail hangs on the outward side, clear of the body, between it and the mic's collar
+      [new THREE.ConeGeometry(0.022, 0.14, 8).rotateX(Math.PI).translate(-0.06, y + 0.06, -0.22), FOX],
+      [new THREE.ConeGeometry(0.01, 0.03, 8).rotateX(Math.PI).translate(-0.06, y - 0.02, -0.22), CREAM],
       // the drum: a record on the left, gold label, the notes in a glass ring round it
       [new THREE.CylinderGeometry(0.075, 0.075, 0.006, 24).rotateZ(Math.PI / 2).translate(-0.05, y, -0.09), LACQUER],
+      // a cream rim behind it, so the black disc shows against the black leather
+      [new THREE.CylinderGeometry(0.079, 0.079, 0.004, 24).rotateZ(Math.PI / 2).translate(-0.047, y, -0.09), CREAM],
       [new THREE.CylinderGeometry(0.024, 0.024, 0.007, 12).rotateZ(Math.PI / 2).translate(-0.051, y, -0.09), GOLD_LEAF],
-      ...noteDrum(y, -0.09, 0.055, 10).map(([g, c]): Part => [g.translate(-0.066, 0, 0), c]),
+      ...noteDrum(y, -0.09, 0.055, 6).map(([g, c]): Part => [g.translate(-0.066, 0, 0), c]),
     ];
   return {
     name: 'Rock-Rullen',
