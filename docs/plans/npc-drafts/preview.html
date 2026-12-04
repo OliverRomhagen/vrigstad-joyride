@@ -458,7 +458,8 @@ kbd {
   <div class="list"></div>
 </nav>
 <aside class="panel side" aria-label="What's shown, and the switches">
-  <section class="inspector" aria-live="polite"></section>
+  <p class="sr" aria-live="polite"></p>
+  <section class="inspector"></section>
   <div class="switches"></div>
   <p class="cost"></p>
 </aside>
@@ -856,6 +857,7 @@ function villager(variant, kind) {
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   p.userData.label = refused ? `${kindName(kind)} · won’t hold it` : kindName(kind);
   p.userData.refused = refused;
+  p.userData.name = kindName(kind);
   // the effects that come out of their own weapon (the Dunken's beat, Freddie's song from his Minigun) only with it
   const fx = effectsFor(kind, own, state.fx, fxOn);
   if (fx) p.add(fx);
@@ -992,7 +994,11 @@ const pageSize = () => (innerWidth < 700 ? 3 : 8);
 function paged(list) {
   const size = pageSize(),
     pages = Math.max(1, Math.ceil(list.length / size));
-  state.page = Math.min(Math.max(state.page, 0), pages - 1);
+  const page = Math.min(Math.max(state.page, 0), pages - 1);
+  if (page !== state.page) {
+    state.page = page;
+    save();
+  }
   return list.slice(state.page * size, (state.page + 1) * size);
 }
 const named = (model, label) => {
@@ -1002,8 +1008,8 @@ const named = (model, label) => {
 function build(id) {
   const [kind, rest] = id.includes(':') ? id.split(/:(.*)/s) : [id, ''],
     kinds = rest.split(',');
-  if ((kind === 'p' || kind === 'g') && kinds.every(k => PERSON_KINDS.has(k))) {
-    if (kind === 'p') return { model: row([villager('d', rest)]), caption: kindName(rest) };
+  if (kind === 'p' && PERSON_KINDS.has(rest)) return { model: row([villager('d', rest)]), caption: kindName(rest) };
+  if (kind === 'g' && kinds.every(k => PERSON_KINDS.has(k))) {
     const page = paged(kinds);
     return {
       model: row(page.map(k => villager('d', k))),
@@ -1410,6 +1416,8 @@ function markCurrent() {
   for (const [id, a] of rows)
     if (id === state.id) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
+  const family = rows.get(state.id)?.closest('details');
+  if (family && !family.open) family.open = true;
 }
 search.addEventListener('input', () => {
   filter.find = search.value;
@@ -1441,7 +1449,6 @@ const phoneButtons = document.querySelectorAll('.phone-bar [data-sheet]'),
   phoneName = document.querySelector('.phone-name');
 phoneName.insertAdjacentHTML('beforeend', chevron);
 function openSheet(sheet) {
-  if (document.body.dataset.sheet === sheet) return closeSheet();
   document.body.dataset.sheet = sheet;
   for (const b of phoneButtons) b.setAttribute('aria-expanded', String(b.dataset.sheet === sheet));
 }
@@ -1449,10 +1456,14 @@ function closeSheet() {
   delete document.body.dataset.sheet;
   for (const b of phoneButtons) b.setAttribute('aria-expanded', 'false');
 }
-for (const b of phoneButtons) b.addEventListener('click', () => openSheet(b.dataset.sheet));
+for (const b of phoneButtons)
+  b.addEventListener('click', () =>
+    document.body.dataset.sheet === b.dataset.sheet ? closeSheet() : openSheet(b.dataset.sheet),
+  );
 
 // ---------- the right side: what's shown, then the switches ----------
-const inspector = document.querySelector('.inspector');
+const inspector = document.querySelector('.inspector'),
+  live = document.querySelector('.side .sr');
 let stats = {}; // what frame() measured of the shown model: its triangles and its size
 function renderInspector() {
   const e = ENTRIES.get(state.id),
@@ -1466,9 +1477,15 @@ function renderInspector() {
   if (stats.size) facts.push([stats.sizeName, stats.size]);
   const one = shown?.children.length === 1 ? shown.children[0] : null;
   if (e?.kind && one?.userData.refused) facts.push(['Holds', `nothing: ${one.userData.refused}`]);
+  const refusers = !e && shown ? shown.children.filter(c => c.userData.refused).map(c => c.userData.name) : [];
+  if (refusers.length) facts.push(['Won’t hold it', refusers.join(', ')]);
   if (e?.note) facts.push(['Note', e.note]);
   const h2 = el('h2', '', name),
-    meta = el('p', 'sub', e ? [CATEGORY_NAMES[e.category], e.family].join(' · ') : 'A lineup'),
+    meta = el(
+      'p',
+      'sub',
+      e ? [CATEGORY_NAMES[e.category], e.family].join(' · ') : shownBuilt?.total ? 'A lineup' : 'Not in the library',
+    ),
     dl = el('dl');
   for (const [term, value] of facts) dl.append(el('dt', '', term), el('dd', '', value));
   const source = e?.source ?? (e ? SOURCES[e.category] : null);
@@ -1482,6 +1499,8 @@ function renderInspector() {
   }
   inspector.replaceChildren(h2, meta, dl);
   phoneName.firstChild.textContent = name;
+  phoneName.setAttribute('aria-label', `${name}: what it is, and the switches`);
+  if (live.textContent !== name) live.textContent = name;
 }
 phoneName.prepend(document.createTextNode(''));
 
@@ -1511,7 +1530,7 @@ function save() {
 const switches = document.querySelector('.switches');
 const inputs = {}; // each switch's input by its key in state, so a key press can tick it too
 // a switch with a note under it when it doesn't apply, and why
-const check = (label, key) => {
+const check = (label, key, changed = show) => {
   const l = el('label'),
     input = el('input');
   input.type = 'checkbox';
@@ -1519,7 +1538,7 @@ const check = (label, key) => {
   input.addEventListener('change', () => {
     state[key] = input.checked;
     save();
-    show();
+    changed();
   });
   inputs[key] = input;
   l.append(input, label);
@@ -1599,7 +1618,7 @@ const keysNote = el('small', 'why');
 keysNote.innerHTML =
   '<kbd>/</kbd> search · <kbd>[</kbd> <kbd>]</kbd> step · <kbd>S</kbd> side · <kbd>T</kbd> test · <kbd>N</kbd> names · <kbd>R</kbd> reset';
 switches.append(
-  section('View', check('Side-on', 'side'), check('Names over a lineup', 'names'), keysNote),
+  section('View', check('Side-on', 'side'), check('Names over a lineup', 'names', wantDraw), keysNote),
   section('Check', testChoice, edgesChoice, edgesWhy, weaponField, weaponWhy),
   section('Effects', effectsWhy, effectsGroups, layersField, looks),
 );
@@ -1647,19 +1666,20 @@ function placeLabels() {
 
 // ---------- keys ----------
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  const typing = e.target.closest?.('input, select, textarea');
+  const bracket = e.key === '[' || e.key === ']'; // Option+8 and 9 on a Swedish Mac, AltGr on Windows
+  if (e.metaKey || ((e.ctrlKey || e.altKey) && !bracket)) return;
+  const typing = e.target.closest?.('input:not([type="checkbox"], [type="radio"]), select, textarea');
   if (e.key === 'Escape') {
     if (typing) e.target.blur();
     closeSheet();
     return;
   }
   if (typing) return;
-  const flip = key => {
+  const flip = (key, changed = show) => {
     state[key] = !state[key];
     inputs[key].checked = state[key];
     save();
-    show();
+    changed();
   };
   switch (e.key.toLowerCase()) {
     case '/':
@@ -1677,7 +1697,7 @@ addEventListener('keydown', e => {
       flip('side');
       break;
     case 'n':
-      flip('names');
+      flip('names', wantDraw);
       break;
     case 't': {
       const tests = Object.values(Test);
@@ -1697,7 +1717,11 @@ addEventListener('keydown', e => {
 const wide = matchMedia('(min-width: 700px)');
 wide.addEventListener('change', () => {
   closeSheet();
-  if (shownBuilt?.total) show(); // a lineup's page holds fewer on a phone
+  if (!shownBuilt?.total) return;
+  // a lineup's page holds fewer on a phone: the page that has the first model shown before
+  state.page = Math.floor((state.page * (wide.matches ? 3 : 8)) / pageSize());
+  save();
+  show();
 });
 renderLibrary();
 
