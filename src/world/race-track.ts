@@ -2,57 +2,237 @@ import type { RaceTrack } from './data';
 
 /** Half the track's width (m): a car is on the dirt within this of the racing line (#117: a 7 m track) */
 export const TRACK_HALF_W_M = 3.5;
+/** The earth either side of the dirt slopes down to the terrain over this much (m), so a jump grows out of the ground */
+export const TRACK_APRON_M = 3;
 /** The dirt sits this far above the terrain (m): above the ground, below a road's lift, so nothing shows through */
 export const TRACK_LIFT_M = 0.04;
-// the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
-const REACH_M = TRACK_HALF_W_M + 1;
+// Berms: a corner tighter than this (m of radius) over at least BERM_MIN_ARC_M gets a berm on its outer half
+const BERM_R_M = 18;
+const BERM_MIN_ARC_M = 6;
+const BERM_H_M = 1.0; // at the outer edge
+const BERM_EASE_M = 8; // the berm rises over this much track at its ends
+// Tables: a straight at least this long gets one, centred on it: a ramp up, a flat top, a ramp down (m, m, m, m)
+const TABLE_MIN_RUN_M = 45;
+const TABLE_RAMP_UP_M = 2.5; // a steep take-off, as a dirt-bike kicker is, rounded at the lip
+const TABLE_TOP_M = 8;
+const TABLE_RAMP_DOWN_M = 7;
+export const TABLE_H_M = 1.6;
+// Rollers: a straight from ROLLER_MIN_RUN_M up to a table's length gets ROLLER_N bumps, each a raised cosine ROLLER_WAVE_M wide
+const ROLLER_MIN_RUN_M = 25;
+const ROLLER_N = 3;
+const ROLLER_H_M = 0.5;
+const ROLLER_WAVE_M = 6;
+// a straight is a stretch with a radius over this (m); the heading is measured over WINDOW samples either side (2 m apart)
+const STRAIGHT_R_M = 200;
+const WINDOW = 5;
 const CELL_M = 20;
+const REACH_M = TRACK_HALF_W_M + 1; // the racing line is sampled every 2 m, so a sample reaches the track's edge this close
+
+/** wraps an angle to (-π, π] */
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** wraps a distance along a loop of length `len` to (-len/2, len/2] */
+const wrapDist = (d: number, len: number) => d - len * Math.round(d / len);
+
+/** smooth 0 → 1 over t in [0, 1] */
+const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /**
- * The raceway as a surface (#117 part 2, MVP): flat dirt, `TRACK_HALF_W_M` either side of the smoothed racing line, on
- * the terrain. Berms, tables and rollers aren't built yet; the start straight is the same width all the way.
+ * The raceway as a surface (#117 part 2): flat dirt, `TRACK_HALF_W_M` either side of the smoothed racing line, on the terrain,
+ * with berms on the outside of the tight corners, tables on the long straights and rollers on the shorter ones. The start
+ * straight is flat. Heights are read from the nearest sample of the racing line, so the ground and the mesh agree.
  */
 export class RaceTrackIndex {
   private readonly cells = new Map<number, number[]>();
   private readonly xs: number[] = [];
   private readonly zs: number[] = [];
+  private readonly nxs: number[] = []; // the normal to the line at each sample: lateral offsets are measured along it
+  private readonly nzs: number[] = [];
+  private readonly lifts: number[] = []; // the height of a table or roller at each sample (m)
+  private readonly bermSide: number[] = []; // -1 or 1 where a berm rises on this sample's outer side, else 0
+  private readonly nextAt: number[] = []; // the next and previous samples along the line: a height is interpolated between them
+  private readonly prevAt: number[] = [];
+  private readonly bermAmp: number[] = []; // 0 to 1: how far a berm has risen at this sample, easing in and out
 
   constructor(
     tracks: readonly RaceTrack[],
     private readonly ground: { heightAt(x: number, z: number): number },
   ) {
-    for (const t of tracks)
-      for (const line of [t.loop, t.start ?? []])
-        for (let k = 0; k < line.length; k += 2) {
-          const x = line[k],
-            z = line[k + 1],
-            i = this.xs.length;
-          this.xs.push(x);
-          this.zs.push(z);
-          const key = this.key(Math.floor(x / CELL_M), Math.floor(z / CELL_M));
-          const cell = this.cells.get(key);
-          if (cell) cell.push(i);
-          else this.cells.set(key, [i]);
-        }
+    for (const t of tracks) {
+      this.addLine(t.loop, true);
+      if (t.start) this.addLine(t.start, false);
+    }
   }
 
   private key(cx: number, cz: number) {
     return (cx + 1000) * 10000 + (cz + 1000); // a cell key, for the map of cells
   }
 
-  /** True when (x, z) is on the dirt. */
-  onTrack(x: number, z: number) {
+  /** Adds one line's samples, and on the loop its features. */
+  private addLine(flat: number[], closed: boolean) {
+    const n = flat.length / 2;
+    if (n < 2) return;
+    const base = this.xs.length;
+    const tgx: number[] = [],
+      tgz: number[] = [],
+      arc: number[] = [];
+    for (let i = 0; i < n; i++) {
+      this.xs.push(flat[2 * i]);
+      this.zs.push(flat[2 * i + 1]);
+      this.lifts.push(0);
+      this.bermSide.push(0);
+      this.bermAmp.push(0);
+      this.nextAt.push(base + (closed ? (i + 1) % n : Math.min(n - 1, i + 1)));
+      this.prevAt.push(base + (closed ? (i - 1 + n) % n : Math.max(0, i - 1)));
+    }
+    for (let i = 0; i < n; i++) {
+      const a = closed ? (i - 1 + n) % n : Math.max(0, i - 1);
+      const b = closed ? (i + 1) % n : Math.min(n - 1, i + 1);
+      let dx = flat[2 * b] - flat[2 * a],
+        dz = flat[2 * b + 1] - flat[2 * a + 1];
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len;
+      dz /= len;
+      tgx.push(dx);
+      tgz.push(dz);
+      this.nxs.push(-dz);
+      this.nzs.push(dx);
+    }
+    // distance along the line, from its first sample (for a loop, the total length closes it)
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      arc.push(s);
+      const j = (i + 1) % n;
+      if (closed || i < n - 1) s += Math.hypot(flat[2 * j] - flat[2 * i], flat[2 * j + 1] - flat[2 * i + 1]);
+    }
+    if (closed) this.addFeatures(base, n, tgx, tgz, arc, s);
+    for (let i = 0; i < n; i++) {
+      const x = flat[2 * i],
+        z = flat[2 * i + 1];
+      const k = this.key(Math.floor(x / CELL_M), Math.floor(z / CELL_M));
+      const cell = this.cells.get(k);
+      if (cell) cell.push(base + i);
+      else this.cells.set(k, [base + i]);
+    }
+  }
+
+  /** Berms on the tight corners, a table or rollers on the straights. `base` is the loop's first sample in the index. */
+  private addFeatures(base: number, n: number, tgx: number[], tgz: number[], arc: number[], total: number) {
+    const kappa: number[] = []; // turn per metre: positive turns towards the normal
+    for (let i = 0; i < n; i++) {
+      const a = (i - WINDOW + n) % n,
+        b = (i + WINDOW) % n;
+      const turn = wrapAngle(Math.atan2(tgz[b], tgx[b]) - Math.atan2(tgz[a], tgx[a]));
+      const span = wrapDist(arc[b] - arc[a], total) || 1;
+      kappa.push(turn / span);
+    }
+    const runs = (keep: (i: number) => boolean) => {
+      const out: { start: number; count: number }[] = [];
+      let i = 0;
+      while (i < n && !keep(i)) i++;
+      if (i === n) return out;
+      for (let k = 0; k < n; ) {
+        const start = (i + k) % n;
+        let count = 0;
+        while (count < n && keep((i + k + count) % n)) count++;
+        if (count > 0) out.push({ start, count });
+        k += count + 1;
+        if (k >= n) break;
+      }
+      return out;
+    };
+    const at = (i: number) => (base + i) as number;
+    const runLength = (start: number, count: number) => wrapDist(arc[(start + count - 1) % n] - arc[start], total) || 0;
+    const sign = (i: number) => (kappa[i] > 0 ? 1 : -1);
+
+    for (const run of runs(i => Math.abs(kappa[i]) > 1 / BERM_R_M)) {
+      if (runLength(run.start, run.count) < BERM_MIN_ARC_M) continue;
+      for (let k = 0; k < run.count; k++) {
+        const i = (run.start + k) % n;
+        const fromStart = wrapDist(arc[i] - arc[run.start], total);
+        const toEnd = wrapDist(arc[(run.start + run.count - 1) % n] - arc[i], total);
+        const e = Math.min(1, Math.min(fromStart, toEnd) / BERM_EASE_M);
+        this.bermSide[at(i)] = -sign(i); // the outer side: away from the turn
+        this.bermAmp[at(i)] = smooth(e);
+      }
+    }
+    for (const run of runs(i => Math.abs(kappa[i]) < 1 / STRAIGHT_R_M)) {
+      const len = runLength(run.start, run.count);
+      const mid = arc[run.start] + len / 2;
+      if (len >= TABLE_MIN_RUN_M) {
+        const span = TABLE_RAMP_UP_M + TABLE_TOP_M + TABLE_RAMP_DOWN_M;
+        for (let k = 0; k < run.count; k++) {
+          const i = (run.start + k) % n;
+          const u = wrapDist(arc[i] - mid, total) + span / 2; // 0 at the table's start
+          if (u < 0 || u > span) continue;
+          const h =
+            u < TABLE_RAMP_UP_M
+              ? TABLE_H_M * smooth(u / TABLE_RAMP_UP_M)
+              : u < TABLE_RAMP_UP_M + TABLE_TOP_M
+                ? TABLE_H_M
+                : TABLE_H_M * smooth((span - u) / TABLE_RAMP_DOWN_M);
+          this.lifts[at(i)] += h;
+        }
+      } else if (len >= ROLLER_MIN_RUN_M) {
+        for (let k = 0; k < run.count; k++) {
+          const i = (run.start + k) % n;
+          for (let r = 1; r <= ROLLER_N; r++) {
+            const d = wrapDist(arc[i] - (arc[run.start] + (r * len) / (ROLLER_N + 1)), total);
+            if (Math.abs(d) < ROLLER_WAVE_M / 2)
+              this.lifts[at(i)] += (ROLLER_H_M * (1 + Math.cos((Math.PI * d) / (ROLLER_WAVE_M / 2)))) / 2;
+          }
+        }
+      }
+    }
+  }
+
+  /** The nearest sample of the racing line to (x, z) and its distance, or null when there's none within REACH_M. */
+  private nearest(x: number, z: number) {
     const cx = Math.floor(x / CELL_M),
       cz = Math.floor(z / CELL_M);
+    let best = -1,
+      bestD = REACH_M;
     for (let i = cx - 1; i <= cx + 1; i++)
       for (let j = cz - 1; j <= cz + 1; j++)
-        for (const p of this.cells.get(this.key(i, j)) ?? [])
-          if (Math.hypot(this.xs[p] - x, this.zs[p] - z) <= REACH_M) return true;
-    return false;
+        for (const p of this.cells.get(this.key(i, j)) ?? []) {
+          const d = Math.hypot(this.xs[p] - x, this.zs[p] - z);
+          if (d <= bestD) {
+            bestD = d;
+            best = p;
+          }
+        }
+    return best < 0 ? null : best;
+  }
+
+  /** True when (x, z) is on the dirt. */
+  onTrack(x: number, z: number) {
+    return this.nearest(x, z) !== null;
+  }
+
+  /** The dirt's height at (x, z) (m): the terrain, the dirt above it, and any table, roller or berm there. */
+  heightAt(x: number, z: number) {
+    const base = this.ground.heightAt(x, z) + TRACK_LIFT_M;
+    const p = this.nearest(x, z);
+    if (p === null) return base;
+    // the lift is interpolated between this sample and the next along the line, so the height is continuous: a car crossing
+    // a 2 m sample would otherwise see a step and be thrown off a table
+    const t = (x - this.xs[p]) * this.nzs[p] + (z - this.zs[p]) * -this.nxs[p]; // metres along the line from this sample
+    const q = t >= 0 ? this.nextAt[p] : this.prevAt[p];
+    let lift = this.lifts[p];
+    if (q !== p) {
+      const len = Math.hypot(this.xs[q] - this.xs[p], this.zs[q] - this.zs[p]) || 1;
+      lift += (this.lifts[q] - this.lifts[p]) * Math.min(1, Math.abs(t) / len);
+    }
+    let h = base + lift;
+    const side = this.bermSide[p];
+    if (side !== 0) {
+      const l = (x - this.xs[p]) * this.nxs[p] + (z - this.zs[p]) * this.nzs[p]; // how far out, along the normal
+      if (l * side > 0) h += BERM_H_M * this.bermAmp[p] * Math.min(1, Math.abs(l) / TRACK_HALF_W_M);
+    }
+    return h;
   }
 
   /** The dirt's height at (x, z) when it's on the track, else null. */
   surfaceAt(x: number, z: number) {
-    return this.onTrack(x, z) ? this.ground.heightAt(x, z) + TRACK_LIFT_M : null;
+    return this.onTrack(x, z) ? this.heightAt(x, z) : null;
   }
 }
