@@ -1485,9 +1485,9 @@ function rockRullen(): Draft {
       [tubeY(y + 0.05, y + 0.12, 0.006, 0.006, -0.02), CHROME],
       [tubeY(y + 0.05, y + 0.12, 0.006, 0.006, -0.2), CHROME],
       [tubeZ(0.0, -0.22, 0.008, 0.008, y + 0.12), CHROME],
-      // the tail hangs on the outward side, clear of the body, between it and the mic's collar
-      [new THREE.ConeGeometry(0.022, 0.14, 8).rotateX(Math.PI).translate(-0.06, y + 0.06, -0.22), FOX],
-      [new THREE.ConeGeometry(0.01, 0.03, 8).rotateX(Math.PI).translate(-0.06, y - 0.02, -0.22), CREAM],
+      // the tail hangs from the handle's front end, past the body, down onto the barrels, its white tip last
+      [new THREE.ConeGeometry(0.02, 0.075, 8).rotateX(Math.PI).translate(0, y + 0.0825, -0.215), FOX],
+      [new THREE.ConeGeometry(0.009, 0.02, 8).rotateX(Math.PI).translate(0, y + 0.04, -0.215), CREAM],
       // the drum: a record on the left, gold label, the notes in a glass ring round it
       [new THREE.CylinderGeometry(0.075, 0.075, 0.006, 24).rotateZ(Math.PI / 2).translate(-0.05, y, -0.09), LACQUER],
       // a cream rim behind it, so the black disc shows against the black leather
