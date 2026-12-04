@@ -50,7 +50,11 @@ export interface WebGPUStart {
    * the ink drawn in one pass over the screen (ink-pass.ts, ?lab=ink-pass), for ToonStyle's screenInk; made after
    * port, whose output step it matches. Reached through this lazy start so three/webgpu loads only behind the lab
    */
-  screenInk(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: { coarse?: boolean }): ScreenInk;
+  screenInk(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    opts: { coarse?: boolean; overlays?: readonly THREE.Object3D[] },
+  ): ScreenInk;
 }
 
 /**

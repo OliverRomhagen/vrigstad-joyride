@@ -31,20 +31,30 @@ import {
 } from 'three/tsl';
 import { BlendMode, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
-import { col } from '#world/three-legacy';
+import { col, srgb } from '#world/three-legacy';
 import { INK_COLOR, INK_COVERS_KEY, INK_KIND_KEY } from './ink-flag';
 import { wantsMsaa } from './stage';
 
 // as today's lines (toon-style.ts): a line where faces meet at more than this, at this opacity
 const CREASE_DEG = 34;
 const INK_OPACITY = 0.67;
-// a silhouette where the depth jumps by more than this fraction of the nearer pixel's distance: a wall seen at a
-// grazing angle changes depth smoothly, by well under this from one pixel to the next at the game's distances
+// a silhouette where the depth bends by more than this fraction of the pixel's distance, measured as the second
+// difference across it (left + right − 2 · here), on the nearer side. A flat wall seen at a grazing angle changes depth
+// by 2% or more from one pixel to the next 70 m off, but at a steady rate, so its second difference stays near 0
 const SILHOUETTE_STEP = 0.02;
 // a small thing's ink fades out between these distances (m), on desktop and on a touch screen: the per-mesh lines
 // stopped at the far end (INK_NEAR_M, INK_NEAR_COARSE_M), with a pop
 const SMALL_FADE_M = { near: 50, far: 60 } as const;
 const SMALL_FADE_COARSE_M = { near: 30, far: 40 } as const;
+// a pixel is inked when at least this much of it belongs to something inked: multisampling averages the mask at edges
+const INKED_COVERAGE = 0.1;
+/**
+ * The layer the drawn-on-top objects (`overlays`) are moved to, out of the scene pass: a full-screen effect with its
+ * own fragment shader (the sun's streaks) writes no normals or mask, which WebGPU refuses to draw into these targets,
+ * so the whole frame is lost. Each is drawn instead in a small scene of its own, by a stand-in that shares its geometry
+ * and material, and screen-blended over the inked frame, as its own blending does today.
+ */
+const OVERLAY_LAYER = 31;
 
 const _size = new THREE.Vector2();
 
@@ -62,7 +72,11 @@ export function screenInk(
   renderer: WebGPURenderer,
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
-  { coarse = false, mapping }: { coarse?: boolean; mapping: THREE.ToneMapping },
+  {
+    coarse = false,
+    mapping,
+    overlays = [],
+  }: { coarse?: boolean; mapping: THREE.ToneMapping; overlays?: readonly THREE.Object3D[] },
 ): ScreenInk {
   // multisampled as the WebGL game is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
   // into dots; at 2x and up it isn't needed, and at 1280x720 by 2 it made the pass about 3 ms a frame. three resolves
@@ -70,15 +84,36 @@ export function screenInk(
   const scenePass = pass(scene, camera, { samples: wantsMsaa(renderer.getPixelRatio()) ? 4 : 0 });
   const covers: N = userData(INK_COVERS_KEY, 'float');
   const kind: N = userData(INK_KIND_KEY, 'float');
+  // the mask: red, whether it gets ink; green, whether it's a small thing. Apart, so a pixel half covered by a house's
+  // edge, averaged by the multisampling, still reads as a house's and not as a small thing's
+  const inkedFlag: N = kind.greaterThan(0.25).select(float(1), float(0));
+  const smallFlag: N = kind.greaterThan(0.25).and(kind.lessThan(0.75)).select(float(1), float(0));
   const targets = mrt({
     output,
     normal: vec4(packNormalToRGB(normalView), covers),
-    ink: vec4(kind, 0, 0, covers),
+    ink: vec4(inkedFlag, smallFlag, 0, covers),
   });
   // the two targets blend as the material does, so a transparent one (which blends) keeps what's under it
   const blend = new BlendMode(THREE.MaterialBlending);
   targets.setBlendMode('normal', blend).setBlendMode('ink', blend);
   scenePass.setMRT(targets);
+  // 8 bits a channel is plenty for a normal (half a degree a step, against a 34 degree crease) and a mask: the pass's
+  // own type, half floats, would make each target twice the memory
+  scenePass.getTexture('normal').type = THREE.UnsignedByteType;
+  scenePass.getTexture('ink').type = THREE.UnsignedByteType;
+  for (const o of overlays) o.layers.set(OVERLAY_LAYER);
+  // the overlays' stand-ins, on black, so their screen blend (one minus the colour under them, plus their own) leaves
+  // their own colour, which the pipeline then screen-blends over the frame the same way
+  const overlayScene = new THREE.Scene();
+  overlayScene.background = srgb(0x000000);
+  const standIns = overlays.flatMap(o =>
+    o instanceof THREE.Mesh ? [{ source: o, mesh: new THREE.Mesh(o.geometry, o.material) }] : [],
+  );
+  for (const { source, mesh } of standIns) {
+    mesh.frustumCulled = source.frustumCulled;
+    overlayScene.add(mesh);
+  }
+  const overlayPass = standIns.length ? pass(overlayScene, camera, { samples: 0 }) : null;
 
   const colour: N = scenePass.getTextureNode('output');
   const normals: N = scenePass.getTextureNode('normal');
@@ -99,42 +134,51 @@ export function screenInk(
   const inkRgb: N = sRGBTransferOETF(toneMapping(mapping, toneMappingExposure, color(col(INK_COLOR))));
 
   const distanceAt = (uv: N): N => perspectiveDepthToViewZ(depth.sample(uv).x, near, far).negate();
-  const normalAt = (uv: N): N => unpackRGBToNormal(normals.sample(uv).xyz);
+  const normalAt = (uv: N): N => unpackRGBToNormal(normals.sample(uv).xyz).normalize();
+  const inkedAt = (uv: N): N => mask.sample(uv).x.greaterThan(INKED_COVERAGE);
 
   const inked = Fn(() => {
     const uv: N = screenUV;
     const here = colour.sample(uv);
     const result = vec4(here).toVar();
-    const inkKind: N = mask.sample(uv).x;
-    If(inkKind.greaterThan(0.25), () => {
+    const inkHere: N = mask.sample(uv);
+    If(inkHere.x.greaterThan(INKED_COVERAGE), () => {
       const d: N = distanceAt(uv);
       const n: N = normalAt(uv);
       const right: N = uv.add(vec2(texel.x, 0));
       const down: N = uv.add(vec2(0, texel.y));
       const left: N = uv.sub(vec2(texel.x, 0));
       const up: N = uv.sub(vec2(0, texel.y));
-      // a silhouette on the nearer side of a depth jump only, so it is one pixel wide and on the thing in front
+      // a silhouette where the depth bends across the pixel, on the nearer side only (a neighbour is farther), so it is
+      // one pixel wide and on the thing in front
       const step: N = d.mul(SILHOUETTE_STEP);
-      const farther: N = distanceAt(right)
-        .sub(d)
-        .greaterThan(step)
-        .or(distanceAt(down).sub(d).greaterThan(step))
-        .or(distanceAt(left).sub(d).greaterThan(step))
-        .or(distanceAt(up).sub(d).greaterThan(step));
-      // a crease against the pixel to the right and the one below only, so it isn't drawn twice, two pixels wide
+      const dl: N = distanceAt(left);
+      const dr: N = distanceAt(right);
+      const du: N = distanceAt(up);
+      const dd: N = distanceAt(down);
+      const acrossX: N = dl.add(dr).sub(d.mul(2)).abs().greaterThan(step).and(dl.max(dr).sub(d).greaterThan(step));
+      const acrossY: N = du.add(dd).sub(d.mul(2)).abs().greaterThan(step).and(du.max(dd).sub(d).greaterThan(step));
+      const farther: N = acrossX.or(acrossY);
+      // a crease against the pixel to the right and the one below only, so it isn't drawn twice, two pixels wide, and
+      // only against one that gets ink too: a wall's foot on the ground or a tyre on the road is no crease
       const creased: N = n
         .dot(normalAt(right))
         .lessThan(cosCrease)
-        .or(n.dot(normalAt(down)).lessThan(cosCrease));
+        .and(inkedAt(right))
+        .or(n.dot(normalAt(down)).lessThan(cosCrease).and(inkedAt(down)));
       const line: N = farther.or(creased).select(float(1), float(0));
       // a small thing's ink fades out with distance; a piece of the houses' keeps it
-      const small: N = inkKind.lessThan(0.75);
+      const small: N = inkHere.y.greaterThan(inkHere.x.mul(0.5));
       const distanceFade: N = small.select(float(1).sub(smoothstep(fade.near, fade.far, d)), float(1));
       // into the fog, as the lines are fogged: three's FogExp2, 1 − exp(−(density · distance)²)
       const fogged: N = fogDensity.mul(d).pow2().negate().exp();
       const alpha: N = line.mul(INK_OPACITY).mul(distanceFade).mul(fogged);
       result.rgb.assign(mix(here.rgb, inkRgb, alpha));
     });
+    if (overlayPass) {
+      const over: N = overlayPass.getTextureNode().sample(uv).rgb;
+      result.rgb.assign(over.add(result.rgb.mul(over.oneMinus())));
+    }
     return result;
   });
 
@@ -145,10 +189,16 @@ export function screenInk(
   pipeline.outputColorTransform = false;
   (pipeline as unknown as { _quadMesh: { material: THREE.Material } })._quadMesh.material.userData[AS_WRITTEN] = true;
   return {
-    render: () => pipeline.render(),
+    render: () => {
+      // a stand-in shows when its overlay does, which the overlay's owner decides each frame (SunStreaks.update)
+      for (const { source, mesh } of standIns) mesh.visible = source.visible;
+      pipeline.render();
+    },
     dispose: () => {
       pipeline.dispose();
       scenePass.dispose();
+      overlayPass?.dispose();
+      for (const o of overlays) o.layers.set(0);
     },
   };
 }
