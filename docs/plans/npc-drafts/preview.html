@@ -65,10 +65,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toonGradient } from '/src/game/render/toon-style.ts';
 import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
-import { draftPerson, KINDS, trianglesOf, VARIANT_NAMES } from './people-model.ts';
+import { draftPerson, kindName, kindsOf, trianglesOf, VARIANT_NAMES } from './people-model.ts';
 
 const q = new URLSearchParams(location.search);
 const variant = Object.hasOwn(VARIANT_NAMES, q.get('variant')) ? q.get('variant') : 'a';
+const KINDS = kindsOf(variant);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
@@ -90,20 +91,31 @@ const toonOf = old =>
     opacity: old.opacity,
     depthWrite: old.depthWrite,
   });
+// the two tests a cast has to pass: in solid black (?test=silhouette) each kind is told apart by its shape alone, and
+// in grey (?test=gray) by its light and dark parts
+const test = q.get('test');
+const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+if (test === 'gray') renderer.domElement.style.filter = 'grayscale(1)';
 const toon = m => {
   if (!m.isMesh) return;
   const old = m.material;
+  if (test === 'silhouette') {
+    if ((Array.isArray(old) ? old[0] : old).transparent) m.visible = false;
+    m.material = black;
+    return;
+  }
   m.material = Array.isArray(old) ? old.map(toonOf) : toonOf(old);
   if (!(Array.isArray(old) ? old[0] : old).transparent)
     m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
 };
-// the four kinds in a row, a metre apart
+// the kinds in a row
 const row = new THREE.Group();
 let tris = 0;
 KINDS.forEach((kind, i) => {
   const person = draftPerson(variant, kind);
   tris = Math.max(tris, trianglesOf(person));
-  person.position.x = (i - 1.5) * 0.95;
+  person.position.x = (i - (KINDS.length - 1) / 2) * 1.15; // apart enough that the walker clears side-on
+  person.rotation.y = THREE.MathUtils.degToRad(Number(q.get('turn')) || 0); // ?turn=90 shows everyone side-on
   person.traverse(toon);
   row.add(person);
 });
@@ -111,13 +123,12 @@ scene.add(row);
 const nav = document.querySelector('nav');
 for (const [id, name] of Object.entries(VARIANT_NAMES)) {
   const a = document.createElement('a');
-  a.href = `?variant=${id}`;
+  a.href = `?variant=${id}${test ? `&test=${test}` : ''}`;
   a.textContent = name;
   if (id === variant) a.setAttribute('aria-current', 'page');
   nav.append(a);
 }
-document.querySelector('p').textContent =
-  'Jägare · EPA-raggare · Raggare · Jönköpingsbo — up to ' + tris + ' triangles a person';
+document.querySelector('p').textContent = `${KINDS.map(kindName).join(' · ')} — up to ${tris} triangles a person`;
 const angle = (key, fallback) => {
   const v = Number(q.get(key) ?? fallback);
   return Number.isFinite(v) ? v : fallback;
@@ -131,8 +142,9 @@ const fit = () => {
     h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // far enough that the row of four fits the narrower side
-  const dist = Math.max(6.2, 9.5 / camera.aspect);
+  // far enough that the whole row fits the narrower side
+  const span = KINDS.length * 1.15 + 0.7,
+    dist = Math.max(span * 1.4, (span * 2.1) / camera.aspect);
   camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
   camera.position.multiplyScalar(dist).add(controls.target);
   camera.updateProjectionMatrix();
