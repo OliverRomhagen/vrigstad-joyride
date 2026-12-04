@@ -72,7 +72,8 @@ export interface GameLoopDeps {
   updateClosingTime(dt: number): void; // Plåt-Pelle's reminders once Skroten has closed; last in the step
   drawCats(dt: number, between: CatsBetween): void; // after the cars are placed: a riding cat sits on its car
   cats: readonly Cat[];
-  drawNpcs(pose: NpcPose): void; // the pedestrians on their feet; before the ragdolls and ?lab=pickadoll's dancers, which pose some of them over it
+  rememberNpcs(): void; // before every step: the ground under the pedestrians, to draw them between two heights as well as two places
+  drawNpcs(pose: NpcPose, alpha: number): void; // the pedestrians on their feet; before the ragdolls and ?lab=pickadoll's dancers, which pose some of them over it
   npcs: readonly Npc[];
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
@@ -247,6 +248,7 @@ export class GameLoop {
       this.smoothing.remember(this.playerOnly);
       this.smoothing.remember(g.cats);
       this.smoothing.remember(g.npcs);
+      g.rememberNpcs();
       // someone knocked down gets up between two steps, where their ragdoll lies (ragdolls.ts): drawn from there, not
       // swept from where they were hit
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
@@ -391,7 +393,7 @@ export class GameLoop {
     const T = game.inCar && game.pcar ? game.pcar : player;
     this.catsBetween.behindS = (1 - alpha) * STEP_S;
     g.drawCats(dt, this.catsBetween);
-    g.drawNpcs(this.npcPose);
+    g.drawNpcs(this.npcPose, alpha);
     g.updatePlaces(dt);
     g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);

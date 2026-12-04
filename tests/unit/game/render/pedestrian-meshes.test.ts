@@ -17,23 +17,35 @@ const slope = (x: number) => x / 10;
 
 function setUp(...npcs: Npc[]) {
   const smoothing = new Smoothing(),
-    meshes = new PedestrianMeshes({ groundAt: slope, crowd: { npcs } });
+    groundLookups: number[] = [],
+    meshes = new PedestrianMeshes({
+      groundAt: x => {
+        groundLookups.push(x);
+        return slope(x);
+      },
+      crowd: { npcs },
+    });
+  // before a step, as the loop does
+  const remember = () => {
+    smoothing.remember(npcs);
+    meshes.remember();
+  };
   // draws a frame `alpha` of the way from the last step to the next, as the loop does
-  const draw = (alpha: number) => meshes.update((n, out) => smoothing.between(n, alpha, out));
-  return { smoothing, draw };
+  const draw = (alpha: number) => meshes.update((n, out) => smoothing.between(n, alpha, out), alpha);
+  return { smoothing, meshes, remember, draw, groundLookups };
 }
 
 describe('drawing the pedestrians', () => {
   it('draws a walker that far between where they were before the last step and where they are, on the ground', () => {
     const n = person(),
-      { smoothing, draw } = setUp(n);
+      { remember, draw } = setUp(n);
     draw(0); // drawn once: their first frame is where they are
-    smoothing.remember([n]);
+    remember();
     n.x = 2; // one step: 2 m east, turning to face east
     n.h = Math.PI / 2;
     draw(0.5);
     expect(n.mesh.position.x).toBeCloseTo(1, 6);
-    expect(n.mesh.position.y).toBeCloseTo(0.1, 6); // the ground where they're drawn, not where they are
+    expect(n.mesh.position.y).toBeCloseTo(0.1, 6); // between the ground under them before the step and after it
     expect(n.mesh.rotation.y).toBeCloseTo(-Math.PI / 4, 6);
     draw(1);
     expect(n.mesh.position.x).toBeCloseTo(2, 6);
@@ -50,36 +62,44 @@ describe('drawing the pedestrians', () => {
 
   it('draws someone who got up between two steps where they stand, once their place from before they fell is forgotten', () => {
     const n = person(),
-      { smoothing, draw } = setUp(n);
-    smoothing.remember([n]); // the step they were hit in
+      { smoothing, remember, draw } = setUp(n);
+    remember(); // the step they were hit in
     n.down = true;
     smoothing.forget(n); // the loop forgets everyone down before each step
     n.x = 4; // their ragdoll tumbled 4 m, and they get up there in a frame between two steps
     n.down = false;
     draw(0.5);
     expect(n.mesh.position.x).toBeCloseTo(4, 6);
+    expect(n.mesh.position.y).toBeCloseTo(0.4, 6); // on the ground where they got up, not between there and where they fell
   });
 
-  it('looks up the ground only when someone has moved, and keeps it under whatever lifts the model', () => {
+  it('looks up the ground once a step for a walker, however many frames are drawn between, and never for someone standing', () => {
     const n = person(3),
-      calls: number[] = [],
-      meshes = new PedestrianMeshes({
-        groundAt: x => {
-          calls.push(x);
-          return slope(x);
-        },
-        crowd: { npcs: [n] },
-      }),
-      draw = () => meshes.update((p, out) => Object.assign(out, { x: p.x, z: p.z, h: p.h }));
-    draw();
+      { remember, draw, groundLookups } = setUp(n);
+    draw(0);
+    expect(groundLookups).toEqual([3]);
+    for (const alpha of [0.4, 0.8]) draw(alpha); // standing still, two frames
+    expect(groundLookups).toEqual([3]);
+    remember();
+    n.x = 4; // a step
+    for (const alpha of [0, 0.4, 0.8]) draw(alpha); // three frames before the next, as on a 144 Hz screen
+    expect(groundLookups).toEqual([3, 4]);
+    remember();
+    n.x = 5;
+    remember(); // two steps in one frame, as below 60 frames a second
+    n.x = 6;
+    draw(0.5);
+    expect(groundLookups).toEqual([3, 4, 5, 6]);
+    expect(n.mesh.position.y).toBeCloseTo(0.55, 6); // halfway between the ground at 5 m and at 6 m
+  });
+
+  it('sets the model back on the ground under whatever lifted it', () => {
+    const n = person(3),
+      { draw } = setUp(n);
+    draw(0);
     n.mesh.position.y = 5; // a hop, set over the drawing
-    draw(); // standing still
-    expect(calls).toEqual([3]);
-    expect(n.mesh.position.y).toBeCloseTo(0.3, 6); // back on the ground, not left at the hop
-    n.x = 4;
-    draw();
-    expect(calls).toEqual([3, 4]);
-    expect(n.mesh.position.y).toBeCloseTo(0.4, 6);
+    draw(0.5); // standing still
+    expect(n.mesh.position.y).toBeCloseTo(0.3, 6);
   });
 
   it('leaves someone knocked down to the ragdolls', () => {
