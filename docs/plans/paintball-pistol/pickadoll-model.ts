@@ -1425,6 +1425,80 @@ function ljuvaAren(): Draft {
   };
 }
 
+// ---------- Freddie's legendary: the Minigun returns ----------
+// Freddie För Tusan's own gun (#977), the raggare's legend who is a Pigga Pensionär too: the old Minigun, back as his
+// legendary: a six-barrel bundle that turns, in his colours: black leather, the raggare's cream and fox rust, the
+// pensioners' lilac, and gold leaf, as only a legendary wears. It fires his song's notes, so its glass holds them in
+// every family's colours. Picked from three looks (an engine and a walker were the others).
+const LEATHER = '#16181b',
+  CREAM = '#f2f0ea',
+  FOX = '#b5562a',
+  LILAC = '#7d6a86',
+  NOTE_COLOURS = [CREAM, FOX, LILAC, LED_GREEN];
+
+// six barrels round the z axis at y, from z0 forward to z1, ringed where they start and end
+function barrelBundle(z0: number, z1: number, y: number, ringColour: string, bundleR = 0.03): Part[] {
+  const barrels = Array.from({ length: 6 }, (_, i): Part => {
+    const a = (i / 6) * Math.PI * 2;
+    return [tubeZ(z0, z1, 0.008, 0.008, y).translate(Math.cos(a) * bundleR, Math.sin(a) * bundleR, 0), CHROME];
+  });
+  return [
+    ...barrels,
+    [tubeZ(z0, z0 - 0.02, bundleR + 0.014, bundleR + 0.014, y), ringColour],
+    [tubeZ(z1 + 0.04, z1 + 0.025, bundleR + 0.012, bundleR + 0.012, y), ringColour],
+    [tubeZ(z1 + 0.002, z1, bundleR + 0.012, bundleR + 0.012, y), ringColour],
+    [tubeZ(z0 + 0.01, z1 + 0.01, 0.006, 0.006, y), STEEL], // the spindle they turn on
+  ];
+}
+// the notes in his colours, in a ring round a drum's axis along x, at (y, z)
+const noteDrum = (y: number, z: number, r: number, count: number): Part[] =>
+  Array.from({ length: count }, (_, i): Part => {
+    const a = (i / count) * Math.PI * 2;
+    return [
+      new THREE.IcosahedronGeometry(0.012, 0).translate(0, y + Math.sin(a) * r, z + Math.cos(a) * r),
+      NOTE_COLOURS[i % NOTE_COLOURS.length],
+    ];
+  });
+
+// Rock-Rullen: the minigun inside his old stage mic: the bundle runs through a chrome 50s mic capsule with its
+// grille's slats, a carry handle that is his mic stand's chrome bar with the fox tail tied on, and a record for a drum.
+function rockRullen(): Draft {
+  const y = 0.07,
+    capZ = -0.36,
+    parts: Part[] = [
+      [box(0.09, 0.1, 0.2, 0, y, -0.08), LEATHER], // the body, in his jacket's leather
+      [box(0.092, 0.02, 0.2, 0, y - 0.035, -0.08), CREAM], // the tee's cream band
+      [box(0.094, 0.006, 0.2, 0, y + 0.052, -0.08), GOLD_LEAF],
+      ...grip(CREAM),
+      ...trigger(GOLD_LEAF),
+      ...barrelBundle(-0.18, -0.6, y, GOLD_LEAF),
+      // the mic capsule: a chrome barrel-shaped head round the bundle, its grille in slats
+      [new THREE.SphereGeometry(0.065, 16, 10).scale(1, 1, 1.5).translate(0, y, capZ), CHROME],
+      ...[-0.06, -0.03, 0, 0.03, 0.06].map(
+        (dz): Part => [
+          new THREE.TorusGeometry(0.066 - Math.abs(dz) * 0.25, 0.004, 6, 20).translate(0, y, capZ + dz),
+          LEATHER,
+        ],
+      ),
+      [tubeZ(capZ + 0.1, capZ + 0.08, 0.035, 0.05, y), GOLD_LEAF], // its gold collar
+      // the carry handle: the mic stand's bar, with the fox tail tied to its clip
+      [tubeY(y + 0.05, y + 0.12, 0.006, 0.006, -0.02), CHROME],
+      [tubeY(y + 0.05, y + 0.12, 0.006, 0.006, -0.2), CHROME],
+      [tubeZ(0.0, -0.22, 0.008, 0.008, y + 0.12), CHROME],
+      [new THREE.ConeGeometry(0.018, 0.12, 8).rotateX(Math.PI).translate(0.02, y + 0.05, -0.11), FOX],
+      [new THREE.ConeGeometry(0.01, 0.03, 8).rotateX(Math.PI).translate(0.02, y - 0.02, -0.11), CREAM],
+      // the drum: a record on the left, gold label, the notes in a glass ring round it
+      [new THREE.CylinderGeometry(0.075, 0.075, 0.006, 24).rotateZ(Math.PI / 2).translate(-0.05, y, -0.09), LACQUER],
+      [new THREE.CylinderGeometry(0.024, 0.024, 0.007, 12).rotateZ(Math.PI / 2).translate(-0.051, y, -0.09), GOLD_LEAF],
+      ...noteDrum(y, -0.09, 0.055, 10).map(([g, c]): Part => [g.translate(-0.066, 0, 0), c]),
+    ];
+  return {
+    name: 'Rock-Rullen',
+    parts,
+    glass: new THREE.TorusGeometry(0.055, 0.016, 10, 24).rotateY(Math.PI / 2).translate(-0.066, y, -0.09),
+  };
+}
+
 /**
  * The drafts, by what the preview's `?model=` takes: `2`, `r2`, `s2` and `m2` are tiers of the pistol, the rifle, the
  * sprayer and the shovel; `4` is Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, `d2` a tier of Dunken, `k` Kassettbandaren, `j` Ljuva åren, `f1` and `f7` the fotanglar.
@@ -1450,6 +1524,7 @@ const DRAFTS = {
   d3: basbazookan,
   k: kassettbandaren,
   j: ljuvaAren,
+  mg: rockRullen, // the Minigun, back as Freddie För Tusan's legendary (#977)
   f1: () => fotanglar(1),
   f7: () => fotanglar(7),
 } as const;

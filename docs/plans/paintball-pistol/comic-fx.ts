@@ -213,8 +213,14 @@ const SHOT_WORDS: Partial<Record<AmmoId, readonly string[]>> = {
 };
 // which ammo a draft fires, by its id (draftModel's): the dans weapons dans, the shovel and the fotanglar nothing
 const DANS_DRAFTS = new Set(['k', 'j']);
+// none for the Dunken, the shovel and the fotanglar; none for the Minigun either, which fires Freddie's song: its notes
+// are his effect, drawn by the people drafts (#977)
 const shotAmmo = (id: string): AmmoId | null =>
-  /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) ? null : DANS_DRAFTS.has(id) ? AmmoId.DANS : AmmoId.GEGGA;
+  /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) || id === 'mg'
+    ? null
+    : DANS_DRAFTS.has(id)
+      ? AmmoId.DANS
+      : AmmoId.GEGGA;
 const _v = new THREE.Vector3();
 // the muzzle: the middle of whatever reaches furthest forward (-z), in the model's own frame
 function muzzleOf(model: THREE.Object3D): THREE.Vector3 {

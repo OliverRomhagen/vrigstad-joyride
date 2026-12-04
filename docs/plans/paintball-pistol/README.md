@@ -120,7 +120,7 @@ it in glass, below the fist. The gas lies along the top, and each tier adds a ba
 ![Sprayer 2 alone](spray-tier-2.png)
 ![Sprayer 2 in the hand](spray-tier-2-hand.png)
 
-**Sprayer 3** has three barrels in a brass-ringed bundle, which could take the Minigun's name, a magazine of seven
+**Sprayer 3** has three barrels in a brass-ringed bundle, a magazine of seven
 that curves forward, a grip under the front, a squat gasol bottle and a second hose.
 
 ![Sprayer 3 alone](spray-tier-3.png)
@@ -237,10 +237,13 @@ tiers and a legendary you find rather than upgrade to, and to keep today's names
 |---|---|---|---|---|
 | The pistol | Ärtpuffra | Pickadoll | | Trisspuffran |
 | The sharpshooter | Luftgevär | | Älgstudsare | Guldärtpuffran |
-| The sprayer | Kpisten | | (Minigun?) | |
+| The sprayer | Kpisten | | | |
 | The shotgun | Hagelbössa | | | |
 
-Gamla Bettan is a legendary of her own, a crossbow; a bow line could lead up to her. The dans weapons are a family
+Gamla Bettan is a legendary of her own, a crossbow; a bow line could lead up to her. The Minigun comes back as one
+too: **Rock-Rullen**, Freddie För Tusan's (#977), six gold-ringed barrels through his chrome 50s stage mic, the mic
+stand's bar as its carry handle with his fox tail on it, and a record for a drum, ringed with notes in every
+family's colours. It fires his song, so its shot is his notes, not paint. The dans weapons are a family
 of their own: Dunken from EPA-gänget, Kassettbandaren from Moheda's raggare, and Ljuva åren at the top. The Knallen has no place yet.
 The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun; the fotanglar fit best thrown
 out of a car in a chase. The shovel is the first melee weapon (#338).
