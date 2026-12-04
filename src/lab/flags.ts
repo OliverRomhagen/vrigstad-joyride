@@ -36,6 +36,11 @@ export const LAB_EXPERIMENTS = [
     name: 'WebGPU renderer',
     cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing); shaders with no port yet are hidden, not drawn. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
   },
+  {
+    id: 'ink-pass',
+    name: 'Ink drawn in one pass over the screen',
+    cost: 'Only with webgpu on too: the scene draws into two more screen-sized targets and a pass over the screen finds the edges, in place of a draw call for every inked mesh. Nothing to download',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];
