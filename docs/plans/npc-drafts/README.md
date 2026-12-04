@@ -171,6 +171,18 @@ day keeper's forearms, lying on the counter, read as stubs pointing at you.
 
 ![The kiosk keeper by day and after dark](kiosk-keeper-day-night.png)
 
+### Freddie För Tusan
+
+The raggare's legend: a tribute to Småland's raggare rock, invented, with none of a real singer's name, face or lyrics.
+A retired rocker who played every raggare meet in the 80s; the raggare quote his songs without knowing who wrote them.
+He joins two families: the raggare's cream tee under a black leather jacket, Wagge's turn-ups and the quiff Wagge
+copied, and Pigga Pensionärer's lilac windbreaker knotted round his waist. Where the club has walkers, he walks with a
+chrome mic stand, the mic still at mouth height and a fox tail tied to its clip. Reading glasses pushed up on the
+quiff, over sunglasses worn at night. Under Raggarna and Special NPCs. A nod to a real person, so it needs the
+maintainers' go-ahead before it ships (AGENTS.md, Language and tone). From the `art-director` agent's design.
+
+![Wagge, Freddie För Tusan and a pensioner](freddie.png)
+
 ### Every car, and the game's props
 
 **In context** has a street scene for every car the game has (each GLB in the vehicle registry, and the tractor the
