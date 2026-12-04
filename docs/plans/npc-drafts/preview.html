@@ -154,7 +154,7 @@ canvas {
      one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, pelle); ?armed, ?test=silhouette|gray, ?side and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
+     weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?effects=off and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
      The weapons come from the weapon drafts (#868) when they're on this branch; without them, their switch is off. -->
 <nav class="menu"></nav>
 <aside class="options"></aside>
@@ -174,6 +174,7 @@ import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
+import { effectsFor, TICK_EFFECTS } from './effects-model.ts';
 import { BodyKind, draftPerson, EDGES_NAMES, Edges, KINDS, kindName, kindsOf, trianglesOf } from './people-model.ts';
 
 const K = BodyKind;
@@ -366,6 +367,7 @@ const state = {
   armed: q.has('armed') && !!weapons,
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
+  effects: q.get('effects') !== 'off', // on unless asked off: they're part of the people
   edges: Object.values(Edges).includes(q.get('edges')) ? q.get('edges') : Edges.BOX,
 };
 // every mesh casts and takes shadows, as the game's close-up models do; the blob shadow isn't drawn with the sun's
@@ -395,6 +397,8 @@ function villager(variant, kind) {
   const p = draftPerson(variant, kind, state.edges, state.armed && OWN_WEAPON.has(kind)),
     armed = state.armed && variant === 'd' && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
+  const fx = state.effects && effectsFor(kind, state.armed);
+  if (fx) p.add(fx);
   if (KEEPERS.has(kind)) p.add(new THREE.Mesh(boxGeo(COUNTER), paintMat));
   if (armed) {
     const gun = weapons.draftModel(armed.gun).model;
@@ -592,6 +596,7 @@ const _seenFrom = new THREE.Vector3(),
   _bounds = new THREE.Box3(),
   _size = new THREE.Vector3();
 let shown = null;
+let ticking = []; // the shown people's effects, moved every frame
 
 // The page's own models get shadows here; a part whose builder already chose (the car, the house) keeps its choice.
 function prepareTree(o) {
@@ -653,6 +658,8 @@ async function show() {
   windowFrames = built.frames ?? null; // only a house has window frames to place
   shown = built.model;
   prepareTree(shown);
+  ticking = [];
+  shown.traverse(o => o.userData[TICK_EFFECTS] && ticking.push(o.userData[TICK_EFFECTS]));
   stage.add(shown);
   renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
   // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
@@ -738,6 +745,7 @@ function save() {
     on ? q.set(key, '') : q.delete(key);
   state.test === Test.COLOUR ? q.delete('test') : q.set('test', state.test);
   state.edges === Edges.BOX ? q.delete('edges') : q.set('edges', state.edges);
+  state.effects ? q.delete('effects') : q.set('effects', 'off');
   history.replaceState(null, '', `?${q}`.replaceAll('=&', '&').replace(/=$/, ''));
 }
 const options = document.querySelector('.options');
@@ -809,6 +817,7 @@ options.append(
     'Show',
     check('Weapons in hand', 'armed', weapons ? '' : 'needs the weapon drafts (#868)'),
     check('Side-on', 'side'),
+    check('Effects', 'effects'),
   ),
   fieldset('Test', ...radios),
   edgesChoice,
@@ -828,6 +837,9 @@ addEventListener('resize', () => {
 });
 renderer.setAnimationLoop(() => {
   controls.update();
+  // with less motion asked for, the effects hold still, caught mid-way
+  const t = calm ? 1.2 : performance.now() / 1000;
+  for (const tick of ticking) tick(t);
   // the silhouette test: everything in black, no ink, no floor; otherwise the game's own toon pass and ink
   const silhouette = state.test === Test.SILHOUETTE;
   scene.overrideMaterial = silhouette ? black : null;
