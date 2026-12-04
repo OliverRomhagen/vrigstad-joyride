@@ -72,7 +72,8 @@ const ORANGE = '#e8681a';
 const SKIN_SHADE = '#cf9f7c';
 
 /** The kinds `variant` draws, in the order of its lineup. */
-export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Variant.BODIES ? BODY_KINDS : KINDS);
+export const kindsOf = (variant: Variant, shortAdults = false): readonly AnyKind[] =>
+  variant !== Variant.BODIES ? KINDS : shortAdults ? BODY_KINDS.map(kind => SHORT_ADULTS[kind] ?? kind) : BODY_KINDS;
 
 /** What a kind is called in the lineup's caption. */
 export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
@@ -405,6 +406,8 @@ export const BodyKind = {
   PENSIONER_MAN: 'pensioner-man',
   RAGGARE_BRUD: 'raggare-brud',
   RAGGARE_CONNY: 'raggare-conny',
+  EPA_SHORT: 'epa-short',
+  JAGARE_SHORT: 'jagare-short',
   CHILD: 'child',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
@@ -422,8 +425,13 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.PENSIONER_MAN,
   BodyKind.JKPG,
 ];
+// the same lineup with short adults where the children stand, so the two options compare slot for slot
+const SHORT_ADULTS: Partial<Record<AnyKind, AnyKind>> = {
+  [BodyKind.CHILD]: BodyKind.JAGARE_SHORT,
+  [BodyKind.EPA_KID]: BodyKind.EPA_SHORT,
+};
 
-const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
+const mirrored =(p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
 
 const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.EPA_GIRL]: 'EPA-tjej',
@@ -434,6 +442,9 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   // the raggare pair's nicknames: a wink at Ronny & Ragge, not their names or likeness
   [BodyKind.RAGGARE]: 'Wagge',
   [BodyKind.RAGGARE_CONNY]: 'Conny',
+  // named for what they do in their family, never for their height
+  [BodyKind.EPA_SHORT]: 'EPA-DJ',
+  [BodyKind.JAGARE_SHORT]: 'Jägarinna',
   [BodyKind.CHILD]: 'Child',
 };
 
@@ -581,6 +592,72 @@ const BODIES: Record<AnyKind, Body> = {
       [0.2, 0.06, 0.1, 0, 1.88, 0.18, '#1a1614'],
       [0.08, 0.3, 0.06, 0.1, 0.78, -0.15, '#b5562a'], // a fox tail on his belt, as on his car's aerial
       [0.07, 0.07, 0.05, 0.1, 0.6, -0.15, '#f2f0ea'],
+    ],
+  },
+  // The short adults: an option to compare with the children (?short in the preview). Short is only height and a
+  // smaller frame: each stands at adult proportions (a head a sixth of the height, not a child's quarter) and has a
+  // grown-up's job in their family, and a signature about that job, never about size.
+  // 1.50 m with the cap, a grown member of the gang: the speaker on his shoulder, white with the gang's green at its
+  // ends, the elbow out holding it. A cap worn forward, a fuzz of a moustache, the EPA's key in his hand and a snus
+  // tin's ring worn into his back pocket.
+  [BodyKind.EPA_SHORT]: {
+    hipY: 0.68,
+    legX: 0.1,
+    leg: [
+      [0.16, 0.56, 0.18, 0, -0.28, 0, '#3a3d44'],
+      [0.2, 0.12, 0.3, 0, -0.62, 0.05, '#ececec'],
+      [0.205, 0.03, 0.305, 0, -0.665, 0.05, '#f28dbb'],
+    ],
+    body: [
+      [0.38, 0.12, 0.24, 0, 0.72, 0, '#3a3d44'],
+      [0.08, 0.08, 0.01, 0.09, 0.7, -0.125, '#6e7380'], // the snus tin's ring
+      [0.44, 0.44, 0.27, 0, 0.98, 0, '#25272b'],
+      [0.3, 0.1, 0.1, 0, 1.19, -0.15, '#25272b'],
+      [0.26, 0.03, 0.01, 0, 1.05, 0.136, '#3fd14a'],
+      [0.12, 0.44, 0.14, 0.28, 0.97, 0, '#25272b'],
+      [0.1, 0.08, 0.11, 0.28, 0.71, 0.02, SKIN],
+      [0.03, 0.08, 0.02, 0.28, 0.63, 0.07, '#b8bcc0'], // the EPA's key: steel, never gold
+      [0.2, 0.12, 0.14, -0.32, 1.14, 0, '#25272b'], // the elbow out,
+      [0.11, 0.22, 0.12, -0.37, 1.29, 0, '#25272b'], // the forearm up,
+      [0.08, 0.09, 0.1, -0.3, 1.33, 0, SKIN], // the hand on the speaker
+      [0.13, 0.14, 0.36, -0.235, 1.28, 0, '#e4e4e0'], // the speaker on his shoulder
+      [0.135, 0.145, 0.02, -0.235, 1.28, 0.18, '#3fd14a'],
+      [0.135, 0.145, 0.02, -0.235, 1.28, -0.18, '#3fd14a'],
+      [0.1, 0.04, 0.1, 0, 1.22, 0, SKIN],
+      [0.22, 0.22, 0.21, 0, 1.34, 0.01, SKIN],
+      [0.12, 0.02, 0.01, 0, 1.3, 0.12, '#9a7a4a'], // a fuzz of a moustache
+      [0.25, 0.06, 0.24, 0, 1.47, 0.01, '#1b1b1b'], // the cap, worn forward
+      [0.22, 0.02, 0.14, 0, 1.445, 0.2, '#1b1b1b'],
+    ],
+  },
+  // 1.48 m with the cap, a triangle: the hunting club's old hand in its olive, the jacket flared at the hem, the
+  // jägare's hat green in her rubber boots, binoculars on her chest and the coffee in her hand. The club's orange on
+  // top, ear flaps out, a grey bun under it, and her seat pad on its elastic over her backside, for the morning on the
+  // stand.
+  [BodyKind.JAGARE_SHORT]: {
+    hipY: 0.7,
+    legX: 0.09,
+    leg: [
+      [0.15, 0.58, 0.17, 0, -0.29, 0, '#5a5345'],
+      [0.17, 0.3, 0.26, 0, -0.55, 0.03, '#2f3a24'],
+    ],
+    body: [
+      [0.5, 0.22, 0.32, 0, 0.66, 0, '#3a4529'], // the jacket's hem, wider than her shoulders
+      [0.42, 0.42, 0.28, 0, 0.98, 0, '#3a4529'],
+      [0.43, 0.025, 0.29, 0, 0.79, 0, '#1b1b1b'], // the seat pad's elastic
+      [0.3, 0.3, 0.04, 0, 0.66, -0.18, '#f07a22'], // the seat pad
+      ...mirrored([0.11, 0.44, 0.14, 0.26, 0.97, 0, '#3a4529']),
+      ...mirrored([0.09, 0.08, 0.1, 0.26, 0.72, 0.02, SKIN]),
+      ...mirrored([0.06, 0.1, 0.07, 0.04, 1.05, 0.17, '#1b1b1b']), // binoculars
+      [0.07, 0.22, 0.07, 0.26, 0.62, 0.08, '#9aa0a6'], // the thermos,
+      [0.08, 0.05, 0.08, 0.26, 0.75, 0.08, '#3a4529'], // its cup in the club's olive
+      [0.09, 0.04, 0.09, 0, 1.21, 0, SKIN],
+      [0.22, 0.22, 0.21, 0, 1.33, 0.01, SKIN],
+      [0.22, 0.1, 0.03, 0, 1.37, -0.11, '#b8b2a8'],
+      [0.1, 0.1, 0.08, 0, 1.37, -0.14, '#b8b2a8'], // the grey bun
+      [0.24, 0.07, 0.23, 0, 1.45, 0.01, '#f07a22'], // the cap,
+      [0.2, 0.02, 0.1, 0, 1.42, 0.165, '#f07a22'],
+      ...mirrored([0.03, 0.12, 0.12, 0.125, 1.37, 0, '#f07a22']), // its ear flaps
     ],
   },
   // 1.70 m with the mullet, a pear: Wagge's sidekick Conny, wide at the hips with the belly out front and short legs,
@@ -785,6 +862,8 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.EPA_KID]: { mudM: 0, mud: 0, wear: 0.1 },
   [BodyKind.RAGGARE_BRUD]: { mudM: 0.06, mud: 0.1, wear: 0.05 }, // as shiny as his car
   [BodyKind.RAGGARE_CONNY]: { mudM: 0.1, mud: 0.2, wear: 0.09 }, // the vest has never been washed: it's broken in
+  [BodyKind.EPA_SHORT]: { mudM: 0, mud: 0, wear: 0.07 }, // spotless trainers, like the rest of the gang
+  [BodyKind.JAGARE_SHORT]: { mudM: 0.35, mud: 0.5, wear: 0.08 }, // the forest to the top of her boots
   [BodyKind.PENSIONER_MAN]: { mudM: 0.2, mud: 0.3, wear: 0.07 }, // the gravel path every day, the pole tips too
   [BodyKind.RAGGARE]: { mudM: 0.08, mud: 0.15, wear: 0.06 }, // keeps himself as shiny as the car
   [BodyKind.JKPG]: { mudM: 0.05, mud: 0.08, wear: 0.03 }, // from the city: barely a speck
