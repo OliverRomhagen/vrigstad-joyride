@@ -142,6 +142,17 @@ kind has (the jägare and the child to the knee, the man from Jönköping barely
 lighter or darker than its neighbours, so flat colour reads as worn cloth. No texture and no shader of our own, so it
 draws the same on WebGL and WebGPU and costs nothing per frame.
 
+### Rounder: a reference, not decided
+
+How the box people and the game's realistic cars come together is decided once the people are in the game. For
+reference, the workbench's **Rounder (option 2)** switch (`?round`) rebuilds every person of D with rounded edges:
+the radius is a share of each part's thinnest side, so a head rounds more than an arm, and parts under 4 cm (a face's
+plates, straps) stay sharp. They read softer and closer to the Volvo, and keep their outlines. It costs about 19 times
+the triangles (the jägare 468 to 8,820), so in the game it would be the close-up level of detail only, with boxes
+further off. More detail up close, the other half of option 2, isn't drawn.
+
+![The jägare, rounder](rounder-jagare.png)
+
 ## The two tests
 
 A cast should pass two tests: in solid black, each kind is told apart by its shape alone; in grey, by its light and
