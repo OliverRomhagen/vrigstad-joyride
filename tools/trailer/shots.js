@@ -120,7 +120,9 @@ module.exports = [
     // the camera eases toward its spot each frame, so a turn or a speed change is followed a beat late, as a chase camera is
     let cp = null, cl = null;
     X.setCam(cam => { const h = car.h, fx = Math.sin(h), fz = -Math.cos(h), k = X.k, x = car.x + fx * (6 - 2 * k) - fz * 4, z = car.z + fz * (6 - 2 * k) + fx * 4;
-      const tp = { x, y: G.hAt(x, z) + 2.2, z }, tl = { x: car.x - fx * 14, y: G.hAt(car.x, car.z) + 1.5, z: car.z - fz * 14 };
+      // in front of the car, looking back at it and the police behind
+      const fxp = car.x + fx * (10 - 2 * k) - fz * 1.5, fzp = car.z + fz * (10 - 2 * k) + fx * 1.5;
+      const tp = { x: fxp, y: G.hAt(fxp, fzp) + 2.2, z: fzp }, tl = { x: car.x - fx * 8, y: G.hAt(car.x, car.z) + 1.5, z: car.z - fz * 8 };
       if (!cp) { cp = tp; cl = tl; } else { const a = 0.12; for (const o of [cp, cl]) { const t = o === cp ? tp : tl; o.x += (t.x - o.x) * a; o.y += (t.y - o.y) * a; o.z += (t.z - o.z) * a; } }
       cam.position.set(cp.x, cp.y, cp.z); cam.lookAt(cl.x, cl.y, cl.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1);
