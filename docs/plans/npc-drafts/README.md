@@ -28,6 +28,39 @@ share one atlas, so they stay one material.
 
 ![C: pixel skins](people-c.png)
 
+**D · A body each:** what A to C leave alone, as every kind keeps today's one body. Here each kind has its own
+height, width and outline, from the `art-director` agent's proposal, and a pensioner and a child join the four:
+
+- the child: 1.14 m, a big head and a backpack
+- the jägare: 1.85 m, square with a belly and a wide hat brim
+- the EPA-raggare: 1.76 m, thin, with the hood up
+- the raggare: 1.95 m, broad shoulders and a quiff
+- the pensioner: 1.60 m, stooped behind a walker
+- the Jönköpingsbo: 1.90 m, narrow in a long coat
+
+Each has one colour nobody else wears. Between 10 and 26 boxes each (up to about 310 triangles), still one mesh.
+
+![D: a body each](people-d.png)
+
+## The two tests
+
+A cast should pass two tests: in solid black, each kind is told apart by its shape alone; in grey, by its light and
+dark parts. A to C fail the first: their four villagers have one outline.
+
+![A in solid black: four of the same shape](people-a-silhouette.png)
+
+D passes it, from the front and side-on, where the hat brim, the hood's cap, the quiff, the belly and the walker
+stand out:
+
+![D in solid black, from the front](people-d-silhouette.png)
+![D in solid black, side-on](people-d-silhouette-side.png)
+
+In grey, A's four differ mostly in their small details; D's read top to bottom as different patterns of light and
+dark:
+
+![A in grey](people-a-gray.png)
+![D in grey](people-d-gray.png)
+
 ## Turn them yourself
 
 ```sh
@@ -35,7 +68,8 @@ npx vite --config docs/plans/npc-drafts/vite.config.mjs
 ```
 
 Then open <http://localhost:5198/docs/plans/npc-drafts/preview.html>, pick a variant at the top and drag.
-`?variant=now|a|b|c` opens one, `?yaw=20&pitch=8` holds one view. The page draws them roughly as the game does (the
+`?variant=now|a|b|c|d` opens one, `?yaw=20&pitch=8` holds one view, `?test=silhouette` or `?test=gray` runs a
+test, and `?turn=90` turns everyone side-on. The page draws them roughly as the game does (the
 cel shading's bands and ink lines), with its own light.
 
 ## Not done
@@ -43,3 +77,6 @@ cel shading's bands and ink lines), with its own light.
 - Not seen at the chase camera's distance or under the game's light.
 - No animation: B's arms and C's textures would each need the walk checked.
 - The props in a hand (the can, the coffee) are part of the body; in the game they would follow the arm.
+- D's heights and the walker change what the pedestrians' code assumes (one height for hits and ragdolls, one radius
+  for bumping into things): for the `ai-programmer` agent before it goes in.
+- D can take A's faces, or C's pixel skins: the body and the surface are separate choices.
