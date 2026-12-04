@@ -898,7 +898,7 @@ const BODIES: Record<AnyKind, Body> = {
     ],
   },
   // 2.53 m with the mullet, the raggare pair fused: Conny on Wagge's shoulders, one fighter two storeys tall. Wagge is
-  // the legs and the gas, his hands on Conny's shins; Conny steers and fires. He changes gear on Wagge's quiff with his
+  // the legs and the gas, his hands on Conny's shins; Conny steers and aims. He changes gear on Wagge's quiff with his
   // left hand, his belly resting on Wagge's crown. His right hand aims an old chrome car horn. A radiator hose runs
   // down the outside to an oil funnel taped to the seat of Wagge's jeans: Wagge's gas comes out of Conny's horn, as
   // one dansband chord. Only the two of them together can do that. Wagge's legs and turn-ups, both cream tees, the rust
@@ -930,6 +930,8 @@ const BODIES: Record<AnyKind, Body> = {
       [0.14, 0.12, 0.08, -0.12, 0.84, -0.16, '#b8bcc0'],
       [0.38, 0.05, 0.05, -0.285, 0.92, -0.2, '#1b1b1b'],
       [0.05, 1.44, 0.05, -0.45, 1.64, -0.2, '#1b1b1b'],
+      [0.07, 0.03, 0.07, -0.45, 0.95, -0.2, '#b8bcc0'], // a hose clamp at each end, as every hose in the drafts has
+      [0.07, 0.03, 0.07, -0.45, 2.33, -0.2, '#b8bcc0'],
       [0.07, 0.07, 0.32, -0.45, 2.33, -0.04, '#b8bcc0'], // into the chrome horn,
       [0.2, 0.2, 0.1, -0.45, 2.33, 0.17, '#b8bcc0'], // its bell aimed past Conny's ear
       // Conny, the upper floor: seated behind Wagge's head, thighs over his shoulders, shins down his chest
@@ -947,7 +949,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.12, 0.1, 0.46, 0.34, 1.93, -0.06, SKIN], // forward,
       [0.17, 0.1, 0.12, 0.205, 1.91, 0.11, SKIN], // the hand on the quiff, his gear knob
       [0.12, 0.1, 0.26, -0.36, 2.2, -0.14, SKIN], // his right forearm forward,
-      [0.11, 0.08, 0.1, -0.42, 2.255, 0, SKIN], // the hand under the horn: he fires
+      [0.11, 0.08, 0.1, -0.42, 2.255, 0, SKIN], // the hand under the horn: he aims it
       [0.27, 0.24, 0.27, 0, 2.37, -0.3, SKIN], // hardly a neck, as ever
       [0.29, 0.04, 0.28, 0, 2.51, -0.31, '#b89a62'],
       [0.25, 0.22, 0.06, 0, 2.36, -0.45, '#b89a62'], // the mullet, down to the collar
