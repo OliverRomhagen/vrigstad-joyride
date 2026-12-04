@@ -402,6 +402,8 @@ export const BodyKind = {
   EPA_GIRL: 'epa-girl',
   EPA_KID: 'epa-kid',
   PENSIONER: 'pensioner',
+  PENSIONER_MAN: 'pensioner-man',
+  RAGGARE_BRUD: 'raggare-brud',
   CHILD: 'child',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
@@ -412,8 +414,10 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.EPA_GIRL,
   BodyKind.EPA,
   BodyKind.EPA_KID,
+  BodyKind.RAGGARE_BRUD,
   BodyKind.RAGGARE,
   BodyKind.PENSIONER,
+  BodyKind.PENSIONER_MAN,
   BodyKind.JKPG,
 ];
 
@@ -422,7 +426,9 @@ const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], 
 const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.EPA_GIRL]: 'EPA-tjej',
   [BodyKind.EPA_KID]: 'EPA-lillebror',
-  [BodyKind.PENSIONER]: 'Pensioner',
+  [BodyKind.PENSIONER]: 'Pensionär',
+  [BodyKind.PENSIONER_MAN]: 'Pensionär (han)',
+  [BodyKind.RAGGARE_BRUD]: 'Raggarbrud',
   [BodyKind.CHILD]: 'Child',
 };
 
@@ -483,6 +489,7 @@ const BODIES: Record<AnyKind, Body> = {
     leg: [
       [0.17, 0.8, 0.19, 0, -0.4, 0, '#3a3d44'],
       [0.21, 0.12, 0.32, 0, -0.86, 0.05, '#ececec'],
+      [0.215, 0.03, 0.325, 0, -0.905, 0.05, '#f28dbb'], // a pink sole: the gang's shoe
     ],
     body: [
       [0.4, 0.12, 0.24, 0, 0.94, 0, '#3a3d44'],
@@ -495,6 +502,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.33, 0.32, 0.3, 0, 1.6, -0.02, '#25272b'],
       [0.22, 0.02, 0.12, 0, 1.7, 0.2, '#1b1b1b'],
       [0.26, 0.03, 0.01, 0, 1.3, 0.131, '#3fd14a'], // the gang's green stripe
+      ...mirrored([0.02, 0.16, 0.02, 0.06, 1.36, 0.14, '#f28dbb']), // pink drawstrings: she chose them
     ],
   },
   // The EPA gang goes about in threes: dark hoodies, spotless white trainers and one green stripe each. 1.62 m, a
@@ -506,6 +514,7 @@ const BODIES: Record<AnyKind, Body> = {
     leg: [
       [0.14, 0.7, 0.16, 0, -0.35, 0, '#3a3d44'],
       [0.17, 0.14, 0.28, 0, -0.75, 0.04, '#ececec'],
+      [0.175, 0.03, 0.285, 0, -0.805, 0.04, '#f28dbb'],
     ],
     body: [
       [0.34, 0.1, 0.22, 0, 0.84, 0, '#3a3d44'],
@@ -529,6 +538,7 @@ const BODIES: Record<AnyKind, Body> = {
     leg: [
       [0.13, 0.36, 0.15, 0, -0.18, 0, '#3a3d44'],
       [0.15, 0.1, 0.24, 0, -0.4, 0.03, '#ececec'],
+      [0.155, 0.025, 0.245, 0, -0.4375, 0.03, '#f28dbb'],
     ],
     body: [
       [0.4, 0.46, 0.26, 0, 0.66, 0, '#25272b'],
@@ -537,9 +547,10 @@ const BODIES: Record<AnyKind, Body> = {
       ...mirrored([0.11, 0.4, 0.13, 0.25, 0.66, 0, '#25272b']),
       ...mirrored([0.08, 0.06, 0.09, 0.25, 0.44, 0.01, SKIN]),
       [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, '#3fd14a'],
+      [0.055, 0.04, 0.055, 0.25, 0.43, 0.08, '#f28dbb'], // a pink band on his can
       [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
       [0.29, 0.08, 0.27, 0, 1.13, 0, '#1b1b1b'],
-      [0.2, 0.02, 0.12, 0, 1.105, -0.19, '#1b1b1b'],
+      [0.2, 0.02, 0.12, 0, 1.105, -0.19, '#f28dbb'], // a pink brim, facing the chase camera behind him
     ],
   },
   // 1.95 m with the quiff, an inverted triangle: broad shoulders, bare forearms, the quiff a hook over the face
@@ -567,7 +578,69 @@ const BODIES: Record<AnyKind, Body> = {
       [0.07, 0.07, 0.05, 0.1, 0.6, -0.15, '#f2f0ea'],
     ],
   },
-  // 1.90 m, tall and narrow: a light coat to the knee with a dark scarf, a coffee to go
+  // 1.86 m with the backcombed hair, a straight column on narrow shoulders: she rides in the raggare's passenger seat.
+  // His cream tee under a cropped leather jacket, his turn-ups, a headscarf the colour of his fox tail; the cat-eye
+  // sunglasses are hers alone.
+  [BodyKind.RAGGARE_BRUD]: {
+    hipY: 0.86,
+    legX: 0.09,
+    leg: [
+      [0.15, 0.76, 0.17, 0, -0.38, 0, '#3d5a85'],
+      [0.17, 0.07, 0.19, 0, -0.71, 0, '#8fa9cc'],
+      [0.15, 0.1, 0.25, 0, -0.81, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      [0.34, 0.1, 0.22, 0, 0.88, 0, '#3d5a85'],
+      [0.36, 0.08, 0.22, 0, 0.97, 0, '#f2f0ea'],
+      [0.42, 0.36, 0.24, 0, 1.17, 0, '#24201e'], // the leather jacket, cropped
+      [0.14, 0.3, 0.01, 0, 1.12, 0.125, '#f2f0ea'],
+      [0.3, 0.07, 0.06, 0, 1.38, -0.09, '#24201e'], // the collar turned up
+      ...mirrored([0.12, 0.4, 0.14, 0.27, 1.13, 0, '#24201e']),
+      ...mirrored([0.09, 0.08, 0.1, 0.27, 0.89, 0.01, SKIN]),
+      [0.1, 0.06, 0.1, 0, 1.38, 0, SKIN],
+      [0.24, 0.26, 0.24, 0, 1.53, 0, SKIN],
+      [0.26, 0.18, 0.08, 0, 1.56, -0.1, '#f0d98c'],
+      ...mirrored([0.03, 0.14, 0.2, 0.13, 1.57, -0.02, '#f0d98c']),
+      [0.27, 0.16, 0.25, 0, 1.73, -0.01, '#f0d98c'], // the backcombed hair
+      [0.21, 0.06, 0.2, 0, 1.83, -0.02, '#f0d98c'],
+      [0.28, 0.04, 0.26, 0, 1.68, -0.01, '#b5562a'], // a headscarf in his fox's colour
+      [0.06, 0.12, 0.03, 0, 1.6, -0.135, '#b5562a'],
+      // the cat-eye sunglasses, at eye height: lower, they read as a moustache
+      [0.2, 0.04, 0.01, 0, 1.585, 0.126, '#1b1b1b'],
+      ...mirrored([0.04, 0.03, 0.01, 0.1, 1.615, 0.126, '#1b1b1b']),
+    ],
+  },
+  // 1.87 m, upright and thin where she stoops: the pensioners' club's lilac windbreaker with its cream band, a flat
+  // cap, two walking poles, and a thermos in the rucksack with a cup the blue of her rollator: the walk is to the fika.
+  // The club is made up (no real organisation's name or badge).
+  [BodyKind.PENSIONER_MAN]: {
+    hipY: 0.96,
+    legX: 0.09,
+    leg: [
+      [0.14, 0.86, 0.16, 0, -0.43, 0, '#b8a48c'],
+      [0.15, 0.1, 0.27, 0, -0.91, 0.05, '#2a2420'],
+    ],
+    body: [
+      [0.34, 0.1, 0.2, 0, 0.97, 0, '#b8a48c'],
+      [0.4, 0.56, 0.24, 0, 1.28, 0, '#7d6a86'],
+      [0.41, 0.08, 0.25, 0, 1.42, 0, '#ece8e0'],
+      [0.05, 0.05, 0.01, 0.1, 1.32, 0.125, '#ece8e0'],
+      ...mirrored([0.11, 0.56, 0.14, 0.26, 1.26, 0, '#7d6a86']),
+      ...mirrored([0.09, 0.09, 0.1, 0.26, 0.93, 0.02, SKIN]),
+      [0.09, 0.06, 0.09, 0, 1.55, 0, SKIN],
+      [0.23, 0.26, 0.23, 0, 1.69, 0.01, SKIN],
+      ...mirrored([0.03, 0.06, 0.14, 0.12, 1.76, -0.03, '#ece8e0']),
+      [0.25, 0.06, 0.26, 0, 1.84, -0.01, '#6b6660'], // the flat cap
+      [0.22, 0.025, 0.1, 0, 1.82, 0.16, '#6b6660'],
+      ...mirrored([0.025, 0.92, 0.025, 0.26, 0.46, 0.06, '#9aa0a6']), // walking poles
+      ...mirrored([0.04, 0.12, 0.04, 0.26, 0.97, 0.06, '#1b1b1b']),
+      ...mirrored([0.05, 0.04, 0.045, 0.26, 1.04, 0.06, '#7d6a86']),
+      [0.3, 0.34, 0.14, 0, 1.28, -0.19, '#3a4458'], // the rucksack
+      [0.07, 0.2, 0.07, 0.17, 1.38, -0.2, '#b8bcc0'], // the thermos
+      [0.08, 0.05, 0.08, 0.17, 1.5, -0.2, '#2f5fa8'],
+    ],
+  },
+  // 1.90 m, tall and narrow: a light coat to the knee with a scarf, a coffee to go
   [BodyKind.JKPG]: {
     hipY: 0.95,
     legX: 0.1,
@@ -578,8 +651,9 @@ const BODIES: Record<AnyKind, Body> = {
     body: [
       [0.5, 0.42, 0.3, 0, 0.78, 0, '#c9a97e'],
       [0.46, 0.6, 0.27, 0, 1.29, 0, '#c9a97e'],
-      [0.3, 0.1, 0.3, 0, 1.56, 0, '#a8323e'],
-      [0.09, 0.34, 0.03, 0.08, 1.36, 0.15, '#a8323e'],
+      // a Vättern-teal scarf: dark red at the neck would read as blood beside the pink-red gegga
+      [0.3, 0.1, 0.3, 0, 1.56, 0, '#2e6b6e'],
+      [0.09, 0.34, 0.03, 0.08, 1.36, 0.15, '#2e6b6e'],
       ...mirrored([0.13, 0.64, 0.16, 0.3, 1.25, 0, '#c9a97e']),
       ...mirrored([0.1, 0.09, 0.11, 0.3, 0.89, 0, SKIN]),
       [0.08, 0.12, 0.08, -0.3, 0.88, 0.09, '#f4f1ea'],
@@ -608,6 +682,8 @@ const BODIES: Record<AnyKind, Body> = {
       ...mirrored([0.09, 0.08, 0.09, 0.25, 1.02, 0.46, SKIN]),
       [0.24, 0.25, 0.24, 0, 1.43, 0.16, SKIN],
       [0.29, 0.12, 0.28, 0, 1.54, 0.13, '#ece8e0'],
+      [0.41, 0.06, 0.29, 0, 1.27, 0.07, '#ece8e0'], // the pensioners' club's band
+      [0.05, 0.05, 0.01, 0.1, 1.2, 0.215, '#ece8e0'], // and its pin
       ...mirrored([0.03, 0.95, 0.03, 0.25, 0.52, 0.48, '#2f5fa8']),
       ...mirrored([0.03, 0.7, 0.03, 0.23, 0.4, 0.78, '#2f5fa8']),
       ...mirrored([0.03, 0.03, 0.32, 0.24, 0.62, 0.63, '#2f5fa8']),
@@ -671,6 +747,8 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.EPA]: { mudM: 0, mud: 0, wear: 0.08 },
   [BodyKind.EPA_GIRL]: { mudM: 0, mud: 0, wear: 0.05 },
   [BodyKind.EPA_KID]: { mudM: 0, mud: 0, wear: 0.1 },
+  [BodyKind.RAGGARE_BRUD]: { mudM: 0.06, mud: 0.1, wear: 0.05 }, // as shiny as his car
+  [BodyKind.PENSIONER_MAN]: { mudM: 0.2, mud: 0.3, wear: 0.07 }, // the gravel path every day, the pole tips too
   [BodyKind.RAGGARE]: { mudM: 0.08, mud: 0.15, wear: 0.06 }, // keeps himself as shiny as the car
   [BodyKind.JKPG]: { mudM: 0.05, mud: 0.08, wear: 0.03 }, // from the city: barely a speck
   [BodyKind.PENSIONER]: { mudM: 0.12, mud: 0.2, wear: 0.07 },
