@@ -53,7 +53,7 @@ const CSS = `
 `;
 
 /** What the overlay is told about the page it's over. */
-export interface DebugView {
+export interface OverlayView {
   /** whether the frame times show from the start (`?debug=fps`) */
   shown: boolean;
   renderer: RendererKind;
@@ -92,7 +92,7 @@ function describe(r: unknown): string {
 export class DebugOverlay {
   private readonly stats = new FrameStats();
   private readonly recording = new FrameRecording();
-  private readonly view: DebugView;
+  private readonly view: OverlayView;
   private readonly recordBtn: HTMLButtonElement;
   private readonly copyBtn: HTMLButtonElement;
   private readonly resultEl: HTMLElement;
@@ -108,7 +108,7 @@ export class DebugOverlay {
   private last = -1; // when the previous frame ended (ms); -1 while the stats are hidden
   private textAt = 0; // when the numbers were last written (ms)
 
-  constructor(parent: HTMLElement, build: string, view: DebugView, target: Window = window) {
+  constructor(parent: HTMLElement, build: string, view: OverlayView, target: Window = window) {
     this.build = build;
     this.view = view;
     const doc = parent.ownerDocument,
