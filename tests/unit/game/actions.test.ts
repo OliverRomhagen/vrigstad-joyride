@@ -289,6 +289,31 @@ describe('Actions.action', () => {
   });
 });
 
+describe('which car lastCar keeps', () => {
+  it('exit sets it to the car you got out of', () => {
+    const c = parked(),
+      t = actions({ cars: [c] });
+    t.a.action();
+    t.a.action();
+    expect(t.game.lastCar).toBe(c);
+  });
+
+  it('a respawn in another car keeps the one you left before, and one in lastCar itself forgets it', () => {
+    const left = parked(),
+      other = parked(),
+      t = actions({ cars: [left, other] });
+    t.game.lastCar = left;
+    t.game.pcar = other;
+    t.game.inCar = true;
+    t.a.respawn();
+    expect(t.game.lastCar).toBe(left);
+    t.game.pcar = left;
+    t.game.inCar = true;
+    t.a.respawn();
+    expect(t.game.lastCar).toBeNull();
+  });
+});
+
 describe('enter and exit as commands', () => {
   it('E at a car only picks the command: a hook sees enter, then exit, from input', () => {
     const t = actions({ cars: [parked()] });

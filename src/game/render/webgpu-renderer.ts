@@ -3,9 +3,10 @@
 // the flag, so without it the page makes a WebGLRenderer exactly as before.
 //
 // WebGPURenderer turns the ordinary materials into node materials by itself, but it can't run hand-written GLSL: a
-// ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky and
-// the water, and hides the shaders that have no port yet, so they're listed rather than throwing every frame. A patch
-// on an ordinary material is drawn by the renderer's own conversion instead (drawFlakes, for the paint's flakes).
+// ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky, the
+// water and the sunlight streaks, and hides the shaders that have no port yet, so they're listed rather than throwing
+// every frame. A patch on an ordinary material is drawn by the renderer's own conversion instead (drawFlakes, for the
+// paint's flakes).
 import * as THREE from 'three';
 import { sRGBTransferOETF, toneMapping, toneMappingExposure, vec4 } from 'three/tsl';
 import { ClippingGroup, NodeMaterial, WebGPURenderer } from 'three/webgpu';
@@ -14,9 +15,15 @@ import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GpuBackend } from './gpu-backend';
+import { inkNodeMaterial } from './ink-node';
 import { drawFlakes } from './paint-flakes-node';
+import { drawPointsAtSize } from './sized-points';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
+import type { StreetLights } from './street-lights';
+import { expFog, haloNodeMaterial, poolNodeMaterial } from './street-lights-node';
+import type { SunStreaks } from './sun-streaks';
+import { sunStreaksNodeMaterial } from './sun-streaks-node';
 
 /**
  * How long the page waits for WebGPU's device before it draws with a WebGLRenderer instead (ms). The game waits on the
@@ -28,6 +35,8 @@ const START_TIMEOUT_MS = 8000;
 
 export interface WebGPUStart {
   renderer: WebGPURenderer;
+  /** the ink lines' material, pulled towards the camera in TSL (ink-node.ts), for ToonStyle's portInk; reached through this lazy start so three/webgpu loads only behind the lab's import() */
+  portInk: typeof inkNodeMaterial;
   backend: GpuBackend;
   maxAnisotropy: number;
   maxTextureSize: number;
@@ -93,6 +102,7 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
   const { info } = renderer;
   return {
     renderer,
+    portInk: inkNodeMaterial,
     backend: isWebGPU ? GpuBackend.WEBGPU : GpuBackend.WEBGL2,
     maxAnisotropy: renderer.getMaxAnisotropy(),
     maxTextureSize,
@@ -178,8 +188,45 @@ function clipGroup(planes: THREE.Plane[]): THREE.Group {
  * builds the shader at the first render, where a mistake in the port still fails. The materials swapped out are freed
  * when their owner frees its own, so dispose() frees the ones in use.
  */
-export function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMaterial[]): string[] {
+export function portScene(
+  scene: THREE.Scene,
+  sky: Sky,
+  water: readonly WaterMaterial[],
+  streaks: SunStreaks | null,
+
+  lamps: Pick<StreetLights, 'portMaterials'> | null,
+): string[] {
   const hidden = new Set<string>();
+  // the streaks' quad, like the sky, is swapped before the walk below, which would hide its ShaderMaterial
+  if (streaks)
+    try {
+      const glsl = streaks.quad.material as THREE.ShaderMaterial;
+      streaks.quad.material = sunStreaksNodeMaterial(streaks.uniforms, glsl);
+      glsl.dispose(); // SunStreaks.dispose() frees the quad's material, now the port
+    } catch (err) {
+      console.warn('Lab: webgpu could not port the sunlight streaks', err);
+      // out of the scene, not hidden: SunStreaks.update shows a hidden quad again, but keeps one out of the scene hidden
+      streaks.quad.removeFromParent();
+      hidden.add('the sunlight streaks');
+    }
+  // the lamps' pools and halos fade to black in the fog; a port that throws while it is made leaves three's own
+  // conversion of them, drawn with the fog's pale colour, as before the port (a mistake in its shader fails at the first
+  // render instead, as above)
+  const fog = expFog(scene);
+  if (lamps && fog)
+    try {
+      lamps.portMaterials((pools, halos) => {
+        const pool = poolNodeMaterial(pools, fog);
+        try {
+          return [pool, haloNodeMaterial(halos, fog)];
+        } catch (err) {
+          pool.dispose(); // made, but never drawn
+          throw err;
+        }
+      });
+    } catch (err) {
+      console.warn("Lab: webgpu could not port the street lamps' fog", err);
+    }
   try {
     const glsl = sky.mesh.material;
     sky.mesh.material = skyNodeMaterial(sky.uniforms, sky.defines);
@@ -199,7 +246,10 @@ export function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMat
     } catch (err) {
       console.warn('Lab: webgpu could not port the water', err);
     }
+  // after the material ports above, so a sprite takes over a ported points material rather than the one it replaced
+  const points: THREE.Points[] = [];
   scene.traverse(object => {
+    if (object instanceof THREE.Points) points.push(object);
     if (!(object instanceof THREE.Mesh) || object === sky.mesh) return;
     const swap = ported.get(object.material);
     if (swap) object.material = swap;
@@ -208,5 +258,11 @@ export function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMat
       hidden.add(object.name || object.material.name || 'a ShaderMaterial');
     }
   });
+  for (const p of points)
+    try {
+      drawPointsAtSize(p);
+    } catch (err) {
+      console.warn(`Lab: webgpu could not draw ${p.name || 'a glow'} at its size`, err); // drawn one pixel wide, as before
+    }
   return [...hidden];
 }

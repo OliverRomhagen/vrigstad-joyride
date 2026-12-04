@@ -114,6 +114,15 @@ describe('SunStreaks', () => {
     expect(streaks.state()).toMatchObject({ streaks: false, disc: false, light: 0 });
   });
 
+  it('keeps the streaks hidden, and says so, once their quad is out of the scene (a failed ?lab=webgpu port)', () => {
+    const { cam, streaks } = make();
+    cam.lookAt(10, 7, -20);
+    streaks.quad.removeFromParent();
+    streaks.update(cam, 1, 0, white);
+    expect(streaks.quad.visible).toBe(false);
+    expect(streaks.state()).toMatchObject({ streaks: false, disc: true });
+  });
+
   it('hides the disc and the streaks behind a cloud, which depth can’t, and dims them under a partial one', () => {
     const { cam, streaks } = make();
     cam.lookAt(10, 7, -20);

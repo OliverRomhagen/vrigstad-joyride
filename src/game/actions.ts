@@ -158,6 +158,8 @@ export class Actions {
   getOut = () => {
     const { game, view, player, collide, inWater } = this.g;
     stepOut(player, game.pcar!, collide, inWater);
+    // only here, where you step out yourself: a car you were busted or knocked out in stays behind, and goes with the rest
+    game.lastCar = game.pcar;
     this.leaveCar();
     game.jumpQ = false;
     view.camYaw = wrap(view.camYaw + view.lookOff);
@@ -307,7 +309,10 @@ export class Actions {
   respawn = () => {
     const { game, player, leaveHouse, collide } = this.g;
     leaveHouse();
-    if (game.inCar) this.leaveCar();
+    if (game.inCar) {
+      if (game.lastCar === game.pcar) game.lastCar = null; // one you'd got out of before stays behind too, not for good
+      this.leaveCar();
+    }
     standAt(player, HOME.x, HOME.z);
     game.jumpQ = false;
     collide(player, 0.6);
