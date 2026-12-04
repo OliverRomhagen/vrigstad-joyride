@@ -17,7 +17,7 @@ export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
  * How the effects look. SOFT: see-through boxes that drift and fade (the first draft). COMIC: flat cut-out stickers
  * with the models' ink round them and a sound-effect word, Scott Pilgrim's comic panels over the 3D. INKED: the boxes,
  * solid and inked like the models. MIXED: the inked boxes, with the comic word on the big moments. The comic word comes
- * with impact lines, and a gas with stink lines. All but SOFT pop in and out instead of fading, as a comic's panels do,
+ * over a speed burst in its family's colours. All but SOFT pop in and out instead of fading, as a comic's panels do,
  * and boil: they move smoothly, while their drawing wobbles BOIL_FPS times a second.
  */
 export const EffectStyle = { SOFT: 'soft', COMIC: 'comic', INKED: 'inked', MIXED: 'mixed' } as const;
@@ -125,11 +125,11 @@ function boxPiece(kind: EffectKind, i: number, solid: boolean) {
 const TEX_PX = 256;
 const INK = `#${INK_COLOR.toString(16).padStart(6, '0')}`;
 const stickerCache = new Map<string, THREE.SpriteMaterial>();
-function sticker(key: string, draw: (c: CanvasRenderingContext2D) => void): THREE.SpriteMaterial {
+function sticker(key: string, draw: (c: CanvasRenderingContext2D) => void, px = TEX_PX): THREE.SpriteMaterial {
   let material = stickerCache.get(key);
   if (!material) {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = TEX_PX;
+    canvas.width = canvas.height = px;
     const c = canvas.getContext('2d') as CanvasRenderingContext2D;
     c.lineJoin = 'round';
     c.lineCap = 'round';
@@ -216,36 +216,63 @@ const word = (text: string, fill: string) =>
     c.fillText(text, 0, 0);
     c.restore();
   });
-// impact lines: the radiating strokes a comic puts behind a POW, round an empty middle the word sits in
-const impactLines = () =>
-  sticker('impact', c => {
-    c.strokeStyle = INK;
-    const strokes = 22;
-    for (let i = 0; i < strokes; i++) {
-      const a = (i / strokes) * Math.PI * 2 + (i % 2) * 0.06,
-        inner = 72 + (i % 3) * 10,
-        outer = 122 - (i % 2) * 16;
-      c.lineWidth = i % 2 ? 5 : 9;
-      c.beginPath();
-      c.moveTo(128 + Math.cos(a) * inner, 128 + Math.sin(a) * inner);
-      c.lineTo(128 + Math.cos(a) * outer, 128 + Math.sin(a) * outer);
-      c.stroke();
-    }
-  });
-// stink lines: three wavy strokes rising off a gas, a comic's sign for a smell, in the gas's colour inked round
-const stinkLines = (colour: string) =>
-  sticker(`stink${colour}`, c => {
-    for (const x of [80, 128, 176]) {
-      c.beginPath();
-      for (let y = 230; y >= 40; y -= 4) c.lineTo(x + Math.sin(y / 22 + x) * 14, y);
-      c.strokeStyle = INK;
-      c.lineWidth = 18;
-      c.stroke();
-      c.strokeStyle = colour;
-      c.lineWidth = 8;
-      c.stroke();
-    }
-  });
+// The speed burst behind a sound-effect word, as comic panels frame a POW: long wedges radiating from an empty middle,
+// in the family's colours, some filled with halftone dots, no outline. Drawn larger than the other stickers, as the dots
+// need the pixels. Its rays are placed by a fixed seed, so every burst of a family is the same picture.
+const BURST_PX = 512;
+// a family's three colours: its own, a dark, and a light; the EPA gang's green, black and pink echo, the raggare's fox
+// rust, Conny's navy and their cream
+const BURST_COLOURS: Partial<Record<EffectKind, readonly string[]>> = {
+  [EffectKind.BASS]: ['#3fd14a', '#1d1f22', '#f28dbb'],
+  [EffectKind.BURP]: ['#b5562a', '#2b3f60', '#f2f0ea'],
+  [EffectKind.FART]: ['#b5562a', '#2b3f60', '#f2f0ea'],
+  [EffectKind.HORN]: ['#b5562a', '#2b3f60', '#f2f0ea'],
+};
+const speedBurst = (colours: readonly string[]) =>
+  sticker(
+    `burst${colours.join()}`,
+    c => {
+      let seed = 7;
+      const rnd = () => {
+          seed = (seed * 16807) % 2147483647;
+          return seed / 2147483647;
+        },
+        mid = BURST_PX / 2,
+        rays = 64; // two layers of 32: wide rays first, thin ones over them, so they overlap as in a printed burst
+      for (let i = 0; i < rays; i++) {
+        // a long thin wedge from near the middle to past the edge, a little off the even spacing
+        const wide = i < rays / 2,
+          a = (((i % (rays / 2)) + rnd()) / (rays / 2)) * Math.PI * 2,
+          half = wide ? 0.06 + rnd() * 0.06 : 0.015 + rnd() * 0.03,
+          inner = mid * (wide ? 0.22 + rnd() * 0.12 : 0.3 + rnd() * 0.25),
+          outer = mid * 1.05,
+          colour = colours[Math.floor(rnd() * colours.length)];
+        c.beginPath();
+        c.moveTo(mid + Math.cos(a) * inner, mid + Math.sin(a) * inner);
+        c.lineTo(mid + Math.cos(a - half) * outer, mid + Math.sin(a - half) * outer);
+        c.lineTo(mid + Math.cos(a + half) * outer, mid + Math.sin(a + half) * outer);
+        c.closePath();
+        if (rnd() < 0.4) {
+          // halftone: dots in the wedge, bigger towards the edge, as printed comics shade
+          c.save();
+          c.clip();
+          c.fillStyle = colour;
+          for (let y = 0; y < BURST_PX; y += 9)
+            for (let x = (y / 9) % 2 ? 4.5 : 0; x < BURST_PX; x += 9) {
+              const r = (Math.hypot(x - mid, y - mid) / mid) * 3.4;
+              c.beginPath();
+              c.arc(x, y, Math.min(r, 4.4), 0, Math.PI * 2);
+              c.fill();
+            }
+          c.restore();
+        } else {
+          c.fillStyle = colour;
+          c.fill();
+        }
+      }
+    },
+    BURST_PX,
+  );
 // the bass ring's picture on a flat square facing along the cone (+z), not turned to the camera as a sticker is;
 // unlit and cut out like the stickers, and shared the same way
 const ringPlaneGeo = new THREE.PlaneGeometry(1, 1);
@@ -286,7 +313,7 @@ const boil = (t: number, i: number) => {
   const n = Math.sin((Math.floor(t * BOIL_FPS) + 1) * 12.9898 + i * 78.233) * 43758.5453;
   return n - Math.floor(n) - 0.5;
 };
-const IMPACT_LIFE_S = 0.3; // the impact lines' flash, from the burst on: quicker than the word they frame
+const BURST_LIFE_S = 0.5; // the speed burst, from the effect's start: it lands with the word and leaves before it
 
 function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
   const g = new THREE.Group(),
@@ -301,15 +328,14 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     pieces.push(p);
     g.add(p);
   }
-  // the comic word over the burst, framed by impact lines, and stink lines off a gas; the notes are their own word
+  // the comic word over a speed burst in the family's colours; the notes are their own word
   const text = WORDS[kind],
+    burstColours = BURST_COLOURS[kind],
     wordSticker = text && words ? stickerPiece(word(text, WORD_FILL[kind] ?? BASS_COLOUR), 0.5) : null,
-    impact = wordSticker ? stickerPiece(impactLines(), 0.9) : null,
-    stink = words && isGas(kind) ? stickerPiece(stinkLines(GAS_COLOUR[kind]), 0.36) : null;
+    burst = wordSticker && burstColours ? stickerPiece(speedBurst(burstColours), 1.3) : null;
   for (const [s, order] of [
-    [impact, 1],
-    [wordSticker, 2], // drawn after the lines, so it wins where they meet
-    [stink, 1],
+    [burst, 1],
+    [wordSticker, 2], // drawn after the burst, so it wins where they meet
   ] as const)
     if (s) {
       s.renderOrder = order;
@@ -364,21 +390,13 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
       wordSticker.scale.set(size, size * 0.75, 1);
       wordSticker.position.set(...wordAt(u * 0.08));
     }
-    if (impact) {
-      // a flash of lines round the word as it lands, bursting outwards, gone before the word
-      const u = loop / IMPACT_LIFE_S,
-        size = impact.userData.sizeM * (0.6 + ease(Math.min(u, 1)) * 0.6);
-      impact.visible = u <= 1;
-      impact.scale.set(size, size * 0.75, 1);
-      impact.position.set(...wordAt(0));
-    }
-    if (stink) {
-      // rising off the cloud while it hangs, swaying
-      const u = (loop - time.SPREAD_S) / time.LIFE_S,
-        size = stink.userData.sizeM * pop(Math.max(0, Math.min(u, 1))) * (1 + boil(t, 11) * BOIL_SIZE);
-      stink.visible = u >= 0 && u <= 1;
-      stink.scale.set(size, size, 1);
-      stink.position.set(Math.sin(u * 4) * 0.05, (kind === EffectKind.FART ? 0.25 : 0.5) + u * 0.3, out * 0.45);
+    if (burst) {
+      // it bursts out round the word as it lands, holds a beat, and is gone first
+      const u = loop / BURST_LIFE_S,
+        size = burst.userData.sizeM * (u < 0.25 ? 0.5 + (u / 0.25) * 0.5 : 1) * (u > 0.8 ? (1 - u) / 0.2 : 1);
+      burst.visible = u <= 1;
+      burst.scale.set(size, size * 0.7, 1);
+      burst.position.set(...wordAt(0));
     }
   };
   return g;
