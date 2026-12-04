@@ -59,6 +59,7 @@ interface Emitter {
   kind: EffectKind;
   at: Vec; // in the person's frame: metres, face along +z, feet at y = 0
   armed?: boolean; // only with the weapons on (lillebror's sub is there only then)
+  unarmed?: boolean; // only with the weapons off (Freddie sings into the mic until he has his Minigun)
 }
 
 // where each person's effects come from, by kind; a person not listed has none
@@ -69,7 +70,10 @@ const EMITTERS: Partial<Record<string, Emitter[]>> = {
   [BodyKind.RAGGARE]: [{ kind: EffectKind.BURP, at: [0.03, 1.64, 0.16] }], // Wagge burps,
   [BodyKind.RAGGARE_CONNY]: [{ kind: EffectKind.FART, at: [0, 0.82, -0.2] }], // Conny answers from behind
   [BodyKind.RAGGARE_FUSION]: [{ kind: EffectKind.HORN, at: [-0.45, 2.33, 0.24] }], // Wagge's gas out of Conny's horn
-  [BodyKind.RAGGARE_LEGEND]: [{ kind: EffectKind.SING, at: [-0.32, 1.75, 0.42] }], // Freddie's mic, its grille
+  [BodyKind.RAGGARE_LEGEND]: [
+    { kind: EffectKind.SING, at: [-0.32, 1.75, 0.42], unarmed: true }, // Freddie's mic, its grille,
+    { kind: EffectKind.SING, at: [0.3, 1.0, 0.7], armed: true }, // or his song out of the Minigun's barrels, at his hip
+  ],
 };
 
 // the gang's green, its white and the girl's pink echo; gas a dull khaki, never the gegga's lime or pink
@@ -402,7 +406,9 @@ export function effectsFor(
   style: EffectStyle,
   on: (group: EffectGroup) => boolean,
 ): THREE.Group | null {
-  const emitters = (EMITTERS[kind] ?? []).filter(e => (!e.armed || armed) && on(GROUP_OF[e.kind]));
+  const emitters = (EMITTERS[kind] ?? []).filter(
+    e => (!e.armed || armed) && !(e.unarmed && armed) && on(GROUP_OF[e.kind]),
+  );
   if (!emitters.length) return null;
   const g = new THREE.Group(),
     effects = emitters.map(e => effect(e, style));
