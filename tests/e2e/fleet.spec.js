@@ -6,7 +6,7 @@ import { watchErrors } from './render-helpers.js';
 test('?vehicle= loads and selects a model other than the default', async ({ page }) => {
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 640, height: 360 });
-  await page.goto('/index.html?vehicle=impala1970');
+  await page.goto('/play/?vehicle=impala1970');
   await expect.poll(() => page.evaluate(() => window.__joyride?.state().vehicle?.status)).toBe('loaded');
   const q = await page.evaluate(() => window.__joyride.state());
   expect(q.vehicle).toMatchObject({ id: 'impala1970', detailed: true });
@@ -15,7 +15,7 @@ test('?vehicle= loads and selects a model other than the default', async ({ page
 });
 test('a failed GLB remains an explicitly failed procedural fallback', async ({ page }) => {
   await page.route('**/media/vehicles/micra-k11.glb', route => route.abort());
-  await page.goto('/index.html?vehicle=micra-k11');
+  await page.goto('/play/?vehicle=micra-k11');
   await expect.poll(() => page.evaluate(() => window.__joyride?.state().vehicle?.status)).toBe('failed');
   expect(await page.evaluate(() => window.__joyride.state().vehicle)).toMatchObject({
     fallback: true,
