@@ -16,10 +16,11 @@ import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
 import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
-// Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
-// travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
 /** The car command's refusals, by the name code matches on. */
 const CAR_REFUSAL = { ONE_PAINT: 'one-paint' } as const; // the type comes in one paint, and that isn't it
+
+// Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
+// travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
   PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
 // The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
