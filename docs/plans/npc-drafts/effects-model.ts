@@ -34,6 +34,7 @@ export const EffectKind = {
   BURP: 'burp',
   FART: 'fart',
   HORN: 'horn',
+  SING: 'sing',
 } as const;
 export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
 
@@ -68,10 +69,15 @@ const EMITTERS: Partial<Record<string, Emitter[]>> = {
   [BodyKind.RAGGARE]: [{ kind: EffectKind.BURP, at: [0.03, 1.64, 0.16] }], // Wagge burps,
   [BodyKind.RAGGARE_CONNY]: [{ kind: EffectKind.FART, at: [0, 0.82, -0.2] }], // Conny answers from behind
   [BodyKind.RAGGARE_FUSION]: [{ kind: EffectKind.HORN, at: [-0.45, 2.33, 0.24] }], // Wagge's gas out of Conny's horn
+  [BodyKind.RAGGARE_LEGEND]: [{ kind: EffectKind.SING, at: [-0.32, 1.75, 0.42] }], // Freddie's mic, its grille
 };
 
 // the gang's green, its white and the girl's pink echo; gas a dull khaki, never the gegga's lime or pink
 const NOTE_COLOURS = ['#3fd14a', '#f4f1ea', '#f28dbb'];
+// Freddie's notes: the raggare's cream and fox rust, the pensioners' lilac, and the EPA gang's green, as he sings
+// their music too: the crossover his clothes already are
+const SING_COLOURS = ['#f2f0ea', '#b5562a', '#7d6a86', '#3fd14a'];
+const isNotes = (kind: EffectKind) => kind === EffectKind.NOTES || kind === EffectKind.SING;
 const BASS_COLOUR = '#3fd14a';
 const GAS_COLOUR: Record<string, string> = {
   [EffectKind.BURP]: '#b9b27a',
@@ -86,6 +92,7 @@ const WORD_FILL: Partial<Record<EffectKind, string>> = {
   [EffectKind.BURP]: '#b5562a',
   [EffectKind.FART]: '#b5562a',
   [EffectKind.HORN]: '#b5562a',
+  [EffectKind.SING]: '#b5562a',
 };
 const WORDS: Partial<Record<EffectKind, readonly string[]>> = {
   [EffectKind.BASS]: ['DUNK!', 'BOM!', 'WUMM!'],
@@ -93,6 +100,7 @@ const WORDS: Partial<Record<EffectKind, readonly string[]>> = {
   [EffectKind.BURP]: ['RAAAP!', 'BÖÖRP!', 'RAP!'],
   [EffectKind.FART]: ['PRUTT!', 'PRRRT!', 'PFFT!'],
   [EffectKind.HORN]: ['TUUUT!', 'HONK!', 'TUUT-TUT!'],
+  [EffectKind.SING]: ['WOP-BOP!', 'JA MÄN!', 'ROCK!'],
 };
 const GAS_GROWTH = 1.8; // how much a gas cloud swells over its life: more, and its outline outgrows the models' ink
 const isBass = (kind: EffectKind) => kind === EffectKind.BASS || kind === EffectKind.DUNK;
@@ -115,6 +123,8 @@ const TIMING: Record<EffectKind, Timing> = {
   [EffectKind.BURP]: GAS_TIMING,
   [EffectKind.FART]: { ...GAS_TIMING, LIFE_S: 2.2, PIECES: 7, SPREAD_S: 0.7 },
   [EffectKind.HORN]: { ...GAS_TIMING, PERIOD_S: 3.4, LIFE_S: 1.4 },
+  // his special attack: a burst of notes fired out of the mic, then a breath
+  [EffectKind.SING]: { PERIOD_S: 2.8, LIFE_S: 0.9, PIECES: 8, SPREAD_S: 0.5 },
 };
 // the fart answers the burp half a loop later, so the two take turns
 const OFFSET_S: Partial<Record<EffectKind, number>> = { [EffectKind.FART]: 2.1 };
@@ -133,9 +143,10 @@ const ring = (sizeM: number, barM: number): BoxPart[] => [
   [barM, sizeM, barM, -sizeM / 2, 0, 0, BASS_COLOUR],
 ];
 const paint = (parts: BoxPart[], colour: string): BoxPart[] => parts.map(p => [...p.slice(0, 6), colour] as BoxPart);
+const noteColours = (kind: EffectKind) => (kind === EffectKind.SING ? SING_COLOURS : NOTE_COLOURS);
 const boxesOf = (kind: EffectKind, i: number): BoxPart[] =>
-  kind === EffectKind.NOTES
-    ? paint(NOTE, NOTE_COLOURS[i % NOTE_COLOURS.length])
+  isNotes(kind)
+    ? paint(NOTE, noteColours(kind)[i % noteColours(kind).length])
     : isBass(kind)
       ? ring(0.3, 0.025)
       : [[0.08, 0.08, 0.08, 0, 0, 0, GAS_COLOUR[kind]]];
@@ -233,6 +244,16 @@ const RAYS: Partial<Record<EffectKind, RaySet>> = {
     WIDTH_M: 0.045,
     LIFE_S: 0.55,
   },
+  [EffectKind.SING]: {
+    COLOURS: ['#f2f0ea', '#b5562a', '#ffffff', '#7d6a86', '#3fd14a'],
+    DIR: [0, 0.05, 1],
+    COUNT: 8,
+    SPREAD_RAD: 0.35,
+    LENGTH_M: 1.4,
+    WIDTH_M: 0.045,
+    LIFE_S: 0.35,
+    BEATS_S: [0, 0.25],
+  },
   [EffectKind.HORN]: {
     COLOURS: RAYS_RAGGARE,
     DIR: [0, 0.1, 1],
@@ -244,7 +265,7 @@ const RAYS: Partial<Record<EffectKind, RaySet>> = {
   },
 };
 const comicPiece = (kind: EffectKind, i: number) =>
-  kind === EffectKind.NOTES
+  isNotes(kind)
     ? boxPiece(kind, i, true) // the notes as inked boxes, things in the world as the models are
     : isBass(kind)
       ? signTriangle(0.34)
@@ -284,7 +305,13 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
       side = i % 2 ? 1 : -1,
       wobble = popping ? boil(t, i) : 0;
     let grow = 1;
-    if (kind === EffectKind.NOTES) {
+    if (kind === EffectKind.SING) {
+      // fired out of the mic: forward in a fan, fast, spinning as they go
+      const fan = (i / (time.PIECES - 1) - 0.5) * 1.1;
+      m.position.set(Math.sin(fan) * ease(u) * 0.9, Math.sin(u * 7 + i) * 0.06 + ease(u) * 0.15, ease(u) * 2.2);
+      m.rotation.set(0, fan, u * 6 * (i % 2 ? 1 : -1) + wobble * BOIL_TURN_RAD);
+      grow = 1.3;
+    } else if (kind === EffectKind.NOTES) {
       // up and out of the speaker, swaying, tipping as it goes
       m.position.set(Math.sin(u * 6 + i) * 0.12, ease(u) * 0.8, ease(u) * 0.35);
       m.rotation.z = Math.sin(u * 5 + i) * 0.4 + wobble * BOIL_TURN_RAD * 2;
@@ -352,7 +379,7 @@ export { TICK_EFFECTS };
 export const EffectGroup = { MUSIC: 'music', BASS: 'bass', GAS: 'gas', SHOTS: 'shots', KNOCKOUT: 'knockout' } as const;
 export type EffectGroup = (typeof EffectGroup)[keyof typeof EffectGroup];
 export const EFFECT_GROUP_NAMES: Record<EffectGroup, string> = {
-  [EffectGroup.MUSIC]: 'Music (the DJ)',
+  [EffectGroup.MUSIC]: 'Music (the DJ, Freddie)',
   [EffectGroup.BASS]: 'Bass (the Dunkens)',
   [EffectGroup.GAS]: 'Gas (burps, farts, the horn)',
   [EffectGroup.SHOTS]: 'Shots (the guns)',
@@ -365,6 +392,7 @@ const GROUP_OF: Record<EffectKind, EffectGroup> = {
   [EffectKind.BURP]: EffectGroup.GAS,
   [EffectKind.FART]: EffectGroup.GAS,
   [EffectKind.HORN]: EffectGroup.GAS,
+  [EffectKind.SING]: EffectGroup.MUSIC,
 };
 
 /** A person's effects, in their frame, or null when they have none; armed: with the weapons on; on: whether a group
