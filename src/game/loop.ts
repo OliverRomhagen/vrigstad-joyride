@@ -27,6 +27,7 @@ import type { GameState, ViewState } from './state';
 type Point = { x: number; z: number };
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per car per frame
 const SIGN_S = 0.25; // the street sign, the prompt and the speed plate redraw this often (s)
+const PRUNE_S = 0.5; // the cars left far behind are looked for this often (s): 400 m takes far longer to cover
 const BLINK_S = 0.22; // the police lights change colour this often (s)
 const START_LINE = 'Find a car and press E to take it. Occupied cars always get you a wanted star.';
 
@@ -58,6 +59,7 @@ export interface GameLoopDeps {
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
   updateTraffic: Fleet['updateTraffic'];
+  pruneCars(T: Point): void; // takes away the cars left far behind (#70)
   knockedOut(): void;
   hurtPlayer(n: number): void;
   shake(dmg: number): void;
@@ -129,6 +131,7 @@ export class GameLoop {
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
   private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
+  private pruneT = 0;
   private blinkT = 0;
   private laterLine: string | null = null;
   private style: Pick<ToonStyle, 'render'> | null = null;
@@ -342,6 +345,11 @@ export class GameLoop {
     }
     const T = game.inCar && game.pcar ? game.pcar : player;
     for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
+    this.pruneT -= dt;
+    if (this.pruneT <= 0) {
+      this.pruneT = PRUNE_S;
+      g.pruneCars(T);
+    }
     g.updateNpcs(T, dt);
     g.updateCats(T, dt);
     this.chased = g.wanted.update(dt, T, player.speed);
