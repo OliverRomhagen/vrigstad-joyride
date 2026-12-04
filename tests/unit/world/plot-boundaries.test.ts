@@ -293,6 +293,43 @@ describe('layoutBoundaries', () => {
     expect(overlaps).toBe(0);
   });
 
+  it('between two overlapping plots of different kinds on their shared side, cuts back the greater key only', () => {
+    // every second plot moved 0.25 m west, so its west side's body overlaps its neighbour's east side's
+    const west = (v: number, k: number) => (k % 2 ? v : v - 0.25);
+    const plots = row(200).map((p, i) =>
+      i % 2
+        ? {
+            ...p,
+            outline: p.outline.map(west),
+            house: p.house.map(west),
+            driveway: { ...p.driveway!, p: p.driveway!.p.map(west) },
+          }
+        : p,
+    );
+    const runs = layoutBoundaries(plots, centre);
+    // each edge's kind, from the plots unmoved, as the one that yields can be cut away whole
+    const unmoved = layoutBoundaries(row(200), centre);
+    const kindOn = (key: string, x: number) => unmoved.find(r => r.key === key && xs(r).every(v => v === x))?.kind;
+    const fence = (k: BoundaryKind) => k === BoundaryKind.PICKET || k === BoundaryKind.BOARD;
+    const on = (key: string, x: number) => runs.filter(r => r.key === key && xs(r).every(v => v === x));
+    const lengthOn = (key: string, x: number) =>
+      on(key, x).reduce((sum, r) => sum + Math.max(...zs(r)) - Math.min(...zs(r)), 0);
+    let pairs = 0;
+    for (let i = 0; i < plots.length; i += 2) {
+      const a = { key: `p${i}`, x: 20 * i + 20 }; // its east side
+      const b = { key: `p${i + 1}`, x: 20 * (i + 1) - 0.25 }; // its west side, 0.25 m inside a's
+      const [ka, kb] = [kindOn(a.key, a.x), kindOn(b.key, b.x + 0.25)];
+      // two fences, 0.1 m thick, don't reach each other
+      if (ka === undefined || kb === undefined || ka === kb || (fence(ka) && fence(kb))) continue;
+      // keys compare as strings: p99 is greater than p100
+      const [yields, keeps] = b.key > a.key ? [b, a] : [a, b];
+      expect(lengthOn(yields.key, yields.x)).toBeLessThan(3);
+      expect(lengthOn(keeps.key, keeps.x)).toBeGreaterThan(30); // less at most a hedge's reach at each corner
+      pairs++;
+    }
+    expect(pairs).toBeGreaterThan(5);
+  });
+
   it('is the same whatever order the plots come in', () => {
     const plots = row(60);
     const key = (runs: BoundaryRun[]) => runs.map(r => JSON.stringify(r)).sort();
