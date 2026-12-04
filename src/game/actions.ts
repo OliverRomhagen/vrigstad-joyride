@@ -3,7 +3,7 @@
 // Getting in and out of a car are commands, `enter` and `exit` (#366): E only picks which and runs it through the registry,
 // so a hook, the console and a test reach the same rule. A rule that says no returns a refusal from ACTION_REFUSAL with its reason, and E shows the
 // reason of a refusal as a toast. The other actions follow.
-import { wrap } from '../world/math';
+import { wrap } from '#world/math';
 import { type Car, CarMode } from './cars';
 import type { Cat } from './cats';
 import { command } from './command-args';
@@ -52,6 +52,7 @@ export interface ActionsDeps {
   talkToOwner(): void;
   offerCar(c: Car): void; // Plåt-Pelle's price for a car on Skroten's lot
   collide(o: Point, r: number): unknown;
+  inWater(x: number, z: number): boolean;
   placeCar(c: Car): void;
   rnd(): number;
   pick<T>(a: readonly T[]): T;
@@ -155,8 +156,10 @@ export class Actions {
   };
   // out of the car you drive and onto your feet beside it, looking where you looked
   getOut = () => {
-    const { game, view, player, collide } = this.g;
-    stepOut(player, game.pcar!, collide);
+    const { game, view, player, collide, inWater } = this.g;
+    stepOut(player, game.pcar!, collide, inWater);
+    // only here, where you step out yourself: a car you were busted or knocked out in stays behind, and goes with the rest
+    game.lastCar = game.pcar;
     this.leaveCar();
     game.jumpQ = false;
     view.camYaw = wrap(view.camYaw + view.lookOff);
@@ -306,7 +309,10 @@ export class Actions {
   respawn = () => {
     const { game, player, leaveHouse, collide } = this.g;
     leaveHouse();
-    if (game.inCar) this.leaveCar();
+    if (game.inCar) {
+      if (game.lastCar === game.pcar) game.lastCar = null; // one you'd got out of before stays behind too, not for good
+      this.leaveCar();
+    }
     standAt(player, HOME.x, HOME.z);
     game.jumpQ = false;
     collide(player, 0.6);

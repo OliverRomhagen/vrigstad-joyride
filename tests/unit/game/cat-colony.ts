@@ -1,8 +1,8 @@
 // A colony of cats for the tests: no houses (so nothing spawns), flat dry ground (unless `water` says where it is wet),
 // nothing to bump into (unless `collide` says what) and the player at the origin, walking, with one sitting stray 1 m
 // east of them.
-import { CAT_COLS, type Cat, type CatCar, CatColony, type CatDeps } from '../../../src/game/cats';
-import type { BuildingIndex } from '../../../src/world/buildings';
+import { CAT_COLS, type Cat, type CatCar, CatColony, type CatDeps } from '#game/cats';
+import type { BuildingIndex } from '#world/buildings';
 
 /** What a building index's `collide` does: pushes `o` out of what it overlaps, and says whether it did. */
 export type CollideStub = (o: { x: number; z: number }, r: number) => boolean;

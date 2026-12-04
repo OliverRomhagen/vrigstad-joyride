@@ -1,12 +1,12 @@
 // Cats: lounge by the house walls, wander a little, bolt from cars and running feet, and can be petted.
 // Moved from src/game/main.ts (#177); main.ts passes in what the cats read from the rest of the game. Plain data and rules:
 // render/cat-meshes.ts draws them (#49).
-import { clampInside, insideBounds } from '../world/bounds';
-import { BUILDING_CELL_M as BC, type BuildingIndex } from '../world/buildings';
-import type { WorldBounds } from '../world/data';
-import { clamp, wrap } from '../world/math';
-import { pointInPolygon as inPoly } from '../world/polygon';
-import { makeRnd } from '../world/random';
+import { clampInside, insideBounds } from '#world/bounds';
+import { BUILDING_CELL_M as BC, type BuildingIndex } from '#world/buildings';
+import type { WorldBounds } from '#world/data';
+import { clamp, wrap } from '#world/math';
+import { pointInPolygon as inPoly } from '#world/polygon';
+import { makeRnd } from '#world/random';
 import type { BoxPart } from './box-part';
 
 const CAT_NEAR = 150,
@@ -631,27 +631,39 @@ export class CatColony {
       [0, -CAT_OFF_END_M],
       [-side * CAT_OFF_SIDE_M, CAT_OFF_END_M],
     ];
-    const at = { x: 0, z: 0 };
-    const reaches = ([right, back]: readonly [number, number]) => {
-      const n = Math.ceil(Math.hypot(right, back) / CAT_OFF_STEP_M);
+    // a car standing in water has nothing dry to hop onto: then water doesn't stop it
+    const inWater = (x: number, z: number) => g.inWater(x, z),
+      wet = inWater(c.x, c.z) ? () => false : inWater,
+      inReach = (p: { x: number; z: number }) => youOut && Math.hypot(p.x - g.player.x, p.z - g.player.z) < CAT_PET_M;
+    // the way towards a spot, step by step: where it stops (pushed back off a wall, or the last dry step before water), and whether it got there
+    const walk = ([right, back]: readonly [number, number]) => {
+      const n = Math.ceil(Math.hypot(right, back) / CAT_OFF_STEP_M),
+        at = { x: c.x, z: c.z };
       for (let i = 1; i <= n; i++) {
         const x = c.x + ((ch * right - sh * back) * i) / n,
           z = c.z + ((sh * right + ch * back) * i) / n;
+        if (wet(x, z)) return { at, there: false };
         at.x = x;
         at.z = z;
-        if (this.collide(at, CAT_R_M)) return false; // at is where it was pushed back to
+        if (this.collide(at, CAT_R_M)) return { at, there: false };
       }
-      return !g.inWater(at.x, at.z) && !(youOut && Math.hypot(at.x - g.player.x, at.z - g.player.z) < CAT_PET_M);
+      return { at, there: true };
     };
-    // none free: as far as it gets towards one of them on dry ground
-    let spot = spots.find(reaches) ?? spots.find(s => !reaches(s) && !g.inWater(at.x, at.z));
-    if (!spot) {
-      spot = spots[0];
-      reaches(spot);
-    }
-    const [right, back] = spot;
+    const ways = spots.map(s => ({ spot: s, ...walk(s) }));
+    type Way = (typeof ways)[number];
+    const out = (w: Way) => Math.hypot(w.at.x - c.x, w.at.z - c.z);
+    // none free: as far out from the car's middle as it gets towards one of them, out of petting reach if it can
+    const farthest = (l: typeof ways) =>
+      l.reduce<Way | undefined>((a, w) => (!a || out(w) > out(a) ? w : a), undefined);
+    const free = (w: Way) => w.there && !inReach(w.at),
+      way =
+        ways.find(w => free(w) && !inWater(w.at.x, w.at.z)) ?? // dry ground, even from a car standing in water
+        ways.find(free) ??
+        farthest(ways.filter(w => !inReach(w.at))) ??
+        farthest(ways)!;
+    const [right, back] = way.spot;
     k.h = k.want = wrap(c.h + (right ? (Math.PI / 2) * Math.sign(right) : back > 0 ? Math.PI : 0));
-    this.startHop(k, _seat.x, _seat.z, null, at.x, at.z);
+    this.startHop(k, _seat.x, _seat.z, null, way.at.x, way.at.z);
     if (!k.owned && c === g.pcar) g.toast('”Hej då, kisse!”', 2.5);
   }
 

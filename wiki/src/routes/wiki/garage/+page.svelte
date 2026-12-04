@@ -136,7 +136,7 @@ function steer(e: KeyboardEvent) {
   />
 
   <header bind:this={topEl} bind:offsetHeight={topHeight}>
-    <a class="pane" href={resolve('/')}><ArrowLeft size="1em" strokeWidth={2.5} /> Wiki</a>
+    <a class="pane" href="{resolve('/wiki')}/"><ArrowLeft size="1em" strokeWidth={2.5} /> Wiki</a>
     <!-- the yard's gate sign, in Swedish as it hangs there: the page's heading -->
     <div class="sign" lang="sv">
       <h1>Skroten</h1>
@@ -150,7 +150,7 @@ function steer(e: KeyboardEvent) {
   {#if saying}
     {#key saying.n}
       <p class={['says', { quiet: !speaking }]} lang="sv" bind:this={bubble}>
-        <a href={resolve('/[...slug]', { slug: 'characters/plat-pelle' })}>Plåt-Pelle</a> ”{saying.line}”
+        <a href={resolve('/wiki/[...slug]', { slug: 'characters/plat-pelle' })}>Plåt-Pelle</a> ”{saying.line}”
       </p>
     {/key}
   {/if}

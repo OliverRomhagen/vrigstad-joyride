@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: 'alpha: next alpha (v0.1.0-alpha.3 → alpha.4). patch, minor, major: from the latest non-alpha release.'
+        description: 'alpha: next alpha (v0.1.0-alpha.3 → alpha.4). beta: next beta (v0.1.0-beta.1 → beta.2), after the alphas. patch, minor, major: from the latest non-prerelease release.'
         type: choice
-        options: [alpha, patch, minor, major]
+        options: [alpha, beta, patch, minor, major]
         default: alpha
 
 permissions:
@@ -33,12 +33,12 @@ jobs:
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          # Tags are vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-alpha.N (README, "Releases").
-          tags=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-alpha\.[0-9]+)?$' || true)
-          final=$(echo "$tags" | grep -v -- '-alpha' | sort -V | tail -1)
-          # v0.0.1 would sort below the alphas already out
-          if [ -z "$final" ] && [ "$BUMP" = patch ]; then echo "::error::No release yet to patch; use alpha or minor."; exit 1; fi
-          # a release's notes start at the previous release, not at the latest alpha (GitHub's default); with none yet, at the oldest tag
+          # Tags are vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-alpha.N or -beta.N (README, "Releases").
+          tags=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$' || true)
+          final=$(echo "$tags" | grep -v -- '-' | sort -V | tail -1)
+          # v0.0.1 would sort below the prereleases already out
+          if [ -z "$final" ] && [ "$BUMP" = patch ]; then echo "::error::No release yet to patch; use alpha, beta or minor."; exit 1; fi
+          # a release's notes start at the previous release, not at the latest prerelease (GitHub's default); with none yet, at the oldest tag
           echo "notes_start=${final:-$(echo "$tags" | sort -V | head -1)}" >> "$GITHUB_OUTPUT"
           final=${final:-v0.0.0}
           IFS=. read -r ma mi pa <<< "${final#v}"
@@ -46,14 +46,16 @@ jobs:
             major) next="v$((ma + 1)).0.0" ;;
             minor) next="v$ma.$((mi + 1)).0" ;;
             patch) next="v$ma.$mi.$((pa + 1))" ;;
-            alpha)
-              # the next alpha of the newest version with alphas after the latest release, else the first alpha of the next minor
+            alpha|beta)
+              # the next alpha or beta of the newest version with that kind after the latest release, else the first of the next minor
               base="v$ma.$((mi + 1)).0"
-              last=$(echo "$tags" | grep -- '-alpha' | sed 's/-alpha\./ /' | sort -V -k1,1 -k2,2n | tail -1)
+              # an alpha after a beta of the same version would sort below it
+              if [ "$BUMP" = alpha ] && echo "$tags" | grep -qF -- "$base-beta."; then echo "::error::$base has betas; use beta, not alpha."; exit 1; fi
+              last=$(echo "$tags" | grep -- "-$BUMP\." | sed "s/-$BUMP\./ /" | sort -V -k1,1 -k2,2n | tail -1)
               if [ -n "$last" ] && [ "$(printf '%s\n%s\n' "${last% *}" "$final" | sort -V | tail -1)" != "$final" ]; then
-                next="${last% *}-alpha.$(( ${last#* } + 1 ))"
+                next="${last% *}-$BUMP.$(( ${last#* } + 1 ))"
               else
-                next="$base-alpha.1"
+                next="$base-$BUMP.1"
               fi ;;
           esac
           if git rev-parse -q --verify "refs/tags/$next" >/dev/null; then echo "::error::$next already exists."; exit 1; fi
@@ -66,5 +68,5 @@ jobs:
           BUMP: ${{ inputs.bump }}
           NOTES_START: ${{ steps.version.outputs.notes_start }}
         run: |
-          if [ "$BUMP" = alpha ]; then flags=(--prerelease); elif [ -n "$NOTES_START" ]; then flags=(--notes-start-tag "$NOTES_START"); else flags=(); fi
+          if [ "$BUMP" = alpha ] || [ "$BUMP" = beta ]; then flags=(--prerelease); elif [ -n "$NOTES_START" ]; then flags=(--notes-start-tag "$NOTES_START"); else flags=(); fi
           gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes "${flags[@]}"
