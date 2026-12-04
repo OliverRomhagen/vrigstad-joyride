@@ -1,0 +1,1 @@
+import"./StQtGym3.js";
