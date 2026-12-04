@@ -1136,10 +1136,38 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
-  it('slows a car hard on a 700 kg prop at 90 km/h, and throws the prop on ahead', () => {
+  it('slows a car hard on a 700 kg prop at 90 km/h, as sharing momentum would, and throws the prop on ahead', () => {
     const { speeds, prop } = coastInto(heavy());
-    expect(Math.min(...speeds.slice(0, 60))).toBeLessThan(15); // the knock takes a good part of its speed
+    // a 1500 kg car keeping its momentum with a 700 kg prop loses 25 · 700 / 2200 ≈ 8 m/s; an elastic knock twice that
+    const lost = 25 - Math.min(...speeds.slice(0, 60));
+    expect(lost).toBeGreaterThan(7);
+    expect(lost).toBeLessThan(16);
     expect(prop.x - 10).toBeGreaterThan(1); // it was pushed on
+  });
+
+  it('counts no more in a step than stopping the prop dead, for a prop pinned against a wall the car drives into', () => {
+    const wall = [10.7, -5, 11, -5, 11, 5, 10.7, 5],
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: flat,
+        props: [heavy()],
+        solids: [{ p: wall, topY: [3, 3, 3, 3] }],
+      }),
+      c = car(0),
+      speed = 3,
+      carKg = PHYSICS.CAR_MASS_KG,
+      most = (700 * speed * carKg) / (carKg + 700);
+    let total = 0;
+    for (let k = 0; k < 240; k++) {
+      c.x += speed / 60; // the game keeps driving it on, whatever is in the way
+      w.follow([c], null, c, null);
+      w.step();
+      const ns = w.takePushBack(c);
+      expect(ns).toBeLessThanOrEqual(most + 1e-6);
+      total += ns;
+    }
+    expect(total).toBeGreaterThan(most); // it was pressed against the wall, more than once
+    w.dispose();
   });
 
   it('lets a car through a roadside post with next to no loss of speed', () => {

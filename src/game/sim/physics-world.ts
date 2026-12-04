@@ -224,6 +224,8 @@ interface Target {
   /** which way it moves across the ground in this step, a unit vector; 0, 0 when it stands still or only turns */
   dirX: number;
   dirZ: number;
+  /** how fast it moves across the ground in this step (m/s) */
+  speed: number;
   /** what the props it pushed have pushed back, against its move, since `takePushBack` last read it (N·s) */
   pushBackNs: number;
   /** one of the people, who push what is loose but knock nothing loose, so keep no prop in the world */
@@ -628,6 +630,7 @@ export class PhysicsWorld {
         d = Math.hypot(dx, dz);
       t.dirX = d > 0 ? dx / d : 0;
       t.dirZ = d > 0 ? dz / d : 0;
+      t.speed = d / STEP_S;
     }
     for (const t of this.targets.values()) {
       if (!t.moving) continue;
@@ -919,6 +922,7 @@ export class PhysicsWorld {
         body,
         dirX: 0,
         dirZ: 0,
+        speed: 0,
         pushBackNs: 0,
         person,
       };
@@ -1176,6 +1180,10 @@ export class PhysicsWorld {
    * A car and a prop pushed on each other this step: what the prop pushed back on the car, against the car's move, is
    * held for the car. Rapier lists the force as acting on the second collider, so which of the two is the car gives its
    * sign. Each contact counts only when it opposes the move: one that would speed the car up counts for nothing.
+   * Rapier moves the car as if it weighed nothing less than infinity, so the prop takes the whole knock: it counts here
+   * scaled by M / (M + m), the share a car of mass M keeps when momentum is shared, and capped at what stopping the prop
+   * dead against the car would take (m·v), as the solver's correction has no limit for a prop pinned against the ground
+   * or a wall that the car keeps driving into.
    */
   private readonly addPushBack = (e: InstanceType<Rapier['TempContactForceEvent']>) => {
     const a = e.collider1(),
@@ -1188,7 +1196,10 @@ export class PhysicsWorld {
     const f = e.totalForce(_f),
       onCar = this.carByCollider.has(b) ? 1 : -1,
       against = -onCar * (f.x * t.dirX + f.z * t.dirZ) * STEP_S;
-    if (against > 0) t.pushBackNs += against;
+    if (against <= 0) return;
+    const propKg = this.propBodies[i]?.mass() ?? 0,
+      carKg = PHYSICS.CAR_MASS_KG;
+    t.pushBackNs += (Math.min(against, propKg * t.speed) * carKg) / (carKg + propKg);
   };
 
   /**
