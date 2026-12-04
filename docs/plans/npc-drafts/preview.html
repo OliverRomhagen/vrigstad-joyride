@@ -69,7 +69,8 @@ import { draftPerson, kindName, kindsOf, trianglesOf, VARIANT_NAMES } from './pe
 
 const q = new URLSearchParams(location.search);
 const variant = Object.hasOwn(VARIANT_NAMES, q.get('variant')) ? q.get('variant') : 'a';
-const KINDS = kindsOf(variant);
+const only = q.get('only')?.split(','); // ?only=epa-girl,epa,epa-kid shows just those
+const KINDS = kindsOf(variant).filter(kind => !only || only.includes(kind));
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
