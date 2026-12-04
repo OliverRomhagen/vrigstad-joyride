@@ -248,6 +248,7 @@ export class GameLoop {
     this.drawnPaused = false;
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
       my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
+    // where the frame's real time becomes the game's time (game.clockS, the day, every rule): a time scale goes here, once
     const steps = this.clock.advance(frameS);
     for (let n = steps; n > 0; n--) {
       this.smoothing.remember(cars);
