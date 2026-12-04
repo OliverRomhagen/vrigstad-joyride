@@ -305,11 +305,12 @@ function burpArea(at: Vec): Area {
       new THREE.CircleGeometry(range, 16, Math.PI / 2 - half, half * 2).rotateX(Math.PI / 2),
       groundMat,
     ),
-    coneMat = seeThrough(STINK, 0.3),
+    coneMat = seeThrough(STINK, 0.4),
     cone = new THREE.Mesh(
       new THREE.ConeGeometry(range * Math.tan(half), range, 20, 1, true)
         .rotateX(-Math.PI / 2)
-        .translate(0, 0, range / 2),
+        .translate(0, 0, range / 2)
+        .scale(1, 0.5, 1), // flattened to a fan: a round cone from a mouth 1.75 m up would reach into the ground
       coneMat,
     );
   ground.position.y = 0.02 - at[1];
@@ -324,7 +325,7 @@ function burpArea(at: Vec): Area {
       if (!blast) return;
       const size = ease(Math.min(1, loop / BURP_AREA.GROW_S));
       cone.scale.set(size, size, size);
-      coneMat.opacity = 0.3 * Math.min(1, (BURP_AREA.GONE_S - loop) / 0.15);
+      coneMat.opacity = 0.4 * Math.min(1, (BURP_AREA.GONE_S - loop) / 0.15);
     },
   };
 }
