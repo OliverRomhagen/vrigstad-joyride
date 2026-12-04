@@ -34,7 +34,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'webgpu',
     name: 'WebGPU renderer',
-    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing); shaders with no port yet are hidden, not drawn. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
+    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing), and draws everything the WebGL renderer does. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
   },
 ] as const satisfies readonly LabExperiment[];
 
