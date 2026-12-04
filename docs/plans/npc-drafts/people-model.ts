@@ -4,7 +4,6 @@
 // Jönköpingsbo. Nothing here is decided. The face looks along +z; metres, feet at y = 0.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { BoxPart } from '../../../src/game/box-part';
 import { boxGeo, mergeGeo, paintMat, personParts, SKIN } from '../../../src/game/render/models';
 
@@ -97,46 +96,28 @@ export function draftPerson(variant: Variant, kind: AnyKind, edges: Edges = Edge
 
 const single = (parts: BoxPart[], edges: Edges = Edges.BOX, head?: BoxPart) => {
   const g = new THREE.Group(),
-    geo = edges === Edges.ROUND ? roundGeo(parts) : edges === Edges.BEVEL ? bevelGeo(parts, head) : boxGeo(parts);
+    geo = edges === Edges.BEVEL ? bevelGeo(parts, head) : boxGeo(parts);
   g.add(new THREE.Mesh(geo, paintMat));
   return g;
 };
 
 // ---------- softer edges: option 2 of the style question, for reference ----------
-// How the box people and the game's realistic cars come together is decided once the people are in the game; these
-// are two ways to soften the boxes, to compare in the workbench. Not decided.
-export const Edges = { BOX: 'box', BEVEL: 'bevel', ROUND: 'round' } as const;
+// How the box people and the game's realistic cars come together is decided once the people are in the game; this is
+// a way to soften the boxes, to compare in the workbench. Not decided. Rounding every part was tried and dropped: 19
+// times the triangles.
+export const Edges = { BOX: 'box', BEVEL: 'bevel' } as const;
 export type Edges = (typeof Edges)[keyof typeof Edges];
 export const EDGES_NAMES: Record<Edges, string> = {
   [Edges.BOX]: 'Boxes',
   [Edges.BEVEL]: 'Bevelled heads, hands, shoes',
-  [Edges.ROUND]: 'Rounder, all over',
 };
-
-// Rounder: every part's edges rounded, the radius a share of its thinnest side, so a head rounds more than an arm.
-// Parts thinner than ROUND_MIN_SIDE_M (a face's plates, straps, a stick) stay sharp: rounded, they'd shrink to
-// nothing. About 19x the triangles.
-const ROUND_SHARE = 0.3,
-  ROUND_MAX_M = 0.045,
-  ROUND_MIN_SIDE_M = 0.04,
-  ROUND_SEGMENTS = 2; // per rounded edge; 2 reads as round at the chase camera's distance, 300 triangles a box
-function roundGeo(parts: BoxPart[]) {
-  return mergeGeo(
-    parts.map(([sx, sy, sz, x, y, z, colour]) => {
-      const thinnest = Math.min(sx, sy, sz),
-        g =
-          thinnest < ROUND_MIN_SIDE_M
-            ? new THREE.BoxGeometry(sx, sy, sz)
-            : new RoundedBoxGeometry(sx, sy, sz, ROUND_SEGMENTS, Math.min(thinnest * ROUND_SHARE, ROUND_MAX_M));
-      return [g.translate(x, y, z), colour];
-    }),
-  );
-}
 
 // Bevelled: one flat cut along every edge and corner (44 triangles instead of 12), only where the eye reads a person
 // as blocky: the head, the hands (any skin-coloured part, so necks and forearms too) and the shoes (whatever stands
-// on the ground). The rest stays boxes.
+// on the ground). The rest stays boxes, and so do parts thinner than BEVEL_MIN_SIDE_M (a face's plates, straps, a
+// stick): cut, they'd shrink to nothing.
 const BEVEL_SHARE = 0.12,
+  BEVEL_MIN_SIDE_M = 0.04,
   BEVEL_MAX_M = 0.025,
   BEVEL_GROUND_M = 0.02; // a part whose bottom is this close to the ground is a shoe (or a paw, a walker's foot)
 const SKINS = new Set([SKIN, SKIN_SHADE, SKIN_DARK, SKIN_DARK_SHADE]);
@@ -148,7 +129,7 @@ function bevelGeo(parts: BoxPart[], head?: BoxPart) {
         thinnest = Math.min(sx, sy, sz),
         soft = (head && sameBox(p, head)) || SKINS.has(colour) || y - sy / 2 < BEVEL_GROUND_M,
         g =
-          soft && thinnest >= ROUND_MIN_SIDE_M
+          soft && thinnest >= BEVEL_MIN_SIDE_M
             ? bevelledBox(sx, sy, sz, Math.min(thinnest * BEVEL_SHARE, BEVEL_MAX_M), coveredFaces(p, parts))
             : new THREE.BoxGeometry(sx, sy, sz);
       return [g.translate(x, y, z), colour];
