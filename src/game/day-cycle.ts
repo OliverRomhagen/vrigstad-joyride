@@ -217,7 +217,7 @@ export function registerDayCommands(
     'time',
     group({
       help: 'show or set the time of day, hold the clock, or speed it up',
-      details: `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle.`,
+      details: `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, which stands still while paused and falls behind below 15 fps.`,
       examples: ['time', 'time 16:30', 'time dusk', 'time hold', 'time speed 20'],
       args: [
         optional(
