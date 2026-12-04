@@ -535,10 +535,12 @@ describe('the car command', () => {
       PAINTS,
       () => 0,
       x => x.T.name,
+      id => (id === 'jd6820' ? 'John Deere 6820' : undefined),
     );
     for (let k = 0; k < 30; k++) c.run('car');
     expect(f.log.models).not.toContain('jd6820'); // the tractor comes as its type, which picks its model
     expect(c.run('car jd6820')).toContain('Parked'); // named, it still parks
+    expect(c.run('car jd6820 guldmetallic')).toBe('The John Deere 6820 comes in one paint only.'); // the model asked for, by name
   });
 
   it("takes the car's own of the paints a name shares", () => {

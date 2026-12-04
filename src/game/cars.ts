@@ -269,6 +269,7 @@ export class Fleet {
     paints: ReadonlyMap<string, readonly string[]>,
     facing: () => number,
     carName: (c: Car) => string,
+    modelName: (id: string) => string | undefined = () => undefined, // a model's own name, for a refusal before any car is parked
   ) {
     const ids = [...models.keys()],
       names = [...paints.keys()];
@@ -289,7 +290,10 @@ export class Fleet {
             takes = (t: CarType) =>
               !choices || specFor(t).cols.length > 1 || choices.some(p => specFor(t).cols.includes(p));
           if (model !== undefined && !takes(models.get(model)!))
-            return refuse(CAR_REFUSAL.ONE_PAINT, `The ${specFor(models.get(model)!).name} comes in one paint only.`);
+            return refuse(
+              CAR_REFUSAL.ONE_PAINT,
+              `The ${modelName(model) ?? specFor(models.get(model)!).name} comes in one paint only.`,
+            );
           // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
           const rolled = (i: string) => i === models.get(i) || !models.has(models.get(i)!);
           const id = model ?? this.g.pick(ids.filter(i => rolled(i) && takes(models.get(i)!))),
