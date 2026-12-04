@@ -161,11 +161,16 @@ More detail up close, the other half of option 2, isn't drawn.
 
 ### The kiosk keeper after dark
 
-The night side of the keeper from #717, who sells you your first puffra from under the counter: the same height, the
-same red cap with the yellow brim and the price sticker, so you know her from across Torget, pulled down to her brows
-now. A navy gilet with its collar up over the white apron, one shoulder dropped with that hand already under the
-counter, the other hand cupped beside a mouth that talks out of its corner. Square by day, lopsided by night. Under
-Special NPCs, alone or beside her day self. From the `art-director` agent's design.
+The night side of the keeper from #717, who sells you your first puffra from under the counter. A hood alone would hide
+the red cap, which is how you know her, and swallow her arms, so the hood goes up over the cap: its red front, the
+price sticker and the yellow brim poke out of it, framing a face that squints and talks out of the side of its mouth.
+One arm holds a long brown-grey coat open like a wing; its lining is the kiosk's yellow, hung with what she sells after
+dark: lotter, a korv, and a puffra with the kiosk's biggest price sticker. The other forearm lies across the counter.
+Square by day, one wing by night. The coat is a lifted brown-grey, not near-black, so the game's darkest light band
+doesn't lose it in the ink. From the `art-director` agent's design, its second round.
+
+Both keepers stand behind a stand-in counter in the workbench, as they're only seen through the hatch: without it the
+day keeper's forearms, lying on the counter, read as stubs pointing at you.
 
 ![The kiosk keeper by day and after dark](kiosk-keeper-day-night.png)
 
