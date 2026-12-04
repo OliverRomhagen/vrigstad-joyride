@@ -249,7 +249,7 @@ section {
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--road) 15%, transparent) 0%,
-    transparent 35%,
+    color-mix(in srgb, var(--road) 45%, transparent) 30%,
     color-mix(in srgb, var(--road) 75%, transparent) 75%,
     var(--road) 100%
   );

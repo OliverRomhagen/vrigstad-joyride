@@ -187,6 +187,14 @@ h2 {
   padding-left: 0.3em;
   border-radius: 0 var(--round) var(--round) 0;
 }
+/* a phone: the sign gives way before the page does, on both the wiki and the front page */
+@media (width <= 47.5em) {
+  .brand {
+    font-size: 1.375rem;
+    min-width: 0;
+    overflow: hidden;
+  }
+}
 
 /* ---------- text ---------- */
 /* a page's prose, written in Markdown: a line no longer than reads well */

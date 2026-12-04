@@ -191,7 +191,7 @@ canvas:focus-visible {
   place-items: center;
   text-align: center;
   padding: 24px;
-  background: color-mix(in srgb, var(--road) 62%, transparent);
+  background: color-mix(in srgb, var(--road) 85%, transparent);
 }
 .overlay h3 {
   font-size: clamp(2.75rem, 9vw, 6rem);

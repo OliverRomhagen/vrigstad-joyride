@@ -368,15 +368,10 @@ footer p {
   .shell {
     grid-template: "top" auto "side" auto "main" 1fr / minmax(0, 1fr);
   }
-  /* a narrow header mustn't push the page wider than the screen: the brand gives way first */
+  /* a narrow header mustn't push the page wider than the screen: the brand gives way first (its rule is in wiki.css) */
   .top {
     gap: 8px;
     margin-bottom: 12px;
-  }
-  .brand {
-    font-size: 1.375rem;
-    min-width: 0;
-    overflow: hidden;
   }
   /* the tag at one end and the menu at the other; Play is in the drawer */
   .menu {
