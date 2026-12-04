@@ -25,6 +25,7 @@ const EMITTERS: Partial<Record<string, Emitter[]>> = {
   [BodyKind.EPA_KID]: [{ kind: EffectKind.BASS, at: [-0.33, 1.05, 0.3], armed: true }], // the Basbazookan's cone
   [BodyKind.RAGGARE]: [{ kind: EffectKind.BURP, at: [0.03, 1.64, 0.16] }], // Wagge burps,
   [BodyKind.RAGGARE_CONNY]: [{ kind: EffectKind.FART, at: [0, 0.82, -0.2] }], // Conny answers from behind
+  [BodyKind.RAGGARE_FUSION]: [{ kind: EffectKind.BURP, at: [-0.45, 2.33, 0.24] }], // Wagge's gas out of Conny's horn
 };
 
 // the gang's green, its white and the girl's pink echo; gas a dull khaki, never the gegga's lime or pink

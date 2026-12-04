@@ -492,6 +492,7 @@ export const BodyKind = {
   PENSIONER_MAN: 'pensioner-man',
   RAGGARE_BRUD: 'raggare-brud',
   RAGGARE_CONNY: 'raggare-conny',
+  RAGGARE_FUSION: 'raggare-fusion',
   EPA_SHORT: 'epa-short',
   JAGARE_SHORT: 'jagare-short',
   PRAM_PARENT: 'pram-parent',
@@ -518,6 +519,7 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.RAGGARE_BRUD,
   BodyKind.RAGGARE,
   BodyKind.RAGGARE_CONNY,
+  BodyKind.RAGGARE_FUSION,
   BodyKind.PENSIONER,
   BodyKind.PENSIONER_MAN,
   BodyKind.FARMER,
@@ -537,6 +539,7 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   // the raggare pair's nicknames: a wink at Ronny & Ragge, not their names or likeness
   [BodyKind.RAGGARE]: 'Wagge',
   [BodyKind.RAGGARE_CONNY]: 'Conny',
+  [BodyKind.RAGGARE_FUSION]: 'Tvåvåningsraggarn',
   // named for what they do in their family, never for their height
   [BodyKind.EPA_SHORT]: 'EPA-DJ',
   [BodyKind.JAGARE_SHORT]: 'Jägarinna',
@@ -892,6 +895,66 @@ const BODIES: Record<AnyKind, Body> = {
       [0.27, 0.24, 0.27, 0, 1.55, 0.01, SKIN],
       [0.29, 0.04, 0.28, 0, 1.68, 0, '#b89a62'],
       [0.25, 0.22, 0.06, 0, 1.5, -0.14, '#b89a62'], // the mullet, down to the vest's collar
+    ],
+  },
+  // 2.53 m with the mullet, the raggare pair fused: Conny on Wagge's shoulders, one fighter two storeys tall. Wagge is
+  // the legs and the gas, his hands on Conny's shins; Conny steers and fires. He changes gear on Wagge's quiff with his
+  // left hand, his belly resting on Wagge's crown. His right hand aims an old chrome car horn. A radiator hose runs
+  // down the outside to an oil funnel taped to the seat of Wagge's jeans: Wagge's gas comes out of Conny's horn, as
+  // one dansband chord. Only the two of them together can do that. Wagge's legs and turn-ups, both cream tees, the rust
+  // fox on Conny's back and the fox tail on Wagge's belt. Chrome, never brass: gold is only for legendary weapons. From
+  // the art-director agent's design.
+  [BodyKind.RAGGARE_FUSION]: {
+    hipY: 0.9,
+    legX: 0.11,
+    leg: [
+      [0.18, 0.76, 0.2, 0, -0.38, 0, '#3d5a85'],
+      [0.21, 0.07, 0.23, 0, -0.71, 0, '#8fa9cc'],
+      [0.2, 0.14, 0.3, 0, -0.83, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      // Wagge, the ground floor
+      [0.38, 0.08, 0.24, 0, 0.93, 0, '#1b1b1b'],
+      [0.38, 0.26, 0.24, 0, 1.1, 0, '#f2f0ea'],
+      [0.6, 0.34, 0.28, 0, 1.39, 0, '#f2f0ea'],
+      ...mirrored([0.15, 0.22, 0.17, 0.36, 1.43, 0, '#f2f0ea']),
+      ...mirrored([0.12, 0.12, 0.3, 0.36, 1.27, 0.07, SKIN]), // arms forward, the elbows under the sleeves,
+      ...mirrored([0.1, 0.11, 0.1, 0.34, 1.3, 0.25, SKIN]), // hands on Conny's shins
+      [0.12, 0.06, 0.12, 0, 1.58, 0, SKIN],
+      [0.26, 0.27, 0.26, 0, 1.71, 0, SKIN],
+      [0.28, 0.14, 0.24, 0, 1.79, -0.03, '#1a1614'],
+      [0.24, 0.12, 0.16, 0, 1.89, 0.08, '#1a1614'], // the quiff pokes out under Conny's belly
+      [0.2, 0.06, 0.1, 0, 1.88, 0.18, '#1a1614'],
+      [0.08, 0.3, 0.06, 0.1, 0.78, -0.15, '#b5562a'], // his fox tail stays on his belt
+      // the gas: an oil funnel taped to the seat of his jeans, a radiator hose round his hip and up the outside
+      [0.14, 0.12, 0.08, -0.12, 0.84, -0.16, '#b8bcc0'],
+      [0.38, 0.05, 0.05, -0.285, 0.92, -0.2, '#1b1b1b'],
+      [0.05, 1.44, 0.05, -0.45, 1.64, -0.2, '#1b1b1b'],
+      [0.07, 0.07, 0.32, -0.45, 2.33, -0.04, '#b8bcc0'], // into the chrome horn,
+      [0.2, 0.2, 0.1, -0.45, 2.33, 0.17, '#b8bcc0'], // its bell aimed past Conny's ear
+      // Conny, the upper floor: seated behind Wagge's head, thighs over his shoulders, shins down his chest
+      [0.46, 0.14, 0.26, 0, 1.63, -0.28, '#3d5a85'],
+      ...mirrored([0.15, 0.14, 0.38, 0.21, 1.63, -0.03, '#3d5a85']),
+      ...mirrored([0.15, 0.36, 0.14, 0.21, 1.42, 0.22, '#3d5a85']),
+      ...mirrored([0.17, 0.1, 0.26, 0.21, 1.19, 0.27, '#1b1b1b']),
+      [0.48, 0.55, 0.34, 0, 1.975, -0.32, '#f2f0ea'],
+      [0.4, 0.26, 0.14, 0, 2.0, -0.08, '#f2f0ea'], // the belly, resting on Wagge's crown
+      [0.56, 0.44, 0.3, 0, 1.98, -0.36, '#2b3f60'], // the vest, 2 cm proud of the tee behind
+      [0.22, 0.18, 0.01, 0, 2.02, -0.515, '#b5562a'], // the fox on his back, for the chase camera
+      ...mirrored([0.05, 0.06, 0.01, 0.075, 2.14, -0.515, '#b5562a']),
+      ...mirrored([0.2, 0.16, 0.17, 0.33, 2.17, -0.32, '#f2f0ea']),
+      [0.13, 0.2, 0.14, 0.35, 2.0, -0.32, SKIN], // his left arm down,
+      [0.12, 0.1, 0.46, 0.34, 1.93, -0.06, SKIN], // forward,
+      [0.17, 0.1, 0.12, 0.205, 1.91, 0.11, SKIN], // the hand on the quiff, his gear knob
+      [0.12, 0.1, 0.26, -0.36, 2.2, -0.14, SKIN], // his right forearm forward,
+      [0.11, 0.08, 0.1, -0.42, 2.255, 0, SKIN], // the hand under the horn: he fires
+      [0.27, 0.24, 0.27, 0, 2.37, -0.3, SKIN], // hardly a neck, as ever
+      [0.29, 0.04, 0.28, 0, 2.51, -0.31, '#b89a62'],
+      [0.25, 0.22, 0.06, 0, 2.36, -0.45, '#b89a62'], // the mullet, down to the collar
+      // his grin, drawn here, as the face kit draws Wagge's (MOUTH is declared below BODIES, so its value is written out)
+      ...mirrored([0.046, 0.043, 0.01, 0.059, 2.389, -0.16, INK]),
+      [0.135, 0.029, 0.01, 0, 2.305, -0.16, '#5a3a30'],
+      [0.116, 0.0145, 0.01, 0, 2.311, -0.157, '#f2efe6'],
     ],
   },
   // 1.86 m with the backcombed hair, a straight column on narrow shoulders: she rides in the raggare's passenger seat.
@@ -1266,6 +1329,7 @@ const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.RAGGARE_BRUD]: [0.24, 0.26, 0.24, 0, 1.53, 0, SKIN],
   [BodyKind.RAGGARE]: [0.26, 0.27, 0.26, 0, 1.71, 0, SKIN],
   [BodyKind.RAGGARE_CONNY]: [0.27, 0.24, 0.27, 0, 1.55, 0.01, SKIN],
+  [BodyKind.RAGGARE_FUSION]: [0.26, 0.27, 0.26, 0, 1.71, 0, SKIN], // Wagge's head: the face kit draws his face
   [BodyKind.PENSIONER]: [0.24, 0.25, 0.24, 0, 1.43, 0.16, SKIN],
   [BodyKind.PENSIONER_MAN]: [0.23, 0.26, 0.23, 0, 1.69, 0.01, SKIN],
   [BodyKind.JKPG]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
@@ -1287,6 +1351,15 @@ const FACES: Record<AnyKind, Face | null> = {
   [BodyKind.RAGGARE_BRUD]: { eyes: false, mouth: [0.3, 0.06, 0], mouthColour: '#9a5560' }, // sunglasses on; rose, not red
   [BodyKind.RAGGARE]: { brow: '#1a1614', browH: 0.03, browCock: 0.015, mouth: [0.3, 0.05, 0.1] }, // one brow up, a smirk
   [BodyKind.RAGGARE_CONNY]: { mouth: [0.5, 0.12, 0], teeth: true }, // the grin
+  // Wagge, squeezing out the gas, still smirking
+  [BodyKind.RAGGARE_FUSION]: {
+    brow: '#1a1614',
+    browH: 0.03,
+    browDy: -0.01,
+    browCock: 0.02,
+    eyeH: 0.6,
+    mouth: [0.3, 0.05, 0.1],
+  },
   [BodyKind.PENSIONER]: { glasses: '#9aa0a6' }, // steel rims; her brows are under the perm
   [BodyKind.PENSIONER_MAN]: { brow: '#ece8e0', browH: 0.045, browW: 0.34 }, // bushy, nearly meeting in the middle
   [BodyKind.JKPG]: { brow: '#6b4a2e', glasses: INK },
@@ -1322,6 +1395,7 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.EPA_GIRL]: { mudM: 0, mud: 0, wear: 0.05 },
   [BodyKind.EPA_KID]: { mudM: 0, mud: 0, wear: 0.1 },
   [BodyKind.RAGGARE_BRUD]: { mudM: 0.06, mud: 0.1, wear: 0.05 }, // as shiny as his car
+  [BodyKind.RAGGARE_FUSION]: { mudM: 0.08, mud: 0.15, wear: 0.08 }, // Wagge's shine below, Conny's vest above
   [BodyKind.RAGGARE_CONNY]: { mudM: 0.1, mud: 0.2, wear: 0.09 }, // the vest has never been washed: it's broken in
   [BodyKind.EPA_SHORT]: { mudM: 0, mud: 0, wear: 0.07 }, // spotless trainers, like the rest of the gang
   [BodyKind.JAGARE_SHORT]: { mudM: 0.35, mud: 0.5, wear: 0.08 }, // the forest to the top of her boots
