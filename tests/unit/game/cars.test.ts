@@ -518,6 +518,14 @@ describe('the car command', () => {
     expect(log.colours.at(-1)).toBeUndefined();
   });
 
+  it('gives the tractor no paint but its own, and rolls a model that takes the paint (#662)', () => {
+    const { log, c } = withCommand();
+    expect(c.run('car traktor guldmetallic')).toBe('The ' + specFor('traktor').name + ' comes in one paint only.');
+    expect(log.models).toEqual([]);
+    for (let k = 0; k < 20; k++) c.run('car guldmetallic');
+    expect(log.models.every(m => m === 'volvo240')).toBe(true); // never the tractor, which can't wear it
+  });
+
   it("takes the car's own of the paints a name shares", () => {
     const { log, c } = withCommand();
     c.run('car volvo240 röd');

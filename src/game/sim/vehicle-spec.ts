@@ -184,6 +184,9 @@ export type ModelOverrides = {
   width?: number;
   bodyAhead?: number;
   height?: number; // the roof's height (m), from the car's spec sheet: what you stand on up there (#451)
+  deck?: number; // what you stand on off the roof (m): the bonnet, measured on the model
+  // keeps its type's wheelbase and rear axle, so it turns as the type does: a model may look bigger without steering wider
+  steersAsType?: true;
   // where its roof runs, in m ahead of its middle (behind it is negative), measured on the model: a model needn't have its type's shape
   roofRear?: number;
   roofFront?: number;
@@ -211,6 +214,7 @@ export function specFor(type: CarType, model?: ModelOverrides): VehicleSpec {
     !model?.width &&
     !model?.bodyAhead &&
     !model?.height &&
+    !model?.deck &&
     model?.roofRear === undefined &&
     model?.roofFront === undefined &&
     !model?.handling &&
@@ -252,6 +256,7 @@ function mergeModel(type: CarType, base: VehicleSpec, model: ModelOverrides): Ve
     widthM: model.width ?? base.widthM,
     bodyAheadM: model.bodyAhead ?? base.bodyAheadM,
     roofM: model.height ?? base.roofM,
+    deckM: model.deck ?? base.deckM,
     // the model's own roof, else the type's, kept in its place on a model of another length
     roofRearM: model.roofRear ?? (base.roofRearM * (model.length ?? base.lengthM)) / base.lengthM,
     roofFrontM: model.roofFront ?? (base.roofFrontM * (model.length ?? base.lengthM)) / base.lengthM,
@@ -259,8 +264,8 @@ function mergeModel(type: CarType, base: VehicleSpec, model: ModelOverrides): Ve
       ...base.handling,
       ...model.handling,
       ...tunedResponse[type],
-      wheelbaseM: model.wheelbase ?? base.handling.wheelbaseM,
-      rearAxleM: model.rearAxle ?? base.handling.rearAxleM,
+      wheelbaseM: model.steersAsType ? base.handling.wheelbaseM : (model.wheelbase ?? base.handling.wheelbaseM),
+      rearAxleM: model.steersAsType ? base.handling.rearAxleM : (model.rearAxle ?? base.handling.rearAxleM),
     },
     suspension: { ...base.suspension, ...model.suspension },
   };

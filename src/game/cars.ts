@@ -8,7 +8,7 @@ import { clamp, wrap } from '../world/math';
 import { nodeKey, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
 import { choice, command, described, optional } from './command-args';
-import type { Commands } from './commands';
+import { type Commands, refuse } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
@@ -18,6 +18,8 @@ import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
+/** The car command's refusals, by the name code matches on. */
+const CAR_REFUSAL = { ONE_PAINT: 'one-paint' } as const; // the type comes in one paint, and that isn't it
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
   PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
 // The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
@@ -281,9 +283,14 @@ export class Fleet {
         ],
         run: ({ model, paint }) => {
           if (this.g.inCar) return 'Get out of the car first.';
-          const id = model ?? this.g.pick(ids),
+          const choices = paint === undefined ? undefined : paints.get(paint)!,
+            // a type that comes in one paint (the tractor, whose model wears its paint baked in) takes only that one
+            takes = (t: CarType) =>
+              !choices || specFor(t).cols.length > 1 || choices.some(p => specFor(t).cols.includes(p));
+          if (model !== undefined && !takes(models.get(model)!))
+            return refuse(CAR_REFUSAL.ONE_PAINT, `The ${specFor(models.get(model)!).name} comes in one paint only.`);
+          const id = model ?? this.g.pick(ids.filter(i => takes(models.get(i)!))),
             type = models.get(id)!, // choice() only gives back a name from the list
-            choices = paint === undefined ? undefined : paints.get(paint)!,
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
             colour = choices && (choices.find(p => own.includes(p)) ?? this.g.pick(choices));
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };

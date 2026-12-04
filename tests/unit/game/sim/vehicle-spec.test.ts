@@ -34,6 +34,14 @@ describe('specFor', () => {
     expect([impala.lengthM, impala.widthM]).toEqual([5.49, 2.03]);
     expect(VEHICLE_SPECS.saab.lengthM).toBe(4.6);
   });
+  it('lets the John Deere look and collide as its model, but turn and stand you on its bonnet as measured (#662)', () => {
+    const deere = specFor('traktor', vehicleDefinition('jd6820'));
+    expect(deere.handling.wheelbaseM).toBe(VEHICLE_SPECS.traktor.handling.wheelbaseM); // turns as the tractor did
+    expect(deere.handling.rearAxleM).toBe(VEHICLE_SPECS.traktor.handling.rearAxleM);
+    expect([deere.lengthM, deere.widthM]).toEqual([4.75, 2.38]); // what you see is what you hit
+    expect(deere.deckM).toBe(1.8);
+    expect(deere.roofM).toBe(2.75);
+  });
   it('keeps every rear axle between the wheels', () => {
     for (const { handling } of Object.values(VEHICLE_SPECS)) {
       expect(handling.rearAxleM).toBeGreaterThan(0);

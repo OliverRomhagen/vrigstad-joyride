@@ -205,6 +205,9 @@ export const VEHICLES = [
     length: 4.75, // scaled to the real tractor's length; its wheelbase and cab roof follow the model's proportions (the real one's: 2.64 m and 2.90 m)
     width: 2.38,
     height: 2.75, // the model's cab roof
+    deck: 1.8, // the bonnet's top along its middle, 1.70 to 1.86 m on the model
+    // turns as the procedural tractor did (#662's review): the model's longer wheelbase would steer it about 14% wider
+    steersAsType: true,
     roofRear: -1.39,
     roofFront: 0.16,
     livery: true, // its paint is baked into its texture: a colour would only darken it
