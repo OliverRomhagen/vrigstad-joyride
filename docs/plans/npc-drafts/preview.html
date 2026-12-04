@@ -154,7 +154,7 @@ canvas {
      one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, pelle); ?armed, ?test=silhouette|gray and ?side set the switches; ?yaw=20&pitch=8 holds one view.
+     weapon, pelle); ?armed, ?test=silhouette|gray, ?side and ?round set the switches; ?yaw=20&pitch=8 holds one view.
      The weapons come from the weapon drafts (#868) when they're on this branch; without them, their switch is off. -->
 <nav class="menu"></nav>
 <aside class="options"></aside>
@@ -330,6 +330,7 @@ const state = {
   armed: q.has('armed') && !!weapons,
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
+  round: q.has('round'),
 };
 // every mesh casts and takes shadows, as the game's close-up models do; the blob shadow isn't drawn with the sun's
 const prepare = m => {
@@ -345,7 +346,7 @@ const prepare = m => {
 
 // ---------- building what's shown ----------
 function villager(variant, kind) {
-  const p = draftPerson(variant, kind),
+  const p = draftPerson(variant, kind, state.round),
     armed = state.armed && variant === 'd' && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   if (armed) {
@@ -668,6 +669,7 @@ function save() {
   for (const [key, on] of [
     ['armed', state.armed],
     ['side', state.side],
+    ['round', state.round],
   ])
     on ? q.set(key, '') : q.delete(key);
   state.test === Test.COLOUR ? q.delete('test') : q.set('test', state.test);
@@ -722,6 +724,7 @@ options.append(
     'Show',
     check('Weapons in hand', 'armed', weapons ? '' : 'needs the weapon drafts (#868)'),
     check('Side-on', 'side'),
+    check('Rounder (option 2)', 'round'),
   ),
   fieldset('Test', ...radios),
 );
