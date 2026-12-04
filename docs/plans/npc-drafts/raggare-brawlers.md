@@ -70,15 +70,17 @@ The two gases share the stink olive (`#7d8a2e`, its rim `#5f5a22`) but never the
 
 Drafted in the workbench so far: the four melee weapons in the raggare's hands, the burp's cone and the fart's dome.
 
-## Open questions
+## Decided
 
-In the Inbox, for the person who decides:
+By the maintainers, on the plan's three questions:
 
-1. Are raggare only enemies, or can the player side with them? If so, does Freddie's aura speed up the player too?
-2. Raggarna's ranged guns, the Kassettbandaren and the workshop's Rapkanonen: do they stay as guns the player builds
-   from this maker, or are they cut, so the whole maker is melee?
-3. Where do these raggare live? The weapons README says Vrigstad's raggare are EPA teenagers and real raggare in
-   American cars come with Moheda later. Are Wagge, Conny and Freddie in Vrigstad now?
+1. **Both enemies and playable.** The raggare are enemies, and could open as a class the player takes: in multiplayer,
+   or through a pick-your-side storyline in story mode. The specifics are open; Freddie's aura would then help the
+   player's side too.
+2. **Raggarna's ranged guns stay**, the Kassettbandaren and the workshop's Rapkanonen, as guns the player builds from
+   this maker. The raggare themselves carry garage tools.
+3. **Freddie is Vrigstad's legend; Wagge and Conny come from Moheda**, so the gang has a reason to turn up, and the
+   village keeps its own.
 
 ## Later, each its own issue
 
