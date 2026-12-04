@@ -107,9 +107,9 @@ export class InstancedCrowd {
     this.count = 0;
   }
 
-  /** Draws one more person this frame; anyone past the most this was made for isn't drawn. */
-  add(pose: CrowdPose) {
-    if (this.count >= this.max) return;
+  /** Draws one more person this frame, and returns their place in it for hide; anyone past the most isn't drawn (-1). */
+  add(pose: CrowdPose): number {
+    if (this.count >= this.max) return -1;
     const i = this.count++;
     _q.setFromAxisAngle(UP, -pose.h);
     _person.compose(_p.set(pose.x, pose.y, pose.z), _q, _s.setScalar(pose.scale));
@@ -122,6 +122,22 @@ export class InstancedCrowd {
     }
     _part.makeScale(BLOB_W_M, 1, BLOB_L_M).setPosition(0, BLOB_Y_M, 0);
     this.blobs.setMatrixAt(i, _part.premultiply(_person));
+    return i;
+  }
+
+  /**
+   * Takes person `i` (add's) out of this frame's crowd, after end: someone who got a model of their own once the crowd
+   * was drawn, who would otherwise be drawn twice for a frame.
+   */
+  hide(i: number) {
+    if (i < 0 || i >= this.count) return;
+    _part.makeScale(0, 0, 0);
+    for (const { mesh } of this.pieces) {
+      mesh.setMatrixAt(i, _part);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.blobs.setMatrixAt(i, _part);
+    this.blobs.instanceMatrix.needsUpdate = true;
   }
 
   /** Ends a frame's crowd: draws the people added since begin. */

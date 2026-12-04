@@ -335,7 +335,7 @@ const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURB
 const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse, rnd, pick, advance, cars,
   get player() { return player; }, get inCar() { return game.inCar; }, get hit() { return ragdolls.hit; } });
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll?.stepStumbles(dt); };   // ?lab=pickadoll's stumbles move on the crowd's steps (declared at the end)
-const crowdInstances = lab.on('instanced-crowd') ? new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts }) : null;   // ?lab=instanced-crowd: the crowd as instances (#859); outlined only by the ink pass (?lab=webgpu,ink-pass)
+const crowdInstances = lab.on('instanced-crowd') ? new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat.clone(), boxGeo, blob: blobParts }) : null;   // ?lab=instanced-crowd: the crowd as instances (#859); outlined only by the ink pass (?lab=webgpu,ink-pass)
 const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, instanced: crowdInstances }); // drawn once a frame, between the crowd's steps
 
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------

@@ -57,6 +57,8 @@ export class PedestrianMeshes {
   private readonly groundByNpc = new WeakMap<Npc, Ground>();
   /** each person's model, from the first frame they're in the crowd until the first frame they aren't */
   private readonly meshByNpc = new Map<Npc, PersonMesh>();
+  /** where each person is in this frame's instanced crowd, to take them out of it when they get a model of their own */
+  private readonly instanceByNpc = new Map<Npc, number>();
 
   constructor(g: PedestrianMeshDeps) {
     this.g = g;
@@ -69,17 +71,20 @@ export class PedestrianMeshes {
    */
   meshOf(n: Npc): PersonMesh | undefined {
     const m = this.meshByNpc.get(n);
-    if (m || !this.g.instanced || !this.g.crowd.npcs.includes(n)) return m;
-    const own = this.modelFor(n);
-    own.position.set(n.x, this.groundUnder(n).now, n.z);
-    own.rotation.y = -n.h;
-    return own;
+    if (m || !this.g.crowd.npcs.includes(n)) return m;
+    // asked for before their first draw, or (with an instanced crowd) the first time: drawn apart from now on, and out
+    // of this frame's instances, which were set before this was asked
+    const instance = this.instanceByNpc.get(n);
+    if (instance !== undefined) this.g.instanced?.hide(instance);
+    return this.modelFor(n);
   }
 
-  /** A model of their own for `n`, in their clothes and at their size, in the scene and kept until they leave. */
+  /** A model of their own for `n`, in their clothes and at their size, where they stand, kept until they leave. */
   private modelFor(n: Npc): PersonMesh {
     const m = this.g.personParts(n.look.shirt, n.look.pants, n.look.hair);
     m.scale.setScalar(n.scale);
+    m.position.set(n.x, this.groundUnder(n).now, n.z);
+    m.rotation.y = -n.h;
     this.g.scene.add(m);
     this.meshByNpc.set(n, m);
     return m;
@@ -104,6 +109,7 @@ export class PedestrianMeshes {
     const { meshByNpc } = this,
       { npcs } = this.g.crowd,
       { instanced } = this.g;
+    this.instanceByNpc.clear();
     instanced?.begin();
     for (const [n, m] of meshByNpc)
       if (!npcs.includes(n)) {
@@ -133,7 +139,7 @@ export class PedestrianMeshes {
         _crowdPose.h = _at.h;
         _crowdPose.scale = n.scale;
         _crowdPose.look = n.look;
-        instanced.add(_crowdPose);
+        this.instanceByNpc.set(n, instanced.add(_crowdPose));
       }
     }
     instanced?.end();

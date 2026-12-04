@@ -75,6 +75,21 @@ describe('the instanced crowd', () => {
     expect(c.getHex()).toBe(col('#5a4632').getHex());
   });
 
+  it('takes someone out of the frame they were drawn in, so a model of their own draws them alone', () => {
+    const { crowd, named } = setUp();
+    crowd.begin();
+    crowd.add(pose(0));
+    const i = crowd.add(pose(10));
+    crowd.end();
+    crowd.hide(i);
+    const m = new THREE.Matrix4();
+    named('crowd left-leg pants').getMatrixAt(i, m);
+    // scaled to nothing (three's decompose reports such a matrix as scale 1, so its diagonal is read instead)
+    expect([m.elements[0], m.elements[5], m.elements[10]]).toEqual([0, 0, 0]);
+    named('crowd blobs').getMatrixAt(0, m);
+    expect(new THREE.Vector3().setFromMatrixPosition(m).x).toBe(0); // the others stay
+  });
+
   it('draws no more people than it was made for', () => {
     const { crowd, named } = setUp(2);
     crowd.begin();

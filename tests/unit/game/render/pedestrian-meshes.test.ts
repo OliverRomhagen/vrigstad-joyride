@@ -141,11 +141,13 @@ describe('drawing the pedestrians', () => {
     // records who the crowd draws each frame, by where they stand
     function instancedSetUp(...people: Npc[]) {
       const drawnX: number[][] = [],
+        hidden: number[] = [],
         made: Npc[] = [],
         scene = new THREE.Scene(),
         crowd = {
           begin: () => drawnX.push([]),
-          add: (p: CrowdPose) => drawnX[drawnX.length - 1].push(p.x),
+          add: (p: CrowdPose) => drawnX[drawnX.length - 1].push(p.x) - 1,
+          hide: (i: number) => hidden.push(i),
           end: () => {},
         } as unknown as InstancedCrowd,
         meshes = new PedestrianMeshes({
@@ -156,7 +158,7 @@ describe('drawing the pedestrians', () => {
           instanced: crowd,
         });
       const draw = () => meshes.update((n, out) => Object.assign(out, { x: n.x, z: n.z, h: n.h }), 1);
-      return { meshes, draw, drawnX, made, scene };
+      return { meshes, draw, drawnX, made, scene, hidden };
     }
 
     it('draws everyone on their feet as instances, with no model of their own', () => {
@@ -172,10 +174,11 @@ describe('drawing the pedestrians', () => {
     it('gives someone a model of their own when asked, where they stand, and leaves them out of the instances', () => {
       const a = person(1),
         b = person(2),
-        { meshes, draw, drawnX, scene } = instancedSetUp(a, b);
+        { meshes, draw, drawnX, scene, hidden } = instancedSetUp(a, b);
       draw();
-      const own = meshes.meshOf(b); // a dancer, say
+      const own = meshes.meshOf(b); // a dancer, say, after the crowd was drawn this frame
       expect(own?.position.x).toBe(2);
+      expect(hidden).toEqual([1]); // so this frame doesn't draw them twice
       expect(scene.children).toEqual([own]);
       draw();
       expect(drawnX[1]).toEqual([1]);
