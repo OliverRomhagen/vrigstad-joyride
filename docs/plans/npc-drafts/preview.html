@@ -161,7 +161,7 @@ canvas {
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
      weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?effects=off, ?fx=soft|inked|mixed and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
-     The weapons come from the weapon drafts (#868) when they're on this branch; without them, their switch is off. -->
+     The weapons are the weapon drafts', from the PR below this one (#868). -->
 <nav class="menu"></nav>
 <aside class="options"></aside>
 <p class="caption"></p>
@@ -179,17 +179,13 @@ import { addBuildings } from '/src/game/render/world-meshes.ts';
 import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
+import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts, the PR below this one (#868)
 import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
 import { EFFECT_STYLE_NAMES, EffectStyle, effectsFor, TICK_EFFECTS } from './effects-model.ts';
 import { BodyKind, draftPerson, EDGES_NAMES, Edges, KINDS, kindName, kindsOf, trianglesOf } from './people-model.ts';
 
 const K = BodyKind;
 const q = new URLSearchParams(location.search);
-
-// the weapon drafts live on their own branch (#868); loaded by path, so this page works with or without them
-const WEAPON_DRAFTS = '/docs/plans/paintball-pistol/pickadoll-model.ts'; // a variable, so Vite doesn't insist it exists
-// fallow-ignore-next-line unresolved-import -- the weapon drafts are on their own branch (#868); the page works without them
-const weapons = await import(/* @vite-ignore */ WEAPON_DRAFTS).catch(() => null);
 
 // ---------- the game's cars and props, for the street scene and the props menu ----------
 // every car the game has, its GLB from the registry, and the tractor, the one the game builds in code
@@ -311,23 +307,22 @@ const MENU = [
     ],
   },
 ];
-// the weapon drafts' own menu (#868), when they're here
+// the weapon drafts' own menu (#868)
 const tiers = ids => ids.map((id, i) => ({ name: `Tier ${i + 1}`, id: `w:${id}` }));
-if (weapons)
-  MENU.push({
-    name: 'Weapons',
-    under: [
-      { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: 'w:4' }] },
-      { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'w:gp' }] },
-      { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
-      { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
-      { name: 'Kassettbandaren', id: 'w:k' },
-      { name: 'Ljuva åren', id: 'w:j' },
-      { name: 'Gamla Bettan', id: 'w:g' },
-      { name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) },
-      { name: 'Fotanglar', id: 'w:f7' },
-    ],
-  });
+MENU.push({
+  name: 'Weapons',
+  under: [
+    { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: 'w:4' }] },
+    { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'w:gp' }] },
+    { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
+    { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
+    { name: 'Kassettbandaren', id: 'w:k' },
+    { name: 'Ljuva åren', id: 'w:j' },
+    { name: 'Gamla Bettan', id: 'w:g' },
+    { name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) },
+    { name: 'Fotanglar', id: 'w:f7' },
+  ],
+});
 
 // each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
 // the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
@@ -373,7 +368,7 @@ scene.add(ground);
 const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
 const state = {
   id: q.get('model') ?? `g:${kindsOf('d').join(',')}`,
-  armed: q.has('armed'), // the built-in weapons show without the weapon drafts; the guns in hands need them
+  armed: q.has('armed'),
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
   effects: q.get('effects') !== 'off', // on unless asked off: they're part of the people
@@ -405,7 +400,7 @@ const COUNTER = [
 function villager(variant, kind) {
   // the day keeper's hagelbössa and lillebror's Basbazookan are their own, built into them
   const p = draftPerson(variant, kind, state.edges, state.armed && OWN_WEAPON.has(kind)),
-    armed = state.armed && variant === 'd' && weapons && ARMED[kind];
+    armed = state.armed && variant === 'd' && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   const fx = state.effects && effectsFor(kind, state.armed, state.fx);
   if (fx) p.add(fx);
@@ -570,7 +565,7 @@ function build(id) {
   // an id this page doesn't know, such as a typo or a weapon without the weapon drafts: say so, show nothing else
   return {
     model: new THREE.Group(),
-    caption: `Unknown model: ${id}${kind === 'w' && !weapons ? ' (the weapon drafts aren’t on this branch)' : ''}`,
+    caption: `Unknown model: ${id}`,
     unknown: true,
   };
 }
