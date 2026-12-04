@@ -419,7 +419,8 @@ const ARMED = {
 // model looks here as it will in the game: a copy of the look misled (the reviews found faces, thin parts and dark
 // cloth looking better on the drafts' own copy than they would in the game).
 const coarse = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+// no preserveDrawingBuffer: nothing reads the canvas back, and keeping each frame costs a copy every draw
+const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.info.autoReset = false; // counted over the toon pass's several renders, reset once a frame
 setUpRenderer(renderer, coarse);
 document.body.prepend(renderer.domElement);
@@ -680,6 +681,11 @@ const controls = new OrbitControls(camera, renderer.domElement);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 controls.autoRotateSpeed = 1.5;
 controls.addEventListener('start', () => (controls.autoRotate = false));
+// Drawn only when something changed: a still model costs nothing, where a draw every frame kept a laptop's GPU busy.
+// A camera move (a drag, the turntable), a new model or switch (show), a resize, and moving effects ask for one.
+let drawWanted = true;
+const wantDraw = () => (drawWanted = true);
+controls.addEventListener('change', wantDraw);
 // R puts the view back where it started and fits the model again
 addEventListener('keydown', e => {
   if (e.key !== 'r' || e.metaKey || e.ctrlKey || e.target.closest?.('input, select, textarea')) return;
@@ -763,6 +769,7 @@ async function show() {
     effectRoots.push(o);
   });
   stage.add(shown);
+  wantDraw();
   renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
   // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
   grid.visible = !built.weapon && !built.unknown && !built.context && state.test !== Test.SILHOUETTE;
@@ -813,6 +820,7 @@ function frame(built) {
         ? `${built.caption} — up to ${maxTriangles(shown)} triangles each`
         : `${built.caption} — ${built.group ? 'up to ' : ''}${maxTriangles(shown)} triangles${built.group ? ' a person' : `, ${metres(size.y)} tall`}`;
   window.__drawn = false;
+  wantDraw();
 }
 // each person's own count, weapon left out; Plåt-Pelle, built elsewhere, is counted as he is
 const maxTriangles = row => Math.max(...row.children.map(p => p.userData.triangles ?? trianglesOf(p)));
@@ -945,7 +953,8 @@ const edgesChoice = choice('Edges', 'edges', EDGES_NAMES);
 const fxChoice = choice('Effects look', 'fx', EFFECT_STYLE_NAMES);
 // one switch an effect group, each under its own key in state
 const effectsField = fieldset('Effects', ...FX_GROUPS.map(g => check(EFFECT_GROUP_NAMES[g], fxKey(g))));
-// what the view costs to draw, every frame: the draw calls and triangles of every pass, ink included
+// what the view costs to draw: the draw calls and triangles of every pass, ink included, the draws a second (0 while
+// nothing moves) and the JavaScript time of one draw (the GPU's own time isn't measured)
 const cost = document.createElement('p');
 cost.className = 'cost';
 options.append(
@@ -967,12 +976,28 @@ fit();
 show();
 addEventListener('resize', () => {
   fit();
+  wantDraw();
   if (shownBuilt && !shownBuilt.unknown) frame(shownBuilt);
 });
+let drawMs = 0, // the last draw's JavaScript time, smoothed
+  drawsThisSecond = 0,
+  drawsPerSecond = 0,
+  secondStart = performance.now(),
+  costShown = '';
 renderer.setAnimationLoop(() => {
   controls.update();
-  // with less motion asked for, the effects hold still, caught mid-way
-  const t = calm ? 1.2 : performance.now() / 1000;
+  const now = performance.now();
+  if (now - secondStart >= 1000) {
+    drawsPerSecond = drawsThisSecond;
+    drawsThisSecond = 0;
+    secondStart = now;
+    showCost();
+  }
+  // with less motion asked for, the effects hold still, caught mid-way, so they need no more draws
+  const moving = ticking.length > 0 && !calm;
+  if (!drawWanted && !moving) return;
+  drawWanted = false;
+  const t = calm ? 1.2 : now / 1000;
   for (const tick of ticking) tick(t);
   // the silhouette test: everything in black, no ink, no floor; otherwise the game's own toon pass and ink
   const silhouette = state.test === Test.SILHOUETTE;
@@ -984,8 +1009,15 @@ renderer.setAnimationLoop(() => {
   windowFrames?.update(camera.position.x, camera.position.z);
   renderer.info.reset();
   toonStyle.render(scene, camera);
-  const { calls, triangles } = renderer.info.render;
-  cost.textContent = `${calls} draw calls · ${triangles.toLocaleString('en')} triangles`;
+  drawMs += (performance.now() - now - drawMs) * 0.2;
+  drawsThisSecond++;
+  showCost();
   window.__drawn = true;
 });
+// written only when the text changes, so a still view touches the page no more than once a second
+function showCost() {
+  const { calls, triangles } = renderer.info.render;
+  const text = `${calls} draw calls · ${triangles.toLocaleString('en')} triangles · ${drawsPerSecond} draws/s · ${drawMs.toFixed(1)} ms each`;
+  if (text !== costShown) cost.textContent = costShown = text;
+}
 </script>
