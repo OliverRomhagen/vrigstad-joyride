@@ -3,6 +3,7 @@
 // the classes the style discussion proposes (docs/plans/style-and-tone.md): a jägare, an EPA-raggare, a raggare and a
 // Jönköpingsbo. Nothing here is decided. The face looks along +z; metres, feet at y = 0.
 import * as THREE from 'three';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { BoxPart } from '../../../src/game/box-part';
 import { boxGeo, mergeGeo, paintMat, personParts, SKIN } from '../../../src/game/render/models';
@@ -82,8 +83,8 @@ export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Va
 export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
 
 /** A villager of `kind` as `variant` draws them. */
-export function draftPerson(variant: Variant, kind: AnyKind, round = false): THREE.Group {
-  if (variant === Variant.BODIES) return bodyOf(kind, round);
+export function draftPerson(variant: Variant, kind: AnyKind, edges: Edges = Edges.BOX): THREE.Group {
+  if (variant === Variant.BODIES) return bodyOf(kind, edges);
   if (!Object.hasOwn(VILLAGERS, kind)) throw new Error(`only D draws a ${kind}`);
   const villager = kind as Kind,
     v = VILLAGERS[villager];
@@ -93,20 +94,31 @@ export function draftPerson(variant: Variant, kind: AnyKind, round = false): THR
   return personParts(v.jacket, v.pants, v.hair);
 }
 
-const single = (parts: BoxPart[], round = false) => {
-  const g = new THREE.Group();
-  g.add(new THREE.Mesh(round ? roundGeo(parts) : boxGeo(parts), paintMat));
+const single = (parts: BoxPart[], edges: Edges = Edges.BOX, head?: BoxPart) => {
+  const g = new THREE.Group(),
+    geo = edges === Edges.ROUND ? roundGeo(parts) : edges === Edges.BEVEL ? bevelGeo(parts, head) : boxGeo(parts);
+  g.add(new THREE.Mesh(geo, paintMat));
   return g;
 };
 
-// ---------- rounder: option 2 of the style question, for reference ----------
-// The same parts with their edges rounded, the radius a share of each part's thinnest side, so a head rounds more
-// than an arm. Parts thinner than ROUND_MIN_SIDE_M (a face's plates, straps, a stick) stay sharp: rounded, they'd
-// shrink to nothing. Not decided: kept beside the boxes until the people are in the game.
+// ---------- softer edges: option 2 of the style question, for reference ----------
+// How the box people and the game's realistic cars come together is decided once the people are in the game; these
+// are two ways to soften the boxes, to compare in the workbench. Not decided.
+export const Edges = { BOX: 'box', BEVEL: 'bevel', ROUND: 'round' } as const;
+export type Edges = (typeof Edges)[keyof typeof Edges];
+export const EDGES_NAMES: Record<Edges, string> = {
+  [Edges.BOX]: 'Boxes',
+  [Edges.BEVEL]: 'Bevelled heads, hands, shoes',
+  [Edges.ROUND]: 'Rounder, all over',
+};
+
+// Rounder: every part's edges rounded, the radius a share of its thinnest side, so a head rounds more than an arm.
+// Parts thinner than ROUND_MIN_SIDE_M (a face's plates, straps, a stick) stay sharp: rounded, they'd shrink to
+// nothing. About 19x the triangles.
 const ROUND_SHARE = 0.3,
   ROUND_MAX_M = 0.045,
   ROUND_MIN_SIDE_M = 0.04,
-  ROUND_SEGMENTS = 2; // per rounded edge; 2 reads as round at the chase camera's distance and costs ~10x a box's triangles
+  ROUND_SEGMENTS = 2; // per rounded edge; 2 reads as round at the chase camera's distance, 300 triangles a box
 function roundGeo(parts: BoxPart[]) {
   return mergeGeo(
     parts.map(([sx, sy, sz, x, y, z, colour]) => {
@@ -118,6 +130,43 @@ function roundGeo(parts: BoxPart[]) {
       return [g.translate(x, y, z), colour];
     }),
   );
+}
+
+// Bevelled: one flat cut along every edge and corner (44 triangles instead of 12), only where the eye reads a person
+// as blocky: the head, the hands (any skin-coloured part, so necks and forearms too) and the shoes (whatever stands
+// on the ground). The rest stays boxes.
+const BEVEL_SHARE = 0.22,
+  BEVEL_MAX_M = 0.04,
+  BEVEL_GROUND_M = 0.02; // a part whose bottom is this close to the ground is a shoe (or a paw, a walker's foot)
+const SKINS = new Set([SKIN, SKIN_SHADE, SKIN_DARK, SKIN_DARK_SHADE]);
+const sameBox = (a: BoxPart, b: BoxPart) => a.every((v, i) => v === b[i]);
+function bevelGeo(parts: BoxPart[], head?: BoxPart) {
+  return mergeGeo(
+    parts.map(p => {
+      const [sx, sy, sz, x, y, z, colour] = p,
+        thinnest = Math.min(sx, sy, sz),
+        soft = (head && sameBox(p, head)) || SKINS.has(colour) || y - sy / 2 < BEVEL_GROUND_M,
+        g =
+          soft && thinnest >= ROUND_MIN_SIDE_M
+            ? bevelledBox(sx, sy, sz, Math.min(thinnest * BEVEL_SHARE, BEVEL_MAX_M))
+            : new THREE.BoxGeometry(sx, sy, sz);
+      return [g.translate(x, y, z), colour];
+    }),
+  );
+}
+// the convex hull of each face's corners pulled in by r: 6 faces, 12 edge strips and 8 corner triangles, all flat
+function bevelledBox(sx: number, sy: number, sz: number, r: number) {
+  const [a, b, c] = [sx / 2, sy / 2, sz / 2],
+    points: THREE.Vector3[] = [];
+  for (const i of [-1, 1])
+    for (const j of [-1, 1])
+      for (const k of [-1, 1])
+        points.push(
+          new THREE.Vector3(i * a, j * (b - r), k * (c - r)),
+          new THREE.Vector3(i * (a - r), j * b, k * (c - r)),
+          new THREE.Vector3(i * (a - r), j * (b - r), k * c),
+        );
+  return new ConvexGeometry(points);
 }
 
 // ---------- A: tidier boxes ----------
@@ -436,6 +485,7 @@ export const BodyKind = {
   FARMER: 'farmer',
   JOGGER: 'jogger',
   KIOSK_KEEPER: 'kiosk-keeper',
+  KIOSK_KEEPER_NIGHT: 'kiosk-keeper-night',
   CHILD: 'child',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
@@ -460,6 +510,7 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.FARMER,
   BodyKind.JKPG,
   BodyKind.KIOSK_KEEPER,
+  BodyKind.KIOSK_KEEPER_NIGHT,
 ];
 
 const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
@@ -480,6 +531,7 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.FARMER]: 'Bonden',
   [BodyKind.JOGGER]: 'Joggaren',
   [BodyKind.KIOSK_KEEPER]: 'Kioskägaren',
+  [BodyKind.KIOSK_KEEPER_NIGHT]: 'Kioskägaren, kväll',
   [BodyKind.CHILD]: 'Child',
 };
 
@@ -897,6 +949,39 @@ const BODIES: Record<AnyKind, Body> = {
       [0.07, 0.06, 0.01, 0.06, 1.74, 0.137, '#f4f1ea'], // a price sticker
     ],
   },
+  // The same keeper after dark (#717), the same height and the same cap, so you know her from across Torget: the
+  // kiosk's red with the sign's yellow brim, pulled down to her brows now. A navy quilted gilet over the work clothes,
+  // collar up to the chin, the white apron showing only in the open front. She leans in on one side: one hand cupped by
+  // her mouth, which talks out of its corner, the other already under the counter, where the puffra comes from.
+  // Lopsided on purpose: by day she's square. From the art-director agent's design.
+  [BodyKind.KIOSK_KEEPER_NIGHT]: {
+    hipY: 0.86,
+    legX: 0.1,
+    leg: [
+      [0.16, 0.76, 0.18, 0, -0.38, 0, '#2b2d33'],
+      [0.16, 0.1, 0.28, 0, -0.81, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      [0.44, 0.14, 0.26, 0, 0.86, 0, '#2b2d33'],
+      [0.52, 0.52, 0.31, 0, 1.17, 0.01, '#2a3142'], // the gilet, over the polo: dark where the day's apron was white
+      [0.16, 0.52, 0.02, 0, 1.1, 0.175, '#f0ece2'], // the apron, still on, in the gilet's open front
+      [0.16, 0.03, 0.03, 0, 1.355, 0.18, '#f2c230'], // its yellow edge
+      [0.36, 0.12, 0.3, 0, 1.46, 0, '#2a3142'], // the collar, turned up to the chin
+      [0.14, 0.16, 0.16, -0.31, 1.33, 0, '#2b2d33'], // this shoulder drops: the hand is under the counter
+      [0.14, 0.16, 0.16, 0.31, 1.38, 0, '#2b2d33'],
+      [0.11, 0.16, 0.13, -0.31, 1.21, 0.02, SKIN],
+      [0.1, 0.3, 0.12, -0.3, 1.0, 0.1, SKIN], // reaching down, under the counter
+      [0.11, 0.16, 0.13, 0.31, 1.24, 0.03, SKIN],
+      [0.1, 0.1, 0.2, 0.29, 1.19, 0.15, SKIN], // elbow on the counter
+      [0.09, 0.28, 0.09, 0.24, 1.37, 0.22, SKIN], // forearm up
+      [0.03, 0.11, 0.1, 0.18, 1.5, 0.21, SKIN], // the hand cupped beside her mouth: psst
+      [0.28, 0.16, 0.2, 0.03, 1.58, 0, '#3a2a22'], // the bob
+      [0.28, 0.1, 0.27, 0.03, 1.7, 0.04, '#c8372d'], // the same cap, pulled down
+      [0.18, 0.012, 0.12, 0, 1.756, 0.07, '#e2685c'], // still plastic
+      [0.26, 0.025, 0.13, 0.03, 1.665, 0.23, '#f2c230'], // the brim, low over her eyes
+      [0.07, 0.06, 0.01, 0.09, 1.71, 0.18, '#f4f1ea'], // the price sticker, as by day
+    ],
+  },
   // 1.90 m, tall and narrow: a light coat to the knee with a scarf, a coffee to go
   [BodyKind.JKPG]: {
     hipY: 0.95,
@@ -973,7 +1058,7 @@ const BODIES: Record<AnyKind, Body> = {
   },
 };
 
-function bodyOf(kind: AnyKind, round = false): THREE.Group {
+function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX): THREE.Group {
   const b = BODIES[kind],
     legs = [-b.legX, b.legX].flatMap(x =>
       b.leg.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + b.hipY, p[5], p[6]]),
@@ -983,7 +1068,7 @@ function bodyOf(kind: AnyKind, round = false): THREE.Group {
         ? DOG.map((p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]])
         : [],
     f = FACES[kind],
-    g = single([...b.body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog], round);
+    g = single([...b.body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog], edges, HEADS[kind]);
   grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
   return g;
 }
@@ -1055,6 +1140,7 @@ const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.FARMER]: [0.26, 0.24, 0.25, 0, 1.57, 0.01, SKIN],
   [BodyKind.JOGGER]: [0.23, 0.25, 0.23, 0, 1.68, 0.01, SKIN_DARK],
   [BodyKind.KIOSK_KEEPER]: [0.26, 0.26, 0.25, 0, 1.58, 0.01, SKIN],
+  [BodyKind.KIOSK_KEEPER_NIGHT]: [0.26, 0.26, 0.25, 0.03, 1.56, 0.05, SKIN],
 };
 
 const FACES: Record<AnyKind, Face | null> = {
@@ -1075,6 +1161,14 @@ const FACES: Record<AnyKind, Face | null> = {
   [BodyKind.FARMER]: { mouth: [0.2, 0.05, 0.12] }, // the mössa is down over her brows; the mouth holds the straw
   [BodyKind.JOGGER]: { mouth: [0.16, 0.1, 0], shade: SKIN_DARK_SHADE }, // panting; the sweatband is where brows would be
   [BodyKind.KIOSK_KEEPER]: { brow: '#3a2a22', mouth: [0.34, 0.06, 0] }, // the service smile
+  // a squint under the brim, one brow up, and out of the side of her mouth
+  [BodyKind.KIOSK_KEEPER_NIGHT]: {
+    brow: '#3a2a22',
+    browDy: -0.015,
+    browCock: 0.02,
+    eyeH: 0.5,
+    mouth: [0.2, 0.05, 0.18],
+  },
 };
 
 // ---------- grime, painted into the vertex colours ----------
@@ -1102,6 +1196,7 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.FARMER]: { mudM: 0.55, mud: 0.65, wear: 0.11 }, // the cowshed: muddier than the jägare
   [BodyKind.JOGGER]: { mudM: 0.15, mud: 0.35, wear: 0.05 }, // the forest track round Slättsjön
   [BodyKind.KIOSK_KEEPER]: { mudM: 0, mud: 0, wear: 0.04 }, // indoors behind the counter
+  [BodyKind.KIOSK_KEEPER_NIGHT]: { mudM: 0, mud: 0, wear: 0.08 }, // still indoors; the gilet has hung in the back room for years
   [BodyKind.PENSIONER_MAN]: { mudM: 0.2, mud: 0.3, wear: 0.07 }, // the gravel path every day, the pole tips too
   [BodyKind.RAGGARE]: { mudM: 0.08, mud: 0.15, wear: 0.06 }, // keeps himself as shiny as the car
   [BodyKind.JKPG]: { mudM: 0.05, mud: 0.08, wear: 0.03 }, // from the city: barely a speck
