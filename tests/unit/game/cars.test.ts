@@ -114,6 +114,45 @@ describe('newCar', () => {
   });
 });
 
+describe('Fleet.pruneAbandoned', () => {
+  const at = (cars: Fleet, x: number, mode: CarMode) => cars.add(car('volvo', x, 0, 0, mode));
+  const pruned = (cars: Fleet, keep: Car | null = null) => {
+    const gone: Car[] = [];
+    cars.pruneAbandoned({ x: 0, z: 0 }, keep, c => {
+      cars.remove(c);
+      gone.push(c);
+    });
+    return gone;
+  };
+
+  it('drops idle cars far from you, and keeps near ones, driven ones and the one you last left', () => {
+    const { cars } = fleet();
+    const far = at(cars, 500, CarMode.IDLE),
+      last = at(cars, -500, CarMode.IDLE);
+    at(cars, 100, CarMode.IDLE);
+    at(cars, 500, CarMode.PARKED);
+    at(cars, 500, CarMode.AI);
+    at(cars, 500, CarMode.POLICE);
+    expect(pruned(cars, last)).toEqual([far]);
+  });
+
+  it('keeps a car for sale on Skroten’s lot, and one you bought there', () => {
+    const { cars } = fleet();
+    at(cars, 500, CarMode.IDLE).saleKr = 9000;
+    at(cars, 500, CarMode.IDLE).bought = true;
+    expect(pruned(cars)).toEqual([]);
+  });
+
+  it('replaces a car it takes away, so the village keeps its parked cars', () => {
+    const { cars } = fleet({ r: [STREET] });
+    cars.parkCars();
+    at(cars, 500, CarMode.IDLE);
+    const before = cars.cars.length;
+    expect(pruned(cars)).toHaveLength(1);
+    expect(cars.cars.length).toBe(before); // one gone, one parked in its place
+  });
+});
+
 describe('Fleet.add and remove', () => {
   it('holds every car it is given, and lets go of one when it is removed', () => {
     const { cars } = fleet(),
