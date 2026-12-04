@@ -161,24 +161,28 @@ export class DebugOverlay {
     this.drawGraph();
     if (now - this.textAt < TEXT_EVERY_MS) return;
     this.textAt = now;
-    const s = this.stats,
-      r = info.render,
-      m = info.memory;
+    const s = this.stats;
     this.text.textContent =
       `${Math.round(s.fps(now))} fps · worst ${s.worst(now).toFixed(1)} ms · work ${s.workMs(now).toFixed(1)} ms\n` +
-      `${r.calls} calls · ${(r.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` +
-      `build ${this.build}`;
+      this.drawnLines(info);
   }
 
   /**
-   * The game is paused, and draws only when something changes: the numbers say so rather than freeze, and the time until
-   * the next frame drawn isn't counted as one long frame.
+   * After a frame drawn while paused, which draws only when something changes: the numbers say so rather than freeze,
+   * with what that frame drew, and the time until the next frame drawn isn't counted as one long frame.
    */
-  pause(): void {
+  pause(info: RenderInfo): void {
     if (!this.shown) return;
     this.last = -1;
-    const [, ...rest] = (this.text.textContent ?? '').split('\n'); // the fps line goes; what was drawn and the build stay
-    this.text.textContent = ['paused', ...(rest.length ? rest : [`build ${this.build}`])].join('\n');
+    this.text.textContent = 'paused\n' + this.drawnLines(info);
+  }
+
+  // what the renderer drew, and the build
+  private drawnLines({ render: r, memory: m }: RenderInfo): string {
+    return (
+      `${r.calls} calls · ${(r.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` +
+      `build ${this.build}`
+    );
   }
 
   /** Shows an error line; a repeat counts up instead of filling the box. */
