@@ -11,7 +11,7 @@ const entry = $derived(data.entry);
 <Head title={entry.title} description={entry.summary} />
 
 <nav class="crumbs" aria-label="Breadcrumb">
-  <a href={resolve('/')}>Wiki</a>
+  <a href="{resolve('/wiki')}/">Wiki</a>
   {#if data.section}
     <span aria-hidden="true">/</span><span>{data.section}</span>
   {/if}
@@ -68,7 +68,7 @@ const entry = $derived(data.entry);
     <h2>Linked from</h2>
     <ul>
       {#each data.backlinks as b (b.slug)}
-        <li><a href={resolve('/[...slug]', { slug: b.slug })}>{b.title}</a></li>
+        <li><a href={resolve('/wiki/[...slug]', { slug: b.slug })}>{b.title}</a></li>
       {/each}
     </ul>
   </aside>
