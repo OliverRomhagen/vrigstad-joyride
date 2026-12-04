@@ -411,7 +411,8 @@ export class GameLoop {
     g.updateSmoke(dt, T);
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
-    g.updateRagdolls(dt);
+    // not while paused: the weapons lab reads a menu as a reason to let go, and would drop a throw being wound up
+    if (!game.paused) g.updateRagdolls(dt);
     if (this.chased) {
       this.blinkT += dt;
       if (this.blinkT > BLINK_S) {
