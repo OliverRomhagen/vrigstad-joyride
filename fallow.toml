@@ -10,6 +10,10 @@
 # - wiki/src/lib/Page.svelte: mdsvex wraps every Markdown page in it (templates in wiki/vite.config.ts).
 entry = ["src/map/main.ts", "tools/trailer/inpage.js", "wiki/src/lib/Page.svelte"]
 
+# wiki/package.json's scripts run svelte-kit, which the wiki's own packages provide (npm ci --prefix wiki). `npm run check`
+# and CI's check job install only the root's, so without this every run warns that no package provides it.
+ignoreBinaries = ["svelte-kit"]
+
 # Exceptions: exported, but only used in their own file. Un-export them, or use them in a test, then drop the entry.
 # tools/streetscape-report.mjs loads these through Vite's runnerImport, which Fallow can't follow.
 [[ignoreExports]]

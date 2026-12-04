@@ -11,7 +11,7 @@ export interface RapierRunDeps {
   player: { x: number; z: number };
   inCar(): boolean;
   /** the car the player drives, while in one */
-  playerCar(): { x: number; z: number } | null;
+  playerCar(): CarBody | null;
   /** the ground the furniture is drawn on: curbs, road lifts and floors included */
   groundAt(x: number, z: number): number;
   /** runs a function at the end of every fixed step, after the cars and the player have moved, with its length (s) */
@@ -54,7 +54,7 @@ export function runRapierWorld(
     const t0 = now();
     try {
       const viewer = g.playerCar() ?? g.player;
-      world.follow(g.cars, g.inCar() ? null : g.player, viewer);
+      world.follow(g.cars, g.inCar() ? null : g.player, viewer, g.playerCar());
       if (g.people) world.followPeople(g.people, viewer);
       rangeS += dt;
       for (let k = 0; k < movers.length; k++) {
