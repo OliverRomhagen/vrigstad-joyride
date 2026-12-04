@@ -221,7 +221,7 @@ interface Target {
   isDriven: boolean;
   /** the body it steers, so the loops over the targets need no map entries */
   body: Body;
-  /** which way it moves across the ground this frame, a unit vector; 0, 0 when it stands still */
+  /** which way it moves across the ground in this step, a unit vector; 0, 0 when it stands still or only turns */
   dirX: number;
   dirZ: number;
   /** what the props it pushed have pushed back, against its move, since `takePushBack` last read it (N·s) */
