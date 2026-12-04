@@ -36,7 +36,8 @@ canvas {
   left: 12px;
   width: 232px;
 }
-.menu summary {
+.menu summary,
+.options summary {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -46,21 +47,30 @@ canvas {
   list-style: none;
   user-select: none;
 }
-.menu summary::-webkit-details-marker {
+.menu summary::-webkit-details-marker,
+.options summary::-webkit-details-marker {
   display: none;
 }
-.menu > details > summary {
+.fold > summary,
+.tree > details > summary {
   font-weight: 600;
 }
-.menu svg {
+.fold > summary span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.menu svg,
+.options svg {
   flex: none;
   width: 1em;
   height: 1em;
 }
-.menu details[open] > summary > svg {
+.menu details[open] > summary > svg,
+.options details[open] > summary > svg {
   rotate: 90deg;
 }
-.menu details details {
+.menu .tree details details {
   margin-left: 12px;
 }
 .menu a {
@@ -127,32 +137,66 @@ canvas {
 }
 @media (hover: hover) {
   .menu summary:hover,
+  .options summary:hover,
   .menu a:not([aria-current]):hover {
     background: rgb(47 54 60 / 0.08);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .menu svg {
+  .menu svg,
+  .options svg {
     transition: rotate 0.15s;
   }
 }
+/* on a wide window both panels stay open, their fold's bar hidden */
+@media (min-width: 700px) {
+  .fold > summary {
+    display: none;
+  }
+}
+/* on a phone both fold into one bar along the top, the model's name and the switches, so the figure has the screen
+   below them; each opens over the view, and picking a model folds the menu again */
 @media (max-width: 699px) {
+  .menu,
+  .options {
+    padding: 4px;
+    max-height: 70%;
+  }
   .menu {
-    right: 12px;
+    right: 148px; /* the switches' bar, and a gap */
     width: auto;
-    max-height: 40%;
+    z-index: 1;
   }
   .options {
-    top: auto;
-    bottom: 92px; /* above a caption of three lines: the street scenes' run to three at 390 px */
+    right: 12px;
+    width: 128px;
+  }
+  /* the switches open across the whole bar: the menu's half steps aside, or it shows through them */
+  .options:has(> details[open]) {
     left: 12px;
     width: auto;
+  }
+  body:has(.options > details[open]) .menu {
+    visibility: hidden;
+  }
+  .switches {
     display: flex;
     flex-wrap: wrap;
     gap: 0 16px;
+    padding: 4px 8px 6px;
   }
   .options fieldset {
     margin: 0;
+  }
+  /* the width of the screen, not half of it, so a long cast stays a few lines */
+  .caption {
+    left: 12px;
+    right: 12px;
+    translate: none;
+    width: fit-content;
+    max-width: none;
+    margin: 0 auto;
+    font-size: 12px;
   }
 }
 </style>
@@ -162,8 +206,18 @@ canvas {
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
      weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?fx-off=music,bass,gas,shots, ?ko, ?fx=soft|inked|mixed and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
      The weapons are the weapon drafts', from the PR below this one (#868). -->
-<nav class="menu"></nav>
-<aside class="options"></aside>
+<nav class="menu">
+  <details class="fold" open>
+    <summary><span></span></summary>
+    <div class="tree"></div>
+  </details>
+</nav>
+<aside class="options">
+  <details class="fold" open>
+    <summary><span>Switches</span></summary>
+    <div class="switches"></div>
+  </details>
+</aside>
 <p class="caption"></p>
 <script type="module">
 import * as THREE from 'three';
@@ -717,6 +771,7 @@ async function show() {
   for (const [linkId, link] of links)
     if (linkId === state.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
+  menuName.textContent = links.get(state.id)?.textContent ?? state.id;
   shownBuilt = built; // before the unknown case, so a resize never frames the model this replaced
   if (built.unknown) {
     caption.textContent = built.caption;
@@ -740,9 +795,10 @@ function frame(built) {
   _bounds.getCenter(controls.target);
   const size = _bounds.getSize(_size),
     across = Math.max(size.x, size.y, size.z),
-    // wide enough for the narrower side too; on a phone the menu and the switches cover a third, so stand back more
+    // wide enough for the narrower side too; on a phone the folded panels and the caption take a strip each, so stand
+    // back a little
     fitWide = (Math.max(size.x, size.z) * 1.9) / Math.max(camera.aspect, 0.4),
-    narrow = innerWidth < 700 ? 1.5 : 1;
+    narrow = innerWidth < 700 ? 1.3 : 1;
   const dist = Math.max(built.weapon ? 1.1 : 2.4, across * (built.fitK ?? 2.4), fitWide) * narrow;
   camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
   const metres = v => (v < 1 ? `${Math.round(v * 100)} cm` : `${v.toFixed(2)} m`);
@@ -774,6 +830,7 @@ function entry(node) {
       state.id = node.id;
       save();
       show();
+      if (!wide.matches) menuFold.open = false; // on a phone, out of the way of what was picked
     });
     links.set(node.id, a);
     return a;
@@ -787,7 +844,18 @@ function entry(node) {
   details.open = leafIds(node).includes(state.id) || (node.open && innerWidth >= 700);
   return details;
 }
-document.querySelector('.menu').append(...MENU.map(entry));
+document.querySelector('.menu .tree').append(...MENU.map(entry));
+// the panels' folds: open on a wide window, folded to a bar on a phone (the CSS hides the bar on a wide one)
+const wide = matchMedia('(min-width: 700px)'),
+  folds = document.querySelectorAll('.fold'),
+  [menuFold] = folds,
+  menuName = menuFold.querySelector('summary span');
+for (const s of document.querySelectorAll('.fold > summary')) s.insertAdjacentHTML('afterbegin', chevron);
+const unfold = () => {
+  for (const f of folds) f.open = wide.matches;
+};
+unfold();
+wide.addEventListener('change', unfold);
 
 function save() {
   q.set('model', state.id);
@@ -804,7 +872,7 @@ function save() {
   state.fx === EffectStyle.COMIC ? q.delete('fx') : q.set('fx', state.fx);
   history.replaceState(null, '', `?${q}`.replaceAll('=&', '&').replace(/=$/, ''));
 }
-const options = document.querySelector('.options');
+const options = document.querySelector('.options .switches');
 const check = (label, key, disabledNote) => {
   const l = document.createElement('label'),
     input = document.createElement('input');
