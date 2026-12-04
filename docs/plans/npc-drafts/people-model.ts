@@ -75,8 +75,7 @@ const SKIN_DARK = '#8d5a3b',
   SKIN_DARK_SHADE = '#74482e';
 
 /** The kinds `variant` draws, in the order of its lineup. */
-export const kindsOf = (variant: Variant, shortAdults = false): readonly AnyKind[] =>
-  variant !== Variant.BODIES ? KINDS : shortAdults ? BODY_KINDS.map(kind => SHORT_ADULTS[kind] ?? kind) : BODY_KINDS;
+export const kindsOf = (variant: Variant): readonly AnyKind[] => (variant === Variant.BODIES ? BODY_KINDS : KINDS);
 
 /** What a kind is called in the lineup's caption. */
 export const kindName = (kind: AnyKind) => BODY_NAMES[kind] ?? VILLAGERS[kind as Kind].name;
@@ -419,13 +418,16 @@ export const BodyKind = {
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
 // ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
-// the plain villagers stand between the families, so each family stands out against plain neighbours
+// the plain villagers stand between the families, so each family stands out against plain neighbours. Both the short
+// adults and the children are in it (decided): the children always step aside, so a car never hits one
 const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.CHILD,
+  BodyKind.JAGARE_SHORT,
   BodyKind.JAGARE,
   BodyKind.JOGGER,
   BodyKind.EPA_GIRL,
   BodyKind.EPA,
+  BodyKind.EPA_SHORT,
   BodyKind.EPA_KID,
   BodyKind.PRAM_PARENT,
   BodyKind.RAGGARE_BRUD,
@@ -437,11 +439,6 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.JKPG,
   BodyKind.KIOSK_KEEPER,
 ];
-// the same lineup with short adults where the children stand, so the two options compare slot for slot
-const SHORT_ADULTS: Partial<Record<AnyKind, AnyKind>> = {
-  [BodyKind.CHILD]: BodyKind.JAGARE_SHORT,
-  [BodyKind.EPA_KID]: BodyKind.EPA_SHORT,
-};
 
 const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
 
@@ -610,7 +607,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.07, 0.07, 0.05, 0.1, 0.6, -0.15, '#f2f0ea'],
     ],
   },
-  // The short adults: an option to compare with the children (?short in the preview). Short is only height and a
+  // The short adults, beside the children in the crowd (decided). Short is only height and a
   // smaller frame: each stands at adult proportions (a head a sixth of the height, not a child's quarter) and has a
   // grown-up's job in their family, and a signature about that job, never about size.
   // 1.50 m with the cap, a grown member of the gang: the speaker on his shoulder, white with the gang's green at its
