@@ -172,6 +172,7 @@ const q = new URLSearchParams(location.search);
 
 // the weapon drafts live on their own branch (#868); loaded by path, so this page works with or without them
 const WEAPON_DRAFTS = '/docs/plans/paintball-pistol/pickadoll-model.ts'; // a variable, so Vite doesn't insist it exists
+// fallow-ignore-next-line unresolved-import -- the weapon drafts are on their own branch (#868); the page works without them
 const weapons = await import(/* @vite-ignore */ WEAPON_DRAFTS).catch(() => null);
 
 // ---------- what can be shown ----------
@@ -389,7 +390,7 @@ function show() {
     stage.remove(shown);
     shown.traverse(part => {
       part.geometry?.dispose();
-      if (part.isMesh && part.material !== black) [part.material].flat().forEach(m => m.dispose());
+      if (part.isMesh && part.material !== black) for (const m of [part.material].flat()) m.dispose();
     });
   }
   const built = build(state.id);
@@ -505,7 +506,11 @@ const radios = Object.entries({ [Test.COLOUR]: 'Colour', [Test.SILHOUETTE]: 'Sil
   },
 );
 options.append(
-  fieldset('Show', check('Weapons in hand', 'armed', weapons ? '' : 'needs the weapon drafts (#868)'), check('Side-on', 'side')),
+  fieldset(
+    'Show',
+    check('Weapons in hand', 'armed', weapons ? '' : 'needs the weapon drafts (#868)'),
+    check('Side-on', 'side'),
+  ),
   fieldset('Test', ...radios),
 );
 
