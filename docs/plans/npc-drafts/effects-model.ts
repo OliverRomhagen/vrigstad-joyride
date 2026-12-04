@@ -54,12 +54,20 @@ const GAS_COLOUR: Record<string, string> = {
   [EffectKind.HORN]: '#c4bb83',
 };
 // the sound-effect words: placeholders for the writer agent, who owns what people and things say
+// the starburst behind each word, in its family's colour: the EPA gang's green, the raggare's fox rust; never gold
+const WORD_FILL: Partial<Record<EffectKind, string>> = {
+  [EffectKind.BASS]: BASS_COLOUR,
+  [EffectKind.BURP]: '#b5562a',
+  [EffectKind.FART]: '#b5562a',
+  [EffectKind.HORN]: '#b5562a',
+};
 const WORDS: Partial<Record<EffectKind, string>> = {
   [EffectKind.BASS]: 'DUNK!',
   [EffectKind.BURP]: 'BÖÖRP!',
   [EffectKind.FART]: 'PRRRT!',
   [EffectKind.HORN]: 'TUUUT!',
 };
+const GAS_GROWTH = 1.8; // how much a gas cloud swells over its life: more, and its outline outgrows the models' ink
 const isGas = (kind: EffectKind) => kind === EffectKind.BURP || kind === EffectKind.FART || kind === EffectKind.HORN;
 
 // ---------- timing ----------
@@ -136,7 +144,7 @@ function sticker(key: string, draw: (c: CanvasRenderingContext2D) => void): THRE
 // the outline trick: every shape stroked thick in ink first, then filled on top, so the ink shows only round the edge
 function inked(c: CanvasRenderingContext2D, fill: string, shapes: ((c: CanvasRenderingContext2D) => void)[]) {
   c.strokeStyle = INK;
-  c.lineWidth = 22;
+  c.lineWidth = 10; // near the models' ink at the size a sticker is seen; thicker read as a second style
   for (const s of shapes) {
     c.beginPath();
     s(c);
@@ -176,7 +184,7 @@ const note = (fill: string) =>
 const squareRing = () =>
   sticker('ring', c => {
     c.strokeStyle = INK;
-    c.lineWidth = 56;
+    c.lineWidth = 40;
     c.strokeRect(40, 40, 176, 176);
     c.strokeStyle = BASS_COLOUR;
     c.lineWidth = 28;
@@ -201,7 +209,7 @@ const word = (text: string, fill: string) =>
     c.font = `900 ${text.length > 5 ? 46 : 58}px "Arial Black", Impact, sans-serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.lineWidth = 12;
+    c.lineWidth = 8;
     c.strokeStyle = INK;
     c.strokeText(text, 0, 0);
     c.fillStyle = '#ffffff';
@@ -238,6 +246,18 @@ const stinkLines = (colour: string) =>
       c.stroke();
     }
   });
+// the bass ring's picture on a flat square facing along the cone (+z), not turned to the camera as a sticker is;
+// unlit and cut out like the stickers, and shared the same way
+const ringPlaneGeo = new THREE.PlaneGeometry(1, 1);
+let ringPlaneMat: THREE.MeshBasicMaterial | null = null;
+function ringPlane(sizeM: number) {
+  ringPlaneMat ??= new THREE.MeshBasicMaterial({ map: squareRing().map, alphaTest: 0.5, side: THREE.DoubleSide });
+  const m = new THREE.Mesh(ringPlaneGeo, ringPlaneMat);
+  m.userData.sizeM = sizeM;
+  m.userData.shared = true;
+  m.userData.owned = [];
+  return m;
+}
 function stickerPiece(material: THREE.SpriteMaterial, sizeM: number) {
   const s = new THREE.Sprite(material);
   s.userData.sizeM = sizeM;
@@ -249,7 +269,7 @@ const comicPiece = (kind: EffectKind, i: number) =>
   kind === EffectKind.NOTES
     ? stickerPiece(note(NOTE_COLOURS[i % NOTE_COLOURS.length]), 0.22)
     : kind === EffectKind.BASS
-      ? stickerPiece(squareRing(), 0.34)
+      ? ringPlane(0.34)
       : stickerPiece(cloud(GAS_COLOUR[kind]), 0.16);
 
 // ---------- motion ----------
@@ -283,8 +303,7 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
   }
   // the comic word over the burst, framed by impact lines, and stink lines off a gas; the notes are their own word
   const text = WORDS[kind],
-    wordSticker =
-      text && words ? stickerPiece(word(text, kind === EffectKind.BASS ? BASS_COLOUR : '#e8b23a'), 0.5) : null,
+    wordSticker = text && words ? stickerPiece(word(text, WORD_FILL[kind] ?? BASS_COLOUR), 0.5) : null,
     impact = wordSticker ? stickerPiece(impactLines(), 0.9) : null,
     stink = words && isGas(kind) ? stickerPiece(stinkLines(GAS_COLOUR[kind]), 0.36) : null;
   for (const [s, order] of [
@@ -321,7 +340,7 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
         up = kind === EffectKind.FART ? u * 0.1 - u * u * 0.05 : u * 0.35;
       m.position.set(spread + side * u * 0.12, up, out * ease(u) * 0.55);
       if (!comic) m.rotation.set(u * 2 + i, u * 1.5 + i * 0.7, wobble * BOIL_TURN_RAD);
-      grow = 0.6 + ease(u) * (kind === EffectKind.FART ? 3 : 2.4);
+      grow = 0.6 + ease(u) * GAS_GROWTH;
     }
     const size = (m.userData.sizeM ?? 1) * grow * (popping ? pop(u) * (1 + wobble * BOIL_SIZE * 2) : 1);
     m.scale.set(size, size, size);
