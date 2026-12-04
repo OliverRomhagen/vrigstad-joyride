@@ -145,6 +145,8 @@ export const PROP_SIZE = {
   shelf: { w: 2.4, d: 0.6, h: 2.2 },
   rack: { w: 3.5, d: 0.7, h: 1.8 },
   post: { w: 0.35, d: 0.35, h: 3.2 },
+  drum: { w: 0.6, d: 0.6, h: 0.9 }, // an oil drum
+  stack: { w: 0.75, d: 0.75, h: 1.0 }, // a stack of tyres
 } as const;
 /** A ramp from the workshop's door down to the yard, this long (m). */
 export const RAMP_M = 2.5;
@@ -567,6 +569,8 @@ export function yardLayout(
       against('shelf', wallFacing(walls, INTO.x, INTO.z), 0.3),
       against('shelf', wallFacing(walls, INTO.x, INTO.z), 0.65),
       against('rack', wallFacing(walls, -INTO.x, -INTO.z), 0.75), // tyres along the road side
+      against('stack', wallFacing(walls, -INTO.x, -INTO.z), 0.3), // a loose stack beside the rack
+      against('drum', wallFacing(walls, -ALONG.x, -ALONG.z), 0.2), // an oil drum at the far end
       post(-1),
       post(1),
     ].filter((p): p is WorkshopProp => !!p);
