@@ -112,16 +112,21 @@ module.exports = [
   // since the player can't be on foot at speed; the game's own standing-on-cars rules carry the hero
   { name: '14a_roof_surf', n: 120, setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(52);
     const pts = X.route(18.1, 32.7, 0, 1800, 1); X.clearTraffic(pts);
-    const o = X.along(pts, 24), car = X.makeCar('volvo', '#7a2530', o.x, o.z, o.h); let s = 24, v = 0;
+    const o = X.along(pts, 24), car = X.makeCar('volvo', '#7a2530', o.x, o.z, o.h); let s = 24, v = 0, wob = 0, sway = 0;
     const p = G.player; p.x = car.x - Math.cos(car.h) * 1.22; p.z = car.z - Math.sin(car.h) * 1.22; p.h = car.h; G.view.camYaw = car.h; __step(12); X.hideToast();
     G.wanted.addStar(); G.wanted.addStar(); G.wanted.addStar(); __step(2); X.hideToast();   // the police spawn now, so frame 0 can place them
-    X.pre.push(dt => { if (v > 0 || s > 4) { s += v * dt; const q = X.along(pts, s); car.x = q.x; car.z = q.z; const dh = Math.atan2(Math.sin(q.h - car.h), Math.cos(q.h - car.h)); car.h += Math.max(-0.05, Math.min(0.05, dh)); car.v = v; G.placeCar(car); } });   // turn at a limited rate: the road's corners would cut the camera
+    X.pre.push(dt => { if (v > 0 || s > 4) { s += (v + wob) * dt; const q = X.along(pts, s); car.x = q.x + Math.cos(q.h) * sway; car.z = q.z + Math.sin(q.h) * sway; const dh = Math.atan2(Math.sin(q.h - car.h), Math.cos(q.h - car.h)); car.h += Math.max(-0.05, Math.min(0.05, dh)); car.v = v + wob; G.placeCar(car); } });   // turn at a limited rate: the road's corners would cut the camera
     // ahead of the car and to its side, looking back, so the police behind are in the frame with the car
+    // the camera eases toward its spot each frame, so a turn or a speed change is followed a beat late, as a chase camera is
+    let cp = null, cl = null;
     X.setCam(cam => { const h = car.h, fx = Math.sin(h), fz = -Math.cos(h), k = X.k, x = car.x + fx * (6 - 2 * k) - fz * 4, z = car.z + fz * (6 - 2 * k) + fx * 4;
-      cam.position.set(x, G.hAt(x, z) + 2.2, z); cam.lookAt(car.x - fx * 14, G.hAt(car.x, car.z) + 1.5, car.z - fz * 14); });
+      const tp = { x, y: G.hAt(x, z) + 2.2, z }, tl = { x: car.x - fx * 14, y: G.hAt(car.x, car.z) + 1.5, z: car.z - fz * 14 };
+      if (!cp) { cp = tp; cl = tl; } else { const a = 0.12; for (const o of [cp, cl]) { const t = o === cp ? tp : tl; o.x += (t.x - o.x) * a; o.y += (t.y - o.y) * a; o.z += (t.z - o.z) * a; } }
+      cam.position.set(cp.x, cp.y, cp.z); cam.lookAt(cl.x, cl.y, cl.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1);
       if (i === 2) G.game.jumpQ = true;
       if (i > 14) v = Math.min(12, v + 0.5);
+      if (i > 14) { wob = 1.2 * Math.sin(i / 7); sway = 0.5 * Math.sin(i / 11); }   // a driver's speed and lane drift, not a metronome
       if (i > 14) p.h = car.h;
       if (i === 0) { G.wanted.police.forEach((c, j) => { const q = X.along(pts, Math.max(0, s - 12 - j * 8)); c.x = q.x; c.z = q.z; c.h = q.h; c.v = 0; G.placeCar(c); }); }
       if (i === 42) { X.hideToast(); G.wanted.police.forEach(c => { c.v = 11; }); }
