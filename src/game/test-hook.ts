@@ -252,6 +252,7 @@ export function installTestHook(g: TestHookDeps) {
           loose: g.rapier.loose,
           awake: g.rapier.awake,
           stepMs: g.rapier.stepMs,
+          frameMs: g.rapier.frameMs,
           steps: g.rapier.steps,
           people: g.rapier.people,
           targets: g.rapier.targets,

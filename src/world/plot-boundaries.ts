@@ -17,6 +17,10 @@ import type { Profile } from './streetscape-rules';
 export const BoundaryKind = { HEDGE: 0, PICKET: 1, BOARD: 2, WALL: 3, MESH: 4 } as const;
 export type BoundaryKind = (typeof BoundaryKind)[keyof typeof BoundaryKind];
 
+/** The edges of a plot; the values are hashed into the rolls, so they stay as they are. */
+const PlotEdge = { FRONT: 'front', BACK: 'back', RIGHT: 'right', LEFT: 'left' } as const;
+type PlotEdge = (typeof PlotEdge)[keyof typeof PlotEdge];
+
 type Shares = readonly (readonly [BoundaryKind, number])[];
 
 /**
@@ -72,14 +76,32 @@ const STREET_STYLE_SHARE = 0.5;
 /** a hedge is between these heights (m), by edge; the other kinds have one height each (m) */
 const HEDGE_MIN_M = 0.9;
 const HEDGE_SPREAD_M = 0.7;
-const HEIGHT_M: Record<BoundaryKind, number> = { 0: 0, 1: 0.9, 2: 1.4, 3: 0.6, 4: 2.5 };
+const HEIGHT_M: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 0,
+  [BoundaryKind.PICKET]: 0.9,
+  [BoundaryKind.BOARD]: 1.4,
+  [BoundaryKind.WALL]: 0.6,
+  [BoundaryKind.MESH]: 2.5,
+};
 /** a picket or board fence is white or grey (variant 0) or falu red (1), falu red with this chance, by plot */
-const FALU_SHARE: Record<BoundaryKind, number> = { 0: 0, 1: 0.3, 2: 0.6, 3: 0, 4: 0 };
+const FALU_SHARE: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 0,
+  [BoundaryKind.PICKET]: 0.3,
+  [BoundaryKind.BOARD]: 0.6,
+  [BoundaryKind.WALL]: 0,
+  [BoundaryKind.MESH]: 0,
+};
 /**
  * a boundary stands inside its plot from its line, as thick as it is; it is left out where its house's wall is nearer
  * the line than this (m): a hedge needs room, a fence can stand close
  */
-const WALL_CLEAR_M: Record<BoundaryKind, number> = { 0: 0.8, 1: 0.15, 2: 0.15, 3: 0.6, 4: 0.3 };
+const WALL_CLEAR_M: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 0.8,
+  [BoundaryKind.PICKET]: 0.15,
+  [BoundaryKind.BOARD]: 0.15,
+  [BoundaryKind.WALL]: 0.6,
+  [BoundaryKind.MESH]: 0.3,
+};
 /** the gap at a driveway is its width and this much either side (m); the garden gate is this wide (m) */
 const DRIVEWAY_SPARE_M = 0.3;
 const GATE_M = 1;
@@ -99,7 +121,7 @@ const FENCE_CLEAR_M = 0.3;
 const ROAD_CLEAR_M = 0.2;
 /** a building this near a plot's box (m) can be within a boundary's clearance of its edges: the most any is tested at */
 const WALLS_NEAR_M = Math.max(...Object.values(WALL_CLEAR_M)) + CLEAR_STEP_M;
-/** a hedge within this of a mailbox (m), along its line, is half as thick, cut back from the street side to make room */
+/** a hedge or wall within this of a mailbox (m), along its line, is half as thick, and a fence leaves a gap, cut back from the street side to make room */
 const MAILBOX_ROOM_M = 0.5;
 /** ... where the mailbox stands within this of the hedge's line (m) */
 const MAILBOX_NEAR_M = 0.8;
@@ -344,7 +366,7 @@ function cut(p: readonly number[], gaps: readonly (readonly [number, number])[])
 
 /** What else the plots' boundaries make room for. */
 export interface BoundarySurroundings {
-  /** where the mailboxes stand, which the hedges make room for */
+  /** where the mailboxes stand, which hedges, walls and fences make room for */
   mailboxes?: readonly { x: number; z: number }[];
   /** every building's outline: a boundary keeps as clear of a shed, a garage or a neighbour's house as of its own */
   buildings?: readonly (Bounds & { p: readonly number[] })[];
@@ -523,7 +545,7 @@ export function layoutBoundaries(
     const roadsNear = roadSegmentsNear(segments, box);
     const drivewaysNear = driveways.filter(d => boxGapM(d.p, plot.outline) < 1);
     // edge is the edge's name, for the rolls; the stretches too near a wall, in a road or across a driveway are left out
-    const add = (line: number[], kind: BoundaryKind, edge: string) => {
+    const add = (line: number[], kind: BoundaryKind, edge: PlotEdge) => {
       const gaps = [
         ...nearGaps(line, walls, WALL_CLEAR_M[kind]),
         ...roadGaps(line, roadsNear),
@@ -532,7 +554,7 @@ export function layoutBoundaries(
       ];
       for (const p of cut(line, gaps)) addPiece(p, kind, edge);
     };
-    const addPiece = (p: number[], kind: BoundaryKind, edge: string) => {
+    const addPiece = (p: number[], kind: BoundaryKind, edge: PlotEdge) => {
       const heightM =
         kind === BoundaryKind.HEDGE ? HEDGE_MIN_M + hash01(plot.key, edge, 'height') * HEDGE_SPREAD_M : HEIGHT_M[kind];
       const variant: 0 | 1 = hash01(plot.key, kind, 'paint') < FALU_SHARE[kind] ? 1 : 0;
@@ -546,7 +568,7 @@ export function layoutBoundaries(
           const at = nearestAlong(p, m.x, m.z);
           room.push([at - MAILBOX_ROOM_M, at + MAILBOX_ROOM_M]);
         }
-      const rank = edge === 'front' ? 0 : edge === 'back' ? 1 : 2;
+      const rank = edge === PlotEdge.FRONT ? 0 : edge === PlotEdge.BACK ? 1 : 2;
       const push = (piece: number[], slim?: true) => {
         runs.push(slim ? { ...run, p: piece, slim } : { ...run, p: piece });
         rankByRun.push(rank);
@@ -564,7 +586,7 @@ export function layoutBoundaries(
     if (roll('enclosed') >= ENCLOSED_SHARE[profile]) continue;
 
     // the street edge, with gaps at the driveway and the gate
-    const front = pick(FRONT_MIX[profile], roll('front'));
+    const front = pick(FRONT_MIX[profile], roll(PlotEdge.FRONT));
     const frontLine = o.slice(0, 2 * n);
     const gaps: [number, number][] = [];
     const d = plot.driveway;
@@ -579,13 +601,13 @@ export function layoutBoundaries(
     const gate = nearestAlong(frontLine, hx, hz);
     if (gaps.every(([g0, g1]) => gate < g0 - GATE_DRIVEWAY_M || gate > g1 + GATE_DRIVEWAY_M))
       gaps.push([gate - GATE_M / 2, gate + GATE_M / 2]);
-    for (const piece of cut(frontLine, gaps)) add(piece, front, 'front');
+    for (const piece of cut(frontLine, gaps)) add(piece, front, PlotEdge.FRONT);
 
     // the sides and the back, each on its own; a neighbour's boundary on the same line stands on its own side of it
-    const edges: [string, number[]][] = [
-      ['right', [o[2 * n - 2], o[2 * n - 1], o[2 * n], o[2 * n + 1]]],
-      ['back', o.slice(2 * n)],
-      ['left', [o[4 * n - 2], o[4 * n - 1], o[0], o[1]]],
+    const edges: [PlotEdge, number[]][] = [
+      [PlotEdge.RIGHT, [o[2 * n - 2], o[2 * n - 1], o[2 * n], o[2 * n + 1]]],
+      [PlotEdge.BACK, o.slice(2 * n)],
+      [PlotEdge.LEFT, [o[4 * n - 2], o[4 * n - 1], o[0], o[1]]],
     ];
     for (const [edge, line] of edges) add(line, pick(SIDE_MIX[profile], hash01(plot.key, edge)), edge);
   }
@@ -791,7 +813,13 @@ const POST_CLEAR_M = 0.1;
  */
 const KNOCKED_OFF_NEAR_M = 0.05;
 /** how far a boundary reaches from its line, into its plot (m): about as thick as it is drawn, a hedge's 0.7 m and a little */
-const REACH_M: Record<BoundaryKind, number> = { 0: 0.75, 1: 0.1, 2: 0.1, 3: 0.55, 4: 0.1 };
+const REACH_M: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 0.75,
+  [BoundaryKind.PICKET]: 0.1,
+  [BoundaryKind.BOARD]: 0.1,
+  [BoundaryKind.WALL]: 0.55,
+  [BoundaryKind.MESH]: 0.1,
+};
 
 /** The hedges, fences and walls by where they stand, for what a car drives into. */
 export class BoundaryIndex {
@@ -801,6 +829,8 @@ export class BoundaryIndex {
   private readonly cells = new Map<number, number[]>();
   /** the spans of the fence panels knocked off their line, by panel, [ax, az, bx, bz] less a post at each end */
   private readonly knockedOff = new Map<number, readonly number[]>();
+  /** the same spans flat, four numbers per panel, for `whereKnockedOff` to loop over without allocating */
+  private knockedSpans: number[] = [];
 
   constructor(runs: readonly Pick<BoundaryRun, 'kind' | 'p' | 'inward'>[]) {
     for (const run of runs)
@@ -840,11 +870,13 @@ export class BoundaryIndex {
     const half = Math.max(0, panel.lengthM / 2 - POST_CLEAR_M);
     const [dx, dz] = [Math.cos(panel.rotationY) * half, -Math.sin(panel.rotationY) * half];
     this.knockedOff.set(id, [panel.x - dx, panel.z - dz, panel.x + dx, panel.z + dz]);
+    this.knockedSpans = [...this.knockedOff.values()].flat();
   }
 
   /** Counts fence panel `id` again, back on its line. */
   putBack(id: number) {
     this.knockedOff.delete(id);
+    this.knockedSpans = [...this.knockedOff.values()].flat();
   }
 
   /**
@@ -870,12 +902,17 @@ export class BoundaryIndex {
   /** True when the nearest point of piece `k` (into `pieces`) to (x, z) is where a knocked-off panel stood. */
   private whereKnockedOff(x: number, z: number, k: number) {
     const p = this.pieces;
-    const [ax, az, bx, bz] = [p[k + 1], p[k + 2], p[k + 3], p[k + 4]];
+    const ax = p[k + 1],
+      az = p[k + 2],
+      bx = p[k + 3],
+      bz = p[k + 4];
     const lengthSq = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
     const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / lengthSq));
-    const [nx, nz] = [ax + (bx - ax) * t, az + (bz - az) * t];
-    for (const q of this.knockedOff.values())
-      if (segmentDistance(nx, nz, q[0], q[1], q[2], q[3]) < KNOCKED_OFF_NEAR_M) return true;
+    const nx = ax + (bx - ax) * t,
+      nz = az + (bz - az) * t;
+    const q = this.knockedSpans;
+    for (let i = 0; i < q.length; i += 4)
+      if (segmentDistance(nx, nz, q[i], q[i + 1], q[i + 2], q[i + 3]) < KNOCKED_OFF_NEAR_M) return true;
     return false;
   }
 }

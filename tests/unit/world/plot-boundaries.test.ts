@@ -231,6 +231,20 @@ describe('layoutBoundaries', () => {
     expect(layoutBoundaries(plots, centre).some(r => r.slim)).toBe(false);
   });
 
+  it('makes a stone wall half as thick where a mailbox stands at it', () => {
+    const plots = row(100);
+    const mailboxes = plots.map((_, i) => ({ x: 20 * i + 6, z: 5.15 }));
+    const walls = layoutBoundaries(plots, centre, { mailboxes }).filter(
+      r => r.kind === BoundaryKind.WALL && (onFront(r) || r.slim),
+    );
+    expect(walls.some(r => r.slim)).toBe(true);
+    for (const r of walls.filter(r => r.slim)) {
+      const x0 = 20 * Number(r.key.slice(1));
+      expect(Math.min(...xs(r))).toBeCloseTo(x0 + 5.5, 6);
+      expect(Math.max(...xs(r))).toBeCloseTo(x0 + 6.5, 6);
+    }
+  });
+
   it('leaves a gap in a picket or board fence where a mailbox stands at it', () => {
     const plots = row(100);
     const mailboxes = plots.map((_, i) => ({ x: 20 * i + 6, z: 5.15 }));

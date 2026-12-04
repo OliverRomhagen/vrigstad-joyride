@@ -5,6 +5,7 @@ import { clampInside, insideBounds } from '../world/bounds';
 import type { BuildingIndex } from '../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '../world/data';
 import { clamp, wrap } from '../world/math';
+import { BoundaryKind } from '../world/plot-boundaries';
 import { nodeKey, type RoadNetwork } from '../world/roads';
 import type { Water } from '../world/water';
 import { choice, command, described, optional } from './command-args';
@@ -93,7 +94,14 @@ const STUCK_S = 6,
  * pushed out, so a garden is a shortcut that costs something, not a wall. Coasting through a hedge, a car loses about a
  * quarter of its speed at 90 km/h, 40 % at 50 and two thirds at 30; on the throttle, less.
  */
-const BOUNDARY_KEEP_PER_S = [0.4, 0.65, 0.55, 0.2, 0.5] as const;
+const BOUNDARY_KEEP_PER_S: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 0.4,
+  [BoundaryKind.PICKET]: 0.65,
+  [BoundaryKind.BOARD]: 0.55,
+  [BoundaryKind.WALL]: 0.2,
+  [BoundaryKind.MESH]: 0.5,
+};
+const BOUNDARY_KINDS = Object.values(BoundaryKind);
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
 const PARKED_CARS = 58; // parked when the village is built
 const SPAWN_CLEAR_M = 7; // a new car, parked or in traffic, appears at least this far from every other car (#409)
@@ -674,7 +682,6 @@ export function boundaryKeep(c: CarBody, touching: (x: number, z: number, r: num
     kinds |= touching(c.x + fx * t, c.z + fz * t, r);
   }
   let keep = 1;
-  for (let kind = 0; kind < BOUNDARY_KEEP_PER_S.length; kind++)
-    if (kinds & (1 << kind)) keep = Math.min(keep, BOUNDARY_KEEP_PER_S[kind]);
+  for (const kind of BOUNDARY_KINDS) if (kinds & (1 << kind)) keep = Math.min(keep, BOUNDARY_KEEP_PER_S[kind]);
   return keep;
 }
