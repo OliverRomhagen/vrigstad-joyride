@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN_MACROS } from '../../../src/game/built-in-macros';
-import { type Call, Commands, REFUSAL, reloading, splitLines } from '../../../src/game/commands';
-import { makeClock, makePace, registerDayCommands } from '../../../src/game/day-cycle';
-import { newHealth, registerHealthCommands } from '../../../src/game/health';
-import { MACRO_REFUSAL, type MacroStorage, Macros } from '../../../src/game/macros';
-import { Places } from '../../../src/game/places';
-import { type PoliceCar, Wanted } from '../../../src/game/police';
-import { registerUrlCommand } from '../../../src/game/url-commands';
+import { BUILT_IN_MACROS } from '#game/built-in-macros';
+import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
+import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
+import { newHealth, registerHealthCommands } from '#game/health';
+import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
+import { Places } from '#game/places';
+import { type PoliceCar, Wanted } from '#game/police';
+import { registerUrlCommand } from '#game/url-commands';
 
 /** A storage that keeps what is written, as localStorage does. */
 function memory(initial: Record<string, string> = {}): MacroStorage & { data: Record<string, string> } {
