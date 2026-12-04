@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>People drafts</title>
+<title>People workbench</title>
 <style>
 html,
 body {
@@ -313,6 +313,11 @@ const state = {
 };
 const toon = m => {
   if (!m.isMesh) return;
+  if (m.material.isMeshBasicMaterial) {
+    // the blob shadow stays unlit, as in the game, and has no outline to show in the silhouette test
+    if (state.test === Test.SILHOUETTE) m.visible = false;
+    return;
+  }
   const old = m.material,
     first = Array.isArray(old) ? old[0] : old;
   if (state.test === Test.SILHOUETTE) {
@@ -346,28 +351,47 @@ function row(people) {
   });
   return g;
 }
+const PERSON_KINDS = new Set(Object.values(K));
+let menuIds = null; // the ids the menu lists, built on first use (leafIds is declared further down)
+const inMenu = id => {
+  menuIds ??= new Set(MENU.flatMap(leafIds));
+  return menuIds.has(id);
+};
 function build(id) {
-  const [kind, rest] = id.includes(':') ? id.split(/:(.*)/s) : [id, ''];
-  if (kind === 'p') return { model: row([villager('d', rest)]), caption: kindName(rest) };
-  if (kind === 'g') {
-    const kinds = rest.split(',');
+  const [kind, rest] = id.includes(':') ? id.split(/:(.*)/s) : [id, ''],
+    kinds = rest.split(',');
+  if ((kind === 'p' || kind === 'g') && kinds.every(k => PERSON_KINDS.has(k))) {
+    if (kind === 'p') return { model: row([villager('d', rest)]), caption: kindName(rest) };
     return { model: row(kinds.map(k => villager('d', k))), caption: kinds.map(kindName).join(' · '), group: true };
   }
-  if (kind === 'v')
+  if (kind === 'v' && inMenu(id))
     return { model: row(KINDS.map(k => draftPerson(rest, k))), caption: KINDS.map(kindName).join(' · '), group: true };
-  if (kind === 'w' && weapons) {
+  if (kind === 'w' && inMenu(id)) {
     const { name, model } = weapons.draftModel(rest);
     return { model, caption: name, weapon: true };
   }
-  // Plåt-Pelle as the game draws him today: facing -z, so turned to face the camera like everyone else
-  const pelle = platPelle();
-  pelle.rotation.y = Math.PI;
-  return { model: row([pelle]), caption: 'Plåt-Pelle, as the game draws him today (Martina’s)' };
+  if (id === 'pelle') {
+    // Plåt-Pelle as the game draws him today: facing -z, so turned to face the camera like everyone else
+    const pelle = platPelle();
+    pelle.rotation.y = Math.PI;
+    return { model: row([pelle]), caption: 'Plåt-Pelle, as the game draws him today (Martina’s)' };
+  }
+  // an id this page doesn't know, such as a typo or a weapon without the weapon drafts: say so, show nothing else
+  return {
+    model: new THREE.Group(),
+    caption: `Unknown model: ${id}${kind === 'w' && !weapons ? ' (the weapon drafts aren’t on this branch)' : ''}`,
+    unknown: true,
+  };
 }
 
 // ---------- the turntable ----------
 const stage = new THREE.Group();
 scene.add(stage);
+// a faint floor in 1 m squares, so heights and lengths read against something
+const grid = new THREE.GridHelper(20, 20, col(0x9aa6ad), col(0xc2ccd1));
+grid.material.transparent = true;
+grid.material.opacity = 0.6;
+scene.add(grid);
 const angle = (key, fallback) => {
   const v = Number(q.get(key) ?? fallback);
   return Number.isFinite(v) ? v : fallback;
@@ -379,6 +403,12 @@ const controls = new OrbitControls(camera, renderer.domElement);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 controls.autoRotateSpeed = 1.5;
 controls.addEventListener('start', () => (controls.autoRotate = false));
+// R puts the view back where it started and fits the model again
+addEventListener('keydown', e => {
+  if (e.key !== 'r' || e.metaKey || e.ctrlKey || e.target.closest?.('input, select, textarea')) return;
+  camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  show();
+});
 const caption = document.querySelector('.caption');
 const _seenFrom = new THREE.Vector3(),
   _bounds = new THREE.Box3(),
@@ -398,8 +428,23 @@ function show() {
   shown.traverse(toon);
   stage.add(shown);
   renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
+  // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
+  grid.visible = !built.weapon && !built.unknown && state.test !== Test.SILHOUETTE;
+  for (const [linkId, link] of links)
+    if (linkId === state.id) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  if (built.unknown) {
+    caption.textContent = built.caption;
+    return;
+  }
   // a single model turns by itself, a row stands still; never by itself with reduced motion or a held view
   controls.autoRotate = !built.group && !q.has('yaw') && !calm;
+  shownBuilt = built;
+  frame(built);
+}
+let shownBuilt = null;
+// fits the camera to what's shown, from the side it looks from now; on a resize only this runs, nothing is rebuilt
+function frame(built) {
   _seenFrom.copy(camera.position).sub(controls.target).normalize();
   _bounds.setFromObject(shown).getCenter(controls.target);
   const size = _bounds.getSize(_size),
@@ -409,12 +454,10 @@ function show() {
     narrow = innerWidth < 700 ? 1.5 : 1;
   const dist = Math.max(built.weapon ? 1.1 : 2.4, across * 2.4, fitWide) * narrow;
   camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
+  const metres = v => (v < 1 ? `${Math.round(v * 100)} cm` : `${v.toFixed(2)} m`);
   caption.textContent = built.weapon
-    ? `${built.caption} — ${trianglesOf(shown)} triangles`
-    : `${built.caption} — up to ${maxTriangles(shown)} triangles a person`;
-  for (const [linkId, link] of links)
-    if (linkId === state.id) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+    ? `${built.caption} — ${metres(size.z)} long, ${trianglesOf(shown)} triangles`
+    : `${built.caption} — ${built.group ? 'up to ' : ''}${maxTriangles(shown)} triangles${built.group ? ' a person' : `, ${metres(size.y)} tall`}`;
   window.__drawn = false;
 }
 // each person's own count, weapon left out; Plåt-Pelle, built elsewhere, is counted as he is
@@ -524,7 +567,7 @@ fit();
 show();
 addEventListener('resize', () => {
   fit();
-  show();
+  if (shownBuilt && !shownBuilt.unknown) frame(shownBuilt);
 });
 renderer.setAnimationLoop(() => {
   controls.update();

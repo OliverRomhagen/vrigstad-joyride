@@ -501,7 +501,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.56, 0.14, 0.34, 0, 0.82, 0, '#3e3a30'],
       [0.62, 0.6, 0.38, 0, 1.17, 0, '#3a4529'],
       [0.48, 0.26, 0.08, 0, 0.99, 0.22, '#3a4529'],
-      [0.64, 0.36, 0.4, 0, 1.27, 0, '#f07a22'],
+      [0.68, 0.36, 0.44, 0, 1.27, 0, '#f07a22'], // 3 cm proud of the jacket, or its corners' ink shows through
       ...mirrored([0.17, 0.56, 0.21, 0.4, 1.17, 0, '#3a4529']),
       ...mirrored([0.14, 0.11, 0.15, 0.4, 0.84, 0, SKIN]),
       [0.29, 0.27, 0.28, 0, 1.6, 0, SKIN],
@@ -988,7 +988,9 @@ interface Face {
 const MOUTH = '#5a3a30'; // brown, never red: no red at a face or a neck beside the gegga
 
 function face([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
-  const front = z + d / 2 + 0.002,
+  // a 1 cm plate centred half its depth out, so its back face lies on the head and nothing is buried: a buried edge
+  // would draw its ink through the skin, as the ink is pulled a little towards the camera
+  const front = z + d / 2 + 0.005,
     ex = x + 0.22 * w,
     ey = y + 0.08 * h,
     eh = 0.18 * h,
@@ -1086,7 +1088,8 @@ const GRIME: Record<AnyKind, Grime> = {
 };
 
 const MUD = new THREE.Color('#4a3a28').convertSRGBToLinear();
-const SKINS_LINEAR = [SKIN, SKIN_DARK].map(s => new THREE.Color(s).convertSRGBToLinear());
+// skin and the noses' shade stay clean: wear on a face would look ill
+const SKINS_LINEAR = [SKIN, SKIN_DARK, SKIN_SHADE, SKIN_DARK_SHADE].map(s => new THREE.Color(s).convertSRGBToLinear());
 
 function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
   const pos = geo.attributes.position,
