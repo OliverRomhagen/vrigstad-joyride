@@ -682,9 +682,11 @@ export function industrialFences({
   data.l.forEach((area, ai) => {
     if (area.k !== LandUse.INDUSTRIAL) return;
     const box = polygonBounds(area.p);
-    const reach = INDUSTRIAL_NEAR_M;
     const near = (b: Bounds) =>
-      b.x0 < box.x1 + reach && b.x1 > box.x0 - reach && b.z0 < box.z1 + reach && b.z1 > box.z0 - reach;
+      b.x0 < box.x1 + INDUSTRIAL_NEAR_M &&
+      b.x1 > box.x0 - INDUSTRIAL_NEAR_M &&
+      b.z0 < box.z1 + INDUSTRIAL_NEAR_M &&
+      b.z1 > box.z0 - INDUSTRIAL_NEAR_M;
     // each nearby building's outline closed (its first corner again at the end), for distanceToLine
     const footprints = buildings.footprints.filter(near).map(f => ({ ...f, ring: [...f.p, f.p[0], f.p[1]] }));
     const keepOutBox = keepOut.length
