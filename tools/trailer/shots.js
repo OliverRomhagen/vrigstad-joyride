@@ -126,6 +126,18 @@ module.exports = [
       if (i === 42) { X.hideToast(); G.wanted.police.forEach(c => { c.v = 15; }); }
       X.caps(i, [[10, 58, '<small>Plan D</small>Take the roof'], [72, 114, '<small>Plan E</small>There is no plan E']]); }; } },
 
+  // cinematic: the player's own car drifts through a left bend. The game's drift rule (src/game/cars.ts drive) does it: brake plus steering above 7.5 m/s
+  // sets c.drift; the shot holds both for a moment through the bend, then lets the autopilot catch the slide. A straight class-2 road (no class-1 road bends gently)
+  { name: '14e_drift', n: 90, setup: () => { const G = __G, X = __X, wrapA = a => Math.atan2(Math.sin(a), Math.cos(a)); X.start(); X.mode('cine'); X.fov(55);
+    const pts = X.route(-218, -32, Math.PI - 0.15, 400, 2); X.clearTraffic(pts);
+    const o = X.along(pts, 76), car = X.makeCar('volvo', '#7a2530', o.x, o.z, o.h); X.getIn(car, true); car.v = 13; car.vh = car.h; X.autopilot(pts, { max: 14 }); X.pts = pts;
+    __step(12); X.hideToast(); let from = -1;
+    X.pre.push(() => { if (from >= 0 && from < 20) { G.keys.brake = true; G.joy.x = -0.4; } });
+    let sv = car.vh;   // beside the line of travel, looking at the car itself, so the nose swinging round shows
+    X.setCam(cam => { sv += wrapA(car.vh - sv) * 0.12; const fx = Math.sin(sv), fz = -Math.cos(sv), x = car.x - fz * 7.5 + fx * 3, z = car.z + fx * 7.5 + fz * 3;
+      cam.position.set(x, G.hAt(x, z) + 1.0, z); cam.lookAt(car.x, G.hAt(car.x, car.z) + 0.9, car.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); if (from < 0 && X.autoS() >= 100) from = 0; else if (from >= 0) from++; }; } },
+
   // cinematic: the chase car goes straight through a silage-bale pyramid (the Rapier lab knocks the bales about once it has loaded)
   { name: '14b_bales', n: 90, setup: async () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(50);
     const cx = 502.8, cz = -775.2, nx = 0.72, nz = -0.70, D = 100, sx = cx - nx * D, sz = cz - nz * D, h0 = Math.atan2(nx, -nz);
