@@ -3,9 +3,10 @@
 // the flag, so without it the page makes a WebGLRenderer exactly as before.
 //
 // WebGPURenderer turns the ordinary materials into node materials by itself, but it can't run hand-written GLSL: a
-// ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky and
-// the water, and hides the shaders that have no port yet, so they're listed rather than throwing every frame. A patch
-// on an ordinary material is drawn by the renderer's own conversion instead (drawFlakes, for the paint's flakes).
+// ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky, the
+// water and the sunlight streaks, and hides the shaders that have no port yet, so they're listed rather than throwing
+// every frame. A patch on an ordinary material is drawn by the renderer's own conversion instead (drawFlakes, for the
+// paint's flakes).
 import * as THREE from 'three';
 import { sRGBTransferOETF, toneMapping, toneMappingExposure, vec4 } from 'three/tsl';
 import { ClippingGroup, NodeMaterial, WebGPURenderer } from 'three/webgpu';
@@ -17,6 +18,8 @@ import { GpuBackend } from './gpu-backend';
 import { drawFlakes } from './paint-flakes-node';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
+import type { SunStreaks } from './sun-streaks';
+import { sunStreaksNodeMaterial } from './sun-streaks-node';
 
 /**
  * How long the page waits for WebGPU's device before it draws with a WebGLRenderer instead (ms). The game waits on the
@@ -174,8 +177,25 @@ function clipGroup(planes: THREE.Plane[]): THREE.Group {
  * builds the shader at the first render, where a mistake in the port still fails. The materials swapped out are freed
  * when their owner frees its own, so dispose() frees the ones in use.
  */
-export function portScene(scene: THREE.Scene, sky: Sky, water: readonly WaterMaterial[]): string[] {
+export function portScene(
+  scene: THREE.Scene,
+  sky: Sky,
+  water: readonly WaterMaterial[],
+  streaks: SunStreaks | null,
+): string[] {
   const hidden = new Set<string>();
+  // the streaks' quad, like the sky, is swapped before the walk below, which would hide its ShaderMaterial
+  if (streaks)
+    try {
+      const glsl = streaks.quad.material as THREE.ShaderMaterial;
+      streaks.quad.material = sunStreaksNodeMaterial(streaks.uniforms, glsl);
+      glsl.dispose(); // SunStreaks.dispose() frees the quad's material, now the port
+    } catch (err) {
+      console.warn('Lab: webgpu could not port the sunlight streaks', err);
+      // out of the scene, not hidden: SunStreaks.update shows a hidden quad again, but keeps one out of the scene hidden
+      streaks.quad.removeFromParent();
+      hidden.add('the sunlight streaks');
+    }
   try {
     const glsl = sky.mesh.material;
     sky.mesh.material = skyNodeMaterial(sky.uniforms, sky.defines);
