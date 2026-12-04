@@ -25,7 +25,7 @@ export const GUN_FEEL = {
   KICK_SIDE_SHARE: 0,
   // the crosshair opens to 1 + this × the kick: 1.6 times its size at a shotgun's kick
   BLOOM_PER_RAD: 10,
-  // the arm comes up this many times the view's kick: about 14° for the Älgstudsare
+  // the arm comes up this many times the gun's kick: about 14° for the Älgstudsare
   ARM_KICK_K: 4,
   // and the gun jerks back along the arm, m per rad of kick: 9 cm for the Älgstudsare
   GUN_BACK_M_PER_RAD: 1.5,
@@ -43,7 +43,7 @@ export const GUN_FEEL = {
   BLAST_SHAKE_DMG: 45,
 };
 
-/** The view's kick (rad) when `w` fires one pull: its push, every pellet's, within the kick's bounds. None for a throw. */
+/** The gun's kick (rad) when `w` fires one pull, which the arm, the gun and the crosshair show (the view follows a share): its push, every pellet's, within the kick's bounds. None for a throw. */
 export function kickOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 'thrown'>): number {
   if (w.thrown) return 0;
   const push = knockbackOf(w) * w.pellets;
@@ -105,7 +105,7 @@ export function registerGunFeelTunables(t: Tunables): void {
       unit: 'rad/(N·s)',
       min: 0,
       max: 0.002,
-      help: "how far a shot kicks the view up for each N·s of the weapon's push; 0 for none",
+      help: "how far a shot kicks the gun up for each N·s of the weapon's push; 0 for none",
     },
     KICK_MIN_RAD: { name: 'kick-min', unit: 'rad', min: 0, max: 0.05, help: 'the smallest kick, a pea’s' },
     KICK_MAX_RAD: { name: 'kick-max', unit: 'rad', min: 0, max: 0.3, help: 'the largest kick, a shotgun’s' },
@@ -114,7 +114,7 @@ export function registerGunFeelTunables(t: Tunables): void {
       unit: '1/s',
       min: 1,
       max: 60,
-      help: 'how fast the view comes back down after a kick',
+      help: 'how fast the gun and the crosshair come back after a kick; the view follows view-kick-speed',
     },
     VIEW_KICK_SHARE: {
       name: 'view-kick',
