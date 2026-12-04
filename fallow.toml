@@ -18,6 +18,10 @@ entry = [
   "docs/plans/paintball-pistol/workshop.ts",
 ]
 
+# wiki/package.json's scripts run svelte-kit, which the wiki's own packages provide (npm ci --prefix wiki). `npm run check`
+# and CI's check job install only the root's, so without this every run warns that no package provides it.
+ignoreBinaries = ["svelte-kit"]
+
 # Exceptions: exported, but only used in their own file. Un-export them, or use them in a test, then drop the entry.
 # tools/streetscape-report.mjs loads these through Vite's runnerImport, which Fallow can't follow.
 [[ignoreExports]]

@@ -11,6 +11,7 @@ import { LightsMode } from './car-lamps';
 import { num } from './command-args';
 import { type Commands, UsageError } from './commands';
 import { clockTime, DAWN_H, DUSK_H } from './day-cycle';
+import { GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
 export interface UrlCommandDeps {
@@ -68,7 +69,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       values: Object.keys(DetailLevel).map(k => k.toLowerCase()),
       help: 'one level of tree detail everywhere',
     },
-    { key: 'grain', values: ['on', 'iso800'], help: 'the ISO 800 film grain' },
+    { key: 'gpu', values: [GpuBackend.WEBGL2], help: 'with lab=webgpu, draw on its WebGL 2 fallback' },
     {
       key: 'debug',
       values: ['streetscape', 'furniture', 'vegetation', 'coords'],
