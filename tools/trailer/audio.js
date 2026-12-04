@@ -8,13 +8,14 @@ const meta = JSON.parse(fs.readFileSync(path.join(WORK, 'meta.json'), 'utf8'));
 
 const FPS = 30;
 const at = {}; let total = 0;
-for (const s of shots) { at[s.name] = total / FPS; total += s.n; }
+const shotOf = {};
+for (const s of shots) { at[s.name] = total / FPS; total += s.len; shotOf[s.name] = s; }
 const END = total / FPS;
-const ev = (shot, key, fallback) => at[shot] + ((meta[shot] && meta[shot][key] != null ? meta[shot][key] : fallback) / FPS);
+const ev = (shot, key, fallback) => at[shot] + ((meta[shot] && meta[shot][key] != null ? meta[shot][key] : fallback) - shotOf[shot].head) / FPS;
 
 const { BEAT, kick, snare, hat, bass, pad, impact, riser, sweep, brass, stab, scratch, ding, siren, groove, write } = mix(END);
 
-// --- A. open, aerial, the bridge, Torget: a quiet drone, with a tick creeping in as the Volvo comes into view
+// --- A. open, aerial, the bridge and the kiss, Torget: a quiet drone, with a tick creeping in as the Volvo comes into view
 const tSteal = ev('04_steal', '_', 22);
 pad(0, tSteal + 0.2, [110, 164.81, 220, 261.63], 1, 2.5, 0.25);
 pad(at['02_aerial'], tSteal + 0.2 - at['02_aerial'], [329.63, 493.88], 0.5, 3, 0.25);
@@ -30,8 +31,12 @@ for (let s = 0; s < 4; s++) snare(tChase - 0.5 + s * 0.125, 0.5 + s * 0.15);
 
 // --- C. the chase: full groove, with a hit where it changes scene
 const tEpa = at['12_epa'];
-groove(tChase, Math.round((tEpa - tChase) / BEAT));
-impact(at['14a_roof_surf'], 0.7); impact(at['14b_bales'] + 38 / FPS, 0.9);   // the roof jump, and the car hitting the bales (frame 38)
+const tLift = at['14c_lift'], tLiftEnd = at['14e_drift'];
+groove(tChase, Math.round((tEpa - tChase) / BEAT), [[tLift, tLiftEnd]]);   // the groove stops while the car is on the lift
+impact(at['14a_roof_surf'], 0.7); impact(tLiftEnd, 0.6); impact(at['14b_bales'] + 38 / FPS, 0.9);   // the roof jump, back out of the garage, and the car hitting the bales (frame 38)
+pad(tLift, tLiftEnd - tLift, [110, 164.81, 207.65], 0.8, 0.4, 0.4);
+const toast = meta['14c_lift'] && meta['14c_lift'].toasts && meta['14c_lift'].toasts[0]; ding(at['14c_lift'] + ((toast ? toast[0] : 73) - shotOf['14c_lift'].head) / FPS, 1);   // the paint is paid for
+ding(at['13b_kiss'] + 8 / FPS, 0.6);   // the kiss emote starts at frame 8
 
 // --- D. EPA-traktor: the music gives up and an oom-pah takes over at walking pace
 sweep(tEpa, 0.45, 520, 55, 1);

@@ -190,14 +190,16 @@ const dist = () => Math.hypot(car.x - cx, car.z - cz); while (car.v < 9) __step(
     G.keys.brake = false; X.hideToast();
     window.__frame = (i, n) => {};`) },
 
-  { name: '16_title', n: 180, setup: () => { const X = __X; X.mode('cine'); X.fov(50); X.fade(0.74); __step(200);
+  { name: '16_title', n: 150, setup: () => { const X = __X; X.mode('cine'); X.fov(50); X.fade(0.74); __step(200);
     window.__frame = (i, n) => { X.fade(i < 12 ? X.lerp(1, 0.74, i / 12) : i > n - 24 ? X.lerp(0.74, 1, (i - (n - 24)) / 20) : 0.74);
       X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>Play it free in your browser</p><div class="url">oliverromhagen.github.io/vrigstad-joyride</div>', X.io(i, 10, n - 4, 10)); }; } }
 ];
 
-// The cut, in the order the shots play (54 s). The rest of ALL (the cards, the drone, the lie-low, the kiss, the lift, the dusk) are spare:
+// The cut, in the order the shots play (57 s). The rest of ALL (the cards, the drone, the side and HUD chases, the lie-low, the dusk) are spare:
 // they stay in the file but are not rendered or joined, and so audio.js and encode.js never see them.
-const CUT = ['01_open', '02_aerial', '13a_dance_bridge', '03_torget', '04_steal', '05_chase_front', '14a_roof_surf', '14e_drift', '07_chase_hud', '14b_bales',
-  '11_chase_side', '12_epa', '13c_triss_win', '15_gripen', '16_title'];
-module.exports = CUT.map(name => ALL.find(s => s.name === name));
+// TRIM: frames cut off a shot's head. A shot still renders from frame 0, since its state builds up; `len` is what the cut uses, and event frames in meta.json count from 0.
+const CUT = ['01_open', '02_aerial', '13a_dance_bridge', '13b_kiss', '03_torget', '04_steal', '05_chase_front', '14a_roof_surf', '14c_lift', '14e_drift', '14b_bales',
+  '12_epa', '13c_triss_win', '15_gripen', '16_title'];
+const TRIM = { '14c_lift': 15 };   // the slow roll in to the lift
+module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name), head = TRIM[name] || 0; return { ...s, head, len: s.n - head }; });
 module.exports.spare = ALL.filter(s => !CUT.includes(s.name));
