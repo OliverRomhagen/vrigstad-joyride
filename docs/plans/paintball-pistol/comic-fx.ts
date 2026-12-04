@@ -16,7 +16,10 @@ export const pick = (n: number, count: number) => {
 // ---------- the comic pieces: flat stickers ----------
 // Drawn once on a canvas each and shared by every sticker of that look, cut out by alphaTest (no blending, no
 // sorting): a flat colour with the models' ink round it, as a comic panel's. Shared, so a scene's disposal skips them.
-const TEX_PX = 256;
+// Drawn in a 256-pixel square and scaled to TEX_PX: a sticker is at most half a metre, a hundred-odd pixels on a phone
+// at the chase camera, so 128 holds its edge there at a quarter of the memory (about 90 KB each, mipmaps included).
+const DRAW_PX = 256,
+  TEX_PX = 128;
 export const INK = `#${INK_COLOR.toString(16).padStart(6, '0')}`;
 const stickerCache = new Map<string, THREE.SpriteMaterial>();
 export function sticker(key: string, draw: (c: CanvasRenderingContext2D) => void, px = TEX_PX): THREE.SpriteMaterial {
@@ -27,6 +30,7 @@ export function sticker(key: string, draw: (c: CanvasRenderingContext2D) => void
     const c = canvas.getContext('2d') as CanvasRenderingContext2D;
     c.lineJoin = 'round';
     c.lineCap = 'round';
+    c.scale(px / DRAW_PX, px / DRAW_PX);
     draw(c);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
@@ -275,9 +279,10 @@ export function shotEffectFor(draftId: string, model: THREE.Object3D): THREE.Gro
       r.mesh.position.copy(r.dir).multiplyScalar(tail * r.reach);
       r.mesh.scale.set(width, Math.max((head - tail) * r.reach, 0.001), width);
     }
-    puffs.forEach((p, i) => {
+    for (let i = 0; i < puffs.length; i++) {
       // a puff out of the muzzle, drifting on and up as it swells
-      const u = loop / SHOT.PUFF_LIFE_S,
+      const p = puffs[i],
+        u = loop / SHOT.PUFF_LIFE_S,
         size =
           p.userData.sizeM * (1 + ease(Math.min(u, 1)) * 2) * pop(Math.min(u, 1)) * (1 + boil(t, 30 + i) * BOIL_SIZE);
       p.visible = u <= 1;
@@ -287,15 +292,16 @@ export function shotEffectFor(draftId: string, model: THREE.Object3D): THREE.Gro
         -ease(Math.min(u, 1)) * (0.08 + i * 0.04),
       );
       p.scale.set(size, size, 1);
-    });
+    }
     const shown = words.length ? pick(now, words.length) : -1;
-    words.forEach((w, i) => {
-      const u = loop / SHOT.WORD_LIFE_S,
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i],
+        u = loop / SHOT.WORD_LIFE_S,
         size = w.userData.sizeM * pop(Math.min(u, 1)) * (1 + boil(t, 40) * BOIL_SIZE);
       w.visible = i === shown && u <= 1;
       w.position.set(0.06, 0.12 + u * 0.03, -0.1);
       w.scale.set(size, size * 0.75, 1);
-    });
+    }
   };
   return g;
 }

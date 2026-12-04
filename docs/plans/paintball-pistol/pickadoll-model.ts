@@ -65,7 +65,7 @@ function slab(
       bevelEnabled: true,
       bevelThickness: bevelM,
       bevelSize: bevelM,
-      bevelSegments: 2,
+      bevelSegments: 1, // one 45-degree chamfer: two ink lines along an edge, where two steps drew three
       curveSegments: 4,
     });
   // the shape's x becomes the gun's z, and the extrusion its width
@@ -88,7 +88,8 @@ const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number
 // a hose through these points
 function hose(points: readonly Point[], radiusM = HOSE_R_M): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-  return new THREE.TubeGeometry(curve, points.length * 5, radiusM, 12);
+  // three steps between points bend it under the ink's 34 degrees; twelve sides, as fewer ink every facet
+  return new THREE.TubeGeometry(curve, points.length * 3, radiusM, 12);
 }
 
 const _up = new THREE.Vector3(0, 1, 0),
@@ -1459,7 +1460,9 @@ export function modelOf(draft: Draft): { name: string; model: THREE.Group } {
   const model = new THREE.Group(),
     gun = new THREE.Mesh(mergeGeo(draft.parts), paintMat);
   gun.castShadow = true;
-  model.add(gun, new THREE.Mesh(draft.glass, glassMat));
+  model.add(gun);
+  // a draft with no glass (the shovel, the fotanglar) gets no empty mesh
+  if (draft.glass.getAttribute('position')?.count) model.add(new THREE.Mesh(draft.glass, glassMat));
   return { name: draft.name, model };
 }
 
