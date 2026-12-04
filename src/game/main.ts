@@ -200,7 +200,8 @@ const ground = new GroundTexture(D, { coarse, maxTextureSize: lab.on('webgpu') &
 const { canvas: tex2d, texture, K, Px, Pz } = ground;
 
 // ---------- terrain (its mesh, and the roads', buildings', streetscape's and trees': src/game/render/world-meshes.ts) ----------
-const terrainMesh = addTerrain(scene, heightfield, texture);
+const relief = lab.on('textures') ? await import('./render/normal-tile').then(m => m.groundRelief(BOUNDS, { coarse, maxAnisotropy })).catch(err => { console.warn('Lab: textures failed', err); return undefined; }) : undefined;   // awaited, so it's on the material before the toon copies are made
+const terrainMesh = addTerrain(scene, heightfield, texture, relief);
 
 // ---------- roads: crisp ribbons on the terrain + lookup grid + junction graph ----------
 const roads = new RoadNetwork(D, heightfield, bridges), { lines: R } = roads;

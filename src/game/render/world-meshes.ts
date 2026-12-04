@@ -30,11 +30,19 @@ import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-f
 
 // ---------- terrain ----------
 const SKIRT_DEPTH_M = 1.5; // the skirt round the edge, and the far ground plane, sit this far below height 0
-/** The terrain wearing the ground texture, its skirt, and a far ground plane out to the fog. */
-export function addTerrain(scene: THREE.Scene, heightfield: Heightfield, texture: THREE.Texture) {
+/**
+ * The terrain wearing the ground texture, its skirt, and a far ground plane out to the fog. `relief` adds a normal map
+ * on top (?lab=textures, #1039); the refined meshes share the material, so they get it too.
+ */
+export function addTerrain(
+  scene: THREE.Scene,
+  heightfield: Heightfield,
+  texture: THREE.Texture,
+  relief?: { name: string; normalMap: THREE.Texture; normalScale: THREE.Vector2 },
+) {
   const terrain = new TerrainMesh(heightfield, {
     skirtDepthM: SKIRT_DEPTH_M,
-    material: new THREE.MeshLambertMaterial({ map: texture }),
+    material: new THREE.MeshLambertMaterial({ map: texture, ...relief }),
     skirtMaterial: new THREE.MeshLambertMaterial({ color: col(0x6f8a58), side: THREE.DoubleSide }),
   });
   const far = new THREE.Mesh(

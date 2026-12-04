@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
 import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '#game/render/house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '#game/render/ink-flag';
+import { GROUND_RELIEF_MATERIAL } from '#game/render/normal-tile';
 import { hasFlakes, setFlakes } from '#game/render/paint-flakes';
 import {
   FINISH_LEVELS,
@@ -51,6 +52,7 @@ test('vehicle finishes come from the GLB material names, or metalness', () => {
   expect(finishOf(named('period wheel covers', 0.5))).toBe('metal');
   expect(finishOf(new THREE.MeshLambertMaterial())).toBe('paint');
   expect(finishOf(new THREE.MeshLambertMaterial({ name: HOUSE_SHELLS_MATERIAL }))).toBe('house');
+  expect(finishOf(new THREE.MeshLambertMaterial({ name: GROUND_RELIEF_MATERIAL }))).toBe('ground');
   // the 3D window frames match the painted windows under them, which the house ramp would light as a pale wall
   expect(finishOf(new THREE.MeshLambertMaterial({ name: HOUSE_FRAMES_MATERIAL }))).toBe('paint');
 });

@@ -3,6 +3,7 @@ import { col } from '#world/three-legacy';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { inkEdges } from './ink-edges';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import { GROUND_RELIEF_MATERIAL } from './normal-tile';
 import { hasFlakes, setFlakes } from './paint-flakes';
 
 // The look follows the "Kraftig" (bold) cel shading of the art direction lab (v20).
@@ -21,6 +22,10 @@ export const FINISH_LEVELS = {
   // most walls one band and their corners vanish; six levels split them by how far each turns from the sun (#413). The
   // windows on the walls stay on the paint ramp: on this one, white frames are lit as the wall and sink into a pale one
   house: [9, 32, 72, 125, 185, 255],
+  // the ground wearing generated relief (?lab=textures, #1039): flat ground faces the sun at a dot of about 0.75, the
+  // middle of the top band, so a relief that tilts it a few degrees never crosses a band. Its ramp is the paint's, read
+  // between the levels instead of stepped (gradientFor), so the relief shades
+  ground: TOON_LEVELS,
 } as const;
 export type Finish = keyof typeof FINISH_LEVELS;
 // Toon bands only shape direct light; the hemisphere fill is smooth and washes them out, so it gives way to the sun.
@@ -74,6 +79,7 @@ const isOpaque = (material: MeshMaterial) => (Array.isArray(material) ? material
 
 export function finishOf(material: THREE.Material): Finish {
   const name = material.name.toLowerCase();
+  if (name === GROUND_RELIEF_MATERIAL) return 'ground';
   if (name === HOUSE_SHELLS_MATERIAL) return 'house'; // the window frames stay on the paint ramp, as the painted windows do (#413)
   if (/glass|glazing|window/.test(name)) return 'glass';
   if (/lamp|lens|beam|indicator|reflector/.test(name)) return 'lamp';
@@ -316,6 +322,7 @@ export class ToonStyle {
     let gradient = this.gradients.get(finish);
     if (!gradient) {
       gradient = toonGradient(FINISH_LEVELS[finish]);
+      if (finish === 'ground') gradient.minFilter = gradient.magFilter = THREE.LinearFilter;
       this.gradients.set(finish, gradient);
     }
     return gradient;
@@ -328,6 +335,7 @@ export class ToonStyle {
       map: source.map,
       alphaMap: source.alphaMap,
       normalMap: source.normalMap,
+      normalScale: source.normalScale,
       emissiveMap: source.emissiveMap,
       vertexColors: source.vertexColors,
       side: source.side,

@@ -36,6 +36,11 @@ export const LAB_EXPERIMENTS = [
     name: 'WebGPU renderer',
     cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing); shaders with no port yet are hidden, not drawn. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
   },
+  {
+    id: 'textures',
+    name: 'Generated normal maps: relief on the ground',
+    cost: 'No download; a 1 MB texture made at start (a quarter of that on a touch screen), and one more texture read on every pixel of the ground',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];
