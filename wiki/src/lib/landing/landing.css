@@ -1,8 +1,8 @@
 /* What the marketing page's components share: its palette and the few classes more than one of them uses. Every rule is
    under .landing: SvelteKit keeps a page's CSS once it has been loaded, so a reader who goes on into the wiki keeps these
    rules, and they must not touch the wiki's pages.
-   The palette, fonts and sign are the site's own, in wiki.css (#440). Only the sky is this page's: the village by day,
-   where the wiki has it at nightfall. */
+   The palette, fonts and sign are the site's own, in wiki.css (#440). Only the sky and the siren red are this page's: the
+   village by day, where the wiki has it at nightfall, and the getaway's alarm. */
 .landing {
   --sky-top: #34495a;
   --sky: #8fb0c4;
