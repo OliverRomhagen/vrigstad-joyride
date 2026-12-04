@@ -94,6 +94,18 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     expect(camera.getWorldDirection(new THREE.Vector3()).z).toBeCloseTo(-1, 1); // looking ahead: -z, as the model faces
   });
 
+  it('sits you in the type’s cabin in a model with no glass of its own, as the John Deere has none (#662)', () => {
+    const { car, sprung, body } = volvo();
+    for (const g of body.getObjectsByProperty('isMesh', true)) if (g.name.startsWith('glass')) g.name = 'trim';
+    const { k, camera } = cockpit(car);
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    const eye = inFrameOf(sprung, camera.position);
+    expect(eye.y).toBeGreaterThan(0.97); // between the profile's belt line and roof
+    expect(eye.y).toBeLessThan(1.48);
+  });
+
   it('finds the same seat in a turned car', () => {
     // a cabin measured through the turned world came out too big, and put the eye in front of the windscreen
     const straight = volvo();
