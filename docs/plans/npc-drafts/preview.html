@@ -373,7 +373,7 @@ scene.add(ground);
 const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
 const state = {
   id: q.get('model') ?? `g:${kindsOf('d').join(',')}`,
-  armed: q.has('armed') && !!weapons,
+  armed: q.has('armed'), // the built-in weapons show without the weapon drafts; the guns in hands need them
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
   effects: q.get('effects') !== 'off', // on unless asked off: they're part of the people
@@ -405,7 +405,7 @@ const COUNTER = [
 function villager(variant, kind) {
   // the day keeper's hagelbössa and lillebror's Basbazookan are their own, built into them
   const p = draftPerson(variant, kind, state.edges, state.armed && OWN_WEAPON.has(kind)),
-    armed = state.armed && variant === 'd' && ARMED[kind];
+    armed = state.armed && variant === 'd' && weapons && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   const fx = state.effects && effectsFor(kind, state.armed, state.fx);
   if (fx) p.add(fx);
@@ -626,6 +626,7 @@ function release(o, keep) {
   }
   // the ink lines under a mesh are ToonStyle's, cached and sharing one material: it frees them itself
   if (o.isMesh) {
+    if (o.isInstancedMesh) o.dispose(); // its instance buffer
     if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
     for (const m of [o.material].flat())
       if (m && !SHARED.has(m) && !keep.has(m)) {
@@ -701,7 +702,11 @@ function frame(built) {
   _seenFrom.copy(camera.position).sub(controls.target).normalize();
   // fitted to what the entry names (a context scene leaves out its lawn), else to all of it
   _bounds.makeEmpty();
+  // measured without the effects, which would stretch the fit and the height (Box3 counts hidden objects too)
+  const lifted = effectRoots.map(fx => [fx, fx.parent]);
+  for (const [fx, parent] of lifted) parent.remove(fx);
   for (const o of built.fit ?? [shown]) _bounds.expandByObject(o);
+  for (const [fx, parent] of lifted) parent.add(fx);
   _bounds.getCenter(controls.target);
   const size = _bounds.getSize(_size),
     across = Math.max(size.x, size.y, size.z),
@@ -839,12 +844,7 @@ const fxChoice = choice('Effects look', 'fx', EFFECT_STYLE_NAMES);
 const cost = document.createElement('p');
 cost.className = 'cost';
 options.append(
-  fieldset(
-    'Show',
-    check('Weapons in hand', 'armed', weapons ? '' : 'needs the weapon drafts (#868)'),
-    check('Side-on', 'side'),
-    check('Effects', 'effects'),
-  ),
+  fieldset('Show', check('Weapons in hand', 'armed'), check('Side-on', 'side'), check('Effects', 'effects')),
   fieldset('Test', ...radios),
   edgesChoice,
   fxChoice,
@@ -874,6 +874,7 @@ renderer.setAnimationLoop(() => {
   for (const fx of effectRoots) fx.visible = !silhouette; // the stickers aren't meshes, so black wouldn't cover them
   toonStyle.ink = !silhouette;
   ground.visible = !silhouette && !lawn; // a lawn takes its own shadows; both would draw each one twice
+  if (lawn) lawn.visible = !silhouette;
   windowFrames?.update(camera.position.x, camera.position.z);
   renderer.info.reset();
   toonStyle.render(scene, camera);
