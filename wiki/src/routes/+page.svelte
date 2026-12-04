@@ -16,7 +16,6 @@ import { EVADE_DIST_M, EVADE_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
-import HeroCars from '#lib/landing/HeroCars.svelte';
 import Nightfall from '#lib/Nightfall.svelte';
 import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, SOURCE_URL } from '#lib/site';
 import { resolve } from '$app/paths';
@@ -135,7 +134,6 @@ const OLD_GAME_LINK_REDIRECT =
         </button>
         <span class="hint" aria-live="polite">{HINTS[heroStars]}</span>
       </div>
-      <HeroCars />
     </div>
   </header>
 
