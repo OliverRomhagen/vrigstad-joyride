@@ -3,7 +3,7 @@
 const card = html => new Function(`const X = __X; X.mode('cine'); X.fade(1); window.__frame = (i, n) => X.card(${JSON.stringify(html)}, X.io(i, 1, n - 1, 3));`);
 const HERO = "'volvo', '#7a2530'";   // the dark red Volvo 240 used in every shot
 
-module.exports = [
+const ALL = [
   { name: '01_open', n: 75, setup: () => { const X = __X; X.mode('cine'); X.fade(1);
     window.__frame = (i, n) => X.card('<p>Småland, Sweden</p><h3>57.3555° N · 14.4756° E</h3>', X.io(i, 8, n - 6, 12)); } },
 
@@ -194,3 +194,10 @@ const dist = () => Math.hypot(car.x - cx, car.z - cz); while (car.v < 9) __step(
     window.__frame = (i, n) => { X.fade(i < 12 ? X.lerp(1, 0.74, i / 12) : i > n - 24 ? X.lerp(0.74, 1, (i - (n - 24)) / 20) : 0.74);
       X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>Play it free in your browser</p><div class="url">oliverromhagen.github.io/vrigstad-joyride</div>', X.io(i, 10, n - 4, 10)); }; } }
 ];
+
+// The cut, in the order the shots play (54 s). The rest of ALL (the cards, the drone, the lie-low, the kiss, the lift, the dusk) are spare:
+// they stay in the file but are not rendered or joined, and so audio.js and encode.js never see them.
+const CUT = ['01_open', '02_aerial', '13a_dance_bridge', '03_torget', '04_steal', '05_chase_front', '14a_roof_surf', '14e_drift', '07_chase_hud', '14b_bales',
+  '11_chase_side', '12_epa', '13c_triss_win', '15_gripen', '16_title'];
+module.exports = CUT.map(name => ALL.find(s => s.name === name));
+module.exports.spare = ALL.filter(s => !CUT.includes(s.name));

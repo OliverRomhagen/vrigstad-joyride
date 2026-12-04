@@ -4,7 +4,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const ffmpeg = require('ffmpeg-static');
 const shots = require('./shots');
-const WORK = path.join(__dirname, '.work'), OUT = path.join(__dirname, '..', '..', 'media');
+const WORK = path.join(__dirname, '.work'), OUT = process.env.TRAILER_OUT || path.join(__dirname, '..', '..', 'media');   // TRAILER_OUT: write somewhere else, to leave media/ alone
 
 const all = path.join(WORK, 'all');
 fs.rmSync(all, { recursive: true, force: true }); fs.mkdirSync(all, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
@@ -19,7 +19,9 @@ execFileSync(ffmpeg, ['-v', 'error', '-y', '-framerate', '30', '-i', path.join(a
   '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
 fs.rmSync(all, { recursive: true, force: true });
 // short silent preview for the README (GitHub does not play repo videos inline): a few highlights, 640 px wide
-const gif = path.join(OUT, 'teaser.gif'), cuts = [[4.2, 6.6], [15.5, 17.5], [18.5, 21], [22, 24.5], [28.3, 30.3], [45.2, 47.6]];
+const gif = path.join(OUT, 'teaser.gif'), start = {}; { let f = 0; for (const s of shots) { start[s.name] = f / 30; f += s.n; } }
+const cuts = [['02_aerial', 1.7, 3.9], ['13a_dance_bridge', 0.3, 2.3], ['04_steal', 0.7, 2.7], ['14a_roof_surf', 1, 3.2], ['14b_bales', 1.2, 3], ['13c_triss_win', 1.8, 4], ['15_gripen', 1.1, 3.1]]
+  .map(([name, a, b]) => [start[name] + a, start[name] + b]);   // seconds into each shot, so the cuts follow the shot order
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', out, '-filter_complex',
   `select='${cuts.map(([a, b]) => `between(t,${a},${b})`).join('+')}',setpts=N/30/TB,fps=12,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`,
   '-an', gif], { stdio: 'inherit' });
