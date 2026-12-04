@@ -60,7 +60,12 @@ export function wheelOver(c: { x: number; z: number; h: number }, p: { x: number
  * axle. `upM` is the hit's height above the ground.
  */
 export function tyreHit(
-  c: { x: number; z: number; h: number; T: { handling: Pick<Handling, 'wheelbaseM' | 'rearAxleM'> } },
+  c: {
+    x: number;
+    z: number;
+    h: number;
+    T: { handling: Pick<Handling, 'wheelbaseM' | 'rearAxleM'>; tyresM?: { aheadM: number; behindM: number } };
+  },
   p: { x: number; z: number },
   upM: number,
 ): Wheel | null {
@@ -68,8 +73,10 @@ export function tyreHit(
   // along the car from its centre, where its axles are measured from: the front one ahead, the rear one behind
   const along = (p.x - c.x) * Math.sin(c.h) - (p.z - c.z) * Math.cos(c.h),
     { wheelbaseM, rearAxleM } = c.T.handling,
-    nearFront = Math.abs(along - (wheelbaseM - rearAxleM)) <= TYRE_REACH_M,
-    nearRear = Math.abs(along + rearAxleM) <= TYRE_REACH_M;
+    // where the tyres are drawn, which a model that turns as its type has apart from its handling's axles
+    { aheadM, behindM } = c.T.tyresM ?? { aheadM: wheelbaseM - rearAxleM, behindM: rearAxleM },
+    nearFront = Math.abs(along - aheadM) <= TYRE_REACH_M,
+    nearRear = Math.abs(along + behindM) <= TYRE_REACH_M;
   return nearFront || nearRear ? wheelOver(c, p) : null;
 }
 

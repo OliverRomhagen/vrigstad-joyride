@@ -44,6 +44,11 @@ export type VehicleSpec = {
   roofRearM: number;
   roofFrontM: number;
   handling: Handling;
+  /**
+   * Where its tyres are, in m ahead of and behind the car's centre, when they aren't where `handling` turns it from: a
+   * model that turns as its type (`steersAsType`) and is drawn with longer axles. What a spike hits (spikes.ts tyreHit).
+   */
+  tyresM?: { aheadM: number; behindM: number };
   /** How the body moves on its springs; only rendering reads it. */
   suspension: Suspension;
 };
@@ -268,5 +273,8 @@ function mergeModel(type: CarType, base: VehicleSpec, model: ModelOverrides): Ve
       rearAxleM: model.steersAsType ? base.handling.rearAxleM : (model.rearAxle ?? base.handling.rearAxleM),
     },
     suspension: { ...base.suspension, ...model.suspension },
+    ...(model.steersAsType && model.wheelbase && model.rearAxle
+      ? { tyresM: { aheadM: model.wheelbase - model.rearAxle, behindM: model.rearAxle } }
+      : {}),
   };
 }

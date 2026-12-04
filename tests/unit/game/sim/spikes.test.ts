@@ -129,6 +129,17 @@ describe('tyreHit', () => {
     expect(tyreHit(car, { x: 0.9, z: 1.7 }, 0.4)).toBe(3); // rear right
   });
 
+  it('finds the tyres where a model that turns as its type draws them, not at its handling axles (#662)', () => {
+    // the John Deere turns on the old tractor's 2.4 m wheelbase and 0.9 m rear axle, its tyres drawn 1.43 m ahead and 1.35 m behind
+    const deere = {
+      ...car,
+      T: { handling: { wheelbaseM: 2.4, rearAxleM: 0.9 }, tyresM: { aheadM: 1.43, behindM: 1.35 } },
+    };
+    expect(tyreHit(deere, { x: 0.9, z: 1.7 }, 0.4)).toBe(3); // the back half of the big rear tyre
+    expect(tyreHit(deere, { x: 0.9, z: 0.5 }, 0.4)).toBeNull(); // under the cab, ahead of it
+    expect(tyreHit(deere, { x: -0.9, z: -1.43 }, 0.3)).toBe(0);
+  });
+
   it('is none for a hit on the body: too high, or between the axles', () => {
     expect(tyreHit(car, { x: -0.9, z: -1.5 }, 1)).toBeNull();
     expect(tyreHit(car, { x: -0.9, z: 0 }, 0.3)).toBeNull();
