@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
-import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '../../../../src/game/render/house-materials';
-import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
-import { hasFlakes, setFlakes } from '../../../../src/game/render/paint-flakes';
+import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '#game/render/house-materials';
+import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '#game/render/ink-flag';
+import { hasFlakes, setFlakes } from '#game/render/paint-flakes';
 import {
   FINISH_LEVELS,
   finishOf,
@@ -15,7 +15,7 @@ import {
   TOON_SUN_SCALE,
   ToonStyle,
   toonGradient,
-} from '../../../../src/game/render/toon-style';
+} from '#game/render/toon-style';
 
 const camera = new THREE.PerspectiveCamera();
 // Records each mesh's material as the renderer sees it, which is only during render().

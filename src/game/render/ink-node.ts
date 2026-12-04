@@ -22,6 +22,7 @@ class PulledInkMaterial extends LineBasicNodeMaterial {
 /** The ink's port, with the look of `glsl` (the style's LineBasicMaterial), which the caller then frees. */
 export function inkNodeMaterial(glsl: THREE.LineBasicMaterial): THREE.Material {
   const ink = new PulledInkMaterial();
+  // the look the GLSL material draws with: a property added to that material later must be copied here too
   ink.name = glsl.name;
   ink.color.copy(glsl.color);
   ink.opacity = glsl.opacity;

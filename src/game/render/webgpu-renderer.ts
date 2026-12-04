@@ -35,7 +35,7 @@ const START_TIMEOUT_MS = 8000;
 
 export interface WebGPUStart {
   renderer: WebGPURenderer;
-  /** the ink lines' material, pulled towards the camera in TSL (ink-node.ts), for ToonStyle's portInk */
+  /** the ink lines' material, pulled towards the camera in TSL (ink-node.ts), for ToonStyle's portInk; reached through this lazy start so three/webgpu loads only behind the lab's import() */
   portInk: typeof inkNodeMaterial;
   backend: GpuBackend;
   maxAnisotropy: number;

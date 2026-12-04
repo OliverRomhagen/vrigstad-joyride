@@ -24,7 +24,7 @@ test("the ink's port is a line node material with the GLSL material's look", () 
 
 test('pulls the view-space position, which the projection and the fog read, INK_PULL of the way to the camera', () => {
   const ink = inkNodeMaterial(glsl()) as LineBasicNodeMaterial;
-  // three r187's OperatorNode: the plain view position times a constant
+  // three r187's OperatorNode: the plain view position times a constant; reads three's internals, so re-check on a bump
   const pulled = ink.setupPositionView({} as NodeBuilder) as unknown as { op: string; bNode: { value: number } };
   expect(pulled.op).toBe('*');
   expect(pulled.bNode.value).toBeCloseTo(1 - INK_PULL, 9);
