@@ -70,6 +70,9 @@ export const VARIANT_NAMES: Record<Variant, string> = {
 const INK = '#1d1d1d';
 const ORANGE = '#e8681a';
 const SKIN_SHADE = '#cf9f7c';
+// a second skin tone, so the village isn't one complexion; skin varies per person, never per family
+const SKIN_DARK = '#8d5a3b',
+  SKIN_DARK_SHADE = '#74482e';
 
 /** The kinds `variant` draws, in the order of its lineup. */
 export const kindsOf = (variant: Variant, shortAdults = false): readonly AnyKind[] =>
@@ -408,22 +411,31 @@ export const BodyKind = {
   RAGGARE_CONNY: 'raggare-conny',
   EPA_SHORT: 'epa-short',
   JAGARE_SHORT: 'jagare-short',
+  PRAM_PARENT: 'pram-parent',
+  FARMER: 'farmer',
+  JOGGER: 'jogger',
+  KIOSK_KEEPER: 'kiosk-keeper',
   CHILD: 'child',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
 // ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
+// the plain villagers stand between the families, so each family stands out against plain neighbours
 const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.CHILD,
   BodyKind.JAGARE,
+  BodyKind.JOGGER,
   BodyKind.EPA_GIRL,
   BodyKind.EPA,
   BodyKind.EPA_KID,
+  BodyKind.PRAM_PARENT,
   BodyKind.RAGGARE_BRUD,
   BodyKind.RAGGARE,
   BodyKind.RAGGARE_CONNY,
   BodyKind.PENSIONER,
   BodyKind.PENSIONER_MAN,
+  BodyKind.FARMER,
   BodyKind.JKPG,
+  BodyKind.KIOSK_KEEPER,
 ];
 // the same lineup with short adults where the children stand, so the two options compare slot for slot
 const SHORT_ADULTS: Partial<Record<AnyKind, AnyKind>> = {
@@ -431,7 +443,7 @@ const SHORT_ADULTS: Partial<Record<AnyKind, AnyKind>> = {
   [BodyKind.EPA_KID]: BodyKind.EPA_SHORT,
 };
 
-const mirrored =(p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
+const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
 
 const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.EPA_GIRL]: 'EPA-tjej',
@@ -445,6 +457,10 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   // named for what they do in their family, never for their height
   [BodyKind.EPA_SHORT]: 'EPA-DJ',
   [BodyKind.JAGARE_SHORT]: 'Jägarinna',
+  [BodyKind.PRAM_PARENT]: 'Småbarnsmamma',
+  [BodyKind.FARMER]: 'Bonden',
+  [BodyKind.JOGGER]: 'Joggaren',
+  [BodyKind.KIOSK_KEEPER]: 'Kioskägaren',
   [BodyKind.CHILD]: 'Child',
 };
 
@@ -753,6 +769,115 @@ const BODIES: Record<AnyKind, Body> = {
       [0.08, 0.05, 0.08, 0.17, 1.5, -0.2, '#2f5fa8'],
     ],
   },
+  // The ordinary villagers: shared neutrals only, no family's colour, so the families stand out against them.
+  // 1.78 m with the bun, upright behind a big Swedish pram: a grey parka to mid-thigh, both hands on the bar. The pram
+  // is a solid block where the pensioner's walker is an open frame, so the two read apart side-on.
+  [BodyKind.PRAM_PARENT]: {
+    hipY: 0.82,
+    legX: 0.09,
+    leg: [
+      [0.15, 0.72, 0.17, 0, -0.36, 0, '#2e2f33'],
+      [0.15, 0.1, 0.27, 0, -0.77, 0.04, '#3a3532'],
+    ],
+    body: [
+      [0.44, 0.32, 0.28, 0, 0.8, 0, '#6a6e72'], // the parka, to mid-thigh
+      [0.42, 0.42, 0.26, 0, 1.17, 0, '#6a6e72'],
+      ...mirrored([0.12, 0.26, 0.14, 0.27, 1.24, 0.02, '#6a6e72']),
+      ...mirrored([0.1, 0.1, 0.3, 0.25, 1.06, 0.2, '#6a6e72']),
+      ...mirrored([0.09, 0.08, 0.09, 0.25, 1.04, 0.38, SKIN]),
+      [0.1, 0.06, 0.1, 0, 1.39, 0, SKIN],
+      [0.24, 0.26, 0.24, 0, 1.53, 0.01, SKIN],
+      [0.26, 0.05, 0.26, 0, 1.66, 0, '#5a4030'],
+      [0.26, 0.2, 0.06, 0, 1.56, -0.11, '#5a4030'],
+      [0.12, 0.1, 0.12, 0, 1.73, -0.04, '#5a4030'], // the bun
+      [0.54, 0.04, 0.04, 0, 1.02, 0.42, '#1b1b1b'], // the pram: its bar,
+      ...mirrored([0.03, 0.3, 0.03, 0.24, 0.88, 0.45, '#9aa0a6']),
+      [0.42, 0.3, 0.7, 0, 0.6, 0.82, '#34373b'], // the cot,
+      [0.44, 0.3, 0.32, 0, 0.88, 0.63, '#b9ad94'], // its hood,
+      [0.44, 0.05, 0.36, 0, 0.765, 0.99, '#ece6d8'], // and a sheepskin spilling over the edge, as every Swedish pram has
+      ...mirrored([0.03, 0.04, 0.66, 0.2, 0.43, 0.82, '#9aa0a6']),
+      ...mirrored([0.05, 0.4, 0.4, 0.22, 0.2, 0.55, '#1b1b1b']),
+      ...mirrored([0.05, 0.4, 0.4, 0.22, 0.2, 1.1, '#1b1b1b']),
+    ],
+  },
+  // 1.73 m with the mössa, short and wide with her hands on her hips: the elbows cut two holes in the outline, which
+  // nobody else has. A blåställ's bib and braces over a brown flannel shirt, sleeves rolled, wellies to the knee, and a
+  // straw in the corner of her mouth.
+  [BodyKind.FARMER]: {
+    hipY: 0.76,
+    legX: 0.13,
+    leg: [
+      [0.22, 0.5, 0.24, 0, -0.25, 0, '#3e4a5e'],
+      [0.25, 0.34, 0.3, 0, -0.59, 0.03, '#2b2b2b'], // wellies
+    ],
+    body: [
+      [0.52, 0.14, 0.3, 0, 0.78, 0, '#3e4a5e'],
+      [0.5, 0.4, 0.3, 0, 1.04, 0, '#3e4a5e'],
+      [0.48, 0.2, 0.28, 0, 1.32, 0, '#7a5a40'],
+      [0.3, 0.2, 0.02, 0, 1.31, 0.145, '#3e4a5e'], // the bib
+      ...mirrored([0.06, 0.2, 0.3, 0.15, 1.33, 0, '#3e4a5e']), // the braces
+      ...mirrored([0.12, 0.1, 0.16, 0.3, 1.37, 0, '#7a5a40']),
+      ...mirrored([0.13, 0.24, 0.15, 0.4, 1.25, 0, '#7a5a40']),
+      ...mirrored([0.2, 0.1, 0.12, 0.34, 1.08, 0, SKIN]), // forearms in to the hips, sleeves rolled
+      [0.12, 0.05, 0.12, 0, 1.445, 0, SKIN],
+      [0.26, 0.24, 0.25, 0, 1.57, 0.01, SKIN],
+      [0.27, 0.12, 0.06, 0, 1.56, -0.11, '#a88c60'],
+      [0.28, 0.1, 0.27, 0, 1.68, 0, '#cfc6b4'], // a knitted mössa, pulled down to the brows
+      [0.29, 0.04, 0.28, 0, 1.65, 0, '#b8ae9a'],
+      [0.018, 0.018, 0.16, 0.04, 1.505, 0.2, '#cdb67a'], // the straw
+    ],
+  },
+  // 1.81 m, the thinnest in the village: tights under shorts, fists at his chest and elbows back, so side-on his
+  // forearms stick forward as nobody else's do. Bald under a sweatband; a reflex on the zip, as his mother told him.
+  [BodyKind.JOGGER]: {
+    hipY: 0.95,
+    legX: 0.09,
+    leg: [
+      [0.12, 0.85, 0.14, 0, -0.425, 0, '#1f2023'],
+      [0.14, 0.12, 0.29, 0, -0.89, 0.05, '#55595f'], // grey trainers: white ones are the EPA gang's
+    ],
+    body: [
+      [0.32, 0.22, 0.2, 0, 0.9, 0, '#2e3136'],
+      [0.36, 0.52, 0.22, 0, 1.26, 0, '#5d6268'],
+      ...mirrored([0.1, 0.26, 0.12, 0.23, 1.36, -0.02, '#5d6268']),
+      ...mirrored([0.09, 0.09, 0.26, 0.23, 1.2, 0.1, '#5d6268']),
+      ...mirrored([0.08, 0.08, 0.08, 0.23, 1.2, 0.26, SKIN_DARK]),
+      [0.09, 0.06, 0.09, 0, 1.55, 0, SKIN_DARK],
+      [0.23, 0.25, 0.23, 0, 1.68, 0.01, SKIN_DARK],
+      [0.245, 0.05, 0.245, 0, 1.76, 0.01, '#d6d3cc'], // the sweatband
+      [0.07, 0.07, 0.01, 0.05, 1.36, 0.116, '#e8ecef'], // a reflex on the zip pull
+    ],
+  },
+  // 1.79 m with the cap, seen from the chest up through the hatch: the kiosk's own colours on her head, its roof's red
+  // as a glossy plastic cap and its sign's yellow on the brim, so you know who sells what from across Torget. A white
+  // apron with a yellow edge over a dark polo, leaning on the counter, the korvtång up. Red stays on the cap, none at
+  // the chest. A price sticker on the cap, as on everything the kiosk sells.
+  [BodyKind.KIOSK_KEEPER]: {
+    hipY: 0.86,
+    legX: 0.1,
+    leg: [
+      [0.16, 0.76, 0.18, 0, -0.38, 0, '#2b2d33'],
+      [0.16, 0.1, 0.28, 0, -0.81, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      [0.44, 0.14, 0.26, 0, 0.86, 0, '#2b2d33'],
+      [0.48, 0.5, 0.28, 0, 1.17, 0, '#2b2d33'],
+      [0.4, 0.66, 0.03, 0, 1.02, 0.15, '#f0ece2'], // the apron
+      [0.4, 0.03, 0.035, 0, 1.35, 0.15, '#f2c230'], // its edge in the kiosk's yellow
+      ...mirrored([0.14, 0.16, 0.16, 0.31, 1.34, 0, '#2b2d33']),
+      ...mirrored([0.11, 0.14, 0.13, 0.31, 1.2, 0.02, SKIN]),
+      ...mirrored([0.1, 0.1, 0.4, 0.29, 1.12, 0.22, SKIN]), // forearms on the counter
+      [0.02, 0.26, 0.03, 0.29, 1.27, 0.4, '#b8bcc0'], // the korvtång, up,
+      [0.035, 0.035, 0.16, 0.29, 1.39, 0.4, '#a8643f'], // with a korv in it
+      [0.11, 0.05, 0.11, 0, 1.445, 0, SKIN],
+      [0.26, 0.26, 0.25, 0, 1.58, 0.01, SKIN],
+      [0.28, 0.16, 0.2, 0, 1.6, -0.04, '#3a2a22'], // a bob under the cap
+      [0.28, 0.09, 0.27, 0, 1.735, 0, '#c8372d'], // the cap, the kiosk roof's red
+      [0.18, 0.012, 0.12, -0.03, 1.786, 0.04, '#e2685c'], // a shine on top: it's plastic
+      [0.26, 0.025, 0.13, 0, 1.7, 0.19, '#f2c230'], // the brim, the sign's yellow
+      [0.07, 0.06, 0.01, 0.06, 1.74, 0.137, '#f4f1ea'], // a price sticker
+    ],
+  },
   // 1.90 m, tall and narrow: a light coat to the knee with a scarf, a coffee to go
   [BodyKind.JKPG]: {
     hipY: 0.95,
@@ -838,10 +963,98 @@ function bodyOf(kind: AnyKind): THREE.Group {
       kind === BodyKind.JAGARE
         ? DOG.map((p): BoxPart => [p[0], p[1], p[2], p[3] + DOG_AT[0], p[4] + DOG_AT[1], p[5] + DOG_AT[2], p[6]])
         : [],
-    g = single([...b.body, ...legs, ...dog]);
+    f = FACES[kind],
+    g = single([...b.body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog]);
   grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
   return g;
 }
+
+// ---------- faces ----------
+// One kit for every head, sized from its box, so a new body gets a face with nothing placed by hand: two eyes, two
+// brows and a nose; a mouth, glasses or a grin only where a kind's character needs one. Flat 1 cm plates on the
+// head's front (+z); the ink lines draw their edges, which is what makes a 4 cm eye read at 10 m. From the
+// art-director agent's design.
+interface Face {
+  brow?: string; // the brows' colour, the hair's; none without one
+  browH?: number; // thickness, m: 0.025; bushier is thicker
+  browW?: number; // width, a share of the head's: 0.26
+  browDy?: number; // m: below 0, both sit low over the eyes
+  browCock?: number; // m: raises the right brow (+x) alone
+  eyes?: boolean; // false where something covers them
+  eyeH?: number; // a share of the eye's height: 0.5 is a squint
+  glasses?: string; // a rim across the tops of both eyes, in this colour
+  mouth?: [w: number, h: number, dx: number]; // shares of the head's width and height, and a shift sideways
+  mouthColour?: string;
+  teeth?: boolean; // a cream plate in the mouth: a grin
+  shade?: string; // the nose, a shade darker than the skin
+}
+const MOUTH = '#5a3a30'; // brown, never red: no red at a face or a neck beside the gegga
+
+function face([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
+  const front = z + d / 2 + 0.002,
+    ex = x + 0.22 * w,
+    ey = y + 0.08 * h,
+    eh = 0.18 * h,
+    parts: BoxPart[] = [];
+  if (f.eyes !== false) parts.push(...mirrored([0.17 * w, eh * (f.eyeH ?? 1), 0.01, ex, ey, front, INK]));
+  if (f.glasses) parts.push([0.84 * w, 0.018, 0.01, x, ey + eh / 2, front + 0.004, f.glasses]);
+  if (f.brow) {
+    const bw = (f.browW ?? 0.26) * w,
+      bh = f.browH ?? 0.025,
+      by = y + 0.28 * h + (f.browDy ?? 0);
+    parts.push([bw, bh, 0.01, -ex, by, front, f.brow], [bw, bh, 0.01, ex, by + (f.browCock ?? 0), front, f.brow]);
+  }
+  parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
+  if (f.mouth) {
+    const [mw, mh, dx] = f.mouth,
+      my = y - 0.27 * h;
+    parts.push([mw * w, mh * h, 0.01, x + dx * w, my, front, f.mouthColour ?? MOUTH]);
+    if (f.teeth)
+      parts.push([0.86 * mw * w, 0.5 * mh * h, 0.01, x + dx * w, my + 0.2 * mh * h, front + 0.003, '#f2efe6']);
+  }
+  return parts;
+}
+
+// each kind's head box, as in its body, for the face to be sized from
+const HEADS: Record<AnyKind, BoxPart> = {
+  [BodyKind.CHILD]: [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
+  [BodyKind.JAGARE]: [0.29, 0.27, 0.28, 0, 1.6, 0, SKIN],
+  [BodyKind.EPA_GIRL]: [0.25, 0.27, 0.25, 0, 1.49, 0, '#f28dbb'],
+  [BodyKind.EPA]: [0.25, 0.26, 0.24, 0, 1.58, 0.04, SKIN],
+  [BodyKind.EPA_KID]: [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
+  [BodyKind.EPA_SHORT]: [0.22, 0.22, 0.21, 0, 1.34, 0.01, SKIN],
+  [BodyKind.JAGARE_SHORT]: [0.22, 0.22, 0.21, 0, 1.33, 0.01, SKIN],
+  [BodyKind.RAGGARE_BRUD]: [0.24, 0.26, 0.24, 0, 1.53, 0, SKIN],
+  [BodyKind.RAGGARE]: [0.26, 0.27, 0.26, 0, 1.71, 0, SKIN],
+  [BodyKind.RAGGARE_CONNY]: [0.27, 0.24, 0.27, 0, 1.55, 0.01, SKIN],
+  [BodyKind.PENSIONER]: [0.24, 0.25, 0.24, 0, 1.43, 0.16, SKIN],
+  [BodyKind.PENSIONER_MAN]: [0.23, 0.26, 0.23, 0, 1.69, 0.01, SKIN],
+  [BodyKind.JKPG]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
+  [BodyKind.PRAM_PARENT]: [0.24, 0.26, 0.24, 0, 1.53, 0.01, SKIN],
+  [BodyKind.FARMER]: [0.26, 0.24, 0.25, 0, 1.57, 0.01, SKIN],
+  [BodyKind.JOGGER]: [0.23, 0.25, 0.23, 0, 1.68, 0.01, SKIN_DARK],
+  [BodyKind.KIOSK_KEEPER]: [0.26, 0.26, 0.25, 0, 1.58, 0.01, SKIN],
+};
+
+const FACES: Record<AnyKind, Face | null> = {
+  [BodyKind.CHILD]: { brow: '#c9a46a' },
+  [BodyKind.JAGARE]: { brow: '#9a948a', browH: 0.035, eyeH: 0.5 }, // squints into the wind; the beard is his mouth
+  [BodyKind.EPA_GIRL]: null, // the balaclava's slit is her face
+  [BodyKind.EPA]: { brow: '#c9a46a', eyeH: 0.6, browDy: -0.01 }, // heavy-lidded: bored by all but the tractor
+  [BodyKind.EPA_KID]: { brow: '#c9a46a', eyeH: 0.6, browDy: -0.01 }, // copies his brother's face too
+  [BodyKind.EPA_SHORT]: { brow: '#9a7a4a', eyeH: 0.6 }, // the moustache is in his body
+  [BodyKind.JAGARE_SHORT]: { brow: '#b8b2a8', mouth: [0.26, 0.05, 0] },
+  [BodyKind.RAGGARE_BRUD]: { eyes: false, mouth: [0.3, 0.06, 0], mouthColour: '#9a5560' }, // sunglasses on; rose, not red
+  [BodyKind.RAGGARE]: { brow: '#1a1614', browH: 0.03, browCock: 0.015, mouth: [0.3, 0.05, 0.1] }, // one brow up, a smirk
+  [BodyKind.RAGGARE_CONNY]: { mouth: [0.5, 0.12, 0], teeth: true }, // the grin
+  [BodyKind.PENSIONER]: { glasses: '#9aa0a6' }, // steel rims; her brows are under the perm
+  [BodyKind.PENSIONER_MAN]: { brow: '#ece8e0', browH: 0.045, browW: 0.34 }, // bushy, nearly meeting in the middle
+  [BodyKind.JKPG]: { brow: '#6b4a2e', glasses: INK },
+  [BodyKind.PRAM_PARENT]: { brow: '#5a4030', mouth: [0.24, 0.04, 0] },
+  [BodyKind.FARMER]: { mouth: [0.2, 0.05, 0.12] }, // the mössa is down over her brows; the mouth holds the straw
+  [BodyKind.JOGGER]: { mouth: [0.16, 0.1, 0], shade: SKIN_DARK_SHADE }, // panting; the sweatband is where brows would be
+  [BodyKind.KIOSK_KEEPER]: { brow: '#3a2a22', mouth: [0.34, 0.06, 0] }, // the service smile
+};
 
 // ---------- grime, painted into the vertex colours ----------
 // Wear and dirt, painted once when a person is built, as the weapon drafts' workshop does (#868): no texture, no
@@ -864,6 +1077,10 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.RAGGARE_CONNY]: { mudM: 0.1, mud: 0.2, wear: 0.09 }, // the vest has never been washed: it's broken in
   [BodyKind.EPA_SHORT]: { mudM: 0, mud: 0, wear: 0.07 }, // spotless trainers, like the rest of the gang
   [BodyKind.JAGARE_SHORT]: { mudM: 0.35, mud: 0.5, wear: 0.08 }, // the forest to the top of her boots
+  [BodyKind.PRAM_PARENT]: { mudM: 0.2, mud: 0.25, wear: 0.06 }, // the gravel path to förskolan, wheels and all
+  [BodyKind.FARMER]: { mudM: 0.55, mud: 0.65, wear: 0.11 }, // the cowshed: muddier than the jägare
+  [BodyKind.JOGGER]: { mudM: 0.15, mud: 0.35, wear: 0.05 }, // the forest track round Slättsjön
+  [BodyKind.KIOSK_KEEPER]: { mudM: 0, mud: 0, wear: 0.04 }, // indoors behind the counter
   [BodyKind.PENSIONER_MAN]: { mudM: 0.2, mud: 0.3, wear: 0.07 }, // the gravel path every day, the pole tips too
   [BodyKind.RAGGARE]: { mudM: 0.08, mud: 0.15, wear: 0.06 }, // keeps himself as shiny as the car
   [BodyKind.JKPG]: { mudM: 0.05, mud: 0.08, wear: 0.03 }, // from the city: barely a speck
@@ -872,7 +1089,7 @@ const GRIME: Record<AnyKind, Grime> = {
 };
 
 const MUD = new THREE.Color('#4a3a28').convertSRGBToLinear();
-const SKIN_LINEAR = new THREE.Color(SKIN).convertSRGBToLinear();
+const SKINS_LINEAR = [SKIN, SKIN_DARK].map(s => new THREE.Color(s).convertSRGBToLinear());
 
 function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
   const pos = geo.attributes.position,
@@ -892,8 +1109,7 @@ function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
       shade = 1 + (n - Math.floor(n) - 0.5) * 2 * how.wear;
     for (let i = face; i < face + 6; i++) {
       c.fromBufferAttribute(colour, i);
-      if (Math.abs(c.r - SKIN_LINEAR.r) + Math.abs(c.g - SKIN_LINEAR.g) + Math.abs(c.b - SKIN_LINEAR.b) < 0.01)
-        continue;
+      if (SKINS_LINEAR.some(s => Math.abs(c.r - s.r) + Math.abs(c.g - s.g) + Math.abs(c.b - s.b) < 0.01)) continue;
       c.multiplyScalar(shade);
       const y = pos.getY(i);
       // a box's bottom can sit a hair below 0 m, so the share is clamped rather than divided by a mudM of 0
