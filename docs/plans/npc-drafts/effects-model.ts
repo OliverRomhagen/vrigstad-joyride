@@ -6,8 +6,7 @@
 // the workbench calls every frame; nothing moves on its own.
 import * as THREE from 'three';
 import type { BoxPart } from '../../../src/game/box-part';
-import { boxGeo, paintMat } from '../../../src/game/render/models';
-import { col } from '../../../src/world/three-legacy';
+import { boxGeo, mergeGeo, paintMat } from '../../../src/game/render/models';
 import {
   BOIL_SIZE,
   BOIL_TURN_RAD,
@@ -146,7 +145,7 @@ const boxesOf = (kind: EffectKind, i: number): BoxPart[] =>
 function boxPiece(kind: EffectKind, i: number, solid: boolean) {
   return new THREE.Mesh(
     boxGeo(boxesOf(kind, i)),
-    new THREE.MeshLambertMaterial({ vertexColors: true, transparent: !solid, depthWrite: solid }),
+    solid ? paintMat : new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false }),
   );
 }
 
@@ -189,9 +188,9 @@ const signRing = () =>
       c.stroke();
     }
   });
-const RAYS_RAGGARE = ['#b5562a', '#2b3f60', '#f2f0ea', '#ffffff'];
+const RAYS_RAGGARE = ['#b5562a', '#f2f0ea', '#ffffff', '#b5562a'];
 // the EPA side's rays led by the gang's green, with white to make it flash and one in black
-const RAYS_EPA = ['#3fd14a', '#3fd14a', '#ffffff', '#3fd14a', '#1d1f22'];
+const RAYS_EPA = ['#3fd14a', '#3fd14a', '#ffffff', '#3fd14a', '#ff5fd2']; // the pink: the gang's echo and the dans'
 const RAYS: Partial<Record<EffectKind, RaySet>> = {
   [EffectKind.DUNK]: {
     COLOURS: RAYS_EPA,
@@ -246,7 +245,10 @@ const ringPlaneGeo = new THREE.PlaneGeometry(1, 1);
 let ringPlaneMat: THREE.MeshBasicMaterial | null = null;
 function ringPlane(sizeM: number) {
   ringPlaneMat ??= new THREE.MeshBasicMaterial({ map: signRing().map, alphaTest: 0.5, side: THREE.DoubleSide });
-  const m = new THREE.Mesh(ringPlaneGeo, ringPlaneMat);
+  const m = new THREE.Group(),
+    across = new THREE.Mesh(ringPlaneGeo, ringPlaneMat);
+  across.rotation.y = Math.PI / 2; // the second, along the shot: a chase camera behind it sees this one
+  m.add(new THREE.Mesh(ringPlaneGeo, ringPlaneMat), across);
   m.userData.sizeM = sizeM;
   m.userData.shared = true;
   m.userData.owned = [];
@@ -406,7 +408,7 @@ const KO = {
   STAR_TURN_RAD_S: 4.5,
 };
 const KO_RAYS: RaySet = {
-  COLOURS: ['#ffffff', '#ffffff', '#f4f1ea'],
+  COLOURS: ['#fff3b0', '#ffffff', '#fff3b0'],
   DIR: [0, 1, 0.35],
   COUNT: 12,
   SPREAD_RAD: 1.3,
@@ -426,7 +428,8 @@ const star = () =>
       },
     ]),
   );
-const KO_INK = new THREE.MeshBasicMaterial({ color: col(INK), transparent: true }); // see-through at full: no ink on ink
+// the X eyes' colours, see-through at full, so the ink pass leaves them; shared by every knockout
+const KO_EYES = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true });
 
 /** A knockout on a head, given its box (people-model's HEADS), in the person's frame; ticked like the effects. */
 export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
@@ -438,24 +441,31 @@ export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
     // black, so an X straight on them wouldn't show
     eyeY = y + h * 0.1,
     front = z + d / 2,
-    eyes = [-1, 1].flatMap(side => {
-      const patch = new THREE.Mesh(boxGeo([[w * 0.26, h * 0.2, 0.004, 0, 0, 0, skin]]), paintMat);
-      patch.position.set(x + side * w * 0.21, eyeY, front + 0.013);
-      return [
-        patch,
-        ...[-1, 1].map(turn => {
-          const bar = new THREE.Mesh(boxGeo([[w * 0.22, w * 0.05, 0.004, 0, 0, 0, INK]]), KO_INK);
-          bar.position.set(x + side * w * 0.21, eyeY, front + 0.017);
-          bar.rotation.z = (turn * Math.PI) / 4;
-          return bar;
+    eyes = new THREE.Mesh(
+      mergeGeo(
+        [-1, 1].flatMap(side => {
+          const eyeX = x + side * w * 0.21;
+          return [
+            [new THREE.BoxGeometry(w * 0.26, h * 0.2, 0.004).translate(eyeX, eyeY, front + 0.013), skin] as const,
+            ...[-1, 1].map(
+              turn =>
+                [
+                  new THREE.BoxGeometry(w * 0.22, w * 0.05, 0.004)
+                    .rotateZ((turn * Math.PI) / 4)
+                    .translate(eyeX, eyeY, front + 0.017),
+                  INK,
+                ] as const,
+            ),
+          ];
         }),
-      ];
-    });
+      ),
+      KO_EYES,
+    );
   for (const r of flash.list) {
     r.mesh.position.set(x, top, z);
     g.add(r.mesh);
   }
-  g.add(...stars, ...eyes);
+  g.add(...stars, eyes);
   let round = -1;
   g.userData[TICK_EFFECTS] = (t: number) => {
     const loop = t % KO.PERIOD_S,
@@ -487,7 +497,7 @@ export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
       );
       s.scale.set(size, size, 1);
     });
-    for (const e of eyes) e.visible = out;
+    eyes.visible = out;
   };
   return g;
 }
