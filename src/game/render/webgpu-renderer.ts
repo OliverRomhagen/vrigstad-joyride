@@ -76,8 +76,30 @@ function outputAsWebGLDoes(renderer: WebGPURenderer) {
     const encoded: N = sRGBTransferOETF(rgb);
     return output.call(this, builder, vec4(encoded, out.a));
   };
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  holdOutputOff(renderer);
+}
+
+/**
+ * Turns the renderer's own tone mapping and encoding off, for good. The materials took the tone mapping in
+ * outputAsWebGLDoes, once: setting either back on later would bring three's output pass back and apply both twice
+ * (#998), so a later write of another value is ignored with a warning. three's own writes pass: it only saves and
+ * restores these around a pass of its own, or sets them off.
+ */
+export function holdOutputOff(renderer: Pick<WebGPURenderer, 'toneMapping' | 'outputColorSpace'>) {
+  const hold = <K extends 'toneMapping' | 'outputColorSpace'>(key: K, value: WebGPURenderer[K]) =>
+    Object.defineProperty(renderer, key, {
+      configurable: true,
+      enumerable: true,
+      get: () => value,
+      set: (next: WebGPURenderer[K]) => {
+        if (next !== value)
+          console.warn(
+            `Lab: webgpu ignores renderer.${key} = ${next}: the materials tone-map and encode by themselves`,
+          );
+      },
+    });
+  hold('toneMapping', THREE.NoToneMapping);
+  hold('outputColorSpace', THREE.LinearSRGBColorSpace);
 }
 
 /** Makes the renderer and waits for its device; throws where neither WebGPU nor WebGL 2 can start. */
