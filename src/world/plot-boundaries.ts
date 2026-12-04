@@ -128,6 +128,8 @@ const MAILBOX_NEAR_M = 0.8;
 /** an industrial fence is cut into pieces this long (m) to test, and leaves out a piece this close to a road's edge (m) */
 const INDUSTRIAL_PIECE_M = 2.5;
 const INDUSTRIAL_ROAD_CLEAR_M = 1;
+/** a building or road this near an industrial area's box (m) can matter to its fence */
+const INDUSTRIAL_NEAR_M = 10;
 /** where the edge runs along a road, the fence stands back from it by the first of these that clears it (m) */
 const INDUSTRIAL_INSETS_M = [1, 2, 3, 4, 6, 8];
 /** a road within reach of a piece runs along it when their directions' cosine is at least this; else it crosses */
@@ -152,8 +154,10 @@ export interface BoundaryRun {
 
 /** where two boundaries of different kinds overlap, the one that yields is tested this often along its middle (m) */
 const OVERLAP_STEP_M = 0.25;
-/** the overlaps are found by a grid of cells this size (m) */
+/** the overlaps and the boundaries for cars are found by a grid of cells this size (m) */
 const OVERLAP_CELL_M = 8;
+/** a cell's number from its column and row, without a string per lookup (touching runs every physics step): fits ±1024 cells */
+const cellKey = (c: number, r: number) => (c + 1024) * 2048 + r + 1024;
 /** how far in from its line a body's cross-section starts, so two bodies back to back on one line don't overlap (m) */
 const TOUCH_M = 0.001;
 
@@ -177,9 +181,8 @@ function yieldOverlaps(runs: readonly BoundaryRun[], rankByRun: readonly number[
       const q = [ax, az, bx, bz, bx + nx, bz + nz, ax + nx, az + nz];
       const n = quads.push({ run: ri, q }) - 1;
       // filed by its box grown by half a step and the thickest body, as far as a test's cross-section reaches from it
-      const m = margin;
-      const [x0, x1] = [Math.min(q[0], q[2], q[4], q[6]) - m, Math.max(q[0], q[2], q[4], q[6]) + m];
-      const [z0, z1] = [Math.min(q[1], q[3], q[5], q[7]) - m, Math.max(q[1], q[3], q[5], q[7]) + m];
+      const [x0, x1] = [Math.min(q[0], q[2], q[4], q[6]) - margin, Math.max(q[0], q[2], q[4], q[6]) + margin];
+      const [z0, z1] = [Math.min(q[1], q[3], q[5], q[7]) - margin, Math.max(q[1], q[3], q[5], q[7]) + margin];
       for (let c = Math.floor(x0 / OVERLAP_CELL_M); c <= Math.floor(x1 / OVERLAP_CELL_M); c++)
         for (let r = Math.floor(z0 / OVERLAP_CELL_M); r <= Math.floor(z1 / OVERLAP_CELL_M); r++) {
           const key = cellKey(c, r);
@@ -671,9 +674,11 @@ export function industrialFences({
   data.l.forEach((area, ai) => {
     if (area.k !== LandUse.INDUSTRIAL) return;
     const box = polygonBounds(area.p);
-    const reach = 10;
     const near = (b: Bounds) =>
-      b.x0 < box.x1 + reach && b.x1 > box.x0 - reach && b.z0 < box.z1 + reach && b.z1 > box.z0 - reach;
+      b.x0 < box.x1 + INDUSTRIAL_NEAR_M &&
+      b.x1 > box.x0 - INDUSTRIAL_NEAR_M &&
+      b.z0 < box.z1 + INDUSTRIAL_NEAR_M &&
+      b.z1 > box.z0 - INDUSTRIAL_NEAR_M;
     // each nearby building's outline closed (its first corner again at the end), for distanceToLine
     const footprints = buildings.footprints.filter(near).map(f => ({ ...f, ring: [...f.p, f.p[0], f.p[1]] }));
     const keepOutBox = keepOut.length
@@ -825,10 +830,6 @@ export function drivewaySurface(
   return hash01(plot.key, 'driveway-surface') < ASPHALT_SHARE[profile] ? Surface.ASPHALT : Surface.GRAVEL;
 }
 
-/** the boundaries are found by a grid of cells this size (m) */
-const INDEX_CELL_M = 8;
-/** a cell's number from its column and row, without a string per lookup (touching runs every physics step): fits ±1024 cells */
-const cellKey = (c: number, r: number) => (c + 1024) * 2048 + r + 1024;
 const NO_PIECES: readonly number[] = [];
 /** a knocked-off panel's span stops this short of each end (m), where the posts stand, which still count */
 const POST_CLEAR_M = 0.1;
@@ -869,13 +870,13 @@ export class BoundaryIndex {
           [ax, az, bx, bz] = [run.p[i] + sx, run.p[i + 1] + sz, run.p[i + 2] + sx, run.p[i + 3] + sz];
         this.pieces.push(run.kind, ax, az, bx, bz);
         for (
-          let c = Math.floor((Math.min(ax, bx) - reach) / INDEX_CELL_M);
-          c <= Math.floor((Math.max(ax, bx) + reach) / INDEX_CELL_M);
+          let c = Math.floor((Math.min(ax, bx) - reach) / OVERLAP_CELL_M);
+          c <= Math.floor((Math.max(ax, bx) + reach) / OVERLAP_CELL_M);
           c++
         )
           for (
-            let r = Math.floor((Math.min(az, bz) - reach) / INDEX_CELL_M);
-            r <= Math.floor((Math.max(az, bz) + reach) / INDEX_CELL_M);
+            let r = Math.floor((Math.min(az, bz) - reach) / OVERLAP_CELL_M);
+            r <= Math.floor((Math.max(az, bz) + reach) / OVERLAP_CELL_M);
             r++
           ) {
             const key = cellKey(c, r),
@@ -910,8 +911,8 @@ export class BoundaryIndex {
    */
   touching(x: number, z: number, r: number) {
     let kinds = 0;
-    for (let c = Math.floor((x - r) / INDEX_CELL_M); c <= Math.floor((x + r) / INDEX_CELL_M); c++)
-      for (let row = Math.floor((z - r) / INDEX_CELL_M); row <= Math.floor((z + r) / INDEX_CELL_M); row++)
+    for (let c = Math.floor((x - r) / OVERLAP_CELL_M); c <= Math.floor((x + r) / OVERLAP_CELL_M); c++)
+      for (let row = Math.floor((z - r) / OVERLAP_CELL_M); row <= Math.floor((z + r) / OVERLAP_CELL_M); row++)
         for (const n of this.cells.get(cellKey(c, row)) ?? NO_PIECES) {
           const k = n * 5,
             p = this.pieces,
