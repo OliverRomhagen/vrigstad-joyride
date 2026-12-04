@@ -92,15 +92,15 @@ export const word = (text: string, fill: string) =>
 // ---------- action rays: speed lines in the world ----------
 // Thin spikes shot out of where the effect starts (a muzzle, a mouth, a horn's bell, a sub's cone), along its
 // direction, so they say which way it went and how fast: thick at the source, tapering to a point, each shooting out
-// and then flying off its own tip. 3D, seen from any angle, not a sticker on the screen. Unlit and see-through (at full
-// opacity), so the toon pass leaves them without ink, as the effects' flat colour wants. One shared spike and one
-// material a colour, so a scene's disposal skips them; in the game they'd be one batch for every ray in view.
+// and then flying off its own tip. 3D, seen from any angle, not a sticker on the screen. Unlit, flat colour, and solid,
+// so the toon pass inks their edges as it does the models': the inked look carried into the effects. One shared spike
+// and one material a colour, so a scene's disposal skips them; in the game they'd be one batch for every ray in view.
 const RAY_GEO = new THREE.ConeGeometry(0.5, 1, 3).translate(0, 0.5, 0); // base at 0, tip at 1, along +y
 const rayMats = new Map<string, THREE.MeshBasicMaterial>();
 const rayMat = (colour: string) => {
   let m = rayMats.get(colour);
   if (!m) {
-    m = new THREE.MeshBasicMaterial({ color: col(colour), transparent: true, depthWrite: true });
+    m = new THREE.MeshBasicMaterial({ color: col(colour) });
     rayMats.set(colour, m);
   }
   return m;
@@ -194,12 +194,15 @@ export const TICK_EFFECTS = 'tickEffects';
 
 // ---------- a gun's shot ----------
 // What a weapon draft looks like as it fires, from the Super Battle Golf read and the comic look picked for the people
-// (#977): rays out of the muzzle along the shot, white and in the ammo's own colours (src/game/sim/ammo.ts), a small
-// white puff, and a word. Every shot differs: the rays are re-rolled and the word picked again. Looped, as the
-// workbenches show it. The Dunkens fire their bass from the people drafts, and the shovel and the fotanglar don't
+// (#977): rays out of the muzzle along the shot, white and in the ammo's own colours (src/game/sim/ammo.ts), and a
+// puff of paint mist in the ammo's colour paled towards white, as the game's own puff has it (#920). Only a legendary
+// gets a word: guns fire often, and a word on every shot would be noise. Every shot differs: the rays are re-rolled and
+// the word picked again. Looped, as the workbenches show it. The Dunkens fire their bass from the people drafts, and the shovel and the fotanglar don't
 // shoot, so they get none.
 const SHOT = { PERIOD_S: 1.4, PUFF_LIFE_S: 0.45, WORD_LIFE_S: 0.6, PUFFS: 3 };
 const ammoColours = (id: AmmoId) => AMMOS.find(a => a.id === id)?.colours ?? ['#ffffff'];
+const LEGENDARY_DRAFTS = new Set(['4', 'gp', 'j']); // Trisspuffran, Guldärtpuffran, Ljuva åren: gold leaf
+const PUFF_PALE = 0.6; // how far towards white the puff's paint mist is
 const SHOT_WORDS: Partial<Record<AmmoId, readonly string[]>> = {
   [AmmoId.GEGGA]: ['PLOPP!', 'SPLAT!', 'PANG!', 'PFFT!'],
   [AmmoId.DANS]: ['DUNKA!', 'BOM!'],
@@ -244,10 +247,15 @@ export function shotEffectFor(draftId: string, model: THREE.Object3D): THREE.Gro
     },
     g = new THREE.Group(),
     shot = rays(set),
-    puffs = Array.from({ length: SHOT.PUFFS }, () => stickerPiece(cloud('#f4f1ea'), 0.05)),
+    puffs = Array.from({ length: SHOT.PUFFS }, (_, i) => {
+      const mist = `#${new THREE.Color(colours[i % colours.length]).lerp(new THREE.Color('#ffffff'), PUFF_PALE).getHexString()}`;
+      return stickerPiece(cloud(mist), 0.05);
+    }),
     // in the ammo's first colour, so a gun's word never lands on a family's own (gegga's teal on the EPA's green);
     // smaller than a burp's 0.5 m, big enough to read
-    words = (SHOT_WORDS[ammo] ?? []).map(text => stickerPiece(word(text, colours[0]), 0.32));
+    words = LEGENDARY_DRAFTS.has(draftId)
+      ? (SHOT_WORDS[ammo] ?? []).map(text => stickerPiece(word(text, colours[0]), 0.32))
+      : [];
   g.position.copy(muzzleOf(model));
   for (const r of shot.list) g.add(r.mesh);
   for (const w of words) w.renderOrder = 2;
