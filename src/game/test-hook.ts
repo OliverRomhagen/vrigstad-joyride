@@ -1,14 +1,14 @@
 // The test hook: read-only state for the smoke tests (tests/e2e), so they do not have to read pixels. Keep it read-only.
 // Moved from src/game/main.ts (#177).
 
-import type { BridgeIndex } from '../world/bridges';
-import { FURNITURE } from '../world/furniture/definitions';
-import type { FurnitureLayout } from '../world/furniture/placement';
-import type { VegetationRenderer } from '../world/mesh/vegetation-renderer';
-import type { ShoreLayout } from '../world/shore';
-import type { StreetscapeLayout } from '../world/streetscape';
-import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
-import type { WaterBodies } from '../world/water-shapes';
+import type { BridgeIndex } from '#world/bridges';
+import { FURNITURE } from '#world/furniture/definitions';
+import type { FurnitureLayout } from '#world/furniture/placement';
+import type { VegetationRenderer } from '#world/mesh/vegetation-renderer';
+import type { ShoreLayout } from '#world/shore';
+import type { StreetscapeLayout } from '#world/streetscape';
+import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
+import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
 import type { Emoting } from './emotes';
 import type { Health } from './health';

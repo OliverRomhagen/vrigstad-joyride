@@ -1,9 +1,9 @@
 // The dev overlay (#356, from the closed #257): the console's `fps` shows frame times as a graph, fps and the slowest
 // recent frame, what the renderer drew and the build. Uncaught errors show in a red box whenever it exists (dev mode),
 // since a phone has no devtools to show them; a tap on the box, or `errors clear`, empties it.
-import { command, group, optional, toggle } from '../command-args';
-import type { Commands } from '../commands';
-import { FrameStats } from '../sim/frame-stats';
+import { command, group, optional, toggle } from '#game/command-args';
+import type { Commands } from '#game/commands';
+import { FrameStats } from '#game/sim/frame-stats';
 
 const TEXT_EVERY_MS = 250; // the numbers change this often, so they can be read
 const GRAPH_FRAMES = 120; // bars in the graph, one per frame

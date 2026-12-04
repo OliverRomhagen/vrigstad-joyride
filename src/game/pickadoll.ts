@@ -8,8 +8,8 @@
 
 import { createElement, Egg, Hand, type IconNode, Music, Triangle, Zap } from 'lucide';
 import type { Object3D } from 'three';
-import { clamp, wrap } from '../world/math';
-import type { Rnd } from '../world/random';
+import { clamp, wrap } from '#world/math';
+import type { Rnd } from '#world/random';
 import { NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
