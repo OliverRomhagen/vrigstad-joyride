@@ -96,4 +96,12 @@ describe('the view kick', () => {
     stepViewKick(v, 0.25);
     expect(Math.abs(v.angle)).toBeLessThan(0.06);
   });
+
+  it('comes to rest at the fastest speed and the most damping the registry allows', () => {
+    t.set('feel.view-kick-speed', 20);
+    t.set('feel.view-kick-damping', 0.99);
+    const { v, peak } = run(0.06, 2);
+    expect(peak).toBeLessThan(0.06);
+    expect(v).toEqual({ angle: 0, speed: 0 });
+  });
 });

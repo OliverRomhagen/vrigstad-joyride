@@ -1008,10 +1008,14 @@ export class Pickadoll {
   /** After the game's camera is placed: moves it over your shoulder while you aim, and back when you stop. */
   aimCamera() {
     this.placeAim();
-    // the kick and the punch go on top, wherever the camera is; none with less motion
-    const up = this.viewKick.angle;
-    if (!this.g.calmMotion.matches)
-      this.g.fx.kickView(up, up * GUN_FEEL.KICK_SIDE_SHARE * this.kickSideSign, this.punch);
+    // the kick and the punch go on top, wherever the camera is; none with less motion, but called with zeros all the
+    // same, so a kick that was on when reduced motion was switched on is cleared and sightLine reads the real view
+    const up = this.g.calmMotion.matches ? 0 : this.viewKick.angle;
+    this.g.fx.kickView(
+      up,
+      up * GUN_FEEL.KICK_SIDE_SHARE * this.kickSideSign,
+      this.g.calmMotion.matches ? 0 : this.punch,
+    );
   }
 
   private placeAim() {
