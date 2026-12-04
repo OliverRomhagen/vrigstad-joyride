@@ -404,6 +404,7 @@ export const BodyKind = {
   PENSIONER: 'pensioner',
   PENSIONER_MAN: 'pensioner-man',
   RAGGARE_BRUD: 'raggare-brud',
+  RAGGARE_CONNY: 'raggare-conny',
   CHILD: 'child',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
@@ -416,6 +417,7 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.EPA_KID,
   BodyKind.RAGGARE_BRUD,
   BodyKind.RAGGARE,
+  BodyKind.RAGGARE_CONNY,
   BodyKind.PENSIONER,
   BodyKind.PENSIONER_MAN,
   BodyKind.JKPG,
@@ -429,6 +431,9 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.PENSIONER]: 'Pensionär',
   [BodyKind.PENSIONER_MAN]: 'Pensionär (han)',
   [BodyKind.RAGGARE_BRUD]: 'Raggarbrud',
+  // the raggare pair's nicknames: a wink at Ronny & Ragge, not their names or likeness
+  [BodyKind.RAGGARE]: 'Wagge',
+  [BodyKind.RAGGARE_CONNY]: 'Conny',
   [BodyKind.CHILD]: 'Child',
 };
 
@@ -576,6 +581,37 @@ const BODIES: Record<AnyKind, Body> = {
       [0.2, 0.06, 0.1, 0, 1.88, 0.18, '#1a1614'],
       [0.08, 0.3, 0.06, 0.1, 0.78, -0.15, '#b5562a'], // a fox tail on his belt, as on his car's aerial
       [0.07, 0.07, 0.05, 0.1, 0.6, -0.15, '#f2f0ea'],
+    ],
+  },
+  // 1.70 m with the mullet, a pear: Wagge's sidekick Conny, wide at the hips with the belly out front and short legs,
+  // the opposite of his inverted triangle. The pair's cream tee, too short now, so a strip of belly shows over the
+  // belt; a dark denim vest that won't close over it, with the rust fox of his mate's tail sewn on the back, where the
+  // chase camera sees it.
+  [BodyKind.RAGGARE_CONNY]: {
+    hipY: 0.72,
+    legX: 0.13,
+    leg: [
+      [0.2, 0.6, 0.22, 0, -0.3, 0, '#3d5a85'],
+      [0.23, 0.07, 0.25, 0, -0.55, 0, '#8fa9cc'],
+      [0.21, 0.12, 0.3, 0, -0.66, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      [0.5, 0.12, 0.32, 0, 0.7, 0, '#3d5a85'], // a wide seat: the pear's bottom
+      [0.5, 0.05, 0.34, 0, 0.785, 0, '#1b1b1b'],
+      [0.36, 0.05, 0.1, 0, 0.815, 0.2, SKIN], // the tee rides up: a strip of belly over the belt
+      [0.48, 0.56, 0.34, 0, 1.11, 0, '#f2f0ea'],
+      [0.4, 0.3, 0.12, 0, 0.98, 0.21, '#f2f0ea'], // the belly, out past the vest side-on
+      [0.56, 0.44, 0.29, 0, 1.08, -0.045, '#2b3f60'], // the vest, open in front
+      ...mirrored([0.12, 0.42, 0.08, 0.21, 1.08, 0.14, '#2b3f60']),
+      [0.22, 0.18, 0.01, 0, 1.12, -0.195, '#b5562a'], // the fox on his back
+      ...mirrored([0.05, 0.06, 0.01, 0.075, 1.24, -0.195, '#b5562a']), // its ears, so it reads as a fox
+      ...mirrored([0.2, 0.16, 0.17, 0.33, 1.31, 0, '#f2f0ea']),
+      ...mirrored([0.13, 0.34, 0.14, 0.35, 1.06, 0, SKIN]),
+      ...mirrored([0.12, 0.09, 0.13, 0.35, 0.845, 0, SKIN]),
+      [0.14, 0.04, 0.14, 0, 1.41, 0, SKIN], // hardly a neck
+      [0.27, 0.24, 0.27, 0, 1.55, 0.01, SKIN],
+      [0.29, 0.04, 0.28, 0, 1.68, 0, '#b89a62'],
+      [0.25, 0.22, 0.06, 0, 1.5, -0.14, '#b89a62'], // the mullet, down to the vest's collar
     ],
   },
   // 1.86 m with the backcombed hair, a straight column on narrow shoulders: she rides in the raggare's passenger seat.
@@ -748,6 +784,7 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.EPA_GIRL]: { mudM: 0, mud: 0, wear: 0.05 },
   [BodyKind.EPA_KID]: { mudM: 0, mud: 0, wear: 0.1 },
   [BodyKind.RAGGARE_BRUD]: { mudM: 0.06, mud: 0.1, wear: 0.05 }, // as shiny as his car
+  [BodyKind.RAGGARE_CONNY]: { mudM: 0.1, mud: 0.2, wear: 0.09 }, // the vest has never been washed: it's broken in
   [BodyKind.PENSIONER_MAN]: { mudM: 0.2, mud: 0.3, wear: 0.07 }, // the gravel path every day, the pole tips too
   [BodyKind.RAGGARE]: { mudM: 0.08, mud: 0.15, wear: 0.06 }, // keeps himself as shiny as the car
   [BodyKind.JKPG]: { mudM: 0.05, mud: 0.08, wear: 0.03 }, // from the city: barely a speck
