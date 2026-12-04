@@ -339,6 +339,11 @@ function show(id) {
   workshop.hidden = !building;
   shown = building ? buildShown() : draftModel(id).model;
   partLabels.hidden = !building;
+  // a draft has no pieces, and the last build's labels would hold on to its removed model
+  if (!building) {
+    labelled = [];
+    partLabels.replaceChildren();
+  }
   shown.traverse(toon);
   // after the toon look, which would otherwise make the shot's flat rays and stickers lit and inked
   shot = shooting && !building ? shotEffectFor(id, shown) : null;
@@ -429,6 +434,7 @@ function labelPieces(model) {
   partLabels.replaceChildren(...labelled.map(l => l.label));
 }
 // once a frame: the pieces' spread, and each label where its piece is now on the screen
+// before the camera's update, so the pieces and the camera move in the same frame
 function stepApart() {
   const nowS = performance.now() / 1000,
     dt = Math.min(0.1, nowS - lastFrameS);
@@ -441,6 +447,9 @@ function stepApart() {
       placeCamera(eased(apart));
     }
   }
+}
+// after every matrix is up to date, so each label sits where its piece is drawn
+function placeLabels() {
   if (partLabels.hidden) return;
   // the labels come in over the last part of the spread, and go first on the way back
   partLabels.style.opacity = String(Math.max(0, (apart - 0.6) / 0.4));
@@ -603,11 +612,11 @@ const fit = () => {
 addEventListener('resize', fit);
 fit();
 renderer.setAnimationLoop(() => {
+  stepApart();
   controls.update();
-  // after the camera has moved, so the labels sit where the pieces are drawn
   camera.updateMatrixWorld();
   stage.updateMatrixWorld();
-  stepApart();
+  placeLabels();
   // with less motion asked for, the shot holds still, caught mid-way
   shot?.userData[TICK_EFFECTS](calm ? 0.12 : performance.now() / 1000);
   renderer.render(scene, camera);
