@@ -642,6 +642,16 @@ const WEAPON_FAMILIES = [
     ],
   ],
   [
+    'Garage',
+    'Raggarna',
+    [
+      ['tj', 'Tier 1 · Däckjärnet'],
+      ['hk', 'Tier 2 · Hjulkorset'],
+      ['dk', 'Tier 3 · Domkraften'],
+      ['km', 'Kammen'],
+    ],
+  ],
+  [
     'Fotanglar',
     'Skroten',
     [
@@ -735,8 +745,9 @@ const lineupNames = new Map([[`g:${CAST.join(',')}`, 'Everyone']]);
 
 // each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
 // the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
-// (decided): the hunting club, the EPA gang, the two kiosk keepers, whose weapons are built into them, and Freddie,
-// the one armed raggare; the other raggare, the pensioners, the Jönköpingsbo, the child and the plain crowd go unarmed.
+// (decided): the hunting club, the EPA gang and the two kiosk keepers, whose weapons are built into them, and now the
+// raggare as brawlers, with garage tools (raggare-brawlers.md), Freddie with his gun; the pensioners, the
+// Jönköpingsbo, the child and the plain crowd go unarmed.
 const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.EPA_KID]);
 const ARMED = {
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
@@ -749,14 +760,19 @@ const ARMED = {
   // Freddie's legendary, Rock-Rullen, a six-shooter in his free left hand; the mic stand stays in his right, and his song
   // fires out of its muzzle (effects-model.ts)
   [K.RAGGARE_LEGEND]: { hand: [0.3, 0.9, 0.15], gun: 'rr' },
+  // the brawlers' garage tools (raggare-brawlers.md): Wagge's lug wrench, Conny's jack, Raggarbrud's comb
+  [K.RAGGARE]: { hand: handOf(K.RAGGARE), gun: 'hk' },
+  [K.RAGGARE_CONNY]: { hand: handOf(K.RAGGARE_CONNY), gun: 'dk' },
+  [K.RAGGARE_BRUD]: { hand: handOf(K.RAGGARE_BRUD), gun: 'km' },
 };
 // What the people hold: their own weapon (the one their story gives them, as above), none, or one weapon picked for
 // everyone who will hold it, to try every gun on every character. A picked weapon goes in the hand above where one is
 // tuned, else in the hand the body has (handOf).
 const Held = { OWN: 'own', NONE: 'none' };
 const WEAPON_IDS = WEAPON_FAMILIES.flatMap(([, , drafts]) => drafts.map(([gun]) => gun));
-// the shovel and the fotanglar are swung or thrown; everything else fires something
-const shoots = gun => !/^[mf]\d/.test(gun);
+// the shovel and the raggare's garage tools are swung, the fotanglar thrown; everything else fires something
+const MELEE = new Set(['m1', 'm2', 'm3', 'tj', 'hk', 'dk', 'km']);
+const shoots = gun => !MELEE.has(gun) && !/^f\d/.test(gun);
 // Who won't hold what, and why: drafts of the characters' stories, for the game designer to settle
 const REFUSALS = {
   [K.CHILD]: () => 'a child: holds no weapon',
