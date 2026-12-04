@@ -92,12 +92,12 @@ describe('GameLoop', () => {
 
   it('draws once as the pause menu opens, then only after a resize or a redraw, and every frame again on Resume', () => {
     const render = vi.fn(),
-      pausedFrame = vi.fn(),
+      showPaused = vi.fn(),
       { loop, frame, game } = makeLoop({
         renderer: { render, setSize: noop } as unknown as GameLoopDeps['renderer'],
         canvas: { clientWidth: 640, clientHeight: 360 } as GameLoopDeps['canvas'],
         camera: { updateProjectionMatrix: noop } as unknown as GameLoopDeps['camera'],
-        pausedFrame,
+        showPaused,
       }),
       resize = (loop as unknown as { resize(): void }).resize;
     let t = 0;
@@ -112,7 +112,7 @@ describe('GameLoop', () => {
     game.paused = true;
     frames(10);
     expect(render).toHaveBeenCalledTimes(4);
-    expect(pausedFrame).toHaveBeenCalledOnce();
+    expect(showPaused).toHaveBeenCalledOnce();
     loop.redraw();
     frames(10);
     expect(render).toHaveBeenCalledTimes(5);

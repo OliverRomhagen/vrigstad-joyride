@@ -221,7 +221,7 @@ export interface PickadollDeps {
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
-  now(): number; // the game's time (s), for the limping and dancing hops: it stops while paused
+  now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
 }
 
 /** The lab's weapons: built once, stepped every frame. */

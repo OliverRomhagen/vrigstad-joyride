@@ -93,7 +93,7 @@ export interface GameLoopDeps {
   updatePrompt(): void;
   drawHealth(): void;
   timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
-  pausedFrame(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
+  showPaused(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
@@ -180,6 +180,11 @@ export class GameLoop {
     return this.style !== null;
   }
 
+  /** The game's time (s) as this frame draws it: between the last two steps, as the cars and cats are, so what moves by it doesn't judder above 60 fps. */
+  get drawnS() {
+    return this.g.game.clockS - this.catsBetween.behindS;
+  }
+
   /** Draws the scene again on the next frame while paused, for a change made in the pause menu or the console. */
   redraw() {
     this.drawnPaused = false;
@@ -241,7 +246,7 @@ export class GameLoop {
       if (!this.drawnPaused) {
         this.drawnPaused = true;
         this.draw();
-        g.pausedFrame();
+        g.showPaused();
       }
       return;
     }
