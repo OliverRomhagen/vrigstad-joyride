@@ -545,8 +545,9 @@ async function vehicle(id) {
   }
   const def = vehicleDefinition(id),
     paint = VEHICLE_SPECS[def.archetype].cols[0]; // its type's first colour, as the game paints one
-  // the registry's url is relative to the game's page; this page is served from the repo's root
-  const car = (await vehicles.template({ id: def.id, url: `/src/public/${def.url}` })).clone(true);
+  // the registry's url is relative to the game's public folder, which this page's Vite config serves at BASE_URL (the
+  // server's root) and copies beside the page built (vite.config.mjs)
+  const car = (await vehicles.template({ id: def.id, url: `${import.meta.env.BASE_URL}${def.url}` })).clone(true);
   // its geometry and materials are the loader's, shared by every clone: freed with nothing but its own paint
   car.userData.shared = true;
   car.userData.owned = [];
