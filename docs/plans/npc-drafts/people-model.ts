@@ -149,24 +149,55 @@ function bevelGeo(parts: BoxPart[], head?: BoxPart) {
         soft = (head && sameBox(p, head)) || SKINS.has(colour) || y - sy / 2 < BEVEL_GROUND_M,
         g =
           soft && thinnest >= ROUND_MIN_SIDE_M
-            ? bevelledBox(sx, sy, sz, Math.min(thinnest * BEVEL_SHARE, BEVEL_MAX_M))
+            ? bevelledBox(sx, sy, sz, Math.min(thinnest * BEVEL_SHARE, BEVEL_MAX_M), coveredFaces(p, parts))
             : new THREE.BoxGeometry(sx, sy, sz);
       return [g.translate(x, y, z), colour];
     }),
   );
 }
-// the convex hull of each face's corners pulled in by r: 6 faces, 12 edge strips and 8 corner triangles, all flat
-function bevelledBox(sx: number, sy: number, sz: number, r: number) {
-  const [a, b, c] = [sx / 2, sy / 2, sz / 2],
-    points: THREE.Vector3[] = [];
+// Which of a part's six faces another part sits on (a hat on a head, hair behind it, a collar under it): an edge of
+// a covered face stays sharp, or its cut shows as a notch under the hat. Covered means another part reaches the
+// face's plane, within COVER_GAP_M, over at least COVER_SHARE of its area. Indexed [axis][side]: x, y, z; -, +.
+const COVER_GAP_M = 0.01,
+  COVER_SHARE = 0.5;
+function coveredFaces(p: BoxPart, parts: BoxPart[]): boolean[][] {
+  const lo = (q: BoxPart, i: number) => q[3 + i] - q[i] / 2,
+    hi = (q: BoxPart, i: number) => q[3 + i] + q[i] / 2,
+    overlap = (q: BoxPart, i: number) => Math.max(0, Math.min(hi(p, i), hi(q, i)) - Math.max(lo(p, i), lo(q, i)));
+  return [0, 1, 2].map(axis => {
+    const [u, v] = [0, 1, 2].filter(i => i !== axis);
+    return [lo(p, axis), hi(p, axis)].map(plane =>
+      parts.some(
+        q =>
+          q !== p &&
+          lo(q, axis) <= plane + COVER_GAP_M &&
+          hi(q, axis) >= plane - COVER_GAP_M &&
+          overlap(q, u) * overlap(q, v) >= COVER_SHARE * p[u] * p[v],
+      ),
+    );
+  });
+}
+// The convex hull of each face's corners pulled in by r: 6 faces, 12 edge strips and 8 corner triangles, all flat.
+// An edge between two faces is cut only when neither face is covered.
+function bevelledBox(sx: number, sy: number, sz: number, r: number, covered: boolean[][]) {
+  const half = [sx / 2, sy / 2, sz / 2],
+    points: THREE.Vector3[] = [],
+    seen = new Set<string>();
   for (const i of [-1, 1])
     for (const j of [-1, 1])
-      for (const k of [-1, 1])
-        points.push(
-          new THREE.Vector3(i * a, j * (b - r), k * (c - r)),
-          new THREE.Vector3(i * (a - r), j * b, k * (c - r)),
-          new THREE.Vector3(i * (a - r), j * (b - r), k * c),
-        );
+      for (const k of [-1, 1]) {
+        const signs = [i, j, k],
+          bare = signs.map((s, axis) => !covered[axis][s > 0 ? 1 : 0]),
+          cut = (m: number, n: number) => (bare[m] && bare[n] ? r : 0);
+        // one point on each of the corner's three faces, pulled in from the edges that are cut
+        for (const axis of [0, 1, 2]) {
+          const at = signs.map((s, other) => s * (other === axis ? half[other] : half[other] - cut(axis, other))),
+            key = at.join();
+          if (seen.has(key)) continue; // where an edge stays sharp, two of the points are one
+          seen.add(key);
+          points.push(new THREE.Vector3(...at));
+        }
+      }
   return new ConvexGeometry(points);
 }
 

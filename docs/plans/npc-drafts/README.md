@@ -149,8 +149,9 @@ reference, the workbench's **Edges** choice (`?edges=`) rebuilds every person of
 face's plates, straps) stay sharp in both.
 
 - **Bevelled heads, hands, shoes** (`bevel`): one flat cut along every edge and corner, only where the eye reads a
-  person as blocky: the head, every skin-coloured part and whatever stands on the ground. About 1.7 times the
-  triangles (the jägare 468 to 788).
+  person as blocky: the head, every skin-coloured part and whatever stands on the ground. An edge stays sharp where
+  another part sits on its face, so a head meets its hat or hair square and a shoe its trouser leg, with no notch
+  under them. About 1.4 times the triangles (the jägare 468 to 662).
 - **Rounder, all over** (`round`): every part's edges rounded, the radius a share of its thinnest side. Softer still,
   but about 19 times the triangles (the jägare 468 to 8,820): not worth it, as decided.
 
