@@ -149,7 +149,7 @@ function boxPiece(kind: EffectKind, i: number, solid: boolean) {
   );
 }
 
-const note = (fill: string) =>
+const _note = (fill: string) =>
   sticker(`note${fill}`, c =>
     inked(c, fill, [
       cx => cx.ellipse(100, 190, 46, 32, -0.4, 0, Math.PI * 2),
@@ -163,31 +163,35 @@ const note = (fill: string) =>
       },
     ]),
   );
-// the bass ring: the slow-vehicle triangle every EPA must carry, and #868's weapons wear, hollow, in its own red border
-// and orange-red middle band, inked round, flying out of the speaker
+// The bass ring: a real slow-vehicle triangle, the one every EPA must carry and #868's weapons wear, flying out of the
+// speaker. A frame with thickness, its red border outside and its orange-red band inside, solid and inked by the toon
+// pass like the models, so it reads from every side (two crossed flat pictures read as one merged shape). Built once,
+// 1 m across, scaled as it flies; it tumbles a little, so its depth shows.
 const SIGN_RED = '#d42a1e',
   SIGN_ORANGE = '#ff6a2a';
-const signRing = () =>
-  sticker('sign', c => {
-    const tri = (r: number) => {
-      c.beginPath();
-      for (let i = 0; i < 3; i++) {
-        const a = -Math.PI / 2 + (i / 3) * Math.PI * 2;
-        c.lineTo(128 + Math.cos(a) * r, 150 + Math.sin(a) * r);
-      }
-      c.closePath();
-    };
-    for (const [width, colour] of [
-      [44, INK],
-      [32, SIGN_RED],
-      [12, SIGN_ORANGE],
-    ] as const) {
-      tri(98);
-      c.lineWidth = width;
-      c.strokeStyle = colour;
-      c.stroke();
-    }
-  });
+// a triangular frame, point up, centred, its corners r from the middle outside and hole from it inside, depth thick
+function triangleFrame(r: number, hole: number, depth: number) {
+  const corners = (radius: number) =>
+    [0, 1, 2].map(i => {
+      const a = Math.PI / 2 + (i / 3) * Math.PI * 2;
+      return new THREE.Vector2(Math.cos(a) * radius, Math.sin(a) * radius);
+    });
+  const shape = new THREE.Shape(corners(r));
+  shape.holes.push(new THREE.Path(corners(hole).reverse()));
+  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+}
+let signGeo: THREE.BufferGeometry | null = null;
+function signTriangle(sizeM: number) {
+  signGeo ??= mergeGeo([
+    [triangleFrame(0.5, 0.38, 0.06), SIGN_RED],
+    [triangleFrame(0.38, 0.29, 0.05), SIGN_ORANGE],
+  ]);
+  const m = new THREE.Mesh(signGeo, paintMat);
+  m.userData.sizeM = sizeM;
+  m.userData.shared = true; // the sign's shape is built once for all of them, and the material is the models'
+  m.userData.owned = [];
+  return m;
+}
 const RAYS_RAGGARE = ['#b5562a', '#f2f0ea', '#ffffff', '#b5562a'];
 // the EPA side's rays led by the gang's green, with white to make it flash and one in black
 const RAYS_EPA = ['#3fd14a', '#3fd14a', '#ffffff', '#3fd14a', '#ff5fd2']; // the pink: the gang's echo and the dans'
@@ -239,26 +243,11 @@ const RAYS: Partial<Record<EffectKind, RaySet>> = {
     LIFE_S: 0.45,
   },
 };
-// the bass ring's picture on a flat square facing along the speaker (+z), not turned to the camera as a sticker is;
-// unlit and cut out like the stickers, and shared the same way
-const ringPlaneGeo = new THREE.PlaneGeometry(1, 1);
-let ringPlaneMat: THREE.MeshBasicMaterial | null = null;
-function ringPlane(sizeM: number) {
-  ringPlaneMat ??= new THREE.MeshBasicMaterial({ map: signRing().map, alphaTest: 0.5, side: THREE.DoubleSide });
-  const m = new THREE.Group(),
-    across = new THREE.Mesh(ringPlaneGeo, ringPlaneMat);
-  across.rotation.y = Math.PI / 2; // the second, along the shot: a chase camera behind it sees this one
-  m.add(new THREE.Mesh(ringPlaneGeo, ringPlaneMat), across);
-  m.userData.sizeM = sizeM;
-  m.userData.shared = true;
-  m.userData.owned = [];
-  return m;
-}
 const comicPiece = (kind: EffectKind, i: number) =>
   kind === EffectKind.NOTES
-    ? stickerPiece(note(NOTE_COLOURS[i % NOTE_COLOURS.length]), 0.22)
+    ? boxPiece(kind, i, true) // the notes as inked boxes, things in the world as the models are
     : isBass(kind)
-      ? ringPlane(0.34)
+      ? signTriangle(0.34)
       : stickerPiece(cloud(GAS_COLOUR[kind]), 0.16);
 
 function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
@@ -298,12 +287,12 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     if (kind === EffectKind.NOTES) {
       // up and out of the speaker, swaying, tipping as it goes
       m.position.set(Math.sin(u * 6 + i) * 0.12, ease(u) * 0.8, ease(u) * 0.35);
-      if (!comic) m.rotation.z = Math.sin(u * 5 + i) * 0.4 + wobble * BOIL_TURN_RAD * 2;
+      m.rotation.z = Math.sin(u * 5 + i) * 0.4 + wobble * BOIL_TURN_RAD * 2;
       grow = popping ? 1 : 0.4 + 0.6 * fadeIn;
     } else if (isBass(kind)) {
-      // a square ring the shape of the surround, flying out and growing
+      // a ring flying out of the speaker and growing, tumbling a little so its depth shows
       m.position.set(0, 0, ease(u) * 1.4);
-      if (!comic) m.rotation.z = wobble * BOIL_TURN_RAD;
+      m.rotation.set(Math.sin(u * 4 + i) * 0.35, Math.sin(u * 3 + i * 2) * 0.45, wobble * BOIL_TURN_RAD);
       grow = 0.8 + ease(u) * 1.8;
     } else {
       // a gas cloud: forward and up from the mouth or the horn, back and low from behind, swelling as it goes
