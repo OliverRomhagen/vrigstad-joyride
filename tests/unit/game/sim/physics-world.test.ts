@@ -1136,13 +1136,42 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
-  it('slows a car hard on a 700 kg prop at 90 km/h, and throws the prop on ahead', () => {
+  it('slows a car hard on a 700 kg prop at 90 km/h, as sharing momentum would, and throws the prop on ahead', () => {
     const { speeds, prop } = coastInto(heavy());
-    // the knock takes what momentum gives: 700 · 25 · (1 + e) / (1500 + 700), so 8 m/s and a little more, to about 60 km/h
-    const lowest = Math.min(...speeds.slice(0, 60));
-    expect(lowest).toBeGreaterThan(14);
-    expect(lowest).toBeLessThan(18);
+    // a 1500 kg car keeping its momentum with a 700 kg prop loses 25 · 700 / 2200 ≈ 8 m/s; an elastic knock twice that
+    const lost = 25 - Math.min(...speeds.slice(0, 60));
+    expect(lost).toBeGreaterThan(7);
+    expect(lost).toBeLessThan(16);
     expect(prop.x - 10).toBeGreaterThan(1); // it was pushed on
+  });
+
+  it('counts the knock once, and nothing for a prop pinned against a wall the car keeps driving into', () => {
+    const wall = [10.7, -5, 11, -5, 11, 5, 10.7, 5],
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: flat,
+        props: [heavy()],
+        solids: [{ p: wall, topY: [3, 3, 3, 3] }],
+      }),
+      c = car(0),
+      speed = 3,
+      carKg = PHYSICS.CAR_MASS_KG,
+      most = (700 * speed * carKg) / (carKg + 700); // a knock that leaves the prop at the car's speed
+    let total = 0,
+      late = 0; // from 2 s after the car reaches it (at about 2.3 s), the prop pressed against the wall
+    for (let k = 0; k < 540; k++) {
+      c.x += speed / 60; // the game keeps driving it on, whatever is in the way
+      w.follow([c], null, c, null);
+      w.step();
+      const ns = w.takePushBack(c);
+      expect(ns).toBeLessThanOrEqual(2 * most); // an elastic knock, the prop bouncing off at twice the car's speed
+      total += ns;
+      if (k >= 420) late += ns;
+    }
+    // the knock counts, and a bounce back off the wall; pressed against it after, the prop takes nothing more
+    expect(total).toBeGreaterThan(0);
+    expect(late).toBeLessThan(most / 20); // counted as Rapier reports it, about this much every step
+    w.dispose();
   });
 
   it('lets a car pull away through a fallen lamp post it pushes, foot down', () => {
