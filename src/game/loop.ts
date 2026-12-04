@@ -247,8 +247,8 @@ export class GameLoop {
     if (game.paused) {
       // the scene stands still: draw it as the menu opens, and again only when it changed, rather than every frame
       if (!this.drawnPaused) {
-        this.drawnPaused = true;
         this.draw();
+        this.drawnPaused = true; // after drawing: a frame that threw is tried again
         g.showPaused();
       }
       return;

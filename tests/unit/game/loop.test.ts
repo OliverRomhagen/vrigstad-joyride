@@ -123,4 +123,18 @@ describe('GameLoop', () => {
     frames(3);
     expect(render).toHaveBeenCalledTimes(9);
   });
+
+  it('tries the paused frame again when drawing it threw', () => {
+    const render = vi.fn<() => void>(() => {
+        throw new Error('lost context');
+      }),
+      showPaused = vi.fn(),
+      { frame, game } = makeLoop({ renderer: { render } as unknown as GameLoopDeps['renderer'], showPaused });
+    game.paused = true;
+    expect(() => frame(1000 / 60)).toThrow();
+    render.mockImplementation(() => {});
+    frame(2000 / 60);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(showPaused).toHaveBeenCalledOnce();
+  });
 });
