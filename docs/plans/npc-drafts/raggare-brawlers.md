@@ -28,7 +28,7 @@ Timing is wind-up / how long it lasts / cooldown, in seconds.
 | Tvåvåningsraggarn | **Markslaget** (ground slam) | a circle of 3 m | 1.5 / 0.2 / 8 | knocks you down for 1.5 s, 15 HP | Wagge sways, Conny raises both arms, both shout | get out of the circle; it walks at 60% speed |
 | Tvåvåningsraggarn | **Tutan** (the fart horn) | a 120° wave rolling out to 10 m | 1.2 / 0.6 / 12 | staggers you 0.5 s, shoves you 3 m, no damage | the horn swells, Conny puffs his cheeks | stand behind them |
 | Raggarbrud | **Hårsprejlågan** (hairspray flame) | a 20° cone, 5 m deep | 0.6 / 1.5 / 7 | 6 HP/s | shakes the can (a rattle), then the lighter clicks | she can't turn while it burns: step sideways |
-| Freddie För Tusan | **Rock-Rullen**, his legendary Minigun, and an aura | 15 m round him | — | raggare inside move 20% faster, their cooldowns 20% shorter | you hear his song before you see him | deal with him first, or draw the others out of range |
+| Freddie För Tusan | **Rock-Rullen**, his legendary six-shooter, and an aura | 15 m round him | — | raggare inside move 20% faster, their cooldowns 20% shorter | you hear his song before you see him | deal with him first, or draw the others out of range |
 
 Freddie is the ranged exception: Rock-Rullen fires his song.
 
