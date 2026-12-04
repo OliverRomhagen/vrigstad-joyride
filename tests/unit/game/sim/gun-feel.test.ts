@@ -30,7 +30,9 @@ describe('kickOf', () => {
   });
 
   it('counts every pellet of a pull: the shotgun kicks as hard as the Älgstudsare', () => {
-    expect(kickOf(weapon(WeaponId.HAGELBOSSA))).toBeGreaterThan(kickOf(weapon(WeaponId.LUFTGEVAR)) * 4);
+    const shotgun = kickOf(weapon(WeaponId.HAGELBOSSA));
+    expect(shotgun).toBeGreaterThan(kickOf({ ...weapon(WeaponId.HAGELBOSSA), pellets: 1 }) * 4);
+    expect(shotgun).toBeGreaterThan(kickOf(weapon(WeaponId.ALGSTUDSARE)) * 0.9);
   });
 
   it('keeps within its bounds', () => {
