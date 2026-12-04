@@ -11,7 +11,14 @@ import { boxGeo } from '../../../src/game/render/models';
 import { col } from '../../../src/world/three-legacy';
 import { BodyKind } from './people-model';
 
-export const EffectKind = { NOTES: 'notes', BASS: 'bass', BURP: 'burp', FART: 'fart', HORN: 'horn' } as const;
+export const EffectKind = {
+  NOTES: 'notes',
+  BASS: 'bass',
+  DUNK: 'dunk',
+  BURP: 'burp',
+  FART: 'fart',
+  HORN: 'horn',
+} as const;
 export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
 
 /**
@@ -42,6 +49,7 @@ interface Emitter {
 const EMITTERS: Partial<Record<string, Emitter[]>> = {
   [BodyKind.EPA_SHORT]: [{ kind: EffectKind.NOTES, at: [-0.235, 1.3, 0.2] }], // the DJ's speaker, its front end
   [BodyKind.EPA_KID]: [{ kind: EffectKind.BASS, at: [-0.33, 1.05, 0.3], armed: true }], // the Basbazookan's cone
+  [BodyKind.EPA]: [{ kind: EffectKind.DUNK, at: [-0.27, 0.895, 0.29], armed: true }], // his Dunken 2's speaker
   [BodyKind.RAGGARE]: [{ kind: EffectKind.BURP, at: [0.03, 1.64, 0.16] }], // Wagge burps,
   [BodyKind.RAGGARE_CONNY]: [{ kind: EffectKind.FART, at: [0, 0.82, -0.2] }], // Conny answers from behind
   [BodyKind.RAGGARE_FUSION]: [{ kind: EffectKind.HORN, at: [-0.45, 2.33, 0.24] }], // Wagge's gas out of Conny's horn
@@ -59,17 +67,20 @@ const GAS_COLOUR: Record<string, string> = {
 // the starburst behind each word, in its family's colour: the EPA gang's green, the raggare's fox rust; never gold
 const WORD_FILL: Partial<Record<EffectKind, string>> = {
   [EffectKind.BASS]: BASS_COLOUR,
+  [EffectKind.DUNK]: BASS_COLOUR,
   [EffectKind.BURP]: '#b5562a',
   [EffectKind.FART]: '#b5562a',
   [EffectKind.HORN]: '#b5562a',
 };
 const WORDS: Partial<Record<EffectKind, string>> = {
   [EffectKind.BASS]: 'DUNK!',
+  [EffectKind.DUNK]: 'DUU DUU!',
   [EffectKind.BURP]: 'BÖÖRP!',
   [EffectKind.FART]: 'PRRRT!',
   [EffectKind.HORN]: 'TUUUT!',
 };
 const GAS_GROWTH = 1.8; // how much a gas cloud swells over its life: more, and its outline outgrows the models' ink
+const isBass = (kind: EffectKind) => kind === EffectKind.BASS || kind === EffectKind.DUNK;
 const isGas = (kind: EffectKind) => kind === EffectKind.BURP || kind === EffectKind.FART || kind === EffectKind.HORN;
 
 // ---------- timing ----------
@@ -84,6 +95,8 @@ const GAS_TIMING: Timing = { PERIOD_S: 4.2, LIFE_S: 1.8, PIECES: 6, SPREAD_S: 0.
 const TIMING: Record<EffectKind, Timing> = {
   [EffectKind.NOTES]: { PERIOD_S: 2.4, LIFE_S: 2.2, PIECES: 5, SPREAD_S: 2.4 }, // a steady stream while he plays
   [EffectKind.BASS]: { PERIOD_S: 2.6, LIFE_S: 0.9, PIECES: 3, SPREAD_S: 0.3 }, // a drop: three rings, then a beat
+  // EPA-dunk: four hard beats, DUU DUU DUU DUU, a ring each, then a breath before the next bar
+  [EffectKind.DUNK]: { PERIOD_S: 2.2, LIFE_S: 0.6, PIECES: 4, SPREAD_S: 1.2 },
   [EffectKind.BURP]: GAS_TIMING,
   [EffectKind.FART]: { ...GAS_TIMING, LIFE_S: 2.2, PIECES: 7, SPREAD_S: 0.7 },
   [EffectKind.HORN]: { ...GAS_TIMING, PERIOD_S: 3.4, LIFE_S: 1.4 },
@@ -108,7 +121,7 @@ const paint = (parts: BoxPart[], colour: string): BoxPart[] => parts.map(p => [.
 const boxesOf = (kind: EffectKind, i: number): BoxPart[] =>
   kind === EffectKind.NOTES
     ? paint(NOTE, NOTE_COLOURS[i % NOTE_COLOURS.length])
-    : kind === EffectKind.BASS
+    : isBass(kind)
       ? ring(0.3, 0.025)
       : [[0.08, 0.08, 0.08, 0, 0, 0, GAS_COLOUR[kind]]];
 
@@ -242,11 +255,24 @@ interface RaySet {
   LENGTH_M: number; // how far the longest ray reaches
   WIDTH_M: number; // its base
   LIFE_S: number; // from out to gone
+  BEATS_S?: readonly number[]; // fired again on each of these moments of the loop (s), for a beat; once at 0 without
 }
 const RAYS_RAGGARE = ['#b5562a', '#2b3f60', '#f2f0ea', '#ffffff'];
+// the EPA side's rays led by the gang's green, with white to make it flash and one in black
+const RAYS_EPA = ['#3fd14a', '#3fd14a', '#ffffff', '#3fd14a', '#1d1f22'];
 const RAYS: Partial<Record<EffectKind, RaySet>> = {
+  [EffectKind.DUNK]: {
+    COLOURS: RAYS_EPA,
+    DIR: [0, 0.05, 1],
+    COUNT: 7,
+    SPREAD_RAD: 0.28,
+    LENGTH_M: 1.4,
+    WIDTH_M: 0.05,
+    LIFE_S: 0.28, // short and hard: each beat is gone before the next
+    BEATS_S: [0, 0.3, 0.6, 0.9],
+  },
   [EffectKind.BASS]: {
-    COLOURS: ['#3fd14a', '#1d1f22', '#f28dbb', '#ffffff'],
+    COLOURS: RAYS_EPA,
     DIR: [0, 0, 1],
     COUNT: 10,
     SPREAD_RAD: 0.32,
@@ -296,28 +322,30 @@ function rays(set: RaySet, seed0: number) {
       .crossVectors(main, Math.abs(main.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : _up)
       .normalize(),
     across2 = new THREE.Vector3().crossVectors(main, across);
-  return Array.from({ length: set.COUNT }, (_, i) => {
-    const turn = (i / set.COUNT) * Math.PI * 2 + rnd() * 0.5,
-      off = set.SPREAD_RAD * Math.sqrt(rnd()),
-      dir = main
-        .clone()
-        .multiplyScalar(Math.cos(off))
-        .addScaledVector(across, Math.sin(off) * Math.cos(turn))
-        .addScaledVector(across2, Math.sin(off) * Math.sin(turn))
-        .normalize(),
-      mesh = new THREE.Mesh(RAY_GEO, rayMat(set.COLOURS[i % set.COLOURS.length]));
-    mesh.quaternion.setFromUnitVectors(_up, dir);
-    mesh.userData.shared = true; // the spike and its material are the module's
-    mesh.userData.owned = [];
-    mesh.renderOrder = 1;
-    return {
-      mesh,
-      dir,
-      reach: set.LENGTH_M * (0.55 + rnd() * 0.45),
-      width: set.WIDTH_M * (0.6 + rnd() * 0.8),
-      delay: rnd() * 0.08,
-    };
-  });
+  return (set.BEATS_S ?? [0]).flatMap(beat =>
+    Array.from({ length: set.COUNT }, (_, i) => {
+      const turn = (i / set.COUNT) * Math.PI * 2 + rnd() * 0.5,
+        off = set.SPREAD_RAD * Math.sqrt(rnd()),
+        dir = main
+          .clone()
+          .multiplyScalar(Math.cos(off))
+          .addScaledVector(across, Math.sin(off) * Math.cos(turn))
+          .addScaledVector(across2, Math.sin(off) * Math.sin(turn))
+          .normalize(),
+        mesh = new THREE.Mesh(RAY_GEO, rayMat(set.COLOURS[i % set.COLOURS.length]));
+      mesh.quaternion.setFromUnitVectors(_up, dir);
+      mesh.userData.shared = true; // the spike and its material are the module's
+      mesh.userData.owned = [];
+      mesh.renderOrder = 1;
+      return {
+        mesh,
+        dir,
+        reach: set.LENGTH_M * (0.55 + rnd() * 0.45),
+        width: set.WIDTH_M * (0.6 + rnd() * 0.8),
+        delay: beat + rnd() * 0.06,
+      };
+    }),
+  );
 }
 
 // the bass ring's picture on a flat square facing along the cone (+z), not turned to the camera as a sticker is;
@@ -342,7 +370,7 @@ function stickerPiece(material: THREE.SpriteMaterial, sizeM: number) {
 const comicPiece = (kind: EffectKind, i: number) =>
   kind === EffectKind.NOTES
     ? stickerPiece(note(NOTE_COLOURS[i % NOTE_COLOURS.length]), 0.22)
-    : kind === EffectKind.BASS
+    : isBass(kind)
       ? ringPlane(0.34)
       : stickerPiece(cloud(GAS_COLOUR[kind]), 0.16);
 
@@ -398,7 +426,7 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
       m.position.set(Math.sin(u * 6 + i) * 0.12, ease(u) * 0.8, ease(u) * 0.35);
       if (!comic) m.rotation.z = Math.sin(u * 5 + i) * 0.4 + wobble * BOIL_TURN_RAD * 2;
       grow = popping ? 1 : 0.4 + 0.6 * fadeIn;
-    } else if (kind === EffectKind.BASS) {
+    } else if (isBass(kind)) {
       // a square ring the shape of the surround, flying out and growing
       m.position.set(0, 0, ease(u) * 1.4);
       if (!comic) m.rotation.z = wobble * BOIL_TURN_RAD;
