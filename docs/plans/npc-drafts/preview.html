@@ -1,0 +1,147 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People drafts</title>
+<style>
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #dfe7ea;
+  overflow: hidden;
+  font:
+    14px / 1.3 system-ui,
+    sans-serif;
+  color: #2f363c;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+nav {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+nav a {
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+  background: rgb(255 255 255 / 0.55);
+}
+nav a[aria-current] {
+  background: #2f363c;
+  color: #fff;
+}
+@media (hover: hover) {
+  nav a:not([aria-current]):hover {
+    background: rgb(255 255 255 / 0.8);
+  }
+}
+p {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.55);
+}
+</style>
+<!-- A turntable for the people drafts, drawn roughly as the game draws them (toon bands, ink lines), as the weapon
+     drafts' preview does (#868). Serve it with `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open
+     this file's path. ?variant=now|a|b|c picks one, ?yaw=20&pitch=8 holds one view. -->
+<nav></nav>
+<p></p>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { toonGradient } from '/src/game/render/toon-style.ts';
+import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
+import { draftPerson, KINDS, trianglesOf, VARIANT_NAMES } from './people-model.ts';
+
+const q = new URLSearchParams(location.search);
+const variant = Object.hasOwn(VARIANT_NAMES, q.get('variant')) ? q.get('variant') : 'a';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = srgb('#dfe7ea');
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+const sun = new THREE.DirectionalLight(0xffffff, 0.75 * LEGACY_LIGHT);
+sun.position.set(-1.5, 3, 2);
+scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.3 * LEGACY_LIGHT));
+const gradientMap = toonGradient();
+const ink = new THREE.LineBasicMaterial({ color: col(0x10151c), transparent: true, opacity: 0.67 });
+const toonOf = old =>
+  new THREE.MeshToonMaterial({
+    gradientMap,
+    vertexColors: old.vertexColors,
+    color: old.color,
+    map: old.map ?? null,
+    transparent: old.transparent,
+    opacity: old.opacity,
+    depthWrite: old.depthWrite,
+  });
+const toon = m => {
+  if (!m.isMesh) return;
+  const old = m.material;
+  m.material = Array.isArray(old) ? old.map(toonOf) : toonOf(old);
+  if (!(Array.isArray(old) ? old[0] : old).transparent)
+    m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
+};
+// the four kinds in a row, a metre apart
+const row = new THREE.Group();
+let tris = 0;
+KINDS.forEach((kind, i) => {
+  const person = draftPerson(variant, kind);
+  tris = Math.max(tris, trianglesOf(person));
+  person.position.x = (i - 1.5) * 0.95;
+  person.traverse(toon);
+  row.add(person);
+});
+scene.add(row);
+const nav = document.querySelector('nav');
+for (const [id, name] of Object.entries(VARIANT_NAMES)) {
+  const a = document.createElement('a');
+  a.href = `?variant=${id}`;
+  a.textContent = name;
+  if (id === variant) a.setAttribute('aria-current', 'page');
+  nav.append(a);
+}
+document.querySelector('p').textContent =
+  'Jägare · EPA-raggare · Raggare · Jönköpingsbo — up to ' + tris + ' triangles a person';
+const angle = (key, fallback) => {
+  const v = Number(q.get(key) ?? fallback);
+  return Number.isFinite(v) ? v : fallback;
+};
+const yaw = THREE.MathUtils.degToRad(angle('yaw', 18)),
+  pitch = THREE.MathUtils.degToRad(angle('pitch', 8));
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.95, 0);
+const fit = () => {
+  const w = innerWidth,
+    h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // far enough that the row of four fits the narrower side
+  const dist = Math.max(6.2, 9.5 / camera.aspect);
+  camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  camera.position.multiplyScalar(dist).add(controls.target);
+  camera.updateProjectionMatrix();
+};
+fit();
+addEventListener('resize', fit);
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+  window.__drawn = true;
+});
+</script>

@@ -14,6 +14,7 @@
 # - docs/plans/paintball-pistol/check-floaters.mjs: run by hand, and loads floaters.ts through Vite by its path.
 # - docs/plans/paintball-pistol/floaters.ts: the floater check itself, which check-floaters.mjs loads with Vite's
 #   ssrLoadModule, an import Fallow can't follow.
+# - docs/plans/npc-drafts/people-model.ts: a draft, drawn by preview.html beside it, until it moves into the game.
 entry = [
   "src/map/main.ts",
   "tools/trailer/inpage.js",
@@ -23,6 +24,7 @@ entry = [
   "docs/plans/paintball-pistol/comic-fx.ts",
   "docs/plans/paintball-pistol/check-floaters.mjs",
   "docs/plans/paintball-pistol/floaters.ts",
+  "docs/plans/npc-drafts/people-model.ts",
 ]
 
 # wiki/package.json's scripts run svelte-kit, which the wiki's own packages provide (npm ci --prefix wiki). `npm run check`
