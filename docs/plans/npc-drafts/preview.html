@@ -395,7 +395,8 @@ const COUNTER = [
   [1.06, 0.08, 0.02, 0, 0.92, 0.71, '#f2c230'], // a stripe in the sign's yellow
 ];
 function villager(variant, kind) {
-  const p = draftPerson(variant, kind, state.edges),
+  // the day keeper's hagelbössa is her own, built into her; it comes up with the switch, weapon drafts or not
+  const p = draftPerson(variant, kind, state.edges, state.armed && kind === K.KIOSK_KEEPER),
     armed = state.armed && variant === 'd' && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
   if (KEEPERS.has(kind)) p.add(new THREE.Mesh(boxGeo(COUNTER), paintMat));
