@@ -245,9 +245,10 @@ export class GameLoop {
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
     this.last = now;
     if (game.paused) {
-      // the scene stands still: draw it as the menu opens, and again only when it changed, rather than every frame
+      // the scene stands still: draw it as the menu opens, and again only when it changed, rather than every frame. The whole
+      // frame, with no time passing, so what the console changed shows too: the lamps after a `time`, a car after a `go`
       if (!this.drawnPaused) {
-        this.draw();
+        this.drawFrame(now, 0, 0);
         this.drawnPaused = true; // after drawing: a frame that threw is tried again
         g.showPaused();
       }
@@ -370,7 +371,7 @@ export class GameLoop {
     if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
   }
 
-  /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. */
+  /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. dt is 0 while paused. */
   private drawFrame(now: number, dt: number, steppedS: number) {
     const g = this.g,
       { game, player, cars } = g,
@@ -429,7 +430,7 @@ export class GameLoop {
     // HUD
     g.drawHearts(dt);
     g.updateHud(dt);
-    if (!g.toasting && this.laterLine && game.titleCardT <= 0) {
+    if (!g.toasting && this.laterLine && game.titleCardT <= 0 && !game.paused) {
       g.toast(this.laterLine, 3);
       this.laterLine = null;
     }

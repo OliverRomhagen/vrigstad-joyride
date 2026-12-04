@@ -4,7 +4,7 @@
 // dark can light a lamp, update() returns after one comparison, and it uploads colours only on a frame one changed.
 // Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
-import { LAMP_ON_DARK, type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '#game/street-lamps';
+import { LAMP_ON_DARK, type Lamp, LampFault, type LampLight, landLamp, newLamp, stepLamp } from '#game/street-lamps';
 import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
 
@@ -228,6 +228,12 @@ export class StreetLights {
       this.poolColour.needsUpdate = this.haloColour.needsUpdate = true;
     }
     this.pools.visible = this.halos.visible = on > 0;
+  }
+
+  /** Lands every lamp where it would be long after the dark reached `dark` (landLamp); the next update draws them. */
+  land(dark: number, timeS: number) {
+    for (const lamp of this.lamps) landLamp(lamp, dark, timeS);
+    this.awake = true; // so the next update draws them, lit or dark
   }
 
   /**

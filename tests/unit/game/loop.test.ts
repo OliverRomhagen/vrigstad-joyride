@@ -124,6 +124,22 @@ describe('GameLoop', () => {
     expect(render).toHaveBeenCalledTimes(9);
   });
 
+  it('draws the whole frame while paused, with no time passing, so the lamps and a moved car show', () => {
+    const updateVehicles = vi.fn(),
+      stepDay = vi.fn(),
+      { loop, frame, game } = makeLoop({ updateVehicles, stepDay });
+    frame(1000 / 60);
+    game.paused = true;
+    updateVehicles.mockClear();
+    stepDay.mockClear();
+    frame(2000 / 60);
+    loop.redraw(); // as a console command does
+    frame(3000 / 60);
+    expect(updateVehicles).toHaveBeenCalledTimes(2);
+    expect(updateVehicles.mock.calls.every(([, dt]) => dt === 0)).toBe(true);
+    expect(stepDay).not.toHaveBeenCalled();
+  });
+
   it('tries the paused frame again when drawing it threw', () => {
     const render = vi.fn<() => void>(() => {
         throw new Error('lost context');
