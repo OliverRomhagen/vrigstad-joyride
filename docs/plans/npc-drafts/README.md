@@ -142,16 +142,40 @@ kind has (the jägare and the child to the knee, the man from Jönköping barely
 lighter or darker than its neighbours, so flat colour reads as worn cloth. No texture and no shader of our own, so it
 draws the same on WebGL and WebGPU and costs nothing per frame.
 
-### Rounder: a reference, not decided
+### Softer edges: a reference, not decided
 
 How the box people and the game's realistic cars come together is decided once the people are in the game. For
-reference, the workbench's **Rounder (option 2)** switch (`?round`) rebuilds every person of D with rounded edges:
-the radius is a share of each part's thinnest side, so a head rounds more than an arm, and parts under 4 cm (a face's
-plates, straps) stay sharp. They read softer and closer to the Volvo, and keep their outlines. It costs about 19 times
-the triangles (the jägare 468 to 8,820), so in the game it would be the close-up level of detail only, with boxes
-further off. More detail up close, the other half of option 2, isn't drawn.
+reference, the workbench's **Edges** choice (`?edges=`) rebuilds every person of D two ways. Parts under 4 cm (a
+face's plates, straps) stay sharp in both.
 
+- **Bevelled heads, hands, shoes** (`bevel`): one flat cut along every edge and corner, only where the eye reads a
+  person as blocky: the head, every skin-coloured part and whatever stands on the ground. About 1.7 times the
+  triangles (the jägare 468 to 788).
+- **Rounder, all over** (`round`): every part's edges rounded, the radius a share of its thinnest side. Softer still,
+  but about 19 times the triangles (the jägare 468 to 8,820): not worth it, as decided.
+
+More detail up close, the other half of option 2, isn't drawn.
+
+![The jägare, bevelled](bevel-jagare.png)
 ![The jägare, rounder](rounder-jagare.png)
+
+### The kiosk keeper after dark
+
+The night side of the keeper from #717, who sells you your first puffra from under the counter: the same height, the
+same red cap with the yellow brim and the price sticker, so you know her from across Torget, pulled down to her brows
+now. A navy gilet with its collar up over the white apron, one shoulder dropped with that hand already under the
+counter, the other hand cupped beside a mouth that talks out of its corner. Square by day, lopsided by night. Under
+Special NPCs, alone or beside her day self. From the `art-director` agent's design.
+
+![The kiosk keeper by day and after dark](kiosk-keeper-day-night.png)
+
+### Every car, and the game's props
+
+**In context** has a street scene for every car the game has (each GLB in the vehicle registry, and the tractor the
+game builds in code), with a few of the game's street props along the kerb: a lamp, a bench, a bin, a mailbox stand
+and a silage bale. **Props** shows each piece of street furniture on its own, or all of them in a row. The game's
+other props (the kiosk, Skroten's workshop and yard, the shooting range, the trees) aren't in it yet: most are built
+inside their scenes' classes and would need exporting from the game's code first.
 
 ## The two tests
 
