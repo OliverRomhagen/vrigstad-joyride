@@ -103,6 +103,12 @@ canvas {
 .options label:has(input:disabled) {
   opacity: 0.5;
 }
+.options .cost {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #5b646b;
+  font-variant-numeric: tabular-nums;
+}
 .options small {
   display: block;
   color: #5b646b;
@@ -154,7 +160,7 @@ canvas {
      one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?effects=off and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
+     weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?effects=off, ?fx=soft|inked|mixed and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
      The weapons come from the weapon drafts (#868) when they're on this branch; without them, their switch is off. -->
 <nav class="menu"></nav>
 <aside class="options"></aside>
@@ -174,7 +180,7 @@ import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
-import { effectsFor, TICK_EFFECTS } from './effects-model.ts';
+import { EFFECT_STYLE_NAMES, EffectStyle, effectsFor, TICK_EFFECTS } from './effects-model.ts';
 import { BodyKind, draftPerson, EDGES_NAMES, Edges, KINDS, kindName, kindsOf, trianglesOf } from './people-model.ts';
 
 const K = BodyKind;
@@ -342,6 +348,7 @@ const ARMED = {
 // cloth looking better on the drafts' own copy than they would in the game).
 const coarse = matchMedia('(pointer: coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.info.autoReset = false; // counted over the toon pass's several renders, reset once a frame
 setUpRenderer(renderer, coarse);
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
@@ -370,6 +377,7 @@ const state = {
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
   effects: q.get('effects') !== 'off', // on unless asked off: they're part of the people
+  fx: Object.values(EffectStyle).includes(q.get('fx')) ? q.get('fx') : EffectStyle.COMIC,
   edges: Object.values(Edges).includes(q.get('edges')) ? q.get('edges') : Edges.BOX,
 };
 // every mesh casts and takes shadows, as the game's close-up models do; the blob shadow isn't drawn with the sun's
@@ -399,7 +407,7 @@ function villager(variant, kind) {
   const p = draftPerson(variant, kind, state.edges, state.armed && OWN_WEAPON.has(kind)),
     armed = state.armed && variant === 'd' && ARMED[kind];
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
-  const fx = state.effects && effectsFor(kind, state.armed);
+  const fx = state.effects && effectsFor(kind, state.armed, state.fx);
   if (fx) p.add(fx);
   if (KEEPERS.has(kind)) p.add(new THREE.Mesh(boxGeo(COUNTER), paintMat));
   if (armed) {
@@ -599,6 +607,7 @@ const _seenFrom = new THREE.Vector3(),
   _size = new THREE.Vector3();
 let shown = null;
 let ticking = []; // the shown people's effects, moved every frame
+let effectRoots = []; // and the groups they're in, hidden in the silhouette test
 
 // The page's own models get shadows here; a part whose builder already chose (the car, the house) keeps its choice.
 function prepareTree(o) {
@@ -661,12 +670,19 @@ async function show() {
   shown = built.model;
   prepareTree(shown);
   ticking = [];
-  shown.traverse(o => o.userData[TICK_EFFECTS] && ticking.push(o.userData[TICK_EFFECTS]));
+  effectRoots = [];
+  shown.traverse(o => {
+    if (!o.userData[TICK_EFFECTS]) return;
+    ticking.push(o.userData[TICK_EFFECTS]);
+    effectRoots.push(o);
+  });
   stage.add(shown);
   renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
   // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
   grid.visible = !built.weapon && !built.unknown && !built.context && state.test !== Test.SILHOUETTE;
-  edgesChoice.hidden = !EDGE_VIEWS.some(view => state.id.startsWith(view));
+  const peopleView = EDGE_VIEWS.some(view => state.id.startsWith(view));
+  edgesChoice.hidden = !peopleView;
+  fxChoice.hidden = !peopleView || !state.effects;
   for (const [linkId, link] of links)
     if (linkId === state.id) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -748,6 +764,7 @@ function save() {
   state.test === Test.COLOUR ? q.delete('test') : q.set('test', state.test);
   state.edges === Edges.BOX ? q.delete('edges') : q.set('edges', state.edges);
   state.effects ? q.delete('effects') : q.set('effects', 'off');
+  state.fx === EffectStyle.COMIC ? q.delete('fx') : q.set('fx', state.fx);
   history.replaceState(null, '', `?${q}`.replaceAll('=&', '&').replace(/=$/, ''));
 }
 const options = document.querySelector('.options');
@@ -796,24 +813,31 @@ const radios = Object.entries({ [Test.COLOUR]: 'Colour', [Test.SILHOUETTE]: 'Sil
 );
 // the edges apply only to the people (the D bodies), alone, in a group or in a street scene: hidden elsewhere
 const EDGE_VIEWS = ['p:', 'g:', 'ctx:'];
-const edgesChoice = fieldset(
-  'Edges',
-  ...Object.entries(EDGES_NAMES).map(([value, label]) => {
-    const l = document.createElement('label'),
-      input = document.createElement('input');
-    input.type = 'radio';
-    input.name = 'edges';
-    input.value = value;
-    input.checked = state.edges === value;
-    input.addEventListener('change', () => {
-      state.edges = value;
-      save();
-      show();
-    });
-    l.append(input, label);
-    return l;
-  }),
-);
+// a choice of one value of state[key], from a map of value to label, rebuilding the view on a change
+const choice = (title, key, names) =>
+  fieldset(
+    title,
+    ...Object.entries(names).map(([value, label]) => {
+      const l = document.createElement('label'),
+        input = document.createElement('input');
+      input.type = 'radio';
+      input.name = key;
+      input.value = value;
+      input.checked = state[key] === value;
+      input.addEventListener('change', () => {
+        state[key] = value;
+        save();
+        show();
+      });
+      l.append(input, label);
+      return l;
+    }),
+  );
+const edgesChoice = choice('Edges', 'edges', EDGES_NAMES);
+const fxChoice = choice('Effects look', 'fx', EFFECT_STYLE_NAMES);
+// what the view costs to draw, every frame: the draw calls and triangles of every pass, ink included
+const cost = document.createElement('p');
+cost.className = 'cost';
 options.append(
   fieldset(
     'Show',
@@ -823,6 +847,8 @@ options.append(
   ),
   fieldset('Test', ...radios),
   edgesChoice,
+  fxChoice,
+  cost,
 );
 
 // ---------- go ----------
@@ -845,10 +871,14 @@ renderer.setAnimationLoop(() => {
   // the silhouette test: everything in black, no ink, no floor; otherwise the game's own toon pass and ink
   const silhouette = state.test === Test.SILHOUETTE;
   scene.overrideMaterial = silhouette ? black : null;
+  for (const fx of effectRoots) fx.visible = !silhouette; // the stickers aren't meshes, so black wouldn't cover them
   toonStyle.ink = !silhouette;
   ground.visible = !silhouette && !lawn; // a lawn takes its own shadows; both would draw each one twice
   windowFrames?.update(camera.position.x, camera.position.z);
+  renderer.info.reset();
   toonStyle.render(scene, camera);
+  const { calls, triangles } = renderer.info.render;
+  cost.textContent = `${calls} draw calls · ${triangles.toLocaleString('en')} triangles`;
   window.__drawn = true;
 });
 </script>
