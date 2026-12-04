@@ -48,3 +48,5 @@ The first full-screen pass in TSL, so this is the shape later ones (#502's ink, 
 - Instancing the crowd ([#859](https://github.com/OliverRomhagen/vrigstad-joyride/issues/859)): this makes it possible, it doesn't do it.
 - The WebGL game: it keeps today's lines until WebGPU is everyone's renderer.
 - Lines on terrain and trees, and the bold style: later, with #502.
+- Fading creases on thin many-sided parts (hoses, legs, aerials): left for when the drafted weapons go into the game, which have them; the game today draws the same lines on its few cylinders as the per-mesh lines do.
+- The sun's streaks as a step of the pipeline: they're drawn today in a small pass of their own and blended over the inked frame, which works; a later full-screen effect is a step on the same pipeline.
