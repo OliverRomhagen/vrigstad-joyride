@@ -4,6 +4,7 @@ import {
   changeTo,
   DEFAULT_SLOTS,
   FAN_ITEM_TURN,
+  FAN_MARGIN_TURN,
   heldSlot,
   type Loadout,
   type LoadoutHistory,
@@ -114,10 +115,15 @@ describe('the ammo fan', () => {
     expect(pointedFan(...at(0.25 - FAN_ITEM_TURN), 0.25, 3)).toBe(0);
     expect(pointedFan(...at(0.25 + FAN_ITEM_TURN), 0.25, 3)).toBe(2);
   });
-  it("takes an end's ammo past that end, also across the top of the wheel", () => {
-    expect(pointedFan(...at(0.45), 0.25, 3)).toBe(2);
+  it("takes an end's ammo a little past that end, also across the top of the wheel", () => {
+    expect(pointedFan(...at(0.4), 0.25, 3)).toBe(2);
     expect(pointedFan(...at(0.95), 0, 3)).toBe(0); // just left of the top: before the first slot's middle
     expect(pointedFan(...at(0.05), 0, 3)).toBe(2);
+  });
+  it('points away from the fan further round, such as on the far side of the wheel', () => {
+    expect(pointedFan(...at(0.75), 0.25, 3)).toBe(-1);
+    expect(pointedFan(...at(0.25 + 1.5 * FAN_ITEM_TURN + FAN_MARGIN_TURN + 0.01), 0.25, 3)).toBe(-1);
+    expect(pointedFan(...at(0.5), 0, 3)).toBe(-1);
   });
   it('points at nothing with no ammo to fan out', () => {
     expect(pointedFan(...at(0), 0, 0)).toBe(-1);

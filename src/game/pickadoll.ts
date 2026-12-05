@@ -523,12 +523,12 @@ export class Pickadoll {
     const n = this.slots.length,
       far = Math.hypot(p.x, p.y) > FAN_FROM_PX;
     let index = pointedSlot(p.x, p.y, n, WHEEL_DEAD_PX);
-    // out in the open fan, the pointer stays on its slot and picks an ammo; back on the ring, on another slot, the
-    // fan folds away
-    if (fan && far) index = this.wheelPointed;
-    else if (fan && index !== this.wheelPointed) this.wheel.closeFan();
+    // out in the open fan, the pointer stays on its slot and picks an ammo; on another slot, back on the ring or far
+    // out on another side of the wheel, the fan folds away
     const fanIndex =
-      fan && far && this.wheel.fanOpen ? pointedFan(p.x, p.y, index / n, this.wheelAmmos[index].length) : -1;
+      fan && far ? pointedFan(p.x, p.y, this.wheelPointed / n, this.wheelAmmos[this.wheelPointed].length) : -1;
+    if (fanIndex >= 0) index = this.wheelPointed;
+    else if (fan && (far || index !== this.wheelPointed)) this.wheel.closeFan();
     // a finger covers the slice it moves onto: a tick under it says it changed (Android; iOS has no vibrate)
     if (isTouch && (index !== this.wheelPointed || fanIndex !== this.fanPointed) && (index >= 0 || fanIndex >= 0))
       navigator.vibrate?.(WHEEL_TICK_MS);
