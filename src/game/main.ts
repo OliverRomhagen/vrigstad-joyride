@@ -19,37 +19,37 @@ import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { type RapierLabState, startRapierLab } from './rapier-lab';
-import { grainAsLab, LabFlags } from '../lab/flags';
+import { grainAsLab, LabFlags } from '#lab/flags';
 import { registerUrlCommand } from './url-commands';
-import { registerLabCommands } from '../lab/lab-commands';
+import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
 import { CoordsLine } from './coords-line';
 import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
-import { BridgeIndex } from '../world/bridges';
-import { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '../world/data';
-import { Heightfield } from '../world/heightfield';
-import { clamp, wrap } from '../world/math';
-import { col } from '../world/three-legacy';
-import { makeRnd } from '../world/random';
-import { nodeKey, RoadNetwork } from '../world/roads';
-import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '../world/streetscape';
-import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
-import { FURNITURE_OVERRIDES } from '../world/furniture/overrides';
-import { furnitureExclusions, lampEmitters, placeFurniture } from '../world/furniture/placement';
-import { StreetFurniture } from '../world/mesh/street-furniture';
-import { DetailLevel } from '../world/mesh/tree-models';
-import { VegetationQuality, VegetationRenderer } from '../world/mesh/vegetation-renderer';
-import { crownRadiusM, placeVegetation, VegetationContext } from '../world/vegetation';
-import { VEGETATION_PALETTE } from '../world/vegetation-palette';
-import { classifyStreetscape, sideSpecOf } from '../world/streetscape-rules';
+import { BridgeIndex } from '#world/bridges';
+import { BuildingIndex } from '#world/buildings';
+import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { clamp, wrap } from '#world/math';
+import { col } from '#world/three-legacy';
+import { makeRnd } from '#world/random';
+import { nodeKey, RoadNetwork } from '#world/roads';
+import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '#world/streetscape';
+import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
+import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
+import { furnitureExclusions, lampEmitters, placeFurniture } from '#world/furniture/placement';
+import { StreetFurniture } from '#world/mesh/street-furniture';
+import { DetailLevel } from '#world/mesh/tree-models';
+import { VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
+import { crownRadiusM, placeVegetation, VegetationContext } from '#world/vegetation';
+import { VEGETATION_PALETTE } from '#world/vegetation-palette';
+import { classifyStreetscape, sideSpecOf } from '#world/streetscape-rules';
 import { houseFronts } from '#world/furniture/houses';
 import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
-import { treeSpots } from '../world/trees';
-import { layoutShore } from '../world/shore';
-import { Water } from '../world/water';
-import { WaterBodies } from '../world/water-shapes';
+import { treeSpots } from '#world/trees';
+import { layoutShore } from '#world/shore';
+import { Water } from '#world/water';
+import { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } from './cars';
 import { lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarGlow } from './render/car-glow';
@@ -564,7 +564,7 @@ installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: 
   followCamera: () => windowFrames?.update(camera.position.x, camera.position.z) }, location.search);
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
-  const toonStyle = new ToonStyle(renderer, { coarse });
+  const toonStyle = new ToonStyle(renderer, { coarse, portInk: lab.on('webgpu') && gpu ? gpu.portInk : undefined });   // ?lab=webgpu: the ink's pull in TSL
   toonStyle.ink = settings.get(SETTINGS.OUTLINES);
   settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there
   loop.drawThrough(toonStyle);
@@ -583,7 +583,7 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get consoleOpen() { return devcon.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=webgpu: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
-if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
+if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
