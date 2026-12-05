@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Sky } from '#game/render/sky';
 import { StreetLights } from '#game/render/street-lights';
 import { SunStreaks } from '#game/render/sun-streaks';
-import { holdOutputOff, portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
+import { holdOutputOff, portMeshes, portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
 import { DEFAULT_CLOUDS } from '#world/clouds';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
@@ -31,6 +31,19 @@ function stage() {
   scene.add(sky.mesh, water, plain, custom);
   return { scene, sky, lake, water, plain, custom };
 }
+
+describe('portMeshes (the map with ?lab=webgpu)', () => {
+  it('swaps the water for its TSL port and hides an unported shader, in a scene with no sky', () => {
+    const { lake, water, plain, custom } = stage();
+    const scene = new THREE.Scene();
+    scene.add(water, plain, custom);
+    const plainMaterial = plain.material;
+    expect(portMeshes(scene, [lake])).toEqual(['unported']);
+    expect(water.material).toBeInstanceOf(WaterNodeMaterial);
+    expect(plain.material).toBe(plainMaterial);
+    expect(custom.visible).toBe(false);
+  });
+});
 
 describe('portScene (?lab=webgpu)', () => {
   it('swaps the sky and the water for their TSL ports, and leaves ordinary materials to the renderer', () => {
