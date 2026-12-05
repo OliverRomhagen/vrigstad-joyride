@@ -237,7 +237,6 @@ const MENU = [
     name: 'Weapons',
     under: [
       ...byMaker,
-      { name: 'Workshop: build your own', id: WORKSHOP },
       { name: 'Melee', under: [{ name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) }] },
       {
         name: 'Thrown',
@@ -390,7 +389,8 @@ function show(id) {
 
 // ---------- the workshop: a choice per slot, any part with any other ----------
 let build = buildFrom(q.get('build'));
-// the menu's key for what is shown: a draft's id, or a default build left as it is, or the workshop once it's changed
+// the menu's key for what is shown: a draft's id, or a default build left as it is; a build of your own has no entry, so
+// the menu marks nothing for it
 function currentKey(id) {
   if (id !== WORKSHOP) return id;
   const text = buildText(build),
