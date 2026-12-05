@@ -1,4 +1,4 @@
-// The ink lines' pull towards the camera (toon-style.ts, INK_PULL) for the WebGPU lab (?lab=webgpu, #870). The
+// The ink lines' pull towards the camera (toon-style.ts, INK_PULL) for the WebGPU renderer (#870). The
 // renderer turns the lines' LineBasicMaterial into its own node material by itself, but ignores the GLSL patch that
 // pulls them, so they flicker into the surfaces they sit on. The style makes this material once and never changes it,
 // so it is made here directly, the way the sky and the water are, and handed to the style when it is built.

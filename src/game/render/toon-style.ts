@@ -120,7 +120,7 @@ function portedInk(
     glsl.dispose();
     return ported;
   } catch (err) {
-    console.warn('Lab: webgpu could not port the ink lines', err);
+    console.warn('WebGPU renderer could not port the ink lines', err);
     return glsl;
   }
 }
@@ -158,7 +158,7 @@ export class ToonStyle {
   private readonly inkNearM: number;
   private inkOn = true;
   private readonly eye = new THREE.Vector3(); // the camera, this frame
-  // every line's material: the GLSL one the constructor makes, or its port for ?lab=webgpu's renderer
+  // every line's material: the GLSL one the constructor makes, or its port for the WebGPU renderer
   private readonly inkMaterial: THREE.Material;
   private readonly pullInk = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.vertexShader = shader.vertexShader.replace(
@@ -239,7 +239,7 @@ export class ToonStyle {
 
   /**
    * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M). `portInk`: for a
-   * renderer that ignores the lines' GLSL patch (?lab=webgpu), makes the material that pulls them in its own shader
+   * renderer that ignores the lines' GLSL patch (the WebGPU renderer), makes the material that pulls them in its own shader
    * language. The lines are made with it from the first, so it's never swapped under them. If making the port throws,
    * the lines keep the GLSL material and are drawn unpulled, as the renderer draws them without a port.
    */

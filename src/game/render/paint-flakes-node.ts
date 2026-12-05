@@ -1,4 +1,4 @@
-// The metallic paint's flakes (paint-flakes.ts) for the WebGPU lab (?lab=webgpu, #870). WebGPURenderer ignores the
+// The metallic paint's flakes (paint-flakes.ts) for the WebGPU renderer (#870). WebGPURenderer ignores the
 // GLSL patch, so it draws a flaked paint plain. It turns each ordinary material into a node material of the class its
 // library names for that type, copying the material's fields over, so a flaked material's copy still carries the
 // patch's onBeforeCompile. The classes here stand in for the library's own: they light a material exactly as the
@@ -109,7 +109,7 @@ const STAND_INS = [
 export function drawFlakes(renderer: WebGPURenderer): boolean {
   const classes: unknown = (renderer.library as { materialNodes?: unknown }).materialNodes;
   if (!(classes instanceof Map) || STAND_INS.some(({ type, own }) => classes.get(type) !== own)) {
-    console.warn("Lab: webgpu can't draw the paint flakes: three's material library isn't as in r187");
+    console.warn("WebGPU renderer can't draw the paint flakes: three's material library isn't as in r187");
     return false;
   }
   for (const { type, flaked } of STAND_INS) classes.set(type, flaked);

@@ -7,6 +7,7 @@ import { cameraMoved, FilmGrain } from './presentation/iso800-grain';
 import { AdoptHearts } from './render/adopt-heart';
 import { CatMeshes } from './render/cat-meshes';
 import { PedestrianMeshes } from './render/pedestrian-meshes';
+import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
 import { Banknotes } from './render/banknotes';
 import { DriftFx } from './render/drift-fx';
 import { CIVILIAN_CAR_TYPES, VEHICLES, type VehicleId, vehicleDefinition } from './render/vehicle-registry';
@@ -152,9 +153,8 @@ const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : 
 // ---------- lab: opt-in experiments, switched on with ?lab=<id>,<id> (src/lab/flags.ts) ----------
 // an experiment's code lives where it belongs, and lab.on('<id>') gates it where it's wired in below (#323);
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
-// Read before the renderer, since ?lab=webgpu chooses it: that one starts before the WebGL check below, and if it
-// can't start, the check tests the WebGLRenderer made in its place. That is the one exception: every other experiment
-// starts after the check, so none starts behind the fail screen. One that fails to load or start should only warn.
+// Experiments start after the renderer check below, so none starts behind the fail screen. One that fails to load or
+// start should only warn.
 // The grain is imported statically, not with import(), as it covers the title screen too; it creates nothing while its
 // flag is off. The older ?grain=on (or iso800) is rewritten as ?lab=grain (grainAsLab) before the flags are read
 { const search = grainAsLab(location.search); if (search !== location.search) history.replaceState(history.state, '', location.pathname + search + location.hash); }
@@ -175,28 +175,37 @@ else if (dprParam !== null && forcedPixelRatio === null) console.warn(`?dpr= nee
 // the ratio both renderers draw at; antialias is fixed when a renderer is made, so either decides it from this too,
 // a forced one included, so a measurement at ?dpr=2 costs what a player's 2× screen does
 const drawPixelRatio = forcedPixelRatio ?? pixelRatio(coarse, devicePixelRatio);
-// ?lab=webgpu (#57): three's WebGPURenderer, on WebGPU or its WebGL 2 fallback; a WebGLRenderer if it can't start.
-// It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two capabilities read
-// below and renderer.info, which come from gpu instead. Each use checks lab.on('webgpu') too, though gpu alone would
-// do, so the lab's grep finds every one
-let gpu: import('./render/webgpu-renderer').WebGPUStart | null = null;
-// Start isn't wired until the end of this setup, which without the flag is before the page can take a click. A tap on
-// Start while the WebGPU renderer was starting is kept, and starts the game once it can (#870)
+// three's WebGPURenderer (#876), on WebGPU or its WebGL 2 fallback; a WebGLRenderer if it can't start, until #876
+// retires that too. It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two
+// capabilities read below and renderer.info, which come from gpu instead
+let gpu: WebGPUStart | null = null;
+// Start isn't wired until the end of this setup, which is after the renderer's start. A tap on Start while the
+// renderer was starting is kept, and starts the game once it can (#870)
 let startTap: MouseEvent | null = null;
 const keepStartTap = (e: MouseEvent) => { startTap = e; };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
-if (lab.on('webgpu')) { $('go').addEventListener('click', keepStartTap); ({ gpu, canvas } = await import('./render/webgpu-renderer').then(m => m.startOnCanvas(canvas, location.search, wantsMsaa(drawPixelRatio))).catch(err => { console.warn('Lab: webgpu failed', err); return { gpu: null, canvas }; })); $('go').removeEventListener('click', keepStartTap); }
+$('go').addEventListener('click', keepStartTap);
+({ gpu, canvas } = await startOnCanvas(canvas, location.search, wantsMsaa(drawPixelRatio)));
+$('go').removeEventListener('click', keepStartTap);
 let renderer: THREE.WebGLRenderer;
-try { renderer = lab.on('webgpu') && gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(drawPixelRatio) }); }
+try { renderer = gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(drawPixelRatio) }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 // a phone can drop the WebGL context when the app is in the background (#69): without this the canvas freezes black.
 // preventDefault is what lets the browser restore it; the game's GPU resources are many, so a restore reloads the page.
 // The 'lost' class hides all else in #stage, so a menu that opens later (Esc) can't cover the message
-canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); $('fail').textContent = 'The graphics were interrupted. Waiting for them to come back…'; $('fail').hidden = false; $('stage').classList.add('lost'); });
+const showGraphicsLost = () => { $('fail').textContent = 'The graphics were interrupted. Waiting for them to come back…'; $('fail').hidden = false; $('stage').classList.add('lost'); };
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showGraphicsLost(); });
 canvas.addEventListener('webglcontextrestored', () => location.reload());
+// WebGPU loses its device instead, which three reports through onDeviceLost (its own handler stops the drawing), and
+// a lost device never comes back: the page reloads once it's in view again
+if (gpu) {
+  const r = gpu.renderer, stopDrawing = r.onDeviceLost.bind(r);
+  const reloadInView = () => { if (document.visibilityState === 'visible') location.reload(); };
+  r.onDeviceLost = info => { stopDrawing(info); showGraphicsLost(); document.addEventListener('visibilitychange', reloadInView); reloadInView(); };
+}
 setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
-const maxAnisotropy = lab.on('webgpu') && gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
+const maxAnisotropy = gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
 // ?lab=grain lays the ISO 800 grain over the whole page; static, as it covers the title screen too
@@ -222,7 +231,7 @@ function stepDay(dt: number) { if (game.started && stepClock(dayClock, dayPace, 
 function updateDaylight(dt: number) { if (dayMoved) { dayMoved = false; daylight.apply(skyAt(dayClock, sky)); } waterLook.tick(dt, daylight.sunIntensity > 0 ? sun.intensity / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
 
 // ---------- ground texture (also feeds the minimap: src/game/render/ground-texture.ts) ----------
-const ground = new GroundTexture(D, { coarse, maxTextureSize: lab.on('webgpu') && gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize, maxAnisotropy, shore });
+const ground = new GroundTexture(D, { coarse, maxTextureSize: gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize, maxAnisotropy, shore });
 const { canvas: tex2d, texture, K, Px, Pz } = ground;
 
 // ---------- terrain (its mesh, and the roads', buildings', streetscape's and trees': src/game/render/world-meshes.ts) ----------
@@ -308,7 +317,7 @@ const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).g
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
 const DEBUG_FPS = new URLSearchParams(location.search).get('debug') === DebugView.FPS; // ?debug=fps shows the frame times from the start
 if (DEBUG_FPS && !DEV) console.warn('?debug=fps works in dev mode only: add ?dev');
-const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__, { shown: DEBUG_FPS, renderer: lab.on('webgpu') && gpu ? gpu.backend : RendererKind.WEBGL, canvas, pixelRatio: () => renderer.getPixelRatio(), clipboard: navigator.clipboard }) : null;
+const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__, { shown: DEBUG_FPS, renderer: gpu ? gpu.backend : RendererKind.WEBGL, canvas, pixelRatio: () => renderer.getPixelRatio(), clipboard: navigator.clipboard }) : null;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // gameplay numbers (#217): the cars' are in the registry so far. In dev mode, ?tune=driving.grip:8,vehicle.volvo.top-speed:45
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)
@@ -338,7 +347,7 @@ const shake = cameraRig.shake;
 const grainPos = new THREE.Vector3(), grainQuat = new THREE.Quaternion();
 // the driver's view (#473), with ?lab=cockpit: V in a car puts the camera in the driver's seat, after the rig has placed it
 let cockpit: Cockpit | null = null;   // a type-only import: the module itself loads below, only with the flag
-if (lab.on('cockpit')) import('./render/cockpit').then(m => { cockpit = new m.Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, clipGroup: lab.on('webgpu') && gpu ? gpu.clipGroup : null, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color), modelCab: c => { const d = vehicleVisuals.definition(c); return d && 'cab' in d ? d.cab : undefined; } }); }).catch(err => console.warn('Lab: cockpit failed', err));
+if (lab.on('cockpit')) import('./render/cockpit').then(m => { cockpit = new m.Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, clipGroup: gpu ? gpu.clipGroup : null, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color), modelCab: c => { const d = vehicleVisuals.definition(c); return d && 'cab' in d ? d.cab : undefined; } }); }).catch(err => console.warn('Lab: cockpit failed', err));
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
@@ -603,7 +612,7 @@ const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: 
   stepDay, updateTrisslott: dt => trisslott.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
-  timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, lab.on('webgpu') && gpu ? gpu.info : renderer.info); }, showPaused: () => debugOverlay?.pause(lab.on('webgpu') && gpu ? gpu.info : renderer.info) });
+  timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, gpu ? gpu.info : renderer.info); }, showPaused: () => debugOverlay?.pause(gpu ? gpu.info : renderer.info) });
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 $('go').addEventListener('click', loop.startGame);
 commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // the console can be open when the Menu button pauses: show what a command changed (time, go, car, tp, …)
@@ -615,7 +624,7 @@ installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: 
   followCamera: () => windowFrames?.update(camera.position.x, camera.position.z) }, location.search);
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
-  const toonStyle = new ToonStyle(renderer, { coarse, portInk: lab.on('webgpu') && gpu ? gpu.portInk : undefined });   // ?lab=webgpu: the ink's pull in TSL
+  const toonStyle = new ToonStyle(renderer, { coarse, portInk: gpu ? gpu.portInk : undefined });   // the ink's pull in TSL, for the WebGPU renderer
   toonStyle.ink = settings.get(SETTINGS.OUTLINES);
   settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there
   loop.drawThrough(toonStyle);
@@ -637,12 +646,12 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
   pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, get god() { return health.god; }, now: () => loop.drawnS, player, world: { groundAt, collide }, crowd, cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get consoleOpen() { return devcon.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
-// ?lab=webgpu: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
-if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
+// the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
+if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
 })();

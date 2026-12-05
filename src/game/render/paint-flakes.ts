@@ -9,7 +9,7 @@ import { isPaintedPanel } from './vehicle-registry';
  * little metalness and a low roughness give the sheen, from the sun's highlight (as #450 found). */
 export const METALLIC_FINISH = { metalness: 0.35, roughness: 0.32 } as const;
 
-/** The flakes' numbers, shared by this patch and the WebGPU lab's port (paint-flakes-node.ts). */
+/** The flakes' numbers, shared by this patch and the WebGPU renderer's port (paint-flakes-node.ts). */
 export const FLAKE = {
   CELLS_PER_M: 90, // flakes about 1 cm across: under a pixel or two at the chase camera, so they glint rather than tile
   TILT: 0.6, // how far a flake turns from the panel's own normal: enough that some face the sun from any view

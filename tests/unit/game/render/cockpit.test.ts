@@ -180,7 +180,7 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     expect(camera.near).toBe(0.8);
   });
 
-  // as ?lab=webgpu's renderer makes one (webgpu-renderer.ts)
+  // as the WebGPU renderer makes one (webgpu-renderer.ts)
   const clipGroup = (planes: THREE.Plane[]) => {
     const group = new ClippingGroup();
     group.clippingPlanes = planes;
