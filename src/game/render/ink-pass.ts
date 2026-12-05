@@ -13,7 +13,8 @@ import {
   If,
   mix,
   mrt,
-  normalView,
+  negateOnBackSide,
+  normalViewGeometry,
   output,
   packNormalToRGB,
   pass,
@@ -30,7 +31,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { BlendMode, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
+import { BlendMode, type NodeBuilder, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import { col, srgb } from '#world/three-legacy';
 import { INK_COLOR, INK_COVERS_KEY, INK_KIND_KEY } from './ink-flag';
@@ -92,9 +93,18 @@ export function screenInk(
   // edge, averaged by the multisampling, still reads as a house's and not as a small thing's
   const inkedFlag: N = kind.greaterThan(0.25).select(float(1), float(0));
   const smallFlag: N = kind.greaterThan(0.25).and(kind.lessThan(0.75)).select(float(1), float(0));
+  // the surface's own normal, without its normal map: a creased line follows the shape, and a normal map's relief on an
+  // inked surface (bricks, roof tiles: #1040, #1041) would otherwise draw crease noise across it. Turned to the camera
+  // on a back face as normalView turns it, so a mesh without a normal map writes what it did
+  // isFlatShading is three's own check (NodeBuilder.js), missing from @types/three
+  const surfaceNormal: N = Fn((builder: NodeBuilder) =>
+    (builder as NodeBuilder & { isFlatShading(): boolean }).isFlatShading()
+      ? normalViewGeometry
+      : negateOnBackSide(normalViewGeometry),
+  )();
   const targets = mrt({
     output,
-    normal: vec4(packNormalToRGB(normalView), covers),
+    normal: vec4(packNormalToRGB(surfaceNormal), covers),
     ink: vec4(inkedFlag, smallFlag, 0, covers),
   });
   // the two targets blend as the material does, so a transparent one (which blends) keeps what's under it
