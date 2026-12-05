@@ -1,32 +1,25 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import {
-  Crowd,
-  type CrowdDeps,
-  MAD_GIVE_UP_M,
-  MAD_S,
-  type Npc,
-  type PersonMesh,
-  SHOVE_HP,
-} from '../../../src/game/pedestrians';
-import type { CarBody } from '../../../src/game/sim/car-body';
-import type { BuildingIndex } from '../../../src/world/buildings';
-import type { RoadLine } from '../../../src/world/roads';
+import { Crowd, type CrowdDeps, MAD_GIVE_UP_M, MAD_S, type Npc, type PersonMesh, SHOVE_HP } from '#game/pedestrians';
+import type { CarBody } from '#game/sim/car-body';
+import type { BuildingIndex } from '#world/buildings';
+import type { RoadLine } from '#world/roads';
 
 const mesh = () =>
   Object.assign(new THREE.Group(), { legs: [new THREE.Object3D(), new THREE.Object3D()] }) as PersonMesh;
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
-type TestCar = CarBody & { v: number };
-const car = (x: number, z: number, v: number): TestCar => ({ x, z, v, h: 0, T: { lengthM: 1.8, widthM: 1.8 } });
+const car = (x: number, z: number): CarBody => ({ x, z, h: 0, T: { lengthM: 1.8, widthM: 1.8 } });
 
 // One footpath along x from -200 to 200 and no roads in the grid (so nothing spawns); the player on foot at the origin.
 function crowd() {
   const toasts: string[] = [],
-    hurts: number[] = [];
+    hurts: number[] = [],
+    shoves: { dx: number; dz: number }[] = [];
   const player = { x: 0, z: 0 },
-    drive = { inCar: false, pcar: null as TestCar | null },
-    cars: TestCar[] = [];
+    // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
+    drive = { inCar: false, hidden: false, knocks: false },
+    cars: CarBody[] = [];
   const path: RoadLine = {
     p: [
       [-200, 0],
@@ -51,17 +44,21 @@ function crowd() {
       n.a += n.dir > 0 ? 0 : 1;
     },
     cars,
+    hit: () => drive.knocks,
     player,
     get inCar() {
       return drive.inCar;
     },
-    get pcar() {
-      return drive.pcar;
+    get hidden() {
+      return drive.hidden;
     },
     toast: msg => {
       toasts.push(msg);
     },
-    hurtPlayer: hp => {
+    shove: (dx, dz, hp) => {
+      shoves.push({ dx, dz });
+      player.x += dx;
+      player.z += dz;
       hurts.push(hp);
     },
   };
@@ -92,29 +89,29 @@ function crowd() {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, cars, toasts, hurts, run };
+  return { c, n, player, drive, cars, toasts, hurts, shoves, run };
 }
 
 describe('pedestrians you drive into', () => {
-  it('get angry when the player hits them fast, and not when they nudge them', () => {
-    const w = crowd(),
-      c = car(30, 1, 2); // within reach: 0.9 m of body and 0.4 m of person, 1 m apart
-    w.cars.push(c);
-    w.drive.pcar = c;
+  it('get angry when a hit knocks them over', () => {
+    const w = crowd();
+    w.cars.push(car(30, 1)); // within reach: 0.9 m of body and 0.4 m of person, 1 m apart
     w.drive.inCar = true;
+    w.drive.knocks = true;
     w.run(0.05);
-    expect(w.n.mad).toBe(0);
-    c.v = 10;
-    w.run(0.05);
-    expect(w.n.mad).toBeGreaterThan(MAD_S - 0.1);
+    expect(w.n.down).toBe(true);
+    expect(w.n.mad).toBe(MAD_S);
     expect(w.toasts).toHaveLength(1);
   });
 
-  it('ignore other cars hitting them', () => {
+  it("stay calm when a car's hit doesn't knock them over: too slow, another car's, or no ragdoll free", () => {
     const w = crowd();
-    w.cars.push(car(30, 1, 10));
+    w.cars.push(car(30, 1));
+    w.drive.inCar = true;
     w.run(0.05);
+    expect(w.n.down).toBeFalsy();
     expect(w.n.mad).toBe(0);
+    expect(w.toasts).toHaveLength(0);
   });
 
   it('run the player down on foot and shove them', () => {
@@ -122,8 +119,18 @@ describe('pedestrians you drive into', () => {
     w.n.mad = MAD_S;
     w.run(8);
     expect(w.hurts[0]).toBe(SHOVE_HP);
-    expect(Math.hypot(w.player.x, w.player.z)).toBeGreaterThan(0.5); // pushed away from where they stood
+    expect(w.shoves[0].dx).toBeLessThan(0); // pushed away from them: they came from the east
+    expect(Math.hypot(w.player.x, w.player.z)).toBeGreaterThan(0.5);
     expect(w.toasts.length).toBeGreaterThan(0);
+  });
+
+  it('give up when the player hides in a safehouse, and shove nobody', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.drive.hidden = true;
+    w.run(8);
+    expect(w.n.mad).toBe(0);
+    expect(w.shoves).toHaveLength(0);
   });
 
   it('give up when the player gets far away, then run back to their path', () => {

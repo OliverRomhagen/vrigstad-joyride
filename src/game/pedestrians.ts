@@ -4,9 +4,9 @@ import type * as THREE from 'three';
 import type { BuildingIndex } from '#world/buildings';
 import type { Label } from '#world/data';
 import { wrap } from '#world/math';
+import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
-import { HIT_MIN_MS } from './sim/ragdoll';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres).
@@ -22,8 +22,8 @@ const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55'
   PANTS = ['#3a3a3a', '#2b3a55', '#4a4038', '#5a6470', '#23272b'],
   HAIR = ['#5a4632', '#2a2320', '#c9a560', '#8a8580', '#7a3f22'];
 
-// Drive into someone faster than HIT_MIN_MS (~15 km/h, the speed that knocks them over) and they come after you once
-// they're up: run you down on foot and shove you. Calmed down, they run back to their path as after getting up (lost).
+// Knock someone over with your car (the ragdolls decide what counts) and they come after you once they're up: run you
+// down on foot and shove you. Calmed down, they run back to their path as after getting up (lost).
 export const MAD_S = 20; // how long they stay angry after the last hit (s)
 const MAD_RUN_MS = 5.5; // their chase speed (m/s): faster than your walk (4.6), slower than your sprint (8)
 export const MAD_GIVE_UP_M = 60; // they give up when you get this far away
@@ -88,12 +88,13 @@ export interface CrowdDeps {
   cars: readonly CarBody[];
   /** a car drives into n: true takes n out of the crowd's hands (n.down) instead of pushing them aside. Unset, everyone is pushed. */
   readonly hit?: ((n: Npc, car: Point) => boolean) | null;
-  readonly player: Point; // an angry pedestrian shoves it
+  readonly player: Point; // angry pedestrians run at it
   readonly inCar: boolean;
-  /** the car the player drives: its hits make people angry */
-  readonly pcar: (CarBody & { v: number }) | null;
+  /** the player is out of reach, in a safehouse: angry pedestrians give up */
+  readonly hidden: boolean;
   toast(msg: string): void;
-  hurtPlayer(hp: number): void;
+  /** an angry pedestrian pushes the player (dx, dz) metres and takes hp health; the game keeps the player out of walls */
+  shove(dx: number, dz: number, hp: number): void;
 }
 
 /** The pedestrians around the player: a crowd as busy as the area, walking the streets and paths. */
@@ -111,6 +112,7 @@ export class Crowd {
   private npcT = 0; // s until the next spawn check
   private npcX = 1e9; // where the player was at the last spawn check (m)
   private npcZ = 1e9;
+  private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
 
   constructor(g: CrowdDeps) {
     this.g = g;
@@ -206,13 +208,17 @@ export class Crowd {
     }
   }
 
+  private line(lines: readonly string[]): string {
+    return lines[Math.floor(this.lineRnd() * lines.length)];
+  }
+
   private dress(shirt: string, pants: string, hair: string) {
     return { look: { shirt, pants, hair }, mesh: this.g.personParts(shirt, pants, hair) };
   }
 
   private updateNpc(n: Npc, dt: number) {
     if (n.down) return;
-    const { rnd, pick, advance, cars, hit, player, inCar, pcar, walkOffset, toast, hurtPlayer } = this.g,
+    const { rnd, advance, cars, hit, player, inCar, hidden, walkOffset, toast, shove } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
@@ -256,17 +262,15 @@ export class Crowd {
       const ex = player.x - n.x,
         ez = player.z - n.z,
         d = Math.hypot(ex, ez);
-      if (d > MAD_GIVE_UP_M) n.mad = 0;
+      if (d > MAD_GIVE_UP_M || hidden) n.mad = 0;
       else if (d > SHOVE_REACH_M) {
         const s = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt) / d;
         n.x += ex * s;
         n.z += ez * s;
       } else if (!inCar && n.cool <= 0 && d > 0.01) {
         n.cool = SHOVE_COOL_S;
-        player.x += (ex / d) * SHOVE_PUSH_M;
-        player.z += (ez / d) * SHOVE_PUSH_M;
-        hurtPlayer(SHOVE_HP);
-        toast(pick(SHOVE_LINES));
+        shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP);
+        toast(this.line(SHOVE_LINES));
       }
       if (n.mad <= 0) n.lost = LOST_MAX_S;
     } else if (n.lost) {
@@ -298,11 +302,10 @@ export class Crowd {
         d = Math.hypot(ex, ez),
         apart = bodyRadius(c) + PERSON_RADIUS_M;
       if (d < apart && d > 0.01) {
-        if (c === pcar && Math.abs(pcar.v) > HIT_MIN_MS) {
-          if (n.mad <= 0) toast(pick(MAD_LINES));
-          n.mad = MAD_S;
-        }
         if (hit?.(n, c)) {
+          // knocked over by your car: angry once they're up (another hit starts the time again)
+          if (n.mad <= 0) toast(this.line(MAD_LINES));
+          n.mad = MAD_S;
           n.down = true;
           return;
         }
