@@ -22,7 +22,7 @@ import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
 import { makeRnd } from '#world/random';
-import { RoadNetwork } from '#world/roads';
+import { nodeKey, RoadNetwork } from '#world/roads';
 import { Water } from '#world/water';
 import { centred, makeWorld, square } from '../world/fixture';
 
@@ -433,6 +433,22 @@ describe('traffic', () => {
       expect(exits).toBeGreaterThan(10);
     });
 
+    it('goes on round more often than it leaves where the ring closes', () => {
+      for (const [ow, a, dir] of [
+        [OneWay.FORWARD, 3, 1],
+        [OneWay.BACKWARD, 1, -1],
+      ] as const) {
+        const { cars } = fleet({ r: [ARM, { ...RING, ow }] });
+        let exits = 0;
+        for (let i = 0; i < 1000; i++) {
+          const at = { ri: 1, a, dir }; // the next vertex is where the ring closes, and the arm joins
+          cars.advance(at);
+          if (at.ri === 0) exits++;
+        }
+        expect(exits / 1000).toBeLessThan(0.25); // 0.35 × ½ ≈ 17.5%; half the time without straight on
+      }
+    });
+
     it('follows a way tagged against its own direction', () => {
       const { dirs, exits } = roundTheRing(OneWay.BACKWARD);
       expect(dirs).toEqual([-1]);
@@ -450,7 +466,7 @@ describe('traffic', () => {
     it('lets a walker go against it', () => {
       const { cars } = fleet({ r: [RING] });
       const at = { ri: 0, a: 2, dir: -1 };
-      cars.advance(at, new Map([['40,0', [0, 1]]])); // vertex 1, at (20, 0), by nodeKey
+      cars.advance(at, new Map([[nodeKey([20, 0]), [0, 1]]])); // vertex 1
       expect(at).toEqual({ ri: 0, a: 1, dir: -1 });
     });
 

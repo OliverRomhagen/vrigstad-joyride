@@ -465,7 +465,9 @@ export class Fleet {
         if (!graph && againstOneWay(R[ri], dir)) continue;
         const o = { ri, a: vi, dir };
         opts.push(o);
-        if (ri === c.ri && vi === b && dir === c.dir) straight = o;
+        // straight on is the car's own road in its own direction: from the same vertex, or else from the
+        // other end of a ring where it closes, as vertex b has no road ahead there (#851)
+        if (ri === c.ri && dir === c.dir && (vi === b || !straight)) straight = o;
       }
     }
     // A dead end turns the car back, even onto a one-way it may not drive against: a last resort the

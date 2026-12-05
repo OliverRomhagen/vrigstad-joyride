@@ -349,8 +349,8 @@ def crossing_kind(t):
 
 
 def one_way(t):
-    """1 when traffic follows the way's own direction, -1 against it, 0 both ways. A roundabout is one-way untagged."""
-    return {'yes': 1, 'true': 1, '1': 1, '-1': -1, 'reverse': -1}.get(t.get('oneway', 'yes' if t.get('junction') == 'roundabout' else 'no'), 0)
+    """1 when traffic follows the way's own direction, -1 against it, 0 both ways. A roundabout or circular junction is one-way untagged."""
+    return {'yes': 1, 'true': 1, '1': 1, '-1': -1, 'reverse': -1}.get(t.get('oneway', 'yes' if t.get('junction') in ('roundabout', 'circular') else 'no'), 0)
 
 # street furniture (#144): codes as src/world/data.ts FurnitureCode; bus stops are context, not drawn
 FU_LAMP, FU_BENCH, FU_BIN, FU_BUS_STOP, FU_CABINET = 0, 1, 2, 3, 4
@@ -571,7 +571,7 @@ for e in elements:
         if not extra.get('s'): extra.pop('s', None)
         if surface(t.get('surface')): extra['sf'] = surface(t['surface'])
         if t.get('lit') in LIT: extra['lt'] = LIT[t['lit']]
-        if one_way(t): extra['ow'] = one_way(t)
+        if ow := one_way(t): extra['ow'] = ow
         w = metres(t.get('width'))
         if w and 0 < w < 40: extra['w'] = round(w, 1)
         sw, ww, ssf = sidewalks(t)
