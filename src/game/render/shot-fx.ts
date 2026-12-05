@@ -252,7 +252,6 @@ export class ShotFx {
     });
   }
 
-  // a colour as the renderer wants it, worked out once: the shots in the air ask every frame
   // a colour paled towards white for a puff, mixed as written (sRGB) and then converted: mixed in linear, white took over
   private pale(colour: string) {
     let c = this.paled.get(colour);
@@ -263,6 +262,7 @@ export class ShotFx {
     return c;
   }
 
+  // a colour as the renderer wants it, worked out once: the shots in the air ask every frame
   private linear(colour: string) {
     let c = this.colours.get(colour);
     if (!c) {

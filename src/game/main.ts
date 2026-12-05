@@ -310,7 +310,9 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const tunables = new Tunables();
 registerCarTunables(tunables);
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
-if (lab.on('pickadoll')) registerGunFeelTunables(tunables);   // feel.*: the lab's kick, puff and punch when you fire (src/game/sim/gun-feel.ts)
+// feel.*: the lab's kick, puff and punch when you fire (src/game/sim/gun-feel.ts). Imported statically, not with the lab's
+// import(): ?tune= is applied just below, once, and would refuse feel.* keys registered after it as unknown
+if (lab.on('pickadoll')) registerGunFeelTunables(tunables);
 const tuneParam = new URLSearchParams(location.search).get('tune');
 if (tuneParam && !DEV) console.warn('?tune= works in dev mode only: add ?dev');
 else for (const err of tunables.override(tuneParam ?? '')) console.warn('?tune=', err);

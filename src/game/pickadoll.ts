@@ -1325,8 +1325,6 @@ export class Pickadoll {
             this.stagger(n, dx, dz);
             break;
           }
-          // too many down already: they are only knocked a step back. A throw punches the view, as a headshot does
-          this.punch = Math.max(this.punch, GUN_FEEL.PUNCH_K);
           if (
             !ragdolls.push(
               n,
@@ -1335,9 +1333,12 @@ export class Pickadoll {
               (PANG_THROW_MS + knockbackNs * PANG_THROW_MS_PER_NS) * (isHead ? HEAD_THROW_K : 1),
             )
           ) {
+            // too many down already: they are only knocked a step back
             n.x += dx * PANG_STEP_BACK_M;
             n.z += dz * PANG_STEP_BACK_M;
+            break;
           }
+          this.punch = Math.max(this.punch, GUN_FEEL.PUNCH_K); // a throw punches the view, as a headshot does
           break;
         case EffectKind.DANCE:
           if (this.dancers.some(d => d.npc === n)) break;
