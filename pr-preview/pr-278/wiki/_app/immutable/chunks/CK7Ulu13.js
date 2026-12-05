@@ -1,1 +1,0 @@
-import{Ct as e}from"./BQS1i_Ku.js";e();
