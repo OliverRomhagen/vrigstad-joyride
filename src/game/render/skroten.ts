@@ -1028,11 +1028,17 @@ function board(
   c.fillText(text, W / 2, H * (arrow ? 0.32 : around ? 0.55 : 0.54));
   if (around) {
     const half = c.measureText(text).width / 2, // the small lines keep to the big one's ends
-      small = 'bold ' + Math.round(H * 0.17) + 'px sans-serif';
-    c.font = 'bold ' + Math.round(H * 0.21) + 'px ' + HAND_FONT;
+      room = W / 2 + half - 12; // from either end to the far side of the frame, with the big text's margin
+    // a small line longer than the room it has, such as longer hours, is shrunk to fit as the big one is
+    const fitted = (line: string, px: number, family: string) => {
+      c.font = 'bold ' + px + 'px ' + family;
+      const fits = room / c.measureText(line).width;
+      if (fits < 1) c.font = 'bold ' + Math.floor(px * fits) + 'px ' + family;
+    };
+    fitted(around[0], Math.round(H * 0.21), HAND_FONT);
     c.textAlign = 'left';
     c.fillText(around[0], W / 2 - half, H * 0.235);
-    c.font = small;
+    fitted(around[1], Math.round(H * 0.17), 'sans-serif');
     c.textAlign = 'right';
     c.fillText(around[1], W / 2 + half, H * 0.825);
   }
