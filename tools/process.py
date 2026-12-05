@@ -2,9 +2,9 @@ import collections, json, math, os, re, struct, sys, zlib
 
 data_dir, out_path = sys.argv[1], sys.argv[2]
 LAT0, LON0 = 57.3555, 14.4756
-# world bounds (m): the origin stays at Torget, and the east edge reaches past Hagabanan (#117) while staying inside the
-# one elevation tile (its east edge is x ≈ 1585)
-X0, Z0, X1, Z1 = -1100, -1100, 1500, 1100
+# world bounds (m): the origin stays at Torget, the east edge reaches past Hagabanan (#117) while staying inside the one
+# elevation tile (its east edge is x ≈ 1585), and the south edge past where the treatment plant's road meets Växjövägen (#421)
+X0, Z0, X1, Z1 = -1100, -1100, 1500, 1250
 GRID_M = 25           # elevation sample spacing
 NX = round((X1 - X0) / GRID_M) + 1
 NZ = round((Z1 - Z0) / GRID_M) + 1

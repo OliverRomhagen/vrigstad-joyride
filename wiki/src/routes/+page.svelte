@@ -177,7 +177,7 @@ const OLD_GAME_LINK_REDIRECT =
         <div class="stats">
           <div>{data.buildings}<small>Buildings</small></div>
           <div>{data.streets}<small>Named streets</small></div>
-          <div>2.2 km<small>Square of Småland</small></div>
+          <div>{data.areaKm2.toFixed(1)} km²<small>Of Småland</small></div>
           <div>0 kr<small>To play</small></div>
         </div>
         <ul class="grid">
