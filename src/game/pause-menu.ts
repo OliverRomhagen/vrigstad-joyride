@@ -1,6 +1,7 @@
 // The pause menu (part of #78): Esc, or the Menu button, stops the game and shows the settings. DOM over the canvas.
 // The settings themselves are the store's (src/game/settings.svelte.ts), shown by a Svelte panel the page mounts in it.
 import type { Input } from './input';
+import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import type { GameState } from './state';
 
 /** What the pause menu reads from the rest of the game. */
@@ -9,28 +10,35 @@ export interface PauseMenuDeps {
   canvas: Pick<HTMLElement, 'focus'>;
   behind: Pick<HTMLElement, 'inert'>[]; // the HUD and menus under the panel: Tab and clicks can't reach them while it's open
   game: Pick<GameState, 'started' | 'paused'>;
-  readonly input: Pick<Input, 'lockMouse' | 'releaseKeys'>;
+  readonly input: Pick<Input, 'releaseKeys'>;
+  panels: Pick<Panels, 'register' | 'open' | 'close'>; // frees the cursor while it's open
 }
 
 export class PauseMenu {
-  private relock = false; // the mouse was locked when the menu opened: lock it again on Resume
   private readonly g: PauseMenuDeps;
 
   constructor(g: PauseMenuDeps) {
     this.g = g;
     g.root.querySelector('#resume')!.addEventListener('click', this.resume);
+    g.panels.register({
+      id: PanelId.PAUSE,
+      kind: PanelKind.SCREEN,
+      needsCursor: true,
+      takeKey: this.key,
+      close: this.resume,
+    });
   }
 
   get isOpen() {
     return !this.g.root.hidden;
   }
 
-  /** relock: Esc freed a locked mouse (the browser keeps that Esc), so Resume takes the lock back. */
-  open(relock = false) {
-    const { root, game, input } = this.g;
-    if (this.isOpen) this.relock ||= relock; // a browser that also sends the Esc that freed the lock
+  /** lockLost: Esc freed a locked mouse (the browser keeps that Esc), so Resume takes the lock back. */
+  open(lockLost = false) {
+    const { root, game, input, panels } = this.g;
+    if (this.isOpen && lockLost) panels.open(PanelId.PAUSE, true); // a browser that also sends the Esc that freed the lock
     if (!game.started || this.isOpen) return;
-    this.relock = relock;
+    panels.open(PanelId.PAUSE, lockLost);
     game.paused = true;
     input.releaseKeys();
     root.hidden = false;
@@ -39,16 +47,16 @@ export class PauseMenu {
   }
 
   resume = () => {
-    const { root, game, canvas, input } = this.g;
+    const { root, game, canvas, panels } = this.g;
     root.hidden = true;
     for (const el of this.g.behind) el.inert = false;
     game.paused = false;
     canvas.focus();
-    if (this.relock) input.lockMouse(); // can be refused right after Esc: a click on the game locks it then
+    panels.close(PanelId.PAUSE); // locks the mouse again if it was locked before
   };
 
   /** Sees each key first while open: Esc resumes, the game keys wait. True when the menu took the key. */
-  key = (e: KeyboardEvent) => {
+  private key = (e: KeyboardEvent) => {
     if (!this.isOpen) return false;
     if (e.code === 'Escape' && !e.repeat) {
       e.preventDefault();

@@ -36,7 +36,7 @@ export interface ActionsDeps {
   health: Health;
   wallet: Wallet;
   commands: Pick<Commands, 'execute'>; // what E runs enter and exit through
-  menuOpen(): boolean; // the menu plate is up: E closes it
+  menuOpen(): boolean; // a screen is open (the menu plate, the garage, the pause menu): E closes the plate, and enter and exit wait
   closeMenu(): void;
   showPlayer(shown: boolean): void; // the player's mesh: hidden while you drive
   nearPlace(): Place | null;
