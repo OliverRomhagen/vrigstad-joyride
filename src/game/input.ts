@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts passes in the menus' key handling and what each key or button does. Turning
 // this into one set of intents (throttle / steer / brake / action) for keyboard, touch and gamepad is #50. Until then a
 // module that needs a key or a button of its own adds a control (`addControl`, below) and never listens itself (rule 3).
-import { clamp } from '../world/math';
+import { clamp } from '#world/math';
 
 const KEYMAP: Record<string, Key> = {
   KeyW: 'up',

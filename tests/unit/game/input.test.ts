@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Input, type InputDeps, MouseButton } from '../../../src/game/input';
+import { Input, type InputDeps, MouseButton } from '#game/input';
 
 // Node has EventTarget and Event, so the input gets real listeners on stub elements; each stub carries only what the input touches.
 type Stub = EventTarget & {
