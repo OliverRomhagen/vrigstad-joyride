@@ -5,7 +5,7 @@ import type { Cat } from '#game/cats';
 import { Commands } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
 import { HP_MAX } from '#game/health';
-import type { Place } from '#game/places';
+import type { Door, Place } from '#game/places';
 import { HOME } from '#game/player';
 import { newGameState, newViewState } from '#game/state';
 
@@ -38,6 +38,7 @@ function actions(
     stars?: number;
     place?: Place | null;
     places?: Place[];
+    doors?: Door[];
     inside?: Place | null;
     cat?: Cat | null;
     menuOpen?: boolean;
@@ -75,7 +76,7 @@ function actions(
     view,
     player,
     cars: o.cars ?? [],
-    places: { inside: o.inside ?? null, list: o.places ?? [] },
+    places: { inside: o.inside ?? null, list: o.places ?? [], doors: o.doors ?? [] },
     wanted,
     health,
     wallet,
@@ -528,5 +529,17 @@ describe('Actions after a chase or a crash', () => {
     const t = actions({ places: [safe, { kind: 'kiosk', name: 'Kiosken', x: 0, z: 0 }] });
     t.a.knockedOut();
     expect(t.screens.at(-1)).toBe('Knocked out. You come to at the safehouse on Storgatan.');
+  });
+
+  it('a knock-out at a safehouse turns the camera to its door', () => {
+    const safe: Place = { kind: 'safe', name: 'Storgatan', x: 1, z: 0 };
+    const door: Door = { mx: 0, mz: 0, nx: 1, nz: 0 }; // wall faces east, so the door is to the west of where you stand
+    const t = actions({ places: [safe], doors: [door] });
+    t.view.camYaw = 2;
+    t.a.knockedOut();
+    // the camera looks along (sin yaw, -cos yaw): west is (-1, 0)
+    expect(Math.sin(t.view.camYaw)).toBeCloseTo(-1);
+    expect(Math.cos(t.view.camYaw)).toBeCloseTo(0);
+    expect(t.player.h).toBeCloseTo(t.view.camYaw);
   });
 });
