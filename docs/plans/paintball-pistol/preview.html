@@ -182,7 +182,8 @@ canvas {
 </style>
 <!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
      Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
-     The menu is a tree: a kind, a gun, then its tiers. The workshop (?model=w) builds a gun from a part per slot,
+     The menu is a tree: a kind, then the guns' makers with their default builds, and the sketches.
+     The workshop (?model=w) builds a gun from a part per slot,
      ?build=body:kiosken,barrel:long,… picks them (workshop.ts), and ?explode=on shows the build pulled apart. Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft (the ids are DRAFTS' in pickadoll-model.ts), ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
 <script type="module">
 import * as THREE from 'three';
@@ -292,7 +293,8 @@ const MENU = [
 // a leaf's own key, for its link: a draft's id, or the default build it starts
 const keyOf = node => (node.build ? `build:${node.build}` : node.id);
 const FIRST_ID = WORKSHOP;
-// an id the menu doesn't list, such as a typo, opens the first draft, so the menu marks the one shown
+// an id the menu doesn't list, such as a typo, opens the workshop with the address's build, so the menu marks the one
+// shown
 const leafIds = node => (node.under ? node.under.flatMap(leafIds) : [node.id]);
 const DRAFT_IDS = new Set(MENU.flatMap(leafIds));
 const draftId = id => (DRAFT_IDS.has(id) ? id : FIRST_ID);
@@ -325,7 +327,7 @@ controls.autoRotate = !q.has('yaw') && !matchMedia('(prefers-reduced-motion: red
 controls.autoRotateSpeed = 1.5;
 controls.addEventListener('start', () => (controls.autoRotate = false));
 
-const links = new Map(); // each draft's link in the menu, by its id
+const links = new Map(); // each link in the menu, by keyOf: a sketch by its id, a default build as build:<name>
 const _seenFrom = new THREE.Vector3(),
   _bounds = new THREE.Box3(),
   _size = new THREE.Vector3();

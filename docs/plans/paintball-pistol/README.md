@@ -11,9 +11,10 @@ real size (the grip is inside the fist).
 
 The guns aren't levels you climb: they are **default builds**, starting points like the Sims' ready-made houses. The
 preview's menu lists them under their makers, and picking one opens it in the workshop, ready to change. In the
-workshop (`workshop.ts`) a weapon is a body and one part per slot (barrel, ammo glass, power, sight, under the barrel, charm), plus the ammo and a gold-leaf finish. Every body
-has the same mounting points and the same two fittings, a collar the barrel plugs into and a socket the glass stands
-in, so any part fits any body; the fittings, clamps, straps and scope rings take the body maker's trim colour.
+workshop (`workshop.ts`) a weapon is a body and one part per slot (barrel, ammo glass, power, sight, under the barrel,
+charm), plus the ammo and a gold-leaf finish. Every body has the same mounting points and the same two fittings, a
+collar the barrel plugs into and a socket the glass stands in, so any part fits any body; the fittings, clamps, straps
+and scope rings take the body maker's trim colour.
 
 The numbers follow one rule, so any combination is one well-defined weapon: each characteristic belongs to one slot,
 which sets it (the body the trigger and the rate, the barrel the speed and the number of shots, the glass how many it
