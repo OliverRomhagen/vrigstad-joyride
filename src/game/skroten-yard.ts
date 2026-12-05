@@ -198,8 +198,10 @@ export interface YardLayout {
 }
 
 /** A point of the yard's frame in world coordinates. */
-export function yardToWorld(u: number, v: number) {
-  return { x: YARD_GATE.x + u * ALONG.x + v * INTO.x, z: YARD_GATE.z + u * ALONG.z + v * INTO.z };
+export function yardToWorld(u: number, v: number, out = { x: 0, z: 0 }) {
+  out.x = YARD_GATE.x + u * ALONG.x + v * INTO.x;
+  out.z = YARD_GATE.z + u * ALONG.z + v * INTO.z;
+  return out;
 }
 
 /** A world point in the yard's frame. */

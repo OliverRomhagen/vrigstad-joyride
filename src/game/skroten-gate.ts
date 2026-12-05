@@ -26,7 +26,7 @@ export interface GateDeps {
   inYard(x: number, z: number): boolean;
 }
 
-/** The gate; `update` moves it every frame, `collide` is its barrier. */
+/** The gate; `update` moves it every fixed step, `collide` is its barrier. */
 export class SkrotenGate {
   private readonly g: GateDeps;
   private at = 0;
@@ -36,8 +36,8 @@ export class SkrotenGate {
     this.g = g;
   }
 
-  /** How far it has slid: 0 open, 1 shut. */
-  get shut() {
+  /** How far it has slid across the gateway: 0 open, 1 shut. */
+  get closedShare() {
     return this.at;
   }
 
@@ -99,8 +99,6 @@ function inGateway(p: Point, sideM: number, deepM: number) {
 }
 
 function place(o: Point, u: number, v: number) {
-  const p = yardToWorld(u, v);
-  o.x = p.x;
-  o.z = p.z;
+  yardToWorld(u, v, o);
   return true;
 }

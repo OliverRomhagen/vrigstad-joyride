@@ -415,12 +415,12 @@ export class SkrotenMeshes {
 
   /**
    * Turns Plåt-Pelle towards you while you are near, swaps the yard's cars for their models as you come, and slides the gate's leaf:
-   * `shut` is 0 open (the leaf is put away), 1 shut.
+   * `closedShare` is how far the gate has slid across: 0 open (the leaf is put away), 1 shut.
    */
-  update(dt: number, you: { x: number; z: number }, shut = 0) {
-    this.leaf.visible = shut > 0;
-    this.leaf.position.x = -2 * YARD.gateHalf * (1 - shut);
-    this.leaf.position.y = -this.leafDropM * (1 - shut); // the ground slopes evenly along the fence
+  update(dt: number, you: { x: number; z: number }, closedShare = 0) {
+    this.leaf.visible = closedShare > 0;
+    this.leaf.position.x = -2 * YARD.gateHalf * (1 - closedShare);
+    this.leaf.position.y = -this.leafDropM * (1 - closedShare); // the ground slopes evenly along the fence
     const fromMiddle = Math.hypot(you.x - this.middle.x, you.z - this.middle.z);
     if (this.loadNear && fromMiddle < CAR_LOAD_M) {
       this.loadNear();
