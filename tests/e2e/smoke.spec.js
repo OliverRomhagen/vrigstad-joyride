@@ -868,7 +868,8 @@ test.describe('game (index.html)', () => {
     const begun = s => s.night > 0 || s.hour < 6;
     await expect.poll(async () => begun(await state(page))).toBe(true);
     const s = await state(page);
-    if (s.night > 0) expect(s.hour).toBe(19);
+    // the hook gives the hour through the skip too (hourOf): from 19:00 past midnight to 05:00, as far on as the skip is
+    if (s.night > 0) expect(s.hour).toBeCloseTo((19 + Math.min(1, s.night) * 10) % 24, 3);
     else expect(s.hour).toBeGreaterThanOrEqual(5);
     expect(errors).toEqual([]);
   });
