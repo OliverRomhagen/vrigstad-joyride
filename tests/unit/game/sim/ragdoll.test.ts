@@ -17,8 +17,8 @@ import {
   STEP_S,
   standingPose,
   stepRagdoll,
-} from '../../../../src/game/sim/ragdoll';
-import { makeRnd } from '../../../../src/world/random';
+} from '#game/sim/ragdoll';
+import { makeRnd } from '#world/random';
 
 // Flat ground at y = 0 and no houses, unless a test adds a wall.
 const flat: RagdollWorld = { groundAt: () => 0, collide: () => false };

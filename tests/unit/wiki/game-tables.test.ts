@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtKr, KORV_KR, TRISS_PLAN } from '../../../src/game/economy';
+import { fmtKr, KORV_KR, TRISS_PLAN } from '#game/economy';
 import { GAME_TABLES } from '../../../wiki/src/lib/game-tables';
 
 describe('GAME_TABLES', () => {

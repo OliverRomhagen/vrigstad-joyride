@@ -1,9 +1,9 @@
 // What a house has at its street (#305): a mailbox at the property line, wheelie bins against the wall facing the
 // street, a shared mailbox stand in the outskirts, and a street cabinet in the verge now and then. Pure: no three.js.
 // Artistic values, not a survey of Vrigstad. houses.ts works out which street each house fronts.
-import { ROAD_WIDTH_M, RoadClass } from '../data';
-import { pointAtArc } from '../polyline';
-import { hash01 } from '../random';
+import { ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { pointAtArc } from '#world/polyline';
+import { hash01 } from '#world/random';
 import { FURNITURE, type FurnitureModelId } from './definitions';
 import { type HouseFront, houseFronts } from './houses';
 import { byOrder, type Candidate, heading, jitterRad, type Placer } from './placer';

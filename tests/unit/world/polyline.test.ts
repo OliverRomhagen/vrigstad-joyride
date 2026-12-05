@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  arcLengths,
-  MITRE_LIMIT,
-  mitreAt,
-  pointAtArc,
-  polylineLength,
-  resample,
-  ribbonEdges,
-} from '../../../src/world/polyline';
-import type { Point } from '../../../src/world/roads';
+import { arcLengths, MITRE_LIMIT, mitreAt, pointAtArc, polylineLength, resample, ribbonEdges } from '#world/polyline';
+import type { Point } from '#world/roads';
 
 describe('resample', () => {
   it('keeps every vertex and cuts spans to at most the step', () => {

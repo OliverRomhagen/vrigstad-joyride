@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LOST_MAX_S, type Npc } from '../../../src/game/pedestrians';
-import { Ragdolls } from '../../../src/game/ragdolls';
-import type { HitCar } from '../../../src/game/sim/ragdoll';
+import { LOST_MAX_S, type Npc } from '#game/pedestrians';
+import { Ragdolls } from '#game/ragdolls';
+import type { HitCar } from '#game/sim/ragdoll';
 
 // Flat ground with no houses; your car drives north (towards -z) at 14 m/s, 2 m south of each person it hits.
 const flat = { groundAt: () => 0, collide: () => false };
