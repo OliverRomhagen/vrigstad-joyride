@@ -5,6 +5,8 @@ import type { BridgeIndex } from '#world/bridges';
 import { FURNITURE } from '#world/furniture/definitions';
 import type { FurnitureLayout } from '#world/furniture/placement';
 import type { VegetationRenderer } from '#world/mesh/vegetation-renderer';
+import { BoundaryKind, type BoundaryRun } from '#world/plot-boundaries';
+import { DrivewaySource, type Plot } from '#world/plots';
 import type { ShoreLayout } from '#world/shore';
 import type { StreetscapeLayout } from '#world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
@@ -53,6 +55,15 @@ export interface TestHookDeps {
   };
   furniture: { layout: FurnitureLayout; draw: { meshes: readonly unknown[]; triangles: number }; ms: number };
   debugFurniture: boolean;
+  plots: {
+    layout: readonly Pick<Plot, 'driveway'>[];
+    runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[];
+    draw: { meshes: readonly unknown[]; triangles: number };
+    /** the boundaries are built after the first frame: until then they are empty */
+    ready: boolean;
+    ms: number;
+  };
+  debugPlots: boolean;
   vegetation: {
     layout: VegetationLayout;
     draw: Pick<VegetationRenderer, 'kept' | 'triangles' | 'visible' | 'chunkCount'>;
@@ -112,6 +123,33 @@ export function installTestHook(g: TestHookDeps) {
       triangles: draw.triangles,
       buildMs: Math.round(ms),
       debug: g.debugFurniture,
+    };
+  }
+  function plotsState() {
+    const { layout, runs, draw, ready, ms } = g.plots;
+    const boundaryM = [0, 0, 0, 0, 0];
+    for (const r of runs)
+      for (let i = 2; i < r.p.length; i += 2)
+        boundaryM[r.kind] += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]);
+    const metres = (k: BoundaryKind) => Math.round(boundaryM[k]);
+    return {
+      plots: layout.length,
+      driveways: {
+        mapped: layout.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length,
+        generated: layout.filter(p => p.driveway?.source === DrivewaySource.INFERRED).length,
+      },
+      boundaryM: {
+        hedge: metres(BoundaryKind.HEDGE),
+        picket: metres(BoundaryKind.PICKET),
+        board: metres(BoundaryKind.BOARD),
+        wall: metres(BoundaryKind.WALL),
+        mesh: metres(BoundaryKind.MESH),
+      },
+      meshes: draw.meshes.length,
+      triangles: draw.triangles,
+      buildMs: Math.round(ms),
+      ready,
+      debug: g.debugPlots,
     };
   }
   function vegetationState() {
@@ -287,6 +325,7 @@ export function installTestHook(g: TestHookDeps) {
         sunStreaks: g.sunStreaks?.state() ?? null,
         streetscape: streetscapeState(),
         furniture: furnitureState(),
+        plots: plotsState(),
         vegetation: vegetationState(),
         water: waterState(),
         bridges: bridgeState(),

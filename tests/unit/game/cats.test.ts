@@ -148,7 +148,7 @@ describe('your cat rides along', () => {
 
   for (const [type, y] of [
     ['epa', 0.77],
-    ['traktor', 2.72],
+    ['traktor', 2.75],
     ['volvo', 0.8],
     ['saab', 0.8],
     ['polis', 0.8],

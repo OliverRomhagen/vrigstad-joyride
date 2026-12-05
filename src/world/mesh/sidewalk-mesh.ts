@@ -1,8 +1,8 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { chunkCorner, chunkKeyAt, WORLD_CHUNK_M } from '../chunks';
-import { Surface } from '../data';
-import { Part, type Soup, type StreetscapeLayout } from '../streetscape';
+import { chunkCorner, chunkKeyAt, WORLD_CHUNK_M } from '#world/chunks';
+import { Surface } from '#world/data';
+import { Part, type Soup, type StreetscapeLayout } from '#world/streetscape';
 import { worldUv } from './road-ribbons';
 
 /** sRGB colours of the streetscape, by part and surface; warm late-summer greys (#187 §9) */

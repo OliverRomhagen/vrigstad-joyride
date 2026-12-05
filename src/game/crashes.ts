@@ -1,7 +1,7 @@
 // A crash: both cars take the damage (crashCars in health.ts), and the player too if they're in one. This adds what you
 // hear and feel: a line, the hurt, the camera's jolt. Also what you say to your cat while it rides along.
 // Moved from src/game/main.ts (#177); main.ts passes in the HUD's toast, the player's hurt and the camera's shake.
-import { makeRnd } from '../world/random';
+import { makeRnd } from '#world/random';
 import { type Car, CarMode } from './cars';
 import type { Cat } from './cats';
 import { crashCars, crashDamage, driverHurt, smokeLevel } from './health';

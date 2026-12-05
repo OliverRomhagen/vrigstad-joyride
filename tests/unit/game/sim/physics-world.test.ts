@@ -1042,6 +1042,35 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("knocks a fence's panel off when a car drives through it, at its middle or near one end", () => {
+    for (const [z, heightM, massKg] of [
+      [0, 1.05, 15], // a picket panel
+      [0.9, 1.05, 15],
+      [0, 2.6, 20], // a chain-link panel and its rail, tall and light
+    ]) {
+      // a 2.4 m panel across the road at x 10, its length along z
+      const panel: PropSpec = {
+          ...mailbox(10, 0),
+          rotationY: Math.PI / 2,
+          widthM: 2.4,
+          depthM: 0.1,
+          heightM,
+          massKg,
+        },
+        w = world(flat, [panel]),
+        c = car(0, z);
+      for (let t = 0; t < 1.5; t += 1 / 60) {
+        c.x += 15 / 60;
+        w.follow([c], null, c, null);
+        w.step();
+      }
+      const p = w.propPose(0, pose());
+      expect(w.isLoose(0), `hit at z ${z}`).toBe(true);
+      expect(Math.hypot(p.x - 10, p.z), `hit at z ${z}`).toBeGreaterThan(2);
+      w.dispose();
+    }
+  });
+
   it('rolls a round bale hit at 90 km/h on a little way, slowly, until it stops', () => {
     const prop = driveInto(bale());
     expect(prop.x - 10).toBeGreaterThan(5); // it rolled on
