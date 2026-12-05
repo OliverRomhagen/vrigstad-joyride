@@ -60,7 +60,9 @@ describe('url command', () => {
     const { commands } = setup('');
     expect(commands.complete('url deb')).toEqual([
       'debug=coords',
+      'debug=fps',
       'debug=furniture',
+      'debug=plots',
       'debug=streetscape',
       'debug=vegetation',
     ]);
@@ -128,8 +130,8 @@ describe('url command', () => {
 
   it('takes a value from a set in any case, and any value for a parameter the game only looks for', () => {
     const { commands, page } = setup('');
-    commands.run('url grain=ISO800 dev=true at=0,0');
-    expect(page.loaded).toBe('?grain=iso800&dev=true&at=0,0');
+    commands.run('url clouds=CLEAR dev=true at=0,0');
+    expect(page.loaded).toBe('?clouds=clear&dev=true&at=0,0');
   });
 
   it('names every parameter and its values in help, and what loading the page again costs', () => {
@@ -151,6 +153,8 @@ describe('urlParams', () => {
       e.isDirectory() ? sources(join(dir, e.name)) : /\.(ts|svelte)$/.test(e.name) ? [join(dir, e.name)] : [],
     );
   const NOT_URL = new Set(['src/game/url-commands.ts']); // its own `keysGiven.has('at')`, of the keys it was given
+  // older parameters main.ts rewrites before anything reads them: ?grain=on becomes ?lab=grain, so `url` lists only lab
+  const REWRITTEN = new Set(['grain']);
 
   it('lists every parameter the code reads', () => {
     const read = new Set<string>();
@@ -159,7 +163,7 @@ describe('urlParams', () => {
       for (const m of readFileSync(file, 'utf8').matchAll(/\.(?:get|getAll|has)\(['"]([\w-]+)['"]\)/g)) read.add(m[1]);
     }
     const listed = new Set(urlParams([]).map(p => p.key));
-    expect([...read].filter(k => !listed.has(k))).toEqual([]);
+    expect([...read].filter(k => !listed.has(k) && !REWRITTEN.has(k))).toEqual([]);
     expect(read.size).toBeGreaterThan(10); // the scan found the reads at all
   });
 
@@ -169,6 +173,10 @@ describe('urlParams', () => {
     for (const s of Object.values(SETTINGS)) expect(byKey.has(s.id)).toBe(true);
     expect(byKey.get(SETTINGS.OUTLINES.id)?.values).toEqual(['on', 'off']);
     expect(byKey.get(SETTINGS.LOOK_SPEED.id)?.values).toBeUndefined();
+  });
+
+  it('leaves out the older ?grain=, which the page rewrites as lab=grain', () => {
+    expect(urlParams([]).some(p => p.key === 'grain')).toBe(false);
   });
 
   // a setting's id can't be another parameter's name (settings.svelte.ts), and now they share one list

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
-import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '../../../../src/game/render/house-materials';
-import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
-import { hasFlakes, setFlakes } from '../../../../src/game/render/paint-flakes';
+import { GROUND_RELIEF_MATERIAL } from '#game/render/ground-materials';
+import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '#game/render/house-materials';
+import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '#game/render/ink-flag';
+import { hasFlakes, setFlakes } from '#game/render/paint-flakes';
 import {
   FINISH_LEVELS,
   finishOf,
@@ -15,7 +16,7 @@ import {
   TOON_SUN_SCALE,
   ToonStyle,
   toonGradient,
-} from '../../../../src/game/render/toon-style';
+} from '#game/render/toon-style';
 
 const camera = new THREE.PerspectiveCamera();
 // Records each mesh's material as the renderer sees it, which is only during render().
@@ -51,6 +52,7 @@ test('vehicle finishes come from the GLB material names, or metalness', () => {
   expect(finishOf(named('period wheel covers', 0.5))).toBe('metal');
   expect(finishOf(new THREE.MeshLambertMaterial())).toBe('paint');
   expect(finishOf(new THREE.MeshLambertMaterial({ name: HOUSE_SHELLS_MATERIAL }))).toBe('house');
+  expect(finishOf(new THREE.MeshLambertMaterial({ name: GROUND_RELIEF_MATERIAL }))).toBe('ground');
   // the 3D window frames match the painted windows under them, which the house ramp would light as a pale wall
   expect(finishOf(new THREE.MeshLambertMaterial({ name: HOUSE_FRAMES_MATERIAL }))).toBe('paint');
 });
@@ -91,6 +93,44 @@ test('the houses get more, finer bands, so two walls at different angles to the 
   // and every band is lighter than the one before it, so no two neighbours merge
   const levels: readonly number[] = FINISH_LEVELS.house;
   for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeGreaterThan(levels[i - 1]);
+});
+
+test('the relief-wearing ground shades smoothly both ways round flat ground at any hour (#1039)', () => {
+  const ground = new THREE.Mesh(
+      box,
+      new THREE.MeshLambertMaterial({ name: GROUND_RELIEF_MATERIAL, normalScale: new THREE.Vector2(0.6, 0.6) }),
+    ),
+    car = new THREE.Mesh(
+      box,
+      new THREE.MeshLambertMaterial({ name: 'body paint', normalScale: new THREE.Vector2(0.6, 0.6) }),
+    );
+  const scene = new THREE.Scene().add(ground, car),
+    renderer = recordingRenderer(scene);
+  new ToonStyle(renderer).render(scene, camera);
+  const toon = renderer.seen.get(ground) as THREE.MeshToonMaterial,
+    map = toon.gradientMap as THREE.DataTexture,
+    texels = map.image.data as Uint8Array;
+  expect(map.magFilter).toBe(THREE.LinearFilter);
+  // light at a normal-light dot as three's linear filter reads it: between the two nearest texel centres, clamped
+  const light = (dot: number) => {
+    const at = Math.min(texels.length - 1, Math.max(0, (dot * 0.5 + 0.5) * texels.length - 0.5)),
+      i = Math.floor(at);
+    return texels[i] + (texels[Math.min(i + 1, texels.length - 1)] - texels[i]) * (at - i);
+  };
+  // flat ground in the afternoon sun (0.75) and at dusk (0.5, a band's edge on the paint ramp): a few degrees towards
+  // the sun is lighter, away is darker
+  for (const flat of [0.75, 0.5, 0.1]) {
+    expect(light(flat + 0.05)).toBeGreaterThan(light(flat));
+    expect(light(flat - 0.05)).toBeLessThan(light(flat));
+  }
+  // through the paint's levels, and never darker for facing the sun more
+  expect(Math.abs(light(-0.25) - TOON_LEVELS[1])).toBeLessThan(3); // within a texel's rounding
+  expect(light(1)).toBe(TOON_LEVELS[3]);
+  for (let i = 1; i < texels.length; i++) expect(texels[i]).toBeGreaterThanOrEqual(texels[i - 1]);
+  // the strength is the ground's own, a copy; every other toon copy keeps three's default
+  expect(toon.normalScale.x).toBe(0.6);
+  expect(toon.normalScale).not.toBe(ground.material.normalScale);
+  expect((renderer.seen.get(car) as THREE.MeshToonMaterial).normalScale.x).toBe(1);
 });
 
 test('light shifts from the fill to the sun while drawing, and back after', () => {
@@ -256,6 +296,50 @@ test('ink lines stay on far-off parts of a mesh, and are pulled towards the came
   expect(shader.vertexShader.indexOf('mvPosition.xyz *=')).toBeGreaterThan(
     shader.vertexShader.indexOf('<project_vertex>'),
   );
+});
+
+test('with a port for the ink (?lab=webgpu), every line is drawn with it, and Outlines still switch it', () => {
+  const scene = new THREE.Scene(),
+    crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial());
+  crate.userData[INK_FLAG] = true;
+  scene.add(crate);
+  const port = new THREE.LineBasicMaterial(),
+    glslFreed = vi.fn(),
+    style = new ToonStyle(
+      { render: () => {} },
+      {
+        portInk: glsl => {
+          glsl.addEventListener('dispose', glslFreed);
+          return port;
+        },
+      },
+    );
+  style.render(scene, camera);
+  expect((crate.children[0] as THREE.LineSegments).material).toBe(port);
+  expect(glslFreed).toHaveBeenCalledOnce();
+  style.ink = false;
+  expect(port.visible).toBe(false);
+});
+
+test('a port for the ink that throws is warned about, and the lines keep the GLSL material', () => {
+  const scene = new THREE.Scene(),
+    crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial());
+  crate.userData[INK_FLAG] = true;
+  scene.add(crate);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  new ToonStyle(
+    { render: () => {} },
+    {
+      portInk: () => {
+        throw new Error('no TSL here');
+      },
+    },
+  ).render(scene, camera);
+  const { material } = crate.children[0] as THREE.LineSegments;
+  expect(material).toBeInstanceOf(THREE.LineBasicMaterial);
+  expect((material as THREE.Material).onBeforeCompile).not.toBe(THREE.Material.prototype.onBeforeCompile);
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
 });
 
 test('lit materials draw as toon copies and are put back after the frame', () => {
