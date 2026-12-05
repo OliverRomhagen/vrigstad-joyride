@@ -115,7 +115,6 @@ export function screenInk(
   // own type, half floats, would make each target twice the memory
   scenePass.getTexture('normal').type = THREE.UnsignedByteType;
   scenePass.getTexture('ink').type = THREE.UnsignedByteType;
-  for (const o of overlays) o.layers.set(OVERLAY_LAYER);
   // the overlays' stand-ins, on black, so their screen blend (one minus the colour under them, plus their own) leaves
   // their own colour, which the pipeline then screen-blends over the frame the same way
   const overlayScene = new THREE.Scene();
@@ -207,7 +206,15 @@ export function screenInk(
     render: () => {
       // a stand-in shows when its overlay does, which the overlay's owner decides each frame (SunStreaks.update)
       for (const { source, mesh } of standIns) mesh.visible = source.visible;
-      pipeline.render();
+      // the overlays leave the scene pass's layer only while it draws, so whatever else draws the scene (the renderer
+      // while Outlines is off) still sees them; freeing and remaking the pass instead would leave three's per-mesh
+      // state for the old pass behind, as three r187 keeps it per render context and frees it only with the mesh
+      for (const o of overlays) o.layers.set(OVERLAY_LAYER);
+      try {
+        pipeline.render();
+      } finally {
+        for (const o of overlays) o.layers.set(0);
+      }
     },
     dispose: () => {
       pipeline.dispose();

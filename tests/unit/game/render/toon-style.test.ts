@@ -736,15 +736,16 @@ test('with the ink pass, the frame is drawn through it, and by the renderer whil
   expect(pass.render).toHaveBeenCalledTimes(2);
 });
 
-test('with the ink pass, turning outlines off frees the pass, so the overlays it moved are drawn again', () => {
+test('with the ink pass, turning outlines off and on again keeps the same pass', () => {
   const scene = new THREE.Scene(),
     { style, make, pass } = screenInkStyle({ render: () => {} });
   style.render(scene, camera);
   style.ink = false;
-  expect(pass.dispose).toHaveBeenCalledTimes(1);
+  style.render(scene, camera);
   style.ink = true;
   style.render(scene, camera);
-  expect(make).toHaveBeenCalledTimes(2); // a new pass, with the ink back on
+  expect(make).toHaveBeenCalledTimes(1); // not remade: three would keep each mesh's state for the old one
+  expect(pass.dispose).not.toHaveBeenCalled();
 });
 
 test('with the ink pass, a new camera gets a new pass and the old one is freed', () => {
