@@ -216,33 +216,28 @@ const toon = m => {
   });
   if (!old.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
 };
-// The menu's tree: a branch has a name and what is under it, a leaf a name and the `?model=` it opens. The kinds are
-// the ones a workbench for every model would have (#863); the weapons have drafts so far.
+// The menu's tree: a branch has a name and what is under it, a leaf a name and the `?model=` it opens, and for one of
+// the workshop's default builds, the build. The kinds are the ones a workbench for every model would have (#863); the
+// weapons have drafts so far. The guns are the workshop's default builds, under their makers (#1056); the hand-made
+// models they grew from are kept as sketches, to follow the process. Melee and thrown weapons aren't paintball guns,
+// so they stay hand-made.
+const WORKSHOP = 'w';
 const tiers = ids => ids.map((id, i) => ({ name: `Tier ${i + 1}`, id }));
+// each maker's default builds, named as the workshop names the bodies
+const byMaker = Object.entries(SLOTS.body.parts)
+  .map(([body, maker]) => ({
+    name: maker,
+    under: Object.entries(DEFAULT_BUILDS)
+      .filter(([, defaults]) => defaults.body === body)
+      .map(([name]) => ({ name, id: WORKSHOP, build: name })),
+  }))
+  .filter(maker => maker.under.length);
 const MENU = [
   {
     name: 'Weapons',
     under: [
-      { name: 'Workshop: build your own', id: 'w' },
-      {
-        name: 'Ranged',
-        under: [
-          { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: '4' }] },
-          { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'gp' }] },
-          { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
-          { name: 'Crossbow', under: [{ name: 'Gamla Bettan', id: 'g' }] },
-          { name: 'Revolver', under: [{ name: 'Rock-Rullen, Freddie’s', id: 'rr' }] },
-          { name: 'Minigun', under: [{ name: 'Minigun', id: 'mg' }] },
-        ],
-      },
-      {
-        name: 'Dans',
-        under: [
-          { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
-          { name: 'Kassettbandaren', id: 'k' },
-          { name: 'Ljuva åren', id: 'j' },
-        ],
-      },
+      ...byMaker,
+      { name: 'Workshop: build your own', id: WORKSHOP },
       { name: 'Melee', under: [{ name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) }] },
       {
         name: 'Thrown',
@@ -256,10 +251,36 @@ const MENU = [
           },
         ],
       },
+      {
+        name: 'Sketches',
+        under: [
+          {
+            name: 'Ranged',
+            under: [
+              { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: '4' }] },
+              { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'gp' }] },
+              { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
+              { name: 'Crossbow', under: [{ name: 'Gamla Bettan', id: 'g' }] },
+              { name: 'Revolver', under: [{ name: 'Rock-Rullen, Freddie’s', id: 'rr' }] },
+              { name: 'Minigun', under: [{ name: 'Minigun', id: 'mg' }] },
+            ],
+          },
+          {
+            name: 'Dans',
+            under: [
+              { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
+              { name: 'Kassettbandaren', id: 'k' },
+              { name: 'Ljuva åren', id: 'j' },
+            ],
+          },
+        ],
+      },
     ],
   },
 ];
-const FIRST_ID = '1';
+// a leaf's own key, for its link: a draft's id, or the default build it starts
+const keyOf = node => (node.build ? `build:${node.build}` : node.id);
+const FIRST_ID = WORKSHOP;
 // an id the menu doesn't list, such as a typo, opens the first draft, so the menu marks the one shown
 const leafIds = node => (node.under ? node.under.flatMap(leafIds) : [node.id]);
 const DRAFT_IDS = new Set(MENU.flatMap(leafIds));
@@ -359,16 +380,29 @@ function show(id) {
   placeCamera(building ? eased(apart) : 0);
   // after the framing, so the shot's rays don't count towards the gun's size
   if (shot) shown.add(shot);
-  for (const [linkId, link] of links) {
-    if (linkId === id) link.setAttribute('aria-current', 'page');
+  const shownKey = currentKey(id);
+  for (const [key, link] of links) {
+    if (key === shownKey) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   window.__drawn = false;
 }
 
 // ---------- the workshop: a choice per slot, any part with any other ----------
-const WORKSHOP = 'w';
 let build = buildFrom(q.get('build'));
+// the menu's key for what is shown: a draft's id, or a default build left as it is, or the workshop once it's changed
+function currentKey(id) {
+  if (id !== WORKSHOP) return id;
+  const text = buildText(build),
+    name = Object.keys(DEFAULT_BUILDS).find(n => buildText(DEFAULT_BUILDS[n]) === text);
+  return name ? `build:${name}` : WORKSHOP;
+}
+// puts a build on the workshop's panel, without building it
+function applyBuild(next) {
+  build = { ...next };
+  for (const [slot, select] of selects) select.value = build[slot];
+  gold.checked = build.gold;
+}
 const workshop = document.createElement('aside');
 workshop.className = 'workshop';
 workshop.hidden = true;
@@ -504,9 +538,7 @@ const presets = choice(
   '',
   name => {
     if (!name) return;
-    build = { ...DEFAULT_BUILDS[name] };
-    for (const [slot, select] of selects) select.value = build[slot];
-    gold.checked = build.gold;
+    applyBuild(DEFAULT_BUILDS[name]);
     presets.select.value = '';
     rebuild();
   },
@@ -562,7 +594,8 @@ if (!q.has('yaw')) document.body.append(workshop);
 const CHEVRON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
 const firstId = draftId(q.get('model'));
-const holds = node => (node.under ? node.under.some(holds) : node.id === firstId);
+const firstKey = currentKey(firstId);
+const holds = node => (node.under ? node.under.some(holds) : keyOf(node) === firstKey);
 // a branch starts open when the model shown is somewhere under it
 function menuItem(node) {
   if (node.under) {
@@ -577,6 +610,7 @@ function menuItem(node) {
   const link = document.createElement('a'),
     to = new URLSearchParams(q);
   to.set('model', node.id);
+  if (node.build) to.set('build', buildText(DEFAULT_BUILDS[node.build]));
   link.href = `?${to}`;
   link.textContent = node.name;
   // a plain click swaps the model in place; one that asks for a new tab or window is left to the browser
@@ -585,10 +619,14 @@ function menuItem(node) {
     e.preventDefault();
     if (link.hasAttribute('aria-current')) return;
     q.set('model', node.id);
+    if (node.build) {
+      applyBuild(DEFAULT_BUILDS[node.build]);
+      q.set('build', buildText(build));
+    }
     history.pushState(null, '', `?${q}`);
     show(node.id);
   });
-  links.set(node.id, link);
+  links.set(keyOf(node), link);
   return link;
 }
 // the kinds start shut on a narrow window, so the gun shows; the menu is left out of a held view, which is for a
@@ -600,7 +638,14 @@ if (!matchMedia('(min-width: 700px)').matches) for (const kind of menu.children)
 if (!q.has('yaw')) document.body.append(menu);
 show(firstId);
 // the browser's back and forward buttons step through the models looked at
-addEventListener('popstate', () => show(draftId(new URLSearchParams(location.search).get('model'))));
+addEventListener('popstate', () => {
+  const back = new URLSearchParams(location.search);
+  for (const key of [...q.keys()]) q.delete(key);
+  for (const [key, value] of back) q.set(key, value);
+  const id = draftId(q.get('model'));
+  if (id === WORKSHOP) applyBuild(buildFrom(q.get('build')));
+  show(id);
+});
 
 const fit = () => {
   renderer.setSize(innerWidth, innerHeight, false);
