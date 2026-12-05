@@ -1,0 +1,262 @@
+import { describe, expect, it } from 'vitest';
+import { checkPatch } from '#game/sim/sounds/check';
+import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, MODULE_KINDS, NOISE, WAVE } from '#game/sim/sounds/kinds';
+import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
+
+const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: 9 };
+
+// the plan's siren: an LFO swings a square between two tones, through a band-pass
+const siren = definePatch({
+  modules: {
+    tone: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 760 },
+    swing: { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 1.1, depth: 110 },
+    band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1200 },
+  },
+  wires: [
+    { from: 'swing', to: 'tone', knob: KNOB.FREQUENCY_HZ },
+    { from: 'tone', to: 'band' },
+    { from: 'band', to: OUT },
+  ],
+  isLoop: true,
+  mix: { ...FLAT, positional: true, referenceM: 15, maxM: 400 },
+});
+
+// a patch the compiler didn't check, as the studio or a link would give it; a loop, so it needs no envelope
+const loose = (p: Partial<Patch> & Pick<Patch, 'modules' | 'wires'>): Patch =>
+  ({ isLoop: true, mix: FLAT, ...p }) as Patch;
+
+describe('checkPatch', () => {
+  it('passes a patch built as the plan sketches it', () => {
+    expect(checkPatch(siren)).toEqual([]);
+  });
+
+  it('passes a click: a one-shot that an envelope opens and closes', () => {
+    const click = definePatch({
+      modules: {
+        body: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 900 },
+        amp: { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.025, depth: 1 },
+        vca: { kind: KIND.GAIN, gain: 0 },
+      },
+      wires: [
+        { from: 'body', to: 'vca' },
+        { from: 'amp', to: 'vca', knob: KNOB.GAIN },
+        { from: 'vca', to: OUT },
+      ],
+      isLoop: false,
+      variation: [{ module: 'body', knob: KNOB.FREQUENCY_HZ, share: 0.04 }],
+      mix: { ...FLAT, bus: BUS.UI, priority: 1 },
+    });
+    expect(checkPatch(click)).toEqual([]);
+  });
+
+  it('refuses a one-shot with no envelope, which would never end', () => {
+    expect(checkPatch({ ...siren, isLoop: false })).toEqual([
+      'a one-shot ends when its envelopes have, so it needs one',
+    ]);
+  });
+
+  it('refuses a knob outside its range or not a number, a choice not in its set, and a field its kind lacks', () => {
+    const problems = checkPatch(
+      loose({
+        modules: {
+          tone: { kind: KIND.OSCILLATOR, wave: 'wobble', frequencyHz: 50000, cutoffHz: 10 } as never,
+          hum: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: Number.NaN },
+        },
+        wires: [
+          { from: 'tone', to: OUT },
+          { from: 'hum', to: OUT },
+        ],
+      }),
+    );
+    expect(problems).toEqual([
+      'tone (oscillator): frequencyHz 50000 is outside 1..20000 Hz',
+      'tone (oscillator): wave "wobble" isn\'t one of sine, triangle, sawtooth, square',
+      'tone (oscillator) has no "cutoffHz"',
+      'hum (oscillator): frequencyHz NaN is outside 1..20000 Hz',
+    ]);
+  });
+
+  it('refuses a module name that isn’t kebab-case, as a tunable key needs it', () => {
+    const problems = checkPatch(
+      loose({
+        modules: { sawA: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: 45 } },
+        wires: [{ from: 'sawA', to: OUT }],
+      }),
+    );
+    expect(problems).toEqual(['sawA: a module\'s name is kebab-case and isn\'t "out"']);
+  });
+
+  it('refuses a wire Web Audio can’t make', () => {
+    const problems = checkPatch(
+      loose({
+        modules: {
+          tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 440 },
+          swing: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 2, depth: 5 },
+          hiss: { kind: KIND.NOISE },
+          env: { kind: KIND.ENVELOPE, attackS: 0.01, releaseS: 0.1, depth: 0.5 },
+        },
+        wires: [
+          { from: 'swing', to: OUT }, // a control isn't a sound
+          { from: 'swing', to: 'tone' }, // a control goes into a knob
+          { from: 'hiss', to: 'tone' }, // an oscillator takes no sound in
+          { from: 'tone', to: 'hiss', knob: KNOB.CUTOFF_HZ }, // noise has no cutoff
+          { from: 'ghost', to: OUT },
+          { from: 'env', to: 'tone', knob: KNOB.RATIO }, // set when the sound starts, not an AudioParam
+          { from: 'tone', to: OUT },
+        ],
+      }),
+    );
+    expect(problems).toEqual([
+      "wire 1 (swing → out): swing (lfo) moves a knob, it isn't a sound",
+      'wire 2 (swing → tone): swing (lfo) goes into a knob',
+      'wire 3 (hiss → tone): tone (oscillator) takes no sound in',
+      'wire 4 (tone → hiss.cutoff-hz): hiss (noise) has no knob "cutoff-hz"',
+      'wire 5 (ghost → out): no module "ghost"',
+      "wire 6 (env → tone.ratio): tone (oscillator)'s ratio is set when the sound starts, so nothing can move it",
+    ]);
+  });
+
+  it('refuses a silent patch and a cycle with no delay in it, also one module into its own knob', () => {
+    const problems = checkPatch(
+      loose({
+        modules: {
+          a: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 500 },
+          b: { kind: KIND.GAIN, gain: 0.5 },
+        },
+        wires: [
+          { from: 'a', to: 'b' },
+          { from: 'b', to: 'a', knob: KNOB.CUTOFF_HZ },
+        ],
+      }),
+    );
+    expect(problems).toEqual([
+      'nothing goes out: the patch is silent',
+      'a cycle: a → b → a. Feedback needs a delay in it, and there is no delay module yet',
+    ]);
+    const self = checkPatch(
+      loose({
+        modules: {
+          tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 440 },
+          wob: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 2, depth: 1 },
+        },
+        wires: [
+          { from: 'wob', to: 'wob', knob: KNOB.RATE_HZ },
+          { from: 'tone', to: OUT },
+        ],
+      }),
+    );
+    expect(self).toEqual(['a cycle: wob → wob. Feedback needs a delay in it, and there is no delay module yet']);
+  });
+
+  it('lets an input replace a knob’s value and LFOs and envelopes add to it, inside the knob’s range', () => {
+    const load = definePatch({
+      modules: {
+        throttle: {
+          kind: KIND.INPUT,
+          input: GAME_INPUT.THROTTLE,
+          toMin: 300,
+          toMax: 2500,
+          curve: CURVE.LINEAR,
+          smoothS: 0.05,
+        },
+        hum: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: 45 },
+        load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 300 },
+        shake: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 25, depth: 200 },
+      },
+      wires: [
+        { from: 'throttle', to: 'load', knob: KNOB.CUTOFF_HZ },
+        { from: 'shake', to: 'load', knob: KNOB.CUTOFF_HZ }, // 100..2700: the input sets 300..2500, the LFO adds ±200
+        { from: 'hum', to: 'load' },
+        { from: 'load', to: OUT },
+      ],
+      isLoop: true,
+      mix: { ...FLAT, bus: BUS.ENGINE, priority: 5 },
+    });
+    expect(checkPatch(load)).toEqual([]);
+  });
+
+  it('refuses a knob driven out of its range, two inputs into one knob, and an exponential curve through 0', () => {
+    const problems = checkPatch(
+      loose({
+        modules: {
+          speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 20000, curve: CURVE.EXPONENTIAL },
+          revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 0, toMax: 1, curve: CURVE.LINEAR },
+          tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 100 },
+          wide: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 3, depth: 200 },
+          boost: { kind: KIND.GAIN, gain: 1 },
+        },
+        wires: [
+          { from: 'speed', to: 'boost', knob: KNOB.GAIN },
+          { from: 'revs', to: 'boost', knob: KNOB.GAIN },
+          { from: 'wide', to: 'tone', knob: KNOB.FREQUENCY_HZ },
+          { from: 'tone', to: 'boost' },
+          { from: 'boost', to: OUT },
+        ],
+      }),
+    );
+    expect(problems).toEqual([
+      'speed (input): an exponential curve needs toMin and toMax above 0',
+      'boost.gain: 2 inputs drive it, and each would replace it',
+      'boost (gain): its gain reaches 0..20000, outside 0..4 ×',
+      'tone (oscillator): its frequency-hz reaches -100..300, outside 1..20000 Hz',
+    ]);
+  });
+
+  it('refuses a ringing low-pass and noise of a colour it doesn’t have', () => {
+    const problems = checkPatch(
+      loose({
+        modules: {
+          hiss: { kind: KIND.NOISE, colour: NOISE.BROWN },
+          ring: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 800, q: 10 },
+          band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 800, q: 10 }, // a narrow band is fine
+          fizz: { kind: KIND.NOISE, colour: 'blue' as never },
+        },
+        wires: [
+          { from: 'hiss', to: 'ring' },
+          { from: 'ring', to: 'band' },
+          { from: 'fizz', to: 'band' },
+          { from: 'band', to: OUT },
+        ],
+      }),
+    );
+    expect(problems).toEqual([
+      "ring (filter): a lowpass's q above 4 rings too loud",
+      'fizz (noise): colour "blue" isn\'t one of white, pink, brown',
+    ]);
+  });
+
+  it('refuses a variation on a missing knob or past its share, and a mix it can’t play', () => {
+    const problems = checkPatch({
+      ...siren,
+      variation: [
+        { module: 'tone', knob: KNOB.CUTOFF_HZ, share: 0.1 },
+        { module: 'tone', knob: KNOB.FREQUENCY_HZ, share: 0.8 },
+      ],
+      mix: { bus: 'radio' as never, gainDb: Number.NaN, positional: true, maxVoices: 0, priority: 10, referenceM: 50 },
+    });
+    expect(problems).toEqual([
+      'variation: tone has no knob "cutoff-hz"',
+      'variation on tone.frequency-hz: a share is above 0 and at most 0.5',
+      'mix: no bus "radio"',
+      'mix: gainDb is -60 to 12',
+      'mix: maxVoices is a whole number, 1 or more',
+      'mix: priority is a whole number from 1 to 9',
+      'mix: a positional patch has referenceM above 0 and maxM at least as far',
+    ]);
+  });
+});
+
+describe('MODULE_KINDS', () => {
+  it('gives every knob a default inside its own range, and a line of help', () => {
+    for (const [kind, spec] of Object.entries(MODULE_KINDS))
+      for (const [name, knob] of Object.entries(spec.knobs)) {
+        expect(knob.min <= knob.default && knob.default <= knob.max, `${kind}.${name}`).toBe(true);
+        expect(knob.help, `${kind}.${name}`).not.toBe('');
+      }
+  });
+
+  it('gives every choice a default from its own options', () => {
+    for (const [kind, spec] of Object.entries(MODULE_KINDS))
+      for (const [name, c] of Object.entries(spec.choices)) expect(c.options, `${kind}.${name}`).toContain(c.default);
+  });
+});
