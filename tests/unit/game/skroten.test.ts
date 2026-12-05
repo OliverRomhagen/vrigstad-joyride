@@ -437,7 +437,7 @@ describe('Skroten sells the cars on its lot', () => {
   // you stand on foot `away` m from a Volvo on the lot that costs 2 000, with `kr` in your pocket
   function lot(o: { kr?: number; stars?: number; away?: number } = {}) {
     const t = skroten({ kr: o.kr ?? 5000, stars: o.stars }),
-      car = { type: 'volvo', x: 0, z: 0, saleKr: 2000, owned: false, dmg: 0, flat: NO_FLAT } as Car;
+      car = { type: 'volvo', x: 0, z: 0, saleKr: 2000, owned: false, bought: false, dmg: 0, flat: NO_FLAT } as Car;
     t.game.inCar = false;
     t.game.pcar = null;
     Object.assign(t.g.player, { x: o.away ?? 2, z: 0 });
@@ -465,6 +465,7 @@ describe('Skroten sells the cars on its lot', () => {
     t.choose('buy');
     expect(t.wallet.kr).toBe(3000);
     expect(t.car.owned).toBe(true);
+    expect(t.car.bought).toBe(true); // pruneAbandoned keeps it
     expect(t.car.saleKr).toBe(0);
     expect(t.calls[0]).toContain('Den ä din nu');
   });
@@ -475,11 +476,13 @@ describe('Skroten sells the cars on its lot', () => {
     no.choose('no');
     expect(no.wallet.kr).toBe(5000);
     expect(no.car.owned).toBe(false);
+    expect(no.car.bought).toBe(false);
     const broke = lot({ kr: 1999 });
     broke.s.offerCar(broke.car);
     broke.choose('buy');
     expect(broke.wallet.kr).toBe(1999);
     expect(broke.car.owned).toBe(false);
+    expect(broke.car.bought).toBe(false);
     expect(broke.calls[0]).toContain('Kom tebaks när du har pengarna');
   });
 
@@ -494,6 +497,7 @@ describe('Skroten sells the cars on its lot', () => {
     late.choose('buy');
     expect(late.wallet.kr).toBe(5000);
     expect(late.car.owned).toBe(false);
+    expect(late.car.bought).toBe(false);
   });
 
   it('keeps his price on the plate only while you stand by the car on foot', () => {

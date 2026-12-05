@@ -241,6 +241,22 @@ export class StreetLights {
     if (down) this.awake = true; // so the next update draws it dark, even with too little dark to light one
   }
 
+  /**
+   * Puts the materials `port` makes from the pools' and halos' own in their place and frees the old ones: for
+   * ?lab=webgpu, whose renderer ignores fogToBlack (render/street-lights-node.ts). A port that throws changes nothing.
+   */
+  portMaterials(
+    port: (pools: THREE.MeshBasicMaterial, halos: THREE.PointsMaterial) => readonly [THREE.Material, THREE.Material],
+  ) {
+    const oldPools = this.pools.material as THREE.MeshBasicMaterial,
+      oldHalos = this.halos.material as THREE.PointsMaterial;
+    const [pools, halos] = port(oldPools, oldHalos);
+    this.pools.material = pools;
+    this.halos.material = halos;
+    oldPools.dispose();
+    oldHalos.dispose();
+  }
+
   /** Frees the pools, halos and their texture, and puts the glass back unlit; the glass's material stays the furniture's. */
   dispose() {
     this.pools.removeFromParent();

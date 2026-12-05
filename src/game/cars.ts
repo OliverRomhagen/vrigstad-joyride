@@ -82,6 +82,7 @@ const STUCK_S = 6,
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
 const PARKED_CARS = 58; // parked when the village is built
 const SPAWN_CLEAR_M = 7; // a new car, parked or in traffic, appears at least this far from every other car (#409)
+const ABANDONED_FAR_M = 400; // a car you got out of and left is taken away once you are this far from it (#70)
 const PARK_AWAY_TRIES = 300; // tries at a far kerbside spot before giving up
 
 type Point = { x: number; z: number };
@@ -110,6 +111,7 @@ export interface Car extends Point {
   mode: CarMode;
   wet: boolean;
   owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
+  bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
   blocked: number; // traffic: s stuck behind something; then it drives through it as a ghost for `ghost` s
   ghost: number;
@@ -159,6 +161,7 @@ export function newCar(
     mode,
     wet: false,
     owned: false,
+    bought: false,
     saleKr: 0,
     blocked: 0,
     ghost: 0,
@@ -314,6 +317,29 @@ export class Fleet {
   remove(c: Car) {
     const i = this.cars.indexOf(c);
     if (i >= 0) this.cars.splice(i, 1);
+  }
+
+  /**
+   * Takes away the cars nobody drives and that are far from `from`: the ones you stole and left, and parked ones you moved, so the
+   * list the car loops walk doesn't grow all session (#70). Not `keep` (the car you last got out of, still where you left it), nor
+   * one on Skroten's lot, nor one you bought there. `drop` takes each out of the game; it is where the meshes go. A car taken away is
+   * replaced as a sale is, so the village keeps its parked cars.
+   */
+  pruneAbandoned(from: Point, keep: Car | null, drop: (c: Car) => void) {
+    // backwards, so the removals (and the replacements added at the end) don't shift the cars still to come
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const o = this.cars[i];
+      if (
+        o.mode !== CarMode.IDLE ||
+        o === keep ||
+        o.saleKr ||
+        o.bought ||
+        Math.hypot(o.x - from.x, o.z - from.z) <= ABANDONED_FAR_M
+      )
+        continue;
+      drop(o);
+      this.replaceSold(o, from);
+    }
   }
 
   civType(): CarType {
