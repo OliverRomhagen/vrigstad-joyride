@@ -2,8 +2,9 @@
 // they are mapped; overrides add local knowledge; documented rules fill in the rest, deterministically, and every
 // generated object is labelled `procedural`. Placement knows each kind's footprint, never how it is modelled.
 // The steps: mapped objects, override additions, lamps (lamps.ts), benches (seats.ts), bins (bins.ts), what the houses
-// have at their street (homes.ts, #305), posts along the country roads (posts.ts, #305), override edits.
+// have at their street (homes.ts, #305), posts along the country roads (posts.ts, #305), bales in the fields (bales.ts, #305), override edits.
 import { FurnitureCode, RoadClass } from '../data';
+import { placeBales } from './bales';
 import { placeBins, TORGET_BINS } from './bins';
 import type { TorgetArea } from './context';
 import { FURNITURE, type FurnitureKind, SHORT_LAMP_EMITTER, SHORT_LAMP_MODEL } from './definitions';
@@ -60,6 +61,7 @@ export function placeFurniture(input: FurnitureInput): FurnitureLayout {
   placeBins(placer, torgetBenches, busBins);
   placeHomeItems(placer);
   for (const c of postCandidates(placer).sort(byOrder)) placer.tryPlace(c);
+  placeBales(placer);
   return {
     placements: applyOverrideEdits(placer.placements, input.overrides ?? []),
     torget: placer.torget,
@@ -107,7 +109,7 @@ function overrideAddition(o: Extract<FurnitureOverride, { op: 'add' }>): Furnitu
 /** Override removals and moves of generated objects, then the placements as plain data, sorted by kind and id. */
 function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: readonly FurnitureOverride[]) {
   let result = placed.map(
-    ({ id, kind, modelId, x, z, rotationY, scale, source }): FurniturePlacement => ({
+    ({ id, kind, modelId, x, z, rotationY, scale, source, restsOn }): FurniturePlacement => ({
       id,
       kind,
       modelId,
@@ -116,22 +118,56 @@ function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: re
       rotationY,
       scale,
       source,
+      ...(restsOn ? { restsOn } : {}), // only on what is stacked, so the rest compare as they did
     }),
   );
   for (const o of overrides) {
-    if (o.op === 'remove') result = result.filter(p => p.id !== o.id);
+    if (o.op === 'remove')
+      result = withoutStackedOn(
+        o.id,
+        result.filter(p => p.id !== o.id),
+      );
     else if (o.op === 'move')
-      result = result.map(p => (p.id === o.id ? { ...p, x: o.x, z: o.z, source: 'override' as const } : p));
+      result = withoutStackedOn(
+        o.id,
+        result.map(p => (p.id === o.id ? movedTo(p, o.x, o.z) : p)),
+      );
   }
   return result.sort(
     (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
 }
 
+/** An override's move: what lay on a pyramid lies on the ground where it is moved to. */
+function movedTo({ restsOn: _, ...p }: FurniturePlacement, x: number, z: number): FurniturePlacement {
+  return { ...p, x, z, source: 'override' };
+}
+
+/**
+ * Takes out what lies on the bale `id`, and what lies on those, once it is removed or moved: nothing holds them up any
+ * more.
+ */
+function withoutStackedOn(id: string, placements: FurniturePlacement[]) {
+  const gone = new Set([id]);
+  for (let took = true; took; ) {
+    took = false;
+    placements = placements.filter(p => {
+      if (!p.restsOn?.some(under => gone.has(under))) return true;
+      gone.add(p.id);
+      took = true;
+      return false;
+    });
+  }
+  return placements;
+}
+
 /** How many Torget should have, for the report and tests. */
 export const TORGET_TARGETS = { benches: TORGET_BENCHES, bins: TORGET_BINS } as const;
 
-/** Where each lamp's light comes from, in world space, for the day and night cycle (#99); y is above the ground. */
+/**
+ * Where each lamp's light comes from, in world space, for the day and night cycle (#99); y is above the ground at the
+ * pole's foot (footX, footZ), which is the ground the lamp stands on, not the ground under the head.
+ */
 export function lampEmitters(placements: readonly FurniturePlacement[]) {
   return placements
     .filter(p => p.kind === 'street-lamp')
@@ -146,6 +182,8 @@ export function lampEmitters(placements: readonly FurniturePlacement[]) {
         x: p.x + ox * c + oz * s,
         y: oy,
         z: p.z - ox * s + oz * c,
+        footX: p.x,
+        footZ: p.z,
         direction: e.direction,
         coneDeg: e.coneDeg,
         rangeM: e.rangeM,

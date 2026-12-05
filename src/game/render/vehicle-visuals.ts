@@ -2,15 +2,18 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LampState } from '../car-lamps';
+import { NO_FLAT } from '../cars';
 import { DECALS, type Decal, isMetallicPaint } from '../sim/paint-jobs';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
+import type { Pose } from './smoothing';
 import {
   BEACON_PARTS,
   BODY_NODE,
   COCKPIT_NODE,
   GLASS_PREFIX,
   isPaintedPanel,
+  STAND_IN_FLAG,
   type VehicleId,
   type VehicleLamps,
   vehicleDefinition,
@@ -35,7 +38,8 @@ type Lamp = {
 type Finish = { metalness: number; roughness: number };
 
 // the model's meshes for the decal's rays: its windows (with the cracks laid on them) and the rest. While you sit in it, the
-// driver's view's interior is left out: a ray through a thin or open door would hit its seats before the paint
+// driver's view's interior is left out: a ray through a thin or open door would hit its seats before the paint. So are the
+// view's copies of the paint (?lab=webgpu): one lies on its panel, and a tie between the two would count its hit as no paint
 function modelParts(root: THREE.Object3D) {
   const cabin = new Set<THREE.Object3D>(),
     windows: THREE.Mesh[] = [],
@@ -44,7 +48,8 @@ function modelParts(root: THREE.Object3D) {
   const onGlass = (node: THREE.Object3D | null): boolean =>
     !!node && node !== root && (node.name.startsWith(GLASS_PREFIX) || onGlass(node.parent));
   root.traverse(node => {
-    if (node instanceof THREE.Mesh && !cabin.has(node)) (onGlass(node) ? windows : solid).push(node);
+    if (node instanceof THREE.Mesh && !cabin.has(node) && !node.userData[STAND_IN_FLAG])
+      (onGlass(node) ? windows : solid).push(node);
   });
   return { windows, solid };
 }
@@ -69,6 +74,7 @@ type View = {
   z: number;
   heading: number;
   travel: number;
+  squashed: number; // the wheel drawn flat, as Car.flat names it: NO_FLAT for none
   distance: number;
   color?: string;
   decal: Decal | null; // Plåt-Pelle's decal, and its meshes on the loaded model's body
@@ -124,6 +130,17 @@ function lookOf(group: LampGroup, s: LampState): LampLook {
   return s[group] ? LampLook.FULL : LampLook.OFF;
 }
 // Rendering owns resource lifetime; no simulation or gameplay rules are mutated.
+/** Draws wheel `flat` of the view's model flat, and the others whole; wheels are in WHEEL_NODES' order, as Car.flat's are. */
+function squash(view: View, flat: number) {
+  for (let i = 0; i < view.wheels.length; i++) {
+    const w = view.wheels[i]!,
+      s = i === flat ? FLAT_SQUASH : 1;
+    w.pivot.scale.y = s;
+    w.pivot.position.y = w.y - (1 - s) * view.definition.radius;
+  }
+  view.squashed = flat;
+}
+
 export class VehicleVisuals {
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private readonly templates = new Map<string, Promise<THREE.Group>>();
@@ -173,6 +190,7 @@ export class VehicleVisuals {
           root.add(pivot);
           view.wheels.push({ pivot, spin, front: i < 2, y: pivot.position.y });
         }
+        view.squashed = NO_FLAT; // the new wheels are whole: update squashes the flat one
         const body = root.getObjectByName(BODY_NODE)!,
           sprung = new THREE.Group();
         root.attach(body);
@@ -334,38 +352,39 @@ export class VehicleVisuals {
       z: car.z,
       heading: car.h,
       travel: 0,
+      squashed: NO_FLAT,
       distance: 0,
       color,
     };
     this.views.push(view);
     this.records.set(car, view);
   }
-  sync(car: Car) {
+  /**
+   * Turns and spins the wheels by how far the car moved and turned since its last sync, to `at`: where it is drawn, between
+   * two of the game's steps (render/smoothing.ts). Synced only to where it is drawn, in order, or a move looks like a reverse.
+   */
+  sync(car: Car, at: Readonly<Pose> = car) {
     const view = this.records.get(car);
     if (!view) return;
-    const dx = car.x - view.x,
-      dz = car.z - view.z,
+    const dx = at.x - view.x,
+      dz = at.z - view.z,
       distance = Math.hypot(dx, dz);
-    let dh = car.h - view.heading;
+    let dh = at.h - view.heading;
     dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-    const advance = dx * Math.sin(car.h) - dz * Math.cos(car.h);
+    const advance = dx * Math.sin(at.h) - dz * Math.cos(at.h);
     // Body yaw is -heading for a -Z-forward model; signed travel also handles reversing.
     const steering =
       Math.abs(advance) > 0.001 && distance < 20
         ? -Math.max(-0.6, Math.min(0.6, Math.atan((view.definition.wheelbase * dh) / advance)))
         : 0;
     if (distance < 20) view.travel += advance;
-    for (let i = 0; i < view.wheels.length; i++) {
-      const w = view.wheels[i]!,
-        squash = i === car.flat ? FLAT_SQUASH : 1; // wheels are in WHEEL_NODES' order, the same as Car.flat's WHEEL
+    for (const w of view.wheels) {
       w.pivot.rotation.y = w.front ? steering : 0;
-      w.pivot.scale.y = squash;
-      w.pivot.position.y = w.y - (1 - squash) * view.definition.radius;
       w.spin.rotation.x = -view.travel / view.definition.radius;
     }
-    view.x = car.x;
-    view.z = car.z;
-    view.heading = car.h;
+    view.x = at.x;
+    view.z = at.z;
+    view.heading = at.h;
   }
   update(focus: { x: number; z: number }, dt: number) {
     this.elapsed += dt;
@@ -388,6 +407,8 @@ export class VehicleVisuals {
       }
     }
     for (const view of this.views) {
+      // every frame, not in sync: sync runs only while the car moves, and a tyre bursts or is mended on a car standing still
+      if (view.squashed !== (view.car.flat ?? NO_FLAT)) squash(view, view.car.flat ?? NO_FLAT);
       for (const beacon of view.beacons)
         beacon.emissiveIntensity = view.selected && Math.floor(this.time / 0.22) % 2 ? 1.8 : 0;
       if (this.lampsOf && view.lamps.length && view.root?.visible) this.light(view, this.lampsOf(view.car));

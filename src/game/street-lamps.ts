@@ -1,0 +1,95 @@
+// When each street lamp is lit (#144 §9.3): it switches on as the dark passes its own threshold, a few seconds apart from
+// its neighbours as photocells do, and warms up from a dim red to sodium orange. One lamp in a couple of hundred is dead,
+// and about one in a hundred cycles, the way old sodium lamps die. Plain data and functions; the dark is car-lamps.ts's
+// lightLevel, so the lamps and the cars' headlights switch on together. src/game/render/street-lights.ts draws them.
+import { clamp } from '#world/math';
+import { fnv1a, hash01 } from '#world/random';
+
+/** a lamp switches on once the dark passes LAMP_ON_DARK + LAMP_ON_SPREAD × its hash, and off LAMP_OFF_GAP below that */
+export const LAMP_ON_DARK = 0.15;
+const LAMP_ON_SPREAD = 0.1,
+  LAMP_OFF_GAP = 0.05; // the hysteresis, so a passing cloud never makes the village blink
+/** each lamp strikes up to this long (s) after it should, so the village doesn't switch on in one frame */
+const LAMP_STAGGER_S = 3;
+/** from struck to full sodium orange (s): real lamps take minutes */
+export const LAMP_WARMUP_S = 8;
+/** how bright a lamp is the moment it strikes, as a share of full */
+const LAMP_STRUCK = 0.1;
+/** shares of the lamps that never light, and (including those) that are dead or cycling */
+const LAMP_DEAD_SHARE = 0.005,
+  LAMP_CYCLING_SHARE = 0.012;
+/** a cycling lamp burns this long (s), then sits dark this long, then warms up again from red */
+const CYCLE_BURN_S = [20, 40] as const,
+  CYCLE_REST_S = [8, 15] as const;
+
+export const LampFault = { NONE: 0, DEAD: 1, CYCLING: 2 } as const;
+export type LampFault = (typeof LampFault)[keyof typeof LampFault];
+
+/** One lamp's switch. `key` comes from where it stands, so it keeps its fault across reloads and rebuilds that don't move it. */
+export interface Lamp {
+  readonly key: number;
+  readonly fault: LampFault;
+  /** the dark has passed its threshold, and not yet dropped back below the hysteresis */
+  wanted: boolean;
+  /** when (s) its current warm-up began, or begins, after the stagger */
+  struckAt: number;
+  /** a cycling lamp's burns so far, which vary its burn and rest */
+  cycle: number;
+}
+
+/** What a lamp shows: `on` its brightness 0–1; `warm` 0 (deep red, just struck) … 1 (full sodium orange). */
+export interface LampLight {
+  on: number;
+  warm: number;
+}
+
+const between = ([lo, hi]: readonly [number, number], h: number) => lo + (hi - lo) * h;
+
+/** A lamp standing at (x, z) (m), off; its key is from the position rounded to 10 cm. */
+export function newLamp(x: number, z: number): Lamp {
+  const key = fnv1a(Math.round(x * 10), Math.round(z * 10));
+  const f = hash01(key, 'fault');
+  const fault = f < LAMP_DEAD_SHARE ? LampFault.DEAD : f < LAMP_CYCLING_SHARE ? LampFault.CYCLING : LampFault.NONE;
+  return { key, fault, wanted: false, struckAt: 0, cycle: 0 };
+}
+
+/**
+ * Moves `lamp` to time `timeS` (s) at darkness `dark` (lightLevel's, 0 day … 1 full dark), and writes what it shows into
+ * `out`. Call it every frame the dark or a lamp may change; a long step lands where it should.
+ */
+export function stepLamp(lamp: Lamp, dark: number, timeS: number, out: LampLight): LampLight {
+  out.on = out.warm = 0;
+  const threshold = LAMP_ON_DARK + LAMP_ON_SPREAD * (lamp.key / 4294967296);
+  if (!lamp.wanted && dark >= threshold) {
+    lamp.wanted = true;
+    lamp.struckAt = timeS + LAMP_STAGGER_S * hash01(lamp.key, 'stagger');
+    lamp.cycle = 0;
+  } else if (lamp.wanted && dark < threshold - LAMP_OFF_GAP) lamp.wanted = false;
+  if (!lamp.wanted || lamp.fault === LampFault.DEAD || timeS < lamp.struckAt) return out;
+  if (lamp.fault === LampFault.CYCLING)
+    for (;;) {
+      const burn = between(CYCLE_BURN_S, hash01(lamp.key, 'burn', lamp.cycle));
+      if (timeS < lamp.struckAt + burn) break;
+      const rest = between(CYCLE_REST_S, hash01(lamp.key, 'rest', lamp.cycle));
+      if (timeS < lamp.struckAt + burn + rest) return out; // out, sitting dark
+      lamp.struckAt += burn + rest; // struggling back up from red
+      lamp.cycle++;
+    }
+  const t = clamp((timeS - lamp.struckAt) / LAMP_WARMUP_S, 0, 1);
+  out.warm = t * t * (3 - 2 * t);
+  out.on = LAMP_STRUCK + (1 - LAMP_STRUCK) * out.warm;
+  return out;
+}
+
+const _landed: LampLight = { on: 0, warm: 0 };
+
+/**
+ * Lands `lamp` where it would be long after the dark reached `dark`, at time `timeS` (s): lit and warm if it should be,
+ * rather than striking over the next few seconds. For a jump in the time of day, such as the console's `time`, which
+ * would otherwise show no lamp at all while the game is paused, as its time stands still.
+ */
+export function landLamp(lamp: Lamp, dark: number, timeS: number) {
+  stepLamp(lamp, dark, timeS, _landed); // switches it on or off for the new dark
+  // one that is already warm, or a cycling lamp past its first burn, is where it should be
+  if (lamp.wanted && lamp.cycle === 0) lamp.struckAt = Math.min(lamp.struckAt, timeS - LAMP_WARMUP_S);
+}

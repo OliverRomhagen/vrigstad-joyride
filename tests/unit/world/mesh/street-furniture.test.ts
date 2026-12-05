@@ -20,6 +20,8 @@ const BUDGET: Record<FurnitureModelId, number> = {
   'mailbox-stand-6': 300,
   'street-cabinet': 60,
   'roadside-post': 50, // four boxes
+  'silage-bale-white': 170, // a 12-sided lathe, its edges rounded
+  'silage-bale-green': 170,
 };
 const tris = (g?: THREE.BufferGeometry) => (g ? g.getAttribute('position').count / 3 : 0);
 const place = (
@@ -221,6 +223,21 @@ describe('StreetFurniture', () => {
     expect(part.material.color.equals(tint)).toBe(true);
     let freed = false;
     part.material.addEventListener('dispose', () => {
+      freed = true;
+    });
+    f.reattach(placements[0]);
+    expect(freed).toBe(true);
+    f.dispose();
+  });
+
+  it("leaves a knocked lamp's glass dark while the others glow, on a material that goes when it is put back", () => {
+    const f = new StreetFurniture(placements, { groundAt: () => 0 });
+    f.materials.luminaire.emissiveIntensity = 1; // night
+    const glass = f.detach(placements[0])!.children[1] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+    expect(glass.material).not.toBe(f.materials.luminaire);
+    expect([glass.material.emissiveIntensity, f.materials.luminaire.emissiveIntensity]).toEqual([0, 1]);
+    let freed = false;
+    glass.material.addEventListener('dispose', () => {
       freed = true;
     });
     f.reattach(placements[0]);

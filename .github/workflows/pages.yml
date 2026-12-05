@@ -32,27 +32,31 @@ jobs:
             wiki/package-lock.json
       - run: npm ci
       - run: npm run build
-      # the wiki goes into dist/wiki/, so it is built after the game (whose build empties dist/); its links and its map embed
-      # follow the base path, which is the repository's page plus wiki/. A wiki that fails to build doesn't stop the game's
-      # deploy: the live site keeps the last wiki that built, and the run goes red after the deploy.
+      # the site (the wiki at wiki/, the marketing page at about/) is built after the game, into dist-site/, and copied into dist/
+      # once it has built: the game's build empties dist/. Built for the root, with no BASE_PATH: gh-pages' CNAME serves the site
+      # at vrigstad-joyride.se/, so its links to the game and the map start at /. A site that fails to build doesn't stop the
+      # game's deploy: the live site keeps the last one that built, and the run goes red after the deploy.
       - id: wiki
         continue-on-error: true
         run: npm ci --prefix wiki && npm run build --prefix wiki
-        env:
-          BASE_PATH: /${{ github.event.repository.name }}/wiki
-      - if: steps.wiki.outcome == 'failure'
-        run: rm -rf dist/wiki
-      # media/ holds the teaser the README links to on the live site; .nojekyll serves the files as they are
-      - run: mkdir site && cp -r media site/ && cp -r dist/. site/ && touch site/.nojekyll
+      - if: steps.wiki.outcome == 'success'
+        run: cp -r dist-site/. dist/
+      # media/ holds the teaser the README links to on the live site; .nojekyll serves the files as they are. The repo's CNAME,
+      # the one place the domain is written, keeps the custom domain with every deploy, rather than trusting the one already on
+      # gh-pages: the site is built for its root, and without the domain github.io/vrigstad-joyride/ would serve pages whose
+      # links start at / and 404
+      - run: mkdir site && cp -r media site/ && cp -r dist/. site/ && touch site/.nojekyll && cp CNAME site/
       - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           folder: site
           branch: gh-pages
-          # one pattern per line; wiki/ too when it didn't build, so the live site keeps the last one that did
-          clean-exclude: ${{ steps.wiki.outcome == 'failure' && fromJSON('"pr-preview\nwiki"') || 'pr-preview' }}
+          # When the site didn't build, nothing is cleaned, so the live site keeps every page of the last one that did, a page
+          # added since included, with no list of them to keep up to date. The game's own files are written over as usual.
+          clean: ${{ steps.wiki.outcome == 'success' }}
+          clean-exclude: pr-preview
           # The default force push would drop a preview pushed to gh-pages since the checkout; rebase onto it instead
           force: false
       - if: steps.wiki.outcome == 'failure'
         run: |
-          echo "::error::The wiki didn't build (see its step above). The game is deployed; the live site keeps the last wiki that built."
+          echo "::error::The site didn't build (see its step above). The game is deployed; the live site keeps the last front page, wiki and about page that built."
           exit 1
