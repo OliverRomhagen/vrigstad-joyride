@@ -39,6 +39,15 @@ describe('lab commands', () => {
     expect(reloads).toEqual(['?dev&lab=cockpit&at=12.5,-3.0,0.60,0.34']);
   });
 
+  it('tells the console the page is going away when it switches one, and not when it was already there', () => {
+    const { c } = console_('?lab=hello');
+    expect(c.execute('lab on cockpit')).toMatchObject({ ok: true, reloads: true });
+    expect(c.execute('lab off hello')).toMatchObject({ ok: true, reloads: true });
+    // the flags are the page's own, read at load, so the switches above leave hello on and cockpit off
+    expect(c.execute('lab on hello')).not.toHaveProperty('reloads');
+    expect(c.execute('lab off cockpit')).not.toHaveProperty('reloads');
+  });
+
   it('leaves the page alone when the experiment is already there', () => {
     const { c, reloads } = console_('?lab=hello');
     expect(c.run('lab on hello')).toBe('hello is already on.');
