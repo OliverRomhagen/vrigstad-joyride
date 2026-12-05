@@ -139,6 +139,28 @@ canvas {
     width: auto;
   }
 }
+/* a pulled-apart build's labels, one beside each piece; JavaScript places them, as they follow the 3D scene */
+.part-labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font:
+    12px / 1.2 system-ui,
+    sans-serif;
+}
+.part-labels span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+  color: #2f363c;
+  background: rgb(255 255 255 / 0.7);
+}
+.part-labels b {
+  font-weight: 600;
+}
 .shot-switch {
   position: fixed;
   right: 12px;
@@ -158,7 +180,7 @@ canvas {
 <!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
      Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
      The menu is a tree: a kind, a gun, then its tiers. The workshop (?model=w) builds a gun from a part per slot,
-     ?build=body:kiosken,barrel:long,… picks them (workshop.ts). Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft (the ids are DRAFTS' in pickadoll-model.ts), ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
+     ?build=body:kiosken,barrel:long,… picks them (workshop.ts), and ?explode=on shows the build pulled apart. Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft (the ids are DRAFTS' in pickadoll-model.ts), ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -166,7 +188,7 @@ import { toonGradient } from '/src/game/render/toon-style.ts';
 import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
 import { shotEffectFor, TICK_EFFECTS } from './comic-fx.ts';
 import { draftModel } from './pickadoll-model.ts';
-import { buildFrom, buildText, buildWeapon, DEFAULT_BUILDS, SLOTS } from './workshop.ts';
+import { APART_M, buildFrom, buildText, buildWeapon, DEFAULT_BUILDS, pullApart, SLOTS } from './workshop.ts';
 
 const q = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -276,14 +298,32 @@ const _seenFrom = new THREE.Vector3(),
   _bounds = new THREE.Box3(),
   _size = new THREE.Vector3();
 let shown = null; // the model on the turntable
+// where the camera looks and from how far, for the model together and, for a build, pulled apart
+const framings = [
+  { target: new THREE.Vector3(), dist: 0 },
+  { target: new THREE.Vector3(), dist: 0 },
+];
+// the shown model's middle, and a distance that fits it: a long magazine makes a draft much bigger
+function frameOf(framing) {
+  _bounds.setFromObject(shown).getCenter(framing.target);
+  framing.dist = Number(q.get('dist')) || Math.max(1.15, _bounds.getSize(_size).length() * 2.4);
+}
+// the camera keeps the side it looks from, and moves `amount` of the way from the first framing to the second
+function placeCamera(amount) {
+  const [from, to] = framings;
+  _seenFrom.copy(camera.position).sub(controls.target).normalize();
+  controls.target.lerpVectors(from.target, to.target, amount);
+  camera.position
+    .copy(_seenFrom)
+    .multiplyScalar(THREE.MathUtils.lerp(from.dist, to.dist, amount))
+    .add(controls.target);
+}
 // the shot: rays, a puff and a word out of the muzzle (comic-fx.ts); on unless ?shot=off, and switched on the page
 let shooting = q.get('shot') !== 'off',
   shot = null,
   currentId = null; // the draft on the turntable, to show again when the shot is switched
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Puts a draft on the turntable in the place of the one there, without loading the page again. The camera keeps the
-// side it looks from, and moves to look at the new gun's middle from far enough to fit it: a long magazine makes a
-// draft much bigger.
+// Puts a draft on the turntable in the place of the one there, without loading the page again, and frames it.
 function show(id) {
   currentId = id;
   if (shown) {
@@ -298,14 +338,25 @@ function show(id) {
   const building = id === WORKSHOP;
   workshop.hidden = !building;
   shown = building ? buildShown() : draftModel(id).model;
+  partLabels.hidden = !building;
+  // a draft has no pieces, and the last build's labels would hold on to its removed model
+  if (!building) {
+    labelled = [];
+    partLabels.replaceChildren();
+  }
   shown.traverse(toon);
   // after the toon look, which would otherwise make the shot's flat rays and stickers lit and inked
   shot = shooting && !building ? shotEffectFor(id, shown) : null;
   stage.add(shown);
-  _seenFrom.copy(camera.position).sub(controls.target).normalize();
-  _bounds.setFromObject(shown).getCenter(controls.target);
-  const dist = Number(q.get('dist')) || Math.max(1.15, _bounds.getSize(_size).length() * 2.4);
-  camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
+  // a build is framed both together and apart, and the camera moves between the two as it comes apart
+  if (building) pullApart(shown, 0);
+  frameOf(framings[0]);
+  if (building) {
+    pullApart(shown, 1);
+    frameOf(framings[1]);
+    pullApart(shown, eased(apart));
+  }
+  placeCamera(building ? eased(apart) : 0);
   // after the framing, so the shot's rays don't count towards the gun's size
   if (shot) shown.add(shot);
   for (const [linkId, link] of links) {
@@ -336,7 +387,94 @@ function buildShown() {
   );
   line.textContent = built.recipe;
   card.replaceChildren(list, line);
+  labelPieces(built.model);
   return built.model;
+}
+
+// ---------- pulled apart: each slot's piece out along its own direction, with its slot and part beside it ----------
+// `apart` runs from 0 (together) to 1 (apart) at a steady rate, and the pieces move by its eased value. Going back
+// together is quicker than coming apart; with less motion asked for, it jumps.
+const APART_S = 0.4,
+  TOGETHER_S = 0.25,
+  LABEL_GAP_M = 0.006, // past a piece's edge, where its label starts
+  LABEL_GAP_PX = 6, // and on the screen
+  EDGE_PX = 8; // the least room between a label and the window's edge
+const clampTo = (px, most) => Math.min(Math.max(px, EDGE_PX), most - EDGE_PX);
+let apartWanted = q.get('explode') === 'on',
+  apart = apartWanted ? 1 : 0,
+  lastFrameS = performance.now() / 1000;
+const eased = t => t * t * (3 - 2 * t);
+const partLabels = document.createElement('div');
+partLabels.className = 'part-labels';
+partLabels.hidden = true;
+document.body.append(partLabels);
+// each label and the point it sits at, in its piece's own space: the piece's edge on the side it moves out to, or
+// under the body, which stays put
+let labelled = [];
+const _box = new THREE.Box3(),
+  _centre = new THREE.Vector3(),
+  _half = new THREE.Vector3(),
+  _out = new THREE.Vector3(),
+  _at = new THREE.Vector3();
+function labelPieces(model) {
+  labelled = model.children.map(piece => {
+    const label = document.createElement('span'),
+      slot = SLOTS[piece.name],
+      title = document.createElement('b');
+    title.textContent = slot.name;
+    label.append(title, `: ${slot.parts[build[piece.name]]}`);
+    _box.setFromObject(piece).getCenter(_centre);
+    _box.getSize(_half).multiplyScalar(0.5);
+    _out.fromArray(APART_M[piece.name]);
+    if (_out.lengthSq() === 0) _out.set(0, -1, 0);
+    _out.normalize();
+    const reach = Math.abs(_out.x) * _half.x + Math.abs(_out.y) * _half.y + Math.abs(_out.z) * _half.z + LABEL_GAP_M;
+    return { piece, label, centre: _centre.clone(), at: _centre.clone().addScaledVector(_out, reach) };
+  });
+  partLabels.replaceChildren(...labelled.map(l => l.label));
+}
+// once a frame: the pieces' spread, and each label where its piece is now on the screen
+// before the camera's update, so the pieces and the camera move in the same frame
+function stepApart() {
+  const nowS = performance.now() / 1000,
+    dt = Math.min(0.1, nowS - lastFrameS);
+  lastFrameS = nowS;
+  const target = apartWanted ? 1 : 0;
+  if (apart !== target) {
+    apart = calm ? target : apartWanted ? Math.min(1, apart + dt / APART_S) : Math.max(0, apart - dt / TOGETHER_S);
+    if (shown && currentId === WORKSHOP) {
+      pullApart(shown, eased(apart));
+      placeCamera(eased(apart));
+    }
+  }
+}
+// after every matrix is up to date, so each label sits where its piece is drawn
+function placeLabels() {
+  if (partLabels.hidden) return;
+  // the labels come in over the last part of the spread, and go first on the way back
+  partLabels.style.opacity = String(Math.max(0, (apart - 0.6) / 0.4));
+  if (apart === 0) return;
+  const w = innerWidth,
+    h = innerHeight;
+  // each label sits just past its point, on the side away from its piece's middle on the screen, so it covers none of
+  // it, and inside the window
+  for (const l of labelled) {
+    const { piece, label, centre, at } = l;
+    // measured once it's shown, as a hidden label has no size
+    if (!l.width) [l.width, l.height] = [label.offsetWidth, label.offsetHeight];
+    _at.copy(at).applyMatrix4(piece.matrixWorld).project(camera);
+    _centre.copy(centre).applyMatrix4(piece.matrixWorld).project(camera);
+    const x = ((_at.x + 1) / 2) * w,
+      y = ((1 - _at.y) / 2) * h;
+    let dx = (_at.x - _centre.x) * w,
+      dy = (_centre.y - _at.y) * h;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) [dx, dy] = [0, 1];
+    else [dx, dy] = [dx / length, dy / length];
+    const left = x + dx * LABEL_GAP_PX + ((dx - 1) / 2) * l.width,
+      top = y + dy * LABEL_GAP_PX + ((dy - 1) / 2) * l.height;
+    label.style.transform = `translate(${clampTo(left, w - l.width)}px, ${clampTo(top, h - l.height)}px)`;
+  }
 }
 const choice = (labelText, options, value, choose) => {
   const label = document.createElement('label'),
@@ -391,7 +529,18 @@ gold.addEventListener('change', () => {
   rebuild();
 });
 goldLabel.append('Gold leaf (legendary)', gold);
-workshop.append(goldLabel, card);
+const apartLabel = document.createElement('label'),
+  apartBox = document.createElement('input');
+apartBox.type = 'checkbox';
+apartBox.checked = apartWanted;
+apartBox.addEventListener('change', () => {
+  apartWanted = apartBox.checked;
+  if (apartWanted) q.set('explode', 'on');
+  else q.delete('explode');
+  history.replaceState(null, '', `?${q}`);
+});
+apartLabel.append('Pull apart', apartBox);
+workshop.append(goldLabel, apartLabel, card);
 // the shot's switch, in a corner of its own, as the workshop panel shows only for a build
 const shotLabel = document.createElement('label'),
   shotBox = document.createElement('input');
@@ -463,7 +612,11 @@ const fit = () => {
 addEventListener('resize', fit);
 fit();
 renderer.setAnimationLoop(() => {
+  stepApart();
   controls.update();
+  camera.updateMatrixWorld();
+  stage.updateMatrixWorld();
+  placeLabels();
   // with less motion asked for, the shot holds still, caught mid-way
   shot?.userData[TICK_EFFECTS](calm ? 0.12 : performance.now() / 1000);
   renderer.render(scene, camera);
