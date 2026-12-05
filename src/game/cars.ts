@@ -5,12 +5,21 @@ import { clampInside, insideBounds } from '#world/bounds';
 import type { BuildingIndex } from '#world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
 import { clamp, wrap } from '#world/math';
+import { BoundaryKind } from '#world/plot-boundaries';
 import { nodeKey, type RoadNetwork } from '#world/roads';
 import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
 import { type Commands, refuse } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
-import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
+import {
+  bodyRadius,
+  bodyReach,
+  type CarBody,
+  nearestBetweenSpines,
+  pushBodyOut,
+  spineAhead,
+  spineHalf,
+} from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
@@ -82,6 +91,20 @@ const LOOK_PLAYER_M = 9,
   LOOK_PLAYER_SIDE_M = 1.8; // the same for you on foot
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
+/**
+ * What a car keeps of its speed each second it is in a hedge, fence or wall round a plot, by BoundaryKind: hedge, picket
+ * fence, board fence, stone wall, chain-link. Far gentler than another car (0.05) or a house (0.02), and it is never
+ * pushed out, so a garden is a shortcut that costs something, not a wall. Coasting through a hedge, a car loses about a
+ * quarter of its speed at 90 km/h, 40 % at 50 and two thirds at 30; on the throttle, less.
+ */
+const BOUNDARY_KEEP_PER_S: Record<BoundaryKind, number> = {
+  [BoundaryKind.HEDGE]: 0.4,
+  [BoundaryKind.PICKET]: 0.65,
+  [BoundaryKind.BOARD]: 0.55,
+  [BoundaryKind.WALL]: 0.2,
+  [BoundaryKind.MESH]: 0.5,
+};
+const BOUNDARY_KINDS = Object.values(BoundaryKind);
 const SPAWN_AWAY_M = 260; // new traffic, and a car parked to replace a sold one, appears at least this far from you
 const PARKED_CARS = 58; // parked when the village is built
 const SPAWN_CLEAR_M = 7; // a new car, parked or in traffic, appears at least this far from every other car (#409)
@@ -217,6 +240,7 @@ export interface FleetDeps {
   crash: (c: Car, o: Car | null, impact: number) => void; // c hit o, or a wall, at `impact` m/s: the damage, and what you hear and feel
   rammed: (c: Car, o: Car) => void; // c hit police car o at speed
   canPark: (x: number, z: number) => boolean; // not on a curb, verge or pavement
+  boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots a circle there touches, as bits: 1 << BoundaryKind
   readonly player: Point;
   readonly inCar: boolean;
 }
@@ -650,6 +674,8 @@ export class Fleet {
       c.v *= 0.02 ** dt;
       c.drift = c.loose = c.boost = 0;
     } // a wall ends the slide, and the turbo with it (charged or firing)
+    const keep = boundaryKeep(c, this.g.boundariesTouching);
+    if (keep < 1) c.v *= keep ** dt; // through, never pushed out: a garden is a shortcut that costs a little
     for (const o of cars) {
       if (o === c) continue;
       const reach = bodyReach(c) + bodyReach(o);
@@ -686,4 +712,24 @@ export class Fleet {
     }
     placeCar(c);
   }
+}
+
+/**
+ * What car `c` keeps of its speed each second, from the hedges, fences and walls its body touches: the hardest of them, 1
+ * when none. Its body as pushBodyOut measures it, circles along its spine.
+ */
+export function boundaryKeep(c: CarBody, touching: (x: number, z: number, r: number) => number) {
+  const s = spineHalf(c),
+    r = bodyRadius(c),
+    n = Math.ceil((2 * s) / r),
+    fx = Math.sin(c.h),
+    fz = -Math.cos(c.h);
+  let kinds = 0;
+  for (let i = 0; i <= n; i++) {
+    const t = spineAhead(c) + (n ? -s + (2 * s * i) / n : 0);
+    kinds |= touching(c.x + fx * t, c.z + fz * t, r);
+  }
+  let keep = 1;
+  for (const kind of BOUNDARY_KINDS) if (kinds & (1 << kind)) keep = Math.min(keep, BOUNDARY_KEEP_PER_S[kind]);
+  return keep;
 }

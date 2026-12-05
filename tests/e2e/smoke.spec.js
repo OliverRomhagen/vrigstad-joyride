@@ -177,7 +177,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('places street lamps, benches and bins and reports them on the hook, also in the debug view', async ({
+  test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
@@ -194,6 +194,18 @@ test.describe('game (index.html)', () => {
     expect(f.meshes).toBeGreaterThan(0);
     expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2200 m world spans 7 × 6 cells
     expect(f.debug).toBe(true);
+    // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
+    // are built after the first frame
+    await expect.poll(async () => (await state(page)).plots.ready).toBe(true);
+    const { plots: p } = await state(page);
+    expect(p.plots).toBeGreaterThan(400);
+    expect(p.driveways.mapped + p.driveways.generated).toBeGreaterThan(0.95 * p.plots);
+    for (const k of ['hedge', 'picket', 'board', 'wall', 'mesh']) expect(p.boundaryM[k]).toBeGreaterThan(0); // mesh: round industrial land
+    expect(p.meshes).toBeGreaterThan(0);
+    // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
+    // 1100 touch 12 × 10
+    expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
+    expect(p.debug).toBe(false);
     await page.locator('#go').click();
     await frames(page, 5);
     await page.screenshot({ path: testInfo.outputPath('game-furniture-debug.png') });
