@@ -751,10 +751,11 @@ function feed(kind: Feed, m: Mounts, colours: readonly string[]): Piece {
       };
     }
     case Feed.WHITEWALL: {
-      // a whitewall tyre on its side, the ammo in a glass hub: big, and slow to fill
-      const y = deckY + 0.024;
+      // a whitewall tyre on its side, sitting on the socket, the ammo in a glass hub that stands in it: big, and slow to
+      // fill
+      const y = deckY + 0.022;
       return {
-        glass: tubeY(y - 0.012, y + 0.012, 0.024, 0.024, deckZ, 14),
+        glass: tubeY(deckY + 0.004, y + 0.012, 0.024, 0.024, deckZ, 14),
         parts: [
           [new THREE.TorusGeometry(0.045, 0.018, 8, 18).rotateX(Math.PI / 2).translate(0, y, deckZ), '#141414'],
           [new THREE.TorusGeometry(0.042, 0.005, 6, 18).rotateX(Math.PI / 2).translate(0, y + 0.016, deckZ), '#efe9dc'],
@@ -872,9 +873,10 @@ function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: numbe
 const Sight = { NONE: 'none', IRON: 'iron', TOY: 'toy', SCOPE: 'scope', SUPER: 'super' } as const;
 type Sight = (typeof Sight)[keyof typeof Sight];
 
-function sight(kind: Sight, m: Mounts, barrelTopY: number, barrelEndZ: number): Piece {
+/** A sight, and its feet: where it stands on the barrel, for the risers that reach down to it. */
+function sight(kind: Sight, m: Mounts, barrelTopY: number, barrelEndZ: number): Piece & { feet: Point[] } {
   const z0 = m.muzzle[2] - 0.016;
-  if (kind === Sight.NONE) return { parts: [], effect: {} };
+  if (kind === Sight.NONE) return { parts: [], effect: {}, feet: [] };
   if (kind === Sight.IRON)
     return {
       parts: [
@@ -882,6 +884,10 @@ function sight(kind: Sight, m: Mounts, barrelTopY: number, barrelEndZ: number): 
         [box(0.004, 0.014, 0.01, 0, barrelTopY + 0.007, barrelEndZ + 0.02), STEEL],
       ],
       effect: {},
+      feet: [
+        [0, barrelTopY, z0],
+        [0, barrelTopY, barrelEndZ + 0.02],
+      ],
     };
   const big = kind === Sight.SUPER,
     toy = kind === Sight.TOY,
@@ -890,14 +896,16 @@ function sight(kind: Sight, m: Mounts, barrelTopY: number, barrelEndZ: number): 
     y = barrelTopY + rise + r,
     z1 = z0 - (big ? 0.2 : toy ? 0.09 : 0.12),
     tube = toy ? KIOSK_RED : STEEL,
-    ends = toy ? KIOSK_YELLOW : BRASS;
+    ends = toy ? KIOSK_YELLOW : BRASS,
+    // the front ring stays over the barrel, even where the scope reaches past a short one
+    feet: Point[] = [z0 - 0.025, Math.max(z1 + 0.025, barrelEndZ + 0.015)].map((z): Point => [0, barrelTopY, z]);
   return {
     parts: [
       [tubeZ(z0, z1, r, r, y), tube],
       [tubeZ(z1, z1 - 0.03, r, r + 0.008, y), ends],
       [tubeZ(z0 + 0.02, z0, r + 0.005, r, y), ends],
       [tubeZ(z0 + 0.0205, z0 + 0.0215, r + 0.002, r + 0.002, y), '#7fd6ff'], // the lens, at the back
-      ...[z0 - 0.025, z1 + 0.025].flatMap((z): Part[] => [
+      ...feet.flatMap(([, , z]): Part[] => [
         [box(0.008, y - barrelTopY, 0.012, 0, (y + barrelTopY) / 2, z), m.trim],
         [new THREE.TorusGeometry(r + 0.002, 0.003, 6, 14).translate(0, y, z), m.trim],
       ]),
@@ -914,6 +922,7 @@ function sight(kind: Sight, m: Mounts, barrelTopY: number, barrelEndZ: number): 
       : toy
         ? { set: { scope: 1.5 }, twist: { says: 'a plastic toy scope: it fogs up', token: 'scope-fog' } }
         : { set: { scope: 2 } },
+    feet,
   };
 }
 
@@ -1134,6 +1143,80 @@ function describe(stats: Stats, twists: { says: string }[]): string[] {
   ];
 }
 
+// ---------- brackets: what holds a hanging part to the gun ----------
+
+const BRACKET_MIN_M = 0.002, // a smaller gap is a touch, and needs no bracket
+  BRACKET_MAX_M = 0.12; // a longer one finds nothing worth hanging from
+/** The axis a bracket runs along, as an index into a point. */
+const Axis = { X: 0, Y: 1 } as const;
+type Axis = (typeof Axis)[keyof typeof Axis];
+// where else to look, beside a bracket's end (m, along the two other axes, the first of x, y and z, then the second):
+// either side of the gap between two turns of a spring, and either side of the gap between two barrels side by side
+const RAY_OFFSETS_M: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0, 0.006],
+  [0, -0.006],
+  [-0.012, 0],
+  [0.012, 0],
+  [-0.024, 0],
+  [0.024, 0],
+];
+const _solid = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })),
+  _raycaster = new THREE.Raycaster(),
+  _from = new THREE.Vector3(),
+  _way = new THREE.Vector3();
+
+/** A box `sizes` big, its middle at `at`. */
+const boxAt = (sizes: number[], at: number[]) => box(sizes[0], sizes[1], sizes[2], at[0], at[1], at[2]);
+
+/**
+ * A strut and a saddle in the maker's trim, from a part's end at `from` along `axis`, `way` (1 or -1), to the first
+ * surface of `hosts`, where the part would otherwise float; nothing where it already touches. Any part fits any body,
+ * so a part placed for one barrel can end up over or under nothing on another: as a village gunsmith would, the
+ * workshop bridges it. When the nearest surface is found beside the end rather than in line with it, a crossbar turns
+ * the strut into an L. Each ray starts a millimetre back, so an end that lies on a surface finds that surface.
+ */
+function bracket(from: Point, axis: Axis, way: 1 | -1, hosts: Part[], trim: string): Part[] {
+  const across = axis === Axis.X ? [1, 2] : [0, 2];
+  _solid.geometry = mergeGeo(hosts);
+  _way.set(0, 0, 0).setComponent(axis, way);
+  let gap = Number.POSITIVE_INFINITY,
+    foot = [...from];
+  for (const [a, b] of RAY_OFFSETS_M) {
+    const start = [...from];
+    start[across[0]] += a;
+    start[across[1]] += b;
+    _from.fromArray(start).setComponent(axis, start[axis] - 0.001 * way);
+    _raycaster.set(_from, _way);
+    const hit = _raycaster.intersectObject(_solid, false)[0];
+    if (hit && hit.distance - 0.001 < gap) [gap, foot] = [hit.distance - 0.001, start];
+  }
+  _solid.geometry.dispose();
+  if (gap < BRACKET_MIN_M || gap > BRACKET_MAX_M) return [];
+  const along = (size: number, others: number[]) => {
+      const sizes = [0, 0, 0];
+      sizes[axis] = size;
+      [sizes[across[0]], sizes[across[1]]] = others;
+      return sizes;
+    },
+    at = (distance: number) => foot.map((v, i) => (i === axis ? v + way * distance : v)),
+    parts: Part[] = [
+      [boxAt(along(gap, [0.008, 0.008]), at(gap / 2)), trim],
+      [boxAt(along(0.004, [0.022, 0.016]), at(gap - 0.002)), trim],
+    ],
+    aside = foot.map((v, i) => v - from[i]);
+  // the crossbar, from the end out to the strut's foot
+  if (aside.some(v => v !== 0))
+    parts.push([
+      boxAt(
+        aside.map(v => Math.abs(v) + 0.008),
+        foot.map((v, i) => v - aside[i] / 2),
+      ),
+      trim,
+    ]);
+  return parts;
+}
+
 /** A slot whose part is built as a piece of its own; the ammo isn't one, its balls are in the glass. */
 type PieceSlot = Exclude<keyof typeof SLOTS, 'ammo'>;
 
@@ -1172,7 +1255,10 @@ export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]
     fd = feed(build.feed, m, AMMO_COLOURS[build.ammo]),
     pw = power(build.power, m),
     st = sight(build.sight, m, br.topY, br.endZ),
-    un = under(build.under, Math.max(pw.frontZ, br.endZ + 0.03) - 0.01, pw.bottomY, m.trim),
+    // under the power's nose or just behind the barrel's end, whichever is further forward, level with the power's
+    // underside, where the hand clears it; a bracket holds it up to whatever is above
+    underAt: Point = [0, pw.bottomY, Math.max(pw.frontZ, br.endZ + 0.03) - 0.01],
+    un = under(build.under, underAt[2], underAt[1], m.trim),
     ch = charm(build.charm, m),
     pieces = [b, br, fd, pw, st, un, ch],
     stats = resolve(
@@ -1187,9 +1273,33 @@ export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]
       ['barrel', br],
       ['feed', fd],
       ['power', pw],
-      ['sight', st],
-      ['under', un],
-      ['charm', ch],
+      [
+        'sight',
+        {
+          ...st,
+          parts: [
+            ...st.parts,
+            ...st.feet.flatMap(foot => bracket(foot, Axis.Y, -1, [...fittings(m), ...b.parts, ...br.parts], m.trim)),
+          ],
+        },
+      ],
+      [
+        'under',
+        {
+          ...un,
+          parts: un.parts.length
+            ? [
+                ...un.parts,
+                ...bracket(underAt, Axis.Y, 1, [...fittings(m), ...b.parts, ...br.parts, ...pw.parts], m.trim),
+              ]
+            : [],
+        },
+      ],
+      // an eyelet from the body's side out to where the charm's string starts
+      [
+        'charm',
+        { ...ch, parts: ch.parts.length ? [...ch.parts, ...bracket(m.charm, Axis.X, 1, b.parts, m.trim)] : [] },
+      ],
     ];
   for (const [slot, piece] of bySlot) {
     if (!piece.parts.length) continue;
