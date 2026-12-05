@@ -12,7 +12,7 @@ mindmap
     Fun
       Easy to get into
       Adult humour, Småland swearing
-      Nobody really dies: gegga, dans
+      Nobody really dies in the main game: gegga, dans
     Exciting
       Chases with real stakes
       Feels good on the controls
@@ -49,14 +49,14 @@ Games, and one culture, whose feel we want a piece of. Each piece is something a
 - **Need for Speed: Most Wanted,** for a chase worth having: heat that builds, and ways to shake the police off.
 - **The Simpsons: Hit & Run:** the nearest game to ours in shape. One small, known town, a gag on every corner, and driving between the jokes.
 - **DayZ and Rust:** friends against everyone else, with a crew, a hidden base and rivals who come looking for it: the safehouse gangs ([#746](https://github.com/OliverRomhagen/vrigstad-joyride/issues/746)) and the gang war ([#1052](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1052)). We want the thrill of getting away from a raid with your mates, minus the cruelty: in the main game, gegga and dans, not death.
-- **Red Dead Redemption: Undead Nightmare** (and Project Zomboid): the main game turned over to the dead, its map, horse and towns meaning something new. This is the model for the zombie mode ([#1047](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1047)), a separate mode that is darker on purpose, gore included. It is the one place that goes over the line, and the humour stays.
+- **Red Dead Redemption: Undead Nightmare** (and Project Zomboid): the main game turned over to the dead, its map, horse and towns meaning something new, played as a B-movie: gory and funny at once. From Zomboid, noise that draws the horde. This is the model for the zombie mode ([#1047](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1047)), a separate mode that is darker on purpose, gore included. It is the one place where people really die; the lines we don't cross below still hold, and the humour stays.
 - **Swedish car culture,** treated with love: EPA-traktorer and EPA-dunk, raggare and their meets, Norway's rånare (their raggare), dansband. And the Ronny & Ragge kind of raggare (the Swedish TV comedy duo): loud, a bit disgusting and proud of it, with stripes on the Ford, farting and bellowing.
 
 ## The look
 
 - **Cel shading and ink lines** ([#598](https://github.com/OliverRomhagen/vrigstad-joyride/pull/598)) are the base. Models are built from code, simple and readable from the chase camera: silhouette first.
 - **Makers, proposed.** A family of things is made by someone in the village, and you see who from one colour and one shape. The weapon drafts try six: Kiosken, Skroten (Plåt-Pelle's scrapyard, already in the game), the hunting club Jaktlaget, the smithy Smedjan, the EPA-raggare's EPA-gänget, and Moheda's raggare. An `art-director` agent to keep the thread is proposed in [#917](https://github.com/OliverRomhagen/vrigstad-joyride/pull/917).
-- **Colours with grit, proposed.** Bright, but not pastel or childish: deeper colours, a touch of black, dirt along edges and seams, painted into the vertex colours, so it costs no frame time and needs no textures. **Gegga is the exception:** the code keeps it bright so nobody reads it as blood (`src/game/sim/ammo.ts`), so the grit goes on what's around it, and its own colours change only in ways that keep them unlike blood.
+- **Colours with grit, proposed.** Bright, but not pastel or childish: deeper colours, a touch of black, dirt along edges and seams, painted into the vertex colours, so it costs no frame time and needs no textures. **Gegga is the exception:** the code keeps it bright so nobody reads it as blood (`src/game/sim/ammo.ts`), so the grit goes on what's around it, and its own colours change only in ways that keep them unlike blood. In the zombie mode, gore is its own effect; gegga keeps its colours there too, so the two never mix up.
 - **Gold for legendaries, proposed,** and on nothing else, so gold always means "rare".
 - **Light** carries the mood: the day cycle, the night skip, the sun's streaks and the film grain lab ([#673](https://github.com/OliverRomhagen/vrigstad-joyride/pull/673)). A strong grade over the whole game ([#140](https://github.com/OliverRomhagen/vrigstad-joyride/issues/140)) is another way to add grit.
 - **On a phone too:** the look has to hold at a phone's size and frame rate, so detail too small to see from the chase camera is left out.
@@ -100,3 +100,4 @@ Two ideas we have talked about, for later and not for the weapons now (a weapon 
 - Classes: which ones, what does each change (how you play, what you start with, who likes you), and can you switch?
 - Skills: what grows with use, and how does it sit beside classes and builds without one making the others pointless?
 - How gross is too gross for "(almost) everyone"?
+- How do players get into the zombie mode: a content warning, an age gate, and how gory is it?
