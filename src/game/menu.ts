@@ -34,6 +34,7 @@ export class MenuPlate {
   private menuPick: ((k: string) => void) | null = null; // what a choice does
   private menuStay: (() => boolean) | null = null; // what keeps the menu open (checked 4 times a second; none: stays open)
   private nameIn: HTMLInputElement | null = null;
+  private downInName = new Set<string>(); // keys that went down in the name field: only their repeats type there
   private kind: string | null = null;
 
   constructor(g: MenuPlateDeps) {
@@ -128,6 +129,7 @@ export class MenuPlate {
     );
     const nameIn = doc.createElement('input');
     this.nameIn = nameIn;
+    this.downInName.clear();
     nameIn.type = 'text';
     nameIn.value = p.name;
     nameIn.setAttribute('aria-label', 'Name');
@@ -144,6 +146,12 @@ export class MenuPlate {
       { nameIn } = this;
     if (nameIn && e.target === nameIn) {
       if (e.isComposing) return true;
+      // a key held since before the field opened (a number for the weapon wheel, the one that chose Byt namn) types nothing
+      if (!e.repeat) this.downInName.add(e.code);
+      else if (!this.downInName.has(e.code)) {
+        e.preventDefault();
+        return true;
+      }
       if (OK_KEYS.includes(e.code) || e.code === CLOSE_KEY) {
         e.preventDefault();
         this.menuChoose(e.code === CLOSE_KEY ? 'no' : 'ok');

@@ -140,6 +140,16 @@ describe('MenuPlate', () => {
     expect(picked).toEqual(['yes']);
   });
 
+  it('picks nothing in the next menu on the repeat of the key that opened it', () => {
+    const { menu, kmenu } = plate(),
+      picked: string[] = [];
+    menu.openMenu('pets', 'Dina djur', YES_NO, () => menu.openMenu('pets', 'Misse', YES_NO, k => picked.push(k)));
+    menu.menuKey(key('Numpad1')); // opens the pet's menu
+    menu.menuKey(Object.assign(key('Numpad1'), { repeat: true }));
+    expect(picked).toEqual([]);
+    expect(kmenu.hidden).toBe(false);
+  });
+
   it('stays open, with the cursor free, when a choice opens the next menu', () => {
     const { menu, kmenu, calls, game } = plate(),
       picked: string[] = [];
@@ -209,6 +219,20 @@ describe('MenuPlate', () => {
     expect(kmenu.hidden).toBe(true);
     expect(calls).toContain('focus');
     expect(calls.some(c => c.startsWith('toast'))).toBe(true);
+  });
+
+  it('keeps a key held since before the name field opened from typing in it', () => {
+    const { menu, field } = plate(),
+      { p } = pet('Misse');
+    menu.openRename(p);
+    const held = Object.assign(key('Digit3', field()), { repeat: true });
+    expect(menu.menuKey(held)).toBe(true);
+    expect(held.prevented).toBe(true); // the browser doesn't type it
+    // a key pressed in the field types as it's held
+    menu.menuKey(key('KeyS', field()));
+    const typed = Object.assign(key('KeyS', field()), { repeat: true });
+    menu.menuKey(typed);
+    expect(typed.prevented).toBe(false);
   });
 
   it('cancels a rename on Esc, and ignores a blank name', () => {
