@@ -192,8 +192,8 @@ export class DebugOverlay {
     this.recordBtn.textContent = RECORD;
   }
 
-  /** Tells the overlay a frame went by untimed (the game was paused), so the next one isn't timed from before it. */
-  skipFrame(): void {
+  // time went by with no frame timed (a hidden tab), so the next frame isn't timed from before it
+  private skipFrame(): void {
     this.last = -1;
   }
 
@@ -298,13 +298,28 @@ export class DebugOverlay {
       const label = `Recording ${this.recording.secondsLeft()} s`;
       if (this.recordBtn.textContent !== label) this.recordBtn.textContent = label;
     }
-    const s = this.stats,
-      r = info.render,
-      m = info.memory;
+    const s = this.stats;
     this.text.textContent =
       `${Math.round(s.fps(now))} fps · worst ${s.worst(now).toFixed(1)} ms · work ${s.workMs(now).toFixed(1)} ms\n` +
+      this.drawnLines(info);
+  }
+
+  /**
+   * After a frame drawn while paused, which draws only when something changes: the numbers say so rather than freeze,
+   * with what that frame drew, and the time until the next frame drawn isn't counted as one long frame.
+   */
+  pause(info: RenderInfo): void {
+    if (!this.shown) return;
+    this.last = -1;
+    this.text.textContent = 'paused\n' + this.drawnLines(info);
+  }
+
+  // what the renderer drew, and the build
+  private drawnLines({ render: r, memory: m }: RenderInfo): string {
+    return (
       `${r.calls} calls · ${(r.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` +
-      `build ${this.build}`;
+      `build ${this.build}`
+    );
   }
 
   /** Shows an error line; a repeat counts up instead of filling the box. */
