@@ -2,7 +2,8 @@
 // hanging in the air in front of the power. A part is held when it touches what its slot hangs from (HANGS_FROM), or
 // touches a part of its own slot that is held: a scope's tube is held by its rings, its rings by their risers, the
 // risers by the barrel. Two parts touch where an edge of one crosses a face of the other, or a corner of one lies on the
-// other. Run it with `node docs/plans/paintball-pistol/check-floaters.mjs`.
+// other. A part wholly inside another, with no face crossing, meets neither test and is listed as floating; no part is
+// built that way today. Run it with `node docs/plans/paintball-pistol/check-floaters.mjs`.
 import * as THREE from 'three';
 import { buildText, buildWeapon, Charm, DEFAULT_BUILDS, Sight, SLOTS, Under } from './workshop';
 

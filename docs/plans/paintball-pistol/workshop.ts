@@ -1202,9 +1202,9 @@ const boxAt = (sizes: number[], at: number[]) => box(sizes[0], sizes[1], sizes[2
  * surface of `hosts`, where the part would otherwise float; nothing where it already touches. Any part fits any body,
  * so a part placed for one barrel can end up over or under nothing on another: as a village gunsmith would, the
  * workshop bridges it. It touches already when a ray within `reachM` of the end's middle, inside the end itself, finds a
- * surface closer than BRACKET_MIN_M; a ray further out only says where a strut could reach. When the nearest surface
- * is found beside the end rather than in line with it, a crossbar turns the strut into an L. Each ray starts a
- * millimetre back, so an end that lies on a surface finds that surface.
+ * surface closer than BRACKET_MIN_M, or starts inside a host; a ray further out only says where a strut could reach.
+ * When the nearest surface is found beside the end rather than in line with it, a crossbar turns the strut into an L.
+ * Each ray starts a millimetre back, so an end that lies on a surface finds that surface.
  */
 function bracket(from: Point, axis: Axis, way: 1 | -1, reachM: number, hosts: Part[], trim: string): Part[] {
   const across = axis === Axis.X ? [1, 2] : [0, 2];
@@ -1221,9 +1221,15 @@ function bracket(from: Point, axis: Axis, way: 1 | -1, reachM: number, hosts: Pa
     _raycaster.set(_from, _way);
     const hit = _raycaster.intersectObject(_solid, false)[0];
     if (!hit) continue;
-    const found = hit.distance - 0.001;
-    if (found < BRACKET_MIN_M) touching ||= Math.hypot(a, b) <= reachM;
-    else if (found < gap) [gap, foot] = [found, start];
+    const found = hit.distance - 0.001,
+      within = Math.hypot(a, b) <= reachM;
+    // a surface met from behind: the ray began inside a host, such as a sight's foot standing in a bell's flare, so the
+    // end is held there, and a ray beside it says nothing of where a strut could reach
+    if (hit.face && hit.face.normal.dot(_way) > 0) touching ||= within;
+    else if (found < BRACKET_MIN_M && within) touching = true;
+    // a surface just beside the end, such as the top of one of two barrels with the end over the gap between them: the
+    // strut is as short as a bracket gets, rather than reaching on to a surface further out
+    else if (found < gap) [gap, foot] = [Math.max(found, BRACKET_MIN_M), start];
   }
   _solid.geometry.dispose();
   if (touching || gap > BRACKET_MAX_M) return [];
