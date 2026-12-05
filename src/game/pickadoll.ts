@@ -8,8 +8,8 @@
 
 import { createElement, Egg, Hand, type IconNode, Music, Triangle, Zap } from 'lucide';
 import type { Object3D } from 'three';
-import { clamp, wrap } from '../world/math';
-import type { Rnd } from '../world/random';
+import { clamp, wrap } from '#world/math';
+import type { Rnd } from '#world/random';
 import { NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
@@ -221,6 +221,7 @@ export interface PickadollDeps {
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
+  now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
 }
 
 /** The lab's weapons: built once, stepped every frame. */
@@ -230,7 +231,7 @@ export class Pickadoll {
   private readonly shots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = [];
   private readonly spareShots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = []; // landed, to be fired again
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
-  private readonly staggering: { npc: Npc; leftS: number; dx: number; dz: number }[] = [];
+  private readonly staggering: { npc: Npc; leftS: number; hopS: number; dx: number; dz: number }[] = []; // hopS: the stumble's time so far by the frame's clock, for a hop as smooth as the screen
   private readonly spikes: Spike[] = [];
   private readonly spikeWorld: { -readonly [K in keyof SpikeWorld]: SpikeWorld[K] };
   private readonly spikeStep = newSpikeStep();
@@ -289,7 +290,6 @@ export class Pickadoll {
   private pulledS = -1; // s since a pull that hasn't fired yet, -1 for none: a weapon that isn't automatic fires once per pull
   private coolS = 0;
   private burstLeft = 0; // shots still to come in the burst a pull started
-  private clockS = 0;
   private introS = INTRO_AFTER_S;
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
@@ -708,7 +708,6 @@ export class Pickadoll {
       weapon = WEAPONS[this.weapon],
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
       from: Point = car ?? player;
-    this.clockS += dt;
     // after the start line has had its time
     if (game.started && this.introS > 0) {
       this.introS -= dt;
@@ -943,7 +942,7 @@ export class Pickadoll {
     }
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     this.dance(dt);
-    this.stumble(dt);
+    this.hopStumbles(dt);
     this.stepSpikes(dt);
   }
 
@@ -1303,19 +1302,20 @@ export class Pickadoll {
         continue;
       }
       if (l.npc.down) continue;
-      this.hopFromGround(l.npc.mesh, Math.abs(Math.sin(this.clockS * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M);
+      this.hopFromGround(l.npc.mesh, Math.abs(Math.sin(this.g.now() * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M);
       l.npc.mesh.legs[0].rotation.x = -1.1; // one foot held up
     }
   }
 
-  // the crowd sets a person's height only on the game's steps, and this runs every frame, so a hop is set from the ground
-  // where they're drawn rather than added to the height: added, the hops of the frames between two steps would stack
+  // a hop is set from the ground where they're drawn: this runs every frame, after render/pedestrian-meshes.ts has
+  // placed them on it
   private hopFromGround(mesh: { position: { x: number; y: number; z: number } }, hopM: number) {
     mesh.position.y = this.g.world.groundAt(mesh.position.x, mesh.position.z) + hopM;
   }
 
   // dancing is drawn over the crowd's own pose: they spin and hop where they stand
   private dance(dt: number) {
+    const t = this.g.now();
     for (let i = this.dancers.length - 1; i >= 0; i--) {
       const d = this.dancers[i];
       d.leftS -= dt;
@@ -1324,8 +1324,8 @@ export class Pickadoll {
         continue;
       }
       const mesh = d.npc.mesh;
-      mesh.rotation.y = this.clockS * DANCE_SPIN_RADS;
-      this.hopFromGround(mesh, Math.abs(Math.sin(this.clockS * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M);
+      mesh.rotation.y = t * DANCE_SPIN_RADS;
+      this.hopFromGround(mesh, Math.abs(Math.sin(t * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M);
     }
   }
 
@@ -1333,17 +1333,22 @@ export class Pickadoll {
   private stagger(n: Npc, dx: number, dz: number) {
     let s = this.staggering.find(e => e.npc === n);
     if (!s) {
-      s = { npc: n, leftS: 0, dx: 0, dz: 0 };
+      s = { npc: n, leftS: 0, hopS: 0, dx: 0, dz: 0 };
       this.staggering.push(s);
     }
     s.leftS = STAGGER_S;
+    s.hopS = 0;
     s.dx = dx;
     s.dz = dz;
     this.g.crowd.stare(n, 0.1, STAGGER_STARE_S);
   }
 
-  // the stumbles, drawn over the crowd's own steps: quick at first and slowing, with a hop
-  private stumble(dt: number) {
+  /**
+   * On each of the game's steps, after the crowd's: moves the stumbling back, quick at first and slowing. A step's move,
+   * so the pedestrians' drawing smooths it between steps as it does their walk; moved every frame, it would show a frame
+   * late and only partly.
+   */
+  stepStumbles(dt: number) {
     for (let i = this.staggering.length - 1; i >= 0; i--) {
       const s = this.staggering[i];
       s.leftS -= dt;
@@ -1352,10 +1357,18 @@ export class Pickadoll {
         continue;
       }
       const t = 1 - s.leftS / STAGGER_S,
-        step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to STAGGER_BACK_M
+        step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to about STAGGER_BACK_M
       s.npc.x += s.dx * step;
       s.npc.z += s.dz * step;
-      this.hopFromGround(s.npc.mesh, Math.sin(Math.PI * t) * STAGGER_HOP_M);
+    }
+  }
+
+  // the stumbles' hop, drawn over the crowd's own pose every frame
+  private hopStumbles(dt: number) {
+    for (const s of this.staggering) {
+      if (s.npc.down) continue;
+      s.hopS = Math.min(s.hopS + dt, STAGGER_S); // by the frame, not the step: on a 144 Hz screen the step's clock would hold each height for two frames
+      this.hopFromGround(s.npc.mesh, Math.sin((Math.PI * s.hopS) / STAGGER_S) * STAGGER_HOP_M);
     }
   }
 }
