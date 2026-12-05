@@ -1,9 +1,9 @@
 // The dev overlay (#356, from the closed #257): the console's `fps` shows frame times as a graph, fps and the slowest
 // recent frame, what the renderer drew and the build. Uncaught errors show in a red box whenever it exists (dev mode),
 // since a phone has no devtools to show them; a tap on the box, or `errors clear`, empties it.
-import { command, group, optional, toggle } from '../command-args';
-import type { Commands } from '../commands';
-import { FrameStats } from '../sim/frame-stats';
+import { command, group, optional, toggle } from '#game/command-args';
+import type { Commands } from '#game/commands';
+import { FrameStats } from '#game/sim/frame-stats';
 
 const TEXT_EVERY_MS = 250; // the numbers change this often, so they can be read
 const GRAPH_FRAMES = 120; // bars in the graph, one per frame
@@ -161,13 +161,28 @@ export class DebugOverlay {
     this.drawGraph();
     if (now - this.textAt < TEXT_EVERY_MS) return;
     this.textAt = now;
-    const s = this.stats,
-      r = info.render,
-      m = info.memory;
+    const s = this.stats;
     this.text.textContent =
       `${Math.round(s.fps(now))} fps · worst ${s.worst(now).toFixed(1)} ms · work ${s.workMs(now).toFixed(1)} ms\n` +
+      this.drawnLines(info);
+  }
+
+  /**
+   * After a frame drawn while paused, which draws only when something changes: the numbers say so rather than freeze,
+   * with what that frame drew, and the time until the next frame drawn isn't counted as one long frame.
+   */
+  pause(info: RenderInfo): void {
+    if (!this.shown) return;
+    this.last = -1;
+    this.text.textContent = 'paused\n' + this.drawnLines(info);
+  }
+
+  // what the renderer drew, and the build
+  private drawnLines({ render: r, memory: m }: RenderInfo): string {
+    return (
       `${r.calls} calls · ${(r.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` +
-      `build ${this.build}`;
+      `build ${this.build}`
+    );
   }
 
   /** Shows an error line; a repeat counts up instead of filling the box. */
