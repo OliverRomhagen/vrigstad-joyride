@@ -288,6 +288,16 @@ describe("Plåt-Pelle's garage", () => {
     t.garage.setShelf(GARAGE_SHELVES.DECAL);
     expect(t.garage.choices().map(c => c.name)).toEqual(['Ingen']);
   });
+
+  it('offers a tractor no special paint, which its baked-paint model could not show', () => {
+    const t = onLift({ type: 'traktor' });
+    t.skroten.open();
+    t.garage.setTab(GARAGE_TAB_IDS.PAINT);
+    t.garage.setShelf(GARAGE_SHELVES.SPECIAL);
+    expect(t.garage.choices().map(c => c.name)).toEqual(['Ingen']);
+    expect(t.garage.line()).not.toContain('0 kr');
+    expect(t.garage.changed(GARAGE_SHELVES.SPECIAL)).toBe(false);
+  });
 });
 
 describe('Skroten.liftJob', () => {

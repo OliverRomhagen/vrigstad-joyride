@@ -1,13 +1,13 @@
 # Complete Blender vehicle fleet
 
 Select the parked Torget car with `?vehicle=volvo240`, `saab900`, `xc70`,
-`xc70-police`, `impala1970`, `micra-k11` or `duett-epa`. Start and use the
+`xc70-police`, `impala1970`, `micra-k11`, `duett-epa` or `jd6820`. Start and use the
 normal movement/E controls. The HUD uses the model name. Without a query,
 parked cars and traffic pick a model for their type from `VEHICLE_VARIANTS`:
 a Volvo is a Volvo 240 or an Impala, a Saab a Saab 900, XC70 or Micra, an EPA
-a Duett and police a police XC70. The pick uses its own seeded stream, so the
+a Duett, police a police XC70 and a tractor a John Deere 6820. The pick uses its own seeded stream, so the
 original traffic distribution and the rest of the world's rolls are unchanged.
-The tractor stays procedural. Unknown IDs use the default Volvo 240 at Torget.
+The yard's wrecked tractor at Skroten stays procedural. Unknown IDs use the default Volvo 240 at Torget.
 Models do not define dynamics: mappings reuse
 Volvo/Saab/passenger-car, police and EPA simulation. They are not calibrated
 real-world handling specifications. No experimental drivetrain is included.
@@ -84,6 +84,34 @@ Measured full-model bounds (including trim), metres, X width × Y height × Z le
 police 2.009×1.740×4.905 (with its bull bar); Impala 2.210×1.397×5.486;
 Micra 1.790×1.430×3.698; Duett 1.680×1.750×4.100.
 Hub wheelbases are 2.650, 2.517, 2.763, 2.763, 3.0226, 2.360 and 2.600 m.
+
+## The tractor
+
+`jd6820.glb` is not one of the authored fleet: Axel Tidehorn generated it with Meshy
+on a paid plan, which leaves the model his, and licenses it CC BY 4.0 like the fleet (see LICENSE).
+Meshy is named for where it came from, not as a licence term. The source
+was one baked mesh (5,013 triangles) with three 4096 px PNG maps, 30 MB. Rebuilt
+for the game: turned to -Z forward, scaled to the real tractor's 4.75 m length (the
+model's wheelbase then measures 2.778 m and its cab roof 2.75 m, against 2.64 m and
+2.90 m on the real one). Its own wheels can't turn: the mesh is one welded piece, Meshy
+built only what its pictures showed (the tread under the mudguards and fenders is thin or
+missing) and the tyres wander 4-8% around their radius, so cut out and spun they bobbed and
+showed holes. They are cut away and replaced by made wheels, `wheel_fl`…`wheel_rr`: solids
+of revolution with chunky chevron lugs like Meshy's (9 a side at the front, 10 at the rear,
+half a pitch wide, 13% of the radius deep, running out over the shoulder), a dished yellow rim, eight bolts and a dark hub, each as
+high as its hub (0.6705 m front, 0.868 m rear, so it touches the ground), as wide as the
+real tyres (0.54 m and 0.65 m) and with the rim radius measured on Meshy's rims. They take
+their colours from solid tyre-black and rim-yellow spots in the model's own texture, so the
+tractor keeps one material. What is cut away: a triangle whose middle is within 1.06 tyre
+radii of the hub and no corner past the knobs (1.06 radii at the front, where the mudguards
+hang close, 1.10 at the rear), that isn't green and, above the hub, doesn't face it, as a
+mudguard's inside does; hubs fitted to the tread tips on the tyres' lower half. The flat normal map and the near-constant metallic-roughness
+map are dropped (metalness 0, roughness 0.6); the colour map's islands are grown
+into the black padding, so no seams bleed in, and it is reduced to a 1024 px JPEG.
+Then `gltfpack -c -kn -km -vpf -vt 12 -vn 10`: 321 kB and 5 draw calls. Its front
+wheels (0.6705 m radius, the rear 0.868 m) spin by their own `frontRadius`; its paint is baked, so the
+registry's `bakedPaint` keeps it from being recoloured. Skroten's wrecked tractor keeps
+the procedural shape.
 
 ## Compression
 
@@ -165,7 +193,7 @@ in Blender before export.
 
 ## Delivery and checks
 
-Vite copies the only tracked GLBs from `src/public` to `dist/media/vehicles`.
+Vite copies the only tracked GLBs from `src/public` to `dist/play/media/vehicles`, beside the game and the map.
 Relative URLs work under a GitHub Pages project/preview prefix. #167 has landed:
 the built HTML files are no longer tracked, and E2E serves `dist` directly.
 The fleet's Pages workflow publishes root teaser media followed by the entire
