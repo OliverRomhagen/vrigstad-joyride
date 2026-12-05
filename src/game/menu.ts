@@ -152,8 +152,13 @@ export class MenuPlate {
       return true;
     } // typing a name
     if (!kmenu.hidden) {
-      const n = NUMBER_KEY.exec(e.code),
-        b = n && kmenu.querySelectorAll('button')[+n[1] - 1];
+      const n = NUMBER_KEY.exec(e.code);
+      // a number key's repeat picks nothing: it was held since before the menu opened, for a control that shares it
+      if (n && e.repeat) {
+        e.preventDefault();
+        return true;
+      }
+      const b = n && kmenu.querySelectorAll('button')[+n[1] - 1];
       if (e.code === CLOSE_KEY || (b && b.dataset.k !== 'no')) {
         e.preventDefault();
         this.menuChoose(e.code === CLOSE_KEY ? 'no' : b!.dataset.k!);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { esc, MenuPlate, type MenuPlateDeps, menuOwnsKey, menuSharesKey } from '../../../src/game/menu';
-import type { MenuItem, Pet } from '../../../src/game/pets';
+import { esc, MenuPlate, type MenuPlateDeps, menuOwnsKey, menuSharesKey } from '#game/menu';
+import type { MenuItem, Pet } from '#game/pets';
 
 // Node has no DOM, so the plate gets a stub that carries only what the plate touches: the buttons it writes into its HTML,
 // the title it puts the name field after, and what it contains.
@@ -126,6 +126,18 @@ describe('MenuPlate', () => {
     expect(picked).toEqual([]);
     menu.menuKey(key('Escape'));
     expect(picked).toEqual(['no']);
+  });
+
+  it("picks nothing on a number key's repeat, held since before the menu opened", () => {
+    const { menu, kmenu } = plate(),
+      picked: string[] = [];
+    menu.openMenu('cat', 'Katt', YES_NO, k => picked.push(k));
+    // a control that shares the key keeps it held: its repeats reach the menu first, and are kept from the game
+    expect(menu.menuKey(Object.assign(key('Digit1'), { repeat: true }))).toBe(true);
+    expect(picked).toEqual([]);
+    expect(kmenu.hidden).toBe(false);
+    menu.menuKey(key('Digit1'));
+    expect(picked).toEqual(['yes']);
   });
 
   it('stays open, with the cursor free, when a choice opens the next menu', () => {
