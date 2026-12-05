@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { Sky } from '../../../../src/game/render/sky';
-import { CLOUD_PRESETS, DEFAULT_CLOUDS, LOW_OCTAVES, seedOffset } from '../../../../src/world/clouds';
+import { Sky } from '#game/render/sky';
+import { CLOUD_PRESETS, DEFAULT_CLOUDS, LOW_OCTAVES, seedOffset } from '#world/clouds';
 
 const make = (clouds = DEFAULT_CLOUDS, sunDir = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()) =>
   new Sky({ top: 0x5f97c9, horizon: 0xd6e4e6, sunColour: 0xfff1d0, sunDir, clouds });

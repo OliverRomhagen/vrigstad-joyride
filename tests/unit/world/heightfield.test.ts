@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Heightfield } from '../../../src/world/heightfield';
+import { Heightfield } from '#world/heightfield';
 import { makeWorld } from './fixture';
 
 // rises 1 m every 50 m eastwards: decimetres per column 0, 10, 20

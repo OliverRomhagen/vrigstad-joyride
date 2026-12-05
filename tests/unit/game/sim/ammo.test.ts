@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AMMOS, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from '../../../../src/game/sim/ammo';
-import { WEAPONS, WeaponId } from '../../../../src/game/sim/shots';
+import { AMMOS, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from '#game/sim/ammo';
+import { WEAPONS, WeaponId } from '#game/sim/shots';
 
 const weapon = (id: WeaponId) => WEAPONS.find(w => w.id === id)!;
 const index = (id: AmmoId) => AMMOS.findIndex(a => a.id === id);

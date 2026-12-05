@@ -12,8 +12,8 @@ import {
   rest,
   toggle,
   word,
-} from '../../../src/game/command-args';
-import { Commands, refuse, UsageError } from '../../../src/game/commands';
+} from '#game/command-args';
+import { Commands, refuse, UsageError } from '#game/commands';
 
 const PLACES = ['torget', 'Slättsjön', 'skroten'] as const;
 

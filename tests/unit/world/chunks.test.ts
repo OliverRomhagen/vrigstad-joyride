@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChunkMap, chunkCorner, chunkKeyAt, WORLD_CHUNK_M } from '../../../src/world/chunks';
+import { ChunkMap, chunkCorner, chunkKeyAt, WORLD_CHUNK_M } from '#world/chunks';
 
 describe('chunkKeyAt', () => {
   it('counts chunks from the origin, east and south, and on past it west and north', () => {
