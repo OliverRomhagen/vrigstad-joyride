@@ -9,12 +9,14 @@ import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
 import type { Input } from './input';
+import type { Npc } from './pedestrians';
 import type { Places } from './places';
 import { type CarHold, carry, carTopAt, holdCar, hop, type PlayerState, ride, standOn, walk } from './player';
 import type { Wanted } from './police';
 import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
+import type { NpcPose } from './render/pedestrian-meshes';
 import type { PlayerPose } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
 import type { ToonStyle } from './render/toon-style';
@@ -71,6 +73,9 @@ export interface GameLoopDeps {
   updateClosingTime(dt: number): void; // Plåt-Pelle's reminders once Skroten has closed; last in the step
   drawCats(dt: number, between: CatsBetween): void; // after the cars are placed: a riding cat sits on its car
   cats: readonly Cat[];
+  rememberNpcs(): void; // before every step: the ground under the pedestrians, to draw them between two heights as well as two places
+  drawNpcs(pose: NpcPose, alpha: number): void; // the pedestrians on their feet; before the ragdolls and ?lab=pickadoll's dancers, which pose some of them over it
+  npcs: readonly Npc[];
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
@@ -116,6 +121,10 @@ export class GameLoop {
       this.smoothing.between(k, this.clock.alpha, out);
     },
     behindS: 0,
+  };
+  /** where the pedestrians are drawn: between their last two steps, as the cars are */
+  private readonly npcPose: NpcPose = (n, out) => {
+    this.smoothing.between(n, this.clock.alpha, out);
   };
   private readonly playerOnly: readonly PlayerState[];
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
@@ -263,6 +272,11 @@ export class GameLoop {
       this.smoothing.remember(cars);
       this.smoothing.remember(this.playerOnly);
       this.smoothing.remember(g.cats);
+      this.smoothing.remember(g.npcs);
+      g.rememberNpcs();
+      // someone knocked down gets up between two steps, where their ragdoll lies (ragdolls.ts): drawn from there, not
+      // swept from where they were hit
+      for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
       this.step(STEP_S, mx, my);
     }
@@ -405,6 +419,9 @@ export class GameLoop {
     const T = game.inCar && game.pcar ? game.pcar : player;
     this.catsBetween.behindS = (1 - alpha) * STEP_S;
     g.drawCats(dt, this.catsBetween);
+    // not while paused, as updateRagdolls below: the weapons lab poses its dancers and stumblers over the crowd's pose, and
+    // nothing moves the crowd while paused, so the pose drawn last is still right
+    if (!game.paused) g.drawNpcs(this.npcPose, alpha);
     g.updatePlaces(dt);
     g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);

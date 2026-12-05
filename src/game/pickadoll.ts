@@ -262,7 +262,7 @@ export class Pickadoll {
   private readonly shots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = [];
   private readonly spareShots: (Shot & { seed: number; ammo: number; from: RenderedCar | null })[] = []; // landed, to be fired again
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
-  private readonly staggering: { npc: Npc; leftS: number; dx: number; dz: number }[] = [];
+  private readonly staggering: { npc: Npc; leftS: number; hopS: number; dx: number; dz: number }[] = []; // hopS: the stumble's time so far by the frame's clock, for a hop as smooth as the screen
   private readonly spikes: Spike[] = [];
   private readonly spikeWorld: { -readonly [K in keyof SpikeWorld]: SpikeWorld[K] };
   private readonly spikeStep = newSpikeStep();
@@ -1048,7 +1048,7 @@ export class Pickadoll {
     }
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     this.dance(dt);
-    this.stumble(dt);
+    this.hopStumbles(dt);
     this.stepSpikes(dt);
   }
 
@@ -1413,8 +1413,8 @@ export class Pickadoll {
     }
   }
 
-  // the crowd sets a person's height only on the game's steps, and this runs every frame, so a hop is set from the ground
-  // where they're drawn rather than added to the height: added, the hops of the frames between two steps would stack
+  // a hop is set from the ground where they're drawn: this runs every frame, after render/pedestrian-meshes.ts has
+  // placed them on it
   private hopFromGround(mesh: { position: { x: number; y: number; z: number } }, hopM: number) {
     mesh.position.y = this.g.world.groundAt(mesh.position.x, mesh.position.z) + hopM;
   }
@@ -1439,17 +1439,22 @@ export class Pickadoll {
   private stagger(n: Npc, dx: number, dz: number) {
     let s = this.staggering.find(e => e.npc === n);
     if (!s) {
-      s = { npc: n, leftS: 0, dx: 0, dz: 0 };
+      s = { npc: n, leftS: 0, hopS: 0, dx: 0, dz: 0 };
       this.staggering.push(s);
     }
     s.leftS = STAGGER_S;
+    s.hopS = 0;
     s.dx = dx;
     s.dz = dz;
     this.g.crowd.stare(n, 0.1, STAGGER_STARE_S);
   }
 
-  // the stumbles, drawn over the crowd's own steps: quick at first and slowing, with a hop
-  private stumble(dt: number) {
+  /**
+   * On each of the game's steps, after the crowd's: moves the stumbling back, quick at first and slowing. A step's move,
+   * so the pedestrians' drawing smooths it between steps as it does their walk; moved every frame, it would show a frame
+   * late and only partly.
+   */
+  stepStumbles(dt: number) {
     for (let i = this.staggering.length - 1; i >= 0; i--) {
       const s = this.staggering[i];
       s.leftS -= dt;
@@ -1458,10 +1463,18 @@ export class Pickadoll {
         continue;
       }
       const t = 1 - s.leftS / STAGGER_S,
-        step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to STAGGER_BACK_M
+        step = ((2 * (1 - t)) / STAGGER_S) * STAGGER_BACK_M * dt; // over the stumble these add up to about STAGGER_BACK_M
       s.npc.x += s.dx * step;
       s.npc.z += s.dz * step;
-      this.hopFromGround(s.npc.mesh, Math.sin(Math.PI * t) * STAGGER_HOP_M);
+    }
+  }
+
+  // the stumbles' hop, drawn over the crowd's own pose every frame
+  private hopStumbles(dt: number) {
+    for (const s of this.staggering) {
+      if (s.npc.down) continue;
+      s.hopS = Math.min(s.hopS + dt, STAGGER_S); // by the frame, not the step: on a 144 Hz screen the step's clock would hold each height for two frames
+      this.hopFromGround(s.npc.mesh, Math.sin((Math.PI * s.hopS) / STAGGER_S) * STAGGER_HOP_M);
     }
   }
 }

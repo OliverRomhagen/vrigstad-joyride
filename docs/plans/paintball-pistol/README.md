@@ -9,11 +9,12 @@ real size (the grip is inside the fist).
 
 ## The workshop: build your own
 
-The tiers below aren't levels you climb: they are **default builds**, starting points like the Sims' ready-made
-houses. In the workshop (`workshop.ts`, "Workshop" at the top of the preview's menu) a weapon is a body and one part
-per slot (barrel, ammo glass, power, sight, under the barrel, charm), plus the ammo and a gold-leaf finish. Every body
-has the same mounting points and the same two fittings, a collar the barrel plugs into and a socket the glass stands
-in, so any part fits any body; the fittings, clamps, straps and scope rings take the body maker's trim colour.
+The guns aren't levels you climb: they are **default builds**, starting points like the Sims' ready-made houses. The
+preview's menu lists them under their makers, and picking one opens it in the workshop, ready to change. In the
+workshop (`workshop.ts`) a weapon is a body and one part per slot (barrel, ammo glass, power, sight, under the barrel,
+charm), plus the ammo and a gold-leaf finish. Every body has the same mounting points and the same two fittings, a
+collar the barrel plugs into and a socket the glass stands in, so any part fits any body; the fittings, clamps, straps
+and scope rings take the body maker's trim colour.
 
 The numbers follow one rule, so any combination is one well-defined weapon: each characteristic belongs to one slot,
 which sets it (the body the trigger and the rate, the barrel the speed and the number of shots, the glass how many it
@@ -27,10 +28,29 @@ It costs nothing per frame; the ammo and the glass stay clean, so gegga stays br
 
 "Pull apart" in the workshop's panel (`?explode=on`) slides each slot's part out from the body, with its slot and
 name beside it, to see what a build is made of. Each part is a piece of its own for this; in the game a weapon would
-be merged into one mesh again. The tiers below come apart once they're rebuilt as workshop builds (#1056).
+be merged into one mesh again. The sketches don't come apart: each is one merged model.
+
+A part placed for one barrel can end up over or under nothing on another, so the workshop bridges the gap with a
+bracket in the maker's trim, as a village gunsmith would: a strut up from a front grip or legs to the barrel or the
+power, a riser under each foot of a sight, an eyelet for the charm's string. `node
+docs/plans/paintball-pistol/check-floaters.mjs` builds every combination that matters (about 950) and lists each part
+that touches nothing else of its gun, with a `?build=` to look at it (#1051). Run it after changing a part.
 
 ![The workshop: a raggare body with a long barrel, a gumball glass, energy drinks, a super scope and legs](workshop.png)
 ![Default builds and mixes across makers](workshop-builds.png)
+
+### The default builds
+
+| Maker | Builds |
+|---|---|
+| Kiosken | Ärtpuffra, Pickadoll, Trisspuffran (legendary) |
+| Skroten | Kpisten, Minigun |
+| Jaktlaget | Luftgevär, Älgstudsare, Guldärtpuffran (legendary) |
+| EPA-gänget | Dunken, Tvåtaktaren |
+| Raggarna | Kassettbandaren, Rapkanonen, Ljuva åren (legendary) |
+
+Most grew from the hand-made sketches below, and carry their names (#1056); Tvåtaktaren and Rapkanonen are new.
+Pistol 3, Rifle 2, Sprayer 2 and 3, Dunken 2, Dunken 3 (Basbazookan), Rock-Rullen and Gamla Bettan have no build yet.
 
 ## The thread: makers
 
@@ -57,7 +77,13 @@ What every weapon shares:
 
 The art direction came from the repo's `art-director` agent.
 
-## The pistol (Kiosken)
+## Sketches
+
+The hand-made models the default builds grew from, kept to follow the process: "Sketches" in the preview's menu
+opens each as it was. Each is one model written by hand in `pickadoll-model.ts`, not built from parts, so it can't
+be changed in the workshop or pulled apart.
+
+### The pistol (Kiosken)
 
 **Pistol 1, Ärtpuffra**, is the plain one: a short thin barrel, three paintballs in a tube along the top with yellow
 caps like a sweet dispenser, a bare gas cartridge and yellow grip cheeks.
@@ -84,7 +110,7 @@ to scratch it with, and one golden ball among the pink. Any shot might win: a hi
 ![Trisspuffran alone](tier-4.png)
 ![Trisspuffran in the hand](tier-4-hand.png)
 
-## The sharpshooter (Jaktlaget)
+### The sharpshooter (Jaktlaget)
 
 The rifle, from Luftgevär to Älgstudsare: a wooden stock held to the shoulder, a long thin barrel, a glass tube of
 paintballs under it and a sling of orange baler twine on every tier. What grows is the aiming. It's held with two
@@ -109,7 +135,7 @@ tip, as its fast peas find their way to a target.
 
 ![Guldärtpuffran](guldartpuffran.png)
 
-## The sprayer (Skroten)
+### The sprayer (Skroten)
 
 Short and boxy, the size of a machine pistol, for many shots fast: two sheets that don't match welded into one body,
 rust primer in front and grey-blue behind. The grip stands straight under the middle and the paintballs hang out of
@@ -131,7 +157,7 @@ that curves forward, a grip under the front, a squat gasol bottle and a second h
 ![Sprayer 3 alone](spray-tier-3.png)
 ![Sprayer 3 in the hand](spray-tier-3-hand.png)
 
-## The dans weapons (EPA-gänget, Raggarna)
+### The dans weapons (EPA-gänget, Raggarna)
 
 What they fire makes people dance, the ammo players have liked most, so their glass holds the dans ammo's own pink.
 In Vrigstad the raggare are EPA-raggare, teenagers with EPA-traktorer and EPA-dunk from the boot (#704); real
@@ -165,7 +191,7 @@ full of dans, a record on its side is the magazine, and the muzzle is a saxophon
 
 ![Ljuva åren](ljuva-aren.png)
 
-## Gamla Bettan (Jaktlaget)
+### Gamla Bettan (Jaktlaget)
 
 The legendary crossbow: an old dark walnut stock held together with a hose clamp, its bow a leaf spring off a Volvo
 in gold leaf (Plåt-Pelle helped), strung with orange baler twine. A glass quiver of gegga-tipped bolts lies along its
@@ -207,15 +233,15 @@ full of them is one draw call.
 npx vite --config docs/plans/paintball-pistol/vite.config.mjs
 ```
 
-Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a draft in the menu and drag. The
-menu is a tree: a kind, a weapon, then its tiers. `?model=` opens one directly:
+Then open <http://localhost:5199/docs/plans/paintball-pistol/preview.html>, pick a weapon in the menu and drag. It
+opens on Ärtpuffra. The menu lists the default builds under their makers, then the shovel, the fotanglar and the
+sketches. `?model=w&build=body:kiosken,barrel:long,…` opens a build in the workshop (the address bar shows a build's
+text as you change it), and `?model=` opens the others directly:
 
-- the tiers: `1` to `3` the pistol, `r1` to `r3` the rifle, `s1` to `s3` the sprayer, `d1` to `d3` Dunken and `m1` to
-  `m3` the shovel;
-- the legendaries and the others: `4` Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, `rr` Rock-Rullen, `mg` the
-  Minigun, `k` Kassettbandaren, `j` Ljuva åren;
-- the fotanglar: `f1` one, `f7` on the road;
-- `w` the workshop.
+- the shovel: `m1` to `m3`; the fotanglar: `f1` one, `f7` on the road;
+- the sketches: `1` to `3` the pistol, `r1` to `r3` the rifle, `s1` to `s3` the sprayer, `d1` to `d3` Dunken, `4`
+  Trisspuffran, `gp` Guldärtpuffran, `g` Gamla Bettan, `rr` Rock-Rullen, `mg` the Minigun, `k` Kassettbandaren, `j`
+  Ljuva åren.
 
 `?hand=off` hides the arm, `?yaw=60&pitch=12` holds one view and `?dist=0.7` moves the
 camera closer. The page draws them roughly as the game does (the cel shading's bands and ink lines), not exactly: it
