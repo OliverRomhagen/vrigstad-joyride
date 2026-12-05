@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '../../../src/world/buildings';
+import { BuildingIndex } from '#world/buildings';
 import {
   CrossingKind,
   LandUse,
@@ -14,13 +14,13 @@ import {
   StreetParking,
   Surface,
   type WorldData,
-} from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { ParkingMesh, parkingSurfaces } from '../../../src/world/mesh/parking-mesh';
-import { SidewalkMesh } from '../../../src/world/mesh/sidewalk-mesh';
-import { polygonArea, segmentDistance } from '../../../src/world/polygon';
-import { resample, ribbonEdges } from '../../../src/world/polyline';
-import { RoadNetwork, ribbonLiftM, roadLiftM } from '../../../src/world/roads';
+} from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { ParkingMesh, parkingSurfaces } from '#world/mesh/parking-mesh';
+import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
+import { polygonArea, segmentDistance } from '#world/polygon';
+import { resample, ribbonEdges } from '#world/polyline';
+import { RoadNetwork, ribbonLiftM, roadLiftM } from '#world/roads';
 import {
   buildStreetscape,
   CURB_TOP_M,
@@ -32,13 +32,8 @@ import {
   type StreetscapeInputs,
   sidewalkCentreM,
   streetsideBackM,
-} from '../../../src/world/streetscape';
-import {
-  CURB_RESIDENTIAL_M,
-  classifyStreetscape,
-  SIDEWALK_RESIDENTIAL_M,
-  VERGE_M,
-} from '../../../src/world/streetscape-rules';
+} from '#world/streetscape';
+import { CURB_RESIDENTIAL_M, classifyStreetscape, SIDEWALK_RESIDENTIAL_M, VERGE_M } from '#world/streetscape-rules';
 import { centred, makeWorld, square } from './fixture';
 
 // A 400 m world with uneven ground: a 5 × 5 grid, samples 100 m apart, heights in decimetres, so nothing is planar.

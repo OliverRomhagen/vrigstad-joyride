@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Surface } from '../../../../src/world/data';
-import { DrivewaySurfaces } from '../../../../src/world/mesh/driveways';
-import { DrivewaySource, type Plot } from '../../../../src/world/plots';
+import { Surface } from '#world/data';
+import { DrivewaySurfaces } from '#world/mesh/driveways';
+import { DrivewaySource, type Plot } from '#world/plots';
 
 // a plot from z = 5 (its front, 0.3 m past the sidewalk) to 40, and a driveway from the carriageway's edge at z = 2.75 to
 // 15; the street's own strips (carriageway, curb, verge, sidewalk) end at z = 4.7
