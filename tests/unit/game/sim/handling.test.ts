@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approach, rearPivotShift, yawRate } from '../../../../src/game/sim/handling';
+import { approach, limitYawRate, rearPivotShift, yawRate } from '../../../../src/game/sim/handling';
 
 describe('yawRate', () => {
   it('is the bicycle model: v / L · tan(lock)', () => {
@@ -47,5 +47,18 @@ describe('rearPivotShift', () => {
   it('moves the centre into a right turn when facing north', () => {
     expect(rearPivotShift(0, 0.1, 1.3, { dx: 0, dz: 0 }).dx).toBeGreaterThan(0);
     expect(rearPivotShift(0.3, 0.3, 1.3, { dx: 0, dz: 0 })).toEqual({ dx: 0, dz: -0 });
+  });
+});
+
+describe('limitYawRate', () => {
+  it('leaves a turn alone when its sideways load is under the cap', () => {
+    expect(limitYawRate(0.2, 20, 12)).toBe(0.2); // 4 m/s² at 20 m/s
+  });
+  it('caps the yaw so v · yaw stays at the cap at speed, on either side', () => {
+    expect(limitYawRate(0.7, 45, 12)).toBeCloseTo(12 / 45, 10);
+    expect(limitYawRate(-0.7, 45, 12)).toBeCloseTo(-12 / 45, 10);
+  });
+  it('does not cap a crawl: the cap is at least the cap value at 1 m/s', () => {
+    expect(limitYawRate(1.3, 0, 12)).toBe(1.3);
   });
 });
