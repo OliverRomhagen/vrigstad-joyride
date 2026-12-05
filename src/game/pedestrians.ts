@@ -269,9 +269,12 @@ export class Crowd {
         n.x += ex * s;
         n.z += ez * s;
         n.phase += run * 2.1;
-      } else if (!inCar && n.cool <= 0 && d > 0.01) {
-        n.cool = SHOVE_COOL_S;
-        if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(this.line(SHOVE_LINES));
+      } else {
+        n.phase *= 0.8; // standing in reach: the legs settle, as when idle
+        if (!inCar && n.cool <= 0 && d > 0.01) {
+          n.cool = SHOVE_COOL_S;
+          if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(this.line(SHOVE_LINES));
+        }
       }
       // a chase can take them far from their place on the path: time enough to run all the way back, as after getting up
       if (n.mad <= 0) n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
