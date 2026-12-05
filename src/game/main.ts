@@ -38,7 +38,7 @@ import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
 import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
 import { furnitureExclusions, lampEmitters, placeFurniture } from '#world/furniture/placement';
 import { StreetFurniture } from '#world/mesh/street-furniture';
-import { DetailLevel } from '#world/mesh/tree-models';
+import { detailLevelNamed } from '#world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
 import { crownRadiusM, placeVegetation, VegetationContext } from '#world/vegetation';
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
@@ -111,7 +111,8 @@ import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
-import { hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
+import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
+import { DebugView } from './debug-view';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
@@ -206,7 +207,7 @@ const celShaded = settings.get(SETTINGS.CEL_SHADED);   // read once: the houses 
 // ---------- time of day: 05:00 to 19:00, then a short blend into the next morning (src/game/day-cycle.ts, src/game/render/daylight.ts) ----------
 // ?time=18.5 starts at that hour; ?cycle=off holds it there; the console's `time` changes both while you play (#575)
 const dayQs = new URLSearchParams(location.search);
-const dayClock = makeClock(dayQs.get('time') ? Number(dayQs.get('time')) : START_H), dayPace = makePace(dayQs.get('cycle') !== 'off');
+const dayClock = makeClock(dayQs.get('time') ? Number(dayQs.get('time')) : START_H), dayPace = makePace(dayQs.get('cycle') !== CycleSetting.OFF);
 const daylight = new Daylight({ sun, hemi, sunDir: SUN_DIR, dome: skyDome.uniforms as DaylightTargets['dome'], fog: (scene.fog as THREE.FogExp2).color, background: scene.background as THREE.Color });
 const sky = skyAt(dayClock, { x: 0, y: 1, z: 0, sun: 1, warm: 0, light: 1 });
 daylight.apply(sky);
@@ -250,7 +251,7 @@ const TREE_M2_PER_TRY = 110, TREE_ROAD_CLEARANCE_M = 2.5;   // one try at a tree
 const forestSpots = treeSpots(D, rnd, { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.8, roads, roadClearanceM: TREE_ROAD_CLEARANCE_M });
 
 // ---------- streetscape: curbs, pavements, verges, crossings and parking from OSM, rules where OSM says nothing (#187) ----------
-const DEBUG_STREETSCAPE = new URLSearchParams(location.search).get('debug') === 'streetscape';   // ?debug=streetscape tints by evidence
+const DEBUG_STREETSCAPE = new URLSearchParams(location.search).get('debug') === DebugView.STREETSCAPE;   // ?debug=streetscape tints by evidence
 const street = (function () {
   const t0 = performance.now(), sides = classifyStreetscape(D, roads, buildings, STREETSCAPE_OVERRIDES);
   const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
@@ -330,7 +331,7 @@ const grainPos = new THREE.Vector3(), grainQuat = new THREE.Quaternion();
 let cockpit: Cockpit | null = null;   // a type-only import: the module itself loads below, only with the flag
 if (lab.on('cockpit')) import('./render/cockpit').then(m => { cockpit = new m.Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, clipGroup: lab.on('webgpu') && gpu ? gpu.clipGroup : null, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color), modelCab: c => { const d = vehicleVisuals.definition(c); return d && 'cab' in d ? d.cab : undefined; } }); }).catch(err => console.warn('Lab: cockpit failed', err));
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
-const sunStreaks = dayQs.get('sunrays') === 'off' ? null : new SunStreaks({ sunDir: SUN_DIR });
+const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { cameraRig.update(T, now, dt); cockpit?.update(inGarage()); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
   windowFrames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413)
@@ -403,7 +404,7 @@ const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicl
 addFootprint([KIOSK.x - KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 2, KIOSK.z + KIOSK.d / 2, KIOSK.x - KIOSK.w / 2, KIOSK.z + KIOSK.d / 2]);   // the kiosk collides like a building
 // ---------- street furniture: lamps, benches and bins from OSM, rules where OSM says nothing (#144, src/world/furniture/) ----------
 // after the trees, the streetscape and the places, which it keeps clear of; the kiosk is a footprint by now
-const DEBUG_FURNITURE = new URLSearchParams(location.search).get('debug') === 'furniture';   // ?debug=furniture tints by source
+const DEBUG_FURNITURE = new URLSearchParams(location.search).get('debug') === DebugView.FURNITURE;   // ?debug=furniture tints by source
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
@@ -412,7 +413,7 @@ const furniture = (function () {
 })();
 // ---------- plots: the ground each house owns, its driveway and the hedges, fences and walls round it, and the fences round industrial land, inferred (#401) ----------
 // after the furniture: the hedges make room for the mailboxes
-const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === 'plots';   // ?debug=plots outlines the plots and driveways
+const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
 // the boundaries and the industrial fences cost a good part of the page's start: they are built after the first frame,
 // behind the intro, and test-hook readers wait for `ready`
 const plots = (function () {
@@ -443,8 +444,8 @@ const vegetation = (function () {
   const t0 = performance.now(), params = new URLSearchParams(location.search);
   const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
-  const lod = ({ near: DetailLevel.NEAR, medium: DetailLevel.MEDIUM, far: DetailLevel.FAR } as Record<string, DetailLevel>)[params.get('lod') ?? ''];
-  const debug = params.get('debug') === 'vegetation';
+  const lod = detailLevelNamed(params.get('lod'));
+  const debug = params.get('debug') === DebugView.VEGETATION;
   const draw = new VegetationRenderer(layout.placements, { groundAt, colour: t => col(VEGETATION_PALETTE[t]), quality, forceLevel: lod, tint: debug ? p => VEG_DEBUG_TINT[p.context] : undefined });
   scene.add(...draw.meshes);
   // a soft tint of the canopy on the ground, lighter than the forest's shadows: it shades, it doesn't stand in for the moving sun's
@@ -560,7 +561,7 @@ function drawHealth() { hud.drawHealth(health.hp, game.inCar && game.pcar ? game
 function titleCard(title: string, msg: string) { hud.showTitleCard(title, msg); game.titleCardT = 3; }
 
 // ---------- coordinates under the minimap: ?debug=coords or the console's coords, a tap copies an ?at= link (src/game/coords-line.ts) ----------
-const coordsLine = new CoordsLine({ el: $('coords'), roads, where: spotNow, location, clipboard: navigator.clipboard, shown: new URLSearchParams(location.search).get('debug') === 'coords' });
+const coordsLine = new CoordsLine({ el: $('coords'), roads, where: spotNow, location, clipboard: navigator.clipboard, shown: new URLSearchParams(location.search).get('debug') === DebugView.COORDS });
 registerCoordsCommands(commands, coordsLine);
 
 // ---------- stealing and getting caught (the wanted level and the police: src/game/police.ts) ----------

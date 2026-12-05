@@ -11,6 +11,12 @@ import { VegetationColour } from '#world/vegetation-palette';
 export const DetailLevel = { NEAR: 0, MEDIUM: 1, FAR: 2 } as const;
 export type DetailLevel = (typeof DetailLevel)[keyof typeof DetailLevel];
 
+/** The level a name gives, in any case (`?lod=near` lists them in lower case), or undefined for no name or an unknown one. */
+export function detailLevelNamed(name: string | null): DetailLevel | undefined {
+  const key = name?.toUpperCase() ?? '';
+  return Object.hasOwn(DetailLevel, key) ? DetailLevel[key as keyof typeof DetailLevel] : undefined;
+}
+
 /** One rounded mass of leaves, in model space at scale 1, y up from the ground (m). */
 export interface Lobe {
   x: number;
