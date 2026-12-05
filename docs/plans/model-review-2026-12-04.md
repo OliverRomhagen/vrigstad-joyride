@@ -22,7 +22,7 @@ A review of the 3D model work as of 2026-12-04, by three of the repo's agents (`
    - the kiosk yellow is close to gegga's yellow.
 
    So a hit on a jägare disappears into the vest. The drafts toned down the flames for exactly this reason and nothing else.
-2. **Pink means three things, and it's the pink you dislike.** Dans ammo is `#ff5fd2`. The EPA girl wears the same pink as a balaclava, and the whole gang has pink soles. A dans hit on an EPA member won't show.
+2. **Pink means three things, and one of them is a balaclava.** Dans ammo is `#ff5fd2`. The EPA girl wears the same pink as a balaclava, and the whole gang has pink soles. A dans hit on an EPA member won't show.
 3. **The weapons will lose their metal in the game.** The game shades chrome, glass and lamps differently from paint, and it picks which by the material's name or metalness (`src/game/render/toon-style.ts:75`). A draft weapon is one mesh with its colours painted on, so in the game its gold, chrome and brass all get the plain paint shading. Gold leaf already reads as mustard, close to the kiosk yellow.
 4. **Black hides who made a weapon.** Six of the ten workshop builds have a near-black body, at the same colour as the ink outlines. The people drafts were already told to lift dark areas to about `#3a3d44`. The weapons never got that note.
 5. **Boxes against cylinders.** People and animals are hard boxes. The weapons use 6–14-sided cylinders and spheres. The game draws an ink line on every edge sharper than 34°, so thin hoses and legs will get a line along every facet. In `tier-2-hand.png`, a raw box arm holds a smooth gun.
@@ -77,7 +77,7 @@ Villagers in the game need the outline pass and one way to build a person (Found
 
 ## Holes in the docs
 
-- **"Tier" means three things.** Your direction is "default builds, not levels". The same weapon README's table says "a tier only makes it better", the brawlers draft says each tier trades speed for weight, and the README's "To decide" still asks whether tiers are upgrades at all.
+- **"Tier" means three things.** Decided after the review, above: a tier is a default build of swappable parts, none strictly better. The same weapon README's table says "a tier only makes it better", the brawlers draft says each tier trades speed for weight, and the README's "To decide" still asks whether tiers are upgrades at all.
 - **The comic layer is planned two ways:** DOM in the workbench plan, 3D inked stickers in the drafts. One has to go before the speech bubbles ([#213](https://github.com/OliverRomhagen/vrigstad-joyride/issues/213)) set the shape.
 - **Freddie För Tusan** is described both as invented and as a nod to a real person. Settle which before he ships.
 - **Children:** nothing yet stops a car ragdolling a child. That needs a rule before any child model goes in.
