@@ -95,7 +95,8 @@ jobs:
             local have label args=()
             have=$(gh api "repos/$GH_REPO/issues/$number" --jq ".labels[].name | select($1)")
             for label in $have; do
-              grep -qxF "$label" <<<"$2" || gh api -X DELETE "repos/$GH_REPO/issues/$number/labels/$label" --silent
+              # A label removed by hand since the read above is already gone: not a failure.
+              grep -qxF "$label" <<<"$2" || gh api -X DELETE "repos/$GH_REPO/issues/$number/labels/$label" --silent || true
             done
             for label in $2; do grep -qxF "$label" <<<"$have" || args+=(-f "labels[]=$label"); done
             [ ${#args[@]} = 0 ] || gh api -X POST "repos/$GH_REPO/issues/$number/labels" "${args[@]}" --silent

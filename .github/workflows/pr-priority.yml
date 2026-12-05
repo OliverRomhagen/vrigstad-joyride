@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   sync:
-    if: startsWith(github.event.label.name, 'prio:')
+    if: startsWith(github.event.label.name, 'prio:') && !github.event.issue.pull_request
     runs-on: ubuntu-latest
     permissions:
       issues: read
@@ -45,13 +45,17 @@ jobs:
             local have label args=()
             have=$(gh api "repos/$GH_REPO/issues/$number" --jq ".labels[].name | select($1)")
             for label in $have; do
-              grep -qxF "$label" <<<"$2" || gh api -X DELETE "repos/$GH_REPO/issues/$number/labels/$label" --silent
+              # A label removed by hand since the read above is already gone: not a failure.
+              grep -qxF "$label" <<<"$2" || gh api -X DELETE "repos/$GH_REPO/issues/$number/labels/$label" --silent || true
             done
             for label in $2; do grep -qxF "$label" <<<"$have" || args+=(-f "labels[]=$label"); done
             [ ${#args[@]} = 0 ] || gh api -X POST "repos/$GH_REPO/issues/$number/labels" "${args[@]}" --silent
           }
 
+          # Listed first, not in a process substitution, so a failed listing fails the run.
+          prs=$(gh pr list --state open --limit 500 --json number,body,headRefName --jq '.[] | tojson')
           while read -r -u 3 pr; do
+            [ -n "$pr" ] || continue
             number=$(jq -r .number <<<"$pr")
             # A reference inside an HTML comment, such as a template's placeholder, doesn't count.
             body=$(jq -r '.body // ""' <<<"$pr" | perl -0pe 's/<!--.*?-->//gs')
@@ -59,4 +63,4 @@ jobs:
             pr_issue=${closing:-$(refs 'part of' "$body")}
             pr_issue=${pr_issue:-$(jq -r .headRefName <<<"$pr" | grep -oE '^[0-9]+' || true)}
             [ "$pr_issue" != "$issue" ] || match_labels 'startswith("prio:")' "$want"
-          done 3< <(gh pr list --state open --limit 500 --json number,body,headRefName --jq '.[] | tojson')
+          done 3<<<"$prs"
