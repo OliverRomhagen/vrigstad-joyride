@@ -11,17 +11,17 @@ import {
   type TrafficCar,
   TURBO_AT,
   WHEEL,
-} from '../../../src/game/cars';
-import { Commands } from '../../../src/game/commands';
-import { CRASH_COOL_S, DMG_MAX } from '../../../src/game/health';
-import { WHEEL_NODES } from '../../../src/game/render/vehicle-registry';
-import { UPGRADES } from '../../../src/game/sim/upgrades';
-import { type CarType, specFor } from '../../../src/game/sim/vehicle-spec';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '../../../src/world/data';
-import { makeRnd } from '../../../src/world/random';
-import { RoadNetwork } from '../../../src/world/roads';
-import { Water } from '../../../src/world/water';
+} from '#game/cars';
+import { Commands } from '#game/commands';
+import { CRASH_COOL_S, DMG_MAX } from '#game/health';
+import { WHEEL_NODES } from '#game/render/vehicle-registry';
+import { UPGRADES } from '#game/sim/upgrades';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { makeRnd } from '#world/random';
+import { RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
 import { centred, makeWorld, square } from '../world/fixture';
 
 const DT = 1 / 60;
@@ -535,26 +535,51 @@ describe('the car command', () => {
     expect(log.models.at(-1)).toBe('volvo240');
     expect(log.colours.at(-1)).toBeUndefined(); // addCar rolls one of the type's own
     c.run('car traktor');
-    expect(log.models.at(-1)).toBeNull(); // the tractor has no model of its own, and rolls for none
+    expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
 
   it('parks a car of that model in that paint', () => {
     const { log, c } = withCommand();
-    expect(c.run('car traktor guldmetallic')).toBe(
-      'Parked a ' + specFor('traktor').name + ' in guldmetallic next to you.',
+    expect(c.run('car volvo240 guldmetallic')).toBe(
+      'Parked a ' + specFor('volvo').name + ' in guldmetallic next to you.',
     );
-    expect(log.models.at(-1)).toBeNull();
+    expect(log.models.at(-1)).toBe('volvo240');
     expect(log.colours.at(-1)).toBe('#d9c25a');
   });
 
   it('rolls the model when only a paint is given, and both when neither is', () => {
     const { log, c } = withCommand();
     c.run('car guldmetallic');
-    expect(['volvo240', null]).toContain(log.models.at(-1));
+    expect(['volvo240', undefined]).toContain(log.models.at(-1)); // traktor, a type: main.ts picks one of its models
     expect(log.colours.at(-1)).toBe('#d9c25a');
     c.run('car');
     expect(log.models).toHaveLength(2);
     expect(log.colours.at(-1)).toBeUndefined();
+  });
+
+  it('gives the tractor no paint but its own, and rolls a model that takes the paint (#662)', () => {
+    const { log, c } = withCommand();
+    expect(c.run('car traktor guldmetallic')).toBe('The ' + specFor('traktor').name + ' comes in one paint only.');
+    expect(log.models).toEqual([]);
+    for (let k = 0; k < 20; k++) c.run('car guldmetallic');
+    expect(log.models.every(m => m === 'volvo240')).toBe(true); // never the tractor, which can't wear it
+  });
+
+  it('rolls a type once, not again for its model, when both are on the list (#662)', () => {
+    const f = fleet(undefined),
+      c = new Commands();
+    f.cars.registerCommands(
+      c,
+      new Map([...MODELS, ['jd6820', 'traktor']]),
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+      id => (id === 'jd6820' ? 'John Deere 6820' : undefined),
+    );
+    for (let k = 0; k < 30; k++) c.run('car');
+    expect(f.log.models).not.toContain('jd6820'); // the tractor comes as its type, which picks its model
+    expect(c.run('car jd6820')).toContain('Parked'); // named, it still parks
+    expect(c.run('car jd6820 guldmetallic')).toBe('The John Deere 6820 comes in one paint only.'); // the model asked for, by name
   });
 
   it("takes the car's own of the paints a name shares", () => {
@@ -576,10 +601,10 @@ describe('the car command', () => {
   it('says in help that the order is free, and names the models and the paints apart', () => {
     expect(withCommand().c.run('help car')).toBe(
       'car [model] [paint]: park a car next to you\n' +
-        '  - model (optional): traktor|volvo240 (traktor is a car type with no models)\n' +
+        '  - model (optional): traktor|volvo240 (traktor is a car type, which picks its model)\n' +
         '  - paint (optional): guldmetallic|röd\n' +
         'Give both in either order, or one, or neither: what is left out is randomized.\n' +
-        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car traktor guldmetallic',
+        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic',
     );
   });
 
