@@ -14,8 +14,8 @@ would become are drafted at the end.
   "Voices"). The text on screen carries the meaning.
 - **Recordings stay possible.** A recording would be one more kind of module, one that plays a file, so it goes
   through the same mix; it brings a loader and a `LICENSE` entry per file, and isn't part of the first ticket. The
-  same slot would take a voice generated when the game is built, or one arriving live from a model in the browser,
-  both of which the design doc proposal (PR #214, still open) mentions. Neither is designed here.
+  same slot would take a voice generated when the game is built, as the [game design plan](game-design.md) proposes
+  for Radio Vrigstad's host and ads, or one arriving live from a model in the browser. Neither is designed here.
 - **Everything is reachable from the console**, as the tunables and the time of day are: playing a sound, changing a
   knob, building a patch, saying a line. The studio's panel only runs those commands.
 - **A studio in the console** edits the same patches the game plays. You build a board from modules and wires, a
@@ -188,7 +188,8 @@ of the first ticket, and three recorded loops are the fallback.
 People in the game speak a jabber that reminds you of Swedish, the way the Minions, the Sims and the villagers of
 Animal Crossing speak theirs. The voice carries mood and character; the Swedish line on screen carries the meaning,
 which #132 asks for anyway. It settles how voice lines are made: no recordings, no licences, no real person's voice,
-and it works for any line, also one written later.
+and it works for any line, also one written later. The [style and tone draft](style-and-tone.md)'s "people speak
+Swedish" is that written line, which the `writer` agent writes; the jabber is only what it sounds like.
 
 - **The sound.** A buzzy tone through filters that jump between vowel shapes, one per syllable, with short bursts of
   noise as consonants. That needs one new kind of module, a vowel filter.
@@ -211,7 +212,7 @@ None of it is built or heard yet. It would be a ticket of its own, under #132, a
 | The player (Web Audio) | `src/game/audio/`, a **new zone** | ARCHITECTURE.md already plans the folder, but under today's rules a new folder in `src/game/` is sim code, where `AudioContext` is banned. It needs its own zone: may import sim and world, not page code, like render |
 | What triggers a one-shot | a listener on a sim event | ARCHITECTURE.md's example: the sim says a star was added, and audio plays a siren. No call from gameplay code |
 | What drives a loop | a read of sim state each frame | As render reads it: the engine loop reads the car's speed and throttle. ARCHITECTURE.md only says audio "reacts to sim events", so this adds to it, and that line would be updated |
-| The studio panel | a page module, loaded with `import()` behind a lab flag | The panel contract in `docs/console.md` |
+| The studio panel | a page module, loaded with `import()` behind a lab flag | A panel in the [panels plan](panels.md): it registers late, as a lab's panel does, and the host decides where it shows |
 
 Rules the player follows from the first sound:
 
@@ -241,7 +242,9 @@ them changes the format.
    sliders, and beside each knob and input a "from" picker that makes a wire. Add a module from the list of kinds,
    remove one, reorder. Play repeats the sound; for a loop, sliders stand in for the game inputs (speed, throttle), or
    it follows the car you are driving. Every action runs a `sound` command with source `panel`, so a typed line and a
-   slider do the same thing. Copy gives the patch as code.
+   slider do the same thing. Copy gives the patch as code. It is a panel as the [panels plan](panels.md) defines
+   one: it doesn't know where it is shown, so it floats in a window on desktop by default, or sits as a tab in the
+   docked drawer, the phone's only host once something can open a panel by touch. The game keeps running behind it, so the engine can be heard while you drive.
 3. **The board.** The same modules laid out freely, with cables you drag between them, and a scope on any cable.
    This is the modular-synth view, and the one that makes long chains readable.
 
@@ -256,22 +259,26 @@ later be one more module kind that plays other patches.
 ## What it sets the shape of, and what it waits for
 
 This would be the first sound format, the first audio module, among the first event listeners and one of the first
-console panels. Others will copy what it does. The part most likely to be copied is the module-kind registry: a
-declared kind that the tool draws itself from is the same idea the weapon lab's characteristics (#511) and the
-tunables panel (#277) reach for, and whichever lands first should be built so the others can share it.
+panels over the game. Others will copy what it does. The part most likely to be copied is the module-kind registry: a
+declared kind that the tool draws itself from is the same idea the weapon lab's characteristics (#511) and the cars'
+tune panel (#788, for #277) reach for, and whichever lands first should be built so the others can share it.
 
 What is shared is an extension of what the tunables already have, not a new abstraction. A tunable declares a number
 with a unit, a range and a line of help. That description grows to cover a choice from a fixed set (a wave, a filter
 type), and later an on/off; a module kind declares its knobs with it, and a panel needs one piece of code that draws a
-control from a description, whoever declared it. A general registry of "kinds" for sounds, weapons and tunables alike
-is not proposed: they store different things, and with one user its shape would be a guess. If the weapon lab ends up
+control from a description, whoever declared it. The cars' tune panel in #788 (open) is the first of these panels;
+once the hosts exist it registers as one, and the rack follows it the same way. It draws a slider for each tunable
+from its unit, range and help, for numbers only, so the rack grows that to choices rather than drawing its own. A
+general registry of "kinds" for sounds, weapons and tunables alike is not proposed: they store different things, and with one user its shape would be a guess. If the weapon lab ends up
 declaring kinds the way sounds do, the common part is extracted then, with two real cases to fit.
 
 - **The event bus isn't built** (#367). The engine and a menu click don't need it: one reads state, the other is page
   code. The crash, the siren's start and stop, and the star sounds do. Proposed: the first slice ships without them,
   and they arrive as the bus's first listeners.
-- **The console can't host a panel yet** (#358, which builds on the Svelte console, #386). The studio's commands don't
-  wait; its panel does.
+- **Nothing can host a panel yet.** The [panels plan](panels.md) (merged as a proposal in #820) lists the studio's
+  rack among its panels and builds first: the input store (#335), then the floating host with the console in it
+  (#386), then the docked drawer, and the rack registers after those. The studio's commands don't wait; its
+  panel does.
 - **Weapon sounds** (#512) already ask for synthesized sounds and a voice cap. They would use this format instead of
   making their own.
 
@@ -308,7 +315,7 @@ sources, variation, scaled by impact) and the siren (positional, moving, the las
 
 ### 3. A studio in the console builds and tunes sounds live
 
-Type Task, `scope:audio`, `lab`, `prio:low`. Blocked by ticket 1 and #358.
+Type Task, `scope:audio`, `lab`, `prio:low`. Blocked by ticket 1, #335 and #386, and the docked host once it has an issue.
 
 - **Proposal:** the rack described above, behind `?lab=sound-studio`, with starting boards, randomize and mutate.
 - **Done when:** a new sound can be built from an empty patch by adding and wiring modules, heard in the game and
