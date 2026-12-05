@@ -66,7 +66,7 @@ describe('drawing the cats', () => {
 
   for (const [type, y, seen] of [
     ['epa', 0.77, true],
-    ['traktor', 2.72, true],
+    ['traktor', 2.75, true],
     ['volvo', 0.8, false],
   ] as const) {
     it(`seats your cat on the ${type}'s mesh, ${y} m up, ${seen ? 'in sight' : 'hidden behind the glass'}`, () => {
