@@ -1,8 +1,8 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { placementFeet } from '../furniture/bales';
-import type { FurnitureModelId, FurnitureSource } from '../furniture/definitions';
-import type { FurniturePlacement } from '../furniture/placement';
+import { placementFeet } from '#world/furniture/bales';
+import type { FurnitureModelId, FurnitureSource } from '#world/furniture/definitions';
+import type { FurniturePlacement } from '#world/furniture/placement';
 import { SOURCE_TINTS } from './sidewalk-mesh';
 
 // Street furniture as low-poly Swedish small-town models (#144): one InstancedMesh per model and map cell, set once
@@ -374,6 +374,14 @@ export class StreetFurniture {
         mesh.getColorAt(i, tinted.color);
         tints.push(tinted);
         material = tinted;
+      }
+      if (mesh.material === this.materials.luminaire) {
+        // a knocked lamp's glass is dark, whatever the hour: its pole broke away from its foot, and the cable with it
+        if (material === mesh.material) {
+          material = (material as THREE.MeshLambertMaterial).clone();
+          tints.push(material);
+        }
+        (material as THREE.MeshLambertMaterial).emissiveIntensity = 0;
       }
       const part = new THREE.Mesh(mesh.geometry, material);
       part.castShadow = mesh.castShadow;

@@ -1,4 +1,4 @@
-import { ROAD_WIDTH_M, RoadClass, Surface, surfaceOf, type WorldData } from './data';
+import { type OneWay, ROAD_WIDTH_M, RoadClass, Surface, surfaceOf, type WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { segmentDistance } from './polygon';
 
@@ -10,6 +10,8 @@ export interface RoadLine {
   n: string;
   /** surface=*, when mapped: read it through surfaceOf (#399) */
   sf?: Surface;
+  /** one-way for vehicles, walkers go both ways; absent when vehicles do too */
+  ow?: OneWay;
 }
 
 export interface NearestRoad {
@@ -88,7 +90,10 @@ export class RoadNetwork {
     this.lines = data.r.map(r => {
       const p: Point[] = [];
       for (let i = 0; i < r.p.length; i += 2) p.push([r.p[i], r.p[i + 1]]);
-      return r.sf ? { p, c: r.c, n: r.n, sf: r.sf } : { p, c: r.c, n: r.n };
+      const line: RoadLine = { p, c: r.c, n: r.n };
+      if (r.sf) line.sf = r.sf;
+      if (r.ow) line.ow = r.ow;
+      return line;
     });
 
     this.lines.forEach((r, ri) => {

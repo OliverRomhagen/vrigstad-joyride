@@ -1,8 +1,8 @@
 // A soft glow round the cars' lit lamps in the dark (#304 §4.4): one THREE.Points for every car, additive and untone-
 // mapped, so headlights and tail lights read from afar at dusk and in the night skip. By day it draws nothing.
 import * as THREE from 'three';
-import type { LampState } from '../car-lamps';
-import type { Car } from '../cars';
+import { hasLamps, type LampState } from '#game/car-lamps';
+import type { Car } from '#game/cars';
 import type { RenderedCar } from './car-meshes';
 import { drawnHeading } from './smoothing';
 
@@ -28,6 +28,22 @@ export interface CarGlowDeps {
   doc: Pick<Document, 'createElement'>;
 }
 
+/** A soft white dot, bright in the middle, drawn once on a canvas: the glow round a lit lamp. The caller disposes it. */
+export function glowDot(doc: Pick<Document, 'createElement'>) {
+  const cv = doc.createElement('canvas');
+  cv.width = cv.height = 64;
+  const x = cv.getContext('2d');
+  if (x) {
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.25, 'rgba(255,255,255,.55)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 64, 64);
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
 export class CarGlow {
   /** how many lamps glowed in the last update: the test hook's `lights.glow` */
   count = 0;
@@ -37,18 +53,7 @@ export class CarGlow {
   private readonly texture: THREE.CanvasTexture;
 
   constructor({ scene, doc }: CarGlowDeps) {
-    const cv = doc.createElement('canvas');
-    cv.width = cv.height = 64;
-    const x = cv.getContext('2d');
-    if (x) {
-      const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-      g.addColorStop(0, 'rgba(255,255,255,1)');
-      g.addColorStop(0.25, 'rgba(255,255,255,.55)');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      x.fillStyle = g;
-      x.fillRect(0, 0, 64, 64);
-    }
-    this.texture = new THREE.CanvasTexture(cv);
+    this.texture = glowDot(doc);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('color', new THREE.BufferAttribute(this.colour, 3).setUsage(THREE.DynamicDrawUsage));
@@ -78,6 +83,7 @@ export class CarGlow {
       for (const c of cars) {
         if (n > GLOW_MAX - 4) break;
         if (Math.abs(c.x - focus.x) > GLOW_RANGE_M || Math.abs(c.z - focus.z) > GLOW_RANGE_M) continue;
+        if (!hasLamps(c.type)) continue; // a glow with no lamp under it would float by the tractor
         const s = lampsOf(c);
         const h = drawnHeading(c.mesh); // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
         this.fx = Math.sin(h);

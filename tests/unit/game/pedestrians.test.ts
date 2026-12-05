@@ -41,7 +41,6 @@ function crowd() {
     // only what the pedestrians touch; a real index needs the map data
     buildings: { collide: () => false, footprints: [] } as unknown as BuildingIndex,
     labels: [],
-    groundAt: () => 0,
     walkOffset: () => 0,
     coarse: false,
     rnd: () => 0.5,

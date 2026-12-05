@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DetailLevel, lobesOf, vegetationModel } from '../../../../src/world/mesh/tree-models';
-import { TEMPLATES, TreeArchetype } from '../../../../src/world/vegetation';
-import { VEGETATION_PALETTE } from '../../../../src/world/vegetation-palette';
+import { DetailLevel, detailLevelNamed, lobesOf, vegetationModel } from '#world/mesh/tree-models';
+import { TEMPLATES, TreeArchetype } from '#world/vegetation';
+import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 
 const colour = (token: keyof typeof VEGETATION_PALETTE) => new THREE.Color(VEGETATION_PALETTE[token]);
 const kinds = [...Object.values(TreeArchetype), null];
@@ -58,5 +58,19 @@ describe('vegetationModel', () => {
     expect(width(TreeArchetype.DENSE)).toBeGreaterThan(width(TreeArchetype.LIGHT));
     expect(lobesOf(TreeArchetype.BROAD, 0)).toEqual(lobesOf(TreeArchetype.BROAD, 0));
     expect(lobesOf(TreeArchetype.BROAD, 0)).not.toEqual(lobesOf(TreeArchetype.BROAD, 1));
+  });
+});
+
+describe('detailLevelNamed', () => {
+  it('reads a level by its name, in any case', () => {
+    expect(detailLevelNamed('near')).toBe(DetailLevel.NEAR);
+    expect(detailLevelNamed('Near')).toBe(DetailLevel.NEAR);
+    expect(detailLevelNamed('FAR')).toBe(DetailLevel.FAR);
+  });
+
+  it('gives no level for an unknown word or none', () => {
+    expect(detailLevelNamed('closest')).toBeUndefined();
+    expect(detailLevelNamed('')).toBeUndefined();
+    expect(detailLevelNamed(null)).toBeUndefined();
   });
 });

@@ -4,32 +4,33 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import D from '../../data/vrigstad.json';
 import '../fonts/barlow';
-import { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W } from '../world/data';
-import { BridgeIndex } from '../world/bridges';
-import { Heightfield } from '../world/heightfield';
-import { BuildingShellsByMaterial } from '../world/mesh/building-shells';
-import { TerrainMesh } from '../world/mesh/terrain';
-import { DetailLevel } from '../world/mesh/tree-models';
-import { VegetationRenderer } from '../world/mesh/vegetation-renderer';
-import { WaterMaterial } from '../world/mesh/water-material';
-import { WaterSurface } from '../world/mesh/water-surface';
-import { makeRnd } from '../world/random';
-import { BridgeMesh } from '../world/mesh/bridge-mesh';
-import { RoadNetwork } from '../world/roads';
-import { buildStreetscape, StreetscapeIndex } from '../world/streetscape';
-import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
-import { classifyStreetscape } from '../world/streetscape-rules';
-import { LEGACY_LIGHT } from '../world/three-legacy';
-import { treeSpots } from '../world/trees';
-import { placeVegetation } from '../world/vegetation';
-import { VEGETATION_PALETTE } from '../world/vegetation-palette';
-import { layoutShore } from '../world/shore';
-import { Water } from '../world/water';
-import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '../world/water-palette';
-import { WaterBodies } from '../world/water-shapes';
+import { BuildingIndex } from '#world/buildings';
+import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
+import { BridgeIndex } from '#world/bridges';
+import { Heightfield } from '#world/heightfield';
+import { BuildingShellsByMaterial } from '#world/mesh/building-shells';
+import { TerrainMesh } from '#world/mesh/terrain';
+import { DetailLevel } from '#world/mesh/tree-models';
+import { VegetationRenderer } from '#world/mesh/vegetation-renderer';
+import { WaterMaterial } from '#world/mesh/water-material';
+import { WaterSurface } from '#world/mesh/water-surface';
+import { makeRnd } from '#world/random';
+import { BridgeMesh } from '#world/mesh/bridge-mesh';
+import { RoadNetwork } from '#world/roads';
+import { buildStreetscape, StreetscapeIndex } from '#world/streetscape';
+import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
+import { classifyStreetscape } from '#world/streetscape-rules';
+import { LEGACY_LIGHT } from '#world/three-legacy';
+import { treeSpots } from '#world/trees';
+import { placeVegetation } from '#world/vegetation';
+import { VEGETATION_PALETTE } from '#world/vegetation-palette';
+import { layoutShore } from '#world/shore';
+import { Water } from '#world/water';
+import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '#world/water-palette';
+import { WaterBodies } from '#world/water-shapes';
+import { LabFlags } from '#lab/flags';
 
-(function () {
+(async function () {
 'use strict';
 const [X0, Z0, X1, Z1] = D.bounds, NX = D.nx, NZ = D.nz, EX = 2;
 // the game's river channels and lake shores, cut into the same doubled relief (src/world/water-shapes.ts)
@@ -56,9 +57,14 @@ const isDark = () => { const t = document.documentElement.dataset.theme;
   return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
 
 // ---- renderer ----
-const canvas = document.getElementById('gl');
+// ?lab=webgpu (#876): three's WebGPURenderer, on WebGPU or its WebGL 2 fallback, started as the game starts it
+// (src/game/render/webgpu-renderer.ts) and loaded with import() behind the flag; a WebGLRenderer if it can't start, on
+// the fresh canvas a failed start hands back. Its limits come from gpu, as it has no renderer.capabilities
+const lab = LabFlags.fromSearch(location.search);
+let canvas = document.getElementById('gl'), webgpu = null, gpu = null;
+if (lab.on('webgpu')) { webgpu = await import('#game/render/webgpu-renderer').catch(err => { console.warn('Lab: webgpu failed', err); return null; }); if (webgpu) ({ gpu, canvas } = await webgpu.startOnCanvas(canvas, location.search, true)); }
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
+try { renderer = lab.on('webgpu') && gpu ? gpu.renderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { document.getElementById('fail').hidden = false; document.getElementById('ui').hidden = true; return; }
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // as in r128: the map's look was tuned without sRGB output encoding
@@ -95,6 +101,7 @@ scene.add(new THREE.AmbientLight(0xffffff, 0.64 * LEGACY_LIGHT));
 const sun = new THREE.DirectionalLight(0xffffff, 0.56 * LEGACY_LIGHT);
 sun.position.set(-1500, 1700, 1100);
 sun.castShadow = true;
+sun.shadow.autoUpdate = false;   // drawn once, at the end: WebGPU reads only this light's flags, WebGL the renderer's shadowMap's as well
 sun.shadow.mapSize.set(4096, 4096);
 // the shadow camera's box fits the world's bounds as the sun sees them: a fixed box missed the east edge once the world grew
 {
@@ -140,13 +147,14 @@ function paintStreetscape(pal, before) {
 }
 
 // ---- map texture ----
-const CW = (Math.min(innerWidth, innerHeight) < 600 || renderer.capabilities.maxTextureSize < 4096) ? 2048 : 4096;
+const maxTextureSize = lab.on('webgpu') && gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize;
+const CW = (Math.min(innerWidth, innerHeight) < 600 || maxTextureSize < 4096) ? 2048 : 4096;
 const K = CW / (X1 - X0);   // pixels per metre, the same along z: the canvas is as tall as the world is deep
 const CH = Math.round((Z1 - Z0) * K);
 const tex2d = document.createElement('canvas'); tex2d.width = CW; tex2d.height = CH;
 const ctx = tex2d.getContext('2d');
 const texture = new THREE.CanvasTexture(tex2d);
-texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+texture.anisotropy = lab.on('webgpu') && gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 const PX = x => (x - X0) * K, PZ = z => (z - Z0) * K;
 function trace(p, close) {
   ctx.moveTo(PX(p[0]), PZ(p[1]));
@@ -383,6 +391,8 @@ if (query.has('embed') && !/^(0|false)$/i.test(query.get('embed'))) {
 }
 if (innerWidth < 700) document.getElementById('legend').open = false;
 
+// the water is the map's one hand-written shader: WebGPU draws its TSL port, and the colours stay as written (portMeshes)
+if (lab.on('webgpu') && gpu) { const hidden = webgpu.portMeshes(scene, [lakeWater, riverWater]); console.info(`Lab: webgpu draws the map on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); }
 resize(); applyTheme(); setView(false, hasFocus);
-renderer.shadowMap.needsUpdate = true;
+renderer.shadowMap.needsUpdate = sun.shadow.needsUpdate = true;
 })();
