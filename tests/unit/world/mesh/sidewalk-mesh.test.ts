@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { WORLD_CHUNK_M } from '../../../../src/world/chunks';
-import { Surface } from '../../../../src/world/data';
-import { batchByChunk, SidewalkMesh } from '../../../../src/world/mesh/sidewalk-mesh';
-import { Part, type Soup } from '../../../../src/world/streetscape';
+import { WORLD_CHUNK_M } from '#world/chunks';
+import { Surface } from '#world/data';
+import { batchByChunk, SidewalkMesh } from '#world/mesh/sidewalk-mesh';
+import { Part, type Soup } from '#world/streetscape';
 
 const soup = (): Soup => ({ pos: [], part: [], src: [], surface: [], tone: [] });
 /** One road-level triangle at (x, z), on `surface`. */

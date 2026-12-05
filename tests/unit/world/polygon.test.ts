@@ -6,7 +6,7 @@ import {
   segmentDistance,
   segmentParam,
   signedPolygonArea,
-} from '../../../src/world/polygon';
+} from '#world/polygon';
 import { square } from './fixture';
 
 // an L: a 10 m square with its north-east quarter cut out

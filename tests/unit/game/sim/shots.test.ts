@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CarMode } from '../../../../src/game/cars';
+import { CarMode } from '#game/cars';
 import {
   aimAt,
   aimAtMoving,
@@ -26,7 +26,7 @@ import {
   stepShot,
   WEAPONS,
   WeaponId,
-} from '../../../../src/game/sim/shots';
+} from '#game/sim/shots';
 
 const PICKADOLL = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 const T = { lengthM: 4.6, widthM: 1.8 };
