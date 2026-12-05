@@ -1,6 +1,6 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import type { WaterColours } from '../water-palette';
+import type { WaterColours } from '#world/water-palette';
 
 export interface WaterMaterialOptions {
   colours: WaterColours;

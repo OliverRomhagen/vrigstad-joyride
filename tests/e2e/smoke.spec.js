@@ -1013,8 +1013,10 @@ test.describe('game (index.html)', () => {
   test('with ?dev, the console plays an emote by its name, and walking or E stops it (#296)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/play/?dev');
+    await page.goto('/play/?dev&debug=fps'); // the frame times show from the start, for a phone with no console key
     await page.locator('#go').click();
+    expect(await state(page)).toMatchObject({ fps: true });
+    await expect(page.locator('#debug-record button').first()).toHaveText('Record 10 s');
     await page.keyboard.press('Backquote');
     await page.keyboard.type('emote dance');
     await page.keyboard.press('Enter');

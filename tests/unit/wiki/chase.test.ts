@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVADE_DIST_M, EVADE_S, MAX_STARS } from '../../../src/game/police';
+import { EVADE_DIST_M, EVADE_S, MAX_STARS } from '#game/police';
 import { CATCH_DIST_M, type ChaseTimers, STAR_UP_S, stepChase } from '../../../wiki/src/lib/landing/chase';
 
 const timers = (): ChaseTimers => ({ evadeS: 0, starS: 0 });
