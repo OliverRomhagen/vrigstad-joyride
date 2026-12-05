@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
-import { DMG_MAX } from '../../../src/game/health';
-import { KIOSK, Places, type PlacesDeps, SKROTEN, streetDoor } from '../../../src/game/places';
-import { HOME } from '../../../src/game/player';
-import { RoadClass } from '../../../src/world/data';
+import { Commands } from '#game/commands';
+import { DMG_MAX } from '#game/health';
+import { KIOSK, Places, type PlacesDeps, SKROTEN, streetDoor } from '#game/places';
+import { HOME } from '#game/player';
+import { RoadClass } from '#world/data';
 import { square } from '../world/fixture';
 
 // A road from a to b, a primary road unless `c` says otherwise.

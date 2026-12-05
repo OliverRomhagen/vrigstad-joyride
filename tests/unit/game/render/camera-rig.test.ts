@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CameraRig } from '../../../../src/game/render/camera-rig';
-import type { Sky } from '../../../../src/game/render/sky';
-import { newGameState, newViewState } from '../../../../src/game/state';
+import { CameraRig } from '#game/render/camera-rig';
+import type { Sky } from '#game/render/sky';
+import { newGameState, newViewState } from '#game/state';
 
 // a rig on flat ground at height 0, following you on foot; `camY` is where the camera stands after a frame
 function rig(calm = true) {
