@@ -1,20 +1,23 @@
 // The cars as the game rules see them: the driving model the player and the police share, traffic that follows the street network, and the cars parked along the streets.
 // Moved from src/game/main.ts (#177, #283); main.ts passes in how a car is made with its meshes (addCar) and placed (placeCar), what a crash does to you and what ramming the police does. No three.js or DOM here.
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
-import { clampInside, insideBounds } from '../world/bounds';
-import type { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '../world/data';
-import { clamp, wrap } from '../world/math';
-import { nodeKey, type RoadNetwork } from '../world/roads';
-import type { Water } from '../world/water';
+import { clampInside, insideBounds } from '#world/bounds';
+import type { BuildingIndex } from '#world/buildings';
+import { ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
+import { clamp, wrap } from '#world/math';
+import { nodeKey, type RoadNetwork } from '#world/roads';
+import type { Water } from '#world/water';
 import { choice, command, described, optional } from './command-args';
-import type { Commands } from './commands';
+import { type Commands, refuse } from './commands';
 import { impactSpeed, topSpeedShare, wrecked } from './health';
 import { bodyRadius, bodyReach, nearestBetweenSpines, pushBodyOut } from './sim/car-body';
 import { approach, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
 import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
+
+/** The car command's refusals, by the name code matches on. */
+const CAR_REFUSAL = { ONE_PAINT: 'one-paint' } as const; // the type comes in one paint, and that isn't it
 
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
@@ -269,6 +272,7 @@ export class Fleet {
     paints: ReadonlyMap<string, readonly string[]>,
     facing: () => number,
     carName: (c: Car) => string,
+    modelName: (id: string) => string | undefined = () => undefined, // a model's own name, for a refusal before any car is parked
   ) {
     const ids = [...models.keys()],
       names = [...paints.keys()];
@@ -277,21 +281,31 @@ export class Fleet {
       command({
         help: 'park a car next to you',
         details: 'Give both in either order, or one, or neither: what is left out is randomized.',
-        examples: ['car', 'car volvo240', 'car guldmetallic', 'car traktor guldmetallic'],
+        examples: ['car', 'car volvo240', 'car guldmetallic', 'car volvo240 guldmetallic'],
         args: [
-          optional(described(choice('model', ids), 'traktor is a car type with no models')),
+          optional(described(choice('model', ids), 'traktor is a car type, which picks its model')),
           optional(choice('paint', names)), // no paint shares a model's name (a test checks), so one word is whichever it names
         ],
         run: ({ model, paint }) => {
           if (this.g.inCar) return 'Get out of the car first.';
-          const id = model ?? this.g.pick(ids),
+          const choices = paint === undefined ? undefined : paints.get(paint)!,
+            // a type that comes in one paint (the tractor, whose model wears its paint baked in) takes only that one
+            takes = (t: CarType) =>
+              !choices || specFor(t).cols.length > 1 || choices.some(p => specFor(t).cols.includes(p));
+          if (model !== undefined && !takes(models.get(model)!))
+            return refuse(
+              CAR_REFUSAL.ONE_PAINT,
+              `The ${modelName(model) ?? specFor(models.get(model)!).name} comes in one paint only.`,
+            );
+          // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
+          const rolled = (i: string) => i === models.get(i) || !models.has(models.get(i)!);
+          const id = model ?? this.g.pick(ids.filter(i => rolled(i) && takes(models.get(i)!))),
             type = models.get(id)!, // choice() only gives back a name from the list
-            choices = paint === undefined ? undefined : paints.get(paint)!,
             own = specFor(type).cols, // of a name several paints share, the car's own if it comes in one
             colour = choices && (choices.find(p => own.includes(p)) ?? this.g.pick(choices));
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
-          const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? null : id, colour);
+          const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
           c.owned = true;
           this.noReplacement.add(c);
           return 'Parked a ' + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.';
@@ -303,7 +317,15 @@ export class Fleet {
   /** Parks Skroten's cars for sale on its lot, at their asking price. Selling one back to Skroten parks no new car in the village. */
   parkForSale(lot: readonly CarForSale[]) {
     for (const s of lot) {
-      const c = this.g.addCar(s.type, s.x, s.z, s.h, CarMode.PARKED, s.model === s.type ? null : s.model, s.colour); // the tractor's model is its type: it has none of its own
+      const c = this.g.addCar(
+        s.type,
+        s.x,
+        s.z,
+        s.h,
+        CarMode.PARKED,
+        s.model === s.type ? undefined : s.model,
+        s.colour,
+      ); // the tractor's model is its type, which picks its model
       c.saleKr = s.kr;
       this.noReplacement.add(c);
     }
