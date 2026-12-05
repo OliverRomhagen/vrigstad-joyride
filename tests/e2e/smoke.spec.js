@@ -195,7 +195,7 @@ test.describe('game (index.html)', () => {
     expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2200 m world spans 7 × 6 cells
     expect(f.debug).toBe(true);
     // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
-    // are built after the first frame
+    // and the paving are built after the first frame
     await expect.poll(async () => (await state(page)).plots.ready).toBe(true);
     const { plots: p } = await state(page);
     expect(p.plots).toBeGreaterThan(400);
@@ -205,6 +205,7 @@ test.describe('game (index.html)', () => {
     // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
     // 1100 touch 12 × 10
     expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
+    expect(p.drivewayMeshes).toBeGreaterThan(0); // asphalt and gravel on the driveways
     expect(p.debug).toBe(false);
     await page.locator('#go').click();
     await frames(page, 5);
