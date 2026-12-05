@@ -85,6 +85,8 @@ const CHAIN_WIRE = 0.09;
 const CHAIN_ALPHA_TEST = 0.02;
 /** the chain-link fence's top rail: this thick and tall (m) */
 const TOP_RAIL_M = 0.05;
+/** a fence post's half-length along its line (m) */
+const POST_HALF_M = 0.05;
 /** the picket half's rows, from the bottom: the picket starts above the ground (the panel is sunk SINK_M), rails, point */
 const PICKET_FROM_ROW = 11;
 const RAILS: readonly (readonly [number, number])[] = [
@@ -443,10 +445,10 @@ export class PlotBoundaries {
           const post = (x: number, z: number) =>
             box(
               chunk.boxes,
-              x - tx * 0.05,
-              z - tz * 0.05,
-              x + tx * 0.05,
-              z + tz * 0.05,
+              x - tx * POST_HALF_M,
+              z - tz * POST_HALF_M,
+              x + tx * POST_HALF_M,
+              z + tz * POST_HALF_M,
               WIDTH_M[run.kind],
               y0,
               y1 + POST_ABOVE_M,

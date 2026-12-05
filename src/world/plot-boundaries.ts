@@ -125,6 +125,8 @@ const WALLS_NEAR_M = Math.max(...Object.values(WALL_CLEAR_M)) + CLEAR_STEP_M;
 const MAILBOX_ROOM_M = 0.5;
 /** ... where the mailbox stands within this of the hedge's line (m) */
 const MAILBOX_NEAR_M = 0.8;
+/** a mailbox within this of the house's middle (m), either way, can stand at its plot's edges: more than a plot reaches */
+const MAILBOX_SEARCH_M = 60;
 /** an industrial fence is cut into pieces this long (m) to test, and leaves out a piece this close to a road's edge (m) */
 const INDUSTRIAL_PIECE_M = 2.5;
 const INDUSTRIAL_ROAD_CLEAR_M = 1;
@@ -600,7 +602,11 @@ export function layoutBoundaries(
       // room for the mailboxes that stand at it: a hedge or a wall is half as thick there, a fence leaves a gap
       const room: [number, number][] = [];
       for (const m of mailboxes)
-        if (Math.abs(m.x - hx) < 60 && Math.abs(m.z - hz) < 60 && distanceToLine(p, m.x, m.z) < MAILBOX_NEAR_M) {
+        if (
+          Math.abs(m.x - hx) < MAILBOX_SEARCH_M &&
+          Math.abs(m.z - hz) < MAILBOX_SEARCH_M &&
+          distanceToLine(p, m.x, m.z) < MAILBOX_NEAR_M
+        ) {
           const at = nearestAlong(p, m.x, m.z);
           room.push([at - MAILBOX_ROOM_M, at + MAILBOX_ROOM_M]);
         }
