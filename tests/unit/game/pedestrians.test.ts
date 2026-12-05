@@ -18,7 +18,7 @@ function crowd() {
     shoves: { dx: number; dz: number }[] = [];
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, hidden: false, knocks: false },
+    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false },
     cars: CarBody[] = [];
   const path: RoadLine = {
     p: [
@@ -49,17 +49,19 @@ function crowd() {
     get inCar() {
       return drive.inCar;
     },
-    get hidden() {
-      return drive.hidden;
+    get outOfReach() {
+      return drive.outOfReach;
     },
     toast: msg => {
       toasts.push(msg);
     },
     shove: (dx, dz, hp) => {
+      if (drive.airborne) return false;
       shoves.push({ dx, dz });
       player.x += dx;
       player.z += dz;
       hurts.push(hp);
+      return true;
     },
   };
   const c = new Crowd(deps);
@@ -124,10 +126,19 @@ describe('pedestrians you drive into', () => {
     expect(w.toasts.length).toBeGreaterThan(0);
   });
 
-  it('give up when the player hides in a safehouse, and shove nobody', () => {
+  it("don't shout at a player they can't push: on a car's roof or in the air", () => {
     const w = crowd();
     w.n.mad = MAD_S;
-    w.drive.hidden = true;
+    w.drive.airborne = true;
+    w.run(8);
+    expect(w.shoves).toHaveLength(0);
+    expect(w.toasts).toHaveLength(0);
+  });
+
+  it('give up when the player is out of reach (a safehouse, the Gripen! card), and shove nobody', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.drive.outOfReach = true;
     w.run(8);
     expect(w.n.mad).toBe(0);
     expect(w.shoves).toHaveLength(0);
@@ -141,8 +152,35 @@ describe('pedestrians you drive into', () => {
     w.run(0.05);
     expect(w.n.mad).toBe(0);
     expect(w.n.lost).toBeGreaterThan(0);
-    w.run(15);
+    w.run(25); // about 45 m back at twice their walking speed
     expect(Math.abs(w.n.z)).toBeLessThan(0.5);
     expect(w.hurts).toHaveLength(0);
+  });
+
+  it('run all the way back to their path after a long chase, rather than jump onto it', () => {
+    const w = crowd();
+    w.n.mad = 0.05;
+    w.n.z = 40; // 40 m off the path when they calm down
+    w.player.x = 30;
+    w.player.z = 40;
+    w.run(0.05);
+    const s = w.n.speed * 2; // LOST_RUN
+    expect(w.n.lost).toBeGreaterThan(40 / s);
+    let jump = 0;
+    for (let t = 0; t < 30; t += 0.05) {
+      const z = w.n.z;
+      w.c.update(w.player, 0.05);
+      jump = Math.max(jump, Math.abs(w.n.z - z));
+    }
+    expect(Math.abs(w.n.z)).toBeLessThan(0.5);
+    expect(jump).toBeLessThan(1); // never more than a step's run at a time
+  });
+
+  it('are left out of a stare while angry: they are already after you', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.n.idle = 0;
+    w.c.stare(w.n, 5, 10);
+    expect(w.n.idle).toBe(0);
   });
 });

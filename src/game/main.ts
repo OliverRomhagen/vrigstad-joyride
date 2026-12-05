@@ -355,8 +355,9 @@ const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURB
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ scene, roads, buildings, labels: D.labels, walkOffset, coarse, rnd, pick, personParts, advance, cars,
   get player() { return player; }, get inCar() { return game.inCar; }, get hit() { return ragdolls.hit; },
-  get hidden() { return !!places.inside; }, toast,
-  shove: (dx, dz, hp) => { player.x += dx; player.z += dz; collide(player, 0.5); if (canHurt(health, hp)) shake(hp); hurtPlayer(hp); } });   // after the player's own wall check: this one keeps the push out of walls
+  get outOfReach() { return !!places.inside || game.titleCardT > 0; }, toast,
+  shove: (dx, dz, hp) => { if (player.floor > 0 || player.y > player.floor) return false;   // up on a car or in the air
+    player.x += dx; player.z += dz; collide(player, 0.5); if (canHurt(health, hp)) shake(hp); hurtPlayer(hp); return true; } });   // after the player's own wall check: this one keeps the push out of walls
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll?.stepStumbles(dt); };   // ?lab=pickadoll's stumbles move on the crowd's steps (declared at the end)
 const npcMeshes = new PedestrianMeshes({ groundAt, crowd }); // drawn once a frame, between the crowd's steps
 

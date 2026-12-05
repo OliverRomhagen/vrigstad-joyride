@@ -90,11 +90,12 @@ export interface CrowdDeps {
   readonly hit?: ((n: Npc, car: Point) => boolean) | null;
   readonly player: Point; // angry pedestrians run at it
   readonly inCar: boolean;
-  /** the player is out of reach, in a safehouse: angry pedestrians give up */
-  readonly hidden: boolean;
+  /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
+  readonly outOfReach: boolean;
   toast(msg: string): void;
-  /** an angry pedestrian pushes the player (dx, dz) metres and takes hp health; the game keeps the player out of walls */
-  shove(dx: number, dz: number, hp: number): void;
+  /** an angry pedestrian pushes the player (dx, dz) metres and takes hp health; the game keeps the player out of walls,
+   * and false is a player it can't reach: up on a car's roof or in the air */
+  shove(dx: number, dz: number, hp: number): boolean;
 }
 
 /** The pedestrians around the player: a crowd as busy as the area, walking the streets and paths. */
@@ -218,7 +219,7 @@ export class Crowd {
 
   private updateNpc(n: Npc, dt: number) {
     if (n.down) return;
-    const { rnd, advance, cars, hit, player, inCar, hidden, walkOffset, toast, shove } = this.g,
+    const { rnd, advance, cars, hit, player, inCar, outOfReach, walkOffset, toast, shove } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
@@ -262,17 +263,17 @@ export class Crowd {
       const ex = player.x - n.x,
         ez = player.z - n.z,
         d = Math.hypot(ex, ez);
-      if (d > MAD_GIVE_UP_M || hidden) n.mad = 0;
+      if (d > MAD_GIVE_UP_M || outOfReach) n.mad = 0;
       else if (d > SHOVE_REACH_M) {
         const s = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt) / d;
         n.x += ex * s;
         n.z += ez * s;
       } else if (!inCar && n.cool <= 0 && d > 0.01) {
         n.cool = SHOVE_COOL_S;
-        shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP);
-        toast(this.line(SHOVE_LINES));
+        if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(this.line(SHOVE_LINES));
       }
-      if (n.mad <= 0) n.lost = LOST_MAX_S;
+      // a chase can take them far from their place on the path: time enough to run all the way back, as after getting up
+      if (n.mad <= 0) n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
     } else if (n.lost) {
       const ex = px - n.x,
         ez = pz - n.z,
@@ -340,11 +341,11 @@ export class Crowd {
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
   }
 
-  /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up. True when anyone saw. */
+  /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up, and anyone angry is already after you. True when anyone saw. */
   stare(o: Point, r: number, s: number) {
     let seen = false;
     for (const n of this.npcs)
-      if (!n.down && Math.hypot(n.x - o.x, n.z - o.z) < r) {
+      if (!n.down && n.mad <= 0 && Math.hypot(n.x - o.x, n.z - o.z) < r) {
         n.gawk = s;
         n.idle = Math.max(n.idle, s);
         seen = true;
