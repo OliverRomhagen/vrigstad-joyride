@@ -225,7 +225,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { INK_FLAG } from '/src/game/render/ink-flag.ts';
 import { boxGeo, carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
 import { platPelle } from '/src/game/render/skroten.ts';
-import { gameLights, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
+import { gameLights, pixelRatio, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
 import { ToonStyle } from '/src/game/render/toon-style.ts';
 import { isPaintedPanel, VEHICLES, vehicleDefinition } from '/src/game/render/vehicle-registry.ts';
 import { VehicleVisuals } from '/src/game/render/vehicle-visuals.ts';
@@ -427,7 +427,7 @@ const coarse = matchMedia('(pointer: coarse)').matches;
 // no preserveDrawingBuffer: nothing reads the canvas back, and keeping each frame costs a copy every draw
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.info.autoReset = false; // counted over the toon pass's several renders, reset once a frame
-setUpRenderer(renderer, coarse);
+setUpRenderer(renderer, pixelRatio(coarse, devicePixelRatio)); // since #1003 it takes the ratio, not coarse: false drew at 0
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = srgb('#dfe7ea');
