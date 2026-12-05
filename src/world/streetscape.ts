@@ -150,13 +150,20 @@ export interface ParkingLot {
   stallCount: number;
 }
 
+/**
+ * Where the curb drops along a road: a driveway or service road meeting it, a crossing (mapped, or where a footway
+ * crosses it), or a lowered or flush kerb mapped in OSM.
+ */
+export const OpeningKind = { DRIVEWAY: 'driveway', CROSSING: 'crossing', KERB: 'kerb' } as const;
+export type OpeningKind = (typeof OpeningKind)[keyof typeof OpeningKind];
+
 export interface Opening {
   ri: number;
   side: -1 | 1;
   /** where along the road (m) */
   s: number;
   half: number;
-  kind: 'driveway' | 'crossing' | 'kerb';
+  kind: OpeningKind;
 }
 
 export interface StreetTree {
@@ -473,7 +480,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
               side,
               s,
               half: (ROAD_WIDTH_M[lines[m.ri].c] + DRIVEWAY_EXTRA_M) / 2,
-              kind: 'driveway',
+              kind: OpeningKind.DRIVEWAY,
             });
         }
       }
@@ -589,7 +596,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   for (const x of data.x ?? []) {
     if (x.r === undefined || x.v === undefined || !samples[x.r]) continue;
     const s = samples[x.r]!.vs[x.v];
-    for (const side of [-1, 1] as const) openings.push({ ri: x.r, side, s, half: CROSSING_HALF_M, kind: 'crossing' });
+    for (const side of [-1, 1] as const)
+      openings.push({ ri: x.r, side, s, half: CROSSING_HALF_M, kind: OpeningKind.CROSSING });
     crossingPoints.push([x.x, x.z]);
     crossingCount++;
     if (x.k === CrossingKind.MARKED) zebra(x.r, s);
@@ -600,9 +608,9 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       for (const { ri: rj, v } of nodes.get(nodeKey(p)) ?? []) {
         if (isMinor(lines[rj].c, data.r[rj].s) && lines[rj].c > RoadClass.SERVICE) continue;
         const s = samples[rj]!.vs[v];
-        if (openings.some(o => o.ri === rj && o.kind === 'crossing' && Math.abs(o.s - s) < 1)) continue;
+        if (openings.some(o => o.ri === rj && o.kind === OpeningKind.CROSSING && Math.abs(o.s - s) < 1)) continue;
         for (const side of [-1, 1] as const)
-          openings.push({ ri: rj, side, s, half: CROSSING_HALF_M, kind: 'crossing' });
+          openings.push({ ri: rj, side, s, half: CROSSING_HALF_M, kind: OpeningKind.CROSSING });
         crossingPoints.push([p[0], p[1]]);
       }
     }
@@ -610,12 +618,12 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   for (const k of data.kb ?? []) {
     if (k.kb !== Kerb.LOWERED && k.kb !== Kerb.FLUSH) continue;
     const near = nearestSide(k.x, k.z);
-    if (near) openings.push({ ...near, half: KERB_HALF_M, kind: 'kerb' });
+    if (near) openings.push({ ...near, half: KERB_HALF_M, kind: OpeningKind.KERB });
   }
   for (const x of data.x ?? []) {
     if (x.r !== undefined || (x.kb !== Kerb.LOWERED && x.kb !== Kerb.FLUSH)) continue;
     const near = nearestSide(x.x, x.z);
-    if (near) openings.push({ ...near, half: KERB_HALF_M, kind: 'kerb' });
+    if (near) openings.push({ ...near, half: KERB_HALF_M, kind: OpeningKind.KERB });
   }
 
   /** the road side nearest (x, z), if the point is within KERB_REACH_M of a carriageway edge */
@@ -1016,7 +1024,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       o =>
         o.ri === ri &&
         o.side === side &&
-        Math.abs(o.s - s) < o.half + (o.kind === 'crossing' ? BAY_CLEAR_CROSSING_M : BAY_CLEAR_DRIVEWAY_M),
+        Math.abs(o.s - s) < o.half + (o.kind === OpeningKind.CROSSING ? BAY_CLEAR_CROSSING_M : BAY_CLEAR_DRIVEWAY_M),
     );
   }
 
@@ -1309,7 +1317,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
           o =>
             o.ri === strip.ri &&
             o.side === strip.side &&
-            Math.abs(o.s - s) < o.half + (o.kind === 'crossing' ? TREE_CLEAR_JUNCTION_M : TREE_CLEAR_DRIVEWAY_M),
+            Math.abs(o.s - s) <
+              o.half + (o.kind === OpeningKind.CROSSING ? TREE_CLEAR_JUNCTION_M : TREE_CLEAR_DRIVEWAY_M),
         ) &&
         buildingDistance(x, z, TREE_CLEAR_BUILDING_M) >= TREE_CLEAR_BUILDING_M &&
         !trees.some(t => Math.hypot(t.x - x, t.z - z) < TREE_CLEAR_TREE_M) &&
