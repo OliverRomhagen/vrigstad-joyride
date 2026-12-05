@@ -32,7 +32,9 @@ import {
   type LoadoutHistory,
   movePointer,
   ownedSlots,
+  pointedFan,
   pointedSlot,
+  withAmmo,
 } from './sim/loadout';
 import type { PhysicsWorld } from './sim/physics-world';
 import { fellsTarget } from './sim/shooting-range';
@@ -66,7 +68,7 @@ import {
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import type { GameState, ViewState } from './state';
-import { WeaponWheel } from './weapon-wheel';
+import { WeaponWheel, type WheelSlot } from './weapon-wheel';
 
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
 // The shot still leaves from you, not from the camera, so something close beside you can be in its way
@@ -102,6 +104,12 @@ const LAB_KEYS = {
   AMMO: { code: 'KeyG', label: 'G' },
   HOLSTER: { code: 'KeyH', label: 'H' },
 } as const;
+// the number keys, 1 to 9: each takes the slice in that place on the wheel, counted from the top clockwise, as the
+// `slot` command counts
+const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({
+  codes: ['Digit' + (i + 1), 'Numpad' + (i + 1)],
+  label: String(i + 1),
+}));
 // each ammo's icon, beside its name on the ammo button, so a glance tells which one is loaded: Lucide, as in the wiki
 const AMMO_ICONS: Record<AmmoId, IconNode> = {
   [AmmoId.GEGGA]: Egg,
@@ -133,7 +141,30 @@ const SCOPE_ZOOM_MIN_K = 0.5,
 const WHEEL_HOLD_S = 0.22,
   WHEEL_REACH_PX = 90,
   WHEEL_DEAD_PX = 30,
+  WHEEL_TICK_MS = 8, // the buzz as a finger moves onto another slot
+  // the pointer held this long on a slot fans its ammo out beyond the ring; the pointer may then go this far out,
+  // and beyond this it points into the fan
+  FAN_AFTER_S = 0.4,
+  FAN_REACH_PX = 150,
+  FAN_FROM_PX = 110,
   SLOT_LAST = 'last'; // the `slot` command's word for the loadout held before this one
+
+// the ammos a slot can hold: every one its weapon fires, none for Hands or a weapon that fires only its own
+function slotAmmos(l: Loadout): Ammo[] {
+  const weapon = l.weapon ? WEAPONS.find(w => w.id === l.weapon) : undefined;
+  const ammos = weapon ? AMMOS.filter(a => accepts(weapon, a.id)) : [];
+  return ammos.length > 1 ? ammos : [];
+}
+
+// a loadout as the wheel shows it: the weapon's name, and its ammo's icon and name
+function wheelView(l: Loadout): WheelSlot {
+  const ammo = l.ammo ? AMMOS.find(a => a.id === l.ammo) : undefined;
+  return {
+    name: l.weapon ? (WEAPONS.find(w => w.id === l.weapon)?.name ?? l.weapon) : HANDS_NAME,
+    ammo: ammo?.anyWeapon ? ammo.name : null, // fotanglar fire only their own: the name says it once
+    icon: ammo ? AMMO_ICONS[ammo.id] : Hand,
+  };
+}
 const INTRO_AFTER_S = 5.5; // the lab's own line comes this long after Start, once the start line is gone
 // in Rapier's world, a shot knocks street furniture over with the weapon's push (knockbackOf): the pickadoll's 40 N·s sends a
 // 12 kg mailbox off at about 3 m/s
@@ -308,13 +339,17 @@ export class Pickadoll {
   // the wheel: its slots (every weapon is yours in the lab), what you held before, how long Q or the weapon button
   // went down, and where its pointer is
   private readonly wheel: WeaponWheel;
-  private readonly slots = ownedSlots(DEFAULT_SLOTS, () => true);
+  private slots = ownedSlots(DEFAULT_SLOTS, () => true); // a slot's ammo changes from the wheel's fan
   private readonly history: LoadoutHistory = { now: DEFAULT_SLOTS[0], last: null };
   private isStepBack = false; // Shift was held as Q went down: a tap steps back
   private scopeTimes: number = WEAPONS[START_WEAPON].scope; // the scope's magnification now, which the wheel changes
   private wheelDownMs = -1; // performance.now() when Q or the weapon button went down, -1 while neither is held
   private readonly wheelPointer = { x: 0, y: 0 };
-  private wheelFinger = { id: -1, x: 0, y: 0 }; // the touch or click on the weapon button that holds it
+  private wheelPointed = -1; // the slot the pointer is on, -1 for none
+  private wheelPointedMs = -1; // performance.now() when the pointer came onto that slot: held there, its ammo fans out
+  private fanPointed = -1; // the ammo pointed at in the open fan, -1 for none
+  private wheelAmmos: Ammo[][] = []; // the ammos each slot can hold, worked out as the wheel opens
+  private wheelFinger = { id: -1, x: 0, y: 0, isTouch: false }; // the touch or click on the weapon button that holds it
   private isTriggerSpent = false; // the trigger was down while the wheel was open: it fires again only after a fresh pull
 
   constructor(g: PickadollDeps) {
@@ -346,6 +381,23 @@ export class Pickadoll {
     });
     g.input.addControl({ codes: [LAB_KEYS.AMMO.code], press: () => this.runFromInput(LAB_COMMANDS.AMMO) });
     g.input.addControl({ codes: [LAB_KEYS.HOLSTER.code], press: () => this.runFromInput(LAB_COMMANDS.HOLSTER) });
+    // a number key takes the slice in its place on the wheel, whatever it holds; the one you already hold stays as it
+    // is (H and Q put a weapon away), and a key past the last slice does nothing
+    for (const [i, key] of SLOT_KEYS.entries())
+      g.input.addControl({
+        codes: key.codes,
+        ignoresRepeats: true, // the menus pick with these keys too: one held as a menu closes takes no slot
+        press: () => {
+          // not while Q is down either: its tap would step on from the slot at once
+          if (
+            !this.wheel.open &&
+            this.wheelDownMs < 0 &&
+            i < this.slots.length &&
+            heldSlot(this.slots, this.loadout) !== i
+          )
+            this.runFromInput(LAB_COMMANDS.SLOT, String(i + 1));
+        },
+      });
     const fire = document.createElement('button');
     fire.type = 'button';
     fire.id = 'p-fire';
@@ -393,13 +445,13 @@ export class Pickadoll {
       e.preventDefault();
       // the left button or a finger: a right click opens no wheel. One that isn't taken is kept from the control below
       if (finger.id !== -1 || e.button !== 0) return e.stopImmediatePropagation();
-      Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY });
+      Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY, isTouch: e.pointerType === 'touch' });
       button.setPointerCapture(e.pointerId);
       this.holdWheel();
     });
     button.addEventListener('pointermove', e => {
       if (e.pointerId !== finger.id) return;
-      this.pointWheel(e.clientX - finger.x, e.clientY - finger.y);
+      this.pointWheel(e.clientX - finger.x, e.clientY - finger.y, finger.isTouch);
       finger.x = e.clientX;
       finger.y = e.clientY;
     });
@@ -442,15 +494,14 @@ export class Pickadoll {
 
   private openWheel() {
     this.wheelPointer.x = this.wheelPointer.y = 0;
-    const views = this.slots.map(s => {
-      const ammo = s.ammo ? AMMOS.find(a => a.id === s.ammo) : undefined;
-      return {
-        name: s.weapon ? (WEAPONS.find(w => w.id === s.weapon)?.name ?? s.weapon) : HANDS_NAME,
-        ammo: ammo?.anyWeapon ? ammo.name : null, // fotanglar fire only their own: the name says it once
-        icon: ammo ? AMMO_ICONS[ammo.id] : Hand,
-      };
-    });
-    this.wheel.show(views, heldSlot(this.slots, this.loadout));
+    this.wheelPointed = this.fanPointed = -1;
+    this.wheelAmmos = this.slots.map(slotAmmos);
+    const held = this.loadout;
+    this.wheel.show(
+      this.slots.map((s, i) => ({ ...wheelView(s), key: SLOT_KEYS[i]?.label })),
+      heldSlot(this.slots, held),
+      wheelView(held),
+    );
     this.pulledS = -1; // a pull while it opens doesn't fire once it closes
     this.isTriggerSpent = true;
   }
@@ -464,10 +515,44 @@ export class Pickadoll {
   }
 
   // the look or a drag on the weapon button, while the wheel is open, moves its pointer
-  private pointWheel(dx: number, dy: number) {
+  private pointWheel(dx: number, dy: number, isTouch = false) {
     if (!this.wheel.open) return;
-    movePointer(this.wheelPointer, dx, dy, WHEEL_REACH_PX);
-    this.wheel.point(pointedSlot(this.wheelPointer.x, this.wheelPointer.y, this.slots.length, WHEEL_DEAD_PX));
+    const p = this.wheelPointer,
+      fan = this.wheel.fanOpen;
+    movePointer(p, dx, dy, fan ? FAN_REACH_PX : WHEEL_REACH_PX);
+    const n = this.slots.length,
+      far = Math.hypot(p.x, p.y) > FAN_FROM_PX;
+    let index = pointedSlot(p.x, p.y, n, WHEEL_DEAD_PX);
+    // out in the open fan, the pointer stays on its slot and picks an ammo; back on the ring, on another slot, the
+    // fan folds away
+    if (fan && far) index = this.wheelPointed;
+    else if (fan && index !== this.wheelPointed) this.wheel.closeFan();
+    const fanIndex =
+      fan && far && this.wheel.fanOpen ? pointedFan(p.x, p.y, index / n, this.wheelAmmos[index].length) : -1;
+    // a finger covers the slice it moves onto: a tick under it says it changed (Android; iOS has no vibrate)
+    if (isTouch && (index !== this.wheelPointed || fanIndex !== this.fanPointed) && (index >= 0 || fanIndex >= 0))
+      navigator.vibrate?.(WHEEL_TICK_MS);
+    if (index !== this.wheelPointed) this.wheelPointedMs = performance.now();
+    this.wheelPointed = index;
+    this.fanPointed = fanIndex;
+    // the dot stays inside the disc: in the fan it waits at the disc's edge
+    const k = Math.max(WHEEL_REACH_PX, Math.hypot(p.x, p.y));
+    this.wheel.point(index, p.x / k, p.y / k);
+    this.wheel.pointFan(fanIndex);
+  }
+
+  // the pointer has stayed on a slot long enough: its ammo fans out (update)
+  private fanWheel() {
+    const i = this.wheelPointed;
+    if (!this.wheel.open || this.wheel.fanOpen || i < 0) return;
+    if (performance.now() - this.wheelPointedMs < FAN_AFTER_S * 1000) return;
+    const ammos = this.wheelAmmos[i];
+    if (!ammos.length) return;
+    this.wheel.openFan(
+      i,
+      ammos.map(a => ({ name: a.name, icon: AMMO_ICONS[a.id] })),
+      ammos.findIndex(a => a.id === this.slots[i].ammo),
+    );
   }
 
   // Q or the weapon button let go: from the open wheel, the slot pointed at; after a tap, the next weapon. Not when
@@ -479,10 +564,10 @@ export class Pickadoll {
     this.wheelDownMs = -1;
     if (downMs < 0) return;
     if (this.wheel.open) {
-      const { x, y } = this.wheelPointer,
-        index = pointedSlot(x, y, this.slots.length, WHEEL_DEAD_PX);
+      const index = this.wheelPointed,
+        ammo = this.fanPointed >= 0 ? this.wheelAmmos[index][this.fanPointed] : undefined;
       this.wheel.hide();
-      if (picks && index >= 0) this.runFromInput(LAB_COMMANDS.SLOT, String(index + 1));
+      if (picks && index >= 0) this.runFromInput(LAB_COMMANDS.SLOT, String(index + 1) + (ammo ? ' ' + ammo.id : ''));
     } else if (picks) this.runFromInput(LAB_COMMANDS.WEAPON, this.isStepBack ? WEAPON_BACK : undefined);
   }
 
@@ -648,11 +733,31 @@ export class Pickadoll {
     commands.register(
       LAB_COMMANDS.SLOT,
       command({
-        help: "take a weapon wheel slot's weapon and ammo, or with last what you held before",
-        examples: ['slot 2', 'slot ' + SLOT_LAST],
+        help: 'take a wheel slot, loading it with an ammo first; last: what you held before',
+        examples: ['slot 2', 'slot 2 pang', 'slot ' + SLOT_LAST],
         access: 'player',
-        args: [choice('slot', [...this.slots.map((_s, i) => String(i + 1)), SLOT_LAST])],
-        run: ({ slot }) => {
+        args: [
+          choice('slot', [...this.slots.map((_s, i) => String(i + 1)), SLOT_LAST]),
+          optional(
+            choice(
+              'ammo',
+              AMMOS.map(a => a.id),
+            ),
+          ),
+        ],
+        run: ({ slot, ammo }) => {
+          if (ammo !== undefined) {
+            const i = Number(slot) - 1,
+              ammos = slot === SLOT_LAST ? null : slotAmmos(this.slots[i]);
+            if (!ammos) throw new UsageError('Only a numbered slot takes an ammo.');
+            if (!ammos.some(a => a.id === ammo))
+              throw new UsageError(
+                ammos.length
+                  ? 'That slot takes ' + ammos.map(a => a.name).join(', ') + ', not that.'
+                  : "That slot's ammo can't be changed.",
+              );
+            this.slots = withAmmo(this.slots, i, ammo);
+          }
           const l = slot === SLOT_LAST ? this.history.last : this.slots[Number(slot) - 1];
           if (!l) throw new UsageError('Nothing held before this yet.');
           this.pickLoadout(l);
@@ -744,6 +849,7 @@ export class Pickadoll {
       performance.now() - this.wheelDownMs >= WHEEL_HOLD_S * 1000
     )
       this.openWheel();
+    this.fanWheel();
     if (this.wheelDownMs >= 0 && !ready) {
       // a menu or a building took over: nothing is picked, and the button lets go of the finger, whose pointerup may
       // never come, or it would ignore every later press (the pause is let go in wheelButton: no frame runs under it)
