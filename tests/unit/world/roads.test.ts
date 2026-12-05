@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ROAD_WIDTH_M, RoadClass, Surface } from '../../../src/world/data';
-import { nodeKey, RoadNetwork, ribbonLiftM, roadLiftM } from '../../../src/world/roads';
+import { ROAD_WIDTH_M, RoadClass, Surface } from '#world/data';
+import { nodeKey, RoadNetwork, ribbonLiftM, roadLiftM } from '#world/roads';
 import { centred, makeWorld } from './fixture';
 
 const terrainAt = (heightM: number) => ({ heightAt: () => heightM });

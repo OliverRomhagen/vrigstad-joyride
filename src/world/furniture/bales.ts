@@ -1,8 +1,8 @@
 // Silage bales in the fields (#305): a few short rows of wrapped round bales lying in each farmland area, white or green,
 // and now and then a pyramid of them. Pure: no three.js.
-import { LandUse } from '../data';
-import { pointInPolygon, polygonArea, polygonBounds } from '../polygon';
-import { fnv1a, makeRnd } from '../random';
+import { LandUse } from '#world/data';
+import { pointInPolygon, polygonArea, polygonBounds } from '#world/polygon';
+import { fnv1a, makeRnd } from '#world/random';
 import { BALE_MODELS, FURNITURE } from './definitions';
 import { byOrder, type Candidate, type FurniturePlacement, type Placer } from './placer';
 
