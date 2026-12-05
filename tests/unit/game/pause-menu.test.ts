@@ -22,18 +22,10 @@ describe('pauseWhenHidden', () => {
   it('opens the pause menu when the tab is hidden, not when it is shown', () => {
     const { doc, setHidden } = fakeDoc();
     const pause = { open: vi.fn() };
-    pauseWhenHidden(doc, pause, () => false);
+    pauseWhenHidden(doc, pause);
     setHidden(false);
     expect(pause.open).not.toHaveBeenCalled();
     setHidden(true);
     expect(pause.open).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves the dev console alone', () => {
-    const { doc, setHidden } = fakeDoc();
-    const pause = { open: vi.fn() };
-    pauseWhenHidden(doc, pause, () => true);
-    setHidden(true);
-    expect(pause.open).not.toHaveBeenCalled();
   });
 });
