@@ -10,6 +10,7 @@
 // with the hand's grip at the origin.
 import * as THREE from 'three';
 import { mergeGeo } from '../../../src/game/render/models';
+import { AMMOS, AmmoId } from '../../../src/game/sim/ammo';
 import {
   BALL_R_M,
   BARE_STEEL,
@@ -23,25 +24,39 @@ import {
   DANS,
   DUCT_TAPE,
   EPA_BLACK,
+  FIRE_RED,
   FLAME_ORANGE,
   FLAME_YELLOW,
   FUSE,
   GAS_GREEN,
+  GASOL_BLUE,
   GOLD_LEAF,
+  GOLD_PEA,
   grip,
+  HEADLIGHT,
   HORN,
+  HOSE_DARK,
+  HOT_WATER_ORANGE,
+  HOT_WATER_RIBS,
   HUNTER_GREEN,
   hose,
   KIOSK_RED,
+  KIOSK_TRIM,
   KIOSK_YELLOW,
   LACQUER,
   LED_GREEN,
+  LENS,
+  LIME,
   modelOf,
+  OFF_WHITE,
   type Part,
+  PINE_GREEN,
   type Point,
   RUBBER,
   RUST,
+  SCUFFED_TAPE,
   SHEET,
+  SKROT_TRIM,
   STEEL,
   STEEL_LIGHT,
   sidePlate,
@@ -49,11 +64,13 @@ import {
   slowSign,
   speaker,
   TWINE,
+  TYRE,
   trigger,
   tubeY,
   tubeZ,
   WALNUT,
   WELD,
+  WHITEWALL,
   WOOD,
 } from './pickadoll-model';
 
@@ -146,10 +163,11 @@ const fittings = (m: Mounts): Part[] => [
 
 const Ammo = { GEGGA: 'gegga', PANG: 'pang', DANS: 'dans', STINK: 'stink' } as const;
 type Ammo = (typeof Ammo)[keyof typeof Ammo];
+const gameAmmoColours = (id: AmmoId): readonly string[] => AMMOS.find(ammo => ammo.id === id)?.colours ?? [];
 const AMMO_COLOURS: Record<Ammo, readonly string[]> = {
-  // the game's own (src/game/sim/ammo.ts): gegga in all its colours, pang's dark grey, dans's pink
-  [Ammo.GEGGA]: ['#ff3b6b', '#ffd400', '#22d3a0', '#2e9bff', '#b45cff', '#ff7a1a'],
-  [Ammo.PANG]: ['#2b2b2b'],
+  // the game's own: gegga in all its colours, pang's dark grey, dans's pink
+  [Ammo.GEGGA]: gameAmmoColours(AmmoId.GEGGA),
+  [Ammo.PANG]: gameAmmoColours(AmmoId.PANG),
   [Ammo.DANS]: [DANS],
   // proposed, for the raggare's gas: an olive brown nobody wants on them
   [Ammo.STINK]: ['#7d8a2e', '#5f5a22'],
@@ -199,7 +217,7 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
           bottomY: 0.03,
           side: 0.03,
           charm: [-0.034, 0.04, 0.07],
-          trim: '#e8b21a',
+          trim: KIOSK_TRIM,
         },
         effect: { set: { auto: false, coolS: 0.35, spreadRad: 0.012, massKg: 0.2 } },
       };
@@ -246,7 +264,7 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
           bottomY: 0.036,
           side: 0.028,
           charm: [-0.032, 0.045, 0.075],
-          trim: '#a8481f',
+          trim: SKROT_TRIM,
         },
         // fires while held, and the spray widens
         effect: { set: { auto: true, coolS: 0.09, spreadRad: 0.018, massKg: 0.12 } },
@@ -320,7 +338,7 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
             paint(EPA_BLACK),
           ],
           [box(0.068, 0.005, 0.17, 0, 0.034, -0.005), LED_GREEN],
-          [box(0.066, 0.014, 0.03, 0, 0.09, 0.05), '#3a3d42'], // scuffed tape
+          [box(0.066, 0.014, 0.03, 0, 0.09, 0.05), SCUFFED_TAPE], // scuffed tape
           ...slowSign(0.05, 0.033, 0.05, -0.02),
           ...grip(EPA_BLACK),
           ...trigger(STEEL_LIGHT),
@@ -332,7 +350,7 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
           bottomY: 0.03,
           side: 0.032,
           charm: [-0.036, 0.04, 0.07],
-          trim: '#9be22d',
+          trim: LIME,
         },
         effect: {
           set: { auto: true, coolS: 0.12, spreadRad: 0.025, massKg: 0.12 },
@@ -380,7 +398,7 @@ function body(kind: Body, gold: boolean): Piece & { mounts: Mounts } {
           // the headlights, and the bumper below the muzzle
           ...[-1, 1].flatMap((side): Part[] => [
             [tubeZ(frontZ + 0.002, frontZ - 0.008, 0.012, 0.012, 0.09).translate(side * 0.022, 0, 0), CHROME],
-            [tubeZ(frontZ - 0.008, frontZ - 0.01, 0.008, 0.008, 0.09).translate(side * 0.022, 0, 0), '#fff3c4'],
+            [tubeZ(frontZ - 0.008, frontZ - 0.01, 0.008, 0.008, 0.09).translate(side * 0.022, 0, 0), HEADLIGHT],
           ]),
           [box(0.08, 0.012, 0.014, 0, 0.034, frontZ - 0.006), CHROME],
           ...grip(HORN),
@@ -710,7 +728,7 @@ function feed(kind: Feed, m: Mounts, colours: readonly string[]): Piece {
           ].map(([r, y]) => new THREE.Vector2(r, y)),
           12,
         ).translate(0, 0, deckZ),
-        parts: [[tubeY(deckY - 0.004, y0 - 0.012, 0.012, 0.012, deckZ), '#c8261c']],
+        parts: [[tubeY(deckY - 0.004, y0 - 0.012, 0.012, 0.012, deckZ), FIRE_RED]],
         ammo: filled([y0 + 0.016, y0 + 0.04, y0 + 0.062].map((y, i): Point => [i === 1 ? 0.004 : -0.003, y, deckZ])),
         effect: holds(3, 0.5),
       };
@@ -727,7 +745,7 @@ function feed(kind: Feed, m: Mounts, colours: readonly string[]): Piece {
               new THREE.CylinderGeometry(0.011, 0.011, 0.014, 10)
                 .rotateZ(Math.PI / 2)
                 .translate(0, y + 0.004, deckZ + dz),
-              '#f4f1ea',
+              OFF_WHITE,
             ],
           ),
         ],
@@ -745,7 +763,7 @@ function feed(kind: Feed, m: Mounts, colours: readonly string[]): Piece {
         y1 = y0 + 0.07;
       return {
         glass: tubeY(y0, y1, r, r, deckZ),
-        parts: [[tubeY(deckY - 0.002, y0, r + 0.003, r + 0.003, deckZ), '#c8261c']],
+        parts: [[tubeY(deckY - 0.002, y0, r + 0.003, r + 0.003, deckZ), FIRE_RED]],
         ammo: filled(
           [y0 + 0.02, y0 + 0.05].map((y, i): Point => [i ? 0.006 : -0.005, y, deckZ + (i ? -0.004 : 0.004)]),
           0.018,
@@ -760,8 +778,8 @@ function feed(kind: Feed, m: Mounts, colours: readonly string[]): Piece {
       return {
         glass: tubeY(deckY + 0.004, y + 0.012, 0.024, 0.024, deckZ, 14),
         parts: [
-          [new THREE.TorusGeometry(0.045, 0.018, 8, 18).rotateX(Math.PI / 2).translate(0, y, deckZ), '#141414'],
-          [new THREE.TorusGeometry(0.042, 0.005, 6, 18).rotateX(Math.PI / 2).translate(0, y + 0.016, deckZ), '#efe9dc'],
+          [new THREE.TorusGeometry(0.045, 0.018, 8, 18).rotateX(Math.PI / 2).translate(0, y, deckZ), TYRE],
+          [new THREE.TorusGeometry(0.042, 0.005, 6, 18).rotateX(Math.PI / 2).translate(0, y + 0.016, deckZ), WHITEWALL],
         ],
         ammo: filled(
           [0, 1, 2, 3, 4].map((i): Point => {
@@ -822,22 +840,22 @@ function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: numbe
     });
   switch (kind) {
     case Power.CARTRIDGE:
-      return piece([...bottle(BARE_STEEL, STEEL), ...clampedHose(route(valve), '#23282c', m.trim)], {
+      return piece([...bottle(BARE_STEEL, STEEL), ...clampedHose(route(valve), HOSE_DARK, m.trim)], {
         times: { speedMs: 0.8 },
       });
     case Power.BOTTLE:
-      return piece([...bottle(GAS_GREEN, BRASS), ...clampedHose(route(valve), '#23282c', m.trim)], {});
+      return piece([...bottle(GAS_GREEN, BRASS), ...clampedHose(route(valve), HOSE_DARK, m.trim)], {});
     case Power.EXTINGUISHER:
       return piece(
         [
-          ...bottle('#c8261c', STEEL),
+          ...bottle(FIRE_RED, STEEL),
           [box(0.012, 0.012, 0.03, 0, y + r + 0.004, z0 - 0.02), RUBBER],
-          ...clampedHose(route(valve), '#23282c', m.trim),
+          ...clampedHose(route(valve), HOSE_DARK, m.trim),
         ],
         { times: { coolS: 1 / 1.5, speedMs: 0.9 } },
       );
     case Power.GASOL:
-      return piece([...bottle('#5d7487', BRASS), ...clampedHose(route(valve), '#23282c', m.trim)], {
+      return piece([...bottle(GASOL_BLUE, BRASS), ...clampedHose(route(valve), HOSE_DARK, m.trim)], {
         twist: { says: 'the first shot after a rest hits twice as hard', token: 'charge' },
       });
     case Power.ENERGY:
@@ -845,11 +863,11 @@ function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: numbe
       return piece(
         [
           ...[-1, 1].flatMap((side): Part[] => [
-            [tubeZ(z0, z1, r, r, y).translate(side * (r + 0.001), 0, 0), side < 0 ? '#9be22d' : '#1d1f22'],
+            [tubeZ(z0, z1, r, r, y).translate(side * (r + 0.001), 0, 0), side < 0 ? LIME : EPA_BLACK],
             [tubeZ(z1, z1 - 0.004, r * 0.85, r * 0.85, y).translate(side * (r + 0.001), 0, 0), BARE_STEEL],
           ]),
           [tubeZ(z0 - len * 0.35, z0 - len * 0.55, r + 0.003, r + 0.003, y).scale(2.1, 1, 1), DUCT_TAPE],
-          ...clampedHose(route([0.012, y, z0 + 0.006]), '#f4f1ea', DUCT_TAPE, 0.003),
+          ...clampedHose(route([0.012, y, z0 + 0.006]), OFF_WHITE, DUCT_TAPE, 0.003),
         ],
         { times: { coolS: 1 / 3, speedMs: 0.7, recoilK: 2 } },
         z1,
@@ -858,9 +876,12 @@ function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: numbe
       // a rubber hot-water bottle, bulging with gas: the shots float
       return piece(
         [
-          [new THREE.SphereGeometry(1, 12, 8).scale(0.034, r, len / 2).translate(0, y, (z0 + z1) / 2), '#d8642a'],
+          [
+            new THREE.SphereGeometry(1, 12, 8).scale(0.034, r, len / 2).translate(0, y, (z0 + z1) / 2),
+            HOT_WATER_ORANGE,
+          ],
           ...[-0.02, 0, 0.02].map(
-            (dz): Part => [box(0.07, 0.003, 0.004, 0, y + r * 0.7, (z0 + z1) / 2 + dz), '#b04f1f'],
+            (dz): Part => [box(0.07, 0.003, 0.004, 0, y + r * 0.7, (z0 + z1) / 2 + dz), HOT_WATER_RIBS],
           ),
           // the valve reaches into the bottle's neck
           [tubeZ(z0 - 0.004, z0 + 0.018, 0.008, 0.008, y, 8), RUBBER],
@@ -908,7 +929,7 @@ function sight(kind: Sight, m: Mounts, barrelTopY: number, barrelEndZ: number): 
       [tubeZ(z0, z1, r, r, y), tube],
       [tubeZ(z1, z1 - 0.03, r, r + 0.008, y), ends],
       [tubeZ(z0 + 0.02, z0, r + 0.005, r, y), ends],
-      [tubeZ(z0 + 0.0205, z0 + 0.0215, r + 0.002, r + 0.002, y), '#7fd6ff'], // the lens, at the back
+      [tubeZ(z0 + 0.0205, z0 + 0.0215, r + 0.002, r + 0.002, y), LENS], // the lens, at the back
       ...feet.flatMap(([, , z]): Part[] => [
         [box(0.008, y - barrelTopY, 0.012, 0, (y + barrelTopY) / 2, z), m.trim],
         [new THREE.TorusGeometry(r + 0.002, 0.003, 6, 14).translate(0, y, z), m.trim],
@@ -917,7 +938,7 @@ function sight(kind: Sight, m: Mounts, barrelTopY: number, barrelEndZ: number): 
       ...(big
         ? ([
             [tubeY(y + r - 0.002, y + r + 0.09, 0.0025, 0.0015, z1 + 0.04, 6), BRASS],
-            [new THREE.IcosahedronGeometry(0.008, 1).translate(0, y + r + 0.096, z1 + 0.04), '#f5c842'],
+            [new THREE.IcosahedronGeometry(0.008, 1).translate(0, y + r + 0.096, z1 + 0.04), GOLD_PEA],
           ] as Part[])
         : []),
     ],
@@ -987,7 +1008,7 @@ type Charm = (typeof Charm)[keyof typeof Charm];
 
 function charm(kind: Charm, m: Mounts): Piece {
   const [x, y, z] = m.charm,
-    string = (to: Point, colour = '#f4f1ea', radiusM = 0.0012): Part => [
+    string = (to: Point, colour = OFF_WHITE, radiusM = 0.0012): Part => [
       hose([[x, y, z], [(x + to[0]) / 2 - 0.004, (y + to[1]) / 2, (z + to[2]) / 2 + 0.006], to], radiusM),
       colour,
     ];
@@ -1003,14 +1024,14 @@ function charm(kind: Charm, m: Mounts): Piece {
               .rotateY(0.5)
               .rotateX(0.3)
               .translate(x - 0.014, y - 0.086, z + 0.012),
-            '#f4f1ea',
+            OFF_WHITE,
           ],
           [
             new THREE.BoxGeometry(0.022, 0.022, 0.022)
               .rotateY(-0.3)
               .rotateZ(0.4)
               .translate(x - 0.008, y - 0.11, z - 0.006),
-            '#1d1f22',
+            EPA_BLACK,
           ],
         ],
         effect: { twist: { says: 'every shot rolls a random ammo: no choosing', token: 'ammo:random' } },
@@ -1018,7 +1039,7 @@ function charm(kind: Charm, m: Mounts): Piece {
     case Charm.PINE:
       return {
         parts: [
-          string([x - 0.006, y - 0.03, z], '#f4f1ea', 0.001),
+          string([x - 0.006, y - 0.03, z], OFF_WHITE, 0.001),
           [
             sidePlate(
               [
@@ -1037,7 +1058,7 @@ function charm(kind: Charm, m: Mounts): Piece {
               x - 0.006,
               0.003,
             ),
-            '#2f6f34',
+            PINE_GREEN,
           ],
         ],
         effect: { twist: { says: 'your own shots never get you', token: 'immune:own' } },

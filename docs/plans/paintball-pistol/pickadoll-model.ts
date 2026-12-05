@@ -23,7 +23,31 @@ const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   BORE = '#0c0e10',
   GLASS = '#cfe9f2',
   RUBBER = '#1c1c1c', // valves, end caps and a shovel's grip: black rubber, a shade off BORE
-  FUSE = '#5a4a30'; // a firecracker's fuse, the brown of tarred cord
+  FUSE = '#5a4a30', // a firecracker's fuse, the brown of tarred cord
+  FIRE_RED = '#c8261c', // the fire extinguisher's red, also a jam jar's lid and a record's label
+  GASOL_BLUE = '#5d7487', // a gasol bottle's
+  OFF_WHITE = '#f4f1ea', // string, dice, cassette reels and stickers
+  VINYL = '#0c0e10', // a record's black, the same as BORE
+  KIOSK_TRIM = '#e8b21a', // Kiosken's body: its fittings and mounts
+  SKROT_TRIM = '#a8481f', // Skroten's body: its fittings and mounts, rust-red
+  LIME = '#9be22d', // EPA's fittings, and the lime energy-drink can
+  SCUFFED_TAPE = '#3a3d42',
+  HEADLIGHT = '#fff3c4', // a headlight's warm glass
+  TYRE = '#141414',
+  WHITEWALL = '#efe9dc', // a whitewall tyre's band
+  HOT_WATER_ORANGE = '#d8642a', // a rubber hot-water bottle
+  HOT_WATER_RIBS = '#b04f1f', // its ribs, a shade darker
+  LENS = '#7fd6ff', // a scope's lens
+  GOLD_PEA = '#f5c842', // a gold shot, and the pea on the super scope's aerial
+  PINE_GREEN = '#2f6f34', // the pine-tree charm
+  FRESHENER_GREEN = '#2f8f3a', // the pine-tree air freshener
+  HOSE_GOLD = '#f2c84b', // a top tier's hose
+  OXBLOOD = '#8f2d20', // a darker band than the kiosk's red
+  SCRATCH_SILVER = '#c9ced3', // a scratch card's silver field
+  ENAMEL = '#e9e2cf', // an air pistol's cream enamel
+  GRIP_GREY = '#3a3f44', // a first tier's plain grip
+  HOSE_RED = '#a8402f',
+  CARPET_BLACK = '#24262a'; // a speaker box's carpet
 // the paintballs in the glass are all the loaded ammo's colour, one of gegga's (src/game/sim/ammo.ts), bright, so
 // nobody reads them as anything else; the drafts show the pink one
 const AMMO = '#ff3b6b';
@@ -245,7 +269,7 @@ function tier(level: 1 | 2 | 3 | 4): Draft {
           [0.03, 0.08, 0.092],
           [0.0, 0.076, 0.094],
         ],
-        level >= 3 ? '#f2c84b' : HOSE_DARK,
+        level >= 3 ? HOSE_GOLD : HOSE_DARK,
         metal,
       ),
     ];
@@ -307,7 +331,7 @@ function tier(level: 1 | 2 | 3 | 4): Draft {
       [box(0.004, 0.004, 0.025, 0.045, collarY, 0.012), BRASS],
       [tubeY(collarY - 0.002, collarY + 0.012, 0.004, 0.004, 0.024, 6).translate(0.05, 0, 0), KIOSK_YELLOW],
       // a darker band along the side, bolted with brass
-      [box(w * 2 + 0.004, 0.012, 0.15, 0, 0.06, -0.012), legendary ? KIOSK_RED : '#8f2d20'],
+      [box(w * 2 + 0.004, 0.012, 0.15, 0, 0.06, -0.012), legendary ? KIOSK_RED : OXBLOOD],
       ...[-0.07, 0.055].map((z): Part => [box(w * 2 + 0.01, 0.007, 0.007, 0, 0.06, z), BRASS]),
       [tubeZ(-0.108, -0.13, r + 0.012, r + 0.008, by), BRASS],
       [tubeZ(0.08, 0.1, 0.014, 0.014, 0.076, 8), BRASS],
@@ -330,7 +354,7 @@ function tier(level: 1 | 2 | 3 | 4): Draft {
         // the scratch card on the left side: a cream card, its silver field, two symbols scratched free that match,
         // and the third still silver
         [box(0.002, 0.05, 0.09, -w - 0.001, 0.058, -0.02), HORN],
-        [box(0.002, 0.024, 0.074, -w - 0.002, 0.054, -0.02), '#c9ced3'],
+        [box(0.002, 0.024, 0.074, -w - 0.002, 0.054, -0.02), SCRATCH_SILVER],
         ...[-0.044, -0.02].map((z): Part => [box(0.002, 0.016, 0.016, -w - 0.003, 0.054, z), KIOSK_YELLOW]),
         // the coin to scratch with, on a short chain from the back of the body
         [
@@ -521,7 +545,7 @@ function rifleTier(level: 1 | 2 | 3): Draft {
 // and, on the scope, a radio aerial with a pea on its tip: its fast peas find their way to a target.
 // It began as the third of three air pistol tiers, which is why the body's code still takes a tier.
 function airTier(level: 1 | 2 | 3, gold = false): Draft {
-  const enamel = gold ? GOLD_LEAF : '#e9e2cf',
+  const enamel = gold ? GOLD_LEAF : ENAMEL,
     metal = level === 1 ? STEEL_LIGHT : BRASS,
     w = 0.024,
     by = 0.078,
@@ -558,7 +582,7 @@ function airTier(level: 1 | 2 | 3, gold = false): Draft {
         ),
         enamel,
       ],
-      ...grip(level === 1 ? '#3a3f44' : WOOD),
+      ...grip(level === 1 ? GRIP_GREY : WOOD),
       ...trigger(level === 3 ? BRASS : STEEL_LIGHT),
       [tubeZ(-0.1, muzzleZ, r, r, by), STEEL],
       [tubeZ(muzzleZ + 0.03, muzzleZ - 0.006, r + 0.007, r + 0.007, by), STEEL],
@@ -577,7 +601,7 @@ function airTier(level: 1 | 2 | 3, gold = false): Draft {
           [-w - 0.006, 0.044, -0.1],
           [-0.014, gasY, -0.13],
         ],
-        '#a8402f',
+        HOSE_RED,
         metal,
         HOSE_R_M * 0.85,
       ),
@@ -588,7 +612,7 @@ function airTier(level: 1 | 2 | 3, gold = false): Draft {
       [cap(topM, 0.012, glassR + 0.003), metal],
       ...balls(
         Array.from({ length: ballCount }, (_, i) => along(ballAt(i))),
-        gold ? '#f5c842' : AMMO,
+        gold ? GOLD_PEA : AMMO,
       ),
     ],
     glasses = [cap(glassMidM, glassM, glassR)];
@@ -649,7 +673,7 @@ function airTier(level: 1 | 2 | 3, gold = false): Draft {
       ...(gold
         ? ([
             [tubeY(scopeY + scopeR - 0.002, scopeY + scopeR + 0.09, 0.0025, 0.0015, -0.2, 6), BRASS],
-            [new THREE.IcosahedronGeometry(0.008, 1).translate(0, scopeY + scopeR + 0.096, -0.2), '#f5c842'],
+            [new THREE.IcosahedronGeometry(0.008, 1).translate(0, scopeY + scopeR + 0.096, -0.2), GOLD_PEA],
             [box(0.002, 0.02, 0.12, -w - 0.001, 0.06, -0.01), HORN],
           ] as Part[])
         : []),
@@ -709,7 +733,7 @@ function sprayTier(level: 1 | 2 | 3): Draft {
     )[level - 1],
     // the gas: a bare cartridge, a fire extinguisher, a gasol bottle
     gasR = [0.013, 0.017, 0.021][level - 1],
-    gasColour = [BARE_STEEL, '#c8261c', '#5d7487'][level - 1],
+    gasColour = [BARE_STEEL, FIRE_RED, GASOL_BLUE][level - 1],
     gasY = deckY + gasR + 0.007,
     magZ = 0.045,
     magTopY = -0.1,
@@ -753,7 +777,7 @@ function sprayTier(level: 1 | 2 | 3): Draft {
       [box(w * 2 + 0.004, 0.07, 0.007, 0, 0.068, SEAM_Z), WELD],
       // the grip, straight down
       [box(0.044, 0.14, 0.052, 0, -0.035, magZ), STEEL],
-      [box(0.05, 0.07, 0.04, 0, -0.04, magZ), level === 1 ? '#3a3f44' : WOOD],
+      [box(0.05, 0.07, 0.04, 0, -0.04, magZ), level === 1 ? GRIP_GREY : WOOD],
       ...trigger(metal),
       ...barrels.flatMap(([x, y]): Part[] => [
         [tubeZ(frontZ + 0.01, muzzleZ, barrelR, barrelR, by + y).translate(x, 0, 0), STEEL],
@@ -772,7 +796,7 @@ function sprayTier(level: 1 | 2 | 3): Draft {
           [0.016, 0.09, 0.103],
           [0, 0.07, 0.093],
         ],
-        level === 3 ? '#f2c84b' : HOSE_DARK,
+        level === 3 ? HOSE_GOLD : HOSE_DARK,
         metal,
       ),
     ];
@@ -784,7 +808,7 @@ function sprayTier(level: 1 | 2 | 3): Draft {
       jarY0 = jarY1 - 0.075;
     glass = tubeY(jarY0, jarY1, jarR, jarR, magZ);
     parts.push(
-      [tubeY(jarY1 - 0.002, magTopY + 0.008, jarR + 0.003, jarR + 0.003, magZ), '#c8261c'],
+      [tubeY(jarY1 - 0.002, magTopY + 0.008, jarR + 0.003, jarR + 0.003, magZ), FIRE_RED],
       ...balls(
         [jarY1 - 0.022, jarY1 - 0.052].map((y, i): Point => [i ? 0.006 : -0.005, y, magZ + (i ? -0.004 : 0.004)]),
       ),
@@ -1147,7 +1171,7 @@ function dunkTier(level: 1 | 2): Draft {
     parts.push(
       [tubeZ(0.085, -0.25, pipeR, pipeR, pipeY), PVC],
       [tubeZ(0.095, 0.08, pipeR + 0.003, pipeR + 0.003, pipeY), PVC],
-      [tubeY(pipeY + pipeR - 0.004, bottleY0 - 0.012, 0.012, 0.012, bottleZ), '#c8261c'],
+      [tubeY(pipeY + pipeR - 0.004, bottleY0 - 0.012, 0.012, 0.012, bottleZ), FIRE_RED],
       ...balls(
         [bottleY0 + 0.016, bottleY0 + 0.04, bottleY0 + 0.062].map(
           (y, i): Point => [i === 1 ? 0.004 : -0.003, y, bottleZ],
@@ -1176,7 +1200,7 @@ function dunkTier(level: 1 | 2): Draft {
     parts.push(
       // the neck from the grip into the box, and the box, carpeted black
       [box(0.05, 0.05, 0.1, 0, 0.06, -0.02), EPA_BLACK],
-      [box(boxW, boxH, boxZ0 - boxZ1, 0, boxY, (boxZ0 + boxZ1) / 2), '#24262a'],
+      [box(boxW, boxH, boxZ0 - boxZ1, 0, boxY, (boxZ0 + boxZ1) / 2), CARPET_BLACK],
       ...speaker(0.06, 0, boxY, frontZ),
       // green LEDs round the front
       ...[-1, 1].flatMap((side): Part[] => [
@@ -1231,7 +1255,7 @@ function basbazookan(): Draft {
     [box(0.2, 0.2, 0.01, 0.03, boxY, -0.095), CONE_GREY], // the cone, sunk inside it,
     [box(0.1, 0.1, 0.035, 0.03, boxY, -0.1075), LED_GREEN], // and the dust cap out past it, in the gang's green
     [box(0.33, 0.33, 0.05, 0.03, boxY, 0), DUCT_TAPE], // a band of gaffer round the box, holding the grip on
-    [box(0.01, 0.08, 0.26, 0.195, boxY + 0.03, 0.21), '#f4f1ea'], // a car-audio sticker on the outer side,
+    [box(0.01, 0.08, 0.26, 0.195, boxY + 0.03, 0.21), OFF_WHITE], // a car-audio sticker on the outer side,
     [box(0.01, 0.03, 0.16, 0.2, boxY + 0.03, 0.22), LED_GREEN], // its name in green: "3000 W" or the like
     // the tube of dans, clipped to the inner side
     ...[0.3, 0.05].map((z): Part => [box(0.03, 0.01, 0.016, tubeX - 0.012, boxY - 0.1, z), STEEL]),
@@ -1301,7 +1325,7 @@ function kassettbandaren(): Draft {
       ...[-0.012, 0, 0.012].map((x): Part => [box(0.004, 0.024, 0.004, x, 0.058, frontZ - 0.009), LACQUER]),
       ...[-1, 1].flatMap((side): Part[] => [
         [tubeZ(frontZ + 0.002, frontZ - 0.008, 0.014, 0.014, 0.09).translate(side * 0.022, 0, 0), CHROME],
-        [tubeZ(frontZ - 0.008, frontZ - 0.01, 0.01, 0.01, 0.09).translate(side * 0.022, 0, 0), '#fff3c4'],
+        [tubeZ(frontZ - 0.008, frontZ - 0.01, 0.01, 0.01, 0.09).translate(side * 0.022, 0, 0), HEADLIGHT],
         // the tailpipes, chrome, under the bumper
         [tubeZ(frontZ + 0.02, frontZ - 0.07, 0.011, 0.013, 0.018).translate(side * 0.02, 0, 0), CHROME],
         [tubeZ(frontZ - 0.0705, frontZ - 0.0715, 0.008, 0.008, 0.018).translate(side * 0.02, 0, 0), BORE],
@@ -1318,7 +1342,7 @@ function kassettbandaren(): Draft {
           new THREE.CylinderGeometry(0.011, 0.011, 0.014, 10)
             .rotateZ(Math.PI / 2)
             .translate(0, tapeY + 0.004, tapeZ + dz),
-          '#f4f1ea',
+          OFF_WHITE,
         ],
       ),
       ...balls(
@@ -1336,9 +1360,9 @@ function kassettbandaren(): Draft {
           ],
           0.0012,
         ),
-        '#f4f1ea',
+        OFF_WHITE,
       ],
-      [new THREE.BoxGeometry(0.022, 0.022, 0.022).rotateY(0.5).rotateX(0.3).translate(-0.05, 0.004, 0.072), '#f4f1ea'],
+      [new THREE.BoxGeometry(0.022, 0.022, 0.022).rotateY(0.5).rotateX(0.3).translate(-0.05, 0.004, 0.072), OFF_WHITE],
       [new THREE.BoxGeometry(0.022, 0.022, 0.022).rotateY(-0.3).rotateZ(0.4).translate(-0.044, -0.02, 0.054), DANS],
       // the pine-tree air freshener, hanging from the scoop on the right
       [
@@ -1350,7 +1374,7 @@ function kassettbandaren(): Draft {
           ],
           0.001,
         ),
-        '#f4f1ea',
+        OFF_WHITE,
       ],
       [
         sidePlate(
@@ -1370,7 +1394,7 @@ function kassettbandaren(): Draft {
           0.04,
           0.003,
         ),
-        '#2f8f3a',
+        FRESHENER_GREEN,
       ],
     ];
   return { name: 'Kassettbandaren', parts, glass: box(0.012, 0.064, 0.1, 0, tapeY, tapeZ) };
@@ -1400,13 +1424,10 @@ function ljuvaAren(): Draft {
       [tubeZ(muzzleZ + 0.05, muzzleZ, 0.014, 0.04, barrelY, 16), BRASS],
       [tubeZ(muzzleZ - 0.0005, muzzleZ - 0.0015, 0.034, 0.034, barrelY, 16), BORE],
       // the record on the right side, its red label in the middle
-      [
-        new THREE.CylinderGeometry(0.052, 0.052, 0.004, 24).rotateZ(Math.PI / 2).translate(0.058, bodyY, bodyZ),
-        '#0c0e10',
-      ],
+      [new THREE.CylinderGeometry(0.052, 0.052, 0.004, 24).rotateZ(Math.PI / 2).translate(0.058, bodyY, bodyZ), VINYL],
       [
         new THREE.CylinderGeometry(0.016, 0.016, 0.0045, 12).rotateZ(Math.PI / 2).translate(0.059, bodyY, bodyZ),
-        '#c8261c',
+        FIRE_RED,
       ],
       // her name's cream band on the left
       [box(0.002, 0.024, 0.11, -0.056, bodyY - 0.03, bodyZ), HORN],
@@ -1668,28 +1689,49 @@ export {
   BRASS,
   balls,
   box,
+  CARPET_BLACK,
   CHROME,
   clampedHose,
   DANS,
   DUCT_TAPE,
+  ENAMEL,
   EPA_BLACK,
+  FIRE_RED,
   FLAME_ORANGE,
   FLAME_YELLOW,
+  FRESHENER_GREEN,
   FUSE,
   GAS_GREEN,
+  GASOL_BLUE,
   GOLD_LEAF,
+  GOLD_PEA,
+  GRIP_GREY,
   grip,
+  HEADLIGHT,
   HORN,
   HOSE_DARK,
+  HOSE_GOLD,
+  HOSE_RED,
+  HOT_WATER_ORANGE,
+  HOT_WATER_RIBS,
   HUNTER_GREEN,
   hose,
   KIOSK_RED,
+  KIOSK_TRIM,
   KIOSK_YELLOW,
   LACQUER,
   LED_GREEN,
+  LENS,
+  LIME,
+  OFF_WHITE,
+  OXBLOOD,
+  PINE_GREEN,
   RUBBER,
   RUST,
+  SCRATCH_SILVER,
+  SCUFFED_TAPE,
   SHEET,
+  SKROT_TRIM,
   STEEL,
   STEEL_LIGHT,
   sidePlate,
@@ -1697,10 +1739,13 @@ export {
   slowSign,
   speaker,
   TWINE,
+  TYRE,
   trigger,
   tubeY,
   tubeZ,
+  VINYL,
   WALNUT,
   WELD,
+  WHITEWALL,
   WOOD,
 };
