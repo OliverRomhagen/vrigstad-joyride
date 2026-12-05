@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BridgeIndex } from '../../../../src/world/bridges';
-import { ROAD_WIDTH_M, RoadClass, Surface } from '../../../../src/world/data';
-import { clamp } from '../../../../src/world/math';
-import { cutAt, RoadRibbons, SURFACE_BLEND_M, TILE_M } from '../../../../src/world/mesh/road-ribbons';
-import { type Point, RoadNetwork, ribbonLiftM, roadLiftM } from '../../../../src/world/roads';
+import { BridgeIndex } from '#world/bridges';
+import { ROAD_WIDTH_M, RoadClass, Surface } from '#world/data';
+import { clamp } from '#world/math';
+import { cutAt, RoadRibbons, SURFACE_BLEND_M, TILE_M } from '#world/mesh/road-ribbons';
+import { type Point, RoadNetwork, ribbonLiftM, roadLiftM } from '#world/roads';
 import { makeWorld } from '../fixture';
 
 const TERRAIN_M = 2;

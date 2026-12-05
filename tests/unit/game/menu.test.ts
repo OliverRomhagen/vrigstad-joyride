@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { esc, MenuPlate, type MenuPlateDeps, menuOwnsKey } from '../../../src/game/menu';
-import type { MenuItem, Pet } from '../../../src/game/pets';
+import { esc, MenuPlate, type MenuPlateDeps, menuOwnsKey } from '#game/menu';
+import type { MenuItem, Pet } from '#game/pets';
 
 // Node has no DOM, so the plate gets a stub that carries only what the plate touches: the buttons it writes into its HTML,
 // the title it puts the name field after, and what it contains.

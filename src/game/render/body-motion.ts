@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
-import { clamp, wrap } from '../../world/math';
-import { CarMode } from '../cars';
-import type { Suspension } from '../sim/vehicle-spec';
+import { CarMode } from '#game/cars';
+import type { Suspension } from '#game/sim/vehicle-spec';
+import { clamp, wrap } from '#world/math';
 import { type BodyForces, type BodyState, restingBody, stepBody } from './suspension';
 
 // Reads only what the simulation already has: position, direction of travel and speed. The ride height comes
