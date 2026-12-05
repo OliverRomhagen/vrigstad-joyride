@@ -59,7 +59,8 @@ export interface TestHookDeps {
     layout: readonly Pick<Plot, 'driveway'>[];
     runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[];
     draw: { meshes: readonly unknown[]; triangles: number };
-    /** the boundaries are built after the first frame: until then they are empty */
+    drives: { meshes: readonly unknown[]; triangles: number };
+    /** the boundaries and the paving are built after the first frame: until then they are empty */
     ready: boolean;
     ms: number;
   };
@@ -126,7 +127,7 @@ export function installTestHook(g: TestHookDeps) {
     };
   }
   function plotsState() {
-    const { layout, runs, draw, ready, ms } = g.plots;
+    const { layout, runs, draw, drives, ready, ms } = g.plots;
     const boundaryM = [0, 0, 0, 0, 0];
     for (const r of runs)
       for (let i = 2; i < r.p.length; i += 2)
@@ -146,6 +147,8 @@ export function installTestHook(g: TestHookDeps) {
         mesh: metres(BoundaryKind.MESH),
       },
       meshes: draw.meshes.length,
+      drivewayMeshes: drives.meshes.length,
+      drivewayTriangles: drives.triangles,
       triangles: draw.triangles,
       buildMs: Math.round(ms),
       ready,

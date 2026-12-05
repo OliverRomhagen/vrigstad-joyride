@@ -34,7 +34,7 @@ import { clamp, wrap } from '#world/math';
 import { col } from '#world/three-legacy';
 import { makeRnd } from '#world/random';
 import { nodeKey, RoadNetwork } from '#world/roads';
-import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '#world/streetscape';
+import { buildStreetscape, sidewalkCentreM, StreetscapeIndex, streetsideBackM } from '#world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
 import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
 import { furnitureExclusions, lampEmitters, placeFurniture } from '#world/furniture/placement';
@@ -45,10 +45,11 @@ import { crownRadiusM, placeVegetation, VegetationContext } from '#world/vegetat
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 import { classifyStreetscape, sideSpecOf } from '#world/streetscape-rules';
 import { houseFronts } from '#world/furniture/houses';
-import { layoutPlots, propertyLineM } from '#world/plots';
+import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { PlotBoundaries } from '#world/mesh/plot-boundaries';
-import { BoundaryIndex, type BoundaryRun, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
+import { BoundaryIndex, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
+import { DrivewaySurfaces } from '#world/mesh/driveways';
 import { treeSpots } from '#world/trees';
 import { layoutShore } from '#world/shore';
 import { Water } from '#world/water';
@@ -256,10 +257,13 @@ const forestSpots = treeSpots(D, rnd, { squareMetresPerTry: TREE_M2_PER_TRY, min
 const DEBUG_STREETSCAPE = new URLSearchParams(location.search).get('debug') === DebugView.STREETSCAPE;   // ?debug=streetscape tints by evidence
 const street = (function () {
   const t0 = performance.now(), sides = classifyStreetscape(D, roads, buildings, STREETSCAPE_OVERRIDES);
-  const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
+  // the plots (#401, further down) need the streets' sides, and the streetscape lowers the curb at their generated driveways
+  const p0 = performance.now(), plotLayout = layoutPlots({ data: D, roads, buildings, fronts: houseFronts(D, roads, () => true), inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(sides[ri], side), R[ri].c) }), plotMs = performance.now() - p0;
+  const driveways = plotLayout.flatMap(p => (p.driveway?.source === DrivewaySource.INFERRED ? [{ ri: p.ri, x: p.driveway.p[0], z: p.driveway.p[1], widthM: p.driveway.widthM }] : []));
+  const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, driveways, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
   streetIndex = new StreetscapeIndex(layout, D, heightfield);
   const { meshes, tris } = addStreetscapeMeshes(scene, layout, D, heightfield, roadRibbons, DEBUG_STREETSCAPE);
-  return { layout, sides, meshes, tris, ms: performance.now() - t0 };
+  return { layout, sides, meshes, tris, plotLayout, plotMs, ms: performance.now() - t0 - plotMs };
 })();
 // on a bridge its walkway or inside its railings; else the pavement's centre line where a side has one, else today's walking line on the shoulder
 const walkOffset = (ri: number, side: number) => { const onBridge = bridges.walkOffsetM(ri); if (onBridge !== undefined) return onBridge; const sp = side < 0 ? street.sides[ri].left : street.sides[ri].right; return sidewalkCentreM(sp, R[ri].c) ?? ROAD_W[R[ri].c] / 2 + 0.8; };
@@ -419,14 +423,10 @@ const furniture = (function () {
 // ---------- plots: the ground each house owns, its driveway and the hedges, fences and walls round it, and the fences round industrial land, inferred (#401) ----------
 // after the furniture: the hedges make room for the mailboxes
 const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
-// the boundaries and the industrial fences cost a good part of the page's start: they are built after the first frame,
-// behind the intro, and test-hook readers wait for `ready`
-const plots = (function () {
-  const t0 = performance.now(), fronts = houseFronts(D, roads, () => true);
-  const layout = layoutPlots({ data: D, roads, buildings, fronts, inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(street.sides[ri], side), R[ri].c) });
-  if (DEBUG_PLOTS) scene.add(new PlotOutlines(layout, groundAt).mesh);
-  return { layout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: performance.now() - t0 };
-})();
+// the boundaries, the industrial fences and the driveways' paving cost a good part of the page's start: they are built
+// after the first frame, behind the intro, and test-hook readers wait for `ready`
+const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
+if (DEBUG_PLOTS) scene.add(new PlotOutlines(plots.layout, groundAt).mesh);
 let builtFences: (fences: PlotBoundaries) => void = () => {}, failedFences: (err: unknown) => void = () => {};
 // for the Rapier world, which knocks their panels off
 const fencesBuilt = new Promise<PlotBoundaries>((resolve, reject) => { builtFences = resolve; failedFences = reject; });
@@ -437,9 +437,13 @@ requestAnimationFrame(() => setTimeout(() => { try {
   const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: layout.flatMap(p => (p.driveway ? [p.driveway] : [])), inWater });
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
   const fences = new PlotBoundaries(plots.runs, { groundAt }); scene.add(...fences.meshes); plots.draw = fences;
+  plots.drives = new DrivewaySurfaces(layout, { groundAt, surfaceOf: p => drivewaySurface(p, street.sides[p.ri].profile),
+    // a generated driveway starts at its street's carriageway edge, at right angles to it (driveway() in plots.ts), but
+    // past a street's end, where plots.ts carries the street on: about 1 in 15 start in the grass there
+    pavingStartM: p => streetsideBackM(sideSpecOf(street.sides[p.ri], p.side), R[p.ri].c) - ROAD_W[R[p.ri].c] / 2 }); scene.add(...plots.drives.meshes);
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
-} catch (err) { console.warn('Plots: the boundaries failed to build', err); failedFences(err); } }));
+} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }));
 
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
 // after the furniture, which trunks keep clear of. ?veg=low|medium|high overrides the quality (touch screens get low until #72),
@@ -615,7 +619,7 @@ if (celShaded) {
 // It is fetched once the page has loaded (1.65 MB compressed), so it doesn't compete with what the game needs to start, and
 // a failure only warns: the game plays on with its own collisions
 let rapierLab: RapierLabState | null = null;
-// the fences' panels join it once they're built, after the first frame;
+// the fences' panels join it once they're built, after the first frame (#634)
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
 const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, fences, yard,
