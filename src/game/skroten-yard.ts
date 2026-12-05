@@ -68,7 +68,7 @@ export const HUT = { u: -13, v: 7, w: 7, d: 3 } as const;
 /** Two containers side by side, and one on top across them. */
 export const CONTAINERS = { u: 16, v: 5, w: 6.1, d: 2.45 } as const;
 
-/** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor, which has no model of its own. */
+/** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor by its type, which picks its model (its wreck keeps the simple shape). */
 export const YARD_CAR_MODELS = ['volvo240', 'saab900', 'xc70', 'impala1970', 'micra-k11', 'duett-epa'] as const;
 export type YardCarModel = (typeof YARD_CAR_MODELS)[number] | 'traktor';
 export interface YardCar {
@@ -426,7 +426,7 @@ export const TRACTORS = [
   // two old tractors: a broken red one in the yard, leaning where its wheel came off, and a green one that still runs, for sale in the
   // carport's last bay (here only when there is no carport)
   { u: -27, v: 14, turn: 0.4, colour: '#8a2f2a', broken: true, bay: null },
-  { u: -5, v: 22, turn: 0.2, colour: '#4f7a34', broken: false, bay: 5 },
+  { u: -5, v: 22, turn: 0.2, colour: '#367c2b', broken: false, bay: 5 }, // the type's only paint, so Plåt-Pelle offers no respray its baked-paint model can't show
 ];
 
 /**

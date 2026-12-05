@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Sky } from '#game/render/sky';
 import { StreetLights } from '#game/render/street-lights';
 import { SunStreaks } from '#game/render/sun-streaks';
-import { portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
+import { holdOutputOff, portMeshes, portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
 import { DEFAULT_CLOUDS } from '#world/clouds';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
@@ -31,6 +31,19 @@ function stage() {
   scene.add(sky.mesh, water, plain, custom);
   return { scene, sky, lake, water, plain, custom };
 }
+
+describe('portMeshes (the map with ?lab=webgpu)', () => {
+  it('swaps the water for its TSL port and hides an unported shader, in a scene with no sky', () => {
+    const { lake, water, plain, custom } = stage();
+    const scene = new THREE.Scene();
+    scene.add(water, plain, custom);
+    const plainMaterial = plain.material;
+    expect(portMeshes(scene, [lake])).toEqual(['unported']);
+    expect(water.material).toBeInstanceOf(WaterNodeMaterial);
+    expect(plain.material).toBe(plainMaterial);
+    expect(custom.visible).toBe(false);
+  });
+});
 
 describe('portScene (?lab=webgpu)', () => {
   it('swaps the sky and the water for their TSL ports, and leaves ordinary materials to the renderer', () => {
@@ -182,6 +195,48 @@ describe('portScene: the street lamps (?lab=webgpu)', () => {
     // the halos are still drawn at their size, with three's own fog: a sprite made like their old material
     expect(Object.hasOwn((halos.children[0] as THREE.Sprite).material, 'setupFog')).toBe(false);
     expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
+
+describe('holdOutputOff (?lab=webgpu)', () => {
+  /** the two settings as WebGPURenderer starts with them, after the page's setUpRenderer */
+  function renderer() {
+    return {
+      toneMapping: THREE.ACESFilmicToneMapping as THREE.ToneMapping,
+      outputColorSpace: THREE.SRGBColorSpace as string,
+    };
+  }
+
+  it("turns the renderer's tone mapping and encoding off", () => {
+    const r = renderer();
+    holdOutputOff(r);
+    expect(r.toneMapping).toBe(THREE.NoToneMapping);
+    expect(r.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
+  });
+
+  it('ignores and warns about a later change, which would tone-map twice', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = renderer();
+    holdOutputOff(r);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    expect(r.toneMapping).toBe(THREE.NoToneMapping);
+    expect(r.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  it('lets three save and restore them around a pass of its own, with no warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = renderer();
+    holdOutputOff(r);
+    const saved = { toneMapping: r.toneMapping, outputColorSpace: r.outputColorSpace };
+    r.toneMapping = THREE.NoToneMapping;
+    r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    r.toneMapping = saved.toneMapping;
+    r.outputColorSpace = saved.outputColorSpace;
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 });
