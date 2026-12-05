@@ -1,8 +1,8 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { Surface } from '../data';
-import { DrivewaySource, type Plot } from '../plots';
-import { hash01 } from '../random';
+import { Surface } from '#world/data';
+import { DrivewaySource, type Plot } from '#world/plots';
+import { hash01 } from '#world/random';
 import { STREETSCAPE_COLOURS } from './sidewalk-mesh';
 
 /** a driveway's surface floats this far above the ground (m), with a polygon offset as well, so the ground can't show through */
