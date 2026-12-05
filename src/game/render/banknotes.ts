@@ -1,7 +1,7 @@
 // Banknotes that flutter down around you: låt det regna (L), and the big trisslott win.
 // main.ts passes in the scene, the ground, a random stream and the reduced-motion query.
 import * as THREE from 'three';
-import type { PointXZ } from '../../world/buildings';
+import type { PointXZ } from '#world/buildings';
 
 const N = 48,
   CALM_N = 12,
