@@ -224,6 +224,7 @@ export interface PickadollDeps {
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
+  now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
 }
 
 /** The lab's weapons: built once, stepped every frame. */
@@ -292,7 +293,6 @@ export class Pickadoll {
   private pulledS = -1; // s since a pull that hasn't fired yet, -1 for none: a weapon that isn't automatic fires once per pull
   private coolS = 0;
   private burstLeft = 0; // shots still to come in the burst a pull started
-  private clockS = 0;
   private introS = INTRO_AFTER_S;
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
@@ -711,7 +711,6 @@ export class Pickadoll {
       weapon = WEAPONS[this.weapon],
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
       from: Point = car ?? player;
-    this.clockS += dt;
     // after the start line has had its time
     if (game.started && this.introS > 0) {
       this.introS -= dt;
@@ -1310,7 +1309,7 @@ export class Pickadoll {
       }
       const mesh = this.g.meshOf(l.npc);
       if (l.npc.down || !mesh) continue;
-      this.hopFromGround(mesh, Math.abs(Math.sin(this.clockS * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M);
+      this.hopFromGround(mesh, Math.abs(Math.sin(this.g.now() * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M);
       mesh.legs[0].rotation.x = -1.1; // one foot held up
     }
   }
@@ -1323,6 +1322,7 @@ export class Pickadoll {
 
   // dancing is drawn over the crowd's own pose: they spin and hop where they stand
   private dance(dt: number) {
+    const t = this.g.now();
     for (let i = this.dancers.length - 1; i >= 0; i--) {
       const d = this.dancers[i];
       d.leftS -= dt;
@@ -1332,8 +1332,8 @@ export class Pickadoll {
       }
       const mesh = this.g.meshOf(d.npc);
       if (!mesh) continue;
-      mesh.rotation.y = this.clockS * DANCE_SPIN_RADS;
-      this.hopFromGround(mesh, Math.abs(Math.sin(this.clockS * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M);
+      mesh.rotation.y = t * DANCE_SPIN_RADS;
+      this.hopFromGround(mesh, Math.abs(Math.sin(t * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M);
     }
   }
 
