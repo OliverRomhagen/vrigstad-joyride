@@ -17,6 +17,7 @@ import {
   stepClock,
   tickClock,
 } from '#game/day-cycle';
+import { STEP_S } from '#game/sim/fixed-step';
 
 const blank = (): Sky => ({ x: 0, y: 1, z: 0, sun: 0, warm: 0, light: 0 });
 const DT = 1 / 30;
@@ -161,6 +162,17 @@ describe('the pace of the clock', () => {
     pace.speed = 14;
     expect(stepClock(c, pace, DAY_S / 14 / 14)).toBe(true);
     expect(c.hour).toBeCloseTo(DAWN_H + 1, 9);
+  });
+
+  it('keeps time on the game’s fixed steps: a minute of steps through dusk lands where one minute-long tick does', () => {
+    const stepped = makeClock(DUSK_H - 0.5),
+      ticked = makeClock(DUSK_H - 0.5),
+      pace = makePace();
+    for (let n = 0; n < 60 / STEP_S; n++) stepClock(stepped, pace, STEP_S); // half an hour of day, the skip, and into the morning
+    tickClock(ticked, 60);
+    expect(ticked.hour).toBeGreaterThan(DAWN_H);
+    expect(stepped.hour).toBeCloseTo(ticked.hour, 6);
+    expect(stepped.night).toBeCloseTo(ticked.night, 6);
   });
 });
 
