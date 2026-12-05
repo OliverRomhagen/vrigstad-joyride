@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { col } from '../../world/three-legacy';
+import { col } from '#world/three-legacy';
 import { HOUSE_FRAMES_MATERIAL } from './house-materials';
 import { INK_COLOR } from './ink-flag';
 

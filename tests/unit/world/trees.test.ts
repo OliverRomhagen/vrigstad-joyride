@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LandUse } from '../../../src/world/data';
-import { makeRnd } from '../../../src/world/random';
-import { treeSpots } from '../../../src/world/trees';
+import { LandUse } from '#world/data';
+import { makeRnd } from '#world/random';
+import { treeSpots } from '#world/trees';
 import { makeWorld, square } from './fixture';
 
 // a wood that is the triangle filling half of a 40 m square, and a field beside it

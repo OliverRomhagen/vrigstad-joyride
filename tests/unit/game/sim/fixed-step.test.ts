@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from '../../../../src/game/sim/fixed-step';
+import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 
 /** Runs `seconds` of frames at `fps` and returns how many steps they ran. */
 function stepsAt(fps: number, seconds: number) {
