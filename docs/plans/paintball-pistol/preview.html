@@ -212,7 +212,7 @@ const toonLooks = new Map();
 const toon = m => {
   if (!m.isMesh) return;
   const old = m.material,
-    look = [old.vertexColors, old.color?.getHexString(), old.transparent, old.opacity, old.depthWrite].join();
+    look = [old.vertexColors, old.color?.toArray(), old.transparent, old.opacity, old.depthWrite].join();
   if (!toonLooks.has(look)) {
     const material = new THREE.MeshToonMaterial({
       gradientMap,
@@ -350,6 +350,16 @@ function placeCamera(amount) {
     .multiplyScalar(THREE.MathUtils.lerp(from.dist, to.dist, amount))
     .add(controls.target);
 }
+// moves the camera `by` of the way from the first framing to the second, from wherever the person has put it
+const _shift = new THREE.Vector3();
+function shiftCamera(by) {
+  const [from, to] = framings;
+  _shift.subVectors(to.target, from.target).multiplyScalar(by);
+  controls.target.add(_shift);
+  _seenFrom.copy(camera.position).sub(controls.target).add(_shift);
+  const dist = Math.max(0.05, _seenFrom.length() + (to.dist - from.dist) * by);
+  camera.position.copy(controls.target).addScaledVector(_seenFrom.normalize(), dist);
+}
 // the shot: rays, a puff and a word out of the muzzle (comic-fx.ts); on unless ?shot=off, and switched on the page
 let shooting = q.get('shot') !== 'off',
   shot = null,
@@ -396,8 +406,12 @@ function show(id, keepCamera = false) {
   if (shot) shown.add(shot);
   const shownKey = currentKey(id);
   for (const [key, link] of links) {
-    if (key === shownKey) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+    if (key === shownKey) {
+      link.setAttribute('aria-current', 'page');
+      // the branches around it open, so what is marked can be seen
+      for (let branch = link.closest('details'); branch; branch = branch.parentElement.closest('details'))
+        branch.open = true;
+    } else link.removeAttribute('aria-current');
   }
   window.__drawn = false;
 }
@@ -490,10 +504,12 @@ function stepApart() {
   lastFrameS = nowS;
   const target = apartWanted ? 1 : 0;
   if (apart !== target) {
+    const previous = apart;
     apart = calm ? target : apartWanted ? Math.min(1, apart + dt / APART_S) : Math.max(0, apart - dt / TOGETHER_S);
     if (shown && currentId === WORKSHOP) {
+      const before = eased(previous);
       pullApart(shown, eased(apart));
-      placeCamera(eased(apart));
+      shiftCamera(eased(apart) - before);
     }
   }
 }
@@ -654,9 +670,13 @@ if (!q.has('yaw')) document.body.append(menu);
 show(firstId);
 // the browser's back and forward buttons step through the models looked at
 addEventListener('popstate', () => {
+  // only the model and its build: the view's switches (shot effects, pull apart) stay as they are, and stay in the address
   const back = new URLSearchParams(location.search);
-  for (const key of [...q.keys()]) q.delete(key);
-  for (const [key, value] of back) q.set(key, value);
+  for (const key of ['model', 'build']) {
+    if (back.has(key)) q.set(key, back.get(key));
+    else q.delete(key);
+  }
+  history.replaceState(null, '', `?${q}`);
   const id = draftId(q.get('model'));
   if (id === WORKSHOP) applyBuild(buildFrom(q.get('build')));
   show(id);
