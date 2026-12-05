@@ -95,6 +95,44 @@ test('the houses get more, finer bands, so two walls at different angles to the 
   for (let i = 1; i < levels.length; i++) expect(levels[i]).toBeGreaterThan(levels[i - 1]);
 });
 
+test('the relief-wearing ground shades smoothly both ways round flat ground at any hour (#1039)', () => {
+  const ground = new THREE.Mesh(
+      box,
+      new THREE.MeshLambertMaterial({ name: GROUND_RELIEF_MATERIAL, normalScale: new THREE.Vector2(0.6, 0.6) }),
+    ),
+    car = new THREE.Mesh(
+      box,
+      new THREE.MeshLambertMaterial({ name: 'body paint', normalScale: new THREE.Vector2(0.6, 0.6) }),
+    );
+  const scene = new THREE.Scene().add(ground, car),
+    renderer = recordingRenderer(scene);
+  new ToonStyle(renderer).render(scene, camera);
+  const toon = renderer.seen.get(ground) as THREE.MeshToonMaterial,
+    map = toon.gradientMap as THREE.DataTexture,
+    texels = map.image.data as Uint8Array;
+  expect(map.magFilter).toBe(THREE.LinearFilter);
+  // light at a normal-light dot as three's linear filter reads it: between the two nearest texel centres, clamped
+  const light = (dot: number) => {
+    const at = Math.min(texels.length - 1, Math.max(0, (dot * 0.5 + 0.5) * texels.length - 0.5)),
+      i = Math.floor(at);
+    return texels[i] + (texels[Math.min(i + 1, texels.length - 1)] - texels[i]) * (at - i);
+  };
+  // flat ground in the afternoon sun (0.75) and at dusk (0.5, a band's edge on the paint ramp): a few degrees towards
+  // the sun is lighter, away is darker
+  for (const flat of [0.75, 0.5, 0.1]) {
+    expect(light(flat + 0.05)).toBeGreaterThan(light(flat));
+    expect(light(flat - 0.05)).toBeLessThan(light(flat));
+  }
+  // through the paint's levels, and never darker for facing the sun more
+  expect(Math.abs(light(-0.25) - TOON_LEVELS[1])).toBeLessThan(3); // within a texel's rounding
+  expect(light(1)).toBe(TOON_LEVELS[3]);
+  for (let i = 1; i < texels.length; i++) expect(texels[i]).toBeGreaterThanOrEqual(texels[i - 1]);
+  // the strength is the ground's own, a copy; every other toon copy keeps three's default
+  expect(toon.normalScale.x).toBe(0.6);
+  expect(toon.normalScale).not.toBe(ground.material.normalScale);
+  expect((renderer.seen.get(car) as THREE.MeshToonMaterial).normalScale.x).toBe(1);
+});
+
 test('light shifts from the fill to the sun while drawing, and back after', () => {
   const scene = new THREE.Scene(),
     fill = new THREE.HemisphereLight(0xffffff, 0x888888, 2),

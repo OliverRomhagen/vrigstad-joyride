@@ -31,6 +31,10 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
  * across, which divides the size, and wraps at the edges, so the tile repeats without a seam.
  */
 export function fbmHeights(size: number, seed: number): Float32Array {
+  // any other size leaves the lattice off the edge: a seam at every tile, with no other sign
+  const finest = FBM_CELLS << (FBM_OCTAVES - 1);
+  if (size < finest || (size & (size - 1)) !== 0)
+    throw new RangeError(`fbm tile size ${size}: a power of two ≥ ${finest}`);
   const rnd = makeRnd(seed);
   const heights = new Float32Array(size * size);
   let amp = 1,
@@ -77,6 +81,7 @@ export function heightsToNormals(heights: Float32Array, size: number, relief: nu
         dy = (heights[down + i] - heights[up + i]) * k;
       const len = Math.hypot(dx, dy, 1),
         p = (row + i) * 4;
+      // zero lands on 128, which three reads back as +0.004: a lean of 0.2°, the same on every tile and too small to see
       out[p] = Math.round((-dx / len) * 127.5 + 127.5);
       out[p + 1] = Math.round((-dy / len) * 127.5 + 127.5);
       out[p + 2] = Math.round((1 / len) * 127.5 + 127.5);
@@ -101,7 +106,7 @@ export function normalTile(spec: NormalTileSpec, maxAnisotropy: number): THREE.D
 
 // ---------- the ground's relief (#1039) ----------
 const GROUND_TILE_M = 6; // one tile's width on the ground
-const GROUND_NORMAL_SCALE = 0.6;
+const GROUND_NORMAL_SCALE = 0.8;
 const GROUND_SPEC: NormalTileSpec = { pattern: NormalPattern.FBM, size: 512, relief: 0.16, seed: 1039 };
 
 /**

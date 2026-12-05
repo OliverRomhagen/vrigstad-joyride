@@ -10,6 +10,26 @@ import { hasFlakes, setFlakes } from './paint-flakes';
 // Light per quarter of MeshToonMaterial's ramp, which it samples at `dot * 0.5 + 0.5` (dot of normal and light
 // direction): facing away, turning away, turning towards and facing the light. 0-255.
 export const TOON_LEVELS = [9, 45, 132, 255] as const;
+// Flat ground faces the sun at a dot of about 0.1 to 0.8 by day, mostly inside one band of the paint ramp, so a relief
+// that tilts it a few degrees changes nothing; and wherever the sun puts flat ground near a band's edge, as at dusk, the
+// relief flips between two hard bands in patches like camouflage. So the ground's ramp has no edges: read with a linear
+// filter, it runs through the paint's levels at the middle of each quarter and reaches full light only facing the sun
+// squarely, so at any hour a tilt towards the sun brightens and one away darkens.
+const GROUND_RAMP_TEXELS = 32;
+const GROUND_KNOTS = [
+  [0.125, TOON_LEVELS[0]],
+  [0.375, TOON_LEVELS[1]],
+  [0.625, TOON_LEVELS[2]],
+  [1 - 0.5 / GROUND_RAMP_TEXELS, TOON_LEVELS[3]], // the last texel's centre, so facing the sun is full light
+] as const; // [ramp position, level]
+const GROUND_LEVELS = Array.from({ length: GROUND_RAMP_TEXELS }, (_, i) => {
+  const u = (i + 0.5) / GROUND_RAMP_TEXELS;
+  if (u <= GROUND_KNOTS[0][0]) return GROUND_KNOTS[0][1];
+  const k = GROUND_KNOTS.findIndex(([at]) => at >= u);
+  const [u0, v0] = GROUND_KNOTS[k - 1],
+    [u1, v1] = GROUND_KNOTS[k];
+  return Math.round(v0 + ((u - u0) / (u1 - u0)) * (v1 - v0));
+});
 // Without roughness and metalness, a car's materials only differ by colour. Each finish gets its own ramp instead,
 // picked from the material's name (the GLB exports name them) or its metalness. The lab has one ramp for everything.
 export const FINISH_LEVELS = {
@@ -22,10 +42,8 @@ export const FINISH_LEVELS = {
   // most walls one band and their corners vanish; six levels split them by how far each turns from the sun (#413). The
   // windows on the walls stay on the paint ramp: on this one, white frames are lit as the wall and sink into a pale one
   house: [9, 32, 72, 125, 185, 255],
-  // the ground wearing generated relief (?lab=textures, #1039): flat ground faces the sun at a dot of about 0.75, the
-  // middle of the top band, so a relief that tilts it a few degrees never crosses a band. Its ramp is the paint's, read
-  // between the levels instead of stepped (gradientFor), so the relief shades
-  ground: TOON_LEVELS,
+  // the ground wearing generated relief (?lab=textures, #1039), read with a linear filter (gradientFor): see GROUND_LEVELS
+  ground: GROUND_LEVELS,
 } as const;
 export type Finish = keyof typeof FINISH_LEVELS;
 // Toon bands only shape direct light; the hemisphere fill is smooth and washes them out, so it gives way to the sun.
@@ -329,13 +347,13 @@ export class ToonStyle {
   }
 
   private createToon(source: LitMaterial): THREE.MeshToonMaterial {
+    const finish = finishOf(source);
     const toon = new THREE.MeshToonMaterial({
       name: source.name,
-      gradientMap: this.gradientFor(finishOf(source)),
+      gradientMap: this.gradientFor(finish),
       map: source.map,
       alphaMap: source.alphaMap,
       normalMap: source.normalMap,
-      normalScale: source.normalScale,
       emissiveMap: source.emissiveMap,
       vertexColors: source.vertexColors,
       side: source.side,
@@ -354,6 +372,9 @@ export class ToonStyle {
     // not a MeshToonMaterial property in three's types, but the renderer reads it off any material and the toon shader
     // has the define: faceted meshes (the shore stones) stay faceted
     (toon as THREE.MeshToonMaterial & { flatShading: boolean }).flatShading = source.flatShading;
+    // the relief's strength. Only the ground's, so every other toon copy keeps the default as before; copied, since
+    // setValues would hand the toon copy the source's own Vector2
+    if (finish === 'ground') toon.normalScale.copy(source.normalScale);
     source.addEventListener('dispose', () => toon.dispose());
     return toon;
   }

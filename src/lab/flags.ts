@@ -39,7 +39,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'textures',
     name: 'Generated normal maps: relief on the ground',
-    cost: 'No download; a 1 MB texture made at start (a quarter of that on a touch screen), and one more texture read on every pixel of the ground',
+    cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
   },
 ] as const satisfies readonly LabExperiment[];
 

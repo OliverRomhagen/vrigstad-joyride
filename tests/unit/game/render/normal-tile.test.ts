@@ -17,6 +17,11 @@ describe('fbmHeights', () => {
     expect(fbmHeights(SIZE, 7)).not.toEqual(fbmHeights(SIZE, 8));
   });
 
+  it('refuses a size whose lattice would leave a seam', () => {
+    expect(() => fbmHeights(32, 1)).toThrow(RangeError);
+    expect(() => fbmHeights(100, 1)).toThrow(RangeError);
+  });
+
   it('stays in [0, 1]', () => {
     const h = fbmHeights(SIZE, 3);
     expect(Math.min(...h)).toBeGreaterThanOrEqual(0);
