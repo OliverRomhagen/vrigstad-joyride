@@ -62,7 +62,7 @@ const isDark = () => { const t = document.documentElement.dataset.theme;
 // the fresh canvas a failed start hands back. Its limits come from gpu, as it has no renderer.capabilities
 const lab = LabFlags.fromSearch(location.search);
 let canvas = document.getElementById('gl'), webgpu = null, gpu = null;
-if (lab.on('webgpu')) { webgpu = await import('#game/render/webgpu-renderer').catch(err => { console.warn('Lab: webgpu failed', err); return null; }); if (webgpu) ({ gpu, canvas } = await webgpu.startOnCanvas(canvas, location.search)); }
+if (lab.on('webgpu')) { webgpu = await import('#game/render/webgpu-renderer').catch(err => { console.warn('Lab: webgpu failed', err); return null; }); if (webgpu) ({ gpu, canvas } = await webgpu.startOnCanvas(canvas, location.search, true)); }
 let renderer;
 try { renderer = lab.on('webgpu') && gpu ? gpu.renderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { document.getElementById('fail').hidden = false; document.getElementById('ui').hidden = true; return; }

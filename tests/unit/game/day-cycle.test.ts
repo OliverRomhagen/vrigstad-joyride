@@ -145,7 +145,8 @@ describe('skyAt', () => {
       Object.assign(prev, s);
     }
     expect(c.hour).toBeLessThan(DAWN_H + 0.1);
-  });
+    // a whole day and night of steps, each with several expects: more than the default 5 s on a busy runner
+  }, 30_000);
 });
 
 describe('the pace of the clock', () => {

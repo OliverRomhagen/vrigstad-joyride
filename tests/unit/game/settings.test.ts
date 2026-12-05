@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  LEGACY_SETTINGS_KEY,
-  SETTINGS,
-  SETTINGS_KEY,
-  Settings,
-  type SettingsStorage,
-} from '../../../src/game/settings.svelte';
+import { LEGACY_SETTINGS_KEY, SETTINGS, SETTINGS_KEY, Settings, type SettingsStorage } from '#game/settings.svelte';
 
 /** A storage that holds saved entries, as localStorage would: this store's, and the first pause menu's if given. */
 function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: Map<string, string> } {
