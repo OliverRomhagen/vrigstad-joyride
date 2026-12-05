@@ -419,7 +419,9 @@ export class GameLoop {
     const T = game.inCar && game.pcar ? game.pcar : player;
     this.catsBetween.behindS = (1 - alpha) * STEP_S;
     g.drawCats(dt, this.catsBetween);
-    g.drawNpcs(this.npcPose, alpha);
+    // not while paused, as updateRagdolls below: the weapons lab poses its dancers and stumblers over the crowd's pose, and
+    // nothing moves the crowd while paused, so the pose drawn last is still right
+    if (!game.paused) g.drawNpcs(this.npcPose, alpha);
     g.updatePlaces(dt);
     g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);
