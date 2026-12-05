@@ -40,7 +40,7 @@ describe('specFor', () => {
     expect(deere.handling.rearAxleM).toBe(1.3495); // about the rear wheels it draws, so they roll rather than slide
     expect([deere.lengthM, deere.widthM]).toEqual([4.75, 2.38]); // what you see is what you hit
     expect(deere.deckM).toBe(1.8);
-    expect(deere.tyresM).toEqual({ aheadM: 2.778 - 1.3495, behindM: 1.3495 }); // where a spike finds its tyres
+    expect(deere.tyresM).toEqual({ aheadM: 2.778 - 1.3495, behindM: 1.3495, frontRadiusM: 0.6705, rearRadiusM: 0.868 }); // where a spike finds its tyres
     expect(deere.roofM).toBe(2.75);
   });
   it('keeps every rear axle between the wheels', () => {

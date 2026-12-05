@@ -1,15 +1,17 @@
 // Fotanglar (#17, lab: pickadoll): spikes that lie where they were thrown for a while, and which tyre a shot bursts
 // (tyreHit). This file says where one comes to lie and who is on one each step; what that does to them (a limp, a
 // puncture, a hurt foot) is decided by the page module, ../pickadoll.ts. Plain data, metres and seconds.
-import { WHEEL, type Wheel } from '../cars';
+import { WHEEL, type Wheel } from '#game/cars';
 import type { Handling } from './handling';
 import { HitKind, type ShotHit } from './shots';
+import type { TyresM } from './vehicle-spec';
 
 export const SPIKES_MAX = 140, // on the ground at once; the oldest go first
   SPIKE_S = 60, // one lies this long
   SPIKE_OFF_WALL_M = 0.3; // one that hits a wall or a car drops this far out from it
-// a shot that lands this low on a car's side, and this near one of its axles, is on a tyre
-const TYRE_TALL_M = 0.8, // the tractor's big rear wheels reach about this high
+// a shot that lands this low on a car's side, and this near one of its axles, is on a tyre; a model that measures its
+// tyres (tyresM, the John Deere's 1.74 m rear ones) is hit on the round tyre it draws instead
+const TYRE_TALL_M = 0.8, // a car's tyre reaches about this high
   TYRE_REACH_M = 0.45; // along the car, either side of the axle
 const SPIKE_STEP_M = 0.55, // a foot within this of one steps on it
   SPIKE_WHEEL_M = 1.3, // a car's middle within this of one drives over it
@@ -64,19 +66,25 @@ export function tyreHit(
     x: number;
     z: number;
     h: number;
-    T: { handling: Pick<Handling, 'wheelbaseM' | 'rearAxleM'>; tyresM?: { aheadM: number; behindM: number } };
+    T: { handling: Pick<Handling, 'wheelbaseM' | 'rearAxleM'>; tyresM?: TyresM };
   },
   p: { x: number; z: number },
   upM: number,
 ): Wheel | null {
-  if (upM > TYRE_TALL_M) return null;
   // along the car from its centre, where its axles are measured from: the front one ahead, the rear one behind
   const along = (p.x - c.x) * Math.sin(c.h) - (p.z - c.z) * Math.cos(c.h),
-    { wheelbaseM, rearAxleM } = c.T.handling,
-    // where the tyres are drawn, which a model that turns as its type has apart from its handling's axles
-    { aheadM, behindM } = c.T.tyresM ?? { aheadM: wheelbaseM - rearAxleM, behindM: rearAxleM },
-    nearFront = Math.abs(along - aheadM) <= TYRE_REACH_M,
-    nearRear = Math.abs(along + behindM) <= TYRE_REACH_M;
+    tyres = c.T.tyresM;
+  if (tyres) {
+    // the round tyre it draws, standing on the ground with its hub one radius up
+    const onTyre = (offM: number, radiusM: number) => Math.hypot(offM, upM - radiusM) <= radiusM,
+      onFront = onTyre(along - tyres.aheadM, tyres.frontRadiusM),
+      onRear = onTyre(along + tyres.behindM, tyres.rearRadiusM);
+    return onFront || onRear ? wheelOver(c, p) : null;
+  }
+  if (upM > TYRE_TALL_M) return null;
+  const { wheelbaseM, rearAxleM } = c.T.handling,
+    nearFront = Math.abs(along - (wheelbaseM - rearAxleM)) <= TYRE_REACH_M,
+    nearRear = Math.abs(along + rearAxleM) <= TYRE_REACH_M;
   return nearFront || nearRear ? wheelOver(c, p) : null;
 }
 

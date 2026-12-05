@@ -48,7 +48,7 @@ export type VehicleSpec = {
    * Where its tyres are, in m ahead of and behind the car's centre, when they aren't where `handling` puts them: a
    * model that turns as its type (`steersAsType`) and is drawn with a longer wheelbase. What a spike hits (spikes.ts tyreHit).
    */
-  tyresM?: { aheadM: number; behindM: number };
+  tyresM?: TyresM;
   /** How the body moves on its springs; only rendering reads it. */
   suspension: Suspension;
 };
@@ -181,8 +181,13 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
   },
 };
 
+/** Where a model draws its tyres (m ahead of and behind the car's centre) and how big they are (m, each axle's radius). */
+export type TyresM = { aheadM: number; behindM: number; frontRadiusM: number; rearRadiusM: number };
+
 /** What a model can change about its type: its measured axles and body in metres, how it answers the controls and how it rides. */
 export type ModelOverrides = {
+  radius?: number; // the rear wheels' (m), and the front ones' too unless frontRadius says otherwise
+  frontRadius?: number;
   wheelbase?: number;
   rearAxle?: number;
   length?: number;
@@ -275,8 +280,15 @@ function mergeModel(type: CarType, base: VehicleSpec, model: ModelOverrides): Ve
       rearAxleM: model.rearAxle ?? base.handling.rearAxleM,
     },
     suspension: { ...base.suspension, ...model.suspension },
-    ...(model.steersAsType && model.wheelbase && model.rearAxle
-      ? { tyresM: { aheadM: model.wheelbase - model.rearAxle, behindM: model.rearAxle } }
+    ...(model.steersAsType && model.wheelbase && model.rearAxle && model.radius
+      ? {
+          tyresM: {
+            aheadM: model.wheelbase - model.rearAxle,
+            behindM: model.rearAxle,
+            frontRadiusM: model.frontRadius ?? model.radius,
+            rearRadiusM: model.radius,
+          },
+        }
       : {}),
   };
 }
