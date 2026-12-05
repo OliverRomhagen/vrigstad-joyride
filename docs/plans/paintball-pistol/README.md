@@ -29,6 +29,12 @@ It costs nothing per frame; the ammo and the glass stay clean, so gegga stays br
 name beside it, to see what a build is made of. Each part is a piece of its own for this; in the game a weapon would
 be merged into one mesh again. The tiers below come apart once they're rebuilt as workshop builds (#1056).
 
+A part placed for one barrel can end up over or under nothing on another, so the workshop bridges the gap with a
+bracket in the maker's trim, as a village gunsmith would: a strut up from a front grip or legs to the barrel or the
+power, a riser under each foot of a sight, an eyelet for the charm's string. `node
+docs/plans/paintball-pistol/check-floaters.mjs` builds every combination that matters (about 950) and lists each part
+that touches nothing else of its gun, with a `?build=` to look at it (#1051). Run it after changing a part.
+
 ![The workshop: a raggare body with a long barrel, a gumball glass, energy drinks, a super scope and legs](workshop.png)
 ![Default builds and mixes across makers](workshop-builds.png)
 
