@@ -503,14 +503,15 @@ function barrel(kind: Barrel, m: Mounts): Piece & { endZ: number; topY: number }
       const end = z - 0.15;
       return {
         parts: [
-          [tubeZ(z, end + 0.05, 0.015, 0.015, y), STEEL],
+          // the rod runs on through the coils, a guide the spring sits on
+          [tubeZ(z, end + 0.001, 0.015, 0.015, y), STEEL],
           ...[0, 1, 2, 3].map(
             (i): Part => [
               new THREE.TorusGeometry(0.019, 0.0035, 6, 14).translate(0, y, end + 0.046 - i * 0.014),
               BRASS,
             ],
           ),
-          bore(0, 0.011, end + 0.05),
+          bore(0, 0.011, end + 0.001),
         ],
         endZ: end,
         topY: y + 0.022,
@@ -751,9 +752,9 @@ function feed(kind: Feed, m: Mounts, colours: readonly string[]): Piece {
       };
     }
     case Feed.WHITEWALL: {
-      // a whitewall tyre on its side, sitting on the socket, the ammo in a glass hub that stands in it: big, and slow to
-      // fill
-      const y = deckY + 0.022;
+      // a whitewall tyre on its side, resting on the socket's rim (0.032 m out, 0.005 m up), the ammo in a glass hub
+      // that stands in the socket: big, and slow to fill
+      const y = deckY + 0.005 + Math.sqrt(0.018 ** 2 - (0.045 - 0.032) ** 2);
       return {
         glass: tubeY(deckY + 0.004, y + 0.012, 0.024, 0.024, deckZ, 14),
         parts: [
@@ -859,7 +860,8 @@ function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: numbe
           ...[-0.02, 0, 0.02].map(
             (dz): Part => [box(0.07, 0.003, 0.004, 0, y + r * 0.7, (z0 + z1) / 2 + dz), '#b04f1f'],
           ),
-          [tubeZ(z0 + 0.004, z0 + 0.018, 0.008, 0.008, y, 8), '#1c1c1c'],
+          // the valve reaches into the bottle's neck
+          [tubeZ(z0 - 0.004, z0 + 0.018, 0.008, 0.008, y, 8), '#1c1c1c'],
           ...clampedHose(route(valve), '#1c1c1c', m.trim),
         ],
         { times: { speedMs: 0.8 }, twist: { says: 'the shots float on the gas', token: 'gravity:low' } },
@@ -1051,14 +1053,15 @@ function charm(kind: Charm, m: Mounts): Piece {
       };
     case Charm.SLOW_SIGN:
       return {
-        parts: slowSign(0.05, x - 0.001, y - 0.02, z - 0.04),
+        // flat on the body's side, a plate rather than a charm on a string
+        parts: slowSign(0.05, -m.side - 0.001, y - 0.02, z - 0.04),
         effect: { twist: { says: 'its shots crawl at 30 km/h', token: `speed-cap:${SLOW_SIGN_MS}` } },
       };
     case Charm.SMALLARE:
       // four firecrackers on a fuse, hung like a bunch of keys
       return {
         parts: [
-          string([x - 0.008, y - 0.05, z], '#5a4a30'),
+          string([x - 0.008, y - 0.055, z], '#5a4a30'),
           ...[0, 1, 2, 3].map(
             (i): Part => [
               tubeY(y - 0.085, y - 0.055, 0.006, 0.006, z + (i - 1.5) * 0.013, 8).translate(x - 0.008, 0, 0),
@@ -1072,7 +1075,7 @@ function charm(kind: Charm, m: Mounts): Piece {
       // a wooden duck call on baler twine
       return {
         parts: [
-          string([x - 0.006, y - 0.05, z], TWINE, 0.0015),
+          string([x - 0.006, y - 0.052, z], TWINE, 0.0015),
           [tubeZ(z + 0.03, z - 0.02, 0.009, 0.006, y - 0.06, 10).translate(x - 0.006, 0, 0), BEECH],
           [tubeZ(z + 0.034, z + 0.03, 0.011, 0.011, y - 0.06, 10).translate(x - 0.006, 0, 0), HUNTER_GREEN],
         ],
@@ -1146,7 +1149,9 @@ function describe(stats: Stats, twists: { says: string }[]): string[] {
 // ---------- brackets: what holds a hanging part to the gun ----------
 
 const BRACKET_MIN_M = 0.002, // a smaller gap is a touch, and needs no bracket
-  BRACKET_MAX_M = 0.12; // a longer one finds nothing worth hanging from
+  BRACKET_MAX_M = 0.12, // a longer one finds nothing worth hanging from
+  UNDER_REACH_M = 0.013, // the half width of a front grip's top, and about a pair of legs' block
+  FOOT_REACH_M = 0.004; // the half width of a sight's foot
 /** The axis a bracket runs along, as an index into a point. */
 const Axis = { X: 0, Y: 1 } as const;
 type Axis = (typeof Axis)[keyof typeof Axis];
@@ -1173,15 +1178,18 @@ const boxAt = (sizes: number[], at: number[]) => box(sizes[0], sizes[1], sizes[2
  * A strut and a saddle in the maker's trim, from a part's end at `from` along `axis`, `way` (1 or -1), to the first
  * surface of `hosts`, where the part would otherwise float; nothing where it already touches. Any part fits any body,
  * so a part placed for one barrel can end up over or under nothing on another: as a village gunsmith would, the
- * workshop bridges it. When the nearest surface is found beside the end rather than in line with it, a crossbar turns
- * the strut into an L. Each ray starts a millimetre back, so an end that lies on a surface finds that surface.
+ * workshop bridges it. It touches already when a ray within `reachM` of the end's middle, inside the end itself, finds a
+ * surface closer than BRACKET_MIN_M; a ray further out only says where a strut could reach. When the nearest surface
+ * is found beside the end rather than in line with it, a crossbar turns the strut into an L. Each ray starts a
+ * millimetre back, so an end that lies on a surface finds that surface.
  */
-function bracket(from: Point, axis: Axis, way: 1 | -1, hosts: Part[], trim: string): Part[] {
+function bracket(from: Point, axis: Axis, way: 1 | -1, reachM: number, hosts: Part[], trim: string): Part[] {
   const across = axis === Axis.X ? [1, 2] : [0, 2];
   _solid.geometry = mergeGeo(hosts);
   _way.set(0, 0, 0).setComponent(axis, way);
   let gap = Number.POSITIVE_INFINITY,
-    foot = [...from];
+    foot = [...from],
+    touching = false;
   for (const [a, b] of RAY_OFFSETS_M) {
     const start = [...from];
     start[across[0]] += a;
@@ -1189,10 +1197,13 @@ function bracket(from: Point, axis: Axis, way: 1 | -1, hosts: Part[], trim: stri
     _from.fromArray(start).setComponent(axis, start[axis] - 0.001 * way);
     _raycaster.set(_from, _way);
     const hit = _raycaster.intersectObject(_solid, false)[0];
-    if (hit && hit.distance - 0.001 < gap) [gap, foot] = [hit.distance - 0.001, start];
+    if (!hit) continue;
+    const found = hit.distance - 0.001;
+    if (found < BRACKET_MIN_M) touching ||= Math.hypot(a, b) <= reachM;
+    else if (found < gap) [gap, foot] = [found, start];
   }
   _solid.geometry.dispose();
-  if (gap < BRACKET_MIN_M || gap > BRACKET_MAX_M) return [];
+  if (touching || gap > BRACKET_MAX_M) return [];
   const along = (size: number, others: number[]) => {
       const sizes = [0, 0, 0];
       sizes[axis] = size;
@@ -1248,7 +1259,12 @@ export function pullApart(model: THREE.Group, amount: number) {
  * group for each slot's part, named for its slot (`pullApart` moves them), with the body's fittings in the body's;
  * an empty slot has none. In the game a weapon would be merged into one mesh again: the pieces are for looking.
  */
-export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]; recipe: string } {
+export function buildWeapon(build: Build): {
+  model: THREE.Group;
+  partsBySlot: Partial<Record<PieceSlot, Part[]>>;
+  lines: string[];
+  recipe: string;
+} {
   const b = body(build.body, build.gold),
     m = b.mounts,
     br = barrel(build.barrel, m),
@@ -1279,7 +1295,9 @@ export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]
           ...st,
           parts: [
             ...st.parts,
-            ...st.feet.flatMap(foot => bracket(foot, Axis.Y, -1, [...fittings(m), ...b.parts, ...br.parts], m.trim)),
+            ...st.feet.flatMap(foot =>
+              bracket(foot, Axis.Y, -1, FOOT_REACH_M, [...fittings(m), ...b.parts, ...br.parts], m.trim),
+            ),
           ],
         },
       ],
@@ -1290,19 +1308,35 @@ export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]
           parts: un.parts.length
             ? [
                 ...un.parts,
-                ...bracket(underAt, Axis.Y, 1, [...fittings(m), ...b.parts, ...br.parts, ...pw.parts], m.trim),
+                ...bracket(
+                  underAt,
+                  Axis.Y,
+                  1,
+                  UNDER_REACH_M,
+                  [...fittings(m), ...b.parts, ...br.parts, ...pw.parts],
+                  m.trim,
+                ),
               ]
             : [],
         },
       ],
-      // an eyelet from the body's side out to where the charm's string starts
+      // an eyelet from the body's side out to where the charm's string starts; the slow-vehicle sign has no string
       [
         'charm',
-        { ...ch, parts: ch.parts.length ? [...ch.parts, ...bracket(m.charm, Axis.X, 1, b.parts, m.trim)] : [] },
+        {
+          ...ch,
+          parts:
+            ch.parts.length && build.charm !== Charm.SLOW_SIGN
+              ? [...ch.parts, ...bracket(m.charm, Axis.X, 1, 0, b.parts, m.trim)]
+              : ch.parts,
+        },
       ],
     ];
+  // each slot's parts and glass, apart, for the floater check (floaters.ts); the ammo lies loose in the glass
+  const partsBySlot: Partial<Record<PieceSlot, Part[]>> = {};
   for (const [slot, piece] of bySlot) {
     if (!piece.parts.length) continue;
+    partsBySlot[slot] = [...piece.parts, ...(piece.glass ? [[piece.glass, ''] as Part] : [])];
     const built = modelOf({ name: slot, parts: piece.parts, glass: piece.glass ?? new THREE.BufferGeometry() }).model,
       gun = built.children[0] as THREE.Mesh;
     built.name = slot;
@@ -1331,6 +1365,7 @@ export function buildWeapon(build: Build): { model: THREE.Group; lines: string[]
   ];
   return {
     model,
+    partsBySlot,
     lines: describe(stats, twists),
     recipe: `weapon new min-puffra ${build.ammo} ${tokens.join(' ')}`,
   };
