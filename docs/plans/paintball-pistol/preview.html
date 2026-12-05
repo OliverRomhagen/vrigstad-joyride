@@ -161,6 +161,9 @@ canvas {
 .part-labels b {
   font-weight: 600;
 }
+.shot-switch[hidden] {
+  display: none;
+}
 .shot-switch {
   position: fixed;
   right: 12px;
@@ -203,17 +206,26 @@ scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.3 * LEGACY_LIGHT)
 
 const gradientMap = toonGradient();
 const ink = new THREE.LineBasicMaterial({ color: col(0x10151c), transparent: true, opacity: 0.67 });
+// One toon material for each look, kept for every model after: a new one for each rebuild would be disposed with the
+// old model, and three.js would compile the shader again on the next frame, a hitch of about 20 ms at every change.
+const toonLooks = new Map();
 const toon = m => {
   if (!m.isMesh) return;
-  const old = m.material;
-  m.material = new THREE.MeshToonMaterial({
-    gradientMap,
-    vertexColors: old.vertexColors,
-    color: old.color,
-    transparent: old.transparent,
-    opacity: old.opacity,
-    depthWrite: old.depthWrite,
-  });
+  const old = m.material,
+    look = [old.vertexColors, old.color?.getHexString(), old.transparent, old.opacity, old.depthWrite].join();
+  if (!toonLooks.has(look)) {
+    const material = new THREE.MeshToonMaterial({
+      gradientMap,
+      vertexColors: old.vertexColors,
+      color: old.color,
+      transparent: old.transparent,
+      opacity: old.opacity,
+      depthWrite: old.depthWrite,
+    });
+    material.userData.kept = true;
+    toonLooks.set(look, material);
+  }
+  m.material = toonLooks.get(look);
   if (!old.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
 };
 // The menu's tree: a branch has a name and what is under it, a leaf a name and the `?model=` it opens, and for one of
@@ -343,20 +355,23 @@ let shooting = q.get('shot') !== 'off',
   shot = null,
   currentId = null; // the draft on the turntable, to show again when the shot is switched
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Puts a draft on the turntable in the place of the one there, without loading the page again, and frames it.
-function show(id) {
+// Puts a draft on the turntable in the place of the one there, without loading the page again, and frames it; with
+// `keepCamera`, as for a changed part, the camera stays where the person put it.
+function show(id, keepCamera = false) {
   currentId = id;
   if (shown) {
     stage.remove(shown);
-    // the ink lines share one material, which stays
+    // the ink lines share one material, and the toon materials are kept for the next model
     shown.traverse(part => {
       if (part.userData.shared) return; // the shot's rays and stickers are comic-fx's cache, kept for the next one
       part.geometry?.dispose();
-      if (part.isMesh) part.material.dispose();
+      if (part.isMesh && !part.material.userData.kept) part.material.dispose();
     });
   }
   const building = id === WORKSHOP;
   workshop.hidden = !building;
+  // a build has no shot yet, so its switch would do nothing
+  shotLabel.hidden = building;
   shown = building ? buildShown() : draftModel(id).model;
   partLabels.hidden = !building;
   // a draft has no pieces, and the last build's labels would hold on to its removed model
@@ -376,7 +391,7 @@ function show(id) {
     frameOf(framings[1]);
     pullApart(shown, eased(apart));
   }
-  placeCamera(building ? eased(apart) : 0);
+  if (!keepCamera) placeCamera(building ? eased(apart) : 0);
   // after the framing, so the shot's rays don't count towards the gun's size
   if (shot) shown.add(shot);
   const shownKey = currentKey(id);
@@ -527,10 +542,10 @@ const choice = (labelText, options, value, choose) => {
   return { label, select };
 };
 const selects = new Map(); // each slot's select, by its slot
-function rebuild() {
+function rebuild(keepCamera = false) {
   q.set('build', buildText(build));
   history.replaceState(null, '', `?${q}`);
-  show(WORKSHOP);
+  show(WORKSHOP, keepCamera);
 }
 const presets = choice(
   'Start from',
@@ -547,7 +562,7 @@ workshop.append(presets.label);
 for (const [slot, { name, parts }] of Object.entries(SLOTS)) {
   const { label, select } = choice(name, parts, build[slot], part => {
     build = { ...build, [slot]: part };
-    rebuild();
+    rebuild(true);
   });
   selects.set(slot, select);
   workshop.append(label);
@@ -558,7 +573,7 @@ gold.type = 'checkbox';
 gold.checked = build.gold;
 gold.addEventListener('change', () => {
   build = { ...build, gold: gold.checked };
-  rebuild();
+  rebuild(true);
 });
 goldLabel.append('Gold leaf (legendary)', gold);
 const apartLabel = document.createElement('label'),
