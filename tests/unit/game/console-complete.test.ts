@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
-import { tabComplete } from '../../../src/game/console-complete';
+import { Commands } from '#game/commands';
+import { tabComplete } from '#game/console-complete';
 
 describe('tabComplete', () => {
   it('fills in the only option and adds a space', () => {
