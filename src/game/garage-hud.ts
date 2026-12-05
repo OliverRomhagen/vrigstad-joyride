@@ -71,8 +71,9 @@ export class GarageHud {
       if (!e.repeat) garage.close(); // a held E opened it: its repeats mustn't close it again
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') garage.stepTab(e.code === 'ArrowLeft' ? -1 : 1);
     else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') garage.stepShelf(e.code === 'ArrowUp' ? -1 : 1);
-    else if (n) garage.pick(Number(n[1]) - 1);
-    else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !onButton) garage.pay();
+    else if (n) {
+      if (!e.repeat) garage.pick(Number(n[1]) - 1); // a number held since before the garage opened picks nothing
+    } else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !onButton) garage.pay();
     else if (e.code === 'Backspace') garage.undo();
     else return false;
     e.preventDefault();
