@@ -227,10 +227,11 @@ const SHOT_WORDS: Partial<Record<AmmoId, readonly string[]>> = {
 };
 // which ammo a draft fires, by its id (draftModel's): the dans weapons dans, the shovel and the fotanglar nothing
 const DANS_DRAFTS = new Set(['k', 'j']);
-// none for the Dunken, the shovel and the fotanglar; none for Rock-Rullen either, which fires Freddie's song: its notes
-// are his effect, drawn by the people drafts (#977). The Minigun fires paint, so it gets gegga's
+// none for the Dunken, the shovel and the fotanglar; none for Rock-Rullen, which fires Freddie's song (its notes are
+// his effect, drawn by the people drafts, #977), or for the raggare's garage tools, which are swung
+const NO_SHOT = new Set(['rr', 'tj', 'hk', 'dk', 'km']);
 const shotAmmo = (id: string): AmmoId | null =>
-  /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) || id === 'rr'
+  /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) || NO_SHOT.has(id)
     ? null
     : DANS_DRAFTS.has(id)
       ? AmmoId.DANS
