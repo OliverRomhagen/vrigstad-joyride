@@ -1,7 +1,7 @@
 // Ragdolls (#35): a pedestrian your car hits at speed flies, tumbles and lies still for a moment, then gets up and runs back
 // to where they were walking, and someone calls the police. The physics is in ./sim/ragdoll.ts and the drawing in
 // ./render/ragdoll-meshes.ts; this file decides who goes down and hands them back to the crowd.
-import { makeRnd } from '../world/random';
+import { makeRnd } from '#world/random';
 import { LOST_MAX_S, type Npc } from './pedestrians';
 import {
   type HitCar,
