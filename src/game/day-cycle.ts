@@ -1,8 +1,8 @@
 // Time of day (#99). The clock runs from dawn to dusk and then skips the night: over a few seconds the light blends from
 // dusk into the next dawn, dimming a little halfway, so the game never gets dark enough to need headlights.
 // Plain data and functions: src/game/render/daylight.ts turns a Sky into lights and sky colours.
-import { clamp } from '../world/math';
-import { type SunPosition, sunAt } from '../world/sun';
+import { clamp } from '#world/math';
+import { type SunPosition, sunAt } from '#world/sun';
 import { arg, choice, command, described, either, group, num, optional } from './command-args';
 import type { Commands } from './commands';
 
@@ -33,6 +33,12 @@ export interface Sky {
   light: number; // ambient and sky brightness, 1 at midday
 }
 
+/** `?cycle=`: `off` holds the clock at the hour the day starts at. */
+export const CycleSetting = { OFF: 'off' } as const;
+
+/** `?sunrays=`: `off` leaves out the sunlight streaks and the sun disc (render/sun-streaks.ts), for comparing with them on. */
+export const SunraysSetting = { OFF: 'off' } as const;
+
 export function makeClock(hour = START_H): DayClock {
   return { hour: clamp(Number.isFinite(hour) ? hour : START_H, DAWN_H, DUSK_H), night: 0 };
 }
@@ -49,7 +55,10 @@ export function makePace(running = true): DayPace {
   return { running, speed: 1 };
 }
 
-/** One frame of the clock at its pace. Returns whether the time moved, so the light is only worked out when it did. */
+/**
+ * One fixed step of the game's rules (dt s) at the clock's pace, so it stands still while paused and keeps time with the
+ * rules. Returns whether the time moved, so the light is only worked out when it did.
+ */
 export function stepClock(c: DayClock, pace: DayPace, dt: number): boolean {
   if (!pace.running) return false;
   tickClock(c, dt * pace.speed);
@@ -214,7 +223,7 @@ export function registerDayCommands(
     'time',
     group({
       help: 'show or set the time of day, hold the clock, or speed it up',
-      details: `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle.`,
+      details: `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, which stands still while paused and falls behind below 15 fps.`,
       examples: ['time', 'time 16:30', 'time dusk', 'time hold', 'time speed 20'],
       args: [
         optional(

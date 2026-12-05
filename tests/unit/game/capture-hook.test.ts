@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { type CaptureHookDeps, installCaptureHook } from '../../../src/game/capture-hook';
+import { type CaptureHookDeps, installCaptureHook } from '#game/capture-hook';
 
 const win = globalThis as unknown as { window?: unknown; __cam?: unknown };
 afterEach(() => {
