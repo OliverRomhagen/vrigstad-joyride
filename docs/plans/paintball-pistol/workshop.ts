@@ -872,7 +872,7 @@ function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: numbe
 
 // ---------- sights: on the barrel, just in front of the body ----------
 
-const Sight = { NONE: 'none', IRON: 'iron', TOY: 'toy', SCOPE: 'scope', SUPER: 'super' } as const;
+export const Sight = { NONE: 'none', IRON: 'iron', TOY: 'toy', SCOPE: 'scope', SUPER: 'super' } as const;
 type Sight = (typeof Sight)[keyof typeof Sight];
 
 /** A sight, and its feet: where it stands on the barrel, for the risers that reach down to it. */
@@ -930,7 +930,7 @@ function sight(kind: Sight, m: Mounts, barrelTopY: number, barrelEndZ: number): 
 
 // ---------- under the barrel: legs or a front grip, at the front of the power ----------
 
-const Under = { NONE: 'none', LEGS: 'legs', FRONT_GRIP: 'front-grip' } as const;
+export const Under = { NONE: 'none', LEGS: 'legs', FRONT_GRIP: 'front-grip' } as const;
 type Under = (typeof Under)[keyof typeof Under];
 
 function under(kind: Under, z: number, y: number, trim: string): Piece {
@@ -972,7 +972,7 @@ function under(kind: Under, z: number, y: number, trim: string): Piece {
 
 // ---------- charms: what hangs off it, and its twist ----------
 
-const Charm = {
+export const Charm = {
   NONE: 'none',
   DICE: 'dice',
   PINE: 'pine',

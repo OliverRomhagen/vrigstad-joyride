@@ -4,7 +4,7 @@
 // risers by the barrel. Two parts touch where an edge of one crosses a face of the other, or a corner of one lies on the
 // other. Run it with `node docs/plans/paintball-pistol/check-floaters.mjs`.
 import * as THREE from 'three';
-import { buildText, buildWeapon, DEFAULT_BUILDS, SLOTS } from './workshop';
+import { buildText, buildWeapon, Charm, DEFAULT_BUILDS, Sight, SLOTS, Under } from './workshop';
 
 type Build = Parameters<typeof buildWeapon>[0];
 type Slot = keyof typeof SLOTS;
@@ -92,19 +92,24 @@ const partsOf = (slot: Slot) => Object.keys(SLOTS[slot].parts) as Build[Slot & k
  * every case.
  */
 function buildsToCheck(): Build[] {
-  const base: Build = { ...Object.values(DEFAULT_BUILDS)[0], sight: 'none', under: 'none', charm: 'none' } as Build,
+  const base: Build = {
+      ...Object.values(DEFAULT_BUILDS)[0],
+      sight: Sight.NONE,
+      under: Under.NONE,
+      charm: Charm.NONE,
+    } as Build,
     builds: Build[] = [];
   for (const body of partsOf('body'))
     for (const barrel of partsOf('barrel')) {
       for (const power of partsOf('power'))
         for (const under of partsOf('under'))
-          if (under !== 'none') builds.push({ ...base, body, barrel, power, under } as Build);
+          if (under !== Under.NONE) builds.push({ ...base, body, barrel, power, under } as Build);
       for (const sight of partsOf('sight'))
-        if (sight !== 'none') builds.push({ ...base, body, barrel, sight } as Build);
+        if (sight !== Sight.NONE) builds.push({ ...base, body, barrel, sight } as Build);
     }
   for (const body of partsOf('body')) {
     for (const feed of partsOf('feed')) builds.push({ ...base, body, feed } as Build);
-    for (const charm of partsOf('charm')) if (charm !== 'none') builds.push({ ...base, body, charm } as Build);
+    for (const charm of partsOf('charm')) if (charm !== Charm.NONE) builds.push({ ...base, body, charm } as Build);
   }
   return builds;
 }
