@@ -2,7 +2,7 @@
 // before you press E from either end. It reads the cars' saleKr and never changes it. A ray finds the glass, so the cards fit every model
 // and the simple shapes alike.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
+import { makeRnd } from '#world/random';
 import type { RenderedCar } from './car-meshes';
 
 const CARD_W_M = 0.58,
