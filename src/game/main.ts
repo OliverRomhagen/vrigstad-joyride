@@ -77,6 +77,7 @@ import { PanelId, Panels } from './panels.svelte';
 import { PauseMenu } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
+import AboutPanel from './ui/AboutPanel.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
 import { Commands } from './commands';
@@ -198,6 +199,7 @@ $('go').removeEventListener('click', keepStartTap);
 let renderer: THREE.WebGLRenderer;
 try { renderer = gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(drawPixelRatio) }); }
 catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
+const drawnWith = gpu ? gpu.backend : RendererKind.WEBGL;   // shown by the dev overlay and the pause menu's About
 // a phone can drop the WebGL context when the app is in the background (#69): without this the canvas freezes black.
 // preventDefault is what lets the browser restore it; the game's GPU resources are many, so a restore reloads the page.
 // The 'lost' class hides all else in #stage, so a menu that opens later (Esc) can't cover the message
@@ -327,7 +329,7 @@ const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).g
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
 const DEBUG_FPS = new URLSearchParams(location.search).get('debug') === DebugView.FPS; // ?debug=fps shows the frame times from the start
 if (DEBUG_FPS && !DEV) console.warn('?debug=fps works in dev mode only: add ?dev');
-const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__, { shown: DEBUG_FPS, renderer: gpu ? gpu.backend : RendererKind.WEBGL, canvas, pixelRatio: () => renderer.getPixelRatio(), clipboard: navigator.clipboard }) : null;
+const debugOverlay = DEV ? new DebugOverlay($('stage'), __BUILD__, { shown: DEBUG_FPS, renderer: drawnWith, canvas, pixelRatio: () => renderer.getPixelRatio(), clipboard: navigator.clipboard }) : null;
 const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // gameplay numbers (#217): the cars' are in the registry so far. In dev mode, ?tune=driving.grip:8,vehicle.volvo.top-speed:45
 // overrides them at load, and the console's tune set, get, list and reset change them while you play (#357)
@@ -565,6 +567,7 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
 const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels });
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
+mount(AboutPanel, { target: $('pause-about'), props: { renderer: drawnWith, build: __BUILD__ } });
 $('menu').addEventListener('click', () => pause.open());
 
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------

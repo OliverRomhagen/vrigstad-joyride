@@ -387,6 +387,8 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/');
     await page.locator('#go').click();
     await page.getByRole('button', { name: 'Menu' }).click();
+    // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
+    await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
     const celShaded = page.getByRole('switch', { name: /Cel-shaded style/ });
     await expect(celShaded).toBeChecked();
