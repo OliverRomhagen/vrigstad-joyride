@@ -351,9 +351,9 @@ export class Actions {
     this.respawn();
     standAt(player, spot.x, spot.z);
     collide(player, 0.6);
-    // the camera stands outside, behind you, looking at the door: the spot is the door's outward normal away, so the door is the other way
+    // you and the camera face the door, which is behind the spot: the spot is the door's outward normal away, so the door is the other way
     const door = places.doors[places.list.indexOf(spot as Place)];
-    if (door) view.camYaw = Math.atan2(-door.nx, door.nz);
+    if (door) view.camYaw = player.h = Math.atan2(-door.nx, door.nz);
     health.hp = HP_MAX;
     drawHealth();
     titleCard(

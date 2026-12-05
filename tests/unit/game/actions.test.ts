@@ -540,5 +540,6 @@ describe('Actions after a chase or a crash', () => {
     // the camera looks along (sin yaw, -cos yaw): west is (-1, 0)
     expect(Math.sin(t.view.camYaw)).toBeCloseTo(-1);
     expect(Math.cos(t.view.camYaw)).toBeCloseTo(0);
+    expect(t.player.h).toBeCloseTo(t.view.camYaw);
   });
 });
