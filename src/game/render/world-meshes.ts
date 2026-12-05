@@ -678,6 +678,7 @@ export function addBuildings(
       transparent: true, // blended, not cut, so the mips fade far windows (winTex)
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true, // three otherwise draws a blended two-sided material twice, back then front: on a wall the back adds nothing
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
@@ -718,6 +719,7 @@ export function addBuildings(
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true, // as the windows'
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
