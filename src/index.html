@@ -132,7 +132,7 @@ body { isolation: isolate; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
 #stage.lost > :not(#gl, #fail) { display: none; } /* a lost WebGL context: only the message, whatever opens after it */
 /* the pickadoll lab's crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
-#lab-crosshair { position: absolute; left: 50%; top: 35%; width: 16px; height: 16px; margin: -10px 0 0 -10px; border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(16, 20, 15, .45), inset 0 0 0 1.5px rgba(16, 20, 15, .45); pointer-events: none; }
+#lab-crosshair { position: absolute; left: 50%; top: 35%; width: calc(16px * var(--bloom, 1)); height: calc(16px * var(--bloom, 1)); margin: calc(-8px * var(--bloom, 1) - 2px) 0 0 calc(-8px * var(--bloom, 1) - 2px); border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(16, 20, 15, .45), inset 0 0 0 1.5px rgba(16, 20, 15, .45); pointer-events: none; }
 #lab-crosshair { --tick: rgba(255, 255, 255, .95); }
 #lab-crosshair.on { border-color: var(--gold); }
 /* a hit on a person or a car: four ticks around the ring, there at once and fading out. Each bar is two ticks, with the ring in its gap */
@@ -147,6 +147,11 @@ body { isolation: isolate; }
   #lab-crosshair.head { animation: lab-headshot .28s ease-out; }
   @keyframes lab-headshot { from { scale: 1.45; } to { scale: 1; } }
 }
+/* a slow weapon getting ready: a thin ring around the crosshair fills clockwise, --cool from 0 to 1 (pickadoll.ts) */
+#lab-crosshair .lab-cool { position: absolute; inset: -7px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--tick) calc(var(--cool, 0) * 1turn), rgba(16, 20, 15, .3) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
 /* a scope: the view through a round glass with a fine cross, dark around it. The ring and its hit ticks stay on top */
 #lab-scope { position: absolute; inset: 0; pointer-events: none; opacity: 0;
   background:
