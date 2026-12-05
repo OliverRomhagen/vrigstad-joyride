@@ -1,10 +1,12 @@
 <!-- What a page puts in the document's head: its title, which SvelteKit also reads out after a navigation, its description,
      and the same two for a link shared elsewhere (Open Graph). -->
 <script lang="ts">
+import { tabTitle } from './site';
+
 const SITE = 'Vrigstad wiki';
 
 let { title, description }: { title?: string; description?: string } = $props();
-const full = $derived(title ? `${title} · ${SITE}` : SITE);
+const full = $derived(tabTitle(title ? `${title} · ${SITE}` : SITE));
 </script>
 
 <svelte:head>
