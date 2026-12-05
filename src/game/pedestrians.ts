@@ -1,6 +1,5 @@
 // Pedestrians: walk the streets and footpaths, now and then stop for a while.
 // Moved from src/game/main.ts (#177); main.ts passes in what the pedestrians read from the rest of the game.
-import type * as THREE from 'three';
 import type { BuildingIndex } from '#world/buildings';
 import type { Label } from '#world/data';
 import { wrap } from '#world/math';
@@ -22,8 +21,6 @@ const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55'
   HAIR = ['#5a4632', '#2a2320', '#c9a560', '#8a8580', '#7a3f22'];
 
 type Point = { x: number; z: number };
-/** A person's mesh, as personParts in src/game/render/models.ts builds it. */
-export type PersonMesh = THREE.Object3D & { legs: THREE.Object3D[] };
 /** Where a pedestrian is on the walk graph: road ri, from vertex a towards a + dir, t metres along; the same shape as a car's. */
 export interface Npc extends Point {
   ri: number;
@@ -39,8 +36,7 @@ export interface Npc extends Point {
   first: boolean;
   gawk: number; // s left staring at the player
   look: Look;
-  scale: number; // their size: 1 is the standard person
-  mesh: PersonMesh;
+  scale: number; // their size: 1 is the standard person; drawn by render/pedestrian-meshes.ts, which owns their model
   down?: boolean; // knocked over: the ragdolls (src/game/ragdolls.ts) move them until they clear this
   lost?: number; // back on their feet off their path: they run back to it rather than snap, for at most this many more seconds
 }
@@ -53,7 +49,6 @@ export interface Look {
 
 /** What the pedestrians read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface CrowdDeps {
-  scene: THREE.Scene;
   roads: Pick<RoadNetwork, 'lines' | 'grid'>;
   buildings: Pick<BuildingIndex, 'footprints' | 'collide'>;
   labels: readonly Label[];
@@ -62,7 +57,6 @@ export interface CrowdDeps {
   coarse: boolean; // touch screen: fewer pedestrians
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
-  personParts(shirt: string, pants: string, hair: string): PersonMesh;
   /** moves a walker on to the next segment at a junction of `graph` */
   advance(n: Npc, graph: Map<string, number[]>): void;
   cars: readonly CarBody[];
@@ -141,7 +135,7 @@ export class Crowd {
   }
 
   private spawn(T: Point, minD: number) {
-    const { rnd, pick, scene } = this.g,
+    const { rnd, pick } = this.g,
       { R } = this;
     for (let t = 0; t < 12; t++) {
       const ang = rnd() * Math.PI * 2,
@@ -170,18 +164,12 @@ export class Crowd {
         first: true,
         gawk: 0,
         scale: 1,
-        ...this.dress(pick(SHIRTS), pick(PANTS), pick(HAIR)),
+        look: { shirt: pick(SHIRTS), pants: pick(PANTS), hair: pick(HAIR) },
       };
       n.scale = 0.92 + rnd() * 0.14;
-      n.mesh.scale.setScalar(n.scale);
-      scene.add(n.mesh);
       this.npcs.push(n);
       return;
     }
-  }
-
-  private dress(shirt: string, pants: string, hair: string) {
-    return { look: { shirt, pants, hair }, mesh: this.g.personParts(shirt, pants, hair) };
   }
 
   private updateNpc(n: Npc, dt: number) {
@@ -295,8 +283,7 @@ export class Crowd {
 
   /** Keeps a crowd around the player that matches how busy the area is, refilling everything after a teleport, and moves everyone; T is where the player (or their car) is. */
   update(T: Point, dt: number) {
-    const { npcs } = this,
-      { scene } = this.g;
+    const { npcs } = this;
     this.npcT -= dt;
     if (this.npcT <= 0) {
       this.npcT = 0.4;
@@ -304,10 +291,7 @@ export class Crowd {
       this.npcX = T.x;
       this.npcZ = T.z;
       for (let i = npcs.length - 1; i >= 0; i--)
-        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) {
-          scene.remove(npcs[i].mesh);
-          npcs.splice(i, 1);
-        }
+        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) npcs.splice(i, 1);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
       const want = Math.round(this.max * Math.min(1, (s / 81) * 2.2));
