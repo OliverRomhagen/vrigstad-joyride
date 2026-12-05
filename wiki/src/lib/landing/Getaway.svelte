@@ -103,7 +103,7 @@ const focus = (el: HTMLElement) => el.focus({ preventScroll: true });
   border-radius: 6px;
   overflow: hidden;
   background: #9db87a;
-  border: 3px solid var(--plate);
+  border: 3px solid var(--glass);
 }
 canvas {
   display: block;
@@ -112,7 +112,7 @@ canvas {
   cursor: crosshair;
 }
 canvas:focus-visible {
-  outline: 3px solid var(--sign);
+  outline: 3px solid var(--sign-blue);
   outline-offset: -3px;
 }
 /* only while driving: otherwise a swipe on it scrolls the page */
@@ -130,7 +130,7 @@ canvas:focus-visible {
   gap: 8px;
 }
 .plate {
-  background: var(--plate);
+  background: var(--glass);
   border-radius: 4px;
   padding: 4px 10px;
 }
@@ -138,7 +138,7 @@ canvas:focus-visible {
   font-size: 1.5rem;
   line-height: 1;
   letter-spacing: 3px;
-  color: rgba(244, 241, 230, 0.35);
+  color: color-mix(in srgb, var(--cream) 35%, transparent);
   padding: 3px 10px 5px;
 }
 .stars b {
@@ -181,7 +181,7 @@ canvas:focus-visible {
 }
 .unit {
   font-size: 0.8125rem;
-  color: var(--dim);
+  color: var(--muted);
   margin-left: 4px;
 }
 .overlay {
@@ -191,7 +191,7 @@ canvas:focus-visible {
   place-items: center;
   text-align: center;
   padding: 24px;
-  background: rgba(17, 20, 19, 0.62);
+  background: color-mix(in srgb, var(--road) 85%, transparent);
 }
 .overlay h3 {
   font-size: clamp(2.75rem, 9vw, 6rem);

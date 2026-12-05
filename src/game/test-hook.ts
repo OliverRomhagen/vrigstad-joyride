@@ -1,14 +1,14 @@
 // The test hook: read-only state for the smoke tests (tests/e2e), so they do not have to read pixels. Keep it read-only.
 // Moved from src/game/main.ts (#177).
 
-import type { BridgeIndex } from '../world/bridges';
-import { FURNITURE } from '../world/furniture/definitions';
-import type { FurnitureLayout } from '../world/furniture/placement';
-import type { VegetationRenderer } from '../world/mesh/vegetation-renderer';
-import type { ShoreLayout } from '../world/shore';
-import type { StreetscapeLayout } from '../world/streetscape';
-import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
-import type { WaterBodies } from '../world/water-shapes';
+import type { BridgeIndex } from '#world/bridges';
+import { FURNITURE } from '#world/furniture/definitions';
+import type { FurnitureLayout } from '#world/furniture/placement';
+import type { VegetationRenderer } from '#world/mesh/vegetation-renderer';
+import type { ShoreLayout } from '#world/shore';
+import type { StreetscapeLayout } from '#world/streetscape';
+import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
+import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
@@ -77,7 +77,7 @@ export interface TestHookDeps {
   readonly devcon: boolean; // the dev console is open
   build: string; // the commit the page was built from (vite.config.ts)
   readonly fps: boolean; // the console's frame times show
-  readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
+  readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly lights: {
     readonly mode: string;
     readonly dark: number;
