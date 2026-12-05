@@ -7,9 +7,9 @@ import {
   nearestOnSpine,
   pushBodyOut,
   spineHalf,
-} from '../../../../src/game/sim/car-body';
-import { BuildingIndex } from '../../../../src/world/buildings';
-import { BuildingKind } from '../../../../src/world/data';
+} from '#game/sim/car-body';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind } from '#world/data';
 import { makeWorld, square } from '../../world/fixture';
 
 // a 4.8 × 1.8 m car: its spine runs 1.5 m either way of its centre, and its body reaches 0.9 m out from it.

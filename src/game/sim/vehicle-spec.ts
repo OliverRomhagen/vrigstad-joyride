@@ -44,6 +44,11 @@ export type VehicleSpec = {
   roofRearM: number;
   roofFrontM: number;
   handling: Handling;
+  /**
+   * Where its tyres are, in m ahead of and behind the car's centre, when they aren't where `handling` puts them: a
+   * model that turns as its type (`steersAsType`) and is drawn with a longer wheelbase. What a spike hits (spikes.ts tyreHit).
+   */
+  tyresM?: TyresM;
   /** How the body moves on its springs; only rendering reads it. */
   suspension: Suspension;
 };
@@ -131,7 +136,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     max: 11,
     acc: 3.5,
     off: 1,
-    cols: ['#2f7a3a', '#b5302a', '#2a5fa0'],
+    cols: ['#367c2b'], // John Deere green, for the procedural fallback: the model's paint is baked in (`bakedPaint`), so one colour, and no respray
     lengthM: 3.8,
     widthM: 1.9,
     deckM: 1.52, // the bonnet; the cab's roof over the rear wheels
@@ -176,14 +181,22 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
   },
 };
 
+/** Where a model draws its tyres (m ahead of and behind the car's centre) and how big they are (m, each axle's radius). */
+export type TyresM = { aheadM: number; behindM: number; frontRadiusM: number; rearRadiusM: number };
+
 /** What a model can change about its type: its measured axles and body in metres, how it answers the controls and how it rides. */
 export type ModelOverrides = {
+  radius?: number; // the rear wheels' (m), and the front ones' too unless frontRadius says otherwise
+  frontRadius?: number;
   wheelbase?: number;
   rearAxle?: number;
   length?: number;
   width?: number;
   bodyAhead?: number;
   height?: number; // the roof's height (m), from the car's spec sheet: what you stand on up there (#451)
+  deck?: number; // what you stand on off the roof (m): the bonnet, measured on the model
+  // keeps its type's wheelbase, so it turns as wide as the type does: a model may look bigger without steering wider
+  steersAsType?: true;
   // where its roof runs, in m ahead of its middle (behind it is negative), measured on the model: a model needn't have its type's shape
   roofRear?: number;
   roofFront?: number;
@@ -211,6 +224,7 @@ export function specFor(type: CarType, model?: ModelOverrides): VehicleSpec {
     !model?.width &&
     !model?.bodyAhead &&
     !model?.height &&
+    !model?.deck &&
     model?.roofRear === undefined &&
     model?.roofFront === undefined &&
     !model?.handling &&
@@ -252,6 +266,7 @@ function mergeModel(type: CarType, base: VehicleSpec, model: ModelOverrides): Ve
     widthM: model.width ?? base.widthM,
     bodyAheadM: model.bodyAhead ?? base.bodyAheadM,
     roofM: model.height ?? base.roofM,
+    deckM: model.deck ?? base.deckM,
     // the model's own roof, else the type's, kept in its place on a model of another length
     roofRearM: model.roofRear ?? (base.roofRearM * (model.length ?? base.lengthM)) / base.lengthM,
     roofFrontM: model.roofFront ?? (base.roofFrontM * (model.length ?? base.lengthM)) / base.lengthM,
@@ -259,9 +274,21 @@ function mergeModel(type: CarType, base: VehicleSpec, model: ModelOverrides): Ve
       ...base.handling,
       ...model.handling,
       ...tunedResponse[type],
-      wheelbaseM: model.wheelbase ?? base.handling.wheelbaseM,
+      wheelbaseM: model.steersAsType ? base.handling.wheelbaseM : (model.wheelbase ?? base.handling.wheelbaseM),
+      // the model's own rear axle even when it steers as its type: the car turns about the rear wheels it draws, so they
+      // roll rather than slide sideways, and only the wheelbase sets how wide it turns (yawRate)
       rearAxleM: model.rearAxle ?? base.handling.rearAxleM,
     },
     suspension: { ...base.suspension, ...model.suspension },
+    ...(model.steersAsType && model.wheelbase && model.rearAxle && model.radius
+      ? {
+          tyresM: {
+            aheadM: model.wheelbase - model.rearAxle,
+            behindM: model.rearAxle,
+            frontRadiusM: model.frontRadius ?? model.radius,
+            rearRadiusM: model.radius,
+          },
+        }
+      : {}),
   };
 }
