@@ -880,7 +880,8 @@ test.describe('game (index.html)', () => {
     const begun = s => s.night > 0 || s.hour < 6;
     await expect.poll(async () => begun(await state(page))).toBe(true);
     const s = await state(page);
-    if (s.night > 0) expect(s.hour).toBe(19);
+    // the hook gives the hour through the skip too (hourOf): from 19:00 past midnight to 05:00, as far on as the skip is
+    if (s.night > 0) expect(s.hour).toBeCloseTo((19 + Math.min(1, s.night) * 10) % 24, 3);
     else expect(s.hour).toBeGreaterThanOrEqual(5);
     expect(errors).toEqual([]);
   });
@@ -1312,6 +1313,36 @@ test.describe('game with the pointer locked (faked)', () => {
     await expect(page.locator('#kmenu')).toBeHidden();
     expect(await isLocked(page)).toBe(true);
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('game (WebGL context loss)', () => {
+  // #69: a lost context shows a message instead of a frozen canvas, and a restored one reloads the page
+  test('a lost WebGL context shows a message, and a restored one reloads', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/');
+    await expectWebGL(page);
+    await page.evaluate(() => {
+      window.__lostContextMarker = true;
+      const gl =
+        document.getElementById('gl').getContext('webgl2') || document.getElementById('gl').getContext('webgl');
+      window.__loseContext = gl.getExtension('WEBGL_lose_context');
+      window.__loseContext.loseContext();
+    });
+    await expect(page.locator('#fail')).toBeVisible();
+    await expect(page.locator('#fail')).toContainText('graphics were interrupted');
+    await expect(page.locator('#ui')).toBeHidden(); // #ui paints over #fail, so it has to go
+    await expect(page.locator('#intro')).toBeHidden(); // so does the start card, which is up when this test loses the context
+    // Esc can't open the pause menu before Start, so open it by hand: what opens after the loss must stay hidden
+    await page.evaluate(() => {
+      document.getElementById('pause').hidden = false;
+    });
+    await expect(page.locator('#pause')).toBeHidden();
+    const reloaded = page.waitForEvent('load');
+    await page.evaluate(() => window.__loseContext.restoreContext());
+    await reloaded;
+    await expect(page.locator('#fail')).toBeHidden();
+    expect(await page.evaluate(() => window.__lostContextMarker)).toBeUndefined();
   });
 });
 

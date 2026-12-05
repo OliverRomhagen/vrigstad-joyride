@@ -64,6 +64,7 @@ export interface GameLoopDeps {
   toast(msg: string, secs?: number): void;
   hideTitleCard(): void; // when titleCardT runs out
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
+  stepDay(dt: number): void; // the time of day, first: it runs on the game's time like every other rule
   updateTrisslott(dt: number): void;
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
@@ -83,7 +84,7 @@ export interface GameLoopDeps {
   // after every car has moved this frame; steppedS is the time this frame's steps covered, 0 when none ran: the suspension
   // reads the cars' speed and turn, which change only on a step, so it moves with the steps rather than in bursts
   updateBodies(T: Point, steppedS: number): void;
-  updateDaylight(dt: number): void; // the time of day: before the camera, which places the sun along its direction
+  updateDaylight(dt: number): void; // the light for the time of day the steps reached: before the camera, which places the sun along its direction
   drawHearts(dt: number): void;
   updateHud(dt: number): void;
   drawMini(T: Point & { h: number }): void;
@@ -94,6 +95,7 @@ export interface GameLoopDeps {
   updatePrompt(): void;
   drawHealth(): void;
   timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
+  showPaused(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
@@ -126,6 +128,7 @@ export class GameLoop {
   private pruneT = 0;
   private blinkT = 0;
   private laterLine: string | null = null;
+  private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private readonly stepUpdates: ((dt: number) => void)[] = [];
   private readonly frameUpdates: ((alpha: number) => void)[] = [];
@@ -180,6 +183,16 @@ export class GameLoop {
     return this.style !== null;
   }
 
+  /** The game's time (s) as this frame draws it: between the last two steps, as the cars and cats are, so what moves by it doesn't judder above 60 fps. */
+  get drawnS() {
+    return this.g.game.clockS - this.catsBetween.behindS;
+  }
+
+  /** Draws the scene again on the next frame while paused, for a change made in the pause menu or the console. */
+  redraw() {
+    this.drawnPaused = false;
+  }
+
   // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said
   sayLater = (line: string) => {
     this.laterLine = line;
@@ -215,6 +228,7 @@ export class GameLoop {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    this.drawnPaused = false; // the resize cleared the canvas
   };
 
   private frame = (now: number) => {
@@ -230,9 +244,20 @@ export class GameLoop {
       frameS = (now - this.last) / 1000,
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
     this.last = now;
-    if (game.paused) return this.draw(); // a resize clears the canvas, so keep drawing
+    if (game.paused) {
+      // the scene stands still: draw it as the menu opens, and again only when it changed, rather than every frame. The whole
+      // frame, with no time passing, so what the console changed shows too: the lamps after a `time`, a car after a `go`
+      if (!this.drawnPaused) {
+        this.drawFrame(now, 0, 0);
+        this.drawnPaused = true; // after drawing: a frame that threw is tried again
+        g.showPaused();
+      }
+      return;
+    }
+    this.drawnPaused = false;
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
       my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
+    // where the frame's real time becomes the game's time (game.clockS, the day, every rule): a time scale goes here, once
     const steps = this.clock.advance(frameS);
     for (let n = steps; n > 0; n--) {
       this.smoothing.remember(cars);
@@ -258,6 +283,7 @@ export class GameLoop {
         input: { keys, joy },
       } = g;
     game.clockS += dt;
+    g.stepDay(dt);
     if (game.started) regen(health, dt);
     if (health.hp <= 0) g.knockedOut(); // here, not where the hit lands: that can be halfway through moving the car
     if (game.titleCardT > 0) {
@@ -345,7 +371,7 @@ export class GameLoop {
     if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
   }
 
-  /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. */
+  /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. dt is 0 while paused. */
   private drawFrame(now: number, dt: number, steppedS: number) {
     const g = this.g,
       { game, player, cars } = g,
@@ -385,7 +411,8 @@ export class GameLoop {
     g.updateSmoke(dt, T);
     g.updateBanknotes(dt);
     g.updateConfetti(dt);
-    g.updateRagdolls(dt);
+    // not while paused: the weapons lab reads a menu as a reason to let go, and would drop a throw being wound up
+    if (!game.paused) g.updateRagdolls(dt);
     if (this.chased) {
       this.blinkT += dt;
       if (this.blinkT > BLINK_S) {
@@ -404,7 +431,7 @@ export class GameLoop {
     // HUD
     g.drawHearts(dt);
     g.updateHud(dt);
-    if (!g.toasting && this.laterLine && game.titleCardT <= 0) {
+    if (!g.toasting && this.laterLine && game.titleCardT <= 0 && !game.paused) {
       g.toast(this.laterLine, 3);
       this.laterLine = null;
     }

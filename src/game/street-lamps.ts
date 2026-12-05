@@ -80,3 +80,16 @@ export function stepLamp(lamp: Lamp, dark: number, timeS: number, out: LampLight
   out.on = LAMP_STRUCK + (1 - LAMP_STRUCK) * out.warm;
   return out;
 }
+
+const _landed: LampLight = { on: 0, warm: 0 };
+
+/**
+ * Lands `lamp` where it would be long after the dark reached `dark`, at time `timeS` (s): lit and warm if it should be,
+ * rather than striking over the next few seconds. For a jump in the time of day, such as the console's `time`, which
+ * would otherwise show no lamp at all while the game is paused, as its time stands still.
+ */
+export function landLamp(lamp: Lamp, dark: number, timeS: number) {
+  stepLamp(lamp, dark, timeS, _landed); // switches it on or off for the new dark
+  // one that is already warm, or a cycling lamp past its first burn, is where it should be
+  if (lamp.wanted && lamp.cycle === 0) lamp.struckAt = Math.min(lamp.struckAt, timeS - LAMP_WARMUP_S);
+}

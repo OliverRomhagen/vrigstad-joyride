@@ -42,8 +42,8 @@ export function poolNodeMaterial(source: THREE.MeshBasicMaterial, fog: THREE.Fog
 }
 
 /**
- * The halos' node material, with the GLSL material's settings. The WebGPU backend still draws each point one pixel
- * wide (#870 lists it): this changes only the fog.
+ * The halos' node material, with the GLSL material's settings. It changes only the fog: the halos' size comes from the
+ * sprite that portScene hangs under them afterwards (sized-points.ts), since WebGPU draws a point one pixel wide.
  */
 export function haloNodeMaterial(source: THREE.PointsMaterial, fog: THREE.FogExp2): PointsNodeMaterial {
   const node = new PointsNodeMaterial({
