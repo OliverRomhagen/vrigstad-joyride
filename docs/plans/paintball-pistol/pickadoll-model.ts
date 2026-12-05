@@ -21,7 +21,9 @@ const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   HOSE_DARK = '#23282c',
   WOOD = '#8a5a34', // the grip's cheeks
   BORE = '#0c0e10',
-  GLASS = '#cfe9f2';
+  GLASS = '#cfe9f2',
+  RUBBER = '#1c1c1c', // valves, end caps and a shovel's grip: black rubber, a shade off BORE
+  FUSE = '#5a4a30'; // a firecracker's fuse, the brown of tarred cord
 // the paintballs in the glass are all the loaded ammo's colour, one of gegga's (src/game/sim/ammo.ts), bright, so
 // nobody reads them as anything else; the drafts show the pink one
 const AMMO = '#ff3b6b';
@@ -803,7 +805,7 @@ function sprayTier(level: 1 | 2 | 3): Draft {
   if (level === 2)
     parts.push(
       [box(0.058, 0.03, 0.01, 0, by, muzzleZ + 0.016), metal],
-      [box(0.012, 0.012, 0.03, 0, gasY + gasR + 0.004, 0.06), '#1c1c1c'],
+      [box(0.012, 0.012, 0.03, 0, gasY + gasR + 0.004, 0.06), RUBBER],
     );
   if (level === 3)
     parts.push(
@@ -847,7 +849,7 @@ function shovelTier(level: 1 | 2 | 3): Draft {
   if (level === 1)
     parts.push(
       [box(0.2, 0.004, 0.26, 0, 0, bladeZ - 0.13), GALVANISED],
-      [tubeZ(-0.42, -0.48, shaftR + 0.002, shaftR + 0.002, 0, 10), '#1c1c1c'],
+      [tubeZ(-0.42, -0.48, shaftR + 0.002, shaftR + 0.002, 0, 10), RUBBER],
     );
   else {
     // a pointed blade, with two treads on its top edge for the foot
@@ -906,7 +908,7 @@ function shovelTier(level: 1 | 2 | 3): Draft {
             twig,
           ],
         ),
-        ...[-0.36, -0.62].map((z): Part => [tubeZ(z, z - 0.03, shaftR + 0.012, shaftR + 0.012, 0.004, 10), '#1c1c1c']),
+        ...[-0.36, -0.62].map((z): Part => [tubeZ(z, z - 0.03, shaftR + 0.012, shaftR + 0.012, 0.004, 10), RUBBER]),
       );
     }
   }
@@ -1673,6 +1675,7 @@ export {
   EPA_BLACK,
   FLAME_ORANGE,
   FLAME_YELLOW,
+  FUSE,
   GAS_GREEN,
   GOLD_LEAF,
   grip,
@@ -1684,6 +1687,7 @@ export {
   KIOSK_YELLOW,
   LACQUER,
   LED_GREEN,
+  RUBBER,
   RUST,
   SHEET,
   STEEL,

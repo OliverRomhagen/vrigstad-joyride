@@ -25,6 +25,7 @@ import {
   EPA_BLACK,
   FLAME_ORANGE,
   FLAME_YELLOW,
+  FUSE,
   GAS_GREEN,
   GOLD_LEAF,
   grip,
@@ -38,6 +39,7 @@ import {
   modelOf,
   type Part,
   type Point,
+  RUBBER,
   RUST,
   SHEET,
   STEEL,
@@ -829,7 +831,7 @@ function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: numbe
       return piece(
         [
           ...bottle('#c8261c', STEEL),
-          [box(0.012, 0.012, 0.03, 0, y + r + 0.004, z0 - 0.02), '#1c1c1c'],
+          [box(0.012, 0.012, 0.03, 0, y + r + 0.004, z0 - 0.02), RUBBER],
           ...clampedHose(route(valve), '#23282c', m.trim),
         ],
         { times: { coolS: 1 / 1.5, speedMs: 0.9 } },
@@ -861,8 +863,8 @@ function power(kind: Power, m: Mounts): Piece & { frontZ: number; bottomY: numbe
             (dz): Part => [box(0.07, 0.003, 0.004, 0, y + r * 0.7, (z0 + z1) / 2 + dz), '#b04f1f'],
           ),
           // the valve reaches into the bottle's neck
-          [tubeZ(z0 - 0.004, z0 + 0.018, 0.008, 0.008, y, 8), '#1c1c1c'],
-          ...clampedHose(route(valve), '#1c1c1c', m.trim),
+          [tubeZ(z0 - 0.004, z0 + 0.018, 0.008, 0.008, y, 8), RUBBER],
+          ...clampedHose(route(valve), RUBBER, m.trim),
         ],
         { times: { speedMs: 0.8 }, twist: { says: 'the shots float on the gas', token: 'gravity:low' } },
         z1,
@@ -1061,11 +1063,11 @@ function charm(kind: Charm, m: Mounts): Piece {
       // four firecrackers on a fuse, hung like a bunch of keys
       return {
         parts: [
-          string([x - 0.008, y - 0.055, z], '#5a4a30'),
+          string([x - 0.008, y - 0.055, z], FUSE),
           ...[0, 1, 2, 3].map(
             (i): Part => [
               tubeY(y - 0.085, y - 0.055, 0.006, 0.006, z + (i - 1.5) * 0.013, 8).translate(x - 0.008, 0, 0),
-              '#b3261e',
+              KIOSK_RED,
             ],
           ),
         ],
