@@ -222,7 +222,14 @@ export class ToonStyle {
       object.visible = near < this.inkNearM + (object.visible ? INK_NEAR_MARGIN_M : 0);
       return;
     }
-    if (this.inkOn && flagged && object instanceof THREE.Mesh && !this.inkChecked.has(object)) {
+    // not an instanced mesh: its lines would be drawn once, where the mesh itself is, not where its instances are
+    if (
+      this.inkOn &&
+      flagged &&
+      object instanceof THREE.Mesh &&
+      !(object instanceof THREE.InstancedMesh) &&
+      !this.inkChecked.has(object)
+    ) {
       this.inkChecked.add(object);
       this.addInk(object);
     }

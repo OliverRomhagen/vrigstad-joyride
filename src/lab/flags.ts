@@ -32,6 +32,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
   },
   {
+    id: 'instanced-crowd',
+    name: 'The crowd as instances',
+    cost: 'Less: the pedestrians are 8 draw calls however many there are, not about 7 each. Without ?lab=webgpu,ink-pass they have no outlines, as the per-mesh ink lines cannot follow instances',
+  },
+  {
     id: 'webgpu',
     name: 'WebGPU renderer',
     cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing), and draws everything the WebGL renderer does. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
