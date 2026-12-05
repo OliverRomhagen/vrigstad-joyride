@@ -26,7 +26,10 @@ export const WORKSHOP_PAINTS: readonly { readonly paint: string; readonly name: 
     { paint: '#f2661c', name: 'Vägverksorange', metallic: false },
   ];
 
-/** Whether he paints a decal on this type of car: the EPA-traktor's tractor has no panels of its own to paint one on. */
+/**
+ * Whether he paints a decal or a special paint on this type of car: the tractor has no panels of its own for a decal, and
+ * its model wears its paint baked in, so a special paint wouldn't show either
+ */
 export const takesDecal = (type: string) => type !== 'traktor';
 
 /** Whether this paint is one of his metallic ones. */

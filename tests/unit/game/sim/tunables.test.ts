@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Tunables } from '../../../../src/game/sim/tunables';
+import { Tunables } from '#game/sim/tunables';
 
 /** A registry over one small object, built by hand so each value can be worked out. */
 function world() {

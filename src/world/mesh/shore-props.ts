@@ -1,7 +1,7 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { hash01 } from '../random';
-import type { ShoreLayout } from '../shore';
+import { hash01 } from '#world/random';
+import type { ShoreLayout } from '#world/shore';
 
 export interface ShorePropsOptions {
   /** the page's ground height, so each prop stands on the cut bank or the bed under the water */
