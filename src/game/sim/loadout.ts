@@ -14,7 +14,8 @@ const HANDS: Loadout = { weapon: null, ammo: null };
 
 /**
  * The wheel's slots, clockwise from the top. The same weapon can sit in two slots with different ammo, so a slot
- * stands for picking a weapon and its ammo at once. Nine fit a ring a thumb can point at; once the inventory (#339)
+ * stands for picking a weapon and its ammo at once; its slots sit side by side, so they read as one weapon with two
+ * ammos. Nine fit a ring a thumb can point at; once the inventory (#339)
  * says what you own, the slots of weapons you don't own are left out (ownedSlots).
  */
 export const DEFAULT_SLOTS: readonly Loadout[] = [
@@ -22,8 +23,8 @@ export const DEFAULT_SLOTS: readonly Loadout[] = [
   { weapon: WeaponId.PICKADOLL, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.PICKADOLL, ammo: AmmoId.DANS },
   { weapon: WeaponId.HAGELBOSSA, ammo: AmmoId.PANG },
-  { weapon: WeaponId.MINIGUN, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.HAGELBOSSA, ammo: AmmoId.GEGGA },
+  { weapon: WeaponId.MINIGUN, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.ALGSTUDSARE, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.GRANAT, ammo: AmmoId.PANG },
   { weapon: WeaponId.FOTANGLAR, ammo: AmmoId.FOTANGLAR },
@@ -52,6 +53,31 @@ export function pointedSlot(dx: number, dy: number, count: number, deadPx: numbe
   if (count <= 0 || Math.hypot(dx, dy) < deadPx) return -1;
   const turn = Math.atan2(dx, -dy) / (2 * Math.PI); // 0 at the top, a quarter to the right
   return ((Math.round(turn * count) % count) + count) % count;
+}
+
+/** How much of a turn each ammo of the fan takes: the ammos a slot can hold fan out beyond the ring, side by side. */
+export const FAN_ITEM_TURN = 0.07;
+
+/** How far past either end of the fan (a share of a turn) a pointer still takes that end's ammo; beyond, it points away. */
+export const FAN_MARGIN_TURN = FAN_ITEM_TURN;
+
+/**
+ * The ammo pointed at in the fan of `count` ammos round the slot at `slotTurn` (a share of a turn clockwise from the
+ * top), by a pointer at dx, dy: the one nearest its direction, so a pointer a little past either end takes that end's.
+ * -1 for a pointer further round, such as on the far side of the wheel, which points away from the fan.
+ */
+export function pointedFan(dx: number, dy: number, slotTurn: number, count: number): number {
+  if (count <= 0) return -1;
+  let off = Math.atan2(dx, -dy) / (2 * Math.PI) - slotTurn;
+  off -= Math.round(off); // the shorter way round, from -½ to ½ a turn
+  if (Math.abs(off) > (count * FAN_ITEM_TURN) / 2 + FAN_MARGIN_TURN) return -1;
+  const i = Math.round(off / FAN_ITEM_TURN + (count - 1) / 2);
+  return Math.min(count - 1, Math.max(0, i));
+}
+
+/** The slots with slot i's ammo changed: a slot is changed by its own choice, so the others are left as they are. */
+export function withAmmo(slots: readonly Loadout[], i: number, ammo: AmmoId): Loadout[] {
+  return slots.map((s, k) => (k === i && s.weapon !== null ? { ...s, ammo } : s));
 }
 
 /** Where the wheel's pointer goes after a move: it follows the mouse or the finger, but no further out than reachPx. */

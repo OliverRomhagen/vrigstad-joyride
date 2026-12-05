@@ -24,7 +24,7 @@ export interface WeaponHudDeps {
   toggleAim: () => void;
   holdWheel: () => void; // the weapon button went down: the wheel opens if it stays down
   isWheelHeld: () => boolean; // false once the game let go of the hold (the pause, a menu), whatever the finger did
-  pointWheel: (dx: number, dy: number) => void; // a drag from the weapon button, in pixels
+  pointWheel: (dx: number, dy: number, isTouch: boolean) => void; // a drag from the weapon button, in pixels, by a finger or not
   letGoWheel: (byPlayer: boolean) => void; // let go: false when the touch was cancelled, so nothing is picked
   nextWeapon: () => void; // a click from the keyboard, which has no pointer to hold
   nextAmmo: () => void;

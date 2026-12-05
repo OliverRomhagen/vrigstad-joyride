@@ -9,21 +9,21 @@ import type { WeaponHud, WeaponHudDeps } from './weapon-hud.svelte';
 const { hud, deps }: { hud: WeaponHud; deps: WeaponHudDeps } = $props();
 
 // the touch or click that holds the button, -1 for none: plain data, as nothing on screen shows it
-const finger = { id: -1, x: 0, y: 0 };
+const finger = { id: -1, x: 0, y: 0, isTouch: false };
 
 function holdWheel(e: PointerEvent & { currentTarget: HTMLButtonElement }) {
   e.preventDefault();
   // a finger the game let go of (the pause can keep its pointerup from arriving) no longer holds the button
   if (finger.id !== -1 && !deps.isWheelHeld()) finger.id = -1;
   if (finger.id !== -1 || e.button !== 0) return; // the left button or a finger: a right click opens no wheel
-  Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY });
+  Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY, isTouch: e.pointerType === 'touch' });
   e.currentTarget.setPointerCapture(e.pointerId);
   deps.holdWheel();
 }
 
 function pointWheel(e: PointerEvent) {
   if (e.pointerId !== finger.id) return;
-  deps.pointWheel(e.clientX - finger.x, e.clientY - finger.y);
+  deps.pointWheel(e.clientX - finger.x, e.clientY - finger.y, finger.isTouch);
   finger.x = e.clientX;
   finger.y = e.clientY;
 }

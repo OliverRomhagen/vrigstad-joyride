@@ -53,7 +53,8 @@ export class RagdollMeshes {
       { drawn } = this;
     for (let i = drawn.length - 1; i >= 0; i--) {
       if (ragdolls.bodies.includes(drawn[i].body)) continue;
-      // up again (or despawned): the crowd moved on before this, so their mesh is still where they were hit
+      // up again (or despawned): the pedestrians' drawing (pedestrian-meshes.ts) left them alone while they were down,
+      // and it ran before this, so their mesh is still where they were hit
       const n = drawn[i].body.npc;
       n.mesh.visible = true;
       n.mesh.position.set(n.x, groundAt(n.x, n.z), n.z);
