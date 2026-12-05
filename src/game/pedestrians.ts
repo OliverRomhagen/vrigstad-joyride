@@ -228,7 +228,6 @@ export class Crowd {
       // chasing: their place on the path waits for them
       n.mad -= dt;
       n.cool -= dt;
-      n.phase += MAD_RUN_MS * dt * 2.1;
     } else if (n.idle > 0) {
       n.idle -= dt;
       n.phase *= 0.8;
@@ -265,9 +264,11 @@ export class Crowd {
         d = Math.hypot(ex, ez);
       if (d > MAD_GIVE_UP_M || outOfReach) n.mad = 0;
       else if (d > SHOVE_REACH_M) {
-        const s = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt) / d;
+        const run = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt),
+          s = run / d;
         n.x += ex * s;
         n.z += ez * s;
+        n.phase += run * 2.1;
       } else if (!inCar && n.cool <= 0 && d > 0.01) {
         n.cool = SHOVE_COOL_S;
         if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(this.line(SHOVE_LINES));
