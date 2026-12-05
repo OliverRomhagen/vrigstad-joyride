@@ -366,8 +366,10 @@ let shooting = q.get('shot') !== 'off',
   currentId = null; // the draft on the turntable, to show again when the shot is switched
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Puts a draft on the turntable in the place of the one there, without loading the page again, and frames it; with
-// `keepCamera`, as for a changed part, the camera stays where the person put it.
-function show(id, keepCamera = false) {
+// `keepCamera`, as for a changed part, the camera stays where the person put it. With `reveal`, as when the person
+// goes to a model from the menu or with back and forward, the menu's branches around it open; otherwise the menu stays
+// as the person (or a narrow window) left it.
+function show(id, { keepCamera = false, reveal = false } = {}) {
   currentId = id;
   if (shown) {
     stage.remove(shown);
@@ -409,8 +411,9 @@ function show(id, keepCamera = false) {
     if (key === shownKey) {
       link.setAttribute('aria-current', 'page');
       // the branches around it open, so what is marked can be seen
-      for (let branch = link.closest('details'); branch; branch = branch.parentElement.closest('details'))
-        branch.open = true;
+      if (reveal)
+        for (let branch = link.closest('details'); branch; branch = branch.parentElement.closest('details'))
+          branch.open = true;
     } else link.removeAttribute('aria-current');
   }
   window.__drawn = false;
@@ -561,7 +564,7 @@ const selects = new Map(); // each slot's select, by its slot
 function rebuild(keepCamera = false) {
   q.set('build', buildText(build));
   history.replaceState(null, '', `?${q}`);
-  show(WORKSHOP, keepCamera);
+  show(WORKSHOP, { keepCamera });
 }
 const presets = choice(
   'Start from',
@@ -655,7 +658,7 @@ function menuItem(node) {
       q.set('build', buildText(build));
     }
     history.pushState(null, '', `?${q}`);
-    show(node.id);
+    show(node.id, { reveal: true });
   });
   links.set(keyOf(node), link);
   return link;
@@ -679,7 +682,7 @@ addEventListener('popstate', () => {
   history.replaceState(null, '', `?${q}`);
   const id = draftId(q.get('model'));
   if (id === WORKSHOP) applyBuild(buildFrom(q.get('build')));
-  show(id);
+  show(id, { reveal: true });
 });
 
 const fit = () => {
