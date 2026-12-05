@@ -105,6 +105,7 @@ const isLit = (material: THREE.Material): material is LitMaterial =>
 // a cut-out (alphaTest), such as a splat on a car, is a quad: ink round it would draw its square, not its shape
 const isSolid = (m: THREE.Material) => !m.transparent && !m.alphaTest;
 const isOpaque = (material: MeshMaterial) => (Array.isArray(material) ? material.every(isSolid) : isSolid(material));
+const isSeenThrough = (m: THREE.Material) => m.transparent;
 
 export function finishOf(material: THREE.Material): Finish {
   const name = material.name.toLowerCase();
@@ -191,7 +192,7 @@ export class ToonStyle {
   private markForScreenInk(object: THREE.Object3D, flagged: boolean) {
     const material = (object as THREE.Object3D & { material?: MeshMaterial }).material;
     if (!material) return;
-    const seenThrough = Array.isArray(material) ? material.some(m => m.transparent) : material.transparent;
+    const seenThrough = Array.isArray(material) ? material.some(isSeenThrough) : material.transparent;
     object.userData[INK_COVERS_KEY] = seenThrough ? 0 : 1;
     let kind: InkKind = InkKind.NONE;
     if (flagged && object instanceof THREE.Mesh && isOpaque(object.material)) {
@@ -315,6 +316,13 @@ export class ToonStyle {
   set ink(on: boolean) {
     this.inkOn = on;
     this.inkMaterial.visible = on; // every line shares the material, and three skips what a hidden material draws
+    // the ink pass moves the overlays (the sun's streaks) to a layer of its own, which the renderer's camera doesn't
+    // see: freeing it puts them back, and the next frame with ink on makes a new one
+    if (!on && this.screenInk) {
+      this.screenInk.dispose();
+      this.screenInk = null;
+      this.screenInkCamera = null;
+    }
   }
 
   render(scene: THREE.Scene, camera: THREE.Camera) {

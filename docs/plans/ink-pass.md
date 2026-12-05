@@ -15,7 +15,6 @@ The first pass matches today's look, so the only change is cheaper ink and crowd
 - **Silhouettes,** where the depth jumps, which is new: a round shape gets an outline for the first time (the one question below).
 - **Weight and colour:** 1 device pixel at every pixel ratio, `INK_COLOR` at 0.67 opacity, put through the same tone mapping as today's line material, so it matches.
 - **Distance:** small things' lines fade out between 50 and 60 m (30 and 40 m on a touch screen) instead of popping off at 60 m, houses' lines keep showing, and every line fades into the fog.
-- **Thin many-sided parts** (hoses, legs, aerials), which today get a line on every facet: crease lines fade out where a part is under about 8 px across.
 - **Dark cloth:** no crease lines on surfaces about as dark as the ink, where they carry nothing; silhouettes stay.
 
 A bolder comic ink ([#502](https://github.com/OliverRomhagen/vrigstad-joyride/issues/502)) is a later lab on the same pass, not this one.
@@ -25,7 +24,7 @@ A bolder comic ink ([#502](https://github.com/OliverRomhagen/vrigstad-joyride/is
 The first full-screen pass in TSL, so this is the shape later ones (#502's ink, #503's retro style) copy:
 
 - **One module,** `src/game/render/ink-pass.ts`, built on three's `RenderPipeline` (`PostProcessing` is its deprecated name). It renders the scene once with `pass(scene, camera)` into several targets at once (`mrt`): the colour, the view normals and an ink mask. A small TSL function finds the edges from depth and normals and mixes the ink over the colour. It returns `{ render, dispose }`.
-- **One pipeline per page, owned by the toon style.** `ToonStyle` already wraps each frame's render; it calls the pipeline instead, and its `dispose()` frees the pipeline and the pass's targets. A later pass chains onto the same pipeline rather than adding its own.
+- **One pipeline per page, owned by the toon style.** `ToonStyle` already wraps each frame's render; it calls the pipeline instead. The pipeline and the pass's targets are freed when the camera changes and when Outlines is turned off; the toon style has no `dispose()` of its own, as it lives as long as the page. A later pass chains onto the same pipeline rather than adding its own.
 - **Not three's ready-made nodes:** `SobelOperatorNode` reads colour, so it would ink every light band; `OutlineNode` outlines picked objects with a blur; `ToonOutlinePassNode` draws every mesh twice, which saves nothing.
 - **Which objects get ink** comes from the existing walk in `ToonStyle`, which stamps each mesh's ink flag into the mask target instead of adding lines.
 - **Behind its own lab,** `ink-pass`, which needs `webgpu`: `?lab=webgpu,ink-pass`. With it on, `ToonStyle` skips the per-mesh lines; with it off, nothing changes. It loads with the WebGPU lab's `import()`. Once WebGPU is everyone's renderer ([#876](https://github.com/OliverRomhagen/vrigstad-joyride/issues/876)), it graduates and the per-mesh lines go.
@@ -40,7 +39,7 @@ The first full-screen pass in TSL, so this is the shape later ones (#502's ink, 
 ## In steps
 
 1. **The spike** (this PR's first commits): the pass drawing silhouettes and creases, with the per-mesh lines off, transparent things proven, at Torget. Measured against today's lines.
-2. **The look rules:** the distance fade, fog, thin parts and dark cloth.
+2. **The look rules:** the distance fade, fog and dark cloth (thin parts are later, under Not covered).
 3. **Judged side by side:** today's lines, the pass and `?outlines=off`, at 1280 px and 390 px, at noon, late afternoon and night, at Torget, a person close up, a row of houses and a thin prop.
 
 ## Not covered
