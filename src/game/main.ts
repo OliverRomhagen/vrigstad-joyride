@@ -19,37 +19,37 @@ import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { type RapierLabState, startRapierLab } from './rapier-lab';
-import { grainAsLab, LabFlags } from '../lab/flags';
+import { grainAsLab, LabFlags } from '#lab/flags';
 import { registerUrlCommand } from './url-commands';
-import { registerLabCommands } from '../lab/lab-commands';
+import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
 import { CoordsLine } from './coords-line';
 import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
-import { BridgeIndex } from '../world/bridges';
-import { BuildingIndex } from '../world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '../world/data';
-import { Heightfield } from '../world/heightfield';
-import { clamp, wrap } from '../world/math';
-import { col } from '../world/three-legacy';
-import { makeRnd } from '../world/random';
-import { nodeKey, RoadNetwork } from '../world/roads';
-import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '../world/streetscape';
-import { STREETSCAPE_OVERRIDES } from '../world/streetscape-overrides';
-import { FURNITURE_OVERRIDES } from '../world/furniture/overrides';
-import { furnitureExclusions, lampEmitters, placeFurniture } from '../world/furniture/placement';
-import { StreetFurniture } from '../world/mesh/street-furniture';
-import { DetailLevel } from '../world/mesh/tree-models';
-import { VegetationQuality, VegetationRenderer } from '../world/mesh/vegetation-renderer';
-import { crownRadiusM, placeVegetation, VegetationContext } from '../world/vegetation';
-import { VEGETATION_PALETTE } from '../world/vegetation-palette';
-import { classifyStreetscape, sideSpecOf } from '../world/streetscape-rules';
+import { BridgeIndex } from '#world/bridges';
+import { BuildingIndex } from '#world/buildings';
+import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { clamp, wrap } from '#world/math';
+import { col } from '#world/three-legacy';
+import { makeRnd } from '#world/random';
+import { nodeKey, RoadNetwork } from '#world/roads';
+import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '#world/streetscape';
+import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
+import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
+import { furnitureExclusions, lampEmitters, placeFurniture } from '#world/furniture/placement';
+import { StreetFurniture } from '#world/mesh/street-furniture';
+import { DetailLevel } from '#world/mesh/tree-models';
+import { VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
+import { crownRadiusM, placeVegetation, VegetationContext } from '#world/vegetation';
+import { VEGETATION_PALETTE } from '#world/vegetation-palette';
+import { classifyStreetscape, sideSpecOf } from '#world/streetscape-rules';
 import { houseFronts } from '#world/furniture/houses';
 import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
-import { treeSpots } from '../world/trees';
-import { layoutShore } from '../world/shore';
-import { Water } from '../world/water';
-import { WaterBodies } from '../world/water-shapes';
+import { treeSpots } from '#world/trees';
+import { layoutShore } from '#world/shore';
+import { Water } from '#world/water';
+import { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } from './cars';
 import { lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarGlow } from './render/car-glow';
@@ -98,7 +98,7 @@ import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
 import { FlakeWarmer } from './render/paint-flakes';
 import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
-import { buildStage, SUN_DIR, setUpRenderer } from './render/stage';
+import { buildStage, pixelRatio, SUN_DIR, setUpRenderer, wantsMsaa } from './render/stage';
 import { ToonStyle } from './render/toon-style';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
@@ -168,9 +168,10 @@ const keepStartTap = (e: MouseEvent) => { startTap = e; };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
 if (lab.on('webgpu')) { $('go').addEventListener('click', keepStartTap); ({ gpu, canvas } = await import('./render/webgpu-renderer').then(m => m.startOnCanvas(canvas, location.search)).catch(err => { console.warn('Lab: webgpu failed', err); return { gpu: null, canvas }; })); $('go').removeEventListener('click', keepStartTap); }
 let renderer: THREE.WebGLRenderer;
-try { renderer = lab.on('webgpu') && gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
-catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
+// antialias is fixed when the context is made, so it's decided from the pixel ratio setUpRenderer then gives it
 const coarse = matchMedia('(pointer: coarse)').matches;
+try { renderer = lab.on('webgpu') && gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(pixelRatio(coarse, devicePixelRatio)) }); }
+catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 setUpRenderer(renderer, coarse);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = lab.on('webgpu') && gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
@@ -192,8 +193,11 @@ const dayClock = makeClock(dayQs.get('time') ? Number(dayQs.get('time')) : START
 const daylight = new Daylight({ sun, hemi, sunDir: SUN_DIR, dome: skyDome.uniforms as DaylightTargets['dome'], fog: (scene.fog as THREE.FogExp2).color, background: scene.background as THREE.Color });
 const sky = skyAt(dayClock, { x: 0, y: 1, z: 0, sun: 1, warm: 0, light: 1 });
 daylight.apply(sky);
-// not on the title screen: Start begins at the start hour
-function updateDaylight(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) daylight.apply(skyAt(dayClock, sky)); waterLook.tick(dt, daylight.sunIntensity > 0 ? sun.intensity / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
+// the clock moves on the game's steps, so it stands still while paused, and not on the title screen: Start begins at the start hour.
+// The light follows once a frame, when a step moved it: at 60 steps a second the sun moves 0.1° a step at `time speed 20`, too little to see step
+let dayMoved = false;   // a step moved the clock since the light was last worked out
+function stepDay(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; }
+function updateDaylight(dt: number) { if (dayMoved) { dayMoved = false; daylight.apply(skyAt(dayClock, sky)); } waterLook.tick(dt, daylight.sunIntensity > 0 ? sun.intensity / daylight.sunIntensity : 0); }   // no direct sun midway through the night skip: 0, not 0/0
 
 // ---------- ground texture (also feeds the minimap: src/game/render/ground-texture.ts) ----------
 const ground = new GroundTexture(D, { coarse, maxTextureSize: lab.on('webgpu') && gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize, maxAnisotropy, shore });
@@ -317,7 +321,7 @@ const grainPos = new THREE.Vector3(), grainQuat = new THREE.Quaternion();
 let cockpit: Cockpit | null = null;   // a type-only import: the module itself loads below, only with the flag
 if (lab.on('cockpit')) import('./render/cockpit').then(m => { cockpit = new m.Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, clipGroup: lab.on('webgpu') && gpu ? gpu.clipGroup : null, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color) }); }).catch(err => console.warn('Lab: cockpit failed', err));
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
-const sunStreaks = dayQs.get('sunrays') === 'off' || (lab.on('webgpu') && gpu) ? null : new SunStreaks({ sunDir: SUN_DIR });   // not ported to ?lab=webgpu's renderer yet
+const sunStreaks = dayQs.get('sunrays') === 'off' ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { cameraRig.update(T, now, dt); cockpit?.update(inGarage()); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
   windowFrames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413)
@@ -425,7 +429,7 @@ const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar
 const skrotenOpen = () => isOpenAt(SKROTEN_HOURS, hourOf(dayClock));   // its hours, on the game's clock
 const skroten = new Skroten({ game, player, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
   modelId: c => vehicleVisuals.definition(meshed(c))?.id, carName, wallet,
-  sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); removeCar(c); fleet.replaceSold(c, player); },
+  sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); game.lastCar = null; removeCar(c); fleet.replaceSold(c, player); },
   openGarage: c => { if (garage.open(c)) flakeWarmer.warm(c.type, meshed(c).mesh); } });   // warmed on opening, so the first special paint tried on doesn't stall
 // stay in the yard past closing time and he tells you to leave (src/game/closing-time.ts)
 const closingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, inYard: () => inYard(yard, player.x, player.z), get canSpeak() { return !hud.toasting && game.titleCardT <= 0 && !!kmenu.hidden; }, toast });
@@ -485,7 +489,7 @@ places.registerCommands(commands, (x, z, name, h) => { leaveHouse(); const c = g
   yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {});   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c));   // car [model] [paint]
 debugOverlay?.registerCommands(commands);
-registerDayCommands(commands, dayClock, dayPace, () => daylight.apply(skyAt(dayClock, sky)));   // time <hour>
+registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); streetLights.land(lightLevel(dayClock, lightsMode), game.clockS); });   // time <hour>: the lamps land lit or dark at once, as a paused game's lamps can't strike
 
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
 const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; } });
@@ -529,7 +533,7 @@ registerCoordsCommands(commands, coordsLine);
 // the driver of a car you steal gets out, and stands there shouting for a while (src/game/render/shouting-drivers.ts)
 const drivers = new ShoutingDrivers({ scene, groundAt, personParts, pick }), driverOut = drivers.driverOut;
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
-const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => !kmenu.hidden || inGarage(), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, placeCar, rnd, pick, toast, carName,
+const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => !kmenu.hidden || inGarage(), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { $('count').textContent = 'Cars stolen: ' + game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
@@ -547,12 +551,13 @@ const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { retu
 
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
-  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)), updateTraffic, knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
-  updateTrisslott: dt => trisslott.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
+  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, shake, toast, hideTitleCard: () => hud.hideTitleCard(),
+  stepDay, updateTrisslott: dt => trisslott.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
-  timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, lab.on('webgpu') && gpu ? gpu.info : renderer.info); } });
+  timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, lab.on('webgpu') && gpu ? gpu.info : renderer.info); }, showPaused: () => debugOverlay?.pause(lab.on('webgpu') && gpu ? gpu.info : renderer.info) });
 $('go').addEventListener('click', loop.startGame);
+commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // the console can be open when the Menu button pauses: show what a command changed (time, go, car, tp, …)
 if (startTap) loop.startGame(startTap);
 // ---------- capture hook: with ?capture, the game's internals for the teaser and poster rig (src/game/capture-hook.ts, tools/trailer) ----------
 // before the first frame, so the rig's camera is in place for it
@@ -561,9 +566,9 @@ installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: 
   followCamera: () => windowFrames?.update(camera.position.x, camera.position.z) }, location.search);
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
-  const toonStyle = new ToonStyle(renderer, { coarse });
+  const toonStyle = new ToonStyle(renderer, { coarse, portInk: lab.on('webgpu') && gpu ? gpu.portInk : undefined });   // ?lab=webgpu: the ink's pull in TSL
   toonStyle.ink = settings.get(SETTINGS.OUTLINES);
-  settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; });
+  settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there
   loop.drawThrough(toonStyle);
 }
 // a Rapier world beside the game's own collisions, where a car knocks mailboxes and bins over and shots find what they hit (#54, #751, src/game/rapier-lab.ts).
@@ -576,15 +581,15 @@ if (document.readyState === 'complete') startRapier(); else addEventListener('lo
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {
-  pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, get god() { return health.god; }, player, world: { groundAt, collide }, crowd, cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+  pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, get god() { return health.god; }, now: () => loop.drawnS, player, world: { groundAt, collide }, crowd, cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get consoleOpen() { return devcon.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=webgpu: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
-if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
+if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
 installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, nearestCar,
-  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return dayClock.hour; }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
+  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
 })();
