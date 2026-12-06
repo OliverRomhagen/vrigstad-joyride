@@ -89,7 +89,7 @@ interface Patch {
    *  `OUT` is always there and isn't listed in `modules` */
   wires: { from: string; to: string; knob?: Knob }[];
   /** a loop holds its envelopes open until it is stopped, then lets them release; a one-shot runs them once */
-  loops: boolean;
+  isLoop: boolean;
   /** share of a knob's value that is rolled per play: { module: 'thump', knob: KNOB.FREQUENCY_HZ, share: 0.15 } */
   variation?: { module: string; knob: Knob; share: number }[];
   mix: {
@@ -119,7 +119,7 @@ const siren = definePatch({
     { from: 'tone', to: 'band' },
     { from: 'band', to: OUT },
   ],
-  loops: true,
+  isLoop: true,
   mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: 9 },
 });
 
