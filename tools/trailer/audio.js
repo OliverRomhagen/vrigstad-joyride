@@ -8,13 +8,14 @@ const meta = JSON.parse(fs.readFileSync(path.join(WORK, 'meta.json'), 'utf8'));
 
 const FPS = 30;
 const at = {}; let total = 0;
-for (const s of shots) { at[s.name] = total / FPS; total += s.n; }
+const shotOf = {};
+for (const s of shots) { at[s.name] = total / FPS; total += s.len; shotOf[s.name] = s; }
 const END = total / FPS;
-const ev = (shot, key, fallback) => at[shot] + ((meta[shot] && meta[shot][key] != null ? meta[shot][key] : fallback) / FPS);
+const ev = (shot, key, fallback) => at[shot] + ((meta[shot] && meta[shot][key] != null ? meta[shot][key] : fallback) - shotOf[shot].head) / FPS;
 
 const { BEAT, kick, snare, hat, bass, pad, impact, riser, sweep, brass, stab, scratch, ding, siren, groove, write } = mix(END);
 
-// --- A. open, aerial, Torget: a quiet drone, with a tick creeping in as the Volvo comes into view
+// --- A. open, aerial, the bridge and the kiss, Torget: a quiet drone, with a tick creeping in as the Volvo comes into view
 const tSteal = ev('04_steal', '_', 22);
 pad(0, tSteal + 0.2, [110, 164.81, 220, 261.63], 1, 2.5, 0.25);
 pad(at['02_aerial'], tSteal + 0.2 - at['02_aerial'], [329.63, 493.88], 0.5, 3, 0.25);
@@ -28,25 +29,24 @@ for (let t = Math.ceil((tSteal + 0.3) / (BEAT / 2)) * (BEAT / 2), n = 0; t < tCh
 riser(tChase - 2, 2, 1);
 for (let s = 0; s < 4; s++) snare(tChase - 0.5 + s * 0.125, 0.5 + s * 0.15);
 
-// --- C. the chase: full groove, dropping out under each title card
-const tEpa = at['12_epa'], cards = ['06_card', '08_card', '10_card'].map(c => [at[c], at[c] + 1]);
-groove(tChase, Math.round((tEpa - tChase) / BEAT), cards);
-for (const [a, b] of cards) { impact(a, 0.8); riser(b - 0.5, 0.5, 0.7); }
+// --- C. the chase: full groove, with a hit where it changes scene
+const tEpa = at['12_epa'];
+const tLift = at['14c_lift'], tLiftEnd = at['14e_drift'];
+groove(tChase, Math.round((tEpa - tChase) / BEAT), [[tLift, tLiftEnd]]);   // the groove stops while the car is on the lift
+impact(at['14a_roof_surf'], 0.7); impact(tLiftEnd, 0.6); impact(at['14b_bales'] + 38 / FPS, 0.9);   // the roof jump, back out of the garage, and the car hitting the bales (frame 38)
+pad(tLift, tLiftEnd - tLift, [110, 164.81, 207.65], 0.8, 0.4, 0.4);
+const toast = meta['14c_lift'] && meta['14c_lift'].toasts && meta['14c_lift'].toasts[0]; ding(at['14c_lift'] + ((toast ? toast[0] : 73) - shotOf['14c_lift'].head) / FPS, 1);   // the paint is paid for
+ding(at['13b_kiss'] + 8 / FPS, 0.6);   // the kiss emote starts at frame 8
 
 // --- D. EPA-traktor: the music gives up and an oom-pah takes over at walking pace
 sweep(tEpa, 0.45, 520, 55, 1);
 for (let b = 1; b < 8; b++) { const t = tEpa + b * BEAT; if (b % 2) brass(t, 0.36, b % 4 === 1 ? 110 : 82.41, 1.1); else stab(t, [220, 277.18, 329.63], 1.3); }
 
-// --- E. trisslott: scratching, then the sound of losing
-const tScr = ev('13_triss', '_', 10), tRes = at['13_triss'] + ((meta['13_triss'] && meta['13_triss'].toasts && meta['13_triss'].toasts[1] ? meta['13_triss'].toasts[1][0] : 36) / FPS);
+// --- E. trisslott: scratching, then the win (ticket number five)
+const tScr = ev('13c_triss_win', '_', 10), tRes = at['13c_triss_win'] + ((meta['13c_triss_win'] && meta['13c_triss_win'].toasts && meta['13c_triss_win'].toasts[1] ? meta['13c_triss_win'].toasts[1][0] : 36) / FPS);
 scratch(tScr, tRes - tScr, 1);
-[[233.08, 0.4], [220, 0.4], [207.65, 0.4], [196, 1.3]].reduce((t, [hz, d], j) => { brass(t, d - 0.03, hz, 1, j === 3 ? 0.012 : 0, j === 3 ? 0.06 : 0); return t + d; }, tRes + 0.1);
-
-// --- F. safehouse: heartbeat while lying low, a bell when the police give up
-const tSafe = at['14_safe'], tClear = ev('14_safe', 'cleared', 119);
-pad(tSafe, tClear - tSafe + 0.3, [110, 164.81, 207.65], 0.8, 1, 0.3);
-for (let t = tSafe + 0.25; t < tClear - 0.3; t += 1) { kick(t, 0.5); kick(t + 0.2, 0.36); }
-ding(tClear, 1);
+[[220, 0.2], [277.18, 0.2], [329.63, 0.2], [440, 0.9]].reduce((t, [hz, d]) => { brass(t, d - 0.03, hz, 1); return t + d; }, tRes + 0.1);
+ding(tRes + 0.7, 1);
 
 // --- G. Gripen: sirens close in, then the bust
 const tGrip = at['15_gripen'], tBust = ev('15_gripen', 'busted', 44);
