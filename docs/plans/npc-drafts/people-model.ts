@@ -673,7 +673,8 @@ interface Body {
 // "not for sale" in felt pen. No red on it: no dark red at the chest. From the art-director agent's design.
 // Her forearms on the counter, with the korvtång and its korv: what the gun replaces when it comes up.
 const KEEPER_AT_COUNTER: BoxPart[] = [
-  ...mirrored([0.1, 0.1, 0.4, 0.29, 1.105, 0.26, SKIN]), // forearms on the counter
+  ...mirrored([0.1, 0.1, 0.28, 0.29, 1.105, 0.2, SKIN]), // forearms on the counter,
+  ...mirrored([0.11, 0.11, 0.12, 0.29, 1.11, 0.4, SKIN_SHADE]), // and mittens at their ends, not 40 cm loaves
   [0.02, 0.26, 0.03, 0.29, 1.27, 0.42, '#b8bcc0'], // the korvtång, up,
   [0.035, 0.035, 0.16, 0.29, 1.39, 0.42, '#a8643f'], // with a korv in it
 ];
@@ -705,9 +706,10 @@ const KIOSK_HAGELBOSSA: BoxPart[] = [
 // past the counter's front, two black holes under her face. Her arms are steps, as a box can't turn.
 const KEEPER_ARMED: BoxPart[] = [
   [0.1, 0.1, 0.32, -0.29, 1.105, 0.2, SKIN], // the right forearm on the counter,
-  [0.2, 0.09, 0.1, -0.18, 1.17, 0.4, SKIN], // its hand turned in round the grip
-  [0.1, 0.1, 0.44, 0.29, 1.105, 0.26, SKIN], // the left forearm, further forward,
-  [0.3, 0.09, 0.1, 0.13, 1.11, 0.53, SKIN], // turned in,
+  [0.14, 0.1, 0.1, -0.16, 1.17, 0.4, SKIN_SHADE], // its hand turned in round the grip
+  [0.1, 0.1, 0.36, 0.29, 1.105, 0.22, SKIN], // the left forearm, further forward,
+  [0.1, 0.09, 0.12, 0.2, 1.11, 0.44, SKIN], // turned in, in steps, as a box can't turn: an arm, not a slab
+  [0.1, 0.09, 0.12, 0.1, 1.115, 0.54, SKIN],
   [0.11, 0.07, 0.12, -0.06, 1.135, 0.64, SKIN], // the hand under the fore-end
   [0.04, 0.04, 0.34, -0.039, 1.23, 0.75, '#5f656b'], // the barrels
   [0.04, 0.04, 0.34, -0.081, 1.23, 0.75, '#5f656b'],
@@ -1023,7 +1025,7 @@ const BODIES: Record<AnyKind, Body> = {
       ...mirrored([0.2, 0.16, 0.17, 0.33, 2.17, -0.32, '#f2f0ea']),
       [0.13, 0.2, 0.14, 0.35, 2.0, -0.32, SKIN], // his left arm down,
       [0.12, 0.1, 0.46, 0.34, 1.93, -0.06, SKIN], // forward,
-      [0.17, 0.1, 0.12, 0.205, 1.91, 0.11, SKIN], // the hand on the quiff, his gear knob
+      [0.12, 0.11, 0.1, 0.23, 1.91, 0.11, SKIN_SHADE], // the hand on the quiff, his gear knob
       [0.12, 0.1, 0.26, -0.36, 2.2, -0.14, SKIN], // his right forearm forward,
       [0.11, 0.08, 0.1, -0.42, 2.255, 0, SKIN], // the hand under the horn: he aims it
       [0.27, 0.24, 0.27, 0, 2.37, -0.3, SKIN], // hardly a neck, as ever
@@ -1197,7 +1199,8 @@ const BODIES: Record<AnyKind, Body> = {
       ...mirrored([0.06, 0.2, 0.3, 0.15, 1.33, 0, '#3e4a5e']), // the braces
       ...mirrored([0.12, 0.1, 0.16, 0.3, 1.37, 0, '#7a5a40']),
       ...mirrored([0.13, 0.24, 0.15, 0.4, 1.25, 0, '#7a5a40']),
-      ...mirrored([0.2, 0.1, 0.12, 0.34, 1.08, 0, SKIN]), // forearms in to the hips, sleeves rolled
+      ...mirrored([0.12, 0.1, 0.12, 0.38, 1.08, 0, SKIN]), // forearms in to the hips, sleeves rolled,
+      ...mirrored([0.09, 0.12, 0.13, 0.28, 1.08, 0, SKIN_SHADE]), // the hands on the hips: mittens, not shoulder pads
       [0.12, 0.05, 0.12, 0, 1.445, 0, SKIN],
       [0.26, 0.24, 0.25, 0, 1.57, 0.01, SKIN],
       [0.27, 0.12, 0.06, 0, 1.56, -0.11, '#a88c60'],
