@@ -1,0 +1,492 @@
+// fallow-ignore-file unused-class-member -- the components call the store through the studio prop, which Fallow cannot follow into .svelte files
+// The studio's state and what its controls do, as one store the components read and call. The patch is reactive
+// state, so every view (Simple, Full, Board) redraws itself when it changes; the player gets a plain snapshot of it,
+// as Web Audio needs plain data. In the game this becomes the studio's panel store (#581), on the panels store (#1084).
+import { SvelteSet } from 'svelte/reactivity';
+import { BOARDS } from './boards.js';
+import { GAME_INPUT, isShelfQ, KIND, KNOB, knobValue, MODULE_KINDS, OUT, SHELF_Q_MAX } from './kinds.js';
+import { fromShare, isReplaced, newModule, patchCode, scaleOf, taperFor, toShare } from './logic.js';
+import { Player, patchLength } from './player.js';
+import { buildSimplePatch, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
+
+/** the three ways to build a sound: a fixed synth with sliders only, the rack of modules and wires, and the board */
+export const MODE = { SIMPLE: 'simple', FULL: 'full', BOARD: 'board' };
+
+/** where Mutate's amount starts: each unlocked knob moves at most this share of its slider, a gentle nudge */
+const MUTATE_START = 0.06;
+/** a repeated one-shot waits this long after its end before it plays again (s) */
+const REPEAT_GAP_S = 0.35;
+/** where each game input starts when you open a board: an engine ticking over, a little throttle */
+const START_INPUTS = {
+  [GAME_INPUT.REVS]: 0.2,
+  [GAME_INPUT.THROTTLE]: 0.15,
+  [GAME_INPUT.SPEED]: 0,
+  [GAME_INPUT.DAMAGE]: 0,
+};
+/** the pretend car of Drive: how fast it gains and loses speed (share of top speed per second) */
+export const DRIVE = { ACCEL: 0.16, COAST: 0.05, GEARS: 3, TOP_KMH: 160 };
+
+const SIMPLE_KNOBS = SIMPLE_SECTIONS.flatMap(sec => sec.knobs);
+const clone = v => structuredClone(v);
+
+export class Studio {
+  mode = $state(MODE.SIMPLE);
+  boardId = $state(SIMPLE_BOARDS[0].id);
+  /** the Simple board the synth started from, kept while Full and the board pick their own */
+  simpleId = $state(SIMPLE_BOARDS[0].id);
+  /** the Simple synth's settings; its patch is built from them after every change */
+  simple = $state(clone(SIMPLE_BOARDS[0].params));
+  patch = $state(buildSimplePatch(SIMPLE_BOARDS[0].params));
+  /** `module.knob` Mutate leaves alone */
+  locks = new SvelteSet();
+  /** `module.knob`, or a Simple slider's key, that the last Mutate moved */
+  changed = new SvelteSet();
+  /** the rack's open modules */
+  open = new SvelteSet();
+  /** `module.knob` whose "from" menu is open though nothing is wired yet */
+  wiring = new SvelteSet();
+  /** where each module was dragged on the board, kept while the board stays */
+  boardPos = $state({});
+  undoStep = $state(null);
+  inputs = $state({ ...START_INPUTS });
+  driving = $state(false);
+  gear = $state(1);
+  /** a loop is playing (a one-shot plays and ends by itself) */
+  looping = $state(false);
+  repeat = $state(false);
+  status = $state('');
+  copied = $state(false);
+  /** the browser refused the clipboard: the code shows in a box to copy by hand */
+  copyText = $state('');
+  mapOpen = $state(true);
+  amount = $state(Math.round(MUTATE_START * 100));
+  volume = $state(50);
+
+  /** made on the first Play: a browser starts sound only after a click or a key */
+  player = $state.raw(null);
+  voice = null;
+  /** the Drive buttons and keys held down */
+  pedals = $state({ gas: false, brake: false });
+  #repeatTimer = 0;
+  #lastFrame = 0;
+  /** a knob moved that the playing loop couldn't follow: it starts again when the knob is let go */
+  #pendingRestart = false;
+
+  constructor() {
+    this.loadBoard(SIMPLE_BOARDS[0].id);
+    this.undoStep = null;
+  }
+
+  get boards() {
+    return this.mode === MODE.SIMPLE ? SIMPLE_BOARDS : BOARDS;
+  }
+  get board() {
+    return this.boards.find(b => b.id === this.boardId);
+  }
+  get usedInputs() {
+    return Object.values(GAME_INPUT).filter(i =>
+      Object.values(this.patch.modules).some(m => m.kind === KIND.INPUT && m.input === i),
+    );
+  }
+  get length() {
+    return this.patch.isLoop ? null : patchLength(this.patch);
+  }
+  get playing() {
+    return this.patch.isLoop ? this.looping : this.repeat;
+  }
+
+  // ---------- undo: one step back ----------
+  remember() {
+    this.undoStep = $state.snapshot({
+      patch: this.patch,
+      boardId: this.boardId,
+      mode: this.mode,
+      simple: this.simple,
+      simpleId: this.simpleId,
+    });
+  }
+  undo() {
+    if (!this.undoStep) return;
+    const was = this.undoStep;
+    this.undoStep = null;
+    this.stopAll(); // the patch it goes back to may be the other kind, loop or one-shot
+    Object.assign(this, {
+      patch: was.patch,
+      boardId: was.boardId,
+      mode: was.mode,
+      simple: was.simple,
+      simpleId: was.simpleId,
+    });
+    this.changed.clear();
+    this.edited('Back one step.');
+    this.audition();
+  }
+
+  /** after any change to the patch: old copied code is out of date, and a playing loop takes the change */
+  edited(status) {
+    if (status !== undefined) this.status = status;
+    this.copied = false;
+    this.copyText = '';
+    if (this.looping && !this.syncLoop()) this.restart();
+  }
+
+  // ---------- playing ----------
+  play() {
+    // made on the first press: a browser lets a page start sound only after a click or a key
+    if (!this.player) {
+      this.player = new Player();
+      this.player.setVolume(this.volume / 100);
+    }
+    if (this.player.ctx.state !== 'running') this.player.ctx.resume();
+    this.voice = this.player.play($state.snapshot(this.patch), $state.snapshot(this.inputs));
+    this.looping = this.patch.isLoop;
+  }
+  restart() {
+    this.voice?.stop();
+    this.play();
+  }
+  stopAll() {
+    this.voice?.stop();
+    this.voice = null;
+    this.looping = false;
+    this.repeat = false;
+    clearTimeout(this.#repeatTimer);
+  }
+  togglePlay() {
+    if (this.patch.isLoop) {
+      if (this.looping) {
+        this.stopAll();
+        this.status = 'Stopped.';
+      } else {
+        this.play();
+        this.status = this.usedInputs.length
+          ? 'Playing: move the game inputs, or pick Drive and hold W.'
+          : 'Playing: turn the knobs while it plays.';
+      }
+    } else if (this.repeat) {
+      this.stopAll();
+      this.status = 'Stopped repeating.';
+    } else {
+      this.play();
+      this.status = 'Played once. Repeat plays it again and again while you turn the knobs.';
+    }
+  }
+  toggleRepeat() {
+    if (this.repeat) {
+      this.stopAll();
+      this.status = 'Stopped repeating.';
+      return;
+    }
+    this.repeat = true;
+    this.status = 'Repeating: each play uses the knobs as they are then.';
+    const again = () => {
+      if (!this.repeat) return;
+      this.play();
+      this.#repeatTimer = setTimeout(again, (patchLength(this.patch) + REPEAT_GAP_S) * 1000);
+    };
+    again();
+  }
+  /** a one-shot plays again when you let go of a knob, so you hear what you changed */
+  audition() {
+    if (!this.patch.isLoop && !this.repeat) this.play();
+  }
+  setVolume(v) {
+    this.volume = v;
+    this.player?.setVolume(v / 100);
+  }
+
+  /** moves a playing loop to match the patch, knob by knob; false when it has to start again */
+  syncLoop() {
+    const v = this.voice;
+    if (!v || !this.looping) return true;
+    const patch = this.patch;
+    if (v.isLoop !== patch.isLoop || JSON.stringify(v.patch.wires) !== JSON.stringify($state.snapshot(patch.wires)))
+      return false;
+    for (const [name, m] of Object.entries(patch.modules)) {
+      const was = v.modules[name];
+      if (!was || was.kind !== m.kind) return false;
+      const kind = MODULE_KINDS[m.kind];
+      for (const { field } of Object.values(kind.choices))
+        if (m[field] !== was[field] && !v.setChoice(name, field, m[field])) return false;
+      for (const knob of Object.keys(kind.knobs)) {
+        const value = knobValue(m, knob);
+        if (value !== knobValue(was, knob) && !v.setKnob(name, knob, value)) return false;
+      }
+    }
+    if (Object.keys(v.modules).length !== Object.keys(patch.modules).length) return false;
+    v.setLevel(patch.mix.gainDb);
+    return true;
+  }
+
+  // ---------- boards and modes ----------
+  loadBoard(id) {
+    const board = this.boards.find(b => b.id === id);
+    if (!board) return; // the line for a sound carried over from Simple: it is already loaded
+    this.remember();
+    const wasLooping = this.looping;
+    this.stopAll();
+    this.boardId = id;
+    this.boardPos = {};
+    this.changed.clear();
+    this.open.clear();
+    this.wiring.clear();
+    if (this.mode === MODE.SIMPLE) {
+      this.simpleId = id;
+      this.simple = clone(board.params);
+      this.patch = buildSimplePatch(board.params);
+      this.locks.clear();
+    } else {
+      this.patch = clone(board.patch);
+      // a game input's mapping is the sound's contract with the game: Mutate leaves it alone until you unlock it
+      this.locks.clear();
+      for (const [n, m] of Object.entries(this.patch.modules))
+        if (m.kind === KIND.INPUT) for (const k of Object.keys(MODULE_KINDS[m.kind].knobs)) this.locks.add(`${n}.${k}`);
+    }
+    this.copied = false;
+    this.copyText = '';
+    this.status = `${board.name}: ${board.what}. ${this.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: it plays again each time you let go of a knob.'}`;
+    if (wasLooping && this.patch.isLoop) this.play();
+  }
+  newSound() {
+    this.loadBoard(this.mode === MODE.SIMPLE ? 'plain' : 'empty');
+  }
+
+  /** Simple to Full or the board keeps the sound; back to Simple returns to the synth's own sliders */
+  switchMode(mode) {
+    if (mode === this.mode) return;
+    this.remember();
+    this.stopAll();
+    const from = this.mode;
+    this.mode = mode;
+    this.changed.clear();
+    if (mode === MODE.SIMPLE) {
+      this.boardId = this.simpleId;
+      this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+      this.status = 'Simple: the synth as you left it. Changes made in Full stay there: Undo brings them back.';
+    } else if (mode === MODE.BOARD) {
+      this.status =
+        'Board: drag from an output to a socket to wire; pick a cable up by its socket to move or remove it.';
+    } else {
+      this.open.clear();
+      this.wiring.clear();
+      this.status = 'Full: the same sound as modules and wires. The signal map shows what goes where.';
+    }
+    if (from === MODE.SIMPLE) this.locks.clear();
+  }
+
+  toggleLoop() {
+    this.remember();
+    this.stopAll();
+    this.patch.isLoop = !this.patch.isLoop;
+    this.simple.isLoop = this.patch.isLoop;
+    this.edited(
+      this.patch.isLoop ? 'Now a loop: it plays until Stop.' : 'Now a one-shot: it ends with its longest envelope.',
+    );
+  }
+
+  // ---------- Simple: the synth's sliders ----------
+  /** a Simple slider moving: a playing loop follows it, or starts again when it is let go */
+  setSimple(key, value) {
+    this.simple[key] = value;
+    this.changed.delete(key);
+    this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+    this.copied = false;
+    this.copyText = '';
+    if (this.looping && !this.syncLoop()) this.#pendingRestart = true;
+  }
+  /** a wave, a filter type, what the wobble moves: one step for Undo, and heard at once */
+  setSimpleChoice(key, value) {
+    this.remember();
+    this.simple[key] = value;
+    this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+    this.edited();
+    this.audition();
+  }
+
+  // ---------- Full: knobs, choices and wires ----------
+  /** moves a knob; a playing loop follows (or starts again when you let go, for a knob it can't move while playing) */
+  setKnob(name, knob, value) {
+    const m = this.patch.modules[name];
+    m[MODULE_KINDS[m.kind].knobs[knob].field] = value;
+    this.changed.delete(`${name}.${knob}`);
+    this.copied = false;
+    this.copyText = '';
+    if (this.looping && !this.voice.setKnob(name, knob, value)) this.#pendingRestart = true;
+  }
+  /** after a slider is let go: a loop that couldn't follow starts again, a one-shot plays */
+  released() {
+    if (this.#pendingRestart && this.looping) this.restart();
+    this.#pendingRestart = false;
+    this.audition();
+  }
+
+  // ---------- the mix ----------
+  setBus(bus) {
+    this.patch.mix.bus = bus;
+  }
+  setPriority(priority) {
+    this.patch.mix.priority = priority;
+  }
+  setLevel(db) {
+    this.patch.mix.gainDb = db;
+    this.voice?.setLevel(db);
+  }
+
+  // ---------- the board ----------
+  moveNode(name, x, y) {
+    this.boardPos[name] = { x, y };
+  }
+  setChoice(name, field, value) {
+    this.remember();
+    const m = this.patch.modules[name];
+    m[field] = value;
+    if (isShelfQ(m, KNOB.Q)) {
+      // a low- or high-pass: its q stays under the format's limit and takes no wire
+      if ((m.q ?? 0) > SHELF_Q_MAX) m.q = SHELF_Q_MAX;
+      this.patch.wires = this.patch.wires.filter(w => !(w.to === name && w.knob === KNOB.Q));
+    }
+    this.edited();
+    this.audition();
+  }
+  toggleLock(key) {
+    if (this.locks.has(key)) this.locks.delete(key);
+    else this.locks.add(key);
+  }
+
+  addModule(kind) {
+    this.remember();
+    let i = 1;
+    while (this.patch.modules[`${kind}-${i}`]) i++;
+    const name = `${kind}-${i}`;
+    this.patch.modules[name] = newModule(kind);
+    this.open.add(name);
+    this.edited(
+      `Added ${name}. ${MODULE_KINDS[kind].output === 'signal' ? 'Wire it into a module or out to hear it.' : 'Plug it into a knob to use it.'}`,
+    );
+  }
+  removeModule(name) {
+    this.remember();
+    delete this.patch.modules[name];
+    this.patch.wires = this.patch.wires.filter(w => w.from !== name && w.to !== name);
+    if (this.patch.variation) this.patch.variation = this.patch.variation.filter(v => v.module !== name);
+    delete this.boardPos[name];
+    this.edited(`Removed ${name} and its wires. Undo brings it back.`);
+  }
+  /** plugs `from` into `to`: its sound input (`in`) or one of its knobs; a knob takes one wire, so it replaces the old */
+  connect(from, to, socket, moved = null) {
+    this.remember();
+    this.wiring.delete(`${to}.${socket}`);
+    this.patch.wires = this.patch.wires.filter(
+      w =>
+        !(moved && w.from === moved.from && w.to === moved.to && w.knob === moved.knob) &&
+        !(socket !== 'in' && w.to === to && w.knob === socket),
+    );
+    this.patch.wires.push(socket === 'in' ? { from, to } : { from, to, knob: socket });
+    const replaces = socket !== 'in' && this.patch.modules[from]?.kind === KIND.INPUT;
+    this.edited(
+      socket === 'in'
+        ? `Wired ${from} into ${to === OUT ? 'out' : to}.`
+        : `${from} now moves ${socket} of ${to}${replaces ? ', in place of its own value' : ''}.`,
+    );
+  }
+  disconnect(wire) {
+    this.remember();
+    this.patch.wires = this.patch.wires.filter(
+      w => !(w.from === wire.from && w.to === wire.to && w.knob === wire.knob),
+    );
+    this.edited(`Unplugged ${wire.from} from ${wire.to}${wire.knob ? ` · ${wire.knob}` : ''}. Undo plugs it back.`);
+  }
+  unwireKnob(name, knob) {
+    const wire = this.patch.wires.find(w => w.to === name && w.knob === knob);
+    if (wire) this.disconnect(wire);
+  }
+
+  // ---------- Mutate: a random step for every unlocked number, up to the amount ----------
+  mutate() {
+    this.remember();
+    this.changed.clear();
+    const reach = this.amount / 100;
+    const step = (value, sc) =>
+      fromShare(Math.min(1, Math.max(0, toShare(value, sc) + (Math.random() * 2 - 1) * reach)), sc);
+    let locked = 0;
+    if (this.mode === MODE.SIMPLE) {
+      for (const spec of SIMPLE_KNOBS) {
+        const value = step(this.simple[spec.key], taperFor(spec));
+        if (value === this.simple[spec.key]) continue;
+        this.simple[spec.key] = value;
+        this.changed.add(spec.key);
+      }
+      this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+    } else
+      for (const [name, m] of Object.entries(this.patch.modules))
+        for (const knob of Object.keys(MODULE_KINDS[m.kind].knobs)) {
+          const key = `${name}.${knob}`;
+          if (this.locks.has(key)) {
+            locked++;
+            continue;
+          }
+          if (isReplaced(this.patch, name, knob)) continue;
+          const value = step(knobValue(m, knob), scaleOf(this.patch, name, knob));
+          if (value === knobValue(m, knob)) continue;
+          m[MODULE_KINDS[m.kind].knobs[knob].field] = value;
+          this.changed.add(key);
+        }
+    this.edited(
+      `Mutated ${this.changed.size} ${this.mode === MODE.SIMPLE ? 'sliders' : 'knobs'} by up to ${this.amount} %${locked ? `, ${locked} locked` : ''}. Undo goes back one step.`,
+    );
+    this.audition();
+  }
+
+  // ---------- the game inputs, and Drive: a pretend car, as the game would derive the revs ----------
+  setInput(name, share) {
+    this.inputs[name] = share;
+    this.voice?.setInputs($state.snapshot(this.inputs));
+  }
+  setDriving(on) {
+    this.driving = on;
+    this.pedals = { gas: false, brake: false };
+    this.#lastFrame = 0;
+    if (!on) return;
+    if (this.patch.isLoop && !this.looping) this.togglePlay();
+    requestAnimationFrame(t => this.#driveFrame(t));
+  }
+  pedal(which, down) {
+    if (this.driving) this.pedals[which] = down;
+  }
+  #driveFrame(now) {
+    if (!this.driving) return;
+    const dt = Math.min(0.1, (now - (this.#lastFrame || now)) / 1000);
+    this.#lastFrame = now;
+    const i = this.inputs;
+    i.throttle += ((this.pedals.gas ? 1 : 0) - i.throttle) * Math.min(1, dt * 8);
+    const pull = i.throttle * DRIVE.ACCEL * (1 - i.speed) * (1.2 - i.speed);
+    const drag = (DRIVE.COAST + (this.pedals.brake ? 0.6 : 0)) * i.speed;
+    i.speed = Math.max(0, Math.min(1, i.speed + (pull - drag) * dt));
+    // revs climb with speed inside a gear and drop at each change; at a standstill the throttle revs it
+    const geared = i.speed * DRIVE.GEARS;
+    const gear = Math.min(DRIVE.GEARS - 1, Math.floor(geared));
+    const within = geared - gear;
+    i.revs = i.speed < 0.02 ? 0.15 + i.throttle * 0.35 : gear === 0 ? 0.15 + 0.85 * within : 0.35 + 0.65 * within;
+    this.gear = gear + 1;
+    this.voice?.setInputs($state.snapshot(i));
+    requestAnimationFrame(t => this.#driveFrame(t));
+  }
+
+  // ---------- copy as code ----------
+  async copy() {
+    const code = patchCode($state.snapshot(this.patch), this.boardId);
+    const asked = this.patch;
+    try {
+      await navigator.clipboard.writeText(code);
+      if (this.patch !== asked) return; // another board was picked while the browser answered
+      this.copied = true;
+      this.copyText = '';
+      this.status = 'Copied the patch as code: paste it into a PR. Nothing is saved here, so copy before you reload.';
+    } catch {
+      if (this.patch !== asked) return;
+      this.copied = false;
+      this.copyText = code;
+      this.status = 'The browser refused the clipboard: the code is below, selected, to copy by hand.';
+    }
+  }
+}

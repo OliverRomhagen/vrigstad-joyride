@@ -2,10 +2,10 @@
 
 A working prototype of the sound studio ([#581](https://github.com/OliverRomhagen/vrigstad-joyride/issues/581)), the lab panel where a sound is built from modules, played, nudged and copied as code. Pick a starting board, press Play, turn the knobs and hear it change. Every sound is made live in Web Audio from a patch, with no recordings. It follows the audio plan ([audio.md](../audio.md), "The studio") and the panels plan ([panels.md](../panels.md)), and plays patches in the format of [#1092](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1092), so a sound tuned here pastes into the game's code. It is a tool for finding the sounds and trying the rack, not the game's studio: that one is a Svelte panel behind `?lab=sound-studio`, and this page goes once it exists.
 
-To open it, serve the repo's root and open `/docs/plans/audio-studio/` (the fonts and icons come from `node_modules`, so run `npm install` first):
+It is a Svelte page, served by Vite from the repo's root, as the paintball pistol's drafts are (run `npm install` first):
 
 ```sh
-python3 -m http.server 8697   # then http://127.0.0.1:8697/docs/plans/audio-studio/
+npx vite --config docs/plans/audio-studio/vite.config.mjs   # then http://localhost:5198/docs/plans/audio-studio/
 ```
 
 Start with the volume low: a soft clip stops anything past full scale, but headphones are loud.
@@ -16,7 +16,7 @@ Three tabs under the title show the same sound three ways:
 
 - **Simple:** a fixed synth with no wiring, as a classic synth plugin is: two tones and a noise, a filter with a sweep, a volume envelope, a pitch bend, a wobble, and a pitch that can follow a game value. Every knob is a slider, with its own starting boards (Laser, Blip, Thud, Whoosh, Ping, Hum, Alarm, Plain). It is built as an ordinary patch (`simple.js`), so it plays and copies like any other.
 - **Full:** the rack below, with every module and wire. Opening it from Simple keeps the sound, so it is also the way to see how the synth is wired and change it; going back to Simple returns to the synth's own sliders.
-- **Board (a mockup):** the patch drawn as modules on a board, with a cable from each output to the socket it plugs into, solid for sound and dashed for what moves a knob (`board.js`). Modules drag by their name and the cables follow. Making a cable by dragging isn't in it: that is the free board's own ticket, and this shows what it could look like.
+- **Board (early):** the patch drawn as modules on a board, with a cable from each output to the socket it plugs into, solid for sound and dashed for what moves a knob. Drag from an output to a socket to wire, pick a cable up by its socket to move or unplug it, drag a module by its name; the sockets a cable can go to light up while it is in hand. Knob values are set in Full, and wiring by dragging is pointer-only: Full wires the same patch from the keyboard.
 
 The rest of this section is the Full tab.
 
@@ -35,16 +35,23 @@ The mix strip (bus, priority, level) is kept with the patch and copied, but this
 
 ## The files
 
-- `kinds.js`: the module kinds, a copy of `src/game/sim/sounds/kinds.ts` from #1092 in plain JavaScript, so the page needs no build. Change both together while the prototype lives.
-- `boards.js`: the starting boards, in the format.
+The logic is plain JavaScript with no DOM, so the game's studio (#581) can take it as TypeScript; only `ui/` is Svelte.
+
+- `kinds.js`: the module kinds, a copy of `src/game/sim/sounds/kinds.ts` from #1092 in plain JavaScript. Change both together while the prototype lives.
+- `boards.js` and `simple.js`: the rack's starting boards, and the Simple synth with its own, both in the format.
 - `player.js`: a sketch of #580's player: each kind's Web Audio nodes, wires into knobs (an input replaces the knob's value, an LFO or an envelope adds to it), envelopes, variation rolled per play, knob changes while a loop plays, and a soft clip on the master.
-- `studio.js`: the rack and its controls.
+- `logic.js`: the rack's rules as pure functions of a patch: signal order, what may plug into what, each knob's slider and taper, what a wire does in words, the signal map and the patch as code.
+- `board.js`: the board's layout: sockets, sizes and the columns modules start in.
+- `studio.svelte.js`: the store, a class with `$state` fields: the patch, the modes, playing, Undo, Mutate, Drive and Copy. Every view reads it and calls it.
+- `ui/`: the components, one per part of the window (`App`, `Simple`, `Rack` with `SignalMap`, `Module` and `KnobRow`, `Board`, `Mix`, `Inputs`, `Transport`, `Scope`, `Help`), and `studio.css`, one sheet for the page.
+- `help.js`: the notes the question marks open.
 
 ## What it leaves out
 
 - **No checks.** A patch built here isn't run through #1092's `checkPatch`, so the rack can make a knob go out of range through a wire, or a one-shot with no envelope (it plays for a second).
 - **Not in the game.** It can't follow your car, and nothing it makes is heard in the game until the patch is pasted into the code.
 - **Not saved.** Copy is the way to keep a sound; a reload starts over.
+- **One stylesheet.** `studio.css` came over from the plain page whole; in the game each component keeps its own styles.
 - **The phone drawer** shows the rack, Play, Mutate and Undo, and hides the input sliders: drive to move the engine. Repeat, Mutate's amount and the mix are desktop only.
 - **No commands.** In the game, every action in the rack runs a `sound` or `tune set` command (decision 1 below); here they change the patch directly.
 

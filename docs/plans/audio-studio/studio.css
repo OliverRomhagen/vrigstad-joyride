@@ -1,0 +1,1443 @@
+/* The sound studio prototype's styles, one sheet for the whole page: the game's HUD tokens, then each part of the
+   window in turn. In the game each component keeps its own styles (#581). */
+/* biome-ignore-all lint/style/noDescendingSpecificity: a prototype, its rules grouped by part of the panel */
+/* the game's HUD tokens, from src/index.html */
+:root {
+  --sky: #bcd7e6;
+  --hud: rgba(16, 22, 20, 0.74);
+  --plate: rgba(16, 22, 20, 0.9);
+  --ink: #f4f1e6;
+  --dim: rgba(244, 241, 230, 0.55);
+  --line: rgba(244, 241, 230, 0.12);
+  --well: rgba(244, 241, 230, 0.07);
+  --gold: #f2c230;
+  --alarm: #e5412d;
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  --row: 32px;
+}
+* {
+  box-sizing: border-box;
+}
+.win[hidden],
+.mix[hidden],
+.tag[hidden],
+.inputs[hidden] {
+  display: none;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--sky);
+  color: var(--ink);
+  font: 400 14px / 1.35 var(--body);
+  overflow: hidden;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+svg.lucide {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  stroke-width: 2.2;
+}
+
+/* a stand-in for the game behind the window: sky, a field and a road, so the plate's see-through reads */
+.scene {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(transparent 58%, #7d9a5c 58%, #6c8a4e 100%), linear-gradient(#a9cde2, var(--sky) 58%);
+}
+.scene::after {
+  content: "";
+  position: absolute;
+  left: 30%;
+  right: 22%;
+  top: 58%;
+  bottom: 0;
+  background: #59605c;
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+}
+.speedo {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  padding: 4px 12px 6px;
+  background: var(--hud);
+  border-radius: 3px;
+  font: 700 30px / 1 var(--display);
+}
+.speedo small {
+  font: 600 13px var(--display);
+  color: var(--dim);
+  margin-left: 4px;
+}
+
+/* ---------- the window (the panels plan's floating host: top-right, 420 wide) ---------- */
+.win {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: min(460px, calc(100vw - 24px));
+  height: min(860px, calc(100vh - 24px));
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .win {
+    background: rgba(16, 22, 20, 0.84);
+    backdrop-filter: blur(6px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .win {
+    animation: open 0.16s ease-out;
+  }
+  .win.drawer {
+    animation-name: fade;
+  } /* the drawer hangs from the top edge: it fades in, it doesn't rise */
+  .win.closing {
+    transition: opacity 0.1s ease-in;
+  } /* the exit is quicker and plainer: a fade only */
+  @keyframes open {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+.win.closing {
+  opacity: 0;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  font: 700 15px var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.title .tabs {
+  display: none;
+}
+.title .name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.title .name .lab {
+  font: 600 11px var(--body);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--gold);
+  border: 1px solid rgba(242, 194, 48, 0.5);
+  border-radius: 3px;
+  padding: 0 5px;
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--well);
+  font: 600 14px var(--display);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+.btn.primary {
+  background: var(--gold);
+  color: #1a1a14;
+}
+.btn[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (hover: hover) {
+  .icon:hover,
+  .btn:hover:not([disabled]) {
+    background: rgba(244, 241, 230, 0.16);
+  }
+  .btn.primary:hover {
+    background: #f6d055;
+  }
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not([disabled]),
+  .icon:active {
+    transform: scale(0.96);
+  }
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.toolbar .patch {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  font: 600 14px var(--display);
+  letter-spacing: 0.03em;
+}
+.tag {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--dim);
+  font: 600 12px var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* the mix strip: what a sound is to the mix, the rest folded */
+.mix {
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.mix label {
+  color: var(--dim);
+}
+.mix select,
+.mix output {
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  padding: 0 4px;
+}
+.mix output {
+  display: flex;
+  align-items: center;
+}
+.mix details {
+  grid-column: 1 / -1;
+  color: var(--dim);
+}
+.mix summary {
+  cursor: pointer;
+  width: max-content;
+}
+.mix details p {
+  margin: 4px 0 0;
+}
+.warn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--gold);
+}
+
+.inputs {
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(242, 194, 48, 0.04);
+}
+.inputs header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font: 700 13px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.inputs header .seg {
+  margin-left: auto;
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.seg button {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font: 600 13px var(--display);
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--gold);
+  color: #1a1a14;
+}
+.seg button:focus-visible,
+.mod > .head:focus-visible {
+  outline-offset: -2px;
+}
+.seg button[aria-pressed="true"]:focus-visible,
+.btn.primary:focus-visible {
+  outline-color: #1a1a14;
+}
+.inputs .row {
+  display: grid;
+  grid-template-columns: 68px 1fr 104px;
+  gap: 8px;
+  align-items: center;
+  height: 26px;
+}
+.inputs.following input {
+  opacity: 0.55;
+}
+.inputs .gear {
+  color: var(--dim);
+  font-size: 12px;
+}
+
+/* ---------- the rack: modules in signal order ---------- */
+.rack {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 4px 0;
+}
+.empty {
+  padding: 14px 12px;
+}
+.empty p {
+  margin: 0 0 10px;
+  color: var(--dim);
+}
+.boards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.boards button {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 0 6px;
+  align-items: start;
+  text-align: left;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  cursor: pointer;
+}
+.boards button svg {
+  margin-top: 2px;
+  color: var(--gold);
+  width: 18px;
+  height: 18px;
+}
+.boards b {
+  font: 600 15px var(--display);
+  letter-spacing: 0.03em;
+}
+.boards span {
+  grid-column: 2;
+  color: var(--dim);
+  font-size: 12px;
+}
+.boards button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (hover: hover) {
+  .boards button:not(:disabled):hover {
+    border-color: rgba(242, 194, 48, 0.6);
+  }
+}
+
+.mod {
+  border-bottom: 1px solid var(--line);
+}
+.mod.target {
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.mod > .head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--row);
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.mod .head .n {
+  font: 600 15px var(--display);
+  letter-spacing: 0.02em;
+}
+.mod .head .k {
+  color: var(--dim);
+  font-size: 12px;
+}
+.mod .head .flow {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mod .head .flow span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.mod .chev {
+  transition: none;
+  color: var(--dim);
+}
+.mod.open .chev {
+  transform: rotate(90deg);
+}
+.mod .body {
+  display: none;
+  padding: 0 8px 6px 26px;
+}
+.mod.open .body {
+  display: block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mod .chev {
+    transition: transform 0.12s ease-out;
+  }
+  /* a module's body mounts when it opens, so this runs once, when you unfold it */
+  .mod.open .body {
+    animation: in 0.14s ease-out;
+  }
+  @keyframes in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+.ins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 2px 0 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 4px 0 6px;
+  border-radius: 11px;
+  background: var(--well);
+  color: var(--ink);
+}
+.chip button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.knob {
+  display: grid;
+  grid-template-columns: 96px 1fr 68px 92px 28px;
+  gap: 6px;
+  align-items: center;
+  min-height: 30px;
+}
+.knob label {
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.knob output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+.knob output.changed::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: var(--gold);
+}
+.knob select {
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  padding: 0 2px;
+  min-width: 0;
+}
+.knob select.from.wired {
+  border-color: rgba(242, 194, 48, 0.55);
+  color: var(--gold);
+}
+.knob .choice {
+  grid-column: 2 / 4;
+}
+.knob .lock {
+  color: var(--dim);
+}
+.knob .lock[aria-pressed="true"] {
+  color: var(--gold);
+}
+.knob .more {
+  display: none;
+}
+
+input[type="range"] {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  accent-color: var(--gold);
+}
+
+.add {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+}
+.add select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 28px;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  background: transparent;
+  padding: 0 6px;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+.transport .spacer {
+  flex: 1;
+}
+.status {
+  min-height: 30px;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 12px;
+}
+.status b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.copybox {
+  display: none;
+  margin: 0 8px 8px;
+}
+.copybox textarea {
+  width: 100%;
+  height: 120px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--ink);
+  font:
+    12px / 1.35 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  resize: vertical;
+}
+.win.copy-blocked .copybox {
+  display: block;
+}
+
+/* ---------- the phone: the docked drawer across the top, half the screen high ---------- */
+.phone .win,
+.win.drawer {
+  top: 0;
+  right: 0;
+  left: 0;
+  width: auto;
+  height: 50vh;
+  min-height: 0;
+  border-radius: 0 0 6px 6px;
+  border-width: 0 0 1px;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.drawer .title .tabs {
+  display: flex;
+  gap: 2px;
+}
+.drawer .title .tabs button {
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  font: 700 14px var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.drawer .title .tabs button[aria-current="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--gold);
+}
+.drawer .title .name {
+  visibility: hidden;
+}
+.drawer {
+  --row: 44px;
+}
+.drawer .btn,
+.drawer .icon,
+.drawer .seg button,
+.drawer .title .tabs button,
+.drawer .toolbar .patch,
+.drawer .knob select,
+.drawer .add select,
+.drawer input[type="range"] {
+  height: 44px;
+  min-width: 44px;
+}
+.drawer .title {
+  height: 44px;
+}
+.drawer .chip {
+  height: 44px;
+  border-radius: 22px;
+}
+.drawer .chip button {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+}
+.drawer .toolbar .wide {
+  display: none;
+}
+.drawer .toolbar .phone-only {
+  display: inline-flex;
+}
+.drawer .mix {
+  display: none;
+}
+.drawer .inputs .row {
+  display: none;
+}
+.drawer .inputs .line {
+  display: block;
+}
+.drawer .knob {
+  grid-template-columns: 72px 1fr 56px 44px;
+  min-height: 44px;
+}
+.drawer .knob .from,
+.drawer .knob .lock,
+.drawer .knob .choice + span {
+  display: none;
+}
+.drawer .knob .more {
+  display: inline-grid;
+}
+.drawer .knob label small {
+  display: block;
+  color: var(--gold);
+}
+.drawer .transport {
+  display: none;
+}
+.drawer .grip {
+  display: block;
+}
+.toolbar .phone-only,
+.inputs .line,
+.grip {
+  display: none;
+}
+.grip {
+  height: 14px;
+  margin: 0 auto;
+  width: 48px;
+  border-top: 3px solid var(--dim);
+  border-radius: 2px;
+  opacity: 0.6;
+}
+.knob label small {
+  display: none;
+}
+.drawer .knob label small {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* a phone frame, to look at the drawer on a desktop */
+.phone {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 390px;
+  height: 844px;
+  transform: translate(-50%, -50%) scale(var(--fit, 1));
+  border-radius: 36px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 10px #151515,
+    0 20px 60px rgba(0, 0, 0, 0.4);
+}
+.phone .scene,
+.phone .win,
+.phone .speedo,
+.phone .pad {
+  position: absolute;
+}
+.phone .win {
+  height: 422px;
+}
+.pad {
+  display: none;
+}
+.phone .pad {
+  display: block;
+  left: 24px;
+  bottom: 40px;
+  width: 120px;
+  height: 120px;
+  border-radius: 60px;
+  background: var(--hud);
+}
+.phone .pad::after {
+  content: "";
+  position: absolute;
+  inset: 38px;
+  border-radius: 22px;
+  background: rgba(244, 241, 230, 0.3);
+}
+
+/* ---------- the wireframe's own controls, outside the panel ---------- */
+.states {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  width: min(330px, calc(100vw - 24px));
+  padding: 10px 12px;
+  background: #fffdf6;
+  color: #2a2f2c;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+  z-index: 2;
+}
+.states h1 {
+  margin: 0 0 2px;
+  font: 700 16px var(--display);
+  letter-spacing: 0.03em;
+}
+.states p {
+  margin: 0 0 8px;
+  color: #59605c;
+}
+.states ol {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.states button {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid #d6d3c8;
+  border-radius: 3px;
+  background: #fff;
+  color: #2a2f2c;
+  text-align: left;
+  font: 500 13px var(--body);
+  cursor: pointer;
+}
+.states button[aria-current="true"] {
+  border-color: #2a2f2c;
+  box-shadow: inset 3px 0 0 #c99a00;
+}
+.states .note {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid #e5e2d8;
+  color: #59605c;
+}
+@media (max-width: 600px) {
+  #phoneBtn {
+    display: none;
+  }
+}
+.states details summary {
+  cursor: pointer;
+  color: #59605c;
+}
+@media (max-width: 700px) {
+  .states {
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+  .states ol {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .states p,
+  .states .note {
+    display: none;
+  }
+}
+
+/* ---------- the prototype's additions ---------- */
+.transport .amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 1 140px;
+}
+.transport .amount input {
+  min-width: 60px;
+}
+.transport .amount output {
+  min-width: 36px;
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* help: a question mark that opens a short note */
+.help {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--dim);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.help svg {
+  width: 16px;
+  height: 16px;
+}
+.mode-tabs .help {
+  margin: auto 0 auto auto;
+}
+.mix-help {
+  grid-column: 4;
+  justify-self: end;
+}
+.inputs header .help {
+  margin-left: -4px;
+}
+.help-pop {
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #1b221f;
+  color: var(--ink);
+  font: 400 13px / 1.45 var(--body);
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.help-pop b {
+  color: var(--gold);
+  font-weight: 600;
+}
+/* by its button where the browser can anchor it; in the middle of the screen elsewhere */
+@supports (position-area: block-end) {
+  .help-pop {
+    inset: auto;
+    margin: 6px;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+}
+@media (hover: hover) {
+  .help:hover {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .help-pop:popover-open {
+    animation: in 0.12s ease-out;
+  }
+}
+/* Simple, Full and Board: tabs under the title */
+.mode-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.mode-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font: 700 14px var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.mode-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--gold);
+}
+.mode-tabs .lab {
+  padding: 0 4px;
+  border: 1px solid rgba(242, 194, 48, 0.55);
+  border-radius: 3px;
+  color: var(--gold);
+  font-size: 11px;
+  text-transform: none;
+}
+@media (hover: hover) {
+  .mode-tabs button:hover {
+    color: var(--ink);
+  }
+}
+/* the board: wider window, its own scrolling */
+.win.board-mode {
+  width: calc(100vw - 24px);
+}
+@media (min-width: 900px) {
+  /* wide, but clear of the prototype's card on the left */
+  .win.board-mode {
+    width: min(980px, calc(100vw - 372px));
+  }
+}
+/* the phone's drawer is half the screen: the sliders get the room */
+.drawer #scope,
+.drawer .simple-intro,
+.drawer .simple-help,
+.drawer .board-note {
+  display: none;
+}
+.board-mode .rack {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.board-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 0;
+}
+.board-bar select {
+  flex: 0 0 160px;
+  height: 26px;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  background: transparent;
+}
+.board-note {
+  flex: 1;
+  margin: 6px 10px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.board-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background-image: radial-gradient(rgba(244, 241, 230, 0.08) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.board {
+  position: relative;
+}
+.board .cables {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cables path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.cables .sound {
+  stroke: var(--gold);
+  opacity: 0.75;
+}
+.cables .drag {
+  stroke: var(--gold);
+  stroke-width: 2.5;
+  opacity: 1;
+}
+.cables .control {
+  stroke: var(--ink);
+  opacity: 0.45;
+  stroke-dasharray: 5 4;
+}
+.node {
+  position: absolute;
+  background: rgba(32, 40, 37, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  font-size: 12px;
+}
+.node.control {
+  box-shadow:
+    inset 2px 0 0 rgba(244, 241, 230, 0.18),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.node.end {
+  border-color: rgba(242, 194, 48, 0.55);
+}
+.node.dragging {
+  z-index: 1;
+  border-color: var(--gold);
+}
+.node-head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 28px;
+  padding: 6px 14px 0 8px;
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.node-head b {
+  font: 700 14px var(--display);
+}
+.node-head span {
+  color: var(--dim);
+}
+.node-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.node-remove svg {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: hover) {
+  .node-remove:hover {
+    color: var(--alarm);
+  }
+}
+.jack::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+/* a drag on the board never selects the page's text */
+.board,
+body:has(.board.wiring) {
+  user-select: none;
+}
+/* while a cable is dragged: where it can go lights up, the rest steps back */
+.wiring .sock.ok .jack {
+  border-color: var(--gold);
+  background: rgba(242, 194, 48, 0.35);
+}
+.wiring .sock.no {
+  opacity: 0.4;
+}
+.wiring .sock.ok.over {
+  background: rgba(242, 194, 48, 0.14);
+  color: var(--ink);
+}
+/* a socket's whole row is a target, and picks up the cable plugged into it */
+.sock {
+  cursor: pointer;
+  touch-action: none;
+  position: relative;
+  height: 20px;
+  padding-left: 12px;
+  line-height: 20px;
+  color: var(--dim);
+}
+.jack {
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border: 2px solid var(--dim);
+  border-radius: 50%;
+  background: var(--plate);
+}
+.jack.out {
+  top: 14px;
+  cursor: crosshair;
+  touch-action: none;
+  left: auto;
+  right: -5px;
+  border-color: var(--gold);
+}
+.simple-intro {
+  margin: 6px 10px 2px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.simple-sec {
+  margin: 6px 8px;
+  padding: 6px 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.simple-sec h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: 700 13px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.simple-sec h3 svg {
+  color: var(--gold);
+}
+.simple-help {
+  margin: 2px 0 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.simple-sec .knob {
+  grid-template-columns: 96px 1fr 76px;
+}
+.simple-sec .knob .choice {
+  grid-column: 2 / 4;
+}
+/* the signal map: the patch at a glance */
+.map {
+  margin: 6px 8px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.16);
+  font-size: 12px;
+}
+.map summary {
+  cursor: pointer;
+  font: 700 13px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.map-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2px 4px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.map summary + .map-line {
+  margin-top: 6px;
+}
+.map-node {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+.map-node > .dot {
+  display: none;
+}
+.map button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 12px var(--body);
+  cursor: pointer;
+  text-align: left;
+}
+.map-mod {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-left: 3px;
+  padding-left: 5px;
+  border-left: 1px dashed var(--dim);
+  color: var(--dim);
+}
+.map-mod button {
+  color: var(--gold);
+  font-weight: 500;
+}
+.map-arrow {
+  margin-top: 2px;
+  color: var(--dim);
+}
+.map .ref {
+  color: var(--dim);
+}
+.map .ref.out {
+  color: var(--ink);
+  font-weight: 600;
+}
+.map .loose {
+  color: var(--alarm);
+}
+.map-key {
+  margin: 4px 0 0;
+  color: var(--dim);
+}
+@media (hover: hover) {
+  .map button:hover {
+    text-decoration: underline;
+  }
+}
+/* a wired knob says what the wire does, under its slider */
+.wired-line {
+  grid-column: 2 / -1;
+  margin: -4px 0 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.wired-line b {
+  color: var(--gold);
+  font-weight: 500;
+}
+.knob .plug {
+  justify-self: start;
+  color: var(--dim);
+}
+/* what moves a knob, apart from what makes sound: an icon, and a muted edge */
+.mod.control {
+  box-shadow: inset 2px 0 0 rgba(244, 241, 230, 0.18);
+}
+.mod .kind-icon {
+  color: var(--dim);
+}
+.knob .label {
+  color: var(--dim);
+}
+.shapes {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-column: 2 / 4;
+  display: flex;
+  gap: 4px;
+}
+.shapes button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--dim);
+  cursor: pointer;
+}
+.shapes button[aria-pressed="true"] {
+  border-color: rgba(242, 194, 48, 0.55);
+  color: var(--gold);
+}
+.shapes svg {
+  width: 26px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+@media (hover: hover) {
+  .shapes button:hover {
+    color: var(--ink);
+  }
+}
+button.tag {
+  border: 0;
+  cursor: pointer;
+}
+.mod-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.mod-foot span {
+  flex: 1;
+}
+.mod.out > .head {
+  cursor: default;
+}
+.mod .head .flow .loose {
+  color: var(--alarm);
+}
+.empty-note {
+  margin: 8px 10px;
+  color: var(--dim);
+}
+.ins select {
+  height: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  background: transparent;
+}
+.mix .level {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mix .level output {
+  min-width: 44px;
+}
+.drive {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.drive .btn {
+  touch-action: none;
+  user-select: none;
+}
+.drive .btn.held {
+  background: var(--gold);
+  color: #161614;
+}
+#repeatBtn[aria-pressed="true"] {
+  border-color: rgba(242, 194, 48, 0.55);
+  color: var(--gold);
+}
+#repeatBtn[hidden] {
+  display: none;
+}
+#scope {
+  display: block;
+  width: 100%;
+  height: 36px;
+  border-top: 1px solid var(--line);
+  opacity: 0.8;
+}
+.states .volume {
+  display: grid;
+  grid-template-columns: auto 1fr 40px;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 8px;
+}
+.states .volume input {
+  accent-color: #c99a00;
+}
+.states #reopenBtn {
+  margin-bottom: 6px;
+}
+.states #reopenBtn[hidden] {
+  display: none;
+}

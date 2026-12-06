@@ -1,8 +1,8 @@
-// The studio's help: a question mark beside a part of the panel opens a short note on what it is and how to use it.
-// It uses the browser's own popover (`popovertarget`), so it opens, closes on Esc or a click outside, and keeps focus
-// right with no script; where the browser can anchor a popover it sits by its button, elsewhere in the middle.
+// The studio's help notes, which Help.svelte opens beside a question mark. The browser's own popover opens and closes
+// them, so they need no script; where the browser can anchor a popover it sits by its button, elsewhere in the middle.
 
-const HELP = {
+/** each note: the label a screen reader gives its question mark, and the note itself */
+export const HELP = {
   tabs: {
     label: 'the three tabs',
     html: '<b>Simple</b> is a ready-made synth: move the sliders, no wiring. <b>Full</b> shows the same sound as modules and the wires between them, and lets you change what goes where. <b>Board</b> draws those modules and wires as boxes and cables, and you wire by dragging cables. Knob values are set in Full.',
@@ -32,11 +32,3 @@ const HELP = {
     html: 'The same sound as boxes and cables. Each box is a module; a cable runs from its output on the right to a socket on another box’s left. Solid gold cables carry sound, dashed ones move a knob. <b>To wire</b>, drag from an output to a socket: the sockets that can take it light up. <b>To move or remove a cable</b>, pick it up by the socket it plugs into and drop it on another socket, or anywhere else to unplug it. Drag a box by its name; its x removes it.',
   },
 };
-
-/** a question mark that opens the note for `key`; the title is the fallback where popovers aren't supported */
-export function help(key) {
-  const { label, html } = HELP[key];
-  const id = `help-${key}`;
-  const plain = html.replace(/<[^>]+>/g, '');
-  return `<button type="button" class="help" popovertarget="${id}" aria-label="Help: ${label}" title="${plain}" style="anchor-name: --${id}"><i data-lucide="circle-help"></i></button><div id="${id}" popover class="help-pop" style="position-anchor: --${id}">${html}</div>`;
-}
