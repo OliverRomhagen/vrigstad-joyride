@@ -31,6 +31,7 @@ const SHOVE_REACH_M = 1.1,
   SHOVE_PUSH_M = 1.6,
   SHOVE_COOL_S = 1.5; // on foot within reach: pushes you this far, then waits this long before the next shove
 export const SHOVE_HP = 5; // health a shove takes
+export const MAD_SHOUT_GAP_S = 6; // the crowd shouts after a knock-down at most this often (s): a car through a group gets one shout, not a queue of them
 const MAD_LINES = [
     '”Aj! Va fan gör du?!”',
     '”Hörru! Kör du på folk, din dåre?!”',
@@ -116,6 +117,7 @@ export class Crowd {
   private npcX = 1e9; // where the player was at the last spawn check (m)
   private npcZ = 1e9;
   private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
+  private shoutT = 0; // s until someone knocked down can shout again
 
   constructor(g: CrowdDeps) {
     this.g = g;
@@ -311,7 +313,10 @@ export class Crowd {
       if (d < apart && d > 0.01) {
         if (hit?.(n, c)) {
           // knocked over by your car: angry once they're up (another hit starts the time again)
-          if (n.mad <= 0) sayLater(this.line(MAD_LINES));
+          if (n.mad <= 0 && this.shoutT <= 0) {
+            sayLater(this.line(MAD_LINES));
+            this.shoutT = MAD_SHOUT_GAP_S;
+          }
           n.mad = MAD_S;
           n.down = true;
           return;
@@ -364,6 +369,7 @@ export class Crowd {
     const { npcs } = this,
       { scene } = this.g;
     this.npcT -= dt;
+    this.shoutT -= dt;
     if (this.npcT <= 0) {
       this.npcT = 0.4;
       const jump = Math.hypot(T.x - this.npcX, T.z - this.npcZ) > 120;

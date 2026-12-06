@@ -574,7 +574,7 @@ const drawStars = hud.drawStars.bind(hud), drawMini = hud.drawMini.bind(hud), up
 drawStars();
 function drawHealth() { hud.drawHealth(health.hp, game.inCar && game.pcar ? game.pcar.dmg : null); }
 // the title card (Gripen!, Däckad!) stays up this long
-function titleCard(title: string, msg: string) { hud.showTitleCard(title, msg); game.titleCardT = 3; }
+function titleCard(title: string, msg: string) { hud.showTitleCard(title, msg); game.titleCardT = 3; loop.dropLater(); }   // what was waiting to be said no longer fits where the card puts you
 
 // ---------- coordinates under the minimap: ?debug=coords or the console's coords, a tap copies an ?at= link (src/game/coords-line.ts) ----------
 const coordsLine = new CoordsLine({ el: $('coords'), roads, where: spotNow, location, clipboard: navigator.clipboard, shown: new URLSearchParams(location.search).get('debug') === DebugView.COORDS });

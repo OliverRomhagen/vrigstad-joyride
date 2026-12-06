@@ -207,6 +207,11 @@ export class GameLoop {
     this.laterLines.push(line);
   };
 
+  /** Drops the lines still waiting: a title card (Gripen!, Däckad!) moves the player, so what was about to be said no longer fits. */
+  dropLater() {
+    this.laterLines.length = 0;
+  }
+
   start() {
     const { canvas } = this.g;
     addEventListener('resize', this.resize);

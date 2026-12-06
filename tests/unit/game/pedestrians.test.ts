@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { Crowd, type CrowdDeps, MAD_GIVE_UP_M, MAD_S, type Npc, type PersonMesh, SHOVE_HP } from '#game/pedestrians';
+import {
+  Crowd,
+  type CrowdDeps,
+  MAD_GIVE_UP_M,
+  MAD_S,
+  MAD_SHOUT_GAP_S,
+  type Npc,
+  type PersonMesh,
+  SHOVE_HP,
+} from '#game/pedestrians';
 import type { CarBody } from '#game/sim/car-body';
 import type { BuildingIndex } from '#world/buildings';
 import type { RoadLine } from '#world/roads';
@@ -109,6 +118,23 @@ describe('pedestrians you drive into', () => {
     expect(w.n.mad).toBe(MAD_S);
     expect(w.later).toHaveLength(1); // after the police line, not over it
     expect(w.toasts).toHaveLength(0);
+  });
+
+  it('shout once for a car through a group, not once each', () => {
+    const w = crowd();
+    w.cars.push(car(30, 1));
+    w.drive.inCar = true;
+    w.drive.knocks = true;
+    const second: Npc = { ...w.n, x: 31, mesh: mesh() };
+    w.c.npcs.push(second);
+    w.run(0.05);
+    expect(w.n.down && second.down).toBe(true);
+    expect(second.mad).toBe(MAD_S); // both angry
+    expect(w.later).toHaveLength(1);
+    w.run(MAD_SHOUT_GAP_S);
+    w.c.npcs.push({ ...w.n, down: false, mad: 0, x: 30, mesh: mesh() });
+    w.run(0.05);
+    expect(w.later).toHaveLength(2); // the next knock-down, once the gap is over
   });
 
   it("stay calm when a car's hit doesn't knock them over: too slow, another car's, or no ragdoll free", () => {
