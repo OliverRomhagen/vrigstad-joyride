@@ -1,4 +1,4 @@
-# Sound studio: a working prototype of the rack
+# Sound studio: a working prototype
 
 A working prototype of the sound studio ([#581](https://github.com/OliverRomhagen/vrigstad-joyride/issues/581)), the lab panel where a sound is built from modules, played, nudged and copied as code. Pick a starting board, press Play, turn the knobs and hear it change. Every sound is made live in Web Audio from a patch, with no recordings. It follows the audio plan ([audio.md](../audio.md), "The studio") and the panels plan ([panels.md](../panels.md)), and plays patches in the format of [#1092](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1092), so a sound tuned here pastes into the game's code. It is a tool for finding the sounds and trying the rack, not the game's studio: that one is a Svelte panel behind `?lab=sound-studio`, and this page goes once it exists.
 
@@ -12,24 +12,20 @@ Start with the volume low: a soft clip stops anything past full scale, but headp
 
 ## What it does
 
-Three tabs under the title show the same sound three ways:
+Two tabs under the title work on the same sound: **Simple** tunes it, the **Board** builds it.
 
-- **Simple:** sliders for every sound. A synth sound (Laser, Blip, Thud, Whoosh, Ping, Hum, Alarm, Plain) shows the synth: two tones and a noise with grit, a filter with a sweep, an echo, a volume envelope, a pitch bend, a wobble, and a pitch that can follow a game value, built as an ordinary patch (`simple.js`). Any other sound shows its main controls, as Logic's Smart Controls do: each rack board has a handful (the engine's idle and top pitch, roughness, exhaust boom, combustion, wind…), each moving several knobs together and read back from the patch, so Simple, Full and the board always agree. A sound built by hand gets each module's main knob. One board menu serves every tab: Synth, Rack, and My sounds.
-- **Full:** the rack below, with every module and wire. Opening it from Simple keeps the sound, so it is also the way to see how the synth is wired and change it; going back to Simple returns to the synth's own sliders.
-- **Board (early):** the patch drawn as modules on a board, with a cable from each output to the socket it plugs into, solid for sound and dashed for what moves a knob. Drag from an output to a socket to wire, pick a cable up by its socket to move or unplug it, drag a module by its name; the sockets a cable can go to light up while it is in hand. Knob values are set in Full, and wiring by dragging is pointer-only: Full wires the same patch from the keyboard.
+- **Simple:** sliders for every sound. A synth sound (Laser, Blip, Thud, Whoosh, Ping, Hum, Alarm, Plain) shows the synth: two tones and a noise with grit, a filter with a sweep, an echo, a volume envelope, a pitch bend, a wobble, and a pitch that can follow a game value, built as an ordinary patch (`simple.js`). Any other sound shows its main controls, as Logic's Smart Controls do: each rack board has a handful (the engine's idle and top pitch, roughness, exhaust boom, combustion, wind…), each moving several knobs together and read back from the patch, so Simple and the board always agree. A sound built by hand gets each module's main knob.
+- **Board:** the patch as modules on a board, a cable from each output to the socket it plugs into, solid for sound and dashed for what moves a knob. Drag from an output to a socket to wire, pick a cable up by its socket to move or unplug it, drag a module by its name; the sockets a cable can go to light up while it is in hand. **Click a module** (or pick it from the panel's menu) and the panel beside the board shows it whole: what feeds it, its choices, every knob with its value, a plug or menu to wire it, its lock for Mutate, and a line saying what each wire does ("set by revs: 27 Hz to 200 Hz"). The panel's menus wire the patch from the keyboard as well as the cables do with a pointer. On a phone the board is too small to drag, so the panel alone builds the sound.
 
-The rest of this section is the Full tab.
+Around both:
 
-- **Nine starting boards:** Engine, Siren, No, Click, Crash, Gegga pop, Gegga splat, Kiosk bell, and Empty. The engine and the siren are the audio plan's; the rest are first guesses, to tune by ear.
-- **Play.** A loop (the engine, the siren) plays until Stop, and a knob moves it while it plays. A one-shot plays once, and again each time you let go of a knob, so you hear what you changed. Repeat plays it over and over while you turn the knobs.
-- **The game inputs.** A patch that reads the game (the engine) gets sliders for revs, throttle, speed and damage. Drive stands in for a car: hold the button, or W, to accelerate and S to brake, and the revs climb and drop through three gears as the plan describes.
-- **The signal map** at the top of the rack shows the patch at a glance: each chain of sound on one line, sources first, and under each module what moves its knobs (an envelope, an LFO, a game input), dashed. A chain that joins one already drawn ends with that module's name, dimmed. A name opens its module, and every board starts folded, so the map is the way in. It answers the first question someone new asks, "how does this tie together", from the UX designer's review.
-- **A wired knob says what its wire does**, under its slider: "set by revs: 45 Hz to 180 Hz" when a game input replaces the value, "+ hold each play: 0 up to 1 and back" when an envelope adds to it. A knob with nothing wired shows a plug to wire one, in place of an empty menu.
-- **What moves a knob looks apart from what makes sound:** game inputs, LFOs and envelopes have an icon (a gauge, a wave, a rising line) and a muted edge, and their row says what they move.
-- **The rack** draws each module from its kind's declaration (`kinds.js`), in signal order: knobs as sliders, choices as menus, a "from" menu beside each knob that a wire can move, and "In" beside each module that takes sound. A source that would close a loop without a delay is listed, but off. A wave or a filter type is a row of buttons, each drawing its shape, as synth plugins show them. Add a module of any kind, remove one, or switch the patch between loop and one-shot with its tag.
-- **Mutate** moves every unlocked number a random distance along its slider, up to the amount on the slider beside it: a few percent is a nudge, 100 % a new sound. Undo goes back one step. A game input's mapping starts locked, as it is the sound's contract with the game.
-- **Copy** gives the patch as `definePatch` code, with the format's constants, to paste into a PR.
-- **The scope** under the transport draws the output's wave.
+- **One sound menu** for both tabs: Synth, Rack (Engine, Siren, No, Click, Crash, Gegga pop, Gegga splat, Kiosk bell, Empty) and My sounds. **New** starts from the plain synth tone in Simple, an empty patch on the board.
+- **Playback:** one-shot or loop, the sound's length, and the **pause** Repeat waits between plays, read at each repeat.
+- **Play.** A loop plays until Stop, and a knob moves it while it plays. A one-shot plays once, and again each time you let go of a slider. Repeat plays it over and over while you tweak.
+- **The game inputs.** A patch that reads the game (the engine) gets sliders for revs, throttle, speed and damage. Drive stands in for a car: hold the button, or W, to accelerate and S to brake, and the revs climb and drop through three gears.
+- **Mutate** moves every unlocked number a random distance along its slider, up to the amount beside it: a few percent is a nudge, 100 % a new sound. Undo goes back one step. A game input's mapping starts locked, as it is the sound's contract with the game.
+- **Copy** gives the patch as `definePatch` code, with the format's constants, to paste into a PR. **Save** keeps it in this browser.
+- **The scope** in the transport draws the output's wave; **question marks** explain each part.
 
 The mix strip (bus, priority, level) is kept with the patch and copied, but this page plays every sound flat through one master: the buses, distances, voices and priorities are the game's player's (#580).
 
@@ -40,10 +36,10 @@ The logic is plain JavaScript with no DOM, so the game's studio (#581) can take 
 - `kinds.js`: the module kinds, a copy of `src/game/sim/sounds/kinds.ts` from #1092 in plain JavaScript. Change both together while the prototype lives.
 - `boards.js` and `simple.js`: the rack's starting boards, and the Simple synth with its own, both in the format.
 - `player.js`: a sketch of #580's player: each kind's Web Audio nodes, wires into knobs (an input replaces the knob's value, an LFO or an envelope adds to it), envelopes, variation rolled per play, knob changes while a loop plays, and a soft clip on the master.
-- `logic.js`: the rack's rules as pure functions of a patch: signal order, what may plug into what, each knob's slider and taper, what a wire does in words, the signal map and the patch as code.
+- `logic.js`: the studio's rules as pure functions of a patch: signal order, what may plug into what, each knob's slider and taper, what a wire does in words, the macros behind Simple's controls and the patch as code.
 - `board.js`: the board's layout: sockets, sizes and the columns modules start in.
-- `studio.svelte.js`: the store, a class with `$state` fields: the patch, the modes, playing, Undo, Mutate, Drive and Copy. Every view reads it and calls it.
-- `ui/`: the components, one per part of the window (`App`, `Simple`, `Rack` with `SignalMap`, `Module` and `KnobRow`, `Board`, `Mix`, `Inputs`, `Transport`, `Scope`, `Help`), and `studio.css`, one sheet for the page.
+- `studio.svelte.js`: the store, a class with `$state` fields: the patch, the tab, the selected module, playing, Undo, Mutate, Drive, Save and Copy. Every view reads it and calls it.
+- `ui/`: the components, one per part of the window (`App`, `Simple` with `SmartControls`, `Board` with `BoardPanel`, `KnobRow`, `InsRow` and `Choice`, `Playback`, `Mix`, `Inputs`, `Transport`, `Scope`, `SaveSound`, `Help`), and `studio.css`, one sheet for the page.
 - `help.js`: the notes the question marks open.
 - `saved.js`: the sounds saved in this browser, in IndexedDB.
 - The kinds include two the format doesn't have yet: **delay** (an echo with feedback, its time and feedback wireable, and a mix) and **shaper** (grit, a waveshaper with a drive). The siren's street slapback and the buzzer's rasp use them; #1092's format would take them as kinds of its own.
@@ -64,7 +60,7 @@ Where the modules stop: hits that should be random (a crumple, glass, an engine'
 - **Not in the game.** It can't follow your car, and nothing it makes is heard in the game until the patch is pasted into the code.
 - **Saved in this browser only.** Save keeps a sound in IndexedDB under a name (the same name replaces it), and the board menu lists it under My sounds; the save popover loads and deletes them. Another browser, another device or cleared site data doesn't have them: Copy is still the way to put a sound in the game.
 - **One stylesheet.** `studio.css` came over from the plain page whole; in the game each component keeps its own styles.
-- **The phone drawer** shows the rack, Play, Mutate and Undo, and hides the input sliders: drive to move the engine. Repeat, Mutate's amount and the mix are desktop only.
+- **The phone drawer** shows Simple and the board's panel (not the board itself), Play, Mutate and Undo, and hides the input sliders: drive to move the engine. Repeat, Mutate's amount and the mix are desktop only.
 - **No commands.** In the game, every action in the rack runs a `sound` or `tune set` command (decision 1 below); here they change the patch directly.
 
 ## Decisions it raises

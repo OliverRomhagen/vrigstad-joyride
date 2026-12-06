@@ -171,59 +171,6 @@ export function wireParts(patch, name, knob, wire) {
   return [{ text: '+ the sound of ' }, by, { text: ', added to it' }];
 }
 
-/** the modules a module's sound comes from, and where it goes (a module, `out`, or `module · knob`) */
-export function flowOf(patch, name) {
-  return {
-    ins: patch.wires.filter(w => w.to === name && !w.knob).map(w => w.from),
-    to: patch.wires.filter(w => w.from === name).map(w => (w.knob ? `${w.to} · ${w.knob}` : w.to)),
-  };
-}
-
-/**
- * The signal map: each chain of sound as one line, sources first. A line's `nodes` are drawn joined by arrows, unless
- * it is a group of single sources (`alts`) that all join the same module; `end` is `out`, a module drawn earlier, or
- * null when the chain goes nowhere. `movers(name)` lists what moves a module's knobs.
- */
-export function signalLines(patch) {
-  const signals = ordered(patch).filter(n => isSignal(patch, n));
-  const soundOut = n => patch.wires.filter(w => w.from === n && !w.knob && (w.to === OUT || isSignal(patch, w.to)));
-  const placed = new Set();
-  const lines = [];
-  for (const first of signals) {
-    if (placed.has(first)) continue;
-    const line = { nodes: [], end: null, also: [] };
-    let cur = first;
-    for (;;) {
-      line.nodes.push(cur);
-      placed.add(cur);
-      const [next, ...rest] = soundOut(cur).map(w => w.to);
-      line.also.push(...rest);
-      if (!next) break;
-      if (next === OUT || placed.has(next)) {
-        line.end = next;
-        break;
-      }
-      cur = next;
-    }
-    const last = lines.at(-1);
-    if (last?.alts && line.nodes.length === 1 && last.end === line.end) last.alts.push(line.nodes[0]);
-    else
-      lines.push(line.nodes.length === 1 && line.end && line.end !== OUT ? { ...line, alts: [line.nodes[0]] } : line);
-  }
-  return lines;
-}
-export const movers = (patch, name) =>
-  patch.wires
-    .filter(w => w.to === name && w.knob)
-    .map(w => ({
-      from: w.from,
-      knob: w.knob,
-      by: patch.wires.filter(x => x.to === w.from && x.knob).map(x => x.from),
-    }));
-/** controls that move nothing yet */
-export const looseControls = patch =>
-  ordered(patch).filter(n => !isSignal(patch, n) && !patch.wires.some(w => w.from === n));
-
 // ---------- the patch as code, to paste into a PR ----------
 const CONSTS = {
   kind: ['KIND', KIND],
@@ -284,11 +231,11 @@ export function newModule(kind) {
 }
 
 // ---------- Simple controls for any sound: a board's macros, or each module's main knob ----------
-/** every knob a macro moves is in the patch: a module Full removed hides the macros that moved it */
+/** every knob a macro moves is in the patch: a module removed on the board hides the macros that moved it */
 export const macroFits = (patch, macro) =>
   macro.targets.every(t => patch.modules[t.module] && MODULE_KINDS[patch.modules[t.module].kind].knobs[t.knob]);
 
-/** where a macro sits, 0 to 1, read back from its first knob: Simple, Full and the board always agree */
+/** where a macro sits, 0 to 1, read back from its first knob: Simple and the board always agree */
 export function macroShare(patch, macro) {
   const t = macro.targets[0];
   const sc = scaleOf(patch, t.module, t.knob);

@@ -21,8 +21,8 @@ const text = spec => fmt(studio.simple[spec.key], spec.unit === '' && spec.max =
   <SmartControls {studio} />
 {:else}
   <p class="simple-intro">
-    A synth with no wiring: every knob is here. Full shows this same sound as modules and wires, to change what goes
-    where.
+    A synth with no wiring: every knob is here. The board shows this same sound as modules and wires, to change what
+    goes where.
   </p>
   {#each SIMPLE_SECTIONS as section (section.title)}
     {@const Icon = ICONS[section.icon]}

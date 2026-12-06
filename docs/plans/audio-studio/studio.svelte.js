@@ -1,6 +1,6 @@
 // fallow-ignore-file unused-class-member -- the components call the store through the studio prop, which Fallow cannot follow into .svelte files
 // The studio's state and what its controls do, as one store the components read and call. The patch is reactive
-// state, so every view (Simple, Full, Board) redraws itself when it changes; the player gets a plain snapshot of it,
+// state, so both views (Simple and the board) redraws itself when it changes; the player gets a plain snapshot of it,
 // as Web Audio needs plain data. In the game this becomes the studio's panel store (#581), on the panels store (#1084).
 import { SvelteSet } from 'svelte/reactivity';
 import { BOARDS } from './boards.js';
@@ -20,8 +20,8 @@ import { Player, patchLength } from './player.js';
 import { deleteSound, listSounds, saveSound } from './saved.js';
 import { buildSimplePatch, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
-/** the three ways to build a sound: a fixed synth with sliders only, the rack of modules and wires, and the board */
-export const MODE = { SIMPLE: 'simple', FULL: 'full', BOARD: 'board' };
+/** the two ways to work on a sound: tuning it with sliders, and building it on the board */
+export const MODE = { SIMPLE: 'simple', BOARD: 'board' };
 
 /** where Mutate's amount starts: each unlocked knob moves at most this share of its slider, a gentle nudge */
 const MUTATE_START = 0.06;
@@ -52,7 +52,7 @@ const NO_STORAGE =
 export class Studio {
   mode = $state(MODE.SIMPLE);
   boardId = $state(SIMPLE_BOARDS[0].id);
-  /** the Simple board the synth started from, kept while Full and the board pick their own */
+  /** the Simple board the synth started from, kept while the board picks its own */
   simpleId = $state(SIMPLE_BOARDS[0].id);
   /** the sound is the Simple synth's, built from its settings; otherwise it is a rack patch */
   isSynth = $state(true);
@@ -67,8 +67,8 @@ export class Studio {
   locks = new SvelteSet();
   /** `module.knob`, or a Simple slider's key, that the last Mutate moved */
   changed = new SvelteSet();
-  /** the rack's open modules */
-  open = new SvelteSet();
+  /** the module the board's panel shows, or `out`, or null */
+  selected = $state(null);
   /** `module.knob` whose "from" menu is open though nothing is wired yet */
   wiring = new SvelteSet();
   /** where each module was dragged on the board, kept while the board stays */
@@ -87,7 +87,7 @@ export class Studio {
   mapOpen = $state(true);
   mixOpen = $state(false);
   inputsOpen = $state(true);
-  /** back in Simple with a sound Full changed: Simple can't show it, so it says so instead of rebuilding it */
+  /** back in Simple with a synth sound the board changed: Simple can't show it, so it says so instead of rebuilding it */
   simpleChanged = $state(false);
   amount = $state(Math.round(MUTATE_START * 100));
   /** the pause between repeats of a one-shot (s), read at each repeat, so a change is heard on the next one */
@@ -289,7 +289,7 @@ export class Studio {
     }
     this.simpleChanged = false;
     this.changed.clear();
-    this.open.clear();
+    this.selected = null;
     this.wiring.clear();
     // a game input's mapping is the sound's contract with the game: Mutate leaves it alone until you unlock it
     this.locks.clear();
@@ -299,7 +299,7 @@ export class Studio {
     this.copyText = '';
     if (wasLooping && this.patch.isLoop) this.play();
   }
-  /** a fresh start: the plain synth tone in Simple, an empty patch in Full and on the board */
+  /** a fresh start: the plain synth tone in Simple, an empty patch on the board */
   newSound() {
     const simple = this.mode === MODE.SIMPLE;
     this.loadBoard(simple ? 'plain' : 'empty');
@@ -373,17 +373,13 @@ export class Studio {
         if (!this.simpleChanged) this.patch = synth;
       }
       this.status = this.simpleChanged
-        ? 'This synth sound was changed in Full or on the board: Simple shows its main controls.'
+        ? 'This synth sound was changed on the board: Simple shows its main controls.'
         : this.isSynth
           ? 'Simple: the synth as you left it.'
           : 'Simple: the main controls of this sound, each moving several of its knobs.';
-    } else if (mode === MODE.BOARD) {
-      this.status =
-        'Board: drag from an output to a socket to wire; pick a cable up by its socket to move or remove it.';
     } else {
-      this.open.clear();
       this.wiring.clear();
-      this.status = 'Full: the same sound as modules and wires. The signal map shows what goes where.';
+      this.status = 'Board: click a module for its knobs; drag from an output to a socket to wire.';
     }
     if (from === MODE.SIMPLE && this.isSynth) this.locks.clear();
   }
@@ -409,7 +405,7 @@ export class Studio {
   }
 
   // ---------- Simple: the synth's sliders ----------
-  /** Simple's way back from a sound Full changed: the synth's own sliders again, as one step for Undo */
+  /** Simple's way back from a synth sound the board changed: the synth's own sliders again, as one step for Undo */
   startFromSliders() {
     this.remember();
     this.stopAll();
@@ -439,7 +435,10 @@ export class Studio {
     this.audition();
   }
 
-  // ---------- Full: knobs, choices and wires ----------
+  // ---------- the board: the selected module, knobs, choices and wires ----------
+  select(name) {
+    this.selected = name;
+  }
   /** moves a knob; a playing loop follows (or starts again when you let go, for a knob it can't move while playing) */
   setKnob(name, knob, value) {
     const m = this.patch.modules[name];
@@ -495,7 +494,7 @@ export class Studio {
     while (this.patch.modules[`${kind}-${i}`]) i++;
     const name = `${kind}-${i}`;
     this.patch.modules[name] = newModule(kind);
-    this.open.add(name);
+    this.selected = name;
     this.edited(
       `Added ${name}. ${MODULE_KINDS[kind].output === 'signal' ? 'Wire it into a module or out to hear it.' : 'Plug it into a knob to use it.'}`,
     );
@@ -506,6 +505,7 @@ export class Studio {
     this.patch.wires = this.patch.wires.filter(w => w.from !== name && w.to !== name);
     if (this.patch.variation) this.patch.variation = this.patch.variation.filter(v => v.module !== name);
     delete this.boardPos[name];
+    if (this.selected === name) this.selected = null;
     this.edited(`Removed ${name} and its wires. Undo brings it back.`);
   }
   /** plugs `from` into `to`: its sound input (`in`) or one of its knobs; a knob takes one wire, so it replaces the old */

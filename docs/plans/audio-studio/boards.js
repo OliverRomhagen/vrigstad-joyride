@@ -407,7 +407,7 @@ const empty = { modules: {}, wires: [], isLoop: false, mix: UI_MIX };
 
 // ---------- each rack board's Simple controls ----------
 // A control is a plain-language slider that moves one or more knobs together, each between two values, as Logic's
-// Smart Controls do. Its place is read back from its first knob, so Simple, Full and the board always agree.
+// Smart Controls do. Its place is read back from its first knob, so Simple and the board always agree.
 const to = (module, knob, from, end) => ({ module, knob, from, to: end });
 const both = (prefixes, part, knob, from, end) => prefixes.map(p => to(`${p}${part}`, knob, from, end));
 const CHIME = ['ding', 'dong'];

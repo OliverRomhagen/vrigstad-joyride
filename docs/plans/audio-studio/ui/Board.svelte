@@ -1,7 +1,7 @@
 <!--
   The Board tab: the patch as boxes with sockets, joined by cables. Drag from an output to a socket to wire; pick a
   cable up by its socket to move it, or drop it anywhere else to unplug it; drag a box by its name. A pointer is the
-  way in: the rack in Full is the same patch for the keyboard.
+  way in for wiring; the panel's menus do the same from the keyboard.
 -->
 <script>
 import X from '@lucide/svelte/icons/x';
@@ -9,6 +9,7 @@ import { cablePath, defaultPositions, HEAD_H, heightOf, NODE_W, OUT_Y, PAD, ROW_
 import { MODULE_KINDS, OUT, OUTPUT } from '../kinds.js';
 import { wireRefusal } from '../logic.js';
 import AddModule from './AddModule.svelte';
+import BoardPanel from './BoardPanel.svelte';
 import Help from './Help.svelte';
 
 let { studio } = $props();
@@ -85,6 +86,7 @@ function pickUp(e, name, socket) {
       ? patch.wires.filter(w => w.to === name && !w.knob).at(-1)
       : patch.wires.find(w => w.to === name && w.knob === socket);
   if (wire) takeCable(e, wire.from, $state.snapshot(wire));
+  else studio.select(name); // an empty socket: show the module's knobs
 }
 function moveCable(e) {
   if (!loose) return;
@@ -112,96 +114,114 @@ function dropNothing() {
   over = null;
 }
 
+/** a press on a box's head that moves less than this is a click, and opens its knobs (px) */
+const CLICK_SLOP_PX = 4;
 function takeBox(e, name) {
   if (e.button !== 0) return;
   e.currentTarget.setPointerCapture(e.pointerId);
-  dragging = { name, x: pos(name).x, y: pos(name).y, px: e.clientX, py: e.clientY };
+  dragging = { name, x: pos(name).x, y: pos(name).y, px: e.clientX, py: e.clientY, moved: false };
 }
 function moveBox(e) {
   if (!dragging) return;
   const { name, x, y, px, py } = dragging;
+  if (Math.hypot(e.clientX - px, e.clientY - py) < CLICK_SLOP_PX && !dragging.moved) return;
+  dragging.moved = true;
   studio.moveNode(name, Math.max(0, x + e.clientX - px), Math.max(0, y + e.clientY - py));
 }
-const dropBox = () => (dragging = null);
+function dropBox() {
+  if (dragging && !dragging.moved) studio.select(dragging.name);
+  dragging = null;
+}
 </script>
 
 <div class="board-bar">
   <p class="board-note">
-    Drag from an output (right) to a socket (left) to wire; pick a cable up by its socket to move or remove it. Drag a
-    module by its name. <Help key="board" />
+    Click a module for its knobs. Drag from an output (right) to a socket (left) to wire; pick a cable up by its socket
+    to move or remove it. <Help key="board" />
   </p>
   <AddModule {studio} />
 </div>
-<div class="board-wrap">
-  <div class={['board', { wiring: loose }]} bind:this={board} style="width: {size.w}px; height: {size.h}px">
-    <svg class="cables" width={size.w} height={size.h} aria-hidden="true">
-      {#each cables as cable (cable.key)}
-        <path class={cable.isControl ? 'control' : 'sound'} d={cable.d} />
-      {/each}
-      {#if looseCable}
-        <path class="drag" d={looseCable} />
-      {/if}
-    </svg>
-    {#each names as name (name)}
-      {@const module = patch.modules[name]}
-      {@const p = pos(name)}
-      {@const isControl = !!module && MODULE_KINDS[module.kind].output === OUTPUT.CONTROL}
-      <div
-        class={['node', { control: isControl, end: name === OUT, dragging: dragging?.name === name }]}
-        style="left: {p.x}px; top: {p.y}px; width: {NODE_W}px"
-      >
-        <!-- dragging a box is pointer-only; where a box sits changes nothing in the sound -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="node-head"
-          onpointerdown={e => takeBox(e, name)}
-          onpointermove={moveBox}
-          onpointerup={dropBox}
-          onpointercancel={dropBox}
-        >
-          <b>{name}</b><span>{module ? module.kind : 'the end, to its bus'}</span>
-          {#if module}
-            <button
-              class="node-remove"
-              type="button"
-              aria-label="Remove {name}"
-              onpointerdown={e => e.stopPropagation()}
-              onclick={() => studio.removeModule(name)}
-            >
-              <X />
-            </button>
-          {/if}
-        </div>
-        {#if module}
-          <!-- wiring by dragging is pointer-only; Full wires the same patch from the keyboard -->
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <i
-            class="jack out"
-            title="Drag from here to a socket: {isControl ? 'it moves a knob' : 'its sound'}"
-            onpointerdown={e => takeCable(e, name)}
-            onpointermove={moveCable}
-            onpointerup={dropCable}
-            onpointercancel={dropNothing}
-          ></i>
+<div class="board-area">
+  <div class="board-wrap">
+    <div class={['board', { wiring: loose }]} bind:this={board} style="width: {size.w}px; height: {size.h}px">
+      <svg class="cables" width={size.w} height={size.h} aria-hidden="true">
+        {#each cables as cable (cable.key)}
+          <path class={cable.isControl ? 'control' : 'sound'} d={cable.d} />
+        {/each}
+        {#if looseCable}
+          <path class="drag" d={looseCable} />
         {/if}
-        {#each socketsOf(patch, name) as socket (socket)}
-          {@const key = `${name}|${socket}`}
-          <!-- picking a cable up is pointer-only; Full unwires the same patch from the keyboard -->
+      </svg>
+      {#each names as name (name)}
+        {@const module = patch.modules[name]}
+        {@const p = pos(name)}
+        {@const isControl = !!module && MODULE_KINDS[module.kind].output === OUTPUT.CONTROL}
+        <div
+          class={[
+            'node',
+            {
+              control: isControl,
+              end: name === OUT,
+              dragging: dragging?.moved && dragging.name === name,
+              selected: studio.selected === name,
+            },
+          ]}
+          style="left: {p.x}px; top: {p.y}px; width: {NODE_W}px"
+        >
+          <!-- dragging a box is pointer-only; where a box sits changes nothing in the sound -->
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
-            class={['sock', { ok: refusals && !refusals[key], no: refusals?.[key], over: over === key }]}
-            title={refusals?.[key] ?? ''}
-            data-node={name}
-            data-socket={socket}
-            onpointerdown={e => pickUp(e, name, socket)}
-            onpointermove={moveCable}
-            onpointerup={dropCable}
-            onpointercancel={dropNothing}
+            class="node-head"
+            onpointerdown={e => takeBox(e, name)}
+            onpointermove={moveBox}
+            onpointerup={dropBox}
+            onpointercancel={dropBox}
           >
-            <i class="jack"></i>{socket === 'in' ? 'sound in' : socket}
+            <b>{name}</b><span>{module ? module.kind : 'the end, to its bus'}</span>
+            {#if module}
+              <button
+                class="node-remove"
+                type="button"
+                aria-label="Remove {name}"
+                onpointerdown={e => e.stopPropagation()}
+                onclick={() => studio.removeModule(name)}
+              >
+                <X />
+              </button>
+            {/if}
           </div>
-        {/each}
-      </div>
-    {/each}
+          {#if module}
+            <!-- wiring by dragging is pointer-only; the panel's menus wire the same patch from the keyboard -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <i
+              class="jack out"
+              title="Drag from here to a socket: {isControl ? 'it moves a knob' : 'its sound'}"
+              onpointerdown={e => takeCable(e, name)}
+              onpointermove={moveCable}
+              onpointerup={dropCable}
+              onpointercancel={dropNothing}
+            ></i>
+          {/if}
+          {#each socketsOf(patch, name) as socket (socket)}
+            {@const key = `${name}|${socket}`}
+            <!-- picking a cable up is pointer-only; the panel's menus unwire the same patch from the keyboard -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class={['sock', { ok: refusals && !refusals[key], no: refusals?.[key], over: over === key }]}
+              title={refusals?.[key] ?? ''}
+              data-node={name}
+              data-socket={socket}
+              onpointerdown={e => pickUp(e, name, socket)}
+              onpointermove={moveCable}
+              onpointerup={dropCable}
+              onpointercancel={dropNothing}
+            >
+              <i class="jack"></i>{socket === 'in' ? 'sound in' : socket}
+            </div>
+          {/each}
+        </div>
+      {/each}
+    </div>
   </div>
+  <BoardPanel {studio} />
 </div>

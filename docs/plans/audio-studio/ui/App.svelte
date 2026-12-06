@@ -19,7 +19,6 @@ import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
 import Mix from './Mix.svelte';
 import Playback from './Playback.svelte';
-import Rack from './Rack.svelte';
 import SaveSound from './SaveSound.svelte';
 import Simple from './Simple.svelte';
 import Transport from './Transport.svelte';
@@ -30,8 +29,7 @@ let { studio } = $props();
 const DRAWER_MAX_PX = 600;
 const TABS = [
   { mode: MODE.SIMPLE, label: 'Simple' },
-  { mode: MODE.FULL, label: 'Full' },
-  { mode: MODE.BOARD, label: 'Board', badge: 'early' },
+  { mode: MODE.BOARD, label: 'Board' },
 ];
 /** the Drive pedals on the keyboard */
 const PEDAL_KEYS = { w: 'gas', s: 'brake' };
@@ -96,8 +94,6 @@ const selectAll = el => {
             type="button"
             role="tab"
             aria-selected={studio.mode === tab.mode}
-            disabled={tab.mode === MODE.BOARD && drawer}
-            title={tab.mode === MODE.BOARD && drawer ? 'The board needs a bigger screen than a phone' : ''}
             onclick={() => studio.switchMode(tab.mode)}
           >
             {tab.label}
@@ -138,7 +134,7 @@ const selectAll = el => {
           class="btn wide"
           type="button"
           aria-label="New sound"
-          title="New sound: a plain tone in Simple, an empty patch in Full and on the board"
+          title="New sound: a plain tone in Simple, an empty patch on the board"
           onclick={() => studio.newSound()}
         >
           <Plus />
@@ -185,8 +181,6 @@ const selectAll = el => {
       <div class="rack">
         {#if studio.mode === MODE.SIMPLE}
           <Simple {studio} />
-        {:else if studio.mode === MODE.FULL}
-          <Rack {studio} />
         {:else}
           <Board {studio} />
         {/if}

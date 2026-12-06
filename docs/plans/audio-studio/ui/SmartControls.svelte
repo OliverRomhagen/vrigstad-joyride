@@ -1,7 +1,7 @@
 <!--
   Simple for any sound that isn't the synth's own: a rack board's main controls, each moving several of its knobs as
   Logic's Smart Controls do, or each module's main knob for a sound without them (one built by hand). They read the
-  patch, so Full and the board always agree with them.
+  patch, so the board always agrees with them.
 -->
 <script>
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -20,10 +20,7 @@ let knobs = $derived(macros.length ? [] : mainKnobs(studio.patch));
 
 {#if studio.simpleChanged}
   <div class="simple-changed" role="status">
-    <p>
-      This synth sound was changed in Full or on the board, so the synth’s sliders can’t show it. Below are its main
-      knobs.
-    </p>
+    <p>This synth sound was changed on the board, so the synth’s sliders can’t show it. Below are its main knobs.</p>
     <button class="btn" type="button" onclick={() => studio.startFromSliders()}>
       Start again from the synth sliders
     </button>
@@ -31,7 +28,7 @@ let knobs = $derived(macros.length ? [] : mainKnobs(studio.patch));
 {/if}
 {#if macros.length}
   <p class="simple-intro">
-    The main controls of this sound: each moves several of its knobs together. Full shows every knob.
+    The main controls of this sound: each moves several of its knobs together. The board shows every knob.
   </p>
   <section class="simple-sec">
     <h3><SlidersHorizontal />Controls</h3>
@@ -54,7 +51,7 @@ let knobs = $derived(macros.length ? [] : mainKnobs(studio.patch));
   </section>
 {:else if knobs.length}
   <p class="simple-intro">
-    This sound has no ready-made controls, so here is each module’s main knob. Full shows them all.
+    This sound has no ready-made controls, so here is each module’s main knob. The board shows them all.
   </p>
   <section class="simple-sec">
     <h3><SlidersHorizontal />Main knobs</h3>
@@ -76,5 +73,5 @@ let knobs = $derived(macros.length ? [] : mainKnobs(studio.patch));
     {/each}
   </section>
 {:else}
-  <p class="simple-intro">An empty sound: add modules in Full or on the board, and their main knobs show here.</p>
+  <p class="simple-intro">An empty sound: add modules on the board, and their main knobs show here.</p>
 {/if}

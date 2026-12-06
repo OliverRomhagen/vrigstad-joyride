@@ -9,7 +9,7 @@ export const HELP = {
   },
   tabs: {
     label: 'the three tabs',
-    html: '<b>Simple</b> is a ready-made synth: move the sliders, no wiring. <b>Full</b> shows the same sound as modules and the wires between them, and lets you change what goes where. <b>Board</b> draws those modules and wires as boxes and cables, and you wire by dragging cables. Knob values are set in Full.',
+    html: '<b>Simple</b> tunes a sound with sliders: the synth’s own, or a sound’s main controls. <b>Board</b> builds it: its modules as boxes, wired by cables you drag, and every knob of the module you click in the panel beside it.',
   },
   transport: {
     label: 'Play, Repeat and Mutate',
@@ -33,6 +33,6 @@ export const HELP = {
   },
   board: {
     label: 'the board',
-    html: 'The same sound as boxes and cables. Each box is a module; a cable runs from its output on the right to a socket on another box’s left. Solid gold cables carry sound, dashed ones move a knob. <b>To wire</b>, drag from an output to a socket: the sockets that can take it light up. <b>To move or remove a cable</b>, pick it up by the socket it plugs into and drop it on another socket, or anywhere else to unplug it. Drag a box by its name; its x removes it.',
+    html: 'The same sound as boxes and cables. Each box is a module; a cable runs from its output on the right to a socket on another box’s left. Solid gold cables carry sound, dashed ones move a knob. <b>To wire</b>, drag from an output to a socket: the sockets that can take it light up. <b>To move or remove a cable</b>, pick it up by the socket it plugs into and drop it on another socket, or anywhere else to unplug it. Click a box for its knobs in the panel; drag it by its name; its x removes it. The panel’s menus wire from the keyboard too.',
   },
 };
