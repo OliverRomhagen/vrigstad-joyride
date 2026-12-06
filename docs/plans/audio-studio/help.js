@@ -3,6 +3,10 @@
 
 /** each note: the label a screen reader gives its question mark, and the note itself */
 export const HELP = {
+  sequence: {
+    label: 'the sequencer',
+    html: 'Hear sounds together, in time: a shot and its hit, a crash and the glass after it. Each <b>lane</b> is a sound and the steps it plays on; light a step to play it there. <b>This sound</b> is the one you are editing, as it is at each step, so a change in Simple or on the board is heard on the next pass. <b>Step</b> is how long each step lasts (four make a beat), and Play loops the pattern until Stop. A loop sound in a lane plays for one step.',
+  },
   playback: {
     label: 'how it plays',
     html: '<b>One-shot</b> plays once and ends with its longest envelope: a click, a crash. <b>Loop</b> plays until Stop, its envelopes held at the top: an engine, a siren. For a one-shot, <b>pause</b> is how long Repeat waits after the sound ends before it plays again, so you can listen while you tweak.',
@@ -13,7 +17,7 @@ export const HELP = {
   },
   transport: {
     label: 'Play, Repeat, Mutate and the keys',
-    html: '<b>Play</b> plays the sound: a loop until you press Stop, a one-shot once. <b>Repeat</b> plays a one-shot over and over while you tune it, with the pause set in Playback. <b>Mutate</b> moves every unlocked knob a random distance, up to the amount beside it: a few percent tries variations of what you have, 100 % lands anywhere. A lock beside a knob keeps it as it is. <b>Undo</b> goes back one step. Keys, from anywhere but a text field: <b>Space</b> plays and stops, <b>R</b> repeats, <b>M</b> mutates, <b>L</b> switches loop and one-shot, <b>1</b> and <b>2</b> the tabs, <b>Ctrl Z</b> or <b>⌘ Z</b> undoes.',
+    html: '<b>Play</b> plays the sound: a loop until you press Stop, a one-shot once. <b>Repeat</b> plays a one-shot over and over while you tune it, with the pause set in Playback. <b>Mutate</b> moves every unlocked knob a random distance, up to the amount beside it: a few percent tries variations of what you have, 100 % lands anywhere. A lock beside a knob keeps it as it is. <b>Undo</b> goes back one step. Keys, from anywhere but a text field: <b>Space</b> plays and stops, <b>R</b> repeats, <b>M</b> mutates, <b>L</b> switches loop and one-shot, <b>1</b>, <b>2</b> and <b>3</b> the tabs, <b>Ctrl Z</b> or <b>⌘ Z</b> undoes.',
   },
 
   mix: {

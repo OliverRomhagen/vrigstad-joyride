@@ -254,16 +254,19 @@ class Voice {
   }
 
   /** a loop lets its envelopes fall, then ends; a one-shot already knows its end */
-  stop() {
+  /** lets a loop's envelopes fall, now or at `at` (the sequencer stops a loop at the end of its step) */
+  stop(at = this.ctx.currentTime) {
     if (!this.isLoop || this.stopping) return;
     this.stopping = true;
-    const now = this.ctx.currentTime;
+    const now = Math.max(at, this.ctx.currentTime);
+    const later = now > this.ctx.currentTime + 0.001;
     let longest = MIN_RELEASE_S;
     for (const { m, shape } of this.envelopes) {
       const release = knobValue(m, KNOB.RELEASE_S);
       longest = Math.max(longest, release);
       shape.offset.cancelScheduledValues(now);
-      shape.offset.setValueAtTime(shape.offset.value, now);
+      // a stop ahead of time finds the envelope at its top, where a loop holds it
+      shape.offset.setValueAtTime(later ? 1 : shape.offset.value, now);
       shape.offset.setTargetAtTime(0, now, Math.max(release, MIN_RELEASE_S) / 5);
     }
     // what no envelope holds (a siren without one) fades with the longest release

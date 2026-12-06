@@ -20,8 +20,18 @@ import { Player, patchLength } from './player.js';
 import { deleteSound, listSounds, saveSound } from './saved.js';
 import { buildSimplePatch, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
-/** the two ways to work on a sound: tuning it with sliders, and building it on the board */
-export const MODE = { SIMPLE: 'simple', BOARD: 'board' };
+/** tuning a sound with sliders, building it on the board, and hearing sounds together in a sequence */
+export const MODE = { SIMPLE: 'simple', BOARD: 'board', SEQUENCE: 'sequence' };
+
+/** the sequencer: a lane's sound is the one being edited, a board, or a saved sound */
+export const THIS_SOUND = 'this-sound';
+/** the step lengths and counts the sequencer offers (ms, steps) */
+export const SEQ_STEP_MS = { MIN: 20, MAX: 500, START: 100 };
+export const SEQ_STEP_COUNTS = [8, 16, 32];
+/** how far ahead the sequencer books its steps on the audio clock, and how often it looks (s, ms) */
+const SEQ_LOOKAHEAD_S = 0.12;
+const SEQ_TICK_MS = 25;
+const steps = (count, on = []) => Array.from({ length: count }, (_, i) => on.includes(i));
 
 /** where Mutate's amount starts: each unlocked knob moves at most this share of its slider, a gentle nudge */
 const MUTATE_START = 0.06;
@@ -61,6 +71,7 @@ export const KEYS = {
   LOOP: { key: 'l', label: 'L' },
   SIMPLE: { key: '1', label: '1' },
   BOARD: { key: '2', label: '2' },
+  SEQUENCE: { key: '3', label: '3' },
   UNDO: { key: 'z', label: 'Ctrl Z or ⌘ Z' },
 };
 
@@ -116,6 +127,22 @@ export class Studio {
   simpleChanged = $state(false);
   amount = $state(Math.round(MUTATE_START * 100));
   controlStyle = $state(savedControlStyle());
+  /**
+   * the sequence: a step length and lanes, each a sound and the steps it plays on. It starts on the paintball's shot
+   * and its hit 200 ms later, to hear the two together.
+   */
+  sequence = $state({
+    stepMs: SEQ_STEP_MS.START,
+    count: 16,
+    lanes: [
+      { id: 1, source: 'gegga-pop', muted: false, steps: steps(16, [0, 8]) },
+      { id: 2, source: 'gegga-splat', muted: false, steps: steps(16, [2, 10]) },
+    ],
+  });
+  /** the sequence is playing, and the step the playhead is on (-1 when stopped) */
+  seqPlaying = $state(false);
+  seqStep = $state(-1);
+  #seq = null;
   /** the pause between repeats of a one-shot (s), read at each repeat, so a change is heard on the next one */
   repeatGap = $state(REPEAT_GAP_S);
   volume = $state(50);
@@ -157,6 +184,7 @@ export class Studio {
     return this.patch.isLoop ? null : patchLength(this.patch);
   }
   get playing() {
+    if (this.mode === MODE.SEQUENCE) return this.seqPlaying;
     return this.patch.isLoop ? this.looping : this.repeat;
   }
 
@@ -201,13 +229,17 @@ export class Studio {
   }
 
   // ---------- playing ----------
-  play() {
-    // made on the first press: a browser lets a page start sound only after a click or a key
+  /** made on the first press: a browser lets a page start sound only after a click or a key */
+  #ensurePlayer() {
     if (!this.player) {
       this.player = new Player();
       this.player.setVolume(this.volume / 100);
     }
     if (this.player.ctx.state !== 'running') this.player.ctx.resume();
+    return this.player;
+  }
+  play() {
+    this.#ensurePlayer();
     this.voice = this.player.play($state.snapshot(this.patch), $state.snapshot(this.inputs));
     this.looping = this.patch.isLoop;
   }
@@ -223,6 +255,7 @@ export class Studio {
     clearTimeout(this.#repeatTimer);
   }
   togglePlay() {
+    if (this.mode === MODE.SEQUENCE) return this.seqPlaying ? this.stopSequence() : this.startSequence();
     if (this.patch.isLoop) {
       if (this.looping) {
         this.stopAll();
@@ -243,6 +276,7 @@ export class Studio {
   }
   /** the deck's Play: starts the sound, or starts it again from the top when it is already playing */
   playButton() {
+    if (this.mode === MODE.SEQUENCE) return this.startSequence();
     if (this.patch.isLoop && this.looping) this.restart();
     else this.play();
     this.status = this.patch.isLoop ? 'Playing until Stop.' : 'Played once.';
@@ -250,7 +284,91 @@ export class Studio {
   /** the deck's Stop: everything, a held loop and a repeating one-shot */
   stop() {
     this.stopAll();
+    this.stopSequence();
     this.status = 'Stopped.';
+  }
+
+  // ---------- the sequencer ----------
+  /** a lane's sound as it is now: the one being edited follows every change, on the next step it plays */
+  lanePatch(source) {
+    if (source === THIS_SOUND) return $state.snapshot(this.patch);
+    if (source.startsWith(SAVED)) return clone(this.saved.find(x => SAVED + x.name === source)?.patch ?? null);
+    const board = this.boards.find(b => b.id === source);
+    if (!board) return null;
+    return board.params ? buildSimplePatch(board.params) : clone(board.patch);
+  }
+  /** plays the sequence from its first step, again and again until Stop; Play while it plays starts it over */
+  startSequence() {
+    this.stopSequence();
+    this.stopAll();
+    const ctx = this.#ensurePlayer().ctx;
+    const seq = { next: ctx.currentTime + 0.05, step: 0, booked: [], timer: 0, frame: 0 };
+    this.#seq = seq;
+    this.seqPlaying = true;
+    const book = () => {
+      const { stepMs, count, lanes } = this.sequence;
+      while (seq.next < ctx.currentTime + SEQ_LOOKAHEAD_S) {
+        const step = seq.step % count;
+        for (const lane of lanes) {
+          if (lane.muted || !lane.steps[step]) continue;
+          const patch = this.lanePatch(lane.source);
+          if (!patch || !Object.keys(patch.modules).length) continue;
+          const voice = this.player.play(patch, $state.snapshot(this.inputs), seq.next);
+          // a loop in a lane plays for its step, then lets go
+          if (patch.isLoop) voice.stop(seq.next + stepMs / 1000);
+        }
+        seq.booked.push({ at: seq.next, step });
+        seq.next += stepMs / 1000;
+        seq.step = step + 1;
+      }
+    };
+    // the playhead follows the audio clock, so it lights the step that is being heard
+    const follow = () => {
+      if (this.#seq !== seq) return;
+      while (seq.booked.length > 1 && seq.booked[1].at <= ctx.currentTime) seq.booked.shift();
+      if (seq.booked[0]?.at <= ctx.currentTime) this.seqStep = seq.booked[0].step;
+      seq.frame = requestAnimationFrame(follow);
+    };
+    book();
+    seq.timer = setInterval(book, SEQ_TICK_MS);
+    seq.frame = requestAnimationFrame(follow);
+    this.status = 'Playing the sequence until Stop. Change a step, a lane or This sound while it plays.';
+  }
+  stopSequence() {
+    const seq = this.#seq;
+    if (!seq) return;
+    clearInterval(seq.timer);
+    cancelAnimationFrame(seq.frame);
+    this.#seq = null;
+    this.seqPlaying = false;
+    this.seqStep = -1;
+  }
+  toggleStep(laneId, step) {
+    const lane = this.sequence.lanes.find(l => l.id === laneId);
+    lane.steps[step] = !lane.steps[step];
+  }
+  setLaneSound(laneId, source) {
+    this.sequence.lanes.find(l => l.id === laneId).source = source;
+  }
+  toggleMute(laneId) {
+    const lane = this.sequence.lanes.find(l => l.id === laneId);
+    lane.muted = !lane.muted;
+  }
+  addLane() {
+    const id = Math.max(0, ...this.sequence.lanes.map(l => l.id)) + 1;
+    this.sequence.lanes.push({ id, source: THIS_SOUND, muted: false, steps: steps(this.sequence.count) });
+  }
+  removeLane(laneId) {
+    this.sequence.lanes = this.sequence.lanes.filter(l => l.id !== laneId);
+  }
+  setStepMs(ms) {
+    this.sequence.stepMs = Math.round(Math.min(SEQ_STEP_MS.MAX, Math.max(SEQ_STEP_MS.MIN, ms)));
+  }
+  /** more steps keep the pattern and add empty ones; fewer cut it */
+  setStepCount(count) {
+    this.sequence.count = count;
+    for (const lane of this.sequence.lanes)
+      lane.steps = Array.from({ length: count }, (_, i) => lane.steps[i] ?? false);
   }
   setAmount(percent) {
     this.amount = Math.round(Math.min(100, Math.max(1, percent)));
@@ -414,6 +532,7 @@ export class Studio {
     if (mode === this.mode) return;
     this.remember();
     this.stopAll();
+    this.stopSequence();
     const from = this.mode;
     this.mode = mode;
     this.changed.clear();
@@ -428,6 +547,8 @@ export class Studio {
         : this.isSynth
           ? 'Simple: the synth as you left it.'
           : 'Simple: the main controls of this sound, each moving several of its knobs.';
+    } else if (mode === MODE.SEQUENCE) {
+      this.status = 'Sequence: light the steps a lane plays on, and press Play (Space).';
     } else {
       this.wiring.clear();
       this.status = 'Board: click a module for its knobs; drag from an output to a socket to wire.';

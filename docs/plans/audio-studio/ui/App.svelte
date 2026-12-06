@@ -22,6 +22,7 @@ import Inputs from './Inputs.svelte';
 import Mix from './Mix.svelte';
 import Playback from './Playback.svelte';
 import SaveSound from './SaveSound.svelte';
+import Sequencer from './Sequencer.svelte';
 import Simple from './Simple.svelte';
 import Transport from './Transport.svelte';
 
@@ -32,6 +33,7 @@ const DRAWER_MAX_PX = 600;
 const TABS = [
   { mode: MODE.SIMPLE, label: 'Simple', keys: KEYS.SIMPLE, what: 'tune the sound with sliders' },
   { mode: MODE.BOARD, label: 'Board', keys: KEYS.BOARD, what: 'build it from modules and cables' },
+  { mode: MODE.SEQUENCE, label: 'Sequence', keys: KEYS.SEQUENCE, what: 'hear sounds together, in time' },
 ];
 /** the Drive pedals on the keyboard */
 const PEDAL_KEYS = { w: 'gas', s: 'brake' };
@@ -69,11 +71,12 @@ function studioKey(e) {
   } else if (e.repeat) {
     return;
   } else if (key === KEYS.REPEAT.key) {
-    if (!studio.patch.isLoop) studio.toggleRepeat();
+    if (!studio.patch.isLoop && studio.mode !== MODE.SEQUENCE) studio.toggleRepeat();
   } else if (key === KEYS.MUTATE.key) studio.mutate();
   else if (key === KEYS.LOOP.key) studio.setLoop(!studio.patch.isLoop);
   else if (key === KEYS.SIMPLE.key) studio.switchMode(MODE.SIMPLE);
   else if (key === KEYS.BOARD.key) studio.switchMode(MODE.BOARD);
+  else if (key === KEYS.SEQUENCE.key) studio.switchMode(MODE.SEQUENCE);
 }
 /** the code to copy by hand, when the browser refused the clipboard: focused and selected */
 const selectAll = el => {
@@ -234,14 +237,19 @@ const selectAll = el => {
         </button>
       </div>
 
-      <Playback {studio} />
-      <Mix {studio} />
+      <!-- how one sound plays and mixes: not the sequence's business, which plays several -->
+      {#if studio.mode !== MODE.SEQUENCE}
+        <Playback {studio} />
+        <Mix {studio} />
+      {/if}
       {#if studio.usedInputs.length}
         <Inputs {studio} />
       {/if}
       <div class="rack">
         {#if studio.mode === MODE.SIMPLE}
           <Simple {studio} />
+        {:else if studio.mode === MODE.SEQUENCE}
+          <Sequencer {studio} />
         {:else}
           <Board {studio} />
         {/if}

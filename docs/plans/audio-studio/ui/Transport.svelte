@@ -7,7 +7,7 @@ import Play from '@lucide/svelte/icons/play';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Square from '@lucide/svelte/icons/square';
 import Undo2 from '@lucide/svelte/icons/undo-2';
-import { KEYS } from '../studio.svelte.js';
+import { KEYS, MODE } from '../studio.svelte.js';
 import Help from './Help.svelte';
 import MutateControl from './MutateControl.svelte';
 import Scope from './Scope.svelte';
@@ -46,10 +46,12 @@ let { studio } = $props();
       aria-label="Repeat"
       aria-pressed={studio.repeat}
       aria-keyshortcuts="R"
-      disabled={studio.patch.isLoop}
-      title={studio.patch.isLoop
-        ? 'A loop plays until Stop'
-        : `Repeat: play it again and again while you tune it (${KEYS.REPEAT.label})`}
+      disabled={studio.patch.isLoop || studio.mode === MODE.SEQUENCE}
+      title={studio.mode === MODE.SEQUENCE
+        ? 'The sequence plays again and again until Stop'
+        : studio.patch.isLoop
+          ? 'A loop plays until Stop'
+          : `Repeat: play it again and again while you tune it (${KEYS.REPEAT.label})`}
       onclick={() => studio.toggleRepeat()}
     >
       <Repeat />
