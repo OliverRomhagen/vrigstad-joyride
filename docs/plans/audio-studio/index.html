@@ -405,8 +405,12 @@
       color: var(--dim);
       font-size: 12px;
     }
+    .boards button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
     @media (hover: hover) {
-      .boards button:hover {
+      .boards button:not(:disabled):hover {
         border-color: rgba(242, 194, 48, 0.6);
       }
     }
@@ -710,7 +714,8 @@
       min-height: 44px;
     }
     .drawer .knob .from,
-    .drawer .knob .lock {
+    .drawer .knob .lock,
+    .drawer .knob .choice + span {
       display: none;
     }
     .drawer .knob .more {
@@ -897,7 +902,7 @@
           <button class="btn phone-only" type="button" data-act="mutate" aria-label="Mutate">
             <i data-lucide="wand-sparkles"></i>
           </button>
-          <button class="btn phone-only" type="button" data-act="undo" aria-label="Undo">
+          <button class="btn phone-only" type="button" data-act="undo" aria-label="Undo" disabled>
             <i data-lucide="undo-2"></i>
           </button>
           <button class="icon phone-only" type="button" aria-label="More: New, Randomize, Copy, Add module">
@@ -1126,7 +1131,7 @@
     function renderRack() {
       const rack = $('rack');
       if (S.board === 'empty-pick') {
-        rack.innerHTML = `<div class="empty"><p>Pick a board to start from. Play it, then Mutate until you like it.</p><div class="boards">${BOARDS.map(b => `<button type="button" data-board="${b.id}"><i data-lucide="${b.icon}"></i><b>${b.name}</b><span>${b.what}</span></button>`).join('')}</div></div>`;
+        rack.innerHTML = `<div class="empty"><p>Pick a board to start from. Play it, then Mutate until you like it.</p><div class="boards">${BOARDS.map(b => `<button type="button" data-board="${b.id}"${b.id === 'engine' ? '' : ' disabled title="Not in this mock: only the Engine board is drawn"'}><i data-lucide="${b.icon}"></i><b>${b.name}</b><span>${b.what}</span></button>`).join('')}</div></div>`;
         return;
       }
       rack.innerHTML =
@@ -1154,7 +1159,7 @@
         $('status').innerHTML = S.status;
         $('status').dataset.text = S.status;
       } // a live region reads a line again when its nodes are replaced
-      $('undoBtn').disabled = !S.mutated;
+      for (const b of document.querySelectorAll('#win [data-act="undo"]')) b.disabled = !S.mutated;
       for (const b of document.querySelectorAll(
         '#win [data-act="play"], #win [data-act="mutate"], #win [data-act="randomize"], #copyBtn',
       ))
@@ -1307,7 +1312,7 @@
       const t = e.target.closest('[data-act], [data-board]');
       if (!t) return;
       if (t.dataset.board) {
-        go(t.dataset.board === 'engine' ? 1 : 1);
+        if (t.dataset.board === 'engine') go(1); // the only board this mock draws; the others are disabled
         return;
       }
       const act = t.dataset.act;
