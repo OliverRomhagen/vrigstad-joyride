@@ -1,0 +1,76 @@
+// How a person's body is put together, as plain data (#859): a list of parts that each turn about a pivot, made of
+// boxes painted in the slots of a look rather than in colours, so one plan dresses anyone. The box person every
+// pedestrian is today is the first plan; the village's drafted people (#1025) become plans of the same shape, with more
+// parts (the poses spec's seven limbs). Drawn as separate meshes (personParts in models.ts) or, for a crowd, as one
+// instanced mesh per part and slot, coloured per person.
+import type { BoxPart } from '#game/box-part';
+
+/** The slots of a person's look a box is painted in. Skin is everyone's; the rest are their clothes and hair. */
+export const LookSlot = { SHIRT: 'shirt', PANTS: 'pants', HAIR: 'hair', SKIN: 'skin' } as const;
+export type LookSlot = (typeof LookSlot)[keyof typeof LookSlot];
+/** A colour for each slot. */
+export type Paint = Record<LookSlot, string>;
+
+/** One box of a part: its size, its centre from the part's pivot (m), and the slot of the look it's painted in. */
+export type BodyBox = readonly [sx: number, sy: number, sz: number, x: number, y: number, z: number, slot: LookSlot];
+
+/** The parts a body can have. Kebab-case: they're read as names in the workbench and the poses. */
+export const BodyPartName = {
+  BODY: 'body',
+  LEFT_ARM: 'left-arm',
+  RIGHT_ARM: 'right-arm',
+  LEFT_LEG: 'left-leg',
+  RIGHT_LEG: 'right-leg',
+} as const;
+export type BodyPartName = (typeof BodyPartName)[keyof typeof BodyPartName];
+
+/** Boxes that move together, turning about `pivot` (m, from the body's feet), as a leg turns at the hip. */
+export interface BodyPart {
+  name: BodyPartName;
+  pivot: readonly [x: number, y: number, z: number];
+  boxes: readonly BodyBox[];
+}
+export type BodyPlan = readonly BodyPart[];
+
+/** The skin everyone shares: people's faces and hands. */
+export const SKIN = '#e2b796';
+
+/**
+ * The box person: a body with its head and hair, two arms that hang from the shoulder and two legs that swing from
+ * the hip, 1.83 m to the top of the hair, facing −z.
+ */
+export const BOX_PERSON: BodyPlan = [
+  {
+    name: BodyPartName.BODY,
+    pivot: [0, 0, 0],
+    boxes: [
+      [0.5, 0.65, 0.28, 0, 1.13, 0, LookSlot.SHIRT],
+      [0.27, 0.27, 0.27, 0, 1.62, 0, LookSlot.SKIN],
+      [0.29, 0.1, 0.29, 0, 1.78, 0, LookSlot.HAIR],
+    ],
+  },
+  { name: BodyPartName.LEFT_ARM, pivot: [-0.33, 1.42, 0], boxes: [[0.14, 0.6, 0.16, 0, -0.3, 0, LookSlot.SHIRT]] },
+  { name: BodyPartName.RIGHT_ARM, pivot: [0.33, 1.42, 0], boxes: [[0.14, 0.6, 0.16, 0, -0.3, 0, LookSlot.SHIRT]] },
+  { name: BodyPartName.LEFT_LEG, pivot: [-0.13, 0.8, 0], boxes: [[0.19, 0.8, 0.21, 0, -0.4, 0, LookSlot.PANTS]] },
+  { name: BodyPartName.RIGHT_LEG, pivot: [0.13, 0.8, 0], boxes: [[0.19, 0.8, 0.21, 0, -0.4, 0, LookSlot.PANTS]] },
+];
+
+/** The part called `name` in `plan`; the box person has every part this game's code asks for. */
+export function partOf(plan: BodyPlan, name: BodyPartName): BodyPart {
+  const part = plan.find(p => p.name === name);
+  if (!part) throw new Error(`a body plan with no ${name}`);
+  return part;
+}
+
+/**
+ * The boxes of `parts` in `paint`'s colours, as boxGeo takes them: each part's boxes from its own pivot, or, with
+ * `atPivot` false, moved by it, so parts that don't move (a pedestrian's arms) merge into one mesh with the body.
+ */
+export function paintedBoxes(parts: readonly BodyPart[], paint: Paint, atPivot = true): BoxPart[] {
+  return parts.flatMap(({ pivot: [px, py, pz], boxes }) =>
+    boxes.map(([sx, sy, sz, x, y, z, slot]): BoxPart => {
+      const at = atPivot ? [x, y, z] : [x + px, y + py, z + pz];
+      return [sx, sy, sz, at[0], at[1], at[2], paint[slot]];
+    }),
+  );
+}
