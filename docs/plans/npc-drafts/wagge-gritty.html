@@ -105,6 +105,23 @@ fieldset.seg {
   border: 1px solid var(--line);
   color: var(--muted);
 }
+.cost {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 700px) {
+  .cost {
+    top: 112px;
+    bottom: auto;
+  }
+}
 .labels span {
   position: fixed;
   transform: translate(-50%, 0);
@@ -138,15 +155,19 @@ fieldset.seg {
   under a scuffed leather jacket with the rust fox on its back, and a fälgkors in his fist. Thick ink that swells and
   thins, three flat bands of light, hatched shadows, grime painted in. Drag to turn him.
 </p>
+<p class="cost" aria-live="off"></p>
 <div class="labels" aria-hidden="true"><span>Wagge, the box draft</span><span>Wagge, gritty</span></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { dustyGround, grittyWagge, look } from './gritty-model.ts';
+import { output, sRGBTransferOETF, vec4 } from 'three/tsl';
+import { MeshLambertNodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { dustyGround, grittyWagge, groundShadows, look } from './gritty-model.ts';
 import { BodyKind, draftPerson, Edges, Variant } from './people-model.ts';
 
 const params = new URLSearchParams(location.search),
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer = new WebGPURenderer({ antialias: true, alpha: true });
+await renderer.init();
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
 
@@ -164,7 +185,11 @@ const sun = new THREE.DirectionalLight('#fff1dc', 1.6);
 sun.position.copy(look.light.value).multiplyScalar(5);
 scene.add(sun);
 const box = draftPerson(Variant.BODIES, BodyKind.RAGGARE, Edges.BOX);
+// its colours are linear, as the game's are: encoded to sRGB per material, as the game's WebGPU renderer does
+const boxPaint = new MeshLambertNodeMaterial({ vertexColors: true });
+boxPaint.outputNode = vec4(sRGBTransferOETF(output.rgb), output.a);
 box.traverse(o => {
+  if (o.isMesh) o.material = boxPaint;
   if (o.isMesh)
     o.add(
       new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry), new THREE.LineBasicMaterial({ color: '#16110e' })),
@@ -172,7 +197,7 @@ box.traverse(o => {
 });
 const gritty = grittyWagge(),
   figures = [box, gritty],
-  ground = dustyGround([new THREE.Vector2(-0.65, 0.02), new THREE.Vector2(0.65, 0.02)]);
+  ground = dustyGround();
 scene.add(box, gritty, ground);
 
 const labels = [...document.querySelectorAll('.labels span')],
@@ -182,8 +207,8 @@ function layout(view) {
   box.visible = both;
   box.position.x = -0.65;
   gritty.position.x = both ? 0.65 : 0;
-  ground.material.uniforms.uShadows.value[0].x = both ? -0.65 : 99;
-  ground.material.uniforms.uShadows.value[1].x = gritty.position.x;
+  groundShadows[0].value.x = both ? -0.65 : 99;
+  groundShadows[1].value.x = gritty.position.x;
   controls.target.set(0, 1.02, 0);
   for (const b of document.querySelectorAll('[data-view]'))
     b.setAttribute('aria-pressed', String(b.dataset.view === view));
@@ -222,10 +247,18 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+// what a frame costs: the draw calls and triangles of everything shown, ink included
+const cost = document.querySelector('.cost'),
+  backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2 fallback';
+let frame = 0;
 const _p = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(scene, camera);
+  if (frame++ % 30 === 0) {
+    const { drawCalls, triangles } = renderer.info.render;
+    cost.textContent = `${backend} · ${drawCalls} draw calls · ${Math.round(triangles / 1000)}k triangles`;
+  }
   figures.forEach((f, i) => {
     tops[i].set(f.position.x, 2.08, f.position.z);
     _p.copy(tops[i]).project(camera);
