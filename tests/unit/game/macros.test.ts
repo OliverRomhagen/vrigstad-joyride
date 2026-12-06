@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BUILT_IN_MACROS } from '../../../src/game/built-in-macros';
-import { type Call, Commands, splitLines } from '../../../src/game/commands';
-import { makeClock, makePace, registerDayCommands } from '../../../src/game/day-cycle';
-import { newHealth, registerHealthCommands } from '../../../src/game/health';
-import { MACRO_REFUSAL, type MacroStorage, Macros } from '../../../src/game/macros';
-import { Places } from '../../../src/game/places';
-import { type PoliceCar, Wanted } from '../../../src/game/police';
+import { BUILT_IN_MACROS } from '#game/built-in-macros';
+import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
+import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
+import { newHealth, registerHealthCommands } from '#game/health';
+import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
+import { Places } from '#game/places';
+import { type PoliceCar, Wanted } from '#game/police';
 
 /** A storage that keeps what is written, as localStorage does. */
 function memory(initial: Record<string, string> = {}): MacroStorage & { data: Record<string, string> } {
@@ -168,6 +168,46 @@ describe('macros', () => {
     commands.run('macro add hej echo hej');
     expect(commands.complete('macro ')).toEqual(expect.arrayContaining(['add', 'list', 'remove', 'hej', 'noon']));
     expect(commands.complete('macro remove ')).toEqual(['hej']);
+  });
+});
+
+describe('a line that loads the page again', () => {
+  it('ends what runs: the line after it is refused, not run, and stops the macro', () => {
+    const { commands, calls } = setup();
+    commands.register('reload', { help: 'load the page again', run: () => reloading('Loading…') });
+    const runs = commands.executeLines('echo a; reload; echo b; echo c', 'script');
+    expect(runs.map(r => [r.line, r.outcome.ok])).toEqual([
+      ['echo a', true],
+      ['reload', true],
+      ['echo b', false],
+    ]);
+    expect(runs[2].outcome).toMatchObject({ code: REFUSAL.AFTER_RELOAD });
+    expect(runs[2].outcome.text).toContain('after reload');
+    expect(calls.map(c => c.name)).toEqual(['echo', 'reload']); // echo b never ran
+
+    commands.execute('macro add go-and-reload echo a; reload; echo b');
+    const out = commands.execute('macro go-and-reload');
+    expect(out).toMatchObject({ ok: false, code: MACRO_REFUSAL.STOPPED });
+    expect(out.text).toContain('echo b');
+  });
+
+  it('ends a macro that ran a macro ending in one, at the line after', () => {
+    const { commands } = setup();
+    commands.register('reload', { help: 'load the page again', run: () => reloading('Loading…') });
+    commands.execute('macro add inner echo a; reload');
+    commands.execute('macro add outer macro inner; echo b');
+    expect(commands.execute('macro inner')).toMatchObject({ ok: true, reloads: true });
+    const out = commands.execute('macro outer');
+    expect(out).toMatchObject({ ok: false, code: MACRO_REFUSAL.STOPPED });
+    expect(out.text).toContain('Stopped outer at line 2: echo b');
+  });
+
+  it('is done as the last line, and a hook that rewords it keeps it a reload', () => {
+    const { commands } = setup();
+    commands.register('reload', { help: 'load the page again', run: () => reloading('Loading…') });
+    commands.use((_call, next) => ({ ...next(), text: 'reworded' }));
+    expect(commands.execute('reload')).toEqual({ ok: true, text: 'reworded', reloads: true });
+    expect(commands.executeLines('echo a; reload', 'script').map(r => r.outcome.ok)).toEqual([true, true]);
   });
 });
 

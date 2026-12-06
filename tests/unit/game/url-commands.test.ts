@@ -44,6 +44,12 @@ describe('url command', () => {
     expect(page.loaded).toBe('?at=1,2&tune=driving.grip:8%26x');
   });
 
+  it('tells the console the page is going away when it loads, so a macro runs no line after it', () => {
+    const { commands } = setup('');
+    expect(commands.execute('url clouds=clear')).toMatchObject({ ok: true, reloads: true });
+    expect(commands.execute('url')).not.toHaveProperty('reloads');
+  });
+
   it('lists the parameters when the address holds a % that is not an escape', () => {
     expect(setup('?dev&x=%').commands.run('url').split('\n')[0]).toBe('Now: ?dev&x=%');
   });
