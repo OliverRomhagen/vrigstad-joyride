@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Pose, Smoothing } from '../../../../src/game/render/smoothing';
+import { type Pose, Smoothing } from '#game/render/smoothing';
 
 const out: Pose = { x: 0, z: 0, h: 0 };
 
@@ -49,6 +49,20 @@ describe('Smoothing', () => {
     expect(s.between(car, 0.5, out)).toBe(true);
     expect(out.x).toBe(1);
     expect(s.between(car, 0.8, out)).toBe(false);
+  });
+
+  it('draws something forgotten where it is, and between its steps again once it is remembered', () => {
+    const s = new Smoothing(),
+      npc = { x: 0, z: 0, h: 0 };
+    s.remember([npc]);
+    s.forget(npc);
+    npc.x = 4; // moved by something other than a step, as a ragdoll moves someone knocked down
+    expect(s.between(npc, 0.5, out)).toBe(false);
+    expect(out).toEqual({ x: 4, z: 0, h: 0 });
+    s.remember([npc]); // the next step
+    npc.x = 5;
+    expect(s.between(npc, 0.5, out)).toBe(true);
+    expect(out.x).toBe(4.5);
   });
 
   it('never changes what it reads', () => {

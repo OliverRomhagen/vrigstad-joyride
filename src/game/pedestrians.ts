@@ -1,10 +1,10 @@
 // Pedestrians: walk the streets and footpaths, now and then stop for a while.
 // Moved from src/game/main.ts (#177); main.ts passes in what the pedestrians read from the rest of the game.
 import type * as THREE from 'three';
-import type { BuildingIndex } from '../world/buildings';
-import type { Label } from '../world/data';
-import { wrap } from '../world/math';
-import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '../world/roads';
+import type { BuildingIndex } from '#world/buildings';
+import type { Label } from '#world/data';
+import { wrap } from '#world/math';
+import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
@@ -57,7 +57,6 @@ export interface CrowdDeps {
   roads: Pick<RoadNetwork, 'lines' | 'grid'>;
   buildings: Pick<BuildingIndex, 'footprints' | 'collide'>;
   labels: readonly Label[];
-  groundAt(x: number, z: number): number;
   /** how far from road ri's centre line people walk on `side` (-1 left, +1 right of the road's own direction) (m) */
   walkOffset(ri: number, side: -1 | 1): number;
   coarse: boolean; // touch screen: fewer pedestrians
@@ -187,7 +186,7 @@ export class Crowd {
 
   private updateNpc(n: Npc, dt: number) {
     if (n.down) return;
-    const { rnd, advance, cars, hit, player, inCar, groundAt, walkOffset } = this.g,
+    const { rnd, advance, cars, hit, player, inCar, walkOffset } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z);
     if (n.gawk > 0) n.gawk -= dt;
@@ -279,12 +278,7 @@ export class Crowd {
               : n.h
             : Math.atan2(dx, -dz);
     n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
-    n.first = false;
-    const sw = Math.sin(n.phase) * 0.6;
-    n.mesh.legs[0].rotation.x = sw;
-    n.mesh.legs[1].rotation.x = -sw;
-    n.mesh.position.set(n.x, groundAt(n.x, n.z), n.z);
-    n.mesh.rotation.y = -n.h;
+    n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
   }
 
   /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up. True when anyone saw. */

@@ -60,6 +60,7 @@ describe('url command', () => {
     const { commands } = setup('');
     expect(commands.complete('url deb')).toEqual([
       'debug=coords',
+      'debug=fps',
       'debug=furniture',
       'debug=plots',
       'debug=streetscape',

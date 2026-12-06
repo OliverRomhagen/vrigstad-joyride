@@ -75,7 +75,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     {
       key: 'debug',
       values: Object.values(DebugView),
-      help: 'tint by evidence, source or context, show coords or outline plots',
+      help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev)',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
