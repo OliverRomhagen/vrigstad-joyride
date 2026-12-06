@@ -1,0 +1,213 @@
+import { describe, expect, it } from 'vitest';
+import { Crowd, type CrowdDeps, MAD_GIVE_UP_M, MAD_S, MAD_SHOUT_GAP_S, type Npc, SHOVE_HP } from '#game/pedestrians';
+import type { CarBody } from '#game/sim/car-body';
+import type { BuildingIndex } from '#world/buildings';
+import type { RoadLine } from '#world/roads';
+
+// a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
+const car = (x: number, z: number): CarBody => ({ x, z, h: 0, T: { lengthM: 1.8, widthM: 1.8 } });
+
+// One footpath along x from -200 to 200 and no roads in the grid (so nothing spawns); the player on foot at the origin.
+function crowd() {
+  const toasts: string[] = [],
+    later: string[] = [],
+    hurts: number[] = [],
+    shoves: { dx: number; dz: number }[] = [];
+  const player = { x: 0, z: 0 },
+    // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
+    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false },
+    cars: CarBody[] = [];
+  const path: RoadLine = {
+    p: [
+      [-200, 0],
+      [200, 0],
+    ],
+    c: 9,
+    n: '',
+  } as unknown as RoadLine;
+  const deps: CrowdDeps = {
+    roads: { lines: [path], grid: new Map() },
+    // only what the pedestrians touch; a real index needs the map data
+    buildings: { collide: () => false, footprints: [] } as unknown as BuildingIndex,
+    labels: [],
+    walkOffset: () => 0,
+    coarse: false,
+    rnd: () => 0.5,
+    pick: a => a[0],
+    advance: n => {
+      n.dir = -n.dir;
+      n.a += n.dir > 0 ? 0 : 1;
+    },
+    cars,
+    hit: () => drive.knocks,
+    player,
+    get inCar() {
+      return drive.inCar;
+    },
+    get outOfReach() {
+      return drive.outOfReach;
+    },
+    toast: msg => {
+      toasts.push(msg);
+    },
+    sayLater: line => {
+      later.push(line);
+    },
+    shove: (dx, dz, hp) => {
+      if (drive.airborne) return false;
+      shoves.push({ dx, dz });
+      player.x += dx;
+      player.z += dz;
+      hurts.push(hp);
+      return true;
+    },
+  };
+  const c = new Crowd(deps);
+  // standing still on the path 30 m east of the player
+  const n: Npc = {
+    ri: 0,
+    a: 0,
+    dir: 1,
+    t: 230,
+    side: 1,
+    speed: 1.2,
+    idle: 100,
+    walk: 20,
+    x: 30,
+    z: 0,
+    h: 0,
+    phase: 0,
+    first: false,
+    gawk: 0,
+    mad: 0,
+    cool: 0,
+    look: { shirt: '', pants: '', hair: '' },
+    scale: 1,
+  };
+  c.npcs.push(n);
+  const run = (secs: number) => {
+    for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
+  };
+  return { c, n, player, drive, cars, toasts, later, hurts, shoves, run };
+}
+
+describe('pedestrians you drive into', () => {
+  it('get angry when a hit knocks them over', () => {
+    const w = crowd();
+    w.cars.push(car(30, 1)); // within reach: 0.9 m of body and 0.4 m of person, 1 m apart
+    w.drive.inCar = true;
+    w.drive.knocks = true;
+    w.run(0.05);
+    expect(w.n.down).toBe(true);
+    expect(w.n.mad).toBe(MAD_S);
+    expect(w.later).toHaveLength(1); // after the police line, not over it
+    expect(w.toasts).toHaveLength(0);
+  });
+
+  it('shout once for a car through a group, not once each', () => {
+    const w = crowd();
+    w.cars.push(car(30, 1));
+    w.drive.inCar = true;
+    w.drive.knocks = true;
+    const second: Npc = { ...w.n, x: 31 };
+    w.c.npcs.push(second);
+    w.run(0.05);
+    expect(w.n.down && second.down).toBe(true);
+    expect(second.mad).toBe(MAD_S); // both angry
+    expect(w.later).toHaveLength(1);
+    w.run(MAD_SHOUT_GAP_S);
+    w.c.npcs.push({ ...w.n, down: false, mad: 0, x: 30 });
+    w.run(0.05);
+    expect(w.later).toHaveLength(2); // the next knock-down, once the gap is over
+  });
+
+  it("stay calm when a car's hit doesn't knock them over: too slow, another car's, or no ragdoll free", () => {
+    const w = crowd();
+    w.cars.push(car(30, 1));
+    w.drive.inCar = true;
+    w.run(0.05);
+    expect(w.n.down).toBeFalsy();
+    expect(w.n.mad).toBe(0);
+    expect(w.later).toHaveLength(0);
+  });
+
+  it('run the player down on foot and shove them', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.run(8);
+    expect(w.hurts[0]).toBe(SHOVE_HP);
+    expect(w.shoves[0].dx).toBeLessThan(0); // pushed away from them: they came from the east
+    expect(Math.hypot(w.player.x, w.player.z)).toBeGreaterThan(0.5);
+    expect(w.toasts.length).toBeGreaterThan(0);
+  });
+
+  it('wait where they are while the player is in a car, rather than run into it', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.drive.inCar = true;
+    w.run(2);
+    expect(w.n.x).toBe(30);
+    expect(w.shoves).toHaveLength(0);
+    w.drive.inCar = false; // out of the car: the chase goes on
+    w.run(1);
+    expect(w.n.x).toBeLessThan(30);
+  });
+
+  it("don't shout at a player they can't push: on a car's roof or in the air", () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.drive.airborne = true;
+    w.run(8);
+    expect(w.shoves).toHaveLength(0);
+    expect(w.toasts).toHaveLength(0);
+  });
+
+  it('give up when the player is out of reach (a safehouse, the Gripen! card), and shove nobody', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.drive.outOfReach = true;
+    w.run(8);
+    expect(w.n.mad).toBe(0);
+    expect(w.shoves).toHaveLength(0);
+  });
+
+  it('give up when the player gets far away, then run back to their path', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.n.x = MAD_GIVE_UP_M + 10;
+    w.n.z = 20;
+    w.run(0.05);
+    expect(w.n.mad).toBe(0);
+    expect(w.n.lost).toBeGreaterThan(0);
+    w.run(25); // about 45 m back at twice their walking speed
+    expect(Math.abs(w.n.z)).toBeLessThan(0.5);
+    expect(w.hurts).toHaveLength(0);
+  });
+
+  it('run all the way back to their path after a long chase, rather than jump onto it', () => {
+    const w = crowd();
+    w.n.mad = 0.05;
+    w.n.z = 40; // 40 m off the path when they calm down
+    w.player.x = 30;
+    w.player.z = 40;
+    w.run(0.05);
+    const s = w.n.speed * 2; // LOST_RUN
+    expect(w.n.lost).toBeGreaterThan(40 / s);
+    let jump = 0;
+    for (let t = 0; t < 30; t += 0.05) {
+      const z = w.n.z;
+      w.c.update(w.player, 0.05);
+      jump = Math.max(jump, Math.abs(w.n.z - z));
+    }
+    expect(Math.abs(w.n.z)).toBeLessThan(0.5);
+    expect(jump).toBeLessThan(1); // never more than a step's run at a time
+  });
+
+  it('are left out of a stare while angry: they are already after you', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.n.idle = 0;
+    w.c.stare(w.n, 5, 10);
+    expect(w.n.idle).toBe(0);
+  });
+});
