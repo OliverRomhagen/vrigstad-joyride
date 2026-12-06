@@ -880,6 +880,69 @@
     }
 
     /* ---------- the prototype's additions ---------- */
+    /* help: a question mark that opens a short note */
+    .help {
+      display: inline-grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 12px;
+      background: none;
+      color: var(--dim);
+      vertical-align: middle;
+      cursor: pointer;
+    }
+    .help svg {
+      width: 16px;
+      height: 16px;
+    }
+    .mode-tabs .help {
+      margin: auto 0 auto auto;
+    }
+    .mix-help {
+      grid-column: 4;
+      justify-self: end;
+    }
+    .inputs header .help {
+      margin-left: -4px;
+    }
+    .help-pop {
+      max-width: min(320px, calc(100vw - 32px));
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: #1b221f;
+      color: var(--ink);
+      font: 400 13px / 1.45 var(--body);
+      text-transform: none;
+      letter-spacing: 0;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+    .help-pop b {
+      color: var(--gold);
+      font-weight: 600;
+    }
+    /* by its button where the browser can anchor it; in the middle of the screen elsewhere */
+    @supports (position-area: block-end) {
+      .help-pop {
+        inset: auto;
+        margin: 6px;
+        position-area: block-end span-inline-start;
+        position-try-fallbacks: flip-block, flip-inline;
+      }
+    }
+    @media (hover: hover) {
+      .help:hover {
+        color: var(--ink);
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .help-pop:popover-open {
+        animation: in 0.12s ease-out;
+      }
+    }
     /* Simple, Full and Board: tabs under the title */
     .mode-tabs {
       display: flex;

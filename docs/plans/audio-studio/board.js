@@ -1,6 +1,7 @@
 // A mockup of the free board (audio.md, "The studio", step 3): the patch drawn as modules on a board, with a cable
 // from each output to the socket it plugs into. Sound cables are solid, cables that move a knob are dashed. Modules can
 // be dragged by their name; making and removing cables by dragging isn't in the mockup, so the rack stays the way to wire.
+import { help } from './help.js';
 import { MODULE_KINDS, OUT, OUTPUT } from './kinds.js';
 
 const NODE_W = 140;
@@ -67,7 +68,7 @@ export function mountBoard(el, patch, positions) {
   const names = [...Object.keys(patch.modules), OUT];
   const fallback = defaultPositions(patch);
   for (const n of names) positions[n] ??= fallback[n];
-  el.innerHTML = `<p class="board-note">A mockup of the free board: drag a module by its name. Solid cables carry sound, dashed ones move a knob. Wiring by dragging comes later; Full is the way to wire for now.</p><div class="board-wrap"><div class="board"><svg class="cables" aria-hidden="true"></svg>${names.map(n => nodeHtml(n, patch, positions[n])).join('')}</div></div>`;
+  el.innerHTML = `<p class="board-note">A mockup of the free board: drag a module by its name. Solid cables carry sound, dashed ones move a knob. Wiring by dragging comes later; Full is the way to wire for now. ${help('board')}</p><div class="board-wrap"><div class="board"><svg class="cables" aria-hidden="true"></svg>${names.map(n => nodeHtml(n, patch, positions[n])).join('')}</div></div>`;
   const board = el.querySelector('.board');
   const svg = board.querySelector('svg');
 

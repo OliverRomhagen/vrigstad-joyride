@@ -3,6 +3,7 @@
 // shows up here with no change. Not the game's code: the studio in the game is a Svelte panel behind ?lab=sound-studio.
 import { mountBoard } from './board.js';
 import { BOARDS } from './boards.js';
+import { help } from './help.js';
 import {
   BUS,
   CURVE,
@@ -339,7 +340,7 @@ function renderMap() {
   const loose = names.filter(n => !isSignal(n) && !S.patch.wires.some(w => w.from === n));
   if (loose.length)
     rows.push(`<div class="map-line"><span class="loose">not wired:</span>${loose.map(goto).join('')}</div>`);
-  return `<details class="map"${S.mapOpen ? ' open' : ''}><summary>Signal map</summary>${rows.join('')}<p class="map-key">Sound flows left to right. Under a module: what moves its knobs.</p></details>`;
+  return `<details class="map"${S.mapOpen ? ' open' : ''}><summary>Signal map</summary>${rows.join('')}<p class="map-key">Sound flows left to right. Under a module: what moves its knobs. ${help('map')}</p></details>`;
 }
 
 function renderRack() {
@@ -357,7 +358,7 @@ function renderRack() {
     const icon = CONTROL_ICONS[m.kind] ? `<i class="kind-icon" data-lucide="${CONTROL_ICONS[m.kind]}"></i>` : '';
     return `<div class="mod${open ? ' open' : ''}${icon ? ' control' : ''}" data-mod="${esc(name)}"><button class="head" type="button" aria-expanded="${open}" data-act="fold"><i class="chev" data-lucide="chevron-right"></i>${icon}<span class="n">${esc(name)}</span><span class="k">${m.kind}</span><span class="flow">${flowOf(name)}</span></button><div class="body">${body}</div></div>`;
   });
-  const outRow = `<div class="mod open out"><div class="head"><i data-lucide="log-out"></i><span class="n">out</span><span class="k">the end, to its bus</span></div><div class="body">${insRow(OUT)}</div></div>`;
+  const outRow = `<div class="mod open out"><div class="head"><i data-lucide="log-out"></i><span class="n">out</span><span class="k">the end, to its bus</span>${help('wiring')}</div><div class="body">${insRow(OUT)}</div></div>`;
   const add = `<div class="add"><select aria-label="Add module" data-act="add-mod"><option value="">Add module</option>${Object.entries(
     MODULE_KINDS,
   )
@@ -380,7 +381,7 @@ function renderMix() {
     .map(b => `<option${b === mix.bus ? ' selected' : ''}>${b}</option>`)
     .join(
       '',
-    )}</select><label for="prio">Priority</label><select id="prio" data-act="prio">${prios.map(([p, what]) => `<option value="${p}"${p === mix.priority ? ' selected' : ''}>${p} · ${what}</option>`).join('')}</select><label for="level">Level</label><span class="level"><input id="level" type="range" min="-24" max="6" step="1" value="${mix.gainDb}" data-act="level" title="A balance between this sound and the rest of its bus, not a loudness: nothing measures loudness yet"><output for="level">${mix.gainDb} dB</output></span><label>Length</label><output>${len}</output><details><summary>Mix details</summary><p>${details} Voices ${mix.maxVoices}${mix.cooldownS ? `, ${mix.cooldownS} s apart` : ''}. This page plays every sound flat, through one limiter; the game adds the buses and the distance.</p></details>`;
+    )}</select><label for="prio">Priority</label><select id="prio" data-act="prio">${prios.map(([p, what]) => `<option value="${p}"${p === mix.priority ? ' selected' : ''}>${p} · ${what}</option>`).join('')}</select><label for="level">Level</label><span class="level"><input id="level" type="range" min="-24" max="6" step="1" value="${mix.gainDb}" data-act="level" title="A balance between this sound and the rest of its bus, not a loudness: nothing measures loudness yet"><output for="level">${mix.gainDb} dB</output></span><label>Length</label><output>${len}</output><details><summary>Mix details</summary><p>${details} Voices ${mix.maxVoices}${mix.cooldownS ? `, ${mix.cooldownS} s apart` : ''}. This page plays every sound flat, through one limiter; the game adds the buses and the distance.</p></details><span class="mix-help">${help('mix')}</span>`;
 }
 
 const usedInputs = () =>
@@ -409,7 +410,7 @@ function renderInputs() {
   const drive = S.driving
     ? `<div class="drive"><button class="btn primary" type="button" data-act="gas" id="gasBtn"><i data-lucide="gauge"></i>Hold to drive</button><button class="btn" type="button" data-act="brake" id="brakeBtn"><i data-lucide="octagon-minus"></i>Brake</button><span>or hold W and S</span></div>`
     : '';
-  box.innerHTML = `<header>Game inputs<span class="seg"><button type="button" data-act="sliders" aria-pressed="${!S.driving}">Sliders</button><button type="button" data-act="drive" aria-pressed="${S.driving}">Drive</button></span></header>${rows}${drive}`;
+  box.innerHTML = `<header>Game inputs${help('inputs')}<span class="seg"><button type="button" data-act="sliders" aria-pressed="${!S.driving}">Sliders</button><button type="button" data-act="drive" aria-pressed="${S.driving}">Drive</button></span></header>${rows}${drive}`;
 }
 
 function renderStatus() {
@@ -1133,6 +1134,8 @@ win.classList.toggle('drawer', innerWidth <= 600);
 // for a check in a headless browser: render a board offline and measure it (README.md, "Checking the boards")
 window.__studio = { BOARDS, Player, patchLength, patchCode, state: S };
 
+document.querySelector('.mode-tabs').insertAdjacentHTML('beforeend', help('tabs'));
+document.querySelector('#transport .spacer').insertAdjacentHTML('beforebegin', help('transport'));
 loadSimple(SIMPLE_BOARDS[0].id);
 S.undo = null;
 renderStatus();
