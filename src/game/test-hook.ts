@@ -32,6 +32,7 @@ export interface TestHookDeps {
   labs: readonly string[]; // the lab experiments switched on
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
+  readonly remotePlayers: number; // other players shown (lab: multiplayer)
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // ?lab=webgpu once its renderer has started: 'webgpu' or 'webgl2', the backend it draws on
@@ -250,6 +251,7 @@ export function installTestHook(g: TestHookDeps) {
         lab: g.labs,
         cockpit: g.cockpit,
         styled: g.styled,
+        remotePlayers: g.remotePlayers,
         ragdolls: g.ragdolls,
         rapier: g.rapier && {
           loadMs: Math.round(g.rapier.loadMs),
@@ -307,6 +309,8 @@ export function installTestHook(g: TestHookDeps) {
         activeVehicle: game.pcar ? vehicleVisuals.state(game.pcar) : null,
         body: game.pcar ? bodyMotion.state(game.pcar) : null,
         wheelbase: (game.pcar || displayCar)?.T.handling.wheelbaseM ?? 0,
+        carCount: cars.length,
+        remoteCars: cars.filter(c => c.mode === CarMode.REMOTE).map(c => ({ x: c.x, z: c.z })),
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
         forSale: cars.filter(c => c.saleKr).map(c => ({ x: c.x, z: c.z, h: c.h, kr: c.saleKr })), // Skroten's lot
