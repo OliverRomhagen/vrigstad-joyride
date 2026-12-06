@@ -213,6 +213,9 @@ dark:
 
 ## Turn them yourself
 
+Without a checkout: a PR that has these drafts and a preview (a `feat` title or the `preview` label) carries the
+workbench too, at `workbench/preview.html` under its preview link; the preview's comment links it. With one:
+
 ```sh
 npx vite --config docs/plans/npc-drafts/vite.config.mjs
 ```
