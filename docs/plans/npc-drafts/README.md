@@ -183,6 +183,15 @@ rock is full of, and nobody real. From the `art-director` agent's design.
 
 ![Wagge, Freddie För Tusan and a pensioner](freddie.png)
 
+### Polisen
+
+Bygdepolisen at one star, Värnamokonstapeln at two, the same in a helmet with a shield at three, and P-vakten, who
+wishes he were police. A navy uniform, a peaked cap wider than the head, and a lime vest with blue checks: a pattern,
+not one colour. In the hero battle they're a neutral event, not a fifth gang. Their design, kits and places are in
+[police.md](police.md); a review of the whole cast and the hero battle is in [review.md](review.md).
+
+![The police](police.png)
+
 ### Every car, and the game's props
 
 **In context** has a street scene for every car the game has (each GLB in the vehicle registry, and the tractor the

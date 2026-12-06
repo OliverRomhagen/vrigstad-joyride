@@ -505,6 +505,10 @@ export const BodyKind = {
   KIOSK_KEEPER: 'kiosk-keeper',
   KIOSK_KEEPER_NIGHT: 'kiosk-keeper-night',
   CHILD: 'child',
+  POLICE_LOCAL: 'police-local',
+  POLICE_CITY: 'police-city',
+  POLICE_RIOT: 'police-riot',
+  P_VAKT: 'p-vakt',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
 // ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
@@ -531,6 +535,10 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.JKPG,
   BodyKind.KIOSK_KEEPER,
   BodyKind.KIOSK_KEEPER_NIGHT,
+  BodyKind.P_VAKT, // the one who wishes he were police, beside them
+  BodyKind.POLICE_LOCAL,
+  BodyKind.POLICE_CITY,
+  BodyKind.POLICE_RIOT,
 ];
 
 const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
@@ -556,6 +564,10 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.KIOSK_KEEPER]: 'Kioskägaren',
   [BodyKind.KIOSK_KEEPER_NIGHT]: 'Kioskägaren, kväll',
   [BodyKind.CHILD]: 'Child',
+  [BodyKind.POLICE_LOCAL]: 'Bygdepolisen',
+  [BodyKind.POLICE_CITY]: 'Värnamokonstapeln',
+  [BodyKind.POLICE_RIOT]: 'Värnamokonstapeln, tre stjärnor',
+  [BodyKind.P_VAKT]: 'P-vakten',
 };
 
 // The jägare's jämthund: grey, pricked ears, the tail curled over its back, the hunting club's orange collar. Feet at
@@ -577,6 +589,45 @@ const DOG: BoxPart[] = [
   [0.07, 0.06, 0.18, 0, 0.74, -0.16, '#d8d0c0'], // and curled over the back
 ];
 const DOG_AT = [0.55, 0, 0.15];
+
+// ---------- the police ----------
+// One look for the whole force, from the art-director agent's design: a navy uniform, a flat peaked cap whose crown is
+// wider than the head (nobody else has that top line), and a reflex-lime vest with a band of blue checks, front and
+// back. Lime only ever comes with the checks, so it can't be read as the EPA gang's green or the kiosk's yellow. No red
+// anywhere (Swedish police lights are blue), badges in steel, never gold, made up, with no real crest or lettering. The
+// gear is village-built: tape and hose clamps, nothing tactical-shiny. The uniform stays the same at every star; what's
+// added is protection, so a player reads the threat from the gear.
+const NAVY = '#2c3a5c',
+  NAVY_LEGS = '#283450',
+  REFLEX = '#d6ec3c',
+  CHECK = '#2f62b8',
+  STEEL = '#b8bcc0',
+  BELT = '#24201e';
+// the blue squares of a band of four across the vest's bottom (the vest's lime is the others), alternating so the
+// back's blue sits behind the front's lime
+const checks = (w: number, y: number, z: number): BoxPart[] =>
+  [0, 1, 2, 3]
+    .filter(i => (i % 2 === 0) === z > 0)
+    .map((i): BoxPart => [w / 4, 0.12, 0.01, -w / 2 + (w / 4) * (i + 0.5), y, z, CHECK]);
+// The tall Värnamo officer below the face: long legs, a plate-carrier vest deeper than it is wide side-on
+const CITY_TORSO: BoxPart[] = [
+  [0.4, 0.12, 0.24, 0, 1.02, 0, NAVY_LEGS],
+  [0.46, 0.07, 0.3, 0, 1.06, 0, BELT],
+  ...mirrored([0.07, 0.1, 0.1, 0.25, 1.05, 0.05, BELT]),
+  [0.46, 0.46, 0.26, 0, 1.29, 0, NAVY],
+  [0.5, 0.36, 0.42, 0, 1.32, 0, REFLEX],
+  ...checks(0.5, 1.2, 0.215),
+  ...checks(0.5, 1.2, -0.215),
+  [0.05, 0.06, 0.01, 0.12, 1.42, 0.215, STEEL], // the badge
+  [0.05, 0.09, 0.04, -0.17, 1.45, 0.23, '#1b1b1b'], // the radio on his shoulder
+  [0.11, 0.05, 0.11, 0, 1.545, 0, SKIN],
+  [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
+  [0.26, 0.08, 0.06, 0, 1.75, -0.11, '#6b4a2e'],
+];
+const CITY_LEGS: BoxPart[] = [
+  [0.17, 0.86, 0.2, 0, -0.43, 0, NAVY_LEGS],
+  [0.2, 0.14, 0.3, 0, -0.93, 0.04, '#1b1b1b'],
+];
 
 interface Body {
   hipY: number;
@@ -1294,6 +1345,121 @@ const BODIES: Record<AnyKind, Body> = {
       [0.12, 0.03, 0.03, 0.26, 1.2, 0.06, '#6b4a2e'],
     ],
   },
+
+  // 1 star. The village's own policeman, slow and fond of everyone: 1.79 m with the cap, a block, shoulders and belt
+  // one width, short legs, deeper than anyone side-on. A cream speed gun (fartmätaren) at his chest, cream so it never
+  // reads as a firearm, its battery held on with a hose clamp. A grey walrus moustache where a mouth would be.
+  [BodyKind.POLICE_LOCAL]: {
+    hipY: 0.76,
+    legX: 0.14,
+    leg: [
+      [0.23, 0.62, 0.25, 0, -0.31, 0, NAVY_LEGS],
+      [0.25, 0.14, 0.32, 0, -0.69, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      [0.58, 0.14, 0.36, 0, 0.8, 0, NAVY_LEGS],
+      [0.6, 0.52, 0.4, 0, 1.12, 0, NAVY],
+      [0.66, 0.08, 0.44, 0, 0.86, 0, BELT],
+      ...mirrored([0.08, 0.12, 0.12, 0.35, 0.85, 0.06, BELT]),
+      [0.64, 0.34, 0.44, 0, 1.17, 0, REFLEX],
+      ...checks(0.64, 1.06, 0.225),
+      ...checks(0.64, 1.06, -0.225),
+      [0.06, 0.07, 0.01, 0.16, 1.27, 0.225, STEEL], // the badge
+      [0.17, 0.54, 0.2, 0.39, 1.12, 0, NAVY], // the left arm, down,
+      [0.11, 0.1, 0.12, 0.39, 0.82, 0, SKIN],
+      [0.17, 0.3, 0.2, -0.39, 1.24, 0, NAVY], // the right, up with the speed gun
+      [0.13, 0.11, 0.3, -0.36, 1.1, 0.2, NAVY],
+      [0.12, 0.1, 0.12, -0.34, 1.12, 0.38, SKIN],
+      [0.09, 0.12, 0.2, -0.34, 1.2, 0.42, '#e8e4d8'], // the speed gun,
+      [0.07, 0.07, 0.01, -0.34, 1.21, 0.525, '#151515'], // its lens,
+      [0.1, 0.13, 0.03, -0.34, 1.2, 0.36, STEEL], // and the hose clamp
+      [0.13, 0.05, 0.13, 0, 1.405, 0, SKIN],
+      [0.28, 0.26, 0.27, 0, 1.56, 0, SKIN],
+      [0.29, 0.08, 0.06, 0, 1.61, -0.12, '#8b8378'], // grey at the back of his head
+      [0.2, 0.05, 0.03, 0, 1.5, 0.15, '#8b8378'], // the moustache
+      [0.29, 0.04, 0.28, 0, 1.7, 0, REFLEX], // the cap: its band,
+      [0.34, 0.07, 0.34, 0, 1.755, -0.01, NAVY], // the crown, wider than the head,
+      [0.24, 0.02, 0.1, 0, 1.69, 0.18, '#1b1b1b'], // the visor,
+      [0.05, 0.05, 0.01, 0, 1.755, 0.165, STEEL], // and its badge
+    ],
+  },
+  // 2 stars. The keen officer from Värnamo, the city, who doesn't know the village's roads: 1.93 m, a deep box on
+  // stilts. Wraparound shades and dead earnest; a tourist map of Vrigstad held up beside his head, with the kiosk's
+  // price sticker on it: he bought it there. Not a speck of mud: the uniform is new.
+  [BodyKind.POLICE_CITY]: {
+    hipY: 1.0,
+    legX: 0.1,
+    leg: CITY_LEGS,
+    body: [
+      ...CITY_TORSO,
+      [0.13, 0.56, 0.16, 0.31, 1.24, 0, NAVY], // the left arm, down,
+      [0.1, 0.1, 0.11, 0.31, 0.92, 0, SKIN],
+      [0.13, 0.26, 0.16, -0.31, 1.39, 0.02, NAVY], // the right, up with the map
+      [0.11, 0.11, 0.22, -0.33, 1.3, 0.14, NAVY],
+      [0.1, 0.14, 0.1, -0.36, 1.4, 0.24, SKIN],
+      [0.36, 0.3, 0.015, -0.38, 1.55, 0.3, '#efe8d6'], // the map,
+      [0.008, 0.3, 0.01, -0.38, 1.55, 0.31, '#cfc6b0'], // its fold,
+      [0.24, 0.025, 0.01, -0.36, 1.57, 0.31, CHECK], // the route he's lost on,
+      [0.08, 0.06, 0.01, -0.28, 1.64, 0.31, '#f2c230'], // and the kiosk's price sticker
+      [0.23, 0.05, 0.01, 0, 1.73, 0.13, '#1b1b1b'], // wraparound shades
+      [0.26, 0.04, 0.26, 0, 1.855, 0, REFLEX],
+      [0.31, 0.05, 0.31, 0, 1.905, -0.01, NAVY],
+      [0.22, 0.02, 0.09, 0, 1.84, 0.16, '#1b1b1b'],
+      [0.045, 0.045, 0.01, 0, 1.905, 0.15, STEEL],
+    ],
+  },
+  // 3 stars. The same officer, map put away: a helmet with a lime band and a pale visor, and a shield taped along its
+  // edges, the gegga catcher. Both are protection, never a weapon: the threat is read from the gear.
+  [BodyKind.POLICE_RIOT]: {
+    hipY: 1.0,
+    legX: 0.1,
+    leg: CITY_LEGS,
+    body: [
+      ...CITY_TORSO,
+      [0.13, 0.56, 0.16, -0.31, 1.24, 0, NAVY], // the right arm, down,
+      [0.1, 0.1, 0.11, -0.31, 0.92, 0, SKIN],
+      [0.13, 0.26, 0.16, 0.31, 1.39, 0, NAVY], // the left, forward to the shield
+      [0.11, 0.11, 0.24, 0.29, 1.2, 0.1, NAVY],
+      [0.1, 0.1, 0.1, 0.27, 1.2, 0.22, SKIN],
+      [0.48, 0.78, 0.04, 0.22, 1.12, 0.27, '#c9d6e2'], // the shield,
+      [0.485, 0.06, 0.045, 0.22, 1.3, 0.27, REFLEX], // its band,
+      [0.49, 0.03, 0.05, 0.22, 1.5, 0.27, '#a3a6ab'], // and gaffer along its edges
+      [0.49, 0.03, 0.05, 0.22, 0.74, 0.27, '#a3a6ab'],
+      [0.33, 0.2, 0.33, 0, 1.79, -0.01, NAVY], // the helmet,
+      [0.335, 0.035, 0.335, 0, 1.7, -0.01, REFLEX],
+      [0.3, 0.12, 0.02, 0, 1.75, 0.17, '#9fb4c8'], // its visor
+    ],
+  },
+  // The parking warden, who wishes he were police: their outline without their colour, the two tests as a joke.
+  // 1.66 m and thin, municipal grey, no lime and no checks; a cap a size too big with a badge bigger than theirs, a
+  // ticket printer at his hip with a ticket curling out, and his pad up.
+  [BodyKind.P_VAKT]: {
+    hipY: 0.86,
+    legX: 0.08,
+    leg: [
+      [0.13, 0.76, 0.15, 0, -0.38, 0, '#4a4e55'],
+      [0.14, 0.1, 0.25, 0, -0.81, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      [0.32, 0.1, 0.18, 0, 0.88, 0, '#4a4e55'],
+      [0.36, 0.48, 0.2, 0, 1.15, 0, '#7a8088'],
+      [0.38, 0.05, 0.22, 0, 0.93, 0, BELT],
+      [0.12, 0.16, 0.08, -0.24, 0.92, 0.04, '#3a3d42'], // the ticket printer,
+      [0.06, 0.22, 0.01, -0.24, 0.75, 0.085, '#efe8d6'], // and a ticket curling out
+      [0.1, 0.48, 0.12, 0.23, 1.14, 0, '#7a8088'],
+      [0.08, 0.08, 0.09, 0.23, 0.86, 0, SKIN],
+      [0.1, 0.26, 0.12, -0.23, 1.25, 0, '#7a8088'], // the right arm, up with the pad
+      [0.09, 0.09, 0.24, -0.22, 1.1, 0.12, '#7a8088'],
+      [0.08, 0.08, 0.08, -0.2, 1.1, 0.25, SKIN],
+      [0.12, 0.16, 0.02, -0.14, 1.16, 0.29, '#efe8d6'],
+      [0.08, 0.05, 0.08, 0, 1.415, 0, SKIN],
+      [0.22, 0.24, 0.22, 0, 1.56, 0, SKIN],
+      [0.25, 0.04, 0.24, 0, 1.67, 0, '#5d636b'], // the cap, a size too big
+      [0.4, 0.1, 0.4, 0, 1.74, -0.01, '#5d636b'],
+      [0.22, 0.02, 0.1, 0, 1.67, 0.17, '#1b1b1b'],
+      [0.07, 0.07, 0.01, 0, 1.74, 0.195, STEEL], // bigger than the police's
+    ],
+  },
 };
 
 function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
@@ -1387,6 +1553,10 @@ const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.JOGGER]: [0.23, 0.25, 0.23, 0, 1.68, 0.01, SKIN_DARK],
   [BodyKind.KIOSK_KEEPER]: [0.26, 0.26, 0.25, 0, 1.58, 0.01, SKIN],
   [BodyKind.KIOSK_KEEPER_NIGHT]: [0.26, 0.26, 0.25, 0, 1.58, 0.06, SKIN],
+  [BodyKind.POLICE_LOCAL]: [0.28, 0.26, 0.27, 0, 1.56, 0, SKIN],
+  [BodyKind.POLICE_CITY]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
+  [BodyKind.POLICE_RIOT]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
+  [BodyKind.P_VAKT]: [0.22, 0.24, 0.22, 0, 1.56, 0, SKIN],
 };
 
 const FACES: Record<AnyKind, Face | null> = {
@@ -1434,6 +1604,10 @@ const FACES: Record<AnyKind, Face | null> = {
     eyeH: 0.5,
     mouth: [0.2, 0.05, 0.18],
   },
+  [BodyKind.POLICE_LOCAL]: { brow: '#8b8378', browH: 0.04, eyeH: 0.5 }, // squinting at the readout; the moustache is his mouth
+  [BodyKind.POLICE_CITY]: { eyes: false, brow: '#6b4a2e', browDy: -0.01, mouth: [0.2, 0.035, 0] }, // shades on, dead earnest
+  [BodyKind.POLICE_RIOT]: { eyes: false, mouth: [0.2, 0.035, 0] }, // behind the visor
+  [BodyKind.P_VAKT]: { brow: '#5a4030', browCock: 0.015, mouth: [0.14, 0.04, 0.05] }, // one brow up: caught you
 };
 
 // ---------- grime, painted into the vertex colours ----------
@@ -1469,6 +1643,10 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.JKPG]: { mudM: 0.05, mud: 0.08, wear: 0.03 }, // from the city: barely a speck
   [BodyKind.PENSIONER]: { mudM: 0.12, mud: 0.2, wear: 0.07 },
   [BodyKind.CHILD]: { mudM: 0.4, mud: 0.6, wear: 0.09 }, // every puddle on the way
+  [BodyKind.POLICE_LOCAL]: { mudM: 0.25, mud: 0.3, wear: 0.08 }, // the gravel roads
+  [BodyKind.POLICE_CITY]: { mudM: 0, mud: 0, wear: 0.02 }, // a brand-new uniform
+  [BodyKind.POLICE_RIOT]: { mudM: 0, mud: 0, wear: 0.04 },
+  [BodyKind.P_VAKT]: { mudM: 0.05, mud: 0.1, wear: 0.05 }, // only ever on tarmac
 };
 
 const MUD = new THREE.Color('#4a3a28').convertSRGBToLinear();
