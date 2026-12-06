@@ -271,7 +271,8 @@ svg.lucide {
   align-items: center;
 }
 .mix details {
-  grid-column: 1 / -1;
+  /* beside the mix's question mark, which takes the last column */
+  grid-column: 1 / 4;
   color: var(--dim);
 }
 .mix summary {
@@ -1016,7 +1017,10 @@ input[type="range"] {
   padding: 0 10px 0 0;
 }
 .board-bar select {
+  /* a select is as wide as its longest option unless told otherwise; the kinds' help makes that about 600 px */
   flex: 0 0 160px;
+  width: 160px;
+  min-width: 0;
   height: 26px;
   border: 1px dashed var(--line);
   border-radius: 3px;
