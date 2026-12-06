@@ -106,9 +106,8 @@ test('grain is on with ?lab=grain, the lab experiment beside the older ?grain=on
   expect(errors).toEqual([]);
 });
 
-test('grain is absent by default and reduced motion keeps an enabled texture static', async ({ page }) => {
-  await page.goto('/play/');
-  await expect(layer(page)).toHaveCount(0);
+// That grain is absent by default is checked in the first-load smoke test, which loads the page anyway.
+test('reduced motion keeps an enabled grain texture static', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/play/?grain=on');
   await expect(layer(page)).toBeVisible();
