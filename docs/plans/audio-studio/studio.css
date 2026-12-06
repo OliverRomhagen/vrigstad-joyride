@@ -2073,3 +2073,60 @@ button.tag {
 .controls-knob .knob-grid > .knob > .wired-line {
   display: none;
 }
+
+/* knob mode: a little more air between the rows of dials */
+.controls-knob .knob-grid {
+  row-gap: 16px;
+  margin: 8px 0 10px;
+  padding: 2px 0;
+}
+
+/* the transport: the deck and Mutate fill the row's height; the small parts stay centred */
+.transport {
+  align-items: stretch;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.transport .deck-btn {
+  height: auto;
+  min-height: 34px;
+}
+.transport .btn {
+  height: auto;
+}
+.transport > .help,
+.transport > #scope,
+.transport > .amount {
+  align-self: center;
+}
+
+/* scrollbars: thin and dark, as the rest of the window, a touch brighter when held */
+.win,
+.win *,
+.help-pop {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 241, 230, 0.22) transparent;
+}
+.win ::-webkit-scrollbar,
+.help-pop::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.win ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.win ::-webkit-scrollbar-thumb,
+.help-pop::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: rgba(244, 241, 230, 0.22);
+  background-clip: padding-box;
+}
+.win ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+@media (hover: hover) {
+  .win ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(244, 241, 230, 0.38);
+  }
+}
