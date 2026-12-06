@@ -5,122 +5,83 @@
 // Metres, feet at y = 0, the face looks along +z. Nothing here is decided, and none of it is in the game.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {
+  abs,
+  cameraPosition,
+  dot,
+  Fn,
+  float,
+  fract,
+  frontFacing,
+  fwidth,
+  length,
+  max,
+  mix,
+  modelWorldMatrix,
+  mx_fractal_noise_float,
+  mx_noise_float,
+  normalGeometry,
+  normalize,
+  normalWorld,
+  positionGeometry,
+  positionWorld,
+  pow,
+  select,
+  smoothstep,
+  step,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import type { TslNode as N } from '../../../src/world/mesh/tsl';
 
 // ---------- the look ----------
-// Colours are written as they should look: the shader works in sRGB, as a painter would, and writes them out as is.
+// Written in TSL, so the WebGPU renderer draws it (and its WebGL 2 fallback, where WebGPU is missing). Colours are
+// written as they should look and used as written: colour management is off (people-model.ts imports
+// src/world/three-legacy.ts), so the shader works in sRGB, as a painter would.
 const INK = '#16110e';
-const NOISE = /* glsl */ `
-float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise(vec3 x) {
-  vec3 i = floor(x), f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
-`;
+const srgbVec = (hex: string) => {
+  const c = new THREE.Color(hex);
+  return vec3(c.r, c.g, c.b);
+};
+// MaterialX noise is about -1 to 1; these give 0 to 1
+const noise01 = (p: N) => mx_noise_float(p).mul(0.5).add(0.5);
+// four octaves summed to about 0 to 1, as a hand-written fbm gives
+const fbm01 = (p: N) => mx_fractal_noise_float(p, 4, 2.03, 0.5).mul(0.25).add(0.47);
 
-const PAINT_VERT = /* glsl */ `
-varying vec3 vWorld;
-varying vec3 vNormal;
-void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  vWorld = w.xyz;
-  vNormal = normalize(mat3(modelMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`;
-
-const PAINT_FRAG = /* glsl */ `
-uniform vec3 uColor, uShadow, uGrimeColor, uLight, uScratchColor, uStainColor;
-uniform float uGrime, uMud, uScratch, uGloss, uHatch, uSeed, uSpeckle, uOn;
-uniform vec4 uStains[3];
-varying vec3 vWorld;
-varying vec3 vNormal;
-${NOISE}
 // hatch lines in world space, projected on the axis the surface faces most, so they stick to the body as it turns
-float lines(vec3 p, float freq, float angle) {
-  vec3 n = abs(normalize(vNormal));
-  vec2 uv = n.x > n.y && n.x > n.z ? p.zy : n.y > n.z ? p.xz : p.xy;
-  vec2 d = vec2(cos(angle), sin(angle));
-  float t = dot(uv, d) * freq + (noise(p * 14.0 + uSeed) - 0.5) * 0.9; // a hand's wobble
-  float f = abs(fract(t) - 0.5);
-  float w = fwidth(t);
-  return 1.0 - smoothstep(0.12 - w, 0.12 + w, f);
+function hatchLines(p: N, n: N, freq: number, angle: number, seed: number): N {
+  const an = abs(n),
+    uv = select(an.x.greaterThan(an.y).and(an.x.greaterThan(an.z)), p.zy, select(an.y.greaterThan(an.z), p.xz, p.xy)),
+    t = dot(uv, vec2(Math.cos(angle), Math.sin(angle)))
+      .mul(freq)
+      .add(noise01(p.mul(14).add(seed)).sub(0.5).mul(0.9)), // a hand's wobble
+    f = abs(fract(t).sub(0.5)),
+    w = fwidth(t);
+  return float(1).sub(smoothstep(float(0.12).sub(w), float(0.12).add(w), f));
 }
-void main() {
-  vec3 N = normalize(vNormal);
-  if (!gl_FrontFacing) N = -N; // the inside of the jacket
-  vec3 V = normalize(cameraPosition - vWorld);
-  vec3 p = vWorld;
-  vec3 base = uColor;
-  // the paint's own blotches: no flat colour anywhere
-  base *= 0.92 + 0.16 * fbm(p * 6.0 + uSeed);
-  base = mix(base, uColor * 0.7, uSpeckle * step(0.62, noise(p * 260.0 + uSeed)));
-  // stains: oil on the tee, a knee worn pale; a blob with a ragged edge
-  for (int i = 0; i < 3; i++) {
-    vec4 s = uStains[i];
-    if (s.w <= 0.0) continue;
-    float d = length(p - s.xyz) / s.w + (fbm(p * 22.0 + float(i)) - 0.5) * 0.9;
-    base = mix(base, uStainColor, (1.0 - smoothstep(0.7, 1.0, d)) * 0.8);
-  }
-  // grime in the creases and mud from the ground up
-  float g = smoothstep(0.52, 0.78, fbm(p * 8.0 + uSeed * 3.0)) * uGrime;
-  g = max(g, uMud * smoothstep(0.32, 0.0, p.y) * (0.6 + 0.4 * fbm(p * 18.0)));
-  base = mix(base, uGrimeColor, clamp(g, 0.0, 0.85));
-  // three flat bands of light, their edges painted, not ruled
-  float ndl = dot(N, uLight) + (fbm(p * 11.0 + uSeed) - 0.5) * 0.3;
-  float tone = ndl > 0.38 ? 1.0 : ndl > -0.08 ? 0.0 : -1.0;
-  vec3 c = tone > 0.5 ? base * 1.04 : tone > -0.5 ? base * mix(uShadow, vec3(1.0), 0.45) : base * uShadow;
-  // a hard, painted highlight on leather, hair, chrome and glass
-  vec3 H = normalize(uLight + V);
-  float spec = pow(max(dot(N, H), 0.0), 36.0) + (noise(p * 40.0) - 0.5) * 0.25;
-  c = mix(c, vec3(1.0, 0.97, 0.9), step(0.55, spec) * uGloss);
-  // scratches: thin ridges of a stretched noise, light on worn leather, dark on chrome and skin
-  float r = 1.0 - abs(noise(p * vec3(34.0, 9.0, 34.0) + uSeed) * 2.0 - 1.0);
-  c = mix(c, uScratchColor, step(0.982, r) * uScratch);
-  // hatching where the light falls off: one direction in the half-shade, crossed in the shade
-  float hatch = 0.0;
-  if (tone < 0.5) hatch = lines(p, 70.0, 0.8) * smoothstep(0.38, -0.2, ndl);
-  if (tone < -0.5) hatch = max(hatch, lines(p, 70.0, -0.75) * smoothstep(-0.08, -0.5, ndl));
-  c = mix(c, vec3(${new THREE.Color(INK)
-    .toArray()
-    .map(v => v.toFixed(3))
-    .join(', ')}), hatch * 0.75 * uHatch);
-  // the toggle beside: plain colour with simple light, to see what the painting adds
-  vec3 plain = uColor * (0.55 + 0.45 * max(dot(N, uLight), 0.0));
-  gl_FragColor = vec4(mix(plain, c, uOn), 1.0);
-}`;
-
-// The ink: each part drawn again a little bigger, inside out, in black. Its width swells and thins along the body as
-// a brush's does, and keeps about the same width on screen at any distance.
-const INK_VERT = /* glsl */ `
-uniform float uWidth;
-${NOISE}
-void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
-  vec3 n = normalize(mat3(modelMatrix) * normal);
-  float brush = mix(0.35, 1.7, noise(w.xyz * 7.0));
-  w.xyz += n * uWidth * brush * length(cameraPosition - w.xyz);
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`;
-const INK_FRAG = `void main() { gl_FragColor = vec4(${new THREE.Color(INK)
-  .toArray()
-  .map(v => v.toFixed(3))
-  .join(', ')}, 1.0); }`;
 
 /** Switches the page flips on every material at once. */
 export const look = {
-  light: { value: new THREE.Vector3(-0.45, 0.75, 0.55).normalize() },
-  hatch: { value: 1 },
-  painted: { value: 1 },
-  inkWidth: { value: 0.0042 },
+  light: uniform(new THREE.Vector3(-0.45, 0.75, 0.55).normalize()),
+  hatch: uniform(1),
+  painted: uniform(1),
+  inkWidth: uniform(0.0042),
 };
-const inkMat = new THREE.ShaderMaterial({
-  uniforms: { uWidth: look.inkWidth },
-  vertexShader: INK_VERT,
-  fragmentShader: INK_FRAG,
-  side: THREE.BackSide,
-});
+
+// The ink: each part drawn again a little bigger, inside out, in black. Its width swells and thins along the body as
+// a brush's does, and keeps about the same width on screen at any distance. Pushed out in the part's own space, so a
+// squashed sphere's ink is squashed with it: near enough for a sketch.
+const inkMat = new MeshBasicNodeMaterial({ side: THREE.BackSide });
+inkMat.positionNode = Fn(() => {
+  const world = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz,
+    brush = mix(0.35, 1.7, noise01(world.mul(7))),
+    distance = length(cameraPosition.sub(world));
+  return positionGeometry.add(normalGeometry.mul(look.inkWidth.mul(brush).mul(distance)));
+})();
+inkMat.colorNode = vec4(srgbVec(INK), 1);
 
 interface Paint {
   color: string;
@@ -135,33 +96,79 @@ interface Paint {
   stainColor?: string;
 }
 let seed = 0;
-function paint(p: Paint): THREE.ShaderMaterial {
+function paint(p: Paint): MeshBasicNodeMaterial {
   seed += 7.3;
-  const stains = Array.from({ length: 3 }, (_, i) => {
-    const s = p.stains?.[i];
-    return s ? new THREE.Vector4(...s) : new THREE.Vector4(0, 0, 0, 0);
-  });
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color(p.color) },
-      uShadow: { value: new THREE.Color(p.shadow ?? '#5d5470') },
-      uGrimeColor: { value: new THREE.Color('#3b2f24') },
-      uScratchColor: { value: new THREE.Color(p.scratchColor ?? INK) },
-      uStainColor: { value: new THREE.Color(p.stainColor ?? '#3a2a1c') },
-      uLight: look.light,
-      uHatch: look.hatch,
-      uOn: look.painted,
-      uGrime: { value: p.grime ?? 0.35 },
-      uMud: { value: p.mud ?? 0 },
-      uScratch: { value: p.scratch ?? 0 },
-      uGloss: { value: p.gloss ?? 0 },
-      uSpeckle: { value: p.speckle ?? 0 },
-      uSeed: { value: seed },
-      uStains: { value: stains },
-    },
-    vertexShader: PAINT_VERT,
-    fragmentShader: PAINT_FRAG,
-  });
+  const s = seed,
+    colour = srgbVec(p.color),
+    shadow = srgbVec(p.shadow ?? '#5d5470'),
+    m = new MeshBasicNodeMaterial();
+  m.colorNode = Fn(() => {
+    const n = normalize(normalWorld),
+      N = select(frontFacing, n, n.negate()), // the inside of the jacket
+      V = normalize(cameraPosition.sub(positionWorld)),
+      pos = positionWorld;
+    // the paint's own blotches: no flat colour anywhere
+    let base: N = colour.mul(fbm01(pos.mul(6).add(s)).mul(0.16).add(0.92));
+    if (p.speckle) base = mix(base, colour.mul(0.7), step(0.62, noise01(pos.mul(260).add(s))).mul(p.speckle));
+    // stains: oil on the tee, a knee worn pale; a blob with a ragged edge
+    for (const [i, [x, y, z, r]] of (p.stains ?? []).entries()) {
+      const d = length(pos.sub(vec3(x, y, z)))
+        .div(r)
+        .add(fbm01(pos.mul(22).add(i)).sub(0.5).mul(0.9));
+      base = mix(
+        base,
+        srgbVec(p.stainColor ?? '#3a2a1c'),
+        float(1)
+          .sub(smoothstep(0.7, 1, d))
+          .mul(0.8),
+      );
+    }
+    // grime in the creases and mud from the ground up
+    let grime: N = smoothstep(0.52, 0.78, fbm01(pos.mul(8).add(s * 3))).mul(p.grime ?? 0.35);
+    if (p.mud)
+      grime = max(
+        grime,
+        float(1)
+          .sub(smoothstep(0, 0.32, pos.y))
+          .mul(p.mud)
+          .mul(fbm01(pos.mul(18)).mul(0.4).add(0.6)),
+      );
+    base = mix(base, srgbVec('#3b2f24'), grime.clamp(0, 0.85));
+    // three flat bands of light, their edges painted, not ruled
+    const ndl = dot(N, look.light).add(fbm01(pos.mul(11).add(s)).sub(0.5).mul(0.3));
+    let c: N = select(
+      ndl.greaterThan(0.38),
+      base.mul(1.04),
+      select(ndl.greaterThan(-0.08), base.mul(mix(shadow, vec3(1), 0.45)), base.mul(shadow)),
+    );
+    // a hard, painted highlight on leather, hair, chrome and glass
+    if (p.gloss) {
+      const H = normalize(look.light.add(V)),
+        spec = pow(max(dot(N, H), 0), 36).add(noise01(pos.mul(40)).sub(0.5).mul(0.25));
+      c = mix(c, vec3(1, 0.97, 0.9), step(0.55, spec).mul(p.gloss));
+    }
+    // scratches: thin ridges of a stretched noise, light on worn leather, dark on chrome and skin
+    if (p.scratch) {
+      const ridge = float(1).sub(
+        abs(
+          noise01(pos.mul(vec3(34, 9, 34)).add(s))
+            .mul(2)
+            .sub(1),
+        ),
+      );
+      c = mix(c, srgbVec(p.scratchColor ?? INK), step(0.982, ridge).mul(p.scratch));
+    }
+    // hatching where the light falls off: one direction in the half-shade, crossed in the shade
+    const hatch = max(
+      hatchLines(pos, N, 70, 0.8, s).mul(float(1).sub(smoothstep(-0.2, 0.38, ndl))),
+      hatchLines(pos, N, 70, -0.75, s).mul(float(1).sub(smoothstep(-0.5, -0.08, ndl))),
+    );
+    c = mix(c, srgbVec(INK), hatch.mul(0.75).mul(look.hatch));
+    // the switch beside: plain colour with simple light, to see what the painting adds
+    const plain = colour.mul(max(dot(N, look.light), 0).mul(0.45).add(0.55));
+    return vec4(mix(plain, c, look.painted), 1);
+  })();
+  return m;
 }
 
 // ---------- the palette: the box Wagge's colours, faded and dirtied ----------
@@ -427,7 +434,7 @@ function torso(g: THREE.Group) {
       LEATHER,
     );
   jacket.scale.set(1.2, 1, 0.68);
-  (jacket.material as THREE.ShaderMaterial).side = THREE.DoubleSide;
+  (jacket.material as THREE.Material).side = THREE.DoubleSide;
   // its lapels and the popped collar
   for (const s of [-1, 1]) {
     const lapel = block(g, [0.07, 0.12, 0.018], v(s * 0.1, 1.47, 0.13), LEATHER, 0.008);
@@ -579,37 +586,31 @@ export function grittyWagge(): THREE.Group {
   return g;
 }
 
-/** The ground he stands on, dusty, with a hatched shadow under his feet. */
-export function dustyGround(shadowsAt: THREE.Vector2[]): THREE.Mesh {
-  return new THREE.Mesh(
-    new THREE.CircleGeometry(4, 64).rotateX(-Math.PI / 2),
-    new THREE.ShaderMaterial({
-      uniforms: { uShadows: { value: shadowsAt }, uHatch: look.hatch },
-      vertexShader: PAINT_VERT,
-      fragmentShader: /* glsl */ `
-uniform vec2 uShadows[2];
-uniform float uHatch;
-varying vec3 vWorld;
-varying vec3 vNormal;
-${NOISE}
-void main() {
-  vec2 p = vWorld.xz;
-  vec3 c = mix(vec3(0.72, 0.62, 0.47), vec3(0.6, 0.5, 0.38), fbm(vWorld * 3.0));
-  c = mix(c, vec3(0.45, 0.37, 0.29), step(0.7, noise(vWorld * 90.0)) * 0.5); // grit
-  float shade = 0.0;
-  for (int i = 0; i < 2; i++) {
-    vec2 d = (p - uShadows[i]) / vec2(0.42, 0.26);
-    shade = max(shade, 1.0 - smoothstep(0.55, 1.0, length(d) + (fbm(vWorld * 9.0) - 0.5) * 0.4));
-  }
-  float t = (p.x + p.y) * 70.0 + (noise(vWorld * 14.0) - 0.5) * 0.9;
-  float line = 1.0 - smoothstep(0.1, 0.2, abs(fract(t) - 0.5));
-  c = mix(c, c * 0.62, shade);
-  c = mix(c, vec3(0.09, 0.07, 0.06), shade * line * 0.7 * uHatch);
-  float edge = smoothstep(3.0, 4.0, length(p));
-  gl_FragColor = vec4(c, 1.0 - edge);
-}`,
-      transparent: true,
-      depthWrite: false,
-    }),
-  );
+/** Where the hatched shadows under the two figures lie on the ground (x, z): the page moves them with the figures. */
+export const groundShadows = [uniform(new THREE.Vector2(-0.65, 0.02)), uniform(new THREE.Vector2(0.65, 0.02))];
+
+/** The ground they stand on, dusty, with a hatched shadow under each pair of feet. */
+export function dustyGround(): THREE.Mesh {
+  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }),
+    pos = positionWorld,
+    p = pos.xz;
+  let c: N = mix(vec3(0.72, 0.62, 0.47), vec3(0.6, 0.5, 0.38), fbm01(pos.mul(3)));
+  c = mix(c, vec3(0.45, 0.37, 0.29), step(0.7, noise01(pos.mul(90))).mul(0.5)); // grit
+  const shade = max(
+      ...(groundShadows.map(at =>
+        float(1).sub(
+          smoothstep(0.55, 1, length(p.sub(at).div(vec2(0.42, 0.26))).add(fbm01(pos.mul(9)).sub(0.5).mul(0.4))),
+        ),
+      ) as [N, N]),
+    ),
+    t = p.x
+      .add(p.y)
+      .mul(70)
+      .add(noise01(pos.mul(14)).sub(0.5).mul(0.9)),
+    line = float(1).sub(smoothstep(0.1, 0.2, abs(fract(t).sub(0.5))));
+  c = mix(c, c.mul(0.62), shade);
+  c = mix(c, vec3(0.09, 0.07, 0.06), shade.mul(line).mul(0.7).mul(look.hatch));
+  m.colorNode = vec4(c, 1);
+  m.opacityNode = float(1).sub(smoothstep(3, 4, length(p)));
+  return new THREE.Mesh(new THREE.CircleGeometry(4, 64).rotateX(-Math.PI / 2), m);
 }
