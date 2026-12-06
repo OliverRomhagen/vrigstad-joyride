@@ -249,7 +249,7 @@ export class StreetLights {
 
   /**
    * Puts the materials `port` makes from the pools' and halos' own in their place and frees the old ones: for
-   * ?lab=webgpu, whose renderer ignores fogToBlack (render/street-lights-node.ts). A port that throws changes nothing.
+   * the WebGPU renderer, which ignores fogToBlack (render/street-lights-node.ts). A port that throws changes nothing.
    */
   portMaterials(
     port: (pools: THREE.MeshBasicMaterial, halos: THREE.PointsMaterial) => readonly [THREE.Material, THREE.Material],

@@ -123,7 +123,7 @@ void main() {
  */
 export class Sky {
   readonly mesh: THREE.Mesh<THREE.SphereGeometry, THREE.Material>;
-  /** the shader's uniforms, kept here so a ported material (?lab=webgpu) reads the same values */
+  /** the shader's uniforms, kept here so a ported material (the WebGPU renderer) reads the same values */
   readonly uniforms: Record<string, THREE.IUniform>;
   /** the shader's defines: whether there are clouds, their quality and their constants */
   readonly defines: Record<string, unknown>;

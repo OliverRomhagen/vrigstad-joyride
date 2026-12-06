@@ -1,4 +1,4 @@
-// The sunlight streaks' shader (sun-streaks.ts) ported to TSL for the WebGPU spike (?lab=webgpu, #57, #870), line for
+// The sunlight streaks' shader (sun-streaks.ts) ported to TSL for the WebGPU renderer (#57, #870), line for
 // line from its GLSL, so the two can be compared by eye. The uniforms stay the SunStreaks' own: each node reads its
 // value once a frame, so SunStreaks.update goes on writing where it writes today.
 import type * as THREE from 'three';

@@ -71,7 +71,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'one level of tree detail everywhere',
     },
     { key: 'dpr', help: 'with dev, the pixel ratio, 0.5 to 4: past the cap a phone gets' },
-    { key: 'gpu', values: [GpuBackend.WEBGL2], help: 'with lab=webgpu, draw on its WebGL 2 fallback' },
+    { key: 'gpu', values: [GpuBackend.WEBGL2], help: "draw on the WebGPU renderer's WebGL 2 fallback" },
     {
       key: 'debug',
       values: Object.values(DebugView),

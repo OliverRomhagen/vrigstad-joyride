@@ -1,4 +1,4 @@
-// The sky dome's shader (sky.ts) ported to TSL for the WebGPU spike (?lab=webgpu, #57), line for line from its GLSL,
+// The sky dome's shader (sky.ts) ported to TSL for the WebGPU renderer (#57), line for line from its GLSL,
 // so the two can be compared by eye. The uniforms stay the Sky's own: each node reads its value once a frame, so the
 // daylight and the clouds go on writing where they write today.
 import type * as THREE from 'three';
