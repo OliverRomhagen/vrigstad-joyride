@@ -20,6 +20,8 @@ const HORIZON = 0xd6e4e6,
 /** Half the width of the box the game's sun shadow covers, around the player (m). */
 const GAME_SHADOW_M = SHADOW_BOX_M / 2;
 export const SUN_DIR = new THREE.Vector3(-0.55, 0.75, 0.37).normalize();
+/** The camera's field of view on foot and at rest (degrees); the car camera widens it with speed (camera-rig.ts). */
+export const CAMERA_FOV_DEG = 58;
 // sky: a gradient dome with the sun's glow and drifting fair-weather clouds (src/game/render/sky.ts); it follows the camera
 // and fades into the fog at the horizon. ?clouds=clear|scattered|partly|mostly|off, cloudSeed, wind=from°,m/s (see clouds.ts)
 
@@ -93,7 +95,7 @@ export function buildStage(coarse: boolean, search: string) {
   const scene = new THREE.Scene();
   scene.background = srgb(HORIZON);
   scene.fog = new THREE.FogExp2(HORIZON, FOG_PER_M);
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.8, 4200);
+  const camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.8, 4200);
   const { hemi, sun } = gameLights(GAME_SHADOW_M);
   scene.add(hemi);
   const skyDome = new Sky({
