@@ -1,0 +1,237 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wagge, two ways</title>
+<style>
+:root {
+  --dust-top: #e2d2ae;
+  --dust-bottom: #b39770;
+  --ink: #16110e;
+  --muted: #4a3d30;
+  --panel: rgb(244 234 212 / 0.78);
+  --line: rgb(22 17 14 / 0.18);
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  background: radial-gradient(120% 90% at 50% 30%, var(--dust-top), var(--dust-bottom));
+  font:
+    14px / 1.3 system-ui,
+    sans-serif;
+}
+/* paper grain over the whole page */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .15 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.bar {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+h1 {
+  margin: 0 8px 0 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.seg {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+fieldset.seg {
+  margin: 0;
+  min-width: 0;
+}
+.seg button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: transparent;
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--dust-top);
+}
+@media (hover: hover) {
+  .seg button[aria-pressed="false"]:hover {
+    background: rgb(22 17 14 / 0.08);
+  }
+}
+.note {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  max-width: min(440px, calc(100% - 32px));
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.labels span {
+  position: fixed;
+  transform: translate(-50%, 0);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  font-weight: 600;
+  pointer-events: none;
+}
+</style>
+<!-- Wagge, the raggare from the people drafts, beside a reinterpretation of him in a gritty comic-book style. Serve it
+     with `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path. ?view=gritty shows only
+     the new one; ?yaw=20&pitch=8 holds one view; ?plain turns the painting off, ?hatch=off the hatching. -->
+<div class="bar">
+  <h1>Wagge, two ways</h1>
+  <fieldset class="seg">
+    <legend class="sr">What's shown</legend>
+    <button type="button" data-view="both" aria-pressed="true">Both</button>
+    <button type="button" data-view="gritty" aria-pressed="false">Gritty only</button>
+  </fieldset>
+  <fieldset class="seg">
+    <legend class="sr">The painting</legend>
+    <button type="button" data-paint="on" aria-pressed="true">Painted</button>
+    <button type="button" data-paint="plain" aria-pressed="false">Plain colour</button>
+  </fieldset>
+</div>
+<p class="note">
+  The same man, ten years on: the cracked aviators, a broken nose, stubble and a snus under the lip, an oil-stained tee
+  under a scuffed leather jacket with the rust fox on its back, and a fälgkors in his fist. Thick ink that swells and
+  thins, three flat bands of light, hatched shadows, grime painted in. Drag to turn him.
+</p>
+<div class="labels" aria-hidden="true"><span>Wagge, the box draft</span><span>Wagge, gritty</span></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { dustyGround, grittyWagge, look } from './gritty-model.ts';
+import { BodyKind, draftPerson, Edges, Variant } from './people-model.ts';
+
+const params = new URLSearchParams(location.search),
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene(),
+  camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50),
+  controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 1.2;
+controls.maxDistance = 9;
+controls.maxPolarAngle = Math.PI * 0.52;
+
+// the box Wagge, lit simply and outlined, as the workbench shows him
+scene.add(new THREE.HemisphereLight('#fff6e6', '#8a7a62', 1.6));
+const sun = new THREE.DirectionalLight('#fff1dc', 1.6);
+sun.position.copy(look.light.value).multiplyScalar(5);
+scene.add(sun);
+const box = draftPerson(Variant.BODIES, BodyKind.RAGGARE, Edges.BOX);
+box.traverse(o => {
+  if (o.isMesh)
+    o.add(
+      new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry), new THREE.LineBasicMaterial({ color: '#16110e' })),
+    );
+});
+const gritty = grittyWagge(),
+  figures = [box, gritty],
+  ground = dustyGround([new THREE.Vector2(-0.65, 0.02), new THREE.Vector2(0.65, 0.02)]);
+scene.add(box, gritty, ground);
+
+const labels = [...document.querySelectorAll('.labels span')],
+  tops = [new THREE.Vector3(), new THREE.Vector3()];
+function layout(view) {
+  const both = view === 'both';
+  box.visible = both;
+  box.position.x = -0.65;
+  gritty.position.x = both ? 0.65 : 0;
+  ground.material.uniforms.uShadows.value[0].x = both ? -0.65 : 99;
+  ground.material.uniforms.uShadows.value[1].x = gritty.position.x;
+  controls.target.set(0, 1.02, 0);
+  for (const b of document.querySelectorAll('[data-view]'))
+    b.setAttribute('aria-pressed', String(b.dataset.view === view));
+}
+const view = params.get('view') === 'gritty' ? 'gritty' : 'both';
+layout(view);
+const yaw = ((Number(params.get('yaw')) || 12) * Math.PI) / 180,
+  pitch = ((Number(params.get('pitch')) || 4) * Math.PI) / 180,
+  dist = view === 'both' ? 5.6 : 4.8;
+camera.position.set(
+  Math.sin(yaw) * Math.cos(pitch) * dist,
+  1.02 + Math.sin(pitch) * dist,
+  Math.cos(yaw) * Math.cos(pitch) * dist,
+);
+
+function paintMode(mode) {
+  look.painted.value = mode === 'plain' ? 0 : 1;
+  look.hatch.value = mode === 'plain' || params.get('hatch') === 'off' ? 0 : 1;
+  for (const b of document.querySelectorAll('[data-paint]'))
+    b.setAttribute('aria-pressed', String(b.dataset.paint === mode));
+}
+paintMode(params.has('plain') ? 'plain' : 'on');
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => layout(b.dataset.view));
+for (const b of document.querySelectorAll('[data-paint]'))
+  b.addEventListener('click', () => paintMode(b.dataset.paint));
+
+function resize() {
+  const w = innerWidth,
+    h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // a narrow screen pulls back so both fit
+  camera.fov = w / h < 0.8 ? 48 : 30;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+const _p = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+  figures.forEach((f, i) => {
+    tops[i].set(f.position.x, 2.08, f.position.z);
+    _p.copy(tops[i]).project(camera);
+    labels[i].hidden = !f.visible;
+    labels[i].style.left = `${((_p.x + 1) / 2) * innerWidth}px`;
+    labels[i].style.top = `${((1 - _p.y) / 2) * innerHeight - 28}px`;
+  });
+});
+</script>
