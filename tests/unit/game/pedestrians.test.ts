@@ -14,6 +14,7 @@ const car = (x: number, z: number): CarBody => ({ x, z, h: 0, T: { lengthM: 1.8,
 // One footpath along x from -200 to 200 and no roads in the grid (so nothing spawns); the player on foot at the origin.
 function crowd() {
   const toasts: string[] = [],
+    later: string[] = [],
     hurts: number[] = [],
     shoves: { dx: number; dz: number }[] = [];
   const player = { x: 0, z: 0 },
@@ -55,6 +56,9 @@ function crowd() {
     toast: msg => {
       toasts.push(msg);
     },
+    sayLater: line => {
+      later.push(line);
+    },
     shove: (dx, dz, hp) => {
       if (drive.airborne) return false;
       shoves.push({ dx, dz });
@@ -91,7 +95,7 @@ function crowd() {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, cars, toasts, hurts, shoves, run };
+  return { c, n, player, drive, cars, toasts, later, hurts, shoves, run };
 }
 
 describe('pedestrians you drive into', () => {
@@ -103,7 +107,8 @@ describe('pedestrians you drive into', () => {
     w.run(0.05);
     expect(w.n.down).toBe(true);
     expect(w.n.mad).toBe(MAD_S);
-    expect(w.toasts).toHaveLength(1);
+    expect(w.later).toHaveLength(1); // after the police line, not over it
+    expect(w.toasts).toHaveLength(0);
   });
 
   it("stay calm when a car's hit doesn't knock them over: too slow, another car's, or no ragdoll free", () => {
@@ -113,7 +118,7 @@ describe('pedestrians you drive into', () => {
     w.run(0.05);
     expect(w.n.down).toBeFalsy();
     expect(w.n.mad).toBe(0);
-    expect(w.toasts).toHaveLength(0);
+    expect(w.later).toHaveLength(0);
   });
 
   it('run the player down on foot and shove them', () => {

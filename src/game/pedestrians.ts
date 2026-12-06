@@ -93,6 +93,8 @@ export interface CrowdDeps {
   /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
   toast(msg: string): void;
+  /** shows a line once the toast on screen has cleared: the shout after a knock-down waits for the police line it would cover */
+  sayLater(line: string): void;
   /** an angry pedestrian pushes the player (dx, dz) metres and takes hp health; the game keeps the player out of walls,
    * and false is a player it can't reach: up on a car's roof or in the air */
   shove(dx: number, dz: number, hp: number): boolean;
@@ -219,7 +221,7 @@ export class Crowd {
 
   private updateNpc(n: Npc, dt: number) {
     if (n.down) return;
-    const { rnd, advance, cars, hit, player, inCar, outOfReach, walkOffset, toast, shove } = this.g,
+    const { rnd, advance, cars, hit, player, inCar, outOfReach, walkOffset, toast, sayLater, shove } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
@@ -309,7 +311,7 @@ export class Crowd {
       if (d < apart && d > 0.01) {
         if (hit?.(n, c)) {
           // knocked over by your car: angry once they're up (another hit starts the time again)
-          if (n.mad <= 0) toast(this.line(MAD_LINES));
+          if (n.mad <= 0) sayLater(this.line(MAD_LINES));
           n.mad = MAD_S;
           n.down = true;
           return;
