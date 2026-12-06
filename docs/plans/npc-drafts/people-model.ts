@@ -509,6 +509,10 @@ export const BodyKind = {
   POLICE_CITY: 'police-city',
   POLICE_RIOT: 'police-riot',
   P_VAKT: 'p-vakt',
+  POLICE_DONK: 'police-donk',
+  POLICE_DUNK: 'police-dunk',
+  POLICE_SWAT: 'police-swat',
+  LANDSFISKAL: 'landsfiskal',
 } as const;
 type AnyKind = (typeof BodyKind)[keyof typeof BodyKind];
 // ordered so each neighbour contrasts, and the EPA gang stands together, as they go about in threes
@@ -539,6 +543,10 @@ const BODY_KINDS: readonly AnyKind[] = [
   BodyKind.POLICE_LOCAL,
   BodyKind.POLICE_CITY,
   BodyKind.POLICE_RIOT,
+  BodyKind.POLICE_DONK,
+  BodyKind.POLICE_DUNK,
+  BodyKind.POLICE_SWAT,
+  BodyKind.LANDSFISKAL,
 ];
 
 const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
@@ -568,6 +576,11 @@ const BODY_NAMES: Partial<Record<AnyKind, string>> = {
   [BodyKind.POLICE_CITY]: 'Värnamokonstapeln',
   [BodyKind.POLICE_RIOT]: 'Värnamokonstapeln, tre stjärnor',
   [BodyKind.P_VAKT]: 'P-vakten',
+  // a wink at Kling and Klang, with none of their names, faces or costumes: the two thuds when the pair turn round at once
+  [BodyKind.POLICE_DONK]: 'Konstapel Donk',
+  [BodyKind.POLICE_DUNK]: 'Konstapel Dunk',
+  [BodyKind.POLICE_SWAT]: 'Bygdestyrkan',
+  [BodyKind.LANDSFISKAL]: 'Landsfiskalen',
 };
 
 // The jägare's jämthund: grey, pricked ears, the tail curled over its back, the hunting club's orange collar. Feet at
@@ -624,6 +637,22 @@ const CITY_TORSO: BoxPart[] = [
   [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
   [0.26, 0.08, 0.06, 0, 1.75, -0.11, '#6b4a2e'],
 ];
+
+// The old guard and the machine, from the art-director agent's second round. The village's two oldest constables still
+// wear the uniform they were issued, older than the reflex vest: serge faded greyer than today's navy, two rows of
+// matte brass buttons (on police, brass means the old days, and only these two have it), and cream gloves, which pass
+// up to Landsfiskalen, the one link from the oldest to the newest. The crooked edge sits on these and the top step;
+// the man in the car stays fond of everyone.
+const SERGE = '#3a3f55',
+  SERGE_LEGS = '#363b4e',
+  BRASS = '#a8843f',
+  CREAM = '#efe9dc',
+  NOTES = '#9cba8a',
+  MUSTARD = '#d9a62a',
+  GAFFER = '#a3a6ab',
+  KOMMUN = '#8a9098',
+  WOOD = '#a8784a',
+  WOOD_DARK = '#7a4a2a';
 const CITY_LEGS: BoxPart[] = [
   [0.17, 0.86, 0.2, 0, -0.43, 0, NAVY_LEGS],
   [0.2, 0.14, 0.3, 0, -0.93, 0.04, '#1b1b1b'],
@@ -1460,6 +1489,156 @@ const BODIES: Record<AnyKind, Body> = {
       [0.07, 0.07, 0.01, 0, 1.74, 0.195, STEEL], // bigger than the police's
     ],
   },
+
+  // Konstapel Donk: tall and thin, 2.16 m to the top of his cap, one gloved hand up in a "Stopp!" at traffic that
+  // isn't there, and a wad of notes tucked into his cap band, at the very top of his outline.
+  [BodyKind.POLICE_DONK]: {
+    hipY: 1.0,
+    legX: 0.08,
+    leg: [
+      [0.13, 0.88, 0.15, 0, -0.44, 0, SERGE_LEGS],
+      [0.15, 0.12, 0.27, 0, -0.94, 0.05, '#1b1b1b'],
+    ],
+    body: [
+      [0.38, 0.14, 0.22, 0, 1.03, 0, SERGE], // the tunic's skirt
+      [0.34, 0.56, 0.2, 0, 1.33, 0, SERGE],
+      [0.36, 0.06, 0.23, 0, 1.12, 0, BELT],
+      [0.06, 0.05, 0.01, 0, 1.12, 0.12, BRASS],
+      ...[1.24, 1.38, 1.52].flatMap(y => mirrored([0.04, 0.04, 0.01, 0.065, y, 0.105, BRASS])), // two rows of brass
+      [0.2, 0.06, 0.18, 0, 1.64, 0, SERGE], // the stand collar
+      [0.1, 0.04, 0.1, 0, 1.69, 0, SKIN],
+      [0.27, 0.29, 0.27, 0, 1.85, 0, SKIN],
+      [0.28, 0.08, 0.06, 0, 1.9, -0.12, '#b8b2a8'],
+      [0.28, 0.06, 0.28, 0, 2.025, 0, BELT], // the cap's old black band
+      [0.36, 0.1, 0.36, 0, 2.105, -0.01, SERGE], // a taller crown than today's
+      [0.24, 0.02, 0.1, 0, 2.0, 0.18, '#1b1b1b'],
+      [0.05, 0.05, 0.01, 0, 2.105, 0.175, STEEL],
+      [0.1, 0.09, 0.015, 0.09, 2.06, 0.15, NOTES], // the wad in the band
+      [0.1, 0.58, 0.12, 0.25, 1.31, 0, SERGE],
+      [0.1, 0.11, 0.08, 0.25, 0.965, 0.01, CREAM],
+      [0.26, 0.1, 0.12, -0.3, 1.56, 0, SERGE], // the right arm out, the forearm up: Stopp!
+      [0.1, 0.3, 0.12, -0.38, 1.71, 0, SERGE],
+      [0.1, 0.11, 0.08, -0.38, 1.915, 0, CREAM],
+    ],
+  },
+  // Konstapel Dunk: short and round, 1.67 m, a pear with a cap a size too small (P-vakten's is a size too big), a korv
+  // med bröd mid-bite and its mustard running down the straining buttons: he eats the evidence.
+  [BodyKind.POLICE_DUNK]: {
+    hipY: 0.52,
+    legX: 0.12,
+    leg: [
+      [0.2, 0.42, 0.22, 0, -0.21, 0, SERGE_LEGS],
+      [0.22, 0.1, 0.3, 0, -0.47, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      [0.5, 0.12, 0.36, 0, 0.56, 0, SERGE],
+      [0.62, 0.06, 0.48, 0, 0.65, 0.02, BELT], // the belt has given up and sits under the belly
+      [0.07, 0.05, 0.01, 0, 0.65, 0.265, BRASS],
+      [0.6, 0.46, 0.46, 0, 0.84, 0.02, SERGE],
+      [0.5, 0.28, 0.1, 0, 0.83, 0.28, SERGE], // the belly, 12 cm proud
+      [0.56, 0.2, 0.38, 0, 1.16, 0, SERGE],
+      ...mirrored([0.04, 0.04, 0.01, 0.1, 0.76, 0.335, BRASS]),
+      ...mirrored([0.04, 0.04, 0.01, 0.1, 0.9, 0.335, BRASS]),
+      ...mirrored([0.04, 0.04, 0.01, 0.1, 1.16, 0.195, BRASS]),
+      [0.08, 0.06, 0.01, 0.02, 1.12, 0.195, MUSTARD], // the mustard,
+      [0.05, 0.12, 0.012, 0.17, 0.9, 0.336, MUSTARD], // and where it ran, off to one side: a stain, not a handle
+      [0.2, 0.05, 0.16, 0, 1.28, 0, SERGE],
+      [0.3, 0.28, 0.29, 0, 1.42, 0.01, SKIN],
+      [0.31, 0.06, 0.08, 0, 1.42, -0.12, '#8b8378'], // a fringe round the bald
+      [0.22, 0.04, 0.22, 0, 1.58, 0, BELT], // the cap, a size too small
+      [0.28, 0.07, 0.28, 0, 1.635, -0.01, SERGE],
+      [0.18, 0.02, 0.08, 0, 1.57, 0.14, '#1b1b1b'],
+      [0.045, 0.045, 0.01, 0, 1.635, 0.13, STEEL],
+      [0.15, 0.2, 0.16, -0.38, 1.17, 0, SERGE], // the right arm, korv up
+      [0.13, 0.12, 0.26, -0.36, 1.13, 0.17, SERGE],
+      [0.1, 0.11, 0.08, -0.34, 1.14, 0.34, CREAM],
+      [0.2, 0.06, 0.07, -0.24, 1.2, 0.36, '#d9b27a'], // the bun,
+      [0.26, 0.04, 0.045, -0.24, 1.24, 0.36, '#9a5a36'], // the korv
+      [0.15, 0.44, 0.16, 0.38, 1.05, 0, SERGE],
+      [0.1, 0.11, 0.08, 0.38, 0.775, 0.01, CREAM],
+    ],
+  },
+  // Bygdestyrkan: the village's own SWAT, sent when Värnamo doesn't come. 1.98 m, the widest shoulders in the cast, in
+  // hockey pads, rubber boots and a moped helmet with a blue bike lamp taped on top, the force's only blue light. The
+  // lime jersey has the checks; the leaf blower blows the gegga back at you, and its engine is his hump from behind.
+  [BodyKind.POLICE_SWAT]: {
+    hipY: 0.82,
+    legX: 0.14,
+    leg: [
+      [0.18, 0.66, 0.2, 0, -0.33, 0, NAVY_LEGS],
+      [0.16, 0.36, 0.04, 0, -0.4, 0.12, CREAM], // the shin pad,
+      [0.2, 0.05, 0.26, 0, -0.4, 0.02, GAFFER], // taped on
+      [0.21, 0.16, 0.3, 0, -0.74, 0.04, '#1b1b1b'],
+    ],
+    body: [
+      [0.5, 0.3, 0.36, 0, 0.76, 0, NAVY_LEGS], // hockey pants
+      [0.54, 0.07, 0.38, 0, 0.92, 0, BELT],
+      ...mirrored([0.1, 0.11, 0.06, 0.17, 0.91, 0.21, BELT]),
+      [0.5, 0.48, 0.34, 0, 1.15, 0, REFLEX], // the jersey
+      ...checks(0.5, 0.97, 0.175),
+      ...checks(0.5, 0.97, -0.175),
+      [0.52, 0.05, 0.36, 0, 1.2, 0, GAFFER],
+      [0.06, 0.07, 0.01, 0.12, 1.3, 0.175, STEEL],
+      ...mirrored([0.26, 0.14, 0.42, 0.3, 1.42, 0, CREAM]), // shoulder pads
+      [0.27, 0.29, 0.27, 0, 1.58, 0, SKIN],
+      [0.33, 0.16, 0.34, 0, 1.77, -0.03, CREAM], // the moped helmet,
+      [0.27, 0.05, 0.27, 0, 1.875, -0.03, CREAM],
+      [0.24, 0.02, 0.08, 0, 1.7, 0.18, CREAM],
+      ...mirrored([0.03, 0.16, 0.16, 0.16, 1.65, -0.03, CREAM]),
+      [0.04, 0.012, 0.28, 0, 1.906, -0.03, GAFFER],
+      [0.07, 0.08, 0.07, 0, 1.94, -0.03, '#5aa8ff'], // the bike lamp
+      [0.4, 0.42, 0.2, 0, 1.18, -0.27, '#5d636b'], // the blower's engine on his back,
+      [0.1, 0.1, 0.62, -0.33, 0.98, 0.06, '#3a3d42'], // its tube,
+      [0.15, 0.15, 0.18, -0.33, 0.98, 0.46, '#3a3d42'], // its nozzle
+      [0.14, 0.28, 0.16, -0.33, 1.2, 0, NAVY_LEGS],
+      [0.13, 0.11, 0.22, -0.33, 1.1, 0.12, NAVY_LEGS],
+      [0.13, 0.13, 0.14, -0.33, 1.03, 0.26, BELT], // a hockey glove
+      [0.14, 0.48, 0.16, 0.33, 1.1, 0, NAVY_LEGS],
+      [0.13, 0.13, 0.14, 0.33, 0.8, 0.01, BELT],
+    ],
+  },
+  // Landsfiskalen: the old rural office (1918–1964) that was police chief, prosecutor and debt collector in one, come
+  // back as the kommun's law machine, 2.40 m. His chest is a P-automat, so the fines go straight into himself; the
+  // faction's cap grows into three stacked crowns (authority got bigger, no closed helmet, no visor); a P-skiva for a
+  // monocle; a robe of fine receipts hanging from a printer between his shoulders; and a rubber stamp the size of a
+  // sledgehammer, inked blue.
+  [BodyKind.LANDSFISKAL]: {
+    hipY: 1.04,
+    legX: 0.15,
+    leg: [
+      [0.22, 0.86, 0.24, 0, -0.43, 0, NAVY_LEGS],
+      [0.28, 0.18, 0.36, 0, -0.95, 0.05, '#1b1b1b'],
+      [0.29, 0.08, 0.06, 0, -0.99, 0.21, STEEL], // steel toe caps
+    ],
+    body: [
+      [0.5, 0.14, 0.32, 0, 1.08, 0, NAVY_LEGS],
+      [0.62, 0.08, 0.36, 0, 1.17, 0, BELT],
+      ...mirrored([0.1, 0.12, 0.06, 0.2, 1.16, 0.2, BELT]),
+      [0.6, 0.66, 0.38, 0, 1.54, 0, NAVY],
+      [0.4, 0.44, 0.03, 0, 1.52, 0.205, KOMMUN], // the P-automat chest,
+      [0.22, 0.08, 0.01, 0, 1.66, 0.225, '#9fd4a0'], // its display
+      ...mirrored([0.26, 0.16, 0.44, 0.42, 1.79, 0, REFLEX]), // square shoulders, never one pauldron
+      ...mirrored([0.13, 0.16, 0.01, 0.355, 1.79, 0.225, CHECK]),
+      [0.34, 0.06, 0.3, 0, 1.9, -0.02, NAVY],
+      [0.27, 0.29, 0.27, 0, 2.02, 0.01, SKIN],
+      [0.09, 0.09, 0.01, 0.06, 2.043, 0.163, CHECK], // the P-skiva monocle
+      [0.28, 0.05, 0.28, 0, 2.19, 0.01, REFLEX],
+      [0.34, 0.06, 0.34, 0, 2.245, 0, NAVY], // three crowns, each wider
+      [0.4, 0.06, 0.4, 0, 2.305, 0, NAVY],
+      [0.46, 0.06, 0.46, 0, 2.365, 0, NAVY],
+      [0.26, 0.02, 0.12, 0, 2.175, 0.2, '#1b1b1b'],
+      [0.07, 0.07, 0.01, 0, 2.365, 0.235, STEEL],
+      [0.3, 0.12, 0.12, 0, 1.81, -0.25, KOMMUN], // the printer,
+      [0.44, 1.66, 0.012, 0, 0.93, -0.318, CREAM], // and the robe of fines
+      [0.18, 0.6, 0.2, -0.42, 1.38, 0, NAVY],
+      [0.13, 0.13, 0.11, -0.42, 1.015, 0.02, CREAM],
+      [0.06, 0.42, 0.06, -0.45, 0.74, 0.02, WOOD], // the stamp's handle,
+      [0.34, 0.17, 0.24, -0.45, 0.445, 0.02, WOOD_DARK],
+      [0.36, 0.04, 0.26, -0.45, 0.34, 0.02, CHECK], // its inked face
+      [0.18, 0.6, 0.2, 0.42, 1.38, 0, NAVY],
+      [0.13, 0.13, 0.11, 0.42, 1.015, 0.02, CREAM],
+    ],
+  },
 };
 
 function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
@@ -1557,6 +1736,10 @@ const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.POLICE_CITY]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
   [BodyKind.POLICE_RIOT]: [0.25, 0.27, 0.25, 0, 1.71, 0, SKIN],
   [BodyKind.P_VAKT]: [0.22, 0.24, 0.22, 0, 1.56, 0, SKIN],
+  [BodyKind.POLICE_DONK]: [0.27, 0.29, 0.27, 0, 1.85, 0, SKIN],
+  [BodyKind.POLICE_DUNK]: [0.3, 0.28, 0.29, 0, 1.42, 0.01, SKIN],
+  [BodyKind.POLICE_SWAT]: [0.27, 0.29, 0.27, 0, 1.58, 0, SKIN],
+  [BodyKind.LANDSFISKAL]: [0.27, 0.29, 0.27, 0, 2.02, 0.01, SKIN],
 };
 
 const FACES: Record<AnyKind, Face | null> = {
@@ -1608,6 +1791,35 @@ const FACES: Record<AnyKind, Face | null> = {
   [BodyKind.POLICE_CITY]: { eyes: false, brow: '#6b4a2e', browDy: -0.01, mouth: [0.2, 0.035, 0] }, // shades on, dead earnest
   [BodyKind.POLICE_RIOT]: { eyes: false, mouth: [0.2, 0.035, 0] }, // behind the visor
   [BodyKind.P_VAKT]: { brow: '#5a4030', browCock: 0.015, mouth: [0.14, 0.04, 0.05] }, // one brow up: caught you
+  [BodyKind.POLICE_DONK]: { brow: '#b8b2a8', browH: 0.03, browW: 0.22, browDy: 0.015, mouth: [0.14, 0.07, 0] }, // brows up, whistling
+  // a content, chewing grin
+  [BodyKind.POLICE_DUNK]: {
+    brow: '#8b8378',
+    browH: 0.04,
+    browW: 0.3,
+    browDy: -0.005,
+    eyeH: 0.6,
+    mouth: [0.36, 0.08, -0.06],
+    teeth: true,
+  },
+  [BodyKind.POLICE_SWAT]: {
+    brow: '#6b4a2e',
+    browH: 0.035,
+    browDy: -0.015,
+    eyeH: 0.7,
+    mouth: [0.3, 0.05, 0],
+    teeth: true,
+  }, // teeth gritted
+  // the brow over the monocle raised, the mouth a flat line
+  [BodyKind.LANDSFISKAL]: {
+    brow: '#d8d4cc',
+    browH: 0.045,
+    browW: 0.32,
+    browDy: -0.02,
+    browCock: 0.02,
+    eyeH: 0.5,
+    mouth: [0.3, 0.03, 0],
+  },
 };
 
 // ---------- grime, painted into the vertex colours ----------
@@ -1647,6 +1859,10 @@ const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.POLICE_CITY]: { mudM: 0, mud: 0, wear: 0.02 }, // a brand-new uniform
   [BodyKind.POLICE_RIOT]: { mudM: 0, mud: 0, wear: 0.04 },
   [BodyKind.P_VAKT]: { mudM: 0.05, mud: 0.1, wear: 0.05 }, // only ever on tarmac
+  [BodyKind.POLICE_DONK]: { mudM: 0.12, mud: 0.15, wear: 0.1 }, // the serge worn shiny over forty years
+  [BodyKind.POLICE_DUNK]: { mudM: 0.1, mud: 0.15, wear: 0.12 },
+  [BodyKind.POLICE_SWAT]: { mudM: 0.3, mud: 0.4, wear: 0.12 },
+  [BodyKind.LANDSFISKAL]: { mudM: 0, mud: 0, wear: 0.02 }, // new from the kommun
 };
 
 const MUD = new THREE.Color('#4a3a28').convertSRGBToLinear();
