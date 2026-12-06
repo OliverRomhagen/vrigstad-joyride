@@ -127,7 +127,7 @@ fieldset.seg {
 <!-- Two of the people drafts, Wagge and EPA-tjej, reinterpreted in a gritty comic-book look (gritty-people.ts), each
      one mesh and one draw call, with the ink drawn in one pass over the screen. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path. ?view=sketches puts the code
-     sketches beside them, ?view=drafts the box drafts; ?yaw=20&pitch=8 holds one view, ?dist=1.5&focus=0,1.75 a close-up; ?plain turns the painting off, ?hatch=off the hatching, ?ink=off the ink. -->
+     sketches beside Wagge and EPA-tjej, ?view=drafts the box drafts, ?armed their weapons; ?yaw=20&pitch=8 holds one view, ?dist=1.5&focus=0,1.75 a close-up; ?plain turns the painting off, ?hatch=off the hatching, ?ink=off the ink. -->
 <div class="bar">
   <h1>Gritty people</h1>
   <fieldset class="seg">
@@ -135,6 +135,11 @@ fieldset.seg {
     <button type="button" data-view="blender" aria-pressed="true">Blender</button>
     <button type="button" data-view="sketches" aria-pressed="false">With the code sketches</button>
     <button type="button" data-view="drafts" aria-pressed="false">With the box drafts</button>
+  </fieldset>
+  <fieldset class="seg">
+    <legend class="sr">Their weapons</legend>
+    <button type="button" data-armed="off" aria-pressed="true">Unarmed</button>
+    <button type="button" data-armed="on" aria-pressed="false">Armed</button>
   </fieldset>
   <fieldset class="seg">
     <legend class="sr">The painting</legend>
@@ -148,8 +153,9 @@ fieldset.seg {
   </fieldset>
 </div>
 <p class="note">
-  Wagge ten years on, and EPA-tjej filming you through her pink balaclava, both made in Blender. Each is one mesh and
-  one draw call; the even ink is one pass over the screen, the same cost for one person or fifty. Drag to turn them.
+  Raggarna and EPA-gänget, made in Blender: Wagge and Conny, EPA-tjej and EPA-lillebror, unarmed or with their weapons.
+  Each is one mesh and one draw call; the even ink is one pass over the screen, the same cost for one person or fifty.
+  Drag to turn them.
   <span class="cost"></span>
 </p>
 <div class="labels" aria-hidden="true"></div>
@@ -194,10 +200,9 @@ const boxDraft = kind => {
   return g;
 };
 
-// Wagge and EPA-tjej made in Blender (blender/wagge.py, epa_girl.py), loaded as the cars are: one skinned mesh
-// each, compressed with gltfpack
+// The cast made in Blender (blender/*.py), loaded as the cars are: one skinned mesh each, compressed with gltfpack,
+// each unarmed and holding their weapon. Each URL is written out in full, so the build finds the file and ships it.
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
-  // each URL written out in full, so the build finds the file and ships it beside the page
   loadModel = async url => {
     const root = (await loader.loadAsync(url)).scene;
     paintModel(root);
@@ -207,28 +212,48 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
     });
     return { root, mesh };
   },
-  [waggeModel, epaModel] = await Promise.all([
-    loadModel(new URL('./wagge.glb', import.meta.url).href),
-    loadModel(new URL('./epa-girl.glb', import.meta.url).href),
-  ]);
+  FILES = {
+    wagge: [new URL('./wagge.glb', import.meta.url).href, new URL('./wagge-armed.glb', import.meta.url).href],
+    conny: [new URL('./conny.glb', import.meta.url).href, new URL('./conny-armed.glb', import.meta.url).href],
+    epaGirl: [new URL('./epa-girl.glb', import.meta.url).href, new URL('./epa-girl-armed.glb', import.meta.url).href],
+    epaKid: [new URL('./epa-kid.glb', import.meta.url).href, new URL('./epa-kid-armed.glb', import.meta.url).href],
+  },
+  models = Object.fromEntries(
+    await Promise.all(Object.entries(FILES).map(async ([key, urls]) => [key, await Promise.all(urls.map(loadModel))])),
+  );
+let armed = params.has('armed');
 
 const wagge = waggeGritty(),
   epa = epaGirlGritty(),
-  // where each stands in each view; null: not shown
+  // where each stands in each view (null: not shown); a cast member is a pair, unarmed and armed
   figures = [
     { object: boxDraft(BodyKind.RAGGARE), name: 'Wagge, box draft', at: { drafts: -1.55 } },
     { object: wagge, name: 'Wagge, code sketch', at: { sketches: -1.55 }, shadow: 0 },
-    { object: waggeModel.root, name: 'Wagge', at: { blender: -0.45, sketches: -0.5, drafts: -0.5 }, shadow: 1 },
-    { object: epaModel.root, name: 'EPA-tjej', at: { blender: 0.45, sketches: 0.5, drafts: 0.5 }, shadow: 2 },
+    { pair: models.wagge, name: 'Wagge', at: { blender: -1.25, sketches: -0.5, drafts: -0.5 }, shadow: 1, yaw: 0.12 },
+    { pair: models.conny, name: 'Conny', at: { blender: -0.42 }, shadow: 0, yaw: 0.05 },
+    { pair: models.epaGirl, name: 'EPA-tjej', at: { blender: 0.42, sketches: 0.5, drafts: 0.5 }, shadow: 2, yaw: -0.2 },
+    { pair: models.epaKid, name: 'EPA-lillebror', at: { blender: 1.15 }, shadow: 3, yaw: -0.25 },
     { object: epa, name: 'EPA-tjej, code sketch', at: { sketches: 1.5 }, shadow: 3 },
     { object: boxDraft(BodyKind.EPA_GIRL), name: 'EPA-tjej, box draft', at: { drafts: 1.45 } },
   ],
   ground = dustyGround();
 wagge.rotation.y = 0.12;
-waggeModel.root.rotation.y = 0.12;
-epaModel.root.rotation.y = -0.2;
 epa.rotation.y = -0.25;
+for (const f of figures) {
+  // a pair stands in one place; which of the two shows is the Armed switch's
+  f.object ??= new THREE.Group().add(...f.pair.map(m => m.root));
+  if (f.yaw) f.object.rotation.y = f.yaw;
+}
 scene.add(ground, ...figures.map(f => f.object));
+function armedMode(on) {
+  armed = on;
+  for (const f of figures) if (f.pair) for (const [i, m] of f.pair.entries()) m.root.visible = i === Number(armed);
+  for (const b of document.querySelectorAll('[data-armed]'))
+    b.setAttribute('aria-pressed', String((b.dataset.armed === 'on') === armed));
+}
+armedMode(armed);
+for (const b of document.querySelectorAll('[data-armed]'))
+  b.addEventListener('click', () => armedMode(b.dataset.armed === 'on'));
 
 const labelBox = document.querySelector('.labels'),
   labels = figures.map(f => {
@@ -241,11 +266,12 @@ const VIEWS = ['blender', 'sketches', 'drafts'];
 let view = VIEWS.includes(params.get('view')) ? params.get('view') : 'blender';
 function layout(next) {
   view = next;
+  for (const g of groundShadows) g.value.set(99, 0);
   for (const f of figures) {
     const x = f.at[view] ?? null;
     f.object.visible = x !== null;
     f.object.position.x = x ?? 0;
-    if (f.shadow !== undefined) groundShadows[f.shadow].value.set(x ?? 99, 0.02);
+    if (f.shadow !== undefined && x !== null) groundShadows[f.shadow].value.set(x, 0.02);
   }
   for (const b of document.querySelectorAll('[data-view]'))
     b.setAttribute('aria-pressed', String(b.dataset.view === view));
@@ -254,7 +280,7 @@ layout(view);
 const yaw = ((Number(params.get('yaw')) || 10) * Math.PI) / 180,
   pitch = ((Number(params.get('pitch')) || 4) * Math.PI) / 180,
   // a narrow screen pulls back further for the four
-  dist = Number(params.get('dist')) || (view === 'blender' ? 5.6 : 7.2) * (innerWidth / innerHeight < 0.8 ? 1.35 : 1),
+  dist = Number(params.get('dist')) || (view === 'blender' ? 7.0 : 7.2) * (innerWidth / innerHeight < 0.8 ? 1.35 : 1),
   // ?focus=x,y looks at that point, for a close-up with ?dist=
   [fx, fy] = (params.get('focus') ?? '0,1').split(',').map(Number);
 controls.target.set(fx || 0, fy || 1, 0);
@@ -308,7 +334,10 @@ renderer.setAnimationLoop(() => {
   ink.render();
   if (frame++ % 30 === 0) {
     const { drawCalls, triangles } = renderer.info.render;
-    cost.textContent = `${backend} · ${drawCalls} draw calls · ${(triangles / 1000).toFixed(1)}k triangles a frame · Wagge ${perPerson(waggeModel.mesh)}, EPA-tjej ${perPerson(epaModel.mesh)}`;
+    cost.textContent = `${backend} · ${drawCalls} draw calls · ${(triangles / 1000).toFixed(1)}k triangles a frame · ${figures
+      .filter(f => f.pair && f.object.visible)
+      .map(f => `${f.name} ${perPerson(f.pair[Number(armed)].mesh)}`)
+      .join(', ')}`;
   }
   figures.forEach((f, i) => {
     _p.set(f.object.position.x, 2.1, f.object.position.z).project(camera);

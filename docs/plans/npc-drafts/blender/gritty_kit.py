@@ -8,6 +8,7 @@
 # number and looks the rest up. gltfpack keeps a colour and a node's extras, where it drops custom attributes.
 # Coordinates are written as the game's (x right, y up, z forward, metres) and turned into Blender's here.
 import json
+import math
 import sys
 
 import bmesh
@@ -67,6 +68,9 @@ def painted(obj, paint):
     paint_faces(obj, lambda _c: paint)
     return obj
 
+
+# --armed after the output path builds the person holding their weapon
+ARMED = '--armed' in sys.argv
 
 # ---------- the scene ----------
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -193,6 +197,7 @@ def sphere(name, r, at, scale, paint, segs=(12, 8)):
 
 
 def rod(name, a, b, r, paint, segs=6, r_end=None):
+    """A cylinder (a cone, with r_end) from a to b, radius r at a."""
     a, b = B(*a), B(*b)
     bm = bmesh.new()
     bmesh.ops.create_cone(
@@ -245,16 +250,81 @@ def blobs(name, balls, paint, resolution=0.018, paint_of_face=None):
     return m
 
 
-def plate(name, outline, y0, z, depth, paint, x0=0.0):
-    """A flat shape (outline in x and y, around x0, y0) at depth z, extruded `depth` along z: a patch on a back."""
+def plate(name, outline, y0, z, depth, paint, x0=0.0, side=False):
+    """
+    A flat shape (outline in x and y, around x0, y0) at depth z, extruded `depth` along z: a patch on a back. With
+    `side`, it faces along x instead: the outline's x runs along z (around z), and it stands at x0, extruded along x.
+    """
     bm = bmesh.new()
-    face = bm.faces.new([bm.verts.new(B(x0 + px, y0 + py, z)) for px, py in outline])
+    at = (lambda px, py: B(x0, y0 + py, z + px)) if side else (lambda px, py: B(x0 + px, y0 + py, z))
+    face = bm.faces.new([bm.verts.new(at(px, py)) for px, py in outline])
     ext = bmesh.ops.extrude_face_region(bm, geom=[face])
-    bmesh.ops.translate(bm, vec=B(0, 0, depth), verts=[e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)])
+    push = B(depth, 0, 0) if side else B(0, 0, depth)
+    bmesh.ops.translate(bm, vec=push, verts=[e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     o = painted(mesh_obj(name, bm), paint)
     parts.append(o)
     return o
+
+
+def oriented_box(name, center, u, f, n, size, paint):
+    """A box on its own axes (u across, f along, n through, each a unit vector in game space), size along each."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    c = Vector(center)
+    for v in bm.verts:
+        g = c + u * (v.co.x * size[0]) + f * (v.co.y * size[1]) + n * (v.co.z * size[2])
+        v.co = B(*g)
+    o = painted(mesh_obj(name, bm), paint)
+    parts.append(o)
+    return o
+
+
+def oriented_plate(name, center, u, v, w, outline, depth, paint):
+    """A flat shape on its own axes: the outline's points are along u and v from the centre, extruded `depth` along w."""
+    c = Vector(center)
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new(B(*(c + u * px + v * py))) for px, py in outline])
+    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
+    bmesh.ops.translate(bm, vec=B(*(w * depth)), verts=[e for e in ext['geom'] if isinstance(e, bmesh.types.BMVert)])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = painted(mesh_obj(name, bm), paint)
+    parts.append(o)
+    return o
+
+
+# The fingers, index to little: the two segments' lengths (m) and how far across the palm the knuckle sits.
+FINGERS = ((0.045, 0.035, 0.03), (0.048, 0.037, 0.01), (0.045, 0.035, -0.01), (0.036, 0.028, -0.03))
+
+
+def hand(name, wrist, along, palm, paint, thumb_side=1, curl=(0.75, 0.8), thumb=(0.6, 0.4, 0.3)):
+    """
+    A hand at the wrist: a palm, four fingers in two segments and a thumb, about 250 triangles. `along` points from the
+    wrist to the knuckles, `palm` the way the palm faces; the fingers curl towards it, `curl` radians at each joint (1.5
+    and 1.3 make a fist round a grip, 0.75 and 0.8 a hand at rest). `thumb_side` (1 or -1) puts the thumb on one side or
+    the other of the palm; `thumb` is how much it points along, out and across the palm. Returns the middle of the grip.
+    """
+    f = Vector(along).normalized()
+    n = Vector(palm)
+    n = (n - f * n.dot(f)).normalized()
+    u = n.cross(f)
+    w = Vector(wrist)
+    oriented_box(f'{name}-palm', w + f * 0.042, u, f, n, (0.08, 0.085, 0.03), paint)
+    c1, c2 = curl
+    for i, (l1, l2, x) in enumerate(FINGERS):
+        knuckle = w + f * 0.082 + u * (x * thumb_side)
+        d1 = f * math.cos(c1) + n * math.sin(c1)
+        joint = knuckle + d1 * l1
+        d2 = f * math.cos(c1 + c2) + n * math.sin(c1 + c2)
+        rod(f'{name}-finger', knuckle, joint, 0.0095, paint, 6)
+        rod(f'{name}-finger', joint, joint + d2 * l2, 0.009, paint, 6, r_end=0.0075)
+    base = w + f * 0.02 + u * (thumb_side * 0.038)
+    t1 = (f * thumb[0] + u * (thumb_side * thumb[1]) + n * thumb[2]).normalized()
+    t2 = (t1 + n * 0.6).normalized()
+    j = base + t1 * 0.04
+    rod(f'{name}-thumb', base, j, 0.012, paint, 6)
+    rod(f'{name}-thumb', j, j + t2 * 0.032, 0.0105, paint, 6, r_end=0.009)
+    return w + f * 0.06 + n * 0.022
 
 
 # ---------- one mesh, bound to the skeleton, exported ----------
