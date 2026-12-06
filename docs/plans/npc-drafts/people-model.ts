@@ -97,9 +97,14 @@ export function draftPerson(variant: Variant, kind: AnyKind, edges: Edges = Edge
   return personParts(v.jacket, v.pants, v.hair);
 }
 
-const single = (parts: BoxPart[], edges: Edges = Edges.BOX, head?: BoxPart) => {
+const single = (parts: BoxPart[], edges: Edges = Edges.BOX, head?: BoxPart, tapers?: Map<BoxPart, Taper>) => {
   const g = new THREE.Group(),
-    geo = edges === Edges.BEVEL ? bevelGeo(parts, head) : boxGeo(parts);
+    geo =
+      edges === Edges.BEVEL
+        ? bevelGeo(parts, head)
+        : edges === Edges.CUT && tapers
+          ? cutGeo(parts, tapers)
+          : boxGeo(parts);
   g.add(new THREE.Mesh(geo, paintMat));
   return g;
 };
@@ -108,12 +113,39 @@ const single = (parts: BoxPart[], edges: Edges = Edges.BOX, head?: BoxPart) => {
 // How the box people and the game's realistic cars come together is decided once the people are in the game; this is
 // a way to soften the boxes, to compare in the workbench. Not decided. Rounding every part was tried and dropped: 19
 // times the triangles.
-export const Edges = { BOX: 'box', BEVEL: 'bevel' } as const;
+export const Edges = { BOX: 'box', BEVEL: 'bevel', CUT: 'cut' } as const;
 export type Edges = (typeof Edges)[keyof typeof Edges];
 export const EDGES_NAMES: Record<Edges, string> = {
   [Edges.BOX]: 'Boxes',
   [Edges.BEVEL]: 'Bevelled heads, hands, shoes',
+  [Edges.CUT]: 'Cut blocks: tapered',
 };
+
+// ---------- cut blocks: a sketch of the art-director agent's bolder direction ----------
+// Every big box tapers, a scale at its top and one at its bottom, so it's a frustum, not a cube: legs narrower at the
+// ankle, arms at the wrist, heads at the chin, and a torso shaped per kind (Wagge an inverted triangle, Conny a pear).
+// The same 12 triangles a part, and the ink follows the mesh. Only across (x), seen from the front: depth stays, so a
+// face's plates, a vest and buttons stay flat on the part they sit on. Not decided: to compare with plain boxes.
+type Taper = readonly [top: number, bottom: number];
+const LEG_TAPER: Taper = [1, 0.8],
+  ARM_TAPER: Taper = [1, 0.8],
+  HEAD_TAPER: Taper = [1, 0.88],
+  TORSO_TAPER: Taper = [1, 0.92];
+
+function cutGeo(parts: BoxPart[], tapers: Map<BoxPart, Taper>) {
+  return mergeGeo(
+    parts.map(p => {
+      const g = new THREE.BoxGeometry(p[0], p[1], p[2]),
+        t = tapers.get(p);
+      if (t) {
+        const pos = g.attributes.position;
+        for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * (pos.getY(i) > 0 ? t[0] : t[1]));
+        g.computeVertexNormals();
+      }
+      return [g.translate(p[3], p[4], p[5]), p[6]] as [THREE.BufferGeometry, string];
+    }),
+  );
+}
 
 // Bevelled: one flat cut along every edge and corner (44 triangles instead of 12), only where the eye reads a person
 // as blocky: the head, the hands (any skin-coloured part, so necks and forearms too) and the shoes (whatever stands
@@ -1674,6 +1706,34 @@ const SOLES: Partial<Record<AnyKind, string>> = {
   [BodyKind.PENSIONER]: '#9d86a8',
   [BodyKind.PENSIONER_MAN]: '#9d86a8',
 };
+// each kind's torso in the cut blocks, [top, bottom] across: the shape the art-director agent gave each
+const TORSOS: Partial<Record<AnyKind, Taper>> = {
+  [BodyKind.RAGGARE]: [1, 0.78], // an inverted triangle
+  [BodyKind.RAGGARE_FUSION]: [1, 0.78],
+  [BodyKind.RAGGARE_CONNY]: [0.82, 1], // a pear
+  [BodyKind.POLICE_DUNK]: [0.85, 1],
+  [BodyKind.JAGARE]: [0.92, 1], // the belly
+  [BodyKind.EPA_GIRL]: [1, 0.88],
+  [BodyKind.RAGGARE_BRUD]: [1, 0.85],
+  [BodyKind.PENSIONER]: [0.9, 1],
+  [BodyKind.LANDSFISKAL]: [1, 0.85],
+};
+const samePlace = (a: BoxPart, b: BoxPart) => a.slice(0, 6).every((v, i) => v === b[i]);
+
+// which parts taper, and how: tall leg boxes, hanging arms, the head and the big boxes down the middle
+function tapersOf(kind: AnyKind, body: BoxPart[], legs: BoxPart[]): Map<BoxPart, Taper> {
+  const t = new Map<BoxPart, Taper>(),
+    head = HEADS[kind];
+  for (const p of legs) if (p[1] >= 0.3) t.set(p, LEG_TAPER);
+  for (const p of body) {
+    const [sx, sy, sz, x] = p;
+    if (samePlace(p, head)) t.set(p, HEAD_TAPER);
+    else if (Math.abs(x) >= 0.18 && sy >= 0.2 && sy >= 2 * Math.max(sx, sz)) t.set(p, ARM_TAPER);
+    else if (Math.abs(x) < 0.05 && sx >= 0.3 && sy >= 0.2) t.set(p, TORSOS[kind] ?? TORSO_TAPER);
+  }
+  return t;
+}
+
 const rgb = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
 const luma = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const FLOOR_LUMA = luma(rgb(DARK_FLOOR));
@@ -1722,16 +1782,19 @@ function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.G
         : kind === BodyKind.EPA_KID && armed
           ? [...b.body.filter(p => !EPA_KID_AT_REST.includes(p)), ...EPA_KID_ARMED]
           : b.body,
+    refinedBody = body.map(refined),
+    refinedLegs = legs.map(refined),
     g = single(
       [
-        ...body.map(refined),
+        ...refinedBody,
         ...(f ? face(HEADS[kind], f) : []),
-        ...legs.map(refined),
+        ...refinedLegs,
         ...soleStripes(legs, SOLES[kind]),
         ...dog.map(refined),
       ],
       edges,
       HEADS[kind],
+      edges === Edges.CUT ? tapersOf(kind, refinedBody, refinedLegs) : undefined,
     );
   grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
   return g;

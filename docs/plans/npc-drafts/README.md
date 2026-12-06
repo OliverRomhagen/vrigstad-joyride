@@ -240,7 +240,7 @@ and Freddie's six-shooter, the one raggare who's armed; the night keeper's puffr
 edges.
 
 The weapons come from the weapon drafts (`docs/plans/paintball-pistol/`), which the page imports directly. `?model=` opens one thing (`p:jagare`, `g:epa-girl,epa,epa-kid`, `w:d2`,
-`pelle`), `?armed`, `?side`, `?test=silhouette|gray` and `?edges=bevel` set the switches, and `?yaw=20&pitch=8` holds one view. The
+`pelle`), `?armed`, `?side`, `?test=silhouette|gray` and `?edges=bevel|cut` set the switches, and `?yaw=20&pitch=8` holds one view. The
 page draws them roughly as the game does (the cel shading's bands and ink lines), with its own light.
 
 ## Not done

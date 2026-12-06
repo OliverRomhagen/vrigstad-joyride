@@ -94,6 +94,17 @@ Wagge an inverted triangle, Conny a pear, heads narrower at the chin. Still 12 t
 the mesh. It ends the Minecraft read in one move and gives the people the weapons' garage-made faceting. About a day or
 two in the box builder; sketch it on Wagge, Conny, the jägare and the EPA girl first.
 
+**Sketched:** the workbench's Edges switch has **Cut blocks** (`?edges=cut`) for every person, tapered across only
+(x), so a face, a vest and buttons stay flat on the part they sit on. Legs and arms 20% narrower at the bottom, heads
+12% at the chin, and a torso per kind (`TORSOS` in `people-model.ts`): Wagge an inverted triangle, Conny a pear, the
+jägare's belly. Boxes, then cut blocks:
+
+![Boxes](cut-blocks-before.png)
+![Cut blocks](cut-blocks.png)
+
+Subtle at these numbers on purpose; each is one value to push. Not checked: the ink's crease angle on the tapered
+edges, from the chase camera.
+
 **Off in the renders now:** the dog reads as a goat (stilt legs, square muzzle); the pram as a stove on legs; the
 farmer's hands on her hips as shoulder pads; the night keeper's coat is near-black, not the brown-grey the README says;
 the rhubarb's red stalk sits mid-chest, against the no-red-at-the-chest rule; the PNGs of the child are stale (yellow,
