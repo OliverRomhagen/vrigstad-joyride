@@ -574,7 +574,19 @@ const FAMILIES = [
   ['Raggarna', [K.RAGGARE_BRUD, K.RAGGARE, K.RAGGARE_CONNY, K.RAGGARE_FUSION, K.RAGGARE_LEGEND]],
   ['Pigga Pensionärer', [K.PENSIONER, K.PENSIONER_MAN]],
   ['Kiosken', [K.KIOSK_KEEPER, K.KIOSK_KEEPER_NIGHT]],
-  ['Polisen', [K.POLICE_LOCAL, K.POLICE_CITY, K.POLICE_RIOT, K.P_VAKT]],
+  [
+    'Polisen',
+    [
+      K.POLICE_DONK,
+      K.POLICE_DUNK,
+      K.POLICE_LOCAL,
+      K.POLICE_CITY,
+      K.POLICE_RIOT,
+      K.POLICE_SWAT,
+      K.LANDSFISKAL,
+      K.P_VAKT,
+    ],
+  ],
   ['The crowd', [K.JOGGER, K.PRAM_PARENT, K.FARMER, K.JKPG, K.CHILD]],
 ];
 const PERSON_NOTES = {
@@ -585,6 +597,10 @@ const PERSON_NOTES = {
   [K.POLICE_CITY]: 'Two stars',
   [K.POLICE_RIOT]: 'Three stars',
   [K.P_VAKT]: 'Not police',
+  [K.POLICE_DONK]: 'Before the stars',
+  [K.POLICE_DUNK]: 'Before the stars',
+  [K.POLICE_SWAT]: "When Värnamo doesn't come",
+  [K.LANDSFISKAL]: 'For unpaid fines',
 };
 // the weapon drafts by gun, each with who makes it, and each draft's id and name (#868)
 const WEAPON_FAMILIES = [
