@@ -20,6 +20,8 @@ import {
   fract,
   frontFacing,
   fwidth,
+  int,
+  ivec2,
   length,
   max,
   min,
@@ -33,7 +35,7 @@ import {
   packNormalToRGB,
   pass,
   perspectiveDepthToViewZ,
-  positionLocal,
+  positionGeometry,
   positionWorld,
   pow,
   screenUV,
@@ -41,6 +43,7 @@ import {
   smoothstep,
   step,
   texture,
+  textureLoad,
   uniform,
   unpackRGBToNormal,
   vec2,
@@ -148,14 +151,26 @@ function hatchLines(uv: N, wobble: N, angle: number): N {
   return float(1).sub(smoothstep(float(0.12).sub(w), float(0.12).add(w), f));
 }
 
-function paintMaterial(stains: readonly Stain[]): MeshBasicNodeMaterial {
+/** Where a pixel's paint comes from: the vertices (a body merged here) or a palette (a model made in Blender). */
+interface PaintSource {
+  colour: N;
+  shadow: N;
+  a: N; // grime, gloss, scratch, speckle
+  b: N; // mud, stain group, part id (for the ink)
+}
+const fromVertices = (): PaintSource => ({
+  colour: attribute('aColor', 'vec3'),
+  shadow: attribute('aShadow', 'vec3'),
+  a: attribute('aLook', 'vec4'),
+  b: attribute('aLook2', 'vec3'),
+});
+
+function paintMaterial(stains: readonly Stain[], source: () => PaintSource = fromVertices): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
-    const colour: N = attribute('aColor', 'vec3'),
-      shadow: N = attribute('aShadow', 'vec3'),
-      a: N = attribute('aLook', 'vec4'), // grime, gloss, scratch, speckle
-      b: N = attribute('aLook2', 'vec3'), // mud, stain group, part id (for the ink)
-      p: N = positionLocal,
+    const { colour, shadow, a, b } = source(),
+      // the body as it was modelled, before a skeleton bends it, so the paint stays on the cloth as he moves
+      p: N = positionGeometry,
       n: N = normalize(normalLocal),
       N0: N = select(frontFacing, n, n.negate()),
       an: N = abs(N0),
@@ -219,7 +234,7 @@ function paintMaterial(stains: readonly Stain[]): MeshBasicNodeMaterial {
     return vec4(mix(plain, c, look.painted), 1);
   })();
   // the part id beside the normal, for the ink pass: a line where one paint meets another
-  m.mrtNode = mrt({ normal: vec4(packNormalToRGB(normalViewGeometry), attribute('aLook2', 'vec3').z.div(255)) });
+  m.mrtNode = mrt({ normal: vec4(packNormalToRGB(normalViewGeometry), source().b.z.div(255)) });
   return m;
 }
 
@@ -357,7 +372,63 @@ export function person(build: THREE.Object3D, stains: readonly Stain[] = []): TH
   return new THREE.Mesh(merged, paintMaterial(stains));
 }
 
-export const trianglesOf = (m: THREE.Mesh) => m.geometry.attributes.position.count / 3;
+export const trianglesOf = (m: THREE.Mesh) =>
+  (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+
+// ---------- a person made in Blender ----------
+/** One paint of a model's palette, as docs/plans/npc-drafts/blender/wagge.py writes it into the file. */
+interface PalettePaint {
+  color: [number, number, number];
+  shadow: [number, number, number];
+  grime: number;
+  gloss: number;
+  scratch: number;
+  speckle: number;
+  mud: number;
+  stain: number;
+}
+
+// The palette as a small texture: one column a paint (column 0 unused, as paint numbers start at 1), and four rows:
+// the colour, the shade, grime-gloss-scratch-grain, and mud-stain-part. A crowd could keep one row of outfits a
+// person and pick it per instance; here there's one.
+function paletteTexture(palette: readonly PalettePaint[]) {
+  const w = palette.length + 1,
+    data = new Float32Array(w * 4 * 4),
+    put = (column: number, row: number, values: number[]) => data.set(values, (row * w + column) * 4);
+  palette.forEach((p, i) => {
+    put(i + 1, 0, [...p.color, 1]);
+    put(i + 1, 1, [...p.shadow, 1]);
+    put(i + 1, 2, [p.grime, p.gloss, p.scratch, p.speckle]);
+    put(i + 1, 3, [p.mud, p.stain, i + 1, 0]);
+  });
+  const t = new THREE.DataTexture(data, w, 4, THREE.RGBAFormat, THREE.FloatType);
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * Gives a model made in Blender the gritty material: its vertices carry a paint number in the red of their colour
+ * (number / 255), and its palette and stains are in the object's extras (`palette`, `stains`, JSON).
+ */
+export function paintModel(root: THREE.Object3D) {
+  root.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    let extras: { palette?: string; stains?: string } = {};
+    for (let a: THREE.Object3D | null = mesh; a && !extras.palette; a = a.parent) extras = a.userData as typeof extras;
+    if (!extras.palette) return;
+    const palette = paletteTexture(JSON.parse(extras.palette) as PalettePaint[]),
+      stains = JSON.parse(extras.stains ?? '[]') as Stain[],
+      row = (r: number) => textureLoad(palette, ivec2(int(attribute('color', 'vec4').r.mul(255).round()), int(r))),
+      source = (): PaintSource => ({
+        colour: row(0).rgb,
+        shadow: row(1).rgb,
+        a: row(2),
+        b: row(3).xyz,
+      });
+    mesh.material = paintMaterial(stains, source);
+  });
+}
 
 // ---------- the ink, in one pass over the screen ----------
 // The scene is drawn once into its colour and its normals; a pass over the screen then draws a line where the depth

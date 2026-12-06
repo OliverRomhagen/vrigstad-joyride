@@ -127,13 +127,13 @@ fieldset.seg {
 <!-- Two of the people drafts, Wagge and EPA-tjej, reinterpreted in a gritty comic-book look (gritty-people.ts), each
      one mesh and one draw call, with the ink drawn in one pass over the screen. Serve it with
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path. ?view=drafts puts the box drafts
-     beside them; ?yaw=20&pitch=8 holds one view; ?plain turns the painting off, ?hatch=off the hatching, ?ink=off the ink. -->
+     beside them; ?yaw=20&pitch=8 holds one view, ?dist=1.5&focus=0,1.75 a close-up; ?plain turns the painting off, ?hatch=off the hatching, ?ink=off the ink. -->
 <div class="bar">
   <h1>Gritty people</h1>
   <fieldset class="seg">
     <legend class="sr">What's shown</legend>
     <button type="button" data-view="gritty" aria-pressed="true">Gritty</button>
-    <button type="button" data-view="drafts" aria-pressed="false">With the box drafts</button>
+    <button type="button" data-view="drafts" aria-pressed="false">With the box draft</button>
   </fieldset>
   <fieldset class="seg">
     <legend class="sr">The painting</legend>
@@ -147,17 +147,20 @@ fieldset.seg {
   </fieldset>
 </div>
 <p class="note">
-  Wagge ten years on, and EPA-tjej in her pink balaclava. Each is one mesh and one draw call, about 5,000 triangles at
-  most; the even ink is one pass over the screen, the same cost for one person or fifty. Drag to turn them.
+  Wagge ten years on, sketched in code and made in Blender, and EPA-tjej in her pink balaclava. Each is one mesh and one
+  draw call, about 5,000 triangles at most; the even ink is one pass over the screen, the same cost for one person or
+  fifty. Drag to turn them.
   <span class="cost"></span>
 </p>
 <div class="labels" aria-hidden="true"></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { output, sRGBTransferOETF, vec4 } from 'three/tsl';
 import { MeshLambertNodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { dustyGround, groundShadows, inkPipeline, look, trianglesOf } from './gritty-look.ts';
+import { dustyGround, groundShadows, inkPipeline, look, paintModel, trianglesOf } from './gritty-look.ts';
 import { epaGirlGritty, waggeGritty } from './gritty-people.ts';
 import { BodyKind, draftPerson, Edges, Variant } from './people-model.ts';
 
@@ -191,16 +194,27 @@ const boxDraft = kind => {
   return g;
 };
 
+// Wagge made in Blender (blender/wagge.py), loaded as the cars are: one skinned mesh, compressed with gltfpack
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
+  blender = (await loader.loadAsync(new URL('./wagge.glb', import.meta.url).href)).scene;
+paintModel(blender);
+let blenderMesh = null;
+blender.traverse(o => {
+  if (o.isMesh) blenderMesh = o;
+});
+
 const wagge = waggeGritty(),
   epa = epaGirlGritty(),
+  // where each stands in each view; null: not shown
   figures = [
-    { object: boxDraft(BodyKind.RAGGARE), name: 'Wagge, box draft', draft: true, x: -1.55 },
-    { object: wagge, name: 'Wagge', draft: false, x: -0.5 },
-    { object: epa, name: 'EPA-tjej', draft: false, x: 0.5 },
-    { object: boxDraft(BodyKind.EPA_GIRL), name: 'EPA-tjej, box draft', draft: true, x: 1.45 },
+    { object: boxDraft(BodyKind.RAGGARE), name: 'Wagge, box draft', at: { gritty: null, drafts: -1.6 } },
+    { object: wagge, name: 'Wagge, sketch', at: { gritty: -1.0, drafts: -0.55 }, shadow: 0 },
+    { object: blender, name: 'Wagge, Blender', at: { gritty: 0, drafts: 0.5 }, shadow: 1 },
+    { object: epa, name: 'EPA-tjej', at: { gritty: 1.0, drafts: 1.55 }, shadow: 2 },
   ],
   ground = dustyGround();
 wagge.rotation.y = 0.12;
+blender.rotation.y = 0.12;
 epa.rotation.y = -0.25;
 scene.add(ground, ...figures.map(f => f.object));
 
@@ -214,17 +228,12 @@ const labelBox = document.querySelector('.labels'),
 let view = params.get('view') === 'drafts' ? 'drafts' : 'gritty';
 function layout(next) {
   view = next;
-  const drafts = view === 'drafts';
-  figures.forEach((f, i) => {
-    f.object.visible = drafts || !f.draft;
-    f.object.position.x = drafts ? f.x : f.x * 0.9;
-    if (groundShadows[i]) groundShadows[i].value.x = 99;
-  });
-  // three shadows: the two gritty people always, and a box draft's when shown
-  groundShadows[0].value.set(figures[1].object.position.x, 0.02);
-  groundShadows[1].value.set(figures[2].object.position.x, 0.02);
-  groundShadows[2].value.set(drafts ? 99 : 99, 0);
-  controls.target.set(0, 1.0, 0);
+  for (const f of figures) {
+    const x = f.at[view];
+    f.object.visible = x !== null;
+    f.object.position.x = x ?? 0;
+    if (f.shadow !== undefined) groundShadows[f.shadow].value.set(x ?? 99, 0.02);
+  }
   for (const b of document.querySelectorAll('[data-view]'))
     b.setAttribute('aria-pressed', String(b.dataset.view === view));
 }
@@ -232,10 +241,13 @@ layout(view);
 const yaw = ((Number(params.get('yaw')) || 10) * Math.PI) / 180,
   pitch = ((Number(params.get('pitch')) || 4) * Math.PI) / 180,
   // a narrow screen pulls back further for the four
-  dist = view === 'drafts' ? (innerWidth / innerHeight < 0.8 ? 9.5 : 7.2) : 5.2;
+  dist = Number(params.get('dist')) || (view === 'drafts' ? 7.4 : 6.2) * (innerWidth / innerHeight < 0.8 ? 1.35 : 1),
+  // ?focus=x,y looks at that point, for a close-up with ?dist=
+  [fx, fy] = (params.get('focus') ?? '0,1').split(',').map(Number);
+controls.target.set(fx || 0, fy || 1, 0);
 camera.position.set(
-  Math.sin(yaw) * Math.cos(pitch) * dist,
-  1.0 + Math.sin(pitch) * dist,
+  controls.target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+  controls.target.y + Math.sin(pitch) * dist,
   Math.cos(yaw) * Math.cos(pitch) * dist,
 );
 
@@ -283,7 +295,7 @@ renderer.setAnimationLoop(() => {
   ink.render();
   if (frame++ % 30 === 0) {
     const { drawCalls, triangles } = renderer.info.render;
-    cost.textContent = `${backend} · ${drawCalls} draw calls · ${(triangles / 1000).toFixed(1)}k triangles a frame · Wagge ${perPerson(wagge)}, EPA-tjej ${perPerson(epa)}`;
+    cost.textContent = `${backend} · ${drawCalls} draw calls · ${(triangles / 1000).toFixed(1)}k triangles a frame · Wagge ${perPerson(wagge)} sketch, ${perPerson(blenderMesh)} Blender, EPA-tjej ${perPerson(epa)}`;
   }
   figures.forEach((f, i) => {
     _p.set(f.object.position.x, 2.1, f.object.position.z).project(camera);
