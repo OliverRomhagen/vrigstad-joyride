@@ -26,6 +26,7 @@ import {
   CURB_TOP_M,
   cutToTerrain,
   LOWERED_CURB_M,
+  OpeningKind,
   Part,
   type Soup,
   StreetscapeIndex,
@@ -208,7 +209,7 @@ describe('buildStreetscape: awkward coordinates', () => {
     const p = [0.1, 0.1, 0.7, 0.30000000000000004, 13.37, 2.9, 41.3, -7.7, 77.1, 0.3];
     const drive: Road = { c: RoadClass.SERVICE, n: '', p: [41.3, -7.7, 45, -40], s: RoadUse.DRIVEWAY, i: 3 };
     const { layout } = build({ r: [street(p), drive] });
-    expect(layout.openings.filter(o => o.kind === 'driveway')).toHaveLength(1);
+    expect(layout.openings.filter(o => o.kind === OpeningKind.DRIVEWAY)).toHaveLength(1);
     for (const v of layout.surface.pos) expect(Number.isFinite(v)).toBe(true);
     for (const o of layout.openings) expect(Number.isFinite(o.s)).toBe(true);
   });
@@ -378,7 +379,7 @@ describe('buildStreetscape: junctions', () => {
   it('lowers both curbs at a mapped crossing and paints a zebra only when it is marked', () => {
     const roads = [street([-150, 0, 0, 0, 150, 0])];
     const marked = build({ r: roads, x: [{ i: 1, x: 0, z: 0, k: CrossingKind.MARKED, r: 0, v: 1 }] });
-    expect(marked.layout.openings.filter(o => o.kind === 'crossing')).toHaveLength(2);
+    expect(marked.layout.openings.filter(o => o.kind === OpeningKind.CROSSING)).toHaveLength(2);
     expect(marked.layout.markings.part.length).toBeGreaterThan(0);
     const unmarked = build({ r: roads, x: [{ i: 1, x: 0, z: 0, k: CrossingKind.UNMARKED, r: 0, v: 1 }] });
     expect(unmarked.layout.markings.part).toHaveLength(0);
