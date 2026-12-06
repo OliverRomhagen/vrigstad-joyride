@@ -6,7 +6,9 @@
 // A body is modelled from rounded parts (part(), limb(), ball(), block()), each given a Paint, and merged into one
 // mesh by person(): the Paint goes into the vertices, so one material draws every part. Noise is sampled in the
 // person's own space, so the grime stays on the cloth as he walks. Colours are written as they should look and used as
-// written: colour management is off (people-model.ts imports src/world/three-legacy.ts).
+// written: colour management is off, switched off by the import of src/world/three-legacy.ts below, so it holds
+// whatever the page imports first.
+import '../../../src/world/three-legacy';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
