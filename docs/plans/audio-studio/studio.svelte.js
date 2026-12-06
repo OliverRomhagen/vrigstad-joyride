@@ -295,8 +295,13 @@ export class Studio {
     this.copyText = '';
     if (wasLooping && this.patch.isLoop) this.play();
   }
+  /** a fresh start: the plain synth tone in Simple, an empty patch in Full and on the board */
   newSound() {
-    this.loadBoard(this.mode === MODE.SIMPLE ? 'plain' : 'empty');
+    const simple = this.mode === MODE.SIMPLE;
+    this.loadBoard(simple ? 'plain' : 'empty');
+    this.status = simple
+      ? 'New sound: one plain tone, every slider at its start. Build from here.'
+      : 'New sound: an empty patch. Add a module and wire it into out.';
   }
 
   async refreshSaved() {

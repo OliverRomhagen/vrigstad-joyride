@@ -148,12 +148,12 @@ const selectAll = el => {
           class="btn wide"
           type="button"
           aria-label="New sound"
-          title="New sound"
+          title="New sound: a plain tone in Simple, an empty patch in Full and on the board"
           onclick={() => studio.newSound()}
         >
           <Plus />
         </button>
-        <button class="btn wide" type="button" onclick={() => studio.copy()}>
+        <button class="btn wide copy" type="button" onclick={() => studio.copy()}>
           {#if studio.copied}
             <Check />Copied
           {:else}

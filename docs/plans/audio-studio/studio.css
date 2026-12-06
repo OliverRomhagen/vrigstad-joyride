@@ -225,7 +225,9 @@ svg.lucide {
   border-bottom: 1px solid var(--line);
 }
 .toolbar .patch {
-  flex: 1;
+  /* a zero basis, so the menu keeps its width whatever name is picked */
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
   height: 28px;
   padding: 0 6px;
@@ -1571,4 +1573,21 @@ button.tag {
   .save-list .link:hover {
     color: var(--gold);
   }
+}
+
+/* the toolbar's other parts keep their widths too, so nothing beside them shifts the menu */
+.toolbar .tag {
+  flex: none;
+  width: 118px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.toolbar .btn.wide {
+  flex: none;
+  justify-content: center;
+}
+.toolbar .copy {
+  min-width: 82px;
 }
