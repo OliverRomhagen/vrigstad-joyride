@@ -61,6 +61,9 @@ const S = {
   changed: new Set(),
   undo: null,
   open: new Set(),
+  /** `module.knob` whose "from" menu is open though nothing is wired yet */
+  wiring: new Set(),
+  mapOpen: true,
   inputs: { ...START_INPUTS },
   driving: false,
   gas: false,
@@ -167,6 +170,32 @@ function fmt(v, unit) {
 }
 
 // ---------- the rack ----------
+/** a modulator's icon, so what moves a knob reads apart from what makes sound */
+const CONTROL_ICONS = { [KIND.INPUT]: 'gauge', [KIND.LFO]: 'audio-waveform', [KIND.ENVELOPE]: 'trending-up' };
+
+/** what a wire into a knob does, in words: an input sets the knob, an LFO or an envelope adds to it */
+function wireText(name, knob, wire) {
+  const from = S.patch.modules[wire.from];
+  const unit = scaleOf(name, knob).unit;
+  const by = esc(wire.from);
+  const depthBy = isReplaced(wire.from, KNOB.DEPTH) ? wireInto(wire.from, KNOB.DEPTH).from : null;
+  if (from.kind === KIND.INPUT)
+    return `set by <b>${by}</b>${wire.from === from.input ? '' : ` (${from.input})`}:${fmt(knobValue(from, KNOB.TO_MIN), unit)} to ${fmt(knobValue(from, KNOB.TO_MAX), unit)}`;
+  if (from.kind === KIND.LFO) {
+    const rate = fmt(knobValue(from, KNOB.RATE_HZ), 'Hz');
+    return depthBy
+      ? `+ <b>${by}</b> swings it ${rate}, as far as <b>${esc(depthBy)}</b> says`
+      : `+ <b>${by}</b> swings it ±${fmt(Math.abs(knobValue(from, KNOB.DEPTH)), unit)}, ${rate}`;
+  }
+  if (from.kind === KIND.ENVELOPE) {
+    const base = knobValue(S.patch.modules[name], knob);
+    return depthBy
+      ? `+ <b>${by}</b> each play, as far as <b>${esc(depthBy)}</b> says`
+      : `+ <b>${by}</b> each play: ${fmt(base, unit)} up to ${fmt(base + knobValue(from, KNOB.DEPTH), unit)} and back`;
+  }
+  return `+ the sound of <b>${by}</b>, added to it`;
+}
+
 function knobRow(name, knob) {
   const spec = kindOf(name).knobs[knob];
   const m = S.patch.modules[name];
@@ -178,20 +207,23 @@ function knobRow(name, knob) {
   const replaced = isReplaced(name, knob);
   const locked = S.locks.has(key);
   const lock = `<button class="icon lock" type="button" aria-pressed="${locked}" aria-label="Lock ${knob}" title="Mutate and Randomize leave a locked knob alone" data-act="lock" data-key="${key}"><i data-lucide="${locked ? 'lock' : 'lock-open'}"></i></button>`;
-  const wiredLabel = wire ? `<small><i data-lucide="arrow-left"></i>${esc(wire.from)}</small>` : '';
   let from = '<span></span>';
   if (spec.wireable && !isShelfQ(m, knob)) {
-    const options = Object.keys(S.patch.modules)
-      .filter(n => n !== name)
-      .map(n => {
-        const loops = wouldLoop(n, name);
-        return `<option value="${esc(n)}"${wire?.from === n ? ' selected' : ''}${loops ? ' disabled' : ''}>${esc(n)}${loops ? ' (a loop needs a delay)' : ''}</option>`;
-      })
-      .join('');
-    from = `<select class="from${wire ? ' wired' : ''}" aria-label="${knob} comes from" data-act="from" data-mod="${esc(name)}" data-knob="${knob}"><option value="">from: none</option>${options}</select>`;
+    if (wire || S.wiring.has(key)) {
+      const options = Object.keys(S.patch.modules)
+        .filter(n => n !== name)
+        .map(n => {
+          const loops = wouldLoop(n, name);
+          return `<option value="${esc(n)}"${wire?.from === n ? ' selected' : ''}${loops ? ' disabled' : ''}>${esc(n)}${loops ? ' (a loop needs a delay)' : ''}</option>`;
+        })
+        .join('');
+      from = `<select class="from${wire ? ' wired' : ''}" aria-label="${knob} comes from" data-act="from" data-mod="${esc(name)}" data-knob="${knob}"><option value="">${wire ? 'unwire' : 'wire from…'}</option>${options}</select>`;
+    } else
+      from = `<button class="icon plug" type="button" aria-label="Wire something into ${knob}" title="Wire a module into ${knob}" data-act="plug" data-key="${key}"><i data-lucide="plug"></i></button>`;
   }
-  const shown = replaced ? `← ${esc(wire.from)}` : fmt(value, sc.unit);
-  return `<div class="knob" title="${esc(spec.help)}"><label for="${id}">${knob}${wiredLabel}</label><input id="${id}" type="range" min="0" max="${SLIDER_STEPS}" step="1" value="${Math.round(toShare(value, sc) * SLIDER_STEPS)}" aria-valuetext="${shown}" data-mod="${esc(name)}" data-knob="${knob}"${replaced ? ' disabled' : ''}><output class="${S.changed.has(key) ? 'changed' : ''}" for="${id}">${shown}${S.changed.has(key) ? '<span class="sr"> (changed)</span>' : ''}</output>${from}${lock}</div>`;
+  const shown = replaced ? 'by input' : fmt(value, sc.unit);
+  const line = wire ? `<p class="wired-line">${wireText(name, knob, wire)}</p>` : '';
+  return `<div class="knob" title="${esc(spec.help)}"><label for="${id}">${knob}</label><input id="${id}" type="range" min="0" max="${SLIDER_STEPS}" step="1" value="${Math.round(toShare(value, sc) * SLIDER_STEPS)}" aria-valuetext="${shown}" data-mod="${esc(name)}" data-knob="${knob}"${replaced ? ' disabled' : ''}><output class="${S.changed.has(key) ? 'changed' : ''}" for="${id}">${shown}${S.changed.has(key) ? '<span class="sr"> (changed)</span>' : ''}</output>${from}${lock}${line}</div>`;
 }
 
 /**
@@ -230,7 +262,72 @@ function flowOf(name) {
   const ins = S.patch.wires.filter(w => w.to === name && !w.knob).map(w => w.from);
   const to = S.patch.wires.filter(w => w.from === name).map(w => (w.knob ? `${w.to} · ${w.knob}` : w.to));
   const list = (xs, many) => (xs.length > 2 ? `${xs.length} ${many}` : xs.map(esc).join(', '));
+  if (!isSignal(name))
+    return to.length ? `<span>moves ${list(to, 'knobs')}</span>` : '<span class="loose">moves nothing</span>';
   return `${ins.length ? `<span><i data-lucide="arrow-left"></i>${list(ins, 'inputs')}</span>` : ''}${to.length ? `<span><i data-lucide="arrow-right"></i>${list(to, 'places')}</span>` : '<span class="loose">feeds nothing</span>'}`;
+}
+
+/**
+ * The patch at a glance: each chain of sound on one line, sources first, and under each module what moves its knobs.
+ * A chain that joins one already drawn ends with that module's name, dimmed.
+ */
+function renderMap() {
+  const names = ordered();
+  const signals = names.filter(isSignal);
+  if (!signals.length) return '';
+  const soundOut = n => S.patch.wires.filter(w => w.from === n && !w.knob && (w.to === OUT || isSignal(w.to)));
+  const placed = new Set();
+  const lines = [];
+  for (const first of signals) {
+    if (placed.has(first)) continue;
+    const line = { nodes: [], end: null, also: [] };
+    let cur = first;
+    for (;;) {
+      line.nodes.push(cur);
+      placed.add(cur);
+      const [next, ...rest] = soundOut(cur).map(w => w.to);
+      line.also.push(...rest);
+      if (!next) break;
+      if (next === OUT || placed.has(next)) {
+        line.end = next;
+        break;
+      }
+      cur = next;
+    }
+    // single sources that join the same module go on one line: "saw-b · sub" into body
+    const last = lines.at(-1);
+    if (last && line.nodes.length === 1 && last.alts && last.end === line.end) last.alts.push(line.nodes[0]);
+    else
+      lines.push(line.nodes.length === 1 && line.end && line.end !== OUT ? { ...line, alts: [line.nodes[0]] } : line);
+  }
+  const goto = n => `<button type="button" data-act="goto" data-mod="${esc(n)}">${esc(n)}</button>`;
+  const movers = n =>
+    S.patch.wires
+      .filter(w => w.to === n && w.knob)
+      .map(w => {
+        const upstream = S.patch.wires.filter(x => x.to === w.from && x.knob).map(x => esc(x.from));
+        return `<span class="map-mod">${goto(w.from)}<span>${w.knob}</span>${upstream.length ? `<span>by ${upstream.join(', ')}</span>` : ''}</span>`;
+      })
+      .join('');
+  const node = n => `<span class="map-node">${goto(n)}${movers(n)}</span>`;
+  const arrow = '<i class="map-arrow" data-lucide="arrow-right"></i>';
+  const rows = lines.map(line => {
+    const body = line.alts
+      ? `<span class="map-node">${line.alts.map(goto).join('<span class="dot">·</span>')}${[...new Set(line.alts.map(movers))].join('')}</span>`
+      : line.nodes.map(node).join(arrow);
+    const end =
+      line.end === OUT
+        ? `${arrow}<span class="ref out">out</span>`
+        : line.end
+          ? `${arrow}<span class="ref">${esc(line.end)}</span>`
+          : '<span class="loose">goes nowhere</span>';
+    const also = line.also.length ? `<span class="ref">also into ${line.also.map(esc).join(', ')}</span>` : '';
+    return `<div class="map-line">${body}${end}${also}</div>`;
+  });
+  const loose = names.filter(n => !isSignal(n) && !S.patch.wires.some(w => w.from === n));
+  if (loose.length)
+    rows.push(`<div class="map-line"><span class="loose">not wired:</span>${loose.map(goto).join('')}</div>`);
+  return `<details class="map"${S.mapOpen ? ' open' : ''}><summary>Signal map</summary>${rows.join('')}<p class="map-key">Sound flows left to right. Under a module: what moves its knobs.</p></details>`;
 }
 
 function renderRack() {
@@ -245,7 +342,8 @@ function renderRack() {
       ...Object.keys(kind.knobs).map(knob => knobRow(name, knob)),
       `<div class="mod-foot"><span>${esc(kind.help)}</span><button class="btn" type="button" data-act="remove" data-mod="${esc(name)}"><i data-lucide="trash-2"></i>Remove</button></div>`,
     ].join('');
-    return `<div class="mod${open ? ' open' : ''}" data-mod="${esc(name)}"><button class="head" type="button" aria-expanded="${open}" data-act="fold"><i class="chev" data-lucide="chevron-right"></i><span class="n">${esc(name)}</span><span class="k">${m.kind}</span><span class="flow">${flowOf(name)}</span></button><div class="body">${body}</div></div>`;
+    const icon = CONTROL_ICONS[m.kind] ? `<i class="kind-icon" data-lucide="${CONTROL_ICONS[m.kind]}"></i>` : '';
+    return `<div class="mod${open ? ' open' : ''}${icon ? ' control' : ''}" data-mod="${esc(name)}"><button class="head" type="button" aria-expanded="${open}" data-act="fold"><i class="chev" data-lucide="chevron-right"></i>${icon}<span class="n">${esc(name)}</span><span class="k">${m.kind}</span><span class="flow">${flowOf(name)}</span></button><div class="body">${body}</div></div>`;
   });
   const outRow = `<div class="mod open out"><div class="head"><i data-lucide="log-out"></i><span class="n">out</span><span class="k">the end, to its bus</span></div><div class="body">${insRow(OUT)}</div></div>`;
   const add = `<div class="add"><select aria-label="Add module" data-act="add-mod"><option value="">Add module</option>${Object.entries(
@@ -256,7 +354,7 @@ function renderRack() {
   const empty = names.length
     ? ''
     : '<p class="empty-note">An empty patch. Add an oscillator, wire it into out, and press Play. A one-shot needs an envelope to end; without one it plays for a second.</p>';
-  $('rack').innerHTML = empty + mods.join('') + outRow + add;
+  $('rack').innerHTML = empty + renderMap() + mods.join('') + outRow + add;
 }
 
 function renderMix() {
@@ -472,10 +570,12 @@ function loadBoard(id) {
       .filter(([, m]) => m.kind === KIND.INPUT)
       .flatMap(([n, m]) => Object.keys(MODULE_KINDS[m.kind].knobs).map(k => `${n}.${k}`)),
   );
-  const names = ordered();
-  S.open = new Set(names.filter(n => !n.endsWith('-level') && S.patch.modules[n].kind !== KIND.INPUT).slice(0, 2));
-  S.status = `<b>${esc(board.name)}</b>: ${esc(board.what)}. ${S.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: Play plays it once.'}`;
+  // everything folded: the signal map is the overview, and a name in it opens its module
+  S.open = new Set();
+  S.wiring = new Set();
+  S.status = `<b>${esc(board.name)}</b>: ${esc(board.what)}. ${S.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: Play plays it once.'} Tap a name in the signal map to open its module.`;
   render();
+  $('rack').scrollTop = 0;
   if (wasLooping && S.patch.isLoop) {
     play();
     renderStatus();
@@ -510,6 +610,7 @@ function removeModule(name) {
 
 function rewire(name, knob, from) {
   remember();
+  S.wiring.delete(`${name}.${knob}`);
   S.patch.wires = S.patch.wires.filter(w => !(w.to === name && w.knob === knob));
   if (from) S.patch.wires.push({ from, to: name, knob });
   const m = S.patch.modules[name];
@@ -702,6 +803,14 @@ win.addEventListener('change', e => {
   icons();
 });
 
+win.addEventListener(
+  'toggle',
+  e => {
+    if (e.target.classList?.contains('map')) S.mapOpen = e.target.open;
+  },
+  true,
+);
+
 win.addEventListener('click', e => {
   const t = e.target.closest('[data-act]');
   if (!t || t.tagName === 'SELECT' || t.tagName === 'INPUT') return;
@@ -726,6 +835,25 @@ win.addEventListener('click', e => {
   } else if (act === 'shape') {
     setChoice(t.dataset.mod, t.dataset.field, t.dataset.value);
     for (const b of t.parentElement.children) b.setAttribute('aria-pressed', String(b === t));
+  } else if (act === 'plug') {
+    S.wiring.add(t.dataset.key);
+    renderRack();
+    icons();
+    const [mod, knob] = t.dataset.key.split('.');
+    document.querySelector(`select[data-mod="${CSS.escape(mod)}"][data-knob="${knob}"]`)?.focus();
+  } else if (act === 'goto') {
+    // open the module the map names, and show where it is
+    const name = t.dataset.mod;
+    S.open.add(name);
+    renderRack();
+    icons();
+    const mod = document.querySelector(`.mod[data-mod="${CSS.escape(name)}"]`);
+    mod?.scrollIntoView({
+      block: 'nearest',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+    mod?.classList.add('target');
+    setTimeout(() => mod?.classList.remove('target'), 1200);
   } else if (act === 'mutate') nudge(MUTATE_REACH, 'Mutated');
   else if (act === 'randomize') nudge(RANDOMIZE_REACH, 'Randomized');
   else if (act === 'undo' && S.undo) {
