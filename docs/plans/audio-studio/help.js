@@ -12,9 +12,10 @@ export const HELP = {
     html: '<b>Simple</b> tunes a sound with sliders: the synth’s own, or a sound’s main controls. <b>Board</b> builds it: its modules as boxes, wired by cables you drag, and every knob of the module you click in the panel beside it.',
   },
   transport: {
-    label: 'Play, Repeat and Mutate',
-    html: '<b>Play</b> plays the sound: a loop until you press Stop, a one-shot once. <b>Repeat</b> plays a one-shot over and over while you tune it. <b>Mutate</b> moves every unlocked knob a random distance, up to the amount on the slider beside it: a few percent tries variations of what you have, 100 % lands anywhere, for something new. A lock beside a knob keeps it as it is. <b>Undo</b> goes back one step.',
+    label: 'Play, Repeat, Mutate and the keys',
+    html: '<b>Play</b> plays the sound: a loop until you press Stop, a one-shot once. <b>Repeat</b> plays a one-shot over and over while you tune it, with the pause set in Playback. <b>Mutate</b> moves every unlocked knob a random distance, up to the amount beside it: a few percent tries variations of what you have, 100 % lands anywhere. A lock beside a knob keeps it as it is. <b>Undo</b> goes back one step. Keys, from anywhere but a text field: <b>Space</b> plays and stops, <b>R</b> repeats, <b>M</b> mutates, <b>L</b> switches loop and one-shot, <b>1</b> and <b>2</b> the tabs, <b>Ctrl Z</b> or <b>⌘ Z</b> undoes.',
   },
+
   mix: {
     label: 'the mix',
     html: 'How the sound sits among the game’s other sounds. <b>Bus</b>: the group it plays in (engine, effects, voice, ambience, menus), so a settings slider can turn a whole group down. <b>Priority</b>: which sounds the game keeps when too many play at once. <b>Level</b>: how loud it is against the rest of its bus. <b>On this page only Level changes what you hear.</b> Bus and priority are saved with the sound and go into Copy, for the game’s player to use.',

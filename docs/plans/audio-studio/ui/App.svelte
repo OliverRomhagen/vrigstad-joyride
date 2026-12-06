@@ -13,7 +13,7 @@ import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
 import { BOARDS } from '../boards.js';
 import { SIMPLE_BOARDS } from '../simple.js';
-import { MODE, SAVED } from '../studio.svelte.js';
+import { KEYS, MODE, SAVED } from '../studio.svelte.js';
 import Board from './Board.svelte';
 import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
@@ -28,8 +28,8 @@ let { studio } = $props();
 /** the phone's drawer: below this width a real phone gets it too */
 const DRAWER_MAX_PX = 600;
 const TABS = [
-  { mode: MODE.SIMPLE, label: 'Simple' },
-  { mode: MODE.BOARD, label: 'Board' },
+  { mode: MODE.SIMPLE, label: 'Simple', keys: KEYS.SIMPLE, what: 'tune the sound with sliders' },
+  { mode: MODE.BOARD, label: 'Board', keys: KEYS.BOARD, what: 'build it from modules and cables' },
 ];
 /** the Drive pedals on the keyboard */
 const PEDAL_KEYS = { w: 'gas', s: 'brake' };
@@ -43,8 +43,35 @@ let fit = $derived(Math.min(1, (height - 24) / 844, (width - 24) / 390));
 
 function pedalKey(e, down) {
   const which = PEDAL_KEYS[e.key.toLowerCase()];
-  if (!which || e.repeat || e.target.matches?.('textarea, input[type="text"]')) return;
+  if (!which || e.repeat || isTyping(e)) return;
   studio.pedal(which, down);
+}
+/** typing a name: the keys are the field's, not the studio's */
+const isTyping = e => !!e.target.matches?.('textarea, input[type="text"], [contenteditable="true"]');
+
+/** the studio's keys (KEYS), from anywhere but a text field */
+function studioKey(e) {
+  if (isTyping(e) || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (e.metaKey || e.ctrlKey) {
+    if (key === KEYS.UNDO.key && !e.shiftKey) {
+      e.preventDefault();
+      studio.undo();
+    }
+    return;
+  }
+  if (key === KEYS.PLAY.key) {
+    // Space would otherwise click the focused button, or open a focused menu
+    e.preventDefault();
+    if (!e.repeat) studio.togglePlay();
+  } else if (e.repeat) {
+    return;
+  } else if (key === KEYS.REPEAT.key) {
+    if (!studio.patch.isLoop) studio.toggleRepeat();
+  } else if (key === KEYS.MUTATE.key) studio.mutate();
+  else if (key === KEYS.LOOP.key) studio.setLoop(!studio.patch.isLoop);
+  else if (key === KEYS.SIMPLE.key) studio.switchMode(MODE.SIMPLE);
+  else if (key === KEYS.BOARD.key) studio.switchMode(MODE.BOARD);
 }
 /** the code to copy by hand, when the browser refused the clipboard: focused and selected */
 const selectAll = el => {
@@ -56,7 +83,10 @@ const selectAll = el => {
 <svelte:window
   bind:innerWidth={width}
   bind:innerHeight={height}
-  onkeydown={e => pedalKey(e, true)}
+  onkeydown={e => {
+    pedalKey(e, true);
+    studioKey(e);
+  }}
   onkeyup={e => pedalKey(e, false)}
 />
 
@@ -94,6 +124,7 @@ const selectAll = el => {
             type="button"
             role="tab"
             aria-selected={studio.mode === tab.mode}
+            title="{tab.label}: {tab.what} ({tab.keys.label})"
             onclick={() => studio.switchMode(tab.mode)}
           >
             {tab.label}

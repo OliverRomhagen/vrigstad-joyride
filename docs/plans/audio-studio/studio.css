@@ -1727,3 +1727,113 @@ button.tag {
   flex: 1;
   border-left: 0;
 }
+
+/* Play/Stop: the transport's one big control, its key on it */
+.play-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--gold);
+  color: #1a1a14;
+  font: 700 14px var(--display);
+  cursor: pointer;
+}
+.play-big svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+.play-big kbd {
+  padding: 1px 5px;
+  border: 1px solid rgba(26, 26, 20, 0.35);
+  border-radius: 3px;
+  font: 600 11px var(--body);
+  letter-spacing: 0.02em;
+}
+.play-big:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .play-big:active {
+    transform: scale(0.96);
+  }
+}
+
+/* the board: a card drags from anywhere but its connections, which answer the pointer */
+.node {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.node.dragging {
+  cursor: grabbing;
+}
+.node-head {
+  cursor: inherit;
+}
+.node-kind {
+  color: var(--dim);
+}
+.jack::after {
+  inset: -10px;
+}
+.sock.plugged {
+  cursor: grab;
+}
+.cables .hot {
+  stroke-width: 3;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .jack.out:hover,
+  .sock.plugged:hover .jack {
+    border-color: var(--gold);
+    background: rgba(242, 194, 48, 0.4);
+    box-shadow: 0 0 0 3px rgba(242, 194, 48, 0.18);
+  }
+  .sock.plugged:hover {
+    background: rgba(242, 194, 48, 0.07);
+    color: var(--ink);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .jack {
+    transition:
+      transform 0.12s ease-out,
+      box-shadow 0.12s ease-out;
+  }
+  .jack.out:hover,
+  .sock.plugged:hover .jack {
+    transform: scale(1.3);
+  }
+}
+
+/* the panel's title: the name renames on a click */
+.panel-title .node-name {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: text;
+}
+@media (hover: hover) {
+  .panel-title .node-name:hover {
+    background: var(--well);
+  }
+}
+.panel-title .name-edit {
+  width: 140px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+  background: var(--well);
+  font: inherit;
+}

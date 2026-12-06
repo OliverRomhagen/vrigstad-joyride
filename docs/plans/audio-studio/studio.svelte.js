@@ -38,6 +38,19 @@ const START_INPUTS = {
 };
 /** the pretend car of Drive: how fast it gains and loses speed (share of top speed per second) */
 export const DRIVE = { ACCEL: 0.16, COAST: 0.05, GEARS: 3, TOP_KMH: 160 };
+/**
+ * The keys for the listen-tweak-listen loop: `key` is what KeyboardEvent.key gives (lower case), `label` what a
+ * tooltip and the help show. Space plays from anywhere but a text field, so it never clicks the button last pressed.
+ */
+export const KEYS = {
+  PLAY: { key: ' ', label: 'Space' },
+  REPEAT: { key: 'r', label: 'R' },
+  MUTATE: { key: 'm', label: 'M' },
+  LOOP: { key: 'l', label: 'L' },
+  SIMPLE: { key: '1', label: '1' },
+  BOARD: { key: '2', label: '2' },
+  UNDO: { key: 'z', label: 'Ctrl Z or ⌘ Z' },
+};
 
 const SIMPLE_KNOBS = SIMPLE_SECTIONS.flatMap(sec => sec.knobs);
 /** two patches make the same sound: the same modules, wires and loop, whatever their mix */
@@ -278,11 +291,11 @@ export class Studio {
     });
     this.status = `${board.name}: ${board.what}. ${this.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: it plays again each time you let go of a slider.'}`;
   }
-  #load({ boardId, isSynth, originId, simple, patch }) {
+  #load({ boardId, isSynth, originId, simple, patch, boardPos = {} }) {
     this.remember();
     const wasLooping = this.looping;
     this.stopAll();
-    Object.assign(this, { boardId, isSynth, originId, patch, boardPos: {} });
+    Object.assign(this, { boardId, isSynth, originId, patch, boardPos });
     if (simple) {
       this.simple = simple;
       this.simpleId = boardId;
@@ -328,6 +341,8 @@ export class Studio {
         originId: this.originId,
         simple: synthOwn ? $state.snapshot(this.simple) : null,
         patch: $state.snapshot(this.patch),
+        // where each module sits on the board, so a saved sound opens with its layout
+        boardPos: $state.snapshot(this.boardPos),
       });
       await this.refreshSaved();
       this.boardId = SAVED + clean;
@@ -345,6 +360,7 @@ export class Studio {
       originId: sound.originId,
       simple: sound.isSynth ? clone(sound.simple) : null,
       patch: clone(sound.patch),
+      boardPos: clone(sound.boardPos ?? {}),
     });
     this.status = `“${name}”, saved ${new Date(sound.savedAt).toLocaleString()}.`;
   }
@@ -498,6 +514,46 @@ export class Studio {
     this.edited(
       `Added ${name}. ${MODULE_KINDS[kind].output === 'signal' ? 'Wire it into a module or out to hear it.' : 'Plug it into a knob to use it.'}`,
     );
+  }
+  /**
+   * renames a module, wherever its name is used: its wires, its variation, where it sits on the board, the panel and
+   * its locks. A name is kebab-case, as a tunable's key has it; a rack sound's Simple controls point at the old names,
+   * so a control whose module is renamed drops out of Simple.
+   */
+  renameModule(from, typed) {
+    const to = typed
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    if (!to || to === from) return;
+    if (!/^[a-z]/.test(to) || to === OUT || this.patch.modules[to]) {
+      this.status = `“${to}” can’t be a name here: it is taken, or doesn’t start with a letter.`;
+      return;
+    }
+    this.remember();
+    const rename = n => (n === from ? to : n);
+    const was = $state.snapshot(this.patch);
+    const modules = {};
+    for (const [n, m] of Object.entries(was.modules)) modules[rename(n)] = m;
+    this.patch = {
+      ...was,
+      modules,
+      wires: was.wires.map(w => ({ ...w, from: rename(w.from), to: rename(w.to) })),
+      ...(was.variation ? { variation: was.variation.map(v => ({ ...v, module: rename(v.module) })) } : {}),
+    };
+    if (this.boardPos[from]) {
+      this.boardPos[to] = this.boardPos[from];
+      delete this.boardPos[from];
+    }
+    if (this.selected === from) this.selected = to;
+    for (const keys of [this.locks, this.changed, this.wiring])
+      for (const key of [...keys])
+        if (key.startsWith(`${from}.`)) {
+          keys.delete(key);
+          keys.add(to + key.slice(from.length));
+        }
+    this.edited(`Renamed ${from} to ${to}.`);
   }
   removeModule(name) {
     this.remember();

@@ -21,6 +21,23 @@ let names = $derived(ordered(studio.patch));
 let module = $derived(studio.selected && studio.selected !== OUT ? studio.patch.modules[studio.selected] : null);
 let kind = $derived(module ? MODULE_KINDS[module.kind] : null);
 let Icon = $derived(module ? CONTROL_ICONS[module.kind] : null);
+
+/** renaming the module: its name becomes a field, Enter keeps the new name, Esc leaves it */
+let renaming = $state(false);
+let draft = $state('');
+function startRename() {
+  draft = studio.selected;
+  renaming = true;
+}
+function finishRename() {
+  if (renaming) studio.renameModule(studio.selected, draft);
+  renaming = false;
+}
+/** the field takes focus with the name selected, ready to type over */
+const focusName = el => {
+  el.focus();
+  el.select();
+};
 </script>
 
 <aside class="board-panel" aria-label="The module’s knobs">
@@ -43,7 +60,29 @@ let Icon = $derived(module ? CONTROL_ICONS[module.kind] : null);
       {#if Icon}
         <Icon />
       {/if}
-      {studio.selected}<span>{module.kind}</span>
+      {#if renaming}
+        <input
+          class="name-edit"
+          type="text"
+          aria-label="Rename {studio.selected}"
+          bind:value={draft}
+          maxlength="32"
+          {@attach focusName}
+          onkeydown={e => {
+            if (e.key === 'Enter') finishRename();
+            else if (e.key === 'Escape') {
+              e.stopPropagation();
+              renaming = false;
+            }
+          }}
+          onblur={finishRename}
+        >
+      {:else}
+        <button class="node-name" type="button" title="Click to rename" onclick={startRename}>
+          {studio.selected}
+        </button>
+      {/if}
+      <span>{module.kind}</span>
       <Help key="wiring" />
     </h3>
     <p class="panel-kind">{kind.help}</p>

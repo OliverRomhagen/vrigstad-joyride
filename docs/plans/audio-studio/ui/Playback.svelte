@@ -13,8 +13,22 @@ const uid = $props.id();
 
 <div class="playback-bar">
   <fieldset class="seg" aria-label="How it plays">
-    <button type="button" aria-pressed={!studio.patch.isLoop} onclick={() => studio.setLoop(false)}>One-shot</button>
-    <button type="button" aria-pressed={studio.patch.isLoop} onclick={() => studio.setLoop(true)}>Loop</button>
+    <button
+      type="button"
+      aria-pressed={!studio.patch.isLoop}
+      title="Plays once (L switches)"
+      onclick={() => studio.setLoop(false)}
+    >
+      One-shot
+    </button>
+    <button
+      type="button"
+      aria-pressed={studio.patch.isLoop}
+      title="Plays until Stop (L switches)"
+      onclick={() => studio.setLoop(true)}
+    >
+      Loop
+    </button>
   </fieldset>
   {#if studio.patch.isLoop}
     <span class="playback-note">plays until Stop, its envelopes held</span>
