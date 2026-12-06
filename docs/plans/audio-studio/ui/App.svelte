@@ -12,13 +12,13 @@ import Undo2 from '@lucide/svelte/icons/undo-2';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
 import { BOARDS } from '../boards.js';
-import { fmt } from '../logic.js';
 import { SIMPLE_BOARDS } from '../simple.js';
 import { MODE, SAVED } from '../studio.svelte.js';
 import Board from './Board.svelte';
 import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
 import Mix from './Mix.svelte';
+import Playback from './Playback.svelte';
 import Rack from './Rack.svelte';
 import SaveSound from './SaveSound.svelte';
 import Simple from './Simple.svelte';
@@ -135,16 +135,6 @@ const selectAll = el => {
           {/if}
         </select>
         <button
-          class="tag"
-          type="button"
-          aria-label="{studio.patch.isLoop ? 'Loop' : 'One-shot'}: switch to {studio.patch.isLoop
-            ? 'one-shot'
-            : 'loop'}"
-          onclick={() => studio.toggleLoop()}
-        >
-          {studio.patch.isLoop ? 'Loop' : `One-shot · ${fmt(studio.length, 's')}`}
-        </button>
-        <button
           class="btn wide"
           type="button"
           aria-label="New sound"
@@ -187,6 +177,7 @@ const selectAll = el => {
         </button>
       </div>
 
+      <Playback {studio} />
       <Mix {studio} />
       {#if studio.usedInputs.length}
         <Inputs {studio} />

@@ -3,6 +3,10 @@
 
 /** each note: the label a screen reader gives its question mark, and the note itself */
 export const HELP = {
+  playback: {
+    label: 'how it plays',
+    html: '<b>One-shot</b> plays once and ends with its longest envelope: a click, a crash. <b>Loop</b> plays until Stop, its envelopes held at the top: an engine, a siren. For a one-shot, <b>pause</b> is how long Repeat waits after the sound ends before it plays again, so you can listen while you tweak.',
+  },
   tabs: {
     label: 'the three tabs',
     html: '<b>Simple</b> is a ready-made synth: move the sliders, no wiring. <b>Full</b> shows the same sound as modules and the wires between them, and lets you change what goes where. <b>Board</b> draws those modules and wires as boxes and cables, and you wire by dragging cables. Knob values are set in Full.',

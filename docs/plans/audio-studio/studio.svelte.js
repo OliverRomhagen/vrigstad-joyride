@@ -25,8 +25,10 @@ export const MODE = { SIMPLE: 'simple', FULL: 'full', BOARD: 'board' };
 
 /** where Mutate's amount starts: each unlocked knob moves at most this share of its slider, a gentle nudge */
 const MUTATE_START = 0.06;
-/** a repeated one-shot waits this long after its end before it plays again (s) */
+/** where Repeat's pause starts: a repeated one-shot waits this long after its end before it plays again (s) */
 const REPEAT_GAP_S = 0.35;
+/** the longest pause between repeats the Playback bar offers (s) */
+export const REPEAT_GAP_MAX_S = 3;
 /** where each game input starts when you open a board: an engine ticking over, a little throttle */
 const START_INPUTS = {
   [GAME_INPUT.REVS]: 0.2,
@@ -88,6 +90,8 @@ export class Studio {
   /** back in Simple with a sound Full changed: Simple can't show it, so it says so instead of rebuilding it */
   simpleChanged = $state(false);
   amount = $state(Math.round(MUTATE_START * 100));
+  /** the pause between repeats of a one-shot (s), read at each repeat, so a change is heard on the next one */
+  repeatGap = $state(REPEAT_GAP_S);
   volume = $state(50);
 
   /** made on the first Play: a browser starts sound only after a click or a key */
@@ -222,7 +226,7 @@ export class Studio {
     const again = () => {
       if (!this.repeat) return;
       this.play();
-      this.#repeatTimer = setTimeout(again, (patchLength(this.patch) + REPEAT_GAP_S) * 1000);
+      this.#repeatTimer = setTimeout(again, (patchLength(this.patch) + this.repeatGap) * 1000);
     };
     again();
   }
@@ -390,6 +394,10 @@ export class Studio {
       this.setKnob(module, knob, value);
   }
 
+  /** loop or one-shot, from the Playback bar's switch */
+  setLoop(isLoop) {
+    if (this.patch.isLoop !== isLoop) this.toggleLoop();
+  }
   toggleLoop() {
     this.remember();
     this.stopAll();

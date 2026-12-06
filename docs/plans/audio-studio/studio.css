@@ -1591,3 +1591,46 @@ button.tag {
 .toolbar .copy {
   min-width: 82px;
 }
+
+/* Playback: one-shot or loop, its length, and the pause between repeats */
+.playback-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--dim);
+}
+.playback-bar .seg {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.playback-note {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.playback-bar .gap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.playback-bar .gap input {
+  flex: 1;
+  min-width: 50px;
+}
+.playback-bar .gap output {
+  min-width: 46px;
+  font-variant-numeric: tabular-nums;
+}
+.playback-bar > .help {
+  margin-left: auto;
+}
