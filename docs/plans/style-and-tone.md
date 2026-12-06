@@ -79,7 +79,7 @@ Two ideas we have talked about, for later and not for the weapons now (a weapon 
 ## Sound and voices
 
 - **People speak Swedish,** informal and local, with Småland swearing (AGENTS.md, Language and tone); the `writer` agent writes it.
-- **Sound** is still to come ([#512](https://github.com/OliverRomhagen/vrigstad-joyride/issues/512) for the weapons). Music is our own: EPA-dunk and dansband in their style, made for the game.
+- **Sound** is still to come ([#512](https://github.com/OliverRomhagen/vrigstad-joyride/issues/512) for the weapons); [the audio plan](audio.md) proposes how it is made, with voices as a made-up jabber that sounds Swedish under the written line. Music is our own: EPA-dunk and dansband in their style, made for the game.
 
 ## Lines we don't cross, proposed
 
