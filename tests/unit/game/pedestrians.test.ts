@@ -157,6 +157,18 @@ describe('pedestrians you drive into', () => {
     expect(w.toasts.length).toBeGreaterThan(0);
   });
 
+  it('wait where they are while the player is in a car, rather than run into it', () => {
+    const w = crowd();
+    w.n.mad = MAD_S;
+    w.drive.inCar = true;
+    w.run(2);
+    expect(w.n.x).toBe(30);
+    expect(w.shoves).toHaveLength(0);
+    w.drive.inCar = false; // out of the car: the chase goes on
+    w.run(1);
+    expect(w.n.x).toBeLessThan(30);
+  });
+
   it("don't shout at a player they can't push: on a car's roof or in the air", () => {
     const w = crowd();
     w.n.mad = MAD_S;

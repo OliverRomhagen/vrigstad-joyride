@@ -24,7 +24,7 @@ const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55'
 
 // Knock someone over with your car (the ragdolls decide what counts) and they come after you once they're up: run you
 // down on foot and shove you. Calmed down, they run back to their path as after getting up (lost).
-export const MAD_S = 20; // how long they stay angry after the last hit (s)
+export const MAD_S = 20; // how long they stay angry once they're up after the last hit (s)
 const MAD_RUN_MS = 5.5; // their chase speed (m/s): faster than your walk (4.6), slower than your sprint (8)
 export const MAD_GIVE_UP_M = 60; // they give up when you get this far away
 const SHOVE_REACH_M = 1.1,
@@ -267,14 +267,15 @@ export class Crowd {
         ez = player.z - n.z,
         d = Math.hypot(ex, ez);
       if (d > MAD_GIVE_UP_M || outOfReach) n.mad = 0;
-      else if (d > SHOVE_REACH_M) {
+      // in a car you're out of their hands: they wait where they are, glaring, rather than run into it (and get knocked down again)
+      else if (d > SHOVE_REACH_M && !inCar) {
         const run = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt),
           s = run / d;
         n.x += ex * s;
         n.z += ez * s;
         n.phase += run * 2.1;
       } else {
-        n.phase *= 0.8; // standing in reach: the legs settle, as when idle
+        n.phase *= 0.8; // standing in reach, or waiting you out in your car: the legs settle, as when idle
         if (!inCar && n.cool <= 0 && d > 0.01) {
           n.cool = SHOVE_COOL_S;
           if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(this.line(SHOVE_LINES));
