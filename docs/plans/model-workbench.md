@@ -39,7 +39,8 @@ interface Built {
   dispose(): void;
   sockets?: { rightHand?: Object3D; leftHand?: Object3D; hip?: Object3D }; // on the limbs that carry them
 }
-type Grip = { at: Vec3; turn: Euler }; // in the model's metres; the model sits in a socket at minus its grip
+type Grip = { at: Vec3; turn: Vec3 }; // in the model's metres; turn in radians, applied x, then y, then z
+// held, the model sits in the socket at the inverse of its grip (its turn undone, then its point), so the grip lands on the socket
 ```
 
 - **Sockets on the built copy, grips on the weapon,** so any weapon goes in any hand: the villager drafts' workbench tunes a weapon's place in each hand by eye, which won't last past a dozen bodies. A socket is an object on the forearm, so it moves with the arm; a hand point fixed on the entry would be lost as soon as the arm moved (the model review ([#1026](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1026))). The names and the holster on the hip are the people poses spec ([#1021](https://github.com/OliverRomhagen/vrigstad-joyride/pull/1021), `docs/specs/people-poses.md`)'s.
@@ -96,7 +97,7 @@ One shared turntable in `src/game/render/turntable.ts` draws with the game's own
 
 - **The silhouette test** is `scene.overrideMaterial` set to one black material, with the ink off and the blobs hidden; it works the same in WebGPURenderer.
 - **Both renderers:** the page starts through the WebGPU spike's `startOnCanvas` behind a switch, so a model is checked on WebGPU and on WebGL. The ink's pull towards the camera works on both since its WebGPU port ([#895](https://github.com/OliverRomhagen/vrigstad-joyride/pull/895)) merged.
-- **Who frees what:** an entry's `build` returns `{ object, dispose() }`, as ARCHITECTURE.md's convention says, so the page never frees a geometry the game caches and still draws (the box person's body and legs, the blob).
+- **Who frees what:** an entry's `build` returns `{ object, dispose() }`, as ARCHITECTURE.md's convention says, so the page never frees a geometry the game caches and still draws (the box person's body and legs, the blob). A body's `dispose()` frees only what its own `build` made, never what sits in its sockets: a held weapon is the weapon's to free.
 
 ### Judged where it's seen
 
@@ -116,7 +117,8 @@ interface Placement {
   model: string; // a registry id
   at?: Vec3; // metres, from the scene's origin
   turn?: number; // radians about y
-  heldBy?: number; // the index of the placement that holds this one: in its hand socket, at this one's `grip`
+  heldBy?: number; // the index of the placement that holds this one, at this one's `grip`
+  socket?: SocketName; // which of the holder's sockets: RIGHT_HAND (the default), LEFT_HAND or HIP, an `as const` map
   pose?: string; // a pose id, for models with limbs
 }
 type Scene = { name: string; placements: Placement[] };
