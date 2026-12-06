@@ -184,7 +184,8 @@ controls.minDistance = 1.2;
 controls.maxDistance = 12;
 controls.maxPolarAngle = Math.PI * 0.52;
 
-// the box drafts, lit simply, as the workbench shows them; their colours are linear, as the game's are, so encoded
+// the box drafts, lit simply: brighter than the workbench and the game light them (no tone mapping, no LEGACY_LIGHT
+// or col() as in gameLights()), so compare shapes here, not colours; their colours are linear, as the game's are, so encoded
 // to sRGB per material, as the game's WebGPU renderer does
 scene.add(new THREE.HemisphereLight('#fff6e6', '#8a7a62', 1.6));
 const sun = new THREE.DirectionalLight('#fff1dc', 1.6);
