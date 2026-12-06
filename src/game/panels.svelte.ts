@@ -61,7 +61,10 @@ export class Panels {
 
   /** A screen is open: the pause menu, the menu plate or the garage. */
   get screenOpen() {
-    return this.stack.some(id => this.entry(id).kind === PanelKind.SCREEN);
+    // An index loop, not .some() or for-of: the weapons lab reads this every frame, and those allocate a closure or an iterator
+    const { stack } = this;
+    for (let i = 0; i < stack.length; i++) if (this.entry(stack[i]).kind === PanelKind.SCREEN) return true;
+    return false;
   }
 
   /**
