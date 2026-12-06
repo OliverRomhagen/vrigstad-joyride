@@ -1654,6 +1654,55 @@ const BODIES: Record<AnyKind, Body> = {
   },
 };
 
+// ---------- the cast's shared refinements ----------
+// From the art-director agent's review (review.md), the ones that cost nothing per frame:
+// - mitten hands: a hand is at most 11 × 12 × 10 cm and a shade darker than the face, so it stops reading as a loaf;
+// - no large dark area darker than DARK_FLOOR, so cloth stays off the ink's black (the eyes and small parts keep theirs);
+// - a sole stripe in each family's colour, as the EPA gang's pink, which the chase camera sees from behind.
+const DARK_FLOOR = '#3a3d44';
+const SOLES: Partial<Record<AnyKind, string>> = {
+  [BodyKind.JAGARE]: '#f07a22',
+  [BodyKind.JAGARE_SHORT]: '#f07a22',
+  [BodyKind.RAGGARE]: '#efe9dc',
+  [BodyKind.RAGGARE_BRUD]: '#efe9dc',
+  [BodyKind.RAGGARE_CONNY]: '#efe9dc',
+  [BodyKind.RAGGARE_FUSION]: '#efe9dc',
+  [BodyKind.RAGGARE_LEGEND]: '#efe9dc',
+  [BodyKind.PENSIONER]: '#9d86a8',
+  [BodyKind.PENSIONER_MAN]: '#9d86a8',
+};
+const rgb = (hex: string) => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
+const luma = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const FLOOR_LUMA = luma(rgb(DARK_FLOOR));
+const HAND_SHADE: Record<string, string> = { [SKIN]: SKIN_SHADE, [SKIN_DARK]: SKIN_DARK_SHADE };
+
+function refined(p: BoxPart): BoxPart {
+  const [sx, sy, sz, x, y, z, colour] = p,
+    big = Math.max(sx, sy, sz);
+  // a hand: skin, off the middle, small; the neck and the head sit at x = 0, forearms are longer
+  if (HAND_SHADE[colour] && Math.abs(x) >= 0.1 && big <= 0.15)
+    return [Math.min(sx, 0.11), Math.min(sy, 0.12), Math.min(sz, 0.1), x, y, z, HAND_SHADE[colour]];
+  if (big >= 0.1 && colour.startsWith('#') && colour.length === 7) {
+    const c = rgb(colour),
+      l = luma(c);
+    if (l < FLOOR_LUMA) {
+      // lift it to the floor's lightness, keeping its hue: a near-black stays a dark grey, a navy a navy
+      const k = l > 1 ? FLOOR_LUMA / l : 1,
+        lifted = c.map(v => Math.min(255, Math.round(l > 1 ? v * k : FLOOR_LUMA)));
+      return [sx, sy, sz, x, y, z, `#${lifted.map(v => v.toString(16).padStart(2, '0')).join('')}`];
+    }
+  }
+  return p;
+}
+
+// a 2.5 cm band round the bottom of each shoe, in the family's colour
+const soleStripes = (legs: BoxPart[], colour: string | undefined): BoxPart[] =>
+  colour
+    ? legs
+        .filter(p => p[4] - p[1] / 2 < 0.01)
+        .map((p): BoxPart => [p[0] + 0.01, 0.025, p[2] + 0.01, p[3], 0.0125, p[5], colour])
+    : [];
+
 function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.Group {
   const b = BODIES[kind],
     legs = [-b.legX, b.legX].flatMap(x =>
@@ -1670,7 +1719,17 @@ function bodyOf(kind: AnyKind, edges: Edges = Edges.BOX, armed = false): THREE.G
         : kind === BodyKind.EPA_KID && armed
           ? [...b.body.filter(p => !EPA_KID_AT_REST.includes(p)), ...EPA_KID_ARMED]
           : b.body,
-    g = single([...body, ...(f ? face(HEADS[kind], f) : []), ...legs, ...dog], edges, HEADS[kind]);
+    g = single(
+      [
+        ...body.map(refined),
+        ...(f ? face(HEADS[kind], f) : []),
+        ...legs.map(refined),
+        ...soleStripes(legs, SOLES[kind]),
+        ...dog.map(refined),
+      ],
+      edges,
+      HEADS[kind],
+    );
   grime((g.children[0] as THREE.Mesh).geometry, GRIME[kind], kind.length);
   return g;
 }
@@ -1693,6 +1752,7 @@ interface Face {
   mouthColour?: string;
   teeth?: boolean; // a cream plate in the mouth: a grin
   shade?: string; // the nose, a shade darker than the skin
+  smile?: boolean; // false where a beard, a moustache or a bored face is the character; the smile line is the default
 }
 const MOUTH = '#5a3a30'; // brown, never red: no red at a face or a neck beside the gegga
 
@@ -1704,15 +1764,18 @@ function face([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
     ey = y + 0.08 * h,
     eh = 0.18 * h,
     parts: BoxPart[] = [];
-  if (f.eyes !== false) parts.push(...mirrored([0.17 * w, eh * (f.eyeH ?? 1), 0.01, ex, ey, front, INK]));
+  // eyes about 5 cm wide, so they carry a face further
+  if (f.eyes !== false) parts.push(...mirrored([0.2 * w, eh * (f.eyeH ?? 1), 0.01, ex, ey, front, INK]));
   if (f.glasses) parts.push([0.84 * w, 0.018, 0.01, x, ey + eh / 2, front + 0.004, f.glasses]);
   if (f.brow) {
-    const bw = (f.browW ?? 0.26) * w,
+    const bw = (f.browW ?? 0.22) * w,
       bh = f.browH ?? 0.025,
-      by = y + 0.28 * h + (f.browDy ?? 0);
+      by = y + 0.28 * h + 0.01 + (f.browDy ?? 0); // a centimetre up from the eyes: low flat brows make a cast that scowls
     parts.push([bw, bh, 0.01, -ex, by, front, f.brow], [bw, bh, 0.01, ex, by + (f.browCock ?? 0), front, f.brow]);
   }
   parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
+  // warm by default: a smile line where no mouth is drawn, a frown or a squint only where a character needs it
+  if (!f.mouth && f.smile !== false) parts.push([0.08, 0.015, 0.01, x, y - 0.27 * h, front, '#5a3a2e']);
   if (f.mouth) {
     const [mw, mh, dx] = f.mouth,
       my = y - 0.27 * h;
@@ -1757,11 +1820,11 @@ const HEADS: Record<AnyKind, BoxPart> = {
 
 const FACES: Record<AnyKind, Face | null> = {
   [BodyKind.CHILD]: { brow: '#c9a46a' },
-  [BodyKind.JAGARE]: { brow: '#9a948a', browH: 0.035, eyeH: 0.5 }, // squints into the wind; the beard is his mouth
+  [BodyKind.JAGARE]: { brow: '#9a948a', browH: 0.035, eyeH: 0.5, smile: false }, // squints into the wind; the beard is his mouth
   [BodyKind.EPA_GIRL]: null, // the balaclava's slit is her face
-  [BodyKind.EPA]: { brow: '#c9a46a', eyeH: 0.6, browDy: -0.01 }, // heavy-lidded: bored by all but the tractor
-  [BodyKind.EPA_KID]: { brow: '#c9a46a', eyeH: 0.6, browDy: -0.01 }, // copies his brother's face too
-  [BodyKind.EPA_SHORT]: { brow: '#9a7a4a', eyeH: 0.6 }, // the moustache is in his body
+  [BodyKind.EPA]: { brow: '#c9a46a', eyeH: 0.6, browDy: -0.01, smile: false }, // heavy-lidded: bored by all but the tractor
+  [BodyKind.EPA_KID]: { brow: '#c9a46a', eyeH: 0.6, browDy: -0.01, smile: false }, // copies his brother's face too
+  [BodyKind.EPA_SHORT]: { brow: '#9a7a4a', eyeH: 0.6, smile: false }, // the moustache is in his body
   [BodyKind.JAGARE_SHORT]: { brow: '#b8b2a8', mouth: [0.26, 0.05, 0] },
   [BodyKind.RAGGARE_BRUD]: { eyes: false, mouth: [0.3, 0.06, 0], mouthColour: '#9a5560' }, // sunglasses on; rose, not red
   [BodyKind.RAGGARE]: { brow: '#1a1614', browH: 0.03, browCock: 0.015, mouth: [0.3, 0.05, 0.1] }, // one brow up, a smirk
@@ -1800,7 +1863,7 @@ const FACES: Record<AnyKind, Face | null> = {
     eyeH: 0.5,
     mouth: [0.2, 0.05, 0.18],
   },
-  [BodyKind.POLICE_LOCAL]: { brow: '#8b8378', browH: 0.04, browDy: 0.01, eyeH: 0.75 }, // squinting at the readout; the moustache is his mouth
+  [BodyKind.POLICE_LOCAL]: { brow: '#8b8378', browH: 0.04, browDy: 0.01, eyeH: 0.75, smile: false }, // squinting at the readout; the moustache is his mouth
   [BodyKind.POLICE_CITY]: { eyes: false, brow: '#6b4a2e', browDy: -0.01, mouth: [0.2, 0.035, 0] }, // shades on, dead earnest
   [BodyKind.POLICE_RIOT]: { eyes: false, brow: '#6b4a2e', browDy: -0.01, mouth: [0.22, 0.04, 0] }, // behind the visor
   [BodyKind.P_VAKT]: { brow: '#5a4030', browCock: 0.015, mouth: [0.14, 0.04, 0.05] }, // one brow up: caught you
@@ -1846,6 +1909,15 @@ interface Grime {
   wear: number; // how far a face's shade wanders, 0 to 1
 }
 
+// Light from above, painted in as the houses get it, from the technical-artist agent's review: tops a touch lighter,
+// faces looking down in shade and tinted towards the sky-and-ground light's ground colour (stage.ts), sides darker
+// towards the feet. Not the sun's direction, which moves with the day. Chance only varies a face's shade a little now.
+const TOP_LIGHT = 1.05,
+  UNDER_SHADE = 0.75,
+  FEET_SHADE = 0.85,
+  GROUND_TINT = 0.08;
+const GROUND = new THREE.Color('#9aa58a').convertSRGBToLinear();
+
 const GRIME: Record<AnyKind, Grime> = {
   [BodyKind.JAGARE]: { mudM: 0.45, mud: 0.55, wear: 0.1 }, // in the forest every morning
   // the gang's trainers stay spotless: that's the joke
@@ -1885,7 +1957,10 @@ const SKINS_LINEAR = [SKIN, SKIN_DARK, SKIN_SHADE, SKIN_DARK_SHADE].map(s => new
 function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
   const pos = geo.attributes.position,
     colour = geo.attributes.color,
+    normal = geo.attributes.normal,
     c = new THREE.Color();
+  let top = 0;
+  for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
   // a non-indexed box face is two triangles: six vertices that share a shade
   for (let face = 0; face < pos.count; face += 6) {
     let cx = 0,
@@ -1897,11 +1972,15 @@ function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
       cz += pos.getZ(i);
     }
     const n = Math.sin(cx * 91.7 + cy * 47.3 + cz * 13.1 + seed) * 43758.5453,
-      shade = 1 + (n - Math.floor(n) - 0.5) * 2 * how.wear;
+      ny = normal ? normal.getY(face) : 0,
+      light =
+        ny > 0.5 ? TOP_LIGHT : ny < -0.5 ? UNDER_SHADE : FEET_SHADE + (1 - FEET_SHADE) * Math.min(1, cy / 6 / top),
+      shade = light * (1 + (n - Math.floor(n) - 0.5) * how.wear);
     for (let i = face; i < face + 6; i++) {
       c.fromBufferAttribute(colour, i);
       if (SKINS_LINEAR.some(s => Math.abs(c.r - s.r) + Math.abs(c.g - s.g) + Math.abs(c.b - s.b) < 0.01)) continue;
       c.multiplyScalar(shade);
+      if (ny < -0.5) c.lerp(GROUND, GROUND_TINT);
       const y = pos.getY(i);
       // a box's bottom can sit a hair below 0 m, so the share is clamped rather than divided by a mudM of 0
       if (how.mud > 0 && y < how.mudM) c.lerp(MUD, how.mud * Math.min(1, 1 - y / how.mudM));
