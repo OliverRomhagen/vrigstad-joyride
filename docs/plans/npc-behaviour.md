@@ -1,6 +1,6 @@
 # NPC behaviour: one shape for everything that moves on its own
 
-A proposal: nothing is decided yet. It says how the pedestrians, named characters, pets and followers, gangs and the
+A proposal: the points under "Decided so far" are settled, the rest is open. It says how the pedestrians, named characters, pets and followers, gangs and the
 police could share one way of deciding what to do, instead of each module counting down timers of its own. The
 tickets it would become are drafted at the end.
 
@@ -11,8 +11,12 @@ tickets it would become are drafted at the end.
 - **A behaviour is a table**: for each mode, what it does each step and which conditions move it to which mode. A finite
   state machine written as data, hand-rolled, as ARCHITECTURE.md already decides for the police and the wanted level
   (#63).
+- **Two tiers of thinking**: the regulars (the crowd you drive into) switch between a few modes; named people and gang
+  members also weigh needs, Sims-like, and go about a day's business that they keep between visits.
 - **Senses are shared**: sight, hearing and a remembered last position, as named numbers per kind of NPC, checked
-  against a grid rather than every NPC against every other.
+  against a grid rather than every NPC against every other. Being seen or heard is what makes sneaking possible.
+- **How people see you** follows what they saw you do: the village's reputation (#702), as in Fable, read by everyone
+  who decides how to treat you.
 - **Moving is shared**: a decision becomes a movement intent (walk the path, go to a point, flee, follow, hold), and the
   movers we already have carry it out.
 - **Thinking is staggered and moving is not**: everyone moves every step; only NPCs near the player think every step.
@@ -39,7 +43,8 @@ not string unions); moving them onto the base fixes it in passing.
 
 ## How a behaviour is written
 
-**Status: open. Proposed: a finite state machine as data, with a weighted pick allowed inside a mode.**
+**Status: decided: two tiers. Regulars run a state machine as data; named people and gang members add utility
+scoring on top. The shapes below are the proposal.**
 
 | | Finite state machine as data | Behaviour tree | Utility scoring |
 |---|---|---|---|
@@ -49,11 +54,33 @@ not string unions); moving them onto the base fixes it in passing.
 | Testable | a seeded scenario asserts the mode at each step | harder: the path through the tree | harder: the scores |
 | Fits | 3 to 8 modes per kind, which is what every NPC here has | long scripted sequences: quests | many options with no clear order: a shopkeeper's day |
 
-A village of a few dozen people, cats and three police cars needs short, legible reactions, not plans. A state machine
-gives each mode a look and a sound the player can learn, a one-number snapshot, and a test per transition. Where a mode
-does need a choice ("idle: sit, look around or wander off"), its step makes a weighted roll from its stream; that is
-the useful part of utility scoring without making it the whole design. A behaviour tree waits for quests (#4) if they
-ever need one, and the decision in ARCHITECTURE.md already leaves room for XState there.
+In plain words: a **state machine** keeps each NPC in exactly one mode (walking, standing, angry), and fixed rules
+switch it ("knocked over: angry"). A **weighted pick** is a dice roll inside a mode: someone standing around looks about
+60% of the time, sits 30% and wanders off 10%. **Utility scoring** gives every option a score all the time (how tired,
+how hungry, how scared, how far from home) and does whatever scores highest, as the Sims do.
+
+Few games score everyone, for three reasons: it costs a score for every option on every think, the player can't read
+why someone did something (the choice slides as scores cross), and the curves take a lot of tuning before people stop
+doing odd things. So most games mix, and so do we:
+
+| Tier | Who | How they decide | Kept |
+|---|---|---|---|
+| Regulars | the crowd, the cats, traffic: the people you drive into | a state machine, with weighted picks inside a mode | until they despawn |
+| People | named characters (#9, Plåt-Pelle), gang members (#746, #1052), raggare (#704) | the same modes for reactions (angry, scared, down), and in their calm mode, utility scoring over their needs and their day | in the `People` registry, between visits |
+
+A reaction always wins over business: a named person you knock over is angry first, and goes back to scoring their
+day once they've calmed down. That keeps the hits and chases as legible as the crowd's.
+
+**Business.** Both tiers can look busy, at different cost:
+
+- **A regular** gets a destination when they spawn, rolled by the place and the hour: on the way to the kiosk, the bus
+  stop, the church, home. They walk there by route (ticket 5), stand about, and despawn as now. Nothing is kept.
+- **A named person** has needs (hunger, money, company, rest) that rise over the day, and a few places that meet each
+  one. Their calm mode scores the places and goes to the best. The registry keeps where they are and how their needs
+  stand while you're away, updated in coarse steps, so Plåt-Pelle can be at the kiosk when you come back.
+
+A behaviour tree waits for quests (#4) if they ever need one, and the decision in ARCHITECTURE.md already leaves room
+for XState there.
 
 The shape, as a sketch:
 
@@ -89,8 +116,10 @@ makes a closure. Mode names for the debug view come from the keys of the mode ma
 | `MEMORY_S` | how long the last known position is kept (s) | 10 | 3 | 30 | 18 (as `EVADE_S`) |
 
 - **Sight** is a distance check, then the angle (one dot product), then a line-of-sight test only for what passed both.
-  Line of sight walks the building grid (`BuildingIndex`) in two or three samples along the line, not a Rapier ray per
-  NPC. Open: whether that is good enough at hedges and fences, or the Rapier ray the shots use is worth its cost.
+  Decided: the line of sight is a ray in the physics world (Rapier), as the shots find what they hit, so a hedge, a
+  fence or a parked car hides you too. The cheap checks first keep the rays few: only NPCs who think this step, are
+  close enough and face you cast one. If the measured cost is too high on a phone, the fallback is a few samples
+  along the line against the house outlines (`BuildingIndex`), which sees houses only.
 - **Hearing** is a small ring buffer of noises raised this step (a crash, a shot, a horn, a siren, a sprint), each with a
   place and a radius, at most 8 a step, reused. A thinking NPC reads the buffer, not the world. When the event bus (#367)
   arrives, its events feed the buffer; the senses don't wait for it.
@@ -98,6 +127,9 @@ makes a closure. Mode names for the debug view come from the keys of the mode ma
   `NEAR_SENSE_M` (they see a car, not who is in it). Memory then runs down as usual.
 - **What they react to** is the kind's business: #940 (people notice your weapon) is a sight check that reads what you
   hold; #34 (witnesses) is a sight or hearing check at the moment of a crime.
+- **Sneaking** comes with it: walking makes less noise than sprinting, a hedge hides you, and someone who only heard
+  you goes to look where the noise was. Tailing someone unseen (#332) is the first use; stealth as a way to play is
+  a ticket of its own (ticket 8).
 
 ## Memory and relationships
 
@@ -109,8 +141,13 @@ makes a closure. Mode names for the debug view come from the keys of the mode ma
 | A person | a `People` registry by id, plain data | home, faction, opinion of the player | the session; across sessions with saves (#77) |
 | The village | one record (#702) | counts of what was seen done, by kind of deed and place, decaying slowly | with saves (#77) |
 
-- The anonymous crowd forgets when it despawns. Proposed: the village remembers instead, and only what a witness saw or
-  heard counts (#34), so a deed nobody saw costs nothing.
+- Decided: the anonymous crowd forgets when it despawns, as it already despawns 250 m from you (`NPC_FAR`). The village
+  remembers instead, and only what a witness saw or heard counts (#34), so a deed nobody saw costs nothing. Whether a
+  passer-by should remember you for longer is a question for a playtest, once this is built.
+- **Reputation, as in Fable.** The village's record (#702) turns into how people treat you: a village that saw you
+  help people greets you, one that saw you run people over steps aside or calls the police sooner. It's read by the
+  regulars' modes (how easily they get scared or angry) and by the people's scoring (whether you're worth talking to).
+  Per-gang trust sits beside it.
 - Named characters (Plåt-Pelle in `skroten.ts`, the cast in #9) and gang members (#746, #1052) are entries in `People`:
   when one spawns, its brain starts from its record (a grudge, a faction), and writes back when it leaves.
 - A faction is an `as const` map with one opinion number each, which is the "one number per gang" that
@@ -152,8 +189,10 @@ not part of the base.
 **Status: open, but close to a rule already (AGENTS.md, rule 5).**
 
 - Each kind rolls from one stream. New kinds (the dog, followers, gangs) get their own `makeRnd(seed)`.
-- The pedestrians' walking stays on the game's stream in ticket 1: moving it shifts every later roll in the game, which
-  is a change in play. Giving them their own stream is a separate, small ticket with its own playtest.
+- The pedestrians' walking stays on the game's stream in ticket 1. In plain words: the game has one seeded list of
+  random numbers, and traffic, the police and the pedestrians take from it in turn. If the pedestrians took from a list
+  of their own, everyone after them would get different numbers, so traffic and the police would make different
+  choices from then on. Not worse, just different, which needs a playtest; so it's a small ticket of its own, later.
 - NPCs think in spawn order, never sorted by distance. Each NPC's stagger offset is rolled at spawn.
 - A chance per second (`rnd() < CHANCE * dt`, as the cats roll theirs) uses the time since that NPC last thought, so a
   slower think rate doesn't change how often it happens.
@@ -188,7 +227,8 @@ not part of the base.
 
 ## Debugging
 
-**Status: open.**
+**Status: decided: the debug view and the command come with the first ticket, and every later ticket adds what it
+needs to them, so no behaviour is ever built blind.**
 
 - **`?debug=brains`**, a new value in `DebugView` (`src/game/debug-view.ts`): over each NPC its mode name and
   countdown, its sight cone, and a marker at its last known position of the player. Render code, reading the sim.
@@ -204,57 +244,79 @@ not part of the base.
 
 ## Tickets it would become
 
-### 1. The angry pedestrians from #278 run on the shared brain, playing exactly as before
+### 1. The angry pedestrians from #278 run on the shared brain, playing exactly as before, and you can watch them think
 
 Type Task, `scope:npc`, `prio:mid`. Blocked by #278.
 
 - **Problem:** #278 adds two more countdowns (`mad`, `cool`) to the four a pedestrian already has, and every kind to
-  come would add its own.
+  come would add its own. Nobody can see what a pedestrian is doing or why.
 - **Proposal:** `src/game/sim/brain.ts` (`Brain`, `enter`, `think`, `ModeTable`), and the pedestrians' walk, idle, gawk,
   lost, mad and cool as a `PedMode` table on it, with `outOfReach` and `shove` as guards and steps. Everyone thinks
-  every step for now; staggering is ticket 3. The game's random stream, in the same order.
+  every step for now; staggering is ticket 3. The game's random stream, in the same order. With it, `?debug=brains`
+  (mode and countdown over each pedestrian) and the `npc` console command (`list`, `show`, `mode`, `freeze`).
 - **Done when:** a Vitest scenario with a seed, a hand-built street (`tests/unit/world/fixture.ts`) and a scripted
   player gives the same positions and modes, step for step, before and after the move (record the trace from #278's
-  code first); `npm run check` and the smoke tests pass unchanged; #1107–#1111 are checked against the new shape.
-- **Not in it:** senses, staggering, debug view, other kinds.
+  code first); `?debug=brains` shows an angry pedestrian's mode counting down; `npm run check` and the smoke tests pass
+  unchanged; #1107–#1111 are checked against the new shape.
+- **Not in it:** senses, staggering, other kinds.
 
-### 2. See what each NPC is thinking: `?debug=brains` and an `npc` command
+### 2. Named people weigh their needs and go about their day
 
-Type Task, `scope:npc`, `prio:low`. Blocked by ticket 1.
+Type Feature, `scope:npc`. Blocked by tickets 1 and 5. The people tier: needs, places that meet them, utility scoring
+in the calm mode, and the `People` registry keeping where they are while you're away. First user: Plåt-Pelle (#449),
+who already has a yard and opening hours. `?debug=brains` shows each need and the score of each choice.
 
 ### 3. NPCs see, hear and remember, near the player first
 
-Type Task, `scope:npc`, `prio:mid`. Blocked by ticket 1. The senses, the noise buffer, the NPC grid and staggered
-thinking. First users: people notice your weapon (#940), and witnesses (#34). Done when a seeded test shows a pedestrian
-behind a house doesn't react and one in the open does, and the cost is measured on a phone.
+Type Task, `scope:npc`, `prio:mid`. Blocked by ticket 1. The senses (sight by Rapier ray, after the cheap checks), the
+noise buffer, the NPC grid and staggered thinking. First users: people notice your weapon (#940), and witnesses (#34).
+Done when a seeded test shows a pedestrian behind a hedge doesn't react and one in the open does, and the cost is
+measured on a phone. `?debug=brains` draws each sight cone and the rays cast.
 
 ### 4. Cats run on the shared brain, playing exactly as before
 
 Type Task, `scope:npc`, `prio:low`. Blocked by ticket 1. Replaces the cats' string `state` with a `CatMode` map; keeps
 `makeRnd(9094)` and its order.
 
-### 5. Find a route over the walk graph, and a follower who uses it
+### 5. Find a route over the walk graph: regulars on their way somewhere, and a follower
 
-Type Feature, `scope:npc`. Blocked by ticket 1. A* over the walk graph, cached per decision; first user a companion
-that follows you across town (see #655). The yard dog (#687) is the first new kind built on the base, without routes.
+Type Feature, `scope:npc`. Blocked by ticket 1. A* over the walk graph, cached per decision. First users: a regular
+spawns with a destination for the place and the hour (the kiosk, the bus stop, home), and a companion follows you
+across town (see #655). The yard dog (#687) is the first new kind built on the base, without routes.
 
 ### 6. People, factions and the village's memory
 
-Type Feature, `scope:npc`. Blocked by ticket 3, and by #77 for anything kept between sessions. The `People` registry,
-faction opinions for gangs (#746, #1052) and raggare (#704, #705), and #702's memory fed by witnesses.
+Type Feature, `scope:npc`. Blocked by ticket 3, and by #77 for anything kept between sessions. Faction opinions for
+gangs (#746, #1052) and raggare (#704, #705), and #702's memory fed by witnesses.
 
 ### 7. The police see you instead of always knowing where you are
 
 Type Feature, `scope:police`. Only if `game-designer` agrees; with #63. Today's chase as modes, with sight and a last
 known position, so losing them behind a barn becomes possible. Evade's 170 m for 18 s stays the rule the player learns.
 
+### 8. Sneak past people: noise and cover decide whether you're noticed
+
+Type Feature, `scope:player`. Blocked by ticket 3. Walking is quieter than sprinting, cover hides you, and a crouch or
+slow walk if `game-designer` wants one. Tailing someone unseen (#332) is the first mission to use it.
+
+### 9. Lab: a local language model speaks for a named person
+
+Type Feature, `lab`, `scope:npc`. Blocked by ticket 2. Behind `?lab=<id>`, a small model run in the browser on WebGPU
+writes what a named person says, from their needs, their mood and what the village thinks of you. It never decides
+what they do: the brain stays deterministic. Its cost line says the download (hundreds of MB) and the GPU time it
+takes from the game.
+
 ## Decided so far
 
-- Only that this is a proposal. Every section above is open.
+- Two tiers: regulars think in modes; named people and gang members add needs and a day's business.
+- Line of sight is a Rapier ray, within a measured budget; house outlines only as the fallback.
+- The anonymous crowd forgets when it despawns; the village remembers what witnesses saw.
+- Reputation, as in Fable, is the village's record (#702), read by both tiers.
+- The debug view and the `npc` command come with the first ticket.
+- A language model, if any, is a lab experiment that speaks and never decides.
 
 ## Open questions
 
-1. A state machine with weighted picks inside a mode (proposed), or utility scoring for some kinds?
-2. Line of sight on the building grid (proposed), or Rapier rays?
-3. Does the anonymous crowd forget when it despawns (proposed), leaving the memory to the village?
-4. When do the pedestrians get a random stream of their own, given it changes every later roll?
+1. How long should a passer-by remember you before they despawn? A playtest question, once ticket 1 is built.
+2. Does sneaking need a crouch or a slow walk of its own, or is walking instead of sprinting enough?
+3. Which language model, if any, is small enough to download for a lab?
