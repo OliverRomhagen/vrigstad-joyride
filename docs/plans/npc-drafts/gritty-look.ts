@@ -502,7 +502,7 @@ export function inkPipeline(renderer: WebGPURenderer, scene: THREE.Scene, camera
 
 // ---------- the ground ----------
 /** Where the hatched shadows under the figures lie on the ground (x, z): the page moves them with the figures. */
-export const groundShadows = [0, 1, 2].map(() => uniform(new THREE.Vector2(99, 0)));
+export const groundShadows = [0, 1, 2, 3].map(() => uniform(new THREE.Vector2(99, 0)));
 
 /** The ground they stand on, dusty, with a hatched shadow under each pair of feet. Writes no depth, so isn't inked. */
 export function dustyGround(): THREE.Mesh {
@@ -515,7 +515,7 @@ export function dustyGround(): THREE.Mesh {
   const shade = max(
       ...(groundShadows.map(at =>
         float(1).sub(smoothstep(0.55, 1, length(p.sub(at).div(vec2(0.4, 0.26))).add(grain.sub(0.5).mul(0.4)))),
-      ) as [N, N, N]),
+      ) as [N, N, N, N]),
     ),
     t = p.x.add(p.y).mul(70),
     line = float(1).sub(smoothstep(0.1, 0.2, abs(fract(t).sub(0.5))));
