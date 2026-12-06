@@ -98,9 +98,11 @@ const focusName = el => {
         onpick={v => studio.setChoice(studio.selected, field, v)}
       />
     {/each}
-    {#each Object.keys(kind.knobs) as knob (`${studio.selected}.${knob}`)}
-      <KnobRow {studio} name={studio.selected} {knob} />
-    {/each}
+    <div class="knob-grid">
+      {#each Object.keys(kind.knobs) as knob (`${studio.selected}.${knob}`)}
+        <KnobRow {studio} name={studio.selected} {knob} />
+      {/each}
+    </div>
     <button class="btn panel-remove" type="button" onclick={() => studio.removeModule(studio.selected)}>
       <Trash2 />Remove {studio.selected}
     </button>

@@ -8,7 +8,7 @@ import LockOpen from '@lucide/svelte/icons/lock-open';
 import Plug from '@lucide/svelte/icons/plug';
 import { isShelfQ, knobValue } from '../kinds.js';
 import { fmt, isReplaced, kindOf, scaleOf, wireInto, wireParts, wouldLoop } from '../logic.js';
-import Slider from './Slider.svelte';
+import Control from './Control.svelte';
 
 let { studio, name, knob } = $props();
 const uid = $props.id();
@@ -27,7 +27,9 @@ let sources = $derived(Object.keys(patch.modules).filter(n => n !== name));
 
 <div class="knob" title={spec.help}>
   <label for="{uid}-k">{knob}</label>
-  <Slider
+  <Control
+    {studio}
+    label={knob}
     id="{uid}-k"
     value={knobValue(module, knob)}
     {scale}
@@ -67,7 +69,7 @@ let sources = $derived(Object.keys(patch.modules).filter(n => n !== name));
       <Plug />
     </button>
   {:else}
-    <span></span>
+    <span class="from"></span>
   {/if}
   <button
     class="icon lock"

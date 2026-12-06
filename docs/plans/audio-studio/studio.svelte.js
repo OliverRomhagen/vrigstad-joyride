@@ -38,6 +38,18 @@ const START_INPUTS = {
 };
 /** the pretend car of Drive: how fast it gains and loses speed (share of top speed per second) */
 export const DRIVE = { ACCEL: 0.16, COAST: 0.05, GEARS: 3, TOP_KMH: 160 };
+/** a sound's parameters as faders or as knobs: a preference each viewer keeps in this browser */
+export const CONTROL_STYLE = { SLIDER: 'slider', KNOB: 'knob' };
+const CONTROL_STYLE_KEY = 'sound-studio:controls';
+function savedControlStyle() {
+  try {
+    const style = localStorage.getItem(CONTROL_STYLE_KEY);
+    return Object.values(CONTROL_STYLE).includes(style) ? style : CONTROL_STYLE.SLIDER;
+  } catch {
+    return CONTROL_STYLE.SLIDER; // storage blocked: sliders, and the choice lasts for the visit
+  }
+}
+
 /**
  * The keys for the listen-tweak-listen loop: `key` is what KeyboardEvent.key gives (lower case), `label` what a
  * tooltip and the help show. Space plays from anywhere but a text field, so it never clicks the button last pressed.
@@ -103,6 +115,7 @@ export class Studio {
   /** back in Simple with a synth sound the board changed: Simple can't show it, so it says so instead of rebuilding it */
   simpleChanged = $state(false);
   amount = $state(Math.round(MUTATE_START * 100));
+  controlStyle = $state(savedControlStyle());
   /** the pause between repeats of a one-shot (s), read at each repeat, so a change is heard on the next one */
   repeatGap = $state(REPEAT_GAP_S);
   volume = $state(50);
@@ -226,6 +239,28 @@ export class Studio {
     } else {
       this.play();
       this.status = 'Played once. Repeat plays it again and again while you turn the knobs.';
+    }
+  }
+  /** the deck's Play: starts the sound, or starts it again from the top when it is already playing */
+  playButton() {
+    if (this.patch.isLoop && this.looping) this.restart();
+    else this.play();
+    this.status = this.patch.isLoop ? 'Playing until Stop.' : 'Played once.';
+  }
+  /** the deck's Stop: everything, a held loop and a repeating one-shot */
+  stop() {
+    this.stopAll();
+    this.status = 'Stopped.';
+  }
+  setAmount(percent) {
+    this.amount = Math.round(Math.min(100, Math.max(1, percent)));
+  }
+  setControlStyle(style) {
+    this.controlStyle = style;
+    try {
+      localStorage.setItem(CONTROL_STYLE_KEY, style);
+    } catch {
+      // storage blocked: the choice holds for this visit
     }
   }
   toggleRepeat() {

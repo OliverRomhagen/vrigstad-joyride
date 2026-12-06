@@ -5,15 +5,17 @@
 <script>
 import Check from '@lucide/svelte/icons/check';
 import Copy from '@lucide/svelte/icons/copy';
+import Disc3 from '@lucide/svelte/icons/disc-3';
 import Play from '@lucide/svelte/icons/play';
 import Plus from '@lucide/svelte/icons/plus';
+import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import Square from '@lucide/svelte/icons/square';
 import Undo2 from '@lucide/svelte/icons/undo-2';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
 import { BOARDS } from '../boards.js';
 import { SIMPLE_BOARDS } from '../simple.js';
-import { KEYS, MODE, SAVED } from '../studio.svelte.js';
+import { CONTROL_STYLE, KEYS, MODE, SAVED } from '../studio.svelte.js';
 import Board from './Board.svelte';
 import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
@@ -96,7 +98,15 @@ const selectAll = el => {
 
   {#if !closed}
     <div
-      class={['win', { drawer, 'board-mode': studio.mode === MODE.BOARD, 'copy-blocked': studio.copyText }]}
+      class={[
+        'win',
+        {
+          drawer,
+          'board-mode': studio.mode === MODE.BOARD,
+          'copy-blocked': studio.copyText,
+          'controls-knob': studio.controlStyle === CONTROL_STYLE.KNOB,
+        },
+      ]}
       role="dialog"
       aria-labelledby="win-title"
     >
@@ -133,6 +143,26 @@ const selectAll = el => {
             {/if}
           </button>
         {/each}
+        <fieldset class="seg style-switch" aria-label="Controls as">
+          <button
+            type="button"
+            aria-pressed={studio.controlStyle === CONTROL_STYLE.SLIDER}
+            aria-label="Sliders"
+            title="Show a sound’s knobs as sliders"
+            onclick={() => studio.setControlStyle(CONTROL_STYLE.SLIDER)}
+          >
+            <SlidersHorizontal />
+          </button>
+          <button
+            type="button"
+            aria-pressed={studio.controlStyle === CONTROL_STYLE.KNOB}
+            aria-label="Knobs"
+            title="Show a sound’s knobs as knobs, as on a synth"
+            onclick={() => studio.setControlStyle(CONTROL_STYLE.KNOB)}
+          >
+            <Disc3 />
+          </button>
+        </fieldset>
         <Help key="tabs" />
       </div>
 
