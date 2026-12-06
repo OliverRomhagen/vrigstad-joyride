@@ -194,10 +194,27 @@ function knobRow(name, knob) {
   return `<div class="knob" title="${esc(spec.help)}"><label for="${id}">${knob}${wiredLabel}</label><input id="${id}" type="range" min="0" max="${SLIDER_STEPS}" step="1" value="${Math.round(toShare(value, sc) * SLIDER_STEPS)}" aria-valuetext="${shown}" data-mod="${esc(name)}" data-knob="${knob}"${replaced ? ' disabled' : ''}><output class="${S.changed.has(key) ? 'changed' : ''}" for="${id}">${shown}${S.changed.has(key) ? '<span class="sr"> (changed)</span>' : ''}</output>${from}${lock}</div>`;
 }
 
+/**
+ * a small drawing of each wave and filter shape, as synth plugins show them: one glance says what the choice does.
+ * Two periods in a 24 × 12 box, stroked in the text's colour.
+ */
+const SHAPES = {
+  [WAVE.SINE]: 'M0 6Q3 -2 6 6T12 6T18 6T24 6',
+  [WAVE.TRIANGLE]: 'M0 6L3 1L9 11L15 1L21 11L24 6',
+  [WAVE.SAW]: 'M0 11L8 1V11L16 1V11L24 1',
+  [WAVE.SQUARE]: 'M0 11V1H6V11H12V1H18V11H24V1',
+  [FILTER.LOWPASS]: 'M0 3H11Q16 3 19 11',
+  [FILTER.HIGHPASS]: 'M5 11Q8 3 13 3H24',
+  [FILTER.BANDPASS]: 'M2 11Q9 11 12 2Q15 11 22 11',
+};
+const shapeSvg = value => `<svg viewBox="-1 -1 26 14" aria-hidden="true"><path d="${SHAPES[value]}"/></svg>`;
+
 function choiceRow(name, field, spec) {
   const m = S.patch.modules[name];
   const value = m[field] ?? spec.default;
   const id = `c-${name}-${field}`;
+  if (spec.options.every(o => SHAPES[o]))
+    return `<div class="knob" title="${esc(spec.help)}"><span class="label" id="${id}">${field}</span><span class="shapes" role="group" aria-labelledby="${id}">${spec.options.map(o => `<button type="button" aria-pressed="${o === value}" aria-label="${o}" title="${o}" data-act="shape" data-mod="${esc(name)}" data-field="${field}" data-value="${o}">${shapeSvg(o)}</button>`).join('')}</span><span></span><span></span></div>`;
   return `<div class="knob" title="${esc(spec.help)}"><label for="${id}">${field}</label><select class="choice" id="${id}" data-act="choice" data-mod="${esc(name)}" data-field="${field}">${spec.options.map(o => `<option${o === value ? ' selected' : ''}>${o}</option>`).join('')}</select><span></span><span></span></div>`;
 }
 
@@ -388,6 +405,23 @@ function auditionChange() {
 }
 
 // ---------- editing ----------
+/** a choice from a fixed set: a wave, a filter type, a game input */
+function setChoice(mod, field, value) {
+  const m = S.patch.modules[mod];
+  m[field] = value;
+  if (isShelfQ(m, KNOB.Q)) {
+    // a low- or high-pass: its q stays under the format's limit and takes no wire
+    if ((m.q ?? 0) > SHELF_Q_MAX) m.q = SHELF_Q_MAX;
+    S.patch.wires = S.patch.wires.filter(w => !(w.to === mod && w.knob === KNOB.Q));
+  }
+  if (field === 'type') renderRack();
+  const live = loopPlaying() && voice.setChoice(mod, field, value);
+  if (loopPlaying() && !live) restart();
+  if (field === 'input') renderInputs();
+  icons();
+  auditionChange();
+}
+
 function setKnob(name, knob, value) {
   const m = S.patch.modules[name];
   m[MODULE_KINDS[m.kind].knobs[knob].field] = value;
@@ -655,21 +689,8 @@ win.addEventListener('change', e => {
     )
       renderMix(); // the length
     auditionChange();
-  } else if (act === 'choice') {
-    const { mod, field } = t.dataset;
-    const m = S.patch.modules[mod];
-    m[field] = t.value;
-    if (isShelfQ(m, KNOB.Q)) {
-      // a low- or high-pass: its q stays under the format's limit and takes no wire
-      if ((m.q ?? 0) > SHELF_Q_MAX) m.q = SHELF_Q_MAX;
-      S.patch.wires = S.patch.wires.filter(w => !(w.to === mod && w.knob === KNOB.Q));
-    }
-    if (field === 'type') renderRack();
-    const live = loopPlaying() && voice.setChoice(mod, field, t.value);
-    if (loopPlaying() && !live) restart();
-    if (field === 'input') renderInputs();
-    auditionChange();
-  } else if (act === 'from') rewire(t.dataset.mod, t.dataset.knob, t.value);
+  } else if (act === 'choice') setChoice(t.dataset.mod, t.dataset.field, t.value);
+  else if (act === 'from') rewire(t.dataset.mod, t.dataset.knob, t.value);
   else if (act === 'add-in' && t.value) {
     remember();
     S.patch.wires.push({ from: t.value, to: t.dataset.to });
@@ -702,6 +723,9 @@ win.addEventListener('click', e => {
     S.status = S.repeat ? '<b>Repeating</b>: each play uses the knobs as they are then.' : 'Stopped repeating.';
     renderStatus();
     icons();
+  } else if (act === 'shape') {
+    setChoice(t.dataset.mod, t.dataset.field, t.dataset.value);
+    for (const b of t.parentElement.children) b.setAttribute('aria-pressed', String(b === t));
   } else if (act === 'mutate') nudge(MUTATE_REACH, 'Mutated');
   else if (act === 'randomize') nudge(RANDOMIZE_REACH, 'Randomized');
   else if (act === 'undo' && S.undo) {

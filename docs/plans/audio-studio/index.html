@@ -877,6 +877,44 @@
     }
 
     /* ---------- the prototype's additions ---------- */
+    .knob .label {
+      color: var(--dim);
+    }
+    .shapes {
+      grid-column: 2 / 4;
+      display: flex;
+      gap: 4px;
+    }
+    .shapes button {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 26px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      background: var(--well);
+      color: var(--dim);
+      cursor: pointer;
+    }
+    .shapes button[aria-pressed="true"] {
+      border-color: rgba(242, 194, 48, 0.55);
+      color: var(--gold);
+    }
+    .shapes svg {
+      width: 26px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+    @media (hover: hover) {
+      .shapes button:hover {
+        color: var(--ink);
+      }
+    }
     button.tag {
       border: 0;
       cursor: pointer;
