@@ -5,11 +5,11 @@
 const HELP = {
   tabs: {
     label: 'the three tabs',
-    html: '<b>Simple</b> is a ready-made synth: move the sliders, no wiring. <b>Full</b> shows the same sound as modules and the wires between them, and lets you change what goes where. <b>Board</b> draws those modules and wires as boxes and cables; it is a mockup, and wiring by dragging comes later.',
+    html: '<b>Simple</b> is a ready-made synth: move the sliders, no wiring. <b>Full</b> shows the same sound as modules and the wires between them, and lets you change what goes where. <b>Board</b> draws those modules and wires as boxes and cables, and you wire by dragging cables. Knob values are set in Full.',
   },
   transport: {
-    label: 'Play, Mutate and Randomize',
-    html: '<b>Play</b> plays the sound: a loop until you press Stop, a one-shot once. <b>Repeat</b> plays a one-shot over and over while you tune it. <b>Mutate</b> nudges every unlocked knob a little, to try variations of what you have; <b>Randomize</b> moves them a lot, to find something new from here. A lock beside a knob keeps it as it is. <b>Undo</b> goes back one step.',
+    label: 'Play, Repeat and Mutate',
+    html: '<b>Play</b> plays the sound: a loop until you press Stop, a one-shot once. <b>Repeat</b> plays a one-shot over and over while you tune it. <b>Mutate</b> moves every unlocked knob a random distance, up to the amount on the slider beside it: a few percent tries variations of what you have, 100 % lands anywhere, for something new. A lock beside a knob keeps it as it is. <b>Undo</b> goes back one step.',
   },
   mix: {
     label: 'the mix',
@@ -29,7 +29,7 @@ const HELP = {
   },
   board: {
     label: 'the board',
-    html: 'The same sound as boxes and cables. Each box is a module; a cable runs from its output on the right to a socket on another box’s left. Solid gold cables carry sound, dashed ones move a knob. Drag a box by its name. Making or removing cables here isn’t built yet: wire in Full.',
+    html: 'The same sound as boxes and cables. Each box is a module; a cable runs from its output on the right to a socket on another box’s left. Solid gold cables carry sound, dashed ones move a knob. <b>To wire</b>, drag from an output to a socket: the sockets that can take it light up. <b>To move or remove a cable</b>, pick it up by the socket it plugs into and drop it on another socket, or anywhere else to unplug it. Drag a box by its name; its x removes it.',
   },
 };
 

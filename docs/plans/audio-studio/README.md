@@ -27,7 +27,7 @@ The rest of this section is the Full tab.
 - **A wired knob says what its wire does**, under its slider: "set by revs: 45 Hz to 180 Hz" when a game input replaces the value, "+ hold each play: 0 up to 1 and back" when an envelope adds to it. A knob with nothing wired shows a plug to wire one, in place of an empty menu.
 - **What moves a knob looks apart from what makes sound:** game inputs, LFOs and envelopes have an icon (a gauge, a wave, a rising line) and a muted edge, and their row says what they move.
 - **The rack** draws each module from its kind's declaration (`kinds.js`), in signal order: knobs as sliders, choices as menus, a "from" menu beside each knob that a wire can move, and "In" beside each module that takes sound. A source that would close a loop without a delay is listed, but off. A wave or a filter type is a row of buttons, each drawing its shape, as synth plugins show them. Add a module of any kind, remove one, or switch the patch between loop and one-shot with its tag.
-- **Mutate** nudges every unlocked number a little along its slider, and **Randomize** further; Undo goes back one step. A game input's mapping starts locked, as it is the sound's contract with the game.
+- **Mutate** moves every unlocked number a random distance along its slider, up to the amount on the slider beside it: a few percent is a nudge, 100 % a new sound. Undo goes back one step. A game input's mapping starts locked, as it is the sound's contract with the game.
 - **Copy** gives the patch as `definePatch` code, with the format's constants, to paste into a PR.
 - **The scope** under the transport draws the output's wave.
 
@@ -45,7 +45,7 @@ The mix strip (bus, priority, level) is kept with the patch and copied, but this
 - **No checks.** A patch built here isn't run through #1092's `checkPatch`, so the rack can make a knob go out of range through a wire, or a one-shot with no envelope (it plays for a second).
 - **Not in the game.** It can't follow your car, and nothing it makes is heard in the game until the patch is pasted into the code.
 - **Not saved.** Copy is the way to keep a sound; a reload starts over.
-- **The phone drawer** shows the rack, Play, Mutate and Undo, and hides the input sliders: drive to move the engine. Repeat, Randomize and the mix are desktop only.
+- **The phone drawer** shows the rack, Play, Mutate and Undo, and hides the input sliders: drive to move the engine. Repeat, Mutate's amount and the mix are desktop only.
 - **No commands.** In the game, every action in the rack runs a `sound` or `tune set` command (decision 1 below); here they change the patch directly.
 
 ## Decisions it raises

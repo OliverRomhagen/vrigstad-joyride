@@ -57,23 +57,48 @@ function nodeHtml(name, patch, p) {
   const kind = m ? m.kind : 'the end, to its bus';
   const isControl = m && MODULE_KINDS[m.kind].output === OUTPUT.CONTROL;
   const rows = socketsOf(name, patch)
-    .map(s => `<div class="sock"><i class="jack"></i>${s === 'in' ? 'sound in' : esc(s)}</div>`)
+    .map(
+      s =>
+        `<div class="sock" data-node="${esc(name)}" data-socket="${esc(s)}"><i class="jack"></i>${s === 'in' ? 'sound in' : esc(s)}</div>`,
+    )
     .join('');
-  const out = name === OUT ? '' : `<i class="jack out" title="${isControl ? 'moves a knob' : 'sound out'}"></i>`;
-  return `<div class="node${isControl ? ' control' : ''}${name === OUT ? ' end' : ''}" data-node="${esc(name)}" style="left:${p.x}px;top:${p.y}px;width:${NODE_W}px"><div class="node-head"><b>${esc(name)}</b><span>${esc(kind)}</span></div>${out}${rows}</div>`;
+  const out =
+    name === OUT
+      ? ''
+      : `<i class="jack out" data-out="${esc(name)}" title="Drag from here to a socket: ${isControl ? 'it moves a knob' : 'its sound'}"></i>`;
+  const remove =
+    name === OUT
+      ? ''
+      : `<button class="node-remove" type="button" data-act="remove" data-mod="${esc(name)}" aria-label="Remove ${esc(name)}"><i data-lucide="x"></i></button>`;
+  return `<div class="node${isControl ? ' control' : ''}${name === OUT ? ' end' : ''}" data-node="${esc(name)}" style="left:${p.x}px;top:${p.y}px;width:${NODE_W}px"><div class="node-head"><b>${esc(name)}</b><span>${esc(kind)}</span>${remove}</div>${out}${rows}</div>`;
 }
 
-/** draws the patch on `el`; `positions` keeps where each module was dragged, between redraws */
-export function mountBoard(el, patch, positions) {
+const curve = (x1, y1, x2, y2) => {
+  const bend = Math.max(40, Math.abs(x2 - x1) / 2);
+  return `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
+};
+
+/**
+ * Draws the patch on `el`, and lets it be edited there. `positions` keeps where each module was dragged, between
+ * redraws. `edits` comes from the studio, which owns the patch: `canWire(from, to, socket)` gives a reason it can't, or
+ * null; `connect(from, to, socket)` and `disconnect(wire)` change the patch and draw it again; `addModuleHtml` is the
+ * studio's Add module menu.
+ */
+export function mountBoard(el, patch, positions, edits) {
   const names = [...Object.keys(patch.modules), OUT];
   const fallback = defaultPositions(patch);
   for (const n of names) positions[n] ??= fallback[n];
-  el.innerHTML = `<p class="board-note">A mockup of the free board: drag a module by its name. Solid cables carry sound, dashed ones move a knob. Wiring by dragging comes later; Full is the way to wire for now. ${help('board')}</p><div class="board-wrap"><div class="board"><svg class="cables" aria-hidden="true"></svg>${names.map(n => nodeHtml(n, patch, positions[n])).join('')}</div></div>`;
+  el.innerHTML = `<div class="board-bar"><p class="board-note">Drag from an output (right) to a socket (left) to wire; pick a cable up by its socket to move or remove it. Drag a module by its name. ${help('board')}</p>${edits.addModuleHtml}</div><div class="board-wrap"><div class="board"><svg class="cables" aria-hidden="true"></svg>${names.map(n => nodeHtml(n, patch, positions[n])).join('')}</div></div>`;
   const board = el.querySelector('.board');
   const svg = board.querySelector('svg');
+  /** the cable being dragged: from a module's output to the pointer, and the wire it was picked up from, if any */
+  let loose = null;
 
-  const socketY = (name, socket) =>
-    positions[name].y + HEAD_H + socketsOf(name, patch).indexOf(socket) * ROW_H + ROW_H / 2;
+  const outPoint = name => ({ x: positions[name].x + NODE_W, y: positions[name].y + 14 });
+  const socketPoint = (name, socket) => ({
+    x: positions[name].x,
+    y: positions[name].y + HEAD_H + socketsOf(name, patch).indexOf(socket) * ROW_H + ROW_H / 2,
+  });
   function draw() {
     let w = 0;
     let h = 0;
@@ -85,22 +110,113 @@ export function mountBoard(el, patch, positions) {
     board.style.height = `${h}px`;
     svg.setAttribute('width', w);
     svg.setAttribute('height', h);
-    svg.innerHTML = patch.wires
-      .filter(wire => positions[wire.from] && positions[wire.to])
+    const cables = patch.wires
+      .filter(wire => positions[wire.from] && positions[wire.to] && wire !== loose?.wire)
       .map(wire => {
-        const x1 = positions[wire.from].x + NODE_W;
-        const y1 = positions[wire.from].y + HEAD_H / 2;
-        const x2 = positions[wire.to].x;
-        const y2 = socketY(wire.to, wire.knob ?? 'in');
-        const bend = Math.max(40, Math.abs(x2 - x1) / 2);
-        return `<path class="${wire.knob ? 'control' : 'sound'}" d="M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}"/>`;
-      })
-      .join('');
+        const a = outPoint(wire.from);
+        const b = socketPoint(wire.to, wire.knob ?? 'in');
+        return `<path class="${wire.knob ? 'control' : 'sound'}" d="${curve(a.x, a.y, b.x, b.y)}"/>`;
+      });
+    if (loose) {
+      const a = outPoint(loose.from);
+      cables.push(`<path class="drag" d="${curve(a.x, a.y, loose.x, loose.y)}"/>`);
+    }
+    svg.innerHTML = cables.join('');
   }
   draw();
 
-  // drag a module by its head; the cables follow
+  const toBoard = e => {
+    const r = board.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  /** the socket under the pointer: its row is a target too, not only the small jack */
+  const socketAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('.sock[data-socket]');
+
+  /** lights the sockets this cable could plug into, and dims the rest */
+  function markSockets(from) {
+    for (const s of board.querySelectorAll('.sock')) {
+      const reason = edits.canWire(from, s.dataset.node, s.dataset.socket);
+      s.classList.toggle('ok', !reason);
+      s.classList.toggle('no', !!reason);
+      s.title = reason ?? '';
+    }
+  }
+  function clearSockets() {
+    for (const s of board.querySelectorAll('.sock')) s.classList.remove('ok', 'no', 'over');
+  }
+
+  function dragCable(e, from, wire) {
+    loose = { from, wire, ...toBoard(e) };
+    board.classList.add('wiring');
+    markSockets(from);
+    draw();
+    const target = e.target;
+    target.setPointerCapture(e.pointerId);
+    const move = ev => {
+      Object.assign(loose, toBoard(ev));
+      for (const s of board.querySelectorAll('.sock.over')) s.classList.remove('over');
+      socketAt(ev)?.classList.add('over');
+      draw();
+    };
+    const up = ev => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancel);
+      const sock = socketAt(ev);
+      const picked = loose;
+      loose = null;
+      board.classList.remove('wiring');
+      clearSockets();
+      const same =
+        sock &&
+        picked.wire &&
+        sock.dataset.node === picked.wire.to &&
+        sock.dataset.socket === (picked.wire.knob ?? 'in');
+      if (same) return draw(); // put back where it was
+      // dropped on a socket that takes it: wire it there (a picked-up cable moves); anywhere else, a picked-up cable is removed
+      if (sock && !edits.canWire(picked.from, sock.dataset.node, sock.dataset.socket))
+        edits.connect(picked.from, sock.dataset.node, sock.dataset.socket, picked.wire);
+      else if (picked.wire) edits.disconnect(picked.wire);
+      else draw();
+    };
+    const cancel = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', cancel);
+      loose = null;
+      board.classList.remove('wiring');
+      clearSockets();
+      draw();
+    };
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', cancel);
+  }
+
   board.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    // a new cable, from an output
+    const out = e.target.closest('.jack.out');
+    if (out) {
+      e.preventDefault();
+      return dragCable(e, out.dataset.out);
+    }
+    // a cable picked up by the socket it plugs into
+    const sock = e.target.closest('.sock[data-socket]');
+    if (sock) {
+      const { node, socket } = sock.dataset;
+      // a sound input can take several cables: pick up the last one plugged in; a knob takes one
+      const picked =
+        socket === 'in'
+          ? patch.wires.filter(w => w.to === node && !w.knob).at(-1)
+          : patch.wires.find(w => w.to === node && w.knob === socket);
+      if (picked) {
+        e.preventDefault();
+        return dragCable(e, picked.from, picked);
+      }
+      return;
+    }
+    // a module, by its head; the cables follow
     const head = e.target.closest('.node-head');
     if (!head) return;
     const node = head.parentElement;

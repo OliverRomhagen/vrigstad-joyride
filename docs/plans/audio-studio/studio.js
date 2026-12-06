@@ -24,9 +24,8 @@ import {
 import { Player, patchLength } from './player.js';
 import { buildSimplePatch, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
-/** a Mutate moves each unlocked knob this far along its slider, at most; Randomize moves it further */
-const MUTATE_REACH = 0.06;
-const RANDOMIZE_REACH = 0.3;
+/** where Mutate's amount starts: each unlocked knob moves at most this share of its slider, a gentle nudge */
+const MUTATE_START = 0.06;
 /** a repeated one-shot waits this long after its end before it plays again (s) */
 const REPEAT_GAP_S = 0.35;
 const SLIDER_STEPS = 1000;
@@ -68,9 +67,9 @@ const S = {
   simpleId: SIMPLE_BOARDS[0].id,
   boardId: 'engine',
   patch: clone(BOARDS[0].patch),
-  /** `module.knob` the Mutate and Randomize leave alone */
+  /** `module.knob` Mutate leaves alone */
   locks: new Set(),
-  /** `module.knob` the last Mutate or Randomize moved */
+  /** `module.knob` the last Mutate moved */
   changed: new Set(),
   undo: null,
   open: new Set(),
@@ -219,7 +218,7 @@ function knobRow(name, knob) {
   const wire = wireInto(name, knob);
   const replaced = isReplaced(name, knob);
   const locked = S.locks.has(key);
-  const lock = `<button class="icon lock" type="button" aria-pressed="${locked}" aria-label="Lock ${knob}" title="Mutate and Randomize leave a locked knob alone" data-act="lock" data-key="${key}"><i data-lucide="${locked ? 'lock' : 'lock-open'}"></i></button>`;
+  const lock = `<button class="icon lock" type="button" aria-pressed="${locked}" aria-label="Lock ${knob}" title="Mutate leaves a locked knob alone" data-act="lock" data-key="${key}"><i data-lucide="${locked ? 'lock' : 'lock-open'}"></i></button>`;
   let from = '<span></span>';
   if (spec.wireable && !isShelfQ(m, knob)) {
     if (wire || S.wiring.has(key)) {
@@ -343,6 +342,45 @@ function renderMap() {
   return `<details class="map"${S.mapOpen ? ' open' : ''}><summary>Signal map</summary>${rows.join('')}<p class="map-key">Sound flows left to right. Under a module: what moves its knobs. ${help('map')}</p></details>`;
 }
 
+const addModuleSelect = () =>
+  `<select aria-label="Add module" data-act="add-mod"><option value="">Add module</option>${Object.entries(MODULE_KINDS)
+    .map(([k, spec]) => `<option value="${k}">${k}: ${esc(spec.help)}</option>`)
+    .join('')}</select>`;
+
+/** what the board may do to the patch: the same rules as the rack's menus, and the same undo */
+const boardEdits = () => ({
+  addModuleHtml: addModuleSelect(),
+  canWire(from, to, socket) {
+    if (from === to) return 'A module can’t feed itself.';
+    if (socket === 'in') {
+      if (!isSignal(from)) return `${from} moves knobs: plug it into a knob.`;
+      if (S.patch.wires.some(w => w.from === from && w.to === to && !w.knob)) return 'Already wired.';
+      if (to !== OUT && wouldLoop(from, to)) return 'That would make a loop, which needs a delay.';
+      return null;
+    }
+    if (isShelfQ(S.patch.modules[to], socket)) return 'A low- or high-pass’s q takes no wire.';
+    if (wouldLoop(from, to)) return 'That would make a loop, which needs a delay.';
+    return null;
+  },
+  connect(from, to, socket, moved) {
+    remember();
+    S.patch.wires = S.patch.wires.filter(w => w !== moved && !(socket !== 'in' && w.to === to && w.knob === socket));
+    S.patch.wires.push(socket === 'in' ? { from, to } : { from, to, knob: socket });
+    changed(
+      socket === 'in'
+        ? `Wired <b>${esc(from)}</b> into <b>${esc(to)}</b>.`
+        : `<b>${esc(from)}</b> now moves <b>${esc(socket)}</b> of ${esc(to)}.`,
+    );
+  },
+  disconnect(wire) {
+    remember();
+    S.patch.wires = S.patch.wires.filter(w => w !== wire);
+    changed(
+      `Unplugged <b>${esc(wire.from)}</b> from <b>${esc(wire.to)}</b>${wire.knob ? ` · ${esc(wire.knob)}` : ''}. Undo plugs it back.`,
+    );
+  },
+});
+
 function renderRack() {
   const names = ordered();
   const mods = names.map(name => {
@@ -359,11 +397,7 @@ function renderRack() {
     return `<div class="mod${open ? ' open' : ''}${icon ? ' control' : ''}" data-mod="${esc(name)}"><button class="head" type="button" aria-expanded="${open}" data-act="fold"><i class="chev" data-lucide="chevron-right"></i>${icon}<span class="n">${esc(name)}</span><span class="k">${m.kind}</span><span class="flow">${flowOf(name)}</span></button><div class="body">${body}</div></div>`;
   });
   const outRow = `<div class="mod open out"><div class="head"><i data-lucide="log-out"></i><span class="n">out</span><span class="k">the end, to its bus</span>${help('wiring')}</div><div class="body">${insRow(OUT)}</div></div>`;
-  const add = `<div class="add"><select aria-label="Add module" data-act="add-mod"><option value="">Add module</option>${Object.entries(
-    MODULE_KINDS,
-  )
-    .map(([k, spec]) => `<option value="${k}">${k}: ${esc(spec.help)}</option>`)
-    .join('')}</select></div>`;
+  const add = `<div class="add">${addModuleSelect()}</div>`;
   const empty = names.length
     ? ''
     : '<p class="empty-note">An empty patch. Add an oscillator, wire it into out, and press Play. A one-shot needs an envelope to end; without one it plays for a second.</p>';
@@ -448,7 +482,7 @@ function render() {
   renderMix();
   renderInputs();
   if (S.mode === MODE.SIMPLE) $('rack').innerHTML = renderSimple();
-  else if (S.mode === MODE.BOARD) mountBoard($('rack'), S.patch, S.boardPos);
+  else if (S.mode === MODE.BOARD) mountBoard($('rack'), S.patch, S.boardPos, boardEdits());
   else renderRack();
   renderStatus();
   icons();
@@ -566,7 +600,8 @@ function switchMode(mode) {
     S.patch = buildSimplePatch(S.simple);
     S.status = 'Simple: the synth as you left it. Changes made in Full stay there: Undo brings them back.';
   } else if (mode === MODE.BOARD) {
-    S.status = 'Board: the same sound drawn as modules and cables. A mockup: drag a module by its name; wire in Full.';
+    S.status =
+      'Board: the same sound as modules and cables. Drag from an output to a socket to wire; pick a cable up by its socket to move or remove it.';
   } else {
     S.locks = new Set();
     S.open = new Set();
@@ -660,7 +695,7 @@ function setKnob(name, knob, value) {
   return true;
 }
 
-/** Mutate (small) and Randomize (larger): move each unlocked number along its slider */
+/** Mutate: move each unlocked number a random distance along its slider, at most `reach` of its length (1 is anywhere) */
 function nudge(reach, verb) {
   if (S.mode === MODE.SIMPLE) return nudgeSimple(reach, verb);
   remember();
@@ -899,6 +934,15 @@ function drawScope() {
 }
 
 // ---------- events ----------
+// the amount beside Mutate: low is a nudge, 100 % lands anywhere on each slider
+const mutateAmount = () => Number($('amount').value) / 100;
+$('amount').value = Math.round(MUTATE_START * 100);
+$('amountOut').textContent = `${$('amount').value} %`;
+$('amount').addEventListener('input', e => {
+  $('amountOut').textContent = `${e.target.value} %`;
+  e.target.setAttribute('aria-valuetext', `${e.target.value} %`);
+});
+
 const win = $('win');
 let pendingRestart = false;
 
@@ -1026,8 +1070,7 @@ win.addEventListener('click', e => {
     setTimeout(() => mod?.classList.remove('target'), 1200);
   } else if (act === 'simple-shape') setSimpleChoice(t.dataset.key, t.dataset.value);
   else if (act === 'mode') switchMode(t.dataset.mode);
-  else if (act === 'mutate') nudge(MUTATE_REACH, 'Mutated');
-  else if (act === 'randomize') nudge(RANDOMIZE_REACH, 'Randomized');
+  else if (act === 'mutate') nudge(mutateAmount(), `Mutated by up to ${Math.round(mutateAmount() * 100)} %:`);
   else if (act === 'undo' && S.undo) {
     const was = S.undo;
     S.undo = null;
