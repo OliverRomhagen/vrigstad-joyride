@@ -7,6 +7,7 @@ import {
   CURVE,
   FILTER,
   GAME_INPUT,
+  isShelfQ,
   KIND,
   KNOB,
   knobValue,
@@ -14,6 +15,7 @@ import {
   NOISE,
   OUT,
   OUTPUT,
+  SHELF_Q_MAX,
   targetOf,
   WAVE,
 } from './kinds.js';
@@ -46,6 +48,9 @@ const DRIVE = { ACCEL: 0.16, COAST: 0.05, BRAKE_KEY: 's', GAS_KEY: 'w', GEARS: 3
 const $ = id => document.getElementById(id);
 const clone = v => structuredClone(v);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+/** the loop that is playing now, if any: a finished one-shot's voice doesn't count */
+const loopPlaying = () => !!voice?.isLoop && !voice.stopping;
 
 const S = {
   boardId: 'engine',
@@ -120,6 +125,8 @@ const TAPER = { LINEAR: 'linear', LOG: 'log', CUBE: 'cube', SIGNED: 'signed' };
 /** a knob's slider: its range, its taper and its unit; a depth or a mapping takes the unit of the knob it drives */
 function scaleOf(name, knob) {
   const spec = kindOf(name).knobs[knob];
+  // the format's check refuses more resonance on a low- or high-pass, so the slider stops there
+  if (isShelfQ(S.patch.modules[name], knob)) return taperFor({ ...spec, max: SHELF_Q_MAX });
   if (!spec.ofTheKnob) return taperFor(spec);
   const target = targetOf(S.patch, name)?.spec;
   if (knob === KNOB.TO_MIN || knob === KNOB.TO_MAX) return taperFor(target ?? { min: 0, max: 1, unit: '' });
@@ -173,7 +180,7 @@ function knobRow(name, knob) {
   const lock = `<button class="icon lock" type="button" aria-pressed="${locked}" aria-label="Lock ${knob}" title="Mutate and Randomize leave a locked knob alone" data-act="lock" data-key="${key}"><i data-lucide="${locked ? 'lock' : 'lock-open'}"></i></button>`;
   const wiredLabel = wire ? `<small><i data-lucide="arrow-left"></i>${esc(wire.from)}</small>` : '';
   let from = '<span></span>';
-  if (spec.wireable) {
+  if (spec.wireable && !isShelfQ(m, knob)) {
     const options = Object.keys(S.patch.modules)
       .filter(n => n !== name)
       .map(n => {
@@ -282,7 +289,7 @@ function renderStatus() {
   $('status').innerHTML = S.status;
   $('undoBtn').disabled = !S.undo;
   for (const b of document.querySelectorAll('#win [data-act="undo"]')) b.disabled = !S.undo;
-  const playing = S.patch.isLoop ? !!voice && !voice.stopping : S.repeat;
+  const playing = S.patch.isLoop ? loopPlaying() : S.repeat;
   for (const b of document.querySelectorAll('#win [data-act="play"]')) {
     b.innerHTML = playing ? '<i data-lucide="square"></i>' : '<i data-lucide="play"></i>';
     if (b.id === 'playBtn') b.innerHTML += playing ? 'Stop' : 'Play';
@@ -316,7 +323,7 @@ function changed(status) {
   S.copied = false;
   S.blocked = false; // the copied code is out of date
   render();
-  if (S.patch.isLoop && voice && !voice.stopping) restart();
+  if (loopPlaying()) restart();
 }
 const remember = () => {
   S.undo = { patch: clone(S.patch), boardId: S.boardId };
@@ -342,7 +349,7 @@ function restart() {
 
 function stopAll() {
   voice?.stop();
-  if (S.patch.isLoop) voice = null;
+  voice = null;
   S.repeat = false;
   clearTimeout(repeatTimer);
 }
@@ -355,7 +362,7 @@ function repeatLoop() {
 
 function togglePlay() {
   if (S.patch.isLoop) {
-    if (voice && !voice.stopping) {
+    if (loopPlaying()) {
       stopAll();
       S.status = 'Stopped.';
     } else {
@@ -384,7 +391,7 @@ function auditionChange() {
 function setKnob(name, knob, value) {
   const m = S.patch.modules[name];
   m[MODULE_KINDS[m.kind].knobs[knob].field] = value;
-  if (S.patch.isLoop && voice && !voice.stopping) return voice.setKnob(name, knob, value);
+  if (loopPlaying()) return voice.setKnob(name, knob, value);
   return true;
 }
 
@@ -419,7 +426,7 @@ function nudge(reach, verb) {
 function loadBoard(id) {
   remember();
   const board = BOARDS.find(b => b.id === id);
-  const wasLooping = S.patch.isLoop && voice && !voice.stopping;
+  const wasLooping = loopPlaying();
   stopAll();
   S.boardId = id;
   S.patch = clone(board.patch);
@@ -637,7 +644,7 @@ win.addEventListener('change', e => {
   const act = t.dataset.act;
   if (t.matches('input[type="range"][data-knob]')) {
     // a knob that can't move while a sound plays (an envelope's times) takes effect when it starts again
-    if (pendingRestart && S.patch.isLoop && voice && !voice.stopping) restart();
+    if (pendingRestart && loopPlaying()) restart();
     pendingRestart = false;
     if (t.dataset.knob === KNOB.TO_MIN || t.dataset.knob === KNOB.TO_MAX) renderRack(); // the knob it drives shows the new range
     if (
@@ -650,9 +657,16 @@ win.addEventListener('change', e => {
     auditionChange();
   } else if (act === 'choice') {
     const { mod, field } = t.dataset;
-    S.patch.modules[mod][field] = t.value;
-    const live = S.patch.isLoop && voice && !voice.stopping && voice.setChoice(mod, field, t.value);
-    if (S.patch.isLoop && voice && !voice.stopping && !live) restart();
+    const m = S.patch.modules[mod];
+    m[field] = t.value;
+    if (isShelfQ(m, KNOB.Q)) {
+      // a low- or high-pass: its q stays under the format's limit and takes no wire
+      if ((m.q ?? 0) > SHELF_Q_MAX) m.q = SHELF_Q_MAX;
+      S.patch.wires = S.patch.wires.filter(w => !(w.to === mod && w.knob === KNOB.Q));
+    }
+    if (field === 'type') renderRack();
+    const live = loopPlaying() && voice.setChoice(mod, field, t.value);
+    if (loopPlaying() && !live) restart();
     if (field === 'input') renderInputs();
     auditionChange();
   } else if (act === 'from') rewire(t.dataset.mod, t.dataset.knob, t.value);
@@ -693,6 +707,7 @@ win.addEventListener('click', e => {
   else if (act === 'undo' && S.undo) {
     const was = S.undo;
     S.undo = null;
+    stopAll(); // the patch it goes back to may be the other kind, loop or one-shot
     S.patch = was.patch;
     S.boardId = was.boardId;
     S.changed = new Set();

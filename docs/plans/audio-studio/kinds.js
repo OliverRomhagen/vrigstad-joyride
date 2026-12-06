@@ -38,6 +38,11 @@ export const KNOB = {
 export const WAVE = { SINE: 'sine', TRIANGLE: 'triangle', SAW: 'sawtooth', SQUARE: 'square' };
 export const NOISE = { WHITE: 'white', PINK: 'pink', BROWN: 'brown' };
 export const FILTER = { LOWPASS: 'lowpass', HIGHPASS: 'highpass', BANDPASS: 'bandpass' };
+/** a low- or high-pass's resonance above this rings loudly (Web Audio reads its Q in dB: 4 is about 12 dB) */
+export const SHELF_Q_MAX = 4;
+/** a low- or high-pass reads its Q in dB, so a wire's plain numbers would land in the wrong unit: only a band-pass's takes one */
+export const isShelfQ = (module, knob) =>
+  module.kind === KIND.FILTER && knob === KNOB.Q && module.type !== FILTER.BANDPASS;
 export const CURVE = { LINEAR: 'linear', EXPONENTIAL: 'exponential' };
 /** each a share from 0 to 1, so a mapping means the same for every car */
 export const GAME_INPUT = { REVS: 'revs', THROTTLE: 'throttle', SPEED: 'speed', DAMAGE: 'damage' };

@@ -248,7 +248,7 @@ class Voice {
       for (const input of this.inputs)
         if (input.m === m)
           input.value.offset.setTargetAtTime(mapInput(m, this.lastShare?.[m.input] ?? 0), now, GLIDE_S);
-      return knob !== KNOB.SMOOTH_S;
+      return true; // smoothing is read at each move of the game value, so it applies live too
     }
     if (this.replaced.has(`${name}.${knob}`)) return true; // the input decides it, not the slider
     if (m.kind === KIND.OSCILLATOR && (knob === KNOB.DETUNE_CENTS || knob === KNOB.RATIO)) {
@@ -281,6 +281,8 @@ class Voice {
     const now = this.ctx.currentTime;
     for (const { m, value } of this.inputs) {
       const tau = Math.max(knobValue(m, KNOB.SMOOTH_S) / 3, 0.005); // within about its smoothing time
+      // Drive writes every frame: drop the glide still pending so events don't pile up (Firefox lacks cancelAndHold)
+      value.offset.cancelAndHoldAtTime?.(now);
       value.offset.setTargetAtTime(mapInput(m, shares[m.input] ?? 0), now, tau);
     }
   }
