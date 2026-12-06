@@ -11,13 +11,16 @@ import Square from '@lucide/svelte/icons/square';
 import Undo2 from '@lucide/svelte/icons/undo-2';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
+import { BOARDS } from '../boards.js';
 import { fmt } from '../logic.js';
-import { MODE } from '../studio.svelte.js';
+import { SIMPLE_BOARDS } from '../simple.js';
+import { MODE, SAVED } from '../studio.svelte.js';
 import Board from './Board.svelte';
 import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
 import Mix from './Mix.svelte';
 import Rack from './Rack.svelte';
+import SaveSound from './SaveSound.svelte';
 import Simple from './Simple.svelte';
 import Transport from './Transport.svelte';
 
@@ -109,16 +112,27 @@ const selectAll = el => {
       <div class="toolbar">
         <select
           class="patch"
-          aria-label="Starting board"
+          aria-label="Sound"
           value={studio.boardId}
           onchange={e => studio.loadBoard(e.currentTarget.value)}
         >
-          {#if !studio.board}
-            <option value={studio.boardId}>{studio.simpleName} (from Simple)</option>
+          <optgroup label="Synth">
+            {#each SIMPLE_BOARDS as board (board.id)}
+              <option value={board.id}>{board.name}</option>
+            {/each}
+          </optgroup>
+          <optgroup label="Rack">
+            {#each BOARDS as board (board.id)}
+              <option value={board.id}>{board.name}</option>
+            {/each}
+          </optgroup>
+          {#if studio.saved.length}
+            <optgroup label="My sounds">
+              {#each studio.saved as sound (sound.name)}
+                <option value="{SAVED}{sound.name}">{sound.name}</option>
+              {/each}
+            </optgroup>
           {/if}
-          {#each studio.boards as board (board.id)}
-            <option value={board.id}>{board.name}</option>
-          {/each}
         </select>
         <button
           class="tag"
@@ -130,7 +144,15 @@ const selectAll = el => {
         >
           {studio.patch.isLoop ? 'Loop' : `One-shot · ${fmt(studio.length, 's')}`}
         </button>
-        <button class="btn wide" type="button" onclick={() => studio.newSound()}><Plus />New</button>
+        <button
+          class="btn wide"
+          type="button"
+          aria-label="New sound"
+          title="New sound"
+          onclick={() => studio.newSound()}
+        >
+          <Plus />
+        </button>
         <button class="btn wide" type="button" onclick={() => studio.copy()}>
           {#if studio.copied}
             <Check />Copied
@@ -138,6 +160,7 @@ const selectAll = el => {
             <Copy />Copy
           {/if}
         </button>
+        <SaveSound {studio} />
         <button
           class="btn primary phone-only"
           type="button"

@@ -123,6 +123,8 @@ const siren = {
     band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1400, q: 1.2 },
     'horn-hp': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 500, q: 0.71 },
     level: { kind: KIND.GAIN, gain: 0 },
+    // a slapback off the houses along the street, 120 ms away
+    echo: { kind: KIND.DELAY, timeS: 0.12, feedback: 0.25, mix: 0.25 },
     hold: { kind: KIND.ENVELOPE, attackS: 0.02, releaseS: 0.25, depth: 0.6 },
   },
   wires: [
@@ -131,7 +133,8 @@ const siren = {
     { from: 'band', to: 'horn-hp' },
     { from: 'horn-hp', to: 'level' },
     { from: 'hold', to: 'level', knob: KNOB.GAIN },
-    { from: 'level', to: OUT },
+    { from: 'level', to: 'echo' },
+    { from: 'echo', to: OUT },
   ],
   isLoop: true,
   mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: 9 },
@@ -146,6 +149,8 @@ const no = {
     step: { kind: KIND.ENVELOPE, delayS: 0.12, attackS: 0.01, holdS: 0.3, releaseS: 0, depth: -35 },
     dull: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 1100, q: 0.71 },
     mains: { kind: KIND.GAIN, gain: 0.8 },
+    // the buzzer's rasp: a little drive on top of the mains hum
+    grit: { kind: KIND.SHAPER, drive: 0.35 },
     'mains-lfo': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 50, depth: 0.2 },
     level: { kind: KIND.GAIN, gain: 0 },
     amp: { kind: KIND.ENVELOPE, attackS: 0.004, holdS: 0.08, releaseS: 0.03, depth: 0.5 },
@@ -158,7 +163,8 @@ const no = {
     { from: 'buzz-b', to: 'dull' },
     { from: 'dull', to: 'mains' },
     { from: 'mains-lfo', to: 'mains', knob: KNOB.GAIN },
-    { from: 'mains', to: 'level' },
+    { from: 'mains', to: 'grit' },
+    { from: 'grit', to: 'level' },
     { from: 'amp', to: 'level', knob: KNOB.GAIN },
     { from: 'amp-2', to: 'level', knob: KNOB.GAIN },
     { from: 'level', to: OUT },
@@ -399,20 +405,146 @@ const kioskBell = {
 
 const empty = { modules: {}, wires: [], isLoop: false, mix: UI_MIX };
 
+// ---------- each rack board's Simple controls ----------
+// A control is a plain-language slider that moves one or more knobs together, each between two values, as Logic's
+// Smart Controls do. Its place is read back from its first knob, so Simple, Full and the board always agree.
+const to = (module, knob, from, end) => ({ module, knob, from, to: end });
+const both = (prefixes, part, knob, from, end) => prefixes.map(p => to(`${p}${part}`, knob, from, end));
+const CHIME = ['ding', 'dong'];
+const CHIME_ENVELOPES = ['-amp', '-beat-amp', '-partial-amp', '-high-amp', '-strike-amp'];
+
+const MACROS = {
+  engine: [
+    {
+      label: 'idle pitch',
+      help: 'the firing rate at idle: low is a big engine',
+      targets: [to('revs', KNOB.TO_MIN, 18, 45)],
+    },
+    {
+      label: 'top pitch',
+      help: 'the firing rate flat out: an EPA tops out near 90 Hz, a Volvo near 250',
+      targets: [to('revs', KNOB.TO_MAX, 80, 300)],
+    },
+    {
+      label: 'brightness',
+      help: 'how far the throttle opens the sound',
+      targets: [to('throttle', KNOB.TO_MAX, 700, 4000)],
+    },
+    {
+      label: 'roughness',
+      help: 'how unevenly it runs, before any damage',
+      targets: [to('damage', KNOB.TO_MIN, 0, 0.45)],
+    },
+    { label: 'exhaust boom', help: 'the low resonance of the exhaust', targets: [to('boom-level', KNOB.GAIN, 0, 2)] },
+    { label: 'rasp', help: 'the exhaust’s higher, buzzing resonance', targets: [to('rasp-level', KNOB.GAIN, 0, 1.2)] },
+    {
+      label: 'combustion',
+      help: 'the chuff of the explosions, louder with throttle',
+      targets: [to('throttle-noise', KNOB.TO_MIN, 0, 0.15), to('throttle-noise', KNOB.TO_MAX, 0, 0.8)],
+    },
+    { label: 'wind', help: 'wind and tyres at speed', targets: [to('speed', KNOB.TO_MAX, 0, 0.8)] },
+  ],
+  siren: [
+    { label: 'pitch', help: 'the middle of the wail', targets: [to('tone', KNOB.FREQUENCY_HZ, 500, 1600)] },
+    { label: 'width', help: 'how far the wail swings each way', targets: [to('swing', KNOB.DEPTH, 50, 700)] },
+    {
+      label: 'speed',
+      help: 'slow is the wail, fast the yelp of a close chase',
+      targets: [to('swing', KNOB.RATE_HZ, 0.1, 5)],
+    },
+    { label: 'horn', help: 'where the speaker is loudest', targets: [to('band', KNOB.CUTOFF_HZ, 700, 2800)] },
+    { label: 'street echo', help: 'the slapback off the houses', targets: [to('echo', KNOB.MIX, 0, 0.6)] },
+  ],
+  no: [
+    {
+      label: 'pitch',
+      help: 'how high the buzz is',
+      targets: [to('buzz-a', KNOB.FREQUENCY_HZ, 110, 440), to('buzz-b', KNOB.FREQUENCY_HZ, 110, 440)],
+    },
+    { label: 'drop', help: 'how far the second buzz falls', targets: [to('step', KNOB.DEPTH, 0, -90)] },
+    {
+      label: 'rasp',
+      help: 'the mains hum and grit in it',
+      targets: [to('grit', KNOB.DRIVE, 0, 1), to('mains-lfo', KNOB.DEPTH, 0, 0.4)],
+    },
+    { label: 'length', help: 'how long the second buzz holds', targets: [to('amp-2', KNOB.HOLD_S, 0.03, 0.4)] },
+  ],
+  click: [
+    {
+      label: 'pitch',
+      help: 'small and high, or big and low',
+      targets: [to('tone', KNOB.FREQUENCY_HZ, 500, 3000), to('tick-band', KNOB.CUTOFF_HZ, 1500, 7000)],
+    },
+    { label: 'snap', help: 'the tick of the switch', targets: [to('tick-amp', KNOB.DEPTH, 0, 1)] },
+    { label: 'tone', help: 'the beep under it', targets: [to('tone-amp', KNOB.DEPTH, 0, 0.8)] },
+  ],
+  crash: [
+    {
+      label: 'size',
+      help: 'a bike or a bus: the thump’s pitch and how long the rumble lasts',
+      targets: [to('thump', KNOB.FREQUENCY_HZ, 80, 25), to('rumble-amp', KNOB.RELEASE_S, 0.2, 1.2)],
+    },
+    {
+      label: 'crumple',
+      help: 'how much it crunches',
+      targets: [to('burst-amp', KNOB.DEPTH, 0.2, 1.6), to('crunch-lfo', KNOB.RATE_HZ, 15, 70)],
+    },
+    { label: 'metal', help: 'panels ringing', targets: [to('metal-amp', KNOB.DEPTH, 0, 5)] },
+    { label: 'glass', help: 'windows breaking', targets: [to('glass-amp', KNOB.DEPTH, 0, 3)] },
+    { label: 'glass delay', help: 'how long before the glass goes', targets: [to('glass-amp', KNOB.DELAY_S, 0, 0.4)] },
+  ],
+  'gegga-pop': [
+    { label: 'air', help: 'the puff out of the barrel', targets: [to('puff-amp', KNOB.DEPTH, 0, 1.4)] },
+    { label: 'barrel', help: 'the ring of the barrel', targets: [to('barrel-amp', KNOB.DEPTH, 0, 2)] },
+    {
+      label: 'barrel length',
+      help: 'a long barrel rings low, a short one high',
+      targets: [to('barrel-band', KNOB.CUTOFF_HZ, 1500, 300)],
+    },
+    { label: 'thoop', help: 'the comic falling tone', targets: [to('tone-amp', KNOB.DEPTH, 0, 1)] },
+  ],
+  'gegga-splat': [
+    { label: 'wetness', help: 'the slap of paint', targets: [to('slap-amp', KNOB.DEPTH, 0.3, 2)] },
+    { label: 'crack', help: 'the shell breaking', targets: [to('crack-amp', KNOB.DEPTH, 0, 1.6)] },
+    { label: 'droplets', help: 'paint spattering after it', targets: [to('drops-amp', KNOB.DEPTH, 0, 0.8)] },
+    { label: 'blob', help: 'the low body of the hit', targets: [to('blob-amp', KNOB.DEPTH, 0, 1)] },
+  ],
+  'kiosk-bell': [
+    {
+      label: 'pitch',
+      help: 'both notes together, a major third apart',
+      targets: [
+        ...['', '-beat', '-partial', '-high'].map(part => to(`ding${part}`, KNOB.FREQUENCY_HZ, 400, 1100)),
+        ...['', '-beat', '-partial', '-high'].map(part => to(`dong${part}`, KNOB.FREQUENCY_HZ, 320, 880)),
+      ],
+    },
+    {
+      label: 'ring',
+      help: 'how long the notes ring on',
+      targets: [...both(CHIME, '-amp', KNOB.RELEASE_S, 0.4, 4), ...both(CHIME, '-beat-amp', KNOB.RELEASE_S, 0.4, 4)],
+    },
+    {
+      label: 'shimmer',
+      help: 'the bright partial above each note',
+      targets: both(CHIME, '-partial-amp', KNOB.DEPTH, 0, 0.5),
+    },
+    { label: 'strike', help: 'the tap of the hammer', targets: both(CHIME, '-strike-amp', KNOB.DEPTH, 0, 0.8) },
+    {
+      label: 'gap',
+      help: 'how long between ding and dong',
+      targets: CHIME_ENVELOPES.map(env => to(`dong${env}`, KNOB.DELAY_S, 0.05, 0.5)),
+    },
+  ],
+};
+
 export const BOARDS = [
-  { id: 'engine', name: 'Engine', icon: 'car', what: 'Your car: a loop on revs and throttle', patch: engine },
-  { id: 'siren', name: 'Siren', icon: 'siren', what: 'A police car chasing you', patch: siren },
-  { id: 'no', name: 'No', icon: 'circle-slash', what: 'Every refusal, one sound', patch: no },
-  { id: 'click', name: 'Click', icon: 'mouse-pointer-click', what: 'A menu button, a switch', patch: click },
-  { id: 'crash', name: 'Crash', icon: 'car-front', what: 'A crumple, a thump, metal and glass', patch: crash },
-  {
-    id: 'gegga-pop',
-    name: 'Gegga pop',
-    icon: 'circle-dot',
-    what: 'The paintball gun: a puff and a thoop',
-    patch: geggaPop,
-  },
-  { id: 'gegga-splat', name: 'Gegga splat', icon: 'droplets', what: 'A paintball landing', patch: geggaSplat },
-  { id: 'kiosk-bell', name: 'Kiosk bell', icon: 'bell', what: 'Money, a win, a bought korv', patch: kioskBell },
-  { id: 'empty', name: 'Empty', icon: 'square-dashed', what: 'Nothing yet: add modules', patch: empty },
-];
+  { id: 'engine', name: 'Engine', what: 'Your car: a loop on revs and throttle', patch: engine },
+  { id: 'siren', name: 'Siren', what: 'A police car chasing you', patch: siren },
+  { id: 'no', name: 'No', what: 'Every refusal, one sound', patch: no },
+  { id: 'click', name: 'Click', what: 'A menu button, a switch', patch: click },
+  { id: 'crash', name: 'Crash', what: 'A crumple, a thump, metal and glass', patch: crash },
+  { id: 'gegga-pop', name: 'Gegga pop', what: 'The paintball gun: a puff and a thoop', patch: geggaPop },
+  { id: 'gegga-splat', name: 'Gegga splat', what: 'A paintball landing', patch: geggaSplat },
+  { id: 'kiosk-bell', name: 'Kiosk bell', what: 'Money, a win, a bought korv', patch: kioskBell },
+  { id: 'empty', name: 'Empty', what: 'Nothing yet: add modules', patch: empty },
+].map(board => ({ ...board, macros: MACROS[board.id] ?? [] }));

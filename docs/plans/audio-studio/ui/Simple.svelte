@@ -1,11 +1,14 @@
-<!-- The Simple tab: a fixed synth with no wiring, every knob a slider in its section. -->
+<!--
+  The Simple tab. A synth sound shows the synth's sliders, every knob in its section; any other sound shows its main
+  controls (SmartControls).
+-->
 <script>
 import { ICONS } from '../icons.js';
 import { fmt, taperFor } from '../logic.js';
 import { SIMPLE_SECTIONS } from '../simple.js';
-import { MODE } from '../studio.svelte.js';
 import Choice from './Choice.svelte';
 import Slider from './Slider.svelte';
+import SmartControls from './SmartControls.svelte';
 
 let { studio } = $props();
 const uid = $props.id();
@@ -14,15 +17,8 @@ const uid = $props.id();
 const text = spec => fmt(studio.simple[spec.key], spec.unit === '' && spec.max === 1 ? '%' : spec.unit);
 </script>
 
-{#if studio.simpleChanged}
-  <div class="simple-changed" role="status">
-    <p>
-      This sound was changed in Full or on the board, and Simple can’t show those changes. Its sliders only build the
-      synth as it is.
-    </p>
-    <button class="btn" type="button" onclick={() => studio.switchMode(MODE.FULL)}>Back to Full</button>
-    <button class="btn" type="button" onclick={() => studio.startFromSliders()}>Start again from the sliders</button>
-  </div>
+{#if !studio.isSynth || studio.simpleChanged}
+  <SmartControls {studio} />
 {:else}
   <p class="simple-intro">
     A synth with no wiring: every knob is here. Full shows this same sound as modules and wires, to change what goes

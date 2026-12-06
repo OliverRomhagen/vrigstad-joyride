@@ -13,6 +13,9 @@ export const KIND = {
   ENVELOPE: 'envelope',
   LFO: 'lfo',
   INPUT: 'input',
+  // ahead of #1092's format, which has none of these two yet: the studio tries them before the format takes them
+  DELAY: 'delay',
+  SHAPER: 'shaper',
 };
 
 export const OUTPUT = { SIGNAL: 'signal', CONTROL: 'control' };
@@ -33,6 +36,10 @@ export const KNOB = {
   TO_MIN: 'to-min',
   TO_MAX: 'to-max',
   SMOOTH_S: 'smooth-s',
+  TIME_S: 'time-s',
+  FEEDBACK: 'feedback',
+  MIX: 'mix',
+  DRIVE: 'drive',
 };
 
 export const WAVE = { SINE: 'sine', TRIANGLE: 'triangle', SAW: 'sawtooth', SQUARE: 'square' };
@@ -249,6 +256,59 @@ export const MODULE_KINDS = {
       input: choice('input', GAME_INPUT, GAME_INPUT.SPEED, 'which value from the game'),
       curve: choice('curve', CURVE, CURVE.LINEAR, 'exponential suits pitch, linear the rest'),
     },
+  },
+  [KIND.DELAY]: {
+    help: 'an echo: what comes in, again after a moment, and again quieter with feedback',
+    signalIn: true,
+    output: OUTPUT.SIGNAL,
+    knobs: {
+      // short times are a comb filter (metal, a tube); 0.08 to 0.15 s a slapback off a house; longer, an echo
+      [KNOB.TIME_S]: {
+        field: 'timeS',
+        unit: 's',
+        min: 0.001,
+        max: 2,
+        default: 0.25,
+        help: 'how long until it comes back: a few ms ring like metal, 0.1 s is a wall, 0.4 s an echo',
+        wireable: true,
+      },
+      [KNOB.FEEDBACK]: {
+        field: 'feedback',
+        unit: '×',
+        min: 0,
+        max: 0.95,
+        default: 0.35,
+        help: 'how much of each echo comes back again: 0 is one echo, near 1 rings on',
+        wireable: true,
+      },
+      [KNOB.MIX]: {
+        field: 'mix',
+        unit: '×',
+        min: 0,
+        max: 1,
+        default: 0.3,
+        help: 'how much echo against the sound itself: 0 is dry, 1 is only the echo',
+        wireable: false,
+      },
+    },
+    choices: {},
+  },
+  [KIND.SHAPER]: {
+    help: 'grit: rounds the loud parts off, so the sound gets rough and buzzy',
+    signalIn: true,
+    output: OUTPUT.SIGNAL,
+    knobs: {
+      [KNOB.DRIVE]: {
+        field: 'drive',
+        unit: '×',
+        min: 0,
+        max: 1,
+        default: 0.3,
+        help: 'how hard it is pushed: 0 leaves it clean, 1 is a fuzz',
+        wireable: false,
+      },
+    },
+    choices: {},
   },
 };
 

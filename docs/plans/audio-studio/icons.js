@@ -2,6 +2,7 @@
 import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
 import Funnel from '@lucide/svelte/icons/funnel';
 import Gauge from '@lucide/svelte/icons/gauge';
+import Repeat from '@lucide/svelte/icons/repeat';
 import TrendingDown from '@lucide/svelte/icons/trending-down';
 import TrendingUp from '@lucide/svelte/icons/trending-up';
 import Volume2 from '@lucide/svelte/icons/volume-2';
@@ -12,6 +13,7 @@ export const ICONS = {
   'audio-waveform': AudioWaveform,
   funnel: Funnel,
   gauge: Gauge,
+  repeat: Repeat,
   'trending-down': TrendingDown,
   'trending-up': TrendingUp,
   'volume-2': Volume2,

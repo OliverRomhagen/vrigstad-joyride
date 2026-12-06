@@ -1513,3 +1513,62 @@ button.tag {
 .simple-changed .btn + .btn {
   margin-left: 6px;
 }
+
+/* Save: a name and a button, then the sounds saved in this browser */
+.save-pop {
+  width: min(300px, calc(100vw - 32px));
+}
+.save-pop label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.save-row {
+  display: flex;
+  gap: 6px;
+}
+.save-row input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+}
+.save-head {
+  margin: 10px 0 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.save-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.save-list li {
+  display: grid;
+  grid-template-columns: 1fr auto 28px;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.save-list .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 13px var(--body);
+  text-align: left;
+  cursor: pointer;
+}
+.save-list span {
+  color: var(--dim);
+  font-size: 12px;
+}
+@media (hover: hover) {
+  .save-list .link:hover {
+    color: var(--gold);
+  }
+}

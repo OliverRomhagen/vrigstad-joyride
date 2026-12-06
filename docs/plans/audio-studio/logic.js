@@ -80,7 +80,7 @@ export function wireRefusal(patch, from, to, socket) {
 }
 
 // ---------- sliders: a knob's range and how its slider is spread over it ----------
-const TAPER = { LINEAR: 'linear', LOG: 'log', CUBE: 'cube', SIGNED: 'signed' };
+export const TAPER = { LINEAR: 'linear', LOG: 'log', CUBE: 'cube', SIGNED: 'signed' };
 /** a slider's steps: fine enough for a pitch on a log taper */
 export const SLIDER_STEPS = 1000;
 
@@ -249,7 +249,13 @@ const objectCode = obj =>
     .join(', ')} }`;
 
 export function patchCode(patch, id) {
-  const camel = id.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+  // a name someone typed ("My zap 2") becomes an identifier: myZap2
+  const words = id
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const joined = words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w)).join('') || 'sound';
+  const camel = /^[0-9]/.test(joined) ? `sound${joined}` : joined;
   const lines = [`export const ${camel} = definePatch({`, '  modules: {'];
   for (const name of ordered(patch)) lines.push(`    ${keyOf(name)}: ${objectCode(patch.modules[name])},`);
   lines.push('  },', '  wires: [');
@@ -276,3 +282,35 @@ export function newModule(kind) {
   for (const k of Object.values(spec.knobs)) m[k.field] = k.default;
   return m;
 }
+
+// ---------- Simple controls for any sound: a board's macros, or each module's main knob ----------
+/** every knob a macro moves is in the patch: a module Full removed hides the macros that moved it */
+export const macroFits = (patch, macro) =>
+  macro.targets.every(t => patch.modules[t.module] && MODULE_KINDS[patch.modules[t.module].kind].knobs[t.knob]);
+
+/** where a macro sits, 0 to 1, read back from its first knob: Simple, Full and the board always agree */
+export function macroShare(patch, macro) {
+  const t = macro.targets[0];
+  const sc = scaleOf(patch, t.module, t.knob);
+  const a = toShare(t.from, sc);
+  const b = toShare(t.to, sc);
+  const v = toShare(knobValue(patch.modules[t.module], t.knob), sc);
+  return a === b ? 0 : Math.min(1, Math.max(0, (v - a) / (b - a)));
+}
+
+/** each knob's value for a macro at `share`, along that knob's own slider, so a pitch moves on a log scale */
+export const macroValues = (patch, macro, share) =>
+  macro.targets.map(t => {
+    const sc = scaleOf(patch, t.module, t.knob);
+    const a = toShare(t.from, sc);
+    return { module: t.module, knob: t.knob, value: fromShare(a + (toShare(t.to, sc) - a) * share, sc) };
+  });
+
+/** for a sound with no macros: each module's first knob that is its own, in signal order (game inputs left out) */
+export const mainKnobs = patch =>
+  ordered(patch).flatMap(name => {
+    const m = patch.modules[name];
+    if (m.kind === KIND.INPUT) return [];
+    const knob = Object.keys(MODULE_KINDS[m.kind].knobs).find(k => !isReplaced(patch, name, k));
+    return knob ? [{ name, knob }] : [];
+  });

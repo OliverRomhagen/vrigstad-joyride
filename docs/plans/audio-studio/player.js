@@ -39,6 +39,20 @@ function mapInput(m, share) {
   return lo + (hi - lo) * share;
 }
 
+/**
+ * the shaper's curve: tanh(k·x) scaled back to ±1, so pushing harder rounds the loud parts off without getting louder.
+ * Drive 0 is a straight line (clean), 1 is k = 50, a fuzz.
+ */
+function driveCurve(drive) {
+  const curve = new Float32Array(1025);
+  const k = 1 + drive * 49;
+  for (let i = 0; i < curve.length; i++) {
+    const x = (i / (curve.length - 1)) * 2 - 1;
+    curve[i] = drive <= 0 ? x : Math.tanh(k * x) / Math.tanh(k);
+  }
+  return curve;
+}
+
 const noiseBuffers = new WeakMap();
 function noiseBuffer(ctx, colour) {
   let byColour = noiseBuffers.get(ctx);
@@ -164,6 +178,33 @@ class Voice {
         this.inputs.push({ m, value });
         return { out: value, params: {} };
       }
+      case KIND.DELAY: {
+        // dry and wet side by side; the echo feeds back into itself through a gain, which Web Audio allows only
+        // with a delay in the loop, as here
+        const input = new GainNode(ctx);
+        const out = new GainNode(ctx);
+        const mix = val(KNOB.MIX);
+        const dry = new GainNode(ctx, { gain: 1 - mix });
+        const wet = new GainNode(ctx, { gain: mix });
+        const delay = new DelayNode(ctx, { maxDelayTime: 2, delayTime: val(KNOB.TIME_S) });
+        const feedback = new GainNode(ctx, { gain: val(KNOB.FEEDBACK) });
+        input.connect(dry).connect(out);
+        input.connect(delay).connect(wet).connect(out);
+        delay.connect(feedback).connect(delay);
+        return {
+          in: input,
+          out,
+          params: { [KNOB.TIME_S]: delay.delayTime, [KNOB.FEEDBACK]: feedback.gain },
+          dry,
+          wet,
+        };
+      }
+      case KIND.SHAPER: {
+        const input = new GainNode(ctx);
+        const shaper = new WaveShaperNode(ctx, { curve: driveCurve(val(KNOB.DRIVE)), oversample: '4x' });
+        input.connect(shaper);
+        return { in: input, out: shaper, params: {}, shaper };
+      }
     }
     throw new Error(`no builder for the kind ${m.kind}`);
   }
@@ -254,6 +295,15 @@ class Voice {
     if (m.kind === KIND.OSCILLATOR && (knob === KNOB.DETUNE_CENTS || knob === KNOB.RATIO)) {
       const cents = knobValue(m, KNOB.DETUNE_CENTS) + 1200 * Math.log2(knobValue(m, KNOB.RATIO));
       node.osc.detune.setTargetAtTime(cents, now, GLIDE_S);
+      return true;
+    }
+    if (knob === KNOB.MIX && node.wet) {
+      node.dry.gain.setTargetAtTime(1 - value, now, GLIDE_S);
+      node.wet.gain.setTargetAtTime(value, now, GLIDE_S);
+      return true;
+    }
+    if (knob === KNOB.DRIVE && node.shaper) {
+      node.shaper.curve = driveCurve(value);
       return true;
     }
     const param = node.params[knob];

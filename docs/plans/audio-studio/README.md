@@ -14,7 +14,7 @@ Start with the volume low: a soft clip stops anything past full scale, but headp
 
 Three tabs under the title show the same sound three ways:
 
-- **Simple:** a fixed synth with no wiring, as a classic synth plugin is: two tones and a noise, a filter with a sweep, a volume envelope, a pitch bend, a wobble, and a pitch that can follow a game value. Every knob is a slider, with its own starting boards (Laser, Blip, Thud, Whoosh, Ping, Hum, Alarm, Plain). It is built as an ordinary patch (`simple.js`), so it plays and copies like any other.
+- **Simple:** sliders for every sound. A synth sound (Laser, Blip, Thud, Whoosh, Ping, Hum, Alarm, Plain) shows the synth: two tones and a noise with grit, a filter with a sweep, an echo, a volume envelope, a pitch bend, a wobble, and a pitch that can follow a game value, built as an ordinary patch (`simple.js`). Any other sound shows its main controls, as Logic's Smart Controls do: each rack board has a handful (the engine's idle and top pitch, roughness, exhaust boom, combustion, wind…), each moving several knobs together and read back from the patch, so Simple, Full and the board always agree. A sound built by hand gets each module's main knob. One board menu serves every tab: Synth, Rack, and My sounds.
 - **Full:** the rack below, with every module and wire. Opening it from Simple keeps the sound, so it is also the way to see how the synth is wired and change it; going back to Simple returns to the synth's own sliders.
 - **Board (early):** the patch drawn as modules on a board, with a cable from each output to the socket it plugs into, solid for sound and dashed for what moves a knob. Drag from an output to a socket to wire, pick a cable up by its socket to move or unplug it, drag a module by its name; the sockets a cable can go to light up while it is in hand. Knob values are set in Full, and wiring by dragging is pointer-only: Full wires the same patch from the keyboard.
 
@@ -45,6 +45,8 @@ The logic is plain JavaScript with no DOM, so the game's studio (#581) can take 
 - `studio.svelte.js`: the store, a class with `$state` fields: the patch, the modes, playing, Undo, Mutate, Drive and Copy. Every view reads it and calls it.
 - `ui/`: the components, one per part of the window (`App`, `Simple`, `Rack` with `SignalMap`, `Module` and `KnobRow`, `Board`, `Mix`, `Inputs`, `Transport`, `Scope`, `Help`), and `studio.css`, one sheet for the page.
 - `help.js`: the notes the question marks open.
+- `saved.js`: the sounds saved in this browser, in IndexedDB.
+- The kinds include two the format doesn't have yet: **delay** (an echo with feedback, its time and feedback wireable, and a mix) and **shaper** (grit, a waveshaper with a drive). The siren's street slapback and the buzzer's rasp use them; #1092's format would take them as kinds of its own.
 
 ## How close the sounds get
 
@@ -54,13 +56,13 @@ The sound designer tuned every starting board toward the real thing, with the mo
 - **The siren** is a Swedish-style electronic wail, 600 to 1400 Hz over 4.3 s, through a horn speaker's band. From memory: compare it with a recording of a Polisen utryckning.
 - **The crash** layers a crumple, a thump, metal ringing at a panel's inharmonic modes and glass after it; **the kiosk bell** is a two-note door chime with a chime bar's partials (1, 2.76 and 5.4 times the note) and a strike.
 
-Where the modules stop: hits that should be random (a crumple, glass, an engine's grit) come from square LFOs at rates that don't divide into each other, which is regular if you listen for it, and Simple's fixed ranges can't reach a bell's 2.76 partial or a real rev range. **A delay module with feedback, and its time wireable, closes most of the gap:** a comb filter for metal and bells, a slapback echo between houses, and a moving delay for Doppler and chorus. A waveshaper, for grit and the buzzer, would come second. Both are kinds for #1092's format first, then here.
+Where the modules stop: hits that should be random (a crumple, glass, an engine's grit) come from square LFOs at rates that don't divide into each other, which is regular if you listen for it, and Simple's fixed ranges can't reach a bell's 2.76 partial or a real rev range. **A delay with feedback, its time wireable, closes most of the gap:** a comb filter for metal and bells, a slapback echo between houses, and a moving delay for Doppler and chorus; a waveshaper adds grit. Both are here now as the `delay` and `shaper` kinds, ahead of #1092's format: the siren and the buzzer use them, and the rest of the boards don't yet.
 
 ## What it leaves out
 
 - **No checks.** A patch built here isn't run through #1092's `checkPatch`, so the rack can make a knob go out of range through a wire, or a one-shot with no envelope (it plays for a second).
 - **Not in the game.** It can't follow your car, and nothing it makes is heard in the game until the patch is pasted into the code.
-- **Not saved.** Copy is the way to keep a sound; a reload starts over.
+- **Saved in this browser only.** Save keeps a sound in IndexedDB under a name (the same name replaces it), and the board menu lists it under My sounds; the save popover loads and deletes them. Another browser, another device or cleared site data doesn't have them: Copy is still the way to put a sound in the game.
 - **One stylesheet.** `studio.css` came over from the plain page whole; in the game each component keeps its own styles.
 - **The phone drawer** shows the rack, Play, Mutate and Undo, and hides the input sliders: drive to move the engine. Repeat, Mutate's amount and the mix are desktop only.
 - **No commands.** In the game, every action in the rack runs a `sound` or `tune set` command (decision 1 below); here they change the patch directly.

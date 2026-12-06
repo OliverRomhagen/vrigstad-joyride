@@ -5,8 +5,19 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { BOARDS } from './boards.js';
 import { GAME_INPUT, isShelfQ, KIND, KNOB, knobValue, MODULE_KINDS, OUT, SHELF_Q_MAX } from './kinds.js';
-import { fromShare, isReplaced, newModule, patchCode, scaleOf, taperFor, toShare } from './logic.js';
+import {
+  fromShare,
+  isReplaced,
+  macroFits,
+  macroValues,
+  newModule,
+  patchCode,
+  scaleOf,
+  taperFor,
+  toShare,
+} from './logic.js';
 import { Player, patchLength } from './player.js';
+import { deleteSound, listSounds, saveSound } from './saved.js';
 import { buildSimplePatch, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
 /** the three ways to build a sound: a fixed synth with sliders only, the rack of modules and wires, and the board */
@@ -31,12 +42,22 @@ const SIMPLE_KNOBS = SIMPLE_SECTIONS.flatMap(sec => sec.knobs);
 const sameSound = (a, b) =>
   JSON.stringify([a.modules, a.wires, a.isLoop]) === JSON.stringify([b.modules, b.wires, b.isLoop]);
 const clone = v => structuredClone(v);
+/** a saved sound's id in the board menu, apart from the boards' own */
+export const SAVED = 'saved:';
+const NO_STORAGE =
+  'This browser keeps nothing for this page (a private window, or site data blocked): Copy is the way to keep a sound.';
 
 export class Studio {
   mode = $state(MODE.SIMPLE);
   boardId = $state(SIMPLE_BOARDS[0].id);
   /** the Simple board the synth started from, kept while Full and the board pick their own */
   simpleId = $state(SIMPLE_BOARDS[0].id);
+  /** the sound is the Simple synth's, built from its settings; otherwise it is a rack patch */
+  isSynth = $state(true);
+  /** the rack board a sound came from, saved or not: its Simple controls */
+  originId = $state(null);
+  /** the sounds saved in this browser, newest first */
+  saved = $state.raw([]);
   /** the Simple synth's settings; its patch is built from them after every change */
   simple = $state(clone(SIMPLE_BOARDS[0].params));
   patch = $state(buildSimplePatch(SIMPLE_BOARDS[0].params));
@@ -82,16 +103,20 @@ export class Studio {
   constructor() {
     this.loadBoard(SIMPLE_BOARDS[0].id);
     this.undoStep = null;
+    this.refreshSaved();
   }
 
+  /** every board, the synth's and the rack's, in one list for every tab */
   get boards() {
-    return this.mode === MODE.SIMPLE ? SIMPLE_BOARDS : BOARDS;
+    return [...SIMPLE_BOARDS, ...BOARDS];
   }
   get board() {
     return this.boards.find(b => b.id === this.boardId);
   }
-  get simpleName() {
-    return SIMPLE_BOARDS.find(b => b.id === this.simpleId)?.name ?? this.simpleId;
+  /** the Simple controls of a rack sound: its board's macros whose knobs are all still in the patch */
+  get macros() {
+    const origin = BOARDS.find(b => b.id === this.originId);
+    return (origin?.macros ?? []).filter(m => macroFits(this.patch, m));
   }
   get usedInputs() {
     return Object.values(GAME_INPUT).filter(i =>
@@ -113,6 +138,8 @@ export class Studio {
       mode: this.mode,
       simple: this.simple,
       simpleId: this.simpleId,
+      isSynth: this.isSynth,
+      originId: this.originId,
     });
   }
   undo() {
@@ -126,9 +153,10 @@ export class Studio {
       mode: was.mode,
       simple: was.simple,
       simpleId: was.simpleId,
+      isSynth: was.isSynth,
+      originId: was.originId,
     });
-    this.simpleChanged =
-      this.mode === MODE.SIMPLE && !sameSound($state.snapshot(this.patch), buildSimplePatch(this.simple));
+    this.simpleChanged = this.isSynth && !sameSound($state.snapshot(this.patch), buildSimplePatch(this.simple));
     this.changed.clear();
     this.edited('Back one step.');
     this.audition();
@@ -230,41 +258,98 @@ export class Studio {
     return true;
   }
 
-  // ---------- boards and modes ----------
+  // ---------- boards, saved sounds and modes ----------
+  /** loads a board, or a saved sound, into whichever tab is open: a synth board or a rack board, in any tab */
   loadBoard(id) {
+    if (id.startsWith(SAVED)) return this.loadSaved(id.slice(SAVED.length));
     const board = this.boards.find(b => b.id === id);
-    if (!board) return; // the line for a sound carried over from Simple: it is already loaded
+    if (!board) return;
+    const synth = !!board.params;
+    this.#load({
+      boardId: id,
+      isSynth: synth,
+      originId: synth ? null : id,
+      simple: synth ? clone(board.params) : null,
+      patch: synth ? buildSimplePatch(board.params) : clone(board.patch),
+    });
+    this.status = `${board.name}: ${board.what}. ${this.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: it plays again each time you let go of a slider.'}`;
+  }
+  #load({ boardId, isSynth, originId, simple, patch }) {
     this.remember();
     const wasLooping = this.looping;
     this.stopAll();
-    this.boardId = id;
-    this.boardPos = {};
+    Object.assign(this, { boardId, isSynth, originId, patch, boardPos: {} });
+    if (simple) {
+      this.simple = simple;
+      this.simpleId = boardId;
+    }
+    this.simpleChanged = false;
     this.changed.clear();
     this.open.clear();
     this.wiring.clear();
-    this.simpleChanged = false;
-    if (this.mode === MODE.SIMPLE) {
-      this.simpleId = id;
-      this.simple = clone(board.params);
-      this.patch = buildSimplePatch(board.params);
-      this.locks.clear();
-    } else {
-      this.patch = clone(board.patch);
-      // a game input's mapping is the sound's contract with the game: Mutate leaves it alone until you unlock it
-      this.locks.clear();
-      for (const [n, m] of Object.entries(this.patch.modules))
-        if (m.kind === KIND.INPUT) for (const k of Object.keys(MODULE_KINDS[m.kind].knobs)) this.locks.add(`${n}.${k}`);
-    }
+    // a game input's mapping is the sound's contract with the game: Mutate leaves it alone until you unlock it
+    this.locks.clear();
+    for (const [n, m] of Object.entries(this.patch.modules))
+      if (m.kind === KIND.INPUT) for (const k of Object.keys(MODULE_KINDS[m.kind].knobs)) this.locks.add(`${n}.${k}`);
     this.copied = false;
     this.copyText = '';
-    this.status = `${board.name}: ${board.what}. ${this.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: it plays again each time you let go of a knob.'}`;
     if (wasLooping && this.patch.isLoop) this.play();
   }
   newSound() {
     this.loadBoard(this.mode === MODE.SIMPLE ? 'plain' : 'empty');
   }
 
-  /** Simple to Full or the board keeps the sound; back to Simple returns to the synth's own sliders */
+  async refreshSaved() {
+    try {
+      this.saved = await listSounds();
+    } catch {
+      this.saved = [];
+    }
+  }
+  /** saves the sound under a name, in this browser; the same name again replaces it */
+  async save(name) {
+    const clean = name.trim();
+    if (!clean) return;
+    const synthOwn = this.isSynth && !this.simpleChanged;
+    try {
+      await saveSound({
+        name: clean,
+        savedAt: Date.now(),
+        isSynth: synthOwn,
+        originId: this.originId,
+        simple: synthOwn ? $state.snapshot(this.simple) : null,
+        patch: $state.snapshot(this.patch),
+      });
+      await this.refreshSaved();
+      this.boardId = SAVED + clean;
+      this.status = `Saved “${clean}” in this browser. It is in the board menu, under My sounds.`;
+    } catch {
+      this.status = NO_STORAGE;
+    }
+  }
+  loadSaved(name) {
+    const sound = this.saved.find(x => x.name === name);
+    if (!sound) return;
+    this.#load({
+      boardId: SAVED + name,
+      isSynth: sound.isSynth,
+      originId: sound.originId,
+      simple: sound.isSynth ? clone(sound.simple) : null,
+      patch: clone(sound.patch),
+    });
+    this.status = `“${name}”, saved ${new Date(sound.savedAt).toLocaleString()}.`;
+  }
+  async deleteSaved(name) {
+    try {
+      await deleteSound(name);
+      await this.refreshSaved();
+      this.status = `Deleted “${name}” from this browser.`;
+    } catch {
+      this.status = NO_STORAGE;
+    }
+  }
+
+  /** Simple shows any sound: the synth's own sliders for a synth sound, its main controls for any other */
   switchMode(mode) {
     if (mode === this.mode) return;
     this.remember();
@@ -273,15 +358,16 @@ export class Studio {
     this.mode = mode;
     this.changed.clear();
     if (mode === MODE.SIMPLE) {
-      const synth = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
-      this.simpleChanged = from !== MODE.SIMPLE && !sameSound($state.snapshot(this.patch), synth);
-      if (this.simpleChanged) {
-        this.status = 'This sound was changed in Full or on the board, so Simple can’t show it.';
-      } else {
-        this.boardId = this.simpleId;
-        this.patch = synth;
-        this.status = 'Simple: the synth as you left it.';
+      if (this.isSynth) {
+        const synth = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+        this.simpleChanged = !sameSound($state.snapshot(this.patch), synth);
+        if (!this.simpleChanged) this.patch = synth;
       }
+      this.status = this.simpleChanged
+        ? 'This synth sound was changed in Full or on the board: Simple shows its main controls.'
+        : this.isSynth
+          ? 'Simple: the synth as you left it.'
+          : 'Simple: the main controls of this sound, each moving several of its knobs.';
     } else if (mode === MODE.BOARD) {
       this.status =
         'Board: drag from an output to a socket to wire; pick a cable up by its socket to move or remove it.';
@@ -290,7 +376,13 @@ export class Studio {
       this.wiring.clear();
       this.status = 'Full: the same sound as modules and wires. The signal map shows what goes where.';
     }
-    if (from === MODE.SIMPLE) this.locks.clear();
+    if (from === MODE.SIMPLE && this.isSynth) this.locks.clear();
+  }
+
+  /** a Simple control: every knob it moves, each along its own slider; a playing loop follows */
+  setMacro(macro, share) {
+    for (const { module, knob, value } of macroValues($state.snapshot(this.patch), macro, share))
+      this.setKnob(module, knob, value);
   }
 
   toggleLoop() {
@@ -309,6 +401,8 @@ export class Studio {
     this.remember();
     this.stopAll();
     this.simpleChanged = false;
+    this.isSynth = true;
+    this.originId = null;
     this.boardId = this.simpleId;
     this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
     this.edited('Back to the synth’s own sliders. Undo brings the changed sound back.');
@@ -438,7 +532,7 @@ export class Studio {
     const step = (value, sc) =>
       fromShare(Math.min(1, Math.max(0, toShare(value, sc) + (Math.random() * 2 - 1) * reach)), sc);
     let locked = 0;
-    if (this.mode === MODE.SIMPLE) {
+    if (this.mode === MODE.SIMPLE && this.isSynth && !this.simpleChanged) {
       for (const spec of SIMPLE_KNOBS) {
         const value = step(this.simple[spec.key], taperFor(spec));
         if (value === this.simple[spec.key]) continue;
@@ -461,7 +555,7 @@ export class Studio {
           this.changed.add(key);
         }
     this.edited(
-      `Mutated ${this.changed.size} ${this.mode === MODE.SIMPLE ? 'sliders' : 'knobs'} by up to ${this.amount} %${locked ? `, ${locked} locked` : ''}. Undo goes back one step.`,
+      `Mutated ${this.changed.size} ${this.mode === MODE.SIMPLE && this.isSynth ? 'sliders' : 'knobs'} by up to ${this.amount} %${locked ? `, ${locked} locked` : ''}. Undo goes back one step.`,
     );
     this.audition();
   }
@@ -503,7 +597,7 @@ export class Studio {
 
   // ---------- copy as code ----------
   async copy() {
-    const code = patchCode($state.snapshot(this.patch), this.boardId);
+    const code = patchCode($state.snapshot(this.patch), this.boardId.replace(SAVED, ''));
     const asked = this.patch;
     try {
       await navigator.clipboard.writeText(code);
