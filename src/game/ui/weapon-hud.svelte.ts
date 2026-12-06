@@ -1,0 +1,54 @@
+// The weapons' buttons (#17): Fire and Aim at the front of the touch pad, and the weapon and ammo plates at the top
+// right. The weapons (../pickadoll.ts) set what they show here, and pass in what each one does;
+// ./FireAimButtons.svelte, ./WeaponButton.svelte and ./AmmoButton.svelte draw them.
+import type { LucideIcon } from '@lucide/svelte';
+import { mount } from 'svelte';
+import AmmoButton from './AmmoButton.svelte';
+import FireAimButtons from './FireAimButtons.svelte';
+import WeaponButton from './WeaponButton.svelte';
+
+/** The letters on the buttons, which they also announce as their shortcuts. */
+export interface WeaponKeyLabels {
+  fire: string;
+  aim: string;
+  weapon: string;
+  ammo: string;
+}
+
+/** Where the buttons go and what they do. */
+export interface WeaponHudDeps {
+  pad: HTMLElement; // the touch pad
+  plates: HTMLElement; // the HUD's column at the top right
+  keys: WeaponKeyLabels;
+  holdTrigger: (button: HTMLElement) => void; // the trigger is held while Fire is
+  toggleAim: () => void;
+  holdWheel: () => void; // the weapon button went down: the wheel opens if it stays down
+  isWheelHeld: () => boolean; // false once the game let go of the hold (the pause, a menu), whatever the finger did
+  pointWheel: (dx: number, dy: number, isTouch: boolean) => void; // a drag from the weapon button, in pixels, by a finger or not
+  letGoWheel: (byPlayer: boolean) => void; // let go: false when the touch was cancelled, so nothing is picked
+  nextWeapon: () => void; // a click from the keyboard, which has no pointer to hold
+  nextAmmo: () => void;
+  refocus: () => void; // back to the view, so the keys keep working
+}
+
+/** An ammo as its button shows it. */
+export interface AmmoLabel {
+  name: string;
+  icon: LucideIcon;
+}
+
+/** What the buttons show, which the weapons set. */
+export class WeaponHud {
+  weapon: string;
+  ammo: AmmoLabel;
+  isAimKept = $state(false);
+
+  constructor(deps: WeaponHudDeps, weapon: string, ammo: AmmoLabel) {
+    this.weapon = $state(weapon);
+    this.ammo = $state.raw(ammo); // replaced whole, never changed in place
+    deps.pad.classList.add('lab'); // four buttons: index.html stacks them on a narrow phone
+    mount(FireAimButtons, { target: deps.pad, anchor: deps.pad.firstChild ?? undefined, props: { hud: this, deps } });
+    mount(WeaponButton, { target: deps.plates, props: { hud: this, deps } });
+    mount(AmmoButton, { target: deps.plates, props: { hud: this, deps } }); // after the weapon's, as mount appends
+  }
+}
