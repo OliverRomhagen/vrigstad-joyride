@@ -610,8 +610,8 @@ const DOG_AT = [0.55, 0, 0.15];
 // anywhere (Swedish police lights are blue), badges in steel, never gold, made up, with no real crest or lettering. The
 // gear is village-built: tape and hose clamps, nothing tactical-shiny. The uniform stays the same at every star; what's
 // added is protection, so a player reads the threat from the gear.
-const NAVY = '#2c3a5c',
-  NAVY_LEGS = '#283450',
+const NAVY = '#33426a', // lifted off the ink: no large dark area darker than #3a3d44
+  NAVY_LEGS = '#2f3b5c',
   REFLEX = '#d6ec3c',
   CHECK = '#2f62b8',
   STEEL = '#b8bcc0',
@@ -656,6 +656,7 @@ const SERGE = '#3a3f55',
 const CITY_LEGS: BoxPart[] = [
   [0.17, 0.86, 0.2, 0, -0.43, 0, NAVY_LEGS],
   [0.2, 0.14, 0.3, 0, -0.93, 0.04, '#1b1b1b'],
+  [0.21, 0.04, 0.31, 0, -0.98, 0.04, CHECK], // the force's blue sole stripe
 ];
 
 interface Body {
@@ -1384,6 +1385,7 @@ const BODIES: Record<AnyKind, Body> = {
     leg: [
       [0.23, 0.62, 0.25, 0, -0.31, 0, NAVY_LEGS],
       [0.25, 0.14, 0.32, 0, -0.69, 0.04, '#1b1b1b'],
+      [0.26, 0.04, 0.33, 0, -0.74, 0.04, CHECK], // the force's blue sole stripe
     ],
     body: [
       [0.58, 0.14, 0.36, 0, 0.8, 0, NAVY_LEGS],
@@ -1395,17 +1397,20 @@ const BODIES: Record<AnyKind, Body> = {
       ...checks(0.64, 1.06, -0.225),
       [0.06, 0.07, 0.01, 0.16, 1.27, 0.225, STEEL], // the badge
       [0.17, 0.54, 0.2, 0.39, 1.12, 0, NAVY], // the left arm, down,
-      [0.11, 0.1, 0.12, 0.39, 0.82, 0, SKIN],
+      [0.1, 0.11, 0.08, 0.39, 0.79, 0.01, SKIN_SHADE], // mittens, a shade darker than the face
       [0.17, 0.3, 0.2, -0.39, 1.24, 0, NAVY], // the right, up with the speed gun
       [0.13, 0.11, 0.3, -0.36, 1.1, 0.2, NAVY],
-      [0.12, 0.1, 0.12, -0.34, 1.12, 0.38, SKIN],
+      [0.1, 0.11, 0.08, -0.34, 1.12, 0.37, SKIN_SHADE],
       [0.09, 0.12, 0.2, -0.34, 1.2, 0.42, '#e8e4d8'], // the speed gun,
       [0.07, 0.07, 0.01, -0.34, 1.21, 0.525, '#151515'], // its lens,
       [0.1, 0.13, 0.03, -0.34, 1.2, 0.36, STEEL], // and the hose clamp
       [0.13, 0.05, 0.13, 0, 1.405, 0, SKIN],
       [0.28, 0.26, 0.27, 0, 1.56, 0, SKIN],
       [0.29, 0.08, 0.06, 0, 1.61, -0.12, '#8b8378'], // grey at the back of his head
-      [0.2, 0.05, 0.03, 0, 1.5, 0.15, '#8b8378'], // the moustache
+      [0.2, 0.05, 0.03, 0, 1.5, 0.15, '#8b8378'], // the moustache,
+      ...mirrored([0.04, 0.04, 0.03, 0.11, 1.52, 0.15, '#8b8378']), // its ends up: a smile
+      [0.09, 0.09, 0.09, 0.2, 0.75, 0.25, CREAM], // Wagge's fuzzy dice off his rear-view mirror,
+      [0.09, 0.09, 0.09, 0.27, 0.7, 0.27, CREAM], // confiscated
       [0.29, 0.04, 0.28, 0, 1.7, 0, REFLEX], // the cap: its band,
       [0.34, 0.07, 0.34, 0, 1.755, -0.01, NAVY], // the crown, wider than the head,
       [0.24, 0.02, 0.1, 0, 1.69, 0.18, '#1b1b1b'], // the visor,
@@ -1422,10 +1427,10 @@ const BODIES: Record<AnyKind, Body> = {
     body: [
       ...CITY_TORSO,
       [0.13, 0.56, 0.16, 0.31, 1.24, 0, NAVY], // the left arm, down,
-      [0.1, 0.1, 0.11, 0.31, 0.92, 0, SKIN],
+      [0.1, 0.11, 0.08, 0.31, 0.905, 0.01, SKIN_SHADE],
       [0.13, 0.26, 0.16, -0.31, 1.39, 0.02, NAVY], // the right, up with the map
       [0.11, 0.11, 0.22, -0.33, 1.3, 0.14, NAVY],
-      [0.1, 0.14, 0.1, -0.36, 1.4, 0.24, SKIN],
+      [0.1, 0.11, 0.08, -0.36, 1.42, 0.25, SKIN_SHADE],
       [0.36, 0.3, 0.015, -0.38, 1.55, 0.3, '#efe8d6'], // the map,
       [0.008, 0.3, 0.01, -0.38, 1.55, 0.31, '#cfc6b0'], // its fold,
       [0.24, 0.025, 0.01, -0.36, 1.57, 0.31, CHECK], // the route he's lost on,
@@ -1446,17 +1451,25 @@ const BODIES: Record<AnyKind, Body> = {
     body: [
       ...CITY_TORSO,
       [0.13, 0.56, 0.16, -0.31, 1.24, 0, NAVY], // the right arm, down,
-      [0.1, 0.1, 0.11, -0.31, 0.92, 0, SKIN],
+      [0.1, 0.11, 0.08, -0.31, 0.905, 0.01, SKIN_SHADE],
       [0.13, 0.26, 0.16, 0.31, 1.39, 0, NAVY], // the left, forward to the shield
       [0.11, 0.11, 0.24, 0.29, 1.2, 0.1, NAVY],
-      [0.1, 0.1, 0.1, 0.27, 1.2, 0.22, SKIN],
+      [0.1, 0.11, 0.08, 0.27, 1.2, 0.23, SKIN_SHADE],
       [0.48, 0.78, 0.04, 0.22, 1.12, 0.27, '#c9d6e2'], // the shield,
       [0.485, 0.06, 0.045, 0.22, 1.3, 0.27, REFLEX], // its band,
       [0.49, 0.03, 0.05, 0.22, 1.5, 0.27, '#a3a6ab'], // and gaffer along its edges
       [0.49, 0.03, 0.05, 0.22, 0.74, 0.27, '#a3a6ab'],
       [0.33, 0.2, 0.33, 0, 1.79, -0.01, NAVY], // the helmet,
       [0.335, 0.035, 0.335, 0, 1.7, -0.01, REFLEX],
-      [0.3, 0.12, 0.02, 0, 1.75, 0.17, '#9fb4c8'], // its visor
+      [0.3, 0.06, 0.02, 0, 1.85, 0.175, '#9fb4c8'], // its visor, pushed up,
+      [0.23, 0.05, 0.01, 0, 1.73, 0.13, '#1b1b1b'], // over the same shades as at two stars
+      [0.3, 0.06, 0.01, 0.22, 1.42, 0.295, '#6f8aa3'], // the shield's viewing slot
+      [0.12, 0.1, 0.01, 0.12, 1.0, 0.295, '#b45cff'], // gegga it caught,
+      [0.03, 0.12, 0.01, 0.12, 0.9, 0.295, '#b45cff'], // running,
+      [0.08, 0.14, 0.01, 0.32, 0.88, 0.295, '#22d3a0'],
+      [0.07, 0.06, 0.01, 0.19, 1.04, 0.295, '#b45cff'], // lumps, so they read as splats, not pins
+      [0.05, 0.05, 0.01, 0.06, 0.97, 0.295, '#b45cff'],
+      [0.05, 0.05, 0.01, 0.35, 0.96, 0.295, '#22d3a0'],
     ],
   },
   // The parking warden, who wishes he were police: their outline without their colour, the two tests as a joke.
@@ -1476,10 +1489,10 @@ const BODIES: Record<AnyKind, Body> = {
       [0.12, 0.16, 0.08, -0.24, 0.92, 0.04, '#3a3d42'], // the ticket printer,
       [0.06, 0.22, 0.01, -0.24, 0.75, 0.085, '#efe8d6'], // and a ticket curling out
       [0.1, 0.48, 0.12, 0.23, 1.14, 0, '#7a8088'],
-      [0.08, 0.08, 0.09, 0.23, 0.86, 0, SKIN],
+      [0.09, 0.1, 0.08, 0.23, 0.85, 0.01, CREAM], // the old constables' cream gloves: he copies the oldest police there is
       [0.1, 0.26, 0.12, -0.23, 1.25, 0, '#7a8088'], // the right arm, up with the pad
       [0.09, 0.09, 0.24, -0.22, 1.1, 0.12, '#7a8088'],
-      [0.08, 0.08, 0.08, -0.2, 1.1, 0.25, SKIN],
+      [0.09, 0.1, 0.08, -0.2, 1.1, 0.25, CREAM],
       [0.12, 0.16, 0.02, -0.14, 1.16, 0.29, '#efe8d6'],
       [0.08, 0.05, 0.08, 0, 1.415, 0, SKIN],
       [0.22, 0.24, 0.22, 0, 1.56, 0, SKIN],
@@ -1787,9 +1800,9 @@ const FACES: Record<AnyKind, Face | null> = {
     eyeH: 0.5,
     mouth: [0.2, 0.05, 0.18],
   },
-  [BodyKind.POLICE_LOCAL]: { brow: '#8b8378', browH: 0.04, eyeH: 0.5 }, // squinting at the readout; the moustache is his mouth
+  [BodyKind.POLICE_LOCAL]: { brow: '#8b8378', browH: 0.04, browDy: 0.01, eyeH: 0.75 }, // squinting at the readout; the moustache is his mouth
   [BodyKind.POLICE_CITY]: { eyes: false, brow: '#6b4a2e', browDy: -0.01, mouth: [0.2, 0.035, 0] }, // shades on, dead earnest
-  [BodyKind.POLICE_RIOT]: { eyes: false, mouth: [0.2, 0.035, 0] }, // behind the visor
+  [BodyKind.POLICE_RIOT]: { eyes: false, brow: '#6b4a2e', browDy: -0.01, mouth: [0.22, 0.04, 0] }, // behind the visor
   [BodyKind.P_VAKT]: { brow: '#5a4030', browCock: 0.015, mouth: [0.14, 0.04, 0.05] }, // one brow up: caught you
   [BodyKind.POLICE_DONK]: { brow: '#b8b2a8', browH: 0.03, browW: 0.22, browDy: 0.015, mouth: [0.14, 0.07, 0] }, // brows up, whistling
   // a content, chewing grin
