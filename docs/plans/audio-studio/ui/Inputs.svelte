@@ -3,6 +3,7 @@
   to accelerate through the gears, S to brake. Damage stays a slider.
 -->
 <script>
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Gauge from '@lucide/svelte/icons/gauge';
 import OctagonMinus from '@lucide/svelte/icons/octagon-minus';
 import { GAME_INPUT } from '../kinds.js';
@@ -28,28 +29,42 @@ const lift = which => () => studio.pedal(which, false);
 
 <div class={['inputs', { following: studio.driving }]}>
   <header>
-    Game inputs<Help key="inputs" />
+    <button
+      class="fold"
+      type="button"
+      aria-expanded={studio.inputsOpen}
+      onclick={() => (studio.inputsOpen = !studio.inputsOpen)}
+    >
+      <ChevronRight class="chev" />Game inputs
+      {#if !studio.inputsOpen}
+        <span class="folded">{studio.usedInputs.map(n => `${n} ${text(n)}`).join(' · ')}</span>
+      {/if}
+    </button>
+    <Help key="inputs" />
     <span class="seg">
       <button type="button" aria-pressed={!studio.driving} onclick={() => studio.setDriving(false)}>Sliders</button>
       <button type="button" aria-pressed={studio.driving} onclick={() => studio.setDriving(true)}>Drive</button>
     </span>
   </header>
-  {#each studio.usedInputs as name (name)}
-    <div class="row">
-      <label for="{uid}-{name}">{name}</label>
-      <input
-        id="{uid}-{name}"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(studio.inputs[name] * 100)}
-        aria-valuetext={text(name)}
-        disabled={studio.driving && name !== GAME_INPUT.DAMAGE}
-        oninput={e => studio.setInput(name, Number(e.currentTarget.value) / 100)}
-      >
-      <span>{text(name)}</span>
+  {#if studio.inputsOpen}
+    <div class="input-grid">
+      {#each studio.usedInputs as name (name)}
+        <div class="cell">
+          <div class="cell-top"><label for="{uid}-{name}">{name}</label><span>{text(name)}</span></div>
+          <input
+            id="{uid}-{name}"
+            type="range"
+            min="0"
+            max="100"
+            value={Math.round(studio.inputs[name] * 100)}
+            aria-valuetext={text(name)}
+            disabled={studio.driving && name !== GAME_INPUT.DAMAGE}
+            oninput={e => studio.setInput(name, Number(e.currentTarget.value) / 100)}
+          >
+        </div>
+      {/each}
     </div>
-  {/each}
+  {/if}
   {#if studio.driving}
     <div class="drive">
       <button

@@ -11,13 +11,13 @@ import Square from '@lucide/svelte/icons/square';
 import Undo2 from '@lucide/svelte/icons/undo-2';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
+import { fmt } from '../logic.js';
 import { MODE } from '../studio.svelte.js';
 import Board from './Board.svelte';
 import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
 import Mix from './Mix.svelte';
 import Rack from './Rack.svelte';
-import Scope from './Scope.svelte';
 import Simple from './Simple.svelte';
 import Transport from './Transport.svelte';
 
@@ -93,6 +93,8 @@ const selectAll = el => {
             type="button"
             role="tab"
             aria-selected={studio.mode === tab.mode}
+            disabled={tab.mode === MODE.BOARD && drawer}
+            title={tab.mode === MODE.BOARD && drawer ? 'The board needs a bigger screen than a phone' : ''}
             onclick={() => studio.switchMode(tab.mode)}
           >
             {tab.label}
@@ -112,7 +114,7 @@ const selectAll = el => {
           onchange={e => studio.loadBoard(e.currentTarget.value)}
         >
           {#if !studio.board}
-            <option value={studio.boardId}>From Simple: {studio.boardId}</option>
+            <option value={studio.boardId}>{studio.simpleName} (from Simple)</option>
           {/if}
           {#each studio.boards as board (board.id)}
             <option value={board.id}>{board.name}</option>
@@ -126,7 +128,7 @@ const selectAll = el => {
             : 'loop'}"
           onclick={() => studio.toggleLoop()}
         >
-          {studio.patch.isLoop ? 'Loop' : 'One-shot'}
+          {studio.patch.isLoop ? 'Loop' : `One-shot · ${fmt(studio.length, 's')}`}
         </button>
         <button class="btn wide" type="button" onclick={() => studio.newSound()}><Plus />New</button>
         <button class="btn wide" type="button" onclick={() => studio.copy()}>
@@ -187,8 +189,7 @@ const selectAll = el => {
       {/if}
 
       <Transport {studio} />
-      <Scope {studio} />
-      <p class="status" aria-live="polite">{studio.status}</p>
+      <p class="status" aria-live="polite" title={studio.status}>{studio.status}</p>
       <div class="grip" aria-hidden="true"></div>
     </div>
   {/if}

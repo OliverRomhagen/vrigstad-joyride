@@ -27,6 +27,9 @@ const START_INPUTS = {
 export const DRIVE = { ACCEL: 0.16, COAST: 0.05, GEARS: 3, TOP_KMH: 160 };
 
 const SIMPLE_KNOBS = SIMPLE_SECTIONS.flatMap(sec => sec.knobs);
+/** two patches make the same sound: the same modules, wires and loop, whatever their mix */
+const sameSound = (a, b) =>
+  JSON.stringify([a.modules, a.wires, a.isLoop]) === JSON.stringify([b.modules, b.wires, b.isLoop]);
 const clone = v => structuredClone(v);
 
 export class Studio {
@@ -59,6 +62,10 @@ export class Studio {
   /** the browser refused the clipboard: the code shows in a box to copy by hand */
   copyText = $state('');
   mapOpen = $state(true);
+  mixOpen = $state(false);
+  inputsOpen = $state(true);
+  /** back in Simple with a sound Full changed: Simple can't show it, so it says so instead of rebuilding it */
+  simpleChanged = $state(false);
   amount = $state(Math.round(MUTATE_START * 100));
   volume = $state(50);
 
@@ -82,6 +89,9 @@ export class Studio {
   }
   get board() {
     return this.boards.find(b => b.id === this.boardId);
+  }
+  get simpleName() {
+    return SIMPLE_BOARDS.find(b => b.id === this.simpleId)?.name ?? this.simpleId;
   }
   get usedInputs() {
     return Object.values(GAME_INPUT).filter(i =>
@@ -117,6 +127,8 @@ export class Studio {
       simple: was.simple,
       simpleId: was.simpleId,
     });
+    this.simpleChanged =
+      this.mode === MODE.SIMPLE && !sameSound($state.snapshot(this.patch), buildSimplePatch(this.simple));
     this.changed.clear();
     this.edited('Back one step.');
     this.audition();
@@ -230,6 +242,7 @@ export class Studio {
     this.changed.clear();
     this.open.clear();
     this.wiring.clear();
+    this.simpleChanged = false;
     if (this.mode === MODE.SIMPLE) {
       this.simpleId = id;
       this.simple = clone(board.params);
@@ -260,9 +273,15 @@ export class Studio {
     this.mode = mode;
     this.changed.clear();
     if (mode === MODE.SIMPLE) {
-      this.boardId = this.simpleId;
-      this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
-      this.status = 'Simple: the synth as you left it. Changes made in Full stay there: Undo brings them back.';
+      const synth = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+      this.simpleChanged = from !== MODE.SIMPLE && !sameSound($state.snapshot(this.patch), synth);
+      if (this.simpleChanged) {
+        this.status = 'This sound was changed in Full or on the board, so Simple can’t show it.';
+      } else {
+        this.boardId = this.simpleId;
+        this.patch = synth;
+        this.status = 'Simple: the synth as you left it.';
+      }
     } else if (mode === MODE.BOARD) {
       this.status =
         'Board: drag from an output to a socket to wire; pick a cable up by its socket to move or remove it.';
@@ -285,6 +304,16 @@ export class Studio {
   }
 
   // ---------- Simple: the synth's sliders ----------
+  /** Simple's way back from a sound Full changed: the synth's own sliders again, as one step for Undo */
+  startFromSliders() {
+    this.remember();
+    this.stopAll();
+    this.simpleChanged = false;
+    this.boardId = this.simpleId;
+    this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+    this.edited('Back to the synth’s own sliders. Undo brings the changed sound back.');
+  }
+
   /** a Simple slider moving: a playing loop follows it, or starts again when it is let go */
   setSimple(key, value) {
     this.simple[key] = value;

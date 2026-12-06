@@ -30,4 +30,4 @@ function draw(canvas) {
 }
 </script>
 
-<canvas id="scope" width="440" height="36" aria-hidden="true" {@attach draw}></canvas>
+<canvas id="scope" width="120" height="28" aria-hidden="true" {@attach draw}></canvas>

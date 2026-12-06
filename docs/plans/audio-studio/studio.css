@@ -246,9 +246,27 @@ svg.lucide {
 }
 
 /* the mix strip: what a sound is to the mix, the rest folded */
-.mix {
-  padding: 6px 10px 8px;
+/* the mix folds to one line: it matters when the sound is copied, not while it is tuned */
+.mix-bar {
+  position: relative;
   border-bottom: 1px solid var(--line);
+}
+.mix-bar > details > summary {
+  padding: 6px 36px 6px 10px;
+  color: var(--dim);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mix-bar > .help {
+  position: absolute;
+  top: 3px;
+  right: 8px;
+}
+.mix {
+  padding: 0 10px 8px;
   display: grid;
   grid-template-columns: auto 1fr auto 1fr;
   gap: 4px 8px;
@@ -271,8 +289,7 @@ svg.lucide {
   align-items: center;
 }
 .mix details {
-  /* beside the mix's question mark, which takes the last column */
-  grid-column: 1 / 4;
+  grid-column: 1 / -1;
   color: var(--dim);
 }
 .mix summary {
@@ -331,12 +348,52 @@ svg.lucide {
 .btn.primary:focus-visible {
   outline-color: #1a1a14;
 }
-.inputs .row {
-  display: grid;
-  grid-template-columns: 68px 1fr 104px;
-  gap: 8px;
+/* the game inputs: two by two, each its name and value over its slider; folded, one line of values */
+.inputs header .fold {
+  display: flex;
   align-items: center;
-  height: 26px;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.inputs header .fold .chev {
+  flex: none;
+}
+.inputs header .fold[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+.inputs header .folded {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 12px var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.input-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 16px;
+}
+.cell-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.cell-top span {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.cell input {
+  height: 20px;
 }
 .inputs.following input {
   opacity: 0.55;
@@ -594,8 +651,11 @@ input[type="range"] {
   flex: 1;
 }
 .status {
-  min-height: 30px;
+  margin: 0;
   padding: 6px 10px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-top: 1px solid var(--line);
   color: var(--dim);
   font-size: 12px;
@@ -693,10 +753,10 @@ input[type="range"] {
 .drawer .toolbar .phone-only {
   display: inline-flex;
 }
-.drawer .mix {
+.drawer .mix-bar {
   display: none;
 }
-.drawer .inputs .row {
+.drawer .inputs .input-grid {
   display: none;
 }
 .drawer .inputs .line {
@@ -873,11 +933,10 @@ input[type="range"] {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  flex: 0 1 140px;
+  flex: none;
 }
 .transport .amount input {
-  min-width: 60px;
+  width: 60px;
 }
 .transport .amount output {
   min-width: 36px;
@@ -905,10 +964,6 @@ input[type="range"] {
 }
 .mode-tabs .help {
   margin: auto 0 auto auto;
-}
-.mix-help {
-  grid-column: 4;
-  justify-self: end;
 }
 .inputs header .help {
   margin-left: -4px;
@@ -1419,14 +1474,12 @@ button.tag {
   border-color: rgba(242, 194, 48, 0.55);
   color: var(--gold);
 }
-#repeatBtn[hidden] {
-  display: none;
-}
+/* the scope sits in the transport, small: it shows a sound is playing, and one too quiet to hear */
 #scope {
-  display: block;
-  width: 100%;
-  height: 36px;
-  border-top: 1px solid var(--line);
+  flex: 0 1 120px;
+  min-width: 0;
+  width: 120px;
+  height: 28px;
   opacity: 0.8;
 }
 .states .volume {
@@ -1444,4 +1497,19 @@ button.tag {
 }
 .states #reopenBtn[hidden] {
   display: none;
+}
+
+/* back in Simple with a sound Full changed: what happened, and the two ways on */
+.simple-changed {
+  margin: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(242, 194, 48, 0.4);
+  border-radius: 4px;
+  background: rgba(242, 194, 48, 0.06);
+}
+.simple-changed p {
+  margin: 0 0 10px;
+}
+.simple-changed .btn + .btn {
+  margin-left: 6px;
 }
