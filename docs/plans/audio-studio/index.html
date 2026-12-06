@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Sound studio wireframe</title>
-    <!-- A wireframe of the sound studio's rack (#581), not the game's code: static, no sound. Serve the repo's root and open
+    <title>Sound studio prototype</title>
+    <!-- A working prototype of the sound studio's rack (#581), not the game's code. Serve the repo's root and open
      /docs/plans/audio-studio/ (the fonts and icons come from node_modules). See README.md beside it. -->
     <link rel="stylesheet" href="../../../node_modules/@fontsource/barlow/latin-400.css">
     <link rel="stylesheet" href="../../../node_modules/@fontsource/barlow/latin-500.css">
@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="../../../node_modules/@fontsource/barlow-condensed/latin-600.css">
     <link rel="stylesheet" href="../../../node_modules/@fontsource/barlow-condensed/latin-700.css">
     <style>
-    /* biome-ignore-all lint/style/noDescendingSpecificity: a throwaway wireframe, its rules grouped by part of the panel */
+    /* biome-ignore-all lint/style/noDescendingSpecificity: a throwaway prototype, its rules grouped by part of the panel */
     /* the game's HUD tokens, from src/index.html */
     :root {
       --sky: #bcd7e6;
@@ -106,8 +106,8 @@
       position: fixed;
       top: 12px;
       right: 12px;
-      width: 420px;
-      height: min(640px, calc(100vh - 140px));
+      width: min(460px, calc(100vw - 24px));
+      height: min(860px, calc(100vh - 24px));
       min-height: 320px;
       display: flex;
       flex-direction: column;
@@ -473,7 +473,8 @@
       .mod .chev {
         transition: transform 0.12s ease-out;
       }
-      .mod.open .body {
+      /* only when you unfold it, not each time the rack is drawn again */
+      .mod.opening .body {
         animation: in 0.14s ease-out;
       }
       @keyframes in {
@@ -516,7 +517,7 @@
 
     .knob {
       display: grid;
-      grid-template-columns: 74px 1fr 66px 92px 28px;
+      grid-template-columns: 96px 1fr 68px 92px 28px;
       gap: 6px;
       align-items: center;
       min-height: 30px;
@@ -874,13 +875,99 @@
         display: none;
       }
     }
+
+    /* ---------- the prototype's additions ---------- */
+    button.tag {
+      border: 0;
+      cursor: pointer;
+    }
+    .mod-foot {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 6px 0 2px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+    .mod-foot span {
+      flex: 1;
+    }
+    .mod.out > .head {
+      cursor: default;
+    }
+    .mod .head .flow .loose {
+      color: var(--alarm);
+    }
+    .empty-note {
+      margin: 8px 10px;
+      color: var(--dim);
+    }
+    .ins select {
+      height: 22px;
+      border: 1px dashed var(--line);
+      border-radius: 3px;
+      background: transparent;
+    }
+    .mix .level {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mix .level output {
+      min-width: 44px;
+    }
+    .drive {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+    .drive .btn {
+      touch-action: none;
+      user-select: none;
+    }
+    .drive .btn.held {
+      background: var(--gold);
+      color: #161614;
+    }
+    #repeatBtn[aria-pressed="true"] {
+      border-color: rgba(242, 194, 48, 0.55);
+      color: var(--gold);
+    }
+    #repeatBtn[hidden] {
+      display: none;
+    }
+    #scope {
+      display: block;
+      width: 100%;
+      height: 36px;
+      border-top: 1px solid var(--line);
+      opacity: 0.8;
+    }
+    .states .volume {
+      display: grid;
+      grid-template-columns: auto 1fr 40px;
+      gap: 8px;
+      align-items: center;
+      margin: 0 0 8px;
+    }
+    .states .volume input {
+      accent-color: #c99a00;
+    }
+    .states #reopenBtn {
+      margin-bottom: 6px;
+    }
+    .states #reopenBtn[hidden] {
+      display: none;
+    }
     </style>
   </head>
   <body>
     <div id="stage">
       <div class="scene" aria-hidden="true"></div>
       <div class="pad" aria-hidden="true"></div>
-      <div class="speedo" aria-hidden="true">54<small>km/h</small></div>
 
       <section class="win" id="win" role="dialog" aria-labelledby="win-title">
         <div class="title">
@@ -888,12 +975,12 @@
             <button type="button" aria-current="true">Sound studio</button><button type="button">Console</button>
           </div>
           <span class="name" id="win-title">Sound studio <span class="lab">lab</span></span>
-          <button class="icon" type="button" aria-label="Close" data-icon="x" data-act="close"></button>
+          <button class="icon" type="button" aria-label="Close" data-act="close"><i data-lucide="x"></i></button>
         </div>
 
         <div class="toolbar">
-          <select class="patch" id="patch" aria-label="Patch"></select>
-          <span class="tag" id="loopTag"></span>
+          <select class="patch" id="patch" aria-label="Starting board"></select>
+          <button class="tag" type="button" id="loopTag" data-act="loop"></button>
           <button class="btn wide" type="button" data-act="new"><i data-lucide="plus"></i>New</button>
           <button class="btn wide" type="button" data-act="copy" id="copyBtn"><i data-lucide="copy"></i>Copy</button>
           <button class="btn primary phone-only" type="button" data-act="play" aria-label="Play">
@@ -905,18 +992,18 @@
           <button class="btn phone-only" type="button" data-act="undo" aria-label="Undo" disabled>
             <i data-lucide="undo-2"></i>
           </button>
-          <button class="icon phone-only" type="button" aria-label="More: New, Randomize, Copy, Add module">
-            <i data-lucide="ellipsis"></i>
-          </button>
         </div>
 
         <div class="mix" id="mix"></div>
-        <div class="inputs" id="inputs"></div>
+        <div class="inputs" id="inputs" hidden></div>
         <div class="rack" id="rack"></div>
         <div class="copybox"><textarea readonly aria-label="The patch as code: copy it by hand"></textarea></div>
 
         <div class="transport" id="transport">
           <button class="btn primary" type="button" data-act="play" id="playBtn"><i data-lucide="play"></i>Play</button>
+          <button class="btn" type="button" data-act="repeat" id="repeatBtn" aria-pressed="false">
+            <i data-lucide="repeat"></i>Repeat
+          </button>
           <button class="btn" type="button" data-act="mutate"><i data-lucide="wand-sparkles"></i>Mutate</button>
           <button class="btn" type="button" data-act="randomize"><i data-lucide="dices"></i>Randomize</button>
           <span class="spacer"></span>
@@ -924,446 +1011,31 @@
             <i data-lucide="undo-2"></i>Undo
           </button>
         </div>
+        <canvas id="scope" width="440" height="36" aria-hidden="true"></canvas>
         <p class="status" id="status" aria-live="polite"></p>
         <div class="grip" aria-hidden="true"></div>
       </section>
     </div>
 
-    <aside class="states" aria-label="Wireframe states">
-      <h1>Sound studio: wireframe</h1>
+    <aside class="states" aria-label="About this prototype">
+      <h1>Sound studio: prototype</h1>
       <p>
-        The rack from #581, as a window over the game. Nothing plays: Play, Mutate and Copy only show what they would
-        do.
+        The rack from #581, working: pick a board, press Play, turn the knobs. Every sound is built live in Web Audio
+        from a patch, nothing recorded. Copy gives the patch as code for the game.
       </p>
-      <ol id="stateList"></ol>
+      <label class="volume" for="volume"
+        >Volume <input id="volume" type="range" min="0" max="100" value="50">
+        <output id="volumeOut" for="volume">50 %</output></label
+      >
+      <button type="button" id="reopenBtn" hidden>Open the studio again</button>
       <button type="button" id="phoneBtn" aria-pressed="false">Show on a phone (the drawer, 390 × 844)</button>
       <p class="note">
-        The boards, the engine patch and what Mutate leaves alone are the audio director's starting points; the layout
-        is the UX designer's. README.md beside this file lists the decisions it raises.
+        Start quiet: a limiter catches what runs away, but headphones are loud. README.md beside this file says what the
+        prototype leaves out.
       </p>
     </aside>
 
     <script src="../../../node_modules/lucide/dist/umd/lucide.min.js"></script>
-    <script>
-    // ---------- the content: the starting boards and the engine patch (starting points, to tune by ear) ----------
-    const BOARDS = [
-      { id: 'engine', name: 'Engine', icon: 'car', what: 'Your car: a loop on revs and throttle', loop: true },
-      { id: 'siren', name: 'Siren', icon: 'siren', what: 'A police car chasing you', loop: true },
-      { id: 'no', name: 'No', icon: 'circle-slash', what: 'Every refusal, one sound', loop: false },
-      { id: 'click', name: 'Click', icon: 'mouse-pointer-click', what: 'A menu button, gone in 60 ms', loop: false },
-      { id: 'crash', name: 'Crash', icon: 'car-front', what: 'A clatter and a thump', loop: false },
-      { id: 'gegga-pop', name: 'Gegga pop', icon: 'circle-dot', what: 'The paintball gun: a thoop', loop: false },
-      { id: 'gegga-splat', name: 'Gegga splat', icon: 'droplets', what: 'A paintball landing', loop: false },
-      { id: 'kiosk-bell', name: 'Kiosk bell', icon: 'bell', what: 'Money, a win, a bought korv', loop: false },
-      { id: 'empty', name: 'Empty', icon: 'square-dashed', what: 'Only the out module', loop: false },
-    ];
-    const KINDS = ['oscillator', 'noise', 'gain', 'filter', 'envelope', 'LFO', 'game input']; // the first kinds (#580); delay and bus effects come when a sound needs them
-
-    // a knob: [label, value, unit, min, max, step, from?, locked?] ; a choice: [label, options, value, locked?]
-    const range = (label, value, unit, min, max, step, from = '', locked = false) => ({
-      label,
-      value,
-      unit,
-      min,
-      max,
-      step,
-      from,
-      locked,
-    });
-    const choice = (label, options, value) => ({ label, options, value, locked: true }); // shapes and types are locked by default
-    const ENGINE = [
-      {
-        n: 'revs',
-        k: 'game input',
-        to: ['saw-a · freq', 'saw-b · freq', 'sub · freq'],
-        knobs: [
-          choice('input', ['revs', 'throttle', 'speed', 'damage'], 'revs'),
-          range('maps from', 45, 'Hz', 20, 400, 1, '', true),
-          range('maps to', 180, 'Hz', 20, 400, 1, '', true),
-          choice('curve', ['linear', 'exponential'], 'exponential'),
-          range('smoothing', 0.08, 's', 0, 1, 0.01, '', true),
-        ],
-      },
-      {
-        n: 'throttle',
-        k: 'game input',
-        to: ['load · cutoff'],
-        knobs: [
-          choice('input', ['revs', 'throttle', 'speed', 'damage'], 'throttle'),
-          range('maps from', 300, 'Hz', 20, 8000, 10, '', true),
-          range('maps to', 2500, 'Hz', 20, 8000, 10, '', true),
-          range('smoothing', 0.05, 's', 0, 1, 0.01, '', true),
-        ],
-      },
-      { n: 'speed', k: 'game input', to: ['air-level · gain'], knobs: [] },
-      { n: 'damage', k: 'game input', to: ['wobble · depth'], knobs: [] },
-      {
-        n: 'saw-a',
-        k: 'oscillator',
-        to: ['body'],
-        knobs: [
-          choice('wave', ['sine', 'triangle', 'sawtooth', 'square'], 'sawtooth'),
-          range('frequency', 45, 'Hz', 20, 2000, 1, 'revs'),
-          range('detune', -7, 'ct', -50, 50, 1),
-          range('ratio', 1, '×', 0.25, 4, 0.25, '', true),
-        ],
-      },
-      { n: 'saw-b', k: 'oscillator', to: ['body'], knobs: [] },
-      { n: 'sub', k: 'oscillator', to: ['body'], knobs: [] },
-      {
-        n: 'body',
-        k: 'gain',
-        ins: ['saw-a', 'saw-b', 'sub'],
-        to: ['load'],
-        knobs: [range('gain', 0.5, '', 0, 1, 0.01)],
-      },
-      {
-        n: 'load',
-        k: 'filter',
-        ins: ['body'],
-        to: ['shake'],
-        knobs: [
-          choice('type', ['lowpass', 'highpass', 'bandpass'], 'lowpass'),
-          range('cutoff', 300, 'Hz', 20, 8000, 10, 'throttle'),
-          range('Q', 2, '', 0.1, 20, 0.1),
-        ],
-      },
-      { n: 'wobble', k: 'LFO', to: ['shake · gain'], knobs: [] },
-      { n: 'shake', k: 'gain', ins: ['load'], to: ['master'], knobs: [] },
-      { n: 'air', k: 'noise', to: ['air-band'], knobs: [] },
-      { n: 'air-band', k: 'filter', ins: ['air'], to: ['air-level'], knobs: [] },
-      { n: 'air-level', k: 'gain', ins: ['air-band'], to: ['master'], knobs: [] },
-      { n: 'hold', k: 'envelope', to: ['master · gain'], knobs: [] },
-      {
-        n: 'master',
-        k: 'gain',
-        ins: ['shake', 'air-level'],
-        to: ['out'],
-        knobs: [range('gain', 0, '', 0, 1, 0.01, 'hold')],
-      },
-    ];
-    // out isn't a module (audio.md: it is always there and isn't listed): the rack shows it as the fixed last row
-    const INPUTS = [
-      ['revs', 62, '%', 'gear 2'],
-      ['throttle', 20, '%', ''],
-      ['speed', 15, 'm/s', '54 km/h'],
-      ['damage', 0, '/ 100', ''],
-    ];
-    const MOD_NAMES = ENGINE.map(m => m.n);
-    // what a module feeds, directly or further on: wiring any of those into one of its knobs would close a loop without a delay
-    function downstream(name) {
-      const seen = new Set(),
-        next = [name];
-      while (next.length)
-        for (const t of ENGINE.find(m => m.n === next.pop())?.to ?? []) {
-          const n = t.split(' · ')[0];
-          if (n !== 'out' && !seen.has(n)) {
-            seen.add(n);
-            next.push(n);
-          }
-        }
-      return seen;
-    }
-
-    // ---------- state ----------
-    const $ = id => document.getElementById(id);
-    const S = {
-      board: 'engine',
-      open: new Set(['saw-a', 'load']),
-      playing: false,
-      following: false,
-      changed: new Set(),
-      wiring: false,
-      target: '',
-      status: '',
-      copied: false,
-      blocked: false,
-      mutated: 0,
-    };
-
-    function fmt(v, unit) {
-      const n = Math.abs(v) < 1 && v !== 0 ? v.toFixed(2) : Number.isInteger(v) ? String(v) : v.toFixed(1);
-      return (v > 0 && unit === 'ct' ? '+' : '') + n + (unit ? ' ' + unit : '');
-    }
-
-    function renderMix() {
-      const board = BOARDS.find(b => b.id === S.board);
-      $('loopTag').textContent = board?.loop ? 'Loop' : 'One-shot';
-      $('loopTag').hidden = $('mix').hidden = !board;
-      $('mix').innerHTML = !board
-        ? ''
-        : `
-    <label for="bus">Bus</label><select id="bus"><option>engine</option><option>effects</option><option>voice</option><option>ambience</option><option>ui</option></select>
-    <label for="prio">Priority</label><select id="prio"><option>9 · warnings, the siren</option><option>7 · rewards</option><option selected>5 · your own actions</option><option>3 · other things happening</option><option>1 · hovers, ambience</option></select>
-    <label for="level">Level</label><output id="level" title="A balance between the patch's layers, not a loudness: nothing measures loudness yet">−6 dB balance</output>
-    <label for="len">Length</label><output id="len">held (loop)</output>
-    <details><summary>Mix details</summary><p>Not positional for your own car; the three nearest other cars use a one-oscillator variant. Voices 1, no cooldown. Bus effects (reverb, a safehouse's muffle) go here once there are any.</p></details>`;
-    }
-
-    function renderInputs() {
-      const box = $('inputs');
-      const board = BOARDS.find(b => b.id === S.board);
-      box.hidden = !(board?.loop && S.playing);
-      if (box.hidden) return;
-      box.classList.toggle('following', S.following);
-      box.innerHTML = `<header>Inputs<span class="seg"><button type="button" data-act="sliders" aria-pressed="${!S.following}">Sliders</button><button type="button" data-act="follow" aria-pressed="${S.following}">Follow my car</button></span></header>
-    ${INPUTS.map(([n, v, u, side]) => `<div class="row"><label for="in-${n}">${n}</label><input id="in-${n}" type="range" min="0" max="100" value="${v}" aria-valuetext="${v} ${u}" ${S.following ? 'disabled' : ''}><span>${v} ${u}${side ? ` <span class="gear">${side}</span>` : ''}</span></div>`).join('')}
-    <p class="line" style="margin:0">Car: revs 62 % · gear 2 · throttle 20 % · 54 km/h</p>`;
-    }
-
-    function knobRow(m, kn, i) {
-      const id = `${m.n}-${i}`;
-      const lock = `<button class="icon lock" type="button" aria-pressed="${kn.locked}" aria-label="Lock ${kn.label}" data-act="lock" data-mod="${m.n}" data-i="${i}"><i data-lucide="${kn.locked ? 'lock' : 'lock-open'}"></i></button>`;
-      const more = `<button class="icon more" type="button" aria-label="Wire or lock ${kn.label}"><i data-lucide="ellipsis"></i></button>`;
-      if (kn.options)
-        return `<div class="knob"><label for="${id}">${kn.label}</label><select class="choice" id="${id}">${kn.options.map(o => `<option${o === kn.value ? ' selected' : ''}>${o}</option>`).join('')}</select><span></span>${lock}${more}</div>`;
-      const wiredLabel = kn.from ? `<small><i data-lucide="arrow-left"></i>${kn.from}</small>` : '';
-      const after = downstream(m.n);
-      const opts = ['none', ...MOD_NAMES.filter(n => n !== m.n)]
-        .map(n => {
-          const loops = after.has(n); // this module feeds it: wiring it back would close a loop without a delay in it
-          return `<option value="${n}"${n === (kn.from || 'none') ? ' selected' : ''}${loops ? ' disabled' : ''}>${n === 'none' ? 'from: none' : n + (loops ? ' (a loop needs a delay)' : '')}</option>`;
-        })
-        .join('');
-      return `<div class="knob"><label for="${id}">${kn.label}${wiredLabel}</label><input id="${id}" type="range" min="${kn.min}" max="${kn.max}" step="${kn.step}" value="${kn.value}" aria-valuetext="${fmt(kn.value, kn.unit)}"><output class="${S.changed.has(id) ? 'changed' : ''}" for="${id}">${fmt(kn.value, kn.unit)}${S.changed.has(id) ? '<span class="sr"> (changed)</span>' : ''}</output><select class="from${kn.from ? ' wired' : ''}" aria-label="${kn.label} comes from">${opts}</select>${lock}${more}</div>`;
-    }
-
-    function renderRack() {
-      const rack = $('rack');
-      if (S.board === 'empty-pick') {
-        rack.innerHTML = `<div class="empty"><p>Pick a board to start from. Play it, then Mutate until you like it.</p><div class="boards">${BOARDS.map(b => `<button type="button" data-board="${b.id}"${b.id === 'engine' ? '' : ' disabled title="Not in this mock: only the Engine board is drawn"'}><i data-lucide="${b.icon}"></i><b>${b.name}</b><span>${b.what}</span></button>`).join('')}</div></div>`;
-        return;
-      }
-      rack.innerHTML =
-        ENGINE.map(m => {
-          const open = S.open.has(m.n);
-          const ins = m.ins
-            ? `<span><i data-lucide="arrow-left"></i>${m.ins.length > 2 ? m.ins.length : m.ins.join(', ')}</span>`
-            : '';
-          const to = m.to
-            ? `<span><i data-lucide="arrow-right"></i>${m.to.length > 2 ? m.to.length + ' knobs' : m.to.join(', ')}</span>`
-            : '';
-          const body = m.knobs.length
-            ? m.knobs.map((kn, i) => knobRow(m, kn, i)).join('')
-            : `<p class="ins" style="margin:4px 0">Its knobs, as above.</p>`;
-          const insRow = m.ins
-            ? `<div class="ins">In: ${m.ins.map(n => `<span class="chip">${n}<button type="button" aria-label="Unwire ${n}"><i data-lucide="x"></i></button></span>`).join('')}<select aria-label="Add an input"><option>Add input</option>${MOD_NAMES.map(n => `<option>${n}</option>`).join('')}</select></div>`
-            : '';
-          return `<div class="mod${open ? ' open' : ''}${S.target === m.n ? ' target' : ''}" data-mod="${m.n}"><button class="head" type="button" aria-expanded="${open}" data-act="fold"><i class="chev" data-lucide="chevron-right"></i><span class="n">${m.n}</span>${S.target === m.n ? '<span class="sr"> (wiring)</span>' : ''}<span class="k">${m.k}</span><span class="flow">${ins}${to}</span></button><div class="body">${insRow}${body}</div></div>`;
-        }).join('') +
-        `<div class="mod"><div class="head" style="cursor:default"><i data-lucide="log-out" style="color:var(--dim)"></i><span class="n">out</span><span class="k">the end, to its bus</span><span class="flow"><span><i data-lucide="arrow-left"></i>master</span></span></div></div><div class="add"><select aria-label="Add module"><option>Add module</option>${KINDS.map(k => `<option>${k}</option>`).join('')}</select></div>`;
-    }
-
-    function renderStatus() {
-      if ($('status').dataset.text !== S.status) {
-        $('status').innerHTML = S.status;
-        $('status').dataset.text = S.status;
-      } // a live region reads a line again when its nodes are replaced
-      for (const b of document.querySelectorAll('#win [data-act="undo"]')) b.disabled = !S.mutated;
-      for (const b of document.querySelectorAll(
-        '#win [data-act="play"], #win [data-act="mutate"], #win [data-act="randomize"], #copyBtn',
-      ))
-        b.disabled = S.board === 'empty-pick';
-      const play = $('playBtn');
-      play.innerHTML = S.playing ? '<i data-lucide="square"></i>Stop' : '<i data-lucide="play"></i>Play';
-      const phonePlay = document.querySelector('.toolbar [data-act="play"]');
-      phonePlay.innerHTML = S.playing ? '<i data-lucide="square"></i>' : '<i data-lucide="play"></i>';
-      phonePlay.setAttribute('aria-label', S.playing ? 'Stop' : 'Play');
-      $('copyBtn').innerHTML = S.copied ? '<i data-lucide="check"></i>Copied' : '<i data-lucide="copy"></i>Copy';
-      $('win').classList.toggle('copy-blocked', S.blocked);
-      const ta = $('win').querySelector('textarea');
-      if (S.blocked)
-        ta.value =
-          "export const engine = definePatch({\n  modules: {\n    revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 45, toMax: 180, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },\n    sawA: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: 45, detuneCents: -7 },\n    …\n  },\n  wires: [{ from: 'revs', to: 'sawA', knob: KNOB.FREQUENCY_HZ }, …],\n  loops: true,\n  mix: { bus: BUS.ENGINE, gainDb: -6, positional: false, maxVoices: 1, priority: 5 },\n});";
-      if (S.blocked) {
-        ta.focus();
-        ta.select();
-      }
-    }
-
-    function render() {
-      const patch = $('patch');
-      patch.innerHTML =
-        S.board === 'empty-pick' ? '<option>New patch</option>' : '<option>engine-1</option><option>siren-1</option>';
-      renderMix();
-      renderInputs();
-      renderRack();
-      renderStatus();
-      lucide.createIcons({ attrs: { 'aria-hidden': 'true' } });
-      document.querySelectorAll('[data-icon]').forEach(b => {
-        b.innerHTML = `<i data-lucide="${b.dataset.icon}"></i>`;
-      });
-      lucide.createIcons({ attrs: { 'aria-hidden': 'true' } });
-    }
-
-    // ---------- the states the wireframe steps through ----------
-    const STATES = [
-      [
-        'Pick a board',
-        () =>
-          Object.assign(S, {
-            board: 'empty-pick',
-            playing: false,
-            status: 'A new patch: pick a board. This mock draws only the Engine board.',
-          }),
-      ],
-      [
-        'Engine open',
-        () =>
-          Object.assign(S, {
-            board: 'engine',
-            open: new Set(['saw-a', 'load']),
-            playing: false,
-            status: '<b>engine-1</b>, a copy of the Engine board. A loop: Play holds it until Stop.',
-          }),
-      ],
-      [
-        'Playing, sliders',
-        () =>
-          Object.assign(S, {
-            board: 'engine',
-            playing: true,
-            following: false,
-            status: '<b>Playing engine-1</b>: the sliders stand in for the car.',
-          }),
-      ],
-      [
-        'Following the car',
-        () =>
-          Object.assign(S, {
-            board: 'engine',
-            playing: true,
-            following: true,
-            status:
-              '<b>Playing engine-1</b>, following your car. Get out and the sliders take over at the last values.',
-          }),
-      ],
-      [
-        'Wiring a knob',
-        () =>
-          Object.assign(S, {
-            board: 'engine',
-            open: new Set(['load']),
-            playing: false,
-            target: 'load',
-            status:
-              '<b>cutoff</b>: where the filter starts cutting the highs. From: throttle. A source that would close a loop without a delay is listed, but off.',
-          }),
-      ],
-      [
-        'Mutated',
-        () => {
-          Object.assign(S, {
-            board: 'engine',
-            open: new Set(['saw-a']),
-            playing: true,
-            following: false,
-            target: '',
-            mutated: 1,
-            changed: new Set(['saw-a-2', 'load-2']),
-          });
-          S.status =
-            'Mutated 9 knobs, 6 locked (shapes, types and the game inputs stay as they are). Undo goes back one step.';
-        },
-      ],
-      [
-        'Copied',
-        () =>
-          Object.assign(S, {
-            board: 'engine',
-            playing: false,
-            changed: new Set(),
-            copied: true,
-            blocked: false,
-            status: 'Copied engine-1 as code. Not saved: Copy before you reload.',
-          }),
-      ],
-      [
-        'Copy blocked',
-        () =>
-          Object.assign(S, {
-            board: 'engine',
-            copied: false,
-            blocked: true,
-            status: 'The browser refused the clipboard: the code is selected below, to copy by hand.',
-          }),
-      ],
-    ];
-    function go(i) {
-      Object.assign(S, { target: '', copied: false, blocked: false, mutated: 0, changed: new Set() });
-      $('win').hidden = false;
-      STATES[i][1]();
-      render();
-      const first = document.querySelector('.knob output.changed, .mod.target');
-      if (first) first.scrollIntoView({ block: 'center' });
-      for (const [j, b] of document.querySelectorAll('#stateList button').entries())
-        b.setAttribute('aria-current', String(j === i));
-    }
-    $('stateList').innerHTML = STATES.map(
-      ([n], i) => `<li><button type="button" data-state="${i}">${i + 1}. ${n}</button></li>`,
-    ).join('');
-    $('stateList').addEventListener('click', e => {
-      const b = e.target.closest('[data-state]');
-      if (b) go(+b.dataset.state);
-    });
-
-    // ---------- the few things that react, so the mock can be clicked through ----------
-    $('win').addEventListener('click', e => {
-      const t = e.target.closest('[data-act], [data-board]');
-      if (!t) return;
-      if (t.dataset.board) {
-        if (t.dataset.board === 'engine') go(1); // the only board this mock draws; the others are disabled
-        return;
-      }
-      const act = t.dataset.act;
-      if (act === 'fold') {
-        const n = t.closest('.mod').dataset.mod;
-        S.open.has(n) ? S.open.delete(n) : S.open.add(n);
-        render();
-        t.closest('.mod');
-        return;
-      }
-      if (act === 'play') go(S.playing ? 1 : 2);
-      else if (act === 'mutate') go(5);
-      else if (act === 'undo') go(2);
-      else if (act === 'copy') go(6);
-      else if (act === 'new') go(0);
-      else if (act === 'close') {
-        $('win').classList.add('closing');
-        setTimeout(
-          () => {
-            $('win').hidden = true;
-            $('win').classList.remove('closing');
-          },
-          matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 100,
-        );
-      } else if (act === 'follow') go(3);
-      else if (act === 'sliders') go(2);
-      else if (act === 'lock') {
-        const kn = ENGINE.find(m => m.n === t.dataset.mod).knobs[+t.dataset.i];
-        kn.locked = !kn.locked;
-        render();
-      }
-    });
-
-    // the phone frame: the drawer at 390 × 844, scaled to fit the screen; a real phone gets the drawer by its width
-    const stage = $('stage');
-    function fit() {
-      stage.style.setProperty('--fit', Math.min(1, (innerHeight - 24) / 844, (innerWidth - 24) / 390));
-    }
-    $('phoneBtn').addEventListener('click', e => {
-      const on = !stage.classList.contains('phone');
-      stage.classList.toggle('phone', on);
-      $('win').classList.toggle('drawer', on || innerWidth <= 600);
-      e.currentTarget.setAttribute('aria-pressed', String(on));
-      fit();
-    });
-    addEventListener('resize', () => {
-      fit();
-      $('win').classList.toggle('drawer', stage.classList.contains('phone') || innerWidth <= 600);
-    });
-    $('win').classList.toggle('drawer', innerWidth <= 600);
-    go(1);
-    </script>
+    <script type="module" src="./studio.js"></script>
   </body>
 </html>
