@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wagge, two ways</title>
+<title>Gritty people</title>
 <style>
 :root {
   --dust-top: #e2d2ae;
@@ -106,21 +106,11 @@ fieldset.seg {
   color: var(--muted);
 }
 .cost {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  margin: 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  display: block;
+  margin-top: 6px;
+  color: var(--ink);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-@media (max-width: 700px) {
-  .cost {
-    top: 112px;
-    bottom: auto;
-  }
 }
 .labels span {
   position: fixed;
@@ -134,39 +124,45 @@ fieldset.seg {
   pointer-events: none;
 }
 </style>
-<!-- Wagge, the raggare from the people drafts, beside a reinterpretation of him in a gritty comic-book style. Serve it
-     with `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path. ?view=gritty shows only
-     the new one; ?yaw=20&pitch=8 holds one view; ?plain turns the painting off, ?hatch=off the hatching. -->
+<!-- Two of the people drafts, Wagge and EPA-tjej, reinterpreted in a gritty comic-book look (gritty-people.ts), each
+     one mesh and one draw call, with the ink drawn in one pass over the screen. Serve it with
+     `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path. ?view=drafts puts the box drafts
+     beside them; ?yaw=20&pitch=8 holds one view; ?plain turns the painting off, ?hatch=off the hatching, ?ink=off the ink. -->
 <div class="bar">
-  <h1>Wagge, two ways</h1>
+  <h1>Gritty people</h1>
   <fieldset class="seg">
     <legend class="sr">What's shown</legend>
-    <button type="button" data-view="both" aria-pressed="true">Both</button>
-    <button type="button" data-view="gritty" aria-pressed="false">Gritty only</button>
+    <button type="button" data-view="gritty" aria-pressed="true">Gritty</button>
+    <button type="button" data-view="drafts" aria-pressed="false">With the box drafts</button>
   </fieldset>
   <fieldset class="seg">
     <legend class="sr">The painting</legend>
     <button type="button" data-paint="on" aria-pressed="true">Painted</button>
     <button type="button" data-paint="plain" aria-pressed="false">Plain colour</button>
   </fieldset>
+  <fieldset class="seg">
+    <legend class="sr">The ink</legend>
+    <button type="button" data-ink="on" aria-pressed="true">Ink</button>
+    <button type="button" data-ink="off" aria-pressed="false">No ink</button>
+  </fieldset>
 </div>
 <p class="note">
-  The same man, ten years on: the cracked aviators, a broken nose, stubble and a snus under the lip, an oil-stained tee
-  under a scuffed leather jacket with the rust fox on its back, and a fälgkors in his fist. Thick ink that swells and
-  thins, three flat bands of light, hatched shadows, grime painted in. Drag to turn him.
+  Wagge ten years on, and EPA-tjej in her pink balaclava. Each is one mesh and one draw call, about 5,000 triangles at
+  most; the even ink is one pass over the screen, the same cost for one person or fifty. Drag to turn them.
+  <span class="cost"></span>
 </p>
-<p class="cost" aria-live="off"></p>
-<div class="labels" aria-hidden="true"><span>Wagge, the box draft</span><span>Wagge, gritty</span></div>
+<div class="labels" aria-hidden="true"></div>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { output, sRGBTransferOETF, vec4 } from 'three/tsl';
 import { MeshLambertNodeMaterial, WebGPURenderer } from 'three/webgpu';
-import { dustyGround, grittyWagge, groundShadows, look } from './gritty-model.ts';
+import { dustyGround, groundShadows, inkPipeline, look, trianglesOf } from './gritty-look.ts';
+import { epaGirlGritty, waggeGritty } from './gritty-people.ts';
 import { BodyKind, draftPerson, Edges, Variant } from './people-model.ts';
 
 const params = new URLSearchParams(location.search),
-  renderer = new WebGPURenderer({ antialias: true, alpha: true });
+  renderer = new WebGPURenderer({ antialias: false, alpha: true }); // the ink pass multisamples itself
 await renderer.init();
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
@@ -176,93 +172,122 @@ const scene = new THREE.Scene(),
   controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.minDistance = 1.2;
-controls.maxDistance = 9;
+controls.maxDistance = 12;
 controls.maxPolarAngle = Math.PI * 0.52;
 
-// the box Wagge, lit simply and outlined, as the workbench shows him
+// the box drafts, lit simply, as the workbench shows them; their colours are linear, as the game's are, so encoded
+// to sRGB per material, as the game's WebGPU renderer does
 scene.add(new THREE.HemisphereLight('#fff6e6', '#8a7a62', 1.6));
 const sun = new THREE.DirectionalLight('#fff1dc', 1.6);
 sun.position.copy(look.light.value).multiplyScalar(5);
 scene.add(sun);
-const box = draftPerson(Variant.BODIES, BodyKind.RAGGARE, Edges.BOX);
-// its colours are linear, as the game's are: encoded to sRGB per material, as the game's WebGPU renderer does
 const boxPaint = new MeshLambertNodeMaterial({ vertexColors: true });
 boxPaint.outputNode = vec4(sRGBTransferOETF(output.rgb), output.a);
-box.traverse(o => {
-  if (o.isMesh) o.material = boxPaint;
-  if (o.isMesh)
-    o.add(
-      new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry), new THREE.LineBasicMaterial({ color: '#16110e' })),
-    );
-});
-const gritty = grittyWagge(),
-  figures = [box, gritty],
-  ground = dustyGround();
-scene.add(box, gritty, ground);
+const boxDraft = kind => {
+  const g = draftPerson(Variant.BODIES, kind, Edges.BOX);
+  g.traverse(o => {
+    if (o.isMesh) o.material = boxPaint;
+  });
+  return g;
+};
 
-const labels = [...document.querySelectorAll('.labels span')],
-  tops = [new THREE.Vector3(), new THREE.Vector3()];
-function layout(view) {
-  const both = view === 'both';
-  box.visible = both;
-  box.position.x = -0.65;
-  gritty.position.x = both ? 0.65 : 0;
-  groundShadows[0].value.x = both ? -0.65 : 99;
-  groundShadows[1].value.x = gritty.position.x;
-  controls.target.set(0, 1.02, 0);
+const wagge = waggeGritty(),
+  epa = epaGirlGritty(),
+  figures = [
+    { object: boxDraft(BodyKind.RAGGARE), name: 'Wagge, box draft', draft: true, x: -1.55 },
+    { object: wagge, name: 'Wagge', draft: false, x: -0.5 },
+    { object: epa, name: 'EPA-tjej', draft: false, x: 0.5 },
+    { object: boxDraft(BodyKind.EPA_GIRL), name: 'EPA-tjej, box draft', draft: true, x: 1.45 },
+  ],
+  ground = dustyGround();
+wagge.rotation.y = 0.12;
+epa.rotation.y = -0.25;
+scene.add(ground, ...figures.map(f => f.object));
+
+const labelBox = document.querySelector('.labels'),
+  labels = figures.map(f => {
+    const span = document.createElement('span');
+    span.textContent = f.name;
+    labelBox.append(span);
+    return span;
+  });
+let view = params.get('view') === 'drafts' ? 'drafts' : 'gritty';
+function layout(next) {
+  view = next;
+  const drafts = view === 'drafts';
+  figures.forEach((f, i) => {
+    f.object.visible = drafts || !f.draft;
+    f.object.position.x = drafts ? f.x : f.x * 0.9;
+    if (groundShadows[i]) groundShadows[i].value.x = 99;
+  });
+  // three shadows: the two gritty people always, and a box draft's when shown
+  groundShadows[0].value.set(figures[1].object.position.x, 0.02);
+  groundShadows[1].value.set(figures[2].object.position.x, 0.02);
+  groundShadows[2].value.set(drafts ? 99 : 99, 0);
+  controls.target.set(0, 1.0, 0);
   for (const b of document.querySelectorAll('[data-view]'))
     b.setAttribute('aria-pressed', String(b.dataset.view === view));
 }
-const view = params.get('view') === 'gritty' ? 'gritty' : 'both';
 layout(view);
-const yaw = ((Number(params.get('yaw')) || 12) * Math.PI) / 180,
+const yaw = ((Number(params.get('yaw')) || 10) * Math.PI) / 180,
   pitch = ((Number(params.get('pitch')) || 4) * Math.PI) / 180,
-  dist = view === 'both' ? 5.6 : 4.8;
+  // a narrow screen pulls back further for the four
+  dist = view === 'drafts' ? (innerWidth / innerHeight < 0.8 ? 9.5 : 7.2) : 5.2;
 camera.position.set(
   Math.sin(yaw) * Math.cos(pitch) * dist,
-  1.02 + Math.sin(pitch) * dist,
+  1.0 + Math.sin(pitch) * dist,
   Math.cos(yaw) * Math.cos(pitch) * dist,
 );
 
+const ink = inkPipeline(renderer, scene, camera);
 function paintMode(mode) {
   look.painted.value = mode === 'plain' ? 0 : 1;
   look.hatch.value = mode === 'plain' || params.get('hatch') === 'off' ? 0 : 1;
   for (const b of document.querySelectorAll('[data-paint]'))
     b.setAttribute('aria-pressed', String(b.dataset.paint === mode));
 }
+function inkMode(mode) {
+  ink.on.value = mode === 'off' ? 0 : 1;
+  for (const b of document.querySelectorAll('[data-ink]'))
+    b.setAttribute('aria-pressed', String(b.dataset.ink === mode));
+}
 paintMode(params.has('plain') ? 'plain' : 'on');
+inkMode(params.get('ink') === 'off' ? 'off' : 'on');
 for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => layout(b.dataset.view));
 for (const b of document.querySelectorAll('[data-paint]'))
   b.addEventListener('click', () => paintMode(b.dataset.paint));
+for (const b of document.querySelectorAll('[data-ink]')) b.addEventListener('click', () => inkMode(b.dataset.ink));
 
 function resize() {
   const w = innerWidth,
     h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  // a narrow screen pulls back so both fit
-  camera.fov = w / h < 0.8 ? 48 : 30;
+  camera.fov = w / h < 0.8 ? 50 : 30; // a narrow screen pulls back so they fit
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 resize();
 
-// what a frame costs: the draw calls and triangles of everything shown, ink included
+// what a frame costs, counted over every pass: the scene's draw calls (one a person, the ground, the box drafts) and
+// the ink pass's one
+renderer.info.autoReset = false;
 const cost = document.querySelector('.cost'),
   backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2 fallback';
+const perPerson = m => `${(trianglesOf(m) / 1000).toFixed(1)}k`;
 let frame = 0;
 const _p = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
   controls.update();
-  renderer.render(scene, camera);
+  renderer.info.reset();
+  ink.render();
   if (frame++ % 30 === 0) {
     const { drawCalls, triangles } = renderer.info.render;
-    cost.textContent = `${backend} · ${drawCalls} draw calls · ${Math.round(triangles / 1000)}k triangles`;
+    cost.textContent = `${backend} · ${drawCalls} draw calls · ${(triangles / 1000).toFixed(1)}k triangles a frame · Wagge ${perPerson(wagge)}, EPA-tjej ${perPerson(epa)}`;
   }
   figures.forEach((f, i) => {
-    tops[i].set(f.position.x, 2.08, f.position.z);
-    _p.copy(tops[i]).project(camera);
-    labels[i].hidden = !f.visible;
+    _p.set(f.object.position.x, 2.1, f.object.position.z).project(camera);
+    labels[i].hidden = !f.object.visible;
     labels[i].style.left = `${((_p.x + 1) / 2) * innerWidth}px`;
     labels[i].style.top = `${((1 - _p.y) / 2) * innerHeight - 28}px`;
   });

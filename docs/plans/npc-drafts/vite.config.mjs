@@ -23,7 +23,7 @@ export default ({ command }) =>
           outDir: `${repo}dist/workbench`,
           emptyOutDir: true,
           rolldownOptions: {
-            input: ['preview.html', 'wagge-gritty.html'].map(f => fileURLToPath(new URL(f, import.meta.url))),
+            input: ['preview.html', 'gritty-people.html'].map(f => fileURLToPath(new URL(f, import.meta.url))),
           },
         },
       }
