@@ -32,7 +32,7 @@ A review of the 3D model work as of 2026-12-04, by three of the repo's agents (`
 
 ## Foundations
 
-1. **The ink outlines block a crowd.** The game gives every inked mesh its own set of outline lines as a child object (`src/game/render/toon-style.ts:154`). So no instancing or batching works, because they would draw the meshes without their lines.
+1. **The ink outlines block a crowd.** The game gives every inked mesh its own set of outline lines as a child object (`addInk` in `src/game/render/toon-style.ts`). So no instancing or batching works, because they would draw the meshes without their lines.
    - **Today:** a pedestrian is 7 draws. The crowd is capped at 42 (`src/game/pedestrians.ts:14`), so about 290 draws.
    - **With the poses spec:** about 15 draws per villager, and up to 5 more for a held weapon. 50 armed villagers would be about 1,000 draws.
    - **The fix:** draw the outlines in one pass over the whole screen instead of per mesh. [#502](https://github.com/OliverRomhagen/vrigstad-joyride/issues/502) (open) proposes such a pass for an ink style; it would need to become the game's outline, not only a style. Under WebGPU it is a post-processing pass with no shader patching. Once outlines don't need their own meshes, BatchedMesh (many different meshes in one draw) works on both renderers.
