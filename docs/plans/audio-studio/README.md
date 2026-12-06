@@ -46,6 +46,16 @@ The logic is plain JavaScript with no DOM, so the game's studio (#581) can take 
 - `ui/`: the components, one per part of the window (`App`, `Simple`, `Rack` with `SignalMap`, `Module` and `KnobRow`, `Board`, `Mix`, `Inputs`, `Transport`, `Scope`, `Help`), and `studio.css`, one sheet for the page.
 - `help.js`: the notes the question marks open.
 
+## How close the sounds get
+
+The sound designer tuned every starting board toward the real thing, with the modules there are; each board's comment in `boards.js` says what it is modelled on. None of it is checked by ear yet: the numbers are reasoned, and the levels measured (every board peaks between 0.2 and 0.8 at full volume).
+
+- **The engine** follows a four-cylinder's firing frequency (rpm / 30: 27 Hz at idle to 200 Hz flat out), with combustion noise chopped at that rate, two fixed exhaust resonances the harmonics sweep through, and a lope that damage turns into a misfire.
+- **The siren** is a Swedish-style electronic wail, 600 to 1400 Hz over 4.3 s, through a horn speaker's band. From memory: compare it with a recording of a Polisen utryckning.
+- **The crash** layers a crumple, a thump, metal ringing at a panel's inharmonic modes and glass after it; **the kiosk bell** is a two-note door chime with a chime bar's partials (1, 2.76 and 5.4 times the note) and a strike.
+
+Where the modules stop: hits that should be random (a crumple, glass, an engine's grit) come from square LFOs at rates that don't divide into each other, which is regular if you listen for it, and Simple's fixed ranges can't reach a bell's 2.76 partial or a real rev range. **A delay module with feedback, and its time wireable, closes most of the gap:** a comb filter for metal and bells, a slapback echo between houses, and a moving delay for Doppler and chorus. A waveshaper, for grit and the buzzer, would come second. Both are kinds for #1092's format first, then here.
+
 ## What it leaves out
 
 - **No checks.** A patch built here isn't run through #1092's `checkPatch`, so the rack can make a knob go out of range through a wire, or a one-shot with no envelope (it plays for a second).

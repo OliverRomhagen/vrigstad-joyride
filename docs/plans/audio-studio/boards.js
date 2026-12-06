@@ -1,30 +1,70 @@
-// The starting boards: one patch per kind of sound, in #1092's format, to start from and tune by ear. The engine and
-// the siren are the audio plan's (docs/plans/audio.md); the rest are first guesses. A board isn't a finished sound:
-// Play it, Mutate it, and Copy what you like into a PR.
+// The starting boards: one patch per kind of sound, in #1092's format, to start from and tune by ear. Tuned by the
+// sound designer toward the real thing with the modules there are (no delay or distortion yet): each board's comment
+// says what it is modelled on. A board isn't a finished sound: Play it, Mutate it, and Copy what you like into a PR.
 import { BUS, CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, OUT, WAVE } from './kinds.js';
 
 const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: 5 };
 
+// A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
+// 200 Hz. The tone sits on that and its harmonics, phase-locked as cylinders are (no detuned beating); pink noise
+// chopped at the firing rate is the combustion; two fixed exhaust resonances let the harmonics sweep through them as
+// the revs climb; a slow uneven pulse at half the firing rate is the lope, and damage deepens it into a misfire.
 const engine = {
   modules: {
-    revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 45, toMax: 180, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },
+    revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 27, toMax: 200, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },
+    'lope-rate': {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.REVS,
+      toMin: 13.5,
+      toMax: 100,
+      curve: CURVE.EXPONENTIAL,
+      smoothS: 0.08,
+    },
     throttle: {
       kind: KIND.INPUT,
       input: GAME_INPUT.THROTTLE,
-      toMin: 300,
-      toMax: 2500,
+      toMin: 400,
+      toMax: 1800,
+      curve: CURVE.LINEAR,
+      smoothS: 0.05,
+    },
+    'throttle-pull': {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.THROTTLE,
+      toMin: 0.6,
+      toMax: 1,
+      curve: CURVE.LINEAR,
+      smoothS: 0.08,
+    },
+    'throttle-noise': {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.THROTTLE,
+      toMin: 0.05,
+      toMax: 0.35,
       curve: CURVE.LINEAR,
       smoothS: 0.05,
     },
     speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.35, curve: CURVE.LINEAR, smoothS: 0.2 },
-    damage: { kind: KIND.INPUT, input: GAME_INPUT.DAMAGE, toMin: 0, toMax: 0.6, curve: CURVE.LINEAR, smoothS: 0.3 },
-    'saw-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: -7 },
-    'saw-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: 7 },
+    damage: { kind: KIND.INPUT, input: GAME_INPUT.DAMAGE, toMin: 0.12, toMax: 0.6, curve: CURVE.LINEAR, smoothS: 0.3 },
+    'saw-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
+    'fire-level': { kind: KIND.GAIN, gain: 0.3 },
+    'saw-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2 },
+    h2: { kind: KIND.GAIN, gain: 0.3 },
     sub: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, ratio: 0.5 },
-    body: { kind: KIND.GAIN, gain: 0.3 },
-    load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 300, q: 2 },
-    wobble: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 25, depth: 0 },
-    shake: { kind: KIND.GAIN, gain: 1 },
+    'sub-level': { kind: KIND.GAIN, gain: 0.4 },
+    body: { kind: KIND.GAIN, gain: 1 },
+    lope: { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 13.5, depth: 0.12 },
+    load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 1.5 },
+    pull: { kind: KIND.GAIN, gain: 0.6 },
+    boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 160, q: 2.5 },
+    'boom-level': { kind: KIND.GAIN, gain: 1 },
+    rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 750, q: 3 },
+    'rasp-level': { kind: KIND.GAIN, gain: 0.4 },
+    crank: { kind: KIND.NOISE, colour: NOISE.PINK },
+    'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 450, q: 1.5 },
+    chop: { kind: KIND.GAIN, gain: 0.5 },
+    'fire-lfo': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 27, depth: 0.5 },
+    'crank-level': { kind: KIND.GAIN, gain: 0 },
     air: { kind: KIND.NOISE, colour: NOISE.PINK },
     'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 0.8 },
     'air-level': { kind: KIND.GAIN, gain: 0 },
@@ -35,15 +75,33 @@ const engine = {
     { from: 'revs', to: 'saw-a', knob: KNOB.FREQUENCY_HZ },
     { from: 'revs', to: 'saw-b', knob: KNOB.FREQUENCY_HZ },
     { from: 'revs', to: 'sub', knob: KNOB.FREQUENCY_HZ },
-    { from: 'saw-a', to: 'body' },
-    { from: 'saw-b', to: 'body' },
-    { from: 'sub', to: 'body' },
+    { from: 'revs', to: 'fire-lfo', knob: KNOB.RATE_HZ },
+    { from: 'saw-a', to: 'fire-level' },
+    { from: 'saw-b', to: 'h2' },
+    { from: 'sub', to: 'sub-level' },
+    { from: 'fire-level', to: 'body' },
+    { from: 'h2', to: 'body' },
+    { from: 'sub-level', to: 'body' },
+    { from: 'lope-rate', to: 'lope', knob: KNOB.RATE_HZ },
+    { from: 'damage', to: 'lope', knob: KNOB.DEPTH },
+    { from: 'lope', to: 'body', knob: KNOB.GAIN },
     { from: 'body', to: 'load' },
     { from: 'throttle', to: 'load', knob: KNOB.CUTOFF_HZ },
-    { from: 'load', to: 'shake' },
-    { from: 'damage', to: 'wobble', knob: KNOB.DEPTH },
-    { from: 'wobble', to: 'shake', knob: KNOB.GAIN },
-    { from: 'shake', to: 'master' },
+    { from: 'load', to: 'pull' },
+    { from: 'throttle-pull', to: 'pull', knob: KNOB.GAIN },
+    { from: 'pull', to: 'master' },
+    { from: 'pull', to: 'boom' },
+    { from: 'boom', to: 'boom-level' },
+    { from: 'boom-level', to: 'master' },
+    { from: 'pull', to: 'rasp' },
+    { from: 'rasp', to: 'rasp-level' },
+    { from: 'rasp-level', to: 'master' },
+    { from: 'crank', to: 'crank-band' },
+    { from: 'crank-band', to: 'chop' },
+    { from: 'fire-lfo', to: 'chop', knob: KNOB.GAIN },
+    { from: 'chop', to: 'crank-level' },
+    { from: 'throttle-noise', to: 'crank-level', knob: KNOB.GAIN },
+    { from: 'crank-level', to: 'master' },
     { from: 'air', to: 'air-band' },
     { from: 'air-band', to: 'air-level' },
     { from: 'speed', to: 'air-level', knob: KNOB.GAIN },
@@ -55,19 +113,23 @@ const engine = {
   mix: { bus: BUS.ENGINE, gainDb: -6, positional: false, maxVoices: 1, priority: 5 },
 };
 
+// An electronic wail, as Swedish police cars run today: a slow triangle sweep from 600 to 1400 Hz over 4.3 s, through
+// a horn speaker (a band-pass and a high-pass). For the yelp in a close chase: swing sawtooth at 3.3 Hz. From memory,
+// not a recording: compare with a Polisen utryckning before trusting it.
 const siren = {
   modules: {
-    tone: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 760 },
-    // an LFO's depth is in the unit of the knob it is wired to: here Hz, so 650 to 870 Hz
-    swing: { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 1.1, depth: 110 },
-    band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1200, q: 1.5 },
+    tone: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 1000 },
+    swing: { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 0.23, depth: 400 },
+    band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1400, q: 1.2 },
+    'horn-hp': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 500, q: 0.71 },
     level: { kind: KIND.GAIN, gain: 0 },
     hold: { kind: KIND.ENVELOPE, attackS: 0.02, releaseS: 0.25, depth: 0.6 },
   },
   wires: [
     { from: 'swing', to: 'tone', knob: KNOB.FREQUENCY_HZ },
     { from: 'tone', to: 'band' },
-    { from: 'band', to: 'level' },
+    { from: 'band', to: 'horn-hp' },
+    { from: 'horn-hp', to: 'level' },
     { from: 'hold', to: 'level', knob: KNOB.GAIN },
     { from: 'level', to: OUT },
   ],
@@ -75,41 +137,50 @@ const siren = {
   mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: 9 },
 };
 
-// every refusal, one sound: two buzzy tones, the second lower, "eh-eh"
+// Every refusal, one sound: two separate buzzes, the second a minor third down, with the rasp of 50 Hz mains in them
+// as a Swedish buzzer has.
 const no = {
   modules: {
     'buzz-a': { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 220 },
-    'buzz-b': { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 220, detuneCents: 25 },
-    step: { kind: KIND.ENVELOPE, delayS: 0.11, attackS: 0.01, holdS: 0.3, releaseS: 0, depth: -55 },
+    'buzz-b': { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, frequencyHz: 220, detuneCents: 40 },
+    step: { kind: KIND.ENVELOPE, delayS: 0.12, attackS: 0.01, holdS: 0.3, releaseS: 0, depth: -35 },
     dull: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 1100, q: 0.71 },
+    mains: { kind: KIND.GAIN, gain: 0.8 },
+    'mains-lfo': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 50, depth: 0.2 },
     level: { kind: KIND.GAIN, gain: 0 },
-    amp: { kind: KIND.ENVELOPE, attackS: 0.004, holdS: 0.2, releaseS: 0.05, depth: 0.5 },
+    amp: { kind: KIND.ENVELOPE, attackS: 0.004, holdS: 0.08, releaseS: 0.03, depth: 0.5 },
+    'amp-2': { kind: KIND.ENVELOPE, delayS: 0.14, attackS: 0.004, holdS: 0.14, releaseS: 0.06, depth: 0.5 },
   },
   wires: [
     { from: 'step', to: 'buzz-a', knob: KNOB.FREQUENCY_HZ },
     { from: 'step', to: 'buzz-b', knob: KNOB.FREQUENCY_HZ },
     { from: 'buzz-a', to: 'dull' },
     { from: 'buzz-b', to: 'dull' },
-    { from: 'dull', to: 'level' },
+    { from: 'dull', to: 'mains' },
+    { from: 'mains-lfo', to: 'mains', knob: KNOB.GAIN },
+    { from: 'mains', to: 'level' },
     { from: 'amp', to: 'level', knob: KNOB.GAIN },
+    { from: 'amp-2', to: 'level', knob: KNOB.GAIN },
     { from: 'level', to: OUT },
   ],
   isLoop: false,
   mix: UI_MIX,
 };
 
-// a menu button: a short blip with a tick of noise on top, gone in about 50 ms
+// A menu button: a switch, not a beep. A narrow tick of noise and a tone that drops in 10 ms.
 const click = {
   modules: {
-    tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1800 },
+    tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1200 },
+    'tone-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.01, depth: 800 },
     'tone-level': { kind: KIND.GAIN, gain: 0 },
-    'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.045, depth: 0.8 },
+    'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.015, depth: 0.35 },
     tick: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'tick-band': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 3000, q: 0.71 },
+    'tick-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3500, q: 6 },
     'tick-level': { kind: KIND.GAIN, gain: 0 },
-    'tick-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.015, depth: 0.35 },
+    'tick-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.012, depth: 0.5 },
   },
   wires: [
+    { from: 'tone-drop', to: 'tone', knob: KNOB.FREQUENCY_HZ },
     { from: 'tone', to: 'tone-level' },
     { from: 'tone-amp', to: 'tone-level', knob: KNOB.GAIN },
     { from: 'tone-level', to: OUT },
@@ -120,32 +191,49 @@ const click = {
   ],
   isLoop: false,
   variation: [{ module: 'tone', knob: KNOB.FREQUENCY_HZ, share: 0.04 }],
-  mix: { ...UI_MIX, gainDb: -12, priority: 1 },
+  // a narrow tick passes little energy, so it sits at 0 dB to peak near the old 50 ms beep
+  mix: { ...UI_MIX, gainDb: 0, priority: 1 },
 };
 
-// a clatter and a thump: a burst of noise, a falling thump, a rumble, and glass a moment later
+// A real crash layers: the body's thud, a crumple of many small hits, metal ringing at a panel's inharmonic modes,
+// then glass breaking 50 to 150 ms later. The crumple and the glass are gated by square LFOs at rates that don't
+// divide into each other, the nearest these modules get to random hits.
 const crash = {
   modules: {
     burst: { kind: KIND.NOISE, colour: NOISE.WHITE },
     'burst-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2500, q: 0.7 },
+    crunch: { kind: KIND.GAIN, gain: 0.5 },
+    'crunch-lfo': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 37, depth: 0.5 },
     'burst-level': { kind: KIND.GAIN, gain: 0 },
-    'burst-amp': { kind: KIND.ENVELOPE, attackS: 0.002, holdS: 0.02, releaseS: 0.35, depth: 1 },
+    'burst-amp': { kind: KIND.ENVELOPE, attackS: 0.002, holdS: 0.06, releaseS: 0.35, depth: 1 },
     thump: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 40 },
-    'thump-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.18, depth: 70 },
+    'thump-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.08, depth: 70 },
     'thump-level': { kind: KIND.GAIN, gain: 0 },
-    'thump-amp': { kind: KIND.ENVELOPE, attackS: 0.002, holdS: 0.03, releaseS: 0.3, depth: 1.2 },
+    'thump-amp': { kind: KIND.ENVELOPE, attackS: 0.002, holdS: 0.03, releaseS: 0.3, depth: 0.9 },
     rumble: { kind: KIND.NOISE, colour: NOISE.BROWN },
     'rumble-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 0.71 },
     'rumble-level': { kind: KIND.GAIN, gain: 0 },
     'rumble-amp': { kind: KIND.ENVELOPE, attackS: 0.005, holdS: 0.05, releaseS: 0.6, depth: 1 },
+    metal: { kind: KIND.NOISE, colour: NOISE.WHITE },
+    'metal-a': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 420, q: 25 },
+    'metal-b': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1130, q: 25 },
+    'metal-c': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2870, q: 25 },
+    'metal-level': { kind: KIND.GAIN, gain: 0 },
+    'metal-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.5, depth: 2.5 },
     glass: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'glass-ring': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 6500, q: 8 },
+    'glass-ring': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 6500, q: 12 },
+    'glass-ring-2': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 4200, q: 10 },
+    'glass-gate': { kind: KIND.GAIN, gain: 0 },
+    'glass-lfo-a': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 17, depth: 0.5 },
+    'glass-lfo-b': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 29, depth: 0.5 },
     'glass-level': { kind: KIND.GAIN, gain: 0 },
     'glass-amp': { kind: KIND.ENVELOPE, delayS: 0.12, attackS: 0.002, holdS: 0.05, releaseS: 0.5, depth: 1.5 },
   },
   wires: [
     { from: 'burst', to: 'burst-band' },
-    { from: 'burst-band', to: 'burst-level' },
+    { from: 'burst-band', to: 'crunch' },
+    { from: 'crunch-lfo', to: 'crunch', knob: KNOB.GAIN },
+    { from: 'crunch', to: 'burst-level' },
     { from: 'burst-amp', to: 'burst-level', knob: KNOB.GAIN },
     { from: 'burst-level', to: OUT },
     { from: 'thump-drop', to: 'thump', knob: KNOB.FREQUENCY_HZ },
@@ -156,8 +244,21 @@ const crash = {
     { from: 'rumble-low', to: 'rumble-level' },
     { from: 'rumble-amp', to: 'rumble-level', knob: KNOB.GAIN },
     { from: 'rumble-level', to: OUT },
+    { from: 'metal', to: 'metal-a' },
+    { from: 'metal', to: 'metal-b' },
+    { from: 'metal', to: 'metal-c' },
+    { from: 'metal-a', to: 'metal-level' },
+    { from: 'metal-b', to: 'metal-level' },
+    { from: 'metal-c', to: 'metal-level' },
+    { from: 'metal-amp', to: 'metal-level', knob: KNOB.GAIN },
+    { from: 'metal-level', to: OUT },
     { from: 'glass', to: 'glass-ring' },
-    { from: 'glass-ring', to: 'glass-level' },
+    { from: 'glass', to: 'glass-ring-2' },
+    { from: 'glass-ring', to: 'glass-gate' },
+    { from: 'glass-ring-2', to: 'glass-gate' },
+    { from: 'glass-lfo-a', to: 'glass-gate', knob: KNOB.GAIN },
+    { from: 'glass-lfo-b', to: 'glass-gate', knob: KNOB.GAIN },
+    { from: 'glass-gate', to: 'glass-level' },
     { from: 'glass-amp', to: 'glass-level', knob: KNOB.GAIN },
     { from: 'glass-level', to: OUT },
   ],
@@ -167,20 +268,24 @@ const crash = {
     { module: 'thump', knob: KNOB.FREQUENCY_HZ, share: 0.15 },
     { module: 'glass-amp', knob: KNOB.DELAY_S, share: 0.3 },
   ],
-  mix: { bus: BUS.EFFECTS, gainDb: -3, positional: true, referenceM: 10, maxM: 150, maxVoices: 4, priority: 7 },
+  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 10, maxM: 150, maxVoices: 4, priority: 7 },
 };
 
-// the paintball gun: a thoop, a tone that falls fast, with a puff of air
+// The paintball gun: a puff of air out of a barrel that rings (a 0.3 m open tube rings near 570 Hz), and a quieter
+// comic thoop under it.
 const geggaPop = {
   modules: {
     tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 160 },
-    drop: { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.07, depth: 380 },
+    drop: { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.04, depth: 300 },
     'tone-level': { kind: KIND.GAIN, gain: 0 },
-    'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.003, holdS: 0.02, releaseS: 0.09, depth: 0.9 },
+    'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.003, holdS: 0.02, releaseS: 0.09, depth: 0.4 },
     puff: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'puff-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1200, q: 1 },
+    'puff-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2200, q: 1.2 },
     'puff-level': { kind: KIND.GAIN, gain: 0 },
-    'puff-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.05, depth: 0.5 },
+    'puff-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.06, depth: 0.7 },
+    'barrel-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 600, q: 12 },
+    'barrel-level': { kind: KIND.GAIN, gain: 0 },
+    'barrel-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.08, depth: 1 },
   },
   wires: [
     { from: 'drop', to: 'tone', knob: KNOB.FREQUENCY_HZ },
@@ -191,13 +296,17 @@ const geggaPop = {
     { from: 'puff-band', to: 'puff-level' },
     { from: 'puff-amp', to: 'puff-level', knob: KNOB.GAIN },
     { from: 'puff-level', to: OUT },
+    { from: 'puff', to: 'barrel-band' },
+    { from: 'barrel-band', to: 'barrel-level' },
+    { from: 'barrel-amp', to: 'barrel-level', knob: KNOB.GAIN },
+    { from: 'barrel-level', to: OUT },
   ],
   isLoop: false,
   variation: [{ module: 'tone', knob: KNOB.FREQUENCY_HZ, share: 0.1 }],
-  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 5, maxM: 60, maxVoices: 4, priority: 5 },
+  mix: { bus: BUS.EFFECTS, gainDb: 0, positional: true, referenceM: 5, maxM: 60, maxVoices: 4, priority: 5 },
 };
 
-// a paintball landing: a wet slap that goes dull, and a low blob
+// A paintball landing: the shell cracks, a wet slap goes dull, a low blob, and droplets after it.
 const geggaSplat = {
   modules: {
     slap: { kind: KIND.NOISE, colour: NOISE.PINK },
@@ -208,7 +317,17 @@ const geggaSplat = {
     blob: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 60 },
     'blob-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.1, depth: 90 },
     'blob-level': { kind: KIND.GAIN, gain: 0 },
-    'blob-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.12, depth: 0.7 },
+    'blob-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.12, depth: 0.5 },
+    spray: { kind: KIND.NOISE, colour: NOISE.WHITE },
+    'crack-hp': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 1500, q: 0.71 },
+    'crack-level': { kind: KIND.GAIN, gain: 0 },
+    'crack-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.012, depth: 0.8 },
+    'drops-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3000, q: 6 },
+    'drops-gate': { kind: KIND.GAIN, gain: 0 },
+    'drops-lfo-a': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 19, depth: 0.5 },
+    'drops-lfo-b': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 31, depth: 0.5 },
+    'drops-level': { kind: KIND.GAIN, gain: 0 },
+    'drops-amp': { kind: KIND.ENVELOPE, delayS: 0.03, attackS: 0.002, releaseS: 0.15, depth: 0.3 },
   },
   wires: [
     { from: 'slap', to: 'wet' },
@@ -220,42 +339,60 @@ const geggaSplat = {
     { from: 'blob', to: 'blob-level' },
     { from: 'blob-amp', to: 'blob-level', knob: KNOB.GAIN },
     { from: 'blob-level', to: OUT },
+    { from: 'spray', to: 'crack-hp' },
+    { from: 'crack-hp', to: 'crack-level' },
+    { from: 'crack-amp', to: 'crack-level', knob: KNOB.GAIN },
+    { from: 'crack-level', to: OUT },
+    { from: 'spray', to: 'drops-band' },
+    { from: 'drops-band', to: 'drops-gate' },
+    { from: 'drops-lfo-a', to: 'drops-gate', knob: KNOB.GAIN },
+    { from: 'drops-lfo-b', to: 'drops-gate', knob: KNOB.GAIN },
+    { from: 'drops-gate', to: 'drops-level' },
+    { from: 'drops-amp', to: 'drops-level', knob: KNOB.GAIN },
+    { from: 'drops-level', to: OUT },
   ],
   isLoop: false,
   variation: [{ module: 'wet', knob: KNOB.CUTOFF_HZ, share: 0.25 }],
   mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 5, maxM: 60, maxVoices: 6, priority: 3 },
 };
 
-// money, a win, a bought korv: ding-dong, each note a tone and a quieter partial 2.76 times above it, as a bell has
+// Money, a win, a bought korv: a two-note door chime a major third apart (659 and 523 Hz). Each note is a chime bar:
+// partials at 1, 2.76 and 5.4 times the note, the high ones dying first, a second fundamental 3 cents off for the slow
+// beat a real bar has, and a short strike of noise at its start.
+const chimeNote = (prefix, hz, delayS) => ({
+  [prefix]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: hz },
+  [`${prefix}-level`]: { kind: KIND.GAIN, gain: 0 },
+  [`${prefix}-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 1.8, depth: 0.4 },
+  [`${prefix}-beat`]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: hz, detuneCents: 3 },
+  [`${prefix}-beat-level`]: { kind: KIND.GAIN, gain: 0 },
+  [`${prefix}-beat-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 1.8, depth: 0.2 },
+  [`${prefix}-partial`]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: hz, ratio: 2.76 },
+  [`${prefix}-partial-level`]: { kind: KIND.GAIN, gain: 0 },
+  [`${prefix}-partial-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 0.35, depth: 0.2 },
+  [`${prefix}-high`]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: hz, ratio: 5.4 },
+  [`${prefix}-high-level`]: { kind: KIND.GAIN, gain: 0 },
+  [`${prefix}-high-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 0.12, depth: 0.1 },
+  [`${prefix}-strike-level`]: { kind: KIND.GAIN, gain: 0 },
+  [`${prefix}-strike-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.001, releaseS: 0.008, depth: 0.3 },
+});
+const chimeWires = prefix => [
+  ...['', '-beat', '-partial', '-high'].flatMap(part => [
+    { from: `${prefix}${part}`, to: `${prefix}${part}-level` },
+    { from: `${prefix}${part}-amp`, to: `${prefix}${part}-level`, knob: KNOB.GAIN },
+    { from: `${prefix}${part}-level`, to: OUT },
+  ]),
+  { from: 'strike-hp', to: `${prefix}-strike-level` },
+  { from: `${prefix}-strike-amp`, to: `${prefix}-strike-level`, knob: KNOB.GAIN },
+  { from: `${prefix}-strike-level`, to: OUT },
+];
 const kioskBell = {
   modules: {
-    ding: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1320 },
-    'ding-level': { kind: KIND.GAIN, gain: 0 },
-    'ding-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 1.2, depth: 0.45 },
-    'ding-partial': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1320, ratio: 2.75 },
-    'ding-partial-level': { kind: KIND.GAIN, gain: 0 },
-    'ding-partial-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.35, depth: 0.2 },
-    dong: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1047 },
-    'dong-level': { kind: KIND.GAIN, gain: 0 },
-    'dong-amp': { kind: KIND.ENVELOPE, delayS: 0.16, attackS: 0.002, releaseS: 1.4, depth: 0.45 },
-    'dong-partial': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1047, ratio: 2.75 },
-    'dong-partial-level': { kind: KIND.GAIN, gain: 0 },
-    'dong-partial-amp': { kind: KIND.ENVELOPE, delayS: 0.16, attackS: 0.002, releaseS: 0.4, depth: 0.2 },
+    strike: { kind: KIND.NOISE, colour: NOISE.WHITE },
+    'strike-hp': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 5000, q: 0.71 },
+    ...chimeNote('ding', 659, 0),
+    ...chimeNote('dong', 523, 0.16),
   },
-  wires: [
-    { from: 'ding', to: 'ding-level' },
-    { from: 'ding-amp', to: 'ding-level', knob: KNOB.GAIN },
-    { from: 'ding-level', to: OUT },
-    { from: 'ding-partial', to: 'ding-partial-level' },
-    { from: 'ding-partial-amp', to: 'ding-partial-level', knob: KNOB.GAIN },
-    { from: 'ding-partial-level', to: OUT },
-    { from: 'dong', to: 'dong-level' },
-    { from: 'dong-amp', to: 'dong-level', knob: KNOB.GAIN },
-    { from: 'dong-level', to: OUT },
-    { from: 'dong-partial', to: 'dong-partial-level' },
-    { from: 'dong-partial-amp', to: 'dong-partial-level', knob: KNOB.GAIN },
-    { from: 'dong-partial-level', to: OUT },
-  ],
+  wires: [{ from: 'strike', to: 'strike-hp' }, ...chimeWires('ding'), ...chimeWires('dong')],
   isLoop: false,
   mix: { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: 7 },
 };
@@ -266,9 +403,15 @@ export const BOARDS = [
   { id: 'engine', name: 'Engine', icon: 'car', what: 'Your car: a loop on revs and throttle', patch: engine },
   { id: 'siren', name: 'Siren', icon: 'siren', what: 'A police car chasing you', patch: siren },
   { id: 'no', name: 'No', icon: 'circle-slash', what: 'Every refusal, one sound', patch: no },
-  { id: 'click', name: 'Click', icon: 'mouse-pointer-click', what: 'A menu button, gone in 50 ms', patch: click },
-  { id: 'crash', name: 'Crash', icon: 'car-front', what: 'A clatter and a thump', patch: crash },
-  { id: 'gegga-pop', name: 'Gegga pop', icon: 'circle-dot', what: 'The paintball gun: a thoop', patch: geggaPop },
+  { id: 'click', name: 'Click', icon: 'mouse-pointer-click', what: 'A menu button, a switch', patch: click },
+  { id: 'crash', name: 'Crash', icon: 'car-front', what: 'A crumple, a thump, metal and glass', patch: crash },
+  {
+    id: 'gegga-pop',
+    name: 'Gegga pop',
+    icon: 'circle-dot',
+    what: 'The paintball gun: a puff and a thoop',
+    patch: geggaPop,
+  },
   { id: 'gegga-splat', name: 'Gegga splat', icon: 'droplets', what: 'A paintball landing', patch: geggaSplat },
   { id: 'kiosk-bell', name: 'Kiosk bell', icon: 'bell', what: 'Money, a win, a bought korv', patch: kioskBell },
   { id: 'empty', name: 'Empty', icon: 'square-dashed', what: 'Nothing yet: add modules', patch: empty },
