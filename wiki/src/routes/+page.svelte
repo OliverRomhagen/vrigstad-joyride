@@ -17,7 +17,7 @@ import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
 import Nightfall from '#lib/Nightfall.svelte';
-import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, SOURCE_URL } from '#lib/site';
+import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, SOURCE_URL, tabTitle } from '#lib/site';
 import { resolve } from '$app/paths';
 import '#lib/landing/landing.css';
 
@@ -82,7 +82,7 @@ const OLD_GAME_LINK_REDIRECT =
 <svelte:head>
   <!-- {@html}: a fixed string of ours with no input in it, so it is safe to write as it is -->
   {@html OLD_GAME_LINK_REDIRECT}
-  <title>Vrigstad Joyride</title>
+  <title>{tabTitle('Vrigstad Joyride')}</title>
   <!-- a phone's browser bar in the top of the hero's sky (--sky-top in landing.css) -->
   <meta name="theme-color" content="#34495a">
   <meta

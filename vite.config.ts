@@ -57,6 +57,20 @@ function rapierAsFile(): Plugin {
   };
 }
 
+// Which build a browser tab is: a PR's preview and the playtest put their name before each page's title (SITE_LABEL,
+// set by preview.yml and playtest.yml, which wiki/vite.config.ts reads for the site's pages too), and the dev server puts
+// Dev, so a tab of the live site can be told from a preview's at a glance. The live site's build sets none.
+function siteLabelInTitle(): Plugin {
+  let label = '';
+  return {
+    name: 'site-label-in-title',
+    configResolved(config) {
+      label = process.env.SITE_LABEL || (config.command === 'serve' ? 'Dev' : '');
+    },
+    transformIndexHtml: html => (label ? html.replace('<title>', `<title>${label} · `) : html),
+  };
+}
+
 // The pages live in src/ (index.html is the game, map.html the map). Each page builds to one file in dist/, with
 // everything but the fonts and Rapier inlined, which CI deploys to GitHub Pages (.github/workflows/pages.yml).
 export default defineConfig({
@@ -65,5 +79,5 @@ export default defineConfig({
   // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
   build: { outDir: '../dist', rolldownOptions: { output: { comments: { legal: true } } } },
   // Svelte for the DOM UI over the canvas (src/game/ui/, #51), never for the scene (ARCHITECTURE.md)
-  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile()],
+  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile(), siteLabelInTitle()],
 });
