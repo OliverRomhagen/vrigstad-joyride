@@ -68,6 +68,17 @@ doing odd things. So most games mix, and so do we:
 | Regulars | the crowd, the cats, traffic: the people you drive into | a state machine, with weighted picks inside a mode | until they despawn |
 | People | named characters (#9, Plåt-Pelle), gang members (#746, #1052), raggare (#704) | the same modes for reactions (angry, scared, down), and in their calm mode, utility scoring over their needs and their day | in the `People` registry, between visits |
 
+**Companions.** A named person or gang member can come with you, in two ways:
+
+- **Hired**, as in GTA: San Andreas, Fable or The Godfather: you pay them, by the day or by the job.
+- **Recruited**, as in Sly 3: you win them over with a job done for them, or because their gang trusts you.
+
+Either way they add a few modes on top of following you: wait here, guard this spot, and join a fight or a chase on
+your side. Their loyalty rises and falls with pay and with how you treat them; a companion you abandon or hurt leaves,
+and the village remembers. Each gang member's role (their kit, their moves, such as the raggare brawlers' in #1016)
+is written once, as data: the same role is what a companion can do for you, and, with multiplayer (#1), what you can
+do when you play as that character. The gangs' roles are the classes of a multiplayer game (#746, #1052).
+
 A reaction always wins over business: a named person you knock over is angry first, and goes back to scoring their
 day once they've calmed down. That keeps the hits and chases as legible as the crowd's.
 
@@ -264,7 +275,7 @@ Type Task, `scope:npc`, `prio:mid`. Blocked by #278.
   unchanged; #1107–#1111 are checked against the new shape.
 - **Not in it:** senses, staggering, other kinds.
 
-### 2. Named people weigh their needs and go about their day
+### 2. Named people weigh their needs and go about their day, from a home of their own
 
 Type Feature, `scope:npc`. Blocked by tickets 1 and 5. The people tier: needs, places that meet them, utility scoring
 in the calm mode, and the `People` registry keeping where they are while you're away. First user: Plåt-Pelle (#449),
@@ -312,6 +323,12 @@ computer screen in the game, where you chat with someone while the world stands 
 the renderer for the GPU. Lines spoken out in the world come later, if the cost allows. Its cost line says the download
 (hundreds of MB) and the GPU time it takes.
 
+### 10. Hire or recruit a companion who follows you, waits, guards and fights at your side
+
+Type Feature, `scope:npc`. Blocked by tickets 5 and 6. Companions hired for money or recruited with a job, their
+modes, and loyalty. The price is for `economy-designer`. Each gang member's role is written as data, so the same role
+becomes a playable class once multiplayer (#1) lets you play as someone else; that part is a ticket of its own then.
+
 ## Decided so far
 
 - Two tiers: regulars think in modes; named people and gang members add needs and a day's business.
@@ -320,6 +337,8 @@ the renderer for the GPU. Lines spoken out in the world come later, if the cost 
 - The anonymous crowd forgets when it despawns; the village remembers what witnesses saw.
 - Reputation, as in Fable, is the village's record (#702), read by both tiers.
 - The debug view and the `npc` command come with the first ticket.
+- Companions can be hired or recruited, and a gang member's role is written once: as a companion and, later, as a
+  multiplayer class.
 - A language model, if any, is a lab experiment that speaks and never decides, starting on an in-game phone or computer.
 
 ## Open questions
