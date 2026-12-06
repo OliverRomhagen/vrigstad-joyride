@@ -12,6 +12,14 @@ Start with the volume low: a soft clip stops anything past full scale, but headp
 
 ## What it does
 
+Three tabs under the title show the same sound three ways:
+
+- **Simple:** a fixed synth with no wiring, as a classic synth plugin is: two tones and a noise, a filter with a sweep, a volume envelope, a pitch bend, a wobble, and a pitch that can follow a game value. Every knob is a slider, with its own starting boards (Laser, Blip, Thud, Whoosh, Ping, Hum, Alarm, Plain). It is built as an ordinary patch (`simple.js`), so it plays and copies like any other.
+- **Full:** the rack below, with every module and wire. Opening it from Simple keeps the sound, so it is also the way to see how the synth is wired and change it; going back to Simple returns to the synth's own sliders.
+- **Board (a mockup):** the patch drawn as modules on a board, with a cable from each output to the socket it plugs into, solid for sound and dashed for what moves a knob (`board.js`). Modules drag by their name and the cables follow. Making a cable by dragging isn't in it: that is the free board's own ticket, and this shows what it could look like.
+
+The rest of this section is the Full tab.
+
 - **Nine starting boards:** Engine, Siren, No, Click, Crash, Gegga pop, Gegga splat, Kiosk bell, and Empty. The engine and the siren are the audio plan's; the rest are first guesses, to tune by ear.
 - **Play.** A loop (the engine, the siren) plays until Stop, and a knob moves it while it plays. A one-shot plays once, and again each time you let go of a knob, so you hear what you changed. Repeat plays it over and over while you turn the knobs.
 - **The game inputs.** A patch that reads the game (the engine) gets sliders for revs, throttle, speed and damage. Drive stands in for a car: hold the button, or W, to accelerate and S to brake, and the revs climb and drop through three gears as the plan describes.

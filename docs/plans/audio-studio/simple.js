@@ -1,0 +1,280 @@
+// The studio's Simple mode: a fixed synth with no wiring, as a classic synth plugin is. Two tones and a noise go
+// through a filter and a volume envelope; a pitch bend, a filter sweep and a wobble shape them. Every knob is a slider,
+// and the synth is built as an ordinary patch (#1092's format), so it plays, copies and opens in the rack like any other.
+import { BUS, CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, OUT, SHELF_Q_MAX, WAVE } from './kinds.js';
+
+/** what the wobble moves */
+const WOBBLE = { NONE: 'none', PITCH: 'pitch', FILTER: 'filter', VOLUME: 'volume' };
+/** what the pitch follows: nothing, or a value from the game, as an engine's pitch follows its revs */
+const FOLLOW = { NONE: 'nothing', ...GAME_INPUT };
+
+/** a following pitch climbs this many times above its own pitch at the game value's top */
+const FOLLOW_RANGE = 4;
+
+// the sections and their knobs, each as a slider's range and taper (studio.js draws them as the rack's sliders)
+const hz = (min, max) => ({ unit: 'Hz', min, max });
+const secs = max => ({ unit: 's', min: 0, max });
+const share = { unit: '', min: 0, max: 1 };
+export const SIMPLE_SECTIONS = [
+  {
+    title: 'Tone',
+    icon: 'audio-waveform',
+    help: 'Two tones of the same wave, the second nudged against the first, and a hiss.',
+    choices: [{ key: 'wave', label: 'wave', options: Object.values(WAVE) }],
+    knobs: [
+      { key: 'pitch', label: 'pitch', ...hz(30, 4000) },
+      { key: 'tone', label: 'tone level', ...share },
+      { key: 'second', label: 'second tone', ...share },
+      { key: 'detune', label: 'detune', unit: 'ct', min: -1200, max: 1200, signed: true },
+      { key: 'noise', label: 'noise level', ...share },
+    ],
+    more: [{ key: 'colour', label: 'noise', options: Object.values(NOISE) }],
+  },
+  {
+    title: 'Filter',
+    icon: 'funnel',
+    help: 'Cuts part of the sound away. The sweep opens it at the start, then it closes.',
+    choices: [{ key: 'type', label: 'type', options: Object.values(FILTER) }],
+    knobs: [
+      { key: 'cutoff', label: 'cutoff', ...hz(40, 16000) },
+      { key: 'resonance', label: 'resonance', unit: '', min: 0.5, max: SHELF_Q_MAX },
+      { key: 'sweep', label: 'sweep', unit: 'Hz', min: -8000, max: 8000, signed: true },
+      { key: 'sweepTime', label: 'sweep time', ...secs(3) },
+    ],
+  },
+  {
+    title: 'Volume',
+    icon: 'volume-2',
+    help: 'How the sound rises, holds and fades. A loop holds until you press Stop.',
+    knobs: [
+      { key: 'attack', label: 'attack', ...secs(2) },
+      { key: 'hold', label: 'hold', ...secs(3) },
+      { key: 'release', label: 'release', ...secs(4) },
+      { key: 'level', label: 'level', ...share },
+    ],
+  },
+  {
+    title: 'Pitch bend',
+    icon: 'trending-down',
+    help: 'Starts the pitch higher (or lower) and slides it back: a zap, a thud, a pop.',
+    knobs: [
+      { key: 'bend', label: 'bend', unit: 'Hz', min: -2000, max: 4000, signed: true },
+      { key: 'bendTime', label: 'bend time', ...secs(2) },
+    ],
+  },
+  {
+    title: 'Wobble',
+    icon: 'waves',
+    help: 'A slow wave that moves the pitch, the filter or the volume: vibrato, a siren, a tremolo.',
+    choices: [{ key: 'wobble', label: 'moves', options: Object.values(WOBBLE) }],
+    knobs: [
+      { key: 'rate', label: 'rate', ...hz(0.1, 40) },
+      { key: 'depth', label: 'depth', ...share },
+    ],
+  },
+  {
+    title: 'Follows the game',
+    icon: 'gauge',
+    help: 'The pitch climbs with a value from the game, up to four times higher: an engine on its revs.',
+    choices: [{ key: 'follow', label: 'pitch follows', options: Object.values(FOLLOW) }],
+    knobs: [],
+  },
+];
+
+const BASE = {
+  wave: WAVE.SQUARE,
+  pitch: 440,
+  tone: 0.8,
+  second: 0,
+  detune: 0,
+  noise: 0,
+  colour: NOISE.WHITE,
+  type: FILTER.LOWPASS,
+  cutoff: 8000,
+  resonance: 0.71,
+  sweep: 0,
+  sweepTime: 0.2,
+  attack: 0.005,
+  hold: 0.05,
+  release: 0.2,
+  level: 0.6,
+  bend: 0,
+  bendTime: 0.1,
+  wobble: WOBBLE.NONE,
+  rate: 5,
+  depth: 0.2,
+  follow: FOLLOW.NONE,
+  isLoop: false,
+};
+
+export const SIMPLE_BOARDS = [
+  {
+    id: 'laser',
+    name: 'Laser',
+    what: 'A zap that falls',
+    params: { ...BASE, wave: WAVE.SAW, pitch: 300, bend: 2500, bendTime: 0.25, cutoff: 6000, hold: 0.05, release: 0.2 },
+  },
+  {
+    id: 'blip',
+    name: 'Blip',
+    what: 'A short menu beep',
+    params: { ...BASE, pitch: 880, hold: 0.03, release: 0.08, cutoff: 4000 },
+  },
+  {
+    id: 'thud',
+    name: 'Thud',
+    what: 'Something heavy landing',
+    params: {
+      ...BASE,
+      wave: WAVE.SINE,
+      pitch: 50,
+      bend: 120,
+      bendTime: 0.12,
+      noise: 0.3,
+      colour: NOISE.BROWN,
+      cutoff: 800,
+      hold: 0.02,
+      release: 0.35,
+      level: 0.9,
+    },
+  },
+  {
+    id: 'whoosh',
+    name: 'Whoosh',
+    what: 'Air going past',
+    params: {
+      ...BASE,
+      tone: 0,
+      noise: 1,
+      type: FILTER.BANDPASS,
+      cutoff: 600,
+      resonance: 2,
+      sweep: 2500,
+      sweepTime: 0.8,
+      attack: 0.3,
+      hold: 0.1,
+      release: 0.6,
+    },
+  },
+  {
+    id: 'ping',
+    name: 'Ping',
+    what: 'A bright ding',
+    params: { ...BASE, wave: WAVE.TRIANGLE, pitch: 1320, second: 0.3, detune: 1200, hold: 0, release: 0.9, level: 0.5 },
+  },
+  {
+    id: 'hum',
+    name: 'Hum',
+    what: 'A loop that follows the revs',
+    params: {
+      ...BASE,
+      wave: WAVE.SAW,
+      pitch: 55,
+      second: 0.7,
+      detune: 12,
+      cutoff: 700,
+      resonance: 1.5,
+      attack: 0.1,
+      release: 0.3,
+      follow: FOLLOW.REVS,
+      isLoop: true,
+    },
+  },
+  {
+    id: 'alarm',
+    name: 'Alarm',
+    what: 'A loop that swings between tones',
+    params: {
+      ...BASE,
+      pitch: 700,
+      type: FILTER.BANDPASS,
+      cutoff: 1200,
+      resonance: 1.5,
+      wobble: WOBBLE.PITCH,
+      rate: 2,
+      depth: 0.3,
+      attack: 0.02,
+      release: 0.2,
+      isLoop: true,
+    },
+  },
+  { id: 'plain', name: 'Plain', what: 'One square tone, nothing else', params: { ...BASE } },
+];
+
+/** how far the wobble swings, in the unit of what it moves */
+function wobbleDepth(p) {
+  if (p.wobble === WOBBLE.PITCH) return p.depth * p.pitch * 0.5;
+  if (p.wobble === WOBBLE.FILTER) return p.depth * p.cutoff;
+  if (p.wobble === WOBBLE.VOLUME) return p.depth * p.level * 0.5;
+  return 0;
+}
+
+/** the synth's settings as a patch: always the same modules, so a slider moves a playing loop without rebuilding it */
+export function buildSimplePatch(p, mix) {
+  const modules = {
+    'tone-a': { kind: KIND.OSCILLATOR, wave: p.wave, frequencyHz: p.pitch },
+    'tone-a-level': { kind: KIND.GAIN, gain: p.tone },
+    'tone-b': { kind: KIND.OSCILLATOR, wave: p.wave, frequencyHz: p.pitch, detuneCents: p.detune },
+    'tone-b-level': { kind: KIND.GAIN, gain: p.second },
+    noise: { kind: KIND.NOISE, colour: p.colour },
+    'noise-level': { kind: KIND.GAIN, gain: p.noise },
+    filter: {
+      kind: KIND.FILTER,
+      type: p.type,
+      cutoffHz: p.cutoff,
+      q: p.type === FILTER.BANDPASS ? p.resonance : Math.min(p.resonance, SHELF_Q_MAX),
+    },
+    sweep: { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: p.sweepTime, depth: p.sweep },
+    amp: { kind: KIND.GAIN, gain: 0 },
+    volume: { kind: KIND.ENVELOPE, attackS: p.attack, holdS: p.hold, releaseS: p.release, depth: p.level },
+    bend: { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: p.bendTime, depth: p.bend },
+    wobble: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: p.rate, depth: wobbleDepth(p) },
+  };
+  const wires = [
+    { from: 'tone-a', to: 'tone-a-level' },
+    { from: 'tone-b', to: 'tone-b-level' },
+    { from: 'noise', to: 'noise-level' },
+    { from: 'tone-a-level', to: 'filter' },
+    { from: 'tone-b-level', to: 'filter' },
+    { from: 'noise-level', to: 'filter' },
+    { from: 'filter', to: 'amp' },
+    { from: 'volume', to: 'amp', knob: KNOB.GAIN },
+    { from: 'amp', to: OUT },
+    { from: 'sweep', to: 'filter', knob: KNOB.CUTOFF_HZ },
+    { from: 'bend', to: 'tone-a', knob: KNOB.FREQUENCY_HZ },
+    { from: 'bend', to: 'tone-b', knob: KNOB.FREQUENCY_HZ },
+  ];
+  if (p.wobble === WOBBLE.PITCH)
+    wires.push(
+      { from: 'wobble', to: 'tone-a', knob: KNOB.FREQUENCY_HZ },
+      { from: 'wobble', to: 'tone-b', knob: KNOB.FREQUENCY_HZ },
+    );
+  else if (p.wobble === WOBBLE.FILTER) wires.push({ from: 'wobble', to: 'filter', knob: KNOB.CUTOFF_HZ });
+  else if (p.wobble === WOBBLE.VOLUME) wires.push({ from: 'wobble', to: 'amp', knob: KNOB.GAIN });
+  if (p.follow !== FOLLOW.NONE) {
+    modules.follow = {
+      kind: KIND.INPUT,
+      input: p.follow,
+      toMin: p.pitch,
+      toMax: Math.min(20000, p.pitch * FOLLOW_RANGE),
+      curve: CURVE.EXPONENTIAL,
+      smoothS: 0.08,
+    };
+    wires.push(
+      { from: 'follow', to: 'tone-a', knob: KNOB.FREQUENCY_HZ },
+      { from: 'follow', to: 'tone-b', knob: KNOB.FREQUENCY_HZ },
+    );
+  }
+  return {
+    modules,
+    wires,
+    isLoop: p.isLoop,
+    mix: mix ?? {
+      bus: p.isLoop ? BUS.ENGINE : BUS.EFFECTS,
+      gainDb: 0, // the synth's levels already leave room: at -6 dB its boards played half as loud as the rack's
+      positional: false,
+      maxVoices: 2,
+      priority: 5,
+    },
+  };
+}

@@ -1,6 +1,7 @@
 // The sound studio's rack as a working prototype (#581): pick a board, play it, turn its knobs, wire modules, mutate
 // and copy the patch as code. It draws every module from its kind's declaration (kinds.js), so a kind added there
 // shows up here with no change. Not the game's code: the studio in the game is a Svelte panel behind ?lab=sound-studio.
+import { mountBoard } from './board.js';
 import { BOARDS } from './boards.js';
 import {
   BUS,
@@ -20,6 +21,7 @@ import {
   WAVE,
 } from './kinds.js';
 import { Player, patchLength } from './player.js';
+import { buildSimplePatch, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
 /** a Mutate moves each unlocked knob this far along its slider, at most; Randomize moves it further */
 const MUTATE_REACH = 0.06;
@@ -45,6 +47,9 @@ const START_INPUTS = {
 /** the pretend car of Drive mode: how fast it gains and loses speed (share of top speed per second) */
 const DRIVE = { ACCEL: 0.16, COAST: 0.05, BRAKE_KEY: 's', GAS_KEY: 'w', GEARS: 3, TOP_KMH: 160 };
 
+/** the two ways to build a sound: a fixed synth with sliders only, or the full rack of modules and wires */
+const MODE = { SIMPLE: 'simple', FULL: 'full', BOARD: 'board' };
+
 const $ = id => document.getElementById(id);
 const clone = v => structuredClone(v);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -53,6 +58,13 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const loopPlaying = () => !!voice?.isLoop && !voice.stopping;
 
 const S = {
+  mode: MODE.SIMPLE,
+  /** where each module was dragged on the board, kept while the patch's shape stays */
+  boardPos: {},
+  /** the Simple synth's settings; its patch is built from them after every change */
+  simple: clone(SIMPLE_BOARDS[0].params),
+  /** the Simple board the synth started from, kept while Full and Board pick their own */
+  simpleId: SIMPLE_BOARDS[0].id,
   boardId: 'engine',
   patch: clone(BOARDS[0].patch),
   /** `module.knob` the Mutate and Randomize leave alone */
@@ -421,12 +433,22 @@ function renderStatus() {
 }
 
 function render() {
-  $('patch').innerHTML = BOARDS.map(
-    b => `<option value="${b.id}"${b.id === S.boardId ? ' selected' : ''}>${esc(b.name)}</option>`,
-  ).join('');
+  const list = S.mode === MODE.SIMPLE ? SIMPLE_BOARDS : BOARDS;
+  // a sound carried over from Simple isn't one of the rack's boards: it gets its own line at the top
+  const carried = list.some(b => b.id === S.boardId)
+    ? ''
+    : `<option value="${esc(S.boardId)}" selected>From Simple: ${esc(S.boardId)}</option>`;
+  $('patch').innerHTML =
+    carried +
+    list.map(b => `<option value="${b.id}"${b.id === S.boardId ? ' selected' : ''}>${esc(b.name)}</option>`).join('');
+  for (const b of document.querySelectorAll('#win [data-act="mode"]'))
+    b.setAttribute('aria-selected', String(b.dataset.mode === S.mode));
+  $('win').classList.toggle('board-mode', S.mode === MODE.BOARD);
   renderMix();
   renderInputs();
-  renderRack();
+  if (S.mode === MODE.SIMPLE) $('rack').innerHTML = renderSimple();
+  else if (S.mode === MODE.BOARD) mountBoard($('rack'), S.patch, S.boardPos);
+  else renderRack();
   renderStatus();
   icons();
 }
@@ -441,8 +463,118 @@ function changed(status) {
   if (loopPlaying()) restart();
 }
 const remember = () => {
-  S.undo = { patch: clone(S.patch), boardId: S.boardId };
+  S.undo = { patch: clone(S.patch), boardId: S.boardId, mode: S.mode, simple: clone(S.simple) };
 };
+
+// ---------- Simple mode: a fixed synth, sliders only ----------
+const simpleKnobs = SIMPLE_SECTIONS.flatMap(sec => sec.knobs);
+const simpleScale = spec =>
+  spec.signed ? { min: spec.min, max: spec.max, taper: TAPER.SIGNED, unit: spec.unit } : taperFor(spec);
+/** a level from 0 to 1 reads as a percentage */
+const simpleText = (spec, v) => (spec.unit === '' && spec.max === 1 ? `${Math.round(v * 100)} %` : fmt(v, spec.unit));
+
+function simpleChoiceRow(c) {
+  const value = S.simple[c.key];
+  const id = `s-${c.key}`;
+  if (c.options.every(o => SHAPES[o]))
+    return `<div class="knob"><span class="label" id="${id}">${c.label}</span><span class="shapes" role="group" aria-labelledby="${id}">${c.options.map(o => `<button type="button" aria-pressed="${o === value}" aria-label="${o}" title="${o}" data-act="simple-shape" data-key="${c.key}" data-value="${o}">${shapeSvg(o)}</button>`).join('')}</span></div>`;
+  return `<div class="knob"><label for="${id}">${c.label}</label><select class="choice" id="${id}" data-act="simple-choice" data-key="${c.key}">${c.options.map(o => `<option${o === value ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`;
+}
+
+function simpleKnobRow(spec) {
+  const value = S.simple[spec.key];
+  const id = `s-${spec.key}`;
+  const text = simpleText(spec, value);
+  const mark = S.changed.has(spec.key);
+  return `<div class="knob"><label for="${id}">${spec.label}</label><input id="${id}" type="range" min="0" max="${SLIDER_STEPS}" step="1" value="${Math.round(toShare(value, simpleScale(spec)) * SLIDER_STEPS)}" aria-valuetext="${text}" data-simple="${spec.key}"><output class="${mark ? 'changed' : ''}" for="${id}">${text}</output></div>`;
+}
+
+function renderSimple() {
+  const sections = SIMPLE_SECTIONS.map(
+    sec =>
+      `<section class="simple-sec"><h3><i data-lucide="${sec.icon}"></i>${sec.title}</h3><p class="simple-help">${sec.help}</p>${(sec.choices ?? []).map(simpleChoiceRow).join('')}${sec.knobs.map(simpleKnobRow).join('')}${(sec.more ?? []).map(simpleChoiceRow).join('')}</section>`,
+  ).join('');
+  return `<p class="simple-intro">A synth with no wiring: every knob is here. Full shows this same sound as modules and wires, to change what goes where.</p>${sections}`;
+}
+
+/** after the synth is rebuilt: move a playing loop to match, knob by knob; false when it has to start again */
+function syncLoop() {
+  if (!loopPlaying()) return true;
+  if (voice.isLoop !== S.patch.isLoop || JSON.stringify(voice.patch.wires) !== JSON.stringify(S.patch.wires))
+    return false;
+  for (const [name, m] of Object.entries(S.patch.modules)) {
+    const was = voice.modules[name];
+    if (!was) return false;
+    const kind = MODULE_KINDS[m.kind];
+    for (const { field } of Object.values(kind.choices))
+      if (m[field] !== was[field] && !voice.setChoice(name, field, m[field])) return false;
+    for (const knob of Object.keys(kind.knobs)) {
+      const v = knobValue(m, knob);
+      if (v !== knobValue(was, knob) && !voice.setKnob(name, knob, v)) return false;
+    }
+  }
+  return true;
+}
+
+function rebuildSimple() {
+  S.patch = buildSimplePatch(S.simple, S.patch.mix);
+  S.copied = false;
+  S.blocked = false;
+}
+
+function setSimpleChoice(key, value) {
+  remember();
+  S.simple[key] = value;
+  rebuildSimple();
+  render();
+  if (!syncLoop()) restart();
+  auditionChange();
+}
+
+function loadSimple(id) {
+  remember();
+  const board = SIMPLE_BOARDS.find(b => b.id === id);
+  const wasLooping = loopPlaying();
+  stopAll();
+  S.boardId = id;
+  S.simpleId = id;
+  S.simple = clone(board.params);
+  S.boardPos = {};
+  S.patch = buildSimplePatch(S.simple);
+  S.changed = new Set();
+  S.blocked = false;
+  S.status = `<b>${esc(board.name)}</b>: ${esc(board.what)}. ${S.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: it plays again each time you let go of a slider.'}`;
+  render();
+  $('rack').scrollTop = 0;
+  if (wasLooping && S.patch.isLoop) {
+    play();
+    renderStatus();
+    icons();
+  }
+}
+
+/** Simple to Full keeps the sound, as modules and wires; Full to Simple goes back to the synth's own settings */
+function switchMode(mode) {
+  if (mode === S.mode) return;
+  remember();
+  stopAll();
+  S.mode = mode;
+  S.changed = new Set();
+  if (mode === MODE.SIMPLE) {
+    S.boardId = S.simpleId; // Full may have picked one of its own boards
+    S.patch = buildSimplePatch(S.simple);
+    S.status = 'Simple: the synth as you left it. Changes made in Full stay there: Undo brings them back.';
+  } else if (mode === MODE.BOARD) {
+    S.status = 'Board: the same sound drawn as modules and cables. A mockup: drag a module by its name; wire in Full.';
+  } else {
+    S.locks = new Set();
+    S.open = new Set();
+    S.wiring = new Set();
+    S.status = `Full: the same sound as modules and wires. The signal map shows what goes where; pick a board for the bigger ones (Engine, Crash).`;
+  }
+  render();
+  $('rack').scrollTop = 0;
+}
 
 // ---------- playing ----------
 /** starts the patch as it is now: a loop until it is stopped, a one-shot once */
@@ -529,6 +661,7 @@ function setKnob(name, knob, value) {
 
 /** Mutate (small) and Randomize (larger): move each unlocked number along its slider */
 function nudge(reach, verb) {
+  if (S.mode === MODE.SIMPLE) return nudgeSimple(reach, verb);
   remember();
   S.changed = new Set();
   let moved = 0;
@@ -555,13 +688,32 @@ function nudge(reach, verb) {
   auditionChange();
 }
 
+function nudgeSimple(reach, verb) {
+  remember();
+  S.changed = new Set();
+  for (const spec of simpleKnobs) {
+    const sc = simpleScale(spec);
+    const p = Math.min(1, Math.max(0, toShare(S.simple[spec.key], sc) + (Math.random() * 2 - 1) * reach));
+    const value = fromShare(p, sc);
+    if (value === S.simple[spec.key]) continue;
+    S.simple[spec.key] = value;
+    S.changed.add(spec.key);
+  }
+  rebuildSimple();
+  changed(`${verb} ${S.changed.size} sliders. Undo goes back one step.`);
+  auditionChange();
+}
+
 function loadBoard(id) {
+  if (S.mode === MODE.SIMPLE) return loadSimple(id);
   remember();
   const board = BOARDS.find(b => b.id === id);
+  if (!board) return; // the line for a sound carried over from Simple: it is already loaded
   const wasLooping = loopPlaying();
   stopAll();
   S.boardId = id;
   S.patch = clone(board.patch);
+  S.boardPos = {};
   S.changed = new Set();
   S.blocked = false;
   // a game input's mapping is the sound's contract with the game: Mutate leaves it alone until you unlock it
@@ -573,7 +725,7 @@ function loadBoard(id) {
   // everything folded: the signal map is the overview, and a name in it opens its module
   S.open = new Set();
   S.wiring = new Set();
-  S.status = `<b>${esc(board.name)}</b>: ${esc(board.what)}. ${S.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: Play plays it once.'} Tap a name in the signal map to open its module.`;
+  S.status = `<b>${esc(board.name)}</b>: ${esc(board.what)}. ${S.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: Play plays it once.'}${S.mode === MODE.FULL ? ' Tap a name in the signal map to open its module.' : ''}`;
   render();
   $('rack').scrollTop = 0;
   if (wasLooping && S.patch.isLoop) {
@@ -751,7 +903,17 @@ let pendingRestart = false;
 
 win.addEventListener('input', e => {
   const t = e.target;
-  if (t.matches('input[type="range"][data-knob]')) {
+  if (t.dataset.simple) {
+    const spec = simpleKnobs.find(k => k.key === t.dataset.simple);
+    const value = fromShare(Number(t.value) / SLIDER_STEPS, simpleScale(spec));
+    S.simple[spec.key] = value;
+    rebuildSimple();
+    if (!syncLoop()) pendingRestart = true;
+    const out = t.nextElementSibling;
+    out.textContent = simpleText(spec, value);
+    out.classList.remove('changed');
+    t.setAttribute('aria-valuetext', out.textContent);
+  } else if (t.matches('input[type="range"][data-knob]')) {
     const { mod, knob } = t.dataset;
     const sc = scaleOf(mod, knob);
     const value = fromShare(Number(t.value) / SLIDER_STEPS, sc);
@@ -777,7 +939,14 @@ win.addEventListener('input', e => {
 win.addEventListener('change', e => {
   const t = e.target;
   const act = t.dataset.act;
-  if (t.matches('input[type="range"][data-knob]')) {
+  if (t.dataset.simple) {
+    // a slider that can't move a playing loop (an envelope's times) starts it again when you let go
+    if (pendingRestart && loopPlaying()) restart();
+    pendingRestart = false;
+    renderMix(); // the length
+    auditionChange();
+  } else if (act === 'simple-choice') setSimpleChoice(t.dataset.key, t.value);
+  else if (t.matches('input[type="range"][data-knob]')) {
     // a knob that can't move while a sound plays (an envelope's times) takes effect when it starts again
     if (pendingRestart && loopPlaying()) restart();
     pendingRestart = false;
@@ -854,7 +1023,9 @@ win.addEventListener('click', e => {
     });
     mod?.classList.add('target');
     setTimeout(() => mod?.classList.remove('target'), 1200);
-  } else if (act === 'mutate') nudge(MUTATE_REACH, 'Mutated');
+  } else if (act === 'simple-shape') setSimpleChoice(t.dataset.key, t.dataset.value);
+  else if (act === 'mode') switchMode(t.dataset.mode);
+  else if (act === 'mutate') nudge(MUTATE_REACH, 'Mutated');
   else if (act === 'randomize') nudge(RANDOMIZE_REACH, 'Randomized');
   else if (act === 'undo' && S.undo) {
     const was = S.undo;
@@ -862,6 +1033,9 @@ win.addEventListener('click', e => {
     stopAll(); // the patch it goes back to may be the other kind, loop or one-shot
     S.patch = was.patch;
     S.boardId = was.boardId;
+    S.mode = was.mode;
+    S.simple = was.simple;
+    if (S.mode === MODE.SIMPLE) S.simpleId = S.boardId;
     S.changed = new Set();
     changed('Back one step.');
     auditionChange();
@@ -880,9 +1054,10 @@ win.addEventListener('click', e => {
     remember();
     stopAll();
     S.patch.isLoop = !S.patch.isLoop;
+    S.simple.isLoop = S.patch.isLoop;
     changed(S.patch.isLoop ? 'Now a loop: it plays until Stop.' : 'Now a one-shot: it ends with its longest envelope.');
   } else if (act === 'copy') copy();
-  else if (act === 'new') loadBoard('empty');
+  else if (act === 'new') loadBoard(S.mode === MODE.SIMPLE ? 'plain' : 'empty');
   else if (act === 'sliders' || act === 'drive') {
     S.driving = act === 'drive';
     S.gas = S.brake = false;
@@ -958,6 +1133,6 @@ win.classList.toggle('drawer', innerWidth <= 600);
 // for a check in a headless browser: render a board offline and measure it (README.md, "Checking the boards")
 window.__studio = { BOARDS, Player, patchLength, patchCode, state: S };
 
-loadBoard('engine');
+loadSimple(SIMPLE_BOARDS[0].id);
 S.undo = null;
 renderStatus();
