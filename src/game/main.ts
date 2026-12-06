@@ -6,7 +6,9 @@ import { DebugOverlay } from './presentation/debug-overlay';
 import { cameraMoved, FilmGrain } from './presentation/iso800-grain';
 import { AdoptHearts } from './render/adopt-heart';
 import { CatMeshes } from './render/cat-meshes';
+import { InstancedCrowd } from './render/instanced-crowd';
 import { PedestrianMeshes } from './render/pedestrian-meshes';
+import { BOX_PERSON } from './render/person-body';
 import { Banknotes } from './render/banknotes';
 import { DriftFx } from './render/drift-fx';
 import { CIVILIAN_CAR_TYPES, VEHICLES, type VehicleId, vehicleDefinition } from './render/vehicle-registry';
@@ -62,7 +64,7 @@ import { CatColony } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
 import { Actions, WANTED_LINES } from './actions';
-import { Crowd } from './pedestrians';
+import { Crowd, NPC_MAX } from './pedestrians';
 import { ActionPrompt } from './prompt';
 import { Crashes } from './crashes';
 import { GameLoop } from './loop';
@@ -103,7 +105,7 @@ import { RagdollMeshes } from './render/ragdoll-meshes';
 import { PlaceMeshes } from './render/places';
 import { GroundTexture } from './render/ground-texture';
 import { FlakeWarmer } from './render/paint-flakes';
-import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
+import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobParts, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
 import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsMsaa } from './render/stage';
 import { ToonStyle } from './render/toon-style';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
@@ -359,7 +361,8 @@ const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse
   shove: (dx, dz, hp) => { if (player.floor > 0 || player.y > player.floor) return false;   // up on a car or in the air
     player.x += dx; player.z += dz; collide(player, 0.5); if (canHurt(health, hp)) shake(hp); hurtPlayer(hp); return true; } });   // after the player's own wall check: this one keeps the push out of walls
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll?.stepStumbles(dt); };   // ?lab=pickadoll's stumbles move on the crowd's steps (declared at the end)
-const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd }); // drawn once a frame, between the crowd's steps
+const crowdInstances = lab.on('instanced-crowd') ? new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat.clone(), boxGeo, blob: blobParts }) : null;   // ?lab=instanced-crowd: the crowd as instances (#859); outlined only by the ink pass (?lab=webgpu,ink-pass)
+const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, instanced: crowdInstances }); // drawn once a frame, between the crowd's steps
 
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
 // the getter and the star are read when someone is hit, so they can name things declared further down

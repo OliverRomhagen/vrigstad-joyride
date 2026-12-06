@@ -49,6 +49,8 @@ const blobMat = new THREE.MeshBasicMaterial({
     polygonOffsetUnits: -6,
   }),
   blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+/** The blob shadow's plane and material, for a crowd that draws everyone's blob as one instanced mesh (instanced-crowd.ts) */
+export const blobParts = { geometry: blobGeo, material: blobMat };
 export function blob(parent: THREE.Object3D, w: number, l: number) {
   const m = new THREE.Mesh(blobGeo, blobMat);
   m.scale.set(w, 1, l);

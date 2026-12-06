@@ -4,12 +4,25 @@
 // when they turn up in the crowd and drops it when they leave. Reads the crowd; never writes it.
 import type * as THREE from 'three';
 import type { Look, Npc } from '#game/pedestrians';
+import type { CrowdPose, InstancedCrowd } from './instanced-crowd';
+import { BodyPartName } from './person-body';
 import type { Pose } from './smoothing';
 
 /** how far a walker's legs swing forward and back from straight, at the top of each stride (rad) */
 const LEG_SWING_RAD = 0.6;
 
 const _at: Pose = { x: 0, z: 0, h: 0 };
+// a person's pose for the instanced crowd, reused for each: their legs swing by `swing`, opposite ways
+let _swing = 0;
+const _crowdPose: CrowdPose = {
+  x: 0,
+  y: 0,
+  z: 0,
+  h: 0,
+  scale: 1,
+  look: { shirt: '', pants: '', hair: '' },
+  turn: part => (part === BodyPartName.LEFT_LEG ? _swing : part === BodyPartName.RIGHT_LEG ? -_swing : 0),
+};
 
 /**
  * The ground under a person (m): where they stood before the last step and where they stand, so a frame draws them
@@ -30,6 +43,11 @@ export interface PedestrianMeshDeps {
   groundAt(x: number, z: number): number;
   personParts(shirt: Look['shirt'], pants: Look['pants'], hair: Look['hair']): PersonMesh;
   crowd: { readonly npcs: readonly Npc[] };
+  /**
+   * ?lab=webgpu,ink-pass: draws everyone on their feet as one crowd of instances, and gives a model of their own only to
+   * whoever meshOf is asked for (someone knocked down, dancing, limping or splatted), who keeps it while in the crowd
+   */
+  instanced?: InstancedCrowd | null;
 }
 
 /** Places the pedestrians' models once a frame. */
@@ -39,6 +57,8 @@ export class PedestrianMeshes {
   private readonly groundByNpc = new WeakMap<Npc, Ground>();
   /** each person's model, from the first frame they're in the crowd until the first frame they aren't */
   private readonly meshByNpc = new Map<Npc, PersonMesh>();
+  /** where each person is in this frame's instanced crowd, to take them out of it when they get a model of their own */
+  private readonly instanceByNpc = new Map<Npc, number>();
 
   constructor(g: PedestrianMeshDeps) {
     this.g = g;
@@ -46,10 +66,28 @@ export class PedestrianMeshes {
 
   /**
    * The model person `n` is drawn with, from the first frame they're drawn while they're in the crowd: the ragdolls hide
-   * it while they're down, and ?lab=pickadoll poses it over this drawing's (a dance, a limp, a splat).
+   * it while they're down, and ?lab=pickadoll poses it over this drawing's (a dance, a limp, a splat). With an instanced
+   * crowd, the first ask gives them a model of their own, made where they stand, and they're drawn with it from then on.
    */
   meshOf(n: Npc): PersonMesh | undefined {
-    return this.meshByNpc.get(n);
+    const m = this.meshByNpc.get(n);
+    if (m || !this.g.crowd.npcs.includes(n)) return m;
+    // asked for before their first draw, or (with an instanced crowd) the first time: drawn apart from now on, and out
+    // of this frame's instances, which were set before this was asked
+    const instance = this.instanceByNpc.get(n);
+    if (instance !== undefined) this.g.instanced?.hide(instance);
+    return this.modelFor(n);
+  }
+
+  /** A model of their own for `n`, in their clothes and at their size, where they stand, kept until they leave. */
+  private modelFor(n: Npc): PersonMesh {
+    const m = this.g.personParts(n.look.shirt, n.look.pants, n.look.hair);
+    m.scale.setScalar(n.scale);
+    m.position.set(n.x, this.groundUnder(n).now, n.z);
+    m.rotation.y = -n.h;
+    this.g.scene.add(m);
+    this.meshByNpc.set(n, m);
+    return m;
   }
 
   /** Called before every step, as Smoothing's remember is: the ground under everyone on their feet is where they were. */
@@ -69,7 +107,10 @@ export class PedestrianMeshes {
    */
   update(pose: NpcPose, alpha: number) {
     const { meshByNpc } = this,
-      { npcs } = this.g.crowd;
+      { npcs } = this.g.crowd,
+      { instanced } = this.g;
+    this.instanceByNpc.clear();
+    instanced?.begin();
     // Keys, not entries: an entry is a new [key, value] array per pedestrian, every frame (as cat-meshes.ts walks them)
     for (const n of meshByNpc.keys())
       if (!npcs.includes(n)) {
@@ -77,25 +118,32 @@ export class PedestrianMeshes {
         meshByNpc.delete(n);
       }
     for (const n of npcs) {
-      let m = meshByNpc.get(n);
-      if (!m) {
-        m = this.g.personParts(n.look.shirt, n.look.pants, n.look.hair);
-        m.scale.setScalar(n.scale);
-        this.g.scene.add(m);
-        meshByNpc.set(n, m);
-      }
+      // a model of their own: everyone's without an instanced crowd, and only whoever was asked for one with it
+      const m = meshByNpc.get(n) ?? (instanced ? undefined : this.modelFor(n));
       if (n.down) continue;
       pose(n, _at);
       const swing = Math.sin(n.phase) * LEG_SWING_RAD;
-      m.legs[0].rotation.x = swing;
-      m.legs[1].rotation.x = -swing;
       // the ground is set, not the model's height kept: ?lab=pickadoll's hops lift the model after this. Someone drawn
       // where they are (they got up, were moved too far for a step, or are new since the last step) is on the ground there
       const ground = this.groundUnder(n),
         y = _at.x === n.x && _at.z === n.z ? ground.now : ground.before + (ground.now - ground.before) * alpha;
-      m.position.set(_at.x, y, _at.z);
-      m.rotation.y = -_at.h;
+      if (m) {
+        m.legs[0].rotation.x = swing;
+        m.legs[1].rotation.x = -swing;
+        m.position.set(_at.x, y, _at.z);
+        m.rotation.y = -_at.h;
+      } else if (instanced) {
+        _swing = swing;
+        _crowdPose.x = _at.x;
+        _crowdPose.y = y;
+        _crowdPose.z = _at.z;
+        _crowdPose.h = _at.h;
+        _crowdPose.scale = n.scale;
+        _crowdPose.look = n.look;
+        this.instanceByNpc.set(n, instanced.add(_crowdPose));
+      }
     }
+    instanced?.end();
   }
 
   /** The ground under `n`, looked up again only if they've moved since it last was. */
