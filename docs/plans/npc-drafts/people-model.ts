@@ -1724,7 +1724,8 @@ const samePlace = (a: BoxPart, b: BoxPart) => a.slice(0, 6).every((v, i) => v ==
 function tapersOf(kind: AnyKind, body: BoxPart[], legs: BoxPart[]): Map<BoxPart, Taper> {
   const t = new Map<BoxPart, Taper>(),
     head = HEADS[kind];
-  for (const p of legs) if (p[1] >= 0.3) t.set(p, LEG_TAPER);
+  // not a part on the ground: a boot keeps its sole, so the family's sole stripe still fits round it
+  for (const p of legs) if (p[1] >= 0.3 && p[4] - p[1] / 2 >= 0.01) t.set(p, LEG_TAPER);
   for (const p of body) {
     const [sx, sy, sz, x] = p;
     if (samePlace(p, head)) t.set(p, HEAD_TAPER);
@@ -2027,7 +2028,7 @@ function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
     c = new THREE.Color();
   let top = 0;
   for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
-  // a non-indexed box face is two triangles: six vertices that share a shade
+  // a non-indexed box face is two triangles: six vertices that share their wear
   for (let face = 0; face < pos.count; face += 6) {
     let cx = 0,
       cy = 0,
@@ -2038,14 +2039,15 @@ function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
       cz += pos.getZ(i);
     }
     const n = Math.sin(cx * 91.7 + cy * 47.3 + cz * 13.1 + seed) * 43758.5453,
-      ny = normal ? normal.getY(face) : 0,
-      light =
-        ny > 0.5 ? TOP_LIGHT : ny < -0.5 ? UNDER_SHADE : FEET_SHADE + (1 - FEET_SHADE) * Math.min(1, cy / 6 / top),
-      shade = light * (1 + (n - Math.floor(n) - 0.5) * how.wear);
+      wear = 1 + (n - Math.floor(n) - 0.5) * how.wear;
     for (let i = face; i < face + 6; i++) {
+      // the light by each triangle's own normal: a bevelled part's hull puts a top and a side in one group of six
+      const ny = normal ? normal.getY(i - ((i - face) % 3)) : 0,
+        light =
+          ny > 0.5 ? TOP_LIGHT : ny < -0.5 ? UNDER_SHADE : FEET_SHADE + (1 - FEET_SHADE) * Math.min(1, cy / 6 / top);
       c.fromBufferAttribute(colour, i);
       if (SKINS_LINEAR.some(s => Math.abs(c.r - s.r) + Math.abs(c.g - s.g) + Math.abs(c.b - s.b) < 0.01)) continue;
-      c.multiplyScalar(shade);
+      c.multiplyScalar(light * wear);
       if (ny < -0.5) c.lerp(GROUND, GROUND_TINT);
       const y = pos.getY(i);
       // a box's bottom can sit a hair below 0 m, so the share is clamped rather than divided by a mudM of 0
