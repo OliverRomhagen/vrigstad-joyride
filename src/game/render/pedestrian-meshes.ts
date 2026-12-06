@@ -111,9 +111,10 @@ export class PedestrianMeshes {
       { instanced } = this.g;
     this.instanceByNpc.clear();
     instanced?.begin();
-    for (const [n, m] of meshByNpc)
+    // Keys, not entries: an entry is a new [key, value] array per pedestrian, every frame (as cat-meshes.ts walks them)
+    for (const n of meshByNpc.keys())
       if (!npcs.includes(n)) {
-        m.removeFromParent(); // gone from the crowd: out of range, or after a teleport
+        meshByNpc.get(n)?.removeFromParent(); // gone from the crowd: out of range, or after a teleport
         meshByNpc.delete(n);
       }
     for (const n of npcs) {
