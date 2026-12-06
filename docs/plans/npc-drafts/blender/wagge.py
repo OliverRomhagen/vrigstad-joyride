@@ -3,17 +3,23 @@
 #
 # The body is one continuous mesh grown from a stick figure by the Skin modifier and smoothed, so there are no seams
 # between parts; the stick figure is also his skeleton. The jacket is a shell over the torso, the quiff and the fox
-# tail are metaballs, and the small parts (glasses, buckle, fälgkors) are simple solids. gritty_kit.py has the paints,
-# the parts and the export. Run headless, then compress as the cars are:
-#   blender -b -P docs/plans/npc-drafts/blender/wagge.py -- /tmp/wagge.glb
+# tail are metaballs, and the small parts (glasses, buckle, hands) are simple solids. With --armed he rests
+# Hjulkorset on his shoulder, the lug wrench in its full build (black lacquer, chrome, fox-rust flames, a fuzzy die:
+# raggare-brawlers.md). gritty_kit.py has the paints, the parts and the export. Run headless, then compress as the
+# cars are:
+#   blender -b -P docs/plans/npc-drafts/blender/wagge.py -- /tmp/wagge.glb [--armed]
 #   npx gltfpack -i /tmp/wagge.glb -o docs/plans/npc-drafts/wagge.glb -cc -ke -vpf
 # -vpf keeps the positions in metres: the material reads its noise and stains from them.
 import os
 import sys
 
+from mathutils import Vector
+
 sys.path.append(os.path.dirname(__file__))
 from gritty_kit import (  # noqa: E402
+    ARMED,
     Paint,
+    hand,
     blobs,
     box,
     finish,
@@ -45,12 +51,14 @@ LENS = Paint('#24252c', '#33334a', grime=0, gloss=1)
 LENS_CRACKED = Paint('#4a4d58', '#33334a', grime=0, gloss=1)
 MOUTH = Paint('#5a352c', grime=0)
 INK = Paint('#16110e', grime=0)
+LACQUER = Paint('#1e1b1b', '#5a5470', grime=0.1, gloss=0.9, scratch=-0.4)  # Hjulkorset's black lacquer
+CREAM = Paint('#efe9dc', grime=0.3, speckle=0.8)  # the fuzzy die, the cream of the raggare's soles
 
 
 # ---------- the body: a stick figure the Skin modifier grows ----------
 # name: (position, radius across, radius front to back, parent). The radii make the inverted triangle: a narrow
-# waist, a wide chest; his weight on his left leg, the right a little out; the right arm hanging with the fälgkors,
-# the left thumb hooked in his belt.
+# waist, a wide chest; his weight on his left leg, the right a little out; the left thumb hooked in his belt, the right
+# arm hanging, or raised with the wrench on his shoulder. The arms end at the wrist: the hands are built on.
 J = {
     'hips': ((0, 0.95, 0), 0.165, 0.125, None),
     'waist': ((0, 1.1, 0), 0.15, 0.11, 'hips'),
@@ -70,12 +78,10 @@ J = {
     'toe.R': ((-0.185, 0.06, 0.15), 0.045, 0.05, 'ankle.R'),
     'shoulder.L': ((0.24, 1.46, -0.01), 0.075, 0.075, 'upper-chest'),
     'elbow.L': ((0.37, 1.2, -0.08), 0.052, 0.052, 'shoulder.L'),
-    'wrist.L': ((0.2, 1.03, 0.12), 0.036, 0.03, 'elbow.L'),
-    'hand.L': ((0.165, 0.975, 0.15), 0.05, 0.03, 'wrist.L'),
+    'wrist.L': ((0.2, 1.03, 0.12), 0.034, 0.028, 'elbow.L'),
     'shoulder.R': ((-0.24, 1.46, -0.01), 0.075, 0.075, 'upper-chest'),
-    'elbow.R': ((-0.31, 1.17, -0.02), 0.052, 0.052, 'shoulder.R'),
-    'wrist.R': ((-0.335, 0.94, 0.03), 0.036, 0.03, 'elbow.R'),
-    'fist.R': ((-0.34, 0.87, 0.035), 0.056, 0.052, 'wrist.R'),
+    'elbow.R': ((-0.35, 1.25, 0.1) if ARMED else (-0.31, 1.17, -0.02), 0.052, 0.052, 'shoulder.R'),
+    'wrist.R': ((-0.27, 1.47, 0.14) if ARMED else (-0.335, 0.94, 0.03), 0.034, 0.028, 'elbow.R'),
 }
 body, rig = skin_body(J, 'hips')
 
@@ -88,7 +94,7 @@ def body_paint(c):
             return STUBBLE
         return SKIN
     if arm:
-        return LEATHER if y > 1.25 and abs(x) < 0.34 and not (x > 0 and y < 1.25) else SKIN
+        return SKIN
     if y > 1.0:
         return TEE
     if y < 0.035:
@@ -106,7 +112,7 @@ def arm_paint(c):
         near, t = near_segment((x, y, z), s, e, 0.11)
         if near and t < 0.92:
             return LEATHER
-        if near_segment((x, y, z), e, J[f'{"hand" if side == "L" else "fist"}.{side}'][0], 0.09)[0]:
+        if near_segment((x, y, z), e, J[f'wrist.{side}'][0], 0.09)[0]:
             return SKIN
     return None
 
@@ -186,16 +192,36 @@ for s in (-1, 1):
 pts = [(-0.13, 0.99, 0.1), (-0.19, 0.86, 0.06), (-0.2, 0.85, -0.04), (-0.15, 0.93, -0.12)]
 for a, b in zip(pts, pts[1:]):
     rod('chain', a, b, 0.007, CHROME, 4)
-# the fälgkors swinging below his right fist: 25 mm rods, sockets at the ends
-c = (-0.345, 0.66, 0.04)
-for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-    end = (c[0] + dx * 0.2, c[1] + dy * 0.2, c[2])
-    rod('brace', c, end, 0.0125, CHROME)
-    rod('socket', end, (end[0] + dx * 0.045, end[1] + dy * 0.045, end[2]), 0.022, CHROME)
+# ---------- the hands ----------
+W = {k: Vector(J[k][0]) for k in ('elbow.L', 'wrist.L', 'elbow.R', 'wrist.R')}
+# the left, its thumb hooked behind the belt and the fingers hanging over it
+hand('hand.L', W['wrist.L'], W['wrist.L'] - W['elbow.L'], (-0.3, 0, -1), SKIN, 1, (0.5, 0.5), (0.3, 0.2, 1.0))
+if not ARMED:
+    # the right, hanging loose by his thigh
+    hand('hand.R', W['wrist.R'], W['wrist.R'] - W['elbow.R'], (1, 0, 0.2), SKIN, -1, (0.75, 0.8))
+else:
+    # the right, a fist round Hjulkorset's handle, the wrench back over his shoulder
+    grip = hand('hand.R', W['wrist.R'], W['wrist.R'] - W['elbow.R'], (0.4, 0, -1), SKIN, -1, (1.5, 1.3), (0.4, 0.3, 0.8))
+    # ---------- Hjulkorset: the lug wrench, the full kit ----------
+    back = Vector((0.05, 0.4, -1)).normalized()  # from his fist back over his shoulder
+    across = back.cross(Vector((0, 1, 0))).normalized()
+    centre = grip + back * 0.15
+    sphere('hub', 0.026, centre, (1, 1, 1), CHROME, (8, 6))
+    for d in (back, -back, across, -across):
+        rod('arm', centre, centre + d * 0.2, 0.0135, LACQUER)
+        rod('flame', centre, centre + d * 0.075, 0.021, RUST, 6, r_end=0.012)  # the fox-rust flames lick out of the hub
+        rod('socket', centre + d * 0.2, centre + d * 0.245, 0.023, CHROME)
+    # the fuzzy die on a short chain off one socket
+    tip = centre + across * 0.245
+    rod('die-chain', tip, tip + Vector((0, -0.05, 0)), 0.004, CHROME, 4)
+    die = tip + Vector((0, -0.075, 0))
+    box('die', (0.045, 0.045, 0.045), die, CREAM, rot=(0.3, 0.5, 0.2), bevel=0.01)
+    for o in ((-0.01, 0.01), (0.01, -0.01)):
+        box('pip', (0.009, 0.009, 0.006), (die.x + o[0], die.y + o[1], die.z + 0.026), INK, rot=(0.3, 0.5, 0.2))
 
 # ---------- one mesh, bound to the skeleton ----------
 finish(
-    'wagge',
+    'wagge-armed' if ARMED else 'wagge',
     rig,
     [
         {'at': [0.05, 1.13, 0.115], 'radius': 0.08, 'color': '#4a3a2a', 'group': 1},  # a palm wiped on the belly
