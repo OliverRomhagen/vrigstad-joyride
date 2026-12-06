@@ -205,7 +205,7 @@ canvas {
      `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
      weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?fx-off=music,bass,gas,shots, ?ko, ?fx=soft|inked|mixed and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
-     The weapons are the weapon drafts', from the PR below this one (#868). -->
+     The weapons are the weapon drafts' (#868). -->
 <nav class="menu">
   <details class="fold" open>
     <summary><span></span></summary>
@@ -234,7 +234,7 @@ import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import { shotEffectFor } from '../paintball-pistol/comic-fx.ts';
-import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts, the PR below this one (#868)
+import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts (#868)
 import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
 import {
   EFFECT_GROUP_NAMES,
@@ -403,8 +403,8 @@ MENU.push({
 
 // each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
 // the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
-// (decided): the hunting club, the EPA gang and the two kiosk keepers, whose weapons are built into them; the raggare,
-// the pensioners, the Jönköpingsbo, the child and the plain crowd go unarmed.
+// (decided): the hunting club, the EPA gang, the two kiosk keepers, whose weapons are built into them, and Freddie,
+// the one armed raggare; the other raggare, the pensioners, the Jönköpingsbo, the child and the plain crowd go unarmed.
 const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.EPA_KID]);
 const ARMED = {
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
@@ -658,7 +658,7 @@ function build(id) {
     pelle.rotation.y = Math.PI;
     return { model: row([pelle]), caption: 'Plåt-Pelle, as the game draws him today (Martina’s)' };
   }
-  // an id this page doesn't know, such as a typo or a weapon without the weapon drafts: say so, show nothing else
+  // an id this page doesn't know, such as a typo: say so, show nothing else
   return {
     model: new THREE.Group(),
     caption: `Unknown model: ${id}`,

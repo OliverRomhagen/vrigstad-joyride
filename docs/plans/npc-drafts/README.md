@@ -177,7 +177,8 @@ The raggare's legend: a tribute to Småland's raggare rock, invented, with none 
 A retired rocker who played every raggare meet in the 80s; the raggare quote his songs without knowing who wrote them.
 He joins two families: the raggare's cream tee under a black leather jacket, Wagge's turn-ups and the quiff Wagge
 copied, and Pigga Pensionärer's lilac windbreaker knotted round his waist. Where the club has walkers, he walks with a
-chrome mic stand, the mic still at mouth height and a fox tail tied to its clip. Reading glasses pushed up on the
+chrome mic stand, the mic still at mouth height and a fox tail tied to its clip, and he's the one armed raggare:
+Rock-Rullen, a six-shooter in his free hand that fires his song. Reading glasses pushed up on the
 quiff, over sunglasses worn at night. Under Raggarna and Special NPCs. A nod to a real person, with the
 maintainers' go-ahead (AGENTS.md, Language and tone). From the `art-director` agent's design.
 
@@ -221,12 +222,11 @@ Then open <http://localhost:5198/docs/plans/npc-drafts/preview.html>: a workbenc
 whole cast, the families (Jaktlaget, EPA-gänget, Raggarna, Pigga Pensionärer) one by one or together, the special
 NPCs (the kiosk keeper, and Plåt-Pelle as the game draws him today), the regular crowd, the earlier sketches, and the
 weapons on their own. Picking one swaps it in place; drag to turn it. The switches on the right put a weapon in the
-hands of those whose story gives them one (decided: the hunting club, the EPA gang, and the day keeper's hagelbössa;
-the night keeper's puffra hangs in her coat), turn everyone side-on, run the silhouette or the grey test, and pick the
+hands of those whose story gives them one (decided: the hunting club, the EPA gang, the day keeper's hagelbössa,
+and Freddie's six-shooter, the one raggare who's armed; the night keeper's puffra hangs in her coat), turn everyone side-on, run the silhouette or the grey test, and pick the
 edges.
 
-The weapons come from the weapon drafts' branch, so they show only where that branch is merged in; without it their
-switch is off and their menu is gone. `?model=` opens one thing (`p:jagare`, `g:epa-girl,epa,epa-kid`, `w:d2`,
+The weapons come from the weapon drafts (`docs/plans/paintball-pistol/`), which the page imports directly. `?model=` opens one thing (`p:jagare`, `g:epa-girl,epa,epa-kid`, `w:d2`,
 `pelle`), `?armed`, `?side`, `?test=silhouette|gray` and `?edges=bevel` set the switches, and `?yaw=20&pitch=8` holds one view. The
 page draws them roughly as the game does (the cel shading's bands and ink lines), with its own light.
 
