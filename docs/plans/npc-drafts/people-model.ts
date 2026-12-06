@@ -1842,7 +1842,7 @@ function face([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
   }
   parts.push([0.18 * w, 0.2 * h, 0.05, x, y - 0.06 * h, front + 0.02, f.shade ?? SKIN_SHADE]); // the nose: the profile
   // warm by default: a smile line where no mouth is drawn, a frown or a squint only where a character needs it
-  if (!f.mouth && f.smile !== false) parts.push([0.08, 0.015, 0.01, x, y - 0.27 * h, front, '#5a3a2e']);
+  if (!f.mouth && f.smile !== false) parts.push([0.08, 0.015, 0.01, x, y - 0.27 * h, front, MOUTH]);
   if (f.mouth) {
     const [mw, mh, dx] = f.mouth,
       my = y - 0.27 * h;
