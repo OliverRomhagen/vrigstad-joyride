@@ -78,6 +78,10 @@ day once they've calmed down. That keeps the hits and chases as legible as the c
 - **A named person** has needs (hunger, money, company, rest) that rise over the day, and a few places that meet each
   one. Their calm mode scores the places and goes to the best. The registry keeps where they are and how their needs
   stand while you're away, updated in coarse steps, so Plåt-Pelle can be at the kiosk when you come back.
+- **A home.** Each named person lives in a real house: one of the buildings with a plot of its own (the plots and
+  driveways `?debug=plots` outlines, from #607). At home they potter about their own yard, driveway and front door, so
+  you know where to find them. Walking around indoors waits until houses have interiors, which only the safehouses have
+  planned so far (#136, #85).
 
 A behaviour tree waits for quests (#4) if they ever need one, and the decision in ARCHITECTURE.md already leaves room
 for XState there.
@@ -299,21 +303,24 @@ known position, so losing them behind a barn becomes possible. Evade's 170 m for
 Type Feature, `scope:player`. Blocked by ticket 3. Walking is quieter than sprinting, cover hides you, and a crouch or
 slow walk if `game-designer` wants one. Tailing someone unseen (#332) is the first mission to use it.
 
-### 9. Lab: a local language model speaks for a named person
+### 9. Lab: chat with a named person on an in-game phone or computer, through a local language model
 
 Type Feature, `lab`, `scope:npc`. Blocked by ticket 2. Behind `?lab=<id>`, a small model run in the browser on WebGPU
 writes what a named person says, from their needs, their mood and what the village thinks of you. It never decides
-what they do: the brain stays deterministic. Its cost line says the download (hundreds of MB) and the GPU time it
-takes from the game.
+what they do: the brain stays deterministic. It starts where the game can pause its own GPU work: a phone or a
+computer screen in the game, where you chat with someone while the world stands still, so the model doesn't fight
+the renderer for the GPU. Lines spoken out in the world come later, if the cost allows. Its cost line says the download
+(hundreds of MB) and the GPU time it takes.
 
 ## Decided so far
 
 - Two tiers: regulars think in modes; named people and gang members add needs and a day's business.
+- Named people live in a real house and roam its plot; indoors waits for interiors.
 - Line of sight is a Rapier ray, within a measured budget; house outlines only as the fallback.
 - The anonymous crowd forgets when it despawns; the village remembers what witnesses saw.
 - Reputation, as in Fable, is the village's record (#702), read by both tiers.
 - The debug view and the `npc` command come with the first ticket.
-- A language model, if any, is a lab experiment that speaks and never decides.
+- A language model, if any, is a lab experiment that speaks and never decides, starting on an in-game phone or computer.
 
 ## Open questions
 
