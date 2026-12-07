@@ -1354,6 +1354,12 @@ test.describe('game (WebGL context loss)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/');
     await expectWebGL(page);
+    // the renderer makes the canvas's context and listens for its loss once it has started: a context this test made
+    // and lost before that would be one nobody listens to. Software WebGL has no WebGPU, so this is the WebGL 2
+    // fallback, whose lost context waits for its restore; a lost WebGPU device reloads the page instead
+    await expect
+      .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
+      .toBe('webgl2');
     await page.evaluate(() => {
       window.__lostContextMarker = true;
       const gl =

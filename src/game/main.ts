@@ -8,6 +8,8 @@ import { AdoptHearts } from './render/adopt-heart';
 import { CatMeshes } from './render/cat-meshes';
 import { PedestrianMeshes } from './render/pedestrian-meshes';
 import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
+import { GpuBackend } from './render/gpu-backend';
+import { noteDeviceLost, searchAfterLoss } from './render/device-loss';
 import { Banknotes } from './render/banknotes';
 import { DriftFx } from './render/drift-fx';
 import { CIVILIAN_CAR_TYPES, VEHICLES, type VehicleId, vehicleDefinition } from './render/vehicle-registry';
@@ -185,7 +187,9 @@ let startTap: MouseEvent | null = null;
 const keepStartTap = (e: MouseEvent) => { startTap = e; };
 // A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
 $('go').addEventListener('click', keepStartTap);
-({ gpu, canvas } = await startOnCanvas(canvas, location.search, wantsMsaa(drawPixelRatio)));
+// the tab's own storage remembers a lost WebGPU device (below); it throws where site data is blocked
+const tabStore = (() => { try { return sessionStorage; } catch { return null; } })();
+({ gpu, canvas } = await startOnCanvas(canvas, searchAfterLoss(location.search, tabStore), wantsMsaa(drawPixelRatio)));
 $('go').removeEventListener('click', keepStartTap);
 let renderer: THREE.WebGLRenderer;
 try { renderer = gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(drawPixelRatio) }); }
@@ -197,11 +201,13 @@ const showGraphicsLost = () => { $('fail').textContent = 'The graphics were inte
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showGraphicsLost(); });
 canvas.addEventListener('webglcontextrestored', () => location.reload());
 // WebGPU loses its device instead, which three reports through onDeviceLost (its own handler stops the drawing), and
-// a lost device never comes back: the page reloads once it's in view again
-if (gpu) {
+// a lost device never comes back: the page reloads once it's in view again. Only on WebGPU: on the WebGL 2 fallback
+// three reports a lost context here too, and that one waits for its restore above. A device lost twice in a row would
+// reload for ever, so the tab then starts on WebGL 2 (src/game/render/device-loss.ts)
+if (gpu?.backend === GpuBackend.WEBGPU) {
   const r = gpu.renderer, stopDrawing = r.onDeviceLost.bind(r);
   const reloadInView = () => { if (document.visibilityState === 'visible') location.reload(); };
-  r.onDeviceLost = info => { stopDrawing(info); showGraphicsLost(); document.addEventListener('visibilitychange', reloadInView); reloadInView(); };
+  r.onDeviceLost = info => { stopDrawing(info); showGraphicsLost(); noteDeviceLost(tabStore, Date.now()); document.addEventListener('visibilitychange', reloadInView); reloadInView(); };
 }
 setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
