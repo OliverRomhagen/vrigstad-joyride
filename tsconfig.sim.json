@@ -26,6 +26,7 @@
     "src/game/pickadoll.ts",
     "src/game/garage-hud.ts",
     "src/game/settings.svelte.ts",
+    "src/game/panels.svelte.ts",
     "src/game/settings-commands.ts",
     "src/game/ui/**",
     "src/game/url-commands.ts"

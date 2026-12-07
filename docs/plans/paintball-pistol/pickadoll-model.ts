@@ -3,6 +3,7 @@
 // A gun is modelled with its muzzle towards -z and its top towards +y, in metres, with the hand's grip at the origin.
 import * as THREE from 'three';
 import { mergeGeo, paintMat } from '../../../src/game/render/models';
+import { EPA_GREEN } from '../npc-drafts/people-model';
 
 /** One part of a model: a geometry and its sRGB colour. */
 type Part = [geometry: THREE.BufferGeometry, colour: string];
@@ -1100,7 +1101,7 @@ function gamlaBettan(): Draft {
 // The dans weapons: what they fire makes people dance, so their glass holds the dans ammo's own pink.
 const DANS = '#ff5fd2', // the dans ammo's colour (src/game/sim/ammo.ts)
   EPA_BLACK = '#1d1f22', // EPA-gänget: matte black plastic, a green LED strip, duct tape
-  LED_GREEN = '#3fd14a', // the gang's own green, as on their hoodies in the people drafts (#977)
+  LED_GREEN = EPA_GREEN, // the gang's own green, the same constant as their hoodies in the people drafts
   DUCT_TAPE = '#a9adb0',
   PVC = '#cfd2cc',
   LGF_RED = '#d42a1e', // the slow-vehicle triangle: a red border round a fluorescent orange-red middle

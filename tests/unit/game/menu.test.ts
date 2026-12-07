@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { esc, MenuPlate, type MenuPlateDeps, menuOwnsKey, menuSharesKey } from '#game/menu';
+import { Panels } from '#game/panels.svelte';
 import type { MenuItem, Pet } from '#game/pets';
 
 // Node has no DOM, so the plate gets a stub that carries only what the plate touches: the buttons it writes into its HTML,
@@ -37,12 +38,20 @@ function plate() {
     addEventListener() {},
   };
   const calls: string[] = [];
-  const game = { locked: false, hasPets: false, consoleRelock: false };
+  const game = { hasPets: false },
+    cursor: string[] = [];
+  // the store with a cursor that only says when it is held and let go: Input's own tests cover what that does to the lock
+  const panels = new Panels({
+    cursor: {
+      holdCursor: () => void cursor.push('hold'),
+      releaseCursor: () => void cursor.push('release'),
+      relockLater: () => void cursor.push('relock later'),
+    },
+  });
   const deps: MenuPlateDeps = {
     kmenu: kmenu as unknown as HTMLElement,
     canvas: { focus: () => void calls.push('focus') },
     doc: {
-      exitPointerLock: () => void calls.push('unlock'),
       createElement: (() => ({
         value: '',
         type: '',
@@ -56,21 +65,15 @@ function plate() {
         select() {},
       })) as unknown as Document['createElement'],
     },
-    input: { locked: () => game.locked, lockMouse: () => void calls.push('lock') },
+    panels,
     get hasPets() {
       return game.hasPets;
     },
     openPets: () => void calls.push('pets'),
     toast: msg => void calls.push('toast ' + msg),
-    get consoleRelock() {
-      return game.consoleRelock;
-    },
-    closeConsole: () => {
-      game.consoleRelock = false;
-    },
   };
   const menu = new MenuPlate(deps);
-  return { menu, kmenu, calls, game, field: () => field };
+  return { menu, kmenu, calls, cursor, game, panels, field: () => field };
 }
 function key(code: string, target: unknown = null) {
   const e = {
@@ -151,40 +154,27 @@ describe('MenuPlate', () => {
   });
 
   it('stays open, with the cursor free, when a choice opens the next menu', () => {
-    const { menu, kmenu, calls, game } = plate(),
+    const { menu, kmenu, cursor, panels } = plate(),
       picked: string[] = [];
-    game.locked = true;
     menu.openMenu('pets', 'Dina djur', YES_NO, () => menu.openMenu('pets', 'Säker?', YES_NO, k => picked.push(k)));
     menu.menuKey(key('Digit1'));
     expect(kmenu.hidden).toBe(false);
-    expect(calls).toEqual(['unlock']);
+    expect(panels.screenOpen).toBe(true);
+    expect(cursor).toEqual(['hold']);
     menu.menuKey(key('Digit1'));
     expect(picked).toEqual(['yes']);
     expect(kmenu.hidden).toBe(true);
-    expect(calls).toEqual(['unlock', 'lock']);
+    expect(panels.screenOpen).toBe(false);
+    expect(cursor).toEqual(['hold', 'release']);
   });
 
-  it('frees the pointer for a menu and takes it back only if the menu freed it', () => {
-    const locked = plate();
-    locked.game.locked = true;
-    locked.menu.openMenu('cat', 'Katt', YES_NO, () => {});
-    locked.menu.openMenu('cat', 'Katt igen', YES_NO, () => {}); // already open: doesn't free it twice
-    locked.menu.closeMenu();
-    expect(locked.calls).toEqual(['unlock', 'lock']);
-
-    const free = plate();
-    free.menu.openMenu('cat', 'Katt', YES_NO, () => {});
-    free.menu.closeMenu();
-    expect(free.calls).toEqual([]);
-  });
-
-  it('takes the cursor back on close when it opened over the dev console', () => {
-    const t = plate();
-    t.game.consoleRelock = true; // the console freed the cursor
-    t.menu.openMenu('kiosk', 'Kiosken', YES_NO, () => {});
-    expect(t.game.consoleRelock).toBe(false); // the console is closed
-    t.menu.closeMenu();
-    expect(t.calls).toEqual(['lock']);
+  it('holds the cursor once while a menu is open, however many menus follow, and lets it go on close', () => {
+    const { menu, cursor } = plate();
+    menu.openMenu('cat', 'Katt', YES_NO, () => {});
+    menu.openMenu('cat', 'Katt igen', YES_NO, () => {}); // already open: doesn't hold it twice
+    menu.closeMenu();
+    menu.closeMenu(); // closed already: doesn't let go twice
+    expect(cursor).toEqual(['hold', 'release']);
   });
 
   it('closes once what keeps it open no longer holds', () => {
