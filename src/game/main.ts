@@ -58,7 +58,7 @@ import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } f
 import { lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarGlow } from './render/car-glow';
 import { StreetLights } from './render/street-lights';
-import { CatColony } from './cats';
+import { CAT_TREAT, CatColony } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
 import { Actions, WANTED_LINES } from './actions';
@@ -113,6 +113,7 @@ import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerTunableCommands } from './sim/tunable-commands';
+import { countOf, Items, take } from './sim/inventory';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
@@ -133,6 +134,9 @@ const rnd = makeRnd(57355);
 const pick = <T>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
 // the shared state that the sections below and the modules read and write (src/game/state.ts)
 const game = newGameState();
+// every item there is (src/game/sim/inventory.ts, #713): each module's items are registered here; what you own is game.inventory
+const items = new Items();
+items.register(CAT_TREAT);
 const START_CAM: [yaw: number, pitch: number] = [0.6, 0.34];   // camera yaw and pitch at Start
 const view = newViewState(START_CAM[0], START_CAM[1]);
 
@@ -371,7 +375,7 @@ const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, pai
 // the getters are read when the cats use them, so they can name things declared further down
 const colony = new CatColony({ buildings, inWater, bounds: BOUNDS, coarse, cars, toast,
   get player() { return player; }, get keys() { return keys; }, get joy() { return joy; }, get kmenu() { return kmenu; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; }, get inside() { return places.inside; },
-  useTreat() { if (game.treats <= 0) return false; game.treats--; drawTreats(); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); } });
+  useTreat() { if (!take(game.inventory, CAT_TREAT.id)) return false; drawTreats(); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); } });
 const { cats } = colony, updateCats = colony.update.bind(colony), catFirst = colony.catFirst.bind(colony), nearCat = colony.nearest.bind(colony);
 const catMeshes = new CatMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, colony, carMesh: c => meshed(c as Car).mesh });
 
@@ -392,7 +396,7 @@ const openPets = pets.open.bind(pets), drawPets = pets.draw.bind(pets);
 // ---------- the adopt heart: hovers over a stray once it has had a good pet, a third fuller for each good pet in a row (src/game/render/adopt-heart.ts) ----------
 const adoptHearts = new AdoptHearts({ scene, colony, meshOf: k => catMeshes.meshOf(k) }), showHeart = adoptHearts.show.bind(adoptHearts), drawHearts = adoptHearts.update.bind(adoptHearts);
 $('pets').addEventListener('click', () => { if (menuPlate.menuKind === 'pets') closeMenu(); else openPets(); canvas.focus(); });   // from the kiosk or adopt menu too
-function drawTreats() { const el = $('treats'); el.hidden = false; el.textContent = 'Cat treats: ' + game.treats; }
+function drawTreats() { const el = $('treats'); el.hidden = false; el.textContent = 'Cat treats: ' + countOf(game.inventory, CAT_TREAT.id); }
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
 const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
@@ -470,7 +474,7 @@ const vegetation = (function () {
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
 const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
-const kioskCatMenus = new KioskCatMenus({ game, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats, drawHealth });
+const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats, drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));

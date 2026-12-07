@@ -1,18 +1,19 @@
 // The kiosk's and the cats' menus, on the menu plate (src/game/menu.ts): what the kiosk sells, petting and adopting a stray, your own cat's menu.
 // Moved from src/game/main.ts (#177); main.ts passes in the plate, the cats, your health and what the HUD draws. No three.js or DOM here.
-import { type Cat, type CatColony, canTend } from './cats';
+import { CAT_TREAT, type Cat, type CatColony, canTend } from './cats';
 import { brokeLine, fmtKr, KORV_KR, pay, RULLE_KR, TREAT_BAG, TREATS_KR, TRISS_KR, type Wallet } from './economy';
 import { type Health, HP_MAX, heal, KORV_HP, RULLE_HP } from './health';
 import type { MenuItem } from './pets';
 import type { Place } from './places';
+import { countOf, give, type Items, roomFor } from './sim/inventory';
 import type { GameState } from './state';
 
 type Point = { x: number; z: number };
-const TREAT_MAX = 9; // how many treats fit in your pockets
 
 /** What the menus read from the rest of the game. */
 export interface KioskCatMenusDeps {
-  game: Pick<GameState, 'inCar' | 'treats'>;
+  game: Pick<GameState, 'inCar' | 'inventory'>;
+  items: Items; // every item there is: the treats' limit is theirs
   readonly player: Point;
   colony: Pick<CatColony, 'pet' | 'adopt' | 'decline' | 'treat' | 'play' | 'sendHome'>;
   health: Health;
@@ -85,8 +86,8 @@ export class KioskCatMenus {
     toast(order + '\n' + reply + ' +' + n + ' health.', 3.5);
   }
   private buyTreats() {
-    const { game, wallet, toast, drawTreats } = this.g;
-    if (game.treats >= TREAT_MAX) {
+    const { game, items, wallet, toast, drawTreats } = this.g;
+    if (roomFor(items, game.inventory, CAT_TREAT.id) <= 0) {
       toast('”Nämen, du har ju fickera fulla redan!”', 2.5);
       return;
     }
@@ -94,7 +95,7 @@ export class KioskCatMenus {
       toast(brokeLine(TREATS_KR), 3);
       return;
     }
-    game.treats = Math.min(TREAT_MAX, game.treats + TREAT_BAG);
+    give(items, game.inventory, CAT_TREAT.id, TREAT_BAG); // a bag that doesn't all fit still costs a bag
     drawTreats();
     toast('”En påse kattgodis, varsågo. Kattera ä tôcka i dä.”', 4);
   }
@@ -132,7 +133,7 @@ export class KioskCatMenus {
       '”' + esc(k.name) + '”',
       [
         ['pet', 'Klappa'],
-        ...(game.treats ? [['treat', 'Ge godis'] as MenuItem] : []),
+        ...(countOf(game.inventory, CAT_TREAT.id) ? [['treat', 'Ge godis'] as MenuItem] : []),
         ['play', 'Leka'],
         ['home', 'Skicka hem'],
         ['no', 'Stäng'],

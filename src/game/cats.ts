@@ -8,6 +8,7 @@ import { clamp, wrap } from '#world/math';
 import { pointInPolygon as inPoly } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import type { BoxPart } from './box-part';
+import { type ItemDef, ItemKind } from './sim/inventory';
 
 const CAT_NEAR = 150,
   CAT_FAR = 210; // spawn / despawn radius around the player (m)
@@ -77,6 +78,8 @@ const CAT_PET = [
 const CAT_SCRATCH = ['Dä kommer svida ett tag.', 'Dä kommer synas i mårra.', 'Din lilla skitkatt!'].map(
   t => '”AJAJAJ! Kattafan rev mä! ' + t + '”',
 );
+/** Cat treats, as an item you own (#713): bought at the kiosk, given to cats. At most `max` fit in your pockets. */
+export const CAT_TREAT: ItemDef = { id: 'cat-treat', name: 'Cat treat', kind: ItemKind.COUNTED, max: 9 };
 const CAT_PET_OWN = [
   '”Prrrrr…”\n”Ja, du ä min katt, du.”',
   '”Mjau!”\n”Ja ja, vi går snart, {n}.”',

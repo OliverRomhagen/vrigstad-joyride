@@ -11,7 +11,7 @@ describe('newGameState', () => {
       lastCar: null,
       jumpQ: false,
       stolen: 0,
-      treats: 0,
+      inventory: { counts: {}, held: null }, // nothing owned, empty hands
       clockS: 0,
       titleCardT: 0, // no title card up
       ramCool: 0, // the first ram can give a star at once
@@ -20,8 +20,8 @@ describe('newGameState', () => {
 
   it('gives a fresh object each time, so one game never writes into another', () => {
     const a = newGameState();
-    a.treats = 3;
-    expect(newGameState().treats).toBe(0);
+    a.inventory.counts['cat-treat'] = 3;
+    expect(newGameState().inventory.counts).toEqual({});
   });
 });
 
