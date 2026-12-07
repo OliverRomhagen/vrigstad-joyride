@@ -70,6 +70,7 @@
         "!src/game/test-hook.ts",
         "!src/game/capture-hook.ts",
         "!src/game/devconsole.ts",
+        "!src/game/map-overlay.ts",
         "!src/game/confetti.ts",
         "!src/game/rapier-lab.ts",
         "!src/game/coords-line.ts",

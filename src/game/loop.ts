@@ -136,7 +136,7 @@ export class GameLoop {
   private signT = 0;
   private pruneT = 0;
   private blinkT = 0;
-  private laterLine: string | null = null;
+  private laterLines: string[] = [];
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private readonly stepUpdates: ((dt: number) => void)[] = [];
@@ -202,10 +202,15 @@ export class GameLoop {
     this.drawnPaused = false;
   }
 
-  // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said
+  // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said; lines queued in the same step show one after another
   sayLater = (line: string) => {
-    this.laterLine = line;
+    this.laterLines.push(line);
   };
+
+  /** Drops the lines still waiting: a title card (Gripen!, Däckad!) moves the player, so what was about to be said no longer fits. */
+  dropLater() {
+    this.laterLines.length = 0;
+  }
 
   start() {
     const { canvas } = this.g;
@@ -448,9 +453,8 @@ export class GameLoop {
     // HUD
     g.drawHearts(dt);
     g.updateHud(dt);
-    if (!g.toasting && this.laterLine && game.titleCardT <= 0 && !game.paused) {
-      g.toast(this.laterLine, 3);
-      this.laterLine = null;
+    if (!g.toasting && this.laterLines.length && game.titleCardT <= 0 && !game.paused) {
+      g.toast(this.laterLines.shift() as string, 3);
     }
     this.signT -= dt;
     if (this.signT <= 0) {
