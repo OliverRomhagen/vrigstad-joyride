@@ -40,6 +40,8 @@ const VARY_KNOBS = [
  * Simple's sections, in the order that shapes a game sound most: the tone, how it rises and falls, its pitch bend,
  * then the filter and the rest. `picture` names the drawing over a section (pictures.js). A section with `power` has
  * an on/off switch: `off` is the settings that silence it, `on` what it starts from when switched on the first time.
+ * `movesAKnob` marks a section that moves a knob in the sound's path (a bend, a wobble) rather than being a stage the
+ * sound passes through (tone, filter, volume, echo): the rack draws its tap dashed, as the board draws a knob's cable.
  */
 export const SIMPLE_SECTIONS = [
   {
@@ -71,6 +73,7 @@ export const SIMPLE_SECTIONS = [
   },
   {
     title: 'Pitch bend',
+    movesAKnob: true,
     icon: 'trending-down',
     help: 'Starts the pitch higher (or lower) and slides it back: a zap, a thud, a pop.',
     picture: PICTURE_KIND.BEND,
@@ -107,6 +110,7 @@ export const SIMPLE_SECTIONS = [
   },
   {
     title: 'Wobble',
+    movesAKnob: true,
     icon: 'waves',
     help: 'A slow wave that moves the pitch, the filter or the volume: vibrato, a siren, a tremolo.',
     picture: PICTURE_KIND.WOBBLE,
@@ -119,6 +123,7 @@ export const SIMPLE_SECTIONS = [
   },
   {
     title: 'Variation',
+    movesAKnob: true,
     icon: 'dices',
     help: 'How much each play differs from the last, so a sound heard often doesn’t repeat exactly. Play ×5 (V) plays five in a row.',
     power: { off: Object.fromEntries(VARY_KNOBS.map(v => [v.key, 0])), on: { varyPitch: 0.05 } },
@@ -126,6 +131,7 @@ export const SIMPLE_SECTIONS = [
   },
   {
     title: 'Follows the game',
+    movesAKnob: true,
     icon: 'gauge',
     help: 'The pitch climbs with a value from the game, up to four times higher: an engine on its revs.',
     power: { off: { follow: FOLLOW.NONE }, on: { follow: GAME_INPUT.REVS } },

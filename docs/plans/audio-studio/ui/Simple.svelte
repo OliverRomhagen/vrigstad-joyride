@@ -33,7 +33,7 @@ const text = spec => {
   {#each SIMPLE_SECTIONS as section (section.title)}
     {@const Icon = ICONS[section.icon]}
     {@const off = isSectionOff(section, studio.simple)}
-    <section class={['simple-sec', { off }]}>
+    <section class={['simple-sec', { off, 'moves-a-knob': section.movesAKnob }]}>
       <header class="sec-head">
         <h3>
           <!-- the whole title folds the section, as the strips above it do. A section switched off is folded, and its

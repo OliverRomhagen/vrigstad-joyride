@@ -3223,6 +3223,11 @@ button.tag {
   border-radius: 1px;
   background: var(--gold);
 }
+/* a part that moves a knob in the sound's path (a bend, a wobble), not a stage the sound passes through, taps in
+   dashed, as the board draws a cable into a knob */
+.rack-units .simple-sec.moves-a-knob:not(.off) > .sec-head::after {
+  background: repeating-linear-gradient(to right, var(--gold) 0 3px, transparent 3px 5px);
+}
 .rack-units .simple-sec:not(.off) {
   --up: var(--gold);
 }
