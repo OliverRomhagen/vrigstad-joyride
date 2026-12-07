@@ -773,7 +773,7 @@ test.describe('game (index.html)', () => {
     const map = page.locator('[role="dialog"][aria-label="Map of Vrigstad"] canvas');
     await expect(map).toHaveCount(1);
     expect((await state(page)).waypoint).toBeNull();
-    await map.click({ position: { x: 60, y: 60 } });
+    await map.click();
     expect((await state(page)).waypoint).not.toBeNull();
     await page.getByRole('button', { name: 'Clear waypoint' }).click();
     expect((await state(page)).waypoint).toBeNull();

@@ -189,7 +189,7 @@ function move(e: PointerEvent) {
 }
 function up(e: PointerEvent) {
   if (drag?.id !== e.pointerId) return;
-  if (e.type === 'pointerup' && !drag.moved) setWaypointAt(e.clientX, e.clientY);
+  if (e.type === 'pointerup' && !drag.moved && e.button === 0 && e.isPrimary) setWaypointAt(e.clientX, e.clientY);
   drag = null;
 }
 // the world point under a tap, from the view: the canvas fills the phone screen, so its corner is the map's origin
