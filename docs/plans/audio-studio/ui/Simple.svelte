@@ -36,13 +36,19 @@ const text = spec => {
     <section class={['simple-sec', { off }]}>
       <header class="sec-head">
         <h3>
-          <!-- the whole title folds the section, as the strips above it do; a section switched off is folded already -->
+          <!-- the whole title folds the section, as the strips above it do. A section switched off is folded, and its
+               title switches it on and opens it: off is a choice to make here, not a part that can't be used -->
           <button
             class="fold"
             type="button"
             aria-expanded={!off && !studio.folded.has(section.title)}
-            disabled={off}
-            onclick={() => studio.toggleFold(section.title)}
+            title={off ? `Switch ${section.title} on` : undefined}
+            onclick={() => {
+              if (off) {
+                studio.toggleSection(section);
+                studio.folded.delete(section.title);
+              } else studio.toggleFold(section.title);
+            }}
           >
             <ChevronRight class="chev" /><Icon />{section.title}
           </button>

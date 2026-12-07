@@ -38,7 +38,7 @@ export const HELP = {
   },
   controls: {
     label: 'the controls',
-    html: 'The sound’s own sliders. A synth sound shows the synth, part by part in the order it shapes the sound: the optional parts (bend, echo, wobble, variation, following the game) have a switch, and their pictures redraw as you drag. Any other sound shows its own controls, each moving several knobs together, in groups when it has many; a sound built by hand gets each module’s main knob. A title folds its part.',
+    html: 'The sound’s own sliders. A synth sound shows the synth, part by part in the order it shapes the sound: the optional parts (bend, echo, wobble, variation, following the game) start off, bypassed: their switch, or a click on the title, turns them on. The pictures redraw as you drag. Any other sound shows its own controls, each moving several knobs together, in groups when it has many; a sound built by hand gets each module’s main knob. A title folds its part.',
   },
   board: {
     label: 'the board',

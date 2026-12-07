@@ -1389,8 +1389,9 @@ body:has(.board.wiring) {
   margin-bottom: 0;
   border-bottom: 0;
 }
+/* off is bypassed, not unavailable: a little quieter, still plainly readable (its missing tap says the rest) */
 .simple-sec.off h3 {
-  opacity: 0.55;
+  opacity: 0.75;
 }
 .simple-sec.off h3 svg {
   color: var(--dim);
