@@ -760,15 +760,17 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     await expect.poll(async () => (await state(page)).y).toBe(0);
 
-    await frames(page, 30); // held through a whole hop: one jump per press, no re-hop
-    await page.keyboard.down('Space');
+    // No wait is needed between hops: a press takes off whenever you stand on the ground. Each frame costs about
+    // 0.2 s in software WebGL, so a long wait here pushed this test past its timeout on a slow runner.
+    await frames(page, 2);
+    await page.keyboard.down('Space'); // held through a whole hop: one jump per press, no re-hop
     await expect.poll(async () => (await state(page)).y, { intervals: [30] }).toBeGreaterThan(0.2);
     await expect.poll(async () => (await state(page)).y).toBe(0);
     await frames(page, 10);
     expect(await state(page)).toMatchObject({ y: 0 });
     await page.keyboard.up('Space');
 
-    await frames(page, 30);
+    await frames(page, 2); // a short gap only: the tap's keydown jumps whatever the loop last saw
     await keysNow(page, [
       ['keydown', 'Space'],
       ['keyup', 'Space'],
