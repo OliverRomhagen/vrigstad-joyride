@@ -16,7 +16,6 @@ import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GPU_PARAM, GpuBackend } from './gpu-backend';
 import { inkNodeMaterial } from './ink-node';
-import { type ScreenInk, screenInk } from './ink-pass';
 import { drawFlakes } from './paint-flakes-node';
 import { drawPointsAtSize } from './sized-points';
 import type { Sky } from './sky';
@@ -47,14 +46,10 @@ export interface WebGPUStart {
   port: typeof portScene;
   clipGroup: typeof clipGroup;
   /**
-   * the ink drawn in one pass over the screen (ink-pass.ts, ?lab=ink-pass), for ToonStyle's screenInk; made after
-   * port, whose output step it matches
+   * the tone mapping the materials apply themselves once port has run, for the ink drawn in one pass over the screen
+   * (ink-pass.ts, ?lab=ink-pass), whose output step matches it; the lab loads that pass itself, so it isn't imported here
    */
-  screenInk(
-    scene: THREE.Scene,
-    camera: THREE.PerspectiveCamera,
-    opts: { coarse?: boolean; overlays?: readonly THREE.Object3D[] },
-  ): ScreenInk;
+  readonly mapping: THREE.ToneMapping;
 }
 
 /**
@@ -148,7 +143,9 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
       drawFlakes(renderer);
       return portScene(...args);
     },
-    screenInk: (scene, camera, opts) => screenInk(renderer, scene, camera, { ...opts, mapping }),
+    get mapping() {
+      return mapping;
+    },
     info: {
       render: {
         get calls() {

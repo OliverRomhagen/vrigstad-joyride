@@ -150,7 +150,7 @@ export class GameLoop {
   }
 
   /**
-   * Draws every frame through a style: the cel-shaded one (#206). Set before the first frame, not later; it's a setter
+   * Draws every frame through a style: the cel-shaded one (#206). Set once, before the first frame (with ?lab=ink-pass, once its pass has loaded); it's a setter
    * rather than a dep so the page can leave the style off, which the Graphics setting is for (#402).
    */
   drawThrough(style: Pick<ToonStyle, 'render'>) {

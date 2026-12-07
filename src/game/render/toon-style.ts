@@ -93,7 +93,7 @@ type LitMaterial = THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.M
 type MeshMaterial = THREE.Material | THREE.Material[];
 type Renderer = Pick<THREE.WebGLRenderer, 'render'>;
 /** Makes the ink pass over the screen for a scene and its camera (ink-pass.ts, ?lab=ink-pass). */
-type MakeScreenInk = (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => ScreenInk;
+export type MakeScreenInk = (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => ScreenInk;
 
 // a material with its own shader patch (the water) keeps it: a toon copy would draw it in its plain, often white, colour. A
 // metallic paint's flakes only add glints to its own colour, so it goes toon like any paint, and its toon copy gets them too

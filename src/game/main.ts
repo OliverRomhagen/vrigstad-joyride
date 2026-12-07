@@ -110,7 +110,7 @@ import { GroundTexture } from './render/ground-texture';
 import { FlakeWarmer } from './render/paint-flakes';
 import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
 import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsMsaa } from './render/stage';
-import { ToonStyle } from './render/toon-style';
+import { type MakeScreenInk, ToonStyle } from './render/toon-style';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
 import { type CarType, specFor } from './sim/vehicle-spec';
@@ -641,12 +641,21 @@ installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: 
   followCamera: () => windowFrames?.update(camera.position.x, camera.position.z) }, location.search);
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
-  const inkGpu = lab.on('ink-pass') ? gpu : null;   // ?lab=ink-pass: the ink in one pass over the screen (ink-pass.ts)
-  if (lab.on('ink-pass') && !gpu) console.warn('Lab: ink-pass needs the WebGPU renderer, which did not start');   // the lines on every mesh are drawn instead
-  const toonStyle = new ToonStyle(renderer, { coarse, portInk: gpu ? gpu.portInk : undefined, screenInk: inkGpu ? (s, c) => inkGpu.screenInk(s, c, { coarse, overlays: sunStreaks ? [sunStreaks.quad] : [] }) : undefined });   // the ink's pull in TSL, for the WebGPU renderer
-  toonStyle.ink = settings.get(SETTINGS.OUTLINES);
-  settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there
-  loop.drawThrough(toonStyle);
+  const drawToon = (screenInk?: MakeScreenInk) => {
+    const toonStyle = new ToonStyle(renderer, { coarse, portInk: gpu ? gpu.portInk : undefined, screenInk });   // the ink's pull in TSL, for the WebGPU renderer
+    toonStyle.ink = settings.get(SETTINGS.OUTLINES);
+    settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there
+    loop.drawThrough(toonStyle);
+    loop.redraw();   // with the lab, the pass may load while paused: show the style there
+  };
+  // ?lab=ink-pass: the ink in one pass over the screen (ink-pass.ts), loaded only for the lab; without it, or when its code fails to load, the lines on every mesh are drawn
+  const inkGpu = lab.on('ink-pass') ? gpu : null;
+  if (inkGpu) import('./render/ink-pass').then(m => m, err => { console.warn('Lab: ink-pass failed', err); return null; })
+    .then(m => drawToon(m ? (s, c) => m.screenInk(inkGpu.renderer, s, c, { coarse, mapping: inkGpu.mapping, overlays: sunStreaks ? [sunStreaks.quad] : [] }) : undefined));
+  else {
+    if (lab.on('ink-pass')) console.warn('Lab: ink-pass needs the WebGPU renderer, which did not start');
+    drawToon();
+  }
 }
 // a Rapier world beside the game's own collisions, where a car knocks mailboxes and bins over and shots find what they hit (#54, #751, src/game/rapier-lab.ts).
 // It is fetched once the page has loaded (1.65 MB compressed), so it doesn't compete with what the game needs to start, and
