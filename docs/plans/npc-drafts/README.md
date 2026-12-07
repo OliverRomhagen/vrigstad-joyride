@@ -122,9 +122,9 @@ One scheme ties the cast together:
 - **One signature colour per family,** on a part big enough to read at 20 m, worn by every member: blaze orange for
   the hunting club (the vest, the hat band, the dog's collar), green and white trainers for the EPA gang, the cream
   tee over dark for the raggare's pair, lilac windbreakers for the pensioners' club.
-- **One small echo** that ties a group together up close: the green of the girl's balaclava comes back on all three gang members'
-  soles, the tall one's drawstrings and the kid's cap brim and can; the raggarbrud's headscarf is the rust of his fox
-  tail; the old man's thermos cup is the blue of her walker.
+- **One small echo** that ties a group together up close: the raggarbrud's headscarf is the rust of his fox tail;
+  the old man's thermos cup is the blue of her walker. The EPA gang has no second colour: its green comes back on
+  the girl's balaclava, all three's soles, the tall one's drawstrings and the kid's cap brim.
 - **People are a step duller than gegga,** so the paint is always the brightest thing on screen, and no dark red
   sits at a person's chest or neck, where it would read as blood beside the pink-red gegga: the Jönköpingsbo's scarf
   is Vättern teal for that reason.
