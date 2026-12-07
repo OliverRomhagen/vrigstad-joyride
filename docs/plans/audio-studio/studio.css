@@ -2494,12 +2494,24 @@ button.tag {
   display: none;
 }
 /* the transport's narrow parts: the repeat pause's chevron, and the sound's length beside the scope */
+/* Repeat and its chevron read as one button: no line between them, the icon nudged toward the chevron, which is
+   quieter than the icon it opens */
+.deck-btn.deck-with-more {
+  width: 32px;
+  border-right: 0;
+  justify-items: end;
+}
 .deck-btn.deck-more {
   width: 18px;
+  justify-items: start;
+  color: var(--dim);
 }
 .deck-btn.deck-more svg {
   width: 12px;
   height: 12px;
+}
+.deck-with-more[aria-pressed="true"] + .deck-more {
+  background: rgba(242, 194, 48, 0.1);
 }
 .scope-wrap {
   position: relative;

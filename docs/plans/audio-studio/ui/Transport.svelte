@@ -47,7 +47,7 @@ let isLoop = $derived(studio.patch.isLoop);
     </button>
     <!-- always there, so the deck doesn't change between a loop and a one-shot -->
     <button
-      class="deck-btn"
+      class="deck-btn deck-with-more"
       type="button"
       id="repeatBtn"
       aria-label="Repeat"
