@@ -22,7 +22,28 @@ import Scope from './Scope.svelte';
 let { studio } = $props();
 const uid = $props.id();
 
-const GAP = { min: 0, max: REPEAT_GAP_MAX_S, taper: TAPER.LINEAR, unit: 's' };
+/** the shortest pause: a log scale can't reach 0, and 5 ms is a minigun's rattle */
+const GAP_MIN_S = 0.005;
+/** on a log scale, so the short pauses a rattle needs get most of the slider, not its first few pixels */
+const GAP = { min: GAP_MIN_S, max: REPEAT_GAP_MAX_S, taper: TAPER.LOG, unit: 's' };
+/** named pauses, as Mutate's amounts are */
+const GAP_STEPS = [
+  { label: 'Minigun', s: 0.02 },
+  { label: 'Rapid', s: 0.1 },
+  { label: 'Steady', s: 0.35 },
+  { label: 'Slow', s: 1 },
+  { label: 'Long', s: 3 },
+];
+const MS_PER_S = 1000;
+/** a typed pause, in ms, kept inside the slider's range; anything that isn't a number leaves it as it was */
+function typeGap(field) {
+  const ms = Number(field.value);
+  if (field.value !== '' && Number.isFinite(ms)) {
+    studio.repeatGap = Math.min(REPEAT_GAP_MAX_S, Math.max(GAP_MIN_S, ms / MS_PER_S));
+  }
+  // show what it became: a clamped value, or the old one for text that wasn't a number
+  field.value = String(Math.round(studio.repeatGap * MS_PER_S));
+}
 let inSequence = $derived(studio.mode === MODE.SEQUENCE);
 let isLoop = $derived(studio.patch.isLoop);
 </script>
@@ -89,10 +110,21 @@ let isLoop = $derived(studio.patch.isLoop);
       <InfinityIcon />
     </button>
   </fieldset>
-  <div id="{uid}-gap" popover="auto" class="help-pop gap-pop" style="position-anchor: --{uid}-gap">
+  <div id="{uid}-gap" popover="auto" class="help-pop mutate-pop gap-pop" style="position-anchor: --{uid}-gap">
     <p class="mutate-head">How long Repeat waits after the sound ends before it plays again</p>
-    <div class="knob">
-      <label for="{uid}-gap-c">pause</label>
+    <div class="mutate-steps">
+      {#each GAP_STEPS as step (step.label)}
+        <button
+          type="button"
+          aria-pressed={Math.abs(studio.repeatGap - step.s) < 1e-6}
+          onclick={() => (studio.repeatGap = step.s)}
+        >
+          {step.label}<span>{fmt(step.s, 's')}</span>
+        </button>
+      {/each}
+    </div>
+    <div class="knob gap-fine">
+      <label for="{uid}-gap-c">exactly</label>
       <Control
         {studio}
         id="{uid}-gap-c"
@@ -102,7 +134,18 @@ let isLoop = $derived(studio.patch.isLoop);
         text={fmt(studio.repeatGap, 's')}
         oninput={v => (studio.repeatGap = v)}
       />
-      <output for="{uid}-gap-c">{fmt(studio.repeatGap, 's')}</output>
+      <span class="gap-type">
+        <input
+          type="number"
+          inputmode="numeric"
+          aria-label="Pause between repeats, in milliseconds"
+          min={GAP_MIN_S * MS_PER_S}
+          max={REPEAT_GAP_MAX_S * MS_PER_S}
+          step="1"
+          value={Math.round(studio.repeatGap * MS_PER_S)}
+          onchange={e => typeGap(e.currentTarget)}
+        >ms
+      </span>
     </div>
   </div>
   <button
