@@ -293,9 +293,10 @@ export function waggeGritty(): THREE.Mesh {
 
 // ---------- EPA-tjej ----------
 // 1.62 m, short and round on top on sticks and blocks, a hook at the back (the ponytail) where Wagge's is in front.
-// Dark in the middle, with light at both ends: the balaclava in the gang's green and the white trainers. Grime on her like anyone, and
-// none on the trainers: spotless, that's the gang's joke. She is nobody real, and no act's look.
-const E_KNIT: Paint = { color: '#3fbf4a', shadow: '#3a6a5a', grime: 0.1, speckle: 0.5 }; // the balaclava: the gang's green, knitted
+// Dark in the middle, with bright at both ends: the balaclava in the gang's green and the white trainers. Grime on
+// her like anyone, and none on the trainers: spotless, that's the gang's joke. She is nobody real, and no act's look.
+// the balaclava: the gang's green, knitted
+const E_KNIT: Paint = { color: '#3fbf4a', shadow: '#3a6a5a', grime: 0.1, speckle: 0.5 };
 const E_SKIN: Paint = { color: '#e0b394', shadow: '#8a6a78', grime: 0 };
 const E_PUFFER: Paint = { color: '#3c4048', shadow: '#5c5a7a', grime: 0.25, gloss: 0.45 }; // nylon, lifted off the ink
 const E_GREEN: Paint = { color: '#3fbf4a', shadow: '#3a6a5a', grime: 0.15 }; // the gang's stripe
@@ -405,8 +406,8 @@ function epaHead(g: THREE.Group) {
   g.add(h);
   h.position.set(0, 1.5, 0.01);
   h.rotation.set(0.32, 0.15, 0.04); // head down at the phone, bored
-  // the balaclava: a knitted head 21 × 25 × 22 cm in the gang's green, round, not a box. The eye slit is a band of skin standing
-  // proud of the knit, so the ink outlines it as a part of its own, with two dots for eyes, bored
+  // the balaclava: a knitted head 21 × 25 × 22 cm in the gang's green, round, not a box. The eye slit is a band of
+  // skin standing proud of the knit, so the ink outlines it as a part of its own, with two dots for eyes, bored
   ball(h, 0.11, v(0, 0, 0), [0.95, 1.13, 1], E_KNIT, [12, 9]);
   ball(h, 0.07, v(0, -0.075, 0.035), [1.1, 0.75, 1.05], E_KNIT, [10, 7]); // the chin and mouth, knitted over
   const slit = block(h, [0.13, 0.036, 0.04], v(0, 0.025, 0.088), E_SKIN);

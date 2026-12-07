@@ -2,8 +2,8 @@
 # (docs/plans/npc-drafts/gritty-people.html), the second person after wagge.py. Not decided, not in the game.
 #
 # Short and round on top on sticks and blocks, a hook at the back (the ponytail) where Wagge's is in front. Dark in
-# the middle, light at both ends: the balaclava in the gang's green and the white platform trainers, spotless, the gang's joke.
-# She is nobody real, and no act's look. Liberties taken in this round: she's filming you on her phone,
+# the middle, bright at both ends: the balaclava in the gang's green and the white platform trainers, spotless, the
+# gang's joke. She is nobody real, and no act's look. Liberties taken in this round: she's filming you on her phone,
 # its case wearing an LGF sign (the orange slow-vehicle triangle every EPA tractor carries), blowing a pink bubble
 # through the balaclava's mouth hole, the other hand on her cocked hip; a quilted puffer with its hood down. With
 # --armed she fires Dunken 1 from the hip instead (the weapon drafts, ../../paintball-pistol/README.md): a Bluetooth

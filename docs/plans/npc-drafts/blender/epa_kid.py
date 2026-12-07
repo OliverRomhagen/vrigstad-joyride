@@ -110,9 +110,9 @@ W = {k: Vector(J[k][0]) for k in ('elbow.L', 'wrist.L', 'elbow.R', 'wrist.R')}
 if not ARMED:
     hand('hand.L', W['wrist.L'], W['wrist.L'] - W['elbow.L'], (-1, 0, 0), SKIN, -1, (0.75, 0.8))
     grip = hand('hand.R', W['wrist.R'], W['wrist.R'] - W['elbow.R'], (1, 0, 0.3), SKIN, 1, (1.3, 1.1))
-    # the gang's green can, a band on it
+    # the gang's green can, a white band on it
     rod('can', grip - UP * 0.05, grip + UP * 0.07, 0.03, GREEN, 10)
-    rod('can-band', grip + UP * 0.03, grip + UP * 0.045, 0.031, GREEN, 10)
+    rod('can-band', grip + UP * 0.03, grip + UP * 0.045, 0.031, WHITE, 10)
 else:
     # ---------- the Basbazookan ----------
     oriented_box('sub', SUB, X, UP, Z, (0.3, 0.3, 0.22), CARPET)
