@@ -2,6 +2,7 @@
 // The map over the game (#707), flat and top-down the way GTA's map is: the same painted ground the minimap is cut from,
 // drawn full screen, with the player's arrow, the places, and pan and zoom. The game is paused while it is open
 // (src/game/map-overlay.ts mounts it). M, Esc or the close button closes it.
+import { onMount } from 'svelte';
 import type { Place } from '../places';
 
 interface Spot {
@@ -31,8 +32,9 @@ const HALF = 1100; // the playable square runs from -1100 to 1100 m
 const MAX_SCALE = 3; // screen pixels per metre when zoomed in most
 
 let canvas: HTMLCanvasElement | undefined = $state();
-let width = $state(typeof innerWidth === 'number' ? innerWidth : 960);
-let height = $state(typeof innerHeight === 'number' ? innerHeight : 540);
+// the screen measures itself (bind:clientWidth below); until then the canvas has no size, not the window's
+let width = $state(0);
+let height = $state(0);
 const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
 // the view: the world point at the middle of the screen (m), and screen pixels per metre
 let cx = $state(player.x);
@@ -123,6 +125,12 @@ function draw() {
   ctx.fillStyle = '#1a1a14';
   ctx.fillText('You are here', px + 16, py + 22);
 }
+
+// the first frame is drawn once the screen is laid out, so the map shows as it opens, not on the first tap
+onMount(() => {
+  const frame = requestAnimationFrame(() => draw());
+  return () => cancelAnimationFrame(frame);
+});
 
 // redraw when the view, the size or the canvas changes
 $effect(() => {
