@@ -132,7 +132,7 @@ Claude Code's built-in `/code-review` checks a change against this file, so thes
 - Split the findings into **before merging** and **follow-ups**. A one-line fix goes inline as a suggestion block. A follow-up the author agrees to goes under the PR's "Not done", with its issue (Workflow, above).
 - An agent posts the review only when asked.
 
-The automated review on each PR (Workflow, above) follows `.github/claude-review.md` instead where the two differ: it posts by itself, reports only findings and a short summary, labels each finding by its kind rather than splitting them, and skips the playtest question, as it has no one to ask.
+The automated review on each PR (Workflow, above) follows `.github/claude-review.md` instead where the two differ: it posts by itself, reports only findings and a short summary, labels each finding by its kind rather than splitting them, and skips the playtest ask, as it has no one to tell.
 
 ### Claude Code in this repo
 
