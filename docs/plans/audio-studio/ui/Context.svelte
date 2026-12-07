@@ -4,6 +4,7 @@
   drawn as a curve with where you stand on it.
 -->
 <script>
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import { GUIDE_PART } from '../guide.js';
 import { falloffPath, PICTURE } from '../pictures.js';
 import { BED } from '../studio.svelte.js';
@@ -34,7 +35,10 @@ const metres = m => (m < 10 ? `${m.toFixed(1)} m` : `${Math.round(m)} m`);
 <div class="mix-bar context-bar" data-guide={GUIDE_PART.CONTEXT}>
   <details open={studio.contextOpen} ontoggle={e => (studio.contextOpen = e.currentTarget.open)}>
     <summary>
-      Context: {bed.label.toLowerCase()} · {metres(distanceM)}{mix.positional ? '' : ' (this sound is flat)'}
+      <ChevronRight class="chev" /><span class="strip-title">Context</span>
+      <span class="strip-sum"
+        >{bed.label.toLowerCase()} · {metres(distanceM)}{mix.positional ? '' : ' (this sound is flat)'}</span
+      >
     </summary>
     <div class="mix context">
       <label for="{uid}-bed">Background</label>

@@ -5,6 +5,7 @@
 -->
 <script>
 import Power from '@lucide/svelte/icons/power';
+import PowerOff from '@lucide/svelte/icons/power-off';
 import { ICONS } from '../icons.js';
 import { fmt, taperFor } from '../logic.js';
 import { isSectionOff, SIMPLE_SECTIONS } from '../simple.js';
@@ -42,7 +43,12 @@ const text = spec => {
             title={off ? `Switch ${section.title} on` : `Switch ${section.title} off`}
             onclick={() => studio.toggleSection(section)}
           >
-            <Power />
+            <!-- the shape says it as well as the colour: on and off look different without gold -->
+            {#if off}
+              <PowerOff />
+            {:else}
+              <Power />
+            {/if}
           </button>
         {/if}
         <h3><Icon />{section.title}</h3>

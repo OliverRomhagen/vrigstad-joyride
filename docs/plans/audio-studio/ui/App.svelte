@@ -234,7 +234,7 @@ const selectAll = el => {
           <span class="patch-menu">
             <select
               class="patch"
-              aria-label="Sound"
+              aria-label={studio.isEdited ? 'Sound, edited' : 'Sound'}
               value={studio.boardId}
               onchange={e => studio.loadBoard(e.currentTarget.value)}
             >
@@ -256,6 +256,10 @@ const selectAll = el => {
                 </optgroup>
               {/if}
             </select>
+            <!-- an editor's unsaved-changes dot: the sound changed since it was loaded or saved (the reset is by A | B) -->
+            {#if studio.isEdited}
+              <span class="edited-dot" title="Edited since it was loaded or saved"></span>
+            {/if}
             <ChevronsUpDown class="patch-menu-icon" aria-hidden="true" />
           </span>
           <button
@@ -277,45 +281,48 @@ const selectAll = el => {
             <ChevronRight />
           </button>
         </div>
-        {#if studio.isEdited}
+        <!-- there on every tab, off in Sequence (which plays several sounds), so the toolbar keeps its shape -->
+        <fieldset class="seg ab wide" aria-label="Compare A and B" disabled={studio.mode === MODE.SEQUENCE}>
           <button
-            class="btn edited-tag"
             type="button"
-            title="Changed since it was loaded or saved. Click to go back to that; Undo brings your edits back"
+            aria-pressed={studio.abSide === SIDE.A}
+            title="A: the reference, the sound as loaded until you keep another ({KEYS.AB.label} switches)"
+            onclick={() => studio.abSide !== SIDE.A && studio.toggleAB()}
+          >
+            A
+          </button>
+          <button
+            type="button"
+            aria-pressed={studio.abSide === SIDE.B}
+            title="B: your version ({KEYS.AB.label} switches)"
+            onclick={() => studio.abSide !== SIDE.B && studio.toggleAB()}
+          >
+            B
+          </button>
+          <button
+            type="button"
+            class="ab-keep"
+            aria-label="Keep this as A"
+            title="Keep the sound you hear as A, the reference to compare with"
+            onclick={() => studio.keepAsA()}
+          >
+            <Pin />
+          </button>
+          <!-- back to the sound as loaded or saved: beside A, which is that sound, and there whether or not it is
+                 edited, so the row never shifts; the dot by the name says it is -->
+          <button
+            type="button"
+            class="ab-revert"
+            aria-label="Back to the sound as loaded"
+            title={studio.isEdited
+              ? 'Back to the sound as loaded or saved; Undo brings your edits back'
+              : 'Nothing changed since it was loaded or saved'}
+            disabled={!studio.isEdited}
             onclick={() => studio.revert()}
           >
-            <RotateCcw />edited
+            <RotateCcw />
           </button>
-        {/if}
-        {#if studio.mode !== MODE.SEQUENCE}
-          <fieldset class="seg ab wide" aria-label="Compare A and B">
-            <button
-              type="button"
-              aria-pressed={studio.abSide === SIDE.A}
-              title="A: the reference, the sound as loaded until you keep another ({KEYS.AB.label} switches)"
-              onclick={() => studio.abSide !== SIDE.A && studio.toggleAB()}
-            >
-              A
-            </button>
-            <button
-              type="button"
-              aria-pressed={studio.abSide === SIDE.B}
-              title="B: your version ({KEYS.AB.label} switches)"
-              onclick={() => studio.abSide !== SIDE.B && studio.toggleAB()}
-            >
-              B
-            </button>
-            <button
-              type="button"
-              class="ab-keep"
-              aria-label="Keep this as A"
-              title="Keep the sound you hear as A, the reference to compare with"
-              onclick={() => studio.keepAsA()}
-            >
-              <Pin />
-            </button>
-          </fieldset>
-        {/if}
+        </fieldset>
         <button
           class="btn wide"
           type="button"

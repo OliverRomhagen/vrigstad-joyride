@@ -1,5 +1,6 @@
 <!-- The mix strip: what a sound is to the game's mix. Only the level changes what this page plays. -->
 <script>
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import { GUIDE_PART } from '../guide.js';
 import { BUS } from '../kinds.js';
 import Help from './Help.svelte';
@@ -23,7 +24,10 @@ let priorities = $derived(
 <div class="mix-bar" data-guide={GUIDE_PART.MIX}>
   <details open={studio.mixOpen} ontoggle={e => (studio.mixOpen = e.currentTarget.open)}>
     <summary>
-      Mix: {mix.bus} · {mix.priority} {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB
+      <ChevronRight class="chev" /><span class="strip-title">Mix</span>
+      <span class="strip-sum"
+        >{mix.bus} · {mix.priority} {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB</span
+      >
     </summary>
     <div class="mix">
       <p class="mix-note">
@@ -58,7 +62,7 @@ let priorities = $derived(
         <output for="level">{mix.gainDb} dB</output>
       </span>
       <details>
-        <summary>Mix details</summary>
+        <summary><ChevronRight class="chev" />Mix details</summary>
         <p>
           {mix.positional
             ? `Placed in the world: full volume within ${mix.referenceM ?? '?'} m, stopped past ${mix.maxM ?? '?'} m.`

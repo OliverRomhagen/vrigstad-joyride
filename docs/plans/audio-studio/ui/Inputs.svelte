@@ -41,11 +41,11 @@ const lift = which => () => studio.pedal(which, false);
         <span class="folded">{studio.usedInputs.map(n => `${n} ${text(n)}`).join(' · ')}</span>
       {/if}
     </button>
-    <Help key="inputs" />
     <span class="seg">
       <button type="button" aria-pressed={!studio.driving} onclick={() => studio.setDriving(false)}>Sliders</button>
       <button type="button" aria-pressed={studio.driving} onclick={() => studio.setDriving(true)}>Drive</button>
     </span>
+    <Help key="inputs" />
   </header>
   {#if studio.inputsOpen}
     <div class="input-grid">

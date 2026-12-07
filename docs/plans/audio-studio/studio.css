@@ -3,6 +3,9 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: a prototype, its rules grouped by part of the panel */
 /* the game's HUD tokens, from src/index.html */
 :root {
+  /* on, or picked: a faint gold glow behind gold text or icon, the one selected style of every toggle and choice.
+     Solid gold is kept for the phone's Play, the lit steps of a sequence and a held pedal; the tabs keep their line */
+  --on-bg: rgba(242, 194, 48, 0.1);
   --sky: #bcd7e6;
   --hud: rgba(16, 22, 20, 0.74);
   --plate: rgba(16, 22, 20, 0.9);
@@ -188,6 +191,8 @@ svg.lucide {
 .btn {
   display: inline-flex;
   align-items: center;
+  /* a lone icon sits in the middle of a button wider than it, as on the phone's 44 px targets */
+  justify-content: center;
   gap: 6px;
   height: 28px;
   padding: 0 10px;
@@ -267,10 +272,17 @@ svg.lucide {
   position: relative;
   border-bottom: 1px solid var(--line);
 }
+/* every strip's header is one row: a chevron that turns when it opens, the title as the game inputs' is, a dim line
+   of what it holds, and its help last on the right */
 .mix-bar > details > summary {
-  padding: 6px 36px 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 36px 0 10px;
   color: var(--dim);
   font-size: 13px;
+  list-style: none;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -300,13 +312,13 @@ svg.lucide {
 .mix label {
   color: var(--dim);
 }
-.mix select,
+.mix select {
+  height: 26px;
+}
 .mix output {
   height: 24px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--well);
-  padding: 0 4px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 .mix output {
   display: flex;
@@ -361,8 +373,8 @@ svg.lucide {
   cursor: pointer;
 }
 .seg button[aria-pressed="true"] {
-  background: var(--gold);
-  color: #1a1a14;
+  background: var(--on-bg);
+  color: var(--gold);
 }
 .seg button:focus-visible,
 .mod > .head:focus-visible {
@@ -1052,11 +1064,16 @@ input[type="range"]:disabled {
   width: 16px;
   height: 16px;
 }
+/* the tabs' own button style (padding, a bottom border) isn't the question mark's: it keeps its centred circle */
 .mode-tabs .help {
+  display: inline-grid;
+  height: 24px;
   margin: auto 0 auto auto;
+  padding: 0;
+  border-bottom: 0;
 }
 .inputs header .help {
-  margin-left: -4px;
+  margin-right: -4px;
 }
 .help-pop {
   max-width: min(320px, calc(100vw - 32px));
@@ -1460,7 +1477,7 @@ body:has(.board.wiring) {
   text-transform: uppercase;
 }
 .simple-sec h3 svg {
-  color: var(--gold);
+  color: var(--dim);
 }
 .simple-help {
   margin: 2px 0 4px;
@@ -1601,7 +1618,7 @@ body:has(.board.wiring) {
   cursor: pointer;
 }
 .shapes button[aria-pressed="true"] {
-  border-color: rgba(242, 194, 48, 0.55);
+  background: var(--on-bg);
   color: var(--gold);
 }
 .shapes svg {
@@ -2071,7 +2088,7 @@ button.tag {
 /* on, as a mixer's backlit button: the icon lights in gold over a faint glow, the button stays dark */
 .deck-btn.lit,
 .deck-btn[aria-pressed="true"] {
-  background: rgba(242, 194, 48, 0.1);
+  background: var(--on-bg);
   color: var(--gold);
 }
 .deck-btn.lit svg,
@@ -2148,7 +2165,7 @@ button.tag {
   font: 400 11px var(--body);
 }
 .mutate-steps button[aria-pressed="true"] {
-  border-color: rgba(242, 194, 48, 0.6);
+  background: var(--on-bg);
   color: var(--gold);
 }
 .mutate-fine {
@@ -2177,7 +2194,7 @@ button.tag {
   text-transform: none;
 }
 .mode-tabs .style-switch button[aria-pressed="true"] {
-  background: var(--well);
+  background: var(--on-bg);
   color: var(--gold);
 }
 .mode-tabs .style-switch + .help {
@@ -2495,7 +2512,7 @@ button.tag {
 }
 .take[aria-pressed="true"] {
   border-color: rgba(242, 194, 48, 0.5);
-  background: rgba(242, 194, 48, 0.1);
+  background: var(--on-bg);
   color: var(--gold);
   text-shadow: 0 0 4px rgba(242, 194, 48, 0.55);
 }
@@ -2529,12 +2546,11 @@ button.tag {
   display: none;
 }
 /* the transport's narrow parts: the repeat pause's chevron, and the sound's length beside the scope */
-/* Repeat and its chevron read as one button: no line between them, the icon nudged toward the chevron, which is
+/* Repeat and its chevron read as one button: no line between them, the icon centred in a narrower half, the chevron
    quieter than the icon it opens */
 .deck-btn.deck-with-more {
-  width: 32px;
+  width: 30px;
   border-right: 0;
-  justify-items: end;
 }
 .deck-btn.deck-more {
   width: 18px;
@@ -2546,7 +2562,7 @@ button.tag {
   height: 12px;
 }
 .deck-with-more[aria-pressed="true"] + .deck-more {
-  background: rgba(242, 194, 48, 0.1);
+  background: var(--on-bg);
 }
 /* a pointer on either half, or the pause's menu open, lights both: one button, not two boxes */
 @media (hover: hover) {
@@ -2556,7 +2572,7 @@ button.tag {
   }
   /* with Repeat on, the chevron keeps the glow it shares rather than going grey under the pointer */
   .deck-with-more[aria-pressed="true"] + .deck-more:hover {
-    background: rgba(242, 194, 48, 0.1);
+    background: var(--on-bg);
   }
   .deck-btn.deck-more:hover:not(:disabled) {
     color: var(--ink);
@@ -2646,7 +2662,7 @@ button.tag {
 }
 .patch-pick .patch {
   height: 100%;
-  padding-right: 26px;
+  padding-right: 40px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -2708,30 +2724,17 @@ button.tag {
   margin-left: 4px;
 }
 
-/* the edited mark: it says the sound changed since it was loaded or saved, and a click goes back to that */
-.toolbar .edited-tag {
-  gap: 4px;
-  padding: 0 8px;
-  border-color: rgba(242, 194, 48, 0.45);
-  color: var(--gold);
-  font-size: 12px;
-}
-.toolbar .edited-tag svg {
-  width: 13px;
-  height: 13px;
-}
-/* A/B: two letters and a pin, joined; the side you hear is lit */
-.toolbar .ab {
-  flex: none;
-}
-.toolbar .ab button {
-  min-width: 26px;
-  height: 28px;
-  font-weight: 700;
-}
-.toolbar .ab .ab-keep svg {
-  width: 13px;
-  height: 13px;
+/* edited: a dot by the sound's name, as an editor marks unsaved changes; quiet, as it is a state, not an action */
+.edited-dot {
+  position: absolute;
+  top: 50%;
+  right: 26px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.6;
+  translate: 0 -50%;
 }
 
 /* the level meter: a thin bar beside the scope, its loudness now and a tick at the peak since the last Play */
@@ -2776,8 +2779,11 @@ button.tag {
   color: var(--gold);
 }
 
+/* A/B: two letters, the pin that keeps what you hear as A, and the way back to A as loaded, joined; the side you
+   hear is lit. The two icons are quieter than the letters, as actions beside a choice */
 .toolbar .ab {
   display: flex;
+  flex: none;
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -2786,19 +2792,32 @@ button.tag {
   overflow: hidden;
 }
 .toolbar .ab button {
-  height: 26px;
-  min-width: 24px;
-  padding: 0 6px;
-  border-right: 1px solid var(--line);
-}
-.toolbar .ab button:last-child {
   display: grid;
   place-items: center;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+  border-right: 1px solid var(--line);
+  font-weight: 700;
+}
+.toolbar .ab button:last-child {
   border-right: 0;
+}
+.toolbar .ab .ab-keep,
+.toolbar .ab .ab-revert {
   color: var(--dim);
 }
+.toolbar .ab svg {
+  width: 13px;
+  height: 13px;
+}
+.toolbar .ab button:disabled,
+.toolbar .ab:disabled button {
+  opacity: 0.35;
+  cursor: default;
+}
 @media (hover: hover) {
-  .toolbar .ab button:not([aria-pressed="true"]):hover {
+  .toolbar .ab button:not([aria-pressed="true"], :disabled):hover {
     background: rgba(244, 241, 230, 0.1);
   }
 }
@@ -2825,10 +2844,7 @@ button.tag {
   font-variant-numeric: tabular-nums;
 }
 .context select {
-  height: 24px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--well);
+  height: 26px;
 }
 .context-note {
   grid-column: 1 / -1;
@@ -2839,7 +2855,7 @@ button.tag {
 
 /* A/B: the side you hear is backlit, as the deck's buttons are */
 .toolbar .ab button[aria-pressed="true"] {
-  background: rgba(242, 194, 48, 0.1);
+  background: var(--on-bg);
   color: var(--gold);
   text-shadow: 0 0 4px rgba(242, 194, 48, 0.55);
 }
@@ -2943,4 +2959,131 @@ button.tag {
   .win:not(.drawer) .simple-rack > :not(.simple-sec) {
     grid-column: 1 / -1;
   }
+}
+
+/* the strips' headers, as the game inputs' (above): no browser triangle, a Lucide chevron instead */
+.mix-bar summary::-webkit-details-marker {
+  display: none;
+}
+.mix-bar summary {
+  list-style: none;
+}
+.mix-bar summary .chev {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.mix-bar details[open] > summary > .chev {
+  transform: rotate(90deg);
+}
+.strip-title {
+  flex: none;
+  font: 700 13px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.strip-sum {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.mix details > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mix-bar summary .chev,
+  .inputs header .fold .chev {
+    transition: transform 0.15s ease-out;
+  }
+}
+
+/* every menu one way: a quiet well, the page's text, and Lucide's chevron-down instead of each browser's own arrow.
+   The sound's name keeps its up-and-down mark (its own rule), and a menu that adds something keeps a dashed edge */
+.win select:not(.patch) {
+  appearance: none;
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background-color: var(--well);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4f1e6' stroke-opacity='0.55' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+  background-size: 14px;
+  color: var(--ink);
+  font: 400 13px var(--body);
+  cursor: pointer;
+}
+.win .add select,
+.win .ins select,
+.win .board-bar select:not(.module-pick) {
+  border-style: dashed;
+  background-color: transparent;
+}
+
+/* a slider's row: its label, its track, and its value right beside the track's end, not stranded across a wide
+   column; every value in the page's text, in figures of one width */
+.simple-sec .knob {
+  grid-template-columns: 104px 1fr 64px;
+  column-gap: 10px;
+}
+.knob output {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+/* the sections: twice the room between them as between the rows in one */
+.simple-sec {
+  margin: 16px 10px;
+}
+.win:not(.drawer) .simple-rack {
+  column-gap: 16px;
+}
+.win:not(.drawer) .simple-rack > .simple-sec {
+  margin-inline: 0;
+}
+.win:not(.drawer) .simple-rack {
+  padding-inline: 10px;
+}
+/* question marks: there when you look for one, not ten of them competing with the controls */
+.help {
+  opacity: 0.55;
+}
+.help:focus-visible,
+.help[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .help:hover {
+    opacity: 1;
+  }
+}
+
+/* a game input as every slider row is: its name, its track, and its value right beside it (not above the track) */
+.input-grid .cell {
+  display: grid;
+  grid-template-columns: 64px 1fr 96px;
+  grid-template-areas: "name track value";
+  column-gap: 10px;
+  align-items: center;
+  min-height: 28px;
+}
+.input-grid .cell-top {
+  display: contents;
+}
+.input-grid .cell-top label {
+  grid-area: name;
+  color: var(--dim);
+  font-size: 13px;
+}
+.input-grid .cell-top span {
+  grid-area: value;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: right;
+}
+.input-grid .cell input {
+  grid-area: track;
 }
