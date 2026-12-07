@@ -554,100 +554,99 @@ const kioskBell = {
 
 const empty = { modules: {}, wires: [], isLoop: false, mix: UI_MIX };
 
-// ---------- each rack board's Simple controls ----------
+// ---------- each rack board's Simple controls, written into its patch below ----------
 // A control is a plain-language slider that moves one or more knobs together, each between two values, as Logic's
-// Smart Controls do. Its place is read back from its first knob, so Simple and the board always agree.
+// Smart Controls do. Its place is read back from its first knob, so Simple and the board always agree. They are the
+// patch's own `controls`, so they are saved and copied with it; a group is a name of the sound's own, and Simple shows
+// its controls together under it, in the order the groups first appear.
 const to = (module, knob, from, end) => ({ module, knob, from, to: end });
 const both = (prefixes, part, knob, from, end) => prefixes.map(p => to(`${p}${part}`, knob, from, end));
 const CHIME = ['ding', 'dong'];
 const CHIME_ENVELOPES = ['-amp', '-beat-amp', '-partial-amp', '-high-amp', '-strike-amp'];
 
-/** the sections a board's Simple controls fall into, in this order, when it has too many for one list */
-export const MACRO_GROUP = { RUNNING: 'running', BODY: 'body', EXHAUST: 'exhaust', NOISE: 'noise' };
-
-const MACROS = {
+const CONTROLS = {
   engine: [
     {
       label: 'idle pitch',
-      group: MACRO_GROUP.RUNNING,
+      group: 'Running',
       help: 'the firing rate at idle: low is a big engine',
       targets: [to('revs', KNOB.TO_MIN, 18, 45)],
     },
     {
       label: 'top pitch',
-      group: MACRO_GROUP.RUNNING,
+      group: 'Running',
       help: 'the firing rate flat out: an EPA tops out near 90 Hz, a Volvo near 250',
       targets: [to('revs', KNOB.TO_MAX, 80, 300)],
     },
     {
       label: 'brightness',
-      group: MACRO_GROUP.BODY,
+      group: 'Body',
       help: 'how far the throttle opens the sound',
       targets: [to('throttle', KNOB.TO_MAX, 700, 4000)],
     },
     {
       label: 'roughness',
-      group: MACRO_GROUP.RUNNING,
+      group: 'Running',
       help: 'how unevenly it runs, before any damage',
       targets: [to('damage', KNOB.TO_MIN, 0, 0.45)],
     },
     {
       label: 'exhaust boom',
-      group: MACRO_GROUP.EXHAUST,
+      group: 'Exhaust',
       help: 'the low resonance of the exhaust',
       targets: [to('boom-level', KNOB.GAIN, 0, 2)],
     },
     {
       label: 'rasp',
-      group: MACRO_GROUP.EXHAUST,
+      group: 'Exhaust',
       help: 'the exhaust’s higher, buzzing resonance',
       targets: [to('rasp-level', KNOB.GAIN, 0, 1.2)],
     },
     {
       label: 'combustion',
-      group: MACRO_GROUP.NOISE,
+      group: 'Noise',
       help: 'the chuff of the explosions, louder with throttle',
       targets: [to('throttle-noise', KNOB.TO_MIN, 0, 0.15), to('throttle-noise', KNOB.TO_MAX, 0, 0.8)],
     },
     {
       label: 'wind',
-      group: MACRO_GROUP.NOISE,
+      group: 'Noise',
       help: 'wind and tyres at speed',
       targets: [to('speed', KNOB.TO_MAX, 0, 0.8)],
     },
     {
       label: 'wobble',
-      group: MACRO_GROUP.RUNNING,
+      group: 'Running',
       help: 'how unsteady the pitch and loudness are, most at idle: 0 is a machine',
       targets: [to('jitter-hz', KNOB.GAIN, 0, 4), to('jitter-swell', KNOB.GAIN, 0, 0.6)],
     },
     {
       label: 'exhaust pipe',
-      group: MACRO_GROUP.EXHAUST,
+      group: 'Exhaust',
       help: 'the ring of the pipe, which makes it a car',
       targets: [to('pipe', KNOB.MIX, 0, 0.8)],
     },
     {
       label: 'grit',
-      group: MACRO_GROUP.BODY,
+      group: 'Body',
       help: 'the bite under load, louder with throttle',
       targets: [to('throttle-grit', KNOB.TO_MAX, 0, 1.2)],
     },
     {
       label: 'size',
-      group: MACRO_GROUP.BODY,
+      group: 'Body',
       help: 'a second engine a hair out of tune beside the first: 0 is one clean engine',
       targets: [to('unison-a-level', KNOB.GAIN, 0, 0.3), to('unison-b-level', KNOB.GAIN, 0, 0.3)],
     },
     {
       label: 'chest',
-      group: MACRO_GROUP.BODY,
+      group: 'Body',
       help: 'the low-mid weight a phone can still play, more with throttle',
       targets: [to('throttle-chest', KNOB.TO_MIN, 0, 0.3), to('throttle-chest', KNOB.TO_MAX, 0, 0.9)],
     },
     {
       label: 'crackle',
-      group: MACRO_GROUP.EXHAUST,
+      group: 'Exhaust',
       help: 'the pops when you lift off at high revs',
       targets: [to('crackle-level', KNOB.GAIN, 0, 6)],
     },
@@ -755,4 +754,4 @@ export const BOARDS = [
   { id: 'gegga-splat', name: 'Gegga splat', what: 'A paintball landing', patch: geggaSplat },
   { id: 'kiosk-bell', name: 'Kiosk bell', what: 'Money, a win, a bought korv', patch: kioskBell },
   { id: 'empty', name: 'Empty', what: 'Nothing yet: add modules', patch: empty },
-].map(board => ({ ...board, macros: MACROS[board.id] ?? [] }));
+].map(board => (CONTROLS[board.id] ? { ...board, patch: { ...board.patch, controls: CONTROLS[board.id] } } : board));

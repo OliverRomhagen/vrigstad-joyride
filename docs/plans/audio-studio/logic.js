@@ -195,6 +195,9 @@ const objectCode = obj =>
     .map(([k, v]) => `${k}: ${literal(k, v)}`)
     .join(', ')} }`;
 
+/** a string as a JS literal, safe whatever its quotes: a help line is free text */
+const quote = text => `'${String(text).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+
 export function patchCode(patch, id) {
   // a name someone typed ("My zap 2") becomes an identifier: myZap2
   const words = id
@@ -219,6 +222,21 @@ export function patchCode(patch, id) {
       );
     lines.push('  ],');
   }
+  if (patch.controls?.length) {
+    lines.push('  controls: [');
+    for (const c of patch.controls) {
+      const head = [`label: ${quote(c.label)}`];
+      if (c.help) head.push(`help: ${quote(c.help)}`);
+      if (c.group) head.push(`group: ${quote(c.group)}`);
+      lines.push(`    {`, `      ${head.join(', ')},`, '      targets: [');
+      for (const t of c.targets)
+        lines.push(
+          `        { module: '${t.module}', knob: ${constRef('knob', t.knob)}, from: ${t.from}, to: ${t.to} },`,
+        );
+      lines.push('      ],', '    },');
+    }
+    lines.push('  ],');
+  }
   lines.push(`  mix: ${objectCode(patch.mix)},`, '});');
   return lines.join('\n');
 }
@@ -232,14 +250,19 @@ export function newModule(kind) {
   return m;
 }
 
-// ---------- Simple controls for any sound: a board's macros, or each module's main knob ----------
-/** every knob a macro moves is in the patch: a module removed on the board hides the macros that moved it */
-export const macroFits = (patch, macro) =>
-  macro.targets.every(t => patch.modules[t.module] && MODULE_KINDS[patch.modules[t.module].kind].knobs[t.knob]);
+// ---------- Simple controls for any sound: the patch's own controls, or each module's main knob ----------
+// A patch's `controls` are part of the sound, as its variation is: each a plain-language slider with a label, an
+// optional help line and group, and the knobs it moves together, each between two values, as Logic's Smart Controls do.
+// The player ignores them; the studio shows them in Simple, and the game's studio will too.
 
-/** where a macro sits, 0 to 1, read back from its first knob: Simple and the board always agree */
-export function macroShare(patch, macro) {
-  const t = macro.targets[0];
+/** every knob a control moves is in the patch, and it moves at least one */
+export const controlFits = (patch, control) =>
+  control.targets.length > 0 &&
+  control.targets.every(t => patch.modules[t.module] && MODULE_KINDS[patch.modules[t.module].kind].knobs[t.knob]);
+
+/** where a control sits, 0 to 1, read back from its first knob: Simple and the board always agree */
+export function controlShare(patch, control) {
+  const t = control.targets[0];
   const sc = scaleOf(patch, t.module, t.knob);
   const a = toShare(t.from, sc);
   const b = toShare(t.to, sc);
@@ -247,15 +270,15 @@ export function macroShare(patch, macro) {
   return a === b ? 0 : Math.min(1, Math.max(0, (v - a) / (b - a)));
 }
 
-/** each knob's value for a macro at `share`, along that knob's own slider, so a pitch moves on a log scale */
-export const macroValues = (patch, macro, share) =>
-  macro.targets.map(t => {
+/** each knob's value for a control at `share`, along that knob's own slider, so a pitch moves on a log scale */
+export const controlValues = (patch, control, share) =>
+  control.targets.map(t => {
     const sc = scaleOf(patch, t.module, t.knob);
     const a = toShare(t.from, sc);
     return { module: t.module, knob: t.knob, value: fromShare(a + (toShare(t.to, sc) - a) * share, sc) };
   });
 
-/** for a sound with no macros: each module's first knob that is its own, in signal order (game inputs left out) */
+/** for a sound with no controls: each module's first knob that is its own, in signal order (game inputs left out) */
 export const mainKnobs = patch =>
   ordered(patch).flatMap(name => {
     const m = patch.modules[name];

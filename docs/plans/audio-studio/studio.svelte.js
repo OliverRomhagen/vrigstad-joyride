@@ -6,10 +6,10 @@ import { SvelteSet } from 'svelte/reactivity';
 import { BOARDS } from './boards.js';
 import { GAME_INPUT, isShelfQ, KIND, KNOB, knobValue, MODULE_KINDS, OUT, SHELF_Q_MAX } from './kinds.js';
 import {
+  controlFits,
+  controlValues,
   fromShare,
   isReplaced,
-  macroFits,
-  macroValues,
   newModule,
   patchCode,
   scaleOf,
@@ -256,10 +256,9 @@ export class Studio {
   get board() {
     return this.boards.find(b => b.id === this.boardId);
   }
-  /** the Simple controls of a rack sound: its board's macros whose knobs are all still in the patch */
-  get macros() {
-    const origin = BOARDS.find(b => b.id === this.originId);
-    return (origin?.macros ?? []).filter(m => macroFits(this.patch, m));
+  /** the Simple controls of a sound: the patch's own, those whose knobs are all still in it */
+  get controls() {
+    return (this.patch.controls ?? []).filter(c => controlFits(this.patch, c));
   }
   get usedInputs() {
     return Object.values(GAME_INPUT).filter(i =>
@@ -846,6 +845,9 @@ export class Studio {
     this.remember();
     const wasLooping = this.looping;
     this.stopAll();
+    // a sound saved before controls were part of the patch takes its board's
+    const origin = BOARDS.find(b => b.id === originId);
+    if (!patch.controls && origin?.patch.controls) patch.controls = clone(origin.patch.controls);
     Object.assign(this, { boardId, isSynth, originId, patch, boardPos });
     if (simple) {
       this.simple = simple;
@@ -1025,9 +1027,9 @@ export class Studio {
   }
 
   /** a Simple control: every knob it moves, each along its own slider; a playing loop follows */
-  setMacro(macro, share) {
+  setControl(control, share) {
     this.#startDrag();
-    for (const { module, knob, value } of macroValues($state.snapshot(this.patch), macro, share))
+    for (const { module, knob, value } of controlValues($state.snapshot(this.patch), control, share))
       this.setKnob(module, knob, value);
   }
 
@@ -1171,9 +1173,8 @@ export class Studio {
     );
   }
   /**
-   * renames a module, wherever its name is used: its wires, its variation, where it sits on the board, the panel and
-   * its locks. A name is kebab-case, as a tunable's key has it; a rack sound's Simple controls point at the old names,
-   * so a control whose module is renamed drops out of Simple.
+   * renames a module, wherever its name is used: its wires, its variation, its Simple controls, where it sits on the
+   * board, the panel and its locks. A name is kebab-case, as a tunable's key has it.
    */
   renameModule(from, typed) {
     const to = typed
@@ -1196,6 +1197,14 @@ export class Studio {
       modules,
       wires: was.wires.map(w => ({ ...w, from: rename(w.from), to: rename(w.to) })),
       ...(was.variation ? { variation: was.variation.map(v => ({ ...v, module: rename(v.module) })) } : {}),
+      ...(was.controls
+        ? {
+            controls: was.controls.map(c => ({
+              ...c,
+              targets: c.targets.map(t => ({ ...t, module: rename(t.module) })),
+            })),
+          }
+        : {}),
     };
     if (this.boardPos[from]) {
       this.boardPos[to] = this.boardPos[from];
@@ -1215,6 +1224,11 @@ export class Studio {
     delete this.patch.modules[name];
     this.patch.wires = this.patch.wires.filter(w => w.from !== name && w.to !== name);
     if (this.patch.variation) this.patch.variation = this.patch.variation.filter(v => v.module !== name);
+    // a control keeps the knobs it still has; one left with none goes
+    if (this.patch.controls)
+      this.patch.controls = this.patch.controls
+        .map(c => ({ ...c, targets: c.targets.filter(t => t.module !== name) }))
+        .filter(c => c.targets.length);
     delete this.boardPos[name];
     if (this.selected === name) this.selected = null;
     this.edited(`Removed ${name} and its wires. Undo brings it back.`);
