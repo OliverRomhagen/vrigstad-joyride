@@ -15,13 +15,8 @@ export interface EngineVoice {
   brightHz: number;
   /** how loud the exhaust's low boom is, 0 to 2: the growl. 1.4 when left out */
   boom?: number;
-  /**
-   * how loud the copy is that beats against the tone, 0 to 0.3: the pistons at work, and what makes an engine sound
-   * big. 0.21 when left out
-   */
+  /** how unlike each other the cylinders fire, 0 to 0.3: the pistons at work. 0.12 when left out */
   pistons?: number;
-  /** how far out of tune that copy is (cents): further beats faster. 14 when left out */
-  pistonsCents?: number;
 }
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
@@ -34,18 +29,12 @@ export interface EngineVoice {
 // throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short random bursts,
 // about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing), only while the
 // throttle is closed and the revs high, and played down the pipe.
-// Size breaks the phase-lock on purpose: a copy 14 cents sharp beats slowly against the tone, which no four-cylinder
-// does but sounds bigger. The chest lifts a broad band around 190 Hz (about 100 to 350) with the throttle: the lowest
+// The pistons are heard because no two cylinders fire alike: a ramp a quarter as fast as the firing gives each of
+// the four its own loudness, the same four again every two turns of the crank, which is the half-order rumble of a
+// real engine. A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
+// a chorus does, in the head and not in a car; a trace of it is left as the size. The chest lifts a broad band around 190 Hz (about 100 to 350) with the throttle: the lowest
 // band a phone speaker still plays, above the sub, which a phone can't.
-export const engine = ({
-  idleHz,
-  topHz,
-  roughness,
-  brightHz,
-  boom = 1.4,
-  pistons = 0.21,
-  pistonsCents = 14,
-}: EngineVoice) =>
+export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons = 0.12 }: EngineVoice) =>
   definePatch({
     modules: {
       revs: {
@@ -142,10 +131,13 @@ export const engine = ({
       'saw-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2 },
       h2: { kind: KIND.GAIN, gain: 0.22 },
       // size: a copy of the firing and octave tones 14 cents sharp, beating slowly against them as two engines would
-      'unison-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: pistonsCents },
-      'unison-a-level': { kind: KIND.GAIN, gain: pistons },
-      'unison-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2, detuneCents: pistonsCents },
-      'unison-b-level': { kind: KIND.GAIN, gain: pistons },
+      'unison-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: 14 },
+      'unison-a-level': { kind: KIND.GAIN, gain: 0.05 },
+      'unison-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2, detuneCents: 14 },
+      'unison-b-level': { kind: KIND.GAIN, gain: 0.05 },
+      // one ramp over four firings: each cylinder's own loudness
+      cylinders: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 0.25 },
+      'cylinders-depth': { kind: KIND.GAIN, gain: pistons },
       sub: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, ratio: 0.5 },
       'sub-level': { kind: KIND.GAIN, gain: 0.55 },
       body: { kind: KIND.GAIN, gain: 1 },
@@ -214,6 +206,9 @@ export const engine = ({
       { from: 'unison-b', to: 'unison-b-level' },
       { from: 'unison-a-level', to: 'body' },
       { from: 'unison-b-level', to: 'body' },
+      { from: 'revs', to: 'cylinders', knob: KNOB.FREQUENCY_HZ },
+      { from: 'cylinders', to: 'cylinders-depth' },
+      { from: 'cylinders-depth', to: 'body', knob: KNOB.GAIN },
       { from: 'lope-rate', to: 'lope', knob: KNOB.FREQUENCY_HZ },
       { from: 'lope', to: 'lope-depth' },
       { from: 'damage', to: 'lope-depth', knob: KNOB.GAIN },
@@ -353,6 +348,12 @@ export const engine = ({
         group: 'Body',
         help: 'the bite under load, louder with throttle',
         targets: [{ module: 'throttle-grit', knob: KNOB.TO_MAX, from: 0, to: 1.2 }],
+      },
+      {
+        label: 'pistons',
+        group: 'Running',
+        help: 'how unlike each other the cylinders fire: 0 is a turbine',
+        targets: [{ module: 'cylinders-depth', knob: KNOB.GAIN, from: 0, to: 0.3 }],
       },
       {
         label: 'size',

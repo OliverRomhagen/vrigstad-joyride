@@ -28,8 +28,6 @@ export class EngineSound {
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
     mixer: Pick<Mixer, 'buses'>,
-    /** a sound every car plays in place of its own engine: for trying one out (?engine=) */
-    private readonly tryOut: string | null = null,
   ) {
     this.bus = mixer.buses[BUS.ENGINE];
   }
@@ -55,7 +53,7 @@ export class EngineSound {
     // a voice can be taken for a sound that matters more, or cut as sound is switched off: it is asked for again, now and then
     if (this.voice && !this.voice.isEnding) this.voice.setInputs(shares);
     else if (--this.retryIn <= 0) {
-      this.voice = this.player.play(this.tryOut ?? ENGINE_BY_CAR[running.type], shares);
+      this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares);
       this.retryIn = RETRY_FRAMES;
     }
   }
