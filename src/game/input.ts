@@ -54,6 +54,8 @@ export type Key = 'up' | 'down' | 'left' | 'right' | 'brake' | 'run';
 /** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */
 export const MouseButton = { LEFT: 1, RIGHT: 2 } as const;
 export type MouseButton = (typeof MouseButton)[keyof typeof MouseButton];
+/** The map's key: its code, and the letter the map's close button shows. */
+export const MAP_KEY = { CODE: 'KeyM', LABEL: 'M' } as const;
 /**
  * What a module's control is held by, and what holding it does. A press counts only while the game is played: not
  * before Start, and not while a menu or the dev console is open. A key or a touch button already held when a menu
@@ -99,6 +101,8 @@ export interface InputDeps {
   coarse: boolean; // a touchscreen: show the touch controls from the start
   readonly started: boolean;
   menuKey(e: KeyboardEvent): boolean; // the windows over the game see each key first (src/game/panels.svelte.ts); true when one used it
+  readonly mapOpen: boolean; // the map over the game (#707) has the keys, so the car stays put
+  map(): void; // M: opens or closes the map
   // Whether the menus or the dev console use this key, open or not: a control can't take it. A menu's key closes the
   // menu, and its next repeat would press a control on it
   keyTaken(code: string): boolean;
@@ -201,7 +205,17 @@ export class Input {
       if (!this.g.started) return;
       const k = KEYMAP[e.code],
         command = GAME_KEYS[e.code];
+      // the map is open: M or Esc closes it, before the menus can take Esc for the pause menu, and nothing else reaches the game
+      if (this.g.mapOpen) {
+        if (!e.repeat && (e.code === MAP_KEY.CODE || e.code === 'Escape')) this.g.map();
+        return;
+      }
       if (this.g.menuKey(e)) return;
+      if (e.code === MAP_KEY.CODE && !e.repeat && !this.cursorHeld) {
+        this.releaseKeys(); // a key held into the map would have its keyup go to the map, not here
+        this.g.map();
+        return;
+      }
       if (k) {
         keys[k] = true;
         e.preventDefault();
@@ -228,7 +242,7 @@ export class Input {
       try {
         this.eachControl(c => c.drop('mouse'));
       } finally {
-        if (this.g.started && !this.cursorHeld) this.g.lockLost();
+        if (this.g.started && !this.cursorHeld && !this.g.mapOpen) this.g.lockLost();
       }
     });
     canvas.addEventListener('pointerdown', e => {
