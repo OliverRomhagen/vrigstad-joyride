@@ -15,6 +15,9 @@ const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, prior
 // throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short random bursts,
 // about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing), only while the
 // throttle is closed and the revs high, and played down the pipe.
+// Size breaks the phase-lock on purpose: a copy 10 cents sharp beats slowly against the tone, which no four-cylinder
+// does but sounds bigger. The chest lifts 120 to 250 Hz with the throttle: the lowest band a phone speaker still plays,
+// where the sub can't reach.
 const engine = {
   modules: {
     revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 27, toMax: 200, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },
@@ -52,6 +55,14 @@ const engine = {
     },
     speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.35, curve: CURVE.LINEAR, smoothS: 0.2 },
     damage: { kind: KIND.INPUT, input: GAME_INPUT.DAMAGE, toMin: 0.12, toMax: 0.6, curve: CURVE.LINEAR, smoothS: 0.3 },
+    'throttle-chest': {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.THROTTLE,
+      toMin: 0.15,
+      toMax: 0.45,
+      curve: CURVE.LINEAR,
+      smoothS: 0.08,
+    },
     'throttle-grit': {
       kind: KIND.INPUT,
       input: GAME_INPUT.THROTTLE,
@@ -87,12 +98,20 @@ const engine = {
     'fire-level': { kind: KIND.GAIN, gain: 0.3 },
     'saw-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2 },
     h2: { kind: KIND.GAIN, gain: 0.3 },
+    // size: a copy of the firing and octave tones 10 cents sharp, beating slowly against them as two engines would
+    'unison-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: 10 },
+    'unison-a-level': { kind: KIND.GAIN, gain: 0.15 },
+    'unison-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2, detuneCents: 10 },
+    'unison-b-level': { kind: KIND.GAIN, gain: 0.15 },
     sub: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, ratio: 0.5 },
     'sub-level': { kind: KIND.GAIN, gain: 0.4 },
     body: { kind: KIND.GAIN, gain: 1 },
     lope: { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 13.5, depth: 0.12 },
     load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 1.5 },
     pull: { kind: KIND.GAIN, gain: 0.6 },
+    // the chest: the band a phone speaker can still play, under the sub, louder as the throttle opens
+    chest: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 190, q: 0.8 },
+    'chest-level': { kind: KIND.GAIN, gain: 0 },
     pipe: { kind: KIND.DELAY, timeS: 0.006, feedback: 0.45, mix: 0.4 },
     grit: { kind: KIND.SHAPER, drive: 0.3 },
     'grit-level': { kind: KIND.GAIN, gain: 0 },
@@ -135,6 +154,14 @@ const engine = {
     { from: 'fire-level', to: 'body' },
     { from: 'h2', to: 'body' },
     { from: 'sub-level', to: 'body' },
+    { from: 'revs', to: 'unison-a', knob: KNOB.FREQUENCY_HZ },
+    { from: 'revs', to: 'unison-b', knob: KNOB.FREQUENCY_HZ },
+    { from: 'jitter-hz', to: 'unison-a', knob: KNOB.FREQUENCY_HZ },
+    { from: 'jitter-hz', to: 'unison-b', knob: KNOB.FREQUENCY_HZ },
+    { from: 'unison-a', to: 'unison-a-level' },
+    { from: 'unison-b', to: 'unison-b-level' },
+    { from: 'unison-a-level', to: 'body' },
+    { from: 'unison-b-level', to: 'body' },
     { from: 'lope-rate', to: 'lope', knob: KNOB.RATE_HZ },
     { from: 'damage', to: 'lope', knob: KNOB.DEPTH },
     { from: 'lope', to: 'body', knob: KNOB.GAIN },
@@ -153,6 +180,10 @@ const engine = {
     { from: 'load', to: 'pull' },
     { from: 'throttle-pull', to: 'pull', knob: KNOB.GAIN },
     { from: 'pull', to: 'pipe' },
+    { from: 'pull', to: 'chest' },
+    { from: 'chest', to: 'chest-level' },
+    { from: 'throttle-chest', to: 'chest-level', knob: KNOB.GAIN },
+    { from: 'chest-level', to: 'pipe' },
     { from: 'pipe', to: 'master' },
     { from: 'pipe', to: 'boom' },
     { from: 'boom', to: 'boom-level' },
@@ -570,6 +601,16 @@ const MACROS = {
       label: 'grit',
       help: 'the bite under load, louder with throttle',
       targets: [to('throttle-grit', KNOB.TO_MAX, 0, 1.2)],
+    },
+    {
+      label: 'size',
+      help: 'a second engine a hair out of tune beside the first: 0 is one clean engine',
+      targets: [to('unison-a-level', KNOB.GAIN, 0, 0.3), to('unison-b-level', KNOB.GAIN, 0, 0.3)],
+    },
+    {
+      label: 'chest',
+      help: 'the low-mid weight a phone can still play, more with throttle',
+      targets: [to('throttle-chest', KNOB.TO_MIN, 0, 0.3), to('throttle-chest', KNOB.TO_MAX, 0, 0.9)],
     },
     {
       label: 'crackle',
