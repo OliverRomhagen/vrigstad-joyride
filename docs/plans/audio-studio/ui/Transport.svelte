@@ -138,8 +138,8 @@ let isLoop = $derived(studio.patch.isLoop);
     type="button"
     aria-label="Undo"
     aria-keyshortcuts="Control+Z Meta+Z"
-    title="Undo: back one step ({KEYS.UNDO.label})"
-    disabled={!studio.undoStep}
+    title="Undo: back one step ({KEYS.UNDO.label}; {KEYS.REDO.label} redoes)"
+    disabled={!studio.canUndo}
     onclick={() => studio.undo()}
   >
     <Undo2 />

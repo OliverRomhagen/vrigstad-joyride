@@ -20,7 +20,16 @@ function opened(e) {
 const close = () => pop.hidePopover();
 </script>
 
-<button class="btn wide" type="button" popovertarget="{uid}-pop" style="anchor-name: --{uid}-pop"><Save />Save</button>
+<button
+  class="btn wide"
+  type="button"
+  popovertarget="{uid}-pop"
+  aria-label="Save"
+  title="Save in this browser, or open a saved sound"
+  style="anchor-name: --{uid}-pop"
+>
+  <Save />
+</button>
 <div
   id="{uid}-pop"
   popover="auto"

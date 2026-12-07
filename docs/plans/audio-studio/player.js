@@ -379,11 +379,20 @@ function clipCurve() {
   return curve;
 }
 
-/** The master: a volume and a soft clip, so a patch that runs away can't hurt anyone's ears. */
+/**
+ * The master: every voice into one bus, metered there (the sound's own level, before the listening volume), then a
+ * volume and a soft clip, so a patch that runs away can't hurt anyone's ears.
+ */
 export class Player {
   constructor(ctx = new AudioContext()) {
     this.ctx = ctx;
+    this.bus = new GainNode(ctx, { gain: 1 });
     this.volume = new GainNode(ctx, { gain: 0.5 });
+    this.bus.connect(this.volume);
+    this.meter = 'createAnalyser' in ctx ? new AnalyserNode(ctx, { fftSize: 2048 }) : null;
+    if (this.meter) this.bus.connect(this.meter);
+    this.#meterData = new Float32Array(this.meter?.fftSize ?? 0);
+    this.#outData = new Float32Array(1024);
     // a WaveShaper clips what reaches ±1 at its input, so the curve spans ±1 and the volume keeps a patch inside it
     this.limiter = new WaveShaperNode(ctx, { curve: clipCurve(), oversample: '2x' });
     this.analyser = 'createAnalyser' in ctx ? new AnalyserNode(ctx, { fftSize: 1024 }) : null;
@@ -394,10 +403,35 @@ export class Player {
 
   /** starts a patch now (or at `at`); the game inputs are shares from 0 to 1 */
   play(patch, inputs = {}, at = this.ctx.currentTime + 0.01) {
-    const voice = new Voice(this.ctx, patch, this.volume, inputs, Math.random);
+    const voice = new Voice(this.ctx, patch, this.bus, inputs, Math.random);
     voice.lastShare = inputs;
     voice.start(at);
     return voice;
+  }
+
+  #meterData;
+  #outData;
+  /**
+   * the level now: the sound's peak and RMS (0 to 1, before the listening volume), and whether the master's soft clip
+   * is bending the wave at the speakers
+   */
+  // fallow-ignore-next-line unused-class-member -- ui/Scope.svelte calls it, and Fallow can't follow into .svelte files
+  levels() {
+    if (!this.meter) return { peak: 0, rms: 0, clipping: false };
+    this.meter.getFloatTimeDomainData(this.#meterData);
+    let peak = 0;
+    let sum = 0;
+    for (const v of this.#meterData) {
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+      sum += v * v;
+    }
+    let clipping = false;
+    if (this.analyser) {
+      this.analyser.getFloatTimeDomainData(this.#outData);
+      for (const v of this.#outData) if (Math.abs(v) > CLIP_KNEE) clipping = true;
+    }
+    return { peak, rms: Math.sqrt(sum / this.#meterData.length), clipping };
   }
 
   setVolume(share) {

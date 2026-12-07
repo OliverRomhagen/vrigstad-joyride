@@ -8,8 +8,10 @@ import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Copy from '@lucide/svelte/icons/copy';
 import Disc3 from '@lucide/svelte/icons/disc-3';
+import Pin from '@lucide/svelte/icons/pin';
 import Play from '@lucide/svelte/icons/play';
 import Plus from '@lucide/svelte/icons/plus';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import Square from '@lucide/svelte/icons/square';
 import Undo2 from '@lucide/svelte/icons/undo-2';
@@ -18,7 +20,7 @@ import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
 import { BOARDS } from '../boards.js';
 import { SIMPLE_BOARDS } from '../simple.js';
-import { CONTROL_STYLE, KEYS, MODE, SAVED } from '../studio.svelte.js';
+import { CONTROL_STYLE, KEYS, MODE, SAVED, SIDE } from '../studio.svelte.js';
 import Board from './Board.svelte';
 import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
@@ -62,9 +64,10 @@ function studioKey(e) {
   if (isTyping(e) || e.altKey) return;
   const key = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey) {
-    if (key === KEYS.UNDO.key && !e.shiftKey) {
+    if (key === KEYS.UNDO.key) {
       e.preventDefault();
-      studio.undo();
+      if (e.shiftKey) studio.redo();
+      else studio.undo();
     }
     return;
   }
@@ -79,6 +82,7 @@ function studioKey(e) {
   } else if (key === KEYS.MUTATE.key) studio.mutate();
   else if (key === KEYS.LOOP.key) studio.setLoop(!studio.patch.isLoop);
   else if (key === KEYS.TAKES.key) studio.playTakes();
+  else if (key === KEYS.AB.key && studio.mode !== MODE.SEQUENCE) studio.toggleAB();
   else if (key === KEYS.SIMPLE.key) studio.switchMode(MODE.SIMPLE);
   else if (key === KEYS.BOARD.key) studio.switchMode(MODE.BOARD);
   else if (key === KEYS.SEQUENCE.key) studio.switchMode(MODE.SEQUENCE);
@@ -233,6 +237,45 @@ const selectAll = el => {
             <ChevronRight />
           </button>
         </div>
+        {#if studio.isEdited}
+          <button
+            class="btn edited-tag"
+            type="button"
+            title="Changed since it was loaded or saved. Click to go back to that; Undo brings your edits back"
+            onclick={() => studio.revert()}
+          >
+            <RotateCcw />edited
+          </button>
+        {/if}
+        {#if studio.mode !== MODE.SEQUENCE}
+          <fieldset class="seg ab wide" aria-label="Compare A and B">
+            <button
+              type="button"
+              aria-pressed={studio.abSide === SIDE.A}
+              title="A: the reference, the sound as loaded until you keep another ({KEYS.AB.label} switches)"
+              onclick={() => studio.abSide !== SIDE.A && studio.toggleAB()}
+            >
+              A
+            </button>
+            <button
+              type="button"
+              aria-pressed={studio.abSide === SIDE.B}
+              title="B: your version ({KEYS.AB.label} switches)"
+              onclick={() => studio.abSide !== SIDE.B && studio.toggleAB()}
+            >
+              B
+            </button>
+            <button
+              type="button"
+              class="ab-keep"
+              aria-label="Keep this as A"
+              title="Keep the sound you hear as A, the reference to compare with"
+              onclick={() => studio.keepAsA()}
+            >
+              <Pin />
+            </button>
+          </fieldset>
+        {/if}
         <button
           class="btn wide"
           type="button"
@@ -242,11 +285,17 @@ const selectAll = el => {
         >
           <Plus />
         </button>
-        <button class="btn wide copy" type="button" onclick={() => studio.copy()}>
+        <button
+          class="btn wide copy"
+          type="button"
+          aria-label={studio.copied ? 'Copied' : 'Copy as code'}
+          title="Copy the patch as code, to paste into a PR"
+          onclick={() => studio.copy()}
+        >
           {#if studio.copied}
-            <Check />Copied
+            <Check />
           {:else}
-            <Copy />Copy
+            <Copy />
           {/if}
         </button>
         <SaveSound {studio} />
@@ -269,7 +318,7 @@ const selectAll = el => {
           class="btn phone-only"
           type="button"
           aria-label="Undo"
-          disabled={!studio.undoStep}
+          disabled={!studio.canUndo}
           onclick={() => studio.undo()}
         >
           <Undo2 />

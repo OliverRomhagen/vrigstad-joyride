@@ -73,12 +73,19 @@ export const KEYS = {
   BOARD: { key: '2', label: '2' },
   SEQUENCE: { key: '3', label: '3' },
   UNDO: { key: 'z', label: 'Ctrl Z or ⌘ Z' },
+  REDO: { key: 'z', label: 'Ctrl Shift Z or ⌘ Shift Z' },
+  AB: { key: 'b', label: 'B' },
   TAKES: { key: 'v', label: 'V' },
 };
 
 /** Play ×5: how many rolls of the variation it plays in a row, and how long each take of a loop lasts (s) */
 const TAKE_COUNT = 5;
 const LOOP_TAKE_S = 1.2;
+/** how many steps Undo can go back */
+const HISTORY_MAX = 50;
+/** A/B: the two sides. A is the reference (the sound as loaded or saved, until Keep as A), B your version */
+export const SIDE = { A: 'a', B: 'b' };
+
 /** where a knob's variation starts when its dice is switched on on the board: ± this share of its value */
 export const VARY_START = 0.1;
 
@@ -117,7 +124,19 @@ export class Studio {
   wiring = new SvelteSet();
   /** where each module was dragged on the board, kept while the board stays */
   boardPos = $state({});
-  undoStep = $state(null);
+  /** how many steps Undo and Redo can take: the steps themselves are plain snapshots, kept out of the state */
+  undoDepth = $state(0);
+  redoDepth = $state(0);
+  #history = [];
+  #future = [];
+  /** a slider or knob is being dragged: the drag is one step for Undo, taken when it starts */
+  #dragging = false;
+  /** the sound as it was loaded or last saved, as JSON: what "edited" compares against, and what Revert brings back */
+  #base = $state('');
+  #baseState = null;
+  /** A/B: which side is the one on screen and heard, and the other side, waiting (null: A is the sound as loaded) */
+  abSide = $state(SIDE.B);
+  #otherSide = null;
   inputs = $state({ ...START_INPUTS });
   driving = $state(false);
   gear = $state(1);
@@ -161,6 +180,8 @@ export class Studio {
   takeNow = $state(-1);
   takePicked = $state(-1);
   #takeTimers = [];
+  /** the name of an edited sound a load just replaced, for the status line's word that Undo brings it back */
+  #leftEdits = null;
   /** what each Simple section was before its switch turned it off, by title */
   #switchedOff = {};
   /** the takes' voices, booked ahead on the audio clock, so Stop silences the ones not heard yet */
@@ -169,6 +190,9 @@ export class Studio {
 
   /** made on the first Play: a browser starts sound only after a click or a key */
   player = $state.raw(null);
+  /** counts the plays that start a fresh reading of the meter's peak (a play, Play ×5, the sequence); not state, the
+   * meter looks at it every frame */
+  meterEpoch = 0;
   voice = null;
   /** the Drive buttons and keys held down */
   pedals = $state({ gas: false, brake: false });
@@ -179,7 +203,8 @@ export class Studio {
 
   constructor() {
     this.loadBoard(SIMPLE_BOARDS[0].id);
-    this.undoStep = null;
+    this.#history = [];
+    this.undoDepth = 0;
     this.refreshSaved();
   }
 
@@ -207,42 +232,109 @@ export class Studio {
   get varies() {
     return !!this.patch.variation?.length;
   }
+  /** the sound differs from how it was loaded or last saved */
+  get isEdited() {
+    return JSON.stringify(this.patch) !== this.#base;
+  }
+  get canUndo() {
+    return this.undoDepth > 0;
+  }
+  get canRedo() {
+    return this.redoDepth > 0;
+  }
   get playing() {
     if (this.mode === MODE.SEQUENCE) return this.seqPlaying;
     return this.patch.isLoop ? this.looping : this.repeat;
   }
 
-  // ---------- undo: one step back ----------
-  remember() {
-    this.undoStep = $state.snapshot({
+  // ---------- undo and redo, the edited mark, and A/B ----------
+  /** the sound as it stands: what Undo, Revert and A/B keep and bring back */
+  #snapshot() {
+    return $state.snapshot({
       patch: this.patch,
       boardId: this.boardId,
-      mode: this.mode,
       simple: this.simple,
       simpleId: this.simpleId,
       isSynth: this.isSynth,
       originId: this.originId,
     });
   }
-  undo() {
-    if (!this.undoStep) return;
-    const was = this.undoStep;
-    this.undoStep = null;
-    this.stopAll(); // the patch it goes back to may be the other kind, loop or one-shot
-    Object.assign(this, {
-      patch: was.patch,
-      boardId: was.boardId,
-      mode: was.mode,
-      simple: was.simple,
-      simpleId: was.simpleId,
-      isSynth: was.isSynth,
-      originId: was.originId,
-    });
+  /** puts a kept sound back, whichever tab is open */
+  #restore(state) {
+    this.stopAll(); // the sound it goes back to may be the other kind, loop or one-shot
+    Object.assign(this, structuredClone(state));
     this.simpleChanged = this.isSynth && !sameSound($state.snapshot(this.patch), buildSimplePatch(this.simple));
     this.changed.clear();
     this.closeTakes();
-    this.edited('Back one step.');
+  }
+  #setDepths() {
+    this.undoDepth = this.#history.length;
+    this.redoDepth = this.#future.length;
+  }
+  /** before a change: the sound as it was becomes a step Undo can go back to, and Redo's steps are dropped */
+  remember() {
+    this.#history.push(this.#snapshot());
+    if (this.#history.length > HISTORY_MAX) this.#history.shift();
+    this.#future = [];
+    this.#setDepths();
+  }
+  undo() {
+    if (!this.#history.length) return;
+    this.#future.push(this.#snapshot());
+    this.#restore(this.#history.pop());
+    this.#setDepths();
+    this.edited(`Back one step${this.#history.length ? ` (${this.#history.length} more)` : ''}. Redo with Shift.`);
     this.audition();
+  }
+  redo() {
+    if (!this.#future.length) return;
+    this.#history.push(this.#snapshot());
+    this.#restore(this.#future.pop());
+    this.#setDepths();
+    this.edited('Forward one step.');
+    this.audition();
+  }
+  /** a drag of a slider or knob: one step for Undo, taken as it starts; released() ends it */
+  #startDrag() {
+    if (this.#dragging) return;
+    this.#dragging = true;
+    this.remember();
+  }
+  /** what "edited" compares against from now on: the sound as it is (after a load or a save) */
+  #setBase() {
+    this.#baseState = this.#snapshot();
+    this.#base = JSON.stringify(this.#baseState.patch);
+  }
+  /** back to the sound as it was loaded or last saved, as one step for Undo */
+  revert() {
+    if (!this.#baseState || !this.isEdited) return;
+    this.remember();
+    this.#restore(this.#baseState);
+    this.edited('Back to the sound as it was loaded. Undo brings your edits back.');
+    this.audition();
+  }
+  /**
+   * A/B: swaps the sound for the other side and plays it, to judge which is better by ear. A starts as the sound as
+   * loaded (or saved); either side can be edited while it is on.
+   */
+  toggleAB() {
+    const other = this.#otherSide ?? this.#baseState;
+    if (!other) return;
+    const wasLooping = this.looping;
+    this.#otherSide = this.#snapshot();
+    this.#restore(other);
+    this.abSide = this.abSide === SIDE.A ? SIDE.B : SIDE.A;
+    this.edited(
+      this.abSide === SIDE.A ? 'Hearing A, the reference. B (or the key) goes back.' : 'Hearing B, your version.',
+    );
+    if (wasLooping && this.patch.isLoop) this.play();
+    else this.audition();
+  }
+  /** the sound you hear becomes A, the reference, and you go on changing it as B */
+  keepAsA() {
+    this.#otherSide = this.#snapshot();
+    this.abSide = SIDE.B;
+    this.status = 'Kept as A. Change it, then A/B compares with this.';
   }
 
   /** after any change to the patch: old copied code is out of date, and a playing loop takes the change */
@@ -265,6 +357,7 @@ export class Studio {
   }
   play() {
     this.#ensurePlayer();
+    this.meterEpoch++;
     this.voice = this.player.play($state.snapshot(this.patch), $state.snapshot(this.inputs));
     this.looping = this.patch.isLoop;
   }
@@ -297,6 +390,7 @@ export class Studio {
     }
     this.stopAll();
     const player = this.#ensurePlayer();
+    this.meterEpoch++;
     const patch = $state.snapshot(this.patch);
     const inputs = $state.snapshot(this.inputs);
     const step = patch.isLoop ? LOOP_TAKE_S : patchLength(patch) + this.repeatGap;
@@ -429,6 +523,7 @@ export class Studio {
     this.stopSequence();
     this.stopAll();
     const ctx = this.#ensurePlayer().ctx;
+    this.meterEpoch++;
     const seq = { next: ctx.currentTime + 0.05, step: 0, booked: [], timer: 0, frame: 0 };
     this.#seq = seq;
     this.seqPlaying = true;
@@ -569,9 +664,11 @@ export class Studio {
       simple: synth ? clone(board.params) : null,
       patch: synth ? buildSimplePatch(board.params) : clone(board.patch),
     });
-    this.status = `${board.name}: ${board.what}. ${this.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: it plays again each time you let go of a slider.'}`;
+    this.status = `${board.name}: ${board.what}. ${this.patch.isLoop ? 'A loop: Play holds it until Stop.' : 'A one-shot: it plays again each time you let go of a slider.'}${this.#leftWord()}`;
   }
   #load({ boardId, isSynth, originId, simple, patch, boardPos = {} }) {
+    const name = this.boardId.startsWith(SAVED) ? `“${this.boardId.slice(SAVED.length)}”` : this.board?.name;
+    const leaving = this.#base && this.isEdited ? (name ?? 'sound') : null;
     this.remember();
     const wasLooping = this.looping;
     this.stopAll();
@@ -592,6 +689,10 @@ export class Studio {
       if (m.kind === KIND.INPUT) for (const k of Object.keys(MODULE_KINDS[m.kind].knobs)) this.locks.add(`${n}.${k}`);
     this.copied = false;
     this.copyText = '';
+    this.#setBase();
+    this.#otherSide = null;
+    this.abSide = SIDE.B;
+    this.#leftEdits = leaving;
     if (wasLooping && this.patch.isLoop) this.play();
   }
   /** every sound the menu lists that makes a sound, in its order: the synth's, the rack's, then the saved ones */
@@ -605,6 +706,10 @@ export class Studio {
     const at = ids.indexOf(this.boardId);
     this.loadBoard(ids[(at + by + ids.length) % ids.length]);
     this.audition();
+  }
+  /** the status line's word after a load replaced an edited sound: nothing is lost, Undo brings it back */
+  #leftWord() {
+    return this.#leftEdits ? ` Your edited ${this.#leftEdits}: Undo brings it back.` : '';
   }
   /** a fresh start: the plain synth tone in Simple, an empty patch on the board */
   newSound() {
@@ -640,6 +745,7 @@ export class Studio {
       });
       await this.refreshSaved();
       this.boardId = SAVED + clean;
+      this.#setBase();
       this.status = `Saved “${clean}” in this browser. It is in the board menu, under My sounds.`;
     } catch {
       this.status = NO_STORAGE;
@@ -656,7 +762,7 @@ export class Studio {
       patch: clone(sound.patch),
       boardPos: clone(sound.boardPos ?? {}),
     });
-    this.status = `“${name}”, saved ${new Date(sound.savedAt).toLocaleString()}.`;
+    this.status = `“${name}”, saved ${new Date(sound.savedAt).toLocaleString()}.${this.#leftWord()}`;
   }
   async deleteSaved(name) {
     try {
@@ -671,7 +777,6 @@ export class Studio {
   /** Simple shows any sound: the synth's own sliders for a synth sound, its main controls for any other */
   switchMode(mode) {
     if (mode === this.mode) return;
-    this.remember();
     this.stopAll();
     this.stopSequence();
     const from = this.mode;
@@ -700,6 +805,7 @@ export class Studio {
 
   /** a Simple control: every knob it moves, each along its own slider; a playing loop follows */
   setMacro(macro, share) {
+    this.#startDrag();
     for (const { module, knob, value } of macroValues($state.snapshot(this.patch), macro, share))
       this.setKnob(module, knob, value);
   }
@@ -733,6 +839,7 @@ export class Studio {
 
   /** a Simple slider moving: a playing loop follows it, or starts again when it is let go */
   setSimple(key, value) {
+    this.#startDrag();
     this.simple[key] = value;
     this.changed.delete(key);
     this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
@@ -774,6 +881,7 @@ export class Studio {
   }
   /** moves a knob; a playing loop follows (or starts again when you let go, for a knob it can't move while playing) */
   setKnob(name, knob, value) {
+    this.#startDrag();
     const m = this.patch.modules[name];
     m[MODULE_KINDS[m.kind].knobs[knob].field] = value;
     this.changed.delete(`${name}.${knob}`);
@@ -783,6 +891,7 @@ export class Studio {
   }
   /** after a slider is let go: a loop that couldn't follow starts again, a one-shot plays */
   released() {
+    this.#dragging = false;
     if (this.#pendingRestart && this.looping) this.restart();
     this.#pendingRestart = false;
     this.audition();
@@ -920,6 +1029,7 @@ export class Studio {
     let locked = 0;
     if (this.mode === MODE.SIMPLE && this.isSynth && !this.simpleChanged) {
       for (const spec of SIMPLE_KNOBS) {
+        if (spec.percent) continue;
         const value = step(this.simple[spec.key], taperFor(spec));
         if (value === this.simple[spec.key]) continue;
         this.simple[spec.key] = value;
@@ -941,7 +1051,7 @@ export class Studio {
           this.changed.add(key);
         }
     this.edited(
-      `Mutated ${this.changed.size} ${this.mode === MODE.SIMPLE && this.isSynth ? 'sliders' : 'knobs'} by up to ${this.amount} %${locked ? `, ${locked} locked` : ''}. Undo goes back one step.`,
+      `Mutated ${this.changed.size} ${this.mode === MODE.SIMPLE && this.isSynth ? 'sliders' : 'knobs'} by up to ${this.amount} %${locked ? `, ${locked} locked` : ''}. Undo goes back.`,
     );
     this.audition();
   }
@@ -990,7 +1100,7 @@ export class Studio {
       if (this.patch !== asked) return; // another board was picked while the browser answered
       this.copied = true;
       this.copyText = '';
-      this.status = 'Copied the patch as code: paste it into a PR. Nothing is saved here, so copy before you reload.';
+      this.status = 'Copied the patch as code: paste it into a PR.';
     } catch {
       if (this.patch !== asked) return;
       this.copied = false;
