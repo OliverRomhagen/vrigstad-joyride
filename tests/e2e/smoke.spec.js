@@ -195,7 +195,7 @@ test.describe('game (index.html)', () => {
     expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2200 m world spans 7 × 6 cells
     expect(f.debug).toBe(true);
     // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
-    // are built after the first frame
+    // and the paving are built after the first frame
     await expect.poll(async () => (await state(page)).plots.ready).toBe(true);
     const { plots: p } = await state(page);
     expect(p.plots).toBeGreaterThan(400);
@@ -205,6 +205,7 @@ test.describe('game (index.html)', () => {
     // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
     // 1100 touch 12 × 10
     expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
+    expect(p.drivewayMeshes).toBeGreaterThan(0); // asphalt and gravel on the driveways
     expect(p.debug).toBe(false);
     await page.locator('#go').click();
     await frames(page, 5);
@@ -345,6 +346,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
     await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
+    expect((await state(page)).skroten).toEqual({ open: true, gateClosedShare: 0 });
     await expect(page.locator('#hp')).toHaveAttribute('aria-valuenow', '100'); // full health
     expect(await state(page)).toMatchObject({ hp: 100, carDmg: null });
 
@@ -779,15 +781,17 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     await expect.poll(async () => (await state(page)).y).toBe(0);
 
-    await frames(page, 30); // held through a whole hop: one jump per press, no re-hop
-    await page.keyboard.down('Space');
+    // No wait is needed between hops: a press takes off whenever you stand on the ground. Each frame costs about
+    // 0.2 s in software WebGL, so a long wait here pushed this test past its timeout on a slow runner.
+    await frames(page, 2);
+    await page.keyboard.down('Space'); // held through a whole hop: one jump per press, no re-hop
     await expect.poll(async () => (await state(page)).y, { intervals: [30] }).toBeGreaterThan(0.2);
     await expect.poll(async () => (await state(page)).y).toBe(0);
     await frames(page, 10);
     expect(await state(page)).toMatchObject({ y: 0 });
     await page.keyboard.up('Space');
 
-    await frames(page, 30);
+    await frames(page, 2); // a short gap only: the tap's keydown jumps whatever the loop last saw
     await keysNow(page, [
       ['keydown', 'Space'],
       ['keyup', 'Space'],
@@ -1224,6 +1228,31 @@ test.describe('game (index.html)', () => {
     await page.locator('#garage [data-act="out"]').click();
     await expect(page.locator('#garage')).toBeHidden();
     expect(await state(page)).toMatchObject({ inCar: false });
+    expect(errors).toEqual([]);
+  });
+
+  test('Skroten’s gate stops you outside its hours', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
+    await page.goto('/play/?dev&at=893.9,59.3,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateClosedShare: 1 });
+    await page.keyboard.down('KeyS');
+    await expect.poll(async () => (await state(page)).z).toBeGreaterThan(60.9); // up against it
+    await frames(page, 15); // far enough to walk a metre or more past it
+    await page.keyboard.up('KeyS');
+    expect((await state(page)).z).toBeLessThan(62); // and no further
+    expect(errors).toEqual([]);
+  });
+
+  test('Plåt-Pelle wants you out of his yard once he has closed, and the gate stays open for you', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&at=893.9,75,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
+    await page.locator('#go').click();
+    await expect(page.locator('#toast')).toContainText('Plåt-Pelle', { timeout: 90_000 }); // after Start's own toast, 5 s of game time
+    expect((await state(page)).skroten).toEqual({ open: false, gateClosedShare: 0 });
     expect(errors).toEqual([]);
   });
 

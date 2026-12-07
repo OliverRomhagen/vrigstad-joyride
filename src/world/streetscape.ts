@@ -202,6 +202,8 @@ export interface StreetscapeInputs {
   avoidTrees?: number[];
   /** street trees keep this from any other road's carriageway edge (m) */
   treeRoadClearanceM?: number;
+  /** driveways not mapped as roads (plots.ts): the road each leaves, where it meets its edge, and how wide it is (m) */
+  driveways?: readonly { ri: number; x: number; z: number; widthM: number }[];
 }
 
 // ---------- small geometry helpers ----------
@@ -617,15 +619,26 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     const near = nearestSide(x.x, x.z);
     if (near) openings.push({ ...near, half: KERB_HALF_M, kind: 'kerb' });
   }
+  // generated driveways lower the curb as mapped ones do, unless an opening already covers them (one that only overlaps leaves the rest at full height)
+  for (const d of inp.driveways ?? []) {
+    const near = nearestSide(d.x, d.z, d.ri);
+    const half = (d.widthM + DRIVEWAY_EXTRA_M) / 2;
+    if (
+      near &&
+      !openings.some(o => o.ri === near.ri && o.side === near.side && Math.abs(o.s - near.s) + half <= o.half)
+    )
+      openings.push({ ...near, half, kind: 'driveway' });
+  }
 
-  /** the road side nearest (x, z), if the point is within KERB_REACH_M of a carriageway edge */
-  function nearestSide(x: number, z: number): { ri: number; side: -1 | 1; s: number } | null {
+  /** the road side nearest (x, z), if the point is within KERB_REACH_M of a carriageway edge; of road `onlyRi`, if given */
+  function nearestSide(x: number, z: number, onlyRi?: number): { ri: number; side: -1 | 1; s: number } | null {
     let best: { ri: number; side: -1 | 1; s: number } | null = null;
     let bestD = KERB_REACH_M;
     const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
     for (let i = 0; i < list.length; i += 5) {
       const ri = list[i + 4];
-      if (!isCarriageway(lines[ri].c, data.r[ri].s) || !samples[ri]) continue;
+      if (!isCarriageway(lines[ri].c, data.r[ri].s) || !samples[ri] || (onlyRi !== undefined && ri !== onlyRi))
+        continue;
       const d = segmentDistance(x, z, list[i], list[i + 1], list[i + 2], list[i + 3]) - ROAD_WIDTH_M[lines[ri].c] / 2;
       if (d >= bestD) continue;
       const rs = samples[ri]!;
@@ -762,6 +775,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     width: number;
     curb: number;
     bay: number;
+    /** inside a driveway's opening, mapped or generated: the verge there is paved like the sidewalk, as a car crosses it */
+    inDriveway?: boolean;
   }
   const strips: Strip[] = [];
   const sidewalkM: Record<Source, number> = { mapped: 0, derived: 0, inferred: 0 };
@@ -821,6 +836,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
                 ? sp.curbM
                 : LOWERED_CURB_M + ((sp.curbM - LOWERED_CURB_M) * d) / OPENING_EASE_M;
           st.curb = Math.min(st.curb, h);
+          if (o.kind === 'driveway' && d <= 1e-6) st.inDriveway = true;
         }
       }
       // runs of kept stations; emitted once every run is known, so a corner is only counted on when both its ends exist
@@ -918,6 +934,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
           width: a.width + (b.width - a.width) * t,
           curb: a.curb + (b.curb - a.curb) * t,
           bay: a.bay,
+          inDriveway: a.inDriveway && b.inDriveway,
         });
       }
       run = [...run, ...extra].sort((a, b) => a.s - b.s);
@@ -952,6 +969,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
         curb: st.curb,
         innerY: st.bay ? bayY : roadY,
         bay: st.bay,
+        inDriveway: st.inDriveway,
         n: [p1[0] - e[0], p1[1] - e[1]] as V2,
       };
     });
@@ -965,7 +983,9 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
         quad(roadPatches[lines[ri].c], a.e, a.b0, b.b0, b.e, [0, 1, 0], Part.ROAD, src, surfaceOf(lines[ri]), tone);
       quad(surface, a.b0, a.t0, b.t0, b.b0, toward, Part.CURB_FACE, src, surf, tone);
       quad(surface, a.t0, a.t1, b.t1, b.t0, [0, 1, 0], Part.CURB_TOP, src, surf, tone);
-      if (sp.vergeM > 0) quad(surface, a.t1, a.t2, b.t2, b.t1, [0, 1, 0], Part.VERGE, src, Surface.GRASS, tone);
+      if (sp.vergeM > 0 && a.inDriveway && b.inDriveway)
+        quad(surface, a.t1, a.t2, b.t2, b.t1, [0, 1, 0], Part.SIDEWALK, src, surf, tone);
+      else if (sp.vergeM > 0) quad(surface, a.t1, a.t2, b.t2, b.t1, [0, 1, 0], Part.VERGE, src, Surface.GRASS, tone);
       quad(surface, a.t2, a.t3, b.t3, b.t2, [0, 1, 0], Part.SIDEWALK, src, surf, tone);
       quad(surface, a.t3, a.g3, b.g3, b.t3, out, Part.SKIRT, src, surf, tone);
     }
@@ -1384,6 +1404,20 @@ export function sidewalkCentreM(
   if (spec.sidewalk !== 'present') return null;
   const bay = spec.parking === StreetParking.STREET_SIDE ? BAY_DEPTH_M[spec.orientation] : 0;
   return ROAD_WIDTH_M[c] / 2 + bay + CURB_TOP_M + spec.vergeM + spec.widthM / 2;
+}
+
+/**
+ * How far out from a road's centre line its own strips end on one side (m): the back edge of its sidewalk, else its
+ * carriageway's edge, as a side without a sidewalk has no curb. A driveway crossing them is paved from there, as they run
+ * on across it. (A parking bay in front of a driveway is cleared, bayBlocked, but sidewalkCentreM still counts it: no
+ * road has street-side parking yet.)
+ */
+export function streetsideBackM(
+  spec: Pick<SideSpec, 'sidewalk' | 'vergeM' | 'widthM' | 'parking' | 'orientation'>,
+  c: RoadClass,
+) {
+  const centreM = sidewalkCentreM(spec, c);
+  return centreM === null ? ROAD_WIDTH_M[c] / 2 : centreM + spec.widthM / 2;
 }
 
 // ---------- terrain cutting ----------
