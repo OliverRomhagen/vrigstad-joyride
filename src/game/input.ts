@@ -52,6 +52,8 @@ const BUTTON_BITS = [1, 4, 2]; // PointerEvent.button (left, middle, right) as i
 
 export type Key = 'up' | 'down' | 'left' | 'right' | 'brake' | 'run';
 /** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */
+/** The map's key: its code, and the letter the map's close button shows. */
+export const MAP_KEY = { CODE: 'KeyM', LABEL: 'M' } as const;
 export const MouseButton = { LEFT: 1, RIGHT: 2 } as const;
 export type MouseButton = (typeof MouseButton)[keyof typeof MouseButton];
 /**
@@ -205,11 +207,11 @@ export class Input {
         command = GAME_KEYS[e.code];
       // the map is open: M or Esc closes it, before the menus can take Esc for the pause menu, and nothing else reaches the game
       if (this.g.mapOpen) {
-        if (!e.repeat && (e.code === 'KeyM' || e.code === 'Escape')) this.g.map();
+        if (!e.repeat && (e.code === MAP_KEY.CODE || e.code === 'Escape')) this.g.map();
         return;
       }
       if (this.g.menuKey(e)) return;
-      if (e.code === 'KeyM' && !e.repeat && !this.g.menuOpen) {
+      if (e.code === MAP_KEY.CODE && !e.repeat && !this.g.menuOpen) {
         this.releaseKeys(); // a key held into the map would have its keyup go to the map, not here
         this.g.map();
         return;
