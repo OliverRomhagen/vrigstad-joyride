@@ -6,7 +6,12 @@
 // ./render/shot-fx.ts; this file reads the controls, shows the two HUD buttons and carries out each hit's effects on
 // the world. A page module: it uses the DOM.
 
-import { createElement, Egg, Hand, type IconNode, Music, Triangle, Zap } from 'lucide';
+import type { LucideIcon } from '@lucide/svelte';
+import Egg from '@lucide/svelte/icons/egg';
+import Hand from '@lucide/svelte/icons/hand';
+import Music from '@lucide/svelte/icons/music';
+import Triangle from '@lucide/svelte/icons/triangle';
+import Zap from '@lucide/svelte/icons/zap';
 import type { Object3D } from 'three';
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
@@ -69,7 +74,8 @@ import {
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import type { GameState, ViewState } from './state';
-import { WeaponWheel, type WheelSlot } from './weapon-wheel';
+import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
+import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
 
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
 // The shot still leaves from you, not from the camera, so something close beside you can be in its way
@@ -112,7 +118,7 @@ const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({
   label: String(i + 1),
 }));
 // each ammo's icon, beside its name on the ammo button, so a glance tells which one is loaded: Lucide, as in the wiki
-const AMMO_ICONS: Record<AmmoId, IconNode> = {
+const AMMO_ICONS: Record<AmmoId, LucideIcon> = {
   [AmmoId.GEGGA]: Egg,
   [AmmoId.PANG]: Zap,
   [AmmoId.DANS]: Music,
@@ -314,9 +320,7 @@ export class Pickadoll {
   private readonly scope: HTMLElement; // the scope's dark edge and cross, over the view
   private isScoped = false; // looking through the scope: its edge shows and you are hidden
   private readonly world: ShotWorld & { cars: RenderedCar[] };
-  private readonly weaponButton: HTMLButtonElement;
-  private readonly ammoButton: HTMLButtonElement;
-  private readonly aimButton: HTMLButtonElement;
+  private readonly hud: WeaponHud; // the Fire, Aim, weapon and ammo buttons
   private weapon = START_WEAPON;
   private chosenAmmo = 0; // the ammo picked last, in AMMOS; a weapon that doesn't fire it fires its own (ammo)
   private readonly trigger: Control; // held while the trigger is down
@@ -352,7 +356,6 @@ export class Pickadoll {
   private wheelPointedMs = -1; // performance.now() when the pointer came onto that slot: held there, its ammo fans out
   private fanPointed = -1; // the ammo pointed at in the open fan, -1 for none
   private wheelAmmos: Ammo[][] = []; // the ammos each slot can hold, worked out as the wheel opens
-  private wheelFinger = { id: -1, x: 0, y: 0, isTouch: false }; // the touch or click on the weapon button that holds it
   private isTriggerSpent = false; // the trigger was down while the wheel was open: it fires again only after a fresh pull
 
   constructor(g: PickadollDeps) {
@@ -401,22 +404,6 @@ export class Pickadoll {
             this.runFromInput(LAB_COMMANDS.SLOT, String(i + 1));
         },
       });
-    const fire = document.createElement('button');
-    fire.type = 'button';
-    fire.id = 'p-fire';
-    fire.textContent = 'Fire';
-    fire.setAttribute('aria-keyshortcuts', LAB_KEYS.FIRE.label);
-    this.trigger.hold(fire);
-    const aim = document.createElement('button');
-    aim.type = 'button';
-    aim.id = 'p-aim';
-    aim.textContent = 'Aim';
-    aim.setAttribute('aria-pressed', 'false');
-    aim.setAttribute('aria-keyshortcuts', LAB_KEYS.AIM.label);
-    aim.addEventListener('click', () => this.runFromInput(LAB_COMMANDS.AIM));
-    this.aimButton = aim;
-    g.$('pad').prepend(fire, aim);
-    g.$('pad').classList.add('lab'); // four buttons: index.html stacks them on a narrow phone
     this.crosshair = document.createElement('div');
     this.crosshair.id = 'lab-crosshair';
     this.crosshair.hidden = true;
@@ -427,66 +414,45 @@ export class Pickadoll {
     if (g.player.mesh.arms) g.fx.giveGun(g.player.mesh.arms[1]);
     g.fx.holsterGun(true);
     this.wheel = new WeaponWheel(g.$('stage'));
-    this.weaponButton = this.wheelButton();
-    this.ammoButton = this.hudButton(LAB_KEYS.AMMO.label, LAB_COMMANDS.AMMO);
+    // The weapon button's hold is also a control of the game's input, so that the pause and the console, which let go
+    // of every control (Input.releaseKeys), close the wheel too, picking nothing. The pause can keep the finger's
+    // pointerup from ever arriving; without this, the wheel would still be held, and open, after Resume. The control
+    // listens on a stand-in rather than on the button: on the button it would hear every finger, and a second finger's
+    // lift would let go of the hold the first one keeps. The button's handlers press and lift the stand-in only for the
+    // finger that holds the wheel
+    const buttonHold = new EventTarget();
+    g.input.addControl({ release: () => this.letGoWheel(false) }).hold(buttonHold);
+    this.hud = new WeaponHud(
+      {
+        pad: g.$('pad'),
+        plates: g.$('tr'),
+        keys: {
+          fire: LAB_KEYS.FIRE.label,
+          aim: LAB_KEYS.AIM.label,
+          weapon: LAB_KEYS.WEAPON.label,
+          ammo: LAB_KEYS.AMMO.label,
+        },
+        holdTrigger: button => this.trigger.hold(button),
+        toggleAim: () => this.runFromInput(LAB_COMMANDS.AIM),
+        holdWheel: () => {
+          this.holdWheel();
+          buttonHold.dispatchEvent(new Event('pointerdown'));
+        },
+        isWheelHeld: () => this.wheelDownMs >= 0,
+        pointWheel: (dx, dy, isTouch) => this.pointWheel(dx, dy, isTouch),
+        letGoWheel: byPlayer => {
+          this.letGoWheel(byPlayer); // first: the control's release then finds nothing held
+          buttonHold.dispatchEvent(new Event('pointerup'));
+        },
+        nextWeapon: () => this.runFromInput(LAB_COMMANDS.WEAPON),
+        nextAmmo: () => this.runFromInput(LAB_COMMANDS.AMMO),
+        refocus: () => g.canvas.focus(),
+      },
+      this.weaponName,
+      this.ammoLabel,
+    );
     this.drawHud();
     this.registerCommands(); // last: a command never reaches a lab that failed half-built
-  }
-
-  // the weapon button: a tap steps on to the next weapon, and a hold opens the wheel, which a drag then points into.
-  // A click from the keyboard (Enter or Space on the focused button) has no pointer, and steps on. The button takes
-  // the touch whole (touch-action in index.html), so a drag isn't taken for a pan and cancelled; a cancel, or the
-  // capture lost some other way, closes the wheel and picks nothing
-  private wheelButton() {
-    const { $, canvas } = this.g,
-      button = document.createElement('button'),
-      finger = this.wheelFinger;
-    button.type = 'button';
-    button.className = 'plate lab-weapon';
-    button.setAttribute('aria-keyshortcuts', LAB_KEYS.WEAPON.label);
-    button.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      // the left button or a finger: a right click opens no wheel. One that isn't taken is kept from the control below
-      if (finger.id !== -1 || e.button !== 0) return e.stopImmediatePropagation();
-      Object.assign(finger, { id: e.pointerId, x: e.clientX, y: e.clientY, isTouch: e.pointerType === 'touch' });
-      button.setPointerCapture(e.pointerId);
-      this.holdWheel();
-    });
-    button.addEventListener('pointermove', e => {
-      if (e.pointerId !== finger.id) return;
-      this.pointWheel(e.clientX - finger.x, e.clientY - finger.y, finger.isTouch);
-      finger.x = e.clientX;
-      finger.y = e.clientY;
-    });
-    // a second finger's lift, or one that comes late after the pause let go, is kept from the control below: it
-    // would let go of the finger that holds the wheel
-    button.addEventListener('pointerleave', e => {
-      if (e.pointerId !== finger.id) e.stopImmediatePropagation();
-    });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      button.addEventListener(t, e => {
-        if ((e as PointerEvent).pointerId !== finger.id) return e.stopImmediatePropagation();
-        finger.id = -1;
-        this.letGoWheel(t === 'pointerup');
-        canvas.focus();
-      });
-    button.addEventListener('click', e => {
-      if (e.detail === 0) this.runFromInput(LAB_COMMANDS.WEAPON);
-    });
-    // The pause or the console lets go of every control (Input.releaseKeys), and can keep the finger's pointerup from
-    // ever arriving. Held as a control too, the button is let go then: the wheel closes, picking nothing, and the
-    // next press is taken. Added after the listeners above, so a real pointerup has already let go when this runs
-    this.g.input
-      .addControl({
-        release: () => {
-          if (finger.id === -1) return;
-          finger.id = -1;
-          this.letGoWheel(false);
-        },
-      })
-      .hold(button);
-    $('tr').append(button);
-    return button;
   }
 
   // Q or the weapon button went down: the wheel opens if it stays down (update)
@@ -589,40 +555,18 @@ export class Pickadoll {
     this.pickWeapon(WEAPONS.findIndex(w => w.id === l.weapon));
   }
 
-  private hudButton(key: string, command: LabCommand) {
-    const { $, canvas } = this.g,
-      button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'plate lab-weapon';
-    button.setAttribute('aria-keyshortcuts', key);
-    button.addEventListener('click', () => {
-      this.runFromInput(command);
-      canvas.focus();
-    });
-    $('tr').append(button);
-    return button;
-  }
-
   private drawHud() {
-    const label = (button: HTMLButtonElement, key: string, name: string, icon?: IconNode) => {
-      const kbd = document.createElement('kbd');
-      kbd.setAttribute('aria-hidden', 'true');
-      kbd.textContent = key;
-      button.replaceChildren(kbd, ...(icon ? [createElement(icon, { 'aria-hidden': 'true' })] : []), name);
-    };
-    label(this.weaponButton, LAB_KEYS.WEAPON.label, this.weaponName);
-    this.weaponButton.setAttribute('aria-label', 'Weapon: ' + this.weaponName);
-    this.ammoButton.setAttribute('aria-label', 'Ammo: ' + AMMOS[this.ammo].name);
+    this.hud.weapon = this.weaponName;
+    this.hud.ammo = this.ammoLabel;
     const [lengthM, thickM] = GUN_M[WEAPONS[this.weapon].id];
     this.g.fx.sizeGun(lengthM, thickM);
-    label(this.ammoButton, LAB_KEYS.AMMO.label, AMMOS[this.ammo].name, AMMO_ICONS[AMMOS[this.ammo].id]);
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
   // C and the Aim button switch aiming on until they switch it off
   private keepAim(on: boolean) {
     this.aimKept = on;
-    this.aimButton.setAttribute('aria-pressed', String(on));
+    this.hud.isAimKept = on;
   }
 
   private pickWeapon(index: number) {
@@ -635,6 +579,11 @@ export class Pickadoll {
   }
 
   // what the weapon button and the console call what is in your hand
+  private get ammoLabel(): AmmoLabel {
+    const ammo = AMMOS[this.ammo];
+    return { name: ammo.name, icon: AMMO_ICONS[ammo.id] };
+  }
+
   private get weaponName() {
     return this.holstered ? HANDS_NAME : WEAPONS[this.weapon].name;
   }
@@ -854,11 +803,9 @@ export class Pickadoll {
       this.openWheel();
     this.fanWheel();
     if (this.wheelDownMs >= 0 && !ready) {
-      // a menu or a building took over: nothing is picked, and the button lets go of the finger, whose pointerup may
-      // never come, or it would ignore every later press (the pause is let go in wheelButton: no frame runs under it)
+      // a menu or a building took over: nothing is picked, and the wheel doesn't open once it is over
       if (this.wheel.open) this.wheel.hide();
       this.wheelDownMs = -1;
-      this.wheelFinger.id = -1;
     }
     const armed = ready && !this.holstered && !this.wheel.open, // the weapon is out and can be used
       aiming = this.aiming;

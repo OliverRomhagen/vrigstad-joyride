@@ -2,7 +2,14 @@ import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
 import { GROUND_RELIEF_MATERIAL } from '#game/render/ground-materials';
 import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '#game/render/house-materials';
-import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '#game/render/ink-flag';
+import {
+  INK_ANY_DISTANCE_FLAG,
+  INK_COVERS_KEY,
+  INK_FLAG,
+  INK_KIND_KEY,
+  INK_NO_FEET_FLAG,
+  InkKind,
+} from '#game/render/ink-flag';
 import { hasFlakes, setFlakes } from '#game/render/paint-flakes';
 import {
   FINISH_LEVELS,
@@ -691,4 +698,70 @@ test('an instanced mesh gets no ink lines: they would be drawn once, where the m
   scene.add(crowd);
   new ToonStyle({ render: () => {} }).render(scene, camera);
   expect(crowd.children).toHaveLength(0);
+});
+
+// ?lab=ink-pass: the ink is drawn in one pass over the screen (ink-pass.ts), so the style marks what it reads instead
+function screenInkStyle(renderer: { render: () => void }) {
+  const pass = { render: vi.fn(), dispose: vi.fn() };
+  const make = vi.fn(() => pass);
+  return { style: new ToonStyle(renderer, { screenInk: make }), make, pass };
+}
+
+test('with the ink pass, no mesh gets lines, and each is marked with its kind of ink and whether it covers', () => {
+  const scene = new THREE.Scene(),
+    car = new THREE.Group(),
+    body = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    glass = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5 })),
+    houses = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    ground = new THREE.Mesh(box, new THREE.MeshLambertMaterial());
+  car.userData[INK_FLAG] = true;
+  car.add(body, glass);
+  houses.userData[INK_FLAG] = true;
+  houses.userData[INK_ANY_DISTANCE_FLAG] = true;
+  scene.add(car, houses, ground);
+  screenInkStyle({ render: () => {} }).style.render(scene, camera);
+  expect(body.children).toHaveLength(0);
+  expect([body, glass, houses, ground].map(m => m.userData[INK_KIND_KEY])).toEqual([
+    InkKind.SMALL,
+    InkKind.NONE, // no ink across glass, as with the lines
+    InkKind.ANY_DISTANCE,
+    InkKind.NONE,
+  ]);
+  expect([body, glass, houses, ground].map(m => m.userData[INK_COVERS_KEY])).toEqual([1, 0, 1, 1]);
+});
+
+test('with the ink pass, the frame is drawn through it, and by the renderer while outlines are off', () => {
+  const scene = new THREE.Scene(),
+    renderer = { render: vi.fn() },
+    { style, make, pass } = screenInkStyle(renderer);
+  style.render(scene, camera);
+  style.render(scene, camera);
+  expect(make).toHaveBeenCalledTimes(1); // made once, on the first frame
+  expect(pass.render).toHaveBeenCalledTimes(2);
+  expect(renderer.render).not.toHaveBeenCalled();
+  style.ink = false;
+  style.render(scene, camera);
+  expect(renderer.render).toHaveBeenCalledTimes(1);
+  expect(pass.render).toHaveBeenCalledTimes(2);
+});
+
+test('with the ink pass, turning outlines off and on again keeps the same pass', () => {
+  const scene = new THREE.Scene(),
+    { style, make, pass } = screenInkStyle({ render: () => {} });
+  style.render(scene, camera);
+  style.ink = false;
+  style.render(scene, camera);
+  style.ink = true;
+  style.render(scene, camera);
+  expect(make).toHaveBeenCalledTimes(1); // not remade: three would keep each mesh's state for the old one
+  expect(pass.dispose).not.toHaveBeenCalled();
+});
+
+test('with the ink pass, a new camera gets a new pass and the old one is freed', () => {
+  const scene = new THREE.Scene(),
+    { style, make, pass } = screenInkStyle({ render: () => {} });
+  style.render(scene, camera);
+  style.render(scene, new THREE.PerspectiveCamera());
+  expect(make).toHaveBeenCalledTimes(2);
+  expect(pass.dispose).toHaveBeenCalledTimes(1);
 });
