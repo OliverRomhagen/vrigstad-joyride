@@ -116,7 +116,7 @@ export interface InputDeps {
   jump(): void; // a fresh Space / touch Brake press; main.ts decides whether a jump can start
   look(dx: number, dy: number): void; // turns the camera by this many pixels: a drag's own, or a locked mouse's scaled by LOCK_K
   zoom(factor: number): void; // multiplies the camera distance: above 1 is further out
-  lockLost(): void; // the pointer lock ended while playing with no window holding the cursor
+  lockLost(): void; // the pointer lock ended while playing with no window holding the cursor and the map closed
   pause(): void; // Esc with the mouse free (a locked mouse's Esc only frees it: see lockLost)
 }
 
