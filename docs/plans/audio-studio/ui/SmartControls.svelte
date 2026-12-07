@@ -4,8 +4,13 @@
   patch, so the board always agrees with them.
 -->
 <script>
+import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
 import Dices from '@lucide/svelte/icons/dices';
+import Flame from '@lucide/svelte/icons/flame';
+import Gauge from '@lucide/svelte/icons/gauge';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+import Wind from '@lucide/svelte/icons/wind';
+import { MACRO_GROUP } from '../boards.js';
 import { knobValue } from '../kinds.js';
 import { fmt, macroShare, mainKnobs, scaleOf, TAPER } from '../logic.js';
 import Control from './Control.svelte';
@@ -17,6 +22,45 @@ const uid = $props.id();
 /** a control's own slider: a share from 0 to 1, spread evenly; the knobs it moves keep their own tapers */
 const SHARE = { min: 0, max: 1, taper: TAPER.LINEAR, unit: '%' };
 let macros = $derived(studio.macros);
+/** each group's section: its name, icon and help, so a long list reads at a glance as a few parts of the sound */
+const GROUP_HEAD = {
+  [MACRO_GROUP.RUNNING]: {
+    title: 'Running',
+    icon: Gauge,
+    help: 'How it runs: its pitch at idle and flat out, and how unevenly.',
+  },
+  [MACRO_GROUP.BODY]: {
+    title: 'Body',
+    icon: AudioWaveform,
+    help: 'The engine’s own tone: how big, how heavy, how bright.',
+  },
+  [MACRO_GROUP.EXHAUST]: {
+    title: 'Exhaust',
+    icon: Flame,
+    help: 'What the pipe adds: its resonances, its ring and the crackle.',
+  },
+  [MACRO_GROUP.NOISE]: {
+    title: 'Noise',
+    icon: Wind,
+    help: 'The hiss around the tone: the explosions, and wind at speed.',
+  },
+};
+const UNGROUPED = {
+  title: 'Controls',
+  icon: SlidersHorizontal,
+  help: 'The main controls of this sound: each moves several of its knobs together. The board shows every knob.',
+};
+/** the controls in their sections, in MACRO_GROUP's order, with any ungrouped ones first under Controls */
+let sections = $derived.by(() => {
+  const order = [undefined, ...Object.values(MACRO_GROUP)];
+  return order
+    .map(group => ({
+      key: group ?? 'controls',
+      head: group ? GROUP_HEAD[group] : UNGROUPED,
+      items: macros.map((macro, i) => ({ macro, i })).filter(({ macro }) => macro.group === group),
+    }))
+    .filter(section => section.items.length);
+});
 let knobs = $derived(macros.length ? [] : mainKnobs(studio.patch));
 /** what this sound's variation menus offer: ± this share on each play, or off */
 const VARY_STEPS = [0, 0.02, 0.05, 0.1, 0.25, 0.5];
@@ -32,35 +76,34 @@ let variation = $derived(studio.patch.variation ?? []);
   </div>
 {/if}
 {#if macros.length}
-  <section class="simple-sec">
-    <header class="sec-head">
-      <h3><SlidersHorizontal />Controls</h3>
-      <Help
-        label="Controls"
-        text="The main controls of this sound: each moves several of its knobs together. The board shows every knob."
-      />
-    </header>
-    <div class="knob-grid">
-      {#each macros as macro, i (macro.label)}
-        {@const share = macroShare(studio.patch, macro)}
-        <div class="knob" title={macro.help}>
-          <label for="{uid}-{i}">{macro.label}</label>
-          <Control
-            {studio}
-            label={macro.label}
-            id="{uid}-{i}"
-            value={share}
-            scale={SHARE}
-            text={fmt(share, '%')}
-            oninput={v => studio.setMacro(macro, v)}
-            onchange={() => studio.released()}
-          />
-          <output for="{uid}-{i}">{fmt(share, '%')}</output>
-          <p class="wired-line">{macro.help}</p>
-        </div>
-      {/each}
-    </div>
-  </section>
+  {#each sections as { key, head, items } (key)}
+    <section class="simple-sec">
+      <header class="sec-head">
+        <h3><head.icon />{head.title}</h3>
+        <Help label={head.title} text={head.help} />
+      </header>
+      <div class="knob-grid">
+        {#each items as { macro, i } (macro.label)}
+          {@const share = macroShare(studio.patch, macro)}
+          <div class="knob" title={macro.help}>
+            <label for="{uid}-{i}">{macro.label}</label>
+            <Control
+              {studio}
+              label={macro.label}
+              id="{uid}-{i}"
+              value={share}
+              scale={SHARE}
+              text={fmt(share, '%')}
+              oninput={v => studio.setMacro(macro, v)}
+              onchange={() => studio.released()}
+            />
+            <output for="{uid}-{i}">{fmt(share, '%')}</output>
+            <p class="wired-line">{macro.help}</p>
+          </div>
+        {/each}
+      </div>
+    </section>
+  {/each}
 {:else if knobs.length}
   <section class="simple-sec">
     <header class="sec-head">

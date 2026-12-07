@@ -562,63 +562,92 @@ const both = (prefixes, part, knob, from, end) => prefixes.map(p => to(`${p}${pa
 const CHIME = ['ding', 'dong'];
 const CHIME_ENVELOPES = ['-amp', '-beat-amp', '-partial-amp', '-high-amp', '-strike-amp'];
 
+/** the sections a board's Simple controls fall into, in this order, when it has too many for one list */
+export const MACRO_GROUP = { RUNNING: 'running', BODY: 'body', EXHAUST: 'exhaust', NOISE: 'noise' };
+
 const MACROS = {
   engine: [
     {
       label: 'idle pitch',
+      group: MACRO_GROUP.RUNNING,
       help: 'the firing rate at idle: low is a big engine',
       targets: [to('revs', KNOB.TO_MIN, 18, 45)],
     },
     {
       label: 'top pitch',
+      group: MACRO_GROUP.RUNNING,
       help: 'the firing rate flat out: an EPA tops out near 90 Hz, a Volvo near 250',
       targets: [to('revs', KNOB.TO_MAX, 80, 300)],
     },
     {
       label: 'brightness',
+      group: MACRO_GROUP.BODY,
       help: 'how far the throttle opens the sound',
       targets: [to('throttle', KNOB.TO_MAX, 700, 4000)],
     },
     {
       label: 'roughness',
+      group: MACRO_GROUP.RUNNING,
       help: 'how unevenly it runs, before any damage',
       targets: [to('damage', KNOB.TO_MIN, 0, 0.45)],
     },
-    { label: 'exhaust boom', help: 'the low resonance of the exhaust', targets: [to('boom-level', KNOB.GAIN, 0, 2)] },
-    { label: 'rasp', help: 'the exhaust’s higher, buzzing resonance', targets: [to('rasp-level', KNOB.GAIN, 0, 1.2)] },
+    {
+      label: 'exhaust boom',
+      group: MACRO_GROUP.EXHAUST,
+      help: 'the low resonance of the exhaust',
+      targets: [to('boom-level', KNOB.GAIN, 0, 2)],
+    },
+    {
+      label: 'rasp',
+      group: MACRO_GROUP.EXHAUST,
+      help: 'the exhaust’s higher, buzzing resonance',
+      targets: [to('rasp-level', KNOB.GAIN, 0, 1.2)],
+    },
     {
       label: 'combustion',
+      group: MACRO_GROUP.NOISE,
       help: 'the chuff of the explosions, louder with throttle',
       targets: [to('throttle-noise', KNOB.TO_MIN, 0, 0.15), to('throttle-noise', KNOB.TO_MAX, 0, 0.8)],
     },
-    { label: 'wind', help: 'wind and tyres at speed', targets: [to('speed', KNOB.TO_MAX, 0, 0.8)] },
+    {
+      label: 'wind',
+      group: MACRO_GROUP.NOISE,
+      help: 'wind and tyres at speed',
+      targets: [to('speed', KNOB.TO_MAX, 0, 0.8)],
+    },
     {
       label: 'wobble',
+      group: MACRO_GROUP.RUNNING,
       help: 'how unsteady the pitch and loudness are, most at idle: 0 is a machine',
       targets: [to('jitter-hz', KNOB.GAIN, 0, 4), to('jitter-swell', KNOB.GAIN, 0, 0.6)],
     },
     {
       label: 'exhaust pipe',
+      group: MACRO_GROUP.EXHAUST,
       help: 'the ring of the pipe, which makes it a car',
       targets: [to('pipe', KNOB.MIX, 0, 0.8)],
     },
     {
       label: 'grit',
+      group: MACRO_GROUP.BODY,
       help: 'the bite under load, louder with throttle',
       targets: [to('throttle-grit', KNOB.TO_MAX, 0, 1.2)],
     },
     {
       label: 'size',
+      group: MACRO_GROUP.BODY,
       help: 'a second engine a hair out of tune beside the first: 0 is one clean engine',
       targets: [to('unison-a-level', KNOB.GAIN, 0, 0.3), to('unison-b-level', KNOB.GAIN, 0, 0.3)],
     },
     {
       label: 'chest',
+      group: MACRO_GROUP.BODY,
       help: 'the low-mid weight a phone can still play, more with throttle',
       targets: [to('throttle-chest', KNOB.TO_MIN, 0, 0.3), to('throttle-chest', KNOB.TO_MAX, 0, 0.9)],
     },
     {
       label: 'crackle',
+      group: MACRO_GROUP.EXHAUST,
       help: 'the pops when you lift off at high revs',
       targets: [to('crackle-level', KNOB.GAIN, 0, 6)],
     },

@@ -1875,8 +1875,17 @@ button.tag {
   grid-column: 1 / -1;
   margin: 0 0 2px;
 }
+/* deleting reads as deleting: the alarm red, quiet until a pointer is on it */
 .panel-remove {
   margin-top: 8px;
+  border-color: rgba(229, 65, 45, 0.45);
+  color: #f08a7a;
+}
+@media (hover: hover) {
+  .btn.panel-remove:hover:not([disabled]) {
+    background: rgba(229, 65, 45, 0.16);
+    border-color: var(--alarm);
+  }
 }
 .node.selected {
   border-color: var(--gold);
