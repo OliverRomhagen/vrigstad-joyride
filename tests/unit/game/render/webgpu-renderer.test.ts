@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { NodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, NodeMaterial, PointsNodeMaterial } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { Sky } from '#game/render/sky';
+import { StreetLights } from '#game/render/street-lights';
 import { SunStreaks } from '#game/render/sun-streaks';
-import { portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
+import { holdOutputOff, portMeshes, portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
 import { DEFAULT_CLOUDS } from '#world/clouds';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
@@ -31,14 +32,38 @@ function stage() {
   return { scene, sky, lake, water, plain, custom };
 }
 
+describe('portMeshes (the map with ?lab=webgpu)', () => {
+  it('swaps the water for its TSL port and hides an unported shader, in a scene with no sky', () => {
+    const { lake, water, plain, custom } = stage();
+    const scene = new THREE.Scene();
+    scene.add(water, plain, custom);
+    const plainMaterial = plain.material;
+    expect(portMeshes(scene, [lake])).toEqual(['unported']);
+    expect(water.material).toBeInstanceOf(WaterNodeMaterial);
+    expect(plain.material).toBe(plainMaterial);
+    expect(custom.visible).toBe(false);
+  });
+});
+
 describe('portScene (?lab=webgpu)', () => {
   it('swaps the sky and the water for their TSL ports, and leaves ordinary materials to the renderer', () => {
     const { scene, sky, lake, water, plain } = stage();
     const plainMaterial = plain.material;
-    portScene(scene, sky, [lake], null);
+    portScene(scene, sky, [lake], null, null);
     expect(sky.mesh.material).toBeInstanceOf(NodeMaterial);
     expect(water.material).toBeInstanceOf(WaterNodeMaterial);
     expect(plain.material).toBe(plainMaterial);
+  });
+
+  it('draws every THREE.Points from a sprite under it, as WebGPU draws a point one pixel wide', () => {
+    const { scene, sky, lake } = stage();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const glow = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 1.4 }));
+    scene.add(glow);
+    portScene(scene, sky, [lake], null, null);
+    expect(glow.children).toHaveLength(1);
+    expect(glow.children[0]).toBeInstanceOf(THREE.Sprite);
   });
 
   it('swaps the sunlight streaks for their TSL port, keeps them drawn and frees their GLSL material', () => {
@@ -48,7 +73,7 @@ describe('portScene (?lab=webgpu)', () => {
     const glsl = streaks.quad.material,
       freed = vi.fn();
     glsl.addEventListener('dispose', freed);
-    expect(portScene(scene, sky, [lake], streaks)).toEqual(['unported']);
+    expect(portScene(scene, sky, [lake], streaks, null)).toEqual(['unported']);
     expect(streaks.quad.material).toBeInstanceOf(NodeMaterial);
     expect(streaks.quad.material.blending).toBe(THREE.CustomBlending);
     expect(streaks.quad.visible).toBe(true);
@@ -67,7 +92,7 @@ describe('portScene (?lab=webgpu)', () => {
       },
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(portScene(scene, sky, [lake], streaks)).toEqual(['the sunlight streaks', 'unported']);
+    expect(portScene(scene, sky, [lake], streaks, null)).toEqual(['the sunlight streaks', 'unported']);
     expect(streaks.quad.parent).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
     // a sunny frame after the failed port: the test hook must not report streaks that nothing draws
@@ -81,7 +106,7 @@ describe('portScene (?lab=webgpu)', () => {
 
   it('hides a mesh whose hand-written shader has no port, and names it', () => {
     const { scene, sky, lake, custom } = stage();
-    expect(portScene(scene, sky, [lake], null)).toEqual(['unported']);
+    expect(portScene(scene, sky, [lake], null, null)).toEqual(['unported']);
     expect(custom.visible).toBe(false);
   });
 
@@ -90,7 +115,7 @@ describe('portScene (?lab=webgpu)', () => {
     const glsl = sky.mesh.material,
       freed = vi.fn();
     glsl.addEventListener('dispose', freed);
-    portScene(scene, sky, [lake], null);
+    portScene(scene, sky, [lake], null, null);
     expect(freed).toHaveBeenCalledOnce();
     const node = water.material as unknown as WaterNodeMaterial,
       nodeFreed = vi.fn();
@@ -108,10 +133,110 @@ describe('portScene (?lab=webgpu)', () => {
       },
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(portScene(scene, sky, [lake], null)).toEqual(['sky', 'unported']);
+    expect(portScene(scene, sky, [lake], null, null)).toEqual(['sky', 'unported']);
     expect(sky.mesh.visible).toBe(false);
     expect(water.material).toBeInstanceOf(WaterNodeMaterial);
     expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
+
+describe('portScene: the street lamps (?lab=webgpu)', () => {
+  const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
+  function lamps(scene: THREE.Scene) {
+    const lights = new StreetLights({
+      scene,
+      doc,
+      emitters: [{ id: 'lamp-0', x: 0, y: 6.4, z: -1.25, footX: 0, footZ: 0, coneDeg: 120, rangeM: 18 }],
+      groundAt: () => 0,
+      luminaire: new THREE.MeshLambertMaterial(),
+    });
+    const pools = scene.children.find(o => o.name === 'street-lights:pools') as THREE.Mesh,
+      halos = scene.children.find(o => o.name === 'street-lights:halos') as THREE.Points;
+    return { lights, pools, halos };
+  }
+
+  it('swaps the pools and halos for node materials with their settings and frees the old ones', () => {
+    const { scene, sky, lake } = stage();
+    const { lights, pools, halos } = lamps(scene);
+    const oldPools = pools.material as THREE.MeshBasicMaterial,
+      oldHalos = halos.material as THREE.PointsMaterial,
+      freed = vi.fn();
+    oldPools.addEventListener('dispose', freed);
+    oldHalos.addEventListener('dispose', freed);
+    expect(portScene(scene, sky, [lake], null, lights)).toEqual(['unported']);
+    // the halos' port is drawn by the sprite hung under them, as WebGPU draws a point one pixel wide (sized-points.ts)
+    const pool = pools.material as MeshBasicNodeMaterial,
+      halo = (halos.children[0] as THREE.Sprite).material as PointsNodeMaterial;
+    expect(pool).toBeInstanceOf(MeshBasicNodeMaterial);
+    expect(halo).toBeInstanceOf(PointsNodeMaterial);
+    expect(pool.blending).toBe(THREE.AdditiveBlending);
+    expect(pool.polygonOffsetFactor).toBe(oldPools.polygonOffsetFactor);
+    expect(pool.map).toBe(oldPools.map);
+    expect(halo.size).toBe(oldHalos.size);
+    expect(halo.toneMapped).toBe(false);
+    // only that the override is there, not its maths: written against three r187's setupFog, re-check on a bump
+    expect(Object.hasOwn(pool, 'setupFog')).toBe(true); // its own fog, toward black
+    expect(Object.hasOwn(halo, 'setupFog')).toBe(true);
+    expect(freed).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the lamps as they were, and warns, when their port fails', () => {
+    const { scene, sky, lake } = stage();
+    const { pools, halos } = lamps(scene);
+    const before = pools.material;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    portScene(scene, sky, [lake], null, {
+      portMaterials: () => {
+        throw new Error('a setting the port expects is gone');
+      },
+    });
+    expect(pools.material).toBe(before);
+    // the halos are still drawn at their size, with three's own fog: a sprite made like their old material
+    expect(Object.hasOwn((halos.children[0] as THREE.Sprite).material, 'setupFog')).toBe(false);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+});
+
+describe('holdOutputOff (?lab=webgpu)', () => {
+  /** the two settings as WebGPURenderer starts with them, after the page's setUpRenderer */
+  function renderer() {
+    return {
+      toneMapping: THREE.ACESFilmicToneMapping as THREE.ToneMapping,
+      outputColorSpace: THREE.SRGBColorSpace as string,
+    };
+  }
+
+  it("turns the renderer's tone mapping and encoding off", () => {
+    const r = renderer();
+    holdOutputOff(r);
+    expect(r.toneMapping).toBe(THREE.NoToneMapping);
+    expect(r.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
+  });
+
+  it('ignores and warns about a later change, which would tone-map twice', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = renderer();
+    holdOutputOff(r);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    expect(r.toneMapping).toBe(THREE.NoToneMapping);
+    expect(r.outputColorSpace).toBe(THREE.LinearSRGBColorSpace);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  it('lets three save and restore them around a pass of its own, with no warning', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = renderer();
+    holdOutputOff(r);
+    const saved = { toneMapping: r.toneMapping, outputColorSpace: r.outputColorSpace };
+    r.toneMapping = THREE.NoToneMapping;
+    r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    r.toneMapping = saved.toneMapping;
+    r.outputColorSpace = saved.outputColorSpace;
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 });
@@ -128,14 +253,14 @@ describe('startOnCanvas (?lab=webgpu)', () => {
   it('keeps the canvas when the renderer starts', async () => {
     const { canvas, replaceWith } = stubCanvas();
     const gpu = {} as WebGPUStart;
-    expect(await startOnCanvas(canvas, '', async () => gpu)).toEqual({ gpu, canvas });
+    expect(await startOnCanvas(canvas, '', true, async () => gpu)).toEqual({ gpu, canvas });
     expect(replaceWith).not.toHaveBeenCalled();
   });
 
   it("warns and puts a fresh canvas in the old one's place when the renderer cannot start", async () => {
     const { canvas, fresh, replaceWith } = stubCanvas();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const result = await startOnCanvas(canvas, '', async () => {
+    const result = await startOnCanvas(canvas, '', true, async () => {
       throw new Error('no adapter');
     });
     expect(result.gpu).toBeNull();
@@ -156,7 +281,7 @@ describe('startOnCanvas (?lab=webgpu)', () => {
     const late = new Promise<WebGPUStart>(resolve => {
       finish = resolve;
     });
-    const result = await startOnCanvas(canvas, '', () => late, 10);
+    const result = await startOnCanvas(canvas, '', true, () => late, 10);
     expect(result).toEqual({ gpu: null, canvas: fresh });
     finish({ renderer: { dispose } } as unknown as WebGPUStart);
     await late;

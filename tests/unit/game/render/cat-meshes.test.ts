@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { BoxPart } from '../../../../src/game/box-part';
-import { CAT_COLS, type CatCar, catParts } from '../../../../src/game/cats';
-import { CatMeshes, catMesh } from '../../../../src/game/render/cat-meshes';
-import { Smoothing } from '../../../../src/game/render/smoothing';
+import type { BoxPart } from '#game/box-part';
+import { CAT_COLS, type CatCar, catParts } from '#game/cats';
+import { CatMeshes, catMesh } from '#game/render/cat-meshes';
+import { Smoothing } from '#game/render/smoothing';
 import { colony, run } from '../cat-colony';
 
 // the colony's cats drawn on flat ground at y = 0, each car's mesh standing where the car is
@@ -66,7 +66,7 @@ describe('drawing the cats', () => {
 
   for (const [type, y, seen] of [
     ['epa', 0.77, true],
-    ['traktor', 2.72, true],
+    ['traktor', 2.75, true],
     ['volvo', 0.8, false],
   ] as const) {
     it(`seats your cat on the ${type}'s mesh, ${y} m up, ${seen ? 'in sight' : 'hidden behind the glass'}`, () => {

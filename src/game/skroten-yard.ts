@@ -70,7 +70,7 @@ export const HUT = { u: -13, v: 7, w: 7, d: 3 } as const;
 /** Two containers side by side, and one on top across them, in the corner past the workshop's door. */
 export const CONTAINERS = { u: 35.4, v: 4.6, w: 6.1, d: 2.45 } as const;
 
-/** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor, which has no model of its own. */
+/** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor by its type, which picks its model (its wreck keeps the simple shape). */
 export const YARD_CAR_MODELS = ['volvo240', 'saab900', 'xc70', 'impala1970', 'micra-k11', 'duett-epa'] as const;
 export type YardCarModel = (typeof YARD_CAR_MODELS)[number] | 'traktor';
 export interface YardCar {
@@ -193,8 +193,10 @@ export interface YardLayout {
 }
 
 /** A point of the yard's frame in world coordinates. */
-export function yardToWorld(u: number, v: number) {
-  return { x: YARD_GATE.x + u * ALONG.x + v * INTO.x, z: YARD_GATE.z + u * ALONG.z + v * INTO.z };
+export function yardToWorld(u: number, v: number, out = { x: 0, z: 0 }) {
+  out.x = YARD_GATE.x + u * ALONG.x + v * INTO.x;
+  out.z = YARD_GATE.z + u * ALONG.z + v * INTO.z;
+  return out;
 }
 
 /** A world point in the yard's frame. */
@@ -406,7 +408,7 @@ export const TRACTORS = [
   // two old tractors: a broken red one among the wrecks, leaning where its wheel came off, and a green one that still runs, for sale
   // at the workshop's end of the front row of cars, in line with them
   { u: -15, v: 42, turn: 0.4, colour: '#8a2f2a', broken: true },
-  { u: 13.9, v: 20, turn: Math.PI, colour: '#4f7a34', broken: false },
+  { u: 13.9, v: 20, turn: Math.PI, colour: '#367c2b', broken: false }, // the type's only paint, so Plåt-Pelle offers no respray its baked-paint model can't show
 ];
 
 /**

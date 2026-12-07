@@ -1,6 +1,7 @@
-/* What every page of the wiki shares: the colours and fonts, the page's ground, text, and the few classes more than one
-   component uses. A component's own look is in its own <style>, which Svelte keeps to that component.
-   The poster's look, as on the marketing page (#171): sky over a dark road, cream and gold.
+/* What every page of the site shares, the wiki and the marketing page alike: the colours and fonts, the page's ground,
+   text, the village's sign, and the few classes more than one component uses. A component's own look is in its own
+   <style>, which Svelte keeps to that component. The poster's look (#171): sky over a dark road, cream and gold. Each page
+   paints its own sky, the wiki at nightfall and the marketing page by day, and takes every other colour from here (#440).
    Sizes of text are in rem, so they follow the size the reader has set in their browser. */
 :root {
   --sky-1: #f3c98b;
@@ -11,7 +12,7 @@
   --ground: #101116; /* the village at nightfall and the ground under it, at the foot of the page */
   --cream: #f4ecd8;
   --muted: #b8b09c;
-  --gold: #e8b44a;
+  --gold: #f2c230; /* a Swedish road sign's yellow */
   --sign-blue: #0b5aa2; /* a Swedish place-name sign: white letters and border on blue */
   --glass: #1d1f24cc; /* a dark pane over the sky or a scene */
   --hairline: #ffffff2a; /* a pane's edge */
@@ -20,7 +21,7 @@
   --font: "Barlow Condensed", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
   /* hand-painted signs, such as Skroten's gate: the display font until the game has a handwritten one */
   --hand: var(--font);
-  --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --body: "Barlow", system-ui, sans-serif; /* running text, as in the game (src/fonts/barlow.ts, #75) */
   color-scheme: dark;
 }
 * {
@@ -35,7 +36,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color: var(--cream);
-  /* 17px at the browser's usual size: reference text beside a sidebar and tables, in a wide system font, about 70 letters a line */
+  /* 17px at the browser's usual size: reference text beside a sidebar and tables; .prose keeps a line to about 70 letters */
   font: 1.0625rem / 1.6 var(--body);
   /* the sky fades into the road on an eased curve, many stops so it has no visible edge, with a dusk tint that lingers. From
      the sidebar's first heading (about 115px) down it is dark enough for small muted text at WCAG AA (4.5:1) */
@@ -123,6 +124,76 @@ h2 {
 :is(h2, h3)[id],
 :target {
   scroll-margin-top: 5.5rem;
+}
+
+/* ---------- the village's sign: the site's name, on every page ---------- */
+/* one tag in two halves, like a badge: the village's sign, then what this is ("wiki", "joyride"). A flex row, so the space
+   between the two words stays in the page for a screen reader and takes no room, and both halves are one height. */
+.brand {
+  display: inline-flex;
+  font: 700 1.75rem / 1 var(--font);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cream);
+  text-decoration: none;
+  white-space: nowrap;
+  --round: 5px; /* the tag's outer corners; where the halves meet they are square */
+  border-radius: var(--round);
+  /* a faint edge round the whole tag: when the header goes dark under it, the dark half would lose its own */
+  box-shadow: 0 0 0 1px var(--hairline);
+}
+/* The two words stand on one baseline. Both halves are one line of the tag's own size, with the same room over and under:
+   less over than under, so the capital V stands in the middle of the tag's height and the g's tail hangs into the room
+   below it. */
+.brand :is(span, b) {
+  position: relative;
+  display: block;
+  padding: 0.15em 0.42em 0.25em;
+}
+/* the village's name as the sign at its edge, as you drive in: blue, a white border inside its edge, the name in white */
+.brand span {
+  letter-spacing: 0.03em;
+  text-transform: none;
+  color: #fff;
+  background: var(--sign-blue);
+  border-radius: var(--round) 0 0 var(--round);
+}
+/* The tag's white line, a little inside its edge. The sign's runs all the way round it, down the side where the halves
+   meet too; the second half's has no side there and joins onto it, so one line stands between them, not two. */
+.brand :is(span, b)::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 1.5px solid #fff;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.brand span::after {
+  right: 0;
+  border-radius: 3px 0 0 3px;
+}
+.brand b::after {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 3px 3px 0;
+}
+/* the second word on the road's dark: cream straight on a sky reads too faint (2.2:1 on the wiki's orange). In capitals as
+   tall as the name's V, on its baseline. Less room before it than after: a W or a J leans away from what is before it,
+   and looks further off than it is. */
+.brand b {
+  font-weight: inherit;
+  color: var(--cream);
+  background: var(--road);
+  padding-left: 0.3em;
+  border-radius: 0 var(--round) var(--round) 0;
+}
+/* a phone: the sign gives way before the page does, on both the wiki and the front page */
+@media (width <= 47.5em) {
+  .brand {
+    font-size: 1.375rem;
+    min-width: 0;
+    overflow: hidden;
+  }
 }
 
 /* ---------- text ---------- */

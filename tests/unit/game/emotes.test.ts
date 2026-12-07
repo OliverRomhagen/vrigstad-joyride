@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
+import { Commands } from '#game/commands';
 import {
   EMOTES,
   EmoteId,
@@ -8,7 +8,7 @@ import {
   registerEmoteCommand,
   startEmote,
   stepEmote,
-} from '../../../src/game/emotes';
+} from '#game/emotes';
 
 const onFoot = (): Emoting => ({ emote: null });
 

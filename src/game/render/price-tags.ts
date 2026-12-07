@@ -2,7 +2,7 @@
 // before you press E from either end. It reads the cars' saleKr and never changes it. A ray finds the glass, so the cards fit every model
 // and the simple shapes alike.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
+import { makeRnd } from '#world/random';
 import type { RenderedCar } from './car-meshes';
 
 const CARD_W_M = 0.58,
@@ -220,7 +220,7 @@ function visibleTop(shape: THREE.Object3D, deep: boolean) {
   return _box.max.y;
 }
 
-// a model's visible windows (every car model has a glass_envelope); null if it has none, and the rays go to the whole model
+// a model's visible windows (every car model but the tractor's has a glass_envelope); null if it has none, and the rays go to the whole model
 function glassOf(shape: THREE.Object3D) {
   const glass: THREE.Object3D[] = [];
   shape.traverseVisible(o => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  boundaryKeep,
   type Car,
   type CarForSale,
   CarMode,
@@ -11,17 +12,18 @@ import {
   type TrafficCar,
   TURBO_AT,
   WHEEL,
-} from '../../../src/game/cars';
-import { Commands } from '../../../src/game/commands';
-import { CRASH_COOL_S, DMG_MAX } from '../../../src/game/health';
-import { WHEEL_NODES } from '../../../src/game/render/vehicle-registry';
-import { UPGRADES } from '../../../src/game/sim/upgrades';
-import { type CarType, specFor } from '../../../src/game/sim/vehicle-spec';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '../../../src/world/data';
-import { makeRnd } from '../../../src/world/random';
-import { RoadNetwork } from '../../../src/world/roads';
-import { Water } from '../../../src/world/water';
+} from '#game/cars';
+import { Commands } from '#game/commands';
+import { CRASH_COOL_S, DMG_MAX } from '#game/health';
+import { WHEEL_NODES } from '#game/render/vehicle-registry';
+import { UPGRADES } from '#game/sim/upgrades';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
+import { makeRnd } from '#world/random';
+import { RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
 import { centred, makeWorld, square } from '../world/fixture';
 
 const DT = 1 / 60;
@@ -36,7 +38,11 @@ function car(type: CarType, x: number, z: number, h: number, mode: CarMode): Car
   return newCar(type, x, z, h, mode, T, T.cols[0]!);
 }
 
-function fleet(world: Partial<WorldData> = { r: [MAIN_ROAD] }, canPark = (_x: number, _z: number) => true) {
+function fleet(
+  world: Partial<WorldData> = { r: [MAIN_ROAD] },
+  canPark = (_x: number, _z: number) => true,
+  boundariesTouching = (_x: number, _z: number, _r: number) => 0,
+) {
   const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
   const base = makeRnd(1);
@@ -75,6 +81,7 @@ function fleet(world: Partial<WorldData> = { r: [MAIN_ROAD] }, canPark = (_x: nu
       log.rammed.push(o);
     },
     canPark,
+    boundariesTouching,
     player,
     inCar: false,
   });
@@ -535,26 +542,51 @@ describe('the car command', () => {
     expect(log.models.at(-1)).toBe('volvo240');
     expect(log.colours.at(-1)).toBeUndefined(); // addCar rolls one of the type's own
     c.run('car traktor');
-    expect(log.models.at(-1)).toBeNull(); // the tractor has no model of its own, and rolls for none
+    expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
 
   it('parks a car of that model in that paint', () => {
     const { log, c } = withCommand();
-    expect(c.run('car traktor guldmetallic')).toBe(
-      'Parked a ' + specFor('traktor').name + ' in guldmetallic next to you.',
+    expect(c.run('car volvo240 guldmetallic')).toBe(
+      'Parked a ' + specFor('volvo').name + ' in guldmetallic next to you.',
     );
-    expect(log.models.at(-1)).toBeNull();
+    expect(log.models.at(-1)).toBe('volvo240');
     expect(log.colours.at(-1)).toBe('#d9c25a');
   });
 
   it('rolls the model when only a paint is given, and both when neither is', () => {
     const { log, c } = withCommand();
     c.run('car guldmetallic');
-    expect(['volvo240', null]).toContain(log.models.at(-1));
+    expect(['volvo240', undefined]).toContain(log.models.at(-1)); // traktor, a type: main.ts picks one of its models
     expect(log.colours.at(-1)).toBe('#d9c25a');
     c.run('car');
     expect(log.models).toHaveLength(2);
     expect(log.colours.at(-1)).toBeUndefined();
+  });
+
+  it('gives the tractor no paint but its own, and rolls a model that takes the paint (#662)', () => {
+    const { log, c } = withCommand();
+    expect(c.run('car traktor guldmetallic')).toBe('The ' + specFor('traktor').name + ' comes in one paint only.');
+    expect(log.models).toEqual([]);
+    for (let k = 0; k < 20; k++) c.run('car guldmetallic');
+    expect(log.models.every(m => m === 'volvo240')).toBe(true); // never the tractor, which can't wear it
+  });
+
+  it('rolls a type once, not again for its model, when both are on the list (#662)', () => {
+    const f = fleet(undefined),
+      c = new Commands();
+    f.cars.registerCommands(
+      c,
+      new Map([...MODELS, ['jd6820', 'traktor']]),
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+      id => (id === 'jd6820' ? 'John Deere 6820' : undefined),
+    );
+    for (let k = 0; k < 30; k++) c.run('car');
+    expect(f.log.models).not.toContain('jd6820'); // the tractor comes as its type, which picks its model
+    expect(c.run('car jd6820')).toContain('Parked'); // named, it still parks
+    expect(c.run('car jd6820 guldmetallic')).toBe('The John Deere 6820 comes in one paint only.'); // the model asked for, by name
   });
 
   it("takes the car's own of the paints a name shares", () => {
@@ -576,10 +608,10 @@ describe('the car command', () => {
   it('says in help that the order is free, and names the models and the paints apart', () => {
     expect(withCommand().c.run('help car')).toBe(
       'car [model] [paint]: park a car next to you\n' +
-        '  - model (optional): traktor|volvo240 (traktor is a car type with no models)\n' +
+        '  - model (optional): traktor|volvo240 (traktor is a car type, which picks its model)\n' +
         '  - paint (optional): guldmetallic|röd\n' +
         'Give both in either order, or one, or neither: what is left out is randomized.\n' +
-        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car traktor guldmetallic',
+        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic',
     );
   });
 
@@ -621,6 +653,54 @@ describe("Skroten's lot", () => {
     const sold = cars.cars.pop()!;
     cars.replaceSold(sold, { x: 0, z: 0 });
     expect(cars.cars.length).toBe(1);
+  });
+});
+
+describe('hedges, fences and walls round the plots', () => {
+  // a hedge across the main road at z 700, and a stone wall along its middle from z 600 to 500
+  const index = new BoundaryIndex([
+    { kind: BoundaryKind.HEDGE, p: [-20, 700, 20, 700], inward: 1 },
+    { kind: BoundaryKind.WALL, p: [0, 600, 0, 500], inward: 1 },
+  ]);
+  const touching = (x: number, z: number, r: number) => index.touching(x, z, r);
+
+  it('lets a car through a hedge, losing some speed, never pushed out', () => {
+    const { cars, log } = fleet(undefined, undefined, touching);
+    const c = car('volvo', 0, 720, 0, CarMode.PLAYER);
+    c.v = 14; // 50 km/h, north, on the throttle through the hedge at z 700
+    driveFor(cars, c, 2, 1, 0, false);
+    const free = car('volvo', 300, 720, 0, CarMode.PLAYER);
+    free.v = 14;
+    driveFor(cars, free, 2, 1, 0, false);
+    expect(c.z).toBeLessThan(690); // through
+    expect(c.v).toBeLessThan(free.v);
+    expect(c.v).toBeGreaterThan(free.v * 0.75); // on the throttle, it keeps most
+    expect(log.crashes).toEqual([]);
+  });
+
+  it('slows a car that drives into a hedge from its street side too', () => {
+    // the same hedge, its plot to the north: the car at z 720 comes at it from the street
+    const street = new BoundaryIndex([{ kind: BoundaryKind.HEDGE, p: [-20, 700, 20, 700], inward: -1 }]);
+    const { cars } = fleet(undefined, undefined, (x, z, r) => street.touching(x, z, r));
+    const c = car('volvo', 0, 720, 0, CarMode.PLAYER);
+    c.v = 14;
+    driveFor(cars, c, 2, 1, 0, false);
+    const free = car('volvo', 300, 720, 0, CarMode.PLAYER);
+    free.v = 14;
+    driveFor(cars, free, 2, 1, 0, false);
+    expect(c.z).toBeLessThan(690);
+    expect(c.v).toBeLessThan(free.v);
+  });
+
+  it('keeps more of a car’s speed along a hedge than another car or a house would, and the hardest kind wins', () => {
+    const body = (z: number) => car('volvo', 0, z, 0, CarMode.PLAYER);
+    const inHedge = boundaryKeep(body(700), touching),
+      onWall = boundaryKeep(body(550), touching);
+    expect(inHedge).toBeGreaterThan(0.05); // car against car
+    expect(inHedge).toBeLessThan(1);
+    expect(onWall).toBeLessThan(inHedge); // a stone wall is harder
+    expect(onWall).toBeGreaterThan(0.05);
+    expect(boundaryKeep(body(800), touching)).toBe(1);
   });
 });
 

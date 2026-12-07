@@ -38,7 +38,12 @@ function volvo(h = 0, x = 0, z = 0) {
   return { car, sprung, body };
 }
 
-function cockpit(car: RenderedCar, inCar = true, clipGroup: CockpitDeps['clipGroup'] = null) {
+function cockpit(
+  car: RenderedCar,
+  inCar = true,
+  clipGroup: CockpitDeps['clipGroup'] = null,
+  modelCab?: CockpitDeps['modelCab'],
+) {
   const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.8, 4200);
   const game = { inCar, pcar: car };
   const view = { lookOff: 0, camPitch: 0.34 };
@@ -68,6 +73,7 @@ function cockpit(car: RenderedCar, inCar = true, clipGroup: CockpitDeps['clipGro
     doc,
     hour: 13.5,
     repaint: c => repainted.push(c),
+    modelCab,
   });
   return { k, camera, game, view, renderer, repainted };
 }
@@ -92,6 +98,43 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     expect(eye.z).toBeGreaterThan(-0.85); // behind the windscreen's foot, ahead of the rear window
     expect(eye.z).toBeLessThan(1.36);
     expect(camera.getWorldDirection(new THREE.Vector3()).z).toBeCloseTo(-1, 1); // looking ahead: -z, as the model faces
+  });
+
+  it('sits you in the cab the registry measured, in a model with no glass of its own, as the John Deere has none (#662)', () => {
+    const { car, sprung, body } = volvo();
+    for (const g of body.getObjectsByProperty('isMesh', true)) if (g.name.startsWith('glass')) g.name = 'trim';
+    const cab = {
+      glass: [
+        [-0.3, 1.95],
+        [1.45, 1.95],
+        [1.45, 2.62],
+        [-0.3, 2.62],
+      ],
+      gw: 1.8,
+    };
+    const { k, camera } = cockpit(car, true, null, () => cab);
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    const eye = inFrameOf(sprung, camera.position);
+    expect(eye.y).toBeCloseTo(2.42, 2); // 0.2 m under the cab's roof
+    expect(eye.z).toBeGreaterThan(-0.3); // behind its windscreen, ahead of its rear glass
+    expect(eye.z).toBeLessThan(1.45);
+  });
+
+  it('stays behind a model with neither glass nor a measured cab, and looks for one only once', () => {
+    const { car, body } = volvo();
+    let searched = 0;
+    for (const g of body.getObjectsByProperty('isMesh', true)) if (g.name.startsWith('glass')) g.name = 'trim';
+    const { k } = cockpit(car, true, null, () => {
+      searched++;
+      return undefined;
+    });
+    k.toggle();
+    k.update();
+    k.update();
+    expect(k.inside).toBe(false);
+    expect(searched).toBe(1);
   });
 
   it('finds the same seat in a turned car', () => {

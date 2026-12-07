@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { esc, MenuPlate, type MenuPlateDeps, menuOwnsKey } from '../../../src/game/menu';
-import type { MenuItem, Pet } from '../../../src/game/pets';
+import { esc, MenuPlate, type MenuPlateDeps, menuOwnsKey, menuSharesKey } from '#game/menu';
+import type { MenuItem, Pet } from '#game/pets';
 
 // Node has no DOM, so the plate gets a stub that carries only what the plate touches: the buttons it writes into its HTML,
 // the title it puts the name field after, and what it contains.
@@ -128,6 +128,28 @@ describe('MenuPlate', () => {
     expect(picked).toEqual(['no']);
   });
 
+  it("picks nothing on a number key's repeat, held since before the menu opened", () => {
+    const { menu, kmenu } = plate(),
+      picked: string[] = [];
+    menu.openMenu('cat', 'Katt', YES_NO, k => picked.push(k));
+    // a control that shares the key keeps it held: its repeats reach the menu first, and are kept from the game
+    expect(menu.menuKey(Object.assign(key('Digit1'), { repeat: true }))).toBe(true);
+    expect(picked).toEqual([]);
+    expect(kmenu.hidden).toBe(false);
+    menu.menuKey(key('Digit1'));
+    expect(picked).toEqual(['yes']);
+  });
+
+  it('picks nothing in the next menu on the repeat of the key that opened it', () => {
+    const { menu, kmenu } = plate(),
+      picked: string[] = [];
+    menu.openMenu('pets', 'Dina djur', YES_NO, () => menu.openMenu('pets', 'Misse', YES_NO, k => picked.push(k)));
+    menu.menuKey(key('Numpad1')); // opens the pet's menu
+    menu.menuKey(Object.assign(key('Numpad1'), { repeat: true }));
+    expect(picked).toEqual([]);
+    expect(kmenu.hidden).toBe(false);
+  });
+
   it('stays open, with the cursor free, when a choice opens the next menu', () => {
     const { menu, kmenu, calls, game } = plate(),
       picked: string[] = [];
@@ -199,6 +221,20 @@ describe('MenuPlate', () => {
     expect(calls.some(c => c.startsWith('toast'))).toBe(true);
   });
 
+  it('keeps a key held since before the name field opened from typing in it', () => {
+    const { menu, field } = plate(),
+      { p } = pet('Misse');
+    menu.openRename(p);
+    const held = Object.assign(key('Digit3', field()), { repeat: true });
+    expect(menu.menuKey(held)).toBe(true);
+    expect(held.prevented).toBe(true); // the browser doesn't type it
+    // a key pressed in the field types as it's held
+    menu.menuKey(key('KeyS', field()));
+    const typed = Object.assign(key('KeyS', field()), { repeat: true });
+    menu.menuKey(typed);
+    expect(typed.prevented).toBe(false);
+  });
+
   it('cancels a rename on Esc, and ignores a blank name', () => {
     const { menu, kmenu, calls, field } = plate(),
       { p, renamed } = pet('Misse');
@@ -240,11 +276,15 @@ describe('MenuPlate', () => {
 });
 
 describe('menuOwnsKey', () => {
-  it('names every key the plate uses, so a control can’t take one', () => {
-    // a number key closes the menu it picks in, and its next repeat would press a control on it
-    for (const code of ['Digit1', 'Digit9', 'Numpad1', 'Numpad9', 'Enter', 'NumpadEnter', 'Escape', 'KeyP'])
-      expect(menuOwnsKey(code), code).toBe(true);
-    for (const code of ['Digit0', 'Numpad0', 'KeyX', 'F1']) expect(menuOwnsKey(code), code).toBe(false); // no option 0
+  it('names every key the plate keeps, open or not, so a control can’t take one', () => {
+    for (const code of ['Enter', 'NumpadEnter', 'Escape', 'KeyP']) expect(menuOwnsKey(code), code).toBe(true);
+    for (const code of ['Digit1', 'Numpad9', 'KeyX', 'F1']) expect(menuOwnsKey(code), code).toBe(false);
+  });
+  it('shares the number keys, which pick an option only while a menu is open', () => {
+    // a number key closes the menu it picks in, and its next repeat would press a control on it: only a control that
+    // ignores repeats may share one
+    for (const code of ['Digit1', 'Digit9', 'Numpad1', 'Numpad9']) expect(menuSharesKey(code), code).toBe(true);
+    for (const code of ['Digit0', 'Numpad0', 'Enter', 'KeyP']) expect(menuSharesKey(code), code).toBe(false); // no option 0
   });
 });
 

@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts passes in the menus' key handling and what each key or button does. Turning
 // this into one set of intents (throttle / steer / brake / action) for keyboard, touch and gamepad is #50. Until then a
 // module that needs a key or a button of its own adds a control (`addControl`, below) and never listens itself (rule 3).
-import { clamp } from '../world/math';
+import { clamp } from '#world/math';
 
 const KEYMAP: Record<string, Key> = {
   KeyW: 'up',
@@ -65,6 +65,9 @@ export interface ControlSpec {
   mouseButton?: MouseButton; // counts only while the mouse is locked on the game: the click that locks it never presses
   press?(): void; // at each fresh press of a key or a button of it: twice when two of them are pressed together,
   release?(): void; // and this once, when the last of them is let go. Don't count one against the other
+  // a key's repeats don't press it: only a key that goes down in the game does, never one held since a menu took
+  // it. Such a control may share the keys the menus use only while open (InputDeps.keyShared)
+  ignoresRepeats?: boolean;
 }
 /** A control a module added with `Input.addControl`. */
 export interface Control {
@@ -101,6 +104,9 @@ export interface InputDeps {
   // Whether the menus or the dev console use this key, open or not: a control can't take it. A menu's key closes the
   // menu, and its next repeat would press a control on it
   keyTaken(code: string): boolean;
+  // Whether the menus use this key only while one is open, such as a number picking an option: a control that
+  // ignores repeats may take it too, as the menu sees it first while open and its repeats then press nothing
+  keyShared(code: string): boolean;
   action(): void; // E, F, Enter or the touch action button
   respawn(): void; // R
   rain(): void; // L: låt det regna
@@ -140,8 +146,12 @@ class HeldControl implements Control {
     return this.holders.size > 0;
   }
 
-  take(by: string | object) {
-    if (this.holders.has(by) || !this.playing()) return;
+  get ignoresRepeats() {
+    return !!this.spec.ignoresRepeats;
+  }
+
+  take(by: string | object, isRepeat = false) {
+    if (this.holders.has(by) || !this.playing() || (isRepeat && this.spec.ignoresRepeats)) return;
     this.holders.add(by);
     this.spec.press?.();
   }
@@ -199,8 +209,9 @@ export class Input {
       } else if (command) {
         if (!e.repeat || command === 'respawn') this.g[command]();
       }
-      // a repeat too: a key held since before Start or a menu closed then presses the control, as it moves the player
-      else if (!e.ctrlKey && !e.metaKey && !e.altKey) this.byCode.get(e.code)?.take(e.code);
+      // a repeat too: a key held since before Start or a menu closed then presses the control, as it moves the player,
+      // unless the control ignores repeats
+      else if (!e.ctrlKey && !e.metaKey && !e.altKey) this.byCode.get(e.code)?.take(e.code, e.repeat);
     });
     win.addEventListener('keyup', ev => {
       const code = (ev as KeyboardEvent).code,
@@ -431,6 +442,8 @@ export class Input {
       if (MODIFIER_KEYS.test(code)) throw new Error(`Input: ${code} is a modifier, which can't hold a control`);
       if (KEYMAP[code] || GAME_KEYS[code] || this.g.keyTaken(code) || this.byCode.has(code))
         throw new Error(`Input: ${code} is already taken`);
+      if (this.g.keyShared(code) && !bound.ignoresRepeats)
+        throw new Error(`Input: ${code} is the menus' while one is open, so its control must ignore repeats`);
     }
     if (this.mouseMask & bound.mouseButton)
       throw new Error(`Input: mouse button ${bound.mouseButton} is already taken`);

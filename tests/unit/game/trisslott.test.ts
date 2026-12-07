@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { brokeLine, TRISS_KR, TRISS_PLAN, TRISS_TICKETS } from '../../../src/game/economy';
-import { BIG_WIN_KR, TEMPER_LINES, Trisslott, temper, trisslottSeed } from '../../../src/game/trisslott';
-import { makeRnd } from '../../../src/world/random';
+import { brokeLine, TRISS_KR, TRISS_PLAN, TRISS_TICKETS } from '#game/economy';
+import { BIG_WIN_KR, TEMPER_LINES, Trisslott, temper, trisslottSeed } from '#game/trisslott';
+import { makeRnd } from '#world/random';
 
 // Every ticket loses unless `roll` is set (0 wins the smallest prize, see trissPrize); the clock is moved by hand.
 function lotto(roll = 0.5, kr = 1000) {

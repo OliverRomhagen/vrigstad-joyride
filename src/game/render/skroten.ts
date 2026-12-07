@@ -2,10 +2,8 @@
 // the containers, the cars and the scrap heaps, the arrow signs by the road, and Plåt-Pelle, who turns to watch you come.
 // The layout comes from skroten-yard.ts; the static parts are baked into one mesh, so the yard costs a handful of draw calls.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
-import { col, srgb } from '../../world/three-legacy';
-import type { BoxPart } from '../box-part';
-import { SKROTEN_HOURS } from '../opening-hours';
+import type { BoxPart } from '#game/box-part';
+import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
   CONTAINERS,
   FENCE_PANEL_M,
@@ -29,7 +27,9 @@ import {
   type YardLayout,
   yardFloorAt,
   yardToWorld,
-} from '../skroten-yard';
+} from '#game/skroten-yard';
+import { makeRnd } from '#world/random';
+import { col, srgb } from '#world/three-legacy';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
 import { HAND_FONT } from './price-tags';
@@ -407,12 +407,12 @@ export class SkrotenMeshes {
 
   /**
    * Turns Plåt-Pelle towards you while you are near, swaps the yard's cars for their models as you come, and slides the gate's leaf:
-   * `shut` is 0 open (the leaf is put away), 1 shut.
+   * `closedShare` is how far the gate has slid across: 0 open (the leaf is put away), 1 shut.
    */
-  update(dt: number, you: { x: number; z: number }, shut = 0) {
-    this.leaf.visible = shut > 0;
-    this.leaf.position.x = -2 * YARD.gateHalf * (1 - shut);
-    this.leaf.position.y = -this.leafDropM * (1 - shut); // the ground slopes evenly along the fence
+  update(dt: number, you: { x: number; z: number }, closedShare = 0) {
+    this.leaf.visible = closedShare > 0;
+    this.leaf.position.x = -2 * YARD.gateHalf * (1 - closedShare);
+    this.leaf.position.y = -this.leafDropM * (1 - closedShare); // the ground slopes evenly along the fence
     const fromMiddle = Math.hypot(you.x - this.middle.x, you.z - this.middle.z);
     if (this.loadNear && fromMiddle < CAR_LOAD_M) {
       this.loadNear();
@@ -1002,11 +1002,17 @@ function board(
   c.fillText(text, W / 2, H * (arrow ? 0.32 : around ? 0.55 : 0.54));
   if (around) {
     const half = c.measureText(text).width / 2, // the small lines keep to the big one's ends
-      small = 'bold ' + Math.round(H * 0.17) + 'px sans-serif';
-    c.font = 'bold ' + Math.round(H * 0.21) + 'px ' + HAND_FONT;
+      room = W / 2 + half - 12; // from either end to the far side of the frame, with the big text's margin
+    // a small line longer than the room it has, such as longer hours, is shrunk to fit as the big one is
+    const fitted = (line: string, px: number, family: string) => {
+      c.font = 'bold ' + px + 'px ' + family;
+      const fits = room / c.measureText(line).width;
+      if (fits < 1) c.font = 'bold ' + Math.floor(px * fits) + 'px ' + family;
+    };
+    fitted(around[0], Math.round(H * 0.21), HAND_FONT);
     c.textAlign = 'left';
     c.fillText(around[0], W / 2 - half, H * 0.235);
-    c.font = small;
+    fitted(around[1], Math.round(H * 0.17), 'sans-serif');
     c.textAlign = 'right';
     c.fillText(around[1], W / 2 + half, H * 0.825);
   }

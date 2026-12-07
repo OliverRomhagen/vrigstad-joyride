@@ -177,7 +177,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('places street lamps, benches and bins and reports them on the hook, also in the debug view', async ({
+  test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
@@ -194,6 +194,18 @@ test.describe('game (index.html)', () => {
     expect(f.meshes).toBeGreaterThan(0);
     expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 6 cells
     expect(f.debug).toBe(true);
+    // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
+    // are built after the first frame
+    await expect.poll(async () => (await state(page)).plots.ready).toBe(true);
+    const { plots: p } = await state(page);
+    expect(p.plots).toBeGreaterThan(400);
+    expect(p.driveways.mapped + p.driveways.generated).toBeGreaterThan(0.95 * p.plots);
+    for (const k of ['hedge', 'picket', 'board', 'wall', 'mesh']) expect(p.boundaryM[k]).toBeGreaterThan(0); // mesh: round industrial land
+    expect(p.meshes).toBeGreaterThan(0);
+    // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
+    // 1100 touch 12 × 10
+    expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
+    expect(p.debug).toBe(false);
     await page.locator('#go').click();
     await frames(page, 5);
     await page.screenshot({ path: testInfo.outputPath('game-furniture-debug.png') });
@@ -312,7 +324,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
     await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
-    expect((await state(page)).skroten).toEqual({ open: true, gateShut: 0 });
+    expect((await state(page)).skroten).toEqual({ open: true, gateClosedShare: 0 });
     await expect(page.locator('#hp')).toHaveAttribute('aria-valuenow', '100'); // full health
     expect(await state(page)).toMatchObject({ hp: 100, carDmg: null });
 
@@ -869,7 +881,8 @@ test.describe('game (index.html)', () => {
     const begun = s => s.night > 0 || s.hour < 6;
     await expect.poll(async () => begun(await state(page))).toBe(true);
     const s = await state(page);
-    if (s.night > 0) expect(s.hour).toBe(19);
+    // the hook gives the hour through the skip too (hourOf): from 19:00 past midnight to 05:00, as far on as the skip is
+    if (s.night > 0) expect(s.hour).toBeCloseTo((19 + Math.min(1, s.night) * 10) % 24, 3);
     else expect(s.hour).toBeGreaterThanOrEqual(5);
     expect(errors).toEqual([]);
   });
@@ -1001,8 +1014,10 @@ test.describe('game (index.html)', () => {
   test('with ?dev, the console plays an emote by its name, and walking or E stops it (#296)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/play/?dev');
+    await page.goto('/play/?dev&debug=fps'); // the frame times show from the start, for a phone with no console key
     await page.locator('#go').click();
+    expect(await state(page)).toMatchObject({ fps: true });
+    await expect(page.locator('#debug-record button').first()).toHaveText('Record 10 s');
     await page.keyboard.press('Backquote');
     await page.keyboard.type('emote dance');
     await page.keyboard.press('Enter');
@@ -1196,9 +1211,9 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
-    await page.goto('/index.html?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.goto('/play/?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
     await page.locator('#go').click();
-    await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateShut: 1 });
+    await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateClosedShare: 1 });
     // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
     const inYard = async () => {
       const { x, z } = await state(page);
@@ -1215,10 +1230,10 @@ test.describe('game (index.html)', () => {
   test('Plåt-Pelle wants you out of his yard once he has closed, and the gate stays open for you', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?dev&at=-453.15,1015.83,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
+    await page.goto('/play/?dev&at=-453.15,1015.83,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
     await page.locator('#go').click();
     await expect(page.locator('#toast')).toContainText('Plåt-Pelle', { timeout: 90_000 }); // after Start's own toast, 5 s of game time
-    expect((await state(page)).skroten).toEqual({ open: false, gateShut: 0 });
+    expect((await state(page)).skroten).toEqual({ open: false, gateClosedShare: 0 });
     expect(errors).toEqual([]);
   });
 
@@ -1332,6 +1347,36 @@ test.describe('game with the pointer locked (faked)', () => {
     await expect(page.locator('#kmenu')).toBeHidden();
     expect(await isLocked(page)).toBe(true);
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('game (WebGL context loss)', () => {
+  // #69: a lost context shows a message instead of a frozen canvas, and a restored one reloads the page
+  test('a lost WebGL context shows a message, and a restored one reloads', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/');
+    await expectWebGL(page);
+    await page.evaluate(() => {
+      window.__lostContextMarker = true;
+      const gl =
+        document.getElementById('gl').getContext('webgl2') || document.getElementById('gl').getContext('webgl');
+      window.__loseContext = gl.getExtension('WEBGL_lose_context');
+      window.__loseContext.loseContext();
+    });
+    await expect(page.locator('#fail')).toBeVisible();
+    await expect(page.locator('#fail')).toContainText('graphics were interrupted');
+    await expect(page.locator('#ui')).toBeHidden(); // #ui paints over #fail, so it has to go
+    await expect(page.locator('#intro')).toBeHidden(); // so does the start card, which is up when this test loses the context
+    // Esc can't open the pause menu before Start, so open it by hand: what opens after the loss must stay hidden
+    await page.evaluate(() => {
+      document.getElementById('pause').hidden = false;
+    });
+    await expect(page.locator('#pause')).toBeHidden();
+    const reloaded = page.waitForEvent('load');
+    await page.evaluate(() => window.__loseContext.restoreContext());
+    await reloaded;
+    await expect(page.locator('#fail')).toBeHidden();
+    expect(await page.evaluate(() => window.__lostContextMarker)).toBeUndefined();
   });
 });
 

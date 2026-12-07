@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sunAt } from '../../../src/world/sun';
+import { sunAt } from '#world/sun';
 
 const highest = (day: number) => {
   let best = -90;

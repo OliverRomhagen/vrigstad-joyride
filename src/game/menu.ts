@@ -10,8 +10,9 @@ const NUMBER_KEY = /^(?:Digit|Numpad)([1-9])$/,
   CLOSE_KEY = 'Escape',
   PETS_KEY = 'KeyP';
 /** Whether the menus use this key, with a menu open or not: Input then refuses it to a module's control. */
-export const menuOwnsKey = (code: string) =>
-  NUMBER_KEY.test(code) || OK_KEYS.includes(code) || code === CLOSE_KEY || code === PETS_KEY;
+export const menuOwnsKey = (code: string) => OK_KEYS.includes(code) || code === CLOSE_KEY || code === PETS_KEY;
+/** Whether the menus use this key only while one is open: the number keys, which a control that ignores repeats may share. */
+export const menuSharesKey = (code: string) => NUMBER_KEY.test(code);
 
 /** What the menu plate reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface MenuPlateDeps {
@@ -33,6 +34,7 @@ export class MenuPlate {
   private menuPick: ((k: string) => void) | null = null; // what a choice does
   private menuStay: (() => boolean) | null = null; // what keeps the menu open (checked 4 times a second; none: stays open)
   private nameIn: HTMLInputElement | null = null;
+  private downInName = new Set<string>(); // keys that went down in the name field: only their repeats type there
   private kind: string | null = null;
 
   constructor(g: MenuPlateDeps) {
@@ -127,6 +129,7 @@ export class MenuPlate {
     );
     const nameIn = doc.createElement('input');
     this.nameIn = nameIn;
+    this.downInName.clear();
     nameIn.type = 'text';
     nameIn.value = p.name;
     nameIn.setAttribute('aria-label', 'Name');
@@ -143,6 +146,12 @@ export class MenuPlate {
       { nameIn } = this;
     if (nameIn && e.target === nameIn) {
       if (e.isComposing) return true;
+      // a key held since before the field opened (a number for the weapon wheel, the one that chose Byt namn) types nothing
+      if (!e.repeat) this.downInName.add(e.code);
+      else if (!this.downInName.has(e.code)) {
+        e.preventDefault();
+        return true;
+      }
       if (OK_KEYS.includes(e.code) || e.code === CLOSE_KEY) {
         e.preventDefault();
         this.menuChoose(e.code === CLOSE_KEY ? 'no' : 'ok');
@@ -151,8 +160,13 @@ export class MenuPlate {
       return true;
     } // typing a name
     if (!kmenu.hidden) {
-      const n = NUMBER_KEY.exec(e.code),
-        b = n && kmenu.querySelectorAll('button')[+n[1] - 1];
+      const n = NUMBER_KEY.exec(e.code);
+      // a number key's repeat picks nothing: it was held since before the menu opened, for a control that shares it
+      if (n && e.repeat) {
+        e.preventDefault();
+        return true;
+      }
+      const b = n && kmenu.querySelectorAll('button')[+n[1] - 1];
       if (e.code === CLOSE_KEY || (b && b.dataset.k !== 'no')) {
         e.preventDefault();
         this.menuChoose(e.code === CLOSE_KEY ? 'no' : b!.dataset.k!);

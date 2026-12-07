@@ -1,7 +1,7 @@
 // The dev console (#218): a line to type commands into, over the canvas. DOM only; the commands live in commands.ts, and
 // each module registers its own. Keys typed into it stop here, so they never reach the game's keydown handler and never
 // drive the player.
-import { clamp } from '../world/math';
+import { clamp } from '#world/math';
 import { type Commands, PARAM_LINE } from './commands';
 import { tabComplete } from './console-complete';
 import type { Input } from './input';

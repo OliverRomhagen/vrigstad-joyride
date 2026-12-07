@@ -1,9 +1,9 @@
 // Draws the people your car knocked over (src/game/ragdolls.ts): the same boxes as personParts, but each limb on its own,
 // while the pedestrian's own mesh is hidden; once they are up, their own mesh comes back where they stand.
 import * as THREE from 'three';
-import type { BoxPart } from '../box-part';
-import type { KnockedDown } from '../ragdolls';
-import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '../sim/ragdoll';
+import type { BoxPart } from '#game/box-part';
+import type { KnockedDown } from '#game/ragdolls';
+import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '#game/sim/ragdoll';
 
 const SKIN = '#e2b796'; // personParts' skin colour
 
@@ -53,7 +53,8 @@ export class RagdollMeshes {
       { drawn } = this;
     for (let i = drawn.length - 1; i >= 0; i--) {
       if (ragdolls.bodies.includes(drawn[i].body)) continue;
-      // up again (or despawned): the crowd moved on before this, so their mesh is still where they were hit
+      // up again (or despawned): the pedestrians' drawing (pedestrian-meshes.ts) left them alone while they were down,
+      // and it ran before this, so their mesh is still where they were hit
       const n = drawn[i].body.npc;
       n.mesh.visible = true;
       n.mesh.position.set(n.x, groundAt(n.x, n.z), n.z);

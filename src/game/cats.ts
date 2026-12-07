@@ -31,7 +31,7 @@ export type Seat = { x: number; y: number; z: number; ry: number; rx: number; in
 // is hidden (the car glass isn't see-through). Only the EPA takes cats that aren't yours. {n} is your cat's name.
 const CAT_SEATS: Record<string, Seat> = {
   epa: { x: 0, y: FLAK_Y, z: 1.5, ry: Math.PI, rx: 0.3, hi: '”Upp på flaket mä dä, {n}!”' },
-  traktor: { x: 0, y: 2.72, z: 0.8, ry: 0, rx: 0.3, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
+  traktor: { x: 0, y: 2.75, z: 0.8, ry: 0, rx: 0.3, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
   car: { x: 0.35, y: 0.8, z: 0.55, ry: 0, rx: 0.3, inside: true, hi: '”Mjau.”\n”Hoppa in, {n}. Baksätet ä ditt.”' },
 };
 const CAT_BOARD_M = 3; // your cat hops into your car from this close (m)

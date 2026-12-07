@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AmmoId, accepts } from '../../../../src/game/sim/ammo';
+import { AmmoId, accepts } from '#game/sim/ammo';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -10,8 +10,8 @@ import {
   ownedSlots,
   pointedSlot,
   sameLoadout,
-} from '../../../../src/game/sim/loadout';
-import { WEAPONS, WeaponId } from '../../../../src/game/sim/shots';
+} from '#game/sim/loadout';
+import { WEAPONS, WeaponId } from '#game/sim/shots';
 
 const HANDS: Loadout = { weapon: null, ammo: null };
 const pick = (ammo: AmmoId): Loadout => ({ weapon: WeaponId.PICKADOLL, ammo });

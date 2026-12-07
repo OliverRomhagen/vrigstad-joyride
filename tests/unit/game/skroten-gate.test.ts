@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CarMode } from '../../../src/game/cars';
-import { SkrotenGate } from '../../../src/game/skroten-gate';
-import { inYard, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '../../../src/game/skroten-yard';
-import { BuildingIndex } from '../../../src/world/buildings';
-import type { WorldData } from '../../../src/world/data';
+import { CarMode } from '#game/cars';
+import { SkrotenGate } from '#game/skroten-gate';
+import { inYard, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '#game/skroten-yard';
+import { BuildingIndex } from '#world/buildings';
+import type { WorldData } from '#world/data';
 
 const DT = 0.05,
   CAR_R = 0.85,
@@ -39,10 +39,10 @@ describe("Skroten's gate", () => {
   it('is shut at once when the game starts outside the hours, and open inside them', () => {
     const night = gate();
     night.run(DT);
-    expect(night.g.shut).toBe(1);
+    expect(night.g.closedShare).toBe(1);
     const day = gate({ isOpen: true });
     day.run(10);
-    expect(day.g.shut).toBe(0);
+    expect(day.g.closedShare).toBe(0);
     expect(day.push(0, 0, CAR_R).hit).toBe(false);
   });
 
@@ -51,13 +51,13 @@ describe("Skroten's gate", () => {
     t.run(1);
     t.at.isOpen = false;
     t.run(1);
-    expect(t.g.shut).toBeGreaterThan(0.2);
-    expect(t.g.shut).toBeLessThan(0.8);
+    expect(t.g.closedShare).toBeGreaterThan(0.2);
+    expect(t.g.closedShare).toBeLessThan(0.8);
     t.run(3);
-    expect(t.g.shut).toBe(1);
+    expect(t.g.closedShare).toBe(1);
     t.at.isOpen = true;
     t.run(4);
-    expect(t.g.shut).toBe(0);
+    expect(t.g.closedShare).toBe(0);
   });
 
   it('stops cars and people from the road, all along the gateway', () => {
@@ -88,7 +88,7 @@ describe("Skroten's gate", () => {
     t.run(1.25); // half way
     expect(t.push(-5, 0, PERSON_R).hit).toBe(true);
     expect(t.push(5, 0, PERSON_R).hit).toBe(false);
-    const edge = YARD.gateHalf * (2 * t.g.shut - 1),
+    const edge = YARD.gateHalf * (2 * t.g.closedShare - 1),
       p = t.push(edge + 0.2, 0.3, PERSON_R);
     expect(p.u).toBeCloseTo(edge + PERSON_R); // off its corner, away from it
     expect(p.v).toBeCloseTo(0.3);
@@ -109,22 +109,22 @@ describe("Skroten's gate", () => {
     t.run(1);
     t.at.isOpen = false;
     t.run(1.25);
-    const was = t.g.shut;
+    const was = t.g.closedShare;
     t.at.you = yardToWorld(4, -1);
     t.run(0.5);
-    expect(t.g.shut).toBeLessThan(was);
+    expect(t.g.closedShare).toBeLessThan(was);
   });
 
   it('waits while you are in the yard, opens for you if you get in anyway, and shuts behind you', () => {
     const t = gate({ v: 20 });
     t.run(10);
-    expect(t.g.shut).toBe(0);
+    expect(t.g.closedShare).toBe(0);
     t.at.you = yardToWorld(0, -10);
     t.run(5);
-    expect(t.g.shut).toBe(1);
+    expect(t.g.closedShare).toBe(1);
     t.at.you = yardToWorld(0, 20);
     t.run(5);
-    expect(t.g.shut).toBe(0);
+    expect(t.g.closedShare).toBe(0);
   });
 
   it('does not open for you when you come up to it shut', () => {
@@ -132,7 +132,7 @@ describe("Skroten's gate", () => {
     t.run(DT);
     t.at.you = yardToWorld(0, -0.4);
     t.run(5);
-    expect(t.g.shut).toBe(1);
+    expect(t.g.closedShare).toBe(1);
   });
 
   it('waits until the gateway is clear', () => {
@@ -140,7 +140,7 @@ describe("Skroten's gate", () => {
       shutWith = (o: Parameters<typeof gate>[0]) => {
         const t = gate(o);
         t.run(10);
-        return t.g.shut;
+        return t.g.closedShare;
       };
     for (const o of [{ v: -1.9 }, car(0, -4.4), car(0, 4.4), car(7.9, -3), car(-7.9, 3)]) expect(shutWith(o)).toBe(0);
     for (const o of [{ v: -2.1 }, car(0, -4.6), car(0, 4.6), car(8.1, -3), car(-8.1, 3)]) expect(shutWith(o)).toBe(1);
@@ -149,10 +149,10 @@ describe("Skroten's gate", () => {
   it('waits for a car someone drives in the yard, not for the parked ones', () => {
     const police = gate({ cars: [{ u: 0, v: 20, mode: CarMode.POLICE }] });
     police.run(10);
-    expect(police.g.shut).toBe(0);
+    expect(police.g.closedShare).toBe(0);
     const parked = gate({ cars: [{ u: 0, v: 20, mode: CarMode.PARKED }] });
     parked.run(10);
-    expect(parked.g.shut).toBe(1);
+    expect(parked.g.closedShare).toBe(1);
   });
 
   it('leaves no gap at its ends for a person to slip through', () => {

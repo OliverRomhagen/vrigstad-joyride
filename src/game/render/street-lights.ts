@@ -4,7 +4,7 @@
 // dark can light a lamp, update() returns after one comparison, and it uploads colours only on a frame one changed.
 // Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
-import { LAMP_ON_DARK, type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '#game/street-lamps';
+import { LAMP_ON_DARK, type Lamp, LampFault, type LampLight, landLamp, newLamp, stepLamp } from '#game/street-lamps';
 import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
 
@@ -230,6 +230,12 @@ export class StreetLights {
     this.pools.visible = this.halos.visible = on > 0;
   }
 
+  /** Lands every lamp where it would be long after the dark reached `dark` (landLamp); the next update draws them. */
+  land(dark: number, timeS: number) {
+    for (const lamp of this.lamps) landLamp(lamp, dark, timeS);
+    this.awake = true; // so the next update draws them, lit or dark
+  }
+
   /**
    * A lamp knocked off its foot goes dark, pool and halo too, and lights again once it's back on it. The
    * ids are lampEmitters'; another prop's id is ignored.
@@ -239,6 +245,22 @@ export class StreetLights {
     if (i === undefined) return;
     this.downByLamp[i] = down ? 1 : 0;
     if (down) this.awake = true; // so the next update draws it dark, even with too little dark to light one
+  }
+
+  /**
+   * Puts the materials `port` makes from the pools' and halos' own in their place and frees the old ones: for
+   * ?lab=webgpu, whose renderer ignores fogToBlack (render/street-lights-node.ts). A port that throws changes nothing.
+   */
+  portMaterials(
+    port: (pools: THREE.MeshBasicMaterial, halos: THREE.PointsMaterial) => readonly [THREE.Material, THREE.Material],
+  ) {
+    const oldPools = this.pools.material as THREE.MeshBasicMaterial,
+      oldHalos = this.halos.material as THREE.PointsMaterial;
+    const [pools, halos] = port(oldPools, oldHalos);
+    this.pools.material = pools;
+    this.halos.material = halos;
+    oldPools.dispose();
+    oldHalos.dispose();
   }
 
   /** Frees the pools, halos and their texture, and puts the glass back unlit; the glass's material stays the furniture's. */
