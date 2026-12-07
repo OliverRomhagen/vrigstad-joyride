@@ -4,7 +4,8 @@
 import { OneWay, RoadClass } from './data';
 import { nodeKey, type Point, type RoadLine } from './roads';
 
-export type RouteMode = 'walk' | 'drive';
+export const RouteMode = { WALK: 'walk', DRIVE: 'drive' } as const;
+export type RouteMode = (typeof RouteMode)[keyof typeof RouteMode];
 
 /** Junctions and road vertices as nodes, with the way out of each: `to` is a node index, `w` the length in metres. */
 export interface RoadGraph {
@@ -30,15 +31,15 @@ export function buildRoadGraph(lines: readonly RoadLine[], mode: RouteMode): Roa
   };
   for (const r of lines) {
     if (r.p.length < 2) continue;
-    if (mode === 'drive' && r.c > RoadClass.STREET) continue;
+    if (mode === RouteMode.DRIVE && r.c > RoadClass.STREET) continue;
     for (let i = 1; i < r.p.length; i++) {
       const a = node(r.p[i - 1]),
         b = node(r.p[i]);
       if (a === b) continue;
       const w = Math.hypot(pos[b][0] - pos[a][0], pos[b][1] - pos[a][1]);
       // a one-way road runs in the order its vertices are listed; walkers ignore it
-      if (mode === 'walk' || r.ow !== OneWay.BACKWARD) adj[a].push({ to: b, w });
-      if (mode === 'walk' || r.ow !== OneWay.FORWARD) adj[b].push({ to: a, w });
+      if (mode === RouteMode.WALK || r.ow !== OneWay.BACKWARD) adj[a].push({ to: b, w });
+      if (mode === RouteMode.WALK || r.ow !== OneWay.FORWARD) adj[b].push({ to: a, w });
     }
   }
   return { pos, adj };

@@ -3,7 +3,7 @@
 // stays the closest way from where they are. The graphs are built the first time each mode is needed. Plain data, no DOM.
 // shortcut: the first leg runs straight from the player to the nearest road vertex, through any houses in between.
 import type { Point, RoadLine } from '#world/roads';
-import { buildRoadGraph, planRoute, type RoadGraph, type RouteMode } from '#world/route';
+import { buildRoadGraph, planRoute, type RoadGraph, RouteMode } from '#world/route';
 import type { WaypointSpot } from './waypoint';
 
 const REPLAN_S = 10; // plan again this often while moving, so a shorter way found on the way is taken
@@ -52,7 +52,7 @@ export class RouteGuide {
       this.version = -1;
       return this.line;
     }
-    const mode: RouteMode = inCar ? 'drive' : 'walk';
+    const mode: RouteMode = inCar ? RouteMode.DRIVE : RouteMode.WALK;
     const stale =
       version !== this.version ||
       mode !== this.mode ||

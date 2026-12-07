@@ -1,7 +1,7 @@
 // The waypoint: one spot on the ground the player picks on the map, which the minimap points to (#waypoints).
 // Plain data and rules, no DOM: the map sets it, the HUD reads it.
 
-const HALF = 1100; // the playable square runs from -1100 to 1100 m
+import type { WorldBounds } from '#world/data';
 
 export interface WaypointSpot {
   x: number; // world metres, as the rest of the game
@@ -13,6 +13,9 @@ export class Waypoint {
   private spot: WaypointSpot | null = null;
   private changes = 0;
 
+  /** `bounds` is the world's `[x0, z0, x1, z1]` (m): the world isn't centred on the origin. */
+  constructor(private readonly bounds: WorldBounds) {}
+
   /** The spot, or null when none is set. Read it, don't keep it: it changes when the player sets a new one. */
   get current(): Readonly<WaypointSpot> | null {
     return this.spot;
@@ -23,9 +26,10 @@ export class Waypoint {
     return this.changes;
   }
 
-  /** Sets the spot, kept inside the playable square so it can't point off the map. */
+  /** Sets the spot, kept inside the world so it can't point off the map. */
   set(x: number, z: number): void {
-    this.spot = { x: Math.max(-HALF, Math.min(HALF, x)), z: Math.max(-HALF, Math.min(HALF, z)) };
+    const [x0, z0, x1, z1] = this.bounds;
+    this.spot = { x: Math.max(x0, Math.min(x1, x)), z: Math.max(z0, Math.min(z1, z)) };
     this.changes++;
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OneWay, RoadClass } from '#world/data';
 import type { RoadLine } from '#world/roads';
-import { buildRoadGraph, planRoute } from '#world/route';
+import { buildRoadGraph, planRoute, RouteMode } from '#world/route';
 
 const road = (p: [number, number][], o: Partial<RoadLine> = {}): RoadLine => ({ p, c: RoadClass.STREET, n: '', ...o });
 
@@ -19,7 +19,7 @@ describe('planRoute', () => {
           [100, 100],
         ]),
       ],
-      'walk',
+      RouteMode.WALK,
     );
     const path = planRoute(g, [0, 0], [100, 100]);
     expect(path).toEqual([
@@ -42,7 +42,7 @@ describe('planRoute', () => {
       [200, 300],
       [200, 0],
     ]);
-    const g = buildRoadGraph([straight, roundAbout], 'walk');
+    const g = buildRoadGraph([straight, roundAbout], RouteMode.WALK);
     expect(planRoute(g, [0, 0], [200, 0])).toEqual([
       [0, 0],
       [100, 0],
@@ -62,7 +62,7 @@ describe('planRoute', () => {
           [600, 500],
         ]),
       ],
-      'walk',
+      RouteMode.WALK,
     );
     expect(planRoute(g, [0, 0], [600, 500])).toBeNull();
   });
@@ -75,8 +75,8 @@ describe('planRoute', () => {
       ],
       { c: RoadClass.PATH },
     );
-    expect(planRoute(buildRoadGraph([path], 'walk'), [0, 0], [0, 100])).not.toBeNull();
-    expect(planRoute(buildRoadGraph([path], 'drive'), [0, 0], [0, 100])).toBeNull();
+    expect(planRoute(buildRoadGraph([path], RouteMode.WALK), [0, 0], [0, 100])).not.toBeNull();
+    expect(planRoute(buildRoadGraph([path], RouteMode.DRIVE), [0, 0], [0, 100])).toBeNull();
   });
 
   it('keeps drivers to the way a one-way road runs, and lets walkers go both ways', () => {
@@ -87,9 +87,9 @@ describe('planRoute', () => {
       ],
       { ow: OneWay.FORWARD },
     );
-    const drive = buildRoadGraph([oneWay], 'drive');
+    const drive = buildRoadGraph([oneWay], RouteMode.DRIVE);
     expect(planRoute(drive, [0, 0], [0, 100])).not.toBeNull();
     expect(planRoute(drive, [0, 100], [0, 0])).toBeNull();
-    expect(planRoute(buildRoadGraph([oneWay], 'walk'), [0, 100], [0, 0])).not.toBeNull();
+    expect(planRoute(buildRoadGraph([oneWay], RouteMode.WALK), [0, 100], [0, 0])).not.toBeNull();
   });
 });

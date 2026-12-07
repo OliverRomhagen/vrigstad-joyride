@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { minimapOffset, Waypoint } from '#game/waypoint';
+import type { WorldBounds } from '#world/data';
+
+const BOUNDS: WorldBounds = [-1100, -1100, 1500, 1100];
 
 describe('Waypoint', () => {
   it('starts with none, sets a spot, and clears it', () => {
-    const w = new Waypoint();
+    const w = new Waypoint(BOUNDS);
     expect(w.current).toBeNull();
     w.set(120, -40);
     expect(w.current).toEqual({ x: 120, z: -40 });
@@ -11,10 +14,16 @@ describe('Waypoint', () => {
     expect(w.current).toBeNull();
   });
 
-  it('keeps a spot inside the playable square, so it cannot point off the map', () => {
-    const w = new Waypoint();
+  it('keeps a point in the east of the world where it is', () => {
+    const w = new Waypoint(BOUNDS);
+    w.set(1400, 50);
+    expect(w.current).toEqual({ x: 1400, z: 50 });
+  });
+
+  it('keeps a spot inside the world, so it cannot point off the map', () => {
+    const w = new Waypoint(BOUNDS);
     w.set(5000, -5000);
-    expect(w.current).toEqual({ x: 1100, z: -1100 });
+    expect(w.current).toEqual({ x: 1500, z: -1100 });
   });
 });
 
