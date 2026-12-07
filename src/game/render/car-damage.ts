@@ -243,11 +243,13 @@ export class CarDamageFx {
         }
       v.crack = lv;
     }
-    if (!v.modelCrack && vehicleVisuals.loaded(c) && c.mesh.getObjectByName('glass_envelope')) {
+    if (!v.modelCrack && vehicleVisuals.loaded(c)) {
+      // a model with no glass (the tractor's) gets an empty list, so updateSmoke stops asking every frame
       const glass: THREE.Mesh[] = [];
-      c.mesh.traverse(o => {
-        if (o instanceof THREE.Mesh && o.name.startsWith(GLASS_PREFIX)) glass.push(o);
-      });
+      if (c.mesh.getObjectByName('glass_envelope'))
+        c.mesh.traverse(o => {
+          if (o instanceof THREE.Mesh && o.name.startsWith(GLASS_PREFIX)) glass.push(o);
+        });
       v.modelCrack = glass.map(gl => {
         const m = new THREE.Mesh(this.modelCrackGeo(gl.geometry), this.crackMats[lv]!);
         gl.add(m);

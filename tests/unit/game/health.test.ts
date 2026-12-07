@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
+import { Commands } from '#game/commands';
 import {
   CRASH_COOL_S,
   crackLevel,
@@ -24,8 +24,8 @@ import {
   topSpeedShare,
   wakeSpot,
   wrecked,
-} from '../../../src/game/health';
-import { noMods, UPGRADES } from '../../../src/game/sim/upgrades';
+} from '#game/health';
+import { noMods, UPGRADES } from '#game/sim/upgrades';
 
 describe('player health', () => {
   it('starts full', () => {
