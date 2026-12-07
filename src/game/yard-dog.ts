@@ -1,0 +1,387 @@
+// Bulten, Plåt-Pelle's yard dog (#687): roams Skroten's yard, barks when you come near, and with stars, or once Plåt-Pelle
+// has lost his patience after closing, chases you out, nipping at your heels. Without stars E pets him. Plain data and rules:
+// render/yard-dog-mesh.ts draws him.
+//
+// His rules are written in the shape docs/plans/npc-behaviour.md proposes for every NPC: a mode from an `as const` map, how
+// long he has been in it, and a countdown of its own, on plain data. The shared brain (`src/game/sim/brain.ts`, #1118)
+// isn't built yet; when it is, these modes become his table on it.
+import type { Rnd } from '#world/random';
+import type { BoxPart } from './box-part';
+import { OWNER_SAYS } from './skroten';
+import { worldToYard, YARD, yardToWorld } from './skroten-yard';
+
+/** What Bulten is doing. */
+export const DogMode = {
+  ROAM: 0, // ambles from spot to spot in the yard
+  GREET: 1, // you came near without stars: he barked once and stands facing you, wagging
+  PETTED: 2, // sits for a pet
+  CHASE: 3, // you have stars, or Plåt-Pelle sent him: runs at you while you are in the yard
+  GUARD: 4, // you are out of the yard, still wanted: he holds the gate and barks
+} as const;
+export type DogMode = (typeof DogMode)[keyof typeof DogMode];
+
+export const DOG_NAME = 'Bulten';
+const DOG_SAYS = DOG_NAME + ': ';
+const WALK_MS = 1.1, // ambling about the yard (m/s)
+  RUN_MS = 6.5; // chasing: faster than your walk (4.6), slower than your sprint (8), so you get away by running
+const DOG_R_M = 0.35; // half as wide as he collides (m)
+const NOTICE_M = 14; // he notices you, on foot or in a car, from this close (m)
+const FORGET_M = 30; // and forgets you once you are this far (m): coming back gets you a new bark
+const GREET_S = 8; // stands facing you this long, then goes back to roaming
+const ROAM_PAUSE_S = 2.5,
+  ROAM_PAUSE_SPREAD_S = 4; // stands this long and up to this much more at each spot before the next
+const ROAM_GIVE_UP_S = 10; // a spot he can't reach (a wreck in the way) is given up after this long
+const ARRIVE_M = 0.4; // close enough to a spot to call it reached (m)
+const CAR_KEEP_M = 3; // runs no closer than this to a car you drive (m): barks beside it
+const GATE_IN_M = 2; // guards the gate this far inside it (m)
+export const PET_M = 1.6; // reach to pet him (m)
+const PET_S = 3; // sits for a pet this long, and can't be petted again until he's up
+export const NIP_M = 1.1; // reaches your heels from this close (m)
+const NIP_PUSH_M = 1.2, // a nip pushes you this far towards the gate (m)
+  NIP_COOL_S = 1.6; // then he waits this long before the next
+export const NIP_HP = 3; // health a nip takes
+const BARK_S = 1.8; // a bark's toast
+const BARK_GAP_S = 5; // while chasing he barks at most this often (s)
+const GUARD_BARK_DOUBLINGS = 3; // at the gate the gap doubles with each bark, up to 2³ times BARK_GAP_S (40 s)
+const NIP_LINE_S = 1.5; // what you say when he nips: shorter than his cooldown, so a line can get in between nips
+const HOME_UV = { u: -9, v: 13 } as const; // by the hut and Plåt-Pelle, where he starts (yard frame, m)
+const ROAM_U = [YARD.uMin + 2, YARD.uMax - 2] as const, // where he picks spots to amble to, in the yard frame (m)
+  ROAM_V = [3, YARD.depth - 4] as const;
+
+const BARKS = ['”VOFF! VOFF!”', '”Voff voff voff!”', '”Vuff!”'];
+const GROWLS = ['”GRRR… VOFF VOFF VOFF!”', '”Grrrrr… VOFF!”', '”VOFF! VOFF! VOFF!”'];
+// \n puts each speaker on their own line: Bulten first, then you, as the cats' lines do
+const PET_LINES = [
+  DOG_SAYS + '”Voff!”\n”Ja, du ä en go vovve, du, Bulten.”',
+  DOG_SAYS + '”Hrmf.”\n”Kli bakom örat? Där ja.”',
+  DOG_SAYS + '”*viftar*”\n”Vem ä en go vakthund? Bulten ä dä!”',
+];
+const NIP_LINES = ['”AJ! Han nappa mä i hälen!”', '”Släpp byxbenet, din byracka!”', '”Aj aj aj! Ja går ju!”'];
+/** What Plåt-Pelle shouts when he sends Bulten after you once he has closed. */
+export const SENT_LINE = OWNER_SAYS + '”BULTEN! Visa’n vägen ut!”';
+
+type Point = { x: number; z: number };
+/** Bulten as plain data: where he is, which way he faces (rad, as the cats' h), and what he is doing. */
+export interface Dog extends Point {
+  h: number;
+  mode: DogMode;
+  /** seconds in this mode */
+  modeS: number;
+  /** the mode's own countdown (s): a roaming pause, a greeting, a pet */
+  waitS: number;
+  /** how fast he moves this step (m/s); 0 standing */
+  speed: number;
+  /** where he is going, for the modes that walk somewhere */
+  tx: number;
+  tz: number;
+  /** wagging: greeting you or being petted */
+  wagging: boolean;
+}
+
+/** What Bulten reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
+export interface YardDogDeps {
+  inYard(x: number, z: number): boolean; // inside Skroten's fence, the workshop included
+  collide(o: Point, r: number): boolean; // pushes o out of walls, the fence and the gate; true when it hit one
+  rnd: Rnd; // his own stream (AGENTS.md, rule 5)
+  readonly you: Point; // where you are: on foot, or the car you drive
+  readonly inCar: boolean;
+  readonly stars: number;
+  readonly sentAfterYou: boolean; // Plåt-Pelle has run out of patience after closing (closing-time.ts)
+  readonly canSpeak: boolean; // nothing else is being said: barks wait their turn rather than cover a line
+  toast(msg: string, secs?: number): void;
+  shove(dx: number, dz: number, hp: number): boolean; // pushes you on foot and hurts you; false when you can't be pushed
+}
+
+const GATE = yardToWorld(0, 0); // the middle of the gate
+const _uv = { u: 0, v: 0 },
+  _p = { x: 0, z: 0 },
+  _probe = { x: 0, z: 0 };
+
+/** Bulten and his rules; `update` runs every fixed step. */
+export class YardDog {
+  readonly dog: Dog;
+  private readonly g: YardDogDeps;
+  private greeted = false; // he has greeted you since you last came near
+  private owesBark = false; // his greeting's bark, said once nothing else is being said
+  private guardBarks = 0; // barks at the gate since he took it: each waits longer than the last
+  private barkS = 0; // until he can bark again
+  private nipS = 0; // until he can nip again
+  private shouted = false; // Plåt-Pelle has sent him after you, this time
+
+  constructor(g: YardDogDeps) {
+    this.g = g;
+    const at = yardToWorld(HOME_UV.u, HOME_UV.v);
+    this.dog = {
+      x: at.x,
+      z: at.z,
+      h: 0,
+      mode: DogMode.ROAM,
+      modeS: 0,
+      waitS: ROAM_PAUSE_S,
+      speed: 0,
+      tx: at.x,
+      tz: at.z,
+      wagging: false,
+    };
+  }
+
+  /**
+   * You can pet him: on foot, within reach, he isn't after you, and he is nearer you than each of `rivals` (Plåt-Pelle, the
+   * car E would get you into), so E goes to whichever you stand by.
+   */
+  canPet(...rivals: (Point | null)[]) {
+    const { g, dog } = this,
+      d = Math.hypot(g.you.x - dog.x, g.you.z - dog.z);
+    return (
+      !g.inCar &&
+      !this.hostile &&
+      dog.mode !== DogMode.PETTED &&
+      d < PET_M &&
+      rivals.every(r => !r || d < Math.hypot(g.you.x - r.x, g.you.z - r.z))
+    );
+  }
+
+  /** E beside him: he sits and you give him a scratch. */
+  pet = () => {
+    if (!this.canPet()) return;
+    const { dog } = this;
+    this.enter(DogMode.PETTED, PET_S);
+    dog.h = Math.atan2(this.g.you.x - dog.x, -(this.g.you.z - dog.z));
+    this.g.toast(PET_LINES[Math.floor(this.g.rnd() * PET_LINES.length)]!, 3);
+  };
+
+  private get hostile() {
+    return this.g.stars > 0 || this.g.sentAfterYou;
+  }
+
+  private enter(mode: DogMode, waitS = 0) {
+    const { dog } = this;
+    if (mode === DogMode.ROAM) {
+      this.guardBarks = 0; // calmed down: the next time at the gate starts barking afresh
+      this.barkS = 0; // and a long wait from the gate doesn't swallow his next greeting
+    } else if (mode !== DogMode.GUARD) this.barkS = Math.min(this.barkS, BARK_GAP_S); // nor his growl when you step back in
+    dog.mode = mode;
+    dog.modeS = 0;
+    dog.waitS = waitS;
+  }
+
+  update(dt: number) {
+    const { g, dog } = this,
+      { you } = g,
+      d = Math.hypot(you.x - dog.x, you.z - dog.z),
+      youInYard = g.inYard(you.x, you.z),
+      near = d < NOTICE_M || youInYard;
+    dog.modeS += dt;
+    dog.waitS = Math.max(0, dog.waitS - dt);
+    this.barkS = Math.max(0, this.barkS - dt);
+    this.nipS = Math.max(0, this.nipS - dt);
+    if (d > FORGET_M && !youInYard) this.greeted = false;
+    if (!g.sentAfterYou) this.shouted = false;
+    else if (g.stars > 0) this.shouted = true; // already after you for the stars: no word from Plåt-Pelle to wait for when they clear
+
+    // the modes' switches, in priority order: a reaction always wins over business
+    // once he's after you, he holds the gate until you are well off from it
+    const atGate =
+      dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD
+        ? Math.hypot(you.x - GATE.x, you.z - GATE.z) < FORGET_M
+        : false;
+    if (this.hostile && (near || atGate)) {
+      const mode = youInYard ? DogMode.CHASE : DogMode.GUARD;
+      if (dog.mode !== mode) this.enter(mode);
+      if (g.sentAfterYou && !this.shouted && g.canSpeak) {
+        this.shouted = true;
+        this.barkS = BARK_S;
+        g.toast(SENT_LINE, 3);
+      }
+    } else if (dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD) this.enter(DogMode.ROAM, ROAM_PAUSE_S);
+    else if (dog.mode === DogMode.PETTED && dog.waitS <= 0) this.enter(DogMode.GREET, GREET_S);
+    else if (dog.mode === DogMode.ROAM && near && !this.greeted) {
+      this.greeted = true;
+      this.owesBark = true;
+      this.enter(DogMode.GREET, GREET_S);
+    } else if (dog.mode === DogMode.GREET && (dog.waitS <= 0 || !near)) this.enter(DogMode.ROAM, ROAM_PAUSE_S);
+    if (dog.mode !== DogMode.GREET) this.owesBark = false; // a greeting bark nothing let him say is dropped, not saved for the next
+    // sent after you once he has closed, he waits for Plåt-Pelle's word before he goes: until then, he only stands and looks
+    const waitsForWord = g.sentAfterYou && !this.shouted && g.stars === 0;
+
+    // what the mode does
+    dog.wagging = dog.mode === DogMode.GREET || dog.mode === DogMode.PETTED;
+    dog.speed = 0;
+    switch (dog.mode) {
+      case DogMode.ROAM:
+        this.roam(dt);
+        break;
+      case DogMode.GREET:
+        this.face(you);
+        if (this.owesBark && this.bark(BARKS)) this.owesBark = false;
+        break;
+      case DogMode.PETTED:
+        this.face(you);
+        break;
+      case DogMode.CHASE: {
+        if (waitsForWord) {
+          this.face(you);
+          break;
+        }
+        const keep = g.inCar ? CAR_KEEP_M : NIP_M * 0.8;
+        if (d > keep) this.moveTo(you.x, you.z, RUN_MS, dt, d - keep);
+        this.face(you);
+        this.bark(GROWLS);
+        if (!g.inCar && d < NIP_M && this.nipS <= 0) this.nip();
+        break;
+      }
+      case DogMode.GUARD: {
+        // the gate's inside, level with you along it, as far as the gate is wide
+        worldToYard(you.x, you.z, _uv);
+        const u = Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)),
+          at = yardToWorld(u, GATE_IN_M, _p),
+          left = Math.hypot(at.x - dog.x, at.z - dog.z);
+        if (left > ARRIVE_M && !waitsForWord) this.moveTo(at.x, at.z, RUN_MS, dt, left);
+        else this.face(you);
+        // each bark at the gate waits twice as long as the last, so he doesn't keep on all night at someone by the road
+        if (this.bark(GROWLS, BARK_GAP_S * 2 ** Math.min(this.guardBarks, GUARD_BARK_DOUBLINGS))) this.guardBarks++;
+        break;
+      }
+    }
+  }
+
+  private roam(dt: number) {
+    const { dog, g } = this;
+    const left = Math.hypot(dog.tx - dog.x, dog.tz - dog.z);
+    if (dog.waitS > 0) return; // standing about at a spot
+    if (left < ARRIVE_M || dog.modeS > ROAM_GIVE_UP_S) {
+      this.pickSpot();
+      this.enter(DogMode.ROAM, ROAM_PAUSE_S + g.rnd() * ROAM_PAUSE_SPREAD_S);
+      return;
+    }
+    this.moveTo(dog.tx, dog.tz, WALK_MS, dt, left);
+  }
+
+  // a spot in the yard for him to amble to; tries a few, and stays put if none is clear
+  private pickSpot() {
+    const { dog, g } = this;
+    for (let i = 0; i < 6; i++) {
+      const u = ROAM_U[0] + g.rnd() * (ROAM_U[1] - ROAM_U[0]),
+        v = ROAM_V[0] + g.rnd() * (ROAM_V[1] - ROAM_V[0]),
+        at = yardToWorld(u, v, _p);
+      if (!g.inYard(at.x, at.z)) continue;
+      _probe.x = at.x;
+      _probe.z = at.z;
+      if (g.collide(_probe, DOG_R_M)) continue; // inside a wreck or a heap
+      dog.tx = at.x;
+      dog.tz = at.z;
+      return;
+    }
+    dog.tx = dog.x;
+    dog.tz = dog.z;
+  }
+
+  // a step towards (x, z), `left` m away, at `speed`, kept out of walls and inside the yard
+  private moveTo(x: number, z: number, speed: number, dt: number, left: number) {
+    const { dog, g } = this,
+      step = Math.min(left, speed * dt),
+      dx = x - dog.x,
+      dz = z - dog.z,
+      d = Math.hypot(dx, dz) || 1,
+      ox = dog.x,
+      oz = dog.z;
+    dog.x += (dx / d) * step;
+    dog.z += (dz / d) * step;
+    g.collide(dog, DOG_R_M);
+    if (!g.inYard(dog.x, dog.z)) {
+      // through the gate: he guards the yard, he doesn't leave it
+      dog.x = ox;
+      dog.z = oz;
+    }
+    dog.speed = Math.hypot(dog.x - ox, dog.z - oz) / dt;
+    dog.h = Math.atan2(dx, -dz);
+  }
+
+  private face(p: Point) {
+    const { dog } = this;
+    if (Math.hypot(p.x - dog.x, p.z - dog.z) > 0.01) dog.h = Math.atan2(p.x - dog.x, -(p.z - dog.z));
+  }
+
+  // true when he barked: not again so soon, and never over another line
+  private bark(lines: readonly string[], gapS = BARK_GAP_S) {
+    if (this.barkS > 0 || !this.g.canSpeak) return false;
+    this.barkS = gapS;
+    this.g.toast(DOG_SAYS + lines[Math.floor(this.g.rnd() * lines.length)]!, BARK_S);
+    return true;
+  }
+
+  // at your heels: a push towards the gate's outside, and a little hurt
+  private nip() {
+    const { g } = this;
+    worldToYard(g.you.x, g.you.z, _uv);
+    const out = yardToWorld(Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)), -4, _p),
+      dx = out.x - g.you.x,
+      dz = out.z - g.you.z,
+      d = Math.hypot(dx, dz) || 1;
+    if (!g.shove((dx / d) * NIP_PUSH_M, (dz / d) * NIP_PUSH_M, NIP_HP)) return;
+    this.nipS = NIP_COOL_S;
+    // the push and the hurt land whatever is being said; what you say about it waits its turn, as his barks do
+    if (g.canSpeak) g.toast(NIP_LINES[Math.floor(g.rnd() * NIP_LINES.length)]!, NIP_LINE_S);
+  }
+}
+
+/**
+ * Bulten's body as boxes, nose towards -z and feet at y = 0, as the cats' parts are: a scruffy, wiry grey mutt, darker and
+ * shaggier than the jägare's neat jämthund (docs/plans/npc-drafts/people-model.ts), with a beard, bushy brows, ragged tufts
+ * along his back and legs, one ear half up and one flopped, and a red collar in Plåt-Pelle's red. The tufts stick out at
+ * uneven heights on purpose: that is the scruff. His tail is its own part (dogTailParts), so it can wag.
+ */
+export function dogParts(): BoxPart[] {
+  const coat = '#6f6b65', // salt-and-pepper grey
+    dark = '#45423e', // the darker grizzle on his back, ears and brows
+    pale = '#aaa49a', // his beard, chest and feet, gone grey-white
+    rust = '#7b6650'; // a dirty brownish tinge on his legs, from the yard
+  return [
+    [0.26, 0.24, 0.6, 0, 0.42, 0, coat], // body
+    [0.27, 0.05, 0.42, 0, 0.555, 0.03, dark], // a darker back
+    // ragged tufts along his back and flanks, at uneven heights
+    [0.1, 0.05, 0.08, -0.05, 0.595, -0.16, dark],
+    [0.08, 0.06, 0.07, 0.06, 0.6, -0.02, coat],
+    [0.11, 0.045, 0.09, -0.03, 0.59, 0.13, dark],
+    [0.07, 0.05, 0.06, 0.04, 0.585, 0.25, coat],
+    [0.03, 0.08, 0.14, -0.14, 0.33, -0.05, coat], // shaggy fringe hanging off his belly, left and right
+    [0.03, 0.07, 0.12, 0.14, 0.32, 0.1, coat],
+    [0.03, 0.06, 0.1, -0.14, 0.34, 0.2, dark],
+    [0.2, 0.17, 0.06, 0, 0.38, -0.31, pale], // shaggy chest
+    [0.12, 0.08, 0.05, 0.02, 0.29, -0.3, pale], // and its ragged bottom edge
+    [0.08, 0.32, 0.08, -0.085, 0.16, -0.22, coat], // front legs
+    [0.08, 0.32, 0.08, 0.085, 0.16, -0.22, coat],
+    [0.09, 0.32, 0.09, -0.085, 0.16, 0.22, coat], // hind legs
+    [0.09, 0.32, 0.09, 0.085, 0.16, 0.22, coat],
+    [0.1, 0.1, 0.1, -0.085, 0.09, -0.22, rust], // wiry, dirty leg furnishings round each lower leg
+    [0.1, 0.12, 0.1, 0.085, 0.08, -0.22, rust],
+    [0.11, 0.09, 0.11, -0.085, 0.1, 0.22, rust],
+    [0.11, 0.11, 0.11, 0.085, 0.09, 0.22, rust],
+    [0.1, 0.03, 0.11, -0.085, 0.015, -0.24, pale], // big front paws
+    [0.1, 0.03, 0.11, 0.085, 0.015, -0.24, pale],
+    [0.19, 0.05, 0.16, 0, 0.58, -0.33, '#b8322a'], // collar, in Plåt-Pelle's red
+    [0.22, 0.2, 0.2, 0, 0.66, -0.4, coat], // head
+    [0.08, 0.06, 0.06, 0.03, 0.78, -0.37, dark], // a scruffy tuft on top
+    [0.14, 0.1, 0.15, 0, 0.6, -0.555, coat], // muzzle
+    [0.16, 0.08, 0.1, 0, 0.53, -0.57, pale], // and its beard, longer below
+    [0.07, 0.05, 0.04, 0.02, 0.48, -0.58, pale], // a straggle hanging off it
+    [0.05, 0.04, 0.03, 0, 0.64, -0.635, '#141414'], // nose
+    [0.03, 0.03, 0.01, -0.055, 0.7, -0.505, '#141414'], // eyes
+    [0.03, 0.03, 0.01, 0.055, 0.7, -0.505, '#141414'],
+    [0.08, 0.04, 0.04, -0.06, 0.735, -0.505, pale], // bushy brows over them
+    [0.08, 0.04, 0.04, 0.065, 0.74, -0.505, pale],
+    [0.04, 0.15, 0.08, -0.125, 0.64, -0.38, dark], // the left ear flopped down the side of his head
+    [0.07, 0.07, 0.03, 0.08, 0.79, -0.36, dark], // the right one half up, its tip folded over
+    [0.07, 0.03, 0.06, 0.1, 0.82, -0.39, dark],
+  ];
+}
+
+/** His tail, from its root at (0, 0, 0): it is drawn on a pivot at his rump, which turns it to wag. Shaggy at the end. */
+export function dogTailParts(): BoxPart[] {
+  return [
+    [0.05, 0.05, 0.2, 0, 0.05, 0.1, '#6f6b65'],
+    [0.08, 0.07, 0.12, 0, 0.05, 0.22, '#45423e'],
+  ];
+}
+/** Where his tail's root is on his body (m). */
+export const DOG_TAIL_AT = { y: 0.52, z: 0.3 } as const;
