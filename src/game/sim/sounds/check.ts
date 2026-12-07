@@ -27,6 +27,7 @@ const VARIATION_MAX = 0.5; // ±50 %: more and the sound stops being itself
 type Fields = Record<string, unknown> & { kind: string };
 const kindOf = (kind: string): KindSpec | undefined => MODULE_KINDS[kind as Kind];
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
 /** Every reason the patch can't be played, one line each; none when it can. */
 export function checkPatch(patch: Patch): string[] {
@@ -104,15 +105,15 @@ export function checkPatch(patch: Patch): string[] {
     else if (!to.signalIn) wrong = `${label(w.to)} takes no sound in`;
     if (wrong) problems.push(`${at}: ${wrong}`);
     else {
-      next.get(w.from)?.push(w.to); // only a wire that can be made can close a cycle
+      // only a wire that can be made can close a cycle, and one out of a delay can't: Web Audio closes a loop through it
+      if (modules[w.from].kind !== KIND.DELAY) next.get(w.from)?.push(w.to);
       if (w.knob) intoKnobs.push(w);
     }
   }
   if (!toOut) problems.push(`nothing goes ${OUT}: the patch is silent`);
   problems.push(...checkRanges(intoKnobs, modules, label, knobValue));
   const cycle = findCycle(names, next);
-  if (cycle)
-    problems.push(`a cycle: ${cycle.join(' → ')}. Feedback needs a delay in it, and there is no delay module yet`);
+  if (cycle) problems.push(`a cycle: ${cycle.join(' → ')}. Feedback needs a delay in it`);
 
   if (!patch.isLoop && !names.some(n => modules[n].kind === KIND.ENVELOPE))
     problems.push('a one-shot ends when its envelopes have, so it needs one');
@@ -122,7 +123,10 @@ export function checkPatch(patch: Patch): string[] {
     if (!spec?.knobs[v.knob]) problems.push(`variation: ${v.module} has no knob "${v.knob}"`);
     if (!(isNumber(v.share) && v.share > 0 && v.share <= VARIATION_MAX))
       problems.push(`variation on ${v.module}.${v.knob}: a share is above 0 and at most ${VARIATION_MAX}`);
+    if (v.group !== undefined && !isText(v.group))
+      problems.push(`variation on ${v.module}.${v.knob}: a group is a name, not empty`);
   }
+  problems.push(...checkControls(patch, modules));
 
   const { mix } = patch;
   if (!BUSES.includes(mix.bus)) problems.push(`mix: no bus "${mix.bus}"`);
@@ -193,6 +197,35 @@ function checkRanges(
 }
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
+
+// A control moves knobs the patch has, each between two values inside the knob's range; one label each, as the studio
+// lists them by it, and a help or group that is a name when it is given.
+function checkControls(patch: Patch, modules: Record<string, Fields>): string[] {
+  const problems: string[] = [];
+  const labels = new Set<string>();
+  for (const [i, c] of (patch.controls ?? []).entries()) {
+    const at = `control ${i + 1}${isText(c.label) ? ` (${c.label})` : ''}`;
+    if (!isText(c.label)) problems.push(`${at}: a control has a label`);
+    else if (labels.has(c.label)) problems.push(`${at}: another control has this label`);
+    else labels.add(c.label);
+    if (c.help !== undefined && !isText(c.help)) problems.push(`${at}: its help is a line of text, not empty`);
+    if (c.group !== undefined && !isText(c.group)) problems.push(`${at}: its group is a name, not empty`);
+    if (!c.targets?.length) problems.push(`${at}: it moves no knob`);
+    for (const t of c.targets ?? []) {
+      const knob = modules[t.module] && kindOf(modules[t.module].kind)?.knobs[t.knob];
+      if (!knob) {
+        problems.push(`${at}: ${t.module} has no knob "${t.knob}"`);
+        continue;
+      }
+      for (const end of [t.from, t.to])
+        if (!(isNumber(end) && knob.min <= end && end <= knob.max))
+          problems.push(
+            `${at}: ${t.module}.${t.knob} ${String(end)} is outside ${knob.min}..${knob.max} ${knob.unit}`.trimEnd(),
+          );
+    }
+  }
+  return problems;
+}
 
 // the first cycle in the wiring, as the names along it, or null: Web Audio closes one only with a delay in it
 function findCycle(names: string[], next: Map<string, string[]>): string[] | null {

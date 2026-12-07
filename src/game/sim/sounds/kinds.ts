@@ -1,7 +1,7 @@
 // The kinds of module a sound is built from (#580, docs/plans/audio.md): each declares its knobs, so the checks, the
 // console and the studio can work with any kind without knowing it. A number knob is described as a tunable is (a unit,
 // a range, a line of help); a choice is one of a fixed set. The audio player has a builder for each kind; a kind added
-// here (a delay, a bit crusher) needs its builder there too. Pure data: no Web Audio.
+// here (a bit crusher, a follower) needs its builder there too. Pure data: no Web Audio.
 //
 // How a wire into a knob works, the same in every kind: an `input` replaces the knob's own value (the player sets the
 // value itself to 0 and the input's mapping gives it), and an LFO or an envelope adds to whatever the knob is then, as
@@ -17,6 +17,8 @@ export const KIND = {
   ENVELOPE: 'envelope',
   LFO: 'lfo',
   INPUT: 'input',
+  DELAY: 'delay',
+  SHAPER: 'shaper',
 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
 
@@ -41,6 +43,10 @@ export const KNOB = {
   TO_MIN: 'to-min',
   TO_MAX: 'to-max',
   SMOOTH_S: 'smooth-s',
+  TIME_S: 'time-s',
+  FEEDBACK: 'feedback',
+  MIX: 'mix',
+  DRIVE: 'drive',
 } as const;
 export type Knob = (typeof KNOB)[keyof typeof KNOB];
 
@@ -114,7 +120,10 @@ const choice = <T extends Record<string, string>>(
 // the knob it is actually wired to
 const OF_THE_KNOB = { unit: 'of the knob', min: -20000, max: 20000 } as const;
 
-/** The first kinds, enough for a click, an engine, a siren and a crash. A delay comes with the first sound that needs one. */
+/**
+ * The kinds a sound is built from: enough for a click, an engine with its exhaust, a siren in a street, a crash and
+ * a forest, tried in the sound studio's prototype (docs/plans/audio-studio/).
+ */
 export const MODULE_KINDS: Readonly<Record<Kind, KindSpec>> = {
   [KIND.OSCILLATOR]: {
     help: 'a tone with a wave shape',
@@ -312,5 +321,65 @@ export const MODULE_KINDS: Readonly<Record<Kind, KindSpec>> = {
       input: choice('input', GAME_INPUT, GAME_INPUT.SPEED, 'which value from the game'),
       curve: choice('curve', CURVE, CURVE.LINEAR, 'exponential suits pitch, linear the rest'),
     },
+  },
+  // the only way a patch feeds back: Web Audio closes a loop only through a delay, so the delay keeps its own
+  // feedback loop inside it, and checkPatch lets a wired loop through when a delay is on it
+  [KIND.DELAY]: {
+    help: 'an echo: what comes in, again after a moment, and again quieter with feedback',
+    signalIn: true,
+    output: OUTPUT.SIGNAL,
+    knobs: {
+      // short times are a comb filter (metal, a tube, an exhaust); 0.08 to 0.15 s a slapback off a house; longer, an
+      // echo. Web Audio makes a delay inside a loop at least one block (128 samples, 2.9 ms at 44.1 kHz), and this one
+      // always has its feedback loop, so nothing shorter is heard: a comb rings at about 340 Hz at most, and its multiples
+      [KNOB.TIME_S]: {
+        field: 'timeS',
+        unit: 's',
+        min: 0.003,
+        max: 2,
+        default: 0.25,
+        help: 'how long until it comes back: 3 to 10 ms ring like metal or a tube, 0.1 s is a wall, 0.4 s an echo',
+        wireable: true,
+      },
+      [KNOB.FEEDBACK]: {
+        field: 'feedback',
+        unit: '×',
+        min: 0,
+        max: 0.95,
+        default: 0.35,
+        help: 'how much of each echo comes back again: 0 is one echo, near 1 rings on',
+        wireable: true,
+      },
+      [KNOB.MIX]: {
+        field: 'mix',
+        unit: '×',
+        min: 0,
+        max: 1,
+        default: 0.3,
+        help: 'how much echo against the sound itself: 0 is dry, 1 is only the echo',
+        wireable: false,
+      },
+    },
+    choices: {},
+  },
+  // a waveshaper: tanh(k·x) scaled back to ±1, k = 1 + 49·drive, so pushing harder rounds the loud parts off without
+  // getting louder. It also clips at ±1, as Web Audio's shaper does with whatever goes past its curve: at drive 0 it is
+  // a clean hard limit, which caps a random gate built from noise (a rumble's rare peaks) at 1
+  [KIND.SHAPER]: {
+    help: 'grit: rounds the loud parts off, so the sound gets rough and buzzy',
+    signalIn: true,
+    output: OUTPUT.SIGNAL,
+    knobs: {
+      [KNOB.DRIVE]: {
+        field: 'drive',
+        unit: '×',
+        min: 0,
+        max: 1,
+        default: 0.3,
+        help: 'how hard it is pushed: 0 leaves it clean, 1 is a fuzz',
+        wireable: false,
+      },
+    },
+    choices: {},
   },
 };

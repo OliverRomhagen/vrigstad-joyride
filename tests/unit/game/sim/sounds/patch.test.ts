@@ -43,7 +43,7 @@ describe('checkPatch', () => {
         { from: 'vca', to: OUT },
       ],
       isLoop: false,
-      variation: [{ module: 'body', knob: KNOB.FREQUENCY_HZ, share: 0.04 }],
+      variation: [{ module: 'body', knob: KNOB.FREQUENCY_HZ, share: 0.04, group: 'pitch' }],
       mix: { ...FLAT, bus: BUS.UI, priority: 1 },
     });
     expect(checkPatch(click)).toEqual([]);
@@ -131,7 +131,7 @@ describe('checkPatch', () => {
     );
     expect(problems).toEqual([
       'nothing goes out: the patch is silent',
-      'a cycle: a → b → a. Feedback needs a delay in it, and there is no delay module yet',
+      'a cycle: a → b → a. Feedback needs a delay in it',
     ]);
     const self = checkPatch(
       loose({
@@ -145,7 +145,47 @@ describe('checkPatch', () => {
         ],
       }),
     );
-    expect(self).toEqual(['a cycle: wob → wob. Feedback needs a delay in it, and there is no delay module yet']);
+    expect(self).toEqual(['a cycle: wob → wob. Feedback needs a delay in it']);
+  });
+
+  it('passes an exhaust: a pipe that rings as a delay, grit as a shaper, and a loop wired back through the delay', () => {
+    const exhaust = definePatch({
+      modules: {
+        pulse: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: 40 },
+        grit: { kind: KIND.SHAPER, drive: 0.3 },
+        pipe: { kind: KIND.DELAY, timeS: 0.006, feedback: 0.45, mix: 0.4 },
+        tail: { kind: KIND.GAIN, gain: 0.2 },
+      },
+      wires: [
+        { from: 'pulse', to: 'grit' },
+        { from: 'grit', to: 'pipe' },
+        { from: 'pipe', to: 'tail' },
+        { from: 'tail', to: 'grit' }, // back round through the pipe: Web Audio closes the loop through the delay
+        { from: 'pipe', to: OUT },
+      ],
+      isLoop: true,
+      mix: { ...FLAT, bus: BUS.ENGINE, priority: 5 },
+    });
+    expect(checkPatch(exhaust)).toEqual([]);
+  });
+
+  it('refuses a delay shorter than a block of Web Audio can make in a loop, and feedback that would run away', () => {
+    const problems = checkPatch(
+      loose({
+        modules: {
+          tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 440 },
+          pipe: { kind: KIND.DELAY, timeS: 0.001, feedback: 1.2 },
+        },
+        wires: [
+          { from: 'tone', to: 'pipe' },
+          { from: 'pipe', to: OUT },
+        ],
+      }),
+    );
+    expect(problems).toEqual([
+      'pipe (delay): timeS 0.001 is outside 0.003..2 s',
+      'pipe (delay): feedback 1.2 is outside 0..0.95 ×',
+    ]);
   });
 
   it('lets an input replace a knob’s value and LFOs and envelopes add to it, inside the knob’s range', () => {
@@ -242,6 +282,55 @@ describe('checkPatch', () => {
       'mix: maxVoices is a whole number, 1 or more',
       'mix: priority is a whole number from 1 to 9',
       'mix: a positional patch has referenceM above 0 and maxM at least as far',
+    ]);
+  });
+});
+
+describe('checkPatch: controls', () => {
+  const pitch = { module: 'tone', knob: KNOB.FREQUENCY_HZ };
+
+  it('passes controls that move the patch’s own knobs between values in their ranges', () => {
+    const problems = checkPatch({
+      ...siren,
+      controls: [
+        { label: 'pitch', help: 'the middle of the wail', group: 'Tone', targets: [{ ...pitch, from: 500, to: 1600 }] },
+        { label: 'width', targets: [{ module: 'swing', knob: KNOB.DEPTH, from: 50, to: 700 }] },
+      ],
+    });
+    expect(problems).toEqual([]);
+  });
+
+  it('refuses a control with no label or the same as another, an empty help or group, no knob, or a knob it lacks', () => {
+    const problems = checkPatch({
+      ...siren,
+      controls: [
+        { label: ' ', targets: [{ ...pitch, from: 500, to: 1600 }] },
+        { label: 'pitch', help: '', group: '', targets: [{ ...pitch, from: 500, to: 1600 }] },
+        { label: 'pitch', targets: [{ ...pitch, from: 500, to: 1600 }] },
+        { label: 'nothing', targets: [] },
+        { label: 'ghost', targets: [{ module: 'ghost', knob: KNOB.GAIN, from: 0, to: 1 }] },
+      ],
+    });
+    expect(problems).toEqual([
+      'control 1: a control has a label',
+      'control 2 (pitch): its help is a line of text, not empty',
+      'control 2 (pitch): its group is a name, not empty',
+      'control 3 (pitch): another control has this label',
+      'control 4 (nothing): it moves no knob',
+      'control 5 (ghost): ghost has no knob "gain"',
+    ]);
+  });
+
+  it('refuses a control that would move a knob out of its range, and an empty variation group', () => {
+    const problems = checkPatch({
+      ...siren,
+      variation: [{ ...pitch, share: 0.1, group: '' }],
+      controls: [{ label: 'pitch', targets: [{ ...pitch, from: 0, to: 30000 }] }],
+    });
+    expect(problems).toEqual([
+      'variation on tone.frequency-hz: a group is a name, not empty',
+      'control 1 (pitch): tone.frequency-hz 0 is outside 1..20000 Hz',
+      'control 1 (pitch): tone.frequency-hz 30000 is outside 1..20000 Hz',
     ]);
   });
 });

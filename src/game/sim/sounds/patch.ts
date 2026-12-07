@@ -61,6 +61,19 @@ export interface InputModule {
   smoothS?: number;
 }
 
+export interface DelayModule {
+  kind: typeof KIND.DELAY;
+  timeS: number;
+  feedback?: number;
+  /** 0 is only the sound, 1 only its echo */
+  mix?: number;
+}
+export interface ShaperModule {
+  kind: typeof KIND.SHAPER;
+  /** 0 passes the sound clean, clipped at ±1; 1 is a fuzz */
+  drive: number;
+}
+
 /** One module; a union by kind, so each kind has exactly its own fields and the compiler checks them. */
 export type Module =
   | OscillatorModule
@@ -69,7 +82,9 @@ export type Module =
   | FilterModule
   | EnvelopeModule
   | LfoModule
-  | InputModule;
+  | InputModule
+  | DelayModule
+  | ShaperModule;
 
 /** A module's output into another module's signal input, into one of its knobs when `knob` is given, or out. */
 export interface Wire<Name extends string = string> {
@@ -86,6 +101,33 @@ export interface Variation<Name extends string = string> {
   module: Name;
   knob: Knob;
   share: number;
+  /**
+   * entries with the same group share one roll, so knobs that make one setting move together: a synth's two tones
+   * stay in tune with each other while the pitch varies
+   */
+  group?: string;
+}
+
+/** One knob a control moves, from its value at the control's 0 to its value at 1. */
+export interface ControlTarget<Name extends string = string> {
+  module: Name;
+  knob: Knob;
+  from: number;
+  to: number;
+}
+
+/**
+ * A plain-language slider over several knobs, as Logic's Smart Controls are: the studio shows a sound's controls
+ * before its modules, and moves every target together, each along its own knob's scale. The player ignores them; they
+ * travel with the sound, so its help and its tuning stay with it when it is copied or saved.
+ */
+export interface Control<Name extends string = string> {
+  label: string;
+  /** a line on what it does to the sound */
+  help?: string;
+  /** a name the studio shows it under, with the other controls of that group */
+  group?: string;
+  targets: ControlTarget<Name>[];
 }
 
 /** How a patch sits in the mix. */
@@ -117,11 +159,14 @@ export interface Patch<Name extends string = string> {
    */
   isLoop: boolean;
   variation?: Variation<Name>[];
+  /** the sound's own controls, for the studio; its place is read back from each control's first target */
+  controls?: Control<Name>[];
   mix: Mix;
 }
 
 /**
- * Returns the patch as it is, and makes the compiler check that each wire and variation names a module of this patch:
+ * Returns the patch as it is, and makes the compiler check that each wire, variation and control names a module of
+ * this patch:
  * `definePatch({ modules: { tone: … }, wires: [{ from: 'tone', to: OUT }], … })`.
  */
 export function definePatch<const M extends Record<string, Module>>(

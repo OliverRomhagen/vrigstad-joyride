@@ -90,8 +90,12 @@ interface Patch {
   wires: { from: string; to: string; knob?: Knob }[];
   /** a loop holds its envelopes open until it is stopped, then lets them release; a one-shot runs them once */
   isLoop: boolean;
-  /** share of a knob's value that is rolled per play: { module: 'thump', knob: KNOB.FREQUENCY_HZ, share: 0.15 } */
-  variation?: { module: string; knob: Knob; share: number }[];
+  /** share of a knob's value that is rolled per play: { module: 'thump', knob: KNOB.FREQUENCY_HZ, share: 0.15 };
+   *  entries with the same `group` share one roll */
+  variation?: { module: string; knob: Knob; share: number; group?: string }[];
+  /** plain-language sliders over several knobs, for the studio: { label: 'idle pitch', help, group,
+   *  targets: [{ module: 'revs', knob: KNOB.TO_MIN, from: 18, to: 45 }] } */
+  controls?: { label: string; help?: string; group?: string; targets: { module: string; knob: Knob; from: number; to: number }[] }[];
   mix: {
     bus: Bus;
     gainDb: number;
@@ -146,7 +150,15 @@ What the sketch settles and what it leaves:
   a signal's loudness into a control value, would let one part of a patch duck another.
 - **Feedback goes through a delay.** Web Audio allows a loop in the graph only with a delay in it, so an output wired
   back to an earlier module through a `delay` module gives echo, comb filters and plucked strings. A loop without one
-  is refused when the patch is registered.
+  is refused when the patch is registered. The `delay` kind keeps a feedback loop of its own, so most sounds need no
+  wired loop: a few milliseconds ring as a comb (an exhaust pipe, a panel's metal), a tenth of a second is a slapback
+  off a house. Nothing under about 3 ms is heard, as Web Audio makes a delay in a loop at least one 128-sample block.
+- **Grit is a `shaper`**, a waveshaper whose drive rounds the loud parts off; at drive 0 it is a clean clip at ±1.
+  Random hits (a crumple, droplets, birdsong in phrases) come from noise through it: a slow rumble, driven past the
+  clip and raised to a power with gains wired into their own gain, opens a gain now and then.
+- **A sound carries its own controls:** a few plain-language sliders, each moving several knobs between two values,
+  with a line of help and a group. The player ignores them; the studio shows them first, and they travel with the
+  sound when it is copied, saved or shared.
 - **A module has one signal input** in the first version, so a wire's target is either a module or one of its knobs.
   That only limits a kind that treats two inputs differently (a ring modulator, a crossfader), which would need a
   third form, left open.
