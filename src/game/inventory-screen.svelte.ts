@@ -1,0 +1,129 @@
+// The inventory screen (#713): I, or the Bag plate, pauses the game and shows what you own, with a button to hold or
+// stow each item. A screen in the window store (panels.svelte.ts), like the pause menu: it frees the cursor and sees
+// each key first while open. It changes the game only through the item store's commands, so a refusal reads the same
+// as in the console. ui/InventoryScreen.svelte draws it and ui/InventoryButton.svelte the plate. Page code: it takes keys.
+import type { Outcome } from './commands';
+import type { Input } from './input';
+import { PanelId, PanelKind, type Panels } from './panels.svelte';
+import { countOf, type Inventory, ItemKind, type Items } from './sim/inventory';
+
+/** The screen's key: its code, and the letter its plate and close button show. */
+export const INVENTORY_KEY = { CODE: 'KeyI', LABEL: 'I' } as const;
+
+/** One item you own, as the screen lists it. */
+export interface InventoryRow {
+  id: string;
+  name: string;
+  /** a counted item's number; null for a tool, which you own once */
+  count: number | null;
+  isHeld: boolean;
+  canHold: boolean;
+}
+
+/** What the inventory screen reads and runs. */
+export interface InventoryScreenDeps {
+  root: Pick<HTMLElement, 'hidden'>; // #inventory, which the view is mounted into
+  behind: Pick<HTMLElement, 'inert'>[]; // the HUD and menus under it: Tab and clicks can't reach them while it's open
+  canvas: Pick<HTMLElement, 'focus'>;
+  game: { readonly started: boolean; paused: boolean; readonly inventory: Inventory };
+  items: Pick<Items, 'list'>;
+  readonly input: Pick<Input, 'releaseKeys'>;
+  panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
+  run(line: string): Outcome; // a command, as the screen's buttons run it
+}
+
+export class InventoryScreen {
+  isOpen = $state(false);
+  /** what you own, in the order the items were registered */
+  rows = $state.raw<InventoryRow[]>([]);
+  /** what the last button was told when it was refused, for the screen to show; '' when it was done */
+  note = $state('');
+  private readonly g: InventoryScreenDeps;
+
+  constructor(g: InventoryScreenDeps) {
+    this.g = g;
+    g.panels.register({
+      id: PanelId.INVENTORY,
+      kind: PanelKind.SCREEN,
+      needsCursor: true,
+      takeKey: this.takeKey,
+      close: this.close,
+    });
+    this.refresh();
+  }
+
+  /** You own something: the Bag plate shows. */
+  get hasItems() {
+    return this.rows.length > 0;
+  }
+
+  /** Reads what you own again; after anything that changed it. */
+  refresh() {
+    const { items, game } = this.g,
+      inv = game.inventory;
+    this.rows = items.list
+      .filter(def => countOf(inv, def.id) > 0)
+      .map(def => ({
+        id: def.id,
+        name: def.name,
+        count: def.kind === ItemKind.COUNTED ? countOf(inv, def.id) : null,
+        isHeld: inv.held === def.id,
+        canHold: !!def.holdable,
+      }));
+  }
+
+  toggle = () => {
+    if (this.isOpen) this.close();
+    else this.open();
+  };
+
+  open() {
+    const { root, game, input, panels } = this.g;
+    if (!game.started || this.isOpen || panels.screenOpen) return;
+    this.refresh();
+    this.note = '';
+    panels.open(PanelId.INVENTORY);
+    game.paused = true;
+    input.releaseKeys();
+    root.hidden = false;
+    this.isOpen = true;
+    for (const el of this.g.behind) el.inert = true;
+  }
+
+  close = () => {
+    if (!this.isOpen) return;
+    const { root, game, canvas, panels } = this.g;
+    root.hidden = true;
+    this.isOpen = false;
+    for (const el of this.g.behind) el.inert = false;
+    game.paused = false;
+    canvas.focus();
+    panels.close(PanelId.INVENTORY); // locks the mouse again if it was locked before
+  };
+
+  hold = (id: string) => this.runCommand(`hold ${id}`);
+
+  stow = () => this.runCommand('stow');
+
+  private runCommand(line: string) {
+    const outcome = this.g.run(line);
+    this.note = outcome.ok ? '' : outcome.text;
+    this.refresh();
+  }
+
+  /** Sees each key first: I opens it while nothing else is open; while open, I or Esc closes it and the game keys wait. */
+  private takeKey = (e: KeyboardEvent): boolean => {
+    if (!this.isOpen) {
+      if (e.code !== INVENTORY_KEY.CODE || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (!this.g.game.started || this.g.panels.screenOpen) return false;
+      e.preventDefault();
+      this.open();
+      return true;
+    }
+    if ((e.code === 'Escape' || e.code === INVENTORY_KEY.CODE) && !e.repeat) {
+      e.preventDefault();
+      this.close();
+    }
+    return true; // Tab still moves between the buttons: the key isn't prevented
+  };
+}

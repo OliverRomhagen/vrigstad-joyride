@@ -884,6 +884,17 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect(page.locator('#toast')).toContainText('mätt');
     expect(await state(page)).toMatchObject({ hp: 100, kr: 195 }); // and it costs nothing
+
+    // the treats are in the bag (#713): the Bag plate opens it, paused, and I closes it
+    const bag = page.getByRole('dialog', { name: 'Bag' });
+    await page.locator('button.bag').click();
+    await expect(bag).toBeVisible();
+    await expect(page.locator('#inventory li')).toHaveText(/Cat treat\s*3/);
+    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
+    await page.screenshot({ path: testInfo.outputPath('game-inventory.png') });
+    await page.keyboard.press('KeyI');
+    await expect(bag).toBeHidden();
+    expect(await state(page)).toMatchObject({ inventoryOpen: false, paused: false });
     expect(errors).toEqual([]);
   });
 
