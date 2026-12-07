@@ -377,7 +377,7 @@ const selectAll = el => {
         <Inputs {studio} />
       {/if}
       <div
-        class="rack"
+        class={['rack', { 'simple-rack': studio.mode === MODE.SIMPLE }]}
         data-guide={studio.mode === MODE.SIMPLE
           ? GUIDE_PART.SECTIONS
           : studio.mode === MODE.SEQUENCE

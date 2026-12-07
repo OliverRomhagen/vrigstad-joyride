@@ -60,7 +60,7 @@ export const GUIDE = [
     id: GUIDE_PART.SECTIONS,
     modes: [MODE.SIMPLE],
     title: 'Sections',
-    text: 'Each part of the synth, top to bottom as they shape the sound. The switch turns the optional ones on and off; the pictures redraw as you drag.',
+    text: 'Each part of the synth, in the order they shape the sound, or a sound’s own controls, grouped under its part names. The switch turns the synth’s optional parts on and off; the pictures redraw as you drag.',
   },
   {
     id: GUIDE_PART.BOARD,
@@ -84,7 +84,7 @@ export const GUIDE = [
     id: GUIDE_PART.DECK,
     modes: ALL,
     title: 'Deck',
-    text: 'Play, or Stop while something goes on (Space). Repeat plays a one-shot again and again, with its pause under the arrow; ∞ makes it a loop.',
+    text: 'Play, or Stop while something goes on (Space). Repeat plays a one-shot again and again; the arrow beside it sets the pause, by name, slider or typed ms. ∞ makes it a loop.',
   },
   {
     id: GUIDE_PART.TAKES,

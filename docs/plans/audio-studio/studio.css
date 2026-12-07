@@ -2906,3 +2906,34 @@ button.tag {
 .states h1 span {
   color: #5f6561;
 }
+
+/* a desktop: the guide runs the full height on the left and the window fills the rest, the same on every tab, so
+   switching tabs never moves or resizes it; Simple's sections then sit side by side where there is room */
+@media (min-width: 900px) {
+  .states {
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+  }
+  .states .guide {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+  .win:not(.drawer),
+  .win.board-mode:not(.drawer) {
+    left: 354px;
+    bottom: 12px;
+    width: auto;
+    height: auto;
+  }
+  .win:not(.drawer) .simple-rack {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+    align-content: start;
+    align-items: start;
+  }
+  .win:not(.drawer) .simple-rack > :not(.simple-sec) {
+    grid-column: 1 / -1;
+  }
+}

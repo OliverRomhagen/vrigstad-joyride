@@ -200,11 +200,7 @@ const objectCode = obj =>
  * backslashes and line breaks, then its double quotes go back to plain and single ones are escaped. A help line is
  * free text.
  */
-const quote = text =>
-  `'${JSON.stringify(String(text))
-    .slice(1, -1)
-    .replace(/\\"/g, '"')
-    .replace(/'/g, "\\'")}'`;
+const quote = text => `'${JSON.stringify(String(text)).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'`;
 
 export function patchCode(patch, id) {
   // a name someone typed ("My zap 2") becomes an identifier: myZap2
