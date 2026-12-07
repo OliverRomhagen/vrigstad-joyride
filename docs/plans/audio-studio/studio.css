@@ -333,9 +333,6 @@ svg.lucide {
   min-height: 0;
   border-bottom: 0;
 }
-.main-strip > .strip-head {
-  border-bottom: 1px solid var(--line);
-}
 .mix {
   padding: 0 10px 8px;
   display: grid;
@@ -1341,10 +1338,7 @@ body:has(.board.wiring) {
 }
 /* twice the room between sections as between the rows in one, so the groups read as groups */
 .simple-sec {
-  margin: 12px 10px;
   padding: 0 8px 4px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
 }
 /* a section's header bar, as a synth's module: its switch, its name, its help */
 .sec-head {
@@ -1355,7 +1349,6 @@ body:has(.board.wiring) {
   margin: 0 -8px 4px;
   padding: 0 6px 0 8px;
   background: rgba(244, 241, 230, 0.04);
-  border-bottom: 1px solid var(--line);
 }
 .sec-head h3 {
   flex: 1;
@@ -2914,15 +2907,6 @@ button.tag {
     width: auto;
     height: auto;
   }
-  .win:not(.drawer) .simple-rack {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
-    align-content: start;
-    align-items: start;
-  }
-  .win:not(.drawer) .simple-rack > :not(.simple-sec) {
-    grid-column: 1 / -1;
-  }
 }
 
 /* the strips' headers, as the game inputs' (above): no browser triangle, a Lucide chevron instead */
@@ -3011,19 +2995,6 @@ button.tag {
 .knob output {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-}
-/* the sections: twice the room between them as between the rows in one */
-.simple-sec {
-  margin: 16px 10px;
-}
-.win:not(.drawer) .simple-rack {
-  column-gap: 16px;
-}
-.win:not(.drawer) .simple-rack > .simple-sec {
-  margin-inline: 0;
-}
-.win:not(.drawer) .simple-rack {
-  padding-inline: 10px;
 }
 /* question marks: there when you look for one, not ten of them competing with the controls */
 .help {
@@ -3172,4 +3143,49 @@ button.tag {
     background: rgba(244, 241, 230, 0.08);
     color: var(--ink);
   }
+}
+
+/*
+ * the Controls strip's children, as units in a rack: stacked edge to edge, one line between neighbours, no gaps; the
+ * stack stepped in to line up with the strip's title, not its chevron, with a rail down from the chevron, so they read
+ * as its children. On a wide window the units flow into two stacked columns, so a short one leaves no hole
+ */
+.simple-rack {
+  padding: 2px 10px 12px 0;
+}
+.rack-units {
+  position: relative;
+  /* the strip header's padding, its chevron and the gap after it: where its title starts */
+  margin-left: calc(10px + 14px + 6px);
+}
+.rack-units::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  bottom: 0;
+  /* under the middle of the strip's chevron */
+  left: calc(-14px / 2 - 6px);
+  width: 1px;
+  background: var(--line);
+}
+.rack-units .simple-sec {
+  margin: 0 0 -1px;
+  border: 1px solid var(--line);
+  break-inside: avoid;
+}
+.rack-units > :not(.simple-sec) {
+  column-span: all;
+}
+@media (min-width: 900px) {
+  .win:not(.drawer) .rack-units {
+    columns: 2 24rem;
+    column-gap: 0.75rem;
+  }
+}
+/* a parent outranks its children: the strips' titles in the page's text, the units' quieter */
+.strip-fold .strip-title {
+  color: var(--ink);
+}
+.rack-units .sec-head h3 {
+  color: var(--dim);
 }

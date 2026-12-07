@@ -440,7 +440,8 @@ const selectAll = el => {
               : null}
         >
           {#if studio.mode === MODE.SIMPLE}
-            <Simple {studio} />
+            <!-- the Controls strip's children: a stack of units, stepped in under its title -->
+            <div class="rack-units"><Simple {studio} /></div>
           {:else if studio.mode === MODE.SEQUENCE}
             <Sequencer {studio} />
           {:else}
