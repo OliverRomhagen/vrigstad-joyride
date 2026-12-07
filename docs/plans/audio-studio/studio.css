@@ -2206,7 +2206,7 @@ button.tag {
 /* knob mode: a sound's knobs as a grid of dials, each with its value and its name under it */
 .controls-knob .knob-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
   gap: 10px 6px;
   margin: 4px 0;
 }
@@ -2975,17 +2975,17 @@ button.tag {
 /* a slider's row: its label, its track, and its value right beside the track's end, not stranded across a wide
    column; every value in the page's text, in figures of one width. The section's rows share one grid (subgrid), so
    the label and value columns take the width their longest entry needs and the track the rest */
-.simple-sec .knob-grid {
+.win:not(.controls-knob) .simple-sec .knob-grid {
   display: grid;
   grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr) minmax(3.5rem, max-content);
   column-gap: 0.75rem;
 }
-.simple-sec .knob-grid > .knob {
+.win:not(.controls-knob) .simple-sec .knob-grid > .knob {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   column-gap: 0.75rem;
 }
-.simple-sec .knob-grid > .knob > output {
+.win:not(.controls-knob) .simple-sec .knob-grid > .knob > output {
   text-align: right;
 }
 /* a choice outside the knob grid (the wave, the noise colour) starts its buttons where the tracks do */
@@ -3242,4 +3242,130 @@ button.tag {
 }
 .rack-units .sec-head h3 {
   color: var(--dim);
+}
+
+/*
+ * a section's picture is a small screen, not a stripe: on top of a narrow unit, at a height its curve reads at; in a
+ * wide one, at a fixed 2:1 beside the controls it draws, as a synth plugin shows its envelope. The rack is the
+ * container, so it follows the room the units have, not the window
+ */
+.rack-units {
+  container: rack / inline-size;
+}
+.sec-pic {
+  height: 3.5rem;
+}
+@container rack (min-width: 36rem) {
+  .simple-sec:has(> .sec-pic) {
+    display: grid;
+    grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr);
+    column-gap: 1rem;
+    align-items: start;
+  }
+  .simple-sec:has(> .sec-pic) > .sec-head {
+    grid-column: 1 / -1;
+  }
+  .simple-sec:has(> .sec-pic) > .sec-pic {
+    grid-column: 1;
+    grid-row: 2 / span 8;
+    height: auto;
+    aspect-ratio: 2 / 1;
+    margin: 4px 0 8px;
+  }
+  .simple-sec:has(> .sec-pic) > :not(.sec-head, .sec-pic) {
+    grid-column: 2;
+  }
+}
+
+/* a toast: a short confirmation over the window's foot, quiet, gone by itself; it takes no room, so nothing shifts */
+.win {
+  /* clear of the transport and the footer under it */
+  --toast-lift: 6.5rem;
+}
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: var(--toast-lift);
+  z-index: 5;
+  max-width: min(28rem, calc(100% - 2rem));
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #1b221f;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  font-size: 13px;
+  translate: -50% 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.toast.shown {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* in a little, out plainer and quicker */
+  .toast {
+    transition:
+      opacity 0.12s ease-in,
+      translate 0.12s ease-in;
+    translate: -50% 4px;
+  }
+  .toast.shown {
+    transition:
+      opacity 0.18s ease-out,
+      translate 0.18s ease-out;
+    translate: -50% 0;
+  }
+}
+
+/* the Tone screen: the wave it plays, drawn big, and along its foot the waves by name to pick from, the one playing lit */
+.sec-pic.wave-pic {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 5rem;
+  overflow: hidden;
+}
+.wave-pic svg {
+  flex: 1;
+  width: 100%;
+  min-height: 2.5rem;
+}
+.wave-pick {
+  display: flex;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.wave-pick button {
+  flex: 1;
+  min-height: 1.75rem;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font: 600 12px var(--display);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+.wave-pick button + button {
+  border-left: 1px solid var(--line);
+}
+.wave-pick button[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+}
+.wave-pick button:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .wave-pick button:not([aria-pressed="true"]):hover {
+    color: var(--ink);
+  }
+}
+.drawer .wave-pick button {
+  min-height: 44px;
 }

@@ -464,6 +464,8 @@ const selectAll = el => {
         <Takes {studio} />
       {/if}
       <Transport {studio} />
+      <!-- a confirmation floats over the window's foot and fades, so the footer keeps its line and nothing moves -->
+      <p class={['toast', { shown: studio.toast }]} role="status">{studio.toast}</p>
       <p class="status" aria-live="polite" title={studio.status}>{studio.status}</p>
     </div>
   {/if}

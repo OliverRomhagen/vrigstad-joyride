@@ -1,12 +1,19 @@
 // The small pictures over Simple's sections, as SVG paths drawn from the synth's settings: the volume's envelope, the
 // filter's curve, the pitch bend, the wobble and the echo's repeats. Pure functions, so a slider redraws its picture
 // as it moves, with no audio and no work per frame. Every path fits a box of PICTURE.W × PICTURE.H.
-import { FILTER } from './kinds.js';
+import { FILTER, WAVE } from './kinds.js';
 import { falloffGain } from './logic.js';
 
 export const PICTURE = { W: 200, H: 36 };
 /** which picture a section shows */
-export const PICTURE_KIND = { ENVELOPE: 'envelope', BEND: 'bend', FILTER: 'filter', WOBBLE: 'wobble', ECHO: 'echo' };
+export const PICTURE_KIND = {
+  WAVE: 'wave',
+  ENVELOPE: 'envelope',
+  BEND: 'bend',
+  FILTER: 'filter',
+  WOBBLE: 'wobble',
+  ECHO: 'echo',
+};
 const TOP = 4;
 const BOTTOM = PICTURE.H - 2;
 const SPAN = BOTTOM - TOP;
@@ -88,6 +95,26 @@ export function bendPath({ pitch, bend, bendTime }) {
     return [(i / N) * PICTURE.W, y(Math.max(20, f))];
   });
   return line(points);
+}
+
+/** the tone's wave, two cycles of it, as an oscilloscope shows a held note */
+export function wavePath({ wave }) {
+  const mid = PICTURE.H / 2;
+  const amp = SPAN / 2;
+  const cycles = 2;
+  // one cycle's shape from 0 to 1, as -1..1
+  const shape = {
+    [WAVE.SINE]: t => Math.sin(2 * Math.PI * t),
+    [WAVE.TRIANGLE]: t => 1 - 4 * Math.abs(((t + 0.25) % 1) - 0.5),
+    [WAVE.SAW]: t => 2 * ((t + 0.5) % 1) - 1,
+    [WAVE.SQUARE]: t => (t % 1 < 0.5 ? 1 : -1),
+  }[wave];
+  if (!shape) return '';
+  // dense enough that a square's and a saw's jumps draw as straight edges
+  const steps = N * cycles * 4;
+  return line(
+    Array.from({ length: steps + 1 }, (_, i) => [(i / steps) * PICTURE.W, mid - amp * shape((i / steps) * cycles)]),
+  );
 }
 
 /** the wobble over one second: its rate, and how far it swings */

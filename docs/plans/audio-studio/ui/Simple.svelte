@@ -15,6 +15,7 @@ import Control from './Control.svelte';
 import Help from './Help.svelte';
 import SectionPicture from './SectionPicture.svelte';
 import SmartControls from './SmartControls.svelte';
+import WavePicture from './WavePicture.svelte';
 
 let { studio } = $props();
 const uid = $props.id();
@@ -74,7 +75,13 @@ const text = spec => {
         <Help label={section.title} text={section.help} />
       </header>
       {#if !off && !studio.folded.has(section.title)}
-        {#if section.picture}
+        {#if section.pictureChoice}
+          <WavePicture
+            choice={section.pictureChoice}
+            params={studio.simple}
+            onpick={v => studio.setSimpleChoice(section.pictureChoice.key, v)}
+          />
+        {:else if section.picture}
           <SectionPicture kind={section.picture} params={studio.simple} isLoop={studio.patch.isLoop} />
         {/if}
         {#each section.choices ?? [] as c (c.key)}

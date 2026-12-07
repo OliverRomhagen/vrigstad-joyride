@@ -131,11 +131,16 @@ const stableJson = v =>
 const DISTANCE_MAX_M = 2000;
 /** a saved sound's id in the board menu, apart from the boards' own */
 export const SAVED = 'saved:';
+/** how long a toast stays before it fades (ms): long enough to read a short line */
+const TOAST_MS = 2600;
 const NO_STORAGE =
   'This browser keeps nothing for this page (a private window, or site data blocked): Copy is the way to keep a sound.';
 
 export class Studio {
   mode = $state(MODE.SIMPLE);
+  /** a short confirmation (saved, copied, deleted), shown as a toast that fades on its own; the footer keeps its line */
+  toast = $state('');
+  #toastTimer = 0;
   boardId = $state(SIMPLE_BOARDS[0].id);
   /** the Simple board the synth started from, kept while the board picks its own */
   simpleId = $state(SIMPLE_BOARDS[0].id);
@@ -252,10 +257,23 @@ export class Studio {
 
   constructor() {
     this.loadBoard(SIMPLE_BOARDS[0].id);
-    this.#history = [];
-    this.undoDepth = 0;
+    this.forgetHistory();
     this.refreshSaved();
     this.refreshSequences();
+  }
+  /** confirms something done, in a toast that leaves by itself, so the footer's line stays put */
+  notify(text) {
+    this.toast = text;
+    clearTimeout(this.#toastTimer);
+    this.#toastTimer = setTimeout(() => {
+      this.toast = '';
+    }, TOAST_MS);
+  }
+  /** a fresh start for Undo: the page opening (on its first sound, or the one the address names) isn't a step */
+  forgetHistory() {
+    this.#history = [];
+    this.#future = [];
+    this.#setDepths();
   }
 
   /** every board, the synth's and the rack's, in one list for every tab */
@@ -939,7 +957,7 @@ export class Studio {
       await this.refreshSaved();
       this.boardId = SAVED + clean;
       this.#setBase();
-      this.status = `Saved “${clean}” in this browser. It is in the board menu, under My sounds.`;
+      this.notify(`Saved “${clean}” in this browser, under My sounds.`);
     } catch {
       this.status = NO_STORAGE;
     }
@@ -961,7 +979,7 @@ export class Studio {
     try {
       await deleteSound(name);
       await this.refreshSaved();
-      this.status = `Deleted “${name}” from this browser.`;
+      this.notify(`Deleted “${name}” from this browser.`);
     } catch {
       this.status = NO_STORAGE;
     }
@@ -983,7 +1001,7 @@ export class Studio {
       await saveSequence({ name: clean, savedAt: Date.now(), sequence: $state.snapshot(this.sequence) });
       await this.refreshSequences();
       this.sequenceName = clean;
-      this.status = `Saved the sequence “${clean}” in this browser.`;
+      this.notify(`Saved the sequence “${clean}” in this browser.`);
     } catch {
       this.status = NO_STORAGE;
     }
@@ -1004,7 +1022,7 @@ export class Studio {
       await deleteSequence(name);
       await this.refreshSequences();
       if (this.sequenceName === name) this.sequenceName = '';
-      this.status = `Deleted the sequence “${name}” from this browser.`;
+      this.notify(`Deleted the sequence “${name}” from this browser.`);
     } catch {
       this.status = NO_STORAGE;
     }
@@ -1361,7 +1379,7 @@ export class Studio {
       if (this.patch !== asked) return; // another board was picked while the browser answered
       this.copied = true;
       this.copyText = '';
-      this.status = 'Copied the patch as code: paste it into a PR.';
+      this.notify('Copied the patch as code: paste it into a PR.');
     } catch {
       if (this.patch !== asked) return;
       this.copied = false;

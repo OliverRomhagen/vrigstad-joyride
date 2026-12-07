@@ -48,7 +48,9 @@ export const SIMPLE_SECTIONS = [
     title: 'Tone',
     icon: 'audio-waveform',
     help: 'Two tones of the same wave, the second nudged against the first, and a hiss.',
-    choices: [{ key: 'wave', label: 'wave', options: Object.values(WAVE) }],
+    picture: PICTURE_KIND.WAVE,
+    // picked on its picture, which draws the wave: the names along the screen's foot, not shapes on buttons
+    pictureChoice: { key: 'wave', label: 'wave', options: Object.values(WAVE) },
     knobs: [
       { key: 'pitch', label: 'pitch', ...hz(30, 4000) },
       { key: 'tone', label: 'tone level', ...share },
