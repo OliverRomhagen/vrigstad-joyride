@@ -25,7 +25,7 @@ import {
   type Vec,
   word,
 } from '../paintball-pistol/comic-fx';
-import { BodyKind } from './people-model';
+import { BodyKind, EPA_GREEN } from './people-model';
 
 export const EffectKind = {
   NOTES: 'notes',
@@ -77,12 +77,12 @@ const EMITTERS: Partial<Record<string, Emitter[]>> = {
 };
 
 // the gang's green and its white; gas a dull khaki, never the gegga's lime or pink
-const NOTE_COLOURS = ['#3fd14a', '#f4f1ea'];
+const NOTE_COLOURS = [EPA_GREEN, '#f4f1ea'];
 // Freddie's notes: the raggare's cream and fox rust, the pensioners' lilac, and the EPA gang's green, as he sings
 // their music too: the crossover his clothes already are
-const SING_COLOURS = ['#f2f0ea', '#b5562a', '#7d6a86', '#3fd14a'];
+const SING_COLOURS = ['#f2f0ea', '#b5562a', '#7d6a86', EPA_GREEN];
 const isNotes = (kind: EffectKind) => kind === EffectKind.NOTES || kind === EffectKind.SING;
-const BASS_COLOUR = '#3fd14a';
+const BASS_COLOUR = EPA_GREEN;
 const GAS_COLOUR: Record<string, string> = {
   [EffectKind.BURP]: '#b9b27a',
   [EffectKind.FART]: '#a39463',
@@ -208,7 +208,7 @@ function signTriangle(sizeM: number) {
 }
 const RAYS_RAGGARE = ['#b5562a', '#f2f0ea', '#ffffff', '#b5562a'];
 // the EPA side's rays in the gang's green, with white to make it flash
-const RAYS_EPA = ['#3fd14a', '#3fd14a', '#ffffff', '#3fd14a', '#3fd14a'];
+const RAYS_EPA = [EPA_GREEN, EPA_GREEN, '#ffffff', EPA_GREEN, EPA_GREEN];
 const RAYS: Partial<Record<EffectKind, RaySet>> = {
   [EffectKind.DUNK]: {
     COLOURS: RAYS_EPA,
@@ -248,7 +248,7 @@ const RAYS: Partial<Record<EffectKind, RaySet>> = {
     LIFE_S: 0.55,
   },
   [EffectKind.SING]: {
-    COLOURS: ['#f2f0ea', '#b5562a', '#ffffff', '#7d6a86', '#3fd14a'],
+    COLOURS: ['#f2f0ea', '#b5562a', '#ffffff', '#7d6a86', EPA_GREEN],
     DIR: [0, 0.05, 1],
     COUNT: 8,
     SPREAD_RAD: 0.35,

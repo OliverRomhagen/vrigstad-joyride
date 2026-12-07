@@ -70,9 +70,9 @@ export const VARIANT_NAMES: Record<Variant, string> = {
 
 const INK = '#1d1d1d';
 const ORANGE = '#e8681a';
-// the EPA gang's green on the girl's balaclava and on the gang's soles, drawstrings and cap brim: the family's
-// one colour, and nobody else's
-const EPA_GREEN = '#3fd14a';
+// the EPA gang's green, on everything of theirs that is green: clothes, cans, stripes and their effects. The family's
+// one colour; nobody else wears it, and Freddie's notes only borrow it
+export const EPA_GREEN = '#3fd14a';
 const SKIN_SHADE = '#cf9f7c';
 // a second skin tone, so the village isn't one complexion; skin varies per person, never per family
 const SKIN_DARK = '#8d5a3b',
@@ -217,7 +217,7 @@ function tidy(kind: Kind, v: Villager): BoxPart[] {
       [0.3, 0.08, 0.3, 0, 1.83, 0, '#1b1b1b'], // the cap on backwards
       [0.24, 0.02, 0.13, 0, 1.8, -0.19, '#1b1b1b'],
       [0.34, 0.14, 0.1, 0, 1.5, -0.17, v.jacket], // the hood down the back
-      [0.06, 0.13, 0.06, 0.32, 0.84, 0.08, '#3fd14a'], // an energy drink
+      [0.06, 0.13, 0.06, 0.32, 0.84, 0.08, EPA_GREEN], // an energy drink
       [0.3, 0.04, 0.01, 0, 1.3, 0.146, v.shirt],
     );
   if (kind === Kind.RAGGARE)
@@ -292,7 +292,7 @@ function toy(kind: Kind, v: Villager): THREE.Group {
       new THREE.CylinderGeometry(0.14, 0.14, 0.02, 16, 1, false, Math.PI / 2, Math.PI).translate(0, 1.43, -0.12),
       '#1b1b1b',
     );
-    cyl(0.035, 0.12, 0.31, 0.66, 0.08, '#3fd14a', 10);
+    cyl(0.035, 0.12, 0.31, 0.66, 0.08, EPA_GREEN, 10);
   }
   if (kind === Kind.RAGGARE) {
     hairCap(v.hair);
@@ -372,7 +372,7 @@ function pixel(kind: Kind, v: Villager): THREE.Group {
     O: '#b84c10',
     c: '#1b1b1b',
     r: '#c43c4a',
-    g: '#3fd14a',
+    g: EPA_GREEN,
     l: '#6d8fbf',
     z: '#c0392b',
   };
@@ -658,7 +658,7 @@ const keeperBody = (body: BoxPart[], armed: boolean) =>
 const EPA_KID_AT_REST: BoxPart[] = [
   ...mirrored([0.11, 0.4, 0.13, 0.25, 0.66, 0, '#25272b']),
   ...mirrored([0.08, 0.06, 0.09, 0.25, 0.44, 0.01, SKIN]),
-  [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, '#3fd14a'],
+  [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, EPA_GREEN],
   [0.055, 0.04, 0.055, 0.25, 0.43, 0.08, '#ececec'], // a white band on his can
 ];
 // How he carries it on his right shoulder, beside his head, its top over his cap: bigger than he can hold, which is
@@ -675,7 +675,7 @@ const EPA_KID_ARMED: BoxPart[] = [
   [0.1, 0.015, 0.015, -0.17, 0.515, -0.15, '#e4e4e0'],
   [0.1, 0.06, 0.03, -0.07, 0.52, -0.145, EPA_GREEN], // to a green phone powerbank,
   [0.03, 0.08, 0.04, -0.07, 0.52, -0.15, '#a3a6ab'], // gaffer-taped to his hoodie
-  [0.01, 0.11, 0.01, 0.03, 0.765, 0.141, '#3fd14a'], // his brother's key on a green lanyard, under his arm
+  [0.01, 0.11, 0.01, 0.03, 0.765, 0.141, EPA_GREEN], // his brother's key on a green lanyard, under his arm
   [0.03, 0.05, 0.012, 0.03, 0.685, 0.142, '#b8bcc0'], // steel, never gold
 ];
 
@@ -717,11 +717,11 @@ const BODIES: Record<AnyKind, Body> = {
       [0.42, 0.12, 0.26, 0, 1.46, 0.03, '#25272b'],
       ...mirrored([0.12, 0.62, 0.15, 0.27, 1.17, 0, '#25272b']),
       ...mirrored([0.1, 0.09, 0.11, 0.27, 0.82, 0.02, SKIN]),
-      [0.065, 0.14, 0.065, 0.27, 0.8, 0.09, '#3fd14a'],
+      [0.065, 0.14, 0.065, 0.27, 0.8, 0.09, EPA_GREEN],
       [0.25, 0.26, 0.24, 0, 1.58, 0.04, SKIN],
       [0.33, 0.32, 0.3, 0, 1.6, -0.02, '#25272b'],
       [0.22, 0.02, 0.12, 0, 1.7, 0.2, '#1b1b1b'],
-      [0.26, 0.08, 0.01, 0, 1.3, 0.131, '#3fd14a'], // the gang's green stripe, 8 cm so it reads at 20 m
+      [0.26, 0.08, 0.01, 0, 1.3, 0.131, EPA_GREEN], // the gang's green stripe, 8 cm so it reads at 20 m
       ...mirrored([0.02, 0.16, 0.02, 0.06, 1.36, 0.14, EPA_GREEN]), // green drawstrings
     ],
   },
@@ -741,7 +741,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.5, 0.42, 0.32, 0, 1.1, 0, '#25272b'], // the puffer
       [0.52, 0.04, 0.34, 0, 1.06, 0, '#1b1c1f'], // one quilted rib, so it reads as padded
       [0.32, 0.1, 0.28, 0, 1.34, 0, '#25272b'],
-      [0.24, 0.08, 0.01, 0, 1.18, 0.161, '#3fd14a'],
+      [0.24, 0.08, 0.01, 0, 1.18, 0.161, EPA_GREEN],
       ...mirrored([0.14, 0.42, 0.18, 0.3, 1.08, 0, '#25272b']),
       ...mirrored([0.09, 0.08, 0.1, 0.3, 0.83, 0.01, SKIN]),
       [0.25, 0.27, 0.25, 0, 1.49, 0, EPA_GREEN], // the balaclava
@@ -763,7 +763,7 @@ const BODIES: Record<AnyKind, Body> = {
     body: [
       [0.4, 0.46, 0.26, 0, 0.66, 0, '#25272b'],
       [0.26, 0.1, 0.1, 0, 0.86, -0.15, '#25272b'],
-      [0.2, 0.08, 0.01, 0, 0.74, 0.131, '#3fd14a'],
+      [0.2, 0.08, 0.01, 0, 0.74, 0.131, EPA_GREEN],
       ...EPA_KID_AT_REST,
       [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
       [0.29, 0.08, 0.27, 0, 1.13, 0, '#1b1b1b'],
@@ -814,7 +814,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.08, 0.08, 0.01, 0.09, 0.7, -0.125, '#6e7380'], // the snus tin's ring
       [0.44, 0.44, 0.27, 0, 0.98, 0, '#25272b'],
       [0.3, 0.1, 0.1, 0, 1.19, -0.15, '#25272b'],
-      [0.26, 0.08, 0.01, 0, 1.05, 0.136, '#3fd14a'],
+      [0.26, 0.08, 0.01, 0, 1.05, 0.136, EPA_GREEN],
       [0.12, 0.44, 0.14, 0.28, 0.97, 0, '#25272b'],
       [0.1, 0.08, 0.11, 0.28, 0.71, 0.02, SKIN],
       [0.03, 0.08, 0.02, 0.28, 0.63, 0.07, '#b8bcc0'], // the EPA's key: steel, never gold
@@ -822,8 +822,8 @@ const BODIES: Record<AnyKind, Body> = {
       [0.11, 0.22, 0.12, -0.37, 1.29, 0, '#25272b'], // the forearm up,
       [0.08, 0.09, 0.1, -0.3, 1.33, 0, SKIN], // the hand on the speaker
       [0.13, 0.14, 0.36, -0.235, 1.28, 0, '#e4e4e0'], // the speaker on his shoulder
-      [0.135, 0.145, 0.02, -0.235, 1.28, 0.18, '#3fd14a'],
-      [0.135, 0.145, 0.02, -0.235, 1.28, -0.18, '#3fd14a'],
+      [0.135, 0.145, 0.02, -0.235, 1.28, 0.18, EPA_GREEN],
+      [0.135, 0.145, 0.02, -0.235, 1.28, -0.18, EPA_GREEN],
       [0.1, 0.04, 0.1, 0, 1.22, 0, SKIN],
       [0.22, 0.22, 0.21, 0, 1.34, 0.01, SKIN],
       [0.12, 0.02, 0.01, 0, 1.3, 0.12, '#9a7a4a'], // a fuzz of a moustache
