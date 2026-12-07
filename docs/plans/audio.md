@@ -241,6 +241,51 @@ Rules the player follows from the first sound:
 - Positional sound uses a `PannerNode` with equal-power panning, not the costlier HRTF model that three.js's
   `PositionalAudio` picks by default (not checked against the three.js version in use).
 
+## Sound families
+
+Sounds with the same job share their character, so a player hears what kind of thing happened before working out
+which one. Interface research calls these earcon families (Blattner, Sumikawa and Greenberg, 1989); a phone's
+connect and disconnect sounds are one. The guideline, proposed by the `sound-designer` agent after the menu's three
+sounds turned out to work this way:
+
+- **Sounds with the same function are one family.** A family shares its source (the recipe), its attack, its length
+  class, its pitch region and its bus.
+- **Members differ in at most a few named things, and each difference means something:** contour for direction (up is
+  on, yes, gained; down is off, no, lost), length and low end for weight, brightness for urgency, count for amount.
+- **Two families never share a source.**
+- **A sound must say which member it is when heard alone**, not only beside its sibling. People compare two pitches
+  well and name a single one badly, so on and off differ in contour, inside the sound, not only in pitch.
+- **Per-play variation stays well under the gap between members**, and is 0 where pitch tells them apart.
+- **A sound with two jobs has one owner**, chosen by what the player needs to know first, and borrows one trait,
+  usually contour, from the other: a trisslott win is a money sound with the rising contour of a yes.
+
+The guideline is the default, and a sound may break it for a reason, written in a comment beside the sound:
+
+- **A sound that must cut through everything**, such as the siren: an alarm works because it sounds like nothing
+  around it. It can still be the root of its own family, as the siren's two tones are for the wanted level.
+- **A sound that copies a real thing** follows the thing, not its family: a car horn, a cat, the kiosk's bell.
+- **A rare moment or a joke**, such as a trisslott jackpot or something hidden: the surprise is that it sounds like
+  nothing else in the game. Rare is the condition: a sound heard often goes in a family.
+- **Music and the radio**, which answer to the music, not to a function.
+
+In the data a family is one recipe function with a typed set of its differences, as the menu's `press` is in
+`src/game/sim/sounds/library.ts`: the type is the family's contract. Its cost is that a built patch no longer knows its
+family, so `sound copy` gives a flat patch and tuning one member leaves the others behind. The `base` field sketched
+above would carry that as data; it waits until a variant has to be built in the studio or read from a link.
+
+The families proposed for the game. Only the first exists; the rest are a starting point for the tickets under #12:
+
+| Family | What its sounds share |
+|---|---|
+| Menu presses | A tick of noise and a short tone bending into place, under 50 ms, flat, on the UI bus. Built: `click`, `toggle-on`, `toggle-off` |
+| Outcomes (bought, refused, can't afford) | Two clean notes, 100 to 200 ms: up is yes, a repeated note is no |
+| Money (kiosk, trisslott, fines) | Bell-like metallic partials; more coins for more money |
+| Wanted level and police | The siren's two tones as a motif: a star added is that interval as a sting, evading resolves it downward, *Gripen!* closes it |
+| Vehicles | The one engine patch; doors and horn share a metal-body ring |
+| Impacts (crash, paintball, props) | A noise burst and a thump; length and low end grow with mass |
+| Living things (voices, cats) | The vowel-filter source, used by nothing else |
+| Places | Soft noise beds with no hard attacks |
+
 ## The studio
 
 The studio is where you build your own board: add modules, wire them, turn their knobs, and hear the result in the

@@ -3,12 +3,20 @@
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
 
+// Sounds with the same job are one family (docs/plans/audio.md, "Sound families"): one recipe, as a function, and
+// the few named things its members differ in, each of which means something.
+
 /** What tells one of the menu's presses from another: the rest of the sound is the same for all of them. */
 interface Press {
   /** where the tone lands (Hz) */
   toneHz: number;
-  /** how far above that it starts (Hz), falling in a hundredth of a second: the knock of the press */
-  dropHz: number;
+  /**
+   * how far from there it starts (Hz), the knock of the press: above, it falls, which is a press and a switch going
+   * off; below (a negative number), it rises, which is a switch going on
+   */
+  bendHz: number;
+  /** how long the tone takes to get there (s) */
+  bendS: number;
   /** how long the tone takes to die away (s): a few hundredths more turns a click into a clunk */
   toneReleaseS: number;
   /** the middle of the tick's noise (Hz): lower is a bigger, duller part */
@@ -18,13 +26,13 @@ interface Press {
   pitchVariation: number;
 }
 
-// A press in the menus, as of a real switch and not a beep: a narrow tick of noise and a tone that drops in 10 ms.
+// A press in the menus, as of a real switch and not a beep: a narrow tick of noise and a tone that bends into place.
 // Every menu sound is this one with other numbers, so they are heard as parts of one machine.
-const press = ({ toneHz, dropHz, toneReleaseS, tickHz, tickReleaseS, pitchVariation }: Press) =>
+const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitchVariation }: Press) =>
   definePatch({
     modules: {
       tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: toneHz },
-      'tone-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.01, depth: dropHz },
+      'tone-bend': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: bendS, depth: bendHz },
       'tone-level': { kind: KIND.GAIN, gain: 0 },
       'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: toneReleaseS, depth: 0.35 },
       tick: { kind: KIND.NOISE, colour: NOISE.WHITE },
@@ -33,7 +41,7 @@ const press = ({ toneHz, dropHz, toneReleaseS, tickHz, tickReleaseS, pitchVariat
       'tick-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: tickReleaseS, depth: 0.5 },
     },
     wires: [
-      { from: 'tone-drop', to: 'tone', knob: KNOB.FREQUENCY_HZ },
+      { from: 'tone-bend', to: 'tone', knob: KNOB.FREQUENCY_HZ },
       { from: 'tone', to: 'tone-level' },
       { from: 'tone-amp', to: 'tone-level', knob: KNOB.GAIN },
       { from: 'tone-level', to: OUT },
@@ -68,23 +76,24 @@ const press = ({ toneHz, dropHz, toneReleaseS, tickHz, tickReleaseS, pitchVariat
     mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: 1 },
   });
 
-// A switch thrown: the click's bigger sibling, lower and a little longer, so it lands as a clunk. On and off differ
-// by a tone and a half and by how bright the tick is, enough to tell them apart and no more; neither varies in pitch,
-// which would blur that.
-const CLUNK = { dropHz: 450, toneReleaseS: 0.04, tickReleaseS: 0.02, pitchVariation: 0 } as const;
+// A switch thrown: the click's bigger sibling, lower and a little longer, so it lands as a clunk. Which way it went
+// is in the tone's direction, heard without the other to compare with: on rises into place, off falls. They also
+// sit a tone and a half apart, with a brighter tick for on. Neither varies in pitch, which would blur that.
+const CLUNK = { bendS: 0.025, toneReleaseS: 0.04, tickReleaseS: 0.02, pitchVariation: 0 } as const;
 
 export const SOUNDS = {
   // a menu button
   click: press({
     toneHz: 1200,
-    dropHz: 800,
+    bendHz: 800,
+    bendS: 0.01,
     toneReleaseS: 0.015,
     tickHz: 3500,
     tickReleaseS: 0.012,
     pitchVariation: 0.04,
   }),
-  'toggle-on': press({ ...CLUNK, toneHz: 640, tickHz: 2300 }),
-  'toggle-off': press({ ...CLUNK, toneHz: 540, tickHz: 1900 }),
+  'toggle-on': press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
+  'toggle-off': press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
 } as const satisfies Record<string, Patch>;
 
 /** A sound's id, as people type it. */
