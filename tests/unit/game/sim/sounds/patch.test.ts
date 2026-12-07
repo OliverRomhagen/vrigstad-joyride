@@ -241,6 +241,37 @@ describe('checkPatch', () => {
     ]);
   });
 
+  it('refuses each of two loops apart whose echo can lose its mix, and leaves alone an echo no loop goes through', () => {
+    const echo = { kind: KIND.DELAY, timeS: 0.3, mix: 1 } as const;
+    const gain = { kind: KIND.GAIN, gain: 0.5 } as const;
+    const pair = definePatch({
+      modules: { hiss: { kind: KIND.NOISE }, left: gain, right: gain, first: echo, second: echo, after: echo },
+      wires: [
+        { from: 'hiss', to: 'left' },
+        { from: 'left', to: 'first' },
+        { from: 'first', to: 'left' },
+        { from: 'hiss', to: 'right' },
+        { from: 'right', to: 'second' },
+        { from: 'second', to: 'right' },
+        { from: 'left', to: 'after' },
+        { from: 'right', to: 'after' },
+        { from: 'after', to: OUT },
+      ],
+      isLoop: true,
+      mix: FLAT,
+    });
+    expect(checkPatch(pair)).toEqual([]);
+    const roll = (module: 'first' | 'second' | 'after') => ({ module, knob: KNOB.MIX, share: 0.1 });
+    // with the other loop still there, taking one echo out of the question leaves a loop, which hid both
+    expect(checkPatch({ ...pair, variation: [roll('first'), roll('second'), roll('after')] })).toEqual([
+      'variation on first.mix: a loop goes through first, which needs its mix at 1',
+      'variation on second.mix: a loop goes through second, which needs its mix at 1',
+    ]);
+    expect(checkPatch({ ...pair, variation: [roll('second'), roll('after')] })).toEqual([
+      'variation on second.mix: a loop goes through second, which needs its mix at 1',
+    ]);
+  });
+
   it('refuses a delay shorter than a block of Web Audio can make in a loop, and feedback that would run away', () => {
     const problems = checkPatch(
       loose({

@@ -156,13 +156,13 @@ export function checkPatch(patch: Patch): string[] {
   for (const c of patch.controls ?? [])
     for (const t of Array.isArray(c.targets) ? c.targets : [])
       if (loosens(t.module, t.knob) && !(t.from >= MIX_MAX && t.to >= MIX_MAX)) loosened.add(t.module);
-  const opened = new Set<string>(); // those of them a loop needs all echo
-  if (!cycle && cycleIn(made, modules, loosened))
-    for (const name of loosened) {
-      const others = new Set(loosened);
-      others.delete(name);
-      if (!cycleIn(made, modules, others)) opened.add(name);
-    }
+  // those of them a loop goes through once they all count as mixed: each one that its own sound comes back round to.
+  // Asking whether a loop holds without one of them would miss two loops apart, where the other loop is still there.
+  const opened = new Set<string>();
+  if (!cycle && loosened.size) {
+    const nextByModule = wiresOnward(made, modules, loosened);
+    for (const name of loosened) if (comesBackTo(name, nextByModule)) opened.add(name);
+  }
 
   for (const v of patch.variation ?? []) {
     const mod = moduleIn(modules, v.module);
@@ -209,12 +209,29 @@ function moduleRules(name: string, modules: Modules, label: (name: string) => st
 
 // The first cycle in the wires that can be made, as the names along it, or null. A wire out of a delay that is all
 // echo can't close one: Web Audio closes a loop through its delay, but a delay mixed with its dry sound passes that
-// straight through as well. `mixed` names delays to count as that, whatever their mix is now.
-function cycleIn(made: Wire[], modules: Modules, mixed?: ReadonlySet<string>): string[] | null {
-  const names = Object.keys(modules);
-  const nextByModule = new Map<string, string[]>(names.map(n => [n, []]));
+// straight through as well.
+function cycleIn(made: Wire[], modules: Modules): string[] | null {
+  return findCycle(Object.keys(modules), wiresOnward(made, modules));
+}
+
+// The modules each one's wires go to, leaving out the wires from a delay that is all echo, unless `mixed` names it.
+function wiresOnward(made: Wire[], modules: Modules, mixed?: ReadonlySet<string>): Map<string, string[]> {
+  const nextByModule = new Map<string, string[]>(Object.keys(modules).map(n => [n, []]));
   for (const w of made) if (mixed?.has(w.from) || !isAllEcho(modules[w.from])) nextByModule.get(w.from)?.push(w.to);
-  return findCycle(names, nextByModule);
+  return nextByModule;
+}
+
+// whether following the wires on from `name` leads back to it
+function comesBackTo(name: string, nextByModule: Map<string, string[]>): boolean {
+  const seen = new Set<string>();
+  const ahead = [...(nextByModule.get(name) ?? [])];
+  for (let n = ahead.pop(); n !== undefined; n = ahead.pop()) {
+    if (n === name) return true;
+    if (seen.has(n)) continue;
+    seen.add(n);
+    ahead.push(...(nextByModule.get(n) ?? []));
+  }
+  return false;
 }
 
 // Where each knob a control is wired into can go, against the knob's own range: an input replaces the knob's value with
