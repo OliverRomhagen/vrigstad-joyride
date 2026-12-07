@@ -241,7 +241,7 @@ $effect(() => {
 }
 .screen::before {
   /* the notch */
-  content: '';
+  content: "";
   position: absolute;
   top: 8px;
   left: 50%;
@@ -276,7 +276,11 @@ canvas:active {
   padding: 6px 10px;
   border-radius: 6px;
   background: rgba(16, 22, 20, 0.74);
-  font: 600 18px/1.15 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+  font:
+    600 18px / 1.15 "Barlow Condensed",
+    "Arial Narrow",
+    Arial,
+    sans-serif;
   letter-spacing: 0.03em;
   color: #f4f1e6;
 }
@@ -306,7 +310,9 @@ canvas:active {
   padding: 8px 10px;
   border-radius: 8px;
   background: rgba(16, 22, 20, 0.74);
-  font: 500 13px system-ui, sans-serif;
+  font:
+    500 13px system-ui,
+    sans-serif;
   color: rgba(244, 241, 230, 0.55);
 }
 .home {
@@ -322,7 +328,9 @@ canvas:active {
   pointer-events: none;
 }
 button {
-  font: 600 15px system-ui, sans-serif;
+  font:
+    600 15px system-ui,
+    sans-serif;
   color: #1d2a26;
   background: rgba(250, 250, 244, 0.95);
   border: 1px solid rgba(29, 42, 38, 0.25);
@@ -357,7 +365,7 @@ button:focus-visible {
 }
 
 /* a phone's own screen: no frame, the map fills it */
-@media (max-width: 500px), (max-aspect-ratio: 1/1) {
+@media (max-width: 500px), (max-aspect-ratio: 1 / 1) {
   .map-overlay {
     background: #6f9a5e;
     backdrop-filter: none;
