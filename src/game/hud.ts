@@ -7,6 +7,7 @@ import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr, TRISS_KR } from './economy';
 import { LOW_HP } from './health';
 import { MAX_STARS } from './police';
+import type { RouteGuide } from './route-guide';
 import { minimapOffset, type Waypoint } from './waypoint';
 
 const MR = 210; // the minimap shows this far around the player (m)
@@ -32,7 +33,9 @@ export interface HudDeps {
   readonly blink: boolean; // the police lights' phase, so the minimap blinks with them
   readonly kr: number; // in your wallet: the plate follows it, so nothing that spends has to redraw it
   readonly clock: Readonly<DayClock>; // the time of day, which the clock plate follows
-  readonly waypoint: Pick<Waypoint, 'current'>; // the spot the player set on the map; the minimap points to it
+  readonly waypoint: Pick<Waypoint, 'current' | 'version'>; // the spot the player set on the map; the minimap leads to it
+  readonly inCar: boolean; // the route follows the streets a car may drive, not the paths a walker takes
+  readonly guide: Pick<RouteGuide, 'update'>; // the way along the roads to the waypoint, planned again as needed
 }
 
 /** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap, the street sign and the clock. */
@@ -41,6 +44,7 @@ export class Hud {
   private readonly mctx: CanvasRenderingContext2D;
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
+  private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
 
@@ -94,6 +98,7 @@ export class Hud {
 
   /** Keeps the money plate in step with the wallet and the clock with the time of day, and fades the toast out at the end of its time. */
   update(dt: number) {
+    this.clockS += dt;
     const { $ } = this.g;
     this.drawKr();
     this.drawClock();
@@ -221,18 +226,23 @@ export class Hud {
       mctx.stroke();
       mctx.fill();
     }
-    // the waypoint: a dashed line from the player to it and a diamond on it; past the rim, the diamond stays pinned there
+    // the waypoint: the way along the roads to it, dashed, and a diamond on it; past the rim, the diamond stays pinned there
     const wp = this.g.waypoint.current;
     if (wp) {
       const o = minimapOffset(wp.x - T.x, wp.z - T.z, MR);
       const x = q(o.dx),
         y = q(o.dz);
+      const route = this.g.guide.update([T.x, T.z], this.clockS, this.g.inCar, wp, this.g.waypoint.version);
       mctx.setLineDash([6, 5]);
       mctx.strokeStyle = '#5ad1ff';
       mctx.lineWidth = 3;
       mctx.beginPath();
-      mctx.moveTo(MW / 2, MW / 2);
-      mctx.lineTo(x, y);
+      if (route.length > 1) {
+        route.forEach((p, i) => (i ? mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z)) : mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z))));
+      } else {
+        mctx.moveTo(MW / 2, MW / 2);
+        mctx.lineTo(x, y);
+      }
       mctx.stroke();
       mctx.setLineDash([]);
       mctx.beginPath();

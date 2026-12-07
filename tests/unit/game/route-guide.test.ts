@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { RoadClass } from '#world/data';
+import type { RoadLine } from '#world/roads';
+import { RouteGuide } from '#game/route-guide';
+
+// one straight street along z = 0 from x = 0 to x = 400
+const street: RoadLine = { p: [[0, 0], [400, 0]], c: RoadClass.STREET, n: '' };
+const spot = { x: 400, z: 0 };
+
+describe('RouteGuide', () => {
+  it('has no route until a waypoint is set', () => {
+    const guide = new RouteGuide([street]);
+    expect(guide.update([0, 0], 0, false, null, 0)).toEqual([]);
+  });
+
+  it('plans from the player to the waypoint along the road', () => {
+    const guide = new RouteGuide([street]);
+    const route = guide.update([0, 0], 0, false, spot, 1);
+    expect(route[0]).toEqual([0, 0]);
+    expect(route[route.length - 1]).toEqual([400, 0]);
+  });
+
+  it('keeps the route while the player stays close to it', () => {
+    const guide = new RouteGuide([street]);
+    const first = guide.update([0, 0], 0, false, spot, 1);
+    const later = guide.update([50, 4], 2, false, spot, 1);
+    expect(later).toBe(first);
+  });
+
+  it('plans again as soon as the player is off the route', () => {
+    const guide = new RouteGuide([street]);
+    guide.update([0, 0], 0, false, spot, 1);
+    const off = guide.update([200, 60], 1, false, spot, 1);
+    expect(off[0]).toEqual([200, 60]);
+  });
+
+  it('plans again when the waypoint changes', () => {
+    const guide = new RouteGuide([street]);
+    const first = guide.update([0, 0], 0, false, spot, 1);
+    expect(guide.update([0, 0], 1, false, spot, 2)).not.toBe(first);
+  });
+
+  it('plans again every few seconds while the player moves', () => {
+    const guide = new RouteGuide([street]);
+    const first = guide.update([0, 0], 0, false, spot, 1);
+    expect(guide.update([0, 0], 10, false, spot, 1)).not.toBe(first);
+  });
+});
