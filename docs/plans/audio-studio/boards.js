@@ -16,8 +16,8 @@ const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, prior
 // about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing), only while the
 // throttle is closed and the revs high, and played down the pipe.
 // Size breaks the phase-lock on purpose: a copy 10 cents sharp beats slowly against the tone, which no four-cylinder
-// does but sounds bigger. The chest lifts 120 to 250 Hz with the throttle: the lowest band a phone speaker still plays,
-// where the sub can't reach.
+// does but sounds bigger. The chest lifts a broad band around 190 Hz (about 100 to 350) with the throttle: the lowest
+// band a phone speaker still plays, above the sub, which a phone can't.
 const engine = {
   modules: {
     revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 27, toMax: 200, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },
@@ -109,7 +109,7 @@ const engine = {
     lope: { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 13.5, depth: 0.12 },
     load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 1.5 },
     pull: { kind: KIND.GAIN, gain: 0.6 },
-    // the chest: the band a phone speaker can still play, under the sub, louder as the throttle opens
+    // the chest: the lowest band a phone speaker still plays, above the sub, louder as the throttle opens
     chest: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 190, q: 0.8 },
     'chest-level': { kind: KIND.GAIN, gain: 0 },
     pipe: { kind: KIND.DELAY, timeS: 0.006, feedback: 0.45, mix: 0.4 },
@@ -132,6 +132,9 @@ const engine = {
     'pop-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
     'pop-clock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 60, q: 0.7 },
     'pop-drive': { kind: KIND.GAIN, gain: 3 },
+    // a shaper at drive 0 is a hard clip at ±1: it caps the powers below at 1, so a rare loud peak can't open the gate
+    // to hundreds of times
+    'pop-clip': { kind: KIND.SHAPER, drive: 0 },
     // a gain fed its own signal into its gain squares it; three times is the eighth power
     'pop-sq': { kind: KIND.GAIN, gain: 0 },
     'pop-fourth': { kind: KIND.GAIN, gain: 0 },
@@ -139,7 +142,7 @@ const engine = {
     'pop-gate': { kind: KIND.GAIN, gain: 0 },
     overrun: { kind: KIND.GAIN, gain: 0 },
     'overrun-high': { kind: KIND.GAIN, gain: 0 },
-    'crackle-level': { kind: KIND.GAIN, gain: 0.2 },
+    'crackle-level': { kind: KIND.GAIN, gain: 2 },
     hold: { kind: KIND.ENVELOPE, attackS: 0.15, releaseS: 0.3, depth: 1 },
     master: { kind: KIND.GAIN, gain: 0 },
   },
@@ -210,8 +213,9 @@ const engine = {
     { from: 'pop-band', to: 'pop-gate' },
     { from: 'pop-clock', to: 'pop-clock-band' },
     { from: 'pop-clock-band', to: 'pop-drive' },
-    { from: 'pop-drive', to: 'pop-sq' },
-    { from: 'pop-drive', to: 'pop-sq', knob: KNOB.GAIN },
+    { from: 'pop-drive', to: 'pop-clip' },
+    { from: 'pop-clip', to: 'pop-sq' },
+    { from: 'pop-clip', to: 'pop-sq', knob: KNOB.GAIN },
     { from: 'pop-sq', to: 'pop-fourth' },
     { from: 'pop-sq', to: 'pop-fourth', knob: KNOB.GAIN },
     { from: 'pop-fourth', to: 'pop-peaks' },
@@ -328,7 +332,7 @@ const crash = {
     burst: { kind: KIND.NOISE, colour: NOISE.WHITE },
     'burst-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2500, q: 0.7 },
     crunch: { kind: KIND.GAIN, gain: 0.5 },
-    'crunch-rand-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 40, q: 0.71 },
+    'crunch-rand-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 46, q: 0.71 },
     'crunch-rand': { kind: KIND.SHAPER, drive: 1 },
     'crunch-rand-depth': { kind: KIND.GAIN, gain: 0.5 },
     'burst-level': { kind: KIND.GAIN, gain: 0 },
@@ -413,7 +417,8 @@ const crash = {
 };
 
 // The paintball gun: a puff of air out of a barrel that rings, and a quieter comic thoop under it. The bolt closes the
-// barrel's back as it fires, so it rings as a tube closed at one end, a few hundred hertz for 0.3 m: a short comb.
+// barrel's back as it fires, so it rings as a short tube, a few hundred hertz for 0.3 m: a short comb. A comb rings at
+// every multiple of its note, where a tube closed at one end has only the odd ones (that would need negative feedback).
 const geggaPop = {
   modules: {
     tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 160 },
@@ -615,7 +620,7 @@ const MACROS = {
     {
       label: 'crackle',
       help: 'the pops when you lift off at high revs',
-      targets: [to('crackle-level', KNOB.GAIN, 0, 0.6)],
+      targets: [to('crackle-level', KNOB.GAIN, 0, 6)],
     },
   ],
   siren: [

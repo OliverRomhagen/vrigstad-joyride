@@ -101,7 +101,7 @@ export const SIMPLE_SECTIONS = [
     power: { off: { echo: 0 }, on: { echo: 0.3 } },
     knobs: [
       { key: 'echo', label: 'echo level', ...share },
-      { key: 'echoTime', label: 'time', unit: 's', min: 0.001, max: 2 },
+      { key: 'echoTime', label: 'time', unit: 's', min: 0.003, max: 2 },
       { key: 'echoFeedback', label: 'repeats', unit: '', min: 0, max: 0.95 },
     ],
   },

@@ -57,7 +57,7 @@ The logic is plain JavaScript with no DOM, so the game's studio (#581) can take 
 
 The sound designer tuned every starting board toward the real thing, with the modules there are; each board's comment in `boards.js` says what it is modelled on. None of it is checked by ear yet: the numbers are reasoned, and the levels measured (every board peaks between 0.2 and 0.8 at full volume).
 
-- **The engine** follows a four-cylinder's firing frequency (rpm / 30: 27 Hz at idle to 200 Hz flat out), with combustion noise chopped at that rate, two fixed exhaust resonances the harmonics sweep through, and a lope that damage turns into a misfire.
+- **The engine** follows a four-cylinder's firing frequency (rpm / 30: 27 Hz at idle to 200 Hz flat out), with combustion noise chopped at that rate, two fixed exhaust resonances the harmonics sweep through, and a lope that damage turns into a misfire. An exhaust pipe rings, grit comes in with the throttle, the pitch and loudness wobble a little, and lifting off at high revs crackles. **Size** adds a copy 10 cents sharp, beating slowly against the tone: no four-cylinder does that, but it sounds bigger, and 0 is one clean engine. **Chest** lifts a broad band around 190 Hz with the throttle, the lowest a phone speaker still plays.
 - **The siren** is a Swedish-style electronic wail, 600 to 1400 Hz over 4.3 s, through a horn speaker's band. From memory: compare it with a recording of a Polisen utryckning.
 - **The crash** layers a crumple, a thump, metal ringing at a panel's inharmonic modes and glass after it; **the kiosk bell** is a two-note door chime with a chime bar's partials (1, 2.76 and 5.4 times the note) and a strike.
 
