@@ -272,7 +272,7 @@ $effect(() => {
 .phone {
   position: relative;
   height: min(88vh, 720px);
-  aspect-ratio: 9 / 19.5;
+  width: calc(min(88vh, 720px) * 9 / 19.5);
   padding: 10px;
   border-radius: 34px;
   background: #0c100f;
