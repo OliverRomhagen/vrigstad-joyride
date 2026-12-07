@@ -552,17 +552,18 @@ const kioskBell = {
   mix: { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: 7 },
 };
 
-// A forest at Slättsjön's edge: two birds and the leaves. Each bird sings a trill of chirps, one sweep and one swell
-// of a sine per chirp, from an LFO pair that starts together and so stays in step; a phrase comes and goes at random
-// (the fourth power of a slow rumble, clipped, so it sings now and then and is quiet between), and very slow drifts
-// in its pitch and its trill's speed keep two phrases from sounding alike. A chaffinch-like trill falls, a tit-like
-// "tee-tu" rises. A short echo is the trees around them, and a faint hiss of leaves swells and settles.
+// A forest at Slättsjön's edge: two birds and the leaves. Each bird sings a trill of chirps from two saws that start
+// together and so stay in step: one sweeps the pitch down, the other jumps the chirp open as the sweep starts and lets
+// it fade, so each chirp starts high and dies away. A phrase comes and goes at random (the fourth power of a slow
+// rumble, clipped, so it sings now and then and is quiet between), and very slow drifts in its pitch and its trill's
+// speed keep two phrases from sounding alike. A chaffinch-like trill and a great tit's slower "tee-tu", both falling.
+// An echo later than a chirp is the trees around them, and a soft hiss of pines swells and settles under the birds.
 const forest = {
   modules: {
     // bird a: a high, falling trill
     'a-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 3800 },
     'a-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 11, depth: -700 },
-    'a-pulse': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 11, depth: 0.5 },
+    'a-pulse': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 11, depth: -0.5 },
     'a-rate': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.07, depth: 2 },
     'a-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.043, depth: 150 },
     'a-chirp': { kind: KIND.GAIN, gain: 0.5 },
@@ -576,11 +577,11 @@ const forest = {
     'a-sq': { kind: KIND.GAIN, gain: 0 },
     'a-fourth': { kind: KIND.GAIN, gain: 0 },
     'a-phrase': { kind: KIND.GAIN, gain: 0 },
-    'a-level': { kind: KIND.GAIN, gain: 0.35 },
+    'a-level': { kind: KIND.GAIN, gain: 0.5 },
     // bird b: a lower call that rises, slower
-    'b-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2400 },
-    'b-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 4.5, depth: 450 },
-    'b-pulse': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 4.5, depth: 0.5 },
+    'b-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 3800 },
+    'b-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 4.5, depth: -900 },
+    'b-pulse': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 4.5, depth: -0.5 },
     'b-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 200 },
     'b-chirp': { kind: KIND.GAIN, gain: 0.5 },
     'b-clock': { kind: KIND.NOISE, colour: NOISE.BROWN },
@@ -591,14 +592,15 @@ const forest = {
     'b-sq': { kind: KIND.GAIN, gain: 0 },
     'b-fourth': { kind: KIND.GAIN, gain: 0 },
     'b-phrase': { kind: KIND.GAIN, gain: 0 },
-    'b-level': { kind: KIND.GAIN, gain: 0.35 },
-    // the trees: a short echo off the trunks
-    canopy: { kind: KIND.DELAY, timeS: 0.09, feedback: 0.3, mix: 0.25 },
-    // the leaves: a high hiss that swells slowly
+    'b-level': { kind: KIND.GAIN, gain: 0.5 },
+    // the trees: an echo off the trunks, later than a chirp so it is room, not a comb on the tone
+    canopy: { kind: KIND.DELAY, timeS: 0.13, feedback: 0.15, mix: 0.25 },
+    // the pines: a soft hiss under the birds that swells, at a pace that wanders
     leaves: { kind: KIND.NOISE, colour: NOISE.PINK },
-    'leaves-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3000, q: 0.5 },
-    'leaves-gust': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.11, depth: 0.01 },
-    'leaves-level': { kind: KIND.GAIN, gain: 0.015 },
+    'leaves-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1200, q: 0.4 },
+    'leaves-gust': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.11, depth: 0.02 },
+    'leaves-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.023, depth: 0.06 },
+    'leaves-level': { kind: KIND.GAIN, gain: 0.035 },
   },
   wires: [
     { from: 'a-sweep', to: 'a-tone', knob: KNOB.FREQUENCY_HZ },
@@ -639,46 +641,49 @@ const forest = {
     { from: 'leaves', to: 'leaves-band' },
     { from: 'leaves-band', to: 'leaves-level' },
     { from: 'leaves-gust', to: 'leaves-level', knob: KNOB.GAIN },
+    { from: 'leaves-wander', to: 'leaves-gust', knob: KNOB.RATE_HZ },
     { from: 'leaves-level', to: OUT },
   ],
   isLoop: true,
   mix: { bus: BUS.AMBIENCE, gainDb: -6, positional: true, referenceM: 20, maxM: 200, maxVoices: 2, priority: 1 },
 };
 
-// Slättsjön's shore on a calm day: a lake laps, it doesn't break. A low swell of brown noise rises and falls every
-// eight seconds or so; laps come at random (a slow rumble, clipped into an on and off),
-// and now and then a drop or a ripple glints high, from the fourth power of a quicker rumble.
+// Slättsjön's shore on a calm day: a lake laps, it doesn't break. A swell of brown noise, in a band a phone can play,
+// rises and falls every eight seconds or so, its pace wandering; laps come at random (a slow rumble, driven into a soft
+// on and off); and now and then a drop rings high and narrow, from the fourth power of a quicker rumble.
 const lake = {
   modules: {
     swell: { kind: KIND.NOISE, colour: NOISE.BROWN },
-    'swell-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 0.71 },
+    'swell-low': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 250, q: 0.7 },
     'swell-lfo': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.12, depth: 0.35 },
+    'swell-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 0.04 },
     'swell-level': { kind: KIND.GAIN, gain: 0.5 },
     lap: { kind: KIND.NOISE, colour: NOISE.PINK },
     'lap-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 700, q: 0.8 },
     'lap-clock': { kind: KIND.NOISE, colour: NOISE.BROWN },
     'lap-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
     'lap-drive': { kind: KIND.GAIN, gain: 4 },
-    'lap-boost': { kind: KIND.GAIN, gain: 4 },
+    'lap-boost': { kind: KIND.GAIN, gain: 2 },
     'lap-clip': { kind: KIND.SHAPER, drive: 0 },
     'lap-depth': { kind: KIND.GAIN, gain: 0.5 },
     'lap-gate': { kind: KIND.GAIN, gain: 0.5 },
     'lap-level': { kind: KIND.GAIN, gain: 0.6 },
     glint: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 4 },
+    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 15 },
     'glint-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
     'glint-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 12, q: 0.71 },
-    'glint-drive': { kind: KIND.GAIN, gain: 3 },
+    'glint-drive': { kind: KIND.GAIN, gain: 2 },
     'glint-clip': { kind: KIND.SHAPER, drive: 0 },
     'glint-sq': { kind: KIND.GAIN, gain: 0 },
     'glint-fourth': { kind: KIND.GAIN, gain: 0 },
     'glint-gate': { kind: KIND.GAIN, gain: 0 },
-    'glint-level': { kind: KIND.GAIN, gain: 0.4 },
+    'glint-level': { kind: KIND.GAIN, gain: 2 },
   },
   wires: [
     { from: 'swell', to: 'swell-low' },
     { from: 'swell-low', to: 'swell-level' },
     { from: 'swell-lfo', to: 'swell-level', knob: KNOB.GAIN },
+    { from: 'swell-wander', to: 'swell-lfo', knob: KNOB.RATE_HZ },
     { from: 'swell-level', to: OUT },
     { from: 'lap-clock', to: 'lap-clock-low' },
     { from: 'lap-clock-low', to: 'lap-drive' },
@@ -875,17 +880,17 @@ const CONTROLS = {
     {
       label: 'birds',
       help: 'how loud the birds sing',
-      targets: [to('a-level', KNOB.GAIN, 0, 0.7), to('b-level', KNOB.GAIN, 0, 0.7)],
+      targets: [to('a-level', KNOB.GAIN, 0, 1), to('b-level', KNOB.GAIN, 0, 1)],
     },
     {
       label: 'chatter',
       help: 'how often they sing: low is a bird now and then, high is a dawn chorus',
-      targets: [to('a-boost', KNOB.GAIN, 1.5, 4), to('b-boost', KNOB.GAIN, 1.5, 4)],
+      targets: [to('a-boost', KNOB.GAIN, 2, 4), to('b-boost', KNOB.GAIN, 2, 4)],
     },
     {
       label: 'pitch',
       help: 'small birds sing high, bigger ones lower',
-      targets: [to('a-tone', KNOB.FREQUENCY_HZ, 2500, 5100), to('b-tone', KNOB.FREQUENCY_HZ, 1600, 3200)],
+      targets: [to('a-tone', KNOB.FREQUENCY_HZ, 2500, 5100), to('b-tone', KNOB.FREQUENCY_HZ, 2500, 5100)],
     },
     {
       label: 'trill speed',
@@ -893,18 +898,22 @@ const CONTROLS = {
       targets: [to('a-sweep', KNOB.RATE_HZ, 6, 16), to('a-pulse', KNOB.RATE_HZ, 6, 16)],
     },
     { label: 'trees', help: 'the echo off the trunks around them', targets: [to('canopy', KNOB.MIX, 0, 0.5)] },
-    { label: 'leaves', help: 'the hiss of leaves in the wind', targets: [to('leaves-level', KNOB.GAIN, 0, 0.03)] },
+    {
+      label: 'leaves',
+      help: 'the hiss of the pines in the wind',
+      targets: [to('leaves-level', KNOB.GAIN, 0, 0.07), to('leaves-gust', KNOB.DEPTH, 0, 0.04)],
+    },
   ],
   lake: [
     {
       label: 'swell',
       help: 'how far the water rises and falls',
-      targets: [to('swell-lfo', KNOB.DEPTH, 0, 0.7)],
+      targets: [to('swell-lfo', KNOB.DEPTH, 0, 0.5)],
     },
     {
       label: 'wave pace',
       help: 'how often the swell comes: slow is a calm lake, quick a windy one',
-      targets: [to('swell-lfo', KNOB.RATE_HZ, 0.04, 0.4)],
+      targets: [to('swell-lfo', KNOB.RATE_HZ, 0.06, 0.4)],
     },
     { label: 'lapping', help: 'the water lapping at the shore', targets: [to('lap-level', KNOB.GAIN, 0, 1.2)] },
     {
@@ -912,7 +921,7 @@ const CONTROLS = {
       help: 'dull is far off or a soft shore, bright is close on stones',
       targets: [to('lap-band', KNOB.CUTOFF_HZ, 300, 1600)],
     },
-    { label: 'drops', help: 'small drops and ripples glinting', targets: [to('glint-level', KNOB.GAIN, 0, 0.8)] },
+    { label: 'drops', help: 'small drops and ripples glinting', targets: [to('glint-level', KNOB.GAIN, 0, 4)] },
   ],
   'kiosk-bell': [
     {

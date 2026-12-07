@@ -13,7 +13,7 @@ export const KIND = {
   ENVELOPE: 'envelope',
   LFO: 'lfo',
   INPUT: 'input',
-  // ahead of #1092's format, which has none of these two yet: the studio tries them before the format takes them
+  // tried here first, and in #1092's format too since its second commit
   DELAY: 'delay',
   SHAPER: 'shaper',
 };
