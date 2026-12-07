@@ -171,64 +171,150 @@ $effect(() => {
 });
 </script>
 
-<svelte:window
-  onresize={() => {
-    width = innerWidth;
-    height = innerHeight;
-  }}
-/>
-
 <div class="map-overlay" role="dialog" aria-label="Map of Vrigstad">
-  <canvas
-    bind:this={canvas}
-    width={Math.round(width * dpr)}
-    height={Math.round(height * dpr)}
-    style:width="{width}px"
-    style:height="{height}px"
-    aria-label="Map of Vrigstad. Drag to move the map, scroll to zoom."
-    onpointerdown={down}
-    onpointermove={move}
-    onpointerup={up}
-    onpointercancel={up}
-  ></canvas>
-  <div class="tools">
-    <button type="button" onclick={() => zoomBy(1.5)} aria-label="Zoom in">+</button>
-    <button type="button" onclick={() => zoomBy(1 / 1.5)} aria-label="Zoom out">−</button>
-    <button type="button" onclick={centre}>Centre on me</button>
-    <button type="button" onclick={onClose}>Close map (M)</button>
+  <div class="phone">
+    <div class="screen" bind:clientWidth={width} bind:clientHeight={height}>
+      <canvas
+        bind:this={canvas}
+        width={Math.round(width * dpr)}
+        height={Math.round(height * dpr)}
+        aria-label="Map of Vrigstad. Drag to move the map, scroll to zoom."
+        onpointerdown={down}
+        onpointermove={move}
+        onpointerup={up}
+        onpointercancel={up}
+      ></canvas>
+      <div class="header">
+        <span>Karta <b>Vrigstad</b></span>
+        <button type="button" onclick={onClose} aria-label="Close map (M)">M</button>
+      </div>
+      <div class="tools">
+        <button type="button" onclick={() => zoomBy(1.5)} aria-label="Zoom in">+</button>
+        <button type="button" onclick={() => zoomBy(1 / 1.5)} aria-label="Zoom out">−</button>
+      </div>
+      <div class="footer">
+        <span>Drag to move · scroll to zoom</span>
+        <button type="button" onclick={centre}>Centre on me</button>
+      </div>
+      <div class="home" aria-hidden="true"></div>
+    </div>
   </div>
 </div>
 
 <style>
+/* the game shows through a dark, blurred scrim; the map sits in a phone frame (#707), full screen on a phone */
 .map-overlay {
   position: fixed;
   inset: 0;
   z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(12, 16, 15, 0.62);
+  backdrop-filter: blur(3px);
+}
+.phone {
+  position: relative;
+  height: min(88vh, 720px);
+  aspect-ratio: 9 / 19.5;
+  padding: 10px;
+  border-radius: 34px;
+  background: #0c100f;
+  box-shadow:
+    0 0 0 2px #2b3431,
+    0 18px 40px rgba(0, 0, 0, 0.55);
+}
+.screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 26px;
   background: #6f9a5e;
+}
+.screen::before {
+  /* the notch */
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+  width: 84px;
+  height: 22px;
+  border-radius: 12px;
+  background: #0c100f;
+  z-index: 3;
 }
 canvas {
   position: absolute;
   inset: 0;
   display: block;
+  width: 100%;
+  height: 100%;
   touch-action: none;
   cursor: grab;
 }
 canvas:active {
   cursor: grabbing;
 }
+.header {
+  position: absolute;
+  top: 38px;
+  left: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(16, 22, 20, 0.74);
+  font: 600 18px/1.15 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+  letter-spacing: 0.03em;
+  color: #f4f1e6;
+}
+.header b {
+  color: #f2c230;
+  font-weight: 600;
+}
 .tools {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: 100px;
+  right: 12px;
+  z-index: 2;
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+.footer {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 22px;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   gap: 8px;
-  align-items: stretch;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(16, 22, 20, 0.74);
+  font: 500 13px system-ui, sans-serif;
+  color: rgba(244, 241, 230, 0.55);
+}
+.home {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  translate: -50% 0;
+  width: 96px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(244, 241, 230, 0.8);
+  z-index: 3;
+  pointer-events: none;
 }
 button {
-  font:
-    600 15px system-ui,
-    sans-serif;
+  font: 600 15px system-ui, sans-serif;
   color: #1d2a26;
   background: rgba(250, 250, 244, 0.95);
   border: 1px solid rgba(29, 42, 38, 0.25);
@@ -236,8 +322,51 @@ button {
   padding: 8px 12px;
   cursor: pointer;
 }
+.tools button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+.header button {
+  padding: 3px 8px;
+  font-size: 12px;
+  color: #f4f1e6;
+  background: transparent;
+  border-color: rgba(244, 241, 230, 0.35);
+}
+.footer button {
+  padding: 6px 10px;
+  font-size: 13px;
+  background: #1f5fa8;
+  color: #fff;
+  border-color: #fff;
+}
 button:focus-visible {
-  outline: 2px solid #a8392a;
+  outline: 2px solid #f2c230;
   outline-offset: 2px;
+}
+
+/* a phone's own screen: no frame, the map fills it */
+@media (max-width: 500px), (max-aspect-ratio: 1/1) {
+  .map-overlay {
+    background: #6f9a5e;
+    backdrop-filter: none;
+  }
+  .phone {
+    height: 100%;
+    aspect-ratio: auto;
+    width: 100%;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .screen {
+    border-radius: 0;
+  }
+  .screen::before {
+    display: none;
+  }
 }
 </style>
