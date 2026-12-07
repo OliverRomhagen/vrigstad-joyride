@@ -28,7 +28,8 @@ A review of the work as it stands on 2026-12-06, by the `game-designer` (concept
   every round. Split his kit.
 - **"A kit written once"** will strain: Motorhuven means nothing for an enemy fighting one player in the open world.
   Keep the moves everywhere, with numbers per context (the plan's open question 5).
-- **Two nods to real people** (Fröken Snusk, Freddie) are fine with the go-ahead; keep it at two.
+- **No nods to real people or acts.** The EPA girl's was dropped in #977's review, and Freddie is a mix of raggare
+  rock's stage characters, nobody real; keep it at none.
 
 **What ties it together**
 
@@ -66,7 +67,7 @@ silhouettes are the hard part and they work. Three clashes, worst first:
    eyes 5 cm. A frown or squint only where the character needs it: today the cast scowls.
 3. **Mitten hands:** 0.10 × 0.11 × 0.08 m, bevelled, a shade darker than the face, with a 2 cm cuff, and always holding
    or touching something. The hands are the crudest part now (the keeper's read as loaves).
-4. **A sole stripe per family,** as the EPA gang's pink: orange for the jägare, cream whitewalls for the raggare, lilac
+4. **A sole stripe per family,** as the EPA gang's green: orange for the jägare, cream whitewalls for the raggare, lilac
    for the pensioners. At chase-camera height from behind.
 5. **Posture per kind:** the pensioner 12° forward (the README says stooped; the render isn't), the jägare 4° back with
    the belly out, the EPA gang's heads 3 cm forward, Wagge's chest up. Arms 1 cm off the torso. The biggest charm gain
