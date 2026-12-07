@@ -308,6 +308,25 @@ describe('Skroten yard', () => {
     expect(wrecks.some(c => c.tilt !== 0)).toBe(true);
   });
 
+  it('leaves the front row of cars for sale a clear way out towards the ring, with nothing standing in front of it', () => {
+    const y = yardLayout(FOOTPRINTS),
+      front = Math.min(...y.forSale.map(c => c.v));
+    for (const c of y.forSale.filter(c => c.v === front))
+      for (let v = front - 3; v >= RING_UV.v; v -= 0.5) expect(clearance(y.outlines, c.u, v)).toBeGreaterThan(CAR_R_M);
+  });
+
+  it('hangs the TILL SALU board flat on the workshop wall that faces the cars for sale, between their rows', () => {
+    const y = yardLayout(FOOTPRINTS),
+      sign = y.saleSign!,
+      { x, z } = yardToWorld(sign.u, sign.v);
+    expect(clearanceXZ([y.workshop!.outline as number[]], x, z)).toBeCloseTo(0, 5); // on the wall's middle line
+    expect(Math.sin(sign.turn)).toBeLessThan(-0.95); // its front faces down the yard, towards the lot (-u)
+    const vs = y.forSale.map(c => c.v);
+    expect(sign.v).toBeGreaterThan(Math.min(...vs));
+    expect(sign.v).toBeLessThan(Math.max(...vs));
+    expect(yardLayout([]).saleSign).toBeNull();
+  });
+
   it('keeps every car, heap and stack of tyres inside the fence and out of the workshop', () => {
     const y = yardLayout(FOOTPRINTS),
       ws = y.workshop!,

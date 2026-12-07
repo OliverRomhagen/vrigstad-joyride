@@ -48,7 +48,6 @@ const FENCE_H_M = 2.9, // to the top wire
   STACKED_WRECKS_H_M = 2.7,
   TRACTOR_H_M = 2.8,
   LOOSE_WHEEL_H_M = 0.5,
-  SALE_SIGN_H_M = 2.85,
   HEAP_H_PER_R = 0.65, // a heap's height, per metre of its radius
   TYRE_H_M = 0.24; // one tyre, of a stack of n
 /** The workshop's garage door: wide and tall enough to drive in, in the middle of its end towards the road. */
@@ -181,6 +180,11 @@ export interface YardLayout {
    */
   signs: { x: number; z: number; turn: number; facing: 1 | -1 }[];
   workshop: Workshop | null;
+  /**
+   * The TILL SALU board, flat on the workshop's wall that faces the cars for sale, halfway along it: where it meets the wall's middle
+   * line, in the yard's frame, and its turn about y, its front (+z) out from the wall. Null with no workshop.
+   */
+  saleSign: { u: number; v: number; turn: number } | null;
   /** The index among the footprints of the hall the workshop is cut from, which stops colliding as a block; its walls are in `outlines`. */
   passable: number[];
   /** World outlines (flat [x, z, ...]) that cars and people collide with. */
@@ -270,6 +274,15 @@ function wallFacing(walls: readonly Wall[], dx: number, dz: number) {
   let best: Wall | null = null;
   for (const w of walls) if (w.nx * dx + w.nz * dz > 0.9 && (!best || w.len > best.len)) best = w;
   return best;
+}
+
+// where the TILL SALU board hangs: halfway along the workshop's wall that faces down the yard, towards the cars for sale, so it
+// stands in nobody's way
+function saleSignOn(walls: readonly Wall[]) {
+  const w = wallFacing(walls, -ALONG.x, -ALONG.z);
+  if (!w) return null;
+  const { u, v } = worldToYard(w.x0 + (w.ux * w.len) / 2, w.z0 + (w.uz * w.len) / 2);
+  return { u, v, turn: Math.atan2(w.nx * ALONG.x + w.nz * ALONG.z, w.nx * INTO.x + w.nz * INTO.z) };
 }
 
 /** How high a floor's plane stands at (x, z) (m). */
@@ -399,7 +412,7 @@ const WRECK_ROWS = [
 /** Cars for sale: clean paint in the colours of the day. */
 export const FRESH_COLOURS = ['#b9bab4', '#1f3b6a', '#8c1c1c', '#e8e4d8', '#2b2b2b', '#3c5a3a', '#6d7f8f'];
 /** The TILL SALU sign, in front of the row of cars for sale, facing the yard. */
-export const SALE_SIGN = { u: 7.9, v: 15.5, w: 5 } as const; // w: the TILL SALU board's width (m), its posts inside it
+export const SALE_SIGN_W_M = 5; // the TILL SALU board's width (m)
 const WRECK_GAP_M = 2.6; // between the middles of neighbours in a row
 const FRESH_GAP_M = 2.9; // the same for the cars for sale: about a metre between two cars' sides, room to walk in and stand by the one you want
 const WRECK_HALF_LEN_M = 2.7; // half the longest car's length, for the row's outline
@@ -614,7 +627,6 @@ export function yardLayout(
     looseWheel = { u: t.u + 2.4, v: t.v + 0.6 }; // lying on the ground by its side
     solid(rect(looseWheel.u, looseWheel.v, 1.6, 1.6), LOOSE_WHEEL_H_M);
   }
-  solid(rect(SALE_SIGN.u, SALE_SIGN.v, SALE_SIGN.w, 0.4), SALE_SIGN_H_M); // its posts and the board between them
 
   const heaps: Heap[] = [
     { u: 2, v: 44, r: 5 }, // the big heap at the back of the drive
@@ -644,6 +656,7 @@ export function yardLayout(
     tyres,
     signs: SIGNS_XZ.map(({ x, z, from, facing }) => ({ x, z, turn: Math.atan2(from.x - x, from.z - z), facing })),
     workshop,
+    saleSign: workshop && saleSignOn(workshop.walls),
     passable: workshop ? [hallIndex] : [], // only a hall whose walls were built
     outlines,
     solids,
