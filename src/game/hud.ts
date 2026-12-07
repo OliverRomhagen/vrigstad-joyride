@@ -7,6 +7,7 @@ import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr, TRISS_KR } from './economy';
 import { LOW_HP } from './health';
 import { MAX_STARS } from './police';
+import { minimapOffset, type Waypoint } from './waypoint';
 
 const MR = 210; // the minimap shows this far around the player (m)
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
@@ -31,6 +32,7 @@ export interface HudDeps {
   readonly blink: boolean; // the police lights' phase, so the minimap blinks with them
   readonly kr: number; // in your wallet: the plate follows it, so nothing that spends has to redraw it
   readonly clock: Readonly<DayClock>; // the time of day, which the clock plate follows
+  readonly waypoint: Pick<Waypoint, 'current'>; // the spot the player set on the map; the minimap points to it
 }
 
 /** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap, the street sign and the clock. */
@@ -216,6 +218,31 @@ export class Hud {
         mctx.arc(x, y, 8, 0, Math.PI * 2);
         mctx.fillStyle = '#f2c230';
       }
+      mctx.stroke();
+      mctx.fill();
+    }
+    // the waypoint: a dashed line from the player to it and a diamond on it; past the rim, the diamond stays pinned there
+    const wp = this.g.waypoint.current;
+    if (wp) {
+      const o = minimapOffset(wp.x - T.x, wp.z - T.z, MR);
+      const x = q(o.dx),
+        y = q(o.dz);
+      mctx.setLineDash([6, 5]);
+      mctx.strokeStyle = '#5ad1ff';
+      mctx.lineWidth = 3;
+      mctx.beginPath();
+      mctx.moveTo(MW / 2, MW / 2);
+      mctx.lineTo(x, y);
+      mctx.stroke();
+      mctx.setLineDash([]);
+      mctx.beginPath();
+      mctx.moveTo(x, y - 10);
+      mctx.lineTo(x + 10, y);
+      mctx.lineTo(x, y + 10);
+      mctx.lineTo(x - 10, y);
+      mctx.closePath();
+      mctx.fillStyle = '#5ad1ff';
+      mctx.strokeStyle = '#1a1a14';
       mctx.stroke();
       mctx.fill();
     }

@@ -58,6 +58,7 @@ import { CatColony } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
 import { MapOverlay } from './map-overlay';
+import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
 import { Crowd } from './pedestrians';
 import { ActionPrompt } from './prompt';
@@ -495,8 +496,10 @@ $('menu').addEventListener('click', () => pause.open());
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
 // M: the map over the game (#707): the minimap's ground, full screen, with the game paused (src/game/map-overlay.ts)
+// the waypoint is set on that map (a tap) and the minimap points to it (src/game/waypoint.ts)
+const waypoint = new Waypoint();
 const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, target: () => (game.inCar && game.pcar ? game.pcar : player),
-  places: () => places.list, onChange: open => { game.paused = open; } });
+  places: () => places.list, waypoint, onChange: open => { game.paused = open; } });
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || garageHud.takeKey(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code),
   get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || inGarage(); }, get mapOpen() { return mapOverlay.open; }, map: () => mapOverlay.toggle(), get consoleOpen() { return devcon.isOpen; },
   action: () => { player.emote = null; action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit?.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296)
@@ -515,7 +518,7 @@ const { keys, joy } = input;
 // ---------- HUD (src/game/hud.ts) ----------
 // the getters are read when the HUD uses them, so they can name things that change during play
 const hud = new Hud({ get canChangeView() { return !!cockpit && game.inCar; }, $, ground: tex2d, Px, Pz, K, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), roads, labels: D.labels, cars, places: places.list,
-  get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock });
+  get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock, waypoint });
 // a declaration, not a bound const, so the sections above can pass toast on before the HUD exists
 function toast(msg: string, secs?: number, cls?: string) { hud.toast(msg, secs, cls); }
 const drawStars = hud.drawStars.bind(hud), drawMini = hud.drawMini.bind(hud), updateSign = hud.updateSign.bind(hud);
@@ -587,7 +590,7 @@ if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, water
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return dayClock.hour; }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
 })();

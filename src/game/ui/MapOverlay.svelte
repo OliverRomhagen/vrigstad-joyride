@@ -1,8 +1,9 @@
 <script lang="ts">
 // The map over the game (#707), flat and top-down the way GTA's map is: the same painted ground the minimap is cut from,
-// drawn full screen, with the player's arrow, the places, and pan and zoom. The game is paused while it is open
-// (src/game/map-overlay.ts mounts it). M, Esc or the close button closes it.
+// drawn full screen, with the player's arrow, the places, pan and zoom, and the waypoint: a tap sets it, and the minimap points to it.
+// The game is paused while it is open (src/game/map-overlay.ts mounts it). M, Esc or the close button closes it.
 import type { Place } from '../places';
+import type { Waypoint, WaypointSpot } from '../waypoint';
 
 interface Spot {
   x: number;
@@ -16,6 +17,7 @@ const {
   K,
   player,
   places,
+  waypoint,
   onClose,
 }: {
   ground: HTMLCanvasElement;
@@ -24,8 +26,12 @@ const {
   K: number; // pixels of `ground` per metre
   player: Spot; // where the player (or their car) is when the map opens
   places: readonly Place[];
+  waypoint: Waypoint; // the spot the game keeps; this map sets and clears it
   onClose: () => void;
 } = $props();
+// the map's own copy of the spot, so it redraws when the player taps; the Waypoint is the one the HUD reads
+let spot: Readonly<WaypointSpot> | null = $state(waypoint.current ? { ...waypoint.current } : null);
+const TAP_PX = 6; // a press that moves less than this is a tap, not a drag
 
 const HALF = 1100; // the playable square runs from -1100 to 1100 m
 const MAX_SCALE = 3; // screen pixels per metre when zoomed in most
@@ -99,6 +105,26 @@ function draw() {
     ctx.fillStyle = '#1a1a14';
     ctx.fillText(p.name, x + 11, y);
   }
+  if (spot) {
+    const wx = sx(spot.x),
+      wy = sy(spot.z);
+    ctx.beginPath();
+    ctx.moveTo(wx, wy - 10);
+    ctx.lineTo(wx + 10, wy);
+    ctx.lineTo(wx, wy + 10);
+    ctx.lineTo(wx - 10, wy);
+    ctx.closePath();
+    ctx.fillStyle = '#5ad1ff';
+    ctx.strokeStyle = '#1a1a14';
+    ctx.lineWidth = 2;
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.strokeText('Waypoint', wx + 14, wy);
+    ctx.fillStyle = '#1a1a14';
+    ctx.fillText('Waypoint', wx + 14, wy);
+  }
   // the player's arrow, the same shape as the minimap's, pointing where they face
   const px = sx(player.x),
     py = sy(player.z);
@@ -126,24 +152,42 @@ function draw() {
 
 // redraw when the view, the size or the canvas changes
 $effect(() => {
-  void [cx, cz, fitScale, width, height, canvas];
+  void [cx, cz, fitScale, width, height, canvas, spot];
   draw();
 });
 
 // drag to pan; the wheel zooms about the pointer
-let drag: { id: number; x: number; y: number } | null = null;
+// `from` is where the press began; `moved` turns on once it strays far enough to be a drag
+let drag: { id: number; x: number; y: number; from: { x: number; y: number }; moved: boolean } | null = null;
 function down(e: PointerEvent) {
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: e.clientX, y: e.clientY }, moved: false };
   canvas?.setPointerCapture(e.pointerId);
 }
 function move(e: PointerEvent) {
   if (!drag || drag.id !== e.pointerId) return;
+  if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > TAP_PX) drag.moved = true;
   cx -= (e.clientX - drag.x) / fitScale;
   cz -= (e.clientY - drag.y) / fitScale;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  drag.x = e.clientX;
+  drag.y = e.clientY;
 }
 function up(e: PointerEvent) {
-  if (drag?.id === e.pointerId) drag = null;
+  if (drag?.id !== e.pointerId) return;
+  if (e.type === 'pointerup' && !drag.moved) setWaypointAt(e.clientX, e.clientY);
+  drag = null;
+}
+// the world point under a tap, from the view: the canvas fills the phone screen, so its corner is the map's origin
+function setWaypointAt(clientX: number, clientY: number) {
+  if (!canvas) return;
+  const r = canvas.getBoundingClientRect();
+  const x = cx + (clientX - r.left - width / 2) / fitScale,
+    z = cz + (clientY - r.top - height / 2) / fitScale;
+  waypoint.set(x, z);
+  spot = { ...waypoint.current! };
+}
+function clearWaypoint() {
+  waypoint.clear();
+  spot = null;
 }
 function zoomBy(factor: number, px = width / 2, py = height / 2) {
   const old = fitScale,
@@ -193,8 +237,13 @@ $effect(() => {
         <button type="button" onclick={() => zoomBy(1 / 1.5)} aria-label="Zoom out">−</button>
       </div>
       <div class="footer">
-        <span>Drag to move · scroll to zoom</span>
-        <button type="button" onclick={centre}>Centre on me</button>
+        <span>Tap to set a waypoint · drag to move</span>
+        <div class="actions">
+          <button type="button" onclick={centre}>Centre on me</button>
+          {#if spot}
+            <button type="button" onclick={clearWaypoint}>Clear waypoint</button>
+          {/if}
+        </div>
       </div>
       <div class="home" aria-hidden="true"></div>
     </div>
@@ -291,10 +340,8 @@ canvas:active {
   right: 12px;
   bottom: 22px;
   z-index: 2;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  gap: 6px;
   padding: 8px 10px;
   border-radius: 8px;
   background: rgba(16, 22, 20, 0.74);
@@ -335,6 +382,10 @@ button {
   color: #f4f1e6;
   background: transparent;
   border-color: rgba(244, 241, 230, 0.35);
+}
+.actions {
+  display: flex;
+  gap: 6px;
 }
 .footer button {
   padding: 6px 10px;

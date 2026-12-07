@@ -3,6 +3,7 @@
 // shortcut: no touch button yet; upgrade with the #707 touch button.
 import { mount, unmount } from 'svelte';
 import type { Place } from './places';
+import type { Waypoint } from './waypoint';
 import MapOverlayView from './ui/MapOverlay.svelte';
 
 export interface MapOverlayDeps {
@@ -13,6 +14,7 @@ export interface MapOverlayDeps {
   K: number; // pixels of `ground` per metre
   target(): { x: number; z: number; h: number }; // the player, or the car they drive
   places(): readonly Place[];
+  waypoint: Waypoint; // set on the map, read by the minimap
   onChange(open: boolean): void; // the game pauses while the map is open
 }
 
@@ -39,7 +41,16 @@ export class MapOverlay {
     const { ground, Px, Pz, K } = this.g;
     this.view = mount(MapOverlayView, {
       target: this.g.doc.body,
-      props: { ground, Px, Pz, K, player: this.g.target(), places: this.g.places(), onClose: () => this.close() },
+      props: {
+        ground,
+        Px,
+        Pz,
+        K,
+        player: this.g.target(),
+        places: this.g.places(),
+        waypoint: this.g.waypoint,
+        onClose: () => this.close(),
+      },
     });
     this.g.onChange(true);
   }
