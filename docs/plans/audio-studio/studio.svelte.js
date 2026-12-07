@@ -17,7 +17,7 @@ import {
   toShare,
 } from './logic.js';
 import { Player, patchLength, rollTake } from './player.js';
-import { deleteSound, listSounds, saveSound } from './saved.js';
+import { deleteSequence, deleteSound, listSequences, listSounds, saveSequence, saveSound } from './saved.js';
 import { buildSimplePatch, isSectionOff, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
 /** tuning a sound with sliders, building it on the board, and hearing sounds together in a sequence */
@@ -185,6 +185,9 @@ export class Studio {
       { id: 2, source: 'gegga-splat', muted: false, steps: steps(16, [2, 10]) },
     ],
   });
+  /** the sequences saved in this browser, newest first, and the name the open one was saved or loaded under */
+  savedSequences = $state.raw([]);
+  sequenceName = $state('');
   /** the sequence is playing, and the step the playhead is on (-1 when stopped) */
   seqPlaying = $state(false);
   seqStep = $state(-1);
@@ -231,6 +234,7 @@ export class Studio {
     this.#history = [];
     this.undoDepth = 0;
     this.refreshSaved();
+    this.refreshSequences();
   }
 
   /** every board, the synth's and the rack's, in one list for every tab */
@@ -851,6 +855,49 @@ export class Studio {
       await deleteSound(name);
       await this.refreshSaved();
       this.status = `Deleted “${name}” from this browser.`;
+    } catch {
+      this.status = NO_STORAGE;
+    }
+  }
+
+  // ---------- saved sequences ----------
+  async refreshSequences() {
+    try {
+      this.savedSequences = await listSequences();
+    } catch {
+      this.savedSequences = [];
+    }
+  }
+  /** keeps the sequence under a name in this browser; the same name again replaces it */
+  async saveSequence(name) {
+    const clean = name.trim();
+    if (!clean) return;
+    try {
+      await saveSequence({ name: clean, savedAt: Date.now(), sequence: $state.snapshot(this.sequence) });
+      await this.refreshSequences();
+      this.sequenceName = clean;
+      this.status = `Saved the sequence “${clean}” in this browser.`;
+    } catch {
+      this.status = NO_STORAGE;
+    }
+  }
+  /** opens a saved sequence; a lane whose saved sound has since been deleted stays, silent, until you pick another */
+  loadSequence(name) {
+    const saved = this.savedSequences.find(x => x.name === name);
+    if (!saved) return;
+    const wasPlaying = this.seqPlaying;
+    this.stopSequence();
+    this.sequence = clone(saved.sequence);
+    this.sequenceName = name;
+    this.status = `The sequence “${name}”, saved ${new Date(saved.savedAt).toLocaleString()}.`;
+    if (wasPlaying) this.startSequence();
+  }
+  async deleteSequence(name) {
+    try {
+      await deleteSequence(name);
+      await this.refreshSequences();
+      if (this.sequenceName === name) this.sequenceName = '';
+      this.status = `Deleted the sequence “${name}” from this browser.`;
     } catch {
       this.status = NO_STORAGE;
     }

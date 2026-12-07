@@ -5,7 +5,7 @@
 export const HELP = {
   sequence: {
     label: 'the sequencer',
-    html: 'Hear sounds together, in time: a shot and its hit, a crash and the glass after it. Each <b>lane</b> is a sound and the steps it plays on; light a step to play it there. <b>This sound</b> is the one you are editing, as it is at each step, so a change in Simple or on the board is heard on the next pass. <b>Step</b> is how long each step lasts (four make a beat), and Play loops the pattern until Stop. A loop sound in a lane plays for one step.',
+    html: 'Hear sounds together, in time: a shot and its hit, a crash and the glass after it. Each <b>lane</b> is a sound and the steps it plays on; light a step to play it there. <b>This sound</b> is the one you are editing, as it is at each step, so a change in Simple or on the board is heard on the next pass. <b>Step</b> is how long each step lasts (four make a beat), and Play loops the pattern until Stop. A loop sound in a lane plays for one step. The save button keeps a sequence in this browser, to come back to.',
   },
   playback: {
     label: 'how it plays',

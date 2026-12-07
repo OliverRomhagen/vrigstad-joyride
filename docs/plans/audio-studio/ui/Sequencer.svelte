@@ -14,6 +14,7 @@ import { SIMPLE_BOARDS } from '../simple.js';
 import { SAVED, SEQ_STEP_COUNTS, SEQ_STEP_MS, THIS_SOUND } from '../studio.svelte.js';
 import Control from './Control.svelte';
 import Help from './Help.svelte';
+import SavePopover from './SavePopover.svelte';
 
 let { studio } = $props();
 const uid = $props.id();
@@ -49,6 +50,16 @@ let bpm = $derived(Math.round(60000 / (seq.stepMs * STEPS_PER_BEAT)));
         {/each}
       </select>
     </label>
+    <SavePopover
+      what="sequence"
+      class="btn"
+      items={studio.savedSequences}
+      currentName={studio.sequenceName}
+      empty="No sequence saved yet. Save one to come back to a shot and its hit."
+      onsave={name => studio.saveSequence(name)}
+      onload={name => studio.loadSequence(name)}
+      ondelete={name => studio.deleteSequence(name)}
+    />
     <Help key="sequence" />
   </div>
 

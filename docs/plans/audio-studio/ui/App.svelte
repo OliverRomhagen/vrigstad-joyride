@@ -27,7 +27,7 @@ import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
 import Mix from './Mix.svelte';
 import Playback from './Playback.svelte';
-import SaveSound from './SaveSound.svelte';
+import SavePopover from './SavePopover.svelte';
 import Sequencer from './Sequencer.svelte';
 import Simple from './Simple.svelte';
 import Takes from './Takes.svelte';
@@ -299,7 +299,17 @@ const selectAll = el => {
             <Copy />
           {/if}
         </button>
-        <SaveSound {studio} />
+        <SavePopover
+          what="sound"
+          items={studio.saved}
+          currentName={studio.boardId.startsWith(SAVED)
+            ? studio.boardId.slice(SAVED.length)
+            : (studio.board?.name ?? '')}
+          empty="Nothing saved yet. A sound is kept in this browser only: Copy it for a PR."
+          onsave={name => studio.save(name)}
+          onload={name => studio.loadSaved(name)}
+          ondelete={name => studio.deleteSaved(name)}
+        />
         <button
           class="btn primary phone-only"
           type="button"
