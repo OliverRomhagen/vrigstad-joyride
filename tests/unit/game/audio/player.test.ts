@@ -58,7 +58,7 @@ describe('SoundPlayer', () => {
     expect(player.play('click')).not.toBeNull();
     expect(player.state).toEqual({ context: 'running', voices: 1, started: 1 });
     // a moment ahead, so every node of it starts together
-    expect(ctx.of('oscillator')[0].startedAt).toBeCloseTo(4.01);
+    expect(ctx.of('oscillator')[0].startedAt).toBeCloseTo(4.002);
 
     ctx.endSources();
     expect(player.state.voices).toBe(0);

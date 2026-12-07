@@ -2,6 +2,7 @@
 // context's life. The context is made in the Start button's click, since a browser only lets sound start from a
 // gesture; it is suspended while the tab is hidden and woken when it shows. With sound switched off, nothing is made.
 // docs/plans/audio.md has the design.
+import { KIND, NOISE } from '#game/sim/sounds/kinds';
 import type { Patch } from '#game/sim/sounds/patch';
 import { rollTake } from '#game/sim/sounds/play';
 import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
@@ -9,8 +10,11 @@ import type { Mixer } from './mixer.svelte';
 import { NoiseBank } from './noise';
 import { CUT_FADE_S, type InputShares, Voice } from './voice';
 
-/** a sound starts this long after it is asked for (s), so every node of it starts on the same sample */
-const LEAD_S = 0.01;
+/**
+ * a sound starts this long after it is asked for (s), so every node of it starts on the same sample. Short: a menu's
+ * click is heard as late from about a hundredth of a second
+ */
+const LEAD_S = 0.002;
 
 /** with sound switched off, the context sleeps this long after (ms): twice the cut voices' fade, to be clear of it */
 const SLEEP_AFTER_CUT_MS = CUT_FADE_S * 2 * 1000;
@@ -77,6 +81,10 @@ export class SoundPlayer {
       this.ctx = this.deps.makeContext();
       this.noise = new NoiseBank(this.ctx);
       this.deps.mixer.connect(this.ctx);
+      // the noise is made now, while the context starts up, not as the first sound that needs it is asked for
+      for (const patch of Object.values(this.deps.sounds))
+        for (const mod of Object.values(patch.modules))
+          if (mod.kind === KIND.NOISE) this.noise.buffer(mod.colour ?? NOISE.WHITE);
     }
     if (!this.hushed && this.ctx.state !== 'running') this.ctx.resume().catch(ignore);
   }

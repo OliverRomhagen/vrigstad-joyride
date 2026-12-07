@@ -551,16 +551,34 @@ $('menu').addEventListener('click', () => pause.open());
 // ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
 // the audio context is made by the first click once the game has started, which is Start's own: a browser lets sound begin
 // only from a gesture, and with sound off in the settings nothing is made at all
-const CLICK: SoundId = 'click';
+const CLICK: SoundId = 'click', TOGGLE_ON: SoundId = 'toggle-on', TOGGLE_OFF: SoundId = 'toggle-off';
 const mixer = new Mixer(); mixer.master.volume = settings.get(SETTINGS.VOLUME);
 const sounds = new SoundPlayer({ sounds: SOUNDS, mixer, makeContext: () => new AudioContext(), budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
 sounds.enabled = settings.get(SETTINGS.SOUND);
-settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(CLICK); });   // the switch's own click came before sound was on
+settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(TOGGLE_ON); });   // the switch's own sound came before sound was on
 settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) sounds.hush(); else sounds.wake(); });
-// every button and switch clicks, but the touch pad's, which are the game's controls held down; a click anywhere also wakes
-// a context the browser put to sleep (iOS, after a call). On document, so Start's own listener has started the game first
-document.addEventListener('click', e => { if (!game.started) return; sounds.unlock(); if (e.target instanceof Element && e.target.closest('button, input[type=checkbox]') && !e.target.closest('#pad')) sounds.play(CLICK); });
+// A button clicks and a switch plucks, higher as it goes on than off; the touch pad's buttons, the game's controls held down,
+// make no sound. `pressed`: the mouse button has gone down on it and the browser's click is still to come, so a switch hasn't
+// changed yet, and a press anywhere on its label counts. At the click itself only the switch counts: a click on a label is
+// followed by the switch's own.
+const SWITCH = 'input[type=checkbox]';
+function soundAt(el: EventTarget | null, pressed: boolean): SoundId | null {
+  if (!(el instanceof Element) || el.closest('#pad')) return null;
+  const toggle = el.closest<HTMLInputElement>(SWITCH) ?? (pressed ? el.closest('label')?.querySelector<HTMLInputElement>(SWITCH) : null);
+  if (toggle) return toggle.disabled ? null : toggle.checked !== pressed ? TOGGLE_ON : TOGGLE_OFF;
+  return el.closest('button:not(:disabled)') ? CLICK : null;
+}
+// With a mouse the sound comes as the button goes down, as a real switch's does: the browser's click comes when it is let go, a
+// tenth of a second later, which is heard as a delay. A tap and a key press sound on the browser's click, the first moment a
+// browser lets them.
+let soundedOnPress = false;   // the press already made its sound, so the browser's click for it stays quiet
+// the press on Start makes the audio context, so it is running by the time Start is let go; before that nothing is made
+document.addEventListener('pointerdown', e => { const sound = e.pointerType === 'mouse' && (game.started || e.target === $('go')) ? soundAt(e.target, true) : null; soundedOnPress = !!sound; if (!sound) return; sounds.unlock(); sounds.play(sound); });
+document.addEventListener('keydown', () => { soundedOnPress = false; });   // Enter or Space on a button gives a click with no press before it
+// a click anywhere also wakes a context the browser put to sleep (iOS, after a call). On document, so Start's own listener has
+// started the game first
+document.addEventListener('click', e => { if (!game.started) return; sounds.unlock(); const sound = soundedOnPress ? null : soundAt(e.target, false); if (sound) sounds.play(sound); });
 
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
