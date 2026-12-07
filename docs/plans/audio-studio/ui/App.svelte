@@ -52,7 +52,18 @@ let height = $state(800);
 let phone = $state(false);
 let closed = $state(false);
 let drawer = $derived(phone || width <= DRAWER_MAX_PX);
-let fit = $derived(Math.min(1, (height - 24) / 844, (width - 24) / 390));
+/** the phone frame's screen and the bezel drawn around it (px), as studio.css's `.phone` has them */
+const PHONE = { W: 390, H: 844, BEZEL: 10 };
+/** the page's margin, and the room the full-height guide takes on a desktop (its 330 px and two margins), as in studio.css */
+const MARGIN_PX = 12;
+const DESKTOP_MIN_PX = 900;
+const GUIDE_ROOM_PX = 330 + 2 * MARGIN_PX;
+/** how much the phone frame shrinks to fit, bezel and all, with the page's margin round it: beside the guide on a desktop */
+let fit = $derived.by(() => {
+  const room = width - (width >= DESKTOP_MIN_PX ? GUIDE_ROOM_PX + MARGIN_PX : 2 * MARGIN_PX);
+  const edge = 2 * PHONE.BEZEL;
+  return Math.min(1, (height - 2 * MARGIN_PX - edge) / PHONE.H, (room - edge) / PHONE.W);
+});
 
 function pedalKey(e, down) {
   const which = PEDAL_KEYS[e.key.toLowerCase()];

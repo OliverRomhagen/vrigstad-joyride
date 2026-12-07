@@ -26,6 +26,10 @@ let priorities = $derived(
       Mix: {mix.bus} · {mix.priority} {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB
     </summary>
     <div class="mix">
+      <p class="mix-note">
+        How the game will mix it. Only Level changes what you hear here: the bus and priority take effect in the game,
+        once its sound player is built.
+      </p>
       <label for="bus">Bus</label>
       <select id="bus" value={mix.bus} onchange={e => studio.setBus(e.currentTarget.value)}>
         {#each Object.values(BUS) as bus (bus)}

@@ -848,7 +848,8 @@ export class Studio {
     const name = this.boardId.startsWith(SAVED) ? `“${this.boardId.slice(SAVED.length)}”` : this.board?.name;
     const leaving = this.#base && this.isEdited ? (name ?? 'sound') : null;
     this.remember();
-    const wasLooping = this.looping;
+    // what went on until Stop (a loop, or Repeat) goes on with the new sound: as a loop if it is one, else repeating
+    const wasGoing = this.looping || this.repeat;
     this.stopAll();
     // a sound saved before controls were part of the patch takes its board's
     const origin = BOARDS.find(b => b.id === originId);
@@ -876,7 +877,10 @@ export class Studio {
     this.#otherSide = null;
     this.abSide = SIDE.B;
     this.#leftEdits = leaving;
-    if (wasLooping && this.patch.isLoop) this.play();
+    if (wasGoing && this.mode !== MODE.SEQUENCE) {
+      if (this.patch.isLoop) this.play();
+      else this.toggleRepeat();
+    }
   }
   /** every sound the menu lists that makes a sound, in its order: the synth's, the rack's, then the saved ones */
   get soundIds() {

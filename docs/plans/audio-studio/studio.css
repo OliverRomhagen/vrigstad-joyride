@@ -289,6 +289,14 @@ svg.lucide {
   align-items: center;
   font-size: 13px;
 }
+/* what the strip is for, and that only its level is heard here */
+.mix-note {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  color: var(--dim);
+  font-size: 12px;
+  text-wrap: pretty;
+}
 .mix label {
   color: var(--dim);
 }
@@ -2873,11 +2881,6 @@ button.tag {
     transition: background-color 0.12s ease-out;
   }
 }
-/* a phone has no pointer to follow, so its narrow screen folds the guide away (above); the desktop's phone frame
-   keeps it, shorter */
-.phone ~ .states .guide {
-  max-height: 30vh;
-}
 
 /* the window over the guide card, where a middle-width screen makes them meet: the studio is what you work in */
 .win {
@@ -2919,6 +2922,10 @@ button.tag {
     flex: 1;
     min-height: 0;
     max-height: none;
+  }
+  /* the phone frame sits in the same room the window has, centred in it, clear of the guide */
+  .phone {
+    left: calc(354px + (100vw - 366px) / 2);
   }
   .win:not(.drawer),
   .win.board-mode:not(.drawer) {
