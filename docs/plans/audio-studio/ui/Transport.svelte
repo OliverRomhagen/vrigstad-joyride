@@ -44,7 +44,7 @@ let isLoop = $derived(studio.patch.isLoop);
       aria-label="Stop"
       aria-keyshortcuts="Space"
       title="Stop ({KEYS.PLAY.label} plays and stops)"
-      disabled={!studio.playing && !studio.repeat && studio.takeNow < 0}
+      disabled={!studio.playing && !studio.repeat && studio.takeNow < 0 && !studio.bedPlaying}
       onclick={() => studio.stop()}
     >
       <Square />

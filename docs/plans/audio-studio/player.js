@@ -2,6 +2,7 @@
 // #580 builds in the game, written to hear the boards now; the game's own is TypeScript, with voices, buses and
 // priorities, and this one is thrown away with the prototype.
 import { FILTER, KIND, KNOB, knobValue, MODULE_KINDS, OUT } from './kinds.js';
+import { falloffGain } from './logic.js';
 
 /** a knob moved while a sound plays glides this fast (s, a time constant), so a slider drag doesn't click */
 const GLIDE_S = 0.015;
@@ -379,9 +380,17 @@ function clipCurve() {
   return curve;
 }
 
+/** how far the air dulls a sound: its highs halve in frequency every this many metres (the studio's stand-in) */
+const AIR_HALF_M = 60;
+const AIR_TOP_HZ = 20000;
+/** the context's background plays this far under the sound (dB), as a bed heard beneath it, not over it */
+const BED_DB = -10;
+
 /**
- * The master: every voice into one bus, metered there (the sound's own level, before the listening volume), then a
- * volume and a soft clip, so a patch that runs away can't hurt anyone's ears.
+ * The master. A flat sound goes into one bus; a positional one through the distance (quieter, and duller in the air)
+ * when the context puts it away from you. Both are metered before that: the meter is the sound's own level. The
+ * context's background has a bus of its own, unmetered. Then a volume and a soft clip, so a patch that runs away
+ * can't hurt anyone's ears.
  */
 export class Player {
   constructor(ctx = new AudioContext()) {
@@ -389,8 +398,17 @@ export class Player {
     this.bus = new GainNode(ctx, { gain: 1 });
     this.volume = new GainNode(ctx, { gain: 0.5 });
     this.bus.connect(this.volume);
+    this.placed = new GainNode(ctx, { gain: 1 });
+    this.distance = new GainNode(ctx, { gain: 1 });
+    this.air = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: AIR_TOP_HZ, Q: 0 });
+    this.placed.connect(this.distance).connect(this.air).connect(this.volume);
+    this.beds = new GainNode(ctx, { gain: dB(BED_DB) });
+    this.beds.connect(this.volume);
     this.meter = 'createAnalyser' in ctx ? new AnalyserNode(ctx, { fftSize: 2048 }) : null;
-    if (this.meter) this.bus.connect(this.meter);
+    if (this.meter) {
+      this.bus.connect(this.meter);
+      this.placed.connect(this.meter);
+    }
     this.#meterData = new Float32Array(this.meter?.fftSize ?? 0);
     this.#outData = new Float32Array(1024);
     // a WaveShaper clips what reaches ±1 at its input, so the curve spans ±1 and the volume keeps a patch inside it
@@ -403,7 +421,7 @@ export class Player {
 
   /** starts a patch now (or at `at`); the game inputs are shares from 0 to 1 */
   play(patch, inputs = {}, at = this.ctx.currentTime + 0.01) {
-    const voice = new Voice(this.ctx, patch, this.bus, inputs, Math.random);
+    const voice = new Voice(this.ctx, patch, patch.mix?.positional ? this.placed : this.bus, inputs, Math.random);
     voice.lastShare = inputs;
     voice.start(at);
     return voice;
@@ -432,6 +450,21 @@ export class Player {
       for (const v of this.#outData) if (Math.abs(v) > CLIP_KNEE) clipping = true;
     }
     return { peak, rms: Math.sqrt(sum / this.#meterData.length), clipping };
+  }
+
+  /** a loop under everything, as the context's background: its own bus, under the sound and left out of the meter */
+  playBed(patch, inputs = {}) {
+    const voice = new Voice(this.ctx, patch, this.beds, inputs, Math.random);
+    voice.lastShare = inputs;
+    voice.start(this.ctx.currentTime + 0.01);
+    return voice;
+  }
+
+  /** puts positional sounds `distanceM` away: quieter by the sound's own distances, and duller, as through air */
+  setDistance(distanceM, referenceM, maxM) {
+    const now = this.ctx.currentTime;
+    this.distance.gain.setTargetAtTime(falloffGain(distanceM, referenceM, maxM), now, GLIDE_S);
+    this.air.frequency.setTargetAtTime(AIR_TOP_HZ * 0.5 ** (distanceM / AIR_HALF_M), now, GLIDE_S);
   }
 
   setVolume(share) {

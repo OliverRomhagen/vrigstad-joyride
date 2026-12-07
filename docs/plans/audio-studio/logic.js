@@ -263,3 +263,13 @@ export const mainKnobs = patch =>
     const knob = Object.keys(MODULE_KINDS[m.kind].knobs).find(k => !isReplaced(patch, name, k));
     return knob ? [{ name, knob }] : [];
   });
+
+/**
+ * how loud a positional sound is at a distance (a share of its level): full within its reference distance, then
+ * falling as Web Audio's inverse model does (rolloff 1: half as loud at twice the reference), and silent past its
+ * max, where the game stops it. The curve is the studio's stand-in until the format and the game's player settle one.
+ */
+export function falloffGain(distanceM, referenceM, maxM) {
+  if (distanceM >= maxM) return 0;
+  return referenceM / Math.max(referenceM, distanceM);
+}

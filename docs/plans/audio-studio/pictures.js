@@ -2,6 +2,7 @@
 // filter's curve, the pitch bend, the wobble and the echo's repeats. Pure functions, so a slider redraws its picture
 // as it moves, with no audio and no work per frame. Every path fits a box of PICTURE.W × PICTURE.H.
 import { FILTER } from './kinds.js';
+import { falloffGain } from './logic.js';
 
 export const PICTURE = { W: 200, H: 36 };
 /** which picture a section shows */
@@ -106,4 +107,14 @@ export function echoTaps({ echo, echoTime, echoFeedback }) {
   for (let k = 1, level = echo; k <= 12 && k * echoTime < window && level > 0.01; k++, level *= echoFeedback)
     taps.push({ x: round(((k * echoTime) / window) * PICTURE.W), h: round(SPAN * level) });
   return taps.map(t => ({ ...t, y: round(BOTTOM - t.h) }));
+}
+
+/** how loud a positional sound is out to `rangeM` (the slider's reach): full near, falling, then silent past its max */
+export function falloffPath(referenceM, maxM, rangeM) {
+  return line(
+    Array.from({ length: N + 1 }, (_, i) => {
+      const m = (i / N) * rangeM;
+      return [(i / N) * PICTURE.W, BOTTOM - SPAN * falloffGain(m, referenceM, maxM)];
+    }),
+  );
 }

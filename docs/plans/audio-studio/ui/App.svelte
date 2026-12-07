@@ -22,6 +22,7 @@ import { BOARDS } from '../boards.js';
 import { SIMPLE_BOARDS } from '../simple.js';
 import { CONTROL_STYLE, KEYS, MODE, SAVED, SIDE } from '../studio.svelte.js';
 import Board from './Board.svelte';
+import Context from './Context.svelte';
 import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
 import Mix from './Mix.svelte';
@@ -145,7 +146,7 @@ const selectAll = el => {
           type="button"
           aria-label="Close"
           onclick={() => {
-            studio.stopAll();
+            studio.stop();
             closed = true;
           }}
         >
@@ -333,6 +334,7 @@ const selectAll = el => {
         {/if}
         <Mix {studio} />
       {/if}
+      <Context {studio} />
       {#if studio.usedInputs.length}
         <Inputs {studio} />
       {/if}

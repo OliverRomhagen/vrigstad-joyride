@@ -86,6 +86,25 @@ const HISTORY_MAX = 50;
 /** A/B: the two sides. A is the reference (the sound as loaded or saved, until Keep as A), B your version */
 export const SIDE = { A: 'a', B: 'b' };
 
+/**
+ * the context: a background heard under the sound, as in the game, made of the rack's own loops. `boards` are what
+ * plays; the engine runs at a steady cruise
+ */
+export const BED = {
+  NONE: { id: 'none', label: 'Nothing', boards: [] },
+  ENGINE: { id: 'engine', label: 'Your engine, cruising', boards: ['engine'] },
+  SIREN: { id: 'siren', label: 'A siren', boards: ['siren'] },
+  CHASE: { id: 'chase', label: 'A chase: engine and siren', boards: ['engine', 'siren'] },
+};
+const BED_INPUTS = {
+  [GAME_INPUT.REVS]: 0.45,
+  [GAME_INPUT.THROTTLE]: 0.3,
+  [GAME_INPUT.SPEED]: 0.5,
+  [GAME_INPUT.DAMAGE]: 0,
+};
+/** the distances a flat sound's context uses for the positional sounds around it (a sequence's lanes) (m) */
+const OTHER_DISTANCES = { referenceM: 10, maxM: 200 };
+
 /** where a knob's variation starts when its dice is switched on on the board: ± this share of its value */
 export const VARY_START = 0.1;
 
@@ -188,6 +207,12 @@ export class Studio {
   #takeVoices = [];
   volume = $state(50);
 
+  /** the context: what plays under the sound, and how far away the sound is (m) */
+  context = $state({ bed: BED.NONE.id, distanceM: 0 });
+  contextOpen = $state(false);
+  /** the background is playing: Stop has something to stop after a one-shot has ended */
+  bedPlaying = $state(false);
+  #bedVoices = [];
   /** made on the first Play: a browser starts sound only after a click or a key */
   player = $state.raw(null);
   /** counts the plays that start a fresh reading of the meter's peak (a play, Play ×5, the sequence); not state, the
@@ -266,6 +291,7 @@ export class Studio {
     this.simpleChanged = this.isSynth && !sameSound($state.snapshot(this.patch), buildSimplePatch(this.simple));
     this.changed.clear();
     this.closeTakes();
+    this.#applyDistance();
   }
   #setDepths() {
     this.undoDepth = this.#history.length;
@@ -351,12 +377,14 @@ export class Studio {
     if (!this.player) {
       this.player = new Player();
       this.player.setVolume(this.volume / 100);
+      this.#applyDistance();
     }
     if (this.player.ctx.state !== 'running') this.player.ctx.resume();
     return this.player;
   }
   play() {
     this.#ensurePlayer();
+    this.#startBed();
     this.meterEpoch++;
     this.voice = this.player.play($state.snapshot(this.patch), $state.snapshot(this.inputs));
     this.looping = this.patch.isLoop;
@@ -378,6 +406,56 @@ export class Studio {
     this.takeNow = -1;
   }
 
+  // ---------- the context: a background under the sound, and its distance ----------
+  /** the background plays from the first sound until Stop, so it is there under every play, as in the game */
+  #startBed() {
+    if (this.#bedVoices.length || !this.player) return;
+    const bed = Object.values(BED).find(b => b.id === this.context.bed) ?? BED.NONE;
+    for (const id of bed.boards) {
+      const board = BOARDS.find(b => b.id === id);
+      if (board) this.#bedVoices.push(this.player.playBed(clone(board.patch), BED_INPUTS));
+    }
+    this.bedPlaying = this.#bedVoices.length > 0;
+  }
+  #stopBed() {
+    for (const v of this.#bedVoices) v.stop();
+    this.#bedVoices = [];
+    this.bedPlaying = false;
+  }
+  setBed(id) {
+    this.context.bed = id;
+    const wasOn = this.#bedVoices.length > 0 || this.playing;
+    this.#stopBed();
+    if (wasOn) this.#startBed();
+  }
+  /** the distances in use: the sound's own when it is placed in the world, a neighbour's when it is flat */
+  get distances() {
+    const mix = this.patch.mix;
+    return mix.positional ? { referenceM: mix.referenceM, maxM: mix.maxM } : OTHER_DISTANCES;
+  }
+  setDistance(m) {
+    this.context.distanceM = m;
+    this.#applyDistance();
+  }
+  #applyDistance() {
+    const { referenceM, maxM } = this.distances;
+    this.player?.setDistance(this.context.distanceM, referenceM, maxM);
+  }
+  /** a positional sound's own distances (format fields): full within the first, stopped past the second (m) */
+  setReferenceM(m) {
+    this.remember();
+    this.patch.mix.referenceM = Math.max(1, Math.round(m));
+    if (this.patch.mix.maxM < this.patch.mix.referenceM) this.patch.mix.maxM = this.patch.mix.referenceM;
+    this.#applyDistance();
+    this.edited();
+  }
+  setMaxM(m) {
+    this.remember();
+    this.patch.mix.maxM = Math.max(this.patch.mix.referenceM, Math.round(m));
+    this.#applyDistance();
+    this.edited();
+  }
+
   // ---------- variation: Play ×5 and keeping a take ----------
   /** plays five rolls of the variation in a row, spaced by Repeat's pause, and keeps them to hear again or keep */
   playTakes() {
@@ -390,6 +468,7 @@ export class Studio {
     }
     this.stopAll();
     const player = this.#ensurePlayer();
+    this.#startBed();
     this.meterEpoch++;
     const patch = $state.snapshot(this.patch);
     const inputs = $state.snapshot(this.inputs);
@@ -506,6 +585,7 @@ export class Studio {
   stop() {
     this.stopAll();
     this.stopSequence();
+    this.#stopBed();
     this.status = 'Stopped.';
   }
 
@@ -523,6 +603,7 @@ export class Studio {
     this.stopSequence();
     this.stopAll();
     const ctx = this.#ensurePlayer().ctx;
+    this.#startBed();
     this.meterEpoch++;
     const seq = { next: ctx.currentTime + 0.05, step: 0, booked: [], timer: 0, frame: 0 };
     this.#seq = seq;
@@ -690,6 +771,7 @@ export class Studio {
     this.copied = false;
     this.copyText = '';
     this.#setBase();
+    this.#applyDistance();
     this.#otherSide = null;
     this.abSide = SIDE.B;
     this.#leftEdits = leaving;

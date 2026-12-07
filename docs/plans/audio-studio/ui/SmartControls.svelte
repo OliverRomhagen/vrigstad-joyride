@@ -9,6 +9,7 @@ import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import { knobValue } from '../kinds.js';
 import { fmt, macroShare, mainKnobs, scaleOf, TAPER } from '../logic.js';
 import Control from './Control.svelte';
+import Help from './Help.svelte';
 
 let { studio } = $props();
 const uid = $props.id();
@@ -31,11 +32,14 @@ let variation = $derived(studio.patch.variation ?? []);
   </div>
 {/if}
 {#if macros.length}
-  <p class="simple-intro">
-    The main controls of this sound: each moves several of its knobs together. The board shows every knob.
-  </p>
   <section class="simple-sec">
-    <h3><SlidersHorizontal />Controls</h3>
+    <header class="sec-head">
+      <h3><SlidersHorizontal />Controls</h3>
+      <Help
+        label="Controls"
+        text="The main controls of this sound: each moves several of its knobs together. The board shows every knob."
+      />
+    </header>
     <div class="knob-grid">
       {#each macros as macro, i (macro.label)}
         {@const share = macroShare(studio.patch, macro)}
@@ -58,11 +62,14 @@ let variation = $derived(studio.patch.variation ?? []);
     </div>
   </section>
 {:else if knobs.length}
-  <p class="simple-intro">
-    This sound has no ready-made controls, so here is each module’s main knob. The board shows them all.
-  </p>
   <section class="simple-sec">
-    <h3><SlidersHorizontal />Main knobs</h3>
+    <header class="sec-head">
+      <h3><SlidersHorizontal />Main knobs</h3>
+      <Help
+        label="Main knobs"
+        text="This sound has no ready-made controls, so here is each module’s main knob. The board shows them all."
+      />
+    </header>
     <div class="knob-grid">
       {#each knobs as { name, knob } (name)}
         {@const scale = scaleOf(studio.patch, name, knob)}
@@ -89,10 +96,13 @@ let variation = $derived(studio.patch.variation ?? []);
 {/if}
 {#if variation.length}
   <section class="simple-sec">
-    <h3><Dices />Variation</h3>
-    <p class="simple-help">
-      What changes a little on each play. Play ×5 hears it; the dice on the board’s knobs add more.
-    </p>
+    <header class="sec-head">
+      <h3><Dices />Variation</h3>
+      <Help
+        label="Variation"
+        text="What changes a little on each play. Play ×5 hears it; the dice on the board’s knobs add more."
+      />
+    </header>
     {#each variation as v (`${v.module}.${v.knob}`)}
       {@const steps = VARY_STEPS.includes(v.share) ? VARY_STEPS : [...VARY_STEPS, v.share].sort((a, b) => a - b)}
       <div class="vary-row">

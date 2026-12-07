@@ -2665,3 +2665,37 @@ button.tag {
     background: rgba(244, 241, 230, 0.1);
   }
 }
+
+/* the context strip: the background and the distance, with the falloff drawn across the slider's reach */
+.context .falloff {
+  grid-column: 1 / -1;
+  margin: 2px 0;
+}
+.context .dist-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
+}
+.context .dist-field input {
+  width: 64px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.context select {
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+}
+.context-note {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 12px;
+}
