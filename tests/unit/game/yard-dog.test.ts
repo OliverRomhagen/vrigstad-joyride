@@ -1,0 +1,288 @@
+import { describe, expect, it } from 'vitest';
+import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
+import { worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
+import { DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
+import { makeRnd } from '#world/random';
+
+const STEP_S = 1 / 60;
+
+// Bulten in an empty yard: the fence's rectangle in the yard's frame, nothing to collide with. You stand at (u, v) of the
+// yard's frame; v < 0 is outside the gate.
+function yardDog(
+  o: { u?: number; v?: number; stars?: number; inCar?: boolean; sent?: boolean; canSpeak?: boolean } = {},
+) {
+  const you = yardToWorld(o.u ?? 0, o.v ?? -40),
+    said: string[] = [],
+    shoves: { dx: number; dz: number; hp: number }[] = [];
+  const t = {
+    you,
+    stars: o.stars ?? 0,
+    inCar: o.inCar ?? false,
+    sent: o.sent ?? false,
+    canSpeak: o.canSpeak ?? true,
+    said,
+    shoves,
+  };
+  const dog = new YardDog({
+    inYard: (x, z) => {
+      const { u, v } = worldToYard(x, z);
+      return u >= YARD.uMin && u <= YARD.uMax && v >= 0 && v <= YARD.depth;
+    },
+    collide: () => false,
+    rnd: makeRnd(1),
+    get you() {
+      return t.you;
+    },
+    get inCar() {
+      return t.inCar;
+    },
+    get stars() {
+      return t.stars;
+    },
+    get sentAfterYou() {
+      return t.sent;
+    },
+    get canSpeak() {
+      return t.canSpeak;
+    },
+    toast: msg => void said.push(msg),
+    shove: (dx, dz, hp) => {
+      shoves.push({ dx, dz, hp });
+      return true;
+    },
+  });
+  const run = (s: number) => {
+    for (let n = Math.round(s / STEP_S); n > 0; n--) dog.update(STEP_S);
+  };
+  const place = (u: number, v: number) => Object.assign(t.you, yardToWorld(u, v));
+  const besideDog = (m: number) => Object.assign(t.you, { x: dog.dog.x + m, z: dog.dog.z });
+  return Object.assign(t, { d: dog, run, place, besideDog });
+}
+
+describe("Bulten, Skroten's yard dog", () => {
+  it('roams the yard by himself, and never leaves it', () => {
+    const t = yardDog();
+    const seen = new Set<string>();
+    for (let i = 0; i < 120; i++) {
+      t.run(1);
+      expect(t.d.dog.mode).toBe(DogMode.ROAM);
+      const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
+      expect(u).toBeGreaterThanOrEqual(YARD.uMin);
+      expect(u).toBeLessThanOrEqual(YARD.uMax);
+      expect(v).toBeGreaterThanOrEqual(0);
+      seen.add(Math.round(u / 5) + ',' + Math.round(v / 5));
+    }
+    expect(seen.size).toBeGreaterThan(3); // he gets about
+    expect(t.said).toEqual([]); // nobody near: no barking
+  });
+
+  it('barks once when you come near without stars, greets you wagging, then settles down', () => {
+    const t = yardDog();
+    t.besideDog(8);
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.GREET);
+    expect(t.d.dog.wagging).toBe(true);
+    expect(t.said).toHaveLength(1);
+    expect(t.said[0]).toMatch(/^Bulten: /);
+    t.run(10);
+    expect(t.d.dog.mode).toBe(DogMode.ROAM); // settled
+    expect(t.said).toHaveLength(1); // and doesn't bark at you again while you stay
+  });
+
+  it('barks at a car you drive up in too', () => {
+    const t = yardDog({ inCar: true });
+    t.besideDog(10);
+    t.run(STEP_S);
+    expect(t.said).toHaveLength(1);
+  });
+
+  it('can be petted on foot without stars, and sits for it', () => {
+    const t = yardDog();
+    t.besideDog(PET_M - 0.2);
+    t.run(STEP_S);
+    expect(t.d.canPet()).toBe(true);
+    t.d.pet();
+    expect(t.d.dog.mode).toBe(DogMode.PETTED);
+    expect(t.said.at(-1)).toContain('Bulten');
+    expect(t.d.canPet()).toBe(false); // not again while he sits
+    t.run(3.5);
+    expect(t.d.dog.mode).toBe(DogMode.GREET);
+  });
+
+  it('is not petted from a car, nor from out of reach, nor with stars', () => {
+    const t = yardDog({ inCar: true });
+    t.besideDog(1);
+    expect(t.d.canPet()).toBe(false);
+    t.inCar = false;
+    t.besideDog(PET_M + 0.3);
+    expect(t.d.canPet()).toBe(false);
+    t.besideDog(1);
+    t.stars = 1;
+    expect(t.d.canPet()).toBe(false);
+  });
+
+  it('with stars, chases you in the yard and nips your heels towards the gate', () => {
+    const t = yardDog({ stars: 1 });
+    t.place(-10, 50); // deep in the yard
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+    t.run(15);
+    expect(t.shoves.length).toBeGreaterThan(1);
+    for (const s of t.shoves) {
+      expect(s.hp).toBe(NIP_HP);
+      // each push points out, towards the gate: v falls
+      const at = worldToYard(t.you.x, t.you.z),
+        to = worldToYard(t.you.x + s.dx, t.you.z + s.dz);
+      expect(to.v).toBeLessThan(at.v);
+    }
+    // he is at your heels, and the nips wait their cooldown rather than land every step
+    expect(Math.hypot(t.d.dog.x - t.you.x, t.d.dog.z - t.you.z)).toBeLessThan(NIP_M);
+    expect(t.shoves.length).toBeLessThan(15);
+  });
+
+  it("can't nip a car: he runs beside it", () => {
+    const t = yardDog({ stars: 2, inCar: true });
+    t.place(10, 30);
+    t.run(10);
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+    expect(t.shoves).toEqual([]);
+    expect(Math.hypot(t.d.dog.x - t.you.x, t.d.dog.z - t.you.z)).toBeGreaterThan(2.5);
+  });
+
+  it('stops at the gate once you are out, and goes back to roaming when your stars are gone', () => {
+    const t = yardDog({ stars: 1 });
+    t.place(2, 20);
+    t.run(STEP_S);
+    t.place(2, -6); // just out of the gate
+    t.run(8);
+    expect(t.d.dog.mode).toBe(DogMode.GUARD);
+    const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
+    expect(v).toBeGreaterThan(0); // still inside
+    expect(v).toBeLessThan(3);
+    expect(Math.abs(u - 2)).toBeLessThan(0.5); // level with you
+    t.stars = 0;
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.ROAM);
+  });
+
+  it('leaves you be when you are wanted but far off', () => {
+    const t = yardDog({ stars: 3 });
+    t.place(0, -60);
+    t.run(5);
+    expect(t.d.dog.mode).toBe(DogMode.ROAM);
+  });
+
+  it('is sent after you once Plåt-Pelle has run out of patience, and he shouts it once', () => {
+    const t = yardDog({ sent: true });
+    t.place(-10, 40);
+    t.run(5);
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+    expect(t.said.filter(l => l === SENT_LINE)).toHaveLength(1);
+  });
+
+  it('waits for another line to finish before he barks, rather than cover it', () => {
+    const t = yardDog({ canSpeak: false });
+    t.besideDog(5);
+    t.run(1);
+    expect(t.said).toEqual([]);
+    t.canSpeak = true; // the line is done: his greeting's bark comes now
+    t.run(STEP_S);
+    expect(t.said).toHaveLength(1);
+  });
+});
+
+describe('Bulten and what else is being said', () => {
+  it('nips whether or not a line is showing, but says nothing over it', () => {
+    const t = yardDog({ stars: 1, canSpeak: false });
+    t.place(-10, 50);
+    t.run(10);
+    expect(t.shoves.length).toBeGreaterThan(0);
+    expect(t.said).toEqual([]);
+  });
+
+  it("sent after you, waits where he is for Plåt-Pelle's word, then goes", () => {
+    const t = yardDog({ sent: true, canSpeak: false }); // his last reminder is still on screen
+    t.place(-10, 40);
+    const { x, z } = t.d.dog;
+    t.run(3);
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+    expect(Math.hypot(t.d.dog.x - x, t.d.dog.z - z)).toBe(0);
+    expect(t.shoves).toEqual([]);
+    t.canSpeak = true;
+    t.run(STEP_S);
+    expect(t.said).toEqual([SENT_LINE]);
+    t.run(5);
+    expect(t.shoves.length).toBeGreaterThan(0);
+  });
+
+  it('barks at the gate less and less often while you hang about outside it', () => {
+    const t = yardDog({ stars: 1 });
+    t.place(2, 20);
+    t.run(STEP_S);
+    t.place(2, -10);
+    t.said.length = 0;
+    t.run(120);
+    expect(t.d.dog.mode).toBe(DogMode.GUARD);
+    // 5, 10, 20, then 40 s apart: about six in two minutes, not 24
+    expect(t.said.length).toBeLessThanOrEqual(7);
+    expect(t.said.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('growls again soon after you step back in from the gate, however long the gate made him wait', () => {
+    const t = yardDog({ stars: 1 });
+    t.place(2, 20);
+    t.run(STEP_S);
+    t.place(2, -10);
+    t.run(40); // several barks at the gate: the gap is long by now
+    t.said.length = 0;
+    t.place(2, 4); // back in
+    t.run(6);
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+    expect(t.said.some(l => l.startsWith('Bulten: '))).toBe(true);
+  });
+
+  it("doesn't freeze mid-chase when your stars clear after closing: Plåt-Pelle had no need to send him", () => {
+    const t = yardDog({ stars: 1, sent: true, canSpeak: false });
+    t.place(-10, 50);
+    t.run(3);
+    t.stars = 0;
+    const { x, z } = t.d.dog;
+    t.place(-10, 30);
+    t.run(1);
+    expect(Math.hypot(t.d.dog.x - x, t.d.dog.z - z)).toBeGreaterThan(1);
+  });
+
+  it('drops a greeting bark that never got said, rather than bark it at the next greeting', () => {
+    const t = yardDog({ canSpeak: false });
+    t.besideDog(5);
+    t.run(9); // the whole greeting, with a line showing all the while
+    expect(t.d.dog.mode).toBe(DogMode.ROAM);
+    t.canSpeak = true;
+    t.besideDog(1);
+    t.d.pet(); // petting him leads back to a greeting
+    t.said.length = 0;
+    t.run(4);
+    expect(t.said).toEqual([]);
+  });
+
+  it('is petted only when he is nearer you than Plåt-Pelle or the car E would get you into', () => {
+    const t = yardDog();
+    t.besideDog(1);
+    expect(t.d.canPet({ x: t.you.x + 2, z: t.you.z }, null)).toBe(true);
+    expect(t.d.canPet({ x: t.you.x + 0.5, z: t.you.z })).toBe(false);
+  });
+});
+
+describe('closing time sends Bulten', () => {
+  it('after every one of his lines has been said', () => {
+    const said: string[] = [],
+      c = new ClosingTime({ isOpen: false, inYard: () => true, canSpeak: true, toast: m => void said.push(m) });
+    for (let i = 0; i < LEAVE_LINES.length - 1; i++) {
+      c.update(12);
+      expect(c.sendsDog).toBe(false);
+    }
+    c.update(12);
+    expect(said).toHaveLength(LEAVE_LINES.length);
+    expect(c.sendsDog).toBe(true);
+  });
+});

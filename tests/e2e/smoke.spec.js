@@ -1119,6 +1119,30 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Bulten, the yard dog, chases you round Skroten with a star, and settles once it is gone', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&time=12&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    for (const line of ['go skroten', 'stars 1']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    // DogMode in src/game/yard-dog.ts: 3 is CHASE, 0 ROAM
+    await expect.poll(async () => (await state(page)).dog.mode).toBe(3);
+    await page.screenshot({ path: testInfo.outputPath('game-yard-dog.png') });
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('stars 0');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).dog.mode).not.toBe(3);
+    expect(errors).toEqual([]);
+  });
+
   test('Skroten buys the car you drive onto its ring', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.goto('/play/?dev');

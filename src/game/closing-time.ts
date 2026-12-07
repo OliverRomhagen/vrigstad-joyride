@@ -42,6 +42,11 @@ export class ClosingTime {
     this.g = g;
   }
 
+  /** His last line, "Ja räknar te tre!", is due: he sends Bulten (yard-dog.ts) after you, until it opens. */
+  get sendsDog() {
+    return this.reminders >= LEAVE_LINES.length;
+  }
+
   update(dt: number) {
     const { g } = this;
     if (g.isOpen) {

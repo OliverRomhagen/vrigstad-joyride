@@ -1,0 +1,77 @@
+// Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, and a blob shadow, drawn
+// between his last two steps as the cats are. Reads the dog; never writes him.
+import * as THREE from 'three';
+import { DOG_TAIL_AT, type Dog, DogMode, dogParts, dogTailParts } from '#game/yard-dog';
+import type { CatMeshMaker } from './cat-meshes';
+import { type Pose, Smoothing } from './smoothing';
+
+const BOB_M = 0.03; // how far he bobs up with each step (m)
+const STEP_HZ_PER_MS = 1.6; // steps a second for each m/s he moves
+const WAG_HZ = 5, // tail beats a second while wagging
+  WAG_RAD = 0.7; // and how far either side
+const TAIL_UP_RAD = 0.5, // his tail's lift: held up calm, higher when he's after you
+  TAIL_UP_HOSTILE_RAD = 0.9;
+const SIT_PITCH = 0.35,
+  SIT_EASE = 4; // sitting for a pet: front up (rad), eased at this rate (per s)
+
+/** What drawing Bulten needs: the shared box geometry, paint and blob, and the time the frame draws (s). */
+export interface YardDogMeshDeps extends CatMeshMaker {
+  scene: THREE.Scene;
+  groundAt(x: number, z: number): number;
+  dog: Readonly<Dog>;
+  now(): number; // the game's time as drawn (s), for his steps and his wag
+}
+
+const _at: Pose = { x: 0, z: 0, h: 0 };
+
+/** Bulten's mesh, placed each frame where he is between his last two steps. */
+export class YardDogMesh {
+  private readonly g: YardDogMeshDeps;
+  private readonly mesh: THREE.Mesh;
+  private readonly tail: THREE.Object3D;
+  private readonly smoothing = new Smoothing();
+  private pitch = 0;
+  private stepPhase = 0; // how far through his steps he is (rad): added up, so a change of pace doesn't jump it
+  private lastS = 0;
+
+  constructor(g: YardDogMeshDeps) {
+    this.g = g;
+    g.geoCache.yardDog ||= g.boxGeo(dogParts());
+    g.geoCache.yardDogTail ||= g.boxGeo(dogTailParts());
+    const mesh = new THREE.Mesh(g.geoCache.yardDog, g.paintMat);
+    mesh.rotation.order = 'YXZ';
+    g.blob(mesh, 0.4, 0.8); // no real shadow, as the cats: the blob grounds him
+    const tail = new THREE.Object3D();
+    tail.position.set(0, DOG_TAIL_AT.y, DOG_TAIL_AT.z);
+    tail.add(new THREE.Mesh(g.geoCache.yardDogTail, g.paintMat));
+    mesh.add(tail);
+    g.scene.add(mesh);
+    this.mesh = mesh;
+    this.tail = tail;
+    this.smoothing.remember([g.dog]);
+  }
+
+  /** Before each of the game's steps, so he is drawn between where it starts and where it leaves him. */
+  remember = () => this.smoothing.remember([this.g.dog]);
+
+  /** Each frame: `alpha` (0 to 1) of the way through the step after his last. */
+  draw = (alpha: number) => {
+    const { dog, groundAt, now } = this.g,
+      { mesh, tail } = this,
+      t = now(),
+      dt = Math.max(0, t - this.lastS);
+    this.lastS = t;
+    this.smoothing.between(dog, alpha, _at);
+    this.stepPhase += dt * Math.PI * STEP_HZ_PER_MS * dog.speed;
+    const bob = dog.speed ? Math.abs(Math.sin(this.stepPhase)) * BOB_M : 0;
+    this.pitch += ((dog.mode === DogMode.PETTED ? SIT_PITCH : 0) - this.pitch) * Math.min(1, dt * SIT_EASE);
+    mesh.position.set(_at.x, groundAt(_at.x, _at.z) + bob, _at.z);
+    mesh.rotation.set(this.pitch, -_at.h, 0);
+    const hostile = dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD;
+    tail.rotation.set(
+      -(hostile ? TAIL_UP_HOSTILE_RAD : TAIL_UP_RAD),
+      dog.wagging ? Math.sin(t * Math.PI * 2 * WAG_HZ) * WAG_RAD : 0,
+      0,
+    );
+  };
+}
