@@ -51,7 +51,7 @@ let variation = $derived(studio.patch.variation ?? []);
         <h3><SlidersHorizontal />{title}</h3>
       </header>
       <div class="knob-grid">
-        {#each items as { control, i } (control.label)}
+        {#each items as { control, i } (i)}
           {@const share = controlShare(studio.patch, control)}
           <div class="knob" title={control.help}>
             <label for="{uid}-{i}">{control.label}</label>

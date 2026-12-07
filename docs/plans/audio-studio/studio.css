@@ -2616,7 +2616,6 @@ button.tag {
   outline-offset: 1px;
 }
 
-/* the sound menu between its arrows, joined as one control */
 /* the sound menu and its arrows: one outlined control, the arrows a pair on the right */
 .patch-pick {
   display: flex;

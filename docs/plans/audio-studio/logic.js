@@ -195,8 +195,16 @@ const objectCode = obj =>
     .map(([k, v]) => `${k}: ${literal(k, v)}`)
     .join(', ')} }`;
 
-/** a string as a JS literal, safe whatever its quotes: a help line is free text */
-const quote = text => `'${String(text).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+/**
+ * a string as a single-quoted JS literal, as the rest of the code is, safe whatever it holds: JSON escapes the
+ * backslashes and line breaks, then its double quotes go back to plain and single ones are escaped. A help line is
+ * free text.
+ */
+const quote = text =>
+  `'${JSON.stringify(String(text))
+    .slice(1, -1)
+    .replace(/\\"/g, '"')
+    .replace(/'/g, "\\'")}'`;
 
 export function patchCode(patch, id) {
   // a name someone typed ("My zap 2") becomes an identifier: myZap2

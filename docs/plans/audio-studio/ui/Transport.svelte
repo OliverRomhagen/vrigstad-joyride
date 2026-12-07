@@ -12,8 +12,8 @@ import Repeat from '@lucide/svelte/icons/repeat';
 import Square from '@lucide/svelte/icons/square';
 import Undo2 from '@lucide/svelte/icons/undo-2';
 import { GUIDE_PART } from '../guide.js';
-import { fmt, TAPER } from '../logic.js';
-import { KEYS, MODE, REPEAT_GAP_MAX_S } from '../studio.svelte.js';
+import { fmt } from '../logic.js';
+import { KEYS, MODE, REPEAT_GAP_MAX_S, REPEAT_GAP_MIN_S, REPEAT_GAP_SCALE } from '../studio.svelte.js';
 import Control from './Control.svelte';
 import Help from './Help.svelte';
 import MutateControl from './MutateControl.svelte';
@@ -22,10 +22,6 @@ import Scope from './Scope.svelte';
 let { studio } = $props();
 const uid = $props.id();
 
-/** the shortest pause: a log scale can't reach 0, and 5 ms is a minigun's rattle */
-const GAP_MIN_S = 0.005;
-/** on a log scale, so the short pauses a rattle needs get most of the slider, not its first few pixels */
-const GAP = { min: GAP_MIN_S, max: REPEAT_GAP_MAX_S, taper: TAPER.LOG, unit: 's' };
 /** named pauses, as Mutate's amounts are */
 const GAP_STEPS = [
   { label: 'Minigun', s: 0.02 },
@@ -39,7 +35,7 @@ const MS_PER_S = 1000;
 function typeGap(field) {
   const ms = Number(field.value);
   if (field.value !== '' && Number.isFinite(ms)) {
-    studio.repeatGap = Math.min(REPEAT_GAP_MAX_S, Math.max(GAP_MIN_S, ms / MS_PER_S));
+    studio.repeatGap = Math.min(REPEAT_GAP_MAX_S, Math.max(REPEAT_GAP_MIN_S, ms / MS_PER_S));
   }
   // show what it became: a clamped value, or the old one for text that wasn't a number
   field.value = String(Math.round(studio.repeatGap * MS_PER_S));
@@ -130,7 +126,7 @@ let isLoop = $derived(studio.patch.isLoop);
         id="{uid}-gap-c"
         label="Pause between repeats"
         value={studio.repeatGap}
-        scale={GAP}
+        scale={REPEAT_GAP_SCALE}
         text={fmt(studio.repeatGap, 's')}
         oninput={v => (studio.repeatGap = v)}
       />
@@ -139,7 +135,7 @@ let isLoop = $derived(studio.patch.isLoop);
           type="number"
           inputmode="numeric"
           aria-label="Pause between repeats, in milliseconds"
-          min={GAP_MIN_S * MS_PER_S}
+          min={REPEAT_GAP_MIN_S * MS_PER_S}
           max={REPEAT_GAP_MAX_S * MS_PER_S}
           step="1"
           value={Math.round(studio.repeatGap * MS_PER_S)}

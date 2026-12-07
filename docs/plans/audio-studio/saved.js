@@ -1,6 +1,6 @@
 // What the studio keeps in this browser, in IndexedDB: sounds and sequences, one record per name in each, so saving
-// under a name replaces it. A sound keeps its patch, the Simple synth's settings when it was a Simple sound, the board
-// it came from (for its Simple controls) and its board layout; a sequence its step length, steps and lanes. A private
+// under a name replaces it. A sound keeps its patch (its Simple controls are in it), the Simple synth's settings when it
+// was a Simple sound, the board it came from and its board layout; a sequence its step length, steps and lanes. A private
 // window or blocked site data makes every call fail; the studio says so and carries on.
 const DB_NAME = 'sound-studio';
 /** version 2 added the sequences; a browser with version 1 keeps its sounds and gains the new store */

@@ -13,6 +13,7 @@ import {
   newModule,
   patchCode,
   scaleOf,
+  TAPER,
   taperFor,
   toShare,
 } from './logic.js';
@@ -40,8 +41,12 @@ const steps = (count, on = []) => Array.from({ length: count }, (_, i) => on.inc
 const MUTATE_START = 0.06;
 /** where Repeat's pause starts: a repeated one-shot waits this long after its end before it plays again (s) */
 const REPEAT_GAP_S = 0.35;
-/** the longest pause between repeats the Playback bar offers (s) */
+/** the longest pause between repeats (s) */
 export const REPEAT_GAP_MAX_S = 3;
+/** the shortest: a log scale can't reach 0, and 5 ms is a minigun's rattle (s) */
+export const REPEAT_GAP_MIN_S = 0.005;
+/** the pause's slider, on a log scale, so the short pauses a rattle needs get most of it, not its first few pixels */
+export const REPEAT_GAP_SCALE = { min: REPEAT_GAP_MIN_S, max: REPEAT_GAP_MAX_S, taper: TAPER.LOG, unit: 's' };
 /** where each game input starts when you open a board: an engine ticking over, a little throttle */
 const START_INPUTS = {
   [GAME_INPUT.REVS]: 0.2,
@@ -136,7 +141,7 @@ export class Studio {
   simpleId = $state(SIMPLE_BOARDS[0].id);
   /** the sound is the Simple synth's, built from its settings; otherwise it is a rack patch */
   isSynth = $state(true);
-  /** the rack board a sound came from, saved or not: its Simple controls */
+  /** the rack board a sound came from, saved or not: a sound saved before controls were in the patch takes its board's */
   originId = $state(null);
   /** the sounds saved in this browser, newest first */
   saved = $state.raw([]);

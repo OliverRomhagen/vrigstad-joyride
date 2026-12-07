@@ -4,7 +4,8 @@
 -->
 <script>
 import { fmt } from '../logic.js';
-import { REPEAT_GAP_MAX_S } from '../studio.svelte.js';
+import { REPEAT_GAP_SCALE } from '../studio.svelte.js';
+import Control from './Control.svelte';
 import Help from './Help.svelte';
 
 let { studio } = $props();
@@ -34,20 +35,20 @@ const uid = $props.id();
     <span class="playback-note">plays until Stop, its envelopes held</span>
   {:else}
     <span class="playback-note">{fmt(studio.length, 's')} long</span>
-    <label class="gap" for="{uid}-gap" title="How long Repeat waits after the sound ends before it plays again">
-      pause
-      <input
+    <!-- the same log scale as the deck's pause, so both agree on a minigun's few milliseconds -->
+    <span class="gap" title="How long Repeat waits after the sound ends before it plays again">
+      <label for="{uid}-gap">pause</label>
+      <Control
+        {studio}
         id="{uid}-gap"
-        type="range"
-        min="0"
-        max={REPEAT_GAP_MAX_S}
-        step="0.05"
-        bind:value={studio.repeatGap}
-        style="--p: {studio.repeatGap / REPEAT_GAP_MAX_S}"
-        aria-valuetext={fmt(studio.repeatGap, 's')}
-      >
+        label="Pause between repeats"
+        value={studio.repeatGap}
+        scale={REPEAT_GAP_SCALE}
+        text={fmt(studio.repeatGap, 's')}
+        oninput={v => (studio.repeatGap = v)}
+      />
       <output for="{uid}-gap">{fmt(studio.repeatGap, 's')}</output>
-    </label>
+    </span>
   {/if}
   <Help key="playback" />
 </div>
