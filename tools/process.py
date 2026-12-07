@@ -348,6 +348,10 @@ def crossing_kind(t):
     return CROSS_UNKNOWN
 
 
+def one_way(t):
+    """1 when traffic follows the way's own direction, -1 against it, 0 both ways. A roundabout or circular junction is one-way untagged."""
+    return {'yes': 1, 'true': 1, '1': 1, '-1': -1, 'reverse': -1}.get(t.get('oneway', 'yes' if t.get('junction') in ('roundabout', 'circular') else 'no'), 0)
+
 # street furniture (#144): codes as src/world/data.ts FurnitureCode; bus stops are context, not drawn
 FU_LAMP, FU_BENCH, FU_BIN, FU_BUS_STOP, FU_CABINET = 0, 1, 2, 3, 4
 LIT = {'yes': 1, 'no': 2}   # lit=* on a road; anything else (24/7, automatic, ...) is left out as not plainly yes or no
@@ -567,6 +571,7 @@ for e in elements:
         if not extra.get('s'): extra.pop('s', None)
         if surface(t.get('surface')): extra['sf'] = surface(t['surface'])
         if t.get('lit') in LIT: extra['lt'] = LIT[t['lit']]
+        if ow := one_way(t): extra['ow'] = ow
         w = metres(t.get('width'))
         if w and 0 < w < 40: extra['w'] = round(w, 1)
         sw, ww, ssf = sidewalks(t)
@@ -724,6 +729,7 @@ surf = collections.Counter(r.get('sf', 0) for r in carriage)
 br = [r for r in roads if 'br' in r]
 print(f'bridges: {len(br)} pieces ' + ', '.join(f"{r['i']} (class {r['c']}, {round(length(list(zip(r['p'][::2], r['p'][1::2]))), 1)} m)" for r in br))
 print(f'bridges over the raceway, kept on the ground: {report["bridges over the raceway, kept on the ground"]}')
+print('one-way carriageways: ' + ', '.join(f"{r['i']} ({r['ow']:+d})" for r in carriage if 'ow' in r))
 print(f'carriageway surface tags: {sum(v for k, v in surf.items() if k)} of {len(carriage)} pieces')
 
 # ---------- street furniture coverage (#144; tools/furniture-report.ts adds what the game generates) ----------

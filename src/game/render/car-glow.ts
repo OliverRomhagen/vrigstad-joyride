@@ -1,8 +1,8 @@
 // A soft glow round the cars' lit lamps in the dark (#304 §4.4): one THREE.Points for every car, additive and untone-
 // mapped, so headlights and tail lights read from afar at dusk and in the night skip. By day it draws nothing.
 import * as THREE from 'three';
-import type { LampState } from '../car-lamps';
-import type { Car } from '../cars';
+import { hasLamps, type LampState } from '#game/car-lamps';
+import type { Car } from '#game/cars';
 import type { RenderedCar } from './car-meshes';
 import { drawnHeading } from './smoothing';
 
@@ -83,6 +83,7 @@ export class CarGlow {
       for (const c of cars) {
         if (n > GLOW_MAX - 4) break;
         if (Math.abs(c.x - focus.x) > GLOW_RANGE_M || Math.abs(c.z - focus.z) > GLOW_RANGE_M) continue;
+        if (!hasLamps(c.type)) continue; // a glow with no lamp under it would float by the tractor
         const s = lampsOf(c);
         const h = drawnHeading(c.mesh); // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
         this.fx = Math.sin(h);

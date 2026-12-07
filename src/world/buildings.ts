@@ -152,7 +152,8 @@ export class BuildingIndex {
 
   /**
    * Adds something else that `collide` pushes out from, without a footprint: a bridge's railings (#238), which
-   * people, cats and the streetscape must not take for a house.
+   * people, cats and the streetscape must not take for a house, or Skroten's gate (#688), which moves. Every collide asks it, so it
+   * rules out what is far from it first.
    */
   addBarrier(barrier: { collide(o: { x: number; z: number }, r: number): boolean }) {
     this.barriers.push(barrier);

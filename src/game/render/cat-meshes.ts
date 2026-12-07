@@ -2,8 +2,8 @@
 // where it rides as a child of the car's mesh and so leans with its suspension. On the ground and mid-hop they are drawn
 // between the game's last two steps, as the cars and the player are. Reads the cats; never writes them.
 import * as THREE from 'three';
-import type { BoxPart } from '../box-part';
-import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, catParts, type Hop } from '../cats';
+import type { BoxPart } from '#game/box-part';
+import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, catParts, type Hop } from '#game/cats';
 import type { Pose } from './smoothing';
 
 const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)

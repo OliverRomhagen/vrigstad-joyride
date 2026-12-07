@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
-import { DMG_MAX } from '../../../src/game/health';
-import { MAX_STARS, type PoliceCar, Wanted, type WantedDeps } from '../../../src/game/police';
-import { makeRnd } from '../../../src/world/random';
-import type { RoadNetwork } from '../../../src/world/roads';
+import { Commands } from '#game/commands';
+import { DMG_MAX } from '#game/health';
+import { MAX_STARS, type PoliceCar, Wanted, type WantedDeps } from '#game/police';
+import { makeRnd } from '#world/random';
+import type { RoadNetwork } from '#world/roads';
 
 // A road that is a single point 300 m east of the target at the origin, inside the 200–480 m spawn ring, so every police car spawns there.
 // The police don't move unless a test moves them: `drive` only records what it was asked.
