@@ -18,7 +18,7 @@ import {
 } from './logic.js';
 import { Player, patchLength, rollTake } from './player.js';
 import { deleteSound, listSounds, saveSound } from './saved.js';
-import { buildSimplePatch, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
+import { buildSimplePatch, isSectionOff, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
 /** tuning a sound with sliders, building it on the board, and hearing sounds together in a sequence */
 export const MODE = { SIMPLE: 'simple', BOARD: 'board', SEQUENCE: 'sequence' };
@@ -161,6 +161,10 @@ export class Studio {
   takeNow = $state(-1);
   takePicked = $state(-1);
   #takeTimers = [];
+  /** what each Simple section was before its switch turned it off, by title */
+  #switchedOff = {};
+  /** the takes' voices, booked ahead on the audio clock, so Stop silences the ones not heard yet */
+  #takeVoices = [];
   volume = $state(50);
 
   /** made on the first Play: a browser starts sound only after a click or a key */
@@ -275,7 +279,9 @@ export class Studio {
     this.repeat = false;
     clearTimeout(this.#repeatTimer);
     for (const t of this.#takeTimers) clearTimeout(t);
+    for (const v of this.#takeVoices) v.cancel();
     this.#takeTimers = [];
+    this.#takeVoices = [];
     this.takeNow = -1;
   }
 
@@ -300,6 +306,7 @@ export class Studio {
       const at = start + i * step;
       const voice = player.play({ ...patch, modules: take.modules, variation: [] }, inputs, at);
       if (patch.isLoop) voice.stop(at + LOOP_TAKE_S);
+      this.#takeVoices.push(voice);
       this.#takeTimers.push(setTimeout(() => (this.takeNow = i), (at - player.ctx.currentTime) * 1000));
     });
     this.#takeTimers.push(
@@ -576,6 +583,7 @@ export class Studio {
     this.simpleChanged = false;
     this.changed.clear();
     this.closeTakes();
+    this.#switchedOff = {};
     this.selected = null;
     this.wiring.clear();
     // a game input's mapping is the sound's contract with the game: Mutate leaves it alone until you unlock it
@@ -585,6 +593,18 @@ export class Studio {
     this.copied = false;
     this.copyText = '';
     if (wasLooping && this.patch.isLoop) this.play();
+  }
+  /** every sound the menu lists that makes a sound, in its order: the synth's, the rack's, then the saved ones */
+  get soundIds() {
+    const audible = this.boards.filter(b => b.params || Object.keys(b.patch.modules).length);
+    return [...audible.map(b => b.id), ...this.saved.map(x => SAVED + x.name)];
+  }
+  /** the menu's arrows: the next sound up or down the list (the empty patch left out), round at the ends, heard at once when it is a one-shot */
+  stepSound(by) {
+    const ids = this.soundIds;
+    const at = ids.indexOf(this.boardId);
+    this.loadBoard(ids[(at + by + ids.length) % ids.length]);
+    this.audition();
   }
   /** a fresh start: the plain synth tone in Simple, an empty patch on the board */
   newSound() {
@@ -673,7 +693,7 @@ export class Studio {
       this.status = 'Sequence: light the steps a lane plays on, and press Play (Space).';
     } else {
       this.wiring.clear();
-      this.status = 'Board: click a module for its knobs; drag from an output to a socket to wire.';
+      this.status = 'Board: the same sound, as modules and cables.';
     }
     if (from === MODE.SIMPLE && this.isSynth) this.locks.clear();
   }
@@ -719,6 +739,25 @@ export class Studio {
     this.copied = false;
     this.copyText = '';
     if (this.looping && !this.syncLoop()) this.#pendingRestart = true;
+  }
+  /**
+   * a Simple section's switch: off sets what silences it and keeps what it was, so on brings it back; the first time,
+   * on starts from the section's own start. One step for Undo, and heard at once
+   */
+  toggleSection(section) {
+    if (!section.power) return;
+    this.remember();
+    if (isSectionOff(section, this.simple)) {
+      Object.assign(this.simple, this.#switchedOff[section.title] ?? section.power.on);
+    } else {
+      this.#switchedOff[section.title] = Object.fromEntries(
+        Object.keys(section.power.off).map(key => [key, this.simple[key]]),
+      );
+      Object.assign(this.simple, section.power.off);
+    }
+    this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+    this.edited(`${section.title} ${isSectionOff(section, this.simple) ? 'off' : 'on'}.`);
+    this.audition();
   }
   /** a wave, a filter type, what the wobble moves: one step for Undo, and heard at once */
   setSimpleChoice(key, value) {

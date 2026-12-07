@@ -2,6 +2,7 @@
 // through a filter and a volume envelope; a pitch bend, a filter sweep and a wobble shape them. Every knob is a slider,
 // and the synth is built as an ordinary patch (#1092's format), so it plays, copies and opens in the rack like any other.
 import { BUS, CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, OUT, SHELF_Q_MAX, WAVE } from './kinds.js';
+import { PICTURE_KIND } from './pictures.js';
 
 /** what the wobble moves */
 const WOBBLE = { NONE: 'none', PITCH: 'pitch', FILTER: 'filter', VOLUME: 'volume' };
@@ -35,6 +36,11 @@ const VARY_KNOBS = [
   { key: 'varyLength', label: 'length', param: 'release', knobs: [['volume', 'RELEASE_S']] },
   { key: 'varyLevel', label: 'loudness', param: 'level', knobs: [['volume', 'DEPTH']] },
 ];
+/**
+ * Simple's sections, in the order that shapes a game sound most: the tone, how it rises and falls, its pitch bend,
+ * then the filter and the rest. `picture` names the drawing over a section (pictures.js). A section with `power` has
+ * an on/off switch: `off` is the settings that silence it, `on` what it starts from when switched on the first time.
+ */
 export const SIMPLE_SECTIONS = [
   {
     title: 'Tone',
@@ -52,9 +58,33 @@ export const SIMPLE_SECTIONS = [
     more: [{ key: 'colour', label: 'noise', options: Object.values(NOISE) }],
   },
   {
+    title: 'Volume',
+    icon: 'volume-2',
+    help: 'How the sound rises, holds and fades. A loop holds until you press Stop.',
+    picture: PICTURE_KIND.ENVELOPE,
+    knobs: [
+      { key: 'attack', label: 'attack', ...secs(2) },
+      { key: 'hold', label: 'hold', ...secs(3) },
+      { key: 'release', label: 'release', ...secs(4) },
+      { key: 'level', label: 'level', ...share },
+    ],
+  },
+  {
+    title: 'Pitch bend',
+    icon: 'trending-down',
+    help: 'Starts the pitch higher (or lower) and slides it back: a zap, a thud, a pop.',
+    picture: PICTURE_KIND.BEND,
+    power: { off: { bend: 0 }, on: { bend: 600 } },
+    knobs: [
+      { key: 'bend', label: 'bend', unit: 'Hz', min: -2000, max: 4000, signed: true },
+      { key: 'bendTime', label: 'bend time', ...secs(2) },
+    ],
+  },
+  {
     title: 'Filter',
     icon: 'funnel',
     help: 'Cuts part of the sound away. The sweep opens it at the start, then it closes.',
+    picture: PICTURE_KIND.FILTER,
     choices: [{ key: 'type', label: 'type', options: Object.values(FILTER) }],
     knobs: [
       { key: 'cutoff', label: 'cutoff', ...hz(40, 16000) },
@@ -67,6 +97,8 @@ export const SIMPLE_SECTIONS = [
     title: 'Echo',
     icon: 'repeat',
     help: 'The sound again after a moment: a few ms ring like metal, 0.1 s is a wall next to you, 0.4 s an echo.',
+    picture: PICTURE_KIND.ECHO,
+    power: { off: { echo: 0 }, on: { echo: 0.3 } },
     knobs: [
       { key: 'echo', label: 'echo level', ...share },
       { key: 'echoTime', label: 'time', unit: 's', min: 0.001, max: 2 },
@@ -74,30 +106,12 @@ export const SIMPLE_SECTIONS = [
     ],
   },
   {
-    title: 'Volume',
-    icon: 'volume-2',
-    help: 'How the sound rises, holds and fades. A loop holds until you press Stop.',
-    knobs: [
-      { key: 'attack', label: 'attack', ...secs(2) },
-      { key: 'hold', label: 'hold', ...secs(3) },
-      { key: 'release', label: 'release', ...secs(4) },
-      { key: 'level', label: 'level', ...share },
-    ],
-  },
-  {
-    title: 'Pitch bend',
-    icon: 'trending-down',
-    help: 'Starts the pitch higher (or lower) and slides it back: a zap, a thud, a pop.',
-    knobs: [
-      { key: 'bend', label: 'bend', unit: 'Hz', min: -2000, max: 4000, signed: true },
-      { key: 'bendTime', label: 'bend time', ...secs(2) },
-    ],
-  },
-  {
     title: 'Wobble',
     icon: 'waves',
     help: 'A slow wave that moves the pitch, the filter or the volume: vibrato, a siren, a tremolo.',
-    choices: [{ key: 'wobble', label: 'moves', options: Object.values(WOBBLE) }],
+    picture: PICTURE_KIND.WOBBLE,
+    power: { off: { wobble: WOBBLE.NONE }, on: { wobble: WOBBLE.PITCH } },
+    choices: [{ key: 'wobble', label: 'moves', options: Object.values(WOBBLE).filter(w => w !== WOBBLE.NONE) }],
     knobs: [
       { key: 'rate', label: 'rate', ...hz(0.1, 40) },
       { key: 'depth', label: 'depth', ...share },
@@ -106,17 +120,23 @@ export const SIMPLE_SECTIONS = [
   {
     title: 'Variation',
     icon: 'dices',
-    help: 'How much each play differs from the last, so a sound heard often doesn’t repeat exactly. Play ×5 hears it.',
+    help: 'How much each play differs from the last, so a sound heard often doesn’t repeat exactly. Play ×5 (V) plays five in a row.',
+    power: { off: Object.fromEntries(VARY_KNOBS.map(v => [v.key, 0])), on: { varyPitch: 0.05 } },
     knobs: VARY_KNOBS.map(({ key, label }) => ({ key, label, unit: '', min: 0, max: VARY_MAX, percent: true })),
   },
   {
     title: 'Follows the game',
     icon: 'gauge',
     help: 'The pitch climbs with a value from the game, up to four times higher: an engine on its revs.',
-    choices: [{ key: 'follow', label: 'pitch follows', options: Object.values(FOLLOW) }],
+    power: { off: { follow: FOLLOW.NONE }, on: { follow: GAME_INPUT.REVS } },
+    choices: [{ key: 'follow', label: 'pitch follows', options: Object.values(FOLLOW).filter(f => f !== FOLLOW.NONE) }],
     knobs: [],
   },
 ];
+
+/** a section with a switch is off while every one of its `off` settings is at its off value */
+export const isSectionOff = (section, params) =>
+  !!section.power && Object.entries(section.power.off).every(([key, off]) => (params[key] ?? off) === off);
 
 const BASE = {
   wave: WAVE.SQUARE,

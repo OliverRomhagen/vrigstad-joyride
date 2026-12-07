@@ -283,6 +283,15 @@ class Voice {
     this.end(now + longest + 0.05);
   }
 
+  /** silences it at once, a loop or a one-shot, even one booked to start later (Stop during Play ×5) */
+  cancel() {
+    const now = this.ctx.currentTime;
+    this.stopping = true;
+    this.output.gain.cancelScheduledValues(now);
+    this.output.gain.setTargetAtTime(0, now, 0.01);
+    this.end(now + 0.06);
+  }
+
   end(at) {
     for (const s of this.sources) s.stop(at);
     this.sources[0]?.addEventListener('ended', () => this.output.disconnect());

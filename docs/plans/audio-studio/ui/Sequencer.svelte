@@ -61,7 +61,7 @@ let bpm = $derived(Math.round(60000 / (seq.stepMs * STEPS_PER_BEAT)));
             value={lane.source}
             onchange={e => studio.setLaneSound(lane.id, e.currentTarget.value)}
           >
-            <option value={THIS_SOUND}>This sound</option>
+            <option value={THIS_SOUND}>This sound ({studio.board?.name ?? 'edited'})</option>
             <optgroup label="Synth">
               {#each SIMPLE_BOARDS as board (board.id)}
                 <option value={board.id}>{board.name}</option>

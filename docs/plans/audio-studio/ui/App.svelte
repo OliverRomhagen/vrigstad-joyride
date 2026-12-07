@@ -4,6 +4,8 @@
 -->
 <script>
 import Check from '@lucide/svelte/icons/check';
+import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Copy from '@lucide/svelte/icons/copy';
 import Disc3 from '@lucide/svelte/icons/disc-3';
 import Play from '@lucide/svelte/icons/play';
@@ -11,6 +13,7 @@ import Plus from '@lucide/svelte/icons/plus';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import Square from '@lucide/svelte/icons/square';
 import Undo2 from '@lucide/svelte/icons/undo-2';
+import Volume2 from '@lucide/svelte/icons/volume-2';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
 import { BOARDS } from '../boards.js';
@@ -120,6 +123,19 @@ const selectAll = el => {
           <button type="button" aria-current="true">Sound studio</button><button type="button">Console</button>
         </div>
         <span class="name" id="win-title">Sound studio <span class="lab">lab</span></span>
+        <label class="win-volume" title="Listening volume: how loud this page plays, not the sound’s own level">
+          <Volume2 />
+          <input
+            type="range"
+            min="0"
+            max="100"
+            aria-label="Listening volume"
+            value={studio.volume}
+            style="--p: {studio.volume / 100}"
+            aria-valuetext="{studio.volume} %"
+            oninput={e => studio.setVolume(Number(e.currentTarget.value))}
+          >
+        </label>
         <button
           class="icon"
           type="button"
@@ -172,30 +188,51 @@ const selectAll = el => {
       </div>
 
       <div class="toolbar">
-        <select
-          class="patch"
-          aria-label="Sound"
-          value={studio.boardId}
-          onchange={e => studio.loadBoard(e.currentTarget.value)}
-        >
-          <optgroup label="Synth">
-            {#each SIMPLE_BOARDS as board (board.id)}
-              <option value={board.id}>{board.name}</option>
-            {/each}
-          </optgroup>
-          <optgroup label="Rack">
-            {#each BOARDS as board (board.id)}
-              <option value={board.id}>{board.name}</option>
-            {/each}
-          </optgroup>
-          {#if studio.saved.length}
-            <optgroup label="My sounds">
-              {#each studio.saved as sound (sound.name)}
-                <option value="{SAVED}{sound.name}">{sound.name}</option>
+        <!-- the sound menu, with arrows to step through it as a synth's preset browser does -->
+        <div class="patch-pick">
+          <button
+            class="btn step"
+            type="button"
+            aria-label="Previous sound"
+            title="Previous sound"
+            onclick={() => studio.stepSound(-1)}
+          >
+            <ChevronLeft />
+          </button>
+          <select
+            class="patch"
+            aria-label="Sound"
+            value={studio.boardId}
+            onchange={e => studio.loadBoard(e.currentTarget.value)}
+          >
+            <optgroup label="Synth">
+              {#each SIMPLE_BOARDS as board (board.id)}
+                <option value={board.id}>{board.name}</option>
               {/each}
             </optgroup>
-          {/if}
-        </select>
+            <optgroup label="Rack">
+              {#each BOARDS as board (board.id)}
+                <option value={board.id}>{board.name}</option>
+              {/each}
+            </optgroup>
+            {#if studio.saved.length}
+              <optgroup label="My sounds">
+                {#each studio.saved as sound (sound.name)}
+                  <option value="{SAVED}{sound.name}">{sound.name}</option>
+                {/each}
+              </optgroup>
+            {/if}
+          </select>
+          <button
+            class="btn step"
+            type="button"
+            aria-label="Next sound"
+            title="Next sound"
+            onclick={() => studio.stepSound(1)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
         <button
           class="btn wide"
           type="button"
@@ -239,9 +276,12 @@ const selectAll = el => {
         </button>
       </div>
 
-      <!-- how one sound plays and mixes: not the sequence's business, which plays several -->
+      <!-- how one sound plays and mixes: not the sequence's business, which plays several. The window's transport
+           holds loop and the repeat pause; the phone's drawer has no transport, so it keeps them in a strip -->
       {#if studio.mode !== MODE.SEQUENCE}
-        <Playback {studio} />
+        {#if drawer}
+          <Playback {studio} />
+        {/if}
         <Mix {studio} />
       {/if}
       {#if studio.usedInputs.length}
@@ -272,7 +312,6 @@ const selectAll = el => {
       {/if}
       <Transport {studio} />
       <p class="status" aria-live="polite" title={studio.status}>{studio.status}</p>
-      <div class="grip" aria-hidden="true"></div>
     </div>
   {/if}
 </div>
@@ -283,18 +322,6 @@ const selectAll = el => {
     The rack from #581, working: pick a board, press Play, turn the knobs. Every sound is built live in Web Audio from a
     patch, nothing recorded. Copy gives the patch as code for the game.
   </p>
-  <label class="volume" for="volume">
-    Volume
-    <input
-      id="volume"
-      type="range"
-      min="0"
-      max="100"
-      value={studio.volume}
-      oninput={e => studio.setVolume(Number(e.currentTarget.value))}
-    >
-    <output for="volume">{studio.volume} %</output>
-  </label>
   {#if closed}
     <button type="button" id="reopenBtn" onclick={() => (closed = false)}>Open the studio again</button>
   {/if}

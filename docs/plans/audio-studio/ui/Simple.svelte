@@ -1,13 +1,17 @@
 <!--
-  The Simple tab. A synth sound shows the synth's sliders, every knob in its section; any other sound shows its main
+  The Simple tab. A synth sound shows the synth's sections, each a header bar (its switch, its name, its help) over a
+  picture of what it does and its knobs; a section switched off folds to its bar. Any other sound shows its main
   controls (SmartControls).
 -->
 <script>
+import Power from '@lucide/svelte/icons/power';
 import { ICONS } from '../icons.js';
 import { fmt, taperFor } from '../logic.js';
-import { SIMPLE_SECTIONS } from '../simple.js';
+import { isSectionOff, SIMPLE_SECTIONS } from '../simple.js';
 import Choice from './Choice.svelte';
 import Control from './Control.svelte';
+import Help from './Help.svelte';
+import SectionPicture from './SectionPicture.svelte';
 import SmartControls from './SmartControls.svelte';
 
 let { studio } = $props();
@@ -24,49 +28,73 @@ const text = spec => {
 {#if !studio.isSynth || studio.simpleChanged}
   <SmartControls {studio} />
 {:else}
-  <p class="simple-intro">
-    A synth with no wiring: every knob is here. The board shows this same sound as modules and wires, to change what
-    goes where.
-  </p>
   {#each SIMPLE_SECTIONS as section (section.title)}
     {@const Icon = ICONS[section.icon]}
-    <section class="simple-sec">
-      <h3><Icon />{section.title}</h3>
-      <p class="simple-help">{section.help}</p>
-      {#each section.choices ?? [] as c (c.key)}
-        <Choice
-          label={c.label}
-          options={c.options}
-          value={studio.simple[c.key]}
-          onpick={v => studio.setSimpleChoice(c.key, v)}
-        />
-      {/each}
-      <div class="knob-grid">
-        {#each section.knobs as spec (spec.key)}
-          <div class="knob">
-            <label for="{uid}-{spec.key}">{spec.label}</label>
-            <Control
-              {studio}
-              label={spec.label}
-              id="{uid}-{spec.key}"
-              value={studio.simple[spec.key] ?? 0}
-              scale={taperFor(spec)}
-              text={text(spec)}
-              oninput={v => studio.setSimple(spec.key, v)}
-              onchange={() => studio.released()}
-            />
-            <output class={{ changed: studio.changed.has(spec.key) }} for="{uid}-{spec.key}">{text(spec)}</output>
-          </div>
+    {@const off = isSectionOff(section, studio.simple)}
+    <section class={['simple-sec', { off }]}>
+      <header class="sec-head">
+        {#if section.power}
+          <button
+            class="power"
+            type="button"
+            aria-pressed={!off}
+            aria-label="{section.title} on"
+            title={off ? `Switch ${section.title} on` : `Switch ${section.title} off`}
+            onclick={() => studio.toggleSection(section)}
+          >
+            <Power />
+          </button>
+        {/if}
+        <h3><Icon />{section.title}</h3>
+        <Help label={section.title} text={section.help} />
+      </header>
+      {#if !off}
+        {#if section.picture}
+          <SectionPicture kind={section.picture} params={studio.simple} isLoop={studio.patch.isLoop} />
+        {/if}
+        {#each section.choices ?? [] as c (c.key)}
+          <Choice
+            label={c.label}
+            options={c.options}
+            value={studio.simple[c.key]}
+            onpick={v => studio.setSimpleChoice(c.key, v)}
+          />
         {/each}
-      </div>
-      {#each section.more ?? [] as c (c.key)}
-        <Choice
-          label={c.label}
-          options={c.options}
-          value={studio.simple[c.key]}
-          onpick={v => studio.setSimpleChoice(c.key, v)}
-        />
-      {/each}
+        {#if section.knobs.length}
+          <div class="knob-grid">
+            {#each section.knobs as spec (spec.key)}
+              {@const changed = studio.changed.has(spec.key)}
+              <div class={['knob', { changed }]}>
+                <label for="{uid}-{spec.key}">{spec.label}</label>
+                <Control
+                  {studio}
+                  label={spec.label}
+                  id="{uid}-{spec.key}"
+                  value={studio.simple[spec.key] ?? 0}
+                  scale={taperFor(spec)}
+                  text={text(spec)}
+                  oninput={v => studio.setSimple(spec.key, v)}
+                  onchange={() => studio.released()}
+                />
+                <output class={{ changed }} for="{uid}-{spec.key}">
+                  {text(spec)}
+                  {#if changed}
+                    <span class="sr"> (changed)</span>
+                  {/if}
+                </output>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        {#each section.more ?? [] as c (c.key)}
+          <Choice
+            label={c.label}
+            options={c.options}
+            value={studio.simple[c.key]}
+            onpick={v => studio.setSimpleChoice(c.key, v)}
+          />
+        {/each}
+      {/if}
     </section>
   {/each}
 {/if}

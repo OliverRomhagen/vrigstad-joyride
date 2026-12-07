@@ -46,6 +46,7 @@ let priorities = $derived(
           max="6"
           step="1"
           value={mix.gainDb}
+          style="--p: {(mix.gainDb + 24) / 30}"
           oninput={e => studio.setLevel(Number(e.currentTarget.value))}
         >
         <output for="level">{mix.gainDb} dB</output>

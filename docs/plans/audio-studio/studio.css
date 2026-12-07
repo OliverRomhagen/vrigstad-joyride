@@ -94,7 +94,7 @@ svg.lucide {
   position: fixed;
   top: 12px;
   right: 12px;
-  width: min(460px, calc(100vw - 24px));
+  width: min(540px, calc(100vw - 24px));
   height: min(860px, calc(100vh - 24px));
   min-height: 320px;
   display: flex;
@@ -582,7 +582,7 @@ svg.lucide {
   font-variant-numeric: tabular-nums;
   position: relative;
 }
-.knob output.changed::before {
+.controls-knob .knob output.changed::before {
   content: "";
   position: absolute;
   left: -2px;
@@ -639,12 +639,68 @@ svg.lucide {
   display: none;
 }
 
+/*
+ * sliders, quiet: a thin pale track filled up to the value, a light thumb. Gold only on a knob Mutate just moved, so
+ * gold keeps meaning something
+ */
 input[type="range"] {
+  --fill: rgba(244, 241, 230, 0.55);
+  --track: rgba(244, 241, 230, 0.13);
   width: 100%;
   height: 24px;
   margin: 0;
   background: transparent;
-  accent-color: var(--gold);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--fill) calc(var(--p, 0) * 100%), var(--track) 0);
+}
+input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--track);
+}
+input[type="range"]::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fill);
+}
+input[type="range"]::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  -webkit-appearance: none;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+input[type="range"]:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.knob.changed input[type="range"],
+.knob:has(> output.changed) input[type="range"] {
+  --fill: var(--gold);
+}
+.knob.changed input[type="range"]::-webkit-slider-thumb,
+.knob:has(> output.changed) input[type="range"]::-webkit-slider-thumb {
+  background: var(--gold);
 }
 
 .add {
@@ -804,21 +860,9 @@ input[type="range"] {
 .drawer .transport {
   display: none;
 }
-.drawer .grip {
-  display: block;
-}
 .toolbar .phone-only,
-.inputs .line,
-.grip {
+.inputs .line {
   display: none;
-}
-.grip {
-  height: 14px;
-  margin: 0 auto;
-  width: 48px;
-  border-top: 3px solid var(--dim);
-  border-radius: 2px;
-  opacity: 0.6;
 }
 .knob label small {
   display: none;
@@ -1092,7 +1136,7 @@ input[type="range"] {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 10px 0 0;
+  padding: 6px 10px;
 }
 .board-bar select {
   /* a select is as wide as its longest option unless told otherwise; the kinds' help makes that about 600 px */
@@ -1106,9 +1150,32 @@ input[type="range"] {
 }
 .board-note {
   flex: 1;
-  margin: 6px 10px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
   font-size: 12px;
   color: var(--dim);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.board-bar .module-pick {
+  border-style: solid;
+  background: var(--well);
+}
+/* nothing picked: the panel steps aside on a wide board, and the phone, which shows no board, keeps it */
+.board-panel.empty {
+  display: none;
+}
+.drawer .board-panel.empty {
+  display: block;
+}
+.board-panel {
+  position: relative;
+}
+.panel-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
 }
 .board-wrap {
   flex: 1;
@@ -1265,10 +1332,99 @@ body:has(.board.wiring) {
   color: var(--dim);
 }
 .simple-sec {
-  margin: 6px 8px;
-  padding: 6px 8px 4px;
+  margin: 6px 10px;
+  padding: 0 8px 4px;
   border: 1px solid var(--line);
   border-radius: 3px;
+}
+/* a section's header bar, as a synth's module: its switch, its name, its help */
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin: 0 -8px 4px;
+  padding: 0 6px 0 8px;
+  background: rgba(244, 241, 230, 0.04);
+  border-bottom: 1px solid var(--line);
+}
+.sec-head h3 {
+  flex: 1;
+}
+.sec-head .power {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.sec-head .power svg {
+  width: 13px;
+  height: 13px;
+}
+.sec-head .power[aria-pressed="true"] {
+  color: var(--gold);
+}
+.sec-head .power:focus-visible {
+  outline: 2px solid var(--ink);
+}
+@media (hover: hover) {
+  .sec-head .power:hover {
+    background: rgba(244, 241, 230, 0.1);
+  }
+}
+/* switched off: only its bar, quieter */
+.simple-sec.off {
+  padding-bottom: 0;
+}
+.simple-sec.off .sec-head {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.simple-sec.off h3 {
+  opacity: 0.55;
+}
+.simple-sec.off h3 svg {
+  color: var(--dim);
+}
+/* the picture of what a section does: thin, see-through, gold only in its line */
+.sec-pic {
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin: 2px 0 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.sec-pic .curve {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: 0.75;
+  vector-effect: non-scaling-stroke;
+}
+.sec-pic .fill {
+  fill: var(--gold);
+  opacity: 0.08;
+}
+.sec-pic .tap {
+  stroke: var(--gold);
+  stroke-width: 2;
+  opacity: 0.6;
+  vector-effect: non-scaling-stroke;
+}
+.sec-pic .mark {
+  stroke: var(--dim);
+  stroke-dasharray: 2 3;
+  opacity: 0.6;
+  vector-effect: non-scaling-stroke;
 }
 .simple-sec h3 {
   display: flex;
@@ -1504,16 +1660,6 @@ button.tag {
   width: 120px;
   height: 28px;
   opacity: 0.8;
-}
-.states .volume {
-  display: grid;
-  grid-template-columns: auto 1fr 40px;
-  gap: 8px;
-  align-items: center;
-  margin: 0 0 8px;
-}
-.states .volume input {
-  accent-color: #c99a00;
 }
 .states #reopenBtn {
   margin-bottom: 6px;
@@ -2322,4 +2468,108 @@ button.tag {
 .takes-btn {
   gap: 2px;
   font-variant-numeric: tabular-nums;
+}
+
+/* the listening volume, in the title bar: how loud the page plays, apart from a sound's own level */
+.win-volume {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: 4px;
+  color: var(--dim);
+}
+.win-volume svg {
+  width: 14px;
+  height: 14px;
+}
+.win-volume input {
+  width: 72px;
+}
+.drawer .win-volume {
+  display: none;
+}
+/* the transport's narrow parts: the repeat pause's chevron, and the sound's length beside the scope */
+.deck-btn.deck-more {
+  width: 18px;
+}
+.deck-btn.deck-more svg {
+  width: 12px;
+  height: 12px;
+}
+.scope-wrap {
+  position: relative;
+  align-self: center;
+  flex: 0 1 120px;
+  min-width: 48px;
+  display: flex;
+}
+.scope-wrap #scope {
+  width: 100%;
+  border-radius: 2px;
+  /* a resting line, so the scope reads as one before anything plays; the wave draws over it */
+  background:
+    linear-gradient(transparent calc(50% - 0.5px), rgba(244, 241, 230, 0.18) 0 calc(50% + 0.5px), transparent 0),
+    rgba(0, 0, 0, 0.18);
+}
+.scope-wrap .length {
+  position: absolute;
+  right: 2px;
+  bottom: -3px;
+  color: var(--dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.gap-pop .knob {
+  grid-template-columns: 44px 1fr 56px;
+  padding: 4px 10px 8px;
+}
+
+/* the sound menu between its arrows, joined as one control */
+.patch-pick {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.patch-pick .patch {
+  border-radius: 0;
+}
+.patch-pick .step {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.patch-pick .step:first-child {
+  border-right: 0;
+  border-radius: 3px 0 0 3px;
+}
+.patch-pick .step:last-child {
+  border-left: 0;
+  border-radius: 0 3px 3px 0;
+}
+.drawer .patch-pick .step {
+  width: 40px;
+  height: 44px;
+}
+.board-panel .panel-title {
+  padding-right: 26px;
+}
+
+/* a phone: the steps in rows of eight, big enough for a thumb */
+.drawer .seq-steps {
+  grid-template-columns: repeat(8, 1fr);
+}
+.drawer .seq-step {
+  height: 40px;
+}
+/* the stand-in game behind the window, a little quieter, so the eye stays on the window */
+.scene {
+  filter: saturate(0.8) brightness(0.9);
+}
+
+/* the sequencer's beats, marked by a little space before each (not on the phone, whose rows of eight would shift) */
+.win:not(.drawer) .seq-step.beat:not(:first-child) {
+  margin-left: 4px;
 }

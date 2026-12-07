@@ -6,18 +6,16 @@
 <script>
 import LogOut from '@lucide/svelte/icons/log-out';
 import Trash2 from '@lucide/svelte/icons/trash-2';
+import X from '@lucide/svelte/icons/x';
 import { CONTROL_ICONS } from '../icons.js';
 import { MODULE_KINDS, OUT } from '../kinds.js';
-import { ordered } from '../logic.js';
 import Choice from './Choice.svelte';
 import Help from './Help.svelte';
 import InsRow from './InsRow.svelte';
 import KnobRow from './KnobRow.svelte';
 
 let { studio } = $props();
-const uid = $props.id();
 
-let names = $derived(ordered(studio.patch));
 let module = $derived(studio.selected && studio.selected !== OUT ? studio.patch.modules[studio.selected] : null);
 let kind = $derived(module ? MODULE_KINDS[module.kind] : null);
 let Icon = $derived(module ? CONTROL_ICONS[module.kind] : null);
@@ -40,17 +38,19 @@ const focusName = el => {
 };
 </script>
 
-<aside class="board-panel" aria-label="The module’s knobs">
-  <label class="panel-pick" for="{uid}-pick">
-    Module
-    <select id="{uid}-pick" value={studio.selected ?? ''} onchange={e => studio.select(e.currentTarget.value || null)}>
-      <option value="">Pick a module…</option>
-      {#each names as name (name)}
-        <option value={name}>{name}</option>
-      {/each}
-      <option value={OUT}>out</option>
-    </select>
-  </label>
+<!-- with nothing picked the panel steps aside on a wide board, so the patch gets the room; the phone keeps it -->
+<aside class={['board-panel', { empty: !studio.selected }]} aria-label="The module’s knobs">
+  {#if studio.selected}
+    <button
+      class="icon panel-close"
+      type="button"
+      aria-label="Close the panel"
+      title="Close the panel"
+      onclick={() => studio.select(null)}
+    >
+      <X />
+    </button>
+  {/if}
   {#if studio.selected === OUT}
     <h3 class="panel-title"><LogOut />out <Help key="wiring" /></h3>
     <p class="panel-kind">The end: whatever is wired in here is heard.</p>
@@ -107,9 +107,6 @@ const focusName = el => {
       <Trash2 />Remove {studio.selected}
     </button>
   {:else}
-    <p class="panel-empty">
-      Click a module on the board, or pick one above, to see and turn its knobs. Its wiring is here too, from the
-      keyboard.
-    </p>
+    <p class="panel-empty">Pick a module in the menu above to see and turn its knobs. Its wiring is here too.</p>
   {/if}
 </aside>

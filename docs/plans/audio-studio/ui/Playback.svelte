@@ -43,6 +43,7 @@ const uid = $props.id();
         max={REPEAT_GAP_MAX_S}
         step="0.05"
         bind:value={studio.repeatGap}
+        style="--p: {studio.repeatGap / REPEAT_GAP_MAX_S}"
         aria-valuetext={fmt(studio.repeatGap, 's')}
       >
       <output for="{uid}-gap">{fmt(studio.repeatGap, 's')}</output>

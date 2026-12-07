@@ -57,6 +57,7 @@ const lift = which => () => studio.pedal(which, false);
             min="0"
             max="100"
             value={Math.round(studio.inputs[name] * 100)}
+            style="--p: {studio.inputs[name]}"
             aria-valuetext={text(name)}
             disabled={studio.driving && name !== GAME_INPUT.DAMAGE}
             oninput={e => studio.setInput(name, Number(e.currentTarget.value) / 100)}
