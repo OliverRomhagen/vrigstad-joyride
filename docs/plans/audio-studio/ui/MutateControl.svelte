@@ -23,7 +23,7 @@ const STEPS = [
 const AMOUNT = { min: 0.01, max: 1, taper: TAPER.LINEAR, unit: '%' };
 </script>
 
-<div class="mutate">
+<div class="mutate" data-guide="mutate">
   <button
     class="btn mutate-go"
     type="button"

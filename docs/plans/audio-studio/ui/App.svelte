@@ -19,6 +19,7 @@ import Volume2 from '@lucide/svelte/icons/volume-2';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
 import { BOARDS } from '../boards.js';
+import { GUIDE } from '../guide.js';
 import { SIMPLE_BOARDS } from '../simple.js';
 import { CONTROL_STYLE, KEYS, MODE, SAVED, SIDE } from '../studio.svelte.js';
 import Board from './Board.svelte';
@@ -57,6 +58,18 @@ function pedalKey(e, down) {
   if (!which || e.repeat || isTyping(e)) return;
   studio.pedal(which, down);
 }
+/** the guide: the notes for the open tab, and the part pointed at or focused, whose note lights */
+let guide = $derived(
+  GUIDE.filter(part => part.modes.includes(studio.mode) && (!part.needsInputs || studio.usedInputs.length)),
+);
+let guidePart = $state(null);
+/** the lit note scrolls into the guide's view when the list is longer than the card */
+const showLit = id => el => {
+  if (guidePart === id) el.scrollIntoView({ block: 'nearest' });
+};
+function pointGuide(e) {
+  guidePart = e.target.closest?.('[data-guide]')?.dataset.guide ?? null;
+}
 /** typing a name: the keys are the field's, not the studio's */
 const isTyping = e => !!e.target.matches?.('textarea, input[type="text"], [contenteditable="true"]');
 
@@ -75,7 +88,7 @@ function studioKey(e) {
   if (key === KEYS.PLAY.key) {
     // Space would otherwise click the focused button, or open a focused menu
     e.preventDefault();
-    if (!e.repeat) studio.togglePlay();
+    if (!e.repeat) studio.playStop();
   } else if (e.repeat) {
     return;
   } else if (key === KEYS.REPEAT.key) {
@@ -122,6 +135,10 @@ const selectAll = el => {
       ]}
       role="dialog"
       aria-labelledby="win-title"
+      tabindex="-1"
+      onpointerover={pointGuide}
+      onfocusin={pointGuide}
+      onpointerleave={() => (guidePart = null)}
     >
       <div class="title">
         <div class="tabs">
@@ -154,7 +171,7 @@ const selectAll = el => {
         </button>
       </div>
 
-      <div class="mode-tabs" role="tablist" aria-label="How to build the sound">
+      <div class="mode-tabs" role="tablist" aria-label="How to build the sound" data-guide="tabs">
         {#each TABS as tab (tab.mode)}
           <button
             type="button"
@@ -192,7 +209,7 @@ const selectAll = el => {
         <Help key="tabs" />
       </div>
 
-      <div class="toolbar">
+      <div class="toolbar" data-guide="sound">
         <!-- the sound menu, with arrows to step through it as a synth's preset browser does -->
         <div class="patch-pick">
           <button
@@ -313,10 +330,10 @@ const selectAll = el => {
         <button
           class="btn primary phone-only"
           type="button"
-          aria-label={studio.playing ? 'Stop' : 'Play'}
-          onclick={() => studio.togglePlay()}
+          aria-label={studio.sounding ? 'Stop' : 'Play'}
+          onclick={() => studio.playStop()}
         >
-          {#if studio.playing}
+          {#if studio.sounding}
             <Square />
           {:else}
             <Play />
@@ -348,7 +365,10 @@ const selectAll = el => {
       {#if studio.usedInputs.length}
         <Inputs {studio} />
       {/if}
-      <div class="rack">
+      <div
+        class="rack"
+        data-guide={studio.mode === MODE.SIMPLE ? 'sections' : studio.mode === MODE.SEQUENCE ? 'lanes' : null}
+      >
         {#if studio.mode === MODE.SIMPLE}
           <Simple {studio} />
         {:else if studio.mode === MODE.SEQUENCE}
@@ -377,12 +397,17 @@ const selectAll = el => {
   {/if}
 </div>
 
-<aside class="states" aria-label="About this prototype">
-  <h1>Sound studio: prototype</h1>
-  <p>
-    The rack from #581, working: pick a board, press Play, turn the knobs. Every sound is built live in Web Audio from a
-    patch, nothing recorded. Copy gives the patch as code for the game.
-  </p>
+<aside class="states" aria-label="Guide to the studio">
+  <h1>Guide <span>· {TABS.find(t => t.mode === studio.mode)?.label}</span></h1>
+  <p class="guide-lead">Point at a part of the studio to light its note here.</p>
+  <dl class="guide">
+    {#each guide as part (part.id)}
+      <div class={{ now: guidePart === part.id }} {@attach showLit(part.id)}>
+        <dt>{part.title}</dt>
+        <dd>{part.text}</dd>
+      </div>
+    {/each}
+  </dl>
   {#if closed}
     <button type="button" id="reopenBtn" onclick={() => (closed = false)}>Open the studio again</button>
   {/if}
@@ -390,7 +415,7 @@ const selectAll = el => {
     Show on a phone (the drawer, 390 × 844)
   </button>
   <p class="note">
-    Start quiet: a limiter catches what runs away, but headphones are loud. README.md beside this file says what the
-    prototype leaves out.
+    A prototype of the studio from #581: every sound is built live in Web Audio, nothing recorded. Start quiet, as
+    headphones are loud. README.md beside this file says what it leaves out.
   </p>
 </aside>

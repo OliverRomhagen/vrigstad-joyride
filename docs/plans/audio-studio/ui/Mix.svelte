@@ -19,7 +19,7 @@ let priorities = $derived(
 );
 </script>
 
-<div class="mix-bar">
+<div class="mix-bar" data-guide="mix">
   <details open={studio.mixOpen} ontoggle={e => (studio.mixOpen = e.currentTarget.open)}>
     <summary>
       Mix: {mix.bus} · {mix.priority} {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB

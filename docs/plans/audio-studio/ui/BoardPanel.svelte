@@ -39,7 +39,7 @@ const focusName = el => {
 </script>
 
 <!-- with nothing picked the panel steps aside on a wide board, so the patch gets the room; the phone keeps it -->
-<aside class={['board-panel', { empty: !studio.selected }]} aria-label="The module’s knobs">
+<aside class={['board-panel', { empty: !studio.selected }]} aria-label="The module’s knobs" data-guide="panel">
   {#if studio.selected}
     <button
       class="icon panel-close"

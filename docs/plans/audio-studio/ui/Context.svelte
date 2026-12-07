@@ -24,7 +24,7 @@ let gone = $derived(mix.positional && distanceM >= distances.maxM);
 const metres = m => (m < 10 ? `${m.toFixed(1)} m` : `${Math.round(m)} m`);
 </script>
 
-<div class="mix-bar context-bar">
+<div class="mix-bar context-bar" data-guide="context">
   <details open={studio.contextOpen} ontoggle={e => (studio.contextOpen = e.currentTarget.open)}>
     <summary>
       Context: {bed.label.toLowerCase()} · {metres(distanceM)}{mix.positional ? '' : ' (this sound is flat)'}

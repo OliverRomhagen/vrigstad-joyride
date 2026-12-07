@@ -27,7 +27,7 @@ const press = which => e => {
 const lift = which => () => studio.pedal(which, false);
 </script>
 
-<div class={['inputs', { following: studio.driving }]}>
+<div class={['inputs', { following: studio.driving }]} data-guide="inputs">
   <header>
     <button
       class="fold"

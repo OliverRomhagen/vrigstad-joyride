@@ -169,7 +169,7 @@ const isPlugged = (name, socket) =>
   <AddModule {studio} />
 </div>
 <div class="board-area">
-  <div class="board-wrap">
+  <div class="board-wrap" data-guide="board">
     <div class={['board', { wiring: loose }]} bind:this={board} style="width: {size.w}px; height: {size.h}px">
       <svg class="cables" width={size.w} height={size.h} aria-hidden="true">
         {#each cables as cable (cable.key)}

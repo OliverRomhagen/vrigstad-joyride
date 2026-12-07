@@ -1,5 +1,5 @@
 <!--
-  The transport: a player's deck of icon buttons as on Winamp or VLC (Play, Stop, Repeat with its pause, Loop), Play ×5
+  The transport: a player's deck of icon buttons as on Winamp or VLC (Play/Stop, Repeat with its pause, Loop), Play ×5
   for the variation, Mutate with its amount, the sound's length beside the scope, and Undo. Space plays and stops from
   anywhere; each button's tooltip names its key.
 -->
@@ -27,27 +27,22 @@ let isLoop = $derived(studio.patch.isLoop);
 </script>
 
 <div class="transport">
-  <fieldset class="deck" aria-label="Playback">
+  <fieldset class="deck" aria-label="Playback" data-guide="deck">
+    <!-- one button, as a media player's: Play when nothing goes on, Stop while something does. Its name says what a
+         press does, so it takes no aria-pressed, which would read as a second, contradicting state -->
     <button
-      class={['deck-btn', 'deck-play', { lit: studio.playing }]}
+      class={['deck-btn', 'deck-play', { lit: studio.sounding }]}
       type="button"
-      aria-label={studio.playing ? 'Play again from the top' : 'Play'}
+      aria-label={studio.sounding ? 'Stop' : 'Play'}
       aria-keyshortcuts="Space"
-      title="{studio.playing ? 'Play again from the top' : 'Play'} ({KEYS.PLAY.label} plays and stops)"
-      onclick={() => studio.playButton()}
+      title="{studio.sounding ? 'Stop' : 'Play'} ({KEYS.PLAY.label})"
+      onclick={() => studio.playStop()}
     >
-      <Play />
-    </button>
-    <button
-      class="deck-btn"
-      type="button"
-      aria-label="Stop"
-      aria-keyshortcuts="Space"
-      title="Stop ({KEYS.PLAY.label} plays and stops)"
-      disabled={!studio.playing && !studio.repeat && studio.takeNow < 0 && !studio.bedPlaying}
-      onclick={() => studio.stop()}
-    >
-      <Square />
+      {#if studio.sounding}
+        <Square />
+      {:else}
+        <Play />
+      {/if}
     </button>
     <!-- always there, so the deck doesn't change between a loop and a one-shot -->
     <button
@@ -111,6 +106,7 @@ let isLoop = $derived(studio.patch.isLoop);
   </div>
   <button
     class="btn takes-btn"
+    data-guide="takes"
     type="button"
     aria-keyshortcuts="V"
     disabled={inSequence}
@@ -125,7 +121,7 @@ let isLoop = $derived(studio.patch.isLoop);
   <Help key="transport" />
   <span class="spacer"></span>
   <!-- the sound's length sits over the scope's corner, so the row keeps room for the deck and Mutate -->
-  <span class="scope-wrap">
+  <span class="scope-wrap" data-guide="meter">
     <Scope {studio} />
     {#if !inSequence}
       <span class="length" title={isLoop ? 'A loop plays until Stop' : 'How long the sound lasts'}>
@@ -136,6 +132,7 @@ let isLoop = $derived(studio.patch.isLoop);
   <button
     class="btn"
     type="button"
+    data-guide="mutate"
     aria-label="Undo"
     aria-keyshortcuts="Control+Z Meta+Z"
     title="Undo: back one step ({KEYS.UNDO.label}; {KEYS.REDO.label} redoes)"

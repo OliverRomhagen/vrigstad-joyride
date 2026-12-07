@@ -275,6 +275,18 @@ export class Studio {
     if (this.mode === MODE.SEQUENCE) return this.seqPlaying;
     return this.patch.isLoop ? this.looping : this.repeat;
   }
+  /**
+   * something goes on until Stop: a loop, Repeat, the sequence, Play ×5's takes or the context's background. The deck's
+   * one Play/Stop button stops it then; otherwise it plays. A single one-shot ends by itself, so it never counts
+   */
+  get sounding() {
+    return this.looping || this.repeat || this.seqPlaying || this.takeNow >= 0 || this.bedPlaying;
+  }
+  /** the deck's Play/Stop button, and Space: stops what goes on until Stop, or plays */
+  playStop() {
+    if (this.sounding) this.stop();
+    else this.playButton();
+  }
 
   // ---------- undo and redo, the edited mark, and A/B ----------
   /** the sound as it stands: what Undo, Revert and A/B keep and bring back */
