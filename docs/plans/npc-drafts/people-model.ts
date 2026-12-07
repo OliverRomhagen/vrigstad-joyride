@@ -70,6 +70,9 @@ export const VARIANT_NAMES: Record<Variant, string> = {
 
 const INK = '#1d1d1d';
 const ORANGE = '#e8681a';
+// the EPA gang's green, where the girl carries it and the others echo her: her balaclava, and the gang's soles,
+// drawstrings, cap brim and can. The family's one colour, and nobody else's
+const EPA_ECHO = '#3fd14a';
 const SKIN_SHADE = '#cf9f7c';
 // a second skin tone, so the village isn't one complexion; skin varies per person, never per family
 const SKIN_DARK = '#8d5a3b',
@@ -649,14 +652,14 @@ const keeperBody = (body: BoxPart[], armed: boolean) =>
 // EPA-lillebror's answer, as decided: the hardest one in the village to beat, quick and agile, with the sub out of the
 // EPA's boot on his shoulder, firing a bass drop whose shockwave knocks you over and rocks cars. A fat grey cube with
 // the cone at you, never the DJ's white tube: the DJ's plays music, this one knocks you over. Unarmed, it isn't there:
-// nothing gives him away. The sticker brags about 3000 W; it runs off a pink phone powerbank taped to his back. From
+// nothing gives him away. The sticker brags about 3000 W; it runs off a green phone powerbank taped to his back. From
 // the art-director agent's design.
 // His arms down and the can: what the sub replaces when it comes up.
 const EPA_KID_AT_REST: BoxPart[] = [
   ...mirrored([0.11, 0.4, 0.13, 0.25, 0.66, 0, '#25272b']),
   ...mirrored([0.08, 0.06, 0.09, 0.25, 0.44, 0.01, SKIN]),
   [0.05, 0.1, 0.05, 0.25, 0.43, 0.08, '#3fd14a'],
-  [0.055, 0.04, 0.055, 0.25, 0.43, 0.08, '#f28dbb'], // a pink band on his can
+  [0.055, 0.04, 0.055, 0.25, 0.43, 0.08, EPA_ECHO], // a band on his can
 ];
 // How he carries it on his right shoulder, beside his head, its top over his cap: bigger than he can hold, which is
 // the joke. The right hand on the BMX grip under it, the left across his chest steadying its inner corner. Arms are
@@ -670,7 +673,7 @@ const EPA_KID_ARMED: BoxPart[] = [
   [0.08, 0.09, 0.09, -0.13, 0.93, 0.2, SKIN], // the hand on the box's inner corner
   [0.015, 0.39, 0.015, -0.22, 0.705, -0.15, '#e4e4e0'], // the power cable out of the box, down his back,
   [0.1, 0.015, 0.015, -0.17, 0.515, -0.15, '#e4e4e0'],
-  [0.1, 0.06, 0.03, -0.07, 0.52, -0.145, '#f28dbb'], // to a pink phone powerbank,
+  [0.1, 0.06, 0.03, -0.07, 0.52, -0.145, EPA_ECHO], // to a green phone powerbank,
   [0.03, 0.08, 0.04, -0.07, 0.52, -0.15, '#a3a6ab'], // gaffer-taped to his hoodie
   [0.01, 0.11, 0.01, 0.03, 0.765, 0.141, '#3fd14a'], // his brother's key on a green lanyard, under his arm
   [0.03, 0.05, 0.012, 0.03, 0.685, 0.142, '#b8bcc0'], // steel, never gold
@@ -706,7 +709,7 @@ const BODIES: Record<AnyKind, Body> = {
     leg: [
       [0.17, 0.8, 0.19, 0, -0.4, 0, '#3a3d44'],
       [0.21, 0.12, 0.32, 0, -0.86, 0.05, '#ececec'],
-      [0.215, 0.03, 0.325, 0, -0.905, 0.05, '#f28dbb'], // a pink sole: the gang's shoe
+      [0.215, 0.03, 0.325, 0, -0.905, 0.05, EPA_ECHO], // a green sole: the gang's shoe
     ],
     body: [
       [0.4, 0.12, 0.24, 0, 0.94, 0, '#3a3d44'],
@@ -719,19 +722,19 @@ const BODIES: Record<AnyKind, Body> = {
       [0.33, 0.32, 0.3, 0, 1.6, -0.02, '#25272b'],
       [0.22, 0.02, 0.12, 0, 1.7, 0.2, '#1b1b1b'],
       [0.26, 0.08, 0.01, 0, 1.3, 0.131, '#3fd14a'], // the gang's green stripe, 8 cm so it reads at 20 m
-      ...mirrored([0.02, 0.16, 0.02, 0.06, 1.36, 0.14, '#f28dbb']), // pink drawstrings: she chose them
+      ...mirrored([0.02, 0.16, 0.02, 0.06, 1.36, 0.14, EPA_ECHO]), // green drawstrings: she chose them
     ],
   },
   // The EPA gang goes about in threes: dark hoodies, spotless white trainers and one green stripe each. 1.62 m, a
-  // cropped puffer, wide on top over slim legs and platform trainers, a pink balaclava and a ponytail out the back.
-  // A nod to Fröken Snusk, with the maintainers' go-ahead (AGENTS.md, Language and tone).
+  // cropped puffer, wide on top over slim legs and platform trainers, a balaclava in the gang's green and a ponytail out the back.
+  // She is nobody real, and no act's look: the balaclava is hers.
   [BodyKind.EPA_GIRL]: {
     hipY: 0.82,
     legX: 0.09,
     leg: [
       [0.14, 0.7, 0.16, 0, -0.35, 0, '#3a3d44'],
       [0.17, 0.14, 0.28, 0, -0.75, 0.04, '#ececec'],
-      [0.175, 0.03, 0.285, 0, -0.805, 0.04, '#f28dbb'],
+      [0.175, 0.03, 0.285, 0, -0.805, 0.04, EPA_ECHO],
     ],
     body: [
       [0.34, 0.1, 0.22, 0, 0.84, 0, '#3a3d44'],
@@ -741,7 +744,7 @@ const BODIES: Record<AnyKind, Body> = {
       [0.24, 0.08, 0.01, 0, 1.18, 0.161, '#3fd14a'],
       ...mirrored([0.14, 0.42, 0.18, 0.3, 1.08, 0, '#25272b']),
       ...mirrored([0.09, 0.08, 0.1, 0.3, 0.83, 0.01, SKIN]),
-      [0.25, 0.27, 0.25, 0, 1.49, 0, '#f28dbb'], // the rosa rånarluva
+      [0.25, 0.27, 0.25, 0, 1.49, 0, EPA_ECHO], // the balaclava
       [0.17, 0.05, 0.01, 0, 1.51, 0.126, SKIN], // its eye slit
       ...mirrored([0.03, 0.03, 0.01, 0.045, 1.51, 0.131, INK]),
       [0.07, 0.2, 0.07, 0, 1.45, -0.15, '#e6c98a'], // the ponytail: a hook behind, as the raggare's quiff is in front
@@ -755,7 +758,7 @@ const BODIES: Record<AnyKind, Body> = {
     leg: [
       [0.13, 0.36, 0.15, 0, -0.18, 0, '#3a3d44'],
       [0.15, 0.1, 0.24, 0, -0.4, 0.03, '#ececec'],
-      [0.155, 0.025, 0.245, 0, -0.4375, 0.03, '#f28dbb'],
+      [0.155, 0.025, 0.245, 0, -0.4375, 0.03, EPA_ECHO],
     ],
     body: [
       [0.4, 0.46, 0.26, 0, 0.66, 0, '#25272b'],
@@ -764,7 +767,7 @@ const BODIES: Record<AnyKind, Body> = {
       ...EPA_KID_AT_REST,
       [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
       [0.29, 0.08, 0.27, 0, 1.13, 0, '#1b1b1b'],
-      [0.2, 0.02, 0.12, 0, 1.105, -0.19, '#f28dbb'], // a pink brim, facing the chase camera behind him
+      [0.2, 0.02, 0.12, 0, 1.105, -0.19, EPA_ECHO], // a green brim, facing the chase camera behind him
     ],
   },
   // 1.95 m with the quiff, an inverted triangle: broad shoulders, bare forearms, the quiff a hook over the face
@@ -804,7 +807,7 @@ const BODIES: Record<AnyKind, Body> = {
     leg: [
       [0.16, 0.56, 0.18, 0, -0.28, 0, '#3a3d44'],
       [0.2, 0.12, 0.3, 0, -0.62, 0.05, '#ececec'],
-      [0.205, 0.03, 0.305, 0, -0.665, 0.05, '#f28dbb'],
+      [0.205, 0.03, 0.305, 0, -0.665, 0.05, EPA_ECHO],
     ],
     body: [
       [0.38, 0.12, 0.24, 0, 0.72, 0, '#3a3d44'],
@@ -952,8 +955,8 @@ const BODIES: Record<AnyKind, Body> = {
     ],
   },
   // 1.97 m with the quiff and stooped like the pensioners, each part higher up sitting further forward: the raggare's
-  // legend, retired, a tribute to Småland's raggare rock, invented, with none of a real singer's name, face or lyrics
-  // (with the maintainers' go-ahead, as a real person needs: AGENTS.md, Language and tone). A black
+  // legend, retired, a tribute to Småland's raggare rock, invented, with none of a real singer's name, face or lyrics:
+  // a mix of the stage characters raggare rock is full of, and nobody real. A black
   // leather jacket open over the pair's cream tee, Wagge's turn-ups, and snakeskin boots. Pigga Pensionärer's lilac
   // windbreaker is knotted round his waist, with the club's pin on his lapel. Where the club has a walker, he has a
   // chrome mic stand for a walking stick, the mic still on top at mouth height, and a fox tail tied to its clip as on a
@@ -1366,7 +1369,7 @@ function face([w, h, d, x, y, z]: BoxPart, f: Face): BoxPart[] {
 const HEADS: Record<AnyKind, BoxPart> = {
   [BodyKind.CHILD]: [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
   [BodyKind.JAGARE]: [0.29, 0.27, 0.28, 0, 1.6, 0, SKIN],
-  [BodyKind.EPA_GIRL]: [0.25, 0.27, 0.25, 0, 1.49, 0, '#f28dbb'],
+  [BodyKind.EPA_GIRL]: [0.25, 0.27, 0.25, 0, 1.49, 0, EPA_ECHO],
   [BodyKind.EPA]: [0.25, 0.26, 0.24, 0, 1.58, 0.04, SKIN],
   [BodyKind.EPA_KID]: [0.25, 0.25, 0.24, 0, 0.99, 0, SKIN],
   [BodyKind.EPA_SHORT]: [0.22, 0.22, 0.21, 0, 1.34, 0.01, SKIN],

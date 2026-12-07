@@ -47,8 +47,7 @@ Each has one colour nobody else wears. Between 10 and 39 boxes each (the jägare
 Each kind has one signature thing, and a family is told by a colour only it wears: orange for the hunting club,
 green and white trainers for the EPA gang.
 
-- **The EPA gang goes about in threes:** the tall one, a girl in a pink balaclava (a nod to Fröken Snusk, with
-  the maintainers' go-ahead, as a real person needs: AGENTS.md, Language and tone), and a little
+- **The EPA gang goes about in threes:** the tall one, a girl in a balaclava in the gang's green, and a little
   brother on the child's frame who copies the big one, cap on backwards and a size too big, a green can of soda.
   Dark hoodies, one green stripe each, and spotless white trainers: the grime leaves those clean, that's the joke.
 - **The jägare's jämthund** stands at his heel: grey, pricked ears, the tail curled over its back, the club's
@@ -123,7 +122,7 @@ One scheme ties the cast together:
 - **One signature colour per family,** on a part big enough to read at 20 m, worn by every member: blaze orange for
   the hunting club (the vest, the hat band, the dog's collar), green and white trainers for the EPA gang, the cream
   tee over dark for the raggare's pair, lilac windbreakers for the pensioners' club.
-- **One small echo** that ties a group together up close: the girl's pink comes back on all three gang members'
+- **One small echo** that ties a group together up close: the green of the girl's balaclava comes back on all three gang members'
   soles, the tall one's drawstrings and the kid's cap brim and can; the raggarbrud's headscarf is the rust of his fox
   tail; the old man's thermos cup is the blue of her walker.
 - **People are a step duller than gegga,** so the paint is always the brightest thing on screen, and no dark red
@@ -179,8 +178,8 @@ He joins two families: the raggare's cream tee under a black leather jacket, Wag
 copied, and Pigga Pensionärer's lilac windbreaker knotted round his waist. Where the club has walkers, he walks with a
 chrome mic stand, the mic still at mouth height and a fox tail tied to its clip, and he's the one armed raggare:
 Rock-Rullen, a six-shooter in his free hand that fires his song. Reading glasses pushed up on the
-quiff, over sunglasses worn at night. Under Raggarna and Special NPCs. A nod to a real person, with the
-maintainers' go-ahead (AGENTS.md, Language and tone). From the `art-director` agent's design.
+quiff, over sunglasses worn at night. Under Raggarna and Special NPCs. He is a mix of the stage characters raggare
+rock is full of, and nobody real. From the `art-director` agent's design.
 
 ![Wagge, Freddie För Tusan and a pensioner](freddie.png)
 

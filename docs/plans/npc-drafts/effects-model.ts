@@ -76,8 +76,8 @@ const EMITTERS: Partial<Record<string, Emitter[]>> = {
   ],
 };
 
-// the gang's green, its white and the girl's pink echo; gas a dull khaki, never the gegga's lime or pink
-const NOTE_COLOURS = ['#3fd14a', '#f4f1ea', '#f28dbb'];
+// the gang's green and its white; gas a dull khaki, never the gegga's lime or pink
+const NOTE_COLOURS = ['#3fd14a', '#f4f1ea'];
 // Freddie's notes: the raggare's cream and fox rust, the pensioners' lilac, and the EPA gang's green, as he sings
 // their music too: the crossover his clothes already are
 const SING_COLOURS = ['#f2f0ea', '#b5562a', '#7d6a86', '#3fd14a'];
@@ -207,8 +207,8 @@ function signTriangle(sizeM: number) {
   return m;
 }
 const RAYS_RAGGARE = ['#b5562a', '#f2f0ea', '#ffffff', '#b5562a'];
-// the EPA side's rays led by the gang's green, with white to make it flash and one in black
-const RAYS_EPA = ['#3fd14a', '#3fd14a', '#ffffff', '#3fd14a', '#ff5fd2']; // the pink: the gang's echo and the dans'
+// the EPA side's rays in the gang's green, with white to make it flash
+const RAYS_EPA = ['#3fd14a', '#3fd14a', '#ffffff', '#3fd14a', '#3fd14a'];
 const RAYS: Partial<Record<EffectKind, RaySet>> = {
   [EffectKind.DUNK]: {
     COLOURS: RAYS_EPA,
