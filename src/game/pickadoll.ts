@@ -21,6 +21,7 @@ import type { PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
 import type { RenderedCar } from './render/car-meshes';
 import type { Person } from './render/models';
+import type { PersonMesh } from './render/pedestrian-meshes';
 import type { ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
@@ -237,6 +238,8 @@ export interface PickadollDeps {
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
+  /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the lab poses it over the crowd's drawing */
+  meshOf(n: Npc): PersonMesh | undefined;
   cars: readonly RenderedCar[];
   ragdolls: Pick<Ragdolls, 'push'>;
   placeCar(c: RenderedCar): void;
@@ -1331,7 +1334,10 @@ export class Pickadoll {
     for (const e of ammo.effects)
       switch (e.kind) {
         case EffectKind.SPLAT:
-          if (e.onPeople) fx.splatOnPerson(n.mesh, dx, dz, y, splatM * e.sizeK, colour, turn, isHead);
+          if (e.onPeople) {
+            const mesh = this.g.meshOf(n);
+            if (mesh) fx.splatOnPerson(mesh, dx, dz, y, splatM * e.sizeK, colour, turn, isHead);
+          }
           break;
         case EffectKind.STARE:
           crowd.stare(n, 0.1, e.s * (isHead ? HEAD_STARE_K : 1));
@@ -1407,9 +1413,10 @@ export class Pickadoll {
         limping.splice(i, 1);
         continue;
       }
-      if (l.npc.down) continue;
-      this.hopFromGround(l.npc.mesh, Math.abs(Math.sin(this.g.now() * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M);
-      l.npc.mesh.legs[0].rotation.x = -1.1; // one foot held up
+      const mesh = this.g.meshOf(l.npc);
+      if (l.npc.down || !mesh) continue;
+      this.hopFromGround(mesh, Math.abs(Math.sin(this.g.now() * Math.PI * LIMP_HOP_HZ)) * LIMP_HOP_M);
+      mesh.legs[0].rotation.x = -1.1; // one foot held up
     }
   }
 
@@ -1429,7 +1436,8 @@ export class Pickadoll {
         this.dancers.splice(i, 1);
         continue;
       }
-      const mesh = d.npc.mesh;
+      const mesh = this.g.meshOf(d.npc);
+      if (!mesh) continue;
       mesh.rotation.y = t * DANCE_SPIN_RADS;
       this.hopFromGround(mesh, Math.abs(Math.sin(t * Math.PI * DANCE_HOP_HZ)) * DANCE_HOP_M);
     }
@@ -1472,9 +1480,10 @@ export class Pickadoll {
   // the stumbles' hop, drawn over the crowd's own pose every frame
   private hopStumbles(dt: number) {
     for (const s of this.staggering) {
-      if (s.npc.down) continue;
+      const mesh = this.g.meshOf(s.npc);
+      if (s.npc.down || !mesh) continue;
       s.hopS = Math.min(s.hopS + dt, STAGGER_S); // by the frame, not the step: on a 144 Hz screen the step's clock would hold each height for two frames
-      this.hopFromGround(s.npc.mesh, Math.sin((Math.PI * s.hopS) / STAGGER_S) * STAGGER_HOP_M);
+      this.hopFromGround(mesh, Math.sin((Math.PI * s.hopS) / STAGGER_S) * STAGGER_HOP_M);
     }
   }
 }
