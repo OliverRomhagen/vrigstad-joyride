@@ -54,6 +54,7 @@ function fakeNode(kind: string, context: { currentTime: number }) {
     Q: fakeParam(),
     offset: fakeParam(),
     delayTime: fakeParam(),
+    pan: fakeParam(),
     connect<T>(target: T): T {
       to.push(target);
       return target;
@@ -96,6 +97,7 @@ export function fakeContext() {
     createConstantSource: make('constant'),
     createDelay: make('delay'),
     createWaveShaper: make('shaper'),
+    createStereoPanner: make('panner'),
     createBuffer(_channels: number, length: number) {
       const data = new Float32Array(length);
       return { length, getChannelData: () => data };

@@ -34,6 +34,7 @@ import { clamp, wrap } from '#world/math';
 import { col } from '#world/three-legacy';
 import { makeRnd } from '#world/random';
 import { nodeKey, RoadNetwork } from '#world/roads';
+import { wallsBeside } from '#world/walls';
 import { buildStreetscape, sidewalkCentreM, StreetscapeIndex, streetsideBackM } from '#world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
 import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
@@ -74,6 +75,7 @@ import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
 import { EngineSound } from './audio/engine-sound';
 import { SoundPlayer } from './audio/player';
+import { SPACE_RANGE_M, SpaceSetting } from './audio/space';
 import { registerSoundCommands } from './audio/sound-commands';
 import { SoundBank } from './sim/sounds/bank';
 import { SOUNDS, type SoundId } from './sim/sounds/library';
@@ -682,12 +684,22 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
 // the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
 const engineSound = new EngineSound(sounds, mixer);
+// The space the world's sounds are heard in: the nearest house on either side of you, as the camera sees you, a few times
+// a second. ?space=off plays the mix dry, to hear what the houses add.
+mixer.space.enabled = new URLSearchParams(location.search).get('space') !== SpaceSetting.OFF;
+const wallsNow = { leftM: Infinity, rightM: Infinity }; let wallsIn = 0;
+const WALLS_EVERY_FRAMES = 10;
+loop.addFrameUpdate(() => {
+  if (--wallsIn > 0) return; wallsIn = WALLS_EVERY_FRAMES;
+  const at = game.inCar && game.pcar ? game.pcar : player, fx = at.x - camera.position.x, fz = at.z - camera.position.z, len = Math.hypot(fx, fz) || 1;
+  mixer.space.set(wallsBeside(buildings, at.x, at.z, fx / len, fz / len, SPACE_RANGE_M, wallsNow));
+});
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused));
 
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get sound() { return sounds.state; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
 })();

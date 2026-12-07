@@ -248,6 +248,24 @@ Rules the player follows from the first sound:
 - Positional sound uses a `PannerNode` with equal-power panning, not the costlier HRTF model that three.js's
   `PositionalAudio` picks by default (not checked against the three.js version in use).
 
+## Space
+
+A sound with nothing round it plays inside the listener's head: the first engine did, and a detuned copy of its tone
+made that worse, a chorus with no place it came from. A full acoustic simulation is not the answer, and big games
+don't run one either. Each sound gets a few cheap numbers, most of which the map already holds:
+
+| What | From | State |
+|---|---|---|
+| Surroundings: the sound comes back off the nearest house on either side, later the farther the wall, quieter, duller, and from that side; nothing comes back in a field | The building outlines (`src/world/walls.ts`), asked a few times a second where you stand, as the camera sees you | Built: `src/game/audio/space.ts`, one stage for all the world's buses; the menus stay dry. `?space=off` plays without it, to compare |
+| Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Not built: needs the panner and the listener, with other cars' engines |
+| Distance: quieter, and duller as the air takes the highs | The same | Not built: #1138 |
+| Inside or outside: a cabin muffles and adds its own resonance | The cockpit view, a safehouse | Not built |
+| Speed: wind and tyres rise with it; a car passing changes pitch | The cars' speeds | Wind and tyres are in the engine; the pitch change is not built |
+
+Left out on purpose: air temperature and humidity, which change very little; rain will matter once the weather
+changes (#981). Under a bridge, in the woods and between tall walls the two nearest walls say too little: a count of
+what is near, and a short tail, would be the next step.
+
 ## Sound families
 
 Sounds with the same job share their character, so a player hears what kind of thing happened before working out

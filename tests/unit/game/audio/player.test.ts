@@ -225,14 +225,14 @@ describe('Mixer', () => {
     const ctx = fakeContext();
     mixer.connect(ctx.asContext);
     const [limiter] = ctx.of('shaper');
-    expect(limiter.to).toEqual([ctx.destination]);
+    expect(limiter.to[0]).toBe(ctx.destination);
     const master = ctx.of('gain').find(n => n.to.includes(limiter)) as FakeNode;
     expect(master.gain.value).toBe(0.7);
     const engine = mixer.input(BUS.ENGINE) as unknown as FakeNode;
-    expect(engine.to).toEqual([master]);
+    // by way of the space, which the world's buses are heard in (space.test.ts)
+    expect((engine.to[0] as FakeNode).to.includes(master)).toBe(true);
     expect(engine.gain.value).toBe(0.5);
     expect((mixer.input(BUS.VOICE) as unknown as FakeNode).gain.value).toBe(0);
-    expect(ctx.of('gain')).toHaveLength(1 + Object.keys(BUS).length);
   });
 
   it('glides a volume moved while sound plays, holds it inside 0 to 1, and mutes without losing it', () => {

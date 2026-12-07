@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { Mixer } from '#game/audio/mixer.svelte';
+import { SPACE_RANGE_M, Space } from '#game/audio/space';
+import { BUS } from '#game/sim/sounds/patch';
+import { type FakeNode, fakeContext } from './fake-context';
+
+const NONE = Number.POSITIVE_INFINITY;
+
+function spaceOf() {
+  const ctx = fakeContext();
+  const space = new Space();
+  const out = ctx.createGain();
+  const input = space.connect(ctx.asContext, out as unknown as AudioNode) as unknown as FakeNode;
+  const [left, right] = ctx.of('delay');
+  // each side: delay → tone → place → level
+  const levelOf = (delay: FakeNode) => ((delay.to[0] as FakeNode).to[0] as FakeNode).to[0] as FakeNode;
+  const panOf = (delay: FakeNode) => (delay.to[0] as FakeNode).to[0] as FakeNode;
+  return { ctx, space, input, out, left, right, levelOf, panOf };
+}
+
+describe('Space', () => {
+  it('passes the sound on as it is, and by way of a wall on each side, silent until there is one', () => {
+    const { input, out, left, right, levelOf, panOf } = spaceOf();
+    expect(input.to.map(n => n === out || n === left || n === right)).toEqual([true, true, true]);
+    expect(panOf(left).pan.value).toBeLessThan(0);
+    expect(panOf(right).pan.value).toBe(-panOf(left).pan.value);
+    for (const side of [left, right]) {
+      expect(levelOf(side).to[0]).toBe(out);
+      expect(levelOf(side).gain.value).toBe(0);
+      expect(levelOf(side).gain.target).toBe(0);
+    }
+  });
+
+  it('brings a wall’s echo back later the farther it is, there and back at the speed of sound, and quieter', () => {
+    const { space, left, right, levelOf } = spaceOf();
+    space.set({ leftM: 5, rightM: 30 });
+    expect(left.delayTime.target).toBeCloseTo(10 / 343);
+    expect(right.delayTime.target).toBeCloseTo(60 / 343);
+    const near = levelOf(left).gain.target as number;
+    const far = levelOf(right).gain.target as number;
+    expect(near).toBeGreaterThan(far);
+    expect(far).toBeGreaterThan(0);
+    expect(near).toBeLessThan(0.4); // never as loud as the sound itself
+  });
+
+  it('sends nothing back from a side with no wall in range, and leaves its delay where it was', () => {
+    const { space, left, right, levelOf } = spaceOf();
+    space.set({ leftM: 12, rightM: NONE });
+    expect(levelOf(right).gain.target).toBe(0);
+    expect(right.delayTime.scheduled).toEqual([]);
+    space.set({ leftM: SPACE_RANGE_M, rightM: NONE }); // a field
+    expect(levelOf(left).gain.target).toBe(0);
+    expect(left.delayTime.target).toBeCloseTo(24 / 343); // still where the last wall was
+    // the next wall is set at once, while its echo is silent: no glide there, which would sweep the pitch
+    space.set({ leftM: 40, rightM: NONE });
+    expect(left.delayTime.scheduled.at(-1)).toEqual(['setValueAtTime', expect.closeTo(80 / 343, 6), 0]);
+    space.set({ leftM: 38, rightM: NONE }); // passing along it: this one glides
+    expect(left.delayTime.scheduled.at(-1)?.[0]).toBe('setTargetAtTime');
+  });
+
+  it('plays the mix dry when it is switched off, and takes the walls up again when on', () => {
+    const { space, left, levelOf } = spaceOf();
+    space.set({ leftM: 5, rightM: 5 });
+    space.enabled = false;
+    expect(levelOf(left).gain.target).toBe(0);
+    space.enabled = true;
+    expect(space.enabled).toBe(true);
+    expect(levelOf(left).gain.target).toBeGreaterThan(0);
+  });
+
+  it('holds the walls it is given before there is an audio context', () => {
+    const space = new Space();
+    space.set({ leftM: 5, rightM: NONE });
+    const ctx = fakeContext();
+    space.connect(ctx.asContext, ctx.createGain() as unknown as AudioNode);
+    expect(ctx.of('delay')[0].delayTime.target).toBeCloseTo(10 / 343);
+  });
+});
+
+describe('Mixer and the space', () => {
+  it('sends the world’s buses through the space, and the menus’ straight to the master', () => {
+    const ctx = fakeContext();
+    const mixer = new Mixer();
+    mixer.connect(ctx.asContext);
+    const [limiter] = ctx.of('shaper');
+    const master = ctx.of('gain').find(n => n.to.includes(limiter)) as FakeNode;
+    const ui = mixer.input(BUS.UI) as unknown as FakeNode;
+    const engine = mixer.input(BUS.ENGINE) as unknown as FakeNode;
+    expect(ui.to[0]).toBe(master);
+    const world = engine.to[0] as FakeNode;
+    expect(world).not.toBe(master);
+    expect(world.to.includes(master)).toBe(true);
+    expect(world.to).toHaveLength(3); // on as it is, and to each wall
+    for (const bus of [BUS.EFFECTS, BUS.VOICE, BUS.AMBIENCE])
+      expect((mixer.input(bus) as unknown as FakeNode).to[0]).toBe(world);
+  });
+});
