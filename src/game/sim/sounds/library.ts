@@ -3,49 +3,34 @@
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
 
-/** a switch's pluck when it goes on (Hz); off is a fifth below, so the two are told apart with eyes shut */
-const TOGGLE_ON_HZ = 880;
-const TOGGLE_OFF_HZ = (TOGGLE_ON_HZ * 2) / 3;
+/** What tells one of the menu's presses from another: the rest of the sound is the same for all of them. */
+interface Press {
+  /** where the tone lands (Hz) */
+  toneHz: number;
+  /** how far above that it starts (Hz), falling in a hundredth of a second: the knock of the press */
+  dropHz: number;
+  /** how long the tone takes to die away (s): a few hundredths more turns a click into a clunk */
+  toneReleaseS: number;
+  /** the middle of the tick's noise (Hz): lower is a bigger, duller part */
+  tickHz: number;
+  tickReleaseS: number;
+  /** the share of the tone's pitch rolled each play; 0 for sounds told apart by their pitch */
+  pitchVariation: number;
+}
 
-// A switch: a pluck, as of a short string. A soft tone that starts a little sharp and settles, with a brighter
-// one an octave up that dies away sooner, which is what makes it read as plucked and not beeped.
-const toggle = (hz: number) =>
+// A press in the menus, as of a real switch and not a beep: a narrow tick of noise and a tone that drops in 10 ms.
+// Every menu sound is this one with other numbers, so they are heard as parts of one machine.
+const press = ({ toneHz, dropHz, toneReleaseS, tickHz, tickReleaseS, pitchVariation }: Press) =>
   definePatch({
     modules: {
-      body: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: hz },
-      'body-bend': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.03, depth: hz * 0.12 },
-      'body-level': { kind: KIND.GAIN, gain: 0 },
-      'body-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.11, depth: 0.4 },
-      shine: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: hz * 2 },
-      'shine-level': { kind: KIND.GAIN, gain: 0 },
-      'shine-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.035, depth: 0.2 },
-    },
-    wires: [
-      { from: 'body-bend', to: 'body', knob: KNOB.FREQUENCY_HZ },
-      { from: 'body', to: 'body-level' },
-      { from: 'body-amp', to: 'body-level', knob: KNOB.GAIN },
-      { from: 'body-level', to: OUT },
-      { from: 'shine', to: 'shine-level' },
-      { from: 'shine-amp', to: 'shine-level', knob: KNOB.GAIN },
-      { from: 'shine-level', to: OUT },
-    ],
-    isLoop: false,
-    // no variation: on and off are told apart by pitch, so each keeps its own
-    mix: { bus: BUS.UI, gainDb: -3, positional: false, maxVoices: 2, cooldownS: 0.03, priority: 1 },
-  });
-
-export const SOUNDS = {
-  // A menu button: a switch, not a beep. A narrow tick of noise and a tone that drops in 10 ms.
-  click: definePatch({
-    modules: {
-      tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1200 },
-      'tone-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.01, depth: 800 },
+      tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: toneHz },
+      'tone-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.01, depth: dropHz },
       'tone-level': { kind: KIND.GAIN, gain: 0 },
-      'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.015, depth: 0.35 },
+      'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: toneReleaseS, depth: 0.35 },
       tick: { kind: KIND.NOISE, colour: NOISE.WHITE },
-      'tick-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3500, q: 6 },
+      'tick-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: tickHz, q: 6 },
       'tick-level': { kind: KIND.GAIN, gain: 0 },
-      'tick-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.012, depth: 0.5 },
+      'tick-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: tickReleaseS, depth: 0.5 },
     },
     wires: [
       { from: 'tone-drop', to: 'tone', knob: KNOB.FREQUENCY_HZ },
@@ -58,7 +43,7 @@ export const SOUNDS = {
       { from: 'tick-level', to: OUT },
     ],
     isLoop: false,
-    variation: [{ module: 'tone', knob: KNOB.FREQUENCY_HZ, share: 0.04 }],
+    variation: pitchVariation ? [{ module: 'tone', knob: KNOB.FREQUENCY_HZ, share: pitchVariation }] : [],
     controls: [
       {
         label: 'pitch',
@@ -79,11 +64,27 @@ export const SOUNDS = {
         targets: [{ module: 'tone-amp', knob: KNOB.DEPTH, from: 0, to: 0.8 }],
       },
     ],
-    // a narrow tick passes little energy, so it sits at 0 dB; a press repeated faster than this is one click
+    // a narrow tick passes little energy, so it sits at 0 dB; a press repeated faster than this is one sound
     mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: 1 },
+  });
+
+// A switch thrown: the click's bigger sibling, lower and a little longer, so it lands as a clunk. On and off differ
+// by a tone and a half and by how bright the tick is, enough to tell them apart and no more; neither varies in pitch,
+// which would blur that.
+const CLUNK = { dropHz: 450, toneReleaseS: 0.04, tickReleaseS: 0.02, pitchVariation: 0 } as const;
+
+export const SOUNDS = {
+  // a menu button
+  click: press({
+    toneHz: 1200,
+    dropHz: 800,
+    toneReleaseS: 0.015,
+    tickHz: 3500,
+    tickReleaseS: 0.012,
+    pitchVariation: 0.04,
   }),
-  'toggle-on': toggle(TOGGLE_ON_HZ),
-  'toggle-off': toggle(TOGGLE_OFF_HZ),
+  'toggle-on': press({ ...CLUNK, toneHz: 640, tickHz: 2300 }),
+  'toggle-off': press({ ...CLUNK, toneHz: 540, tickHz: 1900 }),
 } as const satisfies Record<string, Patch>;
 
 /** A sound's id, as people type it. */
