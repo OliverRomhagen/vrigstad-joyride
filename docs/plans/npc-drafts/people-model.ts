@@ -1693,7 +1693,7 @@ const BODIES: Record<AnyKind, Body> = {
 // From the art-director agent's review (review.md), the ones that cost nothing per frame:
 // - mitten hands: a hand is at most 11 × 12 × 10 cm and a shade darker than the face, so it stops reading as a loaf;
 // - no large dark area darker than DARK_FLOOR, so cloth stays off the ink's black (the eyes and small parts keep theirs);
-// - a sole stripe in each family's colour, as the EPA gang's pink, which the chase camera sees from behind.
+// - a sole stripe in each family's colour, as the EPA gang's green, which the chase camera sees from behind.
 const DARK_FLOOR = '#3a3d44';
 const SOLES: Partial<Record<AnyKind, string>> = {
   [BodyKind.JAGARE]: '#f07a22',
