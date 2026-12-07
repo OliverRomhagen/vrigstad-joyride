@@ -50,7 +50,12 @@ export const SIMPLE_SECTIONS = [
     help: 'Two tones of the same wave, the second nudged against the first, and a hiss.',
     picture: PICTURE_KIND.WAVE,
     // picked on its picture, which draws the wave: the names along the screen's foot, not shapes on buttons
-    pictureChoice: { key: 'wave', label: 'wave', options: Object.values(WAVE) },
+    pictureChoice: {
+      key: 'wave',
+      label: 'wave',
+      options: Object.values(WAVE),
+      names: { [WAVE.SINE]: 'sine', [WAVE.TRIANGLE]: 'triangle', [WAVE.SAW]: 'saw', [WAVE.SQUARE]: 'square' },
+    },
     knobs: [
       { key: 'pitch', label: 'pitch', ...hz(30, 4000) },
       { key: 'tone', label: 'tone level', ...share },
@@ -90,7 +95,13 @@ export const SIMPLE_SECTIONS = [
     icon: 'funnel',
     help: 'Cuts part of the sound away. The sweep opens it at the start, then it closes.',
     picture: PICTURE_KIND.FILTER,
-    choices: [{ key: 'type', label: 'type', options: Object.values(FILTER) }],
+    // picked on its picture, as the tone's wave is: the curve shows what each type keeps
+    pictureChoice: {
+      key: 'type',
+      label: 'type',
+      options: Object.values(FILTER),
+      names: { [FILTER.LOWPASS]: 'low pass', [FILTER.HIGHPASS]: 'high pass', [FILTER.BANDPASS]: 'band pass' },
+    },
     knobs: [
       { key: 'cutoff', label: 'cutoff', ...hz(40, 16000) },
       { key: 'resonance', label: 'resonance', unit: '', min: 0.5, max: SHELF_Q_MAX },

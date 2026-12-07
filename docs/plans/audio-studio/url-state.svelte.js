@@ -15,8 +15,10 @@ export async function restoreFromUrl(studio) {
   const sound = params.get(URL_PARAM.SOUND);
   if (!sound || sound === studio.boardId) return;
   if (sound.startsWith(SAVED)) {
+    const before = studio.boardId;
     await studio.refreshSaved();
-    if (studio.saved.some(x => SAVED + x.name === sound)) studio.loadBoard(sound);
+    // a sound picked while the saved ones loaded is the newer wish: the link gives way to it
+    if (studio.boardId === before && studio.saved.some(x => SAVED + x.name === sound)) studio.loadBoard(sound);
   } else if (studio.boards.some(b => b.id === sound)) studio.loadBoard(sound);
   studio.forgetHistory();
 }

@@ -61,27 +61,30 @@ const lift = which => () => studio.pedal(which, false);
       </div>
     {/each}
   </div>
-  {#if studio.driving}
-    <div class="drive">
-      <button
-        class={['btn primary', { held: studio.pedals.gas }]}
-        type="button"
-        onpointerdown={press('gas')}
-        onpointerup={lift('gas')}
-        onpointercancel={lift('gas')}
-      >
-        <Gauge />Hold to drive
-      </button>
-      <button
-        class={['btn', { held: studio.pedals.brake }]}
-        type="button"
-        onpointerdown={press('brake')}
-        onpointerup={lift('brake')}
-        onpointercancel={lift('brake')}
-      >
-        <OctagonMinus />Brake
-      </button>
-      <span>or hold W and S</span>
-    </div>
-  {/if}
+  {#snippet foot()}
+    <!-- the pedals stay when the strip is folded: on a phone they are the only way to drive -->
+    {#if studio.driving}
+      <div class="drive">
+        <button
+          class={['btn primary', { held: studio.pedals.gas }]}
+          type="button"
+          onpointerdown={press('gas')}
+          onpointerup={lift('gas')}
+          onpointercancel={lift('gas')}
+        >
+          <Gauge />Hold to drive
+        </button>
+        <button
+          class={['btn', { held: studio.pedals.brake }]}
+          type="button"
+          onpointerdown={press('brake')}
+          onpointerup={lift('brake')}
+          onpointercancel={lift('brake')}
+        >
+          <OctagonMinus />Brake
+        </button>
+        <span>or hold W and S</span>
+      </div>
+    {/if}
+  {/snippet}
 </Strip>

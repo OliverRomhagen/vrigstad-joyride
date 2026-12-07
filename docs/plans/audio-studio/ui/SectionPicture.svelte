@@ -1,6 +1,6 @@
 <!--
   The small picture over a Simple section, drawn from the synth's settings as they are: the volume's envelope, the
-  pitch bend, the filter's curve (with where the sweep starts it), the wobble, or the echo's repeats. Decoration for
+  pitch bend, the tone's wave, the filter's curve (with where the sweep starts it), the wobble, or the echo's repeats. Decoration for
   the eye only: the numbers stay in the sliders.
 -->
 <script>
@@ -12,6 +12,7 @@ import {
   filterX,
   PICTURE,
   PICTURE_KIND,
+  wavePath,
   wobblePath,
 } from '../pictures.js';
 
@@ -22,6 +23,7 @@ let d = $derived.by(() => {
   if (kind === PICTURE_KIND.BEND) return bendPath(params);
   if (kind === PICTURE_KIND.FILTER) return filterPath(params);
   if (kind === PICTURE_KIND.WOBBLE) return wobblePath(params);
+  if (kind === PICTURE_KIND.WAVE) return wavePath(params);
   return '';
 });
 let taps = $derived(kind === PICTURE_KIND.ECHO ? echoTaps(params) : []);

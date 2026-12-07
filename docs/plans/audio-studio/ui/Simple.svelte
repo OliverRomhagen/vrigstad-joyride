@@ -13,9 +13,9 @@ import { isSectionOff, SIMPLE_SECTIONS } from '../simple.js';
 import Choice from './Choice.svelte';
 import Control from './Control.svelte';
 import Help from './Help.svelte';
+import PickScreen from './PickScreen.svelte';
 import SectionPicture from './SectionPicture.svelte';
 import SmartControls from './SmartControls.svelte';
-import WavePicture from './WavePicture.svelte';
 
 let { studio } = $props();
 const uid = $props.id();
@@ -76,9 +76,11 @@ const text = spec => {
       </header>
       {#if !off && !studio.folded.has(section.title)}
         {#if section.pictureChoice}
-          <WavePicture
+          <PickScreen
+            kind={section.picture}
             choice={section.pictureChoice}
             params={studio.simple}
+            isLoop={studio.patch.isLoop}
             onpick={v => studio.setSimpleChoice(section.pictureChoice.key, v)}
           />
         {:else if section.picture}
