@@ -551,7 +551,7 @@ $('menu').addEventListener('click', () => pause.open());
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
 // M: the map over the game (#707): the minimap's ground, full screen, with the game paused (src/game/map-overlay.ts)
-const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, target: () => (game.inCar && game.pcar ? game.pcar : player),
+const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), lockMouse: () => input.lockMouse(), target: () => (game.inCar && game.pcar ? game.pcar : player),
   places: () => places.list, onChange: open => { game.paused = open; } });
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || garageHud.takeKey(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code), keyShared: menuSharesKey,
   get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || inGarage(); }, get mapOpen() { return mapOverlay.open; }, map: () => mapOverlay.toggle(), get consoleOpen() { return devcon.isOpen; },
