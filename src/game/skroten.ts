@@ -282,7 +282,10 @@ export class Skroten {
       })),
       paints: [
         ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
-        ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
+        // a tractor's model wears its paint baked in, so neither a special paint nor a decal would show on it
+        ...(takesDecal(c.type)
+          ? WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true }))
+          : []),
       ],
       decals: takesDecal(c.type) ? DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })) : [],
     };
@@ -295,7 +298,7 @@ export class Skroten {
     if (job.kind === LIFT_JOBS.PAINT) {
       const { paint } = job,
         special = WORKSHOP_PAINTS.find(p => p.paint === paint);
-      if (paint === c.color || (!special && !otherPaints(c).includes(paint))) return false;
+      if (paint === c.color || (special ? !takesDecal(c.type) : !otherPaints(c).includes(paint))) return false;
       return this.work(c, special ? SPECIAL_PAINT_KR : RESPRAY_KR, () => {
         c.color = paint;
         return special ? specialDone(special.name) : RESPRAY_DONE;

@@ -9,8 +9,11 @@ import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 
 const noop = () => {};
 
-/** A loop whose player sits in a parked car, so a step runs no walking or traffic, with the clock starting at 0 ms. */
-function makeLoop() {
+/**
+ * A loop whose player sits in a parked car, so a step runs no walking or traffic, with the clock starting at 0 ms.
+ * `extra` replaces deps, such as a spy.
+ */
+function makeLoop(extra: Partial<GameLoopDeps> = {}) {
   const car = { x: 0, z: 0, h: 0, vh: 0, v: 0, mode: CarMode.PLAYER };
   const known: Partial<GameLoopDeps> = {
     game: { paused: false, started: false, inCar: true, pcar: car, clockS: 0, titleCardT: 0, ramCool: 0, jumpQ: false },
@@ -21,9 +24,11 @@ function makeLoop() {
     wanted: { update: () => false },
     cars: [car],
     cats: [],
+    npcs: [],
     toasting: false,
     cameraRig: { update: noop },
     renderer: { render: noop },
+    ...extra,
   } as unknown as Partial<GameLoopDeps>;
   const deps = new Proxy(known, {
     get: (target, key: string) => (key in target ? target[key as keyof GameLoopDeps] : noop),
@@ -31,7 +36,7 @@ function makeLoop() {
   vi.spyOn(performance, 'now').mockReturnValue(0); // where the loop's clock starts
   const loop = new GameLoop(deps);
   const frame = (loop as unknown as { frame(now: number): void }).frame;
-  return { loop, frame };
+  return { loop, frame, game: known.game as GameLoopDeps['game'] };
 }
 
 describe('GameLoop', () => {
@@ -73,5 +78,80 @@ describe('GameLoop', () => {
     loop.addFrameUpdate(alpha => alphas.push(alpha));
     frame(STEP_S * 1500); // a step and a half (ms)
     expect(alphas[0]).toBeCloseTo(0.5);
+  });
+
+  it('moves the time of day once a step, by the step, and not while paused', () => {
+    const stepDay = vi.fn(),
+      { frame, game } = makeLoop({ stepDay });
+    for (let i = 1; i <= 144; i++) frame((i * 1000) / 144); // a second at 144 frames a second
+    expect(stepDay).toHaveBeenCalledTimes(60);
+    expect(stepDay.mock.calls.every(([dt]) => dt === STEP_S)).toBe(true);
+    game.paused = true;
+    for (let i = 145; i <= 288; i++) frame((i * 1000) / 144);
+    expect(stepDay).toHaveBeenCalledTimes(60);
+  });
+
+  it('draws once as the pause menu opens, then only after a resize or a redraw, and every frame again on Resume', () => {
+    const render = vi.fn(),
+      showPaused = vi.fn(),
+      { loop, frame, game } = makeLoop({
+        renderer: { render, setSize: noop } as unknown as GameLoopDeps['renderer'],
+        canvas: { clientWidth: 640, clientHeight: 360 } as GameLoopDeps['canvas'],
+        camera: { updateProjectionMatrix: noop } as unknown as GameLoopDeps['camera'],
+        showPaused,
+      }),
+      resize = (loop as unknown as { resize(): void }).resize;
+    let t = 0;
+    const frames = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        t += 1000 / 60;
+        frame(t);
+      }
+    };
+    frames(3);
+    expect(render).toHaveBeenCalledTimes(3);
+    game.paused = true;
+    frames(10);
+    expect(render).toHaveBeenCalledTimes(4);
+    expect(showPaused).toHaveBeenCalledOnce();
+    loop.redraw();
+    frames(10);
+    expect(render).toHaveBeenCalledTimes(5);
+    resize(); // which clears the canvas
+    frames(10);
+    expect(render).toHaveBeenCalledTimes(6);
+    game.paused = false;
+    frames(3);
+    expect(render).toHaveBeenCalledTimes(9);
+  });
+
+  it('draws the whole frame while paused, with no time passing, so the lamps and a moved car show', () => {
+    const updateVehicles = vi.fn(),
+      stepDay = vi.fn(),
+      { loop, frame, game } = makeLoop({ updateVehicles, stepDay });
+    frame(1000 / 60);
+    game.paused = true;
+    updateVehicles.mockClear();
+    stepDay.mockClear();
+    frame(2000 / 60);
+    loop.redraw(); // as a console command does
+    frame(3000 / 60);
+    expect(updateVehicles).toHaveBeenCalledTimes(2);
+    expect(updateVehicles.mock.calls.every(([, dt]) => dt === 0)).toBe(true);
+    expect(stepDay).not.toHaveBeenCalled();
+  });
+
+  it('tries the paused frame again when drawing it threw', () => {
+    const render = vi.fn<() => void>(() => {
+        throw new Error('lost context');
+      }),
+      showPaused = vi.fn(),
+      { frame, game } = makeLoop({ renderer: { render } as unknown as GameLoopDeps['renderer'], showPaused });
+    game.paused = true;
+    expect(() => frame(1000 / 60)).toThrow();
+    render.mockImplementation(() => {});
+    frame(2000 / 60);
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(showPaused).toHaveBeenCalledOnce();
   });
 });

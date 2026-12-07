@@ -31,6 +31,8 @@ const CARPORT_BAYS = 6,
  */
 export const YARD = { uMin: -36, uMax: 26, depth: 44, gateHalf: 6 } as const;
 const { uMin: U_MIN, depth: DEPTH_M, gateHalf: GATE_HALF_M } = YARD;
+/** The gate's leaf runs this far in from the fence's line (m), so it slides clear of the sheets and the gate's post. */
+export const LEAF_V_M = 0.35;
 const FENCE_THICK_M = 0.3; // what you collide with; the panels themselves are thinner
 const WALL_THICK_M = 0.3; // the workshop's walls, the same
 /** The fence is drawn in sheets this long, between posts (m). */
@@ -68,7 +70,7 @@ export const HUT = { u: -13, v: 7, w: 7, d: 3 } as const;
 /** Two containers side by side, and one on top across them. */
 export const CONTAINERS = { u: 16, v: 5, w: 6.1, d: 2.45 } as const;
 
-/** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor, which has no model of its own. */
+/** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor by its type, which picks its model (its wreck keeps the simple shape). */
 export const YARD_CAR_MODELS = ['volvo240', 'saab900', 'xc70', 'impala1970', 'micra-k11', 'duett-epa'] as const;
 export type YardCarModel = (typeof YARD_CAR_MODELS)[number] | 'traktor';
 export interface YardCar {
@@ -196,15 +198,19 @@ export interface YardLayout {
 }
 
 /** A point of the yard's frame in world coordinates. */
-export function yardToWorld(u: number, v: number) {
-  return { x: YARD_GATE.x + u * ALONG.x + v * INTO.x, z: YARD_GATE.z + u * ALONG.z + v * INTO.z };
+export function yardToWorld(u: number, v: number, out = { x: 0, z: 0 }) {
+  out.x = YARD_GATE.x + u * ALONG.x + v * INTO.x;
+  out.z = YARD_GATE.z + u * ALONG.z + v * INTO.z;
+  return out;
 }
 
 /** A world point in the yard's frame. */
-export function worldToYard(x: number, z: number) {
+export function worldToYard(x: number, z: number, out = { u: 0, v: 0 }) {
   const dx = x - YARD_GATE.x,
     dz = z - YARD_GATE.z;
-  return { u: dx * ALONG.x + dz * ALONG.z, v: dx * INTO.x + dz * INTO.z };
+  out.u = dx * ALONG.x + dz * ALONG.z;
+  out.v = dx * INTO.x + dz * INTO.z;
+  return out;
 }
 
 // a rectangle of the yard's frame, centred on (u, v) and turned by `turn`, as a world outline
@@ -426,7 +432,7 @@ export const TRACTORS = [
   // two old tractors: a broken red one in the yard, leaning where its wheel came off, and a green one that still runs, for sale in the
   // carport's last bay (here only when there is no carport)
   { u: -27, v: 14, turn: 0.4, colour: '#8a2f2a', broken: true, bay: null },
-  { u: -5, v: 22, turn: 0.2, colour: '#4f7a34', broken: false, bay: 5 },
+  { u: -5, v: 22, turn: 0.2, colour: '#367c2b', broken: false, bay: 5 }, // the type's only paint, so Plåt-Pelle offers no respray its baked-paint model can't show
 ];
 
 /**

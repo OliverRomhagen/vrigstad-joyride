@@ -8,9 +8,9 @@ import {
   lightLevel,
   lightsModeOf,
   REAR_RUN,
-} from '../../../src/game/car-lamps';
-import { CarMode } from '../../../src/game/cars';
-import { DMG_MAX } from '../../../src/game/health';
+} from '#game/car-lamps';
+import { CarMode } from '#game/cars';
+import { DMG_MAX } from '#game/health';
 
 const car = (o: Partial<Parameters<typeof lampState>[0]> = {}) => ({
   mode: CarMode.PLAYER as CarMode,

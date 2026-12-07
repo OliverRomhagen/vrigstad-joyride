@@ -1,10 +1,10 @@
 // Which street each house belongs to, which side of it the house is on, and where its driveway meets the street
 // (#305). Pure: no three.js. The wheelie bins, mailboxes and street cabinets hang off this.
 
-import { HOUSE_MIN_M2 } from '../buildings';
-import { BuildingKind, ROAD_WIDTH_M, RoadClass, RoadUse, type WorldData } from '../data';
-import { polygonArea, segmentDistance, segmentParam, vertexCentre } from '../polygon';
-import type { RoadLine } from '../roads';
+import { HOUSE_MIN_M2 } from '#world/buildings';
+import { BuildingKind, ROAD_WIDTH_M, RoadClass, RoadUse, type WorldData } from '#world/data';
+import { polygonArea, segmentDistance, segmentParam, vertexCentre } from '#world/polygon';
+import type { RoadLine } from '#world/roads';
 import type { FurnitureInput } from './placer';
 
 /**
