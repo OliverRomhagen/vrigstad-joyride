@@ -555,7 +555,7 @@ $('menu').addEventListener('click', () => pause.open());
 // M: the map over the game (#707): the minimap's ground, full screen, with the game paused (src/game/map-overlay.ts)
 // the waypoint is set on that map (a tap) and the minimap points to it (src/game/waypoint.ts)
 const waypoint = new Waypoint(BOUNDS);
-const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, target: () => (game.inCar && game.pcar ? game.pcar : player),
+const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), lockMouse: () => input.lockMouse(), target: () => (game.inCar && game.pcar ? game.pcar : player),
   places: () => places.list, waypoint, onChange: open => { game.paused = open; } });
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || garageHud.takeKey(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code), keyShared: menuSharesKey,
   get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || inGarage(); }, get mapOpen() { return mapOverlay.open; }, map: () => mapOverlay.toggle(), get consoleOpen() { return devcon.isOpen; },

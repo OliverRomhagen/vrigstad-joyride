@@ -3,7 +3,7 @@
 // drawn full screen, with the player's arrow, the places, pan and zoom, and the waypoint: a tap sets it, and the minimap points to it.
 // The game is paused while it is open (src/game/map-overlay.ts mounts it). M, Esc or the close button closes it.
 import { onMount } from 'svelte';
-import type { Place } from '../places';
+import type { Place } from '#game/places';
 import type { Waypoint, WaypointSpot } from '../waypoint';
 
 interface Spot {
@@ -18,6 +18,8 @@ const {
   K,
   player,
   places,
+  bounds,
+  paintBridgeRoads,
   waypoint,
   onClose,
 }: {
@@ -27,6 +29,8 @@ const {
   K: number; // pixels of `ground` per metre
   player: Spot; // where the player (or their car) is when the map opens
   places: readonly Place[];
+  bounds: readonly [number, number, number, number]; // the world's [x0, z0, x1, z1] (m)
+  paintBridgeRoads: (ctx: CanvasRenderingContext2D) => void; // the roads `ground` leaves out under the bridges, in world metres
   waypoint: Waypoint; // the spot the game keeps; this map sets and clears it
   onClose: () => void;
 } = $props();
@@ -34,7 +38,7 @@ const {
 let spot: Readonly<WaypointSpot> | null = $state(waypoint.current ? { ...waypoint.current } : null);
 const TAP_PX = 6; // a press that moves less than this is a tap, not a drag
 
-const HALF = 1100; // the playable square runs from -1100 to 1100 m
+const [BX0, BZ0, BX1, BZ1] = bounds;
 const MAX_SCALE = 3; // screen pixels per metre when zoomed in most
 
 let canvas: HTMLCanvasElement | undefined = $state();
@@ -47,8 +51,8 @@ let cx = $state(player.x);
 let cz = $state(player.z);
 let scale = $state(0.5);
 
-// zoomed out, the whole playable square fits the shorter side of the screen
-const minScale = $derived((Math.min(width, height) / (2 * HALF)) * 0.95);
+// zoomed out, the whole world fits the screen
+const minScale = $derived(Math.min(width / (BX1 - BX0), height / (BZ1 - BZ0)) * 0.95);
 const fitScale = $derived(Math.min(Math.max(scale, minScale), MAX_SCALE));
 
 function draw() {
@@ -58,13 +62,13 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#6f9a5e';
   ctx.fillRect(0, 0, width, height);
-  // the part of the ground that is on screen, clipped to the playable square
+  // the part of the ground that is on screen, clipped to the world's bounds
   const x0 = cx - width / 2 / s,
     z0 = cz - height / 2 / s,
-    sx0 = Math.max(x0, -HALF),
-    sx1 = Math.min(cx + width / 2 / s, HALF),
-    sz0 = Math.max(z0, -HALF),
-    sz1 = Math.min(cz + height / 2 / s, HALF);
+    sx0 = Math.max(x0, BX0),
+    sx1 = Math.min(cx + width / 2 / s, BX1),
+    sz0 = Math.max(z0, BZ0),
+    sz1 = Math.min(cz + height / 2 / s, BZ1);
   if (sx1 > sx0 && sz1 > sz0)
     ctx.drawImage(
       ground,
@@ -77,6 +81,10 @@ function draw() {
       (sx1 - sx0) * s,
       (sz1 - sz0) * s,
     );
+  // the bridge roads over it, in world metres, as the minimap does
+  ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (width / 2 - cx * s), dpr * (height / 2 - cz * s));
+  paintBridgeRoads(ctx);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const sx = (x: number) => (x - cx) * s + width / 2,
     sy = (z: number) => (z - cz) * s + height / 2;
@@ -216,7 +224,8 @@ $effect(() => {
   if (!c) return;
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
-    zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+    const r = c.getBoundingClientRect();
+    zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
   };
   c.addEventListener('wheel', wheel, { passive: false });
   return () => c.removeEventListener('wheel', wheel);
