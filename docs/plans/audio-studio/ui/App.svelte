@@ -6,6 +6,7 @@
 import Check from '@lucide/svelte/icons/check';
 import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
+import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
 import Copy from '@lucide/svelte/icons/copy';
 import Disc3 from '@lucide/svelte/icons/disc-3';
 import Pin from '@lucide/svelte/icons/pin';
@@ -216,8 +217,36 @@ const selectAll = el => {
       </div>
 
       <div class="toolbar" data-guide={GUIDE_PART.SOUND}>
-        <!-- the sound menu, with arrows to step through it as a synth's preset browser does -->
+        <!-- the sound menu, with arrows to step through it as a synth's preset browser does: one outlined control, the
+             arrows together on the right as a pager's, and the menu's own icon up and down so it doesn't echo them -->
         <div class="patch-pick">
+          <span class="patch-menu">
+            <select
+              class="patch"
+              aria-label="Sound"
+              value={studio.boardId}
+              onchange={e => studio.loadBoard(e.currentTarget.value)}
+            >
+              <optgroup label="Synth">
+                {#each SIMPLE_BOARDS as board (board.id)}
+                  <option value={board.id}>{board.name}</option>
+                {/each}
+              </optgroup>
+              <optgroup label="Rack">
+                {#each BOARDS as board (board.id)}
+                  <option value={board.id}>{board.name}</option>
+                {/each}
+              </optgroup>
+              {#if studio.saved.length}
+                <optgroup label="My sounds">
+                  {#each studio.saved as sound (sound.name)}
+                    <option value="{SAVED}{sound.name}">{sound.name}</option>
+                  {/each}
+                </optgroup>
+              {/if}
+            </select>
+            <ChevronsUpDown class="patch-menu-icon" aria-hidden="true" />
+          </span>
           <button
             class="btn step"
             type="button"
@@ -227,30 +256,6 @@ const selectAll = el => {
           >
             <ChevronLeft />
           </button>
-          <select
-            class="patch"
-            aria-label="Sound"
-            value={studio.boardId}
-            onchange={e => studio.loadBoard(e.currentTarget.value)}
-          >
-            <optgroup label="Synth">
-              {#each SIMPLE_BOARDS as board (board.id)}
-                <option value={board.id}>{board.name}</option>
-              {/each}
-            </optgroup>
-            <optgroup label="Rack">
-              {#each BOARDS as board (board.id)}
-                <option value={board.id}>{board.name}</option>
-              {/each}
-            </optgroup>
-            {#if studio.saved.length}
-              <optgroup label="My sounds">
-                {#each studio.saved as sound (sound.name)}
-                  <option value="{SAVED}{sound.name}">{sound.name}</option>
-                {/each}
-              </optgroup>
-            {/if}
-          </select>
           <button
             class="btn step"
             type="button"

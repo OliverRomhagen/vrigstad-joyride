@@ -35,6 +35,15 @@ body {
   color: var(--ink);
   font: 400 14px / 1.35 var(--body);
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+/* the short notes under controls and in the guide: no word left alone on a line */
+.wired-line,
+.simple-help,
+.guide dd,
+.help-pop p {
+  text-wrap: pretty;
 }
 button,
 select,
@@ -211,6 +220,11 @@ svg.lucide {
   outline-offset: 1px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* a press you can feel: it eases in and back, so a quick tap still shows */
+  .btn,
+  .icon {
+    transition: transform 0.15s ease-out;
+  }
   .btn:active:not([disabled]),
   .icon:active {
     transform: scale(0.96);
@@ -1332,8 +1346,9 @@ body:has(.board.wiring) {
   font-size: 12px;
   color: var(--dim);
 }
+/* twice the room between sections as between the rows in one, so the groups read as groups */
 .simple-sec {
-  margin: 6px 10px;
+  margin: 12px 10px;
   padding: 0 8px 4px;
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -2070,8 +2085,11 @@ button.tag {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .deck-btn svg {
+    transition: transform 0.15s ease-out;
+  }
   .deck-btn:active:not(:disabled) svg {
-    transform: scale(0.88);
+    transform: scale(0.92);
   }
 }
 
@@ -2553,26 +2571,63 @@ button.tag {
 }
 
 /* the sound menu between its arrows, joined as one control */
+/* the sound menu and its arrows: one outlined control, the arrows a pair on the right */
 .patch-pick {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--well);
+  overflow: hidden;
+}
+.patch-pick:focus-within {
+  border-color: rgba(244, 241, 230, 0.3);
+}
+.patch-menu {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   min-width: 0;
 }
 .patch-pick .patch {
+  height: 100%;
+  padding-right: 26px;
+  border: 0;
   border-radius: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+.patch-pick .patch:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.patch-menu-icon {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 14px;
+  height: 14px;
+  translate: 0 -50%;
+  color: var(--dim);
+  pointer-events: none;
 }
 .patch-pick .step {
   width: 28px;
+  height: auto;
   padding: 0;
   justify-content: center;
+  border-radius: 0;
+  background: transparent;
 }
-.patch-pick .step:first-child {
-  border-right: 0;
-  border-radius: 3px 0 0 3px;
+/* one line between the menu and the pair, none between the two arrows */
+.patch-menu + .step {
+  border-left: 1px solid var(--line);
 }
-.patch-pick .step:last-child {
-  border-left: 0;
-  border-radius: 0 3px 3px 0;
+.patch-pick .step svg {
+  width: 16px;
+  height: 16px;
 }
 .drawer .patch-pick .step {
   width: 40px;
