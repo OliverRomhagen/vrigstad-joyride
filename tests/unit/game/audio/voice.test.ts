@@ -158,6 +158,27 @@ describe('Voice', () => {
     expect(output.isDisconnected).toBe(true);
   });
 
+  it('stops a loop inside its attack from where the envelope has got to, in a browser that can’t hold a parameter', () => {
+    const { ctx, voice } = voiceOf(hum);
+    const [tone] = ctx.of('oscillator');
+    const amp = ctx.of('constant').find(n => !n.to.includes(tone.frequency)) as FakeNode;
+    const revs = ctx.of('constant').find(n => n !== amp) as FakeNode;
+    // Firefox: no cancelAndHoldAtTime, and a parameter's value doesn't follow what was scheduled (it stays 0 here)
+    for (const node of [amp, revs]) node.offset.cancelAndHoldAtTime = undefined as never;
+    voice.start(1);
+    ctx.currentTime = 1.025; // a quarter of the way up its 0.1 s attack
+    voice.setInputs({ [GAME_INPUT.REVS]: 1 });
+    // nothing is dropped and nothing is read: the new glide starts from where the last one is
+    expect(revs.offset.scheduled.at(-1)).toEqual(['setTargetAtTime', 180, 1.025, 0.02]);
+    expect(revs.offset.scheduled.map(s => s[0])).not.toContain('cancelScheduledValues');
+    voice.stop();
+    expect(amp.offset.scheduled.slice(-3)).toEqual([
+      ['cancelScheduledValues', 1.025],
+      ['setValueAtTime', expect.closeTo(0.25, 6), 1.025],
+      ['setTargetAtTime', 0, 1.025, expect.closeTo(0.08, 6)],
+    ]);
+  });
+
   it('cuts a voice within a few milliseconds, without a step', () => {
     const { ctx, voice, output } = voiceOf(hum);
     voice.start(0);
@@ -201,6 +222,29 @@ describe('Voice', () => {
     const out = ctx.of('gain').find(n => n.to.includes(output)) as FakeNode;
     const mixed = ctx.of('gain').filter(n => n.to.includes(out));
     expect(mixed.map(n => n.gain.value).sort()).toEqual([0.4, 0.6]);
+  });
+
+  it('gives an echo that is all echo no way round its delay, so a loop wired back through it plays', () => {
+    const ring = definePatch({
+      modules: {
+        hiss: { kind: KIND.NOISE },
+        sum: { kind: KIND.GAIN, gain: 0.5 },
+        echo: { kind: KIND.DELAY, timeS: 0.3, feedback: 0, mix: 1 },
+      },
+      wires: [
+        { from: 'hiss', to: 'sum' },
+        { from: 'sum', to: 'echo' },
+        { from: 'echo', to: 'sum' },
+        { from: 'sum', to: OUT },
+      ],
+      isLoop: true,
+      mix: FLAT,
+    });
+    const { ctx } = voiceOf(ring);
+    const [delay] = ctx.of('delay');
+    // Web Audio mutes a loop with no delay in it, going by the connections: from the echo's way in, the only way on is the delay
+    const wayIn = ctx.made.find(n => n.to.includes(delay) && n.kind === 'gain' && !delay.to.includes(n)) as FakeNode;
+    expect(wayIn.to).toEqual([delay]);
   });
 });
 

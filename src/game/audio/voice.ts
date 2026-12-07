@@ -17,6 +17,20 @@ const MIN_ATTACK_S = 0.0005;
 const MIN_RELEASE_S = 0.03;
 /** a voice cut short fades with this time constant (s), not in one step, which would click */
 const CUT_S = 0.01;
+// A fall is asked of Web Audio as a time constant, after which it is 63 % of the way: these say how many of them
+// each fall is given before its nodes stop. After 5 it is within 1 % of the end, after 3 within 5 %.
+/** a release's time constants: the envelope has all but fallen when its release time is up */
+const RELEASE_CONSTANTS = 5;
+/** the time constants in the longest release, for the fade of a stopped loop that no envelope closes */
+const FADE_CONSTANTS = 4;
+/** a cut voice's nodes stop after this many of its time constants */
+const CUT_CONSTANTS = 6;
+/** a game input's smoothing time is this many time constants (docs/webaudio.md) */
+const SMOOTH_CONSTANTS = 3;
+/** an input glides for at least this time constant (s), so a jump in the game's value doesn't click */
+const MIN_SMOOTH_S = 0.005;
+/** How long a cut voice takes to fall silent, in seconds: nothing should put the context to sleep before it has. */
+export const CUT_FADE_S = CUT_S * CUT_CONSTANTS;
 /** the longest a delay can be asked for (s): the time knob's top, which the node is made to hold */
 const MAX_DELAY_S = 2;
 /** points in a shaper's curve, odd so the middle one is exactly 0 */
@@ -50,7 +64,8 @@ export class Voice {
   private readonly ctx: BaseAudioContext;
   private readonly output: GainNode;
   private readonly sources: { node: AudioScheduledSourceNode; offsetS?: number }[] = [];
-  private readonly envelopes: { mod: EnvelopeModule; shape: AudioParam }[] = [];
+  // beginsS and topS: when its attack starts and ends on the audio clock, set as the voice starts
+  private readonly envelopes: { mod: EnvelopeModule; shape: AudioParam; beginsS: number; topS: number }[] = [];
   private readonly inputs: { mod: InputModule; value: AudioParam }[] = [];
   private stopping = false;
   private over = false;
@@ -117,7 +132,7 @@ export class Voice {
         depth.gain.value = value(KNOB.DEPTH);
         shape.connect(depth);
         this.sources.push({ node: shape });
-        this.envelopes.push({ mod, shape: shape.offset });
+        this.envelopes.push({ mod, shape: shape.offset, beginsS: 0, topS: 0 });
         return { out: depth, params: { [KNOB.DEPTH]: depth.gain } };
       }
       case KIND.LFO: {
@@ -151,7 +166,9 @@ export class Voice {
         wet.gain.value = mix;
         delay.delayTime.value = value(KNOB.TIME_S);
         feedback.gain.value = value(KNOB.FEEDBACK);
-        input.connect(dry).connect(out);
+        // all echo has no way round the delay at all: a loop wired back through this module is then a loop through
+        // a delay, which Web Audio plays. It goes by the connections, not by a gain of 0, and mutes a loop without one
+        if (mix < 1) input.connect(dry).connect(out);
         input.connect(delay).connect(wet).connect(out);
         delay.connect(feedback).connect(delay);
         return { in: input, out, params: { [KNOB.TIME_S]: delay.delayTime, [KNOB.FEEDBACK]: feedback.gain } };
@@ -194,9 +211,12 @@ export class Voice {
     for (const { node, offsetS } of this.sources)
       if (offsetS === undefined) node.start(at);
       else (node as AudioBufferSourceNode).start(at, offsetS);
-    for (const { mod, shape } of this.envelopes) {
+    for (const envelope of this.envelopes) {
+      const { mod, shape } = envelope;
       const begins = at + knobValue(mod, KNOB.DELAY_S);
       const top = begins + Math.max(knobValue(mod, KNOB.ATTACK_S), MIN_ATTACK_S);
+      envelope.beginsS = begins;
+      envelope.topS = top;
       shape.setValueAtTime(0, begins);
       shape.linearRampToValueAtTime(1, top);
       if (this.patch.isLoop) continue; // held at the top until it is stopped
@@ -204,7 +224,7 @@ export class Voice {
       const releaseS = knobValue(mod, KNOB.RELEASE_S);
       shape.setValueAtTime(1, falls);
       // a fall that slows as it nears 0, as a struck thing dies away, then 0 itself at the end so nothing is left
-      if (releaseS > 0) shape.setTargetAtTime(0, falls, releaseS / 5);
+      if (releaseS > 0) shape.setTargetAtTime(0, falls, releaseS / RELEASE_CONSTANTS);
       shape.setValueAtTime(0, falls + releaseS);
     }
     if (!this.patch.isLoop) this.endAt(at + oneShotLengthS(this.modules) + TAIL_S);
@@ -216,14 +236,16 @@ export class Voice {
     this.stopping = true;
     const now = this.ctx.currentTime;
     let longestS = MIN_RELEASE_S;
-    for (const { mod, shape } of this.envelopes) {
+    for (const { mod, shape, beginsS, topS } of this.envelopes) {
       const releaseS = Math.max(knobValue(mod, KNOB.RELEASE_S), MIN_RELEASE_S);
       longestS = Math.max(longestS, releaseS);
-      holdAt(shape, now);
-      shape.setTargetAtTime(0, now, releaseS / 5);
+      // a loop's envelope is at the top, or still on its way there when the stop comes inside its attack
+      const level = topS > beginsS ? Math.min(1, Math.max(0, (now - beginsS) / (topS - beginsS))) : 1;
+      holdAt(shape, now, level);
+      shape.setTargetAtTime(0, now, releaseS / RELEASE_CONSTANTS);
     }
     // what no envelope holds (a siren without one) fades with the longest release
-    this.output.gain.setTargetAtTime(0, now, longestS / 4);
+    this.output.gain.setTargetAtTime(0, now, longestS / FADE_CONSTANTS);
     this.endAt(now + longestS + TAIL_S);
   }
 
@@ -234,20 +256,20 @@ export class Voice {
     const now = this.ctx.currentTime;
     this.output.gain.cancelScheduledValues(now);
     this.output.gain.setTargetAtTime(0, now, CUT_S);
-    this.endAt(now + CUT_S * 6);
+    this.endAt(now + CUT_FADE_S);
   }
 
   /** Moves its inputs to the game's values now, each within about its own smoothing time. Called every frame for a loop. */
   setInputs(shares: InputShares) {
     const now = this.ctx.currentTime;
     for (const { mod, value } of this.inputs) {
-      // written every frame: what the last frame scheduled is dropped, so the events don't pile up on the parameter
+      // written every frame: the glide the last frame asked for is dropped where the browser can, so they don't
+      // pile up on the parameter. Where it can't, the new glide starts from where the old one has got to all the same
       holdAt(value, now);
-      // after three time constants a glide is 95 % there (docs/webaudio.md)
       value.setTargetAtTime(
         mapInput(mod, shares[mod.input] ?? 0),
         now,
-        Math.max(knobValue(mod, KNOB.SMOOTH_S) / 3, 0.005),
+        Math.max(knobValue(mod, KNOB.SMOOTH_S) / SMOOTH_CONSTANTS, MIN_SMOOTH_S),
       );
     }
   }
@@ -268,13 +290,13 @@ export class Voice {
   };
 }
 
-// holds a parameter where it is at `at` and drops what was scheduled after; Firefox has no cancelAndHoldAtTime, so
-// there it is held at the value it has now, which is the same thing when `at` is now
-function holdAt(param: AudioParam, at: number) {
+// Holds a parameter where it is at `at` and drops what was scheduled after. Firefox has no cancelAndHoldAtTime, and
+// its `value` doesn't follow what was scheduled, so it can't be asked where the parameter is: the caller says, as
+// `level`, when something scheduled after `at` has to go. With no level nothing is dropped there.
+function holdAt(param: AudioParam, at: number, level?: number) {
   if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(at);
-  else {
-    const { value } = param;
+  else if (level !== undefined) {
     param.cancelScheduledValues(at);
-    param.setValueAtTime(value, at);
+    param.setValueAtTime(level, at);
   }
 }

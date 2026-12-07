@@ -555,7 +555,8 @@ const CLICK: SoundId = 'click';
 const mixer = new Mixer(); mixer.master.volume = settings.get(SETTINGS.VOLUME);
 const sounds = new SoundPlayer({ sounds: SOUNDS, mixer, makeContext: () => new AudioContext(), budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
 sounds.enabled = settings.get(SETTINGS.SOUND);
-settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(CLICK); });   // the switch's own click came before sound was on settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
+settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(CLICK); });   // the switch's own click came before sound was on
+settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) sounds.hush(); else sounds.wake(); });
 // every button and switch clicks, but the touch pad's, which are the game's controls held down; a click anywhere also wakes
 // a context the browser put to sleep (iOS, after a call). On document, so Start's own listener has started the game first

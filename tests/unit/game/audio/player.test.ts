@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mixer } from '#game/audio/mixer.svelte';
 import { NO_CONTEXT, SoundPlayer } from '#game/audio/player';
 import { KIND, WAVE } from '#game/sim/sounds/kinds';
@@ -41,6 +41,10 @@ function playerOf(sounds: Record<string, Patch>, budget = 16) {
 }
 
 describe('SoundPlayer', () => {
+  // switching sound off puts the context to sleep a moment later, on a timer
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
   it('makes nothing until it is unlocked, then one context, and plays into the sound’s bus', () => {
     const { ctx, player, contextsMade } = playerOf(SOUNDS);
     expect(player.state).toEqual({ context: NO_CONTEXT, voices: 0, started: 0 });
@@ -83,11 +87,26 @@ describe('SoundPlayer', () => {
     player.unlock();
     player.play('hum');
     player.enabled = false;
-    expect(player.state).toEqual({ context: 'suspended', voices: 0, started: 1 });
-    expect(ctx.of('oscillator')[0].stopAt).not.toBeNull();
+    expect(ctx.of('oscillator')[0].stopAt).toBeCloseTo(0.06);
     expect(player.play('hum')).toBeNull();
+    // asleep only once the cut voice has faded: frozen mid-fade, its last moment would sound as the context wakes
+    expect(player.state).toEqual({ context: 'running', voices: 0, started: 1 });
+    vi.advanceTimersByTime(200);
+    expect(player.state.context).toBe('suspended');
     player.enabled = true;
     expect(player.state.context).toBe('running');
+  });
+
+  it('clicks when sound is switched off and on again at once, and stays awake', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    player.unlock();
+    player.play('click'); // the switch's own click, as it is switched off
+    player.enabled = false;
+    player.enabled = true;
+    // the clock hasn't moved: the click's cooldown doesn't hold the next one back
+    expect(player.play('click')).not.toBeNull();
+    vi.advanceTimersByTime(200);
+    expect(ctx.state).toBe('running');
   });
 
   it('sleeps while the tab is hidden and starts nothing then, and wakes when it shows', () => {
@@ -109,6 +128,8 @@ describe('SoundPlayer', () => {
     player.enabled = false;
     player.hush();
     player.wake();
+    expect(ctx.state).toBe('suspended');
+    vi.advanceTimersByTime(200);
     expect(ctx.state).toBe('suspended');
   });
 

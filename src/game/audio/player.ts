@@ -7,10 +7,13 @@ import { rollTake } from '#game/sim/sounds/play';
 import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
 import type { Mixer } from './mixer.svelte';
 import { NoiseBank } from './noise';
-import { type InputShares, Voice } from './voice';
+import { CUT_FADE_S, type InputShares, Voice } from './voice';
 
 /** a sound starts this long after it is asked for (s), so every node of it starts on the same sample */
 const LEAD_S = 0.01;
+
+/** with sound switched off, the context sleeps this long after (ms): twice the cut voices' fade, to be clear of it */
+const SLEEP_AFTER_CUT_MS = CUT_FADE_S * 2 * 1000;
 
 /** Where the audio context is: not made yet, or the state the browser gives it. */
 export const NO_CONTEXT = 'none';
@@ -55,12 +58,16 @@ export class SoundPlayer {
       if (this.unlocked) this.unlock();
     } else {
       this.cutAll();
-      this.ctx?.suspend().catch(ignore);
+      this.lastStartedBySound.clear(); // the clock is about to stand still, and a cooldown would outlast the silence
+      // asleep only once the cut voices have faded: put to sleep mid-fade, their last moment would sound as it wakes
+      setTimeout(() => {
+        if (!this.on) this.ctx?.suspend().catch(ignore);
+      }, SLEEP_AFTER_CUT_MS);
     }
   }
 
   /**
-   * Call inside a click or a key press: the first time it makes the audio context, and after that it wakes one the
+   * Call inside a click: the first time it makes the audio context, and after that it wakes one the
    * browser put to sleep (iOS's `interrupted`). Costs nothing while the context runs.
    */
   unlock() {
