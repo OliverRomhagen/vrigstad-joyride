@@ -32,6 +32,7 @@ export interface TestHookDeps {
   health: Health;
   cars: readonly Car[];
   labs: readonly string[]; // the lab experiments switched on
+  readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
@@ -248,6 +249,7 @@ export function installTestHook(g: TestHookDeps) {
         displayCar = g.displayCar;
       return {
         started: game.started,
+        mapOpen: g.mapOpen,
         paused: game.paused,
         lab: g.labs,
         cockpit: g.cockpit,
