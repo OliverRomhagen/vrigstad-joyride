@@ -197,7 +197,7 @@ export class GameLoop {
     return this.g.game.clockS - this.catsBetween.behindS;
   }
 
-  /** Draws the scene again on the next frame while paused, for a change made in the pause menu or the console. */
+  /** Draws the scene again on the next frame while paused, for a change made in the pause menu or by a command. */
   redraw() {
     this.drawnPaused = false;
   }

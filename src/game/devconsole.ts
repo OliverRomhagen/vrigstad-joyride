@@ -5,6 +5,7 @@ import { clamp } from '#world/math';
 import { type Commands, PARAM_LINE } from './commands';
 import { tabComplete } from './console-complete';
 import type { Input } from './input';
+import { PanelId, PanelKind, type Panels } from './panels.svelte';
 
 const MAX_LINES = 60; // older output lines are dropped
 const MAX_HISTORY = 30; // typed lines that ArrowUp brings back
@@ -23,10 +24,9 @@ export interface DevConsoleDeps {
   root: HTMLElement; // #devcon: holds an output list, an input and a .hint under it
   commands: Commands;
   canvas: HTMLElement; // a click on the game closes the console, and closing gives the game focus back
-  doc: Pick<Document, 'exitPointerLock'>;
-  readonly input: Pick<Input, 'releaseKeys' | 'locked' | 'lockMouse'>; // a getter: Input sees keys through takeKey, so it's made after the console
+  readonly input: Pick<Input, 'releaseKeys'>; // a getter: Input sees keys through the panels, so it's made after the console
   readonly enabled: boolean; // dev mode (the dev server, or ?dev): § opens the console only then
-  readonly menuOpen: boolean; // an open menu keeps the cursor, and § doesn't open the console over it
+  panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>; // frees the cursor while it's open; § doesn't open it over a screen
 }
 
 /** The console box: opens and closes, runs typed lines through the commands and shows the result. */
@@ -40,7 +40,6 @@ export class DevConsole {
   private draft = ''; // the line being typed, kept while ArrowUp shows older ones
   private tabbed: string | undefined; // the line a Tab couldn't get further with: a second Tab on it lists the choices
   private listed: string | undefined; // the line whose choices are already listed, so more Tabs don't list them again
-  private relock = false; // the mouse was locked when the console opened, so closing it locks it again
 
   constructor(d: DevConsoleDeps) {
     this.d = d;
@@ -55,6 +54,13 @@ export class DevConsole {
     this.input.addEventListener('keyup', e => e.stopPropagation());
     // registered before Input's own listener (see DevConsoleDeps.input), so a click that closes the console can take the mouse back
     d.canvas.addEventListener('pointerdown', () => this.close());
+    d.panels.register({
+      id: PanelId.CONSOLE,
+      kind: PanelKind.WINDOW,
+      needsCursor: true,
+      takeKey: e => this.takeKey(e),
+      close: () => this.close(),
+    });
     d.commands.register('clear', {
       help: 'empty the console',
       run: () => {
@@ -68,28 +74,23 @@ export class DevConsole {
     return !this.d.root.hidden;
   }
 
-  /** The console freed the locked mouse and takes it back on close; a menu opened over it takes that over (until #335). */
-  get freedCursor() {
-    return this.relock;
-  }
-
   /** Gives the input focus back, after a click on the output or a Tab took it away. */
   focus() {
     this.input.focus();
   }
 
   /**
-   * Sees each game key before the menus. With the console open and focus elsewhere (a click on its output, Tab), keys
+   * Sees each game key before the game does (through the panels). With the console open and focus elsewhere (a click on its output, Tab), keys
    * go back to it; in dev mode § opens it. True when the console took the key.
    */
-  takeKey(e: KeyboardEvent): boolean {
+  private takeKey(e: KeyboardEvent): boolean {
     if (this.isOpen) {
       e.preventDefault();
       if ((isConsoleKey(e) || e.code === CLOSE_KEY) && !e.repeat) this.close();
       else this.focus(); // the key that takes focus back isn't typed
       return true;
     }
-    if (!this.d.enabled || e.repeat || this.d.menuOpen || !isConsoleKey(e)) return false;
+    if (!this.d.enabled || e.repeat || this.d.panels.screenOpen || !isConsoleKey(e)) return false;
     e.preventDefault();
     this.open();
     return true;
@@ -97,10 +98,9 @@ export class DevConsole {
 
   open() {
     if (this.isOpen) return;
-    const { root, input, doc } = this.d;
+    const { root, input, panels } = this.d;
     root.hidden = false;
-    this.relock = input.locked();
-    if (this.relock) doc.exitPointerLock();
+    panels.open(PanelId.CONSOLE);
     this.input.focus();
     input.releaseKeys(); // last: a module's release that throws must not leave the console half open
   }
@@ -113,8 +113,7 @@ export class DevConsole {
     this.tabbed = this.listed = undefined;
     this.showUsage();
     this.d.canvas.focus();
-    if (this.relock && !this.d.menuOpen) this.d.input.lockMouse(); // an open menu needs the cursor
-    this.relock = false;
+    this.d.panels.close(PanelId.CONSOLE); // locks the mouse again if it was locked, unless a screen still needs it
   }
 
   /** Runs a line as if typed, and shows it with its result. */
