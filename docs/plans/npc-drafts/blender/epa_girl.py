@@ -1,9 +1,9 @@
-# EPA-tjej, the EPA gang's girl in her pink balaclava, modelled in Blender for the gritty look
+# EPA-tjej, the EPA gang's girl in her green balaclava, modelled in Blender for the gritty look
 # (docs/plans/npc-drafts/gritty-people.html), the second person after wagge.py. Not decided, not in the game.
 #
 # Short and round on top on sticks and blocks, a hook at the back (the ponytail) where Wagge's is in front. Dark in
-# the middle, light at both ends: the pink balaclava and the white platform trainers, spotless, the gang's joke. The
-# balaclava is the Fröken Snusk nod and nothing more. Liberties taken in this round: she's filming you on her phone,
+# the middle, light at both ends: the balaclava in the gang's green and the white platform trainers, spotless, the gang's joke.
+# She is nobody real, and no act's look. Liberties taken in this round: she's filming you on her phone,
 # its case wearing an LGF sign (the orange slow-vehicle triangle every EPA tractor carries), blowing a pink bubble
 # through the balaclava's mouth hole, the other hand on her cocked hip; a quilted puffer with its hood down. With
 # --armed she fires Dunken 1 from the hip instead (the weapon drafts, ../../paintball-pistol/README.md): a Bluetooth
@@ -35,13 +35,13 @@ from gritty_kit import (  # noqa: E402
     sphere,
 )
 
-PINK = Paint('#e886b4', '#8a5a8a', grime=0.1, speckle=0.5)  # knitted
+KNIT = Paint('#3fbf4a', '#3a6a5a', grime=0.1, speckle=0.5)  # the balaclava: the gang's green, knitted
 SKIN = Paint('#e0b394', '#8a6a78', grime=0)
 PUFFER = Paint('#3c4048', '#5c5a7a', grime=0.25, gloss=0.45)  # nylon, lifted off the ink
 GREEN = Paint('#3fbf4a', '#3a6a5a', grime=0.15)  # the gang's stripe
 LEGGINGS = Paint('#34363d', '#55557a', grime=0.3, mud=0.15, speckle=0.3)
 WHITE = Paint('#f2f0ea', '#a9a6c0', grime=0, gloss=0.3)  # spotless
-SOLE_PINK = Paint('#ef8fbf', '#9a6a9a', grime=0)
+SOLE = Paint('#3fbf4a', '#3a6a5a', grime=0)
 HAIR = Paint('#e2c27e', '#8a7a7a', grime=0, gloss=0.6, speckle=0.3)
 BUBBLE = Paint('#ff9fd0', '#b06a9a', grime=0, gloss=1)
 PHONE = Paint('#24262c', '#33334a', grime=0, gloss=1)
@@ -120,7 +120,7 @@ def body_paint(c):
             return SKIN
         if 1.455 < y < 1.49 and z > FACE_Z + 0.01 and abs(x - 0.01) < 0.032:
             return SKIN
-        return PINK
+        return KNIT
     if y < 0.16:
         return WHITE
     return LEGGINGS
@@ -162,7 +162,7 @@ blobs(
     ],
     HAIR,
 )
-sphere('scrunchie', 0.03, (0.01, 1.625, -0.07), (1.2, 0.8, 1.2), PINK, (10, 6))
+sphere('scrunchie', 0.03, (0.01, 1.625, -0.07), (1.2, 0.8, 1.2), KNIT, (10, 6))
 for s in (-1, 1):
     box('eye', (0.02, 0.013, 0.01), (0.01 + s * 0.032, 1.545, 0.112), INK)
 sphere('bubble', 0.055, (0.012, 1.47, 0.16), (1, 1, 0.95), BUBBLE, (14, 10))
@@ -212,7 +212,7 @@ else:
 for x, z, yaw in ((0.11, 0.06, 0.25), (-0.115, 0.03, -0.1)):
     box('trainer', (0.095, 0.07, 0.22), (x, 0.09, z + 0.03), WHITE, rot=(0, yaw, 0), bevel=0.028)
     box('platform', (0.105, 0.05, 0.245), (x, 0.025, z + 0.035), WHITE, rot=(0, yaw, 0), bevel=0.01)
-    box('sole-stripe', (0.112, 0.012, 0.252), (x, 0.052, z + 0.035), SOLE_PINK, rot=(0, yaw, 0))
+    box('sole-stripe', (0.112, 0.012, 0.252), (x, 0.052, z + 0.035), SOLE, rot=(0, yaw, 0))
     box('tab', (0.035, 0.04, 0.012), (x - math.sin(yaw) * 0.1, 0.1, z - math.cos(yaw) * 0.08), GREEN, rot=(0, yaw, 0))
 
 finish('epa-girl-armed' if ARMED else 'epa-girl', rig, [])
