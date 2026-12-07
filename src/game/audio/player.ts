@@ -2,7 +2,7 @@
 // context's life. The context is made in the Start button's click, since a browser only lets sound start from a
 // gesture; it is suspended while the tab is hidden and woken when it shows. With sound switched off, nothing is made.
 // docs/plans/audio.md has the design.
-import { KIND, NOISE } from '#game/sim/sounds/kinds';
+import { KIND, type Knob, NOISE } from '#game/sim/sounds/kinds';
 import type { Patch } from '#game/sim/sounds/patch';
 import { rollTake } from '#game/sim/sounds/play';
 import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
@@ -137,6 +137,17 @@ export class SoundPlayer {
     this.startedCount++;
     voice.start(nowS + LEAD_S, shares);
     return voice;
+  }
+
+  /**
+   * Moves one knob in every playing voice of a sound, as `sound set` does once the sound itself is changed. True when
+   * a voice took it at once; false when none is playing, or the knob is only read as a sound starts.
+   */
+  setKnob(id: string, module: string, knob: Knob, value: number): boolean {
+    let heard = false;
+    for (const { slot, voice } of this.playing.values())
+      if (slot.sound === id && voice.setKnob(module, knob, value)) heard = true;
+    return heard;
   }
 
   /** For the test hook: the context's state, the voices playing now, and how many sounds have started. */

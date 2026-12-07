@@ -1,7 +1,16 @@
 // A voice: one play of a patch as Web Audio nodes (#580). Each kind of module has its builder here (kinds.ts declares
 // the kinds), and the wires become connections. The nodes are made once, when the voice is; while it plays only
 // parameters are written. docs/plans/audio.md has the design, and the studio's prototype tried it first.
-import { FILTER, type FilterType, type GameInput, KIND, KNOB, type Knob, NOISE } from '#game/sim/sounds/kinds';
+import {
+  FILTER,
+  type FilterType,
+  type GameInput,
+  KIND,
+  KNOB,
+  type Knob,
+  MODULE_KINDS,
+  NOISE,
+} from '#game/sim/sounds/kinds';
 import { type EnvelopeModule, type InputModule, type Module, OUT, type Patch } from '#game/sim/sounds/patch';
 import { knobValue, mapInput, oneShotLengthS, shaperAt } from '#game/sim/sounds/play';
 import { NOISE_LENGTH_S, type NoiseBank } from './noise';
@@ -31,6 +40,8 @@ const SMOOTH_CONSTANTS = 3;
 const MIN_SMOOTH_S = 0.005;
 /** How long a cut voice takes to fall silent, in seconds: nothing should put the context to sleep before it has. */
 export const CUT_FADE_S = CUT_S * CUT_CONSTANTS;
+/** a knob moved while a sound plays glides with this time constant (s), so it doesn't click */
+const GLIDE_S = 0.015;
 /** the longest a delay can be asked for (s): the time knob's top, which the node is made to hold */
 const MAX_DELAY_S = 2;
 /** points in a shaper's curve, odd so the middle one is exactly 0 */
@@ -51,6 +62,12 @@ interface Built {
   in?: AudioNode;
   out: AudioNode;
   params: Partial<Record<Knob, AudioParam>>;
+  /**
+   * moves a knob that isn't one parameter written as it is (a ratio, a low-pass's q, an echo's mix), at `at`, the
+   * module already holding the new value. True when it is heard at once, false when only the next play has it, and
+   * nothing when the knob is an ordinary parameter
+   */
+  set?(knob: Knob, value: number, at: number): boolean | undefined;
 }
 
 export interface VoiceDeps {
@@ -67,6 +84,10 @@ export class Voice {
   // beginsS and topS: when its attack starts and ends on the audio clock, set as the voice starts
   private readonly envelopes: { mod: EnvelopeModule; shape: AudioParam; beginsS: number; topS: number }[] = [];
   private readonly inputs: { mod: InputModule; value: AudioParam }[] = [];
+  private readonly built = new Map<string, Built>();
+  // `module.knob` of each knob a game input drives: the input's mapping is its value, so setting the knob changes nothing
+  private readonly replaced = new Set<string>();
+  private lastShares: InputShares = {};
   private stopping = false;
   private over = false;
   /** called once, when its nodes have stopped and are let go */
@@ -86,9 +107,8 @@ export class Voice {
     this.output = this.ctx.createGain();
     this.output.gain.value = gainOf(patch.mix.gainDb);
     this.output.connect(destination);
-    const built = new Map<string, Built>();
-    for (const [name, mod] of Object.entries(modules)) built.set(name, this.build(mod));
-    this.wire(built);
+    for (const [name, mod] of Object.entries(modules)) this.built.set(name, this.build(mod));
+    this.wire(this.built);
   }
 
   private build(mod: Module): Built {
@@ -102,7 +122,16 @@ export class Voice {
         // the ratio scales whatever is wired into the frequency too, as a detune does (kinds.ts)
         osc.detune.value = value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO));
         this.sources.push({ node: osc });
-        return { out: osc, params: { [KNOB.FREQUENCY_HZ]: osc.frequency, [KNOB.DETUNE_CENTS]: osc.detune } };
+        return {
+          out: osc,
+          // the detune parameter holds the ratio too, so neither is written to it as it is
+          params: { [KNOB.FREQUENCY_HZ]: osc.frequency },
+          set: (knob, _value, at) => {
+            if (knob !== KNOB.DETUNE_CENTS && knob !== KNOB.RATIO) return undefined;
+            osc.detune.setTargetAtTime(value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO)), at, GLIDE_S);
+            return true;
+          },
+        };
       }
       case KIND.NOISE: {
         const source = ctx.createBufferSource();
@@ -122,7 +151,16 @@ export class Voice {
         filter.type = mod.type;
         filter.frequency.value = value(KNOB.CUTOFF_HZ);
         filter.Q.value = webAudioQ(mod.type, value(KNOB.Q));
-        return { in: filter, out: filter, params: { [KNOB.CUTOFF_HZ]: filter.frequency, [KNOB.Q]: filter.Q } };
+        return {
+          in: filter,
+          out: filter,
+          params: { [KNOB.CUTOFF_HZ]: filter.frequency, [KNOB.Q]: filter.Q },
+          set: (knob, q, at) => {
+            if (knob !== KNOB.Q) return undefined;
+            filter.Q.setTargetAtTime(webAudioQ(mod.type, q), at, GLIDE_S);
+            return true;
+          },
+        };
       }
       case KIND.ENVELOPE: {
         // a shape from 0 to 1, scaled by its depth into the unit of the knob it is wired to
@@ -171,7 +209,18 @@ export class Voice {
         if (mix < 1) input.connect(dry).connect(out);
         input.connect(delay).connect(wet).connect(out);
         delay.connect(feedback).connect(delay);
-        return { in: input, out, params: { [KNOB.TIME_S]: delay.delayTime, [KNOB.FEEDBACK]: feedback.gain } };
+        return {
+          in: input,
+          out,
+          params: { [KNOB.TIME_S]: delay.delayTime, [KNOB.FEEDBACK]: feedback.gain },
+          set: (knob, to, at) => {
+            if (knob !== KNOB.MIX) return undefined;
+            if (mix >= 1) return false; // built with no way round the delay: a new one comes with the next play
+            dry.gain.setTargetAtTime(1 - to, at, GLIDE_S);
+            wet.gain.setTargetAtTime(to, at, GLIDE_S);
+            return true;
+          },
+        };
       }
       case KIND.SHAPER: {
         const shaper = ctx.createWaveShaper();
@@ -181,7 +230,16 @@ export class Voice {
         // them out. At drive 0 there is no bend, only the clip that a random gate is built on, and nothing to pay for:
         // it was a quarter of an engine's cost
         if (drive > 0) shaper.oversample = '4x';
-        return { in: shaper, out: shaper, params: {} };
+        return {
+          in: shaper,
+          out: shaper,
+          params: {},
+          set: (knob, to) => {
+            if (knob !== KNOB.DRIVE) return undefined;
+            shaper.curve = shaperCurve(to);
+            return true;
+          },
+        };
       }
     }
   }
@@ -204,13 +262,17 @@ export class Voice {
       const param = to.params[w.knob];
       if (!param) continue;
       // an input replaces the knob's own value; an LFO or an envelope is added to it (kinds.ts)
-      if (this.modules[w.from].kind === KIND.INPUT) param.value = 0;
+      if (this.modules[w.from].kind === KIND.INPUT) {
+        param.value = 0;
+        this.replaced.add(`${w.to}.${w.knob}`);
+      }
       from.out.connect(param);
     }
   }
 
   /** Starts it at `at` on the audio clock. A one-shot plays its envelopes once and ends; a loop plays until `stop`. */
   start(at: number, shares: InputShares = {}) {
+    this.lastShares = shares;
     for (const { mod, value } of this.inputs) value.setValueAtTime(mapInput(mod, shares[mod.input] ?? 0), at);
     for (const { node, offsetS } of this.sources)
       if (offsetS === undefined) node.start(at);
@@ -270,6 +332,7 @@ export class Voice {
 
   /** Moves its inputs to the game's values now, each within about its own smoothing time. Called every frame for a loop. */
   setInputs(shares: InputShares) {
+    this.lastShares = shares;
     const now = this.ctx.currentTime;
     for (const { mod, value } of this.inputs) {
       // written every frame: the glide the last frame asked for is dropped where the browser can, so they don't
@@ -281,6 +344,30 @@ export class Voice {
         Math.max(knobValue(mod, KNOB.SMOOTH_S) / SMOOTH_CONSTANTS, MIN_SMOOTH_S),
       );
     }
+  }
+
+  /**
+   * Moves one knob while it plays, as `sound set` does. True when the change is heard at once; false when only the
+   * next play has it (an envelope's times, a noise's place in the mix that was never built) or it has no such knob.
+   */
+  setKnob(name: string, knob: Knob, value: number): boolean {
+    const mod = this.modules[name];
+    const built = this.built.get(name);
+    const spec = mod && MODULE_KINDS[mod.kind].knobs[knob];
+    if (!mod || !built || !spec) return false;
+    (mod as unknown as Record<string, number>)[spec.field] = value;
+    const now = this.ctx.currentTime;
+    if (mod.kind === KIND.INPUT) {
+      this.setInputs(this.lastShares); // its mapping changed: where the game's values land moves with it
+      return true;
+    }
+    if (this.replaced.has(`${name}.${knob}`)) return true; // the input decides it; the next play has it too
+    const moved = built.set?.(knob, value, now);
+    if (moved !== undefined) return moved;
+    const param = built.params[knob];
+    if (!param) return false;
+    param.setTargetAtTime(value, now, GLIDE_S);
+    return true;
   }
 
   // every source stops at `at`; a later call with an earlier time moves the stop, as Web Audio lets it

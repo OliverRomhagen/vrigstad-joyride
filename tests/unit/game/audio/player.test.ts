@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mixer } from '#game/audio/mixer.svelte';
 import { NO_CONTEXT, SoundPlayer } from '#game/audio/player';
-import { KIND, WAVE } from '#game/sim/sounds/kinds';
+import { KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
 import { SOUNDS } from '#game/sim/sounds/library';
 import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
 import { type FakeNode, fakeContext } from './fake-context';
@@ -191,6 +191,17 @@ describe('SoundPlayer', () => {
     expect(player.play('constructor')).toBeNull();
     expect(warn.mock.calls).toEqual([['Sound: no sound "honk"'], ['Sound: no sound "constructor"']]);
     warn.mockRestore();
+  });
+
+  it('moves a knob in every playing voice of the sound, and in no other', () => {
+    const { ctx, player } = playerOf({ hum: drone(5), wind: drone(2) });
+    player.unlock();
+    expect(player.setKnob('hum', 'tone', KNOB.FREQUENCY_HZ, 330)).toBe(false); // nothing of it is playing
+    player.play('hum');
+    player.play('wind');
+    player.play('hum');
+    expect(player.setKnob('hum', 'tone', KNOB.FREQUENCY_HZ, 330)).toBe(true);
+    expect(ctx.of('oscillator').map(n => n.frequency.target)).toEqual([330, undefined, 330]);
   });
 
   it('stops a loop through what play gives back', () => {

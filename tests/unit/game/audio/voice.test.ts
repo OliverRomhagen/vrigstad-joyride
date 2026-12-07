@@ -4,6 +4,7 @@ import { Voice } from '#game/audio/voice';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from '#game/sim/sounds/kinds';
 import { SOUNDS } from '#game/sim/sounds/library';
 import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
+import { rollTake } from '#game/sim/sounds/play';
 import { type FakeContext, type FakeNode, fakeContext } from './fake-context';
 
 const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: 5 };
@@ -245,6 +246,60 @@ describe('Voice', () => {
     // Web Audio mutes a loop with no delay in it, going by the connections: from the echo's way in, the only way on is the delay
     const wayIn = ctx.made.find(n => n.to.includes(delay) && n.kind === 'gain' && !delay.to.includes(n)) as FakeNode;
     expect(wayIn.to).toEqual([delay]);
+  });
+});
+
+describe('Voice.setKnob', () => {
+  // its own copy of the modules, as a play has, since a knob set is written into them
+  function playing() {
+    const ctx = fakeContext();
+    const voice = new Voice(
+      hum,
+      rollTake(hum, () => 0.5),
+      ctx.createGain() as unknown as AudioNode,
+      {
+        ctx: ctx.asContext,
+        noise: new NoiseBank(ctx.asContext),
+        rnd: () => 0.5,
+      },
+    );
+    voice.start(0, { [GAME_INPUT.REVS]: 0.5 });
+    ctx.currentTime = 2;
+    return { ctx, voice };
+  }
+
+  it('glides a parameter to its new value while the voice plays', () => {
+    const { ctx, voice } = playing();
+    expect(voice.setKnob('load', KNOB.CUTOFF_HZ, 1500)).toBe(true);
+    expect(ctx.of('filter')[0].frequency.scheduled).toEqual([['setTargetAtTime', 1500, 2, 0.015]]);
+    expect(hum.modules.load).toMatchObject({ cutoffHz: 800 }); // the patch itself is the bank's to change
+  });
+
+  it('writes a ratio as detune and a low-pass’s q in dB, as it built them', () => {
+    const { ctx, voice } = playing();
+    expect(voice.setKnob('tone', KNOB.RATIO, 2)).toBe(true);
+    expect(ctx.of('oscillator')[0].detune.target).toBeCloseTo(1200);
+    expect(voice.setKnob('tone', KNOB.DETUNE_CENTS, 10)).toBe(true);
+    expect(ctx.of('oscillator')[0].detune.target).toBeCloseTo(1210);
+    expect(voice.setKnob('load', KNOB.Q, 4)).toBe(true);
+    expect(ctx.of('filter')[0].Q.target).toBeCloseTo(20 * Math.log10(4));
+  });
+
+  it('moves where an input lands when its mapping changes, and leaves a knob an input drives to the input', () => {
+    const { ctx, voice } = playing();
+    const [tone] = ctx.of('oscillator');
+    const revs = ctx.of('constant').find(n => n.to.includes(tone.frequency)) as FakeNode;
+    expect(voice.setKnob('revs', KNOB.TO_MAX, 720)).toBe(true);
+    expect(revs.offset.target).toBeCloseTo(180); // halfway by ratio between 45 and 720
+    expect(voice.setKnob('tone', KNOB.FREQUENCY_HZ, 999)).toBe(true);
+    expect(tone.frequency.scheduled).toEqual([]); // the revs are its value: nothing is written over them
+  });
+
+  it('says when a knob is only read as a sound starts, or isn’t there', () => {
+    const { voice } = playing();
+    expect(voice.setKnob('amp', KNOB.RELEASE_S, 1)).toBe(false);
+    expect(voice.setKnob('ghost', KNOB.GAIN, 1)).toBe(false);
+    expect(voice.setKnob('tone', KNOB.CUTOFF_HZ, 1)).toBe(false);
   });
 });
 

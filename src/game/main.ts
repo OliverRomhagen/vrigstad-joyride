@@ -74,6 +74,8 @@ import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
 import { EngineSound } from './audio/engine-sound';
 import { SoundPlayer } from './audio/player';
+import { registerSoundCommands } from './audio/sound-commands';
+import { SoundBank } from './sim/sounds/bank';
 import { SOUNDS, type SoundId } from './sim/sounds/library';
 import { VOICE_BUDGET } from './sim/sounds/voices';
 import SettingsPanel from './ui/SettingsPanel.svelte';
@@ -554,8 +556,10 @@ $('menu').addEventListener('click', () => pause.open());
 // only from a gesture, and with sound off in the settings nothing is made at all
 const CLICK: SoundId = 'click', TOGGLE_ON: SoundId = 'toggle-on', TOGGLE_OFF: SoundId = 'toggle-off';
 const mixer = new Mixer(); mixer.master.volume = settings.get(SETTINGS.VOLUME);
-const sounds = new SoundPlayer({ sounds: SOUNDS, mixer, makeContext: () => new AudioContext(), budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
+const soundBank = new SoundBank(SOUNDS);   // the sounds as the console's `sound` commands have changed them
+const sounds = new SoundPlayer({ sounds: soundBank.patches, mixer, makeContext: () => new AudioContext(), budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
 sounds.enabled = settings.get(SETTINGS.SOUND);
+registerSoundCommands(commands, soundBank, sounds);   // sound play click, sound set …, sound copy
 settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(TOGGLE_ON); });   // the switch's own sound came before sound was on
 settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) sounds.hush(); else sounds.wake(); });

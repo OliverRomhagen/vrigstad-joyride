@@ -299,7 +299,9 @@ The studio is where you build your own board: add modules, wire them, turn their
 game. Because a patch already is a board, each step below is a new way to see and edit the same data, and none of
 them changes the format.
 
-1. **Commands.** `sound list`, `sound play <id>`, `sound set <id> <knob> <value>`, `sound add <id> <kind>`,
+1. **Commands.** Built so far: `sound list`, `play`, `show`, `set`, `copy` and `reset`; adding modules and wires,
+   the knobs in the tunables registry and `sound on <command>` are still to come. The full set:
+   `sound list`, `sound play <id>`, `sound set <id> <knob> <value>`, `sound add <id> <kind>`,
    `sound wire <id> <from> <to>`, `sound copy <id>`, `sound reset`. The split is the one the weapon lab (#511)
    plans: a patch's numeric knobs also go in the tunables registry (`tune set sound.siren.tone.frequency-hz 800`), so
    `?tune=` and a tunables panel reach them for free, and the `sound` commands add what the registry can't hold, which
