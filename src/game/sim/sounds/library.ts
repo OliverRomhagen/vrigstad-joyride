@@ -1,5 +1,7 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
+import type { CarType } from '../vehicle-spec';
+import { engine } from './engine';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
 
@@ -94,7 +96,23 @@ export const SOUNDS = {
   }),
   'toggle-on': press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
   'toggle-off': press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
+  // The engines: one recipe (engine.ts), told apart by how fast they fire, how evenly, and how bright they get.
+  // First guesses from what each car is, to be tuned by ear.
+  'engine-volvo': engine({ idleHz: 27, topHz: 200, roughness: 0.12, brightHz: 1800 }), // the B21: the prototype's tuning
+  'engine-saab': engine({ idleHz: 30, topHz: 230, roughness: 0.08, brightHz: 2300 }), // a turbo: smoother, revs higher
+  'engine-epa': engine({ idleHz: 24, topHz: 95, roughness: 0.2, brightHz: 1400 }), // geared down to 30 km/h: it screams at walking pace
+  'engine-traktor': engine({ idleHz: 18, topHz: 70, roughness: 0.32, brightHz: 1000 }), // a slow diesel that lopes
+  'engine-polis': engine({ idleHz: 30, topHz: 240, roughness: 0.05, brightHz: 2600 }), // new, even and sharp
 } as const satisfies Record<string, Patch>;
 
 /** A sound's id, as people type it. */
 export type SoundId = keyof typeof SOUNDS;
+
+/** Each car type's engine. */
+export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
+  volvo: 'engine-volvo',
+  saab: 'engine-saab',
+  epa: 'engine-epa',
+  traktor: 'engine-traktor',
+  polis: 'engine-polis',
+};

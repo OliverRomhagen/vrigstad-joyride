@@ -569,6 +569,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
+    // its engine is running: the one voice that plays on, where the menus' clicks are over in a moment (#580)
+    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.

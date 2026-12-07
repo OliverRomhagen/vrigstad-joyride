@@ -192,6 +192,13 @@ The sim has speed and throttle but no engine revs, so the patch's inputs are der
 The five car types are the same patch with different numbers. The player's car gets all layers; the nearest three
 other cars get a one-oscillator variant. Each frame the game only writes a handful of numbers.
 
+**As built** (`src/game/sim/sounds/engine.ts`, `revs.ts`, `src/game/audio/engine-sound.ts`): the recipe is the one
+tuned in the studio's prototype, which went further than the sketch above (firing-rate tones, chopped combustion noise,
+an exhaust pipe, a crackle on lift-off), and each car type's engine is that recipe with its own idle and top pitch,
+roughness and brightness. The revs come from three gears with a margin before a change down, and the throttle alone
+lifts them a little at a standstill. Only the car you drive sounds; the other cars wait for positional sound. One
+engine is 72 Web Audio nodes and took about 3 % of one core of a 2020s laptop, rendered offline.
+
 This is not how big games do it: they play recordings of real engines, sliced and matched to the revs. Synthesis suits
 a stylized game and costs no assets. **Its cost on a phone is not known**: Google's Racer tried a live engine synth in
 2013 and shipped recorded loops instead, because phones of the time couldn't afford it. Measuring it on a phone is part

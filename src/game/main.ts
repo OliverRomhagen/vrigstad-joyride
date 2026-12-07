@@ -72,6 +72,7 @@ import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { PauseMenu } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
+import { EngineSound } from './audio/engine-sound';
 import { SoundPlayer } from './audio/player';
 import { SOUNDS, type SoundId } from './sim/sounds/library';
 import { VOICE_BUDGET } from './sim/sounds/voices';
@@ -675,6 +676,10 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=webgpu: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
+// the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
+const engineSound = new EngineSound(sounds, mixer);
+loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused));
+
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------

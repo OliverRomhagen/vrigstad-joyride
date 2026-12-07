@@ -175,8 +175,12 @@ export class Voice {
       }
       case KIND.SHAPER: {
         const shaper = ctx.createWaveShaper();
-        shaper.curve = shaperCurve(value(KNOB.DRIVE));
-        shaper.oversample = '4x'; // the bend makes overtones past what the sample rate holds, which fold back as a harsh ring
+        const drive = value(KNOB.DRIVE);
+        shaper.curve = shaperCurve(drive);
+        // the bend makes overtones past what the sample rate holds, which fold back as a harsh ring: oversampling keeps
+        // them out. At drive 0 there is no bend, only the clip that a random gate is built on, and nothing to pay for:
+        // it was a quarter of an engine's cost
+        if (drive > 0) shaper.oversample = '4x';
         return { in: shaper, out: shaper, params: {} };
       }
     }
@@ -228,6 +232,11 @@ export class Voice {
       shape.setValueAtTime(0, falls + releaseS);
     }
     if (!this.patch.isLoop) this.endAt(at + oneShotLengthS(this.modules) + TAIL_S);
+  }
+
+  /** It is on its way out or gone: stopped, cut, or played to its end. Whoever holds a loop asks, since its voice can be taken. */
+  get isEnding(): boolean {
+    return this.stopping || this.over;
   }
 
   /** Lets a loop's envelopes fall, and ends it when they have. A one-shot ends by itself. */

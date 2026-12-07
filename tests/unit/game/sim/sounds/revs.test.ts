@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { GAME_INPUT } from '#game/sim/sounds/kinds';
+import { type Driving, engineShares, newEngineShares, newGearbox } from '#game/sim/sounds/revs';
+
+// a car with a top speed of 30 m/s, so each of its three gears spans 10 m/s
+const at = (speedMs: number, more: Partial<Driving> = {}): Driving => ({
+  speedMs,
+  topMs: 30,
+  throttle: 0,
+  damageShare: 0,
+  ...more,
+});
+
+describe('engineShares', () => {
+  it('idles at a standstill, and the throttle alone revs it a little before the car has moved', () => {
+    const box = newGearbox();
+    expect(engineShares(box, at(0), newEngineShares())).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 0 });
+    const blip = engineShares(box, at(0, { throttle: 1 }), newEngineShares());
+    expect(blip[GAME_INPUT.REVS]).toBeCloseTo(0.25);
+    expect(blip[GAME_INPUT.THROTTLE]).toBe(1);
+  });
+
+  it('climbs with speed inside a gear and drops at each change up', () => {
+    const box = newGearbox();
+    const revs = (speedMs: number) => engineShares(box, at(speedMs), newEngineShares())[GAME_INPUT.REVS];
+    expect(revs(5)).toBeCloseTo(0.5);
+    expect(revs(9.9)).toBeCloseTo(0.99);
+    expect(revs(10)).toBeCloseTo(0.45); // second gear: the drop that is heard as the change
+    expect(box.gear).toBe(1);
+    expect(revs(15)).toBeCloseTo(0.725);
+    expect(revs(20)).toBeCloseTo(0.45); // third
+    expect(revs(30)).toBe(1); // flat out in top gear
+    expect(revs(40)).toBe(1); // a mini-turbo takes the car past its top speed: the revs stay at the top
+    expect(box.gear).toBe(2);
+  });
+
+  it('changes down a little under where it changed up, so a car held at that speed doesn’t hunt', () => {
+    const box = newGearbox();
+    const gear = (speedMs: number) => {
+      engineShares(box, at(speedMs), newEngineShares());
+      return box.gear;
+    };
+    expect(gear(10.2)).toBe(1);
+    expect(gear(9.8)).toBe(1); // still second, its revs at the bottom
+    expect(engineShares(box, at(9.8), newEngineShares())[GAME_INPUT.REVS]).toBeCloseTo(0.45);
+    expect(gear(8.4)).toBe(0); // 1.5 m/s under: first again
+    expect(gear(25)).toBe(2); // two changes in one frame, as after a `go` in the console
+    expect(gear(0)).toBe(0);
+  });
+
+  it('reads reverse as it reads forwards, and gives the speed and the damage as shares', () => {
+    const shares = engineShares(newGearbox(), at(-6, { throttle: -0.5, damageShare: 0.4 }), newEngineShares());
+    expect(shares).toEqual({ revs: expect.closeTo(0.6, 6), throttle: 0.5, speed: expect.closeTo(0.2, 6), damage: 0.4 });
+  });
+
+  it('writes into the object it is given, and survives a car with no top speed', () => {
+    const out = newEngineShares();
+    expect(engineShares(newGearbox(), at(5, { topMs: 0, damageShare: 3 }), out)).toBe(out);
+    expect(out).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 1 });
+  });
+});
