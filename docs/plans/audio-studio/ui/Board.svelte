@@ -8,10 +8,8 @@
 import { cablePath, defaultPositions, HEAD_H, heightOf, NODE_W, OUT_Y, PAD, ROW_H, socketsOf } from '../board.js';
 import { GUIDE_PART } from '../guide.js';
 import { MODULE_KINDS, OUT, OUTPUT } from '../kinds.js';
-import { ordered, wireRefusal } from '../logic.js';
-import AddModule from './AddModule.svelte';
+import { wireRefusal } from '../logic.js';
 import BoardPanel from './BoardPanel.svelte';
-import Help from './Help.svelte';
 
 let { studio } = $props();
 let board;
@@ -151,24 +149,6 @@ const isPlugged = (name, socket) =>
   patch.wires.some(w => w.to === name && (socket === 'in' ? !w.knob : w.knob === socket));
 </script>
 
-<!-- the module menu reaches every module from the keyboard; the full how-to is behind the "?" -->
-<div class="board-bar">
-  <select
-    class="module-pick"
-    aria-label="Module"
-    value={studio.selected ?? ''}
-    onchange={e => studio.select(e.currentTarget.value || null)}
-  >
-    <option value="">Pick a module…</option>
-    {#each ordered(patch) as name (name)}
-      <option value={name}>{name}</option>
-    {/each}
-    <option value={OUT}>out</option>
-  </select>
-  <p class="board-note">Click a module for its knobs; drag from an output to a socket to wire.</p>
-  <Help key="board" />
-  <AddModule {studio} />
-</div>
 <div class="board-area">
   <div class="board-wrap" data-guide={GUIDE_PART.BOARD}>
     <div class={['board', { wiring: loose }]} bind:this={board} style="width: {size.w}px; height: {size.h}px">

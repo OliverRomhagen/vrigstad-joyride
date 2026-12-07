@@ -11,10 +11,8 @@ import VolumeX from '@lucide/svelte/icons/volume-x';
 import { BOARDS } from '../boards.js';
 import { fmt, TAPER } from '../logic.js';
 import { SIMPLE_BOARDS } from '../simple.js';
-import { SAVED, SEQ_STEP_COUNTS, SEQ_STEP_MS, THIS_SOUND } from '../studio.svelte.js';
+import { SAVED, SEQ_STEP_MS, THIS_SOUND } from '../studio.svelte.js';
 import Control from './Control.svelte';
-import Help from './Help.svelte';
-import SavePopover from './SavePopover.svelte';
 
 let { studio } = $props();
 const uid = $props.id();
@@ -24,6 +22,8 @@ const STEP_SCALE = { min: SEQ_STEP_MS.MIN, max: SEQ_STEP_MS.MAX, taper: TAPER.CU
 /** four steps to a beat, as on a drum machine */
 const STEPS_PER_BEAT = 4;
 let seq = $derived(studio.sequence);
+/** a lane's beats, by number, each four of its steps */
+const beatsOf = lane => Array.from({ length: lane.steps.length / STEPS_PER_BEAT }, (_, beat) => beat);
 let bpm = $derived(Math.round(60000 / (seq.stepMs * STEPS_PER_BEAT)));
 </script>
 
@@ -42,28 +42,9 @@ let bpm = $derived(Math.round(60000 / (seq.stepMs * STEPS_PER_BEAT)));
       />
       <output for="{uid}-step">{seq.stepMs} ms · {bpm} bpm</output>
     </div>
-    <label class="seq-count">
-      steps
-      <select value={seq.count} onchange={e => studio.setStepCount(Number(e.currentTarget.value))}>
-        {#each SEQ_STEP_COUNTS as count (count)}
-          <option value={count}>{count}</option>
-        {/each}
-      </select>
-    </label>
-    <SavePopover
-      what="sequence"
-      class="btn"
-      items={studio.savedSequences}
-      currentName={studio.sequenceName}
-      empty="No sequence saved yet. Save one to come back to a shot and its hit."
-      onsave={name => studio.saveSequence(name)}
-      onload={name => studio.loadSequence(name)}
-      ondelete={name => studio.deleteSequence(name)}
-    />
-    <Help key="sequence" />
   </div>
 
-  <div class="seq-lanes" style="--steps: {seq.count}">
+  <div class="seq-lanes">
     {#each seq.lanes as lane, i (lane.id)}
       <div class={['seq-lane', { muted: lane.muted }]}>
         <div class="seq-head">
@@ -115,15 +96,25 @@ let bpm = $derived(Math.round(60000 / (seq.stepMs * STEPS_PER_BEAT)));
             <Trash2 />
           </button>
         </div>
-        <fieldset class="seq-steps" aria-label="Lane {i + 1}’s steps">
-          {#each lane.steps as on, step (step)}
-            <button
-              type="button"
-              class={['seq-step', { on, now: studio.seqStep === step, beat: step % STEPS_PER_BEAT === 0 }]}
-              aria-pressed={on}
-              aria-label="Step {step + 1}, {fmt((step * seq.stepMs) / 1000, 's')}"
-              onclick={() => studio.toggleStep(lane.id, step)}
-            ></button>
+        <!-- in beats of four, each its own group: the gap between groups marks the beat, and every step is as wide -->
+        <fieldset
+          class="seq-steps"
+          aria-label="Lane {i + 1}’s steps"
+          style="--beats: {lane.steps.length / STEPS_PER_BEAT}"
+        >
+          {#each beatsOf(lane) as beat (beat)}
+            <div class="seq-beat">
+              {#each lane.steps.slice(beat * STEPS_PER_BEAT, (beat + 1) * STEPS_PER_BEAT) as on, j (j)}
+                {@const step = beat * STEPS_PER_BEAT + j}
+                <button
+                  type="button"
+                  class={['seq-step', { on, now: studio.seqStep === step }]}
+                  aria-pressed={on}
+                  aria-label="Step {step + 1}, {fmt((step * seq.stepMs) / 1000, 's')}"
+                  onclick={() => studio.toggleStep(lane.id, step)}
+                ></button>
+              {/each}
+            </div>
           {/each}
         </fieldset>
       </div>

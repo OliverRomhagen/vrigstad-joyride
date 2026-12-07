@@ -6,6 +6,7 @@ let { studio } = $props();
 </script>
 
 <select
+  class="add-module"
   aria-label="Add module"
   value=""
   onchange={e => {

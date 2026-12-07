@@ -4,11 +4,10 @@
   drawn as a curve with where you stand on it.
 -->
 <script>
-import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import { GUIDE_PART } from '../guide.js';
 import { falloffPath, PICTURE } from '../pictures.js';
 import { BED } from '../studio.svelte.js';
-import Help from './Help.svelte';
+import Strip from './Strip.svelte';
 
 let { studio } = $props();
 const uid = $props.id();
@@ -32,92 +31,87 @@ const keep = (field, set, kept) => {
 const metres = m => (m < 10 ? `${m.toFixed(1)} m` : `${Math.round(m)} m`);
 </script>
 
-<div class="mix-bar context-bar" data-guide={GUIDE_PART.CONTEXT}>
-  <details open={studio.contextOpen} ontoggle={e => (studio.contextOpen = e.currentTarget.open)}>
-    <summary>
-      <ChevronRight class="chev" /><span class="strip-title">Context</span>
-      <span class="strip-sum"
-        >{bed.label.toLowerCase()} · {metres(distanceM)}{mix.positional ? '' : ' (this sound is flat)'}</span
+<Strip
+  title="Context"
+  bind:open={studio.contextOpen}
+  help="context"
+  guide={GUIDE_PART.CONTEXT}
+  class="mix-bar context-bar"
+>
+  {#snippet summary()}
+    {bed.label.toLowerCase()} · {metres(distanceM)}{mix.positional ? '' : ' (this sound is flat)'}
+  {/snippet}
+  <div class="mix context">
+    <label for="{uid}-bed">Background</label>
+    <select id="{uid}-bed" value={studio.context.bed} onchange={e => studio.setBed(e.currentTarget.value)}>
+      {#each Object.values(BED) as b (b.id)}
+        <option value={b.id}>{b.label}</option>
+      {/each}
+    </select>
+    <label for="{uid}-dist">Distance</label>
+    <span class="level">
+      <input
+        id="{uid}-dist"
+        type="range"
+        min="0"
+        max={TRAVEL}
+        value={Math.round(Math.sqrt(distanceM / rangeM) * TRAVEL)}
+        style="--p: {Math.sqrt(distanceM / rangeM)}"
+        aria-valuetext={metres(distanceM)}
+        oninput={e => studio.setDistance(rangeM * (Number(e.currentTarget.value) / TRAVEL) ** 2)}
       >
-    </summary>
-    <div class="mix context">
-      <label for="{uid}-bed">Background</label>
-      <select id="{uid}-bed" value={studio.context.bed} onchange={e => studio.setBed(e.currentTarget.value)}>
-        {#each Object.values(BED) as b (b.id)}
-          <option value={b.id}>{b.label}</option>
-        {/each}
-      </select>
-      <label for="{uid}-dist">Distance</label>
-      <span class="level">
+      <output for="{uid}-dist">{gone ? 'stopped' : metres(distanceM)}</output>
+    </span>
+    {#if mix.positional}
+      <svg class="sec-pic falloff" viewBox="0 0 {PICTURE.W} {PICTURE.H}" preserveAspectRatio="none" aria-hidden="true">
+        <path class="curve" d={falloffPath(distances.referenceM, distances.maxM, rangeM)} />
+        <line
+          class="mark"
+          x1={(distanceM / rangeM) * PICTURE.W}
+          x2={(distanceM / rangeM) * PICTURE.W}
+          y1="0"
+          y2={PICTURE.H}
+        />
+      </svg>
+      <label for="{uid}-ref">Full within</label>
+      <span class="dist-field">
         <input
-          id="{uid}-dist"
-          type="range"
-          min="0"
-          max={TRAVEL}
-          value={Math.round(Math.sqrt(distanceM / rangeM) * TRAVEL)}
-          style="--p: {Math.sqrt(distanceM / rangeM)}"
-          aria-valuetext={metres(distanceM)}
-          oninput={e => studio.setDistance(rangeM * (Number(e.currentTarget.value) / TRAVEL) ** 2)}
+          id="{uid}-ref"
+          type="number"
+          min="1"
+          max="2000"
+          value={mix.referenceM}
+          onchange={e =>
+            keep(
+              e.currentTarget,
+              m => studio.setReferenceM(m),
+              () => mix.referenceM,
+            )}
         >
-        <output for="{uid}-dist">{gone ? 'stopped' : metres(distanceM)}</output>
+        m
       </span>
-      {#if mix.positional}
-        <svg
-          class="sec-pic falloff"
-          viewBox="0 0 {PICTURE.W} {PICTURE.H}"
-          preserveAspectRatio="none"
-          aria-hidden="true"
+      <label for="{uid}-max">Silent past</label>
+      <span class="dist-field">
+        <input
+          id="{uid}-max"
+          type="number"
+          min={mix.referenceM}
+          max="2000"
+          value={mix.maxM}
+          onchange={e =>
+            keep(
+              e.currentTarget,
+              m => studio.setMaxM(m),
+              () => mix.maxM,
+            )}
         >
-          <path class="curve" d={falloffPath(distances.referenceM, distances.maxM, rangeM)} />
-          <line
-            class="mark"
-            x1={(distanceM / rangeM) * PICTURE.W}
-            x2={(distanceM / rangeM) * PICTURE.W}
-            y1="0"
-            y2={PICTURE.H}
-          />
-        </svg>
-        <label for="{uid}-ref">Full within</label>
-        <span class="dist-field">
-          <input
-            id="{uid}-ref"
-            type="number"
-            min="1"
-            max="2000"
-            value={mix.referenceM}
-            onchange={e =>
-              keep(
-                e.currentTarget,
-                m => studio.setReferenceM(m),
-                () => mix.referenceM,
-              )}
-          >
-          m
-        </span>
-        <label for="{uid}-max">Silent past</label>
-        <span class="dist-field">
-          <input
-            id="{uid}-max"
-            type="number"
-            min={mix.referenceM}
-            max="2000"
-            value={mix.maxM}
-            onchange={e =>
-              keep(
-                e.currentTarget,
-                m => studio.setMaxM(m),
-                () => mix.maxM,
-              )}
-          >
-          m
-        </span>
-      {:else}
-        <p class="context-note">
-          This sound is flat, heard the same everywhere, as your own car and the menus are: distance moves only the
-          sounds placed in the world, such as a sequence's crash or siren, each by its own distances.
-        </p>
-      {/if}
-    </div>
-  </details>
-  <Help key="context" />
-</div>
+        m
+      </span>
+    {:else}
+      <p class="context-note">
+        This sound is flat, heard the same everywhere, as your own car and the menus are: distance moves only the sounds
+        placed in the world, such as a sequence's crash or siren, each by its own distances.
+      </p>
+    {/if}
+  </div>
+</Strip>

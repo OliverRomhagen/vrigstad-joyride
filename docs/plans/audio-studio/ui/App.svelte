@@ -24,6 +24,7 @@ import { GUIDE, GUIDE_PART } from '../guide.js';
 import { SIMPLE_BOARDS } from '../simple.js';
 import { CONTROL_STYLE, KEYS, MODE, SAVED, SIDE } from '../studio.svelte.js';
 import Board from './Board.svelte';
+import BoardTools from './BoardTools.svelte';
 import Context from './Context.svelte';
 import Help from './Help.svelte';
 import Inputs from './Inputs.svelte';
@@ -31,12 +32,32 @@ import Mix from './Mix.svelte';
 import Playback from './Playback.svelte';
 import SavePopover from './SavePopover.svelte';
 import Sequencer from './Sequencer.svelte';
+import SequenceTools from './SequenceTools.svelte';
 import Simple from './Simple.svelte';
+import Strip from './Strip.svelte';
 import Takes from './Takes.svelte';
 import Transport from './Transport.svelte';
 
 let { studio } = $props();
 
+/** each tab's main strip: its title, its help, and the line it shows when folded */
+const MAIN = {
+  [MODE.SIMPLE]: {
+    title: 'Controls',
+    help: 'controls',
+    summary: s => `${s.isSynth && !s.simpleChanged ? 'the synth' : `${s.controls.length || 'its main'} controls`}`,
+  },
+  [MODE.BOARD]: {
+    title: 'Modules',
+    help: 'board',
+    summary: s => `${Object.keys(s.patch.modules).length} modules · ${s.patch.wires.length} wires`,
+  },
+  [MODE.SEQUENCE]: {
+    title: 'Lanes',
+    help: 'sequence',
+    summary: s => `${s.sequence.lanes.length} lanes · ${s.sequence.count} steps`,
+  },
+};
 /** the phone's drawer: below this width a real phone gets it too */
 const DRAWER_MAX_PX = 600;
 const TABS = [
@@ -394,22 +415,39 @@ const selectAll = el => {
       {#if studio.usedInputs.length}
         <Inputs {studio} />
       {/if}
-      <div
-        class={['rack', { 'simple-rack': studio.mode === MODE.SIMPLE }]}
-        data-guide={studio.mode === MODE.SIMPLE
-          ? GUIDE_PART.SECTIONS
-          : studio.mode === MODE.SEQUENCE
-            ? GUIDE_PART.LANES
-            : null}
+      <Strip
+        title={MAIN[studio.mode].title}
+        bind:open={studio.mainOpen}
+        help={MAIN[studio.mode].help}
+        class="main-strip"
       >
-        {#if studio.mode === MODE.SIMPLE}
-          <Simple {studio} />
-        {:else if studio.mode === MODE.SEQUENCE}
-          <Sequencer {studio} />
-        {:else}
-          <Board {studio} />
-        {/if}
-      </div>
+        {#snippet summary()}
+          {MAIN[studio.mode].summary(studio)}
+        {/snippet}
+        {#snippet tools()}
+          {#if studio.mode === MODE.BOARD}
+            <BoardTools {studio} />
+          {:else if studio.mode === MODE.SEQUENCE}
+            <SequenceTools {studio} />
+          {/if}
+        {/snippet}
+        <div
+          class={['rack', { 'simple-rack': studio.mode === MODE.SIMPLE }]}
+          data-guide={studio.mode === MODE.SIMPLE
+            ? GUIDE_PART.SECTIONS
+            : studio.mode === MODE.SEQUENCE
+              ? GUIDE_PART.LANES
+              : null}
+        >
+          {#if studio.mode === MODE.SIMPLE}
+            <Simple {studio} />
+          {:else if studio.mode === MODE.SEQUENCE}
+            <Sequencer {studio} />
+          {:else}
+            <Board {studio} />
+          {/if}
+        </div>
+      </Strip>
       {#if studio.copyText}
         <div class="copybox">
           <textarea

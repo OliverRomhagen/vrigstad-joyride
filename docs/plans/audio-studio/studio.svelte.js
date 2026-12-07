@@ -186,6 +186,8 @@ export class Studio {
   mapOpen = $state(true);
   mixOpen = $state(false);
   inputsOpen = $state(true);
+  /** the tab's main strip (Controls, Modules, Lanes) open */
+  mainOpen = $state(true);
   /** back in Simple with a synth sound the board changed: Simple can't show it, so it says so instead of rebuilding it */
   simpleChanged = $state(false);
   amount = $state(Math.round(MUTATE_START * 100));

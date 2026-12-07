@@ -144,21 +144,23 @@ let isLoop = $derived(studio.patch.isLoop);
       </span>
     </div>
   </div>
-  <button
-    class="btn takes-btn"
-    data-guide={GUIDE_PART.TAKES}
-    type="button"
-    aria-keyshortcuts="V"
-    disabled={inSequence}
-    title={studio.varies
-      ? `Play ×5: five plays in a row, each varied, to hear how much it changes (${KEYS.TAKES.label})`
-      : 'Play ×5: nothing varies yet; turn up Variation, or a knob’s dice on the board'}
-    onclick={() => studio.playTakes()}
-  >
-    <Dices />×5
-  </button>
-  <MutateControl {studio} />
-  <Help key="transport" />
+  <!-- varying the sound, not playing it: Play ×5 and Mutate joined in one quieter group, below the deck in weight -->
+  <fieldset class="vary-group" aria-label="Vary the sound">
+    <button
+      class="btn takes-btn"
+      data-guide={GUIDE_PART.TAKES}
+      type="button"
+      aria-keyshortcuts="V"
+      disabled={inSequence}
+      title={studio.varies
+        ? `Play ×5: five plays in a row, each varied, to hear how much it changes (${KEYS.TAKES.label})`
+        : 'Play ×5: nothing varies yet; turn up Variation, or a knob’s dice on the board'}
+      onclick={() => studio.playTakes()}
+    >
+      <Dices />×5
+    </button>
+    <MutateControl {studio} />
+  </fieldset>
   <span class="spacer"></span>
   <!-- the sound's length sits over the scope's corner, so the row keeps room for the deck and Mutate -->
   <span class="scope-wrap" data-guide={GUIDE_PART.METER}>
@@ -181,4 +183,6 @@ let isLoop = $derived(studio.patch.isLoop);
   >
     <Undo2 />
   </button>
+  <!-- its help last, as every strip's is -->
+  <Help key="transport" />
 </div>

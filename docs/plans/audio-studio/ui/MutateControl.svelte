@@ -28,11 +28,13 @@ const AMOUNT = { min: 0.01, max: 1, taper: TAPER.LINEAR, unit: '%' };
   <button
     class="btn mutate-go"
     type="button"
+    aria-label="Mutate"
     aria-keyshortcuts="M"
-    title="Move every unlocked knob a random distance, up to {studio.amount} % ({KEYS.MUTATE.label})"
+    title="Mutate: move every unlocked knob a random distance, up to {studio.amount} % ({KEYS.MUTATE.label})"
     onclick={() => studio.mutate()}
   >
-    <WandSparkles />Mutate
+    <!-- the wand alone, so it and its amount read as one control -->
+    <WandSparkles />
   </button>
   <button
     class="btn mutate-amount"
