@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { type SunSource, SunStreaks, sunSource } from '../../../../src/game/render/sun-streaks';
+import { type SunSource, SunStreaks, sunSource } from '#game/render/sun-streaks';
 
 const TAN_V = Math.tan(THREE.MathUtils.degToRad(58) / 2); // the game camera's vertical field of view
 const at = (yawDeg: number, pitchDeg: number): SunSource => {

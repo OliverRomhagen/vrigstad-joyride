@@ -5,7 +5,7 @@
 // The sun's direction is the day cycle's (SUN_DIR, shared, not copied) and its strength the day cycle's direct light
 // times the clouds' shade, so the streaks, the disc, the sky's glow and the shadows all follow one sun.
 import * as THREE from 'three';
-import { col } from '../../world/three-legacy';
+import { col } from '#world/three-legacy';
 
 /**
  * The lab's five rays, measured for a 16:9 frame: angle off the fan's axis (rad), length and width (in frame heights,
