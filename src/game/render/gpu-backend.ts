@@ -5,3 +5,6 @@ import { RendererKind } from '#game/sim/renderer-kind';
 
 export const GpuBackend = { WEBGPU: RendererKind.WEBGPU, WEBGL2: RendererKind.WEBGL2 } as const;
 export type GpuBackend = (typeof GpuBackend)[keyof typeof GpuBackend];
+
+/** The URL parameter that picks a backend: `?gpu=webgl2` forces the fallback. One name for the code that reads it, the code that sets it and the console's `url`. */
+export const GPU_PARAM = 'gpu';

@@ -189,7 +189,9 @@ const keepStartTap = (e: MouseEvent) => { startTap = e; };
 $('go').addEventListener('click', keepStartTap);
 // the tab's own storage remembers a lost WebGPU device (below); it throws where site data is blocked
 const tabStore = (() => { try { return sessionStorage; } catch { return null; } })();
-({ gpu, canvas } = await startOnCanvas(canvas, searchAfterLoss(location.search, tabStore), wantsMsaa(drawPixelRatio)));
+const gpuSearch = searchAfterLoss(location.search, tabStore);
+if (gpuSearch !== location.search) console.warn('WebGPU renderer lost its device twice: this tab draws on WebGL 2 until it is closed');
+({ gpu, canvas } = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio)));
 $('go').removeEventListener('click', keepStartTap);
 let renderer: THREE.WebGLRenderer;
 try { renderer = gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(drawPixelRatio) }); }

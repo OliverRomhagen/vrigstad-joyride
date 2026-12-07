@@ -14,7 +14,7 @@ import type { RenderInfo } from '#game/presentation/debug-overlay';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
-import { GpuBackend } from './gpu-backend';
+import { GPU_PARAM, GpuBackend } from './gpu-backend';
 import { inkNodeMaterial } from './ink-node';
 import { drawFlakes } from './paint-flakes-node';
 import { drawPointsAtSize } from './sized-points';
@@ -107,7 +107,7 @@ export function holdOutputOff(renderer: Pick<WebGPURenderer, 'toneMapping' | 'ou
  * fixed when the renderer is made, so the page decides it from the pixel ratio it will draw at (wantsMsaa in stage.ts).
  */
 async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias: boolean): Promise<WebGPUStart> {
-  const forceWebGL = new URLSearchParams(search).get('gpu') === GpuBackend.WEBGL2;
+  const forceWebGL = new URLSearchParams(search).get(GPU_PARAM) === GpuBackend.WEBGL2;
   const renderer = new WebGPURenderer({ canvas, antialias, forceWebGL });
   // a start that fails here has nothing to free: three r187's dispose() frees only a renderer that finished init()
   await renderer.init();

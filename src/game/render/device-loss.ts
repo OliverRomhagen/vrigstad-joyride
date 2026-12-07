@@ -1,7 +1,7 @@
 // A lost WebGPU device never comes back, so the page reloads to get a new one (#876). A device that is lost again
 // soon after such a reload, as on a bad driver or a GPU short of memory, would reload the page for ever: the tab then
 // keeps off WebGPU and draws on WebGL 2, where a lost context waits to be restored instead.
-import { GpuBackend } from './gpu-backend';
+import { GPU_PARAM, GpuBackend } from './gpu-backend';
 
 /**
  * How soon after one lost device a second counts as the same fault (ms). Longer than a slow phone takes to load the
@@ -39,6 +39,6 @@ export function noteDeviceLost(store: TabStore, nowMs: number) {
 export function searchAfterLoss(search: string, store: TabStore): string {
   if (read(store) !== OFF_WEBGPU) return search;
   const params = new URLSearchParams(search);
-  params.set('gpu', GpuBackend.WEBGL2);
+  params.set(GPU_PARAM, GpuBackend.WEBGL2);
   return `?${params}`;
 }
