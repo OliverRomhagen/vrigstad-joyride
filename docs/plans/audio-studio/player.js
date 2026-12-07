@@ -10,7 +10,8 @@ const GLIDE_S = 0.015;
 const NO_ENVELOPE_S = 1;
 /** a loop stopped with no envelope fades out this fast */
 const MIN_RELEASE_S = 0.03;
-const NOISE_SECONDS = 2;
+/** long enough that a slow random gate (birdsong, lapping water) doesn't audibly repeat as the buffer loops */
+const NOISE_SECONDS = 10;
 
 const dB = db => 10 ** (db / 20);
 

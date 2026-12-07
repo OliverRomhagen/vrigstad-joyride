@@ -197,12 +197,6 @@ export const SIMPLE_BOARDS = [
     },
   },
   {
-    id: 'blip',
-    name: 'Blip',
-    what: 'A short menu beep',
-    params: { ...BASE, pitch: 880, hold: 0.02, release: 0.05, cutoff: 4000 },
-  },
-  {
     id: 'thud',
     name: 'Thud',
     what: 'Something heavy landing',
