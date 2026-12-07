@@ -35,11 +35,14 @@ export function envelopePath({ attack, hold, release, level }, isLoop) {
   return line([[0, BOTTOM], [x(attack), top], [x(attack + holdS), top], ...fall]);
 }
 
-/** a biquad's loudness at `hz` (dB), as Web Audio builds it: a low- or high-pass takes its q in dB, a band-pass not */
+/**
+ * a biquad's loudness at `hz` (dB). The synth's resonance is a plain (linear) Q for every type: the player turns it
+ * into dB for Web Audio's low- and high-pass, which turns it back, so the curve is the textbook one on the linear Q
+ */
 function biquadDb(type, cutoff, q, hz) {
   const w0 = (2 * Math.PI * Math.min(cutoff, RATE / 2 - 1)) / RATE;
   const cos = Math.cos(w0);
-  const qLinear = type === FILTER.BANDPASS ? Math.max(q, 0.0001) : 10 ** (q / 20);
+  const qLinear = Math.max(q, 0.0001);
   const alpha = Math.sin(w0) / (2 * qLinear);
   let b;
   if (type === FILTER.HIGHPASS) b = [(1 + cos) / 2, -(1 + cos), (1 + cos) / 2];

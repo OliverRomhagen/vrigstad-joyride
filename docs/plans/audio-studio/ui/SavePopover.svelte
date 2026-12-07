@@ -15,6 +15,12 @@ let { what, items, currentName, empty, onsave, onload, ondelete, class: classNam
 const uid = $props.id();
 let name = $state('');
 let pop;
+let field;
+/** the row with the focused button goes: focus moves to the name field, so the keyboard keeps its place */
+function remove(itemName) {
+  ondelete(itemName);
+  field?.focus();
+}
 
 /** before it shows, so typing wins */
 function opened(e) {
@@ -50,7 +56,7 @@ const close = () => pop.hidePopover();
   >
     <label for="{uid}-name">Save the {what} as</label>
     <div class="save-row">
-      <input id="{uid}-name" type="text" bind:value={name} maxlength="60" autocomplete="off" required>
+      <input id="{uid}-name" type="text" bind:value={name} bind:this={field} maxlength="60" autocomplete="off" required>
       <button class="btn primary" type="submit">Save</button>
     </div>
   </form>
@@ -70,7 +76,7 @@ const close = () => pop.hidePopover();
             {item.name}
           </button>
           <span>{new Date(item.savedAt).toLocaleDateString()}</span>
-          <button class="icon" type="button" aria-label="Delete {item.name}" onclick={() => ondelete(item.name)}>
+          <button class="icon" type="button" aria-label="Delete {item.name}" onclick={() => remove(item.name)}>
             <Trash2 />
           </button>
         </li>

@@ -31,6 +31,9 @@ export const SEQ_STEP_COUNTS = [8, 16, 32];
 /** how far ahead the sequencer books its steps on the audio clock, and how often it looks (s, ms) */
 const SEQ_LOOKAHEAD_S = 0.12;
 const SEQ_TICK_MS = 25;
+/** the sequencer keeps a booked voice this long after its start, to cut it on Stop (s), and this many playhead marks */
+const SEQ_VOICE_KEEP_S = 4;
+const SEQ_BOOKED_MAX = 64;
 const steps = (count, on = []) => Array.from({ length: count }, (_, i) => on.includes(i));
 
 /** where Mutate's amount starts: each unlocked knob moves at most this share of its slider, a gentle nudge */
@@ -102,8 +105,6 @@ const BED_INPUTS = {
   [GAME_INPUT.SPEED]: 0.5,
   [GAME_INPUT.DAMAGE]: 0,
 };
-/** the distances a flat sound's context uses for the positional sounds around it (a sequence's lanes) (m) */
-const OTHER_DISTANCES = { referenceM: 10, maxM: 200 };
 
 /** where a knob's variation starts when its dice is switched on on the board: ± this share of its value */
 export const VARY_START = 0.1;
@@ -114,6 +115,15 @@ const sameSound = (a, b) =>
   JSON.stringify([a.modules, a.wires, a.isLoop, a.variation ?? []]) ===
   JSON.stringify([b.modules, b.wires, b.isLoop, b.variation ?? []]);
 const clone = v => structuredClone(v);
+/** JSON with every object's keys in order, so a sound back to its values reads the same whatever was renamed or moved */
+const stableJson = v =>
+  JSON.stringify(v, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : value,
+  );
+/** the longest distance a sound's own distances take (m) */
+const DISTANCE_MAX_M = 2000;
 /** a saved sound's id in the board menu, apart from the boards' own */
 export const SAVED = 'saved:';
 const NO_STORAGE =
@@ -202,6 +212,8 @@ export class Studio {
   takeNow = $state(-1);
   takePicked = $state(-1);
   #takeTimers = [];
+  /** the variation the open takes were rolled from: Keep reads their factors against it, in its order */
+  #takesVariation = [];
   /** the name of an edited sound a load just replaced, for the status line's word that Undo brings it back */
   #leftEdits = null;
   /** what each Simple section was before its switch turned it off, by title */
@@ -218,9 +230,9 @@ export class Studio {
   #bedVoices = [];
   /** made on the first Play: a browser starts sound only after a click or a key */
   player = $state.raw(null);
-  /** counts the plays that start a fresh reading of the meter's peak (a play, Play ×5, the sequence); not state, the
-   * meter looks at it every frame */
-  meterEpoch = 0;
+  /** counts the plays that start a fresh reading of the meter's peak (a play, Play ×5, the sequence): the meter starts
+   * drawing again on each */
+  meterEpoch = $state(0);
   voice = null;
   /** the Drive buttons and keys held down */
   pedals = $state({ gas: false, brake: false });
@@ -263,7 +275,7 @@ export class Studio {
   }
   /** the sound differs from how it was loaded or last saved */
   get isEdited() {
-    return JSON.stringify(this.patch) !== this.#base;
+    return stableJson(this.patch) !== this.#base;
   }
   get canUndo() {
     return this.undoDepth > 0;
@@ -289,8 +301,8 @@ export class Studio {
   }
 
   // ---------- undo and redo, the edited mark, and A/B ----------
-  /** the sound as it stands: what Undo, Revert and A/B keep and bring back */
-  #snapshot() {
+  /** the sound as it stands: what Revert and A/B keep and bring back */
+  #soundState() {
     return $state.snapshot({
       patch: this.patch,
       boardId: this.boardId,
@@ -300,14 +312,56 @@ export class Studio {
       originId: this.originId,
     });
   }
-  /** puts a kept sound back, whichever tab is open */
-  #restore(state) {
+  /**
+   * an Undo step: the sound, and what belongs to it, so Undo across a load brings it all back: its board layout, its
+   * locks, what "edited" compares with, and its A/B sides
+   */
+  #snapshot() {
+    return {
+      sound: this.#soundState(),
+      boardPos: $state.snapshot(this.boardPos),
+      locks: [...this.locks],
+      base: this.#base,
+      baseState: this.#baseState,
+      otherSide: this.#otherSide,
+      abSide: this.abSide,
+      switchedOff: { ...this.#switchedOff },
+    };
+  }
+  /** the synth's sliders still make this sound: no board edit has changed it */
+  #synthMatches() {
+    return (
+      this.isSynth &&
+      sameSound($state.snapshot(this.patch), buildSimplePatch(this.simple, $state.snapshot(this.patch.mix)))
+    );
+  }
+  /** puts a kept sound back, whichever tab is open; gives what was playing, for #resume */
+  #restoreSound(sound) {
+    const was = { looping: this.looping, repeat: this.repeat };
     this.stopAll(); // the sound it goes back to may be the other kind, loop or one-shot
-    Object.assign(this, structuredClone(state));
-    this.simpleChanged = this.isSynth && !sameSound($state.snapshot(this.patch), buildSimplePatch(this.simple));
+    Object.assign(this, structuredClone(sound));
+    this.simpleChanged = this.isSynth && !this.#synthMatches();
     this.changed.clear();
     this.closeTakes();
-    this.#applyDistance();
+    return was;
+  }
+  #restore(step) {
+    const was = this.#restoreSound(step.sound);
+    this.boardPos = clone(step.boardPos);
+    this.locks.clear();
+    for (const key of step.locks) this.locks.add(key);
+    this.#base = step.base;
+    this.#baseState = step.baseState;
+    this.#otherSide = step.otherSide;
+    this.abSide = step.abSide;
+    this.#switchedOff = { ...step.switchedOff };
+    return was;
+  }
+  /** after a sound came back: a loop or Repeat that was playing goes on, a one-shot plays once */
+  #resume({ looping, repeat }) {
+    if (looping && this.patch.isLoop) this.play();
+    else if (repeat && !this.patch.isLoop) this.toggleRepeat();
+    else this.audition();
   }
   #setDepths() {
     this.undoDepth = this.#history.length;
@@ -323,37 +377,38 @@ export class Studio {
   undo() {
     if (!this.#history.length) return;
     this.#future.push(this.#snapshot());
-    this.#restore(this.#history.pop());
+    const was = this.#restore(this.#history.pop());
     this.#setDepths();
     this.edited(`Back one step${this.#history.length ? ` (${this.#history.length} more)` : ''}. Redo with Shift.`);
-    this.audition();
+    this.#resume(was);
   }
   redo() {
     if (!this.#future.length) return;
     this.#history.push(this.#snapshot());
-    this.#restore(this.#future.pop());
+    const was = this.#restore(this.#future.pop());
     this.#setDepths();
     this.edited('Forward one step.');
-    this.audition();
+    this.#resume(was);
   }
   /** a drag of a slider or knob: one step for Undo, taken as it starts; released() ends it */
   #startDrag() {
     if (this.#dragging) return;
     this.#dragging = true;
     this.remember();
+    this.closeTakes(); // takes were rolled from the sound before the drag
   }
   /** what "edited" compares against from now on: the sound as it is (after a load or a save) */
   #setBase() {
-    this.#baseState = this.#snapshot();
-    this.#base = JSON.stringify(this.#baseState.patch);
+    this.#baseState = this.#soundState();
+    this.#base = stableJson(this.#baseState.patch);
   }
   /** back to the sound as it was loaded or last saved, as one step for Undo */
   revert() {
     if (!this.#baseState || !this.isEdited) return;
     this.remember();
-    this.#restore(this.#baseState);
+    const was = this.#restoreSound(this.#baseState);
     this.edited('Back to the sound as it was loaded. Undo brings your edits back.');
-    this.audition();
+    this.#resume(was);
   }
   /**
    * A/B: swaps the sound for the other side and plays it, to judge which is better by ear. A starts as the sound as
@@ -362,20 +417,22 @@ export class Studio {
   toggleAB() {
     const other = this.#otherSide ?? this.#baseState;
     if (!other) return;
-    const wasLooping = this.looping;
-    this.#otherSide = this.#snapshot();
-    this.#restore(other);
+    this.#otherSide = this.#soundState();
+    const was = this.#restoreSound(other);
     this.abSide = this.abSide === SIDE.A ? SIDE.B : SIDE.A;
     this.edited(
       this.abSide === SIDE.A ? 'Hearing A, the reference. B (or the key) goes back.' : 'Hearing B, your version.',
     );
-    if (wasLooping && this.patch.isLoop) this.play();
-    else this.audition();
+    this.#resume(was);
   }
   /** the sound you hear becomes A, the reference, and you go on changing it as B */
   keepAsA() {
-    this.#otherSide = this.#snapshot();
-    this.abSide = SIDE.B;
+    // on A, the sound heard already is A, and B waits as it was: nothing to keep
+    if (this.abSide === SIDE.A) {
+      this.status = 'This is A already. B, waiting, is kept as it was.';
+      return;
+    }
+    this.#otherSide = this.#soundState();
     this.status = 'Kept as A. Change it, then A/B compares with this.';
   }
 
@@ -384,6 +441,7 @@ export class Studio {
     if (status !== undefined) this.status = status;
     this.copied = false;
     this.copyText = '';
+    this.closeTakes(); // takes were rolled from the sound before the change
     if (this.looping && !this.syncLoop()) this.restart();
   }
 
@@ -410,7 +468,9 @@ export class Studio {
     this.play();
   }
   stopAll() {
-    this.voice?.stop();
+    // a loop lets its release fall; a one-shot, which stop() leaves alone, is cut, so it doesn't ring over what comes next
+    if (this.voice?.isLoop) this.voice.stop();
+    else this.voice?.cancel();
     this.voice = null;
     this.looping = false;
     this.repeat = false;
@@ -444,30 +504,31 @@ export class Studio {
     this.#stopBed();
     if (wasOn) this.#startBed();
   }
-  /** the distances in use: the sound's own when it is placed in the world, a neighbour's when it is flat */
+  /** the sound's own distances when it is placed in the world; null when it is flat, heard the same everywhere */
   get distances() {
     const mix = this.patch.mix;
-    return mix.positional ? { referenceM: mix.referenceM, maxM: mix.maxM } : OTHER_DISTANCES;
+    return mix.positional ? { referenceM: mix.referenceM, maxM: mix.maxM } : null;
   }
   setDistance(m) {
     this.context.distanceM = m;
     this.#applyDistance();
   }
   #applyDistance() {
-    const { referenceM, maxM } = this.distances;
-    this.player?.setDistance(this.context.distanceM, referenceM, maxM);
+    this.player?.setDistance(this.context.distanceM);
   }
   /** a positional sound's own distances (format fields): full within the first, stopped past the second (m) */
   setReferenceM(m) {
+    if (!Number.isFinite(m) || m <= 0) return;
     this.remember();
-    this.patch.mix.referenceM = Math.max(1, Math.round(m));
+    this.patch.mix.referenceM = Math.min(DISTANCE_MAX_M, Math.max(1, Math.round(m)));
     if (this.patch.mix.maxM < this.patch.mix.referenceM) this.patch.mix.maxM = this.patch.mix.referenceM;
     this.#applyDistance();
     this.edited();
   }
   setMaxM(m) {
+    if (!Number.isFinite(m) || m <= 0) return;
     this.remember();
-    this.patch.mix.maxM = Math.max(this.patch.mix.referenceM, Math.round(m));
+    this.patch.mix.maxM = Math.min(DISTANCE_MAX_M, Math.max(this.patch.mix.referenceM, Math.round(m)));
     this.#applyDistance();
     this.edited();
   }
@@ -502,6 +563,7 @@ export class Studio {
       setTimeout(() => (this.takeNow = -1), (start + TAKE_COUNT * step - player.ctx.currentTime) * 1000),
     );
     this.takes = list;
+    this.#takesVariation = patch.variation ?? [];
     this.takePicked = -1;
     this.status = `Playing ${TAKE_COUNT} takes: click one to hear it again, and Keep makes it the sound.`;
   }
@@ -524,21 +586,24 @@ export class Studio {
     const take = this.takes?.[this.takePicked];
     if (!take) return;
     this.remember();
-    const variation = $state.snapshot(this.patch.variation ?? []);
-    if (this.isSynth && !this.simpleChanged) {
+    // the variation the takes were rolled from, whose order their factors follow
+    const variation = this.#takesVariation;
+    if (this.#synthMatches()) {
       const done = new Set();
       variation.forEach((v, i) => {
         const spec = SIMPLE_KNOBS.find(k => k.key === v.group);
         if (!spec || done.has(v.group)) return;
         done.add(v.group);
-        this.simple[v.group] = Math.min(spec.max, Math.max(spec.min, this.simple[v.group] * take.factors[i]));
+        const value = this.simple[v.group] * take.factors[i];
+        if (Number.isFinite(value)) this.simple[v.group] = Math.min(spec.max, Math.max(spec.min, value));
       });
       this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
     } else {
       for (const v of variation) {
         const m = this.patch.modules[v.module];
         const field = m && MODULE_KINDS[m.kind].knobs[v.knob]?.field;
-        if (field) m[field] = take.modules[v.module][field];
+        const value = field && take.modules[v.module]?.[field];
+        if (Number.isFinite(value)) m[field] = value;
       }
     }
     const n = this.takePicked + 1;
@@ -559,9 +624,10 @@ export class Studio {
     this.remember();
     const all = this.patch.variation ?? [];
     const was = all.find(v => v.module === module && v.knob === knob);
-    const rest = all.filter(v => v !== was);
-    // a knob that already varies keeps its group, so the synth's two tones still move together
-    const variation = share > 0 ? [...rest, { ...was, module, knob, share }] : rest;
+    // a knob that already varies keeps its group (the synth's two tones move together) and its place in the list
+    const entry = { ...was, module, knob, share };
+    const variation =
+      share <= 0 ? all.filter(v => v !== was) : was ? all.map(v => (v === was ? entry : v)) : [...all, entry];
     if (variation.length) this.patch.variation = variation;
     else delete this.patch.variation;
     this.edited(
@@ -621,11 +687,19 @@ export class Studio {
     const ctx = this.#ensurePlayer().ctx;
     this.#startBed();
     this.meterEpoch++;
-    const seq = { next: ctx.currentTime + 0.05, step: 0, booked: [], timer: 0, frame: 0 };
+    const seq = { next: ctx.currentTime + 0.05, step: 0, booked: [], voices: [], timer: 0, frame: 0 };
     this.#seq = seq;
     this.seqPlaying = true;
     const book = () => {
       const { stepMs, count, lanes } = this.sequence;
+      // a background tab slows the timer while the audio clock runs on: skip the steps missed, don't play them at once
+      if (seq.next < ctx.currentTime) {
+        const missed = Math.ceil((ctx.currentTime - seq.next) / (stepMs / 1000));
+        seq.next += missed * (stepMs / 1000);
+        seq.step += missed;
+      }
+      seq.voices = seq.voices.filter(v => v.at > ctx.currentTime - SEQ_VOICE_KEEP_S);
+      if (seq.booked.length > SEQ_BOOKED_MAX) seq.booked.splice(0, seq.booked.length - SEQ_BOOKED_MAX);
       while (seq.next < ctx.currentTime + SEQ_LOOKAHEAD_S) {
         const step = seq.step % count;
         for (const lane of lanes) {
@@ -635,6 +709,7 @@ export class Studio {
           const voice = this.player.play(patch, $state.snapshot(this.inputs), seq.next);
           // a loop in a lane plays for its step, then lets go
           if (patch.isLoop) voice.stop(seq.next + stepMs / 1000);
+          seq.voices.push({ voice, at: seq.next });
         }
         seq.booked.push({ at: seq.next, step });
         seq.next += stepMs / 1000;
@@ -658,6 +733,8 @@ export class Studio {
     if (!seq) return;
     clearInterval(seq.timer);
     cancelAnimationFrame(seq.frame);
+    // what is booked ahead, or still ringing, stops with it
+    for (const { voice } of seq.voices) voice.cancel();
     this.#seq = null;
     this.seqPlaying = false;
     this.seqStep = -1;
@@ -774,7 +851,8 @@ export class Studio {
       this.simple = simple;
       this.simpleId = boardId;
     }
-    this.simpleChanged = false;
+    // a saved synth sound may carry board edits its sliders can't show
+    this.simpleChanged = isSynth && !this.#synthMatches();
     this.changed.clear();
     this.closeTakes();
     this.#switchedOff = {};
@@ -802,7 +880,9 @@ export class Studio {
   stepSound(by) {
     const ids = this.soundIds;
     const at = ids.indexOf(this.boardId);
-    this.loadBoard(ids[(at + by + ids.length) % ids.length]);
+    // from a sound the list doesn't hold (the empty patch, a deleted saved sound): the first or the last
+    const next = at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length;
+    this.loadBoard(ids[next]);
     this.audition();
   }
   /** the status line's word after a load replaced an edited sound: nothing is lost, Undo brings it back */
@@ -829,7 +909,7 @@ export class Studio {
   async save(name) {
     const clean = name.trim();
     if (!clean) return;
-    const synthOwn = this.isSynth && !this.simpleChanged;
+    const synthOwn = this.#synthMatches();
     try {
       await saveSound({
         name: clean,
@@ -1040,12 +1120,20 @@ export class Studio {
 
   // ---------- the mix ----------
   setBus(bus) {
+    this.remember();
     this.patch.mix.bus = bus;
+    this.edited();
   }
   setPriority(priority) {
+    this.remember();
     this.patch.mix.priority = priority;
+    this.edited();
   }
+  /** the level's fader: one step for Undo per drag, as a knob's */
   setLevel(db) {
+    this.#startDrag();
+    this.copied = false;
+    this.copyText = '';
     this.patch.mix.gainDb = db;
     this.voice?.setLevel(db);
   }

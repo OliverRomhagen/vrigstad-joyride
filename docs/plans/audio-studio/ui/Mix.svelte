@@ -1,5 +1,6 @@
 <!-- The mix strip: what a sound is to the game's mix. Only the level changes what this page plays. -->
 <script>
+import { GUIDE_PART } from '../guide.js';
 import { BUS } from '../kinds.js';
 import Help from './Help.svelte';
 
@@ -19,7 +20,7 @@ let priorities = $derived(
 );
 </script>
 
-<div class="mix-bar" data-guide="mix">
+<div class="mix-bar" data-guide={GUIDE_PART.MIX}>
   <details open={studio.mixOpen} ontoggle={e => (studio.mixOpen = e.currentTarget.open)}>
     <summary>
       Mix: {mix.bus} · {mix.priority} {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB
@@ -48,6 +49,7 @@ let priorities = $derived(
           value={mix.gainDb}
           style="--p: {(mix.gainDb + 24) / 30}"
           oninput={e => studio.setLevel(Number(e.currentTarget.value))}
+          onchange={() => studio.released()}
         >
         <output for="level">{mix.gainDb} dB</output>
       </span>

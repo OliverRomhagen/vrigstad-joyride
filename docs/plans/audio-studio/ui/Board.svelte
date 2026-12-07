@@ -6,6 +6,7 @@
 -->
 <script>
 import { cablePath, defaultPositions, HEAD_H, heightOf, NODE_W, OUT_Y, PAD, ROW_H, socketsOf } from '../board.js';
+import { GUIDE_PART } from '../guide.js';
 import { MODULE_KINDS, OUT, OUTPUT } from '../kinds.js';
 import { ordered, wireRefusal } from '../logic.js';
 import AddModule from './AddModule.svelte';
@@ -169,7 +170,7 @@ const isPlugged = (name, socket) =>
   <AddModule {studio} />
 </div>
 <div class="board-area">
-  <div class="board-wrap" data-guide="board">
+  <div class="board-wrap" data-guide={GUIDE_PART.BOARD}>
     <div class={['board', { wiring: loose }]} bind:this={board} style="width: {size.w}px; height: {size.h}px">
       <svg class="cables" width={size.w} height={size.h} aria-hidden="true">
         {#each cables as cable (cable.key)}

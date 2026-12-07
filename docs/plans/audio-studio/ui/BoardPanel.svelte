@@ -7,6 +7,7 @@
 import LogOut from '@lucide/svelte/icons/log-out';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import X from '@lucide/svelte/icons/x';
+import { GUIDE_PART } from '../guide.js';
 import { CONTROL_ICONS } from '../icons.js';
 import { MODULE_KINDS, OUT } from '../kinds.js';
 import Choice from './Choice.svelte';
@@ -39,7 +40,11 @@ const focusName = el => {
 </script>
 
 <!-- with nothing picked the panel steps aside on a wide board, so the patch gets the room; the phone keeps it -->
-<aside class={['board-panel', { empty: !studio.selected }]} aria-label="The module’s knobs" data-guide="panel">
+<aside
+  class={['board-panel', { empty: !studio.selected }]}
+  aria-label="The module’s knobs"
+  data-guide={GUIDE_PART.PANEL}
+>
   {#if studio.selected}
     <button
       class="icon panel-close"

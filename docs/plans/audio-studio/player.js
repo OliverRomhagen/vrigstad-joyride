@@ -274,9 +274,13 @@ class Voice {
     for (const { m, shape } of this.envelopes) {
       const release = knobValue(m, KNOB.RELEASE_S);
       longest = Math.max(longest, release);
-      shape.offset.cancelScheduledValues(now);
-      // a stop ahead of time finds the envelope at its top, where a loop holds it
-      shape.offset.setValueAtTime(later ? 1 : shape.offset.value, now);
+      // hold the envelope where it is at the stop, its attack kept when the stop is booked before the attack ends;
+      // a browser without cancelAndHoldAtTime finds a later stop at the top, where a loop holds it
+      if (shape.offset.cancelAndHoldAtTime) shape.offset.cancelAndHoldAtTime(now);
+      else {
+        shape.offset.cancelScheduledValues(now);
+        shape.offset.setValueAtTime(later ? 1 : shape.offset.value, now);
+      }
       shape.offset.setTargetAtTime(0, now, Math.max(release, MIN_RELEASE_S) / 5);
     }
     // what no envelope holds (a siren without one) fades with the longest release
@@ -398,17 +402,13 @@ export class Player {
     this.bus = new GainNode(ctx, { gain: 1 });
     this.volume = new GainNode(ctx, { gain: 0.5 });
     this.bus.connect(this.volume);
-    this.placed = new GainNode(ctx, { gain: 1 });
-    this.distance = new GainNode(ctx, { gain: 1 });
-    this.air = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: AIR_TOP_HZ, Q: 0 });
-    this.placed.connect(this.distance).connect(this.air).connect(this.volume);
+    /** how far away the context puts positional sounds (m); each one fades by its own distances */
+    this.distanceM = 0;
+    this.#placed = new Set();
     this.beds = new GainNode(ctx, { gain: dB(BED_DB) });
     this.beds.connect(this.volume);
     this.meter = 'createAnalyser' in ctx ? new AnalyserNode(ctx, { fftSize: 2048 }) : null;
-    if (this.meter) {
-      this.bus.connect(this.meter);
-      this.placed.connect(this.meter);
-    }
+    if (this.meter) this.bus.connect(this.meter);
     this.#meterData = new Float32Array(this.meter?.fftSize ?? 0);
     this.#outData = new Float32Array(1024);
     // a WaveShaper clips what reaches ±1 at its input, so the curve spans ±1 and the volume keeps a patch inside it
@@ -421,10 +421,56 @@ export class Player {
 
   /** starts a patch now (or at `at`); the game inputs are shares from 0 to 1 */
   play(patch, inputs = {}, at = this.ctx.currentTime + 0.01) {
-    const voice = new Voice(this.ctx, patch, patch.mix?.positional ? this.placed : this.bus, inputs, Math.random);
+    const place = patch.mix?.positional ? this.#place(patch.mix) : null;
+    const voice = new Voice(this.ctx, patch, place?.input ?? this.bus, inputs, Math.random);
     voice.lastShare = inputs;
     voice.start(at);
+    // its way out is let go once the voice has ended (a voice with no sources plays nothing, so it goes at once)
+    if (place) {
+      if (voice.sources.length) voice.sources[0].addEventListener('ended', () => this.#forget(place));
+      else this.#forget(place);
+    }
     return voice;
+  }
+
+  #placed;
+  /**
+   * a positional sound's own way out: metered as it is, then quieter by its own distances and duller, as through air,
+   * at the context's distance. Each sound has its own, so a crash heard to 400 m and a pop silent past 60 m each fade
+   * as they should in one sequence
+   */
+  #place(mix) {
+    const input = new GainNode(this.ctx, { gain: 1 });
+    // Q in dB for a low-pass: -3 dB is a plain, flat roll-off with no bump at the cutoff
+    const place = {
+      input,
+      gain: new GainNode(this.ctx, { gain: 1 }),
+      air: new BiquadFilterNode(this.ctx, { type: 'lowpass', frequency: AIR_TOP_HZ, Q: -3 }),
+      referenceM: mix.referenceM ?? 1,
+      maxM: mix.maxM ?? Number.POSITIVE_INFINITY,
+    };
+    input.connect(place.gain).connect(place.air).connect(this.volume);
+    if (this.meter) input.connect(this.meter);
+    this.#setPlace(place, 0);
+    this.#placed.add(place);
+    return place;
+  }
+  #forget(place) {
+    this.#placed.delete(place);
+    place.input.disconnect();
+    place.air.disconnect();
+  }
+  #setPlace(place, glideS) {
+    const now = this.ctx.currentTime;
+    const gain = falloffGain(this.distanceM, place.referenceM, place.maxM);
+    const hz = AIR_TOP_HZ * 0.5 ** (this.distanceM / AIR_HALF_M);
+    if (glideS) {
+      place.gain.gain.setTargetAtTime(gain, now, glideS);
+      place.air.frequency.setTargetAtTime(hz, now, glideS);
+    } else {
+      place.gain.gain.value = gain;
+      place.air.frequency.value = hz;
+    }
   }
 
   #meterData;
@@ -460,11 +506,10 @@ export class Player {
     return voice;
   }
 
-  /** puts positional sounds `distanceM` away: quieter by the sound's own distances, and duller, as through air */
-  setDistance(distanceM, referenceM, maxM) {
-    const now = this.ctx.currentTime;
-    this.distance.gain.setTargetAtTime(falloffGain(distanceM, referenceM, maxM), now, GLIDE_S);
-    this.air.frequency.setTargetAtTime(AIR_TOP_HZ * 0.5 ** (distanceM / AIR_HALF_M), now, GLIDE_S);
+  /** puts positional sounds `distanceM` away, the playing ones too: each quieter by its own distances, and duller */
+  setDistance(distanceM) {
+    this.distanceM = distanceM;
+    for (const place of this.#placed) this.#setPlace(place, GLIDE_S);
   }
 
   setVolume(share) {

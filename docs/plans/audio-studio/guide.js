@@ -3,86 +3,103 @@
 // which go deeper on one part.
 import { MODE } from './studio.svelte.js';
 
+/** each part's name, as its note's id and as `data-guide` on the part in the markup: one string, two places */
+export const GUIDE_PART = {
+  TABS: 'tabs',
+  SOUND: 'sound',
+  MIX: 'mix',
+  CONTEXT: 'context',
+  INPUTS: 'inputs',
+  SECTIONS: 'sections',
+  BOARD: 'board',
+  PANEL: 'panel',
+  LANES: 'lanes',
+  DECK: 'deck',
+  TAKES: 'takes',
+  MUTATE: 'mutate',
+  METER: 'meter',
+};
+
 const ALL = Object.values(MODE);
 const ONE_SOUND = [MODE.SIMPLE, MODE.BOARD];
 
 /** each part: the tabs it shows in (and `needsInputs`: only for a sound that reads the game), its name, and one or two sentences on what it is for */
 export const GUIDE = [
   {
-    id: 'tabs',
+    id: GUIDE_PART.TABS,
     modes: ALL,
     title: 'Tabs',
     text: 'Simple tunes a sound with sliders, Board builds it from modules and cables, Sequence plays sounds together in time. Keys 1, 2 and 3.',
   },
   {
-    id: 'sound',
+    id: GUIDE_PART.SOUND,
     modes: ALL,
     title: 'The sound',
     text: 'Pick one, or step with the arrows. “edited” goes back to it as loaded; A | B plays that against yours, and the pin keeps yours as the new A.',
   },
   {
-    id: 'mix',
+    id: GUIDE_PART.MIX,
     modes: ONE_SOUND,
     title: 'Mix',
     text: 'Its group and priority in the game’s mix, and its level. Only the level changes what you hear here.',
   },
   {
-    id: 'context',
+    id: GUIDE_PART.CONTEXT,
     modes: ALL,
     title: 'Context',
     text: 'Hear it as a player will: under your engine or a siren, and further away.',
   },
   {
-    id: 'inputs',
+    id: GUIDE_PART.INPUTS,
     modes: ALL,
     needsInputs: true,
     title: 'Game inputs',
     text: 'For a sound that follows the game, as the engine does: move revs, throttle and speed by hand, or pick Drive and hold W.',
   },
   {
-    id: 'sections',
+    id: GUIDE_PART.SECTIONS,
     modes: [MODE.SIMPLE],
     title: 'Sections',
     text: 'Each part of the synth, top to bottom as they shape the sound. The switch turns the optional ones on and off; the pictures redraw as you drag.',
   },
   {
-    id: 'board',
+    id: GUIDE_PART.BOARD,
     modes: [MODE.BOARD],
     title: 'The board',
     text: 'Modules as cards, cables between them. Drag from an output (right) to a socket (left) to wire; click a card for its knobs.',
   },
   {
-    id: 'panel',
+    id: GUIDE_PART.PANEL,
     modes: [MODE.BOARD],
     title: 'The panel',
     text: 'The module you picked: every knob, a lock that keeps Mutate off it, and a dice that varies it on each play.',
   },
   {
-    id: 'lanes',
+    id: GUIDE_PART.LANES,
     modes: [MODE.SEQUENCE],
     title: 'Lanes',
     text: 'Each lane is a sound and the steps it plays on: light a step. “This sound” is the one you are editing, as it is now. Save keeps the sequence.',
   },
   {
-    id: 'deck',
+    id: GUIDE_PART.DECK,
     modes: ALL,
     title: 'Deck',
     text: 'Play, or Stop while something goes on (Space). Repeat plays a one-shot again and again, with its pause under the arrow; ∞ makes it a loop.',
   },
   {
-    id: 'takes',
+    id: GUIDE_PART.TAKES,
     modes: ONE_SOUND,
     title: '×5',
     text: 'Five plays in a row, each varied. Click a take to hear it again; Keep makes it the sound.',
   },
   {
-    id: 'mutate',
+    id: GUIDE_PART.MUTATE,
     modes: ONE_SOUND,
     title: 'Mutate and Undo',
     text: 'Mutate moves every unlocked knob a random step, up to its amount. Undo steps back, up to 50 times; with Shift it steps forward.',
   },
   {
-    id: 'meter',
+    id: GUIDE_PART.METER,
     modes: ALL,
     title: 'Meter',
     text: 'The wave, the sound’s length, and its loudest moment since Play, before your volume: gold when the output had to squash it.',

@@ -2756,3 +2756,31 @@ button.tag {
 .phone ~ .states .guide {
   max-height: 30vh;
 }
+
+/* the window over the guide card, where a middle-width screen makes them meet: the studio is what you work in */
+.win {
+  z-index: 3;
+}
+/* below 900 px the card would sit beside or under the window: the guide folds to its title */
+@media (max-width: 900px) {
+  .states .guide,
+  .states .guide-lead {
+    display: none;
+  }
+}
+/* a phone: the section switches and question marks big enough for a thumb */
+.drawer .sec-head .power,
+.drawer .sec-head .help {
+  width: 44px;
+  height: 44px;
+}
+/* clipping said in words beside the gold number, not by colour alone */
+.scope-wrap .clip-mark {
+  margin-left: 3px;
+  color: var(--gold);
+  font-weight: 700;
+}
+/* the open tab beside "Guide", dark enough to read on the light card */
+.states h1 span {
+  color: #5f6561;
+}

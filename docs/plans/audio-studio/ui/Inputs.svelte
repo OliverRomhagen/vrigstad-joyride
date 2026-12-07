@@ -6,6 +6,7 @@
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Gauge from '@lucide/svelte/icons/gauge';
 import OctagonMinus from '@lucide/svelte/icons/octagon-minus';
+import { GUIDE_PART } from '../guide.js';
 import { GAME_INPUT } from '../kinds.js';
 import { DRIVE } from '../studio.svelte.js';
 import Help from './Help.svelte';
@@ -27,7 +28,7 @@ const press = which => e => {
 const lift = which => () => studio.pedal(which, false);
 </script>
 
-<div class={['inputs', { following: studio.driving }]} data-guide="inputs">
+<div class={['inputs', { following: studio.driving }]} data-guide={GUIDE_PART.INPUTS}>
   <header>
     <button
       class="fold"

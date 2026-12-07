@@ -5,6 +5,7 @@
 <script>
 import ChevronDown from '@lucide/svelte/icons/chevron-down';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
+import { GUIDE_PART } from '../guide.js';
 import { fmt, TAPER } from '../logic.js';
 import { KEYS } from '../studio.svelte.js';
 import Control from './Control.svelte';
@@ -23,7 +24,7 @@ const STEPS = [
 const AMOUNT = { min: 0.01, max: 1, taper: TAPER.LINEAR, unit: '%' };
 </script>
 
-<div class="mutate" data-guide="mutate">
+<div class="mutate" data-guide={GUIDE_PART.MUTATE}>
   <button
     class="btn mutate-go"
     type="button"

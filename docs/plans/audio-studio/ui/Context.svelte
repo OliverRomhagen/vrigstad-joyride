@@ -4,7 +4,7 @@
   drawn as a curve with where you stand on it.
 -->
 <script>
-import { fmt } from '../logic.js';
+import { GUIDE_PART } from '../guide.js';
 import { falloffPath, PICTURE } from '../pictures.js';
 import { BED } from '../studio.svelte.js';
 import Help from './Help.svelte';
@@ -15,16 +15,23 @@ const uid = $props.id();
 /** the distance slider squares its travel, so the near metres, where most of the change is, get the room */
 const TRAVEL = 1000;
 let mix = $derived(studio.patch.mix);
+/** a flat sound has no distances of its own: the slider then reaches as far as most placed sounds carry (m) */
+const FLAT_RANGE_M = 200;
 let distances = $derived(studio.distances);
 /** the slider reaches a little past where the sound goes silent, so you can hear it stop */
-let rangeM = $derived(Math.max(20, Math.round(distances.maxM * 1.1)));
+let rangeM = $derived(distances ? Math.max(20, Math.round(distances.maxM * 1.1)) : FLAT_RANGE_M);
 let distanceM = $derived(Math.min(studio.context.distanceM, rangeM));
 let bed = $derived(Object.values(BED).find(b => b.id === studio.context.bed) ?? BED.NONE);
-let gone = $derived(mix.positional && distanceM >= distances.maxM);
+let gone = $derived(!!distances && distanceM >= distances.maxM);
+/** a number field shows what the studio kept, which may differ from what was typed (clamped, or refused when empty) */
+const keep = (field, set, kept) => {
+  set(Number(field.value));
+  field.value = String(kept());
+};
 const metres = m => (m < 10 ? `${m.toFixed(1)} m` : `${Math.round(m)} m`);
 </script>
 
-<div class="mix-bar context-bar" data-guide="context">
+<div class="mix-bar context-bar" data-guide={GUIDE_PART.CONTEXT}>
   <details open={studio.contextOpen} ontoggle={e => (studio.contextOpen = e.currentTarget.open)}>
     <summary>
       Context: {bed.label.toLowerCase()} · {metres(distanceM)}{mix.positional ? '' : ' (this sound is flat)'}
@@ -72,9 +79,14 @@ const metres = m => (m < 10 ? `${m.toFixed(1)} m` : `${Math.round(m)} m`);
             id="{uid}-ref"
             type="number"
             min="1"
-            max="1000"
+            max="2000"
             value={mix.referenceM}
-            onchange={e => studio.setReferenceM(Number(e.currentTarget.value))}
+            onchange={e =>
+              keep(
+                e.currentTarget,
+                m => studio.setReferenceM(m),
+                () => mix.referenceM,
+              )}
           >
           m
         </span>
@@ -86,15 +98,19 @@ const metres = m => (m < 10 ? `${m.toFixed(1)} m` : `${Math.round(m)} m`);
             min={mix.referenceM}
             max="2000"
             value={mix.maxM}
-            onchange={e => studio.setMaxM(Number(e.currentTarget.value))}
+            onchange={e =>
+              keep(
+                e.currentTarget,
+                m => studio.setMaxM(m),
+                () => mix.maxM,
+              )}
           >
           m
         </span>
       {:else}
         <p class="context-note">
           This sound is flat, heard the same everywhere, as your own car and the menus are: distance moves only the
-          sounds placed in the world, such as a sequence's crash or siren ({fmt(distances.referenceM, 'm')} to
-          {fmt(distances.maxM, 'm')}).
+          sounds placed in the world, such as a sequence's crash or siren, each by its own distances.
         </p>
       {/if}
     </div>

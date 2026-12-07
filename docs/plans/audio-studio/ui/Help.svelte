@@ -1,6 +1,6 @@
 <!--
   A question mark that opens a short note beside it, with the browser's own popover: it opens and closes (Esc, a
-  click outside) with no script. The title is the fallback where popovers aren't supported. The note is one of
+  click outside) with no script. No title: a screen reader would read the whole note on every focus. The note is one of
   help.js's (`key`), or given in place (`label` and `text`, as a Simple section's own line).
 -->
 <script>
@@ -15,14 +15,7 @@ let id = $derived(key ? `help-${key}` : `help-${uid}`);
 let parts = $derived(note.html.split(/<b>(.*?)<\/b>/));
 </script>
 
-<button
-  type="button"
-  class="help"
-  popovertarget={id}
-  aria-label="Help: {note.label}"
-  title={parts.join('')}
-  style="anchor-name: --{id}"
->
+<button type="button" class="help" popovertarget={id} aria-label="Help: {note.label}" style="anchor-name: --{id}">
   <CircleHelp size="1em" />
 </button>
 <div {id} popover="auto" class="help-pop" style="position-anchor: --{id}">

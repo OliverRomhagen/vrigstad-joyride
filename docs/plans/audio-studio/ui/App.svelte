@@ -19,7 +19,7 @@ import Volume2 from '@lucide/svelte/icons/volume-2';
 import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
 import { BOARDS } from '../boards.js';
-import { GUIDE } from '../guide.js';
+import { GUIDE, GUIDE_PART } from '../guide.js';
 import { SIMPLE_BOARDS } from '../simple.js';
 import { CONTROL_STYLE, KEYS, MODE, SAVED, SIDE } from '../studio.svelte.js';
 import Board from './Board.svelte';
@@ -70,13 +70,19 @@ const showLit = id => el => {
 function pointGuide(e) {
   guidePart = e.target.closest?.('[data-guide]')?.dataset.guide ?? null;
 }
-/** typing a name: the keys are the field's, not the studio's */
-const isTyping = e => !!e.target.matches?.('textarea, input[type="text"], [contenteditable="true"]');
+/** typing in a field (a name, a number of metres): the keys are the field's, not the studio's */
+const isTyping = e =>
+  !!e.target.matches?.(
+    'textarea, input:not([type="range"], [type="checkbox"], [type="radio"]), [contenteditable="true"]',
+  );
+/** a focused menu: its letters jump through its options and Space opens it, so the studio leaves them alone */
+const isPicking = e => !!e.target.matches?.('select');
 
 /** the studio's keys (KEYS), from anywhere but a text field */
 function studioKey(e) {
   if (isTyping(e) || e.altKey) return;
   const key = e.key.toLowerCase();
+  if (isPicking(e) && !e.metaKey && !e.ctrlKey) return;
   if (e.metaKey || e.ctrlKey) {
     if (key === KEYS.UNDO.key) {
       e.preventDefault();
@@ -94,7 +100,7 @@ function studioKey(e) {
   } else if (key === KEYS.REPEAT.key) {
     if (!studio.patch.isLoop && studio.mode !== MODE.SEQUENCE) studio.toggleRepeat();
   } else if (key === KEYS.MUTATE.key) studio.mutate();
-  else if (key === KEYS.LOOP.key) studio.setLoop(!studio.patch.isLoop);
+  else if (key === KEYS.LOOP.key && studio.mode !== MODE.SEQUENCE) studio.setLoop(!studio.patch.isLoop);
   else if (key === KEYS.TAKES.key) studio.playTakes();
   else if (key === KEYS.AB.key && studio.mode !== MODE.SEQUENCE) studio.toggleAB();
   else if (key === KEYS.SIMPLE.key) studio.switchMode(MODE.SIMPLE);
@@ -171,7 +177,7 @@ const selectAll = el => {
         </button>
       </div>
 
-      <div class="mode-tabs" role="tablist" aria-label="How to build the sound" data-guide="tabs">
+      <div class="mode-tabs" role="tablist" aria-label="How to build the sound" data-guide={GUIDE_PART.TABS}>
         {#each TABS as tab (tab.mode)}
           <button
             type="button"
@@ -209,7 +215,7 @@ const selectAll = el => {
         <Help key="tabs" />
       </div>
 
-      <div class="toolbar" data-guide="sound">
+      <div class="toolbar" data-guide={GUIDE_PART.SOUND}>
         <!-- the sound menu, with arrows to step through it as a synth's preset browser does -->
         <div class="patch-pick">
           <button
@@ -367,7 +373,11 @@ const selectAll = el => {
       {/if}
       <div
         class="rack"
-        data-guide={studio.mode === MODE.SIMPLE ? 'sections' : studio.mode === MODE.SEQUENCE ? 'lanes' : null}
+        data-guide={studio.mode === MODE.SIMPLE
+          ? GUIDE_PART.SECTIONS
+          : studio.mode === MODE.SEQUENCE
+            ? GUIDE_PART.LANES
+            : null}
       >
         {#if studio.mode === MODE.SIMPLE}
           <Simple {studio} />

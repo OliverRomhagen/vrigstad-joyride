@@ -11,6 +11,7 @@ import Play from '@lucide/svelte/icons/play';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Square from '@lucide/svelte/icons/square';
 import Undo2 from '@lucide/svelte/icons/undo-2';
+import { GUIDE_PART } from '../guide.js';
 import { fmt, TAPER } from '../logic.js';
 import { KEYS, MODE, REPEAT_GAP_MAX_S } from '../studio.svelte.js';
 import Control from './Control.svelte';
@@ -27,7 +28,7 @@ let isLoop = $derived(studio.patch.isLoop);
 </script>
 
 <div class="transport">
-  <fieldset class="deck" aria-label="Playback" data-guide="deck">
+  <fieldset class="deck" aria-label="Playback" data-guide={GUIDE_PART.DECK}>
     <!-- one button, as a media player's: Play when nothing goes on, Stop while something does. Its name says what a
          press does, so it takes no aria-pressed, which would read as a second, contradicting state -->
     <button
@@ -106,7 +107,7 @@ let isLoop = $derived(studio.patch.isLoop);
   </div>
   <button
     class="btn takes-btn"
-    data-guide="takes"
+    data-guide={GUIDE_PART.TAKES}
     type="button"
     aria-keyshortcuts="V"
     disabled={inSequence}
@@ -121,7 +122,7 @@ let isLoop = $derived(studio.patch.isLoop);
   <Help key="transport" />
   <span class="spacer"></span>
   <!-- the sound's length sits over the scope's corner, so the row keeps room for the deck and Mutate -->
-  <span class="scope-wrap" data-guide="meter">
+  <span class="scope-wrap" data-guide={GUIDE_PART.METER}>
     <Scope {studio} />
     {#if !inSequence}
       <span class="length" title={isLoop ? 'A loop plays until Stop' : 'How long the sound lasts'}>
@@ -132,7 +133,7 @@ let isLoop = $derived(studio.patch.isLoop);
   <button
     class="btn"
     type="button"
-    data-guide="mutate"
+    data-guide={GUIDE_PART.MUTATE}
     aria-label="Undo"
     aria-keyshortcuts="Control+Z Meta+Z"
     title="Undo: back one step ({KEYS.UNDO.label}; {KEYS.REDO.label} redoes)"

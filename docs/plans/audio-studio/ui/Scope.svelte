@@ -10,6 +10,10 @@ let { studio } = $props();
 const FLOOR_DB = -48;
 /** how often the peak's number is written: often enough to follow, rarely enough not to flicker (ms) */
 const READOUT_MS = 120;
+/** the drawing stops after this long in silence with nothing going on until Stop, and starts again on the next play */
+const QUIET_MS = 1500;
+/** below this the output counts as silence */
+const SILENCE = 1e-4;
 const toDb = v => (v > 0 ? 20 * Math.log10(v) : -Infinity);
 const share = db => Math.max(0, Math.min(1, (db - FLOOR_DB) / -FLOOR_DB));
 
@@ -19,17 +23,20 @@ let clipped = $state(false);
 const signed = db => `${db > 0 ? '+' : db < 0 ? '−' : ''}${Math.abs(db).toFixed(1)} dB`;
 let readout = $derived(Number.isFinite(peakDb) ? signed(peakDb) : '');
 
-/** draws on the canvas while the player exists; runs again when it is made, on the first Play */
+/**
+ * draws on the canvas while something sounds. It runs again on every play (it reads the play count), each time with
+ * a fresh peak, and stops itself once the output has been silent a moment, so a silent page draws nothing
+ */
 function draw(canvas) {
   const player = studio.player;
   const analyser = player?.analyser;
-  if (!analyser) return;
+  if (!analyser || !studio.meterEpoch) return;
   const bar = canvas.parentElement?.querySelector('.meter');
   const g = canvas.getContext('2d');
   const data = new Uint8Array(analyser.fftSize);
   const ink = getComputedStyle(document.body).getPropertyValue('--gold');
-  let epoch = studio.meterEpoch;
   let hold = 0;
+  let quietSince = 0;
   let clipSeen = false;
   let written = 0;
   let frame = 0;
@@ -46,13 +53,7 @@ function draw(canvas) {
       else g.moveTo(x, y);
     }
     g.stroke();
-    // the meter: a fresh play starts a fresh peak
     const level = player.levels();
-    if (studio.meterEpoch !== epoch) {
-      epoch = studio.meterEpoch;
-      hold = 0;
-      clipSeen = false;
-    }
     hold = Math.max(hold, level.peak);
     clipSeen ||= level.clipping;
     bar?.style.setProperty('--level', String(share(toDb(level.rms * Math.SQRT2))));
@@ -61,6 +62,14 @@ function draw(canvas) {
       written = now;
       peakDb = hold > 0 ? toDb(hold) : -Infinity;
       clipped = clipSeen;
+    }
+    // silent for a moment, and nothing goes on until Stop: stop drawing, the number stays
+    if (level.peak > SILENCE || studio.sounding) quietSince = now;
+    else if (!quietSince) quietSince = now;
+    if (now - quietSince > QUIET_MS) {
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      bar?.style.setProperty('--level', '0');
+      return;
     }
     frame = requestAnimationFrame(paint);
   };
@@ -79,5 +88,8 @@ function draw(canvas) {
 >
   {#if readout}
     <span class="sr">peak </span>{readout}
+    {#if clipped}
+      <span class="clip-mark">clip</span>
+    {/if}
   {/if}
 </span>
