@@ -642,6 +642,7 @@ installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: 
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
   const inkGpu = lab.on('ink-pass') ? gpu : null;   // ?lab=ink-pass: the ink in one pass over the screen (ink-pass.ts)
+  if (lab.on('ink-pass') && !gpu) console.warn('Lab: ink-pass needs the WebGPU renderer, which did not start');   // the lines on every mesh are drawn instead
   const toonStyle = new ToonStyle(renderer, { coarse, portInk: gpu ? gpu.portInk : undefined, screenInk: inkGpu ? (s, c) => inkGpu.screenInk(s, c, { coarse, overlays: sunStreaks ? [sunStreaks.quad] : [] }) : undefined });   // the ink's pull in TSL, for the WebGPU renderer
   toonStyle.ink = settings.get(SETTINGS.OUTLINES);
   settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there

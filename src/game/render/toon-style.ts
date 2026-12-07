@@ -343,7 +343,7 @@ export class ToonStyle {
     }
   }
 
-  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without ?lab=ink-pass. */
+  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without ?lab=ink-pass, or without the WebGPU renderer. */
   private screenInkFor(scene: THREE.Scene, camera: THREE.Camera): ScreenInk | null {
     if (!this.makeScreenInk || !(camera instanceof THREE.PerspectiveCamera)) return null;
     if (this.screenInk && this.screenInkCamera !== camera) {

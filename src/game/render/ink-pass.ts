@@ -83,7 +83,7 @@ export function screenInk(
     overlays = [],
   }: { coarse?: boolean; mapping: THREE.ToneMapping; overlays?: readonly THREE.Object3D[] },
 ): ScreenInk {
-  // multisampled as the WebGL game is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
+  // multisampled as the renderer's canvas is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
   // into dots; at 2x and up it isn't needed, and at 1280x720 by 2 it made the pass about 3 ms a frame. three resolves
   // the targets before the pass over the screen reads them (WebGPU, checked on an M3)
   const scenePass = pass(scene, camera, { samples: wantsMsaa(renderer.getPixelRatio()) ? 4 : 0 });

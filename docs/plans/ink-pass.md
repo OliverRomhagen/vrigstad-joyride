@@ -27,13 +27,13 @@ The first full-screen pass in TSL, so this is the shape later ones (#502's ink, 
 - **One pipeline per page, owned by the toon style.** `ToonStyle` already wraps each frame's render; it calls the pipeline instead. The pipeline and the pass's targets are freed only when the camera changes, which the game never does; turning Outlines off keeps the pass, since three keeps each mesh's state per pass until the mesh itself is freed. The toon style has no `dispose()` of its own, as it lives as long as the page. A later pass chains onto the same pipeline rather than adding its own.
 - **Not three's ready-made nodes:** `SobelOperatorNode` reads colour, so it would ink every light band; `OutlineNode` outlines picked objects with a blur; `ToonOutlinePassNode` draws every mesh twice, which saves nothing.
 - **Which objects get ink** comes from the existing walk in `ToonStyle`, which stamps each mesh's ink flag into the mask target instead of adding lines.
-- **Behind its own lab,** `?lab=ink-pass`. It first needed the `webgpu` lab too (`?lab=webgpu,ink-pass`), until WebGPU became everyone's renderer. With it on, `ToonStyle` skips the per-mesh lines; with it off, nothing changes. Now that WebGPU is everyone's renderer ([#876](https://github.com/OliverRomhagen/vrigstad-joyride/issues/876)), it graduates and the per-mesh lines go.
+- **Behind its own lab,** `?lab=ink-pass`. It first needed the `webgpu` lab too (`?lab=webgpu,ink-pass`), until WebGPU became everyone's renderer. With it on, `ToonStyle` skips the per-mesh lines; with it off, nothing changes. WebGPU is now everyone's renderer ([#876](https://github.com/OliverRomhagen/vrigstad-joyride/issues/876)), so it can graduate, and the per-mesh lines go, in a PR of its own.
 - **Sizing is free:** the pass follows the drawing buffer's size and pixel ratio by itself.
 
 ## Risks, to prove first
 
 1. **Glass, glows and splats** would overwrite the normals and mask under them and cut holes in lines, as the extra targets don't blend by default. Those materials need to leave the targets as they are. The first spike proves this works on both backends.
-2. **Antialiasing:** the WebGPU lab turns multisampling on at every pixel ratio (`webgpu-renderer.ts`), and the pass would then multisample every target, four times the memory. Pass the samples from `wantsMsaa`, as the WebGL game does, and check that a multisampled depth can be read on both backends.
+2. **Antialiasing:** when this was planned, the WebGPU lab turned multisampling on at every pixel ratio (`webgpu-renderer.ts`), and the pass would then have multisampled every target, four times the memory. Pass the samples from `wantsMsaa`, as the WebGL game does, and check that a multisampled depth can be read on both backends.
 3. **A phone's memory bandwidth:** about 9 MB of targets at a phone's 1.5× (more with multisampling), against the draws it saves. Budget: no more frame time than today's lines. Measure today's lines on and off first, then the pass, on a real GPU (AGENTS.md, Tests), with `?gpu=webgl2` too. If phones can't afford it, a touch tier draws only silhouettes from depth, with no normal target.
 
 ## In steps
@@ -45,7 +45,7 @@ The first full-screen pass in TSL, so this is the shape later ones (#502's ink, 
 ## Not covered
 
 - Instancing the crowd ([#859](https://github.com/OliverRomhagen/vrigstad-joyride/issues/859)): this makes it possible, it doesn't do it.
-- The WebGL game: it keeps today's lines until WebGPU is everyone's renderer.
+- The plain `WebGLRenderer`, which draws the game when the WebGPU renderer can't start: it keeps today's lines.
 - Lines on terrain and trees, and the bold style: later, with #502.
 - Fading creases on thin many-sided parts (hoses, legs, aerials): left for when the drafted weapons go into the game, which have them; the game today draws the same lines on its few cylinders as the per-mesh lines do.
 - The sun's streaks as a step of the pipeline: they're drawn today in a small pass of their own and blended over the inked frame, which works; a later full-screen effect is a step on the same pipeline.
