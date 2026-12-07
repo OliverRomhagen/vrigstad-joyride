@@ -60,7 +60,7 @@ export const GUIDE = [
     id: GUIDE_PART.SECTIONS,
     modes: [MODE.SIMPLE],
     title: 'Sections',
-    text: 'Each part of the synth, in the order they shape the sound, or a sound’s own controls, grouped under its part names. The switch turns the synth’s optional parts on and off; the pictures redraw as you drag.',
+    text: 'Each part of the synth, in the order they shape the sound, or a sound’s own controls, grouped under its part names. A title folds its section; the switch turns the synth’s optional parts on and off; the pictures redraw as you drag.',
   },
   {
     id: GUIDE_PART.BOARD,

@@ -4,6 +4,7 @@
   controls (SmartControls).
 -->
 <script>
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Power from '@lucide/svelte/icons/power';
 import PowerOff from '@lucide/svelte/icons/power-off';
 import { ICONS } from '../icons.js';
@@ -34,6 +35,19 @@ const text = spec => {
     {@const off = isSectionOff(section, studio.simple)}
     <section class={['simple-sec', { off }]}>
       <header class="sec-head">
+        <h3>
+          <!-- the whole title folds the section, as the strips above it do; a section switched off is folded already -->
+          <button
+            class="fold"
+            type="button"
+            aria-expanded={!off && !studio.folded.has(section.title)}
+            disabled={off}
+            onclick={() => studio.toggleFold(section.title)}
+          >
+            <ChevronRight class="chev" /><Icon />{section.title}
+          </button>
+        </h3>
+        <!-- its switch on the right, before the help, where the strips above keep their own controls -->
         {#if section.power}
           <button
             class="power"
@@ -51,10 +65,9 @@ const text = spec => {
             {/if}
           </button>
         {/if}
-        <h3><Icon />{section.title}</h3>
         <Help label={section.title} text={section.help} />
       </header>
-      {#if !off}
+      {#if !off && !studio.folded.has(section.title)}
         {#if section.picture}
           <SectionPicture kind={section.picture} params={studio.simple} isLoop={studio.patch.isLoop} />
         {/if}

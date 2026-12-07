@@ -5,6 +5,7 @@
   order they first appear, so a long list reads at a glance as a few parts of the sound.
 -->
 <script>
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Dices from '@lucide/svelte/icons/dices';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import { knobValue } from '../kinds.js';
@@ -48,30 +49,41 @@ let variation = $derived(studio.patch.variation ?? []);
   {#each sections as { title, items } (title)}
     <section class="simple-sec">
       <header class="sec-head">
-        <h3><SlidersHorizontal />{title}</h3>
+        <h3>
+          <button
+            class="fold"
+            type="button"
+            aria-expanded={!studio.folded.has(title)}
+            onclick={() => studio.toggleFold(title)}
+          >
+            <ChevronRight class="chev" /><SlidersHorizontal />{title}
+          </button>
+        </h3>
       </header>
-      <div class="knob-grid">
-        {#each items as { control, i } (i)}
-          {@const share = controlShare(studio.patch, control)}
-          <div class="knob" title={control.help}>
-            <label for="{uid}-{i}">{control.label}</label>
-            <Control
-              {studio}
-              label={control.label}
-              id="{uid}-{i}"
-              value={share}
-              scale={SHARE}
-              text={fmt(share, '%')}
-              oninput={v => studio.setControl(control, v)}
-              onchange={() => studio.released()}
-            />
-            <output for="{uid}-{i}">{fmt(share, '%')}</output>
-            {#if control.help}
-              <p class="wired-line">{control.help}</p>
-            {/if}
-          </div>
-        {/each}
-      </div>
+      {#if !studio.folded.has(title)}
+        <div class="knob-grid">
+          {#each items as { control, i } (i)}
+            {@const share = controlShare(studio.patch, control)}
+            <div class="knob" title={control.help}>
+              <label for="{uid}-{i}">{control.label}</label>
+              <Control
+                {studio}
+                label={control.label}
+                id="{uid}-{i}"
+                value={share}
+                scale={SHARE}
+                text={fmt(share, '%')}
+                oninput={v => studio.setControl(control, v)}
+                onchange={() => studio.released()}
+              />
+              <output for="{uid}-{i}">{fmt(share, '%')}</output>
+              {#if control.help}
+                <p class="wired-line">{control.help}</p>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
     </section>
   {/each}
 {:else if knobs.length}

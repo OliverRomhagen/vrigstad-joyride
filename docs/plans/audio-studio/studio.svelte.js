@@ -149,6 +149,8 @@ export class Studio {
   simple = $state(clone(SIMPLE_BOARDS[0].params));
   patch = $state(buildSimplePatch(SIMPLE_BOARDS[0].params));
   /** `module.knob` Mutate leaves alone */
+  /** Simple's sections folded to their header, by title: a choice of the page, not the sound's, so it stays across sounds */
+  folded = new SvelteSet();
   locks = new SvelteSet();
   /** `module.knob`, or a Simple slider's key, that the last Mutate moved */
   changed = new SvelteSet();
@@ -1083,6 +1085,11 @@ export class Studio {
    * a Simple section's switch: off sets what silences it and keeps what it was, so on brings it back; the first time,
    * on starts from the section's own start. One step for Undo, and heard at once
    */
+  /** folds a Simple section to its header, or opens it again */
+  toggleFold(title) {
+    if (this.folded.has(title)) this.folded.delete(title);
+    else this.folded.add(title);
+  }
   toggleSection(section) {
     if (!section.power) return;
     this.remember();
