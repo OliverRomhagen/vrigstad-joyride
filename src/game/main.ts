@@ -34,7 +34,7 @@ import { clamp, wrap } from '#world/math';
 import { col } from '#world/three-legacy';
 import { makeRnd } from '#world/random';
 import { nodeKey, RoadNetwork } from '#world/roads';
-import { buildStreetscape, sidewalkCentreM, StreetscapeIndex } from '#world/streetscape';
+import { buildStreetscape, sidewalkCentreM, StreetscapeIndex, streetsideBackM } from '#world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
 import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
 import { furnitureExclusions, lampEmitters, placeFurniture } from '#world/furniture/placement';
@@ -45,10 +45,11 @@ import { crownRadiusM, placeVegetation, VegetationContext } from '#world/vegetat
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 import { classifyStreetscape, sideSpecOf } from '#world/streetscape-rules';
 import { houseFronts } from '#world/furniture/houses';
-import { layoutPlots, propertyLineM } from '#world/plots';
+import { DrivewaySource, layoutPlots, propertyLineM } from '#world/plots';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { PlotBoundaries } from '#world/mesh/plot-boundaries';
-import { BoundaryIndex, type BoundaryRun, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
+import { BoundaryIndex, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
+import { DrivewaySurfaces } from '#world/mesh/driveways';
 import { treeSpots } from '#world/trees';
 import { layoutShore } from '#world/shore';
 import { Water } from '#world/water';
@@ -60,6 +61,7 @@ import { StreetLights } from './render/street-lights';
 import { CatColony } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
+import { MapOverlay } from './map-overlay';
 import { Actions, WANTED_LINES } from './actions';
 import { Crowd } from './pedestrians';
 import { ActionPrompt } from './prompt';
@@ -68,6 +70,7 @@ import { GameLoop } from './loop';
 import { installCaptureHook } from './capture-hook';
 import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
+import { PanelId, Panels } from './panels.svelte';
 import { PauseMenu } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
@@ -257,10 +260,13 @@ const forestSpots = treeSpots(D, rnd, { squareMetresPerTry: TREE_M2_PER_TRY, min
 const DEBUG_STREETSCAPE = new URLSearchParams(location.search).get('debug') === DebugView.STREETSCAPE;   // ?debug=streetscape tints by evidence
 const street = (function () {
   const t0 = performance.now(), sides = classifyStreetscape(D, roads, buildings, STREETSCAPE_OVERRIDES);
-  const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
+  // the plots (#401, further down) need the streets' sides, and the streetscape lowers the curb at their generated driveways
+  const p0 = performance.now(), plotLayout = layoutPlots({ data: D, roads, buildings, fronts: houseFronts(D, roads, () => true), inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(sides[ri], side), R[ri].c) }), plotMs = performance.now() - p0;
+  const driveways = plotLayout.flatMap(p => (p.driveway?.source === DrivewaySource.INFERRED ? [{ ri: p.ri, x: p.driveway.p[0], z: p.driveway.p[1], widthM: p.driveway.widthM }] : []));
+  const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, driveways, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
   streetIndex = new StreetscapeIndex(layout, D, heightfield);
   const { meshes, tris } = addStreetscapeMeshes(scene, layout, D, heightfield, roadRibbons, DEBUG_STREETSCAPE);
-  return { layout, sides, meshes, tris, ms: performance.now() - t0 };
+  return { layout, sides, meshes, tris, plotLayout, plotMs, ms: performance.now() - t0 - plotMs };
 })();
 // on a bridge its walkway or inside its railings; else the pavement's centre line where a side has one, else today's walking line on the shoulder
 const walkOffset = (ri: number, side: number) => { const onBridge = bridges.walkOffsetM(ri); if (onBridge !== undefined) return onBridge; const sp = side < 0 ? street.sides[ri].left : street.sides[ri].right; return sidewalkCentreM(sp, R[ri].c) ?? ROAD_W[R[ri].c] / 2 + 0.8; };
@@ -349,16 +355,19 @@ const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURB
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 // the getters are read when the pedestrians use them, so they can name things declared further down
-const crowd = new Crowd({ scene, roads, buildings, labels: D.labels, walkOffset, coarse, rnd, pick, personParts, advance, cars,
-  get player() { return player; }, get inCar() { return game.inCar; }, get hit() { return ragdolls.hit; } });
+const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse, rnd, pick, advance, cars,
+  get player() { return player; }, get inCar() { return game.inCar; }, get hit() { return ragdolls.hit; },
+  get outOfReach() { return !!places.inside || game.titleCardT > 0; }, toast, sayLater: line => loop.sayLater(line),
+  shove: (dx, dz, hp) => { if (player.floor > 0 || player.y > player.floor) return false;   // up on a car or in the air
+    player.x += dx; player.z += dz; collide(player, 0.5); if (canHurt(health, hp)) shake(hp); hurtPlayer(hp); return true; } });   // after the player's own wall check: this one keeps the push out of walls
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll?.stepStumbles(dt); };   // ?lab=pickadoll's stumbles move on the crowd's steps (declared at the end)
-const npcMeshes = new PedestrianMeshes({ groundAt, crowd }); // drawn once a frame, between the crowd's steps
+const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd }); // drawn once a frame, between the crowd's steps
 
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
 // the getter and the star are read when someone is hit, so they can name things declared further down
 const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get pcar() { return game.inCar ? game.pcar : null; },
   knockedDown: () => wanted.addStar('”Aj! Va gör du?!” Someone calls the police.') });
-const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls });
+const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls, meshOf: n => npcMeshes.meshOf(n) });
 
 // ---------- cats: lounge by the house walls, wander a little, bolt from cars and running feet (src/game/cats.ts) ----------
 // the getters are read when the cats use them, so they can name things declared further down
@@ -376,9 +385,10 @@ const { pickLine } = crashes;
 // small menus on one plate (the kiosk, a cat, your pets, naming a pet: src/game/menu.ts)
 // the getters are read when the plate uses them, so they can name things declared further down
 const kmenu = $('kmenu');
-const menuPlate = new MenuPlate({ kmenu, canvas, doc: document, get input() { return input; }, get hasPets() { return !!colony.owned; }, openPets: () => openPets(), toast,
-  get consoleRelock() { return devcon.freedCursor; }, closeConsole: () => devcon.close() });
-const { openMenu, closeMenu, openRename, menuKey } = menuPlate;
+// what is open over the game, and who sees a key first: the console, the pause menu, the plate and the garage register (src/game/panels.svelte.ts)
+const panels = new Panels({ get cursor() { return input; } });
+const menuPlate = new MenuPlate({ kmenu, canvas, doc: document, panels, get hasPets() { return !!colony.owned; }, openPets: () => openPets(), toast });
+const { openMenu, closeMenu, openRename } = menuPlate;
 // the getter is read when a pet is called, so it can name things declared further down
 const pets = new Pets({ colony, button: $('pets'), openMenu, openRename, esc, get caller() { return game.inCar && game.pcar ? game.pcar : player; }, get inCar() { return game.inCar; }, showHeart: cat => showHeart(cat) });
 const openPets = pets.open.bind(pets), drawPets = pets.draw.bind(pets);
@@ -420,14 +430,10 @@ const furniture = (function () {
 // ---------- plots: the ground each house owns, its driveway and the hedges, fences and walls round it, and the fences round industrial land, inferred (#401) ----------
 // after the furniture: the hedges make room for the mailboxes
 const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
-// the boundaries and the industrial fences cost a good part of the page's start: they are built after the first frame,
-// behind the intro, and test-hook readers wait for `ready`
-const plots = (function () {
-  const t0 = performance.now(), fronts = houseFronts(D, roads, () => true);
-  const layout = layoutPlots({ data: D, roads, buildings, fronts, inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(street.sides[ri], side), R[ri].c) });
-  if (DEBUG_PLOTS) scene.add(new PlotOutlines(layout, groundAt).mesh);
-  return { layout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: performance.now() - t0 };
-})();
+// the boundaries, the industrial fences and the driveways' paving cost a good part of the page's start: they are built
+// after the first frame, behind the intro, and test-hook readers wait for `ready`
+const plots = { layout: street.plotLayout, runs: [] as BoundaryRun[], draw: { meshes: [] as THREE.Mesh[], triangles: 0 }, drives: { meshes: [] as THREE.Mesh[], triangles: 0 }, ready: false, ms: street.plotMs };   // laid out with the streetscape, which lowers the curb at their driveways
+if (DEBUG_PLOTS) scene.add(new PlotOutlines(plots.layout, groundAt).mesh);
 let builtFences: (fences: PlotBoundaries) => void = () => {}, failedFences: (err: unknown) => void = () => {};
 // for the Rapier world, which knocks their panels off
 const fencesBuilt = new Promise<PlotBoundaries>((resolve, reject) => { builtFences = resolve; failedFences = reject; });
@@ -438,9 +444,13 @@ requestAnimationFrame(() => setTimeout(() => { try {
   const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: layout.flatMap(p => (p.driveway ? [p.driveway] : [])), inWater });
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
   const fences = new PlotBoundaries(plots.runs, { groundAt }); scene.add(...fences.meshes); plots.draw = fences;
+  plots.drives = new DrivewaySurfaces(layout, { groundAt, surfaceOf: p => drivewaySurface(p, street.sides[p.ri].profile),
+    // a generated driveway starts at its street's carriageway edge, at right angles to it (driveway() in plots.ts), but
+    // past a street's end, where plots.ts carries the street on: about 1 in 15 start in the grass there
+    pavingStartM: p => streetsideBackM(sideSpecOf(street.sides[p.ri], p.side), R[p.ri].c) - ROAD_W[R[p.ri].c] / 2 }); scene.add(...plots.drives.meshes);
   boundaryIndex = new BoundaryIndex(plots.runs);   // what cars drive into
   plots.ms += performance.now() - t0; plots.ready = true; builtFences(fences);
-} catch (err) { console.warn('Plots: the boundaries failed to build', err); failedFences(err); } }));
+} catch (err) { console.warn('Plots: the boundaries and paving failed to build', err); failedFences(err); } }));
 
 // ---------- town trees and riverside greenery (#250): placed by src/world/vegetation.ts, drawn per chunk by src/world/mesh/vegetation-renderer.ts ----------
 // after the furniture, which trunks keep clear of. ?veg=low|medium|high overrides the quality (touch screens get low until #72),
@@ -480,7 +490,7 @@ const closingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, in
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName });
 const garageHud = new GarageHud({ root: $('garage'), body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
-  freeCursor: () => { const was = input.locked(); if (was) document.exitPointerLock(); return was; }, lockCursor: () => input.lockMouse(),
+  panels,
   getOut: () => { const o = commands.execute('exit', 'input'); if (!o.ok) toast(o.text, 2); } });   // the exit command, as E is: its refusals and hooks apply
 const showroom = new Showroom({ scene, groundAt });
 const inGarage = () => garage.isOpen;   // the car stands still, the cursor is free, and dragging turns the car
@@ -512,7 +522,7 @@ const trisslott = new Trisslott({ random: trissRnd, pick, now: () => game.clockS
 // ---------- dev console: § in dev mode; each module registers its own commands (src/game/devconsole.ts) ----------
 // before the input, whose pointerdown listener has to come after the console's
 const commands = new Commands();
-const devcon = new DevConsole({ root: $('devcon'), commands, canvas, doc: document, get input() { return input; }, get enabled() { return DEV; }, get menuOpen() { return !kmenu.hidden || pause.isOpen; } });
+const devcon = new DevConsole({ root: $('devcon'), commands, canvas, get input() { return input; }, get enabled() { return DEV; }, panels });
 registerWalletCommands(commands, wallet);
 pets.registerCommands(commands);
 wanted.registerCommands(commands);
@@ -536,14 +546,17 @@ debugOverlay?.registerCommands(commands);
 registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); streetLights.land(lightLevel(dayClock, lightsMode), game.clockS); });   // time <hour>: the lamps land lit or dark at once, as a paused game's lamps can't strike
 
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
-const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; } });
+const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels });
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 $('menu').addEventListener('click', () => pause.open());
 
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
-// the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
-const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || garageHud.takeKey(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code), keyShared: menuSharesKey,
-  get started() { return game.started; }, get menuOpen() { return !kmenu.hidden || pause.isOpen || inGarage(); }, get consoleOpen() { return devcon.isOpen; },
+// the windows over the game see each key first, the one on top before the others (src/game/panels.svelte.ts)
+// M: the map over the game (#707): the minimap's ground, full screen, with the game paused (src/game/map-overlay.ts)
+const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), lockMouse: () => input.lockMouse(), target: () => (game.inCar && game.pcar ? game.pcar : player),
+  places: () => places.list, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
+const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code), keyShared: menuSharesKey,
+  get started() { return game.started; }, get mapOpen() { return mapOverlay.open; }, map: () => { if (mapOverlay.open || !inGarage()) mapOverlay.toggle(); },   // the garage tells the store it's open a frame late, so M in that frame is refused here
   action: () => { player.emote = null; action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit?.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296)
   jump: () => { if (jumpOk()) game.jumpQ = true; },   // queue only where a jump can start (see jumpOk)
   look: (dx, dy) => { if (game.paused) return; // a drag that began before the pause would turn the camera all at once on Resume
@@ -554,7 +567,7 @@ const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey
     if (game.inCar) { view.lookOff = wrap(view.lookOff + dx * 0.006); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * 0.006);
     view.camPitch = clamp(view.camPitch + dy * 0.004, 0.06, 1.25); },
   zoom: f => { if (!pickadoll?.zoomScope(f)) cameraRig.zoom(f); },   // through the lab's scope, the wheel zooms the scope
-  lockLost: () => { if (!devcon.isOpen) pause.open(true); }, pause: () => pause.open() });
+  lockLost: () => pause.open(true), pause: () => pause.open() });
 const { keys, joy } = input;
 
 // ---------- HUD (src/game/hud.ts) ----------
@@ -567,7 +580,7 @@ const drawStars = hud.drawStars.bind(hud), drawMini = hud.drawMini.bind(hud), up
 drawStars();
 function drawHealth() { hud.drawHealth(health.hp, game.inCar && game.pcar ? game.pcar.dmg : null); }
 // the title card (Gripen!, Däckad!) stays up this long
-function titleCard(title: string, msg: string) { hud.showTitleCard(title, msg); game.titleCardT = 3; }
+function titleCard(title: string, msg: string) { hud.showTitleCard(title, msg); game.titleCardT = 3; loop.dropLater(); }   // what was waiting to be said no longer fits where the card puts you
 
 // ---------- coordinates under the minimap: ?debug=coords or the console's coords, a tap copies an ?at= link (src/game/coords-line.ts) ----------
 const coordsLine = new CoordsLine({ el: $('coords'), roads, where: spotNow, location, clipboard: navigator.clipboard, shown: new URLSearchParams(location.search).get('debug') === DebugView.COORDS });
@@ -577,7 +590,7 @@ registerCoordsCommands(commands, coordsLine);
 // the driver of a car you steal gets out, and stands there shouting for a while (src/game/render/shouting-drivers.ts)
 const drivers = new ShoutingDrivers({ scene, groundAt, personParts, pick }), driverOut = drivers.driverOut;
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
-const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => !kmenu.hidden || inGarage(), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
+const actions = new Actions({ game, view, player, cars, places, wanted, health, wallet, commands, menuOpen: () => panels.screenOpen, closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: skroten.talk, offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { $('count').textContent = 'Cars stolen: ' + game.stolen; }, drawHealth, titleCard, sayLater: line => loop.sayLater(line), pickLine });
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
@@ -602,7 +615,7 @@ const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: 
   timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, lab.on('webgpu') && gpu ? gpu.info : renderer.info); }, showPaused: () => debugOverlay?.pause(lab.on('webgpu') && gpu ? gpu.info : renderer.info) });
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 $('go').addEventListener('click', loop.startGame);
-commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // the console can be open when the Menu button pauses: show what a command changed (time, go, car, tp, …)
+commands.use((_call, next) => { try { return next(); } finally { loop.redraw(); } });   // a command run while paused shows what it changed (time, go, car, tp, …)
 if (startTap) loop.startGame(startTap);
 // ---------- capture hook: with ?capture, the game's internals for the teaser and poster rig (src/game/capture-hook.ts, tools/trailer) ----------
 // before the first frame, so the rig's camera is in place for it
@@ -620,7 +633,7 @@ if (celShaded) {
 // It is fetched once the page has loaded (1.65 MB compressed), so it doesn't compete with what the game needs to start, and
 // a failure only warns: the game plays on with its own collisions
 let rapierLab: RapierLabState | null = null;
-// the fences' panels join it once they're built, after the first frame;
+// the fences' panels join it once they're built, after the first frame (#634)
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
 const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, fences, yard,
@@ -630,15 +643,15 @@ if (document.readyState === 'complete') startRapier(); else addEventListener('lo
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {
-  pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, get god() { return health.god; }, now: () => loop.drawnS, player, world: { groundAt, collide }, crowd, cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion }), get menuOpen() { return !kmenu.hidden || pause.isOpen; }, get consoleOpen() { return devcon.isOpen; }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
+  pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, get god() { return health.god; }, now: () => loop.drawnS, player, world: { groundAt, collide }, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+    fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // ?lab=webgpu: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
 })();

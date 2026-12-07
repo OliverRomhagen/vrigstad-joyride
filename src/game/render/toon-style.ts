@@ -357,6 +357,7 @@ export class ToonStyle {
       emissiveMap: source.emissiveMap,
       vertexColors: source.vertexColors,
       side: source.side,
+      forceSinglePass: source.forceSinglePass,
       transparent: source.transparent,
       alphaTest: source.alphaTest,
       depthWrite: source.depthWrite,

@@ -195,7 +195,7 @@ test.describe('game (index.html)', () => {
     expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 6 cells
     expect(f.debug).toBe(true);
     // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
-    // are built after the first frame
+    // and the paving are built after the first frame
     await expect.poll(async () => (await state(page)).plots.ready).toBe(true);
     const { plots: p } = await state(page);
     expect(p.plots).toBeGreaterThan(400);
@@ -205,6 +205,7 @@ test.describe('game (index.html)', () => {
     // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
     // 1100 touch 12 × 10
     expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
+    expect(p.drivewayMeshes).toBeGreaterThan(0); // asphalt and gravel on the driveways
     expect(p.debug).toBe(false);
     await page.locator('#go').click();
     await frames(page, 5);
@@ -732,6 +733,37 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('M opens the map over the game and M or Esc closes it, and the car does not drive while it is open (#707)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/');
+    await page.locator('#go').click();
+    await keysNow(page, [['keydown', 'KeyM']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
+    expect((await state(page)).mapOpen).toBe(true);
+    expect((await state(page)).paused).toBe(true); // the game pauses while the map is open
+    // a driving key while the map is open does not move the player: the map has the keys
+    const { x } = await state(page);
+    await keysNow(page, [['keydown', 'KeyW']]);
+    await frames(page, 5);
+    expect((await state(page)).x).toBe(x);
+    await keysNow(page, [
+      ['keyup', 'KeyW'],
+      ['keydown', 'KeyM'],
+    ]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(0);
+    expect((await state(page)).mapOpen).toBe(false);
+    // Esc closes it too, and does not open the pause menu on the way
+    await keysNow(page, [['keydown', 'KeyM']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
+    await keysNow(page, [['keydown', 'Escape']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(0);
+    expect((await state(page)).paused).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
@@ -759,15 +791,17 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     await expect.poll(async () => (await state(page)).y).toBe(0);
 
-    await frames(page, 30); // held through a whole hop: one jump per press, no re-hop
-    await page.keyboard.down('Space');
+    // No wait is needed between hops: a press takes off whenever you stand on the ground. Each frame costs about
+    // 0.2 s in software WebGL, so a long wait here pushed this test past its timeout on a slow runner.
+    await frames(page, 2);
+    await page.keyboard.down('Space'); // held through a whole hop: one jump per press, no re-hop
     await expect.poll(async () => (await state(page)).y, { intervals: [30] }).toBeGreaterThan(0.2);
     await expect.poll(async () => (await state(page)).y).toBe(0);
     await frames(page, 10);
     expect(await state(page)).toMatchObject({ y: 0 });
     await page.keyboard.up('Space');
 
-    await frames(page, 30);
+    await frames(page, 2); // a short gap only: the tap's keydown jumps whatever the loop last saw
     await keysNow(page, [
       ['keydown', 'Space'],
       ['keyup', 'Space'],

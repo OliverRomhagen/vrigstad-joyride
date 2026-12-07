@@ -14,6 +14,7 @@
 # - docs/plans/paintball-pistol/check-floaters.mjs: run by hand, and loads floaters.ts through Vite by its path.
 # - docs/plans/paintball-pistol/floaters.ts: the floater check itself, which check-floaters.mjs loads with Vite's
 #   ssrLoadModule, an import Fallow can't follow.
+# - docs/plans/npc-drafts/people-model.ts, animals-model.ts and effects-model.ts: drafts, drawn by preview.html beside them, until they move into the game.
 entry = [
   "src/map/main.ts",
   "tools/trailer/inpage.js",
@@ -23,6 +24,9 @@ entry = [
   "docs/plans/paintball-pistol/comic-fx.ts",
   "docs/plans/paintball-pistol/check-floaters.mjs",
   "docs/plans/paintball-pistol/floaters.ts",
+  "docs/plans/npc-drafts/people-model.ts",
+  "docs/plans/npc-drafts/animals-model.ts",
+  "docs/plans/npc-drafts/effects-model.ts",
 ]
 
 # wiki/package.json's scripts run svelte-kit, which the wiki's own packages provide (npm ci --prefix wiki). `npm run check`
@@ -63,7 +67,7 @@ patterns = ["src/world/**"]
 # The page modules in src/game/, which would otherwise fall into sim below. They are page code (see the last zone).
 [[boundaries.zones]]
 name = "page"
-patterns = ["src/game/main.ts", "src/game/hud.ts", "src/game/input.ts", "src/game/menu.ts", "src/game/pause-menu.ts", "src/game/loop.ts", "src/game/prompt.ts", "src/game/test-hook.ts", "src/game/capture-hook.ts", "src/game/devconsole.ts", "src/game/confetti.ts", "src/game/rapier-lab.ts", "src/game/coords-line.ts", "src/game/pickadoll.ts", "src/game/weapon-wheel.ts", "src/game/garage-hud.ts", "src/game/settings.svelte.ts", "src/game/settings-commands.ts", "src/game/ui/**", "src/game/url-commands.ts"]
+patterns = ["src/game/main.ts", "src/game/hud.ts", "src/game/input.ts", "src/game/menu.ts", "src/game/pause-menu.ts", "src/game/loop.ts", "src/game/prompt.ts", "src/game/test-hook.ts", "src/game/capture-hook.ts", "src/game/devconsole.ts", "src/game/map-overlay.ts", "src/game/confetti.ts", "src/game/rapier-lab.ts", "src/game/coords-line.ts", "src/game/pickadoll.ts", "src/game/weapon-wheel.ts", "src/game/garage-hud.ts", "src/game/settings.svelte.ts", "src/game/panels.svelte.ts", "src/game/ui/**", "src/game/settings-commands.ts", "src/game/url-commands.ts"]
 
 [[boundaries.zones]]
 name = "render"
