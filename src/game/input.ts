@@ -52,10 +52,10 @@ const BUTTON_BITS = [1, 4, 2]; // PointerEvent.button (left, middle, right) as i
 
 export type Key = 'up' | 'down' | 'left' | 'right' | 'brake' | 'run';
 /** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */
-/** The map's key: its code, and the letter the map's close button shows. */
-export const MAP_KEY = { CODE: 'KeyM', LABEL: 'M' } as const;
 export const MouseButton = { LEFT: 1, RIGHT: 2 } as const;
 export type MouseButton = (typeof MouseButton)[keyof typeof MouseButton];
+/** The map's key: its code, and the letter the map's close button shows. */
+export const MAP_KEY = { CODE: 'KeyM', LABEL: 'M' } as const;
 /**
  * What a module's control is held by, and what holding it does. A press counts only while the game is played: not
  * before Start, and not while a menu or the dev console is open. A key or a touch button already held when a menu
