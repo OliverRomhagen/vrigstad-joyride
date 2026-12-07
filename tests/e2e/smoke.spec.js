@@ -724,7 +724,7 @@ test.describe('game (index.html)', () => {
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await keysNow(page, [['keydown', 'KeyM']]);
     await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
