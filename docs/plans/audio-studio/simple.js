@@ -15,6 +15,26 @@ const FOLLOW_RANGE = 4;
 const hz = (min, max) => ({ unit: 'Hz', min, max });
 const secs = max => ({ unit: 's', min: 0, max });
 const share = { unit: '', min: 0, max: 1 };
+/** the most a Variation slider moves its knob each play, either way (a share of the knob's value) */
+const VARY_MAX = 0.5;
+/**
+ * Variation's sliders: each varies a synth setting (`param`, a key of the settings) by rolling knobs of the patch, as
+ * one group named for the setting, so the two tones move together and keeping a take can set the setting. Its share is ± of the setting's value on each play.
+ */
+const VARY_KNOBS = [
+  {
+    key: 'varyPitch',
+    label: 'pitch',
+    param: 'pitch',
+    knobs: [
+      ['tone-a', 'FREQUENCY_HZ'],
+      ['tone-b', 'FREQUENCY_HZ'],
+    ],
+  },
+  { key: 'varyCutoff', label: 'filter', param: 'cutoff', knobs: [['filter', 'CUTOFF_HZ']] },
+  { key: 'varyLength', label: 'length', param: 'release', knobs: [['volume', 'RELEASE_S']] },
+  { key: 'varyLevel', label: 'loudness', param: 'level', knobs: [['volume', 'DEPTH']] },
+];
 export const SIMPLE_SECTIONS = [
   {
     title: 'Tone',
@@ -84,6 +104,12 @@ export const SIMPLE_SECTIONS = [
     ],
   },
   {
+    title: 'Variation',
+    icon: 'dices',
+    help: 'How much each play differs from the last, so a sound heard often doesn’t repeat exactly. Play ×5 hears it.',
+    knobs: VARY_KNOBS.map(({ key, label }) => ({ key, label, unit: '', min: 0, max: VARY_MAX, percent: true })),
+  },
+  {
     title: 'Follows the game',
     icon: 'gauge',
     help: 'The pitch climbs with a value from the game, up to four times higher: an engine on its revs.',
@@ -120,6 +146,10 @@ const BASE = {
   echo: 0,
   echoTime: 0.25,
   echoFeedback: 0.3,
+  varyPitch: 0,
+  varyCutoff: 0,
+  varyLength: 0,
+  varyLevel: 0,
   isLoop: false,
 };
 
@@ -132,6 +162,8 @@ export const SIMPLE_BOARDS = [
       ...BASE,
       wave: WAVE.SQUARE,
       pitch: 300,
+      // a zap fired again and again: a little pitch from shot to shot, so it doesn't sound like one sample
+      varyPitch: 0.05,
       second: 0.5,
       detune: 15,
       bend: 2200,
@@ -309,9 +341,14 @@ export function buildSimplePatch(p, mix) {
       { from: 'follow', to: 'tone-b', knob: KNOB.FREQUENCY_HZ },
     );
   }
+  // a sound saved before Variation existed has none of its keys: it doesn't vary
+  const variation = VARY_KNOBS.filter(v => p[v.key] > 0).flatMap(v =>
+    v.knobs.map(([module, knob]) => ({ module, knob: KNOB[knob], share: p[v.key], group: v.param })),
+  );
   return {
     modules,
     wires,
+    ...(variation.length ? { variation } : {}),
     isLoop: p.isLoop,
     mix: mix ?? {
       bus: p.isLoop ? BUS.ENGINE : BUS.EFFECTS,

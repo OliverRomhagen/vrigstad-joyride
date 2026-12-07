@@ -1,8 +1,9 @@
 <!--
   The transport: a player's deck of icon buttons (Play, Stop, Repeat) as on Winamp or VLC, Mutate with its amount,
-  the scope and Undo. Space plays and stops from anywhere; each button's tooltip names its key.
+  Play ×5 for the variation, the scope and Undo. Space plays and stops from anywhere; each button's tooltip names its key.
 -->
 <script>
+import Dices from '@lucide/svelte/icons/dices';
 import Play from '@lucide/svelte/icons/play';
 import Repeat from '@lucide/svelte/icons/repeat';
 import Square from '@lucide/svelte/icons/square';
@@ -57,6 +58,18 @@ let { studio } = $props();
       <Repeat />
     </button>
   </fieldset>
+  <button
+    class="btn takes-btn"
+    type="button"
+    aria-keyshortcuts="V"
+    disabled={studio.mode === MODE.SEQUENCE}
+    title={studio.varies
+      ? `Play ×5: five plays in a row, each varied, to hear how much it changes (${KEYS.TAKES.label})`
+      : 'Play ×5: nothing varies yet; turn up Variation, or a knob’s dice on the board'}
+    onclick={() => studio.playTakes()}
+  >
+    <Dices />×5
+  </button>
   <MutateControl {studio} />
   <Help key="transport" />
   <span class="spacer"></span>

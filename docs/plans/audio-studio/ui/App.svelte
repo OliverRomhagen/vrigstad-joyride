@@ -24,6 +24,7 @@ import Playback from './Playback.svelte';
 import SaveSound from './SaveSound.svelte';
 import Sequencer from './Sequencer.svelte';
 import Simple from './Simple.svelte';
+import Takes from './Takes.svelte';
 import Transport from './Transport.svelte';
 
 let { studio } = $props();
@@ -74,6 +75,7 @@ function studioKey(e) {
     if (!studio.patch.isLoop && studio.mode !== MODE.SEQUENCE) studio.toggleRepeat();
   } else if (key === KEYS.MUTATE.key) studio.mutate();
   else if (key === KEYS.LOOP.key) studio.setLoop(!studio.patch.isLoop);
+  else if (key === KEYS.TAKES.key) studio.playTakes();
   else if (key === KEYS.SIMPLE.key) studio.switchMode(MODE.SIMPLE);
   else if (key === KEYS.BOARD.key) studio.switchMode(MODE.BOARD);
   else if (key === KEYS.SEQUENCE.key) studio.switchMode(MODE.SEQUENCE);
@@ -265,6 +267,9 @@ const selectAll = el => {
         </div>
       {/if}
 
+      {#if studio.takes}
+        <Takes {studio} />
+      {/if}
       <Transport {studio} />
       <p class="status" aria-live="polite" title={studio.status}>{studio.status}</p>
       <div class="grip" aria-hidden="true"></div>

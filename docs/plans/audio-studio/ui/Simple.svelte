@@ -13,8 +13,12 @@ import SmartControls from './SmartControls.svelte';
 let { studio } = $props();
 const uid = $props.id();
 
-/** a level from 0 to 1 reads as a percentage */
-const text = spec => fmt(studio.simple[spec.key], spec.unit === '' && spec.max === 1 ? '%' : spec.unit);
+/** a level from 0 to 1 reads as a percentage, and a variation as ± one */
+const text = spec => {
+  const value = studio.simple[spec.key] ?? 0;
+  if (spec.percent) return value ? `± ${fmt(value, '%')}` : 'off';
+  return fmt(value, spec.unit === '' && spec.max === 1 ? '%' : spec.unit);
+};
 </script>
 
 {#if !studio.isSynth || studio.simpleChanged}
@@ -45,7 +49,7 @@ const text = spec => fmt(studio.simple[spec.key], spec.unit === '' && spec.max =
               {studio}
               label={spec.label}
               id="{uid}-{spec.key}"
-              value={studio.simple[spec.key]}
+              value={studio.simple[spec.key] ?? 0}
               scale={taperFor(spec)}
               text={text(spec)}
               oninput={v => studio.setSimple(spec.key, v)}

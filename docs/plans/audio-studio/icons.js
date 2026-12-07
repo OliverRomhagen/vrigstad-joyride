@@ -1,5 +1,6 @@
 // The Lucide icons the studio picks by name: the Simple synth's sections and the modules that move knobs.
 import AudioWaveform from '@lucide/svelte/icons/audio-waveform';
+import Dices from '@lucide/svelte/icons/dices';
 import Funnel from '@lucide/svelte/icons/funnel';
 import Gauge from '@lucide/svelte/icons/gauge';
 import Repeat from '@lucide/svelte/icons/repeat';
@@ -11,6 +12,7 @@ import { KIND } from './kinds.js';
 
 export const ICONS = {
   'audio-waveform': AudioWaveform,
+  dices: Dices,
   funnel: Funnel,
   gauge: Gauge,
   repeat: Repeat,

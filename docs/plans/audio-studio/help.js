@@ -17,7 +17,7 @@ export const HELP = {
   },
   transport: {
     label: 'Play, Repeat, Mutate and the keys',
-    html: '<b>Play</b> plays the sound: a loop until you press Stop, a one-shot once. <b>Repeat</b> plays a one-shot over and over while you tune it, with the pause set in Playback. <b>Mutate</b> moves every unlocked knob a random distance, up to the amount beside it: a few percent tries variations of what you have, 100 % lands anywhere. A lock beside a knob keeps it as it is. <b>Undo</b> goes back one step. Keys, from anywhere but a text field: <b>Space</b> plays and stops, <b>R</b> repeats, <b>M</b> mutates, <b>L</b> switches loop and one-shot, <b>1</b>, <b>2</b> and <b>3</b> the tabs, <b>Ctrl Z</b> or <b>⌘ Z</b> undoes.',
+    html: '<b>Play</b> plays the sound: a loop until you press Stop, a one-shot once. <b>Repeat</b> plays a one-shot over and over while you tune it, with the pause set in Playback. <b>Mutate</b> moves every unlocked knob a random distance, up to the amount beside it: a few percent tries variations of what you have, 100 % lands anywhere. A lock beside a knob keeps it as it is. <b>×5</b> plays the sound five times in a row, each play varied as Variation (or a knob’s dice on the board) sets: click a take to hear it again, and Keep makes it the sound. <b>Undo</b> goes back one step. Keys, from anywhere but a text field: <b>Space</b> plays and stops, <b>R</b> repeats, <b>M</b> mutates, <b>L</b> switches loop and one-shot, <b>V</b> plays ×5, <b>1</b>, <b>2</b> and <b>3</b> the tabs, <b>Ctrl Z</b> or <b>⌘ Z</b> undoes.',
   },
 
   mix: {

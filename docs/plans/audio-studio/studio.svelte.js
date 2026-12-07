@@ -16,7 +16,7 @@ import {
   taperFor,
   toShare,
 } from './logic.js';
-import { Player, patchLength } from './player.js';
+import { Player, patchLength, rollTake } from './player.js';
 import { deleteSound, listSounds, saveSound } from './saved.js';
 import { buildSimplePatch, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
@@ -73,12 +73,20 @@ export const KEYS = {
   BOARD: { key: '2', label: '2' },
   SEQUENCE: { key: '3', label: '3' },
   UNDO: { key: 'z', label: 'Ctrl Z or ⌘ Z' },
+  TAKES: { key: 'v', label: 'V' },
 };
+
+/** Play ×5: how many rolls of the variation it plays in a row, and how long each take of a loop lasts (s) */
+const TAKE_COUNT = 5;
+const LOOP_TAKE_S = 1.2;
+/** where a knob's variation starts when its dice is switched on on the board: ± this share of its value */
+export const VARY_START = 0.1;
 
 const SIMPLE_KNOBS = SIMPLE_SECTIONS.flatMap(sec => sec.knobs);
 /** two patches make the same sound: the same modules, wires and loop, whatever their mix */
 const sameSound = (a, b) =>
-  JSON.stringify([a.modules, a.wires, a.isLoop]) === JSON.stringify([b.modules, b.wires, b.isLoop]);
+  JSON.stringify([a.modules, a.wires, a.isLoop, a.variation ?? []]) ===
+  JSON.stringify([b.modules, b.wires, b.isLoop, b.variation ?? []]);
 const clone = v => structuredClone(v);
 /** a saved sound's id in the board menu, apart from the boards' own */
 export const SAVED = 'saved:';
@@ -145,6 +153,14 @@ export class Studio {
   #seq = null;
   /** the pause between repeats of a one-shot (s), read at each repeat, so a change is heard on the next one */
   repeatGap = $state(REPEAT_GAP_S);
+  /**
+   * Play ×5's takes: each roll of the variation as played (its modules, and each variation entry's factor), the take
+   * being heard, and the one last picked to hear again, which Keep makes the sound. Null until Play ×5.
+   */
+  takes = $state.raw(null);
+  takeNow = $state(-1);
+  takePicked = $state(-1);
+  #takeTimers = [];
   volume = $state(50);
 
   /** made on the first Play: a browser starts sound only after a click or a key */
@@ -183,6 +199,10 @@ export class Studio {
   get length() {
     return this.patch.isLoop ? null : patchLength(this.patch);
   }
+  /** the sound varies from play to play: Play ×5 has something to show */
+  get varies() {
+    return !!this.patch.variation?.length;
+  }
   get playing() {
     if (this.mode === MODE.SEQUENCE) return this.seqPlaying;
     return this.patch.isLoop ? this.looping : this.repeat;
@@ -216,6 +236,7 @@ export class Studio {
     });
     this.simpleChanged = this.isSynth && !sameSound($state.snapshot(this.patch), buildSimplePatch(this.simple));
     this.changed.clear();
+    this.closeTakes();
     this.edited('Back one step.');
     this.audition();
   }
@@ -253,6 +274,105 @@ export class Studio {
     this.looping = false;
     this.repeat = false;
     clearTimeout(this.#repeatTimer);
+    for (const t of this.#takeTimers) clearTimeout(t);
+    this.#takeTimers = [];
+    this.takeNow = -1;
+  }
+
+  // ---------- variation: Play ×5 and keeping a take ----------
+  /** plays five rolls of the variation in a row, spaced by Repeat's pause, and keeps them to hear again or keep */
+  playTakes() {
+    if (this.mode === MODE.SEQUENCE) return;
+    if (!this.varies) {
+      this.status = this.isSynth
+        ? 'Nothing varies yet: turn up a slider in Variation, then Play ×5.'
+        : 'Nothing varies yet: switch on a knob’s dice on the board, then Play ×5.';
+      return;
+    }
+    this.stopAll();
+    const player = this.#ensurePlayer();
+    const patch = $state.snapshot(this.patch);
+    const inputs = $state.snapshot(this.inputs);
+    const step = patch.isLoop ? LOOP_TAKE_S : patchLength(patch) + this.repeatGap;
+    const list = Array.from({ length: TAKE_COUNT }, () => rollTake(patch));
+    const start = player.ctx.currentTime + 0.05;
+    list.forEach((take, i) => {
+      const at = start + i * step;
+      const voice = player.play({ ...patch, modules: take.modules, variation: [] }, inputs, at);
+      if (patch.isLoop) voice.stop(at + LOOP_TAKE_S);
+      this.#takeTimers.push(setTimeout(() => (this.takeNow = i), (at - player.ctx.currentTime) * 1000));
+    });
+    this.#takeTimers.push(
+      setTimeout(() => (this.takeNow = -1), (start + TAKE_COUNT * step - player.ctx.currentTime) * 1000),
+    );
+    this.takes = list;
+    this.takePicked = -1;
+    this.status = `Playing ${TAKE_COUNT} takes: click one to hear it again, and Keep makes it the sound.`;
+  }
+  /** hears one take again, and picks it for Keep */
+  playTake(i) {
+    const take = this.takes?.[i];
+    if (!take) return;
+    this.stopAll();
+    const patch = $state.snapshot(this.patch);
+    const voice = this.#ensurePlayer().play(
+      { ...patch, modules: take.modules, variation: [] },
+      $state.snapshot(this.inputs),
+    );
+    if (patch.isLoop) voice.stop(this.player.ctx.currentTime + LOOP_TAKE_S);
+    this.takePicked = i;
+    this.status = `Take ${i + 1}. Keep makes it the sound; each play still varies around it.`;
+  }
+  /** makes the picked take the sound: the synth's own settings move for a synth sound, the knobs for any other */
+  keepTake() {
+    const take = this.takes?.[this.takePicked];
+    if (!take) return;
+    this.remember();
+    const variation = $state.snapshot(this.patch.variation ?? []);
+    if (this.isSynth && !this.simpleChanged) {
+      const done = new Set();
+      variation.forEach((v, i) => {
+        const spec = SIMPLE_KNOBS.find(k => k.key === v.group);
+        if (!spec || done.has(v.group)) return;
+        done.add(v.group);
+        this.simple[v.group] = Math.min(spec.max, Math.max(spec.min, this.simple[v.group] * take.factors[i]));
+      });
+      this.patch = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));
+    } else {
+      for (const v of variation) {
+        const m = this.patch.modules[v.module];
+        const field = m && MODULE_KINDS[m.kind].knobs[v.knob]?.field;
+        if (field) m[field] = take.modules[v.module][field];
+      }
+    }
+    const n = this.takePicked + 1;
+    this.takes = null;
+    this.takePicked = -1;
+    this.edited(`Kept take ${n}: it is the sound now. Undo brings back the one before.`);
+  }
+  closeTakes() {
+    this.takes = null;
+    this.takePicked = -1;
+  }
+  /** how much a knob varies each play (± share of its value), 0 when it doesn't */
+  varyShare(module, knob) {
+    return this.patch.variation?.find(v => v.module === module && v.knob === knob)?.share ?? 0;
+  }
+  /** sets a knob's variation; 0 stops it varying. One step for Undo */
+  setVariation(module, knob, share) {
+    this.remember();
+    const all = this.patch.variation ?? [];
+    const was = all.find(v => v.module === module && v.knob === knob);
+    const rest = all.filter(v => v !== was);
+    // a knob that already varies keeps its group, so the synth's two tones still move together
+    const variation = share > 0 ? [...rest, { ...was, module, knob, share }] : rest;
+    if (variation.length) this.patch.variation = variation;
+    else delete this.patch.variation;
+    this.edited(
+      share > 0
+        ? `${module} ${knob} varies by ± ${Math.round(share * 100)} % each play.`
+        : `${module} ${knob} no longer varies.`,
+    );
   }
   togglePlay() {
     if (this.mode === MODE.SEQUENCE) return this.seqPlaying ? this.stopSequence() : this.startSequence();
@@ -455,6 +575,7 @@ export class Studio {
     }
     this.simpleChanged = false;
     this.changed.clear();
+    this.closeTakes();
     this.selected = null;
     this.wiring.clear();
     // a game input's mapping is the sound's contract with the game: Mutate leaves it alone until you unlock it
@@ -536,6 +657,7 @@ export class Studio {
     const from = this.mode;
     this.mode = mode;
     this.changed.clear();
+    this.closeTakes();
     if (mode === MODE.SIMPLE) {
       if (this.isSynth) {
         const synth = buildSimplePatch(this.simple, $state.snapshot(this.patch.mix));

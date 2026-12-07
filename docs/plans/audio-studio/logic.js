@@ -214,7 +214,9 @@ export function patchCode(patch, id) {
   if (patch.variation?.length) {
     lines.push('  variation: [');
     for (const v of patch.variation)
-      lines.push(`    { module: '${v.module}', knob: ${constRef('knob', v.knob)}, share: ${v.share} },`);
+      lines.push(
+        `    { module: '${v.module}', knob: ${constRef('knob', v.knob)}, share: ${v.share}${v.group ? `, group: '${v.group}'` : ''} },`,
+      );
     lines.push('  ],');
   }
   lines.push(`  mix: ${objectCode(patch.mix)},`, '});');

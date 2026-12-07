@@ -4,6 +4,7 @@
   patch, so the board always agrees with them.
 -->
 <script>
+import Dices from '@lucide/svelte/icons/dices';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import { knobValue } from '../kinds.js';
 import { fmt, macroShare, mainKnobs, scaleOf, TAPER } from '../logic.js';
@@ -16,6 +17,9 @@ const uid = $props.id();
 const SHARE = { min: 0, max: 1, taper: TAPER.LINEAR, unit: '%' };
 let macros = $derived(studio.macros);
 let knobs = $derived(macros.length ? [] : mainKnobs(studio.patch));
+/** what this sound's variation menus offer: ± this share on each play, or off */
+const VARY_STEPS = [0, 0.02, 0.05, 0.1, 0.25, 0.5];
+let variation = $derived(studio.patch.variation ?? []);
 </script>
 
 {#if studio.simpleChanged}
@@ -82,4 +86,27 @@ let knobs = $derived(macros.length ? [] : mainKnobs(studio.patch));
   </section>
 {:else}
   <p class="simple-intro">An empty sound: add modules on the board, and their main knobs show here.</p>
+{/if}
+{#if variation.length}
+  <section class="simple-sec">
+    <h3><Dices />Variation</h3>
+    <p class="simple-help">
+      What changes a little on each play. Play ×5 hears it; the dice on the board’s knobs add more.
+    </p>
+    {#each variation as v (`${v.module}.${v.knob}`)}
+      {@const steps = VARY_STEPS.includes(v.share) ? VARY_STEPS : [...VARY_STEPS, v.share].sort((a, b) => a - b)}
+      <div class="vary-row">
+        <label for="{uid}-vary-{v.module}-{v.knob}">{v.module} <small>{v.knob}</small></label>
+        <select
+          id="{uid}-vary-{v.module}-{v.knob}"
+          value={v.share}
+          onchange={e => studio.setVariation(v.module, v.knob, Number(e.currentTarget.value))}
+        >
+          {#each steps as step (step)}
+            <option value={step}>{step ? `± ${Math.round(step * 100)} %` : 'off'}</option>
+          {/each}
+        </select>
+      </div>
+    {/each}
+  </section>
 {/if}

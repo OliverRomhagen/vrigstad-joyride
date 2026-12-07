@@ -1,14 +1,19 @@
 <!--
   One knob of a module in the rack: its slider and value, a plug to wire something into it (or the menu of what is
-  wired), a lock for Mutate, and a line saying what its wire does.
+  wired), a lock for Mutate, a dice that makes it vary on each play, and a line saying what its wire does.
 -->
 <script>
+import Dices from '@lucide/svelte/icons/dices';
 import Lock from '@lucide/svelte/icons/lock';
 import LockOpen from '@lucide/svelte/icons/lock-open';
 import Plug from '@lucide/svelte/icons/plug';
 import { isShelfQ, knobValue } from '../kinds.js';
 import { fmt, isReplaced, kindOf, scaleOf, wireInto, wireParts, wouldLoop } from '../logic.js';
+import { VARY_START } from '../studio.svelte.js';
 import Control from './Control.svelte';
+
+/** the variation a knob's menu offers: ± this share of its value on each play */
+const VARY_STEPS = [0.02, 0.05, 0.1, 0.25, 0.5];
 
 let { studio, name, knob } = $props();
 const uid = $props.id();
@@ -23,6 +28,9 @@ let key = $derived(`${name}.${knob}`);
 let text = $derived(replaced ? 'by input' : fmt(knobValue(module, knob), scale.unit));
 let wireable = $derived(spec.wireable && !isShelfQ(module, knob));
 let sources = $derived(Object.keys(patch.modules).filter(n => n !== name));
+let vary = $derived(studio.varyShare(name, knob));
+/** the menu keeps a share set elsewhere (a board's own, or Simple's Variation) among its steps */
+let varySteps = $derived(VARY_STEPS.includes(vary) || !vary ? VARY_STEPS : [...VARY_STEPS, vary].sort((a, b) => a - b));
 </script>
 
 <div class="knob" title={spec.help}>
@@ -71,20 +79,47 @@ let sources = $derived(Object.keys(patch.modules).filter(n => n !== name));
   {:else}
     <span class="from"></span>
   {/if}
-  <button
-    class="icon lock"
-    type="button"
-    aria-pressed={studio.locks.has(key)}
-    aria-label="Lock {knob}"
-    title="Mutate leaves a locked knob alone"
-    onclick={() => studio.toggleLock(key)}
-  >
-    {#if studio.locks.has(key)}
-      <Lock />
-    {:else}
-      <LockOpen />
-    {/if}
-  </button>
+  <span class="knob-tools">
+    <button
+      class="icon dice"
+      type="button"
+      aria-pressed={vary > 0}
+      aria-label="Vary {knob} on each play"
+      title={vary > 0 ? 'Varies on each play: click to stop it' : 'Vary it a little on each play'}
+      disabled={replaced}
+      onclick={() => studio.setVariation(name, knob, vary > 0 ? 0 : VARY_START)}
+    >
+      <Dices />
+    </button>
+    <button
+      class="icon lock"
+      type="button"
+      aria-pressed={studio.locks.has(key)}
+      aria-label="Lock {knob}"
+      title="Mutate leaves a locked knob alone"
+      onclick={() => studio.toggleLock(key)}
+    >
+      {#if studio.locks.has(key)}
+        <Lock />
+      {:else}
+        <LockOpen />
+      {/if}
+    </button>
+  </span>
+  {#if vary > 0}
+    <p class="wired-line vary-line">
+      <label for="{uid}-vary">varies each play by</label>
+      <select
+        id="{uid}-vary"
+        value={vary}
+        onchange={e => studio.setVariation(name, knob, Number(e.currentTarget.value))}
+      >
+        {#each varySteps as step (step)}
+          <option value={step}>± {Math.round(step * 100)} %</option>
+        {/each}
+      </select>
+    </p>
+  {/if}
   {#if wire}
     <p class="wired-line">
       {#each wireParts(patch, name, knob, wire) as part, i (i)}

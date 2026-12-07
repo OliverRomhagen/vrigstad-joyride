@@ -92,17 +92,26 @@ function noiseBuffer(ctx, colour) {
   return buffer;
 }
 
-/** rolls each variation once per play, kept inside the knob's range */
-function vary(patch, roll) {
+/**
+ * rolls each variation once per play, kept inside the knob's range. Entries with the same `group` share one roll, so
+ * two tones that vary in pitch move together instead of drifting apart. Gives the modules as played, and each
+ * entry's factor (1 is the knob as set), so a take can be kept.
+ */
+export function rollTake(patch, roll = Math.random) {
   const modules = structuredClone(patch.modules);
+  const byGroup = {};
+  const factors = [];
   for (const v of patch.variation ?? []) {
     const m = modules[v.module];
     const spec = m && MODULE_KINDS[m.kind].knobs[v.knob];
+    if (v.group && !(v.group in byGroup)) byGroup[v.group] = roll();
+    const r = v.group ? byGroup[v.group] : roll();
+    const factor = 1 + v.share * (r * 2 - 1);
+    factors.push(factor);
     if (!spec) continue;
-    const value = knobValue(m, v.knob) * (1 + v.share * (roll() * 2 - 1));
-    m[spec.field] = Math.min(spec.max, Math.max(spec.min, value));
+    m[spec.field] = Math.min(spec.max, Math.max(spec.min, knobValue(m, v.knob) * factor));
   }
-  return modules;
+  return { modules, factors };
 }
 
 /** One playing sound: its nodes, built from the patch when it starts. */
@@ -111,7 +120,7 @@ class Voice {
     this.ctx = ctx;
     this.patch = patch;
     this.isLoop = patch.isLoop;
-    this.modules = vary(patch, roll);
+    this.modules = rollTake(patch, roll).modules;
     this.nodes = {};
     this.sources = [];
     this.envelopes = [];
