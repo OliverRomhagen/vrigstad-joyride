@@ -16,6 +16,7 @@ import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GPU_PARAM, GpuBackend } from './gpu-backend';
 import { inkNodeMaterial } from './ink-node';
+import { type ScreenInk, screenInk } from './ink-pass';
 import { drawFlakes } from './paint-flakes-node';
 import { drawPointsAtSize } from './sized-points';
 import type { Sky } from './sky';
@@ -45,6 +46,15 @@ export interface WebGPUStart {
   /** sets the output up as WebGLRenderer's and the paint's flakes, then portScene; handed out here with the renderer it ports for */
   port: typeof portScene;
   clipGroup: typeof clipGroup;
+  /**
+   * the ink drawn in one pass over the screen (ink-pass.ts, ?lab=ink-pass), for ToonStyle's screenInk; made after
+   * port, whose output step it matches
+   */
+  screenInk(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    opts: { coarse?: boolean; overlays?: readonly THREE.Object3D[] },
+  ): ScreenInk;
 }
 
 /**
@@ -64,7 +74,7 @@ export interface WebGPUStart {
  * This copies by hand what three's own output step does, and patches a method three doesn't document
  * (NodeMaterial.setupOutput). Checked against three r187: compare the two again when three is upgraded.
  */
-function outputAsWebGLDoes(renderer: WebGPURenderer) {
+function outputAsWebGLDoes(renderer: WebGPURenderer): THREE.ToneMapping {
   const mapping = renderer.toneMapping;
   const material = NodeMaterial.prototype as unknown as {
     setupOutput(this: THREE.Material, builder: unknown, output: N): N;
@@ -77,6 +87,7 @@ function outputAsWebGLDoes(renderer: WebGPURenderer) {
     return output.call(this, builder, vec4(encoded, out.a));
   };
   holdOutputOff(renderer);
+  return mapping;
 }
 
 /**
@@ -122,6 +133,8 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
     ? (backend.device?.limits.maxTextureDimension2D ?? 8192)
     : (backend.gl?.getParameter(backend.gl.MAX_TEXTURE_SIZE) ?? 4096);
   const { info } = renderer;
+  // the tone mapping the materials apply themselves, once port has taken it over from the renderer
+  let mapping: THREE.ToneMapping = renderer.toneMapping;
   return {
     renderer,
     portInk: inkNodeMaterial,
@@ -131,10 +144,11 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
     clipGroup,
     port: (...args) => {
       // after the page's setUpRenderer, whose tone mapping and exposure this takes over
-      outputAsWebGLDoes(renderer);
+      mapping = outputAsWebGLDoes(renderer);
       drawFlakes(renderer);
       return portScene(...args);
     },
+    screenInk: (scene, camera, opts) => screenInk(renderer, scene, camera, { ...opts, mapping }),
     info: {
       render: {
         get calls() {

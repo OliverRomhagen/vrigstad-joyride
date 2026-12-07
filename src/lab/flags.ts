@@ -32,6 +32,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
   },
   {
+    id: 'ink-pass',
+    name: 'Ink drawn in one pass over the screen',
+    cost: 'The scene draws into two more screen-sized targets and a pass over the screen finds the edges, in place of a draw call for every inked mesh. Nothing to download',
+  },
+  {
     id: 'textures',
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
