@@ -95,11 +95,12 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
+      // a little only: more of it is a guitar pedal, not an engine
       'throttle-grit': {
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
         toMin: 0,
-        toMax: 0.5,
+        toMax: 0.15,
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
@@ -138,7 +139,8 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       // one ramp over four firings: each cylinder's own loudness
       cylinders: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 0.25 },
       'cylinders-depth': { kind: KIND.GAIN, gain: pistons },
-      sub: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, ratio: 0.5 },
+      // a triangle: a square's hard edges under the tone were the most synthesizer-like thing in it
+      sub: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, ratio: 0.5 },
       'sub-level': { kind: KIND.GAIN, gain: 0.55 },
       body: { kind: KIND.GAIN, gain: 1 },
       // an oscillator, not an LFO, as the firing chop below is: flat out it passes an LFO's 100 Hz. Its depth is the
@@ -381,5 +383,6 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       },
     ],
     // above the menus and the ambience, under the siren: with the voices full, the car you drive is among the last to go
-    mix: { bus: BUS.ENGINE, gainDb: -6, positional: false, maxVoices: 1, priority: 8 },
+    // -10 dB: flat out it averages about a tenth of full level, a bed under everything else and not the whole mix
+    mix: { bus: BUS.ENGINE, gainDb: -10, positional: false, maxVoices: 1, priority: 8 },
   });
