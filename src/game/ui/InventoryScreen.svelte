@@ -23,10 +23,11 @@ function focusFirst(el: HTMLElement) {
             {#if row.count !== null}
               <span class="count">{row.count}</span>
             {/if}
-            {#if row.isHeld}
-              <button type="button" class="act" onclick={() => screen.stow()}>Stow</button>
-            {:else if row.canHold}
-              <button type="button" class="act" onclick={() => screen.hold(row.id)}>Hold</button>
+            {#if row.canHold}
+              <!-- one button that changes its word, not two: a keyed row keeps it, so focus stays on it after a press -->
+              <button type="button" class="act" onclick={() => (row.isHeld ? screen.stow() : screen.hold(row.id))}>
+                {row.isHeld ? 'Stow' : 'Hold'}
+              </button>
             {/if}
           </li>
         {/each}

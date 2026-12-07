@@ -559,7 +559,7 @@ mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: (
 $('menu').addEventListener('click', () => pause.open());
 
 // ---------- inventory: I or the Bag plate pauses and shows what you own, to hold or stow (src/game/inventory-screen.svelte.ts, #713) ----------
-const inventoryScreen = new InventoryScreen({ root: $('inventory'), behind: [$('ui'), $('kmenu')], canvas, game, items, get input() { return input; }, panels, run: line => commands.execute(line, 'panel') });
+const inventoryScreen = new InventoryScreen({ root: $('inventory'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, items, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), inGarage });
 mount(InventoryScreenView, { target: $('inventory'), props: { screen: inventoryScreen } });
 mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: inventoryScreen } });   // beside Menu, once you own something
 

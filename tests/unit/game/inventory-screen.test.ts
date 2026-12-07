@@ -26,6 +26,7 @@ function setup({ started = true } = {}) {
     input: { releaseKeys() {} },
     panels,
     run: line => commands.execute(line, 'panel'),
+    inGarage: () => false,
   });
   return { screen, game, items, panels, root, hud };
 }

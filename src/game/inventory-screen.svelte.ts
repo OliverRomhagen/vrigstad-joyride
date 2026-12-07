@@ -23,13 +23,14 @@ export interface InventoryRow {
 /** What the inventory screen reads and runs. */
 export interface InventoryScreenDeps {
   root: Pick<HTMLElement, 'hidden'>; // #inventory, which the view is mounted into
-  behind: Pick<HTMLElement, 'inert'>[]; // the HUD and menus under it: Tab and clicks can't reach them while it's open
+  behind: Pick<HTMLElement, 'inert'>[]; // the HUD, the menus and the canvas under it: Tab and clicks can't reach them while it's open
   canvas: Pick<HTMLElement, 'focus'>;
   game: { readonly started: boolean; paused: boolean; readonly inventory: Inventory };
   items: Pick<Items, 'list'>;
   readonly input: Pick<Input, 'releaseKeys'>;
   panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
   run(line: string): Outcome; // a command, as the screen's buttons run it
+  inGarage(): boolean; // the garage tells the store it's open a frame late, so I in that frame is refused here
 }
 
 export class InventoryScreen {
@@ -79,7 +80,7 @@ export class InventoryScreen {
 
   open() {
     const { root, game, input, panels } = this.g;
-    if (!game.started || this.isOpen || panels.screenOpen) return;
+    if (!game.started || this.isOpen || panels.screenOpen || this.g.inGarage()) return;
     this.refresh();
     this.note = '';
     panels.open(PanelId.INVENTORY);
@@ -115,7 +116,7 @@ export class InventoryScreen {
   private takeKey = (e: KeyboardEvent): boolean => {
     if (!this.isOpen) {
       if (e.code !== INVENTORY_KEY.CODE || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
-      if (!this.g.game.started || this.g.panels.screenOpen) return false;
+      if (!this.g.game.started || this.g.panels.screenOpen || this.g.inGarage()) return false;
       e.preventDefault();
       this.open();
       return true;
