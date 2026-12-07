@@ -238,7 +238,10 @@ export class Hud {
       mctx.lineWidth = 3;
       mctx.beginPath();
       if (route.length > 1) {
-        route.forEach((p, i) => (i ? mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z)) : mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z))));
+        route.forEach((p, i) => {
+          if (i) mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z));
+          else mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z));
+        });
       } else {
         mctx.moveTo(MW / 2, MW / 2);
         mctx.lineTo(x, y);

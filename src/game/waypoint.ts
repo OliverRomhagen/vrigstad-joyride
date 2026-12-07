@@ -39,7 +39,12 @@ export class Waypoint {
  * Where a point `dx, dz` metres from the player is drawn on the minimap, which shows `range` metres around the player.
  * A point past `edge` is pinned to the rim, so the waypoint still shows its way; `onRim` says it was pinned.
  */
-export function minimapOffset(dx: number, dz: number, range: number, edge = range * 0.88): { dx: number; dz: number; onRim: boolean } {
+export function minimapOffset(
+  dx: number,
+  dz: number,
+  range: number,
+  edge = range * 0.88,
+): { dx: number; dz: number; onRim: boolean } {
   const L = Math.hypot(dx, dz);
   if (L <= edge) return { dx, dz, onRim: false };
   return { dx: (dx * edge) / L, dz: (dz * edge) / L, onRim: true };

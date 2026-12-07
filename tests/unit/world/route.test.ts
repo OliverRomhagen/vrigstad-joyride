@@ -8,7 +8,19 @@ const road = (p: [number, number][], o: Partial<RoadLine> = {}): RoadLine => ({ 
 describe('planRoute', () => {
   it('follows the roads through a junction, not the straight line through the corner', () => {
     // an L: east along z = 0 to x = 100, then south along x = 100
-    const g = buildRoadGraph([road([[0, 0], [100, 0]]), road([[100, 0], [100, 100]])], 'walk');
+    const g = buildRoadGraph(
+      [
+        road([
+          [0, 0],
+          [100, 0],
+        ]),
+        road([
+          [100, 0],
+          [100, 100],
+        ]),
+      ],
+      'walk',
+    );
     const path = planRoute(g, [0, 0], [100, 100]);
     expect(path).toEqual([
       [0, 0],
@@ -19,8 +31,17 @@ describe('planRoute', () => {
 
   it('takes the shorter of two ways round', () => {
     // the straight road is 200 m; the way round it is 800 m
-    const straight = road([[0, 0], [100, 0], [200, 0]]);
-    const roundAbout = road([[0, 0], [0, 300], [200, 300], [200, 0]]);
+    const straight = road([
+      [0, 0],
+      [100, 0],
+      [200, 0],
+    ]);
+    const roundAbout = road([
+      [0, 0],
+      [0, 300],
+      [200, 300],
+      [200, 0],
+    ]);
     const g = buildRoadGraph([straight, roundAbout], 'walk');
     expect(planRoute(g, [0, 0], [200, 0])).toEqual([
       [0, 0],
@@ -30,18 +51,42 @@ describe('planRoute', () => {
   });
 
   it('returns null when no road connects the two spots', () => {
-    const g = buildRoadGraph([road([[0, 0], [100, 0]]), road([[500, 500], [600, 500]])], 'walk');
+    const g = buildRoadGraph(
+      [
+        road([
+          [0, 0],
+          [100, 0],
+        ]),
+        road([
+          [500, 500],
+          [600, 500],
+        ]),
+      ],
+      'walk',
+    );
     expect(planRoute(g, [0, 0], [600, 500])).toBeNull();
   });
 
   it('keeps drivers off paths, which walkers may use', () => {
-    const path = road([[0, 0], [0, 100]], { c: RoadClass.PATH });
+    const path = road(
+      [
+        [0, 0],
+        [0, 100],
+      ],
+      { c: RoadClass.PATH },
+    );
     expect(planRoute(buildRoadGraph([path], 'walk'), [0, 0], [0, 100])).not.toBeNull();
     expect(planRoute(buildRoadGraph([path], 'drive'), [0, 0], [0, 100])).toBeNull();
   });
 
   it('keeps drivers to the way a one-way road runs, and lets walkers go both ways', () => {
-    const oneWay = road([[0, 0], [0, 100]], { ow: OneWay.FORWARD });
+    const oneWay = road(
+      [
+        [0, 0],
+        [0, 100],
+      ],
+      { ow: OneWay.FORWARD },
+    );
     const drive = buildRoadGraph([oneWay], 'drive');
     expect(planRoute(drive, [0, 0], [0, 100])).not.toBeNull();
     expect(planRoute(drive, [0, 100], [0, 0])).toBeNull();

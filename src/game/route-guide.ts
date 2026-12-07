@@ -3,7 +3,7 @@
 // stays the closest way from where they are. The graphs are built the first time each mode is needed. Plain data, no DOM.
 // shortcut: the first leg runs straight from the player to the nearest road vertex, through any houses in between.
 import type { Point, RoadLine } from '#world/roads';
-import { buildRoadGraph, type RoadGraph, type RouteMode, planRoute } from '#world/route';
+import { buildRoadGraph, planRoute, type RoadGraph, type RouteMode } from '#world/route';
 import type { WaypointSpot } from './waypoint';
 
 const REPLAN_S = 10; // plan again this often while moving, so a shorter way found on the way is taken
@@ -40,7 +40,13 @@ export class RouteGuide {
    * The route as points from `from` to the waypoint, planned again if it is stale. `nowS` is the game's clock in seconds.
    * With no waypoint it is empty.
    */
-  update(from: Point, nowS: number, inCar: boolean, spot: Readonly<WaypointSpot> | null, version: number): readonly Point[] {
+  update(
+    from: Point,
+    nowS: number,
+    inCar: boolean,
+    spot: Readonly<WaypointSpot> | null,
+    version: number,
+  ): readonly Point[] {
     if (!spot) {
       this.line = [];
       this.version = -1;
@@ -48,7 +54,10 @@ export class RouteGuide {
     }
     const mode: RouteMode = inCar ? 'drive' : 'walk';
     const stale =
-      version !== this.version || mode !== this.mode || nowS - this.plannedAtS >= REPLAN_S || (this.line.length > 1 && distanceToLine(from, this.line) > OFF_ROUTE_M);
+      version !== this.version ||
+      mode !== this.mode ||
+      nowS - this.plannedAtS >= REPLAN_S ||
+      (this.line.length > 1 && distanceToLine(from, this.line) > OFF_ROUTE_M);
     if (stale) this.plan(from, spot, mode, version, nowS);
     return this.line;
   }

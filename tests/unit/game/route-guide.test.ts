@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { RouteGuide } from '#game/route-guide';
 import { RoadClass } from '#world/data';
 import type { RoadLine } from '#world/roads';
-import { RouteGuide } from '#game/route-guide';
 
 // one straight street along z = 0 from x = 0 to x = 400
-const street: RoadLine = { p: [[0, 0], [400, 0]], c: RoadClass.STREET, n: '' };
+const street: RoadLine = {
+  p: [
+    [0, 0],
+    [400, 0],
+  ],
+  c: RoadClass.STREET,
+  n: '',
+};
 const spot = { x: 400, z: 0 };
 
 describe('RouteGuide', () => {

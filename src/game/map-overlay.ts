@@ -3,8 +3,8 @@
 // shortcut: no touch button yet; upgrade with the #707 touch button.
 import { mount, unmount } from 'svelte';
 import type { Place } from './places';
-import type { Waypoint } from './waypoint';
 import MapOverlayView from './ui/MapOverlay.svelte';
+import type { Waypoint } from './waypoint';
 
 export interface MapOverlayDeps {
   doc: Document;
