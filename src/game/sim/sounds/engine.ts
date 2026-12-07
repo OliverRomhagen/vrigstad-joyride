@@ -20,20 +20,23 @@ export interface EngineVoice {
 }
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
-// 200 Hz. The tone sits on that and its harmonics, phase-locked as cylinders are (no detuned beating); pink noise
-// chopped at the firing rate is the combustion; two fixed exhaust resonances let the harmonics sweep through them as
-// the revs climb; a slow uneven pulse at half the firing rate is the lope, and damage deepens it into a misfire.
+// 200 Hz. Each firing is one short bang, not a wave: a ramp at the firing rate raised to its eighth power is next to
+// nothing but for a spike a twelfth of the cycle wide, where the ramp turns over. At idle those are separate thuds; flat
+// out they run together into a tone with every harmonic in it. The same spike lets a burst of noise through, the
+// combustion. What makes it a car is what the bangs ring in: fixed resonances for the exhaust's boom, the block and the
+// rasp, and a short delay feeding back on itself for the pipe. They stay where they are while the revs climb, so the
+// harmonics sweep through them, as a voice's do. (Sawtooth waves did the tone at first: a synthesizer with an engine's
+// rhythm.) A slow uneven pulse at half the firing rate is the lope, and damage deepens it into a misfire.
 // No two firings are alike: slow noise nudges the pitch by about half a hertz (2 % at idle, next to nothing flat out,
-// as a real engine settles at high revs) and the loudness by a few percent, and faster noise varies each chuff. A short
-// delay feeding back on itself is the exhaust pipe's ring, a comb that gives the tone its car; grit comes in with the
-// throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short random bursts,
-// about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing), only while the
-// throttle is closed and the revs high, and played down the pipe.
+// as a real engine settles at high revs) and the loudness by a few percent, and faster noise varies each chuff. Grit
+// comes in with the throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short
+// random bursts, about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing),
+// only while the throttle is closed and the revs high, and played down the pipe.
 // The pistons are heard because no two cylinders fire alike: a ramp a quarter as fast as the firing gives each of
 // the four its own loudness, the same four again every two turns of the crank, which is the half-order rumble of a
-// real engine. A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
-// a chorus does, in the head and not in a car; a trace of it is left as the size. The chest lifts a broad band around 190 Hz (about 100 to 350) with the throttle: the lowest
-// band a phone speaker still plays, above the sub, which a phone can't.
+// real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
+// a chorus does: in the head, not in a car.) The chest lifts a broad band around 190 Hz (about 100 to 350) with the
+// throttle: the lowest band a phone speaker still plays, above the sub, which a phone can't.
 export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons = 0.12 }: EngineVoice) =>
   definePatch({
     modules: {
@@ -57,7 +60,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       throttle: {
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
-        toMin: 330,
+        toMin: 450,
         toMax: brightHz,
         curve: CURVE.LINEAR,
         smoothS: 0.05,
@@ -95,12 +98,11 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
-      // a little only: more of it is a guitar pedal, not an engine
       'throttle-grit': {
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
         toMin: 0,
-        toMax: 0.15,
+        toMax: 0.3,
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
@@ -121,28 +123,32 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.EXPONENTIAL,
         smoothS: 0.1,
       },
+      // separate thuds carry far less than the tone they run together into, so the bangs are louder the slower they come
+      even: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 3, toMax: 1.1, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },
       jitter: { kind: KIND.NOISE, colour: NOISE.PINK },
       'jitter-slow': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
       'jitter-hz': { kind: KIND.GAIN, gain: 2.5 },
       'jitter-swell': { kind: KIND.GAIN, gain: 0.375 },
       'jitter-fast': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 80, q: 0.71 },
       'fire-jitter': { kind: KIND.GAIN, gain: 1 },
-      'saw-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
-      'fire-level': { kind: KIND.GAIN, gain: 0.3 },
-      'saw-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2 },
-      h2: { kind: KIND.GAIN, gain: 0.22 },
-      // size: a copy of the firing and octave tones 14 cents sharp, beating slowly against them as two engines would
-      'unison-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: 14 },
-      'unison-a-level': { kind: KIND.GAIN, gain: 0.05 },
-      'unison-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2, detuneCents: 14 },
-      'unison-b-level': { kind: KIND.GAIN, gain: 0.05 },
+      // one turn of the ramp is one firing
+      ramp: { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
+      // a gain fed its own signal into its gain squares it; three times is the eighth power: the bang
+      'bang-sq': { kind: KIND.GAIN, gain: 0 },
+      'bang-fourth': { kind: KIND.GAIN, gain: 0 },
+      bang: { kind: KIND.GAIN, gain: 0 },
+      // twice over, ahead of the level the revs set: a gain goes no higher than 4
+      'bang-lift': { kind: KIND.GAIN, gain: 2 },
+      'fire-level': { kind: KIND.GAIN, gain: 0.8 },
       // one ramp over four firings: each cylinder's own loudness
       cylinders: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 0.25 },
       'cylinders-depth': { kind: KIND.GAIN, gain: pistons },
       // a triangle: a square's hard edges under the tone were the most synthesizer-like thing in it
       sub: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, ratio: 0.5 },
-      'sub-level': { kind: KIND.GAIN, gain: 0.55 },
+      'sub-level': { kind: KIND.GAIN, gain: 0.12 },
       body: { kind: KIND.GAIN, gain: 1 },
+      // the bangs all push one way, which a speaker can't play and the cylinders' unevenness would turn into a thump
+      level: { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 20, q: 0.71 },
       // an oscillator, not an LFO, as the firing chop below is: flat out it passes an LFO's 100 Hz. Its depth is the
       // damage, which is at least the engine's own roughness
       lope: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE },
@@ -155,16 +161,18 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       pipe: { kind: KIND.DELAY, timeS: 0.006, feedback: 0.45, mix: 0.4 },
       grit: { kind: KIND.SHAPER, drive: 0.3 },
       'grit-level': { kind: KIND.GAIN, gain: 0 },
-      boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 160, q: 2.5 },
+      boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 160, q: 3.5 },
       'boom-level': { kind: KIND.GAIN, gain: boom },
+      // the block: iron ringing an octave above the boom
+      block: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 340, q: 4 },
+      'block-level': { kind: KIND.GAIN, gain: 0.5 },
       rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 750, q: 3 },
       'rasp-level': { kind: KIND.GAIN, gain: 0.25 },
       crank: { kind: KIND.NOISE, colour: NOISE.PINK },
       'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 450, q: 1.5 },
-      chop: { kind: KIND.GAIN, gain: 0.5 },
-      // chops the combustion at the firing rate. An oscillator, not an LFO: it runs to 200 Hz and more, past an LFO's 100
-      fire: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE },
-      'fire-depth': { kind: KIND.GAIN, gain: 0.5 },
+      // shut but for a leak: each bang opens it, so the combustion is a burst a firing
+      chop: { kind: KIND.GAIN, gain: 0.05 },
+      'fire-depth': { kind: KIND.GAIN, gain: 1 },
       'crank-level': { kind: KIND.GAIN, gain: 0 },
       air: { kind: KIND.NOISE, colour: NOISE.PINK },
       'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 0.8 },
@@ -189,25 +197,21 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       master: { kind: KIND.GAIN, gain: 0 },
     },
     wires: [
-      { from: 'revs', to: 'saw-a', knob: KNOB.FREQUENCY_HZ },
-      { from: 'revs', to: 'saw-b', knob: KNOB.FREQUENCY_HZ },
+      { from: 'revs', to: 'ramp', knob: KNOB.FREQUENCY_HZ },
       { from: 'revs', to: 'sub', knob: KNOB.FREQUENCY_HZ },
-      { from: 'revs', to: 'fire', knob: KNOB.FREQUENCY_HZ },
-      { from: 'fire', to: 'fire-depth' },
-      { from: 'saw-a', to: 'fire-level' },
-      { from: 'saw-b', to: 'h2' },
+      { from: 'ramp', to: 'bang-sq' },
+      { from: 'ramp', to: 'bang-sq', knob: KNOB.GAIN },
+      { from: 'bang-sq', to: 'bang-fourth' },
+      { from: 'bang-sq', to: 'bang-fourth', knob: KNOB.GAIN },
+      { from: 'bang-fourth', to: 'bang' },
+      { from: 'bang-fourth', to: 'bang', knob: KNOB.GAIN },
+      { from: 'bang', to: 'bang-lift' },
+      { from: 'bang-lift', to: 'fire-level' },
+      { from: 'even', to: 'fire-level', knob: KNOB.GAIN },
+      { from: 'bang', to: 'fire-depth' },
       { from: 'sub', to: 'sub-level' },
       { from: 'fire-level', to: 'body' },
-      { from: 'h2', to: 'body' },
       { from: 'sub-level', to: 'body' },
-      { from: 'revs', to: 'unison-a', knob: KNOB.FREQUENCY_HZ },
-      { from: 'revs', to: 'unison-b', knob: KNOB.FREQUENCY_HZ },
-      { from: 'jitter-hz', to: 'unison-a', knob: KNOB.FREQUENCY_HZ },
-      { from: 'jitter-hz', to: 'unison-b', knob: KNOB.FREQUENCY_HZ },
-      { from: 'unison-a', to: 'unison-a-level' },
-      { from: 'unison-b', to: 'unison-b-level' },
-      { from: 'unison-a-level', to: 'body' },
-      { from: 'unison-b-level', to: 'body' },
       { from: 'revs', to: 'cylinders', knob: KNOB.FREQUENCY_HZ },
       { from: 'cylinders', to: 'cylinders-depth' },
       { from: 'cylinders-depth', to: 'body', knob: KNOB.GAIN },
@@ -217,15 +221,15 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       { from: 'lope-depth', to: 'body', knob: KNOB.GAIN },
       { from: 'jitter', to: 'jitter-slow' },
       { from: 'jitter-slow', to: 'jitter-hz' },
-      { from: 'jitter-hz', to: 'saw-a', knob: KNOB.FREQUENCY_HZ },
-      { from: 'jitter-hz', to: 'saw-b', knob: KNOB.FREQUENCY_HZ },
+      { from: 'jitter-hz', to: 'ramp', knob: KNOB.FREQUENCY_HZ },
       { from: 'jitter-hz', to: 'sub', knob: KNOB.FREQUENCY_HZ },
       { from: 'jitter-slow', to: 'jitter-swell' },
       { from: 'jitter-swell', to: 'body', knob: KNOB.GAIN },
       { from: 'jitter', to: 'jitter-fast' },
       { from: 'jitter-fast', to: 'fire-jitter' },
       { from: 'fire-jitter', to: 'chop', knob: KNOB.GAIN },
-      { from: 'body', to: 'load' },
+      { from: 'body', to: 'level' },
+      { from: 'level', to: 'load' },
       { from: 'throttle', to: 'load', knob: KNOB.CUTOFF_HZ },
       { from: 'load', to: 'pull' },
       { from: 'throttle-pull', to: 'pull', knob: KNOB.GAIN },
@@ -238,6 +242,9 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       { from: 'pipe', to: 'boom' },
       { from: 'boom', to: 'boom-level' },
       { from: 'boom-level', to: 'master' },
+      { from: 'pipe', to: 'block' },
+      { from: 'block', to: 'block-level' },
+      { from: 'block-level', to: 'master' },
       { from: 'pipe', to: 'rasp' },
       { from: 'rasp', to: 'rasp-level' },
       { from: 'rasp-level', to: 'master' },
@@ -356,15 +363,6 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         group: 'Running',
         help: 'how unlike each other the cylinders fire: 0 is a turbine',
         targets: [{ module: 'cylinders-depth', knob: KNOB.GAIN, from: 0, to: 0.3 }],
-      },
-      {
-        label: 'size',
-        group: 'Body',
-        help: 'a second engine a hair out of tune beside the first: 0 is one clean engine',
-        targets: [
-          { module: 'unison-a-level', knob: KNOB.GAIN, from: 0, to: 0.3 },
-          { module: 'unison-b-level', knob: KNOB.GAIN, from: 0, to: 0.3 },
-        ],
       },
       {
         label: 'chest',
