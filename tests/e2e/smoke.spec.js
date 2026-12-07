@@ -192,7 +192,7 @@ test.describe('game (index.html)', () => {
     for (const k of ['wheelie-bin', 'mailbox', 'street-cabinet']) expect(f.byKind[k]).toBeGreaterThan(0);
     expect(f.bySource.osm + f.bySource.override + f.bySource.procedural).toBe(f.total);
     expect(f.meshes).toBeGreaterThan(0);
-    expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 6 cells
+    expect(f.meshes).toBeLessThanOrEqual(16 * 49); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 7 cells from the origin (x and z each from cell −3 to 3)
     expect(f.debug).toBe(true);
     // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
     // and the paving are built after the first frame
