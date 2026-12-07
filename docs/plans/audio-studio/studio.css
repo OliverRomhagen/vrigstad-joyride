@@ -3153,35 +3153,83 @@ button.tag {
 .simple-rack {
   padding: 2px 10px 12px 0;
 }
+/*
+ * The rail is wired as the board is: the units feed the strip's output (its chevron, at the top) along one wire down
+ * their left. A powered unit taps into it with a short wire from its header, a little apart from it; the rail from
+ * every live tap up to the output is lit, gold and a pixel thicker, and below the last powered unit it stays a quiet
+ * line. A unit switched off is bypassed: no tap, and the rail past it lit only for the units below it that still are.
+ * Each unit draws its own length of rail, so the lit stretch follows from the units alone (:has on the ones after);
+ * its header draws the tap and the rail above it, so both meet the header's middle whatever its height (a phone's
+ * are a thumb tall). One column, so every unit touches the rail; on a wide window it keeps to a width sliders read at.
+ */
 .rack-units {
+  --rail-x: calc(-14px / 2 - 6px);
   position: relative;
   /* the strip header's padding, its chevron and the gap after it: where its title starts */
   margin-left: calc(10px + 14px + 6px);
+  max-inline-size: 56rem;
 }
+/* from the output down to the first unit: live while any unit is */
 .rack-units::before {
   content: "";
   position: absolute;
   top: -2px;
-  bottom: 0;
-  /* under the middle of the strip's chevron */
-  left: calc(-14px / 2 - 6px);
-  width: 1px;
-  background: var(--line);
+  height: 2px;
+  left: calc(var(--rail-x) - 0.5px);
+  width: 2px;
+  background: var(--gold);
 }
 .rack-units .simple-sec {
+  --up: transparent;
+  --down: transparent;
+  position: relative;
   margin: 0 0 -1px;
   border: 1px solid var(--line);
-  break-inside: avoid;
 }
-.rack-units > :not(.simple-sec) {
-  column-span: all;
+/* this unit's length of rail: a quiet line, lit all along when a unit below it is on */
+.rack-units .simple-sec::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: calc(var(--rail-x) - 1px - 0.5px);
+  width: 2px;
+  background:
+    linear-gradient(var(--down), var(--down)),
+    linear-gradient(var(--line), var(--line)) 50% 0 / 1px 100% no-repeat;
 }
-@media (min-width: 900px) {
-  .win:not(.drawer) .rack-units {
-    columns: 2 24rem;
-    column-gap: 0.75rem;
-  }
+.rack-units .sec-head {
+  position: relative;
 }
+/* the rail above its tap, lit when it is on */
+.rack-units .simple-sec > .sec-head::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: 50%;
+  left: calc(var(--rail-x) - 1px - 0.5px);
+  width: 2px;
+  background: var(--up);
+}
+/* its tap: a short wire from the rail to its header's middle, stopping short of it, there only while it is on */
+.rack-units .simple-sec:not(.off) > .sec-head::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  left: calc(var(--rail-x) - 1px + 1.5px);
+  width: calc(-1 * var(--rail-x) - 1.5px - 4px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--gold);
+}
+.rack-units .simple-sec:not(.off) {
+  --up: var(--gold);
+}
+.rack-units .simple-sec:has(~ .simple-sec:not(.off)) {
+  --up: var(--gold);
+  --down: var(--gold);
+}
+
 /* a parent outranks its children: the strips' titles in the page's text, the units' quieter */
 .strip-fold .strip-title {
   color: var(--ink);
