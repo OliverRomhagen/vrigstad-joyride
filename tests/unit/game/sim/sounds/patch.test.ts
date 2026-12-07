@@ -179,6 +179,66 @@ describe('checkPatch', () => {
       ],
     });
     expect(dry).toEqual(['a cycle: pipe → tail → pipe. Feedback needs a delay in it, at mix 1']);
+    // rolled or moved below 1, the echo's dry sound would close the loop as well; the pipe carries no loop
+    const loosened = checkPatch({
+      ...exhaust,
+      variation: [
+        { module: 'echo', knob: KNOB.MIX, share: 0.5 },
+        { module: 'pipe', knob: KNOB.MIX, share: 0.5 },
+      ],
+      controls: [
+        { label: 'wet', targets: [{ module: 'echo', knob: KNOB.MIX, from: 0.5, to: 1 }] },
+        { label: 'pipe', targets: [{ module: 'pipe', knob: KNOB.MIX, from: 0, to: 1 }] },
+      ],
+    });
+    expect(loosened).toEqual([
+      'variation on echo.mix: a loop goes through echo, which needs its mix at 1',
+      'control 1 (wet): echo.mix: a loop goes through echo, which needs its mix at 1',
+    ]);
+    // a name that isn't a string is no module's, though `['echo']` reads as `echo` when it is looked up
+    expect(checkPatch({ ...exhaust, variation: [{ module: ['echo'] as never, knob: KNOB.MIX, share: 0.5 }] })).toEqual([
+      'variation: echo has no knob "mix"',
+    ]);
+  });
+
+  it('refuses two echoes in one loop that can both lose their mix, though either alone would still hold it', () => {
+    const echo = { kind: KIND.DELAY, timeS: 0.3, mix: 1 } as const;
+    const ring = definePatch({
+      modules: { hiss: { kind: KIND.NOISE }, sum: { kind: KIND.GAIN, gain: 0.5 }, first: echo, second: echo },
+      wires: [
+        { from: 'hiss', to: 'sum' },
+        { from: 'sum', to: 'first' },
+        { from: 'first', to: 'second' },
+        { from: 'second', to: 'sum' },
+        { from: 'sum', to: OUT },
+      ],
+      isLoop: true,
+      mix: FLAT,
+    });
+    const first = { module: 'first', knob: KNOB.MIX } as const;
+    const second = { module: 'second', knob: KNOB.MIX } as const;
+    expect(checkPatch({ ...ring, variation: [{ ...first, share: 0.1 }] })).toEqual([]);
+    expect(checkPatch({ ...ring, controls: [{ label: 'wet', targets: [{ ...first, from: 0, to: 1 }] }] })).toEqual([]);
+    expect(
+      checkPatch({
+        ...ring,
+        variation: [{ ...first, share: 0.1 }],
+        // one slider, with both at 0.5 in its middle
+        controls: [
+          {
+            label: 'swap',
+            targets: [
+              { ...first, from: 0, to: 1 },
+              { ...second, from: 1, to: 0 },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      'variation on first.mix: a loop goes through first, which needs its mix at 1',
+      'control 1 (swap): first.mix: a loop goes through first, which needs its mix at 1',
+      'control 1 (swap): second.mix: a loop goes through second, which needs its mix at 1',
+    ]);
   });
 
   it('refuses a delay shorter than a block of Web Audio can make in a loop, and feedback that would run away', () => {
@@ -277,6 +337,79 @@ describe('checkPatch', () => {
     ]);
   });
 
+  it('refuses names a plain object only inherits, and a module that isn’t one, as a link could give them', () => {
+    const tone = { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 440 };
+    const problems = checkPatch(
+      loose({
+        modules: { tone, ghost: { kind: 'constructor' }, nothing: null, list: [tone] } as never,
+        wires: [
+          { from: 'toString', to: OUT },
+          { from: 'tone', to: 'constructor' },
+          { from: 'tone', to: 'tone', knob: 'constructor' as never },
+        ],
+        variation: [{ module: 'tone', knob: 'constructor' as never, share: 0.1 }],
+        controls: [{ label: 'none', targets: [{ module: 'tone', knob: 'toString' as never, from: 0, to: 1 }] }],
+      }),
+    );
+    expect(problems).toEqual([
+      'nothing: a module is a kind and its knobs',
+      'list: a module is a kind and its knobs',
+      'ghost: no module kind "constructor"',
+      'wire 1 (toString → out): no module "toString"',
+      'wire 2 (tone → constructor): no module "constructor"',
+      'wire 3 (tone → tone.constructor): tone (oscillator) has no knob "constructor"',
+      'nothing goes out: the patch is silent',
+      'variation: tone has no knob "constructor"',
+      'control 1 (none): tone has no knob "toString"',
+    ]);
+  });
+
+  it('refuses a wire into the q of a low-pass, which Web Audio reads in dB, and passes one into a band-pass’s', () => {
+    const sweep = (type: string) =>
+      checkPatch(
+        loose({
+          modules: {
+            hiss: { kind: KIND.NOISE },
+            revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 1, toMax: 30, curve: CURVE.LINEAR },
+            wah: { kind: KIND.FILTER, type, cutoffHz: 800 } as never,
+          },
+          wires: [
+            { from: 'revs', to: 'wah', knob: KNOB.Q },
+            { from: 'hiss', to: 'wah' },
+            { from: 'wah', to: OUT },
+          ],
+        }),
+      );
+    expect(sweep(FILTER.BANDPASS)).toEqual([]);
+    expect(sweep(FILTER.LOWPASS)).toEqual([
+      "wire 1 (revs → wah.q): only a bandpass's q can be wired: Web Audio reads a low- or high-pass's in dB",
+    ]);
+    expect(sweep(FILTER.HIGHPASS)).toEqual(sweep(FILTER.LOWPASS));
+    expect(sweep(undefined as never)).toEqual(sweep(FILTER.LOWPASS)); // a filter is a low-pass when it doesn't say
+  });
+
+  it('reads an exponential input’s end that is left out as its default', () => {
+    const revs = (ends: object) =>
+      checkPatch(
+        loose({
+          modules: {
+            tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE },
+            revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, curve: CURVE.EXPONENTIAL, ...ends } as never,
+          },
+          wires: [
+            { from: 'revs', to: 'tone', knob: KNOB.FREQUENCY_HZ },
+            { from: 'tone', to: OUT },
+          ],
+        }),
+      );
+    expect(revs({ toMin: 10 })).toEqual([]); // toMax is 1 when left out
+    // toMin is 0 when left out
+    expect(revs({ toMax: 400 })).toEqual([
+      'revs (input): an exponential curve needs toMin and toMax above 0',
+      'tone (oscillator): its frequency-hz reaches 0..400, outside 1..20000 Hz',
+    ]);
+  });
+
   it('refuses a variation on a missing knob or past its share, and a mix it can’t play', () => {
     const problems = checkPatch({
       ...siren,
@@ -321,6 +454,13 @@ describe('checkPatch: controls', () => {
         { label: 'pitch', targets: [{ ...pitch, from: 500, to: 1600 }] },
         { label: 'nothing', targets: [] },
         { label: 'ghost', targets: [{ module: 'ghost', knob: KNOB.GAIN, from: 0, to: 1 }] },
+        {
+          label: 'twice',
+          targets: [
+            { ...pitch, from: 500, to: 1600 },
+            { ...pitch, from: 600, to: 700 },
+          ],
+        },
       ],
     });
     expect(problems).toEqual([
@@ -330,6 +470,7 @@ describe('checkPatch: controls', () => {
       'control 3 (pitch): another control has this label',
       'control 4 (nothing): it moves no knob',
       'control 5 (ghost): ghost has no knob "gain"',
+      'control 6 (twice): it moves tone.frequency-hz twice',
     ]);
   });
 
@@ -350,6 +491,33 @@ describe('checkPatch: controls', () => {
       'control 1 (pitch) at 0: tone (oscillator): its frequency-hz reaches -60..160, outside 1..20000 Hz',
       'control 2 (width) at 1: tone (oscillator): its frequency-hz reaches -19240..20760, outside 1..20000 Hz',
       "control 3 (horn): a game input replaces band.cutoff-hz, so the control can't move it",
+    ]);
+  });
+
+  it('holds a control’s ends to its module’s own rules: a low-pass that rings, an exponential curve through 0', () => {
+    const problems = checkPatch(
+      loose({
+        modules: {
+          tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE },
+          revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 50, toMax: 400, curve: CURVE.EXPONENTIAL },
+          low: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 800, q: 1 },
+        },
+        wires: [
+          { from: 'revs', to: 'tone', knob: KNOB.FREQUENCY_HZ },
+          { from: 'tone', to: 'low' },
+          { from: 'low', to: OUT },
+        ],
+        controls: [
+          { label: 'edge', targets: [{ module: 'low', knob: KNOB.Q, from: 1, to: 4 }] },
+          { label: 'ring', targets: [{ module: 'low', knob: KNOB.Q, from: 1, to: 30 }] },
+          { label: 'idle', targets: [{ module: 'revs', knob: KNOB.TO_MIN, from: -5, to: 50 }] },
+        ],
+      }),
+    );
+    expect(problems).toEqual([
+      "control 2 (ring) at 1: low (filter): a lowpass's q above 4 rings too loud",
+      'control 3 (idle) at 0: revs (input): an exponential curve needs toMin and toMax above 0',
+      'control 3 (idle) at 0: tone (oscillator): its frequency-hz reaches -5..400, outside 1..20000 Hz',
     ]);
   });
 

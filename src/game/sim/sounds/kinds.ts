@@ -200,7 +200,8 @@ export const MODULE_KINDS: Readonly<Record<Kind, KindSpec>> = {
         help: 'where it starts cutting, or the middle of a band-pass',
         wireable: true,
       },
-      // one linear Q in the format: Web Audio reads a low- or high-pass's Q in dB, so the player writes 20·log10(q) for those
+      // one linear Q in the format: Web Audio reads a low- or high-pass's Q in dB, so the player writes 20·log10(q) for
+      // those. What a wire adds can't be converted that way, so checkPatch lets a wire into a band-pass's q only
       [KNOB.Q]: {
         field: 'q',
         unit: '',
@@ -363,9 +364,10 @@ export const MODULE_KINDS: Readonly<Record<Kind, KindSpec>> = {
     },
     choices: {},
   },
-  // a waveshaper: tanh(k·x) scaled back to ±1, k = 1 + 49·drive, so pushing harder rounds the loud parts off without
-  // getting louder. It also clips at ±1, as Web Audio's shaper does with whatever goes past its curve: at drive 0 it is
-  // a clean hard limit, which caps a random gate built from noise (a rumble's rare peaks) at 1
+  // a waveshaper: tanh(k·x) / tanh(k), k = 50·drive, so pushing harder rounds the loud parts off without getting louder.
+  // As k falls to 0 the curve straightens into y = x, which is what drive 0 is: the player draws the straight line
+  // there, where the formula divides 0 by 0. It also clips at ±1, as Web Audio's shaper does with whatever goes past
+  // its curve: at drive 0 it is a clean hard limit, which caps a random gate built from noise (a rumble's rare peaks) at 1
   [KIND.SHAPER]: {
     help: 'grit: rounds the loud parts off, so the sound gets rough and buzzy',
     signalIn: true,
