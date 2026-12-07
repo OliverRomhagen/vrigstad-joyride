@@ -274,6 +274,7 @@ export function addBuildings(
         for (let c = 0; c < 3; c++) sum[c] += px[i + c];
         opaque++;
       }
+    const fill = sum.map(s => Math.round(s / Math.max(opaque, 1)));
     const data = new Uint8Array(px.length);
     for (let row = 0; row < 128; row++) {
       // the canvas's top row is the tile's top (v = 1), a DataTexture's first row is v = 0
@@ -281,8 +282,7 @@ export function addBuildings(
         to = (127 - row) * 128 * 4;
       for (let i = 0; i < 128 * 4; i += 4) {
         const a = px[from + i + 3];
-        for (let c = 0; c < 3; c++)
-          data[to + i + c] = a > 0 ? px[from + i + c] : Math.round(sum[c] / Math.max(opaque, 1));
+        for (let c = 0; c < 3; c++) data[to + i + c] = a > 0 ? px[from + i + c] : fill[c];
         data[to + i + 3] = a;
       }
     }
