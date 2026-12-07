@@ -681,7 +681,9 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 // ?lab=webgpu: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
 // the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
-const engineSound = new EngineSound(sounds, mixer);
+// ?engine=b plays the try-out engine-try-b in every car, to compare versions by ear; a name that is no try-out plays the car's own
+const engineTryOut = `engine-try-${new URLSearchParams(location.search).get('engine')}`;
+const engineSound = new EngineSound(sounds, mixer, soundBank.has(engineTryOut) ? engineTryOut : null);
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused));
 
 loop.start();

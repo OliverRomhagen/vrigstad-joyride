@@ -13,6 +13,15 @@ export interface EngineVoice {
   roughness: number;
   /** how far the throttle opens the sound (Hz): the top of its brightness */
   brightHz: number;
+  /** how loud the exhaust's low boom is, 0 to 2: the growl. 1.4 when left out */
+  boom?: number;
+  /**
+   * how loud the copy is that beats against the tone, 0 to 0.3: the pistons at work, and what makes an engine sound
+   * big. 0.21 when left out
+   */
+  pistons?: number;
+  /** how far out of tune that copy is (cents): further beats faster. 14 when left out */
+  pistonsCents?: number;
 }
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
@@ -25,10 +34,18 @@ export interface EngineVoice {
 // throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short random bursts,
 // about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing), only while the
 // throttle is closed and the revs high, and played down the pipe.
-// Size breaks the phase-lock on purpose: a copy 10 cents sharp beats slowly against the tone, which no four-cylinder
+// Size breaks the phase-lock on purpose: a copy 14 cents sharp beats slowly against the tone, which no four-cylinder
 // does but sounds bigger. The chest lifts a broad band around 190 Hz (about 100 to 350) with the throttle: the lowest
 // band a phone speaker still plays, above the sub, which a phone can't.
-export const engine = ({ idleHz, topHz, roughness, brightHz }: EngineVoice) =>
+export const engine = ({
+  idleHz,
+  topHz,
+  roughness,
+  brightHz,
+  boom = 1.4,
+  pistons = 0.21,
+  pistonsCents = 14,
+}: EngineVoice) =>
   definePatch({
     modules: {
       revs: {
@@ -51,7 +68,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz }: EngineVoice) =>
       throttle: {
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
-        toMin: 400,
+        toMin: 330,
         toMax: brightHz,
         curve: CURVE.LINEAR,
         smoothS: 0.05,
@@ -84,8 +101,8 @@ export const engine = ({ idleHz, topHz, roughness, brightHz }: EngineVoice) =>
       'throttle-chest': {
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
-        toMin: 0.15,
-        toMax: 0.45,
+        toMin: 0.25,
+        toMax: 0.65,
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
@@ -123,14 +140,14 @@ export const engine = ({ idleHz, topHz, roughness, brightHz }: EngineVoice) =>
       'saw-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
       'fire-level': { kind: KIND.GAIN, gain: 0.3 },
       'saw-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2 },
-      h2: { kind: KIND.GAIN, gain: 0.3 },
-      // size: a copy of the firing and octave tones 10 cents sharp, beating slowly against them as two engines would
-      'unison-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: 10 },
-      'unison-a-level': { kind: KIND.GAIN, gain: 0.15 },
-      'unison-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2, detuneCents: 10 },
-      'unison-b-level': { kind: KIND.GAIN, gain: 0.15 },
+      h2: { kind: KIND.GAIN, gain: 0.22 },
+      // size: a copy of the firing and octave tones 14 cents sharp, beating slowly against them as two engines would
+      'unison-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: pistonsCents },
+      'unison-a-level': { kind: KIND.GAIN, gain: pistons },
+      'unison-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2, detuneCents: pistonsCents },
+      'unison-b-level': { kind: KIND.GAIN, gain: pistons },
       sub: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, ratio: 0.5 },
-      'sub-level': { kind: KIND.GAIN, gain: 0.4 },
+      'sub-level': { kind: KIND.GAIN, gain: 0.55 },
       body: { kind: KIND.GAIN, gain: 1 },
       // an oscillator, not an LFO, as the firing chop below is: flat out it passes an LFO's 100 Hz. Its depth is the
       // damage, which is at least the engine's own roughness
@@ -145,9 +162,9 @@ export const engine = ({ idleHz, topHz, roughness, brightHz }: EngineVoice) =>
       grit: { kind: KIND.SHAPER, drive: 0.3 },
       'grit-level': { kind: KIND.GAIN, gain: 0 },
       boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 160, q: 2.5 },
-      'boom-level': { kind: KIND.GAIN, gain: 1 },
+      'boom-level': { kind: KIND.GAIN, gain: boom },
       rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 750, q: 3 },
-      'rasp-level': { kind: KIND.GAIN, gain: 0.4 },
+      'rasp-level': { kind: KIND.GAIN, gain: 0.25 },
       crank: { kind: KIND.NOISE, colour: NOISE.PINK },
       'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 450, q: 1.5 },
       chop: { kind: KIND.GAIN, gain: 0.5 },

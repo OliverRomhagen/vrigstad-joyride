@@ -78,6 +78,7 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev)',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
+    { key: 'engine', values: ['a', 'b', 'c', 'd'], help: 'a try-out engine sound in every car, to compare by ear' },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
