@@ -113,7 +113,7 @@ import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerTunableCommands } from './sim/tunable-commands';
-import { countOf, Items, take } from './sim/inventory';
+import { countOf, Items, registerInventoryCommands, take } from './sim/inventory';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
@@ -528,6 +528,7 @@ registerWalletCommands(commands, wallet);
 pets.registerCommands(commands);
 wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
+registerInventoryCommands(commands, items, game, drawTreats);   // hold, stow, give (#713)
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);

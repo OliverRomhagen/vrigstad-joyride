@@ -13,6 +13,7 @@ import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
 import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
 import type { Wanted } from './police';
+import { stow } from './sim/inventory';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -288,6 +289,7 @@ export class Actions {
     c.slip = c.drift = c.boost = c.loose = c.thr = c.st = 0;
     game.pcar = c;
     game.inCar = true;
+    stow(game.inventory); // your hands are on the wheel: what you held is in your pocket (#713)
     player.y = player.vy = player.floor = 0;
     showPlayer(false);
     view.lookOff = 0;

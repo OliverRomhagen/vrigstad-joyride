@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Commands } from '#game/commands';
 import {
   countOf,
   give,
@@ -7,6 +8,7 @@ import {
   ItemKind,
   Items,
   newInventory,
+  registerInventoryCommands,
   roomFor,
   stow,
   take,
@@ -153,5 +155,77 @@ describe('holding and stowing', () => {
     give(items, inv, 'cat-treat', 4);
     hold(items, inv, 'shovel');
     expect(JSON.parse(JSON.stringify(inv))).toEqual(inv);
+  });
+});
+
+describe('the hold, stow and give commands', () => {
+  // you, on foot with empty pockets; `drawn` counts how often the HUD was told something changed
+  function rig(inCar = false) {
+    const { items, inv } = world();
+    const who = { inCar, inventory: inv },
+      commands = new Commands();
+    let drawn = 0;
+    registerInventoryCommands(commands, items, who, () => drawn++);
+    return { who, inv, run: (line: string) => commands.execute(line, 'test'), drawn: () => drawn };
+  }
+
+  it('give adds an item, one unless a count is given, and says how many you now have', () => {
+    const c = rig();
+    expect(c.run('give shovel')).toMatchObject({ ok: true, text: 'Shovel: +1, now 1.' });
+    expect(c.run('give korv 4')).toMatchObject({ ok: true, text: 'Korv: +4, now 4.' });
+    expect(c.inv.counts).toEqual({ shovel: 1, korv: 4 });
+    expect(c.drawn()).toBe(2);
+  });
+
+  it('give takes only what fits, and refuses when nothing does', () => {
+    const c = rig();
+    expect(c.run('give cat-treat 12')).toMatchObject({ ok: true, text: 'Cat treat: +9, now 9.' });
+    expect(c.run('give cat-treat')).toMatchObject({ ok: false, code: 'no-room' });
+    expect(c.run('give shovel')).toMatchObject({ ok: true });
+    expect(c.run('give shovel')).toMatchObject({ ok: false, code: 'no-room' });
+    expect(c.drawn()).toBe(2);
+  });
+
+  it('give and hold answer an item that does not exist, or a count below one, with their usage', () => {
+    const c = rig();
+    expect(c.run('give spade')).toMatchObject({ ok: false, code: 'usage' });
+    expect(c.run('give korv 0')).toMatchObject({ ok: false, code: 'usage' });
+    expect(c.run('hold spade')).toMatchObject({ ok: false, code: 'usage' });
+    expect(c.inv).toEqual(newInventory());
+  });
+
+  it('hold puts an item you own in your hands, and stow puts it back', () => {
+    const c = rig();
+    c.run('give shovel');
+    expect(c.run('hold shovel')).toMatchObject({ ok: true, text: 'You hold: Shovel.' });
+    expect(c.inv.held).toBe('shovel');
+    expect(c.run('stow')).toMatchObject({ ok: true, text: 'Stowed: Shovel.' });
+    expect(c.inv).toEqual({ counts: { shovel: 1 }, held: null });
+    expect(c.drawn()).toBe(3);
+  });
+
+  it('hold refuses an item you do not own, one that stays in the pocket, and any item while you drive', () => {
+    const c = rig();
+    expect(c.run('hold shovel')).toMatchObject({ ok: false, code: 'not-owned' });
+    c.run('give key');
+    expect(c.run('hold key')).toMatchObject({ ok: false, code: 'not-holdable' });
+    c.run('give shovel');
+    c.who.inCar = true;
+    expect(c.run('hold shovel')).toMatchObject({ ok: false, code: 'in-car' });
+    expect(c.inv.held).toBeNull();
+  });
+
+  it('stow refuses with empty hands', () => {
+    const c = rig();
+    expect(c.run('stow')).toMatchObject({ ok: false, code: 'nothing-held' });
+    expect(c.drawn()).toBe(0);
+  });
+
+  it('hold and stow are for players, give only for dev mode', () => {
+    const { items, inv } = world();
+    const commands = new Commands({ allowed: access => access === 'player' });
+    registerInventoryCommands(commands, items, { inCar: false, inventory: inv }, () => {});
+    expect(commands.execute('give shovel', 'test')).toMatchObject({ ok: false, code: 'not-allowed' });
+    expect(commands.execute('stow', 'test')).toMatchObject({ ok: false, code: 'nothing-held' });
   });
 });

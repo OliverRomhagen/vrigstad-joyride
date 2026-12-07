@@ -325,6 +325,14 @@ describe('enter and exit as commands', () => {
     expect(t.ran).toEqual(['enter from input', 'exit from input']);
   });
 
+  it('getting into a car stows what you hold, and you still own it', () => {
+    const t = actions({ cars: [parked()] });
+    t.game.inventory = { counts: { shovel: 1 }, held: 'shovel' };
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(t.game.inventory).toEqual({ counts: { shovel: 1 }, held: null });
+  });
+
   it('E runs no command for what is not getting in or out of a car', () => {
     const t = actions({ cars: [parked({ saleKr: 2000 })] });
     t.a.action(); // Plåt-Pelle's price

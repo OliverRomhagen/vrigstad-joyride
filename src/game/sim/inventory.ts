@@ -1,7 +1,8 @@
 // The item store (#713): what you own and what you hold in your hands, and the rules for getting, losing, holding and
 // stowing. Plain data, so it can be saved (#77) and sent over a network; no three.js or DOM here. Each item is
 // registered once, in an Items list, by the module the item belongs to.
-import { isKebabCase } from '#game/commands';
+import { choice, command, int, optional } from '#game/command-args';
+import { type Commands, isKebabCase, refuse } from '#game/commands';
 
 /** What sort of thing an item is. */
 export const ItemKind = {
@@ -126,4 +127,88 @@ export function stow(inv: Inventory): string | null {
   const was = inv.held;
   inv.held = null;
   return was;
+}
+
+/** Why `hold`, `stow` or `give` didn't happen, beside the HoldRefusal ones: what a tutorial or a test matches on. */
+const INVENTORY_REFUSAL = {
+  /** you drive: your hands are on the wheel */
+  IN_CAR: 'in-car',
+  /** `stow` with empty hands */
+  NOTHING_HELD: 'nothing-held',
+  /** `give` when no more of the item fit */
+  NO_ROOM: 'no-room',
+} as const;
+
+/** Whose pockets and hands the commands change, and whether they drive. */
+export interface Carrier {
+  readonly inCar: boolean;
+  readonly inventory: Inventory;
+}
+
+const HOLD_REASON: Record<HoldRefusal, (name: string) => string> = {
+  [HoldRefusal.UNKNOWN_ITEM]: name => `No item called ${name}.`,
+  [HoldRefusal.NOT_OWNED]: name => `You have no ${name}.`,
+  [HoldRefusal.NOT_HOLDABLE]: name => `${name} stays in your pocket.`,
+};
+
+/**
+ * The item store's commands: `hold <item>` and `stow` for the player, which a key, the wheel or a panel run too, and
+ * `give <item> [count]` for the dev console. `changed` runs after each one that changed what you own or hold, for the HUD.
+ */
+export function registerInventoryCommands(
+  commands: Pick<Commands, 'register'>,
+  items: Items,
+  who: Carrier,
+  changed: () => void,
+): void {
+  const item = () => choice('item', () => items.list.map(d => d.id));
+  const nameOf = (id: string) => items.get(id)?.name ?? id;
+  commands.register(
+    'hold',
+    command({
+      help: 'take an item you own in your hands',
+      details: 'You hold one thing at a time: what you held goes back in your pocket. Not while you drive.',
+      examples: ['hold shovel'],
+      access: 'player',
+      args: [item()],
+      run: ({ item: id }) => {
+        if (who.inCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
+        const why = hold(items, who.inventory, id);
+        if (why) return refuse(why, HOLD_REASON[why](nameOf(id)));
+        changed();
+        return `You hold: ${nameOf(id)}.`;
+      },
+    }),
+  );
+  commands.register(
+    'stow',
+    command({
+      help: 'put what you hold back in your pocket',
+      details: 'Getting into a car does it for you.',
+      examples: ['stow'],
+      access: 'player',
+      args: [],
+      run: () => {
+        const was = stow(who.inventory);
+        if (was === null) return refuse(INVENTORY_REFUSAL.NOTHING_HELD, 'Your hands are empty.');
+        changed();
+        return `Stowed: ${nameOf(was)}.`;
+      },
+    }),
+  );
+  commands.register(
+    'give',
+    command({
+      help: 'give yourself an item, or a number of them',
+      details: 'A tool is owned once, and a counted item only up to what fits in your pockets.',
+      examples: ['give cat-treat', 'give cat-treat 5'],
+      args: [item(), optional(int('count', { min: 1 }))],
+      run: ({ item: id, count }) => {
+        const taken = give(items, who.inventory, id, count ?? 1);
+        if (!taken) return refuse(INVENTORY_REFUSAL.NO_ROOM, `No room for more: ${nameOf(id)}.`);
+        changed();
+        return `${nameOf(id)}: +${taken}, now ${countOf(who.inventory, id)}.`;
+      },
+    }),
+  );
 }
