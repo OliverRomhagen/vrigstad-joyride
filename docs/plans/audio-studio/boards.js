@@ -1,6 +1,6 @@
 // The starting boards: one patch per kind of sound, in #1092's format, to start from and tune by ear. Tuned by the
-// sound designer toward the real thing with the modules there are (no delay or distortion yet): each board's comment
-// says what it is modelled on. A board isn't a finished sound: Play it, Mutate it, and Copy what you like into a PR.
+// sound designer toward the real thing with the modules there are: each board's comment says what it is modelled on.
+// Random hits come from noise: a low rumble through a hard shaper is a random on/off, wired into a gain's knob. A board isn't a finished sound: Play it, Mutate it, and Copy what you like into a PR.
 import { BUS, CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, OUT, WAVE } from './kinds.js';
 
 const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: 5 };
@@ -9,6 +9,12 @@ const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, prior
 // 200 Hz. The tone sits on that and its harmonics, phase-locked as cylinders are (no detuned beating); pink noise
 // chopped at the firing rate is the combustion; two fixed exhaust resonances let the harmonics sweep through them as
 // the revs climb; a slow uneven pulse at half the firing rate is the lope, and damage deepens it into a misfire.
+// No two firings are alike: slow noise nudges the pitch by about half a hertz (2 % at idle, next to nothing flat out,
+// as a real engine settles at high revs) and the loudness by a few percent, and faster noise varies each chuff. A short
+// delay feeding back on itself is the exhaust pipe's ring, a comb that gives the tone its car; grit comes in with the
+// throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short random bursts,
+// about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing), only while the
+// throttle is closed and the revs high, and played down the pipe.
 const engine = {
   modules: {
     revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 27, toMax: 200, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },
@@ -46,6 +52,37 @@ const engine = {
     },
     speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.35, curve: CURVE.LINEAR, smoothS: 0.2 },
     damage: { kind: KIND.INPUT, input: GAME_INPUT.DAMAGE, toMin: 0.12, toMax: 0.6, curve: CURVE.LINEAR, smoothS: 0.3 },
+    'throttle-grit': {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.THROTTLE,
+      toMin: 0,
+      toMax: 0.5,
+      curve: CURVE.LINEAR,
+      smoothS: 0.08,
+    },
+    // the crackle's two gates: open with the throttle shut, and with the revs up
+    lift: {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.THROTTLE,
+      toMin: 1,
+      toMax: 0.01,
+      curve: CURVE.EXPONENTIAL,
+      smoothS: 0.15,
+    },
+    'overrun-revs': {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.REVS,
+      toMin: 0.02,
+      toMax: 1,
+      curve: CURVE.EXPONENTIAL,
+      smoothS: 0.1,
+    },
+    jitter: { kind: KIND.NOISE, colour: NOISE.PINK },
+    'jitter-slow': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
+    'jitter-hz': { kind: KIND.GAIN, gain: 2.5 },
+    'jitter-swell': { kind: KIND.GAIN, gain: 0.375 },
+    'jitter-fast': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 80, q: 0.71 },
+    'fire-jitter': { kind: KIND.GAIN, gain: 1 },
     'saw-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
     'fire-level': { kind: KIND.GAIN, gain: 0.3 },
     'saw-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2 },
@@ -56,6 +93,9 @@ const engine = {
     lope: { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 13.5, depth: 0.12 },
     load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 1.5 },
     pull: { kind: KIND.GAIN, gain: 0.6 },
+    pipe: { kind: KIND.DELAY, timeS: 0.006, feedback: 0.45, mix: 0.4 },
+    grit: { kind: KIND.SHAPER, drive: 0.3 },
+    'grit-level': { kind: KIND.GAIN, gain: 0 },
     boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 160, q: 2.5 },
     'boom-level': { kind: KIND.GAIN, gain: 1 },
     rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 750, q: 3 },
@@ -68,6 +108,19 @@ const engine = {
     air: { kind: KIND.NOISE, colour: NOISE.PINK },
     'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 0.8 },
     'air-level': { kind: KIND.GAIN, gain: 0 },
+    pops: { kind: KIND.NOISE, colour: NOISE.WHITE },
+    'pop-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 0.9 },
+    'pop-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
+    'pop-clock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 60, q: 0.7 },
+    'pop-drive': { kind: KIND.GAIN, gain: 3 },
+    // a gain fed its own signal into its gain squares it; three times is the eighth power
+    'pop-sq': { kind: KIND.GAIN, gain: 0 },
+    'pop-fourth': { kind: KIND.GAIN, gain: 0 },
+    'pop-peaks': { kind: KIND.GAIN, gain: 0 },
+    'pop-gate': { kind: KIND.GAIN, gain: 0 },
+    overrun: { kind: KIND.GAIN, gain: 0 },
+    'overrun-high': { kind: KIND.GAIN, gain: 0 },
+    'crackle-level': { kind: KIND.GAIN, gain: 0.2 },
     hold: { kind: KIND.ENVELOPE, attackS: 0.15, releaseS: 0.3, depth: 1 },
     master: { kind: KIND.GAIN, gain: 0 },
   },
@@ -85,17 +138,33 @@ const engine = {
     { from: 'lope-rate', to: 'lope', knob: KNOB.RATE_HZ },
     { from: 'damage', to: 'lope', knob: KNOB.DEPTH },
     { from: 'lope', to: 'body', knob: KNOB.GAIN },
+    { from: 'jitter', to: 'jitter-slow' },
+    { from: 'jitter-slow', to: 'jitter-hz' },
+    { from: 'jitter-hz', to: 'saw-a', knob: KNOB.FREQUENCY_HZ },
+    { from: 'jitter-hz', to: 'saw-b', knob: KNOB.FREQUENCY_HZ },
+    { from: 'jitter-hz', to: 'sub', knob: KNOB.FREQUENCY_HZ },
+    { from: 'jitter-slow', to: 'jitter-swell' },
+    { from: 'jitter-swell', to: 'body', knob: KNOB.GAIN },
+    { from: 'jitter', to: 'jitter-fast' },
+    { from: 'jitter-fast', to: 'fire-jitter' },
+    { from: 'fire-jitter', to: 'chop', knob: KNOB.GAIN },
     { from: 'body', to: 'load' },
     { from: 'throttle', to: 'load', knob: KNOB.CUTOFF_HZ },
     { from: 'load', to: 'pull' },
     { from: 'throttle-pull', to: 'pull', knob: KNOB.GAIN },
-    { from: 'pull', to: 'master' },
-    { from: 'pull', to: 'boom' },
+    { from: 'pull', to: 'pipe' },
+    { from: 'pipe', to: 'master' },
+    { from: 'pipe', to: 'boom' },
     { from: 'boom', to: 'boom-level' },
     { from: 'boom-level', to: 'master' },
-    { from: 'pull', to: 'rasp' },
+    { from: 'pipe', to: 'rasp' },
     { from: 'rasp', to: 'rasp-level' },
     { from: 'rasp-level', to: 'master' },
+    // grit on the engine's body only, before the pipe: a shaper lifts quiet sounds, so the crackle stays out of it
+    { from: 'pull', to: 'grit' },
+    { from: 'grit', to: 'grit-level' },
+    { from: 'throttle-grit', to: 'grit-level', knob: KNOB.GAIN },
+    { from: 'grit-level', to: 'pipe' },
     { from: 'crank', to: 'crank-band' },
     { from: 'crank-band', to: 'chop' },
     { from: 'fire-lfo', to: 'chop', knob: KNOB.GAIN },
@@ -106,6 +175,23 @@ const engine = {
     { from: 'air-band', to: 'air-level' },
     { from: 'speed', to: 'air-level', knob: KNOB.GAIN },
     { from: 'air-level', to: 'master' },
+    { from: 'pops', to: 'pop-band' },
+    { from: 'pop-band', to: 'pop-gate' },
+    { from: 'pop-clock', to: 'pop-clock-band' },
+    { from: 'pop-clock-band', to: 'pop-drive' },
+    { from: 'pop-drive', to: 'pop-sq' },
+    { from: 'pop-drive', to: 'pop-sq', knob: KNOB.GAIN },
+    { from: 'pop-sq', to: 'pop-fourth' },
+    { from: 'pop-sq', to: 'pop-fourth', knob: KNOB.GAIN },
+    { from: 'pop-fourth', to: 'pop-peaks' },
+    { from: 'pop-fourth', to: 'pop-peaks', knob: KNOB.GAIN },
+    { from: 'pop-peaks', to: 'pop-gate', knob: KNOB.GAIN },
+    { from: 'pop-gate', to: 'overrun' },
+    { from: 'lift', to: 'overrun', knob: KNOB.GAIN },
+    { from: 'overrun', to: 'overrun-high' },
+    { from: 'overrun-revs', to: 'overrun-high', knob: KNOB.GAIN },
+    { from: 'overrun-high', to: 'crackle-level' },
+    { from: 'crackle-level', to: 'pipe' },
     { from: 'hold', to: 'master', knob: KNOB.GAIN },
     { from: 'master', to: OUT },
   ],
@@ -202,18 +288,24 @@ const click = {
 };
 
 // A real crash layers: the body's thud, a crumple of many small hits, metal ringing at a panel's inharmonic modes,
-// then glass breaking 50 to 150 ms later. The crumple and the glass are gated by square LFOs at rates that don't
-// divide into each other, the nearest these modules get to random hits.
+// then glass breaking 50 to 150 ms later. The crumple and the glass are gated on and off at random (a brown rumble
+// through a hard shaper), each by its own noise so they don't hit together; the metal is a short strike ringing in two
+// combs at times that don't divide into each other, so it rings like a panel, not a string; a little grit on the thump
+// gives it harmonics a phone can play.
 const crash = {
   modules: {
     burst: { kind: KIND.NOISE, colour: NOISE.WHITE },
     'burst-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2500, q: 0.7 },
     crunch: { kind: KIND.GAIN, gain: 0.5 },
-    'crunch-lfo': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 37, depth: 0.5 },
+    'crunch-rand-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 40, q: 0.71 },
+    'crunch-rand': { kind: KIND.SHAPER, drive: 1 },
+    'crunch-rand-depth': { kind: KIND.GAIN, gain: 0.5 },
     'burst-level': { kind: KIND.GAIN, gain: 0 },
     'burst-amp': { kind: KIND.ENVELOPE, attackS: 0.002, holdS: 0.06, releaseS: 0.35, depth: 1 },
     thump: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 40 },
     'thump-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.08, depth: 70 },
+    // before the envelope: after it, the shaper would lift the quiet tail
+    'thump-grit': { kind: KIND.SHAPER, drive: 0.04 },
     'thump-level': { kind: KIND.GAIN, gain: 0 },
     'thump-amp': { kind: KIND.ENVELOPE, attackS: 0.002, holdS: 0.03, releaseS: 0.3, depth: 0.9 },
     rumble: { kind: KIND.NOISE, colour: NOISE.BROWN },
@@ -221,29 +313,37 @@ const crash = {
     'rumble-level': { kind: KIND.GAIN, gain: 0 },
     'rumble-amp': { kind: KIND.ENVELOPE, attackS: 0.005, holdS: 0.05, releaseS: 0.6, depth: 1 },
     metal: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'metal-a': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 420, q: 25 },
-    'metal-b': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1130, q: 25 },
-    'metal-c': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2870, q: 25 },
+    'metal-a': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 420, q: 4 },
+    'metal-b': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1130, q: 4 },
+    'metal-c': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2870, q: 4 },
     'metal-level': { kind: KIND.GAIN, gain: 0 },
-    'metal-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.5, depth: 2.5 },
+    'metal-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.08, depth: 0.8 },
+    'metal-comb-a': { kind: KIND.DELAY, timeS: 0.0031, feedback: 0.93, mix: 0.7 },
+    'metal-comb-b': { kind: KIND.DELAY, timeS: 0.0053, feedback: 0.85, mix: 0.5 },
     glass: { kind: KIND.NOISE, colour: NOISE.WHITE },
     'glass-ring': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 6500, q: 12 },
     'glass-ring-2': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 4200, q: 10 },
-    'glass-gate': { kind: KIND.GAIN, gain: 0 },
-    'glass-lfo-a': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 17, depth: 0.5 },
-    'glass-lfo-b': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 29, depth: 0.5 },
+    'glass-gate': { kind: KIND.GAIN, gain: 0.5 },
+    shards: { kind: KIND.NOISE, colour: NOISE.BROWN },
+    'glass-rand-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 25, q: 0.71 },
+    'glass-rand': { kind: KIND.SHAPER, drive: 1 },
+    'glass-rand-depth': { kind: KIND.GAIN, gain: 0.5 },
     'glass-level': { kind: KIND.GAIN, gain: 0 },
     'glass-amp': { kind: KIND.ENVELOPE, delayS: 0.12, attackS: 0.002, holdS: 0.05, releaseS: 0.5, depth: 1.5 },
   },
   wires: [
     { from: 'burst', to: 'burst-band' },
     { from: 'burst-band', to: 'crunch' },
-    { from: 'crunch-lfo', to: 'crunch', knob: KNOB.GAIN },
+    { from: 'rumble', to: 'crunch-rand-low' },
+    { from: 'crunch-rand-low', to: 'crunch-rand' },
+    { from: 'crunch-rand', to: 'crunch-rand-depth' },
+    { from: 'crunch-rand-depth', to: 'crunch', knob: KNOB.GAIN },
     { from: 'crunch', to: 'burst-level' },
     { from: 'burst-amp', to: 'burst-level', knob: KNOB.GAIN },
     { from: 'burst-level', to: OUT },
     { from: 'thump-drop', to: 'thump', knob: KNOB.FREQUENCY_HZ },
-    { from: 'thump', to: 'thump-level' },
+    { from: 'thump', to: 'thump-grit' },
+    { from: 'thump-grit', to: 'thump-level' },
     { from: 'thump-amp', to: 'thump-level', knob: KNOB.GAIN },
     { from: 'thump-level', to: OUT },
     { from: 'rumble', to: 'rumble-low' },
@@ -257,13 +357,17 @@ const crash = {
     { from: 'metal-b', to: 'metal-level' },
     { from: 'metal-c', to: 'metal-level' },
     { from: 'metal-amp', to: 'metal-level', knob: KNOB.GAIN },
-    { from: 'metal-level', to: OUT },
+    { from: 'metal-level', to: 'metal-comb-a' },
+    { from: 'metal-comb-a', to: 'metal-comb-b' },
+    { from: 'metal-comb-b', to: OUT },
     { from: 'glass', to: 'glass-ring' },
     { from: 'glass', to: 'glass-ring-2' },
     { from: 'glass-ring', to: 'glass-gate' },
     { from: 'glass-ring-2', to: 'glass-gate' },
-    { from: 'glass-lfo-a', to: 'glass-gate', knob: KNOB.GAIN },
-    { from: 'glass-lfo-b', to: 'glass-gate', knob: KNOB.GAIN },
+    { from: 'shards', to: 'glass-rand-low' },
+    { from: 'glass-rand-low', to: 'glass-rand' },
+    { from: 'glass-rand', to: 'glass-rand-depth' },
+    { from: 'glass-rand-depth', to: 'glass-gate', knob: KNOB.GAIN },
     { from: 'glass-gate', to: 'glass-level' },
     { from: 'glass-amp', to: 'glass-level', knob: KNOB.GAIN },
     { from: 'glass-level', to: OUT },
@@ -277,8 +381,8 @@ const crash = {
   mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 10, maxM: 150, maxVoices: 4, priority: 7 },
 };
 
-// The paintball gun: a puff of air out of a barrel that rings (a 0.3 m open tube rings near 570 Hz), and a quieter
-// comic thoop under it.
+// The paintball gun: a puff of air out of a barrel that rings, and a quieter comic thoop under it. The bolt closes the
+// barrel's back as it fires, so it rings as a tube closed at one end, a few hundred hertz for 0.3 m: a short comb.
 const geggaPop = {
   modules: {
     tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 160 },
@@ -289,9 +393,10 @@ const geggaPop = {
     'puff-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2200, q: 1.2 },
     'puff-level': { kind: KIND.GAIN, gain: 0 },
     'puff-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.06, depth: 0.7 },
-    'barrel-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 600, q: 12 },
+    'barrel-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 600, q: 4 },
     'barrel-level': { kind: KIND.GAIN, gain: 0 },
-    'barrel-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.08, depth: 1 },
+    'barrel-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.08, depth: 0.6 },
+    'barrel-ring': { kind: KIND.DELAY, timeS: 0.004, feedback: 0.6, mix: 0.5 },
   },
   wires: [
     { from: 'drop', to: 'tone', knob: KNOB.FREQUENCY_HZ },
@@ -305,14 +410,16 @@ const geggaPop = {
     { from: 'puff', to: 'barrel-band' },
     { from: 'barrel-band', to: 'barrel-level' },
     { from: 'barrel-amp', to: 'barrel-level', knob: KNOB.GAIN },
-    { from: 'barrel-level', to: OUT },
+    { from: 'barrel-level', to: 'barrel-ring' },
+    { from: 'barrel-ring', to: OUT },
   ],
   isLoop: false,
   variation: [{ module: 'tone', knob: KNOB.FREQUENCY_HZ, share: 0.1 }],
   mix: { bus: BUS.EFFECTS, gainDb: 0, positional: true, referenceM: 5, maxM: 60, maxVoices: 4, priority: 5 },
 };
 
-// A paintball landing: the shell cracks, a wet slap goes dull, a low blob, and droplets after it.
+// A paintball landing: the shell cracks, a wet slap goes dull, a low blob, and droplets after it, landing at random
+// for a third of a second.
 const geggaSplat = {
   modules: {
     slap: { kind: KIND.NOISE, colour: NOISE.PINK },
@@ -329,11 +436,14 @@ const geggaSplat = {
     'crack-level': { kind: KIND.GAIN, gain: 0 },
     'crack-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.012, depth: 0.8 },
     'drops-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3000, q: 6 },
-    'drops-gate': { kind: KIND.GAIN, gain: 0 },
-    'drops-lfo-a': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 19, depth: 0.5 },
-    'drops-lfo-b': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 31, depth: 0.5 },
+    'drops-gate': { kind: KIND.GAIN, gain: 0.5 },
+    // brown, not the spray's white: white noise this low is too quiet to drive the shaper to a clean on and off
+    drip: { kind: KIND.NOISE, colour: NOISE.BROWN },
+    'drops-rand-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 25, q: 0.71 },
+    'drops-rand': { kind: KIND.SHAPER, drive: 1 },
+    'drops-rand-depth': { kind: KIND.GAIN, gain: 0.5 },
     'drops-level': { kind: KIND.GAIN, gain: 0 },
-    'drops-amp': { kind: KIND.ENVELOPE, delayS: 0.03, attackS: 0.002, releaseS: 0.15, depth: 0.3 },
+    'drops-amp': { kind: KIND.ENVELOPE, delayS: 0.05, attackS: 0.002, releaseS: 0.3, depth: 0.3 },
   },
   wires: [
     { from: 'slap', to: 'wet' },
@@ -351,8 +461,10 @@ const geggaSplat = {
     { from: 'crack-level', to: OUT },
     { from: 'spray', to: 'drops-band' },
     { from: 'drops-band', to: 'drops-gate' },
-    { from: 'drops-lfo-a', to: 'drops-gate', knob: KNOB.GAIN },
-    { from: 'drops-lfo-b', to: 'drops-gate', knob: KNOB.GAIN },
+    { from: 'drip', to: 'drops-rand-low' },
+    { from: 'drops-rand-low', to: 'drops-rand' },
+    { from: 'drops-rand', to: 'drops-rand-depth' },
+    { from: 'drops-rand-depth', to: 'drops-gate', knob: KNOB.GAIN },
     { from: 'drops-gate', to: 'drops-level' },
     { from: 'drops-amp', to: 'drops-level', knob: KNOB.GAIN },
     { from: 'drops-level', to: OUT },
@@ -368,10 +480,11 @@ const geggaSplat = {
 const chimeNote = (prefix, hz, delayS) => ({
   [prefix]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: hz },
   [`${prefix}-level`]: { kind: KIND.GAIN, gain: 0 },
-  [`${prefix}-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 1.8, depth: 0.4 },
+  [`${prefix}-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 1.8, depth: 0.45 },
   [`${prefix}-beat`]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: hz, detuneCents: 3 },
   [`${prefix}-beat-level`]: { kind: KIND.GAIN, gain: 0 },
-  [`${prefix}-beat-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 1.8, depth: 0.2 },
+  // quiet against the note, so the beat shimmers (about 3.5 dB) rather than swinging like a wah
+  [`${prefix}-beat-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 1.8, depth: 0.08 },
   [`${prefix}-partial`]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: hz, ratio: 2.76 },
   [`${prefix}-partial-level`]: { kind: KIND.GAIN, gain: 0 },
   [`${prefix}-partial-amp`]: { kind: KIND.ENVELOPE, delayS, attackS: 0.002, releaseS: 0.35, depth: 0.2 },
@@ -443,6 +556,26 @@ const MACROS = {
       targets: [to('throttle-noise', KNOB.TO_MIN, 0, 0.15), to('throttle-noise', KNOB.TO_MAX, 0, 0.8)],
     },
     { label: 'wind', help: 'wind and tyres at speed', targets: [to('speed', KNOB.TO_MAX, 0, 0.8)] },
+    {
+      label: 'wobble',
+      help: 'how unsteady the pitch and loudness are, most at idle: 0 is a machine',
+      targets: [to('jitter-hz', KNOB.GAIN, 0, 4), to('jitter-swell', KNOB.GAIN, 0, 0.6)],
+    },
+    {
+      label: 'exhaust pipe',
+      help: 'the ring of the pipe, which makes it a car',
+      targets: [to('pipe', KNOB.MIX, 0, 0.8)],
+    },
+    {
+      label: 'grit',
+      help: 'the bite under load, louder with throttle',
+      targets: [to('throttle-grit', KNOB.TO_MAX, 0, 1.2)],
+    },
+    {
+      label: 'crackle',
+      help: 'the pops when you lift off at high revs',
+      targets: [to('crackle-level', KNOB.GAIN, 0, 0.6)],
+    },
   ],
   siren: [
     { label: 'pitch', help: 'the middle of the wail', targets: [to('tone', KNOB.FREQUENCY_HZ, 500, 1600)] },
@@ -487,9 +620,9 @@ const MACROS = {
     {
       label: 'crumple',
       help: 'how much it crunches',
-      targets: [to('burst-amp', KNOB.DEPTH, 0.2, 1.6), to('crunch-lfo', KNOB.RATE_HZ, 15, 70)],
+      targets: [to('burst-amp', KNOB.DEPTH, 0.2, 1.6), to('crunch-rand-low', KNOB.CUTOFF_HZ, 15, 70)],
     },
-    { label: 'metal', help: 'panels ringing', targets: [to('metal-amp', KNOB.DEPTH, 0, 5)] },
+    { label: 'metal', help: 'panels ringing', targets: [to('metal-amp', KNOB.DEPTH, 0, 2.5)] },
     { label: 'glass', help: 'windows breaking', targets: [to('glass-amp', KNOB.DEPTH, 0, 3)] },
     { label: 'glass delay', help: 'how long before the glass goes', targets: [to('glass-amp', KNOB.DELAY_S, 0, 0.4)] },
   ],
@@ -499,7 +632,7 @@ const MACROS = {
     {
       label: 'barrel length',
       help: 'a long barrel rings low, a short one high',
-      targets: [to('barrel-band', KNOB.CUTOFF_HZ, 1500, 300)],
+      targets: [to('barrel-band', KNOB.CUTOFF_HZ, 1500, 300), to('barrel-ring', KNOB.TIME_S, 0.003, 0.0043)],
     },
     { label: 'thoop', help: 'the comic falling tone', targets: [to('tone-amp', KNOB.DEPTH, 0, 1)] },
   ],

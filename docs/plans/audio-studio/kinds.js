@@ -262,14 +262,16 @@ export const MODULE_KINDS = {
     signalIn: true,
     output: OUTPUT.SIGNAL,
     knobs: {
-      // short times are a comb filter (metal, a tube); 0.08 to 0.15 s a slapback off a house; longer, an echo
+      // short times are a comb filter (metal, a tube); 0.08 to 0.15 s a slapback off a house; longer, an echo. Web
+      // Audio makes a delay inside a loop at least one block (128 samples, 2.9 ms at 44.1 kHz), and this one always
+      // has its feedback loop, so nothing shorter is heard: a comb rings at about 340 Hz at most, and its multiples
       [KNOB.TIME_S]: {
         field: 'timeS',
         unit: 's',
-        min: 0.001,
+        min: 0.003,
         max: 2,
         default: 0.25,
-        help: 'how long until it comes back: a few ms ring like metal, 0.1 s is a wall, 0.4 s an echo',
+        help: 'how long until it comes back: 3 to 10 ms ring like metal or a tube, 0.1 s is a wall, 0.4 s an echo',
         wireable: true,
       },
       [KNOB.FEEDBACK]: {

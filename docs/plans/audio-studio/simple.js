@@ -220,6 +220,8 @@ export const SIMPLE_BOARDS = [
       hold: 0.02,
       release: 0.25,
       level: 0.9,
+      // a 55 Hz sine is silent on a phone: a little grit gives it harmonics it can play
+      grit: 0.04,
     },
   },
   {
@@ -232,10 +234,15 @@ export const SIMPLE_BOARDS = [
       noise: 1,
       colour: NOISE.PINK,
       type: FILTER.BANDPASS,
-      cutoff: 400,
-      resonance: 3,
-      sweep: 1800,
+      // the brightness rises and falls with the volume (one slow swing of the wobble), where a sweep would be at its
+      // brightest while the volume is still 0
+      cutoff: 800,
+      resonance: 2,
+      sweep: 0,
       sweepTime: 0.9,
+      wobble: WOBBLE.FILTER,
+      rate: 0.6,
+      depth: 1,
       attack: 0.35,
       hold: 0,
       release: 0.7,
