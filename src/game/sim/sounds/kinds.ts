@@ -323,7 +323,8 @@ export const MODULE_KINDS: Readonly<Record<Kind, KindSpec>> = {
     },
   },
   // the only way a patch feeds back: Web Audio closes a loop only through a delay, so the delay keeps its own
-  // feedback loop inside it, and checkPatch lets a wired loop through when a delay is on it
+  // feedback loop inside it. A loop wired back through one needs it at mix 1, all echo: below that its dry sound
+  // passes straight through beside the delay and closes the loop without one, which Web Audio mutes
   [KIND.DELAY]: {
     help: 'an echo: what comes in, again after a moment, and again quieter with feedback',
     signalIn: true,

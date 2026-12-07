@@ -28,6 +28,16 @@ type Fields = Record<string, unknown> & { kind: string };
 const kindOf = (kind: string): KindSpec | undefined => MODULE_KINDS[kind as Kind];
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+// a knob's value as the module gives it, or its kind's default
+const valuesIn = (modules: Record<string, Fields>) => (name: string, knob: NumberKnobSpec) => {
+  const v = modules[name][knob.field];
+  return isNumber(v) ? v : knob.default;
+};
+const isAllEcho = (mod: Fields) => {
+  if (mod.kind !== KIND.DELAY) return false;
+  const mix = MODULE_KINDS[KIND.DELAY].knobs[KNOB.MIX] as NumberKnobSpec;
+  return (isNumber(mod.mix) ? mod.mix : mix.default) >= mix.max;
+};
 
 /** Every reason the patch can't be played, one line each; none when it can. */
 export function checkPatch(patch: Patch): string[] {
@@ -35,11 +45,7 @@ export function checkPatch(patch: Patch): string[] {
   const modules = patch.modules as Record<string, Fields>;
   const names = Object.keys(modules);
   const label = (name: string) => `${name} (${modules[name].kind})`;
-  // a knob's value as the module gives it, or its kind's default
-  const knobValue = (name: string, knob: NumberKnobSpec) => {
-    const v = modules[name][knob.field];
-    return isNumber(v) ? v : knob.default;
-  };
+  const knobValue = valuesIn(modules);
 
   for (const name of names) {
     const mod = modules[name];
@@ -105,15 +111,16 @@ export function checkPatch(patch: Patch): string[] {
     else if (!to.signalIn) wrong = `${label(w.to)} takes no sound in`;
     if (wrong) problems.push(`${at}: ${wrong}`);
     else {
-      // only a wire that can be made can close a cycle, and one out of a delay can't: Web Audio closes a loop through it
-      if (modules[w.from].kind !== KIND.DELAY) next.get(w.from)?.push(w.to);
+      // only a wire that can be made can close a cycle, and one out of a delay that is all echo can't: Web Audio
+      // closes a loop through its delay, but a delay mixed with its dry sound passes that straight through as well
+      if (!isAllEcho(modules[w.from])) next.get(w.from)?.push(w.to);
       if (w.knob) intoKnobs.push(w);
     }
   }
   if (!toOut) problems.push(`nothing goes ${OUT}: the patch is silent`);
   problems.push(...checkRanges(intoKnobs, modules, label, knobValue));
   const cycle = findCycle(names, next);
-  if (cycle) problems.push(`a cycle: ${cycle.join(' → ')}. Feedback needs a delay in it`);
+  if (cycle) problems.push(`a cycle: ${cycle.join(' → ')}. Feedback needs a delay in it, at mix 1`);
 
   if (!patch.isLoop && !names.some(n => modules[n].kind === KIND.ENVELOPE))
     problems.push('a one-shot ends when its envelopes have, so it needs one');
@@ -126,7 +133,7 @@ export function checkPatch(patch: Patch): string[] {
     if (v.group !== undefined && !isText(v.group))
       problems.push(`variation on ${v.module}.${v.knob}: a group is a name, not empty`);
   }
-  problems.push(...checkControls(patch, modules));
+  problems.push(...checkControls(patch, modules, intoKnobs, label));
 
   const { mix } = patch;
   if (!BUSES.includes(mix.bus)) problems.push(`mix: no bus "${mix.bus}"`);
@@ -198,11 +205,20 @@ function checkRanges(
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
-// A control moves knobs the patch has, each between two values inside the knob's range; one label each, as the studio
-// lists them by it, and a help or group that is a name when it is given.
-function checkControls(patch: Patch, modules: Record<string, Fields>): string[] {
+// A control moves knobs the patch has, each between two values inside the knob's range, and none that a game input
+// replaces, where it would do nothing; one label each, as the studio lists them by it, and a help or group that is a
+// name when it is given. At each end, with the rest of the patch as it is, what the wiring adds to its knobs stays in
+// their ranges too: a pitch control at its lowest under a wide LFO would swing below 1 Hz.
+function checkControls(
+  patch: Patch,
+  modules: Record<string, Fields>,
+  intoKnobs: Wire[],
+  label: (name: string) => string,
+): string[] {
   const problems: string[] = [];
   const labels = new Set<string>();
+  const replaced = new Set(intoKnobs.filter(w => modules[w.from].kind === KIND.INPUT).map(w => `${w.to}.${w.knob}`));
+  const asItIs = new Set(checkRanges(intoKnobs, modules, label, valuesIn(modules)));
   for (const [i, c] of (patch.controls ?? []).entries()) {
     const at = `control ${i + 1}${isText(c.label) ? ` (${c.label})` : ''}`;
     if (!isText(c.label)) problems.push(`${at}: a control has a label`);
@@ -211,17 +227,37 @@ function checkControls(patch: Patch, modules: Record<string, Fields>): string[] 
     if (c.help !== undefined && !isText(c.help)) problems.push(`${at}: its help is a line of text, not empty`);
     if (c.group !== undefined && !isText(c.group)) problems.push(`${at}: its group is a name, not empty`);
     if (!c.targets?.length) problems.push(`${at}: it moves no knob`);
+    let fits = true;
     for (const t of c.targets ?? []) {
       const knob = modules[t.module] && kindOf(modules[t.module].kind)?.knobs[t.knob];
       if (!knob) {
         problems.push(`${at}: ${t.module} has no knob "${t.knob}"`);
+        fits = false;
         continue;
       }
+      if (replaced.has(`${t.module}.${t.knob}`))
+        problems.push(`${at}: a game input replaces ${t.module}.${t.knob}, so the control can't move it`);
       for (const end of [t.from, t.to])
-        if (!(isNumber(end) && knob.min <= end && end <= knob.max))
+        if (!(isNumber(end) && knob.min <= end && end <= knob.max)) {
           problems.push(
             `${at}: ${t.module}.${t.knob} ${String(end)} is outside ${knob.min}..${knob.max} ${knob.unit}`.trimEnd(),
           );
+          fits = false;
+        }
+    }
+    if (!fits) continue;
+    for (const [end, pick] of [
+      ['0', 'from'],
+      ['1', 'to'],
+    ] as const) {
+      const moved = { ...modules };
+      for (const t of c.targets) {
+        // every target was found above, or the control was skipped
+        const field = (MODULE_KINDS[modules[t.module].kind as Kind].knobs[t.knob] as NumberKnobSpec).field;
+        moved[t.module] = { ...moved[t.module], [field]: t[pick] };
+      }
+      for (const p of checkRanges(intoKnobs, moved, label, valuesIn(moved)))
+        if (!asItIs.has(p)) problems.push(`${at} at ${end}: ${p}`);
     }
   }
   return problems;

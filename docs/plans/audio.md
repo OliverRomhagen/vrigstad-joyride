@@ -150,12 +150,14 @@ What the sketch settles and what it leaves:
   a signal's loudness into a control value, would let one part of a patch duck another.
 - **Feedback goes through a delay.** Web Audio allows a loop in the graph only with a delay in it, so an output wired
   back to an earlier module through a `delay` module gives echo, comb filters and plucked strings. A loop without one
-  is refused when the patch is registered. The `delay` kind keeps a feedback loop of its own, so most sounds need no
+  is refused when the patch is registered, and so is one through a delay that mixes in its dry sound, which closes
+  the loop beside it. The `delay` kind keeps a feedback loop of its own, so most sounds need no
   wired loop: a few milliseconds ring as a comb (an exhaust pipe, a panel's metal), a tenth of a second is a slapback
   off a house. Nothing under about 3 ms is heard, as Web Audio makes a delay in a loop at least one 128-sample block.
 - **Grit is a `shaper`**, a waveshaper whose drive rounds the loud parts off; at drive 0 it is a clean clip at ±1.
   Random hits (a crumple, droplets, birdsong in phrases) come from noise through it: a slow rumble, driven past the
-  clip and raised to a power with gains wired into their own gain, opens a gain now and then.
+  clip and raised to a power (the same signal wired into a gain and into its gain knob squares it), opens a gain
+  now and then.
 - **A sound carries its own controls:** a few plain-language sliders, each moving several knobs between two values,
   with a line of help and a group. The player ignores them; the studio shows them first, and they travel with the
   sound when it is copied, saved or shared.

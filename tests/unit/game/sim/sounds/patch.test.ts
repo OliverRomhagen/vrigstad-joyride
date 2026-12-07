@@ -131,7 +131,7 @@ describe('checkPatch', () => {
     );
     expect(problems).toEqual([
       'nothing goes out: the patch is silent',
-      'a cycle: a → b → a. Feedback needs a delay in it',
+      'a cycle: a → b → a. Feedback needs a delay in it, at mix 1',
     ]);
     const self = checkPatch(
       loose({
@@ -145,28 +145,40 @@ describe('checkPatch', () => {
         ],
       }),
     );
-    expect(self).toEqual(['a cycle: wob → wob. Feedback needs a delay in it']);
+    expect(self).toEqual(['a cycle: wob → wob. Feedback needs a delay in it, at mix 1']);
   });
 
-  it('passes an exhaust: a pipe that rings as a delay, grit as a shaper, and a loop wired back through the delay', () => {
+  it('passes an exhaust: a pipe that rings as a delay, grit as a shaper, a loop wired back through an echo', () => {
     const exhaust = definePatch({
       modules: {
         pulse: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: 40 },
         grit: { kind: KIND.SHAPER, drive: 0.3 },
         pipe: { kind: KIND.DELAY, timeS: 0.006, feedback: 0.45, mix: 0.4 },
+        echo: { kind: KIND.DELAY, timeS: 0.3, feedback: 0, mix: 1 },
         tail: { kind: KIND.GAIN, gain: 0.2 },
       },
       wires: [
         { from: 'pulse', to: 'grit' },
         { from: 'grit', to: 'pipe' },
-        { from: 'pipe', to: 'tail' },
-        { from: 'tail', to: 'grit' }, // back round through the pipe: Web Audio closes the loop through the delay
+        { from: 'pipe', to: 'echo' },
+        { from: 'echo', to: 'tail' },
+        { from: 'tail', to: 'grit' }, // back round through the echo, all echo: Web Audio closes the loop in its delay
         { from: 'pipe', to: OUT },
       ],
       isLoop: true,
       mix: { ...FLAT, bus: BUS.ENGINE, priority: 5 },
     });
     expect(checkPatch(exhaust)).toEqual([]);
+    // the pipe mixes in its dry sound, which would close the same loop beside its delay
+    const dry = checkPatch({
+      ...exhaust,
+      wires: [
+        ...exhaust.wires.filter(w => w.from !== 'tail'),
+        { from: 'tail', to: 'pipe' },
+        { from: 'pipe', to: 'tail' },
+      ],
+    });
+    expect(dry).toEqual(['a cycle: pipe → tail → pipe. Feedback needs a delay in it, at mix 1']);
   });
 
   it('refuses a delay shorter than a block of Web Audio can make in a loop, and feedback that would run away', () => {
@@ -318,6 +330,26 @@ describe('checkPatch: controls', () => {
       'control 3 (pitch): another control has this label',
       'control 4 (nothing): it moves no knob',
       'control 5 (ghost): ghost has no knob "gain"',
+    ]);
+  });
+
+  it('refuses a control whose end, with what the wiring adds, leaves the knob’s range, or on a knob an input replaces', () => {
+    const throttle = { kind: KIND.INPUT, input: GAME_INPUT.THROTTLE, toMin: 300, toMax: 2500, curve: CURVE.LINEAR };
+    const problems = checkPatch({
+      ...siren,
+      modules: { ...siren.modules, throttle } as typeof siren.modules,
+      wires: [...siren.wires, { from: 'throttle', to: 'band', knob: KNOB.CUTOFF_HZ }] as typeof siren.wires,
+      controls: [
+        // the swing adds ±110 Hz: at 50 Hz the tone would swing down to -60 Hz
+        { label: 'pitch', targets: [{ ...pitch, from: 50, to: 1600 }] },
+        { label: 'width', targets: [{ module: 'swing', knob: KNOB.DEPTH, from: 0, to: 20000 }] },
+        { label: 'horn', targets: [{ module: 'band', knob: KNOB.CUTOFF_HZ, from: 700, to: 2800 }] },
+      ],
+    });
+    expect(problems).toEqual([
+      'control 1 (pitch) at 0: tone (oscillator): its frequency-hz reaches -60..160, outside 1..20000 Hz',
+      'control 2 (width) at 1: tone (oscillator): its frequency-hz reaches -19240..20760, outside 1..20000 Hz',
+      "control 3 (horn): a game input replaces band.cutoff-hz, so the control can't move it",
     ]);
   });
 

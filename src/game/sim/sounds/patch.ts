@@ -159,7 +159,10 @@ export interface Patch<Name extends string = string> {
    */
   isLoop: boolean;
   variation?: Variation<Name>[];
-  /** the sound's own controls, for the studio; its place is read back from each control's first target */
+  /**
+   * the sound's own controls, for the studio. A control has no value of its own: the studio shows where its first
+   * target's knob sits between that target's `from` and `to`
+   */
   controls?: Control<Name>[];
   mix: Mix;
 }
