@@ -1,6 +1,6 @@
 # Audio: sounds as data, and a studio to build them
 
-A proposal: two points are decided (see "Decided so far"), the rest is open. It says how the game could make most of
+A proposal: three points are decided (see "Decided so far"), the rest is open. It says how the game could make most of
 its sounds without audio files, and how a dev tool in the console could let anyone build and tune them. The tickets it
 would become are drafted at the end.
 
@@ -307,7 +307,7 @@ Type Task, `scope:audio`, `prio:mid`. Blocks #130, #131 and #512.
 - **Problem:** the game is silent, and the tickets under #12 each need a mix and a way to describe a sound.
 - **Proposal:** the patch format (modules and wires), the registry of module kinds with the first handful
   (oscillator, noise, gain, filter, envelope, LFO, game input), the player, where it sits in the architecture checks
-  (open question 1), buses, limiter, voice budget, the unlock on Start, a mute and volume setting, and the `sound`
+  (its own zone, decided below), buses, limiter, voice budget, the unlock on Start, a mute and volume setting, and the `sound`
   commands. Two sounds prove it: a menu click (one-shot, flat) and the player's engine (a loop driven by speed and
   throttle). The engine is the first "done when" line of #130, which keeps the horn, the doors, the crash and the
   siren.
@@ -319,7 +319,7 @@ Type Task, `scope:audio`, `prio:mid`. Blocks #130, #131 and #512.
   - the engine's cost on a mid-range phone is measured and written in the PR, with the decision to keep it or fall
     back to recorded loops (which would bring the recording kind into this ticket);
   - muting works, and with sound off nothing is created;
-  - `npm run check` passes with the player where the open question puts it.
+  - `npm run check` passes with the player in its own zone.
 - **Not in it:** crash and siren (they wait for #367), voices, recordings, the panel, music.
 
 ### 2. Crashes and sirens are heard, as listeners on game events
@@ -344,7 +344,5 @@ Type Task, `scope:audio`, `lab`, `prio:low`. Blocked by ticket 1, #335 and #386,
   arrive when the bus (#367) exists, as its listeners, not through direct calls.
 - **The studio is for developers first, with players in mind for later**, like the sandbox mode in #544. It starts
   behind a lab flag, and nothing in the patch format or the commands should assume a developer is the one using it.
-
-## Open questions
-
-1. Does the player get a new `audio` zone (proposed), or is it listed as page code?
+- **The player has its own `audio` zone**, `src/game/audio/`: it may import the rules and the world, never page
+  code, as render may. Page code makes it, hands it the settings and the Start click, and plays the menu's click.

@@ -1,0 +1,280 @@
+// A voice: one play of a patch as Web Audio nodes (#580). Each kind of module has its builder here (kinds.ts declares
+// the kinds), and the wires become connections. The nodes are made once, when the voice is; while it plays only
+// parameters are written. docs/plans/audio.md has the design, and the studio's prototype tried it first.
+import { FILTER, type FilterType, type GameInput, KIND, KNOB, type Knob, NOISE } from '#game/sim/sounds/kinds';
+import { type EnvelopeModule, type InputModule, type Module, OUT, type Patch } from '#game/sim/sounds/patch';
+import { knobValue, mapInput, oneShotLengthS, shaperAt } from '#game/sim/sounds/play';
+import { NOISE_LENGTH_S, type NoiseBank } from './noise';
+
+/** The game's values for a voice's inputs, each a share from 0 to 1; one left out is 0. */
+export type InputShares = Partial<Record<GameInput, number>>;
+
+/** a one-shot's nodes stop this long after its last envelope has fallen (s), so the fall isn't cut */
+const TAIL_S = 0.05;
+/** an attack is at least this long (s): a ramp of no length is a step, which clicks */
+const MIN_ATTACK_S = 0.0005;
+/** a loop stopped with no envelope to let fall fades this fast (s) */
+const MIN_RELEASE_S = 0.03;
+/** a voice cut short fades with this time constant (s), not in one step, which would click */
+const CUT_S = 0.01;
+/** the longest a delay can be asked for (s): the time knob's top, which the node is made to hold */
+const MAX_DELAY_S = 2;
+/** points in a shaper's curve, odd so the middle one is exactly 0 */
+const SHAPER_POINTS = 1025;
+
+const gainOf = (db: number) => 10 ** (db / 20);
+// Web Audio reads a low- or high-pass's Q in dB; the format keeps one linear q (kinds.ts)
+const webAudioQ = (type: FilterType, q: number) => (type === FILTER.BANDPASS ? q : 20 * Math.log10(q));
+
+function shaperCurve(drive: number): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(SHAPER_POINTS);
+  for (let i = 0; i < SHAPER_POINTS; i++) curve[i] = shaperAt(drive, (i / (SHAPER_POINTS - 1)) * 2 - 1);
+  return curve;
+}
+
+/** A module as nodes: where sound goes in, where it comes out, and the parameters a wire can end at. */
+interface Built {
+  in?: AudioNode;
+  out: AudioNode;
+  params: Partial<Record<Knob, AudioParam>>;
+}
+
+export interface VoiceDeps {
+  ctx: BaseAudioContext;
+  noise: Pick<NoiseBank, 'buffer'>;
+  /** numbers in [0, 1), for where in the noise each play starts */
+  rnd: () => number;
+}
+
+export class Voice {
+  private readonly ctx: BaseAudioContext;
+  private readonly output: GainNode;
+  private readonly sources: { node: AudioScheduledSourceNode; offsetS?: number }[] = [];
+  private readonly envelopes: { mod: EnvelopeModule; shape: AudioParam }[] = [];
+  private readonly inputs: { mod: InputModule; value: AudioParam }[] = [];
+  private stopping = false;
+  private over = false;
+  /** called once, when its nodes have stopped and are let go */
+  ended: (() => void) | null = null;
+
+  /**
+   * Builds the nodes, silent until `start`. `modules` are the patch's as this play has them, its variation rolled
+   * (rollTake); the wires and the mix are the patch's own.
+   */
+  constructor(
+    private readonly patch: Patch,
+    private readonly modules: Readonly<Record<string, Module>>,
+    destination: AudioNode,
+    private readonly deps: VoiceDeps,
+  ) {
+    this.ctx = deps.ctx;
+    this.output = this.ctx.createGain();
+    this.output.gain.value = gainOf(patch.mix.gainDb);
+    this.output.connect(destination);
+    const built = new Map<string, Built>();
+    for (const [name, mod] of Object.entries(modules)) built.set(name, this.build(mod));
+    this.wire(built);
+  }
+
+  private build(mod: Module): Built {
+    const { ctx } = this;
+    const value = (knob: Knob) => knobValue(mod, knob);
+    switch (mod.kind) {
+      case KIND.OSCILLATOR: {
+        const osc = ctx.createOscillator();
+        osc.type = mod.wave;
+        osc.frequency.value = value(KNOB.FREQUENCY_HZ);
+        // the ratio scales whatever is wired into the frequency too, as a detune does (kinds.ts)
+        osc.detune.value = value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO));
+        this.sources.push({ node: osc });
+        return { out: osc, params: { [KNOB.FREQUENCY_HZ]: osc.frequency, [KNOB.DETUNE_CENTS]: osc.detune } };
+      }
+      case KIND.NOISE: {
+        const source = ctx.createBufferSource();
+        source.buffer = this.deps.noise.buffer(mod.colour ?? NOISE.WHITE);
+        source.loop = true;
+        // each play starts somewhere else in the buffer, so a sound repeated isn't the same hiss
+        this.sources.push({ node: source, offsetS: this.deps.rnd() * NOISE_LENGTH_S });
+        return { out: source, params: {} };
+      }
+      case KIND.GAIN: {
+        const gain = ctx.createGain();
+        gain.gain.value = value(KNOB.GAIN);
+        return { in: gain, out: gain, params: { [KNOB.GAIN]: gain.gain } };
+      }
+      case KIND.FILTER: {
+        const filter = ctx.createBiquadFilter();
+        filter.type = mod.type;
+        filter.frequency.value = value(KNOB.CUTOFF_HZ);
+        filter.Q.value = webAudioQ(mod.type, value(KNOB.Q));
+        return { in: filter, out: filter, params: { [KNOB.CUTOFF_HZ]: filter.frequency, [KNOB.Q]: filter.Q } };
+      }
+      case KIND.ENVELOPE: {
+        // a shape from 0 to 1, scaled by its depth into the unit of the knob it is wired to
+        const shape = ctx.createConstantSource();
+        shape.offset.value = 0;
+        const depth = ctx.createGain();
+        depth.gain.value = value(KNOB.DEPTH);
+        shape.connect(depth);
+        this.sources.push({ node: shape });
+        this.envelopes.push({ mod, shape: shape.offset });
+        return { out: depth, params: { [KNOB.DEPTH]: depth.gain } };
+      }
+      case KIND.LFO: {
+        const osc = ctx.createOscillator();
+        osc.type = mod.wave;
+        osc.frequency.value = value(KNOB.RATE_HZ);
+        const depth = ctx.createGain();
+        depth.gain.value = value(KNOB.DEPTH);
+        osc.connect(depth);
+        this.sources.push({ node: osc });
+        return { out: depth, params: { [KNOB.RATE_HZ]: osc.frequency, [KNOB.DEPTH]: depth.gain } };
+      }
+      case KIND.INPUT: {
+        const source = ctx.createConstantSource();
+        source.offset.value = mapInput(mod, 0);
+        this.sources.push({ node: source });
+        this.inputs.push({ mod, value: source.offset });
+        return { out: source, params: {} };
+      }
+      case KIND.DELAY: {
+        // the sound itself and its echo side by side; the echo feeds back into itself through a gain, a loop Web
+        // Audio allows because the delay is in it
+        const input = ctx.createGain();
+        const out = ctx.createGain();
+        const dry = ctx.createGain();
+        const wet = ctx.createGain();
+        const delay = ctx.createDelay(MAX_DELAY_S);
+        const feedback = ctx.createGain();
+        const mix = value(KNOB.MIX);
+        dry.gain.value = 1 - mix;
+        wet.gain.value = mix;
+        delay.delayTime.value = value(KNOB.TIME_S);
+        feedback.gain.value = value(KNOB.FEEDBACK);
+        input.connect(dry).connect(out);
+        input.connect(delay).connect(wet).connect(out);
+        delay.connect(feedback).connect(delay);
+        return { in: input, out, params: { [KNOB.TIME_S]: delay.delayTime, [KNOB.FEEDBACK]: feedback.gain } };
+      }
+      case KIND.SHAPER: {
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = shaperCurve(value(KNOB.DRIVE));
+        shaper.oversample = '4x'; // the bend makes overtones past what the sample rate holds, which fold back as a harsh ring
+        return { in: shaper, out: shaper, params: {} };
+      }
+    }
+  }
+
+  // a wire checkPatch would refuse (no such module, a knob nothing can move) is left out, so the rest still plays
+  private wire(built: Map<string, Built>) {
+    for (const w of this.patch.wires) {
+      const from = built.get(w.from);
+      if (!from) continue;
+      if (w.to === OUT) {
+        from.out.connect(this.output);
+        continue;
+      }
+      const to = built.get(w.to);
+      if (!to) continue;
+      if (!w.knob) {
+        if (to.in) from.out.connect(to.in);
+        continue;
+      }
+      const param = to.params[w.knob];
+      if (!param) continue;
+      // an input replaces the knob's own value; an LFO or an envelope is added to it (kinds.ts)
+      if (this.modules[w.from].kind === KIND.INPUT) param.value = 0;
+      from.out.connect(param);
+    }
+  }
+
+  /** Starts it at `at` on the audio clock. A one-shot plays its envelopes once and ends; a loop plays until `stop`. */
+  start(at: number, shares: InputShares = {}) {
+    for (const { mod, value } of this.inputs) value.setValueAtTime(mapInput(mod, shares[mod.input] ?? 0), at);
+    for (const { node, offsetS } of this.sources)
+      if (offsetS === undefined) node.start(at);
+      else (node as AudioBufferSourceNode).start(at, offsetS);
+    for (const { mod, shape } of this.envelopes) {
+      const begins = at + knobValue(mod, KNOB.DELAY_S);
+      const top = begins + Math.max(knobValue(mod, KNOB.ATTACK_S), MIN_ATTACK_S);
+      shape.setValueAtTime(0, begins);
+      shape.linearRampToValueAtTime(1, top);
+      if (this.patch.isLoop) continue; // held at the top until it is stopped
+      const falls = top + knobValue(mod, KNOB.HOLD_S);
+      const releaseS = knobValue(mod, KNOB.RELEASE_S);
+      shape.setValueAtTime(1, falls);
+      // a fall that slows as it nears 0, as a struck thing dies away, then 0 itself at the end so nothing is left
+      if (releaseS > 0) shape.setTargetAtTime(0, falls, releaseS / 5);
+      shape.setValueAtTime(0, falls + releaseS);
+    }
+    if (!this.patch.isLoop) this.endAt(at + oneShotLengthS(this.modules) + TAIL_S);
+  }
+
+  /** Lets a loop's envelopes fall, and ends it when they have. A one-shot ends by itself. */
+  stop() {
+    if (!this.patch.isLoop || this.stopping) return;
+    this.stopping = true;
+    const now = this.ctx.currentTime;
+    let longestS = MIN_RELEASE_S;
+    for (const { mod, shape } of this.envelopes) {
+      const releaseS = Math.max(knobValue(mod, KNOB.RELEASE_S), MIN_RELEASE_S);
+      longestS = Math.max(longestS, releaseS);
+      holdAt(shape, now);
+      shape.setTargetAtTime(0, now, releaseS / 5);
+    }
+    // what no envelope holds (a siren without one) fades with the longest release
+    this.output.gain.setTargetAtTime(0, now, longestS / 4);
+    this.endAt(now + longestS + TAIL_S);
+  }
+
+  /** Silences it within a few milliseconds, a loop or a one-shot: its voice was taken, or sound was switched off. */
+  cut() {
+    if (this.over) return;
+    this.stopping = true;
+    const now = this.ctx.currentTime;
+    this.output.gain.cancelScheduledValues(now);
+    this.output.gain.setTargetAtTime(0, now, CUT_S);
+    this.endAt(now + CUT_S * 6);
+  }
+
+  /** Moves its inputs to the game's values now, each within about its own smoothing time. Called every frame for a loop. */
+  setInputs(shares: InputShares) {
+    const now = this.ctx.currentTime;
+    for (const { mod, value } of this.inputs) {
+      // written every frame: what the last frame scheduled is dropped, so the events don't pile up on the parameter
+      holdAt(value, now);
+      // after three time constants a glide is 95 % there (docs/webaudio.md)
+      value.setTargetAtTime(
+        mapInput(mod, shares[mod.input] ?? 0),
+        now,
+        Math.max(knobValue(mod, KNOB.SMOOTH_S) / 3, 0.005),
+      );
+    }
+  }
+
+  // every source stops at `at`; a later call with an earlier time moves the stop, as Web Audio lets it
+  private endAt(at: number) {
+    for (const { node } of this.sources) node.stop(at);
+    const first = this.sources[0]?.node;
+    if (first) first.onended = this.release;
+    else this.release(); // nothing in it makes a sound or a value: there is nothing to wait for
+  }
+
+  private release = () => {
+    if (this.over) return;
+    this.over = true;
+    this.output.disconnect(); // out of the graph, so the browser can let the nodes go
+    this.ended?.();
+  };
+}
+
+// holds a parameter where it is at `at` and drops what was scheduled after; Firefox has no cancelAndHoldAtTime, so
+// there it is held at the value it has now, which is the same thing when `at` is now
+function holdAt(param: AudioParam, at: number) {
+  if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(at);
+  else {
+    const { value } = param;
+    param.cancelScheduledValues(at);
+    param.setValueAtTime(value, at);
+  }
+}

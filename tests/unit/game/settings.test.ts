@@ -88,7 +88,14 @@ describe('Settings', () => {
     first.set(SETTINGS.LOOK_SPEED, 1.75);
     expect(JSON.parse(saved.saved.get(SETTINGS_KEY) ?? '')).toEqual({
       version: 1,
-      values: { 'look-speed': 1.75, 'invert-look': false, 'cel-shaded': true, outlines: false },
+      values: {
+        'look-speed': 1.75,
+        'invert-look': false,
+        'cel-shaded': true,
+        outlines: false,
+        sound: true,
+        volume: 0.7,
+      },
     });
     const next = new Settings(saved);
     expect(next.get(SETTINGS.OUTLINES)).toBe(false);

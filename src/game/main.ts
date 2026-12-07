@@ -71,6 +71,10 @@ import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { PauseMenu } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
+import { Mixer } from './audio/mixer.svelte';
+import { SoundPlayer } from './audio/player';
+import { SOUNDS, type SoundId } from './sim/sounds/library';
+import { VOICE_BUDGET } from './sim/sounds/voices';
 import SettingsPanel from './ui/SettingsPanel.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
@@ -544,6 +548,19 @@ const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kme
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 $('menu').addEventListener('click', () => pause.open());
 
+// ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
+// the audio context is made by the first click once the game has started, which is Start's own: a browser lets sound begin
+// only from a gesture, and with sound off in the settings nothing is made at all
+const CLICK: SoundId = 'click';
+const mixer = new Mixer(); mixer.master.volume = settings.get(SETTINGS.VOLUME);
+const sounds = new SoundPlayer({ sounds: SOUNDS, mixer, makeContext: () => new AudioContext(), budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
+sounds.enabled = settings.get(SETTINGS.SOUND);
+settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(CLICK); });   // the switch's own click came before sound was on settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) sounds.hush(); else sounds.wake(); });
+// every button and switch clicks, but the touch pad's, which are the game's controls held down; a click anywhere also wakes
+// a context the browser put to sleep (iOS, after a call). On document, so Start's own listener has started the game first
+document.addEventListener('click', e => { if (!game.started) return; sounds.unlock(); if (e.target instanceof Element && e.target.closest('button, input[type=checkbox]') && !e.target.closest('#pad')) sounds.play(CLICK); });
+
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the dev console sees each key first, then the pause menu, then the other menus (src/game/menu.ts)
 const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: e => devcon.takeKey(e) || pause.key(e) || garageHud.takeKey(e) || menuKey(e), keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code), keyShared: menuSharesKey,
@@ -642,7 +659,7 @@ if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, water
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: lab.on('webgpu') && gpu ? gpu.backend : null, get sound() { return sounds.state; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
 })();

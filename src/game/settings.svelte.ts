@@ -14,6 +14,7 @@ export const SettingKind = { TOGGLE: 'toggle', RANGE: 'range' } as const;
 export const SETTING_GROUPS = {
   CONTROLS: { id: 'controls', label: 'Controls' },
   GRAPHICS: { id: 'graphics', label: 'Graphics' },
+  SOUND: { id: 'sound', label: 'Sound' },
 } as const;
 
 type SettingGroup = (typeof SETTING_GROUPS)[keyof typeof SETTING_GROUPS];
@@ -57,6 +58,16 @@ const CEL_SHADED = {
   needsReload: true, // the houses are built for one look or the other
 } as const satisfies SettingDef;
 
+const SOUND = {
+  id: 'sound',
+  kind: SettingKind.TOGGLE,
+  label: 'Sound',
+  help: 'Engines, clicks and everything else you hear. Off: the game is silent.',
+  group: SETTING_GROUPS.SOUND,
+  default: true,
+  needsReload: false,
+} as const satisfies SettingDef;
+
 /** Every setting there is, in the order the menu shows them. */
 export const SETTINGS = {
   LOOK_SPEED: {
@@ -90,6 +101,20 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
     requires: CEL_SHADED, // the ink is the cel-shaded style's
+  },
+  SOUND,
+  VOLUME: {
+    id: 'volume',
+    kind: SettingKind.RANGE,
+    label: 'Volume',
+    help: 'How loud the game is, under your device’s own volume.',
+    group: SETTING_GROUPS.SOUND,
+    default: 0.7, // × full volume: room above it for someone on quiet speakers
+    min: 0,
+    max: 1,
+    step: 0.05,
+    needsReload: false,
+    requires: SOUND,
   },
 } as const satisfies Record<string, SettingDef>;
 

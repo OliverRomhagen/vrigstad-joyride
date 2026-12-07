@@ -1,0 +1,238 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Mixer } from '#game/audio/mixer.svelte';
+import { NO_CONTEXT, SoundPlayer } from '#game/audio/player';
+import { KIND, WAVE } from '#game/sim/sounds/kinds';
+import { SOUNDS } from '#game/sim/sounds/library';
+import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
+import { type FakeNode, fakeContext } from './fake-context';
+
+const mix = (priority: number, more: Partial<Mix> = {}): Mix => ({
+  bus: BUS.EFFECTS,
+  gainDb: 0,
+  positional: false,
+  maxVoices: 4,
+  priority,
+  ...more,
+});
+// a loop of one tone: it plays until it is stopped, so a few of them fill a budget
+const drone = (priority: number, more: Partial<Mix> = {}) =>
+  definePatch({
+    modules: { tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 220 } },
+    wires: [{ from: 'tone', to: OUT }],
+    isLoop: true,
+    mix: mix(priority, more),
+  });
+
+function playerOf(sounds: Record<string, Patch>, budget = 16) {
+  const ctx = fakeContext();
+  let made = 0;
+  const mixer = new Mixer();
+  const player = new SoundPlayer({
+    sounds,
+    mixer,
+    budget,
+    rnd: () => 0.5,
+    makeContext: () => {
+      made++;
+      return ctx.asContext;
+    },
+  });
+  return { ctx, mixer, player, contextsMade: () => made };
+}
+
+describe('SoundPlayer', () => {
+  it('makes nothing until it is unlocked, then one context, and plays into the sound’s bus', () => {
+    const { ctx, player, contextsMade } = playerOf(SOUNDS);
+    expect(player.state).toEqual({ context: NO_CONTEXT, voices: 0, started: 0 });
+    expect(player.play('click')).toBeNull();
+    expect(contextsMade()).toBe(0);
+
+    player.unlock();
+    player.unlock();
+    expect(contextsMade()).toBe(1);
+    ctx.currentTime = 4;
+    expect(player.play('click')).not.toBeNull();
+    expect(player.state).toEqual({ context: 'running', voices: 1, started: 1 });
+    // a moment ahead, so every node of it starts together
+    expect(ctx.of('oscillator')[0].startedAt).toBeCloseTo(4.01);
+
+    ctx.endSources();
+    expect(player.state.voices).toBe(0);
+  });
+
+  it('with sound off makes nothing, and makes its context when sound is switched on after Start', () => {
+    const { player, contextsMade } = playerOf(SOUNDS);
+    player.enabled = false;
+    player.unlock(); // Start, with sound off in the settings
+    expect(player.play('click')).toBeNull();
+    expect(contextsMade()).toBe(0);
+    player.enabled = true; // the switch in the pause menu, which is a click
+    expect(contextsMade()).toBe(1);
+    expect(player.play('click')).not.toBeNull();
+  });
+
+  it('doesn’t make a context when sound is switched on before Start', () => {
+    const { player, contextsMade } = playerOf(SOUNDS);
+    player.enabled = false;
+    player.enabled = true;
+    expect(contextsMade()).toBe(0);
+  });
+
+  it('cuts every voice and puts the context to sleep when sound is switched off', () => {
+    const { ctx, player } = playerOf({ hum: drone(5) });
+    player.unlock();
+    player.play('hum');
+    player.enabled = false;
+    expect(player.state).toEqual({ context: 'suspended', voices: 0, started: 1 });
+    expect(ctx.of('oscillator')[0].stopAt).not.toBeNull();
+    expect(player.play('hum')).toBeNull();
+    player.enabled = true;
+    expect(player.state.context).toBe('running');
+  });
+
+  it('sleeps while the tab is hidden and starts nothing then, and wakes when it shows', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    player.unlock();
+    player.hush();
+    expect(ctx.state).toBe('suspended');
+    expect(player.play('click')).toBeNull();
+    player.unlock(); // a key press in a hidden tab doesn't wake it
+    expect(ctx.state).toBe('suspended');
+    player.wake();
+    expect(ctx.state).toBe('running');
+    expect(player.play('click')).not.toBeNull();
+  });
+
+  it('stays asleep when the tab shows with sound off', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    player.unlock();
+    player.enabled = false;
+    player.hush();
+    player.wake();
+    expect(ctx.state).toBe('suspended');
+  });
+
+  it('wakes a context the browser interrupted, on the next click', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    player.unlock();
+    ctx.state = 'interrupted'; // iOS, during a call
+    expect(player.play('click')).toBeNull();
+    player.unlock();
+    expect(ctx.state).toBe('running');
+  });
+
+  it('holds a sound to its cooldown', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    player.unlock();
+    expect(player.play('click')).not.toBeNull();
+    ctx.currentTime = 0.01;
+    expect(player.play('click')).toBeNull();
+    ctx.currentTime = 0.04;
+    expect(player.play('click')).not.toBeNull();
+    expect(player.state.started).toBe(2);
+  });
+
+  it('keeps the voice budget: a sound that matters more takes the voice of one that matters less', () => {
+    const { ctx, player } = playerOf({ wind: drone(2), engine: drone(5), siren: drone(9) }, 2);
+    player.unlock();
+    player.play('wind');
+    player.play('engine');
+    const [wind, engine] = ctx.of('oscillator');
+    expect(player.state.voices).toBe(2);
+
+    expect(player.play('siren')).not.toBeNull();
+    expect(player.state.voices).toBe(2);
+    expect(wind.stopAt).not.toBeNull(); // cut, to fade in a few milliseconds
+    expect(engine.stopAt).toBeNull();
+
+    expect(player.play('wind')).toBeNull(); // the least of the three now: it doesn't start
+    expect(ctx.of('oscillator')).toHaveLength(3);
+    // the cut voice's nodes ending later doesn't free a second slot
+    ctx.endSources();
+    expect(player.state.voices).toBe(2);
+  });
+
+  it('stops the oldest of a sound’s own voices past its limit', () => {
+    const { ctx, player } = playerOf({ pop: drone(3, { maxVoices: 2 }) });
+    player.unlock();
+    player.play('pop');
+    player.play('pop');
+    player.play('pop');
+    expect(player.state).toMatchObject({ voices: 2, started: 3 });
+    expect(ctx.of('oscillator').map(n => n.stopAt !== null)).toEqual([true, false, false]);
+  });
+
+  it('warns about a sound it doesn’t have, also one a plain object only inherits', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { player } = playerOf(SOUNDS);
+    player.unlock();
+    expect(player.play('honk')).toBeNull();
+    expect(player.play('constructor')).toBeNull();
+    expect(warn.mock.calls).toEqual([['Sound: no sound "honk"'], ['Sound: no sound "constructor"']]);
+    warn.mockRestore();
+  });
+
+  it('stops a loop through what play gives back', () => {
+    const { ctx, player } = playerOf({ hum: drone(5) });
+    player.unlock();
+    const hum = player.play('hum');
+    hum?.stop();
+    ctx.endSources();
+    expect(player.state.voices).toBe(0);
+  });
+});
+
+describe('Mixer', () => {
+  it('holds its volumes before there is a context, and makes each strip at the volume it has', () => {
+    const mixer = new Mixer();
+    mixer.master.volume = 0.7;
+    mixer.buses[BUS.ENGINE].volume = 0.5;
+    mixer.buses[BUS.VOICE].muted = true;
+    expect(() => mixer.input(BUS.UI)).toThrow('the mixer has no audio context yet');
+
+    const ctx = fakeContext();
+    mixer.connect(ctx.asContext);
+    const [limiter] = ctx.of('shaper');
+    expect(limiter.to).toEqual([ctx.destination]);
+    const master = ctx.of('gain').find(n => n.to.includes(limiter)) as FakeNode;
+    expect(master.gain.value).toBe(0.7);
+    const engine = mixer.input(BUS.ENGINE) as unknown as FakeNode;
+    expect(engine.to).toEqual([master]);
+    expect(engine.gain.value).toBe(0.5);
+    expect((mixer.input(BUS.VOICE) as unknown as FakeNode).gain.value).toBe(0);
+    expect(ctx.of('gain')).toHaveLength(1 + Object.keys(BUS).length);
+  });
+
+  it('glides a volume moved while sound plays, holds it inside 0 to 1, and mutes without losing it', () => {
+    const mixer = new Mixer();
+    const ctx = fakeContext();
+    mixer.connect(ctx.asContext);
+    const ui = mixer.buses[BUS.UI];
+    const node = mixer.input(BUS.UI) as unknown as FakeNode;
+    ctx.currentTime = 2;
+    ui.volume = 0.4;
+    expect(node.gain.scheduled).toEqual([['setTargetAtTime', 0.4, 2, 0.015]]);
+    ui.volume = 3;
+    expect(ui.volume).toBe(1);
+    ui.volume = Number.NaN;
+    expect(ui.volume).toBe(1);
+    ui.volume = 0.4;
+    ui.muted = true;
+    expect(node.gain.target).toBe(0);
+    expect(ui.volume).toBe(0.4);
+    ui.muted = false;
+    expect(ui.muted).toBe(false);
+    expect(node.gain.target).toBe(0.4);
+  });
+
+  it('rounds the loudest peaks off under 1 and leaves the rest as it is', () => {
+    const ctx = fakeContext();
+    new Mixer().connect(ctx.asContext);
+    const curve = ctx.of('shaper')[0].curve as Float32Array;
+    const at = (x: number) => curve[Math.round(((x + 1) / 2) * (curve.length - 1))];
+    expect(at(0.5)).toBeCloseTo(0.5, 2);
+    expect(at(-0.5)).toBeCloseTo(-0.5, 2);
+    expect(at(1)).toBeLessThan(1);
+    expect(at(1)).toBeGreaterThan(0.9);
+  });
+});

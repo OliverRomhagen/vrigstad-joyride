@@ -1,0 +1,139 @@
+// The sound player (#580): plays the library's patches as voices, keeps the voice budget, and owns the one audio
+// context's life. The context is made in the Start button's click, since a browser only lets sound start from a
+// gesture; it is suspended while the tab is hidden and woken when it shows. With sound switched off, nothing is made.
+// docs/plans/audio.md has the design.
+import type { Patch } from '#game/sim/sounds/patch';
+import { rollTake } from '#game/sim/sounds/play';
+import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
+import type { Mixer } from './mixer.svelte';
+import { NoiseBank } from './noise';
+import { type InputShares, Voice } from './voice';
+
+/** a sound starts this long after it is asked for (s), so every node of it starts on the same sample */
+const LEAD_S = 0.01;
+
+/** Where the audio context is: not made yet, or the state the browser gives it. */
+export const NO_CONTEXT = 'none';
+
+export interface SoundPlayerDeps {
+  /** the sounds by id (src/game/sim/sounds/library.ts) */
+  sounds: Readonly<Record<string, Patch>>;
+  mixer: Mixer;
+  /** makes the page's one audio context; called inside a click, once */
+  makeContext: () => AudioContext;
+  /** how many voices may play at once (VOICE_BUDGET) */
+  budget: number;
+  /** its own stream of numbers in [0, 1), so a sound's variation doesn't shift the game's rolls */
+  rnd: () => number;
+}
+
+/** A sound that is playing, as whoever started it holds it. */
+export type PlayingSound = Pick<Voice, 'stop' | 'setInputs'>;
+
+export class SoundPlayer {
+  private ctx: AudioContext | null = null;
+  private noise: NoiseBank | null = null;
+  private on = true;
+  private unlocked = false;
+  private hushed = false;
+  private nextId = 1;
+  private startedCount = 0;
+  private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice }>();
+  private readonly lastStartedBySound = new Map<string, number>();
+
+  constructor(private readonly deps: SoundPlayerDeps) {}
+
+  /** Whether the game makes sound at all. Off: every voice is cut, and nothing new is made. */
+  get enabled(): boolean {
+    return this.on;
+  }
+  set enabled(on: boolean) {
+    if (on === this.on) return;
+    this.on = on;
+    if (on) {
+      // switched on in the pause menu, which is a click: the context can be made or woken here
+      if (this.unlocked) this.unlock();
+    } else {
+      this.cutAll();
+      this.ctx?.suspend().catch(ignore);
+    }
+  }
+
+  /**
+   * Call inside a click or a key press: the first time it makes the audio context, and after that it wakes one the
+   * browser put to sleep (iOS's `interrupted`). Costs nothing while the context runs.
+   */
+  unlock() {
+    this.unlocked = true;
+    if (!this.on) return;
+    if (!this.ctx) {
+      this.ctx = this.deps.makeContext();
+      this.noise = new NoiseBank(this.ctx);
+      this.deps.mixer.connect(this.ctx);
+    }
+    if (!this.hushed && this.ctx.state !== 'running') this.ctx.resume().catch(ignore);
+  }
+
+  /** The tab was hidden: no frames are drawn, so a loop would keep sounding at its last values. */
+  hush() {
+    this.hushed = true;
+    this.ctx?.suspend().catch(ignore);
+  }
+
+  /** The tab shows again. */
+  wake() {
+    this.hushed = false;
+    if (this.on) this.ctx?.resume().catch(ignore);
+  }
+
+  /**
+   * Starts a sound. Null when it doesn't start: sound is off or not unlocked yet, the tab is hidden, there is no such
+   * sound, it is inside its cooldown, or the voices are full of sounds that matter more.
+   */
+  play(id: string, shares: InputShares = {}): PlayingSound | null {
+    const { ctx, noise } = this;
+    // while the context sleeps its clock stands still, so everything asked for meanwhile would start at once as it wakes
+    if (!ctx || !noise || !this.on || this.hushed || ctx.state === 'interrupted') return null;
+    const patch = Object.hasOwn(this.deps.sounds, id) ? this.deps.sounds[id] : undefined;
+    if (!patch) {
+      console.warn(`Sound: no sound "${id}"`);
+      return null;
+    }
+    const nowS = ctx.currentTime;
+    const slots = [...this.playing.values()].map(p => p.slot);
+    const request = { sound: id, mix: patch.mix, nowS, lastStartedS: this.lastStartedBySound.get(id) };
+    const { admitted, stop } = admit(slots, request, this.deps.budget);
+    if (!admitted) return null;
+    for (const taken of stop) {
+      this.playing.get(taken)?.voice.cut();
+      this.playing.delete(taken); // its slot is free now, though its nodes take a few milliseconds to fade
+    }
+
+    const voiceId = this.nextId++;
+    const voice = new Voice(patch, rollTake(patch, this.deps.rnd), this.deps.mixer.input(patch.mix.bus), {
+      ctx,
+      noise,
+      rnd: this.deps.rnd,
+    });
+    voice.ended = () => this.playing.delete(voiceId);
+    const slot = { id: voiceId, sound: id, priority: patch.mix.priority, distanceM: 0, startedS: nowS };
+    this.playing.set(voiceId, { slot, voice });
+    this.lastStartedBySound.set(id, nowS);
+    this.startedCount++;
+    voice.start(nowS + LEAD_S, shares);
+    return voice;
+  }
+
+  /** For the test hook: the context's state, the voices playing now, and how many sounds have started. */
+  get state(): { context: AudioContextState | typeof NO_CONTEXT; voices: number; started: number } {
+    return { context: this.ctx?.state ?? NO_CONTEXT, voices: this.playing.size, started: this.startedCount };
+  }
+
+  private cutAll() {
+    for (const { voice } of this.playing.values()) voice.cut();
+    this.playing.clear();
+  }
+}
+
+// a context that can't be suspended or resumed right now (closed, or the browser refuses) only stays as it is
+const ignore = () => {};
