@@ -131,6 +131,9 @@ const stableJson = v =>
 const DISTANCE_MAX_M = 2000;
 /** a saved sound's id in the board menu, apart from the boards' own */
 export const SAVED = 'saved:';
+/** what Simple can fold, so a synth section and a group of controls of the same name fold apart */
+export const FOLD = { SECTION: 'section', GROUP: 'group' };
+const foldKey = (kind, title) => `${kind}:${title}`;
 /** how long a toast stays before it fades (ms): long enough to read a short line */
 const TOAST_MS = 2600;
 const NO_STORAGE =
@@ -153,8 +156,9 @@ export class Studio {
   /** the Simple synth's settings; its patch is built from them after every change */
   simple = $state(clone(SIMPLE_BOARDS[0].params));
   patch = $state(buildSimplePatch(SIMPLE_BOARDS[0].params));
-  /** Simple's sections folded to their header, by title: a choice of the page, not the sound's, so it stays across sounds */
-  folded = new SvelteSet();
+  /** Simple's sections and groups folded to their header, by `foldKey`: a choice of the page, not the sound's, so it
+   * stays across sounds */
+  #folded = new SvelteSet();
   /** `module.knob` Mutate leaves alone */
   locks = new SvelteSet();
   /** `module.knob`, or a Simple slider's key, that the last Mutate moved */
@@ -1101,10 +1105,15 @@ export class Studio {
     this.copyText = '';
     if (this.looping && !this.syncLoop()) this.#pendingRestart = true;
   }
-  /** folds a Simple section to its header, or opens it again */
-  toggleFold(title) {
-    if (this.folded.has(title)) this.folded.delete(title);
-    else this.folded.add(title);
+  /** whether a Simple section or group (`FOLD`) shows only its header */
+  isFolded(kind, title) {
+    return this.#folded.has(foldKey(kind, title));
+  }
+  /** folds a Simple section or group to its header, or opens it again */
+  toggleFold(kind, title) {
+    const key = foldKey(kind, title);
+    if (this.#folded.has(key)) this.#folded.delete(key);
+    else this.#folded.add(key);
   }
   /**
    * a Simple section's switch: off sets what silences it and keeps what it was, so on brings it back; the first time,
@@ -1115,6 +1124,7 @@ export class Studio {
     this.remember();
     if (isSectionOff(section, this.simple)) {
       Object.assign(this.simple, this.#switchedOff[section.title] ?? section.power.on);
+      this.#folded.delete(foldKey(FOLD.SECTION, section.title));
     } else {
       this.#switchedOff[section.title] = Object.fromEntries(
         Object.keys(section.power.off).map(key => [key, this.simple[key]]),

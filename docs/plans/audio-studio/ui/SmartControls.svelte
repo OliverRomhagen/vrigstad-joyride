@@ -10,6 +10,7 @@ import Dices from '@lucide/svelte/icons/dices';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import { knobValue } from '../kinds.js';
 import { controlShare, fmt, mainKnobs, scaleOf, TAPER } from '../logic.js';
+import { FOLD } from '../studio.svelte.js';
 import Control from './Control.svelte';
 import Help from './Help.svelte';
 
@@ -53,14 +54,14 @@ let variation = $derived(studio.patch.variation ?? []);
           <button
             class="fold"
             type="button"
-            aria-expanded={!studio.folded.has(title)}
-            onclick={() => studio.toggleFold(title)}
+            aria-expanded={!studio.isFolded(FOLD.GROUP, title)}
+            onclick={() => studio.toggleFold(FOLD.GROUP, title)}
           >
             <ChevronRight class="chev" /><SlidersHorizontal />{title}
           </button>
         </h3>
       </header>
-      {#if !studio.folded.has(title)}
+      {#if !studio.isFolded(FOLD.GROUP, title)}
         <div class="knob-grid">
           {#each items as { control, i } (i)}
             {@const share = controlShare(studio.patch, control)}

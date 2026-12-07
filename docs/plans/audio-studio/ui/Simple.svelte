@@ -10,6 +10,7 @@ import PowerOff from '@lucide/svelte/icons/power-off';
 import { ICONS } from '../icons.js';
 import { fmt, taperFor } from '../logic.js';
 import { isSectionOff, SIMPLE_SECTIONS } from '../simple.js';
+import { FOLD } from '../studio.svelte.js';
 import Choice from './Choice.svelte';
 import Control from './Control.svelte';
 import Help from './Help.svelte';
@@ -42,14 +43,9 @@ const text = spec => {
           <button
             class="fold"
             type="button"
-            aria-expanded={!off && !studio.folded.has(section.title)}
+            aria-expanded={!off && !studio.isFolded(FOLD.SECTION, section.title)}
             title={off ? `Switch ${section.title} on` : undefined}
-            onclick={() => {
-              if (off) {
-                studio.toggleSection(section);
-                studio.folded.delete(section.title);
-              } else studio.toggleFold(section.title);
-            }}
+            onclick={() => (off ? studio.toggleSection(section) : studio.toggleFold(FOLD.SECTION, section.title))}
           >
             <ChevronRight class="chev" /><Icon />{section.title}
           </button>
@@ -74,7 +70,7 @@ const text = spec => {
         {/if}
         <Help label={section.title} text={section.help} />
       </header>
-      {#if !off && !studio.folded.has(section.title)}
+      {#if !off && !studio.isFolded(FOLD.SECTION, section.title)}
         {#if section.pictureChoice}
           <PickScreen
             kind={section.picture}
