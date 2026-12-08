@@ -1268,21 +1268,26 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
-    await page.goto('/play/?dev&at=893.9,59.3,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.goto('/play/?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateClosedShare: 1 });
+    // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
+    const inYard = async () => {
+      const { x, z } = await state(page);
+      return (x + 444.96) * -0.6156 + (z - 1026.31) * -0.7881;
+    };
     await page.keyboard.down('KeyS');
-    await expect.poll(async () => (await state(page)).z).toBeGreaterThan(60.9); // up against it
+    await expect.poll(inYard).toBeGreaterThan(-0.8); // up against it
     await frames(page, 15); // far enough to walk a metre or more past it
     await page.keyboard.up('KeyS');
-    expect((await state(page)).z).toBeLessThan(62); // and no further
+    expect(await inYard()).toBeLessThan(0.3); // and no further
     expect(errors).toEqual([]);
   });
 
   test('Plåt-Pelle wants you out of his yard once he has closed, and the gate stays open for you', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?dev&at=893.9,75,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
+    await page.goto('/play/?dev&at=-453.15,1015.83,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
     await page.locator('#go').click();
     await expect(page.locator('#toast')).toContainText('Plåt-Pelle', { timeout: 90_000 }); // after Start's own toast, 5 s of game time
     expect((await state(page)).skroten).toEqual({ open: false, gateClosedShare: 0 });
@@ -1292,10 +1297,11 @@ test.describe('game (index.html)', () => {
   test('Plåt-Pelle sells you a car from his lot, and it is yours to drive', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    // one load: start 3.5 m behind the first car of the fresh row (906.6, 93.2), worked out from the yard's layout (src/game/skroten-yard.ts)
-    await page.goto('/play/?dev&at=907,89.75,0');
+    // one load: start 3 m in front of the first car of the front row for sale, (5, 20) in the yard's frame, worked out from the yard's
+    // layout (src/game/skroten-yard.ts)
+    await page.goto('/play/?dev&at=-459.37,1015.99,0');
     const { forSale: lot, x, z } = await state(page);
-    expect(lot.length).toBeGreaterThanOrEqual(8);
+    expect(lot.length).toBeGreaterThanOrEqual(7);
     const c = lot.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     expect(Math.hypot(c.x - x, c.z - z)).toBeLessThan(4.4); // in reach: if the yard moved, start next to its new lot
     await page.locator('#go').click();
