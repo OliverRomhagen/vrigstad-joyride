@@ -540,7 +540,7 @@ describe('parkCars', () => {
     const { cars } = fleet({ r: [MAIN_ROAD, STREET] });
     cars.parkCars();
     expect(cars.cars.length).toBeGreaterThan(10);
-    for (const c of cars.cars) expect(Math.abs(c.x)).toBeGreaterThan(ROAD_WIDTH_M[RoadClass.PRIMARY] / 2 + 2.5); // not even the car's end on the asphalt
+    for (const c of cars.cars) expect(Math.abs(c.x)).toBeGreaterThan(ROAD_WIDTH_M[RoadClass.PRIMARY] / 2 + 2.75); // not even the car's end on the asphalt
   });
 
   it('parks only where canPark allows', () => {
