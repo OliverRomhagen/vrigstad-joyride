@@ -91,6 +91,15 @@ export const SETTINGS = {
     needsReload: false,
     requires: CEL_SHADED, // the ink is the cel-shaded style's
   },
+  FORCE_WEBGL2: {
+    id: 'force-webgl2',
+    kind: SettingKind.TOGGLE,
+    label: 'Force WebGL 2',
+    help: 'Draw on the WebGL 2 fallback instead of WebGPU. Try it if the game flickers, shows black or looks garbled.',
+    group: SETTING_GROUPS.GRAPHICS,
+    default: false,
+    needsReload: true, // the renderer is made once, as the page loads
+  },
 } as const satisfies Record<string, SettingDef>;
 
 export type Setting = (typeof SETTINGS)[keyof typeof SETTINGS];
