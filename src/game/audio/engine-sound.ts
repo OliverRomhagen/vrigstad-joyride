@@ -16,10 +16,10 @@ import type { PlayingSound, SoundPlayer } from './player';
 const RETRY_FRAMES = 30;
 
 /**
- * how long after you get in the key is turned (s): after the door's thunk, which comes 0.45 s in (car-doors.ts), and
+ * how long after you get in the key is turned (s): after the door's thunk, which comes 0.35 s in (car-doors.ts), and
  * its ring, so the two are heard one after the other. Touching the throttle before then starts the engine at once.
  */
-export const KEY_TURNS_AFTER_S = 0.8;
+export const KEY_TURNS_AFTER_S = 0.7;
 
 /**
  * how long the starter cranks before the engine catches and its loop takes over (s): the length of ENGINE_START up
