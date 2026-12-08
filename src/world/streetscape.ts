@@ -635,7 +635,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       near &&
       !openings.some(o => o.ri === near.ri && o.side === near.side && Math.abs(o.s - near.s) + half <= o.half)
     )
-      openings.push({ ...near, half, kind: 'driveway' });
+      openings.push({ ...near, half, kind: OpeningKind.DRIVEWAY });
   }
 
   /** the road side nearest (x, z), if the point is within KERB_REACH_M of a carriageway edge; of road `onlyRi`, if given */
@@ -844,7 +844,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
                 ? sp.curbM
                 : LOWERED_CURB_M + ((sp.curbM - LOWERED_CURB_M) * d) / OPENING_EASE_M;
           st.curb = Math.min(st.curb, h);
-          if (o.kind === 'driveway' && d <= 1e-6) st.inDriveway = true;
+          if (o.kind === OpeningKind.DRIVEWAY && d <= 1e-6) st.inDriveway = true;
         }
       }
       // runs of kept stations; emitted once every run is known, so a corner is only counted on when both its ends exist

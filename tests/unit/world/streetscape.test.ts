@@ -324,7 +324,7 @@ describe('buildStreetscape: junctions', () => {
       { ri: 0, x: 0, z: ROAD_WIDTH_M[RoadClass.STREET] / 2, widthM: 3.2 },
     ];
     const { layout } = build({ r: [street([-150, 0, 0, 0, 150, 0]), drive] }, undefined, generated);
-    const driveways = layout.openings.filter(o => o.kind === 'driveway');
+    const driveways = layout.openings.filter(o => o.kind === OpeningKind.DRIVEWAY);
     expect(driveways).toHaveLength(2);
     expect(driveways[1]).toMatchObject({ ri: 0, side: 1, half: (3.2 + 1) / 2 });
     expect(driveways[1].s).toBeCloseTo(170, 6);
