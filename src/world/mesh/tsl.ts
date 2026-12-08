@@ -1,4 +1,4 @@
-// What the TSL ports for the WebGPU spike (?lab=webgpu, #57) share: the sky (src/game/render/sky-node.ts), the water
+// What the TSL ports for the WebGPU renderer (#57) share: the sky (src/game/render/sky-node.ts), the water
 // (water-node-material.ts) and the renderer's output (src/game/render/webgpu-renderer.ts).
 import type * as THREE from 'three';
 import { uniform } from 'three/tsl';

@@ -28,7 +28,7 @@ import { layoutShore } from '#world/shore';
 import { Water } from '#world/water';
 import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '#world/water-palette';
 import { WaterBodies } from '#world/water-shapes';
-import { LabFlags } from '#lab/flags';
+import { portMeshes, startOnCanvas } from '#game/render/webgpu-renderer';
 
 (async function () {
 'use strict';
@@ -57,14 +57,13 @@ const isDark = () => { const t = document.documentElement.dataset.theme;
   return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
 
 // ---- renderer ----
-// ?lab=webgpu (#876): three's WebGPURenderer, on WebGPU or its WebGL 2 fallback, started as the game starts it
-// (src/game/render/webgpu-renderer.ts) and loaded with import() behind the flag; a WebGLRenderer if it can't start, on
-// the fresh canvas a failed start hands back. Its limits come from gpu, as it has no renderer.capabilities
-const lab = LabFlags.fromSearch(location.search);
-let canvas = document.getElementById('gl'), webgpu = null, gpu = null;
-if (lab.on('webgpu')) { webgpu = await import('#game/render/webgpu-renderer').catch(err => { console.warn('Lab: webgpu failed', err); return null; }); if (webgpu) ({ gpu, canvas } = await webgpu.startOnCanvas(canvas, location.search, true)); }
+// three's WebGPURenderer (#876), on WebGPU or its WebGL 2 fallback, started as the game starts it
+// (src/game/render/webgpu-renderer.ts); a WebGLRenderer if it can't start, on the fresh canvas a failed start hands
+// back, until #876 retires that too. Its limits come from gpu, as it has no renderer.capabilities
+let canvas = document.getElementById('gl'), gpu = null;
+({ gpu, canvas } = await startOnCanvas(canvas, location.search, true));
 let renderer;
-try { renderer = lab.on('webgpu') && gpu ? gpu.renderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
+try { renderer = gpu ? gpu.renderer : new THREE.WebGLRenderer({ canvas, antialias: true }); }
 catch { document.getElementById('fail').hidden = false; document.getElementById('ui').hidden = true; return; }
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // as in r128: the map's look was tuned without sRGB output encoding
@@ -147,14 +146,14 @@ function paintStreetscape(pal, before) {
 }
 
 // ---- map texture ----
-const maxTextureSize = lab.on('webgpu') && gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize;
+const maxTextureSize = gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize;
 const CW = (Math.min(innerWidth, innerHeight) < 600 || maxTextureSize < 4096) ? 2048 : 4096;
 const K = CW / (X1 - X0);   // pixels per metre, the same along z: the canvas is as tall as the world is deep
 const CH = Math.round((Z1 - Z0) * K);
 const tex2d = document.createElement('canvas'); tex2d.width = CW; tex2d.height = CH;
 const ctx = tex2d.getContext('2d');
 const texture = new THREE.CanvasTexture(tex2d);
-texture.anisotropy = lab.on('webgpu') && gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
+texture.anisotropy = gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 const PX = x => (x - X0) * K, PZ = z => (z - Z0) * K;
 function trace(p, close) {
   ctx.moveTo(PX(p[0]), PZ(p[1]));
@@ -392,7 +391,7 @@ if (query.has('embed') && !/^(0|false)$/i.test(query.get('embed'))) {
 if (innerWidth < 700) document.getElementById('legend').open = false;
 
 // the water is the map's one hand-written shader: WebGPU draws its TSL port, and the colours stay as written (portMeshes)
-if (lab.on('webgpu') && gpu) { const hidden = webgpu.portMeshes(scene, [lakeWater, riverWater]); console.info(`Lab: webgpu draws the map on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); }
+if (gpu) { const hidden = portMeshes(scene, [lakeWater, riverWater]); console.info(`WebGPU renderer draws the map on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); }
 resize(); applyTheme(); setView(false, hasFocus);
 renderer.shadowMap.needsUpdate = sun.shadow.needsUpdate = true;
 })();
