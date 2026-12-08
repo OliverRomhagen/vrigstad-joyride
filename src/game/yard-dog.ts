@@ -6,6 +6,7 @@
 // His rules are written in the shape docs/plans/npc-behaviour.md proposes for every NPC: a mode from an `as const` map, how
 // long he has been in it, and a countdown of its own, on plain data. The shared brain (`src/game/sim/brain.ts`, #1118)
 // isn't built yet; when it is, these modes become his table on it.
+import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
 import type { BoxPart } from './box-part';
 import { type Cat, dogFriends } from './cats';
@@ -31,6 +32,8 @@ const DOG_SAYS = DOG_NAME + ': ';
 const WALK_MS = 1.1, // ambling about the yard (m/s)
   RUN_MS = 6.5; // chasing: faster than your walk (4.6), slower than your sprint (8), so you get away by running
 const DOG_R_M = 0.35; // half as wide as he collides (m)
+const TURN_RAD_S = 12; // how fast he turns (rad/s): about in a quarter of a second
+const SLIDE_TURNS = [0, 0.6, -0.6, 1.2, -1.2] as const; // with the fence in the way, his step turned this far, either way (rad)
 const NOTICE_M = 14; // he notices you, on foot or in a car, from this close (m)
 const FORGET_M = 30; // and forgets you once you are this far (m): coming back gets you a new bark
 const GREET_S = 8; // stands facing you this long, then goes back to roaming
@@ -304,11 +307,11 @@ export class YardDog {
         this.roam(dt);
         break;
       case DogMode.GREET:
-        this.face(you);
+        this.face(you, dt);
         if (this.owesBark && this.bark(BARKS)) this.owesBark = false;
         break;
       case DogMode.PETTED:
-        this.face(you);
+        this.face(you, dt);
         break;
       case DogMode.CAT: {
         const { cat } = g;
@@ -318,7 +321,7 @@ export class YardDog {
           this.moveTo(cat.x, cat.z, RUN_MS, dt, dc - CAT_DASH_STOP_M);
         else {
           this.dashing = false;
-          this.face(cat);
+          this.face(cat, dt);
         }
         this.catBarkS = Math.max(0, this.catBarkS - dt);
         if (this.catBarkS <= 0) {
@@ -337,7 +340,7 @@ export class YardDog {
         if (dc > SNIFF_M + SNIFF_SLACK_M && g.inYard(cat.x, cat.z)) {
           this.moveTo(cat.x, cat.z, SNIFF_MS, dt, dc - SNIFF_M);
           if (dog.modeS < ROAM_GIVE_UP_S) dog.waitS = SNIFF_S; // the sniff's time starts once he's there, unless he can't get there
-        } else this.face(cat);
+        } else this.face(cat, dt);
         this.bark(SNIFF_BARKS, SNIFF_BARK_GAP_S); // once, softly
         break;
       }
@@ -360,7 +363,7 @@ export class YardDog {
         const chasing = Math.floor(this.playS / PLAY_TURN_S) % 2 === 0;
         if (chasing) {
           if (dc > PLAY_STOP_M) this.moveTo(cat.x, cat.z, PLAY_MS, dt, dc - PLAY_STOP_M);
-          else this.face(cat);
+          else this.face(cat, dt);
         } else this.runFrom(dx / dc, dz / dc, dt);
         g.playCat(dog, chasing);
         this.bark(PLAY_BARKS, PLAY_BARK_GAP_S);
@@ -368,12 +371,12 @@ export class YardDog {
       }
       case DogMode.CHASE: {
         if (waitsForWord) {
-          this.face(you);
+          this.face(you, dt);
           break;
         }
         const keep = g.inCar ? CAR_KEEP_M : NIP_M * 0.8;
         if (d > keep) this.moveTo(you.x, you.z, RUN_MS, dt, d - keep);
-        this.face(you);
+        this.face(you, dt);
         this.bark(GROWLS);
         if (!g.inCar && d < NIP_M && this.nipS <= 0) this.nip();
         break;
@@ -385,7 +388,7 @@ export class YardDog {
           at = yardToWorld(u, GATE_IN_M, _p),
           left = Math.hypot(at.x - dog.x, at.z - dog.z);
         if (left > ARRIVE_M && !waitsForWord) this.moveTo(at.x, at.z, RUN_MS, dt, left);
-        else this.face(you);
+        else this.face(you, dt);
         // each bark at the gate waits twice as long as the last, so he doesn't keep on all night at someone by the road
         if (this.bark(GROWLS, BARK_GAP_S * 2 ** Math.min(this.guardBarks, GUARD_BARK_DOUBLINGS))) this.guardBarks++;
         break;
@@ -426,7 +429,7 @@ export class YardDog {
   private runFrom(fx: number, fz: number, dt: number) {
     const { dog } = this;
     this.moveTo(dog.x - fx * PLAY_AWAY_M, dog.z - fz * PLAY_AWAY_M, PLAY_FLEE_MS, dt, PLAY_AWAY_M);
-    if (dog.speed > PLAY_FLEE_MS * 0.3) return;
+    if (dog.speed > PLAY_FLEE_MS * 0.6) return; // sliding slowly along the fence is no way to get away
     const side = (YARD_MIDDLE.x - dog.x) * fz - (YARD_MIDDLE.z - dog.z) * fx >= 0 ? 1 : -1; // the turn that faces the middle
     this.moveTo(dog.x + fz * side * PLAY_AWAY_M, dog.z - fx * side * PLAY_AWAY_M, PLAY_FLEE_MS, dt, PLAY_AWAY_M);
   }
@@ -498,30 +501,40 @@ export class YardDog {
     dog.tz = dog.z;
   }
 
-  // a step towards (x, z), `left` m away, at `speed`, kept out of walls and inside the yard
+  // a step towards (x, z), `left` m away, at `speed`, kept out of walls and inside the yard. He guards the yard and doesn't
+  // leave it: where the fence or the gate is in the way, he slides along it, as far as the step's share along the fence takes him
   private moveTo(x: number, z: number, speed: number, dt: number, left: number) {
     const { dog, g } = this,
       step = Math.min(left, speed * dt),
-      dx = x - dog.x,
-      dz = z - dog.z,
-      d = Math.hypot(dx, dz) || 1,
+      want = Math.atan2(x - dog.x, -(z - dog.z)),
       ox = dog.x,
       oz = dog.z;
-    dog.x += (dx / d) * step;
-    dog.z += (dz / d) * step;
-    g.collide(dog, DOG_R_M);
-    if (!g.inYard(dog.x, dog.z)) {
-      // through the gate: he guards the yard, he doesn't leave it
+    for (const turn of SLIDE_TURNS) {
+      const a = want + turn,
+        s = step * Math.cos(turn);
+      dog.x = ox + Math.sin(a) * s;
+      dog.z = oz - Math.cos(a) * s;
+      g.collide(dog, DOG_R_M);
+      if (g.inYard(dog.x, dog.z)) break;
       dog.x = ox;
       dog.z = oz;
     }
-    dog.speed = Math.hypot(dog.x - ox, dog.z - oz) / dt;
-    dog.h = Math.atan2(dx, -dz);
+    const moved = Math.hypot(dog.x - ox, dog.z - oz);
+    dog.speed = moved / dt;
+    // he looks the way he goes: along the fence when he slides, at where he wants to be when he can't move at all
+    this.turnTo(moved > step * 0.2 ? Math.atan2(dog.x - ox, -(dog.z - oz)) : want, dt);
   }
 
-  private face(p: Point) {
+  private face(p: Point, dt: number) {
     const { dog } = this;
-    if (Math.hypot(p.x - dog.x, p.z - dog.z) > 0.01) dog.h = Math.atan2(p.x - dog.x, -(p.z - dog.z));
+    if (Math.hypot(p.x - dog.x, p.z - dog.z) > 0.01) this.turnTo(Math.atan2(p.x - dog.x, -(p.z - dog.z)), dt);
+  }
+
+  // turns him towards heading h, no faster than TURN_RAD_S: a turn about takes him a moment, rather than a frame
+  private turnTo(h: number, dt: number) {
+    const { dog } = this,
+      most = TURN_RAD_S * dt;
+    dog.h = wrap(dog.h + clamp(wrap(h - dog.h), -most, most));
   }
 
   // true when he barked: not again so soon, and never over another line

@@ -653,4 +653,50 @@ describe('Bulten playing tag with a real cat', () => {
     expect(pounced).toBe(true);
     expect(closest).toBeLessThan(1.5);
   });
+
+  it('playing by the fence, slides along it and turns smoothly, never snapping round', () => {
+    const t = yardDog({ u: YARD.uMax - 3, v: 20 }),
+      cats = colony();
+    cats.c.adopt(cats.cat);
+    cats.cat.dogPals = CAT_DOG_PALS;
+    Object.assign(cats.player, t.you);
+    Object.assign(cats.cat, yardToWorld(YARD.uMax - 4, 21));
+    const inYard = (x: number, z: number) => {
+      const { u, v } = worldToYard(x, z);
+      return u >= YARD.uMin && u <= YARD.uMax && v >= 0 && v <= YARD.depth;
+    };
+    const dog = new YardDog({
+      inYard,
+      collide: () => false,
+      rnd: makeRnd(3),
+      you: t.you,
+      inCar: false,
+      stars: 0,
+      sentAfterYou: false,
+      canSpeak: true,
+      cars: [],
+      get cat() {
+        return cats.c.owned;
+      },
+      metCat: good => cats.c.metDog(good),
+      scareCat: from => cats.c.scare(from),
+      playCat: (from, chasing) => cats.c.playDog(from, chasing),
+      toast: () => {},
+      shove: () => true,
+    });
+    Object.assign(dog.dog, yardToWorld(YARD.uMax - 1, 18));
+    let h = dog.dog.h,
+      played = 0;
+    for (let i = 0; i < 60 * 40; i++) {
+      cats.c.update(cats.player, STEP_S);
+      dog.update(STEP_S);
+      if (dog.dog.mode === DogMode.PLAY) played++;
+      let turn = Math.abs(dog.dog.h - h) % (2 * Math.PI);
+      if (turn > Math.PI) turn = 2 * Math.PI - turn;
+      expect(turn).toBeLessThan(0.21); // 12 rad/s at 60 steps a second, and a little to spare
+      expect(inYard(dog.dog.x, dog.dog.z)).toBe(true);
+      h = dog.dog.h;
+    }
+    expect(played).toBeGreaterThan(60 * 8);
+  });
 });
