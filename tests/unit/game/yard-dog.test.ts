@@ -295,6 +295,42 @@ describe('Bulten and what else is being said', () => {
   });
 });
 
+describe('Bulten along the fence', () => {
+  // counts how often his turning changes way, over `s` seconds, while `walk` moves you each step
+  const swingsWhile = (t: ReturnType<typeof yardDog>, s: number, walk: (i: number) => void) => {
+    let last = 0,
+      swings = 0;
+    for (let i = 0; i < 60 * s; i++) {
+      walk(i);
+      const h = t.d.dog.h;
+      t.run(STEP_S);
+      const turn = Math.atan2(Math.sin(t.d.dog.h - h), Math.cos(t.d.dog.h - h));
+      if (Math.abs(turn) < 0.02) continue;
+      if (last && Math.sign(turn) !== Math.sign(last)) swings++;
+      last = turn;
+    }
+    return swings;
+  };
+
+  it('holding the gate while you walk to and fro outside it, side-steps facing you rather than swing round', () => {
+    const t = yardDog({ u: 0, v: 4, stars: 1 });
+    t.run(3); // he comes for you in the yard
+    t.place(-4, -3);
+    t.run(4); // and you step out: he takes the gate
+    expect(t.d.dog.mode).toBe(DogMode.GUARD);
+    // you stroll along outside the gate, 1 m/s, back and forth over 8 m
+    const swings = swingsWhile(t, 16, i => t.place(-4 + 4 * (1 - Math.cos((i / 60) * (Math.PI / 4))), -3));
+    expect(swings).toBeLessThan(6); // he turns to follow you: once each way you turn, not every few steps
+  });
+
+  it('chasing you in the yard, keeps his eyes on you', () => {
+    const t = yardDog({ u: 10, v: 20, stars: 1 });
+    const swings = swingsWhile(t, 8, i => t.place(10 + 3 * Math.sin(i / 60), 20 + (i / 60) * 3));
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+    expect(swings).toBeLessThan(6);
+  });
+});
+
 describe('Bulten and cars', () => {
   // a car `away` m from him, heading straight at him (or `aside` m off his line) at `v` m/s
   function carAt(t: ReturnType<typeof yardDog>, away: number, v: number, aside = 0): DogCar {
