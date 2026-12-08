@@ -203,7 +203,7 @@ test.describe('game (index.html)', () => {
     for (const k of ['hedge', 'picket', 'board', 'wall', 'mesh']) expect(p.boundaryM[k]).toBeGreaterThan(0); // mesh: round industrial land
     expect(p.meshes).toBeGreaterThan(0);
     // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
-    // 1100 touch 12 × 10
+    // 1250 touch 12 × 10
     expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
     expect(p.drivewayMeshes).toBeGreaterThan(0); // asphalt and gravel on the driveways
     expect(p.debug).toBe(false);
