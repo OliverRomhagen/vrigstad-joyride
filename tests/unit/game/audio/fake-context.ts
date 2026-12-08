@@ -1,6 +1,7 @@
 // A stand-in for Web Audio, which Node doesn't have: it makes no sound, and records what the player builds, connects
 // and schedules, so a test can read the graph. Only what src/game/audio/ uses. Plain objects from functions, not
 // classes: the player reaches them as Web Audio's own types, so nothing here calls most of them by name.
+import { CONTEXT_STATE } from '#game/audio/player';
 
 /** One call that schedules a parameter: its name, then its arguments. */
 type Scheduled = [method: string, ...args: number[]];
@@ -94,7 +95,7 @@ export function fakeContext() {
     currentTime: 0,
     /** low, so ten seconds of noise is a small buffer */
     sampleRate: 100,
-    state: 'running',
+    state: CONTEXT_STATE.RUNNING as string,
     /** every node made, in order */
     made,
     destination: null as unknown as FakeNode,
@@ -124,11 +125,11 @@ export function fakeContext() {
       return { length, getChannelData: () => data };
     },
     suspend() {
-      ctx.state = 'suspended';
+      ctx.state = CONTEXT_STATE.SUSPENDED;
       return Promise.resolve();
     },
     resume() {
-      ctx.state = 'running';
+      ctx.state = CONTEXT_STATE.RUNNING;
       return Promise.resolve();
     },
     of: (kind: string) => made.filter(n => n.kind === kind),
