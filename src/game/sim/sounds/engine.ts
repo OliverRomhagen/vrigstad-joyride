@@ -201,6 +201,37 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       overrun: { kind: KIND.GAIN, gain: 0 },
       'overrun-high': { kind: KIND.GAIN, gain: 0 },
       'crackle-level': { kind: KIND.GAIN, gain: 1 },
+      // The starter motor, while the key is turned: built on the engine's own firing ramp, so each compression it
+      // labours against is one of the engine's own, in step. A grind that never stops (the motor keeps turning between
+      // compressions), a whine that sags as each one loads it, and a body felt through the floor. A whine whose pitch
+      // and level never moved was heard as a beep
+      starter: {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.STARTER,
+        toMin: 0,
+        toMax: 0.7, // a few dB under the crank, heard but not over it
+        curve: CURVE.LINEAR,
+        smoothS: 0.05,
+      },
+      // the ramp squared, once: the load builds as the piston rises and lets go at the top. Not the bang's eighth
+      // power, a click, nor a square, whose edges click and at 7 Hz sound like a beeper
+      'starter-load': { kind: KIND.GAIN, gain: 0 },
+      // above the engine's crank band (450 Hz), not on it
+      'grind-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 1.5 },
+      'grind-depth': { kind: KIND.GAIN, gain: 0.65 },
+      grind: { kind: KIND.GAIN, gain: 0.35 },
+      whine: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: 520 },
+      // ±16 Hz with the ramp, in two steps as a gain goes no higher than 4: lowest just as a compression lets go,
+      // climbing as the motor frees
+      'whine-sag': { kind: KIND.GAIN, gain: 4 },
+      'whine-sag-hz': { kind: KIND.GAIN, gain: 4 },
+      'whine-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1040, q: 3 },
+      'whine-level': { kind: KIND.GAIN, gain: 0.32 }, // 10 dB under the grind
+      'starter-thud': { kind: KIND.NOISE, colour: NOISE.BROWN },
+      'starter-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 180, q: 1 },
+      'starter-body-depth': { kind: KIND.GAIN, gain: 0.9 },
+      'starter-body': { kind: KIND.GAIN, gain: 0.1 },
+      'starter-level': { kind: KIND.GAIN, gain: 0 },
       hold: { kind: KIND.ENVELOPE, attackS: 0.15, releaseS: 0.3, depth: 1 },
       master: { kind: KIND.GAIN, gain: 0 },
     },
@@ -289,6 +320,26 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       { from: 'overrun-revs', to: 'overrun-high', knob: KNOB.GAIN },
       { from: 'overrun-high', to: 'crackle-level' },
       { from: 'crackle-level', to: 'pipe' },
+      { from: 'ramp', to: 'starter-load' },
+      { from: 'ramp', to: 'starter-load', knob: KNOB.GAIN },
+      { from: 'crank', to: 'grind-band' },
+      { from: 'grind-band', to: 'grind' },
+      { from: 'starter-load', to: 'grind-depth' },
+      { from: 'grind-depth', to: 'grind', knob: KNOB.GAIN },
+      { from: 'grind', to: 'starter-level' },
+      { from: 'ramp', to: 'whine-sag' },
+      { from: 'whine-sag', to: 'whine-sag-hz' },
+      { from: 'whine-sag-hz', to: 'whine', knob: KNOB.FREQUENCY_HZ },
+      { from: 'whine', to: 'whine-band' },
+      { from: 'whine-band', to: 'whine-level' },
+      { from: 'whine-level', to: 'starter-level' },
+      { from: 'starter-thud', to: 'starter-band' },
+      { from: 'starter-band', to: 'starter-body' },
+      { from: 'starter-load', to: 'starter-body-depth' },
+      { from: 'starter-body-depth', to: 'starter-body', knob: KNOB.GAIN },
+      { from: 'starter-body', to: 'starter-level' },
+      { from: 'starter', to: 'starter-level', knob: KNOB.GAIN },
+      { from: 'starter-level', to: 'master' },
       { from: 'hold', to: 'master', knob: KNOB.GAIN },
       { from: 'master', to: OUT },
     ],

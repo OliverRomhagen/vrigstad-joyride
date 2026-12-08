@@ -69,6 +69,7 @@ describe('sound command', () => {
       revs: 0.5,
       throttle: 0.5,
       speed: 0.5,
+      starter: 0,
       damage: 0.5,
       skid: 0.5,
       tread: 0.5,

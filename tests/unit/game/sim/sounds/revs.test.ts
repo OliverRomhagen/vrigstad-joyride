@@ -22,7 +22,13 @@ const at = (speedMs: number, more: Partial<Driving> = {}): Driving => ({
 describe('engineShares', () => {
   it('idles at a standstill, and the throttle alone revs it a little before the car has moved', () => {
     const box = newGearbox();
-    expect(engineShares(box, at(0), newEngineShares())).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 0 });
+    expect(engineShares(box, at(0), newEngineShares())).toEqual({
+      revs: 0,
+      throttle: 0,
+      speed: 0,
+      damage: 0,
+      starter: 0,
+    });
     const blip = engineShares(box, at(0, { throttle: 1 }), newEngineShares());
     expect(blip[GAME_INPUT.REVS]).toBeCloseTo(0.25);
     expect(blip[GAME_INPUT.THROTTLE]).toBe(1);
@@ -58,13 +64,19 @@ describe('engineShares', () => {
 
   it('reads reverse as it reads forwards, and gives the speed and the damage as shares', () => {
     const shares = engineShares(newGearbox(), at(-6, { throttle: -0.5, damageShare: 0.4 }), newEngineShares());
-    expect(shares).toEqual({ revs: expect.closeTo(0.6, 6), throttle: 0.5, speed: expect.closeTo(0.2, 6), damage: 0.4 });
+    expect(shares).toEqual({
+      revs: expect.closeTo(0.6, 6),
+      throttle: 0.5,
+      speed: expect.closeTo(0.2, 6),
+      damage: 0.4,
+      starter: 0,
+    });
   });
 
   it('writes into the object it is given, and survives a car with no top speed', () => {
     const out = newEngineShares();
     expect(engineShares(newGearbox(), at(5, { topMs: 0, damageShare: 3 }), out)).toBe(out);
-    expect(out).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 1 });
+    expect(out).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 1, starter: 0 });
   });
 });
 
