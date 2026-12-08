@@ -56,7 +56,12 @@ export interface Command {
 
 /** What a run came to: `ok` with the line to show, or not `ok` with which refusal it was and the reason to show. */
 export type Outcome =
-  | { readonly ok: true; readonly text: string }
+  | {
+      readonly ok: true;
+      readonly text: string;
+      /** the page loads again after this run (`reloading(…)`): in a text of lines, the ones after it don't run */
+      readonly reloads?: true;
+    }
   | {
       readonly ok: false;
       readonly text: string;
@@ -79,7 +84,18 @@ export const REFUSAL = {
   HOOK: 'hook',
   /** the command, or a hook inside this one, threw, and a hook caught the error and answered with a line or an Outcome */
   ERROR: 'error',
+  /** in a text of lines, a line after one that loads the page again (`reloading(…)`): it would run on a page going away */
+  AFTER_RELOAD: 'after-reload',
 } as const;
+
+/**
+ * The outcome of a command that did what it was asked by loading the page again (`url`, `lab on`): the line to show.
+ * In a text of lines, a macro's for one, the lines after it are refused (`after-reload`) rather than run on a page
+ * that is going away.
+ */
+export function reloading(text: string): Outcome {
+  return { ok: true, text, reloads: true };
+}
 
 /**
  * The outcome of a command that understood its line but didn't do it: `return refuse('no-car-in-reach', 'No car in
@@ -208,10 +224,16 @@ export class Commands {
    */
   executeLines(text: string, source: CallSource): LineRun[] {
     const runs: LineRun[] = [];
-    for (const line of splitLines(text)) {
-      const outcome = this.execute(line, source);
-      runs.push({ line, outcome });
+    const lines = splitLines(text);
+    for (let k = 0; k < lines.length; k++) {
+      const outcome = this.execute(lines[k], source);
+      runs.push({ line: lines[k], outcome });
       if (!outcome.ok) break;
+      if (outcome.reloads && k + 1 < lines.length) {
+        const why = `Not run: the page loads again after ${lines[k]}, so it ends what runs.`;
+        runs.push({ line: lines[k + 1], outcome: refuse(REFUSAL.AFTER_RELOAD, why) });
+        break;
+      }
     }
     return runs;
   }
@@ -353,7 +375,13 @@ function onceOnly(found: Found, call: Call): () => Outcome {
       // an Outcome the command built itself is checked as refuse() checks one: a refusal needs its kebab-case name
       // (a bad one throws, as a bug in the command), and a done run carries none
       outcome =
-        typeof answer === 'string' ? done(answer) : answer.ok ? done(answer.text) : refuse(answer.code, answer.text);
+        typeof answer === 'string'
+          ? done(answer)
+          : answer.ok
+            ? answer.reloads
+              ? reloading(answer.text)
+              : done(answer.text)
+            : refuse(answer.code, answer.text);
     } catch (err) {
       if (!(err instanceof UsageError)) {
         failure = { err };
