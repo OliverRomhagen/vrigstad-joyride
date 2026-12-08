@@ -96,6 +96,12 @@ let fit = $derived.by(() => {
 
 /** Drive's pedals, or the car rig's keys; true when the key was the rig's, so the studio's own keys leave it alone */
 function pedalKey(e, down) {
+  // on a Mac a key let go while Cmd is down sends no keyup: Cmd down lets every pedal go, so none sticks
+  if (down && e.key === 'Meta') {
+    studio.rig.letGo();
+    for (const which of Object.values(PEDAL_KEYS)) studio.pedal(which, false);
+    return false;
+  }
   // a key let go always lets go, whatever is held or focused by then: W held, then Cmd pressed, mustn't drive on
   if (down && (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey)) return false;
   const key = e.key.toLowerCase();

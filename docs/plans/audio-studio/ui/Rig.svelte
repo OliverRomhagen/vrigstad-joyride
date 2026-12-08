@@ -191,7 +191,8 @@ const draw = el => {
       <text class="spark" data-part="spark" x="60" y="116"></text>
     </svg>
   </div>
-  <dl class="sr-only" aria-label="What the car is doing">
+  <h3 class="sr-only">What the car is doing</h3>
+  <dl class="sr-only">
     <div>
       <dt>speed</dt>
       <dd>{r.kmh} km/h</dd>
