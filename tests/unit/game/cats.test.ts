@@ -798,7 +798,7 @@ describe('your cat and Bulten, as the review found', () => {
   it("doesn't hide under a car behind a wall, nor one out of reach", () => {
     for (const [car, wall] of [
       [{ type: 'volvo', x: -2.5, z: 0, h: 0, v: 0, mode: CarMode.PARKED }, true],
-      [{ type: 'volvo', x: -10, z: 0, h: 0, v: 0, mode: CarMode.PARKED }, false],
+      [{ type: 'volvo', x: -14, z: 0, h: 0, v: 0, mode: CarMode.PARKED }, false],
     ] as [CatCar, boolean][]) {
       const t = wall ? colony(undefined, o => o.x < -1.3 && o.x > -1.8) : colony(); // a wall between you and the car
       t.c.adopt(t.cat);

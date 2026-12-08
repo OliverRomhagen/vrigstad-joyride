@@ -61,10 +61,11 @@ export type CatFright = (typeof CatFright)[keyof typeof CatFright];
 /** good meetings in a row with Bulten before your cat and he are friends; a bad one starts over, as with adopting */
 export const CAT_DOG_PALS = 3;
 const CAT_FEAR_S = 4; // a bark keeps it scared this long (s): crouched behind you, or in the car, until he has been quiet a while
-const CAT_HIDE_CAR_M = 8, // it runs under a parked car closer than this (m), with nothing in the way
+const CAT_HIDE_CAR_M = 12, // it runs under a parked car closer than this (m), with nothing in the way
   CAT_UNDER_AT_M = 0.3, // close enough to its spot under the car (m)
   CAT_HIDE_AWAY_COS = 0.5, // nor one towards the dog: only a car more than 60° off his direction, as the cat sees it
   CAT_PEEK_M = 0.85;
+const CAT_HIDE_SHARE = 0.5; // with a car to hide under, it picks hiding this often; bolting and cowering share the rest
 const CAT_DOG_GONE_M = 10; // hidden under a car, it comes out once he's further than this (m), and he has been quiet a while // its spot: this far from the car's middle, on the side facing the dog, so its head peeks out of most (m)
 const CAT_COWER_M = 0.8, // behind you this far, on your side away from the dog (m)
   CAT_COWER_AT_M = 0.3; // close enough to that spot to crouch there (m)
@@ -450,8 +451,9 @@ export class CatColony {
     const car = this.hideCar(k, from);
     // picked at the first bark of a run, even one that finds it busy (mid-hop out of your car, say), so the next keeps to it
     if (!still || (k.dog.fright === CatFright.HIDE && !car && k.state !== 'under')) {
-      const r = Math.floor(this.rnd() * (car ? 3 : 2));
-      k.dog.fright = r === 0 ? CatFright.BOLT : r === 1 ? CatFright.COWER : CatFright.HIDE;
+      const r = this.rnd(),
+        rest = car ? 1 - CAT_HIDE_SHARE : 1; // the share left to bolting and cowering
+      k.dog.fright = r >= rest ? CatFright.HIDE : r < rest / 2 ? CatFright.BOLT : CatFright.COWER;
     }
     if (k.state === 'flee' || k.state === 'cower' || k.state === 'under' || k.state === 'hop' || k.ride) return;
     k.epa = null;
