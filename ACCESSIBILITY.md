@@ -10,17 +10,19 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 
 - **Keyboard and mouse** play the whole game (the keys are in the [README](README.md#play)). The menus and the pause menu can be used with the keyboard.
 - **Touch** has a stick and buttons on a phone held upright.
-- **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the HUD's pulsing and flashing stops, and the camera shake on a crash, the adopt heart and the film grain's motion stay still.
+- **Reduced motion.** With `prefers-reduced-motion: reduce` set in your system, the stars' blink, the health beat and the win toast stop, and the camera shake on a crash and the adopt heart stay still. The film grain's motion does too, in the lab (`?lab=grain`).
 - **Look controls** in the pause menu: look speed and inverting the look.
-- **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, console) and the kiosk menu, and the kiosk menu and the weapon wheel's name are announced when they change.
-- **Hover styles** apply only to pointers that hover, so nothing stays lit on a touch screen after a tap.
+- **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, console) and the kiosk menu, and the kiosk menu is announced when it changes. The weapon wheel's name is announced too, in the lab (`?lab=pickadoll`).
+- **Hover styles** apply only to pointers that hover in most of the HUD.
 
 ### Known limitations
 
 - **The game view isn't readable by a screen reader.** The world, the cars and the people are drawn on a canvas. Driving and the chase are visual.
 - **Keys can't be remapped yet**, and there is **no gamepad support**. The keys are fixed, and some actions (such as steering and braking at once) need several keys together.
+- **Some motion ignores reduced motion:** the minimap's police dots still blink, and the red flash on a hit still shows.
+- **Some buttons stay lit on a touch screen after a tap:** the kiosk menu, Start and the map's tools.
 - **Text size can't be changed in the game.** Some HUD text is small on a phone.
-- **Colour carries meaning in places**, such as the green safehouse doors and the green houses on the minimap, and the police's flashing lights. Not every such place has a second cue (a shape or a word) yet.
+- **Colour carries meaning in places**, such as the police dots on the minimap, which blink between blue and red. Not every such place has a second cue (a shape or a word) yet.
 - **Not every message is announced**: the wanted level and some toasts aren't read out when they change ([#884](https://github.com/OliverRomhagen/vrigstad-joyride/issues/884), in progress).
 - **It needs WebGL**, and a phone or computer that can draw a 3D world. On a slow device the frame rate drops.
 - We haven't tested with every screen reader, browser or assistive device. What is listed above as working was checked in the code, not by people who rely on these tools. If you do, we would like to hear what you find.
