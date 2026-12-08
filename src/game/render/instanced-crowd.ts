@@ -1,9 +1,9 @@
-// The crowd drawn as a handful of instanced meshes (#859), with ?lab=ink-pass: one for each part of the body
+// The crowd drawn as a handful of instanced meshes (#859), with ?lab=instanced-crowd: one for each part of the body
 // plan and each slot of the look it's painted in, and one for the blob shadows, shared by everyone on their feet, so a
 // crowd of 42 is 8 draw calls rather than about 7 each. Each person's colours are the instances' colours, over white
-// boxes. Only behind the ink pass (ink-pass.ts): the toon style's per-mesh ink lines can't follow instances, and the
-// pass outlines them like anything else. Someone the weapons lab or the ragdolls need a model of their own for is
-// drawn apart, by pedestrian-meshes.ts.
+// boxes. The toon style's per-mesh ink lines can't follow instances, so only the ink pass (?lab=ink-pass, ink-pass.ts)
+// outlines them. Someone the weapons lab or the ragdolls need a model of their own for is drawn apart, by
+// pedestrian-meshes.ts.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import type { Look } from '#game/pedestrians';

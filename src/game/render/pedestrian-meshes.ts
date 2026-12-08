@@ -44,7 +44,7 @@ export interface PedestrianMeshDeps {
   personParts(shirt: Look['shirt'], pants: Look['pants'], hair: Look['hair']): PersonMesh;
   crowd: { readonly npcs: readonly Npc[] };
   /**
-   * ?lab=ink-pass: draws everyone on their feet as one crowd of instances, and gives a model of their own only to
+   * ?lab=instanced-crowd: draws everyone on their feet as one crowd of instances, and gives a model of their own only to
    * whoever meshOf is asked for (someone knocked down, dancing, limping or splatted), who keeps it while in the crowd
    */
   instanced?: InstancedCrowd | null;
