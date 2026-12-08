@@ -1201,6 +1201,8 @@ export class Pickadoll {
       puffOf(weapon),
       this.colourOf({ seed: last?.seed ?? 0, ammo }),
     );
+    // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
+    this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
   }
 
   // the kick eases back, the crosshair opens with it and a slow weapon's ring fills up; the gun jerks back in the hand.
