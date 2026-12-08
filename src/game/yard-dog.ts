@@ -45,6 +45,7 @@ const GREET_MS = 2.6, // trotting over to greet you (m/s)
 const GREET_S = 8; // stands facing you this long, once you're close, then goes back to roaming
 // he likes company: some of his roaming spots are by Plåt-Pelle, or by you while you're in the yard on foot, and he stays longer there
 const COMPANY_SHARE = 0.5,
+  YOU_SHARE = 0.5, // of those, the share by you rather than Plåt-Pelle, while you're on foot in the yard
   COMPANY_NEAR_M = 1.5, // a spot this far from them
   COMPANY_FAR_M = 3, // to this far (m)
   COMPANY_PAUSE_TIMES = 2; // times as long a stay
@@ -67,7 +68,9 @@ const GUARD_SLACK_M = 2, // at the gate he stands facing you until his spot leve
 export const PET_M = 1.6; // reach to pet him (m)
 const PET_S = 3; // sits for a pet this long, and can't be petted again until he's up
 export const NIP_M = 1.1; // reaches your heels from this close (m)
+const CHASE_KEEP_M = NIP_M * 0.8; // chasing you on foot, he runs up to this close (m): well inside his reach
 const NIP_PUSH_M = 1.2, // a nip pushes you this far towards the gate (m)
+  NIP_OUT_V_M = -4, // towards a spot this far outside it (yard frame v, m)
   NIP_COOL_S = 1.6; // then he waits this long before the next
 export const NIP_HP = 3; // health a nip takes
 const BARK_S = 1.8; // a bark's toast
@@ -108,6 +111,8 @@ export interface Dog extends Point {
   tz: number;
   /** wagging: greeting you or being petted */
   wagging: boolean;
+  /** how long this leap's hop lasts (s): from the step he takes off on to the last before he lands */
+  leapS: number;
 }
 
 /** What Bulten reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
@@ -144,7 +149,7 @@ export class YardDog {
   private nipS = 0; // until he can nip again
   private shouted = false; // Plåt-Pelle has sent him after you, this time
   private guardGoing = false; // at the gate, on his way to his spot level with you, to look at you again once there
-  private resume: { mode: DogMode; waitS: number } = { mode: DogMode.ROAM, waitS: 0 }; // what he goes back to after a leap
+  private readonly resume = { mode: DogMode.ROAM as DogMode, waitS: 0, tx: 0, tz: 0 }; // what he goes back to after a leap
 
   constructor(g: YardDogDeps) {
     this.g = g;
@@ -160,6 +165,7 @@ export class YardDog {
       tx: at.x,
       tz: at.z,
       wagging: false,
+      leapS: 0,
     };
   }
 
@@ -283,7 +289,7 @@ export class YardDog {
           this.face(you, dt);
           break;
         }
-        const keep = g.inCar ? CAR_KEEP_M : NIP_M * 0.8;
+        const keep = g.inCar ? CAR_KEEP_M : CHASE_KEEP_M;
         if (d > keep)
           this.moveTo(you.x, you.z, RUN_MS, dt, d - keep, you); // eyes on you, sliding along the fence too
         else this.face(you, dt);
@@ -316,13 +322,22 @@ export class YardDog {
 
   // a car coming at him beats everything: he leaps aside, and afterwards picks up where he was. True while he is still leaping
   private leaping(dt: number) {
-    const { dog } = this;
+    const { dog, resume } = this,
+      { tx, tz } = dog; // where he was going: leapFromCar sets where he lands in their place
     if (dog.mode !== DogMode.LEAP && this.leapFromCar()) {
-      this.resume.mode = dog.mode;
-      this.resume.waitS = dog.waitS;
+      resume.mode = dog.mode;
+      resume.waitS = dog.waitS;
+      resume.tx = tx;
+      resume.tz = tz;
       dog.mode = DogMode.LEAP;
       dog.modeS = 0;
       dog.waitS = LEAP_S;
+      // a step a frame at LEAP_MS until he is within ARRIVE_M, or LEAP_S is up; the hop ends on the last of them
+      const steps = Math.min(
+        Math.ceil((Math.hypot(dog.tx - dog.x, dog.tz - dog.z) - ARRIVE_M) / (LEAP_MS * dt)),
+        Math.round(LEAP_S / dt),
+      );
+      dog.leapS = Math.max(0, steps - 1) * dt;
     }
     if (dog.mode !== DogMode.LEAP) return false;
     dog.wagging = false;
@@ -334,10 +349,12 @@ export class YardDog {
       dog.h = h; // he jumps sideways, still looking the way he did
       return true;
     }
-    // back to it, without the fresh start a new mode gets (his barks keep their spacing)
-    dog.mode = this.resume.mode;
+    // back to it, without the fresh start a new mode gets (his barks keep their spacing), and on his way to where he was going
+    dog.mode = resume.mode;
     dog.modeS = 0;
-    dog.waitS = this.resume.waitS;
+    dog.waitS = resume.waitS;
+    dog.tx = resume.tx;
+    dog.tz = resume.tz;
     return false;
   }
 
@@ -403,7 +420,7 @@ export class YardDog {
     const { dog, g } = this;
     this.company = Company.NONE;
     if (g.rnd() < COMPANY_SHARE) {
-      const who = this.companyAt(Company.YOU) && g.rnd() < 0.5 ? Company.YOU : Company.OWNER,
+      const who = this.companyAt(Company.YOU) && g.rnd() < YOU_SHARE ? Company.YOU : Company.OWNER,
         by = this.companyAt(who)!;
       for (let i = 0; i < 6; i++) {
         const a = g.rnd() * Math.PI * 2,
@@ -485,7 +502,7 @@ export class YardDog {
   private nip() {
     const { g } = this;
     worldToYard(g.you.x, g.you.z, _uv);
-    const out = yardToWorld(Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)), -4, _p),
+    const out = yardToWorld(Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)), NIP_OUT_V_M, _p),
       dx = out.x - g.you.x,
       dz = out.z - g.you.z,
       d = Math.hypot(dx, dz) || 1;
