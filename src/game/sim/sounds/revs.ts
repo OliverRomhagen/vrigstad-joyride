@@ -16,6 +16,81 @@ const SHIFT_DOWN_MARGIN = 0.05;
 /** how far the throttle alone lifts the revs of a car standing still, as a share of the rev range: the blip as you set off */
 const FREE_REVS = 0.25;
 
+/**
+ * The start: the engine's own sound, turned over by the starter below its idle, then catching. Revs are shares, below
+ * 0 under idle (kinds.ts): cranking is about 7 to 10 firings a second for every car, each at its own pitch. Times
+ * after the catch are counted from the catch. Tuned with the audio director, to be tuned by ear.
+ */
+export const START = {
+  /** the revs as the starter begins, once it has gathered speed, and as it catches */
+  CRANK_FROM: -0.7,
+  CRANK_GATHERED: -0.58,
+  GATHERED_S: 0.25,
+  CRANK_TO: -0.55,
+  /** the flare as it catches, about 1150 rpm in the Volvo, reached this fast (s) */
+  FLARE: 0.3,
+  FLARE_S: 0.1,
+  /** a dip just under idle as it settles, the old engine nearly stumbling, and when it idles (s, from the catch) */
+  STUMBLE: -0.05,
+  STUMBLE_S: 0.6,
+  IDLE_S: 1.1,
+  /** the first fire's whump: a blip of throttle at the catch, at its top this soon and closed again by then (s) */
+  BLIP: 0.45,
+  BLIP_TOP_S: 0.06,
+  BLIP_DONE_S: 0.4,
+  /** the damage's share while it cranks, for compressions that come unevenly; gone by the flare's top */
+  CRANK_ROUGHNESS: 0.35,
+} as const;
+
+/** What the start gives the engine's inputs at one moment. */
+export interface StartShares {
+  revs: number;
+  throttle: number;
+  /** the least damage the engine sounds with */
+  roughness: number;
+}
+
+export const newStartShares = (): StartShares => ({ revs: 0, throttle: 0, roughness: 0 });
+
+// from a to b as t goes from 0 to 1, easing out of a and into b
+const ease = (a: number, b: number, t: number) => {
+  const s = Math.min(1, Math.max(0, t));
+  return a + (b - a) * s * s * (3 - 2 * s);
+};
+
+/**
+ * The start's inputs `sinceKeyS` after the key is turned, for a starter that cranks for `crankS`, written into `out`
+ * (given, so nothing is made each frame): below idle while it cranks, then the catch's flare and blip, the stumble and
+ * the settle. Null once it idles, when the driving's inputs take over.
+ */
+export function startShares(sinceKeyS: number, crankS: number, out: StartShares): StartShares | null {
+  const S = START;
+  const t = sinceKeyS;
+  if (t < crankS) {
+    out.revs =
+      t < S.GATHERED_S
+        ? ease(S.CRANK_FROM, S.CRANK_GATHERED, t / S.GATHERED_S)
+        : ease(S.CRANK_GATHERED, S.CRANK_TO, (t - S.GATHERED_S) / (crankS - S.GATHERED_S));
+    out.throttle = 0; // nothing burns yet
+    out.roughness = S.CRANK_ROUGHNESS;
+    return out;
+  }
+  const c = t - crankS;
+  if (c >= S.IDLE_S) return null;
+  out.revs =
+    c < S.FLARE_S
+      ? ease(S.CRANK_TO, S.FLARE, c / S.FLARE_S)
+      : c < S.STUMBLE_S
+        ? ease(S.FLARE, S.STUMBLE, (c - S.FLARE_S) / (S.STUMBLE_S - S.FLARE_S))
+        : ease(S.STUMBLE, 0, (c - S.STUMBLE_S) / (S.IDLE_S - S.STUMBLE_S));
+  out.throttle =
+    c < S.BLIP_TOP_S
+      ? ease(0, S.BLIP, c / S.BLIP_TOP_S)
+      : ease(S.BLIP, 0, (c - S.BLIP_TOP_S) / (S.BLIP_DONE_S - S.BLIP_TOP_S));
+  out.roughness = ease(S.CRANK_ROUGHNESS, 0, c / S.FLARE_S);
+  return out;
+}
+
 /** The gear a car's engine is in; one per car that sounds. */
 export interface Gearbox {
   gear: number;
