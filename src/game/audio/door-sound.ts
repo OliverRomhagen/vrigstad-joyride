@@ -23,11 +23,14 @@ export class DoorSound {
     private readonly groundAt: (x: number, z: number) => number,
   ) {}
 
-  /** Once a frame: `car` is the one being driven, or null on foot. */
-  update(car: DoorCar | null) {
+  /**
+   * Once a frame: `car` is the one being driven, or null on foot. `lastLeft` is the car you last stepped out of
+   * yourself: sent back to Torget, busted or knocked out, you leave a car without opening its door.
+   */
+  update(car: DoorCar | null, lastLeft: DoorCar | null = null) {
     if (car === this.car) return;
-    // in, or out: the door of the car you got into, or of the one you left
-    const door = car ?? this.car;
+    // in, or out: the door of the car you got into, or of the one you stepped out of
+    const door = car ?? (this.car === lastLeft ? this.car : null);
     this.car = car;
     if (!door) return;
     const { at } = this;

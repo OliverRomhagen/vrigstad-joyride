@@ -35,6 +35,7 @@ export class EngineSound {
   // when the starter lets go and the loop starts, on `now`'s clock (s); 0 when it isn't cranking
   private catchesAt = 0;
   private voice: PlayingSound | null = null;
+  private crank: PlayingSound | null = null;
   private retryIn = 0;
   // what the pause last set the bus to, so a mute from elsewhere (the settings, the console) isn't undone every frame
   private wasPaused = false;
@@ -55,8 +56,12 @@ export class EngineSound {
     this.bus = mixer.buses[BUS.ENGINE];
   }
 
-  /** Once a frame: `car` is the one being driven, or null on foot. A wreck's engine is dead. */
-  update(car: EngineCar | null, paused: boolean) {
+  /**
+   * Once a frame: `car` is the one being driven, or null on foot. A wreck's engine is dead. `lastLeft` is the car you
+   * last stepped out of yourself: leaving one any other way (sent back to Torget, busted, knocked out) doesn't switch
+   * it off, as nobody turns a key.
+   */
+  update(car: EngineCar | null, paused: boolean, lastLeft: EngineCar | null = null) {
     if (paused !== this.wasPaused) {
       this.bus.muted = paused;
       this.wasPaused = paused;
@@ -69,20 +74,23 @@ export class EngineSound {
       // out of the car, into another, or it was wrecked: the old engine dies away by its own release
       this.voice?.stop();
       this.voice = null;
-      if (gotOut && this.car) this.player.play(ENGINE_OFF, undefined, this.place(this.car));
+      this.crank?.cut(); // out before it caught: the starter lets go
+      this.crank = null;
+      if (gotOut && this.car && this.car === lastLeft) this.player.play(ENGINE_OFF, undefined, this.place(this.car));
       this.car = running;
       this.gearbox.gear = 0;
       this.retryIn = 0;
       this.catchesAt = 0;
-      if (gotIn && running) {
-        this.player.play(ENGINE_START, undefined, this.place(running));
-        this.catchesAt = this.now() + CRANK_S;
-      }
+      // the loop waits for the starter only when it plays: inside its cooldown, or with sound off, it starts at once
+      this.crank = gotIn && running ? this.player.play(ENGINE_START, undefined, this.place(running)) : null;
+      if (this.crank) this.catchesAt = this.now() + CRANK_S;
     }
     if (!running) return;
     if (this.catchesAt) {
-      if (running.thr <= 0 && this.now() < this.catchesAt) return;
+      // forwards or in reverse, the throttle catches it at once
+      if (running.thr === 0 && this.now() < this.catchesAt) return;
       this.catchesAt = 0;
+      this.crank = null;
     }
     const shares = engineShares(
       this.gearbox,

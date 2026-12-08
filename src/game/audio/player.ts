@@ -36,7 +36,7 @@ export interface SoundPlayerDeps {
 }
 
 /** A sound that is playing, as whoever started it holds it. */
-export type PlayingSound = Pick<Voice, 'stop' | 'setInputs' | 'isEnding' | 'moveTo'>;
+export type PlayingSound = Pick<Voice, 'stop' | 'cut' | 'setInputs' | 'isEnding' | 'moveTo'>;
 
 export class SoundPlayer {
   private ctx: AudioContext | null = null;

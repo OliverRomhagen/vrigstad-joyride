@@ -24,6 +24,10 @@ function stubPlayer() {
           voice.stopped = true;
           voice.isEnding = true;
         },
+        cut() {
+          voice.stopped = true;
+          voice.isEnding = true;
+        },
         setInputs: s => void voice.shares.push({ ...s }),
         moveTo: to => void voice.at.push({ ...to }),
         get isEnding() {
@@ -95,9 +99,39 @@ describe('EngineSound', () => {
       [GAME_INPUT.THROTTLE]: 1,
     });
 
-    engine.update(null, false);
+    engine.update(null, false, volvo); // stepped out
     expect(loop.stopped).toBe(true);
     expect(player.started.at(-1)?.id).toBe('engine-off');
+  });
+
+  it('switches nothing off when you leave the car by being sent back to Torget, busted or knocked out', () => {
+    const { player, start, engine } = engineOf();
+    const volvo = car('volvo');
+    start(volvo);
+    engine.update(null, false, null);
+    expect(loops(player.started)[0].stopped).toBe(true);
+    expect(player.started.map(v => v.id)).not.toContain('engine-off');
+  });
+
+  it('lets go of the starter when you get out before it caught', () => {
+    const { player, engine } = engineOf();
+    const volvo = car('volvo');
+    engine.update(volvo, false);
+    engine.update(null, false, volvo);
+    expect(player.started.map(v => [v.id, v.stopped])).toEqual([
+      ['engine-start', true],
+      ['engine-off', false],
+    ]);
+  });
+
+  it('starts the loop at once when the starter didn’t play', () => {
+    const { player, engine } = engineOf();
+    player.refuses = true; // inside its cooldown, say
+    const volvo = car('volvo');
+    engine.update(volvo, false);
+    player.refuses = false;
+    for (let frame = 0; frame < 30; frame++) engine.update(volvo, false);
+    expect(player.started.map(v => v.id)).toEqual(['engine-volvo']);
   });
 
   it('cranks the starter before the loop, and catches at once when you touch the throttle', () => {
@@ -107,7 +141,7 @@ describe('EngineSound', () => {
     clock.s += CRANK_S / 2;
     engine.update(volvo, false);
     expect(player.started.map(v => v.id)).toEqual(['engine-start']);
-    volvo.thr = 1;
+    volvo.thr = -1; // in reverse
     engine.update(volvo, false);
     expect(player.started.map(v => v.id)).toEqual(['engine-start', 'engine-volvo']);
   });
@@ -145,7 +179,7 @@ describe('EngineSound', () => {
     volvo.dmg = 100;
     engine.update(volvo, false);
     expect(loops(player.started)[0].stopped).toBe(true);
-    engine.update(null, false);
+    engine.update(null, false, volvo);
     engine.update(volvo, false);
     expect(player.started.map(v => v.id)).toEqual(['engine-start', 'engine-volvo']);
   });

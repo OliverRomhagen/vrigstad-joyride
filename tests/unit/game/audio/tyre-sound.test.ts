@@ -21,6 +21,10 @@ function stubPlayer() {
           voice.stopped = true;
           voice.isEnding = true;
         },
+        cut() {
+          voice.stopped = true;
+          voice.isEnding = true;
+        },
         setInputs: s => void voice.shares.push({ ...s }),
         moveTo: to => void voice.at.push({ ...to }),
         get isEnding() {

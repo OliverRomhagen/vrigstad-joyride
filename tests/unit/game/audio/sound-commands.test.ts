@@ -35,7 +35,7 @@ function console_() {
       const stop = () => {
         voice.stopped = true;
       };
-      return { stop, setInputs: () => {}, moveTo: () => {}, isEnding: false };
+      return { stop, cut: () => {}, setInputs: () => {}, moveTo: () => {}, isEnding: false };
     },
     setKnob(id: string, module: string, knob: Knob, value: number) {
       knobs.push([id, module, knob, value]);

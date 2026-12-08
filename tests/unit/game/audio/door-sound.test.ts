@@ -21,9 +21,17 @@ describe('DoorSound', () => {
     door.update(null);
     door.update(volvo);
     door.update(volvo);
-    door.update(null);
-    door.update(null);
+    door.update(null, volvo); // stepped out
+    door.update(null, volvo);
     expect(played.map(p => p.id)).toEqual(['car-door', 'car-door']);
+  });
+
+  it('stays shut when you leave the car by being sent back to Torget, busted or knocked out', () => {
+    const { played, door } = doorOf();
+    const volvo = { x: 0, z: 0, h: 0 };
+    door.update(volvo);
+    door.update(null, null);
+    expect(played).toHaveLength(1);
   });
 
   it('sounds from the driver’s side, the car’s left, wherever it faces', () => {
@@ -32,6 +40,6 @@ describe('DoorSound', () => {
     expect(played[0].at).toEqual({ x: expect.closeTo(19.1, 6), y: 3, z: expect.closeTo(5, 6) });
     door.update(null);
     door.update({ x: 20, z: 5, h: Math.PI / 2 }); // nose to the east: the left is north, where z falls
-    expect(played[2].at).toEqual({ x: expect.closeTo(20, 6), y: 3, z: expect.closeTo(4.1, 6) });
+    expect(played[1].at).toEqual({ x: expect.closeTo(20, 6), y: 3, z: expect.closeTo(4.1, 6) });
   });
 });
