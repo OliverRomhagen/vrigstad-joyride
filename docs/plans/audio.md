@@ -197,7 +197,8 @@ tuned in the studio's prototype, which went further than the sketch above (chopp
 a crackle on lift-off), and its tone is no longer sawtooth waves, which sounded like a synthesizer: each firing is one
 short bang, and fixed resonances for the exhaust and the block ring with it, and each car type's engine is that recipe with its own idle and top pitch,
 roughness and brightness. The revs come from three gears with a margin before a change down, and the throttle alone
-lifts them a little at a standstill. Only the car you drive sounds; the other cars wait for positional sound. One
+lifts them a little at a standstill. Only the car you drive sounds, from where it is ("Space", below); the other
+cars' engines are still to come. One
 engine is 75 Web Audio nodes and took about 3 % of one core of a 2020s laptop, rendered offline.
 
 This is not how big games do it: they play recordings of real engines, sliced and matched to the revs. Synthesis suits
@@ -258,8 +259,8 @@ don't run one either. Each sound gets a few cheap numbers, most of which the map
 | What | From | State |
 |---|---|---|
 | Surroundings: the sound comes back off the nearest house on either side, later the farther the wall, quieter, duller, and from that side; nothing comes back in a field | The building outlines (`src/world/walls.ts`), asked a few times a second where you stand, as the camera sees you | Built: `src/game/audio/space.ts`, one stage for all the world's buses; the menus stay dry. `?space=off` plays without it, to compare |
-| Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Not built: needs the panner and the listener, with other cars' engines |
-| Distance: quieter, and duller as the air takes the highs | The same | Not built: #1138 |
+| Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Built: `src/game/audio/place.ts`. The camera is the ears, and a sound played at a place gets a panner. The engine of the car you drive is the first, from under its bonnet. `?place=off` plays everything flat, to compare, and `?place=hrtf` tries the head's panner. Other cars' engines are not built |
+| Distance: quieter, and duller as the air takes the highs | The same | Quieter is built, past the patch's `referenceM`: half at twice the distance. Duller is not: #1138 |
 | Inside or outside: a cabin muffles and adds its own resonance | The cockpit view, a safehouse | Not built |
 | Speed: wind and tyres rise with it; a car passing changes pitch | The cars' speeds | Wind and tyres are in the engine; the pitch change is not built |
 

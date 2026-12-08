@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EngineSound } from '#game/audio/engine-sound';
 import { Mixer } from '#game/audio/mixer.svelte';
+import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
@@ -10,13 +11,13 @@ import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
 // a stub player: it starts what it is asked for unless told to refuse, and remembers what each voice was given
 function stubPlayer() {
-  const started: { id: string; shares: InputShares[]; stopped: boolean; isEnding: boolean }[] = [];
+  const started: { id: string; shares: InputShares[]; at: WorldPoint[]; stopped: boolean; isEnding: boolean }[] = [];
   const stub = {
     refuses: false,
     started,
-    play(id: string, shares: InputShares = {}): PlayingSound | null {
+    play(id: string, shares: InputShares = {}, at?: Readonly<WorldPoint>): PlayingSound | null {
       if (stub.refuses) return null;
-      const voice = { id, shares: [{ ...shares }], stopped: false, isEnding: false };
+      const voice = { id, shares: [{ ...shares }], at: at ? [{ ...at }] : [], stopped: false, isEnding: false };
       started.push(voice);
       return {
         stop() {
@@ -24,6 +25,7 @@ function stubPlayer() {
           voice.isEnding = true;
         },
         setInputs: s => void voice.shares.push({ ...s }),
+        moveTo: to => void voice.at.push({ ...to }),
         get isEnding() {
           return voice.isEnding;
         },
@@ -33,7 +35,10 @@ function stubPlayer() {
   return stub;
 }
 
-const car = (type: CarType, more: { v?: number; thr?: number; dmg?: number } = {}) => ({
+const car = (
+  type: CarType,
+  more: { v?: number; thr?: number; dmg?: number; x?: number; z?: number; h?: number } = {},
+) => ({
   type,
   T: specFor(type),
   mods: noMods(),
@@ -41,13 +46,17 @@ const car = (type: CarType, more: { v?: number; thr?: number; dmg?: number } = {
   v: 0,
   thr: 0,
   dmg: 0,
+  x: 0,
+  z: 0,
+  h: 0,
   ...more,
 });
 
 function engineOf() {
   const player = stubPlayer();
   const mixer = new Mixer();
-  return { player, mixer, engine: new EngineSound(player, mixer) };
+  // ground that rises to the east, so a height says where it was asked for
+  return { player, mixer, engine: new EngineSound(player, mixer, x => x / 10) };
 }
 
 describe('EngineSound', () => {
@@ -70,6 +79,17 @@ describe('EngineSound', () => {
 
     engine.update(null, false);
     expect(player.started[0].stopped).toBe(true);
+  });
+
+  it('sounds from under the bonnet: ahead of the car’s middle, above the ground under it, wherever it drives', () => {
+    const { player, engine } = engineOf();
+    const volvo = car('volvo', { x: 20, z: 5, h: 0 }); // nose to the north, where z falls
+    engine.update(volvo, false);
+    expect(player.started[0].at).toEqual([{ x: 20, y: 2.7, z: expect.closeTo(3.6, 6) }]);
+    volvo.x = 40;
+    volvo.h = Math.PI / 2; // nose to the east
+    engine.update(volvo, false);
+    expect(player.started[0].at.at(-1)).toEqual({ x: expect.closeTo(41.4, 6), y: 4.7, z: expect.closeTo(5, 6) });
   });
 
   it('changes engine when you change car, starting in first gear', () => {

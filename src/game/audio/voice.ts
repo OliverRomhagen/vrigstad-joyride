@@ -14,6 +14,7 @@ import {
 import { type EnvelopeModule, type InputModule, type Module, OUT, type Patch } from '#game/sim/sounds/patch';
 import { knobValue, mapInput, oneShotLengthS, shaperAt } from '#game/sim/sounds/play';
 import { NOISE_LENGTH_S, type NoiseBank } from './noise';
+import type { Placement, WorldPoint } from './place';
 
 /** The game's values for a voice's inputs, each a share from 0 to 1; one left out is 0. */
 export type InputShares = Partial<Record<GameInput, number>>;
@@ -102,6 +103,8 @@ export class Voice {
     private readonly modules: Readonly<Record<string, Module>>,
     destination: AudioNode,
     private readonly deps: VoiceDeps,
+    /** where in the world it sounds from, when it has a place: `destination` is then this one's way in */
+    private readonly placement: Placement | null = null,
   ) {
     this.ctx = deps.ctx;
     this.output = this.ctx.createGain();
@@ -346,6 +349,11 @@ export class Voice {
     }
   }
 
+  /** Moves a sound that has a place to where its thing is now; one without stays the same in both ears. */
+  moveTo(at: Readonly<WorldPoint>) {
+    this.placement?.moveTo(at);
+  }
+
   /**
    * Moves one knob while it plays, as `sound set` does. True when the change is heard at once; false when only the
    * next play has it (an envelope's times, a noise's place in the mix that was never built) or it has no such knob.
@@ -382,6 +390,7 @@ export class Voice {
     if (this.over) return;
     this.over = true;
     this.output.disconnect(); // out of the graph, so the browser can let the nodes go
+    this.placement?.release();
     this.ended?.();
   };
 }

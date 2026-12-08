@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mixer } from '#game/audio/mixer.svelte';
+import { PlaceSetting } from '#game/audio/place';
 import { NO_CONTEXT, SoundPlayer } from '#game/audio/player';
 import { KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
 import { SOUNDS } from '#game/sim/sounds/library';
@@ -202,6 +203,67 @@ describe('SoundPlayer', () => {
     player.play('hum');
     expect(player.setKnob('hum', 'tone', KNOB.FREQUENCY_HZ, 330)).toBe(true);
     expect(ctx.of('oscillator').map(n => n.frequency.target)).toEqual([330, undefined, 330]);
+  });
+
+  it('plays a sound with a place through a panner at that place, and one without straight into its bus', () => {
+    const far = { referenceM: 12, maxM: 150 };
+    const { ctx, mixer, player } = playerOf({ engine: drone(5, { positional: true, ...far }), menu: drone(1) });
+    player.unlock();
+    player.ears.set(0, 2, 10, 0, 0, -1); // the camera, 10 m south of the village's middle, looking north
+    const bus = mixer.input(BUS.EFFECTS) as unknown as FakeNode;
+
+    const engine = player.play('engine', {}, { x: 3, y: 1, z: 4 });
+    const [place] = ctx.of('place');
+    expect(place).toMatchObject({ panningModel: 'equalpower', distanceModel: 'inverse', refDistance: 12 });
+    expect([place.positionX.value, place.positionY.value, place.positionZ.value]).toEqual([3, 1, 4]);
+    // straight ahead a panner sends 0.71 of a sound to each ear: made up after it, so a place costs no level
+    const makeup = place.to[0] as FakeNode;
+    expect(makeup.gain.value).toBeCloseTo(Math.SQRT2, 6);
+    expect(makeup.to).toEqual([bus]);
+    const voiceOut = ctx.of('gain').find(n => n.to.includes(place));
+    expect(voiceOut).toBeDefined();
+
+    ctx.currentTime = 1;
+    engine?.moveTo({ x: 5, y: 1, z: 2 });
+    expect([place.positionX.target, place.positionY.target, place.positionZ.target]).toEqual([5, 1, 2]);
+
+    // a patch with no place stays flat whatever it is given, and so does one with a place played at none
+    player.play('menu', {}, { x: 3, y: 1, z: 4 });
+    player.play('engine');
+    expect(ctx.of('place')).toHaveLength(1);
+
+    engine?.stop();
+    ctx.endSources();
+    expect(place.isDisconnected).toBe(true);
+    expect(makeup.isDisconnected).toBe(true);
+  });
+
+  it('plays every sound flat with place=off, and as a head hears it with place=hrtf', () => {
+    const sounds = { engine: drone(5, { positional: true, referenceM: 12, maxM: 150 }) };
+    const off = playerOf(sounds);
+    off.player.placing = PlaceSetting.OFF;
+    off.player.unlock();
+    expect(off.player.play('engine', {}, { x: 3, y: 1, z: 4 })).not.toBeNull();
+    expect(off.ctx.of('place')).toEqual([]);
+
+    const head = playerOf(sounds);
+    head.player.placing = PlaceSetting.HRTF;
+    head.player.unlock();
+    head.player.play('engine', {}, { x: 3, y: 1, z: 4 });
+    const [place] = head.ctx.of('place');
+    expect(place.panningModel).toBe('HRTF');
+    expect((place.to[0] as FakeNode).gain.value).toBe(1); // a head's panner loses no level straight ahead
+  });
+
+  it('with the voices full, the farther of two sounds that matter the same gives way', () => {
+    const { ctx, player } = playerOf({ car: drone(5, { positional: true, referenceM: 12, maxM: 150 }) }, 2);
+    player.unlock();
+    player.ears.set(0, 0, 0, 0, 0, -1);
+    player.play('car', {}, { x: 0, y: 0, z: -80 });
+    player.play('car', {}, { x: 0, y: 0, z: -20 });
+    expect(player.play('car', {}, { x: 0, y: 0, z: -200 })).toBeNull(); // farther than both: it doesn't start
+    expect(player.play('car', {}, { x: 0, y: 0, z: -5 })).not.toBeNull();
+    expect(ctx.of('oscillator').map(n => n.stopAt !== null)).toEqual([true, false, false]); // the one 80 m off was cut
   });
 
   it('stops a loop through what play gives back', () => {

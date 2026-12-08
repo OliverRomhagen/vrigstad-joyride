@@ -135,7 +135,7 @@ export interface Mix {
   bus: Bus;
   /** a balance between this patch and the rest of its bus, not a loudness: nothing measures loudness yet */
   gainDb: number;
-  /** placed in the world, panned and quieter with distance; flat for the player's own car and the menus */
+  /** placed in the world, panned and quieter with distance, when it is played at a place; flat for the menus */
   positional: boolean;
   /** metres: full volume inside it, quieter beyond (positional only) */
   referenceM?: number;

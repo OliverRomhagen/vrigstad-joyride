@@ -55,6 +55,14 @@ function fakeNode(kind: string, context: { currentTime: number }) {
     offset: fakeParam(),
     delayTime: fakeParam(),
     pan: fakeParam(),
+    // a sound's place (createPanner)
+    panningModel: '',
+    distanceModel: '',
+    refDistance: 0,
+    rolloffFactor: 0,
+    positionX: fakeParam(),
+    positionY: fakeParam(),
+    positionZ: fakeParam(),
     connect<T>(target: T): T {
       to.push(target);
       return target;
@@ -98,6 +106,19 @@ export function fakeContext() {
     createDelay: make('delay'),
     createWaveShaper: make('shaper'),
     createStereoPanner: make('panner'),
+    createPanner: make('place'),
+    /** the ears */
+    listener: {
+      positionX: fakeParam(),
+      positionY: fakeParam(),
+      positionZ: fakeParam(),
+      forwardX: fakeParam(),
+      forwardY: fakeParam(),
+      forwardZ: fakeParam(),
+      upX: fakeParam(),
+      upY: fakeParam(),
+      upZ: fakeParam(),
+    },
     createBuffer(_channels: number, length: number) {
       const data = new Float32Array(length);
       return { length, getChannelData: () => data };

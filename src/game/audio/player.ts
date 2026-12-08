@@ -8,6 +8,7 @@ import { rollTake } from '#game/sim/sounds/play';
 import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
 import type { Mixer } from './mixer.svelte';
 import { NoiseBank } from './noise';
+import { Ears, Placement, PlaceSetting, type WorldPoint } from './place';
 import { CUT_FADE_S, type InputShares, Voice } from './voice';
 
 /**
@@ -35,7 +36,7 @@ export interface SoundPlayerDeps {
 }
 
 /** A sound that is playing, as whoever started it holds it. */
-export type PlayingSound = Pick<Voice, 'stop' | 'setInputs' | 'isEnding'>;
+export type PlayingSound = Pick<Voice, 'stop' | 'setInputs' | 'isEnding' | 'moveTo'>;
 
 export class SoundPlayer {
   private ctx: AudioContext | null = null;
@@ -47,6 +48,10 @@ export class SoundPlayer {
   private startedCount = 0;
   private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice }>();
   private readonly lastStartedBySound = new Map<string, number>();
+  /** where the world's sounds are heard from: the camera, set once a frame */
+  readonly ears = new Ears();
+  /** what `?place=` asked for: sounds played flat, or placed as a head hears them; null for the plain left and right */
+  placing: PlaceSetting | null = null;
 
   constructor(private readonly deps: SoundPlayerDeps) {}
 
@@ -81,6 +86,7 @@ export class SoundPlayer {
       this.ctx = this.deps.makeContext();
       this.noise = new NoiseBank(this.ctx);
       this.deps.mixer.connect(this.ctx);
+      this.ears.connect(this.ctx);
       // the noise is made now, while the context starts up, not as the first sound that needs it is asked for
       for (const patch of Object.values(this.deps.sounds))
         for (const mod of Object.values(patch.modules))
@@ -102,10 +108,11 @@ export class SoundPlayer {
   }
 
   /**
-   * Starts a sound. Null when it doesn't start: sound is off or not unlocked yet, the tab is hidden, there is no such
-   * sound, it is inside its cooldown, or the voices are full of sounds that matter more.
+   * Starts a sound, at `at` when its patch is one with a place in the world; with none given it plays flat, as the
+   * console's `sound play` does. Null when it doesn't start: sound is off or not unlocked yet, the tab is hidden,
+   * there is no such sound, it is inside its cooldown, or the voices are full of sounds that matter more.
    */
-  play(id: string, shares: InputShares = {}): PlayingSound | null {
+  play(id: string, shares: InputShares = {}, at?: Readonly<WorldPoint>): PlayingSound | null {
     const { ctx, noise } = this;
     // while the context sleeps its clock stands still, so everything asked for meanwhile would start at once as it wakes
     if (!ctx || !noise || !this.on || this.hushed || ctx.state === 'interrupted') return null;
@@ -116,7 +123,9 @@ export class SoundPlayer {
     }
     const nowS = ctx.currentTime;
     const slots = [...this.playing.values()].map(p => p.slot);
-    const request = { sound: id, mix: patch.mix, nowS, lastStartedS: this.lastStartedBySound.get(id) };
+    const placed = at && patch.mix.positional && this.placing !== PlaceSetting.OFF ? at : null;
+    const distanceM = placed ? this.ears.distanceTo(placed) : 0;
+    const request = { sound: id, mix: patch.mix, nowS, lastStartedS: this.lastStartedBySound.get(id), distanceM };
     const { admitted, stop } = admit(slots, request, this.deps.budget);
     if (!admitted) return null;
     for (const taken of stop) {
@@ -125,13 +134,17 @@ export class SoundPlayer {
     }
 
     const voiceId = this.nextId++;
-    const voice = new Voice(patch, rollTake(patch, this.deps.rnd), this.deps.mixer.input(patch.mix.bus), {
-      ctx,
-      noise,
-      rnd: this.deps.rnd,
-    });
+    const bus = this.deps.mixer.input(patch.mix.bus);
+    const placement = placed ? new Placement(ctx, bus, patch.mix, placed, this.placing) : null;
+    const voice = new Voice(
+      patch,
+      rollTake(patch, this.deps.rnd),
+      placement?.input ?? bus,
+      { ctx, noise, rnd: this.deps.rnd },
+      placement,
+    );
     voice.ended = () => this.playing.delete(voiceId);
-    const slot = { id: voiceId, sound: id, priority: patch.mix.priority, distanceM: 0, startedS: nowS };
+    const slot = { id: voiceId, sound: id, priority: patch.mix.priority, distanceM, startedS: nowS };
     this.playing.set(voiceId, { slot, voice });
     this.lastStartedBySound.set(id, nowS);
     this.startedCount++;

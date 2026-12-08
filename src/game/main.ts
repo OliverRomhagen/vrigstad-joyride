@@ -74,6 +74,7 @@ import { PauseMenu } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
 import { EngineSound } from './audio/engine-sound';
+import { PlaceSetting } from './audio/place';
 import { SoundPlayer } from './audio/player';
 import { SPACE_RANGE_M, SpaceSetting } from './audio/space';
 import { registerSoundCommands } from './audio/sound-commands';
@@ -683,7 +684,12 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 // ?lab=webgpu: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (lab.on('webgpu') && gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`Lab: webgpu draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('Lab: webgpu could not port the scene', err); }
 // the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
-const engineSound = new EngineSound(sounds, mixer);
+const engineSound = new EngineSound(sounds, mixer, groundAt);
+// The camera is the ears: a sound with a place is heard from its side of it, quieter with distance. ?place=off plays
+// them flat, to hear what a place adds, and ?place=hrtf as a head hears them (src/game/audio/place.ts).
+{ const place = new URLSearchParams(location.search).get('place'); sounds.placing = place === PlaceSetting.OFF || place === PlaceSetting.HRTF ? place : null; }
+const _look = new THREE.Vector3();
+loop.addFrameUpdate(() => { camera.getWorldDirection(_look); sounds.ears.set(camera.position.x, camera.position.y, camera.position.z, _look.x, _look.y, _look.z); });
 // The space the world's sounds are heard in: the nearest house on either side of you, as the camera sees you, a few times
 // a second. ?space=off plays the mix dry, to hear what the houses add.
 mixer.space.enabled = new URLSearchParams(location.search).get('space') !== SpaceSetting.OFF;

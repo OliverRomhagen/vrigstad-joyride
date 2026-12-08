@@ -382,5 +382,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
     ],
     // above the menus and the ambience, under the siren: with the voices full, the car you drive is among the last to go
     // -10 dB: flat out it averages about a tenth of full level, a bed under everything else and not the whole mix
-    mix: { bus: BUS.ENGINE, gainDb: -10, positional: false, maxVoices: 1, priority: 8 },
+    // 12 m: the camera follows a car from 10 to 13 m, so the car you drive is at full level and falls off only as you
+    // zoom out; 150 m is where another car's engine would be stopped
+    mix: { bus: BUS.ENGINE, gainDb: -10, positional: true, referenceM: 12, maxM: 150, maxVoices: 1, priority: 8 },
   });
