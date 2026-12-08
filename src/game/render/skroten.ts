@@ -16,7 +16,7 @@ import {
   OWNER_UV,
   PROP_SIZE,
   RAMP_M,
-  SALE_SIGN,
+  SALE_SIGN_W_M,
   type Workshop,
   type WorkshopProp,
   YARD,
@@ -48,7 +48,7 @@ const GATE_SIGN_Y_M = 4.85,
   GATE_SIGN_H_M = 2; // the board over the gate: the height of its middle above the ground, and how tall it is
 const GATE_POST_H_M = GATE_SIGN_Y_M + GATE_SIGN_H_M / 2 - 0.05; // up to just under the board's top
 const GATE_POST_U_M = YARD.gateHalf + 0.6; // the gate's posts stand this far either side of its middle
-const SALE_BOARD = { h: 1.7, y: 2 } as const; // the TILL SALU board's height and the height of its middle (m); its width is SALE_SIGN.w
+const SALE_BOARD = { h: 1.7, y: 4 } as const; // the TILL SALU board's height and the height of its middle over the ground (m), up over the tractor's cab (2.8 m); its width is SALE_SIGN_W_M
 const LEAF_H_M = 1.9; // the gate's sliding leaf: lower than every fence panel, so it is hidden behind them when open
 const OWNER_SEES_M = 30; // he turns to face you inside this distance
 const OWNER_TURN_K = 3; // how quickly he turns, per second
@@ -58,8 +58,8 @@ const WRECK_SINK_M = 0.12; // a wreck's flat tyres
 const STACK_SQUASH = 0.8; // a wreck with another on top is pressed this low
 const YARD_TEX_PX = 1024; // the dirty asphalt's width in pixels, over the yard's width
 const CONTAINER_H_M = 2.6;
-// the workshop: a plain shed of ribbed steel sheet, faded green, under a low-pitched roof of rusting sheet, with a row of windows high
-// along its sides
+// the workshop: a plain shed of ribbed steel sheet, faded green, under a low-pitched roof of rusting sheet. No windows: the inside has
+// none to match, and its side towards the lot carries the TILL SALU board
 const HALL_WALL_M = 0.25,
   ROOF_PITCH = 0.25, // the roof's rise per metre across (about 14°)
   ROOF_OVER_M = 0.4, // how far the roof reaches past the walls
@@ -70,7 +70,6 @@ const HALL_WALL_M = 0.25,
   RUST_ROOF = '#6e3f28',
   CEILING = '#4a4c4e',
   CONCRETE = '#8e8b84',
-  WINDOW_EVERY_M = 4.5,
   ROOF_LIFT_M = 0.08, // the roof stands this far over the walls' top at their middle lines, clear of their outer edges and the trim
   PLINTH_M = 0.1; // the concrete plinth's depth out from the walls
 /** The workshop's floor and ramp: drawn over the yard's asphalt (polygonOffset -1/-2) where the two meet, as it stands only a few cm over it. */
@@ -332,11 +331,18 @@ export class SkrotenMeshes {
     this.leafDropM = groundY(0, LEAF_V_M) - groundY(-2 * YARD.gateHalf, LEAF_V_M);
     this.leaf.visible = false;
     yard.add(this.leaf);
-    // TILL SALU on two posts in front of the cars for sale, facing the yard
-    const sale = saleSign();
-    sale.position.set(SALE_SIGN.u, groundY(SALE_SIGN.u, SALE_SIGN.v), SALE_SIGN.v);
-    sale.rotation.y = Math.PI;
-    yard.add(sale);
+    // TILL SALU flat on the workshop's wall that faces the cars for sale, just off its face and clear of its plinth
+    const { saleSign } = g.layout;
+    if (saleSign) {
+      const { u, v, turn } = saleSign,
+        off = HALL_WALL_M / 2 + PLINTH_M + 0.02,
+        su = u + Math.sin(turn) * off,
+        sv = v + Math.cos(turn) * off,
+        sale = board(SALE_SIGN_W_M, SALE_BOARD.h, 'TILL SALU', null);
+      sale.position.set(su, groundY(su, sv) + SALE_BOARD.y, sv);
+      sale.rotation.y = turn;
+      yard.add(sale);
+    }
     if (farPieces.length) {
       this.farCars = new THREE.Mesh(bake(farPieces), paintMat);
       this.farCars.castShadow = this.farCars.receiveShadow = true;
@@ -748,7 +754,6 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse:
     pdY = level(dw.x0 + dw.ux * pd, dw.z0 + dw.uz * pd);
   for (const w of ws.walls) {
     const front = w === dw,
-      gableEnd = Math.abs(w.ux * dw.ux + w.uz * dw.uz) > 0.7, // the front and the back
       spans: [number, number][] = front
         ? [
             [-half, doorFrom],
@@ -761,24 +766,10 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse:
       wallBox(w, -half - PLINTH_M, w.len + half + PLINTH_M, base, base + 0.75, half + PLINTH_M / 2, PLINTH_M, CONCRETE),
     );
     pieces.push(wallBox(w, -half - 0.1, w.len + half + 0.1, top - 0.2, top, half + 0.05, 0.1, TRIM)); // the trim under the eaves
-    // windows high along the sides, white frames round dark glass: where each stands along the wall, and its sill's height
-    const windows: [number, number][] = [];
-    if (!gableEnd) {
-      const n = Math.floor(w.len / WINDOW_EVERY_M);
-      for (let i = 0; i < n; i++) {
-        const s = (w.len * (i + 0.5)) / n,
-          y = level(w.x0 + w.ux * s, w.z0 + w.uz * s) + 2.6;
-        windows.push([s, y]);
-        pieces.push(wallBox(w, s - 0.9, s + 0.9, y, y + 1, half, 0.06, '#f1efe8'));
-        pieces.push(wallBox(w, s - 0.8, s + 0.8, y + 0.1, y + 0.9, half + 0.02, 0.06, '#26323a'));
-      }
-    }
-    // the sheet's ribs, from the plinth to the trim, but over the garage door and round the windows and the people's door
+    // the sheet's ribs, from the plinth to the trim, but over the garage door and round the people's door
     for (let s = RIB_M / 2; s < w.len; s += RIB_M) {
       if (front && s > doorFrom - 0.2 && s < doorTo + 0.2) continue;
-      const gaps: [number, number][] = windows
-        .filter(([ws]) => Math.abs(s - ws) < 1)
-        .map(([, y]) => [y - 0.05, y + 1.05]);
+      const gaps: [number, number][] = [];
       if (front && Math.abs(s - pd) < 0.65) gaps.push([base, pdY + 2.2]);
       let y0 = base + 0.75;
       for (const [g0, g1] of gaps.sort((a, b) => a[0] - b[0])) {
@@ -947,25 +938,6 @@ function bake(pieces: THREE.BufferGeometry[]) {
   }
   for (const p of pieces) p.dispose();
   return out;
-}
-
-// the TILL SALU sign standing on y = 0, its front to +z: a big board on two posts
-function saleSign() {
-  const g = new THREE.Group(),
-    { h, y } = SALE_BOARD,
-    { w } = SALE_SIGN,
-    sign = board(w, h, 'TILL SALU', null),
-    posts = new THREE.Mesh(
-      boxGeo([
-        [0.14, y + h / 2, 0.14, -w / 2 + 0.35, (y + h / 2) / 2, -0.1, POST],
-        [0.14, y + h / 2, 0.14, w / 2 - 0.35, (y + h / 2) / 2, -0.1, POST],
-      ]),
-      paintMat,
-    );
-  sign.position.y = y;
-  posts.castShadow = true;
-  g.add(posts, sign);
-  return g;
 }
 
 // a rusty board with white lettering on its front (+z), and an arrow under the text when `arrow` is given (1 right, -1 left);
