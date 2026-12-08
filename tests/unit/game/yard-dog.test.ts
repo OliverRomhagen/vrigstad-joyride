@@ -458,6 +458,34 @@ describe('Bulten and cars', () => {
     expect(t.d.dog.mode).toBe(DogMode.LEAP);
   });
 
+  it('walks on to the spot he was roaming to after a leap, not to where he landed', () => {
+    const t = yardDog();
+    t.run(1);
+    while (t.d.dog.waitS > 0 || Math.hypot(t.d.dog.tx - t.d.dog.x, t.d.dog.tz - t.d.dog.z) < 3) t.run(STEP_S); // on his way
+    const { tx, tz } = t.d.dog;
+    t.cars.push(carAt(t, 8, 8));
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.LEAP);
+    t.cars.length = 0;
+    while (t.d.dog.mode === DogMode.LEAP) t.run(STEP_S);
+    expect(t.d.dog).toMatchObject({ mode: DogMode.ROAM, tx, tz });
+  });
+
+  it('times his hop to land on the last step of his leap', () => {
+    const t = yardDog();
+    t.run(1);
+    t.cars.push(carAt(t, 8, 8));
+    t.run(STEP_S);
+    t.cars.length = 0;
+    let last = -1;
+    while (t.d.dog.mode === DogMode.LEAP) {
+      last = t.d.dog.modeS;
+      t.run(STEP_S);
+    }
+    expect(t.d.dog.leapS).toBeGreaterThan(0);
+    expect(last).toBeCloseTo(t.d.dog.leapS, 6);
+  });
+
   it('picks up his chase after a leap', () => {
     const t = yardDog({ stars: 1 });
     t.place(-10, 50);
@@ -488,6 +516,20 @@ describe('closing time sends Bulten', () => {
     }
     c.update(12);
     expect(said).toHaveLength(LEAVE_LINES.length);
+    expect(c.sendsDog).toBe(true);
+  });
+
+  it('not before his last line is said, when something else was being said as it came due', () => {
+    const said: string[] = [],
+      g = { isOpen: false, inYard: () => true, canSpeak: true, toast: (m: string) => void said.push(m) },
+      c = new ClosingTime(g);
+    for (let i = 0; i < LEAVE_LINES.length - 1; i++) c.update(12);
+    g.canSpeak = false; // a bark is showing
+    c.update(12);
+    expect(c.sendsDog).toBe(false);
+    g.canSpeak = true;
+    c.update(STEP_S);
+    expect(said.at(-1)).toContain(LEAVE_LINES.at(-1));
     expect(c.sendsDog).toBe(true);
   });
 });
