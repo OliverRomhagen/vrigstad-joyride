@@ -853,7 +853,7 @@ test.describe('game (index.html)', () => {
   test('cats are around, and the kiosk sells cat treats and food from its menu, for money', async ({
     page,
   }, testInfo) => {
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable while walking to the interaction
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
     await page.goto(KIOSK_LUCKA_URL);
     await page.locator('#go').click();
