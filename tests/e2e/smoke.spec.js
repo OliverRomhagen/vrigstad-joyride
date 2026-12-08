@@ -888,7 +888,9 @@ test.describe('game (index.html)', () => {
     const bag = page.getByRole('dialog', { name: 'Bag' });
     await page.locator('button.bag').click();
     await expect(bag).toBeVisible();
-    await expect(page.locator('#inventory li')).toHaveText(/Cat treat\s*3/);
+    await expect(page.locator('#inventory .slot')).toHaveAccessibleName('Cat treat × 3');
+    await page.locator('#inventory .slot').click(); // treats can't be held: the command's refusal shows under the grid
+    await expect(page.locator('#inventory .caption')).toHaveText('Cat treat stays in your pocket.');
     expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
     await page.screenshot({ path: testInfo.outputPath('game-inventory.png') });
     await page.keyboard.press('KeyI');

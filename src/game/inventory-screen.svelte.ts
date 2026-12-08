@@ -1,5 +1,5 @@
-// The inventory screen (#713): I, or the Bag plate, pauses the game and shows what you own, with a button to hold or
-// stow each item. A screen in the window store (panels.svelte.ts), like the pause menu: it frees the cursor and sees
+// The inventory screen (#713): I, or the Bag plate, pauses the game and shows what you own, a slot to each item in a
+// grid, where a tap holds or stows it. A screen in the window store (panels.svelte.ts), like the pause menu: it frees the cursor and sees
 // each key first while open. It changes the game only through the item store's commands, so a refusal reads the same
 // as in the console. ui/InventoryScreen.svelte draws it and ui/InventoryButton.svelte the plate. Page code: it takes keys.
 import type { Outcome } from './commands';

@@ -81,5 +81,9 @@ describe('InventoryScreen', () => {
     screen.hold('shovel');
     expect(game.inventory.held).toBe(null);
     expect(screen.note).toBe('Not while you drive.');
+    game.inCar = false;
+    give(items, game.inventory, 'cat-treat', 2);
+    screen.hold('cat-treat');
+    expect(screen.note).toBe('Cat treats stays in your pocket.');
   });
 });
