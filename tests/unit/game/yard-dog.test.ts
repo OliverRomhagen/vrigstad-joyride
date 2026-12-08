@@ -87,6 +87,10 @@ function yardDog(
 }
 
 describe("Bulten, Skroten's yard dog", () => {
+  it('keeps CHASE at 3, the number the smoke test waits for', () => {
+    expect(DogMode.CHASE).toBe(3);
+  });
+
   it('roams the yard by himself, and never leaves it', () => {
     const t = yardDog();
     const seen = new Set<string>();
