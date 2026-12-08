@@ -45,7 +45,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         input: GAME_INPUT.REVS,
         toMin: idleHz,
         toMax: topHz,
-        curve: CURVE.EXPONENTIAL,
+        curve: CURVE.EXPONENTIAL_BELOW, // under idle as the starter turns it (START in revs.ts)
         smoothS: 0.08,
       },
       // the lope beats at half the firing rate
@@ -54,7 +54,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         input: GAME_INPUT.REVS,
         toMin: idleHz / 2,
         toMax: topHz / 2,
-        curve: CURVE.EXPONENTIAL,
+        curve: CURVE.EXPONENTIAL_BELOW,
         smoothS: 0.08,
       },
       throttle: {

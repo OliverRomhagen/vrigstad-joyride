@@ -1,7 +1,7 @@
 // What one play of a patch works out before any Web Audio node is made (#580): each knob's value, the rolls of its
 // variation, how long a one-shot lasts, what a game input becomes, the shaper's curve. Pure, so it is tested in Node;
 // the audio player (src/game/audio/) builds the nodes from it.
-import { CURVE, KIND, KNOB, type Knob, MODULE_KINDS } from './kinds';
+import { CURVE, isExponential, KIND, KNOB, type Knob, MODULE_KINDS } from './kinds';
 import type { InputModule, Module, Patch } from './patch';
 
 /** A knob's value as the module gives it, or its kind's default when the module leaves it out. */
@@ -50,13 +50,17 @@ export function oneShotLengthS(modules: Record<string, Module>): number {
   return longest;
 }
 
-/** What a game input's share (0 to 1, held inside it) becomes in the unit of the knob the input is wired to. */
+/**
+ * What a game input's share becomes in the unit of the knob the input is wired to. The share is held inside 0 to 1,
+ * but an `exponential-below` curve carries on under its low end down to −1, by the same ratio, never reaching 0: a
+ * pitch the revs take under idle as the starter turns an engine (kinds.ts).
+ */
 export function mapInput(mod: InputModule, share: number): number {
-  const s = Math.min(1, Math.max(0, share));
   const lo = knobValue(mod, KNOB.TO_MIN);
   const hi = knobValue(mod, KNOB.TO_MAX);
+  const s = Math.min(1, Math.max(mod.curve === CURVE.EXPONENTIAL_BELOW ? -1 : 0, share));
   // checkPatch refuses an exponential curve with an end at 0 or below; a patch that got past it maps in a line
-  return mod.curve === CURVE.EXPONENTIAL && lo > 0 && hi > 0 ? lo * (hi / lo) ** s : lo + (hi - lo) * s;
+  return isExponential(mod.curve) && lo > 0 && hi > 0 ? lo * (hi / lo) ** s : lo + (hi - lo) * Math.max(0, s);
 }
 
 /** The fuzz at drive 1: the k in the shaper's tanh(k·x) / tanh(k). */

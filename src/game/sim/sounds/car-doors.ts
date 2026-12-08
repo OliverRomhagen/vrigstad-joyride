@@ -3,7 +3,7 @@
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT } from './patch';
 
-// The latch clacks as the door opens, then at 0.35 s a solid "ka-THUNK" as it shuts. A Volvo 240's door: thick steel and
+// The latch clacks as the door opens, then at 0.22 s a solid "ka-THUNK" as it shuts. A Volvo 240's door: thick steel and
 // a good seal, so low and short, never a rattle. Every layer is pink noise or low tones, so it doesn't hiss from the
 // chase camera, and its weight sits at 150 to 300 Hz, the band a phone speaker plays: the engine's chest.
 export const carDoor = definePatch({
@@ -13,15 +13,15 @@ export const carDoor = definePatch({
     'latch-level': { kind: KIND.GAIN, gain: 0 },
     'open-amp': { kind: KIND.ENVELOPE, attackS: 0.001, holdS: 0.003, releaseS: 0.025, depth: 0.9 },
     // the same latch catching, a hair after the hit begins: the edge of one impact
-    'close-amp': { kind: KIND.ENVELOPE, delayS: 0.352, attackS: 0.001, holdS: 0.002, releaseS: 0.03, depth: 1.1 },
+    'close-amp': { kind: KIND.ENVELOPE, delayS: 0.222, attackS: 0.001, holdS: 0.002, releaseS: 0.03, depth: 1.1 },
     thunk: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: 105 }, // the door's mass; its overtones carry on a phone
-    'thunk-bend': { kind: KIND.ENVELOPE, delayS: 0.35, attackS: 0.001, releaseS: 0.04, depth: 95 }, // 200 Hz down an octave: a thump
+    'thunk-bend': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.04, depth: 95 }, // 200 Hz down an octave: a thump
     'thunk-level': { kind: KIND.GAIN, gain: 0 },
-    'thunk-amp': { kind: KIND.ENVELOPE, delayS: 0.35, attackS: 0.002, holdS: 0.015, releaseS: 0.12, depth: 0.8 },
+    'thunk-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.002, holdS: 0.015, releaseS: 0.12, depth: 0.8 },
     'thunk-grit': { kind: KIND.SHAPER, drive: 0.05 }, // thickens the peak only; past 0.1 it buzzes
     'body-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 220, q: 0.9 }, // the panel's "dub"
     'body-level': { kind: KIND.GAIN, gain: 0 },
-    'body-amp': { kind: KIND.ENVELOPE, delayS: 0.35, attackS: 0.001, releaseS: 0.07, depth: 2.2 },
+    'body-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.07, depth: 2.2 },
   },
   wires: [
     { from: 'noise', to: 'latch-band' },
@@ -59,54 +59,29 @@ export const carDoor = definePatch({
   },
 });
 
-// The starter turning an old engine over: five heavy "rur"s, 5.5 a second quickening to 7.5, in the engine's 150 Hz
-// band, with the electric motor buzzing low under them, and a whump as the engine catches at 0.74 s, which the loop
-// carries on from (CRANK_S). Growl, not brightness: the motor is an octave down and low-passed, and the rhythm is in
-// the loudness, with only a little drag on the motor's pitch, as a swing of pitch on a bright tone chirps. On the
-// engines' bus, as the first moment of the engine: it follows the engine's fader.
+// The starter motor's whir, under the engine's own sound as it turns it over below idle (START in revs.ts, CRANK_S):
+// an electric motor gathering speed, between the engine's block and its rasp so it stands out without covering the
+// compressions, about 8 dB under them. No rhythm of its own: it couldn't keep in step with each car's own cranking.
+// On the engines' bus, as part of the engine: it follows the engine's fader.
 export const engineStart = definePatch({
   modules: {
-    motor: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: 120 }, // the starter motor
-    'spin-up': { kind: KIND.ENVELOPE, attackS: 0.7, releaseS: 0.08, depth: 25 }, // it gathers speed
-    'motor-load': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 5.5, depth: -8 }, // slowed a little by each compression
-    'motor-tone': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 700, q: 0.71 }, // nothing bright: no squeak
-    'motor-level': { kind: KIND.GAIN, gain: 0.15 }, // under the block turning over
-    crank: { kind: KIND.NOISE, colour: NOISE.PINK },
-    'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 150, q: 0.9 }, // the block turning over
-    rur: { kind: KIND.GAIN, gain: 1 }, // swings 0.1 to 1.9 with the compression
-    compression: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 5.5, depth: 0.9 },
-    'rate-up': { kind: KIND.ENVELOPE, attackS: 0.7, releaseS: 0.05, depth: 2 }, // the rhythm quickens, 5.5 to 7.5 Hz
-    master: { kind: KIND.GAIN, gain: 0 },
-    hold: { kind: KIND.ENVELOPE, attackS: 0.03, holdS: 0.7, releaseS: 0.08, depth: 1 }, // gone by 0.81 s
-    'catch-level': { kind: KIND.GAIN, gain: 0 }, // the catch: the same low band, one big burst
-    'catch-amp': { kind: KIND.ENVELOPE, delayS: 0.74, attackS: 0.005, releaseS: 0.14, depth: 2.5 },
+    motor: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: 380 },
+    // 380 rising to 460 Hz as it gathers speed, falling as it lets go
+    'spin-up': { kind: KIND.ENVELOPE, attackS: 0.2, holdS: 0.55, releaseS: 0.15, depth: 80 },
+    tone: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 1200, q: 0.71 }, // a whir, not a whine
+    level: { kind: KIND.GAIN, gain: 0 },
+    amp: { kind: KIND.ENVELOPE, attackS: 0.03, holdS: 0.72, releaseS: 0.08, depth: 0.2 }, // done just past the catch
   },
   wires: [
     { from: 'spin-up', to: 'motor', knob: KNOB.FREQUENCY_HZ },
-    { from: 'motor-load', to: 'motor', knob: KNOB.FREQUENCY_HZ },
-    { from: 'motor', to: 'motor-tone' },
-    { from: 'motor-tone', to: 'motor-level' },
-    { from: 'motor-level', to: 'rur' },
-    { from: 'crank', to: 'crank-band' },
-    { from: 'crank-band', to: 'rur' },
-    { from: 'compression', to: 'rur', knob: KNOB.GAIN },
-    { from: 'rate-up', to: 'compression', knob: KNOB.RATE_HZ },
-    { from: 'rate-up', to: 'motor-load', knob: KNOB.RATE_HZ },
-    { from: 'rur', to: 'master' },
-    { from: 'hold', to: 'master', knob: KNOB.GAIN },
-    { from: 'master', to: OUT },
-    { from: 'crank-band', to: 'catch-level' },
-    { from: 'catch-amp', to: 'catch-level', knob: KNOB.GAIN },
-    { from: 'catch-level', to: OUT },
+    { from: 'motor', to: 'tone' },
+    { from: 'tone', to: 'level' },
+    { from: 'amp', to: 'level', knob: KNOB.GAIN },
+    { from: 'level', to: OUT },
   ],
   isLoop: false,
-  // not the length: CRANK_S is fixed in the game
-  variation: [
-    { module: 'motor', knob: KNOB.FREQUENCY_HZ, share: 0.06 },
-    { module: 'compression', knob: KNOB.RATE_HZ, share: 0.12, group: 'rhythm' },
-    { module: 'motor-load', knob: KNOB.RATE_HZ, share: 0.12, group: 'rhythm' },
-  ],
-  // level with the loop it hands over to; the cooldown, at least its length, keeps a mashed E from restarting it
+  variation: [{ module: 'motor', knob: KNOB.FREQUENCY_HZ, share: 0.08 }],
+  // the cooldown, at least its length, keeps a mashed E from restarting it
   mix: {
     bus: BUS.ENGINE,
     gainDb: -12,

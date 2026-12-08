@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { type Driving, engineShares, newEngineShares, newGearbox } from '#game/sim/sounds/revs';
+import {
+  type Driving,
+  engineShares,
+  newEngineShares,
+  newGearbox,
+  newStartShares,
+  START,
+  startShares,
+} from '#game/sim/sounds/revs';
 
 // a car with a top speed of 30 m/s, so each of its three gears spans 10 m/s
 const at = (speedMs: number, more: Partial<Driving> = {}): Driving => ({
@@ -57,5 +65,32 @@ describe('engineShares', () => {
     const out = newEngineShares();
     expect(engineShares(newGearbox(), at(5, { topMs: 0, damageShare: 3 }), out)).toBe(out);
     expect(out).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 1 });
+  });
+});
+
+describe('startShares', () => {
+  const CRANK_S = 0.8;
+  const startAt = (s: number) => {
+    const out = startShares(s, CRANK_S, newStartShares());
+    return out && { ...out };
+  };
+
+  it('turns the engine over below idle, unevenly and with nothing burning, gathering speed', () => {
+    expect(startAt(0)).toEqual({ revs: START.CRANK_FROM, throttle: 0, roughness: START.CRANK_ROUGHNESS });
+    expect(startAt(START.GATHERED_S)?.revs).toBeCloseTo(START.CRANK_GATHERED, 6);
+    for (const s of [0.1, 0.4, 0.79]) {
+      expect(startAt(s)?.revs).toBeLessThan(0);
+      expect(startAt(s)?.throttle).toBe(0);
+    }
+  });
+
+  it('catches: flares above idle with a blip of throttle, dips just under idle, then idles and gives way', () => {
+    const top = startAt(CRANK_S + START.FLARE_S);
+    expect(top?.revs).toBeCloseTo(START.FLARE, 6);
+    expect(top?.roughness).toBeCloseTo(0, 6); // clean by the flare's top
+    expect(startAt(CRANK_S + START.BLIP_TOP_S)?.throttle).toBeCloseTo(START.BLIP, 6);
+    expect(startAt(CRANK_S + START.BLIP_DONE_S)?.throttle).toBeCloseTo(0, 6);
+    expect(startAt(CRANK_S + START.STUMBLE_S)?.revs).toBeCloseTo(START.STUMBLE, 6);
+    expect(startAt(CRANK_S + START.IDLE_S)).toBeNull();
   });
 });
