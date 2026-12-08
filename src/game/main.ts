@@ -78,6 +78,7 @@ import { PanelId, Panels } from './panels.svelte';
 import { PauseMenu } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
+import { DoorSound } from './audio/door-sound';
 import { EngineSound } from './audio/engine-sound';
 import { PlaceSetting } from './audio/place';
 import { SoundPlayer } from './audio/player';
@@ -85,7 +86,7 @@ import { TyreSound } from './audio/tyre-sound';
 import { SPACE_RANGE_M, SpaceSetting } from './audio/space';
 import { registerSoundCommands } from './audio/sound-commands';
 import { SoundBank } from './sim/sounds/bank';
-import { SOUNDS, type SoundId } from './sim/sounds/library';
+import { SOUND, SOUNDS, type SoundId } from './sim/sounds/library';
 import { VOICE_BUDGET } from './sim/sounds/voices';
 import SettingsPanel from './ui/SettingsPanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
@@ -588,7 +589,6 @@ $('menu').addEventListener('click', () => pause.open());
 // ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
 // the audio context is made by the first click once the game has started, which is Start's own: a browser lets sound begin
 // only from a gesture, and with sound off in the settings nothing is made at all
-const CLICK: SoundId = 'click', TOGGLE_ON: SoundId = 'toggle-on', TOGGLE_OFF: SoundId = 'toggle-off';
 const mixer = new Mixer(); mixer.master.volume = settings.get(SETTINGS.VOLUME);
 const soundBank = new SoundBank(SOUNDS);   // the sounds as the console's `sound` commands have changed them
 // The game's sound is playback, as a video's is: without it an iPhone's silent switch mutes the game (Safari 16.4+;
@@ -601,7 +601,7 @@ const playbackContext = () => {
 const sounds = new SoundPlayer({ sounds: soundBank.patches, mixer, makeContext: playbackContext, budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
 sounds.enabled = settings.get(SETTINGS.SOUND);
 registerSoundCommands(commands, soundBank, sounds);   // sound play click, sound set …, sound copy
-settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(TOGGLE_ON); });   // the switch's own sound came before sound was on
+settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(SOUND.TOGGLE_ON); });   // the switch's own sound came before sound was on
 settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) sounds.hush(); else sounds.wake(); });
 // A button clicks and a switch plucks, higher as it goes on than off; the touch pad's buttons, the game's controls held down,
@@ -612,8 +612,8 @@ const SWITCH = 'input[type=checkbox]';
 function soundAt(el: EventTarget | null, pressed: boolean): SoundId | null {
   if (!(el instanceof Element) || el.closest('#pad')) return null;
   const toggle = el.closest<HTMLInputElement>(SWITCH) ?? (pressed ? el.closest('label')?.querySelector<HTMLInputElement>(SWITCH) : null);
-  if (toggle) return toggle.disabled ? null : toggle.checked !== pressed ? TOGGLE_ON : TOGGLE_OFF;
-  return el.closest('button:not(:disabled)') ? CLICK : null;
+  if (toggle) return toggle.disabled ? null : toggle.checked !== pressed ? SOUND.TOGGLE_ON : SOUND.TOGGLE_OFF;
+  return el.closest('button:not(:disabled)') ? SOUND.CLICK : null;
 }
 // With a mouse the sound comes as the button goes down, as a real switch's does: the browser's click comes when it is let go, a
 // tenth of a second later, which is heard as a delay. A tap and a key press sound on the browser's click, the first moment a
@@ -736,7 +736,7 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
 // the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
-const engineSound = new EngineSound(sounds, mixer, groundAt);
+const engineSound = new EngineSound(sounds, mixer, groundAt, () => performance.now() / 1000);
 // The camera is the ears: a sound with a place is heard from its side of it, quieter with distance. ?place=off plays
 // them flat, to hear what a place adds, and ?place=hrtf as a head hears them (src/game/audio/place.ts).
 { const place = new URLSearchParams(location.search).get('place'); sounds.placing = place === PlaceSetting.OFF || place === PlaceSetting.HRTF ? place : null; }
@@ -753,7 +753,10 @@ loop.addFrameUpdate(() => {
   const at = game.inCar && game.pcar ? game.pcar : player, fx = _look.x, fz = _look.z, len = Math.hypot(fx, fz) || 1;
   mixer.space.set(wallsBeside(buildings, at.x, at.z, fx / len, fz / len, SPACE_RANGE_M, wallsNow));
 });
-loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused));
+loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused, game.lastCar));
+// the driver's door, opened and shut as you get in and out (src/game/audio/door-sound.ts)
+const doorSound = new DoorSound(sounds, groundAt);
+loop.addFrameUpdate(() => doorSound.update(game.inCar ? game.pcar : null, game.lastCar));
 // its tyres squeal as they slide: a drift, a hard stop from speed, flooring it from a standstill (src/game/audio/tyre-sound.ts)
 // what the wheels slide on: the streetscape where it is (a sidewalk, a verge, a car park), else the road you are on, else grass
 const surfaceUnder = (x: number, z: number) => streetIndex?.laidWithAt(x, z) ?? roads.surfaceAt(x, z);

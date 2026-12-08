@@ -5,7 +5,7 @@ import type { InputShares } from '#game/audio/voice';
 import { Commands } from '#game/commands';
 import { SoundBank } from '#game/sim/sounds/bank';
 import { KIND, KNOB, type Knob, WAVE } from '#game/sim/sounds/kinds';
-import { SOUNDS } from '#game/sim/sounds/library';
+import { SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { BUS, definePatch, OUT } from '#game/sim/sounds/patch';
 
 const hum = definePatch({
@@ -35,14 +35,14 @@ function console_() {
       const stop = () => {
         voice.stopped = true;
       };
-      return { stop, setInputs: () => {}, moveTo: () => {}, isEnding: false };
+      return { stop, cut: () => {}, setInputs: () => {}, moveTo: () => {}, isEnding: false };
     },
     setKnob(id: string, module: string, knob: Knob, value: number) {
       knobs.push([id, module, knob, value]);
       return player.live;
     },
   };
-  const bank = new SoundBank({ click: SOUNDS.click, hum });
+  const bank = new SoundBank({ [SOUND.CLICK]: SOUNDS[SOUND.CLICK], hum });
   const c = new Commands();
   registerSoundCommands(c, bank, player);
   return { c, bank, player, played, knobs };
@@ -144,9 +144,9 @@ describe('sound command', () => {
     c.run('sound set hum level.gain 0.9');
     c.run('sound set click tone.frequency-hz 900');
     expect(c.run('sound reset hum')).toBe('hum is as the code has it.');
-    expect([bank.isChanged('hum'), bank.isChanged('click')]).toEqual([false, true]);
+    expect([bank.isChanged('hum'), bank.isChanged(SOUND.CLICK)]).toEqual([false, true]);
     expect(c.run('sound reset')).toBe('Every sound is as the code has it.');
-    expect(bank.isChanged('click')).toBe(false);
+    expect(bank.isChanged(SOUND.CLICK)).toBe(false);
   });
 
   it('is for dev mode', () => {

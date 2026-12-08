@@ -1,6 +1,7 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
 import type { CarType } from '#game/sim/vehicle-spec';
+import { carDoor, engineOff, engineStart } from './car-doors';
 import { engine } from './engine';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
@@ -84,9 +85,34 @@ const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitc
 // sit a tone and a half apart, with a brighter tick for on. Neither varies in pitch, which would blur that.
 const CLUNK = { bendS: 0.025, toneReleaseS: 0.04, tickReleaseS: 0.02, pitchVariation: 0 } as const;
 
+/**
+ * The game's sounds by the id people type (`sound play car-door`): the one place each id is written. Code plays a
+ * sound by its name here, never by the id.
+ */
+export const SOUND = {
+  CLICK: 'click',
+  TOGGLE_ON: 'toggle-on',
+  TOGGLE_OFF: 'toggle-off',
+  ENGINE_VOLVO: 'engine-volvo',
+  ENGINE_SAAB: 'engine-saab',
+  ENGINE_EPA: 'engine-epa',
+  ENGINE_TRAKTOR: 'engine-traktor',
+  ENGINE_POLIS: 'engine-polis',
+  /** the squeal of the tyres of the car you drive */
+  TYRES: 'tyres',
+  /** the driver's door, opened and shut as you get in or out */
+  CAR_DOOR: 'car-door',
+  /** the starter cranking as you get in, before the engine catches */
+  ENGINE_START: 'engine-start',
+  /** the engine switched off as you get out */
+  ENGINE_OFF: 'engine-off',
+} as const;
+/** A sound's id, as people type it. */
+export type SoundId = (typeof SOUND)[keyof typeof SOUND];
+
 export const SOUNDS = {
   // a menu button
-  click: press({
+  [SOUND.CLICK]: press({
     toneHz: 1200,
     bendHz: 800,
     bendS: 0.01,
@@ -95,32 +121,30 @@ export const SOUNDS = {
     tickReleaseS: 0.012,
     pitchVariation: 0.04,
   }),
-  'toggle-on': press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
-  'toggle-off': press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
+  [SOUND.TOGGLE_ON]: press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
+  [SOUND.TOGGLE_OFF]: press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
   // The engines: one recipe (engine.ts), told apart by how fast they fire, how evenly, and how bright they get.
   // First guesses from what each car is, to be tuned by ear. Lowered and darkened once, after a first listen found
   // them sharp: growl before brightness.
   // the B21, a slow-revving four: the version picked by ear from four try-outs, deep and with its pistons heard
-  'engine-volvo': engine({ idleHz: 21, topHz: 120, roughness: 0.24, brightHz: 800, boom: 1.7, pistons: 0.28 }),
-  'engine-saab': engine({ idleHz: 26, topHz: 160, roughness: 0.1, brightHz: 1200 }), // a turbo: smoother, revs higher
-  'engine-epa': engine({ idleHz: 22, topHz: 85, roughness: 0.22, brightHz: 1100 }), // geared down to 30 km/h: it screams at walking pace
-  'engine-traktor': engine({ idleHz: 16, topHz: 62, roughness: 0.32, brightHz: 850 }), // a slow diesel that lopes
-  'engine-polis': engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
+  [SOUND.ENGINE_VOLVO]: engine({ idleHz: 21, topHz: 120, roughness: 0.24, brightHz: 800, boom: 1.7, pistons: 0.28 }),
+  [SOUND.ENGINE_SAAB]: engine({ idleHz: 26, topHz: 160, roughness: 0.1, brightHz: 1200 }), // a turbo: smoother, revs higher
+  [SOUND.ENGINE_EPA]: engine({ idleHz: 22, topHz: 85, roughness: 0.22, brightHz: 1100 }), // geared down to 30 km/h: it screams at walking pace
+  [SOUND.ENGINE_TRAKTOR]: engine({ idleHz: 16, topHz: 62, roughness: 0.32, brightHz: 850 }), // a slow diesel that lopes
+  [SOUND.ENGINE_POLIS]: engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
-  tyres,
-} as const satisfies Record<string, Patch>;
-
-/** A sound's id, as people type it. */
-export type SoundId = keyof typeof SOUNDS;
-
-/** The squeal of the tyres of the car you drive. */
-export const TYRES: SoundId = 'tyres';
+  [SOUND.TYRES]: tyres,
+  // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
+  [SOUND.CAR_DOOR]: carDoor,
+  [SOUND.ENGINE_START]: engineStart,
+  [SOUND.ENGINE_OFF]: engineOff,
+} as const satisfies Record<SoundId, Patch>;
 
 /** Each car type's engine. */
 export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
-  volvo: 'engine-volvo',
-  saab: 'engine-saab',
-  epa: 'engine-epa',
-  traktor: 'engine-traktor',
-  polis: 'engine-polis',
+  volvo: SOUND.ENGINE_VOLVO,
+  saab: SOUND.ENGINE_SAAB,
+  epa: SOUND.ENGINE_EPA,
+  traktor: SOUND.ENGINE_TRAKTOR,
+  polis: SOUND.ENGINE_POLIS,
 };

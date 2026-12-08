@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NOISE_LENGTH_S, NoiseBank } from '#game/audio/noise';
 import { Voice } from '#game/audio/voice';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from '#game/sim/sounds/kinds';
-import { SOUNDS } from '#game/sim/sounds/library';
+import { SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
 import { rollTake } from '#game/sim/sounds/play';
 import { type FakeContext, type FakeNode, fakeContext } from './fake-context';
@@ -46,7 +46,7 @@ const sources = (ctx: FakeContext) => ctx.made.filter(n => n.startedAt !== null)
 
 describe('Voice', () => {
   it('plays the click: every source starts on the same sample and stops once its longest envelope has fallen', () => {
-    const { ctx, bus, voice, output } = voiceOf(SOUNDS.click);
+    const { ctx, bus, voice, output } = voiceOf(SOUNDS[SOUND.CLICK]);
     expect(output.to).toEqual([bus]);
     expect(output.gain.value).toBe(1); // 0 dB
     expect(sources(ctx)).toEqual([]); // silent until it is started

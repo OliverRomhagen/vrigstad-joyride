@@ -3,7 +3,7 @@
 // from the rear wheels. It reads the car and never writes it, as the drawing does.
 import type { Car } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { TYRES } from '#game/sim/sounds/library';
+import { SOUND } from '#game/sim/sounds/library';
 import {
   burnout,
   type Sliding,
@@ -122,7 +122,7 @@ export class TyreSound {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
     } else if (--this.retryIn <= 0) {
-      this.voice = this.player.play(TYRES, shares, at);
+      this.voice = this.player.play(SOUND.TYRES, shares, at);
       if (!this.voice) this.retryIn = RETRY_FRAMES;
     }
   }
