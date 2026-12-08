@@ -79,10 +79,31 @@ silhouettes are the hard part and they work. Three clashes, worst first:
 8. **Brass is not gold:** matte brass `#a8843f`, at most two brass parts on a non-legendary weapon; the tier-3 guns
    read as gold today.
 
+**Applied in the drafts:** warm faces (2), mitten hands (3), a sole stripe per family (4) and the dark floor (7), with
+the technical artist's grime from above (below, 1). Posture, the head rule, the blank panels and brass are not. Two
+costs to judge: the floor lifts Wagge's black quiff and every black shoe to a dark grey, and the mittens leave the long
+forearms (the farmer's, the keeper's on her counter) as they were. Before, then after:
+
+![Before](refine-before.png)
+![After](refine-after.png)
+![Before](refine-before-plain.png)
+![After](refine-after-plain.png)
+
 **A bolder direction: cut blocks.** Let every box taper, a scale at its top and bottom: legs 20% narrower at the ankle,
 Wagge an inverted triangle, Conny a pear, heads narrower at the chin. Still 12 triangles a part, and the ink follows
 the mesh. It ends the Minecraft read in one move and gives the people the weapons' garage-made faceting. About a day or
 two in the box builder; sketch it on Wagge, Conny, the jägare and the EPA girl first.
+
+**Sketched:** the workbench's Edges switch has **Cut blocks** (`?edges=cut`) for every person, tapered across only
+(x), so a face, a vest and buttons stay flat on the part they sit on. Legs and arms 20% narrower at the bottom, heads
+12% at the chin, and a torso per kind (`TORSOS` in `people-model.ts`): Wagge an inverted triangle, Conny a pear, the
+jägare's belly. Boxes, then cut blocks:
+
+![Boxes](cut-blocks-before.png)
+![Cut blocks](cut-blocks.png)
+
+Subtle at these numbers on purpose; each is one value to push. Not checked: the ink's crease angle on the tapered
+edges, from the chase camera.
 
 **Off in the renders now:** the dog reads as a goat (stilt legs, square muzzle); the pram as a stove on legs; the
 farmer's hands on her hips as shoulder pads; the night keeper's coat is near-black, not the brown-grey the README says;
