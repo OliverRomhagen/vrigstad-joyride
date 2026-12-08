@@ -3,7 +3,7 @@
 A small open-world driving game set in the real village of Vrigstad, Sweden (57.3555° N, 14.4756° E), plus the 3D map it grew out of. Everything runs in the browser from a single HTML file.
 
 - **The game** (`src/index.html`): walk around, steal a Volvo 240, a Saab 900, an EPA-traktor or a tractor, and outrun the police.
-- **The map** (`src/map.html`) is an interactive 3D terrain model of the same 2.2 × 2.2 km area.
+- **The map** (`src/map.html`) is an interactive 3D terrain model of the same 2.6 × 2.35 km area.
 
 <p align="center">
   <a href="https://vrigstad-joyride.se/media/teaser.mp4"><img src="media/teaser.gif" width="640" alt="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"></a><br>

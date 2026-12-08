@@ -239,7 +239,7 @@ Rules the player follows from the first sound:
 - A loop past its maximum distance is stopped, not muted. The siren's is 400 m, well past the 170 m it takes to evade.
 - Variation uses its own `makeRnd` stream: it is cosmetic and must not shift gameplay rolls.
 - Positional sound uses a `PannerNode` with equal-power panning, not the costlier HRTF model that three.js's
-  `PositionalAudio` picks by default (not checked against the three.js version in use).
+  `PositionalAudio` picks by default (it sets `panningModel = 'HRTF'` in r187; see `docs/webaudio.md`).
 
 ## The studio
 
