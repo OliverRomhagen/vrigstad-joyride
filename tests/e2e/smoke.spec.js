@@ -302,7 +302,7 @@ test.describe('game (index.html)', () => {
   test('zooming in past the closest camera looks from your eyes, with ?lab=firstperson', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/index.html?lab=firstperson');
+    await page.goto('/play/?lab=firstperson');
     await expectWebGL(page);
     await page.locator('#go').click();
     await page.mouse.move(320, 180);
