@@ -42,12 +42,8 @@ export class EngineSound {
     this.bus = mixer.buses[BUS.ENGINE];
   }
 
-  /**
-   * Once a frame: `car` is the one being driven, or null on foot. A wreck's engine is dead. `seat` is where the ears
-   * sit in the driver's seat, or null outside: in there the engine comes through the whole body, not from the bonnet,
-   * so it is heard at the ears, the same in both.
-   */
-  update(car: EngineCar | null, paused: boolean, seat: Readonly<WorldPoint> | null = null) {
+  /** Once a frame: `car` is the one being driven, or null on foot. A wreck's engine is dead. */
+  update(car: EngineCar | null, paused: boolean) {
     if (paused !== this.wasPaused) {
       this.bus.muted = paused;
       this.wasPaused = paused;
@@ -68,15 +64,11 @@ export class EngineSound {
       this.shares,
     );
     const { at } = this;
-    if (seat) {
-      at.x = seat.x;
-      at.y = seat.y;
-      at.z = seat.z;
-    } else {
-      at.x = running.x + Math.sin(running.h) * ENGINE_AHEAD_M;
-      at.z = running.z - Math.cos(running.h) * ENGINE_AHEAD_M;
-      at.y = this.groundAt(running.x, running.z) + ENGINE_UP_M;
-    }
+    // from the driver's seat too: a metre or two away it is near the middle and at full volume, where placing it at
+    // the ears themselves would leave its side to rounding and flick it left and right
+    at.x = running.x + Math.sin(running.h) * ENGINE_AHEAD_M;
+    at.z = running.z - Math.cos(running.h) * ENGINE_AHEAD_M;
+    at.y = this.groundAt(running.x, running.z) + ENGINE_UP_M;
     // a voice can be taken for a sound that matters more, or cut as sound is switched off: it is asked for again, now and then
     if (this.voice && !this.voice.isEnding) {
       this.voice.setInputs(shares);

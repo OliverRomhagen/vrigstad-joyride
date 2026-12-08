@@ -6,8 +6,8 @@
 const OPEN_HZ = 20000;
 /** the glass and the doors take the highs: the low-pass from the driver's seat (Hz) */
 const INSIDE_HZ = 2000;
-/** a Butterworth low-pass: no bump at the cutoff */
-const LOWPASS_Q = Math.SQRT1_2;
+/** a Butterworth low-pass, no bump at the cutoff: q 0.71, which Web Audio reads in dB for a low-pass */
+const LOWPASS_Q = 20 * Math.log10(Math.SQRT1_2);
 /** the cabin booms around this note (Hz), as a car's body does, this many dB over the rest */
 const BOOM_HZ = 110;
 const BOOM_Q = 1.2;

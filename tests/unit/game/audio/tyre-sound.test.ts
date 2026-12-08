@@ -170,17 +170,6 @@ describe('TyreSound', () => {
     expect(player.started).toHaveLength(1); // one voice across the change
   });
 
-  it('is heard at the ears from the driver’s seat, sliding as hard as outside', () => {
-    const { player, tyres } = tyresOf();
-    const car = volvo({ v: 20, slip: 0.9 });
-    tyres.update(car, false);
-    const outside = player.started[0].shares[0][GAME_INPUT.SKID] ?? 0;
-    const seat = { x: 19.6, y: 1.2, z: 4 };
-    tyres.update(car, false, seat);
-    expect(player.started[0].at.at(-1)).toEqual(seat);
-    expect(player.started[0].shares.at(-1)?.[GAME_INPUT.SKID]).toBeCloseTo(outside);
-  });
-
   it('gives each slide a character of its own, higher or lower, and keeps it until the slide ends', () => {
     const { player, rolls, tyres } = tyresOf();
     rolls.splice(0, rolls.length, 1, 0);

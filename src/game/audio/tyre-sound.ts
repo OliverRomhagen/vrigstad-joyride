@@ -55,11 +55,8 @@ export class TyreSound {
     private readonly rnd: Rnd,
   ) {}
 
-  /**
-   * Once a frame: `car` is the one being driven, or null on foot. Nothing slides under the pause menu. `seat` is where
-   * the ears sit in the driver's seat, or null outside: in there the squeal is heard through the body, at the ears.
-   */
-  update(car: TyreCar | null, paused: boolean, seat: Readonly<WorldPoint> | null = null) {
+  /** Once a frame: `car` is the one being driven, or null on foot. Nothing slides under the pause menu. */
+  update(car: TyreCar | null, paused: boolean) {
     const { sliding } = this;
     if (car) {
       sliding.speedMs = car.v;
@@ -79,7 +76,6 @@ export class TyreSound {
     }
     const { at, shares } = this;
     const top = topSpeedOf(car);
-    // from the seat the cabin's low-pass dulls it (cabin.ts): the skid stays as it is, as the screech's swell follows it
     shares[GAME_INPUT.SKID] = skid;
     // a new slide gets a character of its own: a little higher or lower, steadier or more ragged
     if (!this.isRolled) {
@@ -99,15 +95,10 @@ export class TyreSound {
     shares[GAME_INPUT.HARD] = ground === TyreGround.HARD ? 1 : 0;
     shares[GAME_INPUT.GRAVEL] = ground === TyreGround.GRAVEL ? 1 : 0;
     shares[GAME_INPUT.GRASS] = ground === TyreGround.GRASS ? 1 : 0;
-    if (seat) {
-      at.x = seat.x;
-      at.y = seat.y;
-      at.z = seat.z;
-    } else {
-      at.x = axleX;
-      at.z = axleZ;
-      at.y = this.groundAt(car.x, car.z) + AXLE_UP_M;
-    }
+    // at the axle from the driver's seat too, where the cabin's low-pass dulls it (cabin.ts)
+    at.x = axleX;
+    at.z = axleZ;
+    at.y = this.groundAt(car.x, car.z) + AXLE_UP_M;
     if (this.voice) {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);

@@ -146,12 +146,4 @@ describe('EngineSound', () => {
     engine.update(car('volvo'), false);
     expect(mixer.buses[BUS.ENGINE].muted).toBe(true);
   });
-
-  it('from the driver’s seat is heard at the ears, through the whole body, not from the bonnet', () => {
-    const { player, engine } = engineOf();
-    const volvo = car('volvo');
-    const seat = { x: 1, y: 2, z: 3 };
-    engine.update(volvo, false, seat);
-    expect(player.started[0].at[0]).toEqual(seat);
-  });
 });
