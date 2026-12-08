@@ -457,33 +457,135 @@ svg.lucide {
 .rig .input-grid {
   padding: 0;
 }
-.rig-read {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
-  gap: 2px 12px;
-  margin: 0;
-  font-size: 12px;
-}
-.rig-read div {
-  display: flex;
-  gap: 6px;
-}
-.rig-read dt {
-  color: var(--dim);
-}
 .drawer .rig-short {
   display: inline;
 }
-.rig-read dd {
-  margin: 0;
+/* what the car is doing, as a picture: the car from above and the rev counter side by side, at a phone's width too */
+.rig-view {
+  --spark-blue: #7cc0ec;
+  --spark-orange: #f39a45;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.rig-view svg {
+  display: block;
+  height: 104px;
+  width: auto;
+  overflow: visible;
+}
+.rig-view .ground {
+  fill: #3b413e;
+}
+.rig-view .lane {
+  fill: rgba(244, 241, 230, 0.35);
+}
+.rig-view[data-ground="gravel"] .ground {
+  fill: #6b6254;
+}
+.rig-view .grain {
+  fill: rgba(244, 241, 230, 0.28);
+}
+.rig-view[data-ground="grass"] .ground {
+  fill: #4f6b3c;
+}
+.rig-view .blade {
+  stroke: rgba(190, 220, 150, 0.35);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.rig-view .mark {
+  stroke: #141816;
+  stroke-width: 3;
+}
+.rig-view .travel {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rig-view .shell {
+  fill: var(--ink);
+}
+.rig-view .glass {
+  fill: #2a3330;
+}
+.rig-view .tyre {
+  fill: #101412;
+}
+.rig-view .track,
+.rig-view .revs {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.rig-view .track {
+  stroke: var(--well);
+}
+.rig-view .revs {
+  stroke: var(--gold);
+  opacity: 0.8;
+}
+.rig-view .needle {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.rig-view .hub {
+  fill: var(--ink);
+}
+.rig-view text {
+  text-anchor: middle;
+  fill: var(--ink);
+  font-family: var(--display);
   font-variant-numeric: tabular-nums;
 }
-/* the phone's drawer has half the screen: the car, the ground and the ears in one row, the car's speed, gear and
-   slide only, and no keys to name */
+.rig-view .gear {
+  font-size: 20px;
+  font-weight: 600;
+}
+.rig-view .kmh,
+.rig-view .spark {
+  font-size: 10px;
+  fill: var(--dim);
+}
+.rig-view .track-bar {
+  fill: var(--well);
+}
+.rig-view .charge {
+  fill: var(--dim);
+}
+.rig-view .tick {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.rig-view[data-spark="0.5"] .charge,
+.rig-view[data-spark="0.5"] .spark {
+  fill: var(--spark-blue);
+}
+.rig-view[data-spark="1"] .charge,
+.rig-view[data-spark="1"] .spark {
+  fill: var(--spark-orange);
+}
+/* the phone's drawer has half the screen: a smaller picture leaves the controls room */
+.drawer .rig-view svg {
+  height: 80px;
+}
+/* the figures as words, for a screen reader only */
+.rig .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* the phone's drawer has half the screen: the car, the ground and the ears in one row, and no keys to name */
 .rig-short,
 .drawer .rig-long,
 .drawer .rig-pick span,
-.drawer .rig-read .more,
 .drawer .rig-keys {
   display: none;
 }
@@ -1698,6 +1800,8 @@ button.tag {
 .drive .btn {
   touch-action: none;
   user-select: none;
+  /* iPhone's long-press menu would take a held pedal */
+  -webkit-touch-callout: none;
 }
 .drive .btn.held {
   background: var(--gold);

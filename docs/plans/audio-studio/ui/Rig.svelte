@@ -1,14 +1,99 @@
 <!--
-  The car rig's controls and readouts: which car, what it drives on, where the ears are, and what the car is doing.
+  The car rig's controls, and what the car is doing as a picture: the car from above, turned off its line of travel as
+  it slides, its skid marks and the ground under it; a rev counter with the gear and the speed; and the mini-turbo's
+  bar. The picture follows the car each frame on its own (draw, below), never through the page's state, and with no
+  easing, so it never lags what you hear. The same figures are words for a screen reader.
 -->
 <script>
-import { RIG_CAMERA_M, RIG_CARS } from '../rig.svelte.js';
+import { RIG_BLUE_AT, RIG_CAMERA_M, RIG_CARS } from '../rig.svelte.js';
 import { GROUND_INPUT } from '../studio.svelte.js';
 
 let { studio } = $props();
 const uid = $props.id();
 let rig = $derived(studio.rig);
 let r = $derived(rig.readout);
+
+/** the car view: px a metre of road scrolls by, and the size of one tile of the ground's pattern (px) */
+const ROAD_PX_PER_M = 4;
+const TILE_PX = 16;
+/** the car's middle in its view, and its rear wheels from there (px): the skid marks start at them */
+const CAR = { X: 55, Y: 62 };
+const REAR = { SIDE: 10, BACK: 12 };
+/** how far the front wheels turn at full lock, drawn (deg) */
+const WHEEL_LOCK_DEG = 28;
+/** the rev counter's sweep: from this angle round to its mirror (deg, 0 straight up) */
+const SWEEP_DEG = 135;
+/** the skid marks at a full slide: no more than this opaque, so they stay a hint */
+const MARK_MAX = 0.55;
+const DEG = 180 / Math.PI;
+
+/** the rev counter's arc, from -SWEEP to +SWEEP round (60, 56) at radius 40 */
+const ARC = (() => {
+  const at = deg => {
+    const a = (deg - 90) / DEG;
+    return `${(60 + 40 * Math.cos(a)).toFixed(2)} ${(56 + 40 * Math.sin(a)).toFixed(2)}`;
+  };
+  return `M ${at(-SWEEP_DEG)} A 40 40 0 1 1 ${at(SWEEP_DEG)}`;
+})();
+
+/**
+ * Draws the picture from the rig's live figures every frame until the view goes: a plain loop that writes attributes,
+ * so the page's state doesn't wake 60 times a second. Asked for less motion, the road holds still; the car, the needle
+ * and the bar are readings, so they still move.
+ */
+const draw = el => {
+  const part = name => el.querySelector(`[data-part="${name}"]`);
+  const body = part('body');
+  const wheels = el.querySelectorAll('[data-part="front"]');
+  const marks = el.querySelectorAll('[data-part="mark"]');
+  const road = el.querySelectorAll('[data-part="road"]');
+  const revs = part('revs');
+  const needle = part('needle');
+  const gear = part('gear');
+  const kmh = part('kmh');
+  const charge = part('charge');
+  const spark = part('spark');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const shown = { gear: '', kmh: '', spark: -1 };
+  let frame = 0;
+  const tick = () => {
+    const l = rig.live;
+    const slipDeg = l.slip * DEG;
+    body.setAttribute('transform', `translate(${CAR.X} ${CAR.Y}) rotate(${slipDeg.toFixed(1)})`);
+    for (const w of wheels) w.setAttribute('transform', `rotate(${(l.wheel * WHEEL_LOCK_DEG).toFixed(1)})`);
+    // the rear wheels where the slide has turned them; the marks run straight back from there, along the travel
+    const s = Math.sin(l.slip);
+    const c = Math.cos(l.slip);
+    marks.forEach((m, i) => {
+      const side = i ? REAR.SIDE : -REAR.SIDE;
+      const x = CAR.X + side * c - REAR.BACK * s;
+      const y = CAR.Y + side * s + REAR.BACK * c;
+      m.setAttribute('x1', x.toFixed(1));
+      m.setAttribute('x2', x.toFixed(1));
+      m.setAttribute('y1', y.toFixed(1));
+      m.setAttribute('opacity', (l.skid * MARK_MAX).toFixed(2));
+    });
+    if (!still.matches) {
+      const offset = ((l.travelM * ROAD_PX_PER_M) % TILE_PX).toFixed(1);
+      for (const p of road) p.setAttribute('patternTransform', `translate(0 ${offset})`);
+    }
+    revs.setAttribute('stroke-dasharray', `${(l.revs * 100).toFixed(1)} 100`);
+    needle.setAttribute('transform', `rotate(${(-SWEEP_DEG + 2 * SWEEP_DEG * l.revs).toFixed(1)} 60 56)`);
+    charge.setAttribute('width', (l.charge * 80).toFixed(1));
+    const g = String(l.gear);
+    const k = `${Math.round(l.kmh)} km/h`;
+    if (g !== shown.gear) gear.textContent = shown.gear = g;
+    if (k !== shown.kmh) kmh.textContent = shown.kmh = k;
+    if (l.spark !== shown.spark) {
+      shown.spark = l.spark;
+      el.dataset.spark = String(l.spark);
+      spark.textContent = l.spark === 1 ? 'orange' : l.spark ? 'blue' : '';
+    }
+    frame = requestAnimationFrame(tick);
+  };
+  tick();
+  return () => cancelAnimationFrame(frame);
+};
 </script>
 
 <div class="rig">
@@ -23,7 +108,7 @@ let r = $derived(rig.readout);
     </label>
     <span class="seg" title="What the car drives on: only the hard top is a road">
       {#each Object.keys(GROUND_INPUT) as ground (ground)}
-        <button type="button" aria-pressed={rig.ground === ground} onclick={() => (rig.ground = ground)}>
+        <button type="button" aria-pressed={rig.ground === ground} onclick={() => rig.setGround(ground)}>
           {ground}
         </button>
       {/each}
@@ -55,31 +140,81 @@ let r = $derived(rig.readout);
       </div>
     </div>
   {/if}
-  <!-- the phone's drawer keeps speed, gear and skid: the rest are "more" -->
-  <dl class="rig-read" aria-label="What the car is doing">
+  <div class="rig-view" data-ground={rig.ground} {@attach draw}>
+    <svg class="rig-car" viewBox="0 0 110 110" aria-hidden="true">
+      <defs>
+        <pattern id="{uid}-hard" data-part="road" width="110" height={TILE_PX} patternUnits="userSpaceOnUse">
+          <rect class="ground" width="110" height={TILE_PX} />
+          <rect class="lane" x="54" width="2" height={TILE_PX / 2} />
+        </pattern>
+        <pattern id="{uid}-gravel" data-part="road" width={TILE_PX} height={TILE_PX} patternUnits="userSpaceOnUse">
+          <rect class="ground" width={TILE_PX} height={TILE_PX} />
+          <circle class="grain" cx="4" cy="5" r="1" />
+          <circle class="grain" cx="12" cy="12" r="0.8" />
+          <circle class="grain" cx="10" cy="3" r="0.6" />
+        </pattern>
+        <pattern id="{uid}-grass" data-part="road" width={TILE_PX} height={TILE_PX} patternUnits="userSpaceOnUse">
+          <rect class="ground" width={TILE_PX} height={TILE_PX} />
+          <path class="blade" d="M4 12 l1 -4 M11 6 l-1 -4 M13 15 l1 -3" />
+        </pattern>
+      </defs>
+      <rect width="110" height="110" rx="6" fill="url(#{uid}-{rig.ground})" />
+      <line class="mark" data-part="mark" y2="110" opacity="0" />
+      <line class="mark" data-part="mark" y2="110" opacity="0" />
+      <!-- the line of travel: straight up; the nose turned off it is the slide -->
+      <path class="travel" d="M 49 13 L 55 7 L 61 13" />
+      <g data-part="body">
+        <rect class="tyre" x="-12" y="8" width="4" height="8" rx="1" />
+        <rect class="tyre" x="8" y="8" width="4" height="8" rx="1" />
+        <g transform="translate(-10 -12)">
+          <rect class="tyre" data-part="front" x="-2" y="-4" width="4" height="8" rx="1" />
+        </g>
+        <g transform="translate(10 -12)">
+          <rect class="tyre" data-part="front" x="-2" y="-4" width="4" height="8" rx="1" />
+        </g>
+        <rect class="shell" x="-9" y="-19" width="18" height="38" rx="5" />
+        <rect class="glass" x="-7" y="-9" width="14" height="6" rx="1.5" />
+        <rect class="glass" x="-7" y="10" width="14" height="4" rx="1.5" />
+      </g>
+    </svg>
+    <svg class="rig-gauge" viewBox="0 0 120 118" aria-hidden="true">
+      <path class="track" d={ARC} pathLength="100" />
+      <path class="revs" data-part="revs" d={ARC} pathLength="100" stroke-dasharray="0 100" />
+      <line class="needle" data-part="needle" x1="60" y1="56" x2="60" y2="22" />
+      <circle class="hub" cx="60" cy="56" r="2.5" />
+      <text class="gear" data-part="gear" x="60" y="78">1</text>
+      <text class="kmh" data-part="kmh" x="60" y="91">0 km/h</text>
+      <rect class="track-bar" x="20" y="99" width="80" height="4" rx="2" />
+      <rect class="charge" data-part="charge" x="20" y="99" width="0" height="4" rx="2" />
+      <line class="tick" x1={20 + 80 * RIG_BLUE_AT} x2={20 + 80 * RIG_BLUE_AT} y1="97" y2="105" />
+      <line class="tick" x1="100" x2="100" y1="97" y2="105" />
+      <text class="spark" data-part="spark" x="60" y="116"></text>
+    </svg>
+  </div>
+  <dl class="sr-only" aria-label="What the car is doing">
     <div>
       <dt>speed</dt>
-      <dd>{Math.round(r.kmh)} km/h</dd>
+      <dd>{r.kmh} km/h</dd>
     </div>
-    <div class="more">
+    <div>
       <dt>revs</dt>
-      <dd>{Math.round(r.revs * 100)} %</dd>
+      <dd>{r.revsPct} %</dd>
     </div>
     <div>
       <dt>gear</dt>
       <dd>{r.gear}</dd>
     </div>
-    <div class="more">
+    <div>
       <dt>slip</dt>
-      <dd>{Math.round(r.slipDeg)}°</dd>
+      <dd>{r.slipDeg}°</dd>
     </div>
     <div>
       <dt>skid</dt>
-      <dd>{Math.round(r.skid * 100)} %</dd>
+      <dd>{r.skidPct} %</dd>
     </div>
-    <div class="more">
+    <div>
       <dt>turbo</dt>
-      <dd>{Math.round(r.charge * 100)} % · {r.spark}</dd>
+      <dd>{r.chargePct} % · {r.spark}</dd>
     </div>
   </dl>
 </div>

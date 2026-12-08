@@ -96,9 +96,12 @@ let fit = $derived.by(() => {
 
 /** Drive's pedals, or the car rig's keys; true when the key was the rig's, so the studio's own keys leave it alone */
 function pedalKey(e, down) {
-  if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return false;
+  // a key let go always lets go, whatever is held or focused by then: W held, then Cmd pressed, mustn't drive on
+  if (down && (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey)) return false;
   const key = e.key.toLowerCase();
-  if (studio.rig.running && Object.hasOwn(RIG_KEYS, key)) {
+  // Space on a focused menu opens it, as the studio's own keys leave it
+  const rigKey = Object.hasOwn(RIG_KEYS, key) && !(down && key === ' ' && isPicking(e));
+  if (studio.rig.running && rigKey) {
     // Space would otherwise play or stop, or click the focused button
     e.preventDefault();
     studio.rig.key(RIG_KEYS[key], down);

@@ -7,7 +7,7 @@ import { EngineSound } from '#game/audio/engine-sound';
 import { Mixer } from '#game/audio/mixer.svelte';
 import { SoundPlayer } from '#game/audio/player';
 import { TyreSound } from '#game/audio/tyre-sound';
-import { CarMode, Fleet, newCar } from '#game/cars';
+import { CarMode, Fleet, newCar, TURBO_AT } from '#game/cars';
 import { FixedStep, STEP_S } from '#game/sim/fixed-step';
 import { SoundBank } from '#game/sim/sounds/bank';
 import { ENGINE_BY_CAR, SOUNDS, TYRES } from '#game/sim/sounds/library';
@@ -33,6 +33,8 @@ const SEAT_BACK_M = 0.3;
 const SEAT_UP_M = 1.1;
 /** the rig's keys, as the game reads them (src/game/input.ts): W and S the throttle, A and D the wheel, Space the brake */
 export const RIG_KEYS = { w: 'up', s: 'down', a: 'left', d: 'right', ' ': 'brake' };
+/** where the blue spark comes, as a share of the way to the orange: the turbo bar's mark */
+export const RIG_BLUE_AT = TURBO_AT[0] / TURBO_AT[1];
 /** the mini-turbo's spark as the readout names it, by turboSpark's step */
 const SPARK_NAME = { 0: 'none', 0.5: 'blue', 1: 'orange' };
 /** the ground the rig drives on, as the world's surface it stands for: only a hard top is a road */
@@ -58,8 +60,13 @@ export class CarRig {
   /** the ears in the driver's seat: the world through the car's body (the mixer's cabin) */
   seated = $state(false);
   running = $state(false);
-  /** what the car is doing, for the readouts: km/h, revs and slide as shares, the gear, slip in degrees */
-  readout = $state({ kmh: 0, revs: 0, gear: 1, slipDeg: 0, skid: 0, charge: 0, spark: SPARK_NAME[0] });
+  /** what the car is doing, as words: rounded, so the page wakes only when a figure changes, not every frame */
+  readout = $state({ kmh: 0, revsPct: 0, gear: 1, slipDeg: 0, skidPct: 0, chargePct: 0, spark: SPARK_NAME[0] });
+  /**
+   * The same, unrounded, for the picture (Rig.svelte), which reads it each frame on its own: plain, so writing it
+   * every frame wakes nothing. Revs, skid and charge are shares; slip and the wheel in rad; `travelM` the road run.
+   */
+  live = { kmh: 0, revs: 0, gear: 1, slip: 0, wheel: 0, skid: 0, charge: 0, spark: 0, travelM: 0 };
   /** the keys held, by the game's names (RIG_KEYS) */
   held = $state({ up: false, down: false, left: false, right: false, brake: false });
   /** the sounds as the studio has changed them: the player reads a sound here each time it plays */
@@ -137,6 +144,10 @@ export class CarRig {
     this.type = type;
     const c = this.#car;
     if (c) this.#newCar(c.x, c.z, c.h);
+  }
+
+  setGround(ground) {
+    this.ground = ground;
   }
 
   setSeated(on) {
@@ -220,7 +231,7 @@ export class CarRig {
     this.#placeEars(c);
     this.#engine.update(c, false);
     this.#tyres.update(c, false);
-    this.#read(c);
+    this.#read(c, frameS);
     this.#frame = requestAnimationFrame(t => this.#tick(t));
   }
 
@@ -238,7 +249,7 @@ export class CarRig {
     ears.set(c.x - fx * back, up, c.z - fz * back, fx * back, -up, fz * back);
   }
 
-  #read(c) {
+  #read(c, frameS) {
     const top = topSpeedOf(c);
     const shares = engineShares(
       this.#gearbox,
@@ -253,13 +264,24 @@ export class CarRig {
       wet: c.wet,
       chargeS: c.drift ? c.charge : 0,
     };
+    const l = this.live;
+    l.kmh = Math.abs(c.v) * 3.6;
+    l.revs = shares[GAME_INPUT.REVS];
+    l.gear = this.#gearbox.gear + 1;
+    l.slip = c.slip;
+    l.wheel = c.st;
+    l.skid = tyreSkid(sliding);
+    l.charge = turboCharge(sliding);
+    l.spark = turboSpark(sliding);
+    l.travelM += c.v * frameS;
+    // a $state field set to the value it has wakes nothing, so these wake the page only when a figure changes
     const r = this.readout;
-    r.kmh = Math.abs(c.v) * 3.6;
-    r.revs = shares[GAME_INPUT.REVS];
-    r.gear = this.#gearbox.gear + 1;
-    r.slipDeg = (c.slip * 180) / Math.PI;
-    r.skid = tyreSkid(sliding);
-    r.charge = turboCharge(sliding);
-    r.spark = SPARK_NAME[turboSpark(sliding)];
+    r.kmh = Math.round(l.kmh);
+    r.revsPct = Math.round(l.revs * 100);
+    r.gear = l.gear;
+    r.slipDeg = Math.round((c.slip * 180) / Math.PI);
+    r.skidPct = Math.round(l.skid * 100);
+    r.chargePct = Math.round(l.charge * 100);
+    r.spark = SPARK_NAME[l.spark];
   }
 }

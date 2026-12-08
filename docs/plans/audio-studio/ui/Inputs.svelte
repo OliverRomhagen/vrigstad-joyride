@@ -120,6 +120,7 @@ let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.used
             onpointerdown={hold(pad.name)}
             onpointerup={free(pad.name)}
             onpointercancel={free(pad.name)}
+            onlostpointercapture={free(pad.name)}
           >
             <pad.icon />
           </button>
