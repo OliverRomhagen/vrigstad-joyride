@@ -36,7 +36,7 @@ const BURNOUT_PITCH = 0.6;
 /** What it reads of a car. */
 type TyreCar = Pick<
   Car,
-  'type' | 'v' | 'thr' | 'brk' | 'slip' | 'wet' | 'charge' | 'x' | 'z' | 'h' | 'T' | 'mods' | 'limiterOff'
+  'type' | 'v' | 'thr' | 'brk' | 'slip' | 'wet' | 'drift' | 'charge' | 'x' | 'z' | 'h' | 'T' | 'mods' | 'limiterOff'
 >;
 
 export class TyreSound {
@@ -78,7 +78,8 @@ export class TyreSound {
       sliding.braking = car.brk;
       sliding.slipRad = car.slip;
       sliding.wet = car.wet;
-      sliding.chargeS = car.charge;
+      // the charge stays put after a drift until the next one starts: only a drift on now is charging
+      sliding.chargeS = car.drift ? car.charge : 0;
     }
     const skid = car && !paused ? tyreSkid(sliding) : 0;
     if (this.voice?.isEnding) this.voice = null; // taken for a sound that matters more, or cut with the sound off

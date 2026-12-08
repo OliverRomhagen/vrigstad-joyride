@@ -32,7 +32,7 @@ function stubPlayer() {
 }
 
 const volvo = (
-  more: { v?: number; thr?: number; brk?: boolean; slip?: number; wet?: boolean; charge?: number } = {},
+  more: { v?: number; thr?: number; brk?: boolean; slip?: number; wet?: boolean; drift?: number; charge?: number } = {},
 ) => ({
   type: 'volvo' as const,
   T: specFor('volvo'),
@@ -43,6 +43,7 @@ const volvo = (
   brk: false,
   slip: 0,
   wet: false,
+  drift: 0,
   charge: 0,
   x: 20,
   z: 5,
@@ -201,7 +202,7 @@ describe('TyreSound', () => {
 
   it('swells the screech as a drift charges its mini-turbo, and steps it up at each spark', () => {
     const { player, tyres } = tyresOf();
-    const car = volvo({ v: 20, slip: 0.9, brk: true });
+    const car = volvo({ v: 20, slip: 0.9, brk: true, drift: 1 });
     const last = () => player.started[0].shares.at(-1) as InputShares;
     tyres.update(car, false);
     expect([last()[GAME_INPUT.CHARGE], last()[GAME_INPUT.SPARK]]).toEqual([0, 0]);
@@ -212,5 +213,12 @@ describe('TyreSound', () => {
     car.charge = 3; // past the orange
     tyres.update(car, false);
     expect([last()[GAME_INPUT.CHARGE], last()[GAME_INPUT.SPARK]]).toEqual([1, 1]);
+  });
+
+  it('forgets the charge once the drift is over, though the car still holds it', () => {
+    const { player, tyres } = tyresOf();
+    tyres.update(volvo({ v: 20, brk: true, drift: 0, charge: 3 }), false); // a hard stop after a drift
+    const shares = player.started[0].shares[0];
+    expect([shares[GAME_INPUT.CHARGE], shares[GAME_INPUT.SPARK]]).toEqual([0, 0]);
   });
 });
