@@ -183,6 +183,17 @@ rock is full of, and nobody real. From the `art-director` agent's design.
 
 ![Wagge, Freddie För Tusan and a pensioner](freddie.png)
 
+### Polisen
+
+A faction, not a gang: Konstapel Donk and Konstapel Dunk before the stars (a wink at Kling and Klang),
+Bygdepolisen at one star, Värnamokonstapeln at two, the same in a helmet with a shield at three, Bygdestyrkan for raids,
+Landsfiskalen for unpaid fines, and P-vakten, who wishes he were police. A peaked cap wider than the head and a lime
+vest with blue checks: a pattern, not one colour. Crooked, in the details. Their design, the ladder, the modes and the
+lines are in [police.md](police.md); a review of the whole cast and the hero battle is in [review.md](review.md).
+
+![The police](police.png)
+![The old guard, the raid and the law machine](police-classic.png)
+
 ### Every car, and the game's props
 
 **In context** has a street scene for every car the game has (each GLB in the vehicle registry, and the tractor the
@@ -212,6 +223,9 @@ dark:
 
 ## Turn them yourself
 
+Without a checkout: a PR that has these drafts and a preview (a `feat` title or the `preview` label) carries the
+workbench too, at `workbench/preview.html` under its preview link; the preview's comment links it. With one:
+
 ```sh
 npx vite --config docs/plans/npc-drafts/vite.config.mjs
 ```
@@ -226,7 +240,7 @@ and Freddie's six-shooter, the one raggare who's armed; the night keeper's puffr
 edges.
 
 The weapons come from the weapon drafts (`docs/plans/paintball-pistol/`), which the page imports directly. `?model=` opens one thing (`p:jagare`, `g:epa-girl,epa,epa-kid`, `w:d2`,
-`pelle`), `?armed`, `?side`, `?test=silhouette|gray` and `?edges=bevel` set the switches, and `?yaw=20&pitch=8` holds one view. The
+`pelle`), `?armed`, `?side`, `?test=silhouette|gray` and `?edges=bevel|cut` set the switches, and `?yaw=20&pitch=8` holds one view. The
 page draws them roughly as the game does (the cel shading's bands and ink lines), with its own light.
 
 ## Not done
