@@ -26,13 +26,16 @@ import type { Decal } from './sim/paint-jobs';
 import { accelOf, type CarMods, gripShare, noMods, steerResponseOf, topSpeedOf } from './sim/upgrades';
 import { type CarType, specFor, type VehicleSpec } from './sim/vehicle-spec';
 
+const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
+
 /** The car command's refusals, by the name code matches on. */
 const CAR_REFUSAL = { ONE_PAINT: 'one-paint' } as const; // the type comes in one paint, and that isn't it
 
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
-  PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
+  PARK_CLEAR_M = 2.6, // a parked car stands this clear of any wall
+  PARK_HALF_LENGTH_M = 2.5; // about the longest car's half-length: it can stand across a crossing road's edge
 // The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
 // reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
 // there, so they can't drift apart; the comments here keep the reasons.
@@ -412,12 +415,12 @@ export class Fleet {
   private isClear(x: number, z: number) {
     return !this.cars.some(c => Math.hypot(c.x - x, c.z - z) < SPAWN_CLEAR_M);
   }
-  // (x, z) is on the asphalt of a road other than `own`: the kerb offset only clears the road a car was placed along, not one crossing it
+  // a car at (x, z) reaches onto the asphalt of a road other than `own`: the kerb offset only clears the road a car was placed along, not one crossing it, which a car parked along its street meets end-on
   private onOtherRoad(x: number, z: number, own: RoadLine) {
     let on = false;
-    this.g.roads.forEachSegmentNear(x, z, PARK_CLEAR_M, (ax, az, bx, bz, ri) => {
+    this.g.roads.forEachSegmentNear(x, z, WIDEST_ROAD_M / 2 + PARK_HALF_LENGTH_M, (ax, az, bx, bz, ri) => {
       const road = this.g.roads.lines[ri];
-      if (road !== own && segmentDistance(x, z, ax, az, bx, bz) < ROAD_W[road.c] / 2) on = true;
+      if (road !== own && segmentDistance(x, z, ax, az, bx, bz) < ROAD_W[road.c] / 2 + PARK_HALF_LENGTH_M) on = true;
     });
     return on;
   }
