@@ -660,6 +660,24 @@ describe('your cat and Bulten', () => {
     expect(Math.hypot(t.cat.x - car.x, t.cat.z - car.z)).toBeGreaterThan(1.5);
   });
 
+  it("doesn't run towards him to hide: a car the same way as the dog is no hiding place", () => {
+    const t = yours();
+    t.drive.cars.push({ type: 'volvo', x: 4, z: 0.5, h: 0, v: 0, mode: CarMode.PARKED }); // between the cat and him, a little off
+    for (let i = 0; i < 30; i++) {
+      t.c.scare(DOG);
+      expect(t.cat.state).not.toBe('under');
+      run(t.c, t.player, 10);
+    }
+    t.drive.cars[0]!.x = -4; // the other way: it hides there
+    let hid = false;
+    for (let i = 0; i < 30 && !hid; i++) {
+      t.c.scare(DOG);
+      hid = t.cat.state === 'under';
+      run(t.c, t.player, 10);
+    }
+    expect(hid).toBe(true);
+  });
+
   it("doesn't hide under a car someone drives", () => {
     const t = yours();
     t.drive.cars.push({ type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.AI });
@@ -753,7 +771,7 @@ describe('your cat and Bulten, as the review found', () => {
       run(t.c, t.player, 1);
       t.drive.cars.push(car);
       for (let i = 0; i < 20; i++) {
-        t.c.scare({ x: -6, z: 0 }); // from beyond the car, so it bolts and cowers away from the wall
+        t.c.scare({ x: 0, z: 6 }); // from the south: the car is off to the side, and it bolts and cowers north, clear of the wall
         expect(t.cat.state, `${car.type} at ${car.x}, cat at ${t.cat.x.toFixed(1)}`).not.toBe('under');
         run(t.c, t.player, 10);
       }

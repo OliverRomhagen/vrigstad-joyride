@@ -63,6 +63,7 @@ export const CAT_DOG_PALS = 3;
 const CAT_FEAR_S = 4; // a bark keeps it scared this long (s): crouched behind you, or in the car, until he has been quiet a while
 const CAT_HIDE_CAR_M = 8, // it runs under a parked car closer than this (m), with nothing in the way
   CAT_UNDER_AT_M = 0.3, // close enough to its spot under the car (m)
+  CAT_HIDE_AWAY_COS = 0.5, // nor one towards the dog: only a car more than 60° off his direction, as the cat sees it
   CAT_PEEK_M = 0.85; // its spot: this far from the car's middle, on the side facing the dog, so its head peeks out of most (m)
 const CAT_COWER_M = 0.8, // behind you this far, on your side away from the dog (m)
   CAT_COWER_AT_M = 0.3; // close enough to that spot to crouch there (m)
@@ -443,7 +444,7 @@ export class CatColony {
     k.dog.s = CAT_FEAR_S;
     k.dog.x = from.x;
     k.dog.z = from.z;
-    const car = this.hideCar(k);
+    const car = this.hideCar(k, from);
     // picked at the first bark of a run, even one that finds it busy (mid-hop out of your car, say), so the next keeps to it
     if (!still || (k.dog.fright === CatFright.HIDE && !car && k.state !== 'under')) {
       const r = Math.floor(this.rnd() * (car ? 3 : 2));
@@ -485,14 +486,18 @@ export class CatColony {
     k.dog.chasing = chasing;
   }
 
-  // a parked car near your cat to hide under, with nothing in the way of the run there
-  private hideCar(k: Cat) {
+  // a parked car near your cat to hide under, not towards the dog at `from`, with nothing in the way of the run there
+  private hideCar(k: Cat, from: Point) {
     let best: CatCar | null = null,
       bd = CAT_HIDE_CAR_M;
+    const fx = from.x - k.x,
+      fz = from.z - k.z,
+      fd = Math.hypot(fx, fz) || 1;
     for (const c of this.g.cars) {
       const d = Math.hypot(c.x - k.x, c.z - k.z);
       if (
         d < bd &&
+        ((c.x - k.x) * fx + (c.z - k.z) * fz) / ((d || 1) * fd) < CAT_HIDE_AWAY_COS &&
         Math.abs(c.v) < STILL_MS &&
         (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) &&
         this.clearWay(k, c)
