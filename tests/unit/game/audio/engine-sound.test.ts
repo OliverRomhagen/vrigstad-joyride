@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRANK_S, EngineSound } from '#game/audio/engine-sound';
+import { CRANK_S, EngineSound, KEY_TURNS_AFTER_S } from '#game/audio/engine-sound';
 import { Mixer } from '#game/audio/mixer.svelte';
 import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
@@ -68,8 +68,10 @@ function engineOf() {
     x => x / 10,
     () => clock.s,
   );
-  // gets into `car` and waits out the starter, so the engine's loop is playing
+  // gets into `car`, waits for the key and the starter, so the engine's loop is playing
   const start = (car: Parameters<EngineSound['update']>[0]) => {
+    engine.update(car, false);
+    clock.s += KEY_TURNS_AFTER_S;
     engine.update(car, false);
     clock.s += CRANK_S;
     engine.update(car, false);
@@ -115,8 +117,10 @@ describe('EngineSound', () => {
   });
 
   it('lets go of the starter when you get out before it caught', () => {
-    const { player, engine } = engineOf();
+    const { player, clock, engine } = engineOf();
     const volvo = car('volvo');
+    engine.update(volvo, false);
+    clock.s += KEY_TURNS_AFTER_S;
     engine.update(volvo, false);
     engine.update(null, false, volvo);
     expect(player.started.map(v => [v.id, v.stopped])).toEqual([
@@ -126,18 +130,43 @@ describe('EngineSound', () => {
   });
 
   it('starts the loop at once when the starter didn’t play', () => {
-    const { player, engine } = engineOf();
-    player.refuses = true; // inside its cooldown, say
+    const { player, clock, engine } = engineOf();
     const volvo = car('volvo');
+    engine.update(volvo, false);
+    clock.s += KEY_TURNS_AFTER_S;
+    player.refuses = true; // inside its cooldown, say
     engine.update(volvo, false);
     player.refuses = false;
     for (let frame = 0; frame < 30; frame++) engine.update(volvo, false);
     expect(player.started.map(v => v.id)).toEqual(['engine-volvo']);
   });
 
+  it('turns the key once the door has shut', () => {
+    const { player, clock, engine } = engineOf();
+    const volvo = car('volvo');
+    engine.update(volvo, false);
+    clock.s += KEY_TURNS_AFTER_S / 2;
+    engine.update(volvo, false);
+    expect(player.started).toEqual([]);
+    clock.s += KEY_TURNS_AFTER_S / 2;
+    engine.update(volvo, false);
+    expect(player.started.map(v => v.id)).toEqual(['engine-start']);
+  });
+
+  it('starts the engine at once, with no starter, when you drive off before the key is turned', () => {
+    const { player, engine } = engineOf();
+    const volvo = car('volvo');
+    engine.update(volvo, false);
+    volvo.thr = 1;
+    engine.update(volvo, false);
+    expect(player.started.map(v => v.id)).toEqual(['engine-volvo']);
+  });
+
   it('cranks the starter before the loop, and catches at once when you touch the throttle', () => {
     const { player, clock, engine } = engineOf();
     const volvo = car('volvo');
+    engine.update(volvo, false);
+    clock.s += KEY_TURNS_AFTER_S;
     engine.update(volvo, false);
     clock.s += CRANK_S / 2;
     engine.update(volvo, false);
