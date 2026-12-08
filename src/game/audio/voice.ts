@@ -69,6 +69,8 @@ interface Built {
    * nothing when the knob is an ordinary parameter
    */
   set?(knob: Knob, value: number, at: number): boolean | undefined;
+  /** follows a choice the module now holds (a wave, a filter's type) at `at`; true when it is heard at once */
+  choose?(at: number): boolean;
 }
 
 export interface VoiceDeps {
@@ -110,11 +112,11 @@ export class Voice {
     this.output = this.ctx.createGain();
     this.output.gain.value = gainOf(patch.mix.gainDb);
     this.output.connect(destination);
-    for (const [name, mod] of Object.entries(modules)) this.built.set(name, this.build(mod));
+    for (const [name, mod] of Object.entries(modules)) this.built.set(name, this.build(name, mod));
     this.wire(this.built);
   }
 
-  private build(mod: Module): Built {
+  private build(name: string, mod: Module): Built {
     const { ctx } = this;
     const value = (knob: Knob) => knobValue(mod, knob);
     switch (mod.kind) {
@@ -132,6 +134,10 @@ export class Voice {
           set: (knob, _value, at) => {
             if (knob !== KNOB.DETUNE_CENTS && knob !== KNOB.RATIO) return undefined;
             osc.detune.setTargetAtTime(value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO)), at, GLIDE_S);
+            return true;
+          },
+          choose: () => {
+            osc.type = mod.wave;
             return true;
           },
         };
@@ -163,6 +169,14 @@ export class Voice {
             filter.Q.setTargetAtTime(webAudioQ(mod.type, q), at, GLIDE_S);
             return true;
           },
+          // a band-pass reads its q as it is and the others in dB, so the q is written again in the new type's unit,
+          // unless an input gives it
+          choose: at => {
+            filter.type = mod.type;
+            if (!this.replaced.has(`${name}.${KNOB.Q}`))
+              filter.Q.setTargetAtTime(webAudioQ(mod.type, value(KNOB.Q)), at, GLIDE_S);
+            return true;
+          },
         };
       }
       case KIND.ENVELOPE: {
@@ -184,14 +198,29 @@ export class Voice {
         depth.gain.value = value(KNOB.DEPTH);
         osc.connect(depth);
         this.sources.push({ node: osc });
-        return { out: depth, params: { [KNOB.RATE_HZ]: osc.frequency, [KNOB.DEPTH]: depth.gain } };
+        return {
+          out: depth,
+          params: { [KNOB.RATE_HZ]: osc.frequency, [KNOB.DEPTH]: depth.gain },
+          choose: () => {
+            osc.type = mod.wave;
+            return true;
+          },
+        };
       }
       case KIND.INPUT: {
         const source = ctx.createConstantSource();
         source.offset.value = mapInput(mod, 0);
         this.sources.push({ node: source });
         this.inputs.push({ mod, value: source.offset });
-        return { out: source, params: {} };
+        return {
+          out: source,
+          params: {},
+          // which value from the game, or its curve: where the game's values land moves with it
+          choose: () => {
+            this.setInputs(this.lastShares);
+            return true;
+          },
+        };
       }
       case KIND.DELAY: {
         // the sound itself and its echo side by side; the echo feeds back into itself through a gain, a loop Web
@@ -304,11 +333,14 @@ export class Voice {
     return this.stopping || this.over;
   }
 
-  /** Lets a loop's envelopes fall, and ends it when they have. A one-shot ends by itself. */
-  stop() {
+  /**
+   * Lets a loop's envelopes fall, now or at `at` on the audio clock, and ends it when they have. A one-shot ends by
+   * itself.
+   */
+  stop(at = this.ctx.currentTime) {
     if (!this.patch.isLoop || this.stopping) return;
     this.stopping = true;
-    const now = this.ctx.currentTime;
+    const now = Math.max(at, this.ctx.currentTime);
     let longestS = MIN_RELEASE_S;
     for (const { mod, shape, beginsS, topS } of this.envelopes) {
       const releaseS = Math.max(knobValue(mod, KNOB.RELEASE_S), MIN_RELEASE_S);
@@ -375,6 +407,27 @@ export class Voice {
     const param = built.params[knob];
     if (!param) return false;
     param.setTargetAtTime(value, now, GLIDE_S);
+    return true;
+  }
+
+  /**
+   * Changes one choice while it plays (`field` as the module names it: an oscillator's or an LFO's `wave`, a filter's
+   * `type`, an input's `input` or `curve`). True when it is heard at once; false when only the next play has it (a
+   * noise's colour, whose buffer is picked as the voice is built), or the module has no such choice or option.
+   */
+  setChoice(name: string, field: string, value: string): boolean {
+    const mod = this.modules[name];
+    const built = this.built.get(name);
+    const spec = mod && Object.values(MODULE_KINDS[mod.kind].choices).find(c => c.field === field);
+    if (!mod || !built || !spec?.options.includes(value)) return false;
+    (mod as unknown as Record<string, string>)[field] = value;
+    return built.choose?.(this.ctx.currentTime) ?? false;
+  }
+
+  /** Moves its loudness in the mix while it plays, in dB; false once it is on its way out, whose fade it keeps. */
+  setLevel(db: number): boolean {
+    if (this.isEnding) return false;
+    this.output.gain.setTargetAtTime(gainOf(db), this.ctx.currentTime, GLIDE_S);
     return true;
   }
 
