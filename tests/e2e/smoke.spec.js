@@ -1000,12 +1000,13 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?dev');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote');
+    expect(await state(page)).toMatchObject({ devcon: true });
     const run = async line => {
       await page.keyboard.type(line);
       await page.keyboard.press('Enter');
       return page.locator('#devcon li').last();
     };
-    await run('kr 500');
+    await expect(await run('kr 500')).toHaveText('Wallet: 700 riksdaler.');
     await run('mynt'); // 200 + 500 + 1 000 kr
     await expect(page.locator('#kr')).toHaveText('1 700 riksdaler');
     const line = page.locator('#devcon input');
@@ -1094,7 +1095,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // A test of its own: the console test above is near its time limit in CI, and this one loads the page a second time.
+  // A test of its own: this one loads the page a second time.
   test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
