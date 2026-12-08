@@ -151,7 +151,9 @@ Shared agents (`.claude/agents/`) and skills (`.claude/skills/`) come with the r
 | `art-director` | One look and one concept for models and props: the shared thread, a set's tiers, the detail that makes a model fun |
 | `technical-artist` | Rendering styles, post-processing, effects, model and texture budgets |
 | `ux-designer`, `ui-programmer`, `accessibility-specialist` | Flows, controls and the HUD; reviewing UI code; barriers for disabled players |
+| `audio-director` | One sound for the game: what each sound means, the loudness and priority ladder, voices and music in our own style |
 | `sound-designer` | Specifying sounds and the mix before they're made |
+| `webaudio-specialist` | Web Audio code: the context on Start and on iOS, clicks, voices, panning, a phone's cost; its traps are in [docs/webaudio.md](docs/webaudio.md) |
 | `network-programmer`, `security-engineer` | Multiplayer sync; strings into HTML, saved data, CI permissions, privacy |
 | `/playtest-report` | Turning playtest notes on a preview into one shape |
 | `/test-flakiness` | Flaky or slow smoke tests in CI |
