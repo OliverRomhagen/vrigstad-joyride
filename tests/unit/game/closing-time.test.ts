@@ -41,9 +41,13 @@ describe('closing time', () => {
     expect(t.said).toEqual([]);
   });
 
-  it('gets angrier every 12 s, then keeps to its furious lines', () => {
+  it('gets angrier every 12 s, every 6 s once he has lost his patience, then keeps to its furious lines', () => {
     const t = closingTime();
-    t.run(12 * 10);
+    t.run(36 + 1); // at 0, 12, 24 and 36 s
+    expect(t.said).toEqual(LEAVE_LINES.slice(0, 4));
+    t.run(18); // then at 42, 48 and 54 s: his count to three within a minute
+    expect(t.said).toEqual(LEAVE_LINES);
+    t.run(18);
     expect(t.said).toEqual([...LEAVE_LINES, ...LEAVE_LINES.slice(-3)]);
   });
 
