@@ -35,6 +35,29 @@ export function rollTakeWithFactors(patch, rnd = Math.random) {
 }
 
 /**
+ * Moves what plays `played` to sound as `patch`, choice by choice and knob by knob, then its level. `to` is a voice, or
+ * the game's player for every playing voice of one sound. False when it has to start again instead: the wires or the
+ * modules differ, or a change is only read as a sound starts.
+ */
+export function followPatch(to, played, patch) {
+  if (played.isLoop !== patch.isLoop || JSON.stringify(played.wires) !== JSON.stringify(patch.wires)) return false;
+  if (Object.keys(played.modules).length !== Object.keys(patch.modules).length) return false;
+  for (const [name, m] of Object.entries(patch.modules)) {
+    const was = played.modules[name];
+    if (!was || was.kind !== m.kind) return false;
+    const kind = MODULE_KINDS[m.kind];
+    for (const { field } of Object.values(kind.choices))
+      if (m[field] !== was[field] && !to.setChoice(name, field, m[field])) return false;
+    for (const knob of Object.keys(kind.knobs)) {
+      const value = knobValue(m, knob);
+      if (value !== knobValue(was, knob) && !to.setKnob(name, knob, value)) return false;
+    }
+  }
+  if (played.mix.gainDb !== patch.mix.gainDb) to.setLevel(patch.mix.gainDb);
+  return true;
+}
+
+/**
  * a soft clip: straight up to this level, then rounded off so nothing passes 1. Not Web Audio's compressor, which in
  * Chrome cut a 50 ms click to a third even below its threshold: here a short sound plays as loud as it is.
  */

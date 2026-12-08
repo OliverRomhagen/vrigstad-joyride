@@ -21,6 +21,7 @@ import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 import X from '@lucide/svelte/icons/x';
 import { BOARDS } from '../boards.js';
 import { GUIDE, GUIDE_PART } from '../guide.js';
+import { RIG_KEYS } from '../rig.svelte.js';
 import { SIMPLE_BOARDS } from '../simple.js';
 import { CONTROL_STYLE, KEYS, MODE, SAVED, SIDE } from '../studio.svelte.js';
 import Board from './Board.svelte';
@@ -86,14 +87,25 @@ let fit = $derived.by(() => {
   return Math.min(1, (height - 2 * MARGIN_PX - edge) / PHONE.H, (room - edge) / PHONE.W);
 });
 
+/** Drive's pedals, or the car rig's keys; true when the key was the rig's, so the studio's own keys leave it alone */
 function pedalKey(e, down) {
-  const which = PEDAL_KEYS[e.key.toLowerCase()];
-  if (!which || e.repeat || isTyping(e)) return;
-  studio.pedal(which, down);
+  if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return false;
+  const key = e.key.toLowerCase();
+  if (studio.rig.running && Object.hasOwn(RIG_KEYS, key)) {
+    // Space would otherwise play or stop, or click the focused button
+    e.preventDefault();
+    studio.rig.key(RIG_KEYS[key], down);
+    return true;
+  }
+  const which = PEDAL_KEYS[key];
+  if (which && !e.repeat) studio.pedal(which, down);
+  return false;
 }
 /** the guide: the notes for the open tab, and the part pointed at or focused, whose note lights */
 let guide = $derived(
-  GUIDE.filter(part => part.modes.includes(studio.mode) && (!part.needsInputs || studio.usedInputs.length)),
+  GUIDE.filter(
+    part => part.modes.includes(studio.mode) && (!part.needsInputs || studio.usedInputs.length || studio.rig.running),
+  ),
 );
 let guidePart = $state(null);
 /** the lit note scrolls into the guide's view when the list is longer than the card */
@@ -151,10 +163,10 @@ const selectAll = el => {
   bind:innerWidth={width}
   bind:innerHeight={height}
   onkeydown={e => {
-    pedalKey(e, true);
-    studioKey(e);
+    if (!pedalKey(e, true)) studioKey(e);
   }}
   onkeyup={e => pedalKey(e, false)}
+  onblur={() => studio.rig.letGo()}
 />
 
 <div id="stage" class={{ phone }} style="--fit: {fit}">
@@ -417,7 +429,7 @@ const selectAll = el => {
         <Mix {studio} />
       {/if}
       <Context {studio} />
-      {#if studio.usedInputs.length}
+      {#if studio.usedInputs.length || studio.rig.running}
         <Inputs {studio} />
       {/if}
       <Strip

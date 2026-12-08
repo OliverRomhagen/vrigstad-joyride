@@ -435,6 +435,59 @@ svg.lucide {
   font-size: 12px;
 }
 
+/* the car rig: its car, ground and ears in a row that wraps, then what the car is doing as small readouts */
+.rig {
+  display: grid;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+.rig-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.rig-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.rig .input-grid {
+  padding: 0;
+}
+.rig-read {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+.rig-read div {
+  display: flex;
+  gap: 6px;
+}
+.rig-read dt {
+  color: var(--dim);
+}
+.drawer .rig-short {
+  display: inline;
+}
+.rig-read dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* the phone's drawer has half the screen: the car, the ground and the ears in one row, the car's speed, gear and
+   slide only, and no keys to name */
+.rig-short,
+.drawer .rig-long,
+.drawer .rig-pick span,
+.drawer .rig-read .more,
+.drawer .rig-keys {
+  display: none;
+}
+
 /* ---------- the rack: modules in signal order ---------- */
 .rack {
   flex: 1;

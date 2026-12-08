@@ -54,7 +54,7 @@ export const GUIDE = [
     modes: ALL,
     needsInputs: true,
     title: 'Game inputs',
-    text: 'For a sound that follows the game, as the engine does: move revs, throttle and speed by hand, or pick Drive and hold W.',
+    text: 'For a sound that follows the game, as the engine does: move revs, throttle and speed by hand, pick Drive and hold W, or pick Car rig to drive the game’s own car with all its sounds, W A S D and Space.',
   },
   {
     id: GUIDE_PART.SECTIONS,

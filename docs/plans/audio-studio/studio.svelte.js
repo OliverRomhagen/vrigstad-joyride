@@ -19,7 +19,8 @@ import {
   taperFor,
   toShare,
 } from './logic.js';
-import { Player, patchLength, rollTakeWithFactors } from './player.js';
+import { followPatch, Player, patchLength, rollTakeWithFactors } from './player.js';
+import { CarRig } from './rig.svelte.js';
 import { deleteSequence, deleteSound, listSequences, listSounds, saveSequence, saveSound } from './saved.js';
 import { buildSimplePatch, isSectionOff, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
@@ -289,6 +290,8 @@ export class Studio {
   #lastFrame = 0;
   /** a knob moved that the playing loop couldn't follow: it starts again when the knob is let go */
   #pendingRestart = false;
+  /** the car rig: the game's own car, its engine and tyres, driven from the keys (rig.svelte.js) */
+  rig = new CarRig();
 
   constructor() {
     this.loadBoard(SIMPLE_BOARDS[0].id);
@@ -353,7 +356,7 @@ export class Studio {
    * one Play/Stop button stops it then; otherwise it plays. A single one-shot ends by itself, so it never counts
    */
   get sounding() {
-    return this.looping || this.repeat || this.seqPlaying || this.takeNow >= 0 || this.bedPlaying;
+    return this.looping || this.repeat || this.seqPlaying || this.takeNow >= 0 || this.bedPlaying || this.rig.running;
   }
   /** the deck's Play/Stop button, and Space: stops what goes on until Stop, or plays */
   playStop() {
@@ -518,6 +521,11 @@ export class Studio {
     return this.player;
   }
   play() {
+    if (this.rig.running && this.rigSoundId) {
+      // the rig plays it already: the deck's voice would play it twice
+      this.status = 'The car rig plays this sound: drive to hear it, and turn its knobs as you go.';
+      return;
+    }
     this.#ensurePlayer();
     this.#startBed();
     this.meterEpoch++;
@@ -731,6 +739,7 @@ export class Studio {
     this.stopAll();
     this.stopSequence();
     this.#stopBed();
+    this.setRig(false);
     this.status = 'Stopped.';
   }
 
@@ -870,20 +879,7 @@ export class Studio {
     const played = this.#voicePatch;
     if (!v || !played || !this.looping) return true;
     const patch = $state.snapshot(this.patch);
-    if (played.isLoop !== patch.isLoop || JSON.stringify(played.wires) !== JSON.stringify(patch.wires)) return false;
-    for (const [name, m] of Object.entries(patch.modules)) {
-      const was = played.modules[name];
-      if (!was || was.kind !== m.kind) return false;
-      const kind = MODULE_KINDS[m.kind];
-      for (const { field } of Object.values(kind.choices))
-        if (m[field] !== was[field] && !v.setChoice(name, field, m[field])) return false;
-      for (const knob of Object.keys(kind.knobs)) {
-        const value = knobValue(m, knob);
-        if (value !== knobValue(was, knob) && !v.setKnob(name, knob, value)) return false;
-      }
-    }
-    if (Object.keys(played.modules).length !== Object.keys(patch.modules).length) return false;
-    v.setLevel(patch.mix.gainDb);
+    if (!followPatch(v, played, patch)) return false;
     this.#voicePatch = patch;
     return true;
   }
@@ -1385,6 +1381,7 @@ export class Studio {
     this.voice?.setInputs($state.snapshot(this.inputs));
   }
   setDriving(on) {
+    this.setRig(false);
     this.driving = on;
     this.pedals = { gas: false, brake: false, slide: false };
     this.#lastFrame = 0;
@@ -1400,6 +1397,29 @@ export class Studio {
     this.ground = ground;
     for (const [each, input] of Object.entries(GROUND_INPUT)) this.inputs[input] = each === ground ? 1 : 0;
     this.voice?.setInputs($state.snapshot(this.inputs));
+  }
+  /**
+   * the car rig on or off, in place of Drive's stand-in: the deck's own voice stops, as the rig plays the car's sounds
+   * and would be heard twice; the rig's mix goes through the page's meter and volume
+   */
+  setRig(on) {
+    if (on === this.rig.running) return;
+    if (!on) {
+      this.rig.stop();
+      this.status = 'The car rig is parked.';
+      return;
+    }
+    this.setDriving(false);
+    this.stopAll();
+    const player = this.#ensurePlayer();
+    this.rig.start(player.ctx, player.bus);
+    this.meterEpoch++;
+    this.status = 'Car rig: W and S drive, A and D steer, Space brakes; brake and steer at speed to drift.';
+  }
+  /** the open sound's id in the game, when the rig plays it: a game sound, or a saved sound made from one */
+  get rigSoundId() {
+    if (this.rig.plays(this.boardId)) return this.boardId;
+    return this.originId && this.rig.plays(this.originId) ? this.originId : null;
   }
   #driveFrame(now) {
     if (!this.driving) return;

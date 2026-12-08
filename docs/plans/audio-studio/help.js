@@ -30,7 +30,7 @@ export const HELP = {
   },
   inputs: {
     label: 'the game inputs',
-    html: 'Values the game sends the sound every frame, each from 0 to 100 %: how fast the engine turns (revs), how far the pedal is down (throttle), the speed and the damage. Move a slider to hear the sound follow it, or pick <b>Drive</b> and hold W (or the button) to accelerate through the gears, and S to brake.',
+    html: 'Values the game sends the sound every frame, each from 0 to 100 %: how fast the engine turns (revs), how far the pedal is down (throttle), the speed and the damage. Move a slider to hear the sound follow it, or pick <b>Drive</b> and hold W (or the button) to accelerate through the gears, and S to brake. <b>Car rig</b> drives the game’s own car instead, its engine and tyres together as the game plays them: W and S for the throttle and reverse, A and D to steer, Space to brake (brake and steer at speed to drift). Turning the open engine’s or the tyres’ knobs changes what the car plays at once. <b>Chase</b> hears it from behind, as the camera does; <b>Driver’s seat</b> from inside, through the car’s body.',
   },
   wiring: {
     label: 'how to wire',

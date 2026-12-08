@@ -1,15 +1,20 @@
 <!--
   The values the game would send the sound each frame, as sliders, or driven by a pretend car: hold the button or W
   to accelerate through the gears, S to brake, D to slide the tyres on the ground picked. What Drive doesn't move
-  (damage, the ground, a slide's character) stays a slider.
+  (damage, the ground, a slide's character) stays a slider. The car rig drives the game's own car instead, with all
+  its sounds at once (Rig.svelte).
 -->
 <script>
+import ArrowDown from '@lucide/svelte/icons/arrow-down';
+import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Gauge from '@lucide/svelte/icons/gauge';
 import OctagonMinus from '@lucide/svelte/icons/octagon-minus';
 import Waves from '@lucide/svelte/icons/waves';
 import { GUIDE_PART } from '../guide.js';
 import { GAME_INPUT } from '../kinds.js';
 import { DRIVE, DRIVEN_INPUTS, GROUND_INPUT } from '../studio.svelte.js';
+import Rig from './Rig.svelte';
 import Strip from './Strip.svelte';
 
 let { studio } = $props();
@@ -27,6 +32,20 @@ const press = which => e => {
   studio.pedal(which, true);
 };
 const lift = which => () => studio.pedal(which, false);
+/** the rig's keys held by the pointer, by the game's names */
+const hold = name => e => {
+  e.currentTarget.setPointerCapture(e.pointerId);
+  studio.rig.key(name, true);
+};
+const free = name => () => studio.rig.key(name, false);
+/** the rig's touch keys: on a phone they are the only way to drive it */
+const RIG_PADS = [
+  { name: 'left', label: 'Left', icon: ChevronLeft },
+  { name: 'right', label: 'Right', icon: ChevronRight },
+  { name: 'up', label: 'Gas', icon: Gauge, primary: true },
+  { name: 'down', label: 'Reverse', icon: ArrowDown },
+  { name: 'brake', label: 'Brake', icon: OctagonMinus },
+];
 /** the patch slides its tyres, and reads which ground they are on */
 let slides = $derived(studio.usedInputs.includes(GAME_INPUT.SKID));
 let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.usedInputs.includes(input)));
@@ -40,35 +59,74 @@ let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.used
   class={['inputs', { following: studio.driving }]}
 >
   {#snippet summary()}
-    {studio.usedInputs.map(n => `${n} ${text(n)}`).join(' · ')}
+    {#if studio.rig.running}
+      {studio.rig.type} · {Math.round(studio.rig.readout.kmh)} km/h · gear {studio.rig.readout.gear}
+    {:else}
+      {studio.usedInputs.map(n => `${n} ${text(n)}`).join(' · ')}
+    {/if}
   {/snippet}
   {#snippet tools()}
     <span class="seg">
-      <button type="button" aria-pressed={!studio.driving} onclick={() => studio.setDriving(false)}>Sliders</button>
+      <button
+        type="button"
+        aria-pressed={!studio.driving && !studio.rig.running}
+        onclick={() => studio.setDriving(false)}
+      >
+        Sliders
+      </button>
       <button type="button" aria-pressed={studio.driving} onclick={() => studio.setDriving(true)}>Drive</button>
+      <button
+        type="button"
+        aria-pressed={studio.rig.running}
+        title="Drive the game’s own car, all its sounds at once"
+        onclick={() => studio.setRig(true)}
+      >
+        Car rig
+      </button>
     </span>
   {/snippet}
-  <div class="input-grid">
-    {#each studio.usedInputs as name (name)}
-      <div class="cell">
-        <div class="cell-top"><label for="{uid}-{name}">{name}</label><span>{text(name)}</span></div>
-        <input
-          id="{uid}-{name}"
-          type="range"
-          min="0"
-          max="100"
-          value={Math.round(studio.inputs[name] * 100)}
-          style="--p: {studio.inputs[name]}"
-          aria-valuetext={text(name)}
-          disabled={studio.driving && DRIVEN_INPUTS.includes(name)}
-          oninput={e => studio.setInput(name, Number(e.currentTarget.value) / 100)}
-        >
-      </div>
-    {/each}
-  </div>
+  {#if studio.rig.running}
+    <Rig {studio} />
+  {:else}
+    <div class="input-grid">
+      {#each studio.usedInputs as name (name)}
+        <div class="cell">
+          <div class="cell-top"><label for="{uid}-{name}">{name}</label><span>{text(name)}</span></div>
+          <input
+            id="{uid}-{name}"
+            type="range"
+            min="0"
+            max="100"
+            value={Math.round(studio.inputs[name] * 100)}
+            style="--p: {studio.inputs[name]}"
+            aria-valuetext={text(name)}
+            disabled={studio.driving && DRIVEN_INPUTS.includes(name)}
+            oninput={e => studio.setInput(name, Number(e.currentTarget.value) / 100)}
+          >
+        </div>
+      {/each}
+    </div>
+  {/if}
   {#snippet foot()}
     <!-- the pedals stay when the strip is folded: on a phone they are the only way to drive -->
-    {#if studio.driving}
+    {#if studio.rig.running}
+      <div class="drive">
+        {#each RIG_PADS as pad (pad.name)}
+          <button
+            class={['btn', { primary: pad.primary, held: studio.rig.held[pad.name] }]}
+            type="button"
+            aria-label={pad.label}
+            title={pad.label}
+            onpointerdown={hold(pad.name)}
+            onpointerup={free(pad.name)}
+            onpointercancel={free(pad.name)}
+          >
+            <pad.icon />
+          </button>
+        {/each}
+        <span class="rig-keys">or W S A D, Space to brake</span>
+      </div>
+    {:else if studio.driving}
       <div class="drive">
         <button
           class={['btn primary', { held: studio.pedals.gas }]}
