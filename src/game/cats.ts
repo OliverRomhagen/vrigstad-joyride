@@ -443,7 +443,7 @@ export class CatColony {
     k.dog.z = from.z;
     const car = this.hideCar(k);
     // picked at the first bark of a run, even one that finds it busy (mid-hop out of your car, say), so the next keeps to it
-    if (!still || (k.dog.fright === CatFright.HIDE && !car)) {
+    if (!still || (k.dog.fright === CatFright.HIDE && !car && !k.ride && !k.hop)) {
       const r = Math.floor(this.rnd() * (car ? 3 : 2));
       k.dog.fright = r === 0 ? CatFright.BOLT : r === 1 ? CatFright.COWER : CatFright.HIDE;
     }

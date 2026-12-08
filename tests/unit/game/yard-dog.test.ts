@@ -560,6 +560,8 @@ describe('Bulten and your cat', () => {
     expect(t.d.dog.speed).toBe(0);
     expect(t.d.dog.wagging).toBe(true);
     expect(t.plays).toEqual([]);
+    t.run(4); // and the sniff takes its own time, not the time he'd give pushing at the fence
+    expect(t.d.dog.mode).not.toBe(DogMode.SNIFF);
   });
 
   it('trots up to a friend before the game starts', () => {
