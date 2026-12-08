@@ -80,6 +80,14 @@ describe('TyreSound', () => {
     expect(player.started[0].stopped).toBe(true);
   });
 
+  it('squeals in a burnout at the pitch of spinning wheels, though the car stands still', () => {
+    const { player, tyres } = tyresOf();
+    tyres.update(volvo({ thr: 1 }), false);
+    expect(player.started).toEqual([]); // floored without the brake
+    tyres.update(volvo({ thr: 1, brk: true }), false);
+    expect(player.started[0].shares[0]).toEqual({ [GAME_INPUT.SKID]: 1, [GAME_INPUT.SPEED]: 0.6 });
+  });
+
   it('keeps squealing a little under where it started, so it doesn’t stutter at the edge', () => {
     const { player, tyres } = tyresOf();
     const slide = (skid: number) => volvo({ v: 20, slip: 0.06 + skid * 0.54 });

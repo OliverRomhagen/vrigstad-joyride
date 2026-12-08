@@ -271,8 +271,9 @@ what is near, and a short tail, would be the next step.
 ## Tyres
 
 The tyres of the car you drive squeal as they slide (`src/game/sim/sounds/tyres.ts`, `src/game/audio/tyre-sound.ts`):
-sideways in a drift, under the brake from speed, and spinning as the car is floored from a standstill. One number, how
-hard they slide, sets how loud it is, and the speed sets its pitch. The sound is noise through narrow bands, not a
+sideways in a drift, under the brake from speed, and in a burnout, the throttle down against the brake at a standstill.
+One number, how hard they slide, sets how loud it is, and the hardest slides add a thin screech on top that swells in
+after the squeal. The speed sets its pitch, and in a burnout the spinning wheels do. The sound is noise through narrow bands, not a
 tone: a squeal that wanders, as rubber does. It starts as the slide does and dies away as the tyres grip, so it holds
 no voice while they do. It is heard from the rear wheels. In water there is none.
 

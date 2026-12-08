@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
-import { type Sliding, tyreSkid, tyres } from '#game/sim/sounds/tyres';
+import { burnout, type Sliding, tyreSkid, tyres } from '#game/sim/sounds/tyres';
 
 const car = (more: Partial<Sliding> = {}): Sliding => ({
   speedMs: 0,
@@ -33,11 +33,14 @@ describe('tyreSkid', () => {
     expect(tyreSkid(car({ speedMs: 15, slipRad: 0.9, braking: true }))).toBe(1);
   });
 
-  it('spins the wheels when floored from a standstill, fading as the car gathers speed', () => {
-    expect(tyreSkid(car({ throttle: 1, speedMs: 1 }))).toBeCloseTo(0.4, 6);
-    expect(tyreSkid(car({ throttle: -1, speedMs: 2.5 }))).toBeCloseTo(0.25, 6); // in reverse too
-    expect(tyreSkid(car({ throttle: 1, speedMs: 5 }))).toBe(0);
-    expect(tyreSkid(car({ throttle: 0.6, speedMs: 1 }))).toBe(0); // pulling away gently
+  it('spins the wheels against the brake in a burnout, harder the more throttle, and only near a standstill', () => {
+    expect(tyreSkid(car({ braking: true, throttle: 1 }))).toBe(1);
+    expect(tyreSkid(car({ braking: true, throttle: 0.75 }))).toBeCloseTo(0.5, 6);
+    expect(tyreSkid(car({ braking: true, throttle: 0.5 }))).toBe(0);
+    expect(tyreSkid(car({ braking: true, throttle: 1, speedMs: 2.5 }))).toBeCloseTo(0.5, 6); // still rolling to a stop
+    expect(tyreSkid(car({ braking: true, throttle: -1, speedMs: 2 }))).toBe(0); // reverse while rolling is braking
+    expect(tyreSkid(car({ throttle: 1, speedMs: 1 }))).toBe(0); // flooring it without the brake only pulls away
+    expect(burnout(car({ braking: true, throttle: 1, speedMs: 30 }))).toBe(0);
   });
 
   it('makes no sound in water', () => {
