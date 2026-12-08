@@ -138,4 +138,12 @@ describe('EngineSound', () => {
     engine.update(car('volvo'), false);
     expect(mixer.buses[BUS.ENGINE].muted).toBe(false);
   });
+
+  it('leaves a mute from elsewhere alone while the pause doesn’t change', () => {
+    const { mixer, engine } = engineOf();
+    engine.update(car('volvo'), false);
+    mixer.buses[BUS.ENGINE].muted = true; // muted from the console, say
+    engine.update(car('volvo'), false);
+    expect(mixer.buses[BUS.ENGINE].muted).toBe(true);
+  });
 });

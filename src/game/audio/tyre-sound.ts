@@ -10,6 +10,9 @@ import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
 
+/** frames to wait before asking again for a squeal the player wouldn't start (sound off, the voices full) */
+const RETRY_FRAMES = 30;
+
 /** the squeal starts from this much slide, and stops under that much: apart, so it doesn't stutter at the edge */
 const START_SKID = 0.08;
 const STOP_SKID = 0.03;
@@ -24,6 +27,7 @@ type TyreCar = Pick<Car, 'type' | 'v' | 'thr' | 'brk' | 'slip' | 'wet' | 'x' | '
 
 export class TyreSound {
   private voice: PlayingSound | null = null;
+  private retryIn = 0;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false };
   private readonly shares: InputShares = { [GAME_INPUT.SKID]: 0, [GAME_INPUT.SPEED]: 0 };
@@ -49,6 +53,7 @@ export class TyreSound {
     if (!car || skid < (this.voice ? STOP_SKID : START_SKID)) {
       this.voice?.stop();
       this.voice = null;
+      this.retryIn = 0;
       return;
     }
     const { at, shares } = this;
@@ -65,6 +70,9 @@ export class TyreSound {
     if (this.voice) {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
-    } else this.voice = this.player.play(TYRES, shares, at);
+    } else if (--this.retryIn <= 0) {
+      this.voice = this.player.play(TYRES, shares, at);
+      if (!this.voice) this.retryIn = RETRY_FRAMES;
+    }
   }
 }

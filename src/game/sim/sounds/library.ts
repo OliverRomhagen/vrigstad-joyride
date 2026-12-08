@@ -1,6 +1,6 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
-import type { CarType } from '../vehicle-spec';
+import type { CarType } from '#game/sim/vehicle-spec';
 import { engine } from './engine';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';

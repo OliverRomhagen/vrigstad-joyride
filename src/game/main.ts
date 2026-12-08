@@ -731,14 +731,14 @@ const engineSound = new EngineSound(sounds, mixer, groundAt);
 { const place = new URLSearchParams(location.search).get('place'); sounds.placing = place === PlaceSetting.OFF || place === PlaceSetting.HRTF ? place : null; }
 const _look = new THREE.Vector3();
 loop.addFrameUpdate(() => { camera.getWorldDirection(_look); sounds.ears.set(camera.position.x, camera.position.y, camera.position.z, _look.x, _look.y, _look.z); });
-// The space the world's sounds are heard in: the nearest house on either side of you, as the camera sees you, a few times
-// a second. ?space=off plays the mix dry, to hear what the houses add.
+// The space the world's sounds are heard in: the nearest house on either side of you, left and right as the camera looks
+// (its view along the ground, so the driver's seat, off the car's middle, hears the same sides), a few times a second. ?space=off plays the mix dry, to hear what the houses add.
 mixer.space.enabled = new URLSearchParams(location.search).get('space') !== SpaceSetting.OFF;
 const wallsNow = { leftM: Infinity, rightM: Infinity }; let wallsIn = 0;
 const WALLS_EVERY_FRAMES = 10;
 loop.addFrameUpdate(() => {
   if (--wallsIn > 0) return; wallsIn = WALLS_EVERY_FRAMES;
-  const at = game.inCar && game.pcar ? game.pcar : player, fx = at.x - camera.position.x, fz = at.z - camera.position.z, len = Math.hypot(fx, fz) || 1;
+  const at = game.inCar && game.pcar ? game.pcar : player, fx = _look.x, fz = _look.z, len = Math.hypot(fx, fz) || 1;
   mixer.space.set(wallsBeside(buildings, at.x, at.z, fx / len, fz / len, SPACE_RANGE_M, wallsNow));
 });
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused));

@@ -25,6 +25,8 @@ export class EngineSound {
   private car: EngineCar | null = null;
   private voice: PlayingSound | null = null;
   private retryIn = 0;
+  // what the pause last set the bus to, so a mute from elsewhere (the settings, the console) isn't undone every frame
+  private wasPaused = false;
   private readonly gearbox = newGearbox();
   private readonly shares = newEngineShares();
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
@@ -42,7 +44,10 @@ export class EngineSound {
 
   /** Once a frame: `car` is the one being driven, or null on foot. A wreck's engine is dead. */
   update(car: EngineCar | null, paused: boolean) {
-    if (this.bus.muted !== paused) this.bus.muted = paused;
+    if (paused !== this.wasPaused) {
+      this.bus.muted = paused;
+      this.wasPaused = paused;
+    }
     const running = car && car.dmg < DMG_MAX ? car : null;
     if (running !== this.car) {
       // out of the car, into another, or it was wrecked: the old engine dies away by its own release

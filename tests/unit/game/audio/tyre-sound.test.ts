@@ -119,4 +119,22 @@ describe('TyreSound', () => {
     tyres.update(car, false);
     expect(player.started).toHaveLength(2);
   });
+
+  it('waits before asking again when the player refuses it, rather than every frame', () => {
+    const player = stubPlayer();
+    let asked = 0;
+    const refusing = {
+      play: () => {
+        asked++;
+        return null;
+      },
+    };
+    const tyres = new TyreSound(refusing, () => 0);
+    const car = volvo({ v: 20, slip: 0.9 });
+    for (let frame = 0; frame < 30; frame++) tyres.update(car, false);
+    expect(asked).toBe(1);
+    tyres.update(car, false);
+    expect(asked).toBe(2);
+    expect(player.started).toEqual([]);
+  });
 });
