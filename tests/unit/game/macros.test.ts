@@ -6,6 +6,7 @@ import { newHealth, registerHealthCommands } from '#game/health';
 import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
+import { registerUrlCommand } from '#game/url-commands';
 
 /** A storage that keeps what is written, as localStorage does. */
 function memory(initial: Record<string, string> = {}): MacroStorage & { data: Record<string, string> } {
@@ -245,9 +246,21 @@ describe('built-in macros', () => {
       lyingLow: false,
       god: false,
     }).registerCommands(commands);
+    let loaded: string | undefined;
+    registerUrlCommand(commands, {
+      search: () => '?dev',
+      at: () => '0,0',
+      reload: search => {
+        loaded = search;
+      },
+      vehicleIds: [],
+    });
     for (const m of BUILT_IN_MACROS) {
+      loaded = undefined;
       const out = commands.execute(`macro ${m.name}`);
       expect(out, `${m.name}: ${out.text}`).toMatchObject({ ok: true });
+      // one that loads the page again does it on its last line, the only one that would run
+      if (/^\s*url\b/m.test(m.lines.replaceAll(';', '\n').trim())) expect(loaded, m.name).toMatch(/^\?dev&/);
     }
   });
 });
