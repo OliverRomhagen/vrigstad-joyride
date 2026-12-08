@@ -136,7 +136,7 @@ export class GameLoop {
   private signT = 0;
   private pruneT = 0;
   private blinkT = 0;
-  private laterLine: string | null = null;
+  private laterLines: string[] = [];
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private readonly stepUpdates: ((dt: number) => void)[] = [];
@@ -150,7 +150,7 @@ export class GameLoop {
   }
 
   /**
-   * Draws every frame through a style: the cel-shaded one (#206). Set before the first frame, not later; it's a setter
+   * Draws every frame through a style: the cel-shaded one (#206). Set once, before the first frame (with ?lab=ink-pass, once its pass has loaded); it's a setter
    * rather than a dep so the page can leave the style off, which the Graphics setting is for (#402).
    */
   drawThrough(style: Pick<ToonStyle, 'render'>) {
@@ -197,15 +197,20 @@ export class GameLoop {
     return this.g.game.clockS - this.catsBetween.behindS;
   }
 
-  /** Draws the scene again on the next frame while paused, for a change made in the pause menu or the console. */
+  /** Draws the scene again on the next frame while paused, for a change made in the pause menu or by a command. */
   redraw() {
     this.drawnPaused = false;
   }
 
-  // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said
+  // a line that waits for the toast and any title card to clear, so it doesn't cut off what was just said; lines queued in the same step show one after another
   sayLater = (line: string) => {
-    this.laterLine = line;
+    this.laterLines.push(line);
   };
+
+  /** Drops the lines still waiting: a title card (Gripen!, Däckad!) moves the player, so what was about to be said no longer fits. */
+  dropLater() {
+    this.laterLines.length = 0;
+  }
 
   start() {
     const { canvas } = this.g;
@@ -223,7 +228,7 @@ export class GameLoop {
     view.camPitch = startCam[1];
     canvas.focus();
     const byMouse = (e as PointerEvent).pointerType ? (e as PointerEvent).pointerType === 'mouse' : !coarse; // by how Start was pressed: a tap on a touchscreen laptop shouldn't lock
-    // A Start tap kept through ?lab=webgpu's renderer start (#870) is replayed after it, maybe past the few seconds a click lets
+    // A Start tap kept through the WebGPU renderer's start (#870) is replayed after it, maybe past the few seconds a click lets
     // a page take the pointer: then the lock is left out, and the first click on the game takes it (Input's pointerdown)
     if (byMouse && (navigator.userActivation?.isActive ?? true)) input.lockMouse();
     toast(START_LINE, 5);
@@ -448,9 +453,8 @@ export class GameLoop {
     // HUD
     g.drawHearts(dt);
     g.updateHud(dt);
-    if (!g.toasting && this.laterLine && game.titleCardT <= 0 && !game.paused) {
-      g.toast(this.laterLine, 3);
-      this.laterLine = null;
+    if (!g.toasting && this.laterLines.length && game.titleCardT <= 0 && !game.paused) {
+      g.toast(this.laterLines.shift() as string, 3);
     }
     this.signT -= dt;
     if (this.signT <= 0) {

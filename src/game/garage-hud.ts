@@ -3,6 +3,7 @@
 import { fmtKr, type Wallet } from './economy';
 import { GARAGE_TABS, type Garage, type GarageShelf, type GarageTab, SHELF_LABELS } from './garage';
 import { esc } from './menu';
+import { PanelId, PanelKind, type Panels } from './panels.svelte';
 
 /** What the garage's screen draws into and reads. */
 export interface GarageHudDeps {
@@ -11,8 +12,7 @@ export interface GarageHudDeps {
   garage: Garage;
   wallet: Wallet;
   carName(): string; // the car on the lift
-  freeCursor(): boolean; // lets go of a locked mouse, so you can click round the screen; true when it was locked
-  lockCursor(): void; // takes the mouse back
+  panels: Pick<Panels, 'register' | 'open' | 'close'>; // frees the cursor while it's open, so you can click round the screen
   getOut(): void; // puts you on foot beside the car: the garage's Kliv ur, since E on the lift opens the garage
 }
 
@@ -28,7 +28,6 @@ export class GarageHud {
   private drawn = -1; // the Garage version drawn
   private drawnKr = -1;
   private wasOpen = false;
-  private relock = false; // the mouse was locked when the garage opened: take it back when it closes
   // what each draw rebuilds; display: contents, so its plates are still the grid's items. The live line stays outside it,
   // the same node throughout, so a screen reader reads Plåt-Pelle only when what he says changes, not on every redraw
   private readonly view: HTMLElement;
@@ -40,6 +39,13 @@ export class GarageHud {
     this.view = g.root.firstElementChild as HTMLElement;
     this.live = g.root.lastElementChild as HTMLElement;
     g.root.addEventListener('click', this.runAction);
+    g.panels.register({
+      id: PanelId.GARAGE,
+      kind: PanelKind.SCREEN,
+      needsCursor: true,
+      takeKey: this.takeKey,
+      close: () => g.garage.close(),
+    });
   }
 
   /** Every frame: shows or hides the screen, and draws it again when the garage or the wallet changed. */
@@ -47,11 +53,8 @@ export class GarageHud {
     const { garage, root, body, wallet } = this.g,
       open = garage.isOpen;
     if (open !== this.wasOpen) {
-      if (open) this.relock = this.g.freeCursor();
-      else if (this.relock) {
-        this.relock = false;
-        this.g.lockCursor();
-      }
+      if (open) this.g.panels.open(PanelId.GARAGE);
+      else this.g.panels.close(PanelId.GARAGE); // locks the mouse again if it was locked before
       root.hidden = !open;
       if (!open) this.live.textContent = ''; // so his first line is read again next time it opens
       body.classList.toggle('in-garage', open);
@@ -62,7 +65,7 @@ export class GarageHud {
   }
 
   /** The garage sees each key first while it's open; true when it used it. */
-  takeKey = (e: KeyboardEvent): boolean => {
+  private takeKey = (e: KeyboardEvent): boolean => {
     const { garage } = this.g;
     if (!garage.isOpen) return false;
     const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code),
@@ -94,6 +97,7 @@ export class GarageHud {
     else if (act === ACTS.CLOSE) garage.close();
     else if (act === ACTS.OUT) {
       garage.close(); // first, so what you only tried on comes off the car
+      this.update(); // and off the panels, which would refuse the exit command while a screen is open
       this.g.getOut();
     }
     this.update();

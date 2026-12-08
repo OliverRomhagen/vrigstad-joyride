@@ -3,6 +3,7 @@
 // A gun is modelled with its muzzle towards -z and its top towards +y, in metres, with the hand's grip at the origin.
 import * as THREE from 'three';
 import { mergeGeo, paintMat } from '../../../src/game/render/models';
+import { EPA_GREEN } from '../npc-drafts/people-model';
 
 /** One part of a model: a geometry and its sRGB colour. */
 type Part = [geometry: THREE.BufferGeometry, colour: string];
@@ -1100,7 +1101,7 @@ function gamlaBettan(): Draft {
 // The dans weapons: what they fire makes people dance, so their glass holds the dans ammo's own pink.
 const DANS = '#ff5fd2', // the dans ammo's colour (src/game/sim/ammo.ts)
   EPA_BLACK = '#1d1f22', // EPA-gänget: matte black plastic, a green LED strip, duct tape
-  LED_GREEN = '#3fd14a', // the gang's own green, as on their hoodies in the people drafts (#977)
+  LED_GREEN = EPA_GREEN, // the gang's own green, the same constant as their hoodies in the people drafts
   DUCT_TAPE = '#a9adb0',
   PVC = '#cfd2cc',
   LGF_RED = '#d42a1e', // the slow-vehicle triangle: a red border round a fluorescent orange-red middle
@@ -1622,6 +1623,125 @@ function rockRullen(): Draft {
   return { name: 'Rock-Rullen', parts, glass: new THREE.BufferGeometry() };
 }
 
+// ---------- Raggarna's garage: the brawlers' melee weapons ----------
+// From the raggare-brawlers plan (docs/plans/npc-drafts/raggare-brawlers.md): the raggare fight at arm's length with
+// what lives in a raggarbil's boot, in their maker's look (black lacquer, chrome, fox-rust flames, a fuzzy die). Each
+// tier swings slower and hits harder. Held at the grip (the origin), reaching forward along -z like every weapon here.
+const NO_GLASS = () => new THREE.BufferGeometry();
+const LEATHER = '#16181b'; // a grip's wrap
+// a bar from a to b, w across and d deep, for the jack's scissor
+function bar(a: THREE.Vector3, b: THREE.Vector3, w: number, d: number): THREE.BufferGeometry {
+  const dir = b.clone().sub(a);
+  return pointAlong(new THREE.BoxGeometry(w, dir.length(), d), dir, a.clone().add(b).multiplyScalar(0.5));
+}
+
+// Tier 1, Däckjärnet: a bare steel tyre iron, its socket bent down at the end, its other end flat for a hubcap
+function dackjarnet(): Draft {
+  return {
+    name: 'Däckjärnet',
+    parts: [
+      [tubeZ(0.07, -0.55, 0.016, 0.016, 0), STEEL],
+      [box(0.026, 0.006, 0.05, 0, 0, 0.09), STEEL],
+      [tubeY(-0.075, 0.012, 0.018, 0.018, -0.56), STEEL],
+      [tubeY(-0.08, -0.07, 0.012, 0.012, -0.56), BORE],
+    ],
+    glass: NO_GLASS(),
+  };
+}
+
+// Tier 2, Hjulkorset: a four-way lug wrench in black lacquer, fox-rust flames on its arms, chrome sockets, a leather
+// grip on the arm in the hand, and a fuzzy die hanging from the hub
+function hjulkorset(): Draft {
+  const hub = -0.32,
+    arm = 0.3;
+  return {
+    name: 'Hjulkorset',
+    parts: [
+      [tubeZ(0.05, hub - arm, 0.012, 0.012, 0), LACQUER],
+      [new THREE.CylinderGeometry(0.012, 0.012, arm * 2, 12).rotateZ(Math.PI / 2).translate(0, 0, hub), LACQUER],
+      [tubeZ(0.06, -0.08, 0.017, 0.017, 0), LEATHER],
+      [tubeZ(hub - arm, hub - arm - 0.045, 0.02, 0.018, 0), CHROME],
+      ...[-1, 1].map(
+        (side): Part => [
+          new THREE.CylinderGeometry(0.019, 0.02, 0.045, 12)
+            .rotateZ(Math.PI / 2)
+            .translate(side * (arm + 0.02), 0, hub),
+          CHROME,
+        ],
+      ),
+      [box(0.032, 0.032, 0.032, 0, 0, hub), CHROME],
+      // its arms' ends in fox rust, the raggare's flame colour, so it reads from the side
+      [tubeZ(hub - arm + 0.1, hub - arm, 0.0135, 0.0135, 0), FOX],
+      ...[-1, 1].map(
+        (side): Part => [
+          new THREE.CylinderGeometry(0.0135, 0.0135, 0.1, 12)
+            .rotateZ(Math.PI / 2)
+            .translate(side * (arm - 0.05), 0, hub),
+          FOX,
+        ],
+      ),
+      // the fuzzy die on a string
+      [tubeY(-0.05, -0.012, 0.002, 0.002, hub + 0.03), HOSE_DARK],
+      [box(0.06, 0.06, 0.06, 0, -0.08, hub + 0.03), CREAM],
+      ...[-0.015, 0.015].map((dx): Part => [box(0.012, 0.012, 0.002, dx, -0.08, hub + 0.061), LACQUER]),
+    ],
+    glass: NO_GLASS(),
+  };
+}
+
+// Tier 3, Domkraften: a scissor jack swung by its crank, brass on its screw and pivots, the screw the part that
+// visibly works; its base in black lacquer with a flame
+function domkraften(): Draft {
+  const back = new THREE.Vector3(0, 0, -0.42),
+    front = new THREE.Vector3(0, 0, -0.72),
+    top = new THREE.Vector3(0, 0.1, -0.57),
+    bottom = new THREE.Vector3(0, -0.1, -0.57);
+  return {
+    name: 'Domkraften',
+    parts: [
+      [tubeZ(0.05, -0.07, 0.016, 0.016, 0), LEATHER], // the crank's grip
+      [tubeZ(-0.07, back.z, 0.008, 0.008, 0), STEEL],
+      [tubeZ(back.z, front.z - 0.02, 0.011, 0.011, 0), BRASS], // the screw
+      ...[-0.47, -0.52, -0.62, -0.67].map((z): Part => [tubeZ(z, z - 0.006, 0.015, 0.015, 0), BRASS]), // its thread
+      ...[
+        [back, top],
+        [top, front],
+        [back, bottom],
+        [bottom, front],
+      ].map(([a, b]): Part => [bar(a, b, 0.036, 0.012), IRON]),
+      ...[back, front].map(
+        (at): Part => [
+          new THREE.CylinderGeometry(0.014, 0.014, 0.05, 10).rotateZ(Math.PI / 2).translate(at.x, at.y, at.z),
+          BRASS,
+        ],
+      ),
+      [box(0.07, 0.016, 0.1, 0, top.y + 0.012, top.z), LACQUER], // the saddle that lifts the car
+      [box(0.09, 0.014, 0.24, 0, bottom.y - 0.012, bottom.z), LACQUER], // the base
+      [box(0.03, 0.004, 0.12, 0, bottom.y - 0.003, bottom.z), FOX],
+    ],
+    glass: NO_GLASS(),
+  };
+}
+
+// Raggarbrud's own, Kammen: a long chrome comb, its back third the handle, for a quick jab
+function kammen(): Draft {
+  const teethFrom = -0.09,
+    teethTo = -0.32,
+    teeth = 16;
+  return {
+    name: 'Kammen',
+    parts: [
+      [box(0.01, 0.026, 0.42, 0, 0.012, -0.12), CHROME],
+      ...Array.from({ length: teeth }, (_, i): Part => {
+        const z = teethFrom + ((teethTo - teethFrom) * i) / (teeth - 1);
+        return [box(0.008, 0.034, 0.006, 0, -0.018, z), CHROME];
+      }),
+      [box(0.012, 0.03, 0.1, 0, 0.012, 0.04), LACQUER], // the handle's black grip
+    ],
+    glass: NO_GLASS(),
+  };
+}
+
 /**
  * The drafts, by what the preview's `?model=` takes: the tiers are `1`–`3` (the pistol), `r1`–`r3` (the rifle),
  * `s1`–`s3` (the sprayer), `d1`–`d3` (Dunken) and `m1`–`m3` (the shovel); `4` is Trisspuffran, `gp` Guldärtpuffran,
@@ -1651,6 +1771,10 @@ const DRAFTS = {
   j: ljuvaAren,
   mg: minigun, // the old Minigun, back with no gang
   rr: rockRullen, // Freddie För Tusan's legendary six-shooter (#977)
+  tj: dackjarnet, // Raggarna's garage, the brawlers' melee weapons
+  hk: hjulkorset,
+  dk: domkraften,
+  km: kammen,
   f1: () => fotanglar(1),
   f7: () => fotanglar(7),
 } as const;
