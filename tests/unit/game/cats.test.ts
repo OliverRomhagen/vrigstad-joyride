@@ -6,6 +6,7 @@ import {
   type Cat,
   type CatCar,
   type CatColony,
+  CatState,
   canTend,
   catParts,
   dogFriends,
@@ -331,7 +332,7 @@ describe('your cat rides along', () => {
 
   it('makes a stray on the EPA flak hop off', () => {
     const { c, cat, car, player } = getIn('epa');
-    const stray: Cat = { ...cat, owned: false, x: 6, z: 0, state: 'sit', ride: car };
+    const stray: Cat = { ...cat, owned: false, x: 6, z: 0, state: CatState.SIT, ride: car };
     car.cat = stray;
     c.cats.push(stray);
     run(c, player, 3);
@@ -421,8 +422,8 @@ describe('strays on the EPA flak', () => {
   it('trots over, hops on, rides while it drives, and hops off once it has stood still a while', () => {
     const { c, cat, car, player } = epaScene();
     for (let i = 0; i < 3000 && !cat.ride; i++) {
-      if (cat.state === 'walk' || cat.state === 'flee') {
-        cat.state = 'sit';
+      if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+        cat.state = CatState.SIT;
         cat.t = 99;
       }
       c.update(player, 1 / 30);
@@ -436,16 +437,16 @@ describe('strays on the EPA flak', () => {
     let off = false;
     for (let i = 0; i < 120 * 30 && !off; i++) {
       c.update(player, 1 / 30);
-      off = !cat.ride && cat.state !== 'hop' && !car.cat;
+      off = !cat.ride && cat.state !== CatState.HOP && !car.cat;
     }
     expect(off).toBe(true);
   });
 
   it('adopted mid-hop onto the flak, it lands on the ground and leaves the EPA free', () => {
     const { c, cat, car, player } = epaScene();
-    for (let i = 0; i < 3000 && cat.state !== 'hop'; i++) {
-      if (cat.state === 'walk' || cat.state === 'flee') {
-        cat.state = 'sit';
+    for (let i = 0; i < 3000 && cat.state !== CatState.HOP; i++) {
+      if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+        cat.state = CatState.SIT;
         cat.t = 99;
       }
       c.update(player, 1 / 30);
@@ -459,9 +460,9 @@ describe('strays on the EPA flak', () => {
 
   it('trotting to an EPA that Skroten takes, it sits down and never boards the gone car', () => {
     const { c, cat, car, player, drive } = epaScene();
-    for (let i = 0; i < 3000 && cat.state !== 'epa'; i++) {
-      if (cat.state === 'walk' || cat.state === 'flee') {
-        cat.state = 'sit';
+    for (let i = 0; i < 3000 && cat.state !== CatState.EPA; i++) {
+      if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+        cat.state = CatState.SIT;
         cat.t = 99;
       }
       c.update(player, 1 / 30);
@@ -525,14 +526,14 @@ describe('naming your cat', () => {
 describe("a cat's menu", () => {
   const player = { x: 0, z: 0 };
   it("stays open while you are on foot within 4 m and the cat isn't running off", () => {
-    expect(canTend({ x: 3.9, z: 0, state: 'sit' }, player, false)).toBe(true);
-    expect(canTend({ x: 0, z: 2, state: 'follow' }, player, false)).toBe(true); // your own cat, following you
-    expect(canTend({ x: 4, z: 0, state: 'sit' }, player, false)).toBe(false);
-    expect(canTend({ x: 3, z: 3, state: 'follow' }, player, false)).toBe(false); // 4.24 m away
+    expect(canTend({ x: 3.9, z: 0, state: CatState.SIT }, player, false)).toBe(true);
+    expect(canTend({ x: 0, z: 2, state: CatState.FOLLOW }, player, false)).toBe(true); // your own cat, following you
+    expect(canTend({ x: 4, z: 0, state: CatState.SIT }, player, false)).toBe(false);
+    expect(canTend({ x: 3, z: 3, state: CatState.FOLLOW }, player, false)).toBe(false); // 4.24 m away
   });
   it('closes when the cat bolts or you get in a car', () => {
-    expect(canTend({ x: 1, z: 0, state: 'flee' }, player, false)).toBe(false);
-    expect(canTend({ x: 1, z: 0, state: 'sit' }, player, true)).toBe(false);
+    expect(canTend({ x: 1, z: 0, state: CatState.FLEE }, player, false)).toBe(false);
+    expect(canTend({ x: 1, z: 0, state: CatState.SIT }, player, true)).toBe(false);
   });
 });
 
@@ -608,7 +609,7 @@ describe('your cat and Bulten', () => {
 
   it('crouches on your far side from him while he barks, and gets up once he has been quiet a while', () => {
     const t = yours();
-    for (let i = 0; i < 40 && t.cat.state !== 'cower'; i++) {
+    for (let i = 0; i < 40 && t.cat.state !== CatState.COWER; i++) {
       run(t.c, t.player, 10);
       t.c.scare(DOG);
     }
@@ -627,7 +628,7 @@ describe('your cat and Bulten', () => {
     const t = yours(),
       car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
     t.drive.cars.push(car);
-    for (let i = 0; i < 40 && t.cat.state !== 'under'; i++) {
+    for (let i = 0; i < 40 && t.cat.state !== CatState.UNDER; i++) {
       run(t.c, t.player, 10);
       t.c.scare(DOG);
     }
@@ -647,7 +648,7 @@ describe('your cat and Bulten', () => {
     const t = yours(),
       car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
     t.drive.cars.push(car);
-    for (let i = 0; i < 40 && t.cat.state !== 'under'; i++) {
+    for (let i = 0; i < 40 && t.cat.state !== CatState.UNDER; i++) {
       run(t.c, t.player, 10);
       t.c.scare(DOG);
     }
@@ -664,7 +665,7 @@ describe('your cat and Bulten', () => {
     const t = yours(),
       car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
     t.drive.cars.push(car);
-    for (let i = 0; i < 40 && t.cat.state !== 'under'; i++) {
+    for (let i = 0; i < 40 && t.cat.state !== CatState.UNDER; i++) {
       run(t.c, t.player, 10);
       t.c.scare(DOG);
     }
@@ -681,7 +682,7 @@ describe('your cat and Bulten', () => {
     const t = yours(),
       car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
     t.drive.cars.push(car);
-    for (let i = 0; i < 40 && t.cat.state !== 'under'; i++) {
+    for (let i = 0; i < 40 && t.cat.state !== CatState.UNDER; i++) {
       run(t.c, t.player, 10);
       t.c.scare(DOG);
     }
@@ -706,7 +707,7 @@ describe('your cat and Bulten', () => {
     let hid = false;
     for (let i = 0; i < 30 && !hid; i++) {
       t.c.scare(DOG);
-      hid = t.cat.state === 'under';
+      hid = t.cat.state === CatState.UNDER;
       run(t.c, t.player, 10);
     }
     expect(hid).toBe(true);
@@ -760,7 +761,7 @@ describe('your cat and Bulten', () => {
     for (let i = 0; i < 90; i++) {
       t.c.playDog(at, false);
       run(t.c, t.player, 1 / 30);
-      if (t.cat.state === 'hop') pounced = true;
+      if (t.cat.state === CatState.HOP) pounced = true;
     }
     expect(pounced).toBe(true);
     expect(Math.hypot(t.cat.x - at.x, t.cat.z - at.z)).toBeLessThan(2);
@@ -835,7 +836,7 @@ describe('your cat and Bulten, as the review found', () => {
         t.cat.nope = 0;
         t.c.pet(t.cat); // each pet rolls on the cats' stream: a different place in it each time
       }
-      t.cat.state = 'flee'; // busy at his first bark: bolting from a car, or mid-hop out of yours
+      t.cat.state = CatState.FLEE; // busy at his first bark: bolting from a car, or mid-hop out of yours
       t.cat.t = 1;
       t.c.scare(DOG);
       run(t.c, t.player, 2);
@@ -847,7 +848,7 @@ describe('your cat and Bulten, as the review found', () => {
 
   it('set free while cowering, it stops: a stray takes no notice of him', () => {
     const t = yours();
-    for (let i = 0; i < 40 && t.cat.state !== 'cower'; i++) {
+    for (let i = 0; i < 40 && t.cat.state !== CatState.COWER; i++) {
       run(t.c, t.player, 10);
       t.c.scare(DOG);
     }

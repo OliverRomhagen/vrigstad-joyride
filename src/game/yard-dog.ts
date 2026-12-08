@@ -9,7 +9,7 @@
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
 import type { BoxPart } from './box-part';
-import { type Cat, dogFriends } from './cats';
+import { type Cat, CatState, dogFriends } from './cats';
 import { OWNER_SAYS } from './skroten';
 import { worldToYard, YARD, yardToWorld } from './skroten-yard';
 
@@ -103,7 +103,7 @@ const PLAY_S = 12, // a game of tag lasts this long (s)
   PLAY_REACH_S = 6, // or starts it wherever he is after this long (s)
   PLAY_STOP_M = 0.8, // chasing it, he stops this short of it (m)
   PLAY_AWAY_M = 3, // chased, he runs for a spot this far from it (m)
-  PLAY_BARK_GAP_S = 6;
+  PLAY_BARK_GAP_S = 6; // while playing he barks at most this often (s)
 const NIP_LINE_S = 1.5; // what you say when he nips: shorter than his cooldown, so a line can get in between nips
 const HOME_UV = { u: -9, v: 13 } as const; // by the hut and Plåt-Pelle, where he starts (yard frame, m)
 const ROAM_U = [YARD.uMin + 2, YARD.uMax - 2] as const, // where he picks spots to amble to, in the yard frame (m)
@@ -159,7 +159,7 @@ export interface YardDogDeps {
   readonly sentAfterYou: boolean; // Plåt-Pelle has run out of patience after closing (closing-time.ts)
   readonly cars: readonly DogCar[]; // every car: one coming at him makes him leap aside
   readonly canSpeak: boolean; // nothing else is being said: barks wait their turn rather than cover a line
-  readonly cat: (Point & Pick<Cat, 'name' | 'dogPals'>) | null; // your cat, while it's out on foot: not at home, nor in a car
+  readonly cat: (Point & Pick<Cat, 'name' | 'dogPals' | 'state'>) | null; // your cat, while it's out on foot: not at home, nor in a car
   metCat(good: boolean): void; // counts a meeting towards being friends, or starts the count over
   scareCat(from: Point): void; // he barked at your cat from `from`
   playCat(from: Point, chasing: boolean): void; // each step of a game of tag: he is at `from`, and chasing it or chased
@@ -500,9 +500,16 @@ export class YardDog {
 
   // chased in tag: away from the cat, along (fx, fz) from it; sideways, towards the yard's middle, when the fence is in the way
   private runFrom(fx: number, fz: number, dt: number) {
-    const { dog } = this;
+    const { dog } = this,
+      ox = dog.x,
+      oz = dog.z,
+      oh = dog.h;
     this.moveTo(dog.x - fx * PLAY_AWAY_M, dog.z - fz * PLAY_AWAY_M, PLAY_FLEE_MS, dt, PLAY_AWAY_M);
     if (dog.speed > PLAY_FLEE_MS * 0.6) return; // sliding slowly along the fence is no way to get away
+    // one step a frame: the sideways run goes from where he was, not on top of the slide
+    dog.x = ox;
+    dog.z = oz;
+    dog.h = oh;
     const side = (YARD_MIDDLE.x - dog.x) * fz - (YARD_MIDDLE.z - dog.z) * fx >= 0 ? 1 : -1; // the turn that faces the middle
     this.moveTo(dog.x + fz * side * PLAY_AWAY_M, dog.z - fx * side * PLAY_AWAY_M, PLAY_FLEE_MS, dt, PLAY_AWAY_M);
   }
@@ -536,11 +543,17 @@ export class YardDog {
     } else this.enter(DogMode.SNIFF, SNIFF_S);
   }
 
-  // your cat is close to him, on either side of the fence
+  // your cat is close to him, on either side of the fence, and out in the open: one still hiding or cowering from the last
+  // meeting is left be until it has come out
   private catInReach() {
     const { cat } = this.g,
       { dog } = this;
-    return !!cat && Math.hypot(cat.x - dog.x, cat.z - dog.z) < CAT_NOTICE_M;
+    return (
+      !!cat &&
+      cat.state !== CatState.UNDER &&
+      cat.state !== CatState.COWER &&
+      Math.hypot(cat.x - dog.x, cat.z - dog.z) < CAT_NOTICE_M
+    );
   }
 
   private roam(dt: number) {

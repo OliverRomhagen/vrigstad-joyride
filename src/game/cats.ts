@@ -149,11 +149,24 @@ export interface Hop {
   p: number;
   seat: Seat;
 }
+/** What a cat is doing. */
+export const CatState = {
+  SIT: 'sit',
+  WALK: 'walk',
+  FLEE: 'flee', // running from you or a car
+  EPA: 'epa', // trotting after an EPA-traktor to ride it
+  HOP: 'hop', // jumping onto or off a car
+  FOLLOW: 'follow', // your own cat, at your heels
+  COWER: 'cower', // scared by Bulten: crouched behind you
+  ROMP: 'romp', // playing tag with Bulten
+  UNDER: 'under', // scared by Bulten: hiding under a parked car
+} as const;
+export type CatState = (typeof CatState)[keyof typeof CatState];
 export interface Cat extends Point {
   name: string;
   h: number;
   want: number;
-  state: 'sit' | 'walk' | 'flee' | 'epa' | 'hop' | 'follow' | 'cower' | 'romp' | 'under';
+  state: CatState;
   t: number;
   nope: number;
   phase: number;
@@ -207,7 +220,7 @@ export function registerDogFriendsCommand(commands: Pick<Commands, 'register'>, 
 
 /** Whether a cat's menu stays open: you're on foot, near it, and it isn't running off. */
 export function canTend(k: Pick<Cat, 'x' | 'z' | 'state'>, player: Point, inCar: boolean) {
-  return !inCar && k.state !== 'flee' && Math.hypot(k.x - player.x, k.z - player.z) < CAT_MENU_M;
+  return !inCar && k.state !== CatState.FLEE && Math.hypot(k.x - player.x, k.z - player.z) < CAT_MENU_M;
 }
 
 /**
@@ -321,7 +334,14 @@ export class CatColony {
       bd = CAT_PET_M;
     for (const k of this.cats) {
       const d = Math.hypot(k.x - player.x, k.z - player.z);
-      if (d < bd && k.state !== 'flee' && k.state !== 'under' && k.state !== 'hop' && !k.ride && k.nope <= 0) {
+      if (
+        d < bd &&
+        k.state !== CatState.FLEE &&
+        k.state !== CatState.UNDER &&
+        k.state !== CatState.HOP &&
+        !k.ride &&
+        k.nope <= 0
+      ) {
         bd = d;
         best = k;
       }
@@ -339,7 +359,7 @@ export class CatColony {
       pre = treat ? '”Här, en godisbit.”\n' : '';
     k.want = Math.atan2(player.x - k.x, -(player.z - k.z));
     if (k.owned || r < (treat ? CAT_PET_TREAT_OK : CAT_PET_OK)) {
-      k.state = 'sit';
+      k.state = CatState.SIT;
       k.t = 6 + this.rnd() * 6;
       k.nope = CAT_PET_S;
       toast(pre + this.pick(k.owned ? CAT_PET_OWN : CAT_PET).replace('{n}', () => k.name), 3);
@@ -349,13 +369,13 @@ export class CatColony {
     }
     k.pets = 0; // it has to be good in a row
     if (this.rnd() < 0.5) {
-      k.state = 'sit';
+      k.state = CatState.SIT;
       k.t = 3 + this.rnd() * 4;
       k.nope = CAT_SCRATCH_S;
       toast(pre + this.pick(CAT_SCRATCH), 3.5);
       this.g.scratched();
     } else {
-      k.state = 'flee';
+      k.state = CatState.FLEE;
       k.t = 2 + this.rnd();
       k.want = Math.atan2(k.x - player.x, -(k.z - player.z));
       toast(pre + this.pick(CAT_BOLT), 3);
@@ -368,7 +388,7 @@ export class CatColony {
     if (!k.owned || !this.g.useTreat()) return false;
     const { player } = this.g;
     k.want = Math.atan2(player.x - k.x, -(player.z - k.z));
-    k.state = 'sit';
+    k.state = CatState.SIT;
     k.t = 6 + this.rnd() * 6;
     k.nope = CAT_PET_S;
     this.g.toast(
@@ -409,8 +429,8 @@ export class CatColony {
     k.pets = 0;
     this.owned = k;
     k.epa = null;
-    if (k.state !== 'hop') {
-      k.state = 'sit';
+    if (k.state !== CatState.HOP) {
+      k.state = CatState.SIT;
       k.t = 1;
     }
     this.g.toast('”Mjau!”\n”Då ä du min katt nu. Kom så går vi hem!”', 3.5);
@@ -450,23 +470,30 @@ export class CatColony {
     k.dog.z = from.z;
     const car = this.hideCar(k, from);
     // picked at the first bark of a run, even one that finds it busy (mid-hop out of your car, say), so the next keeps to it
-    if (!still || (k.dog.fright === CatFright.HIDE && !car && k.state !== 'under')) {
+    if (!still || (k.dog.fright === CatFright.HIDE && !car && k.state !== CatState.UNDER)) {
       const r = this.rnd(),
         rest = car ? 1 - CAT_HIDE_SHARE : 1; // the share left to bolting and cowering
       k.dog.fright = r >= rest ? CatFright.HIDE : r < rest / 2 ? CatFright.BOLT : CatFright.COWER;
     }
-    if (k.state === 'flee' || k.state === 'cower' || k.state === 'under' || k.state === 'hop' || k.ride) return;
+    if (
+      k.state === CatState.FLEE ||
+      k.state === CatState.COWER ||
+      k.state === CatState.UNDER ||
+      k.state === CatState.HOP ||
+      k.ride
+    )
+      return;
     k.epa = null;
     if (k.dog.fright === CatFright.HIDE && car) {
-      k.state = 'under';
+      k.state = CatState.UNDER;
       k.t = 1;
       k.dog.car = car;
     } else if (k.dog.fright === CatFright.BOLT) {
-      k.state = 'flee';
+      k.state = CatState.FLEE;
       k.t = 1.5 + this.rnd();
       k.want = Math.atan2(k.x - from.x, -(k.z - from.z));
     } else {
-      k.state = 'cower';
+      k.state = CatState.COWER;
       k.t = 1;
     }
   }
@@ -481,9 +508,15 @@ export class CatColony {
   /** Each step of a game of tag with Bulten, at `dog`: your cat runs from him, or, when `chasing` is false, after him. */
   playDog(dog: Point, chasing: boolean) {
     const k = this.owned;
-    if (!k || this.home || this.g.inCar || this.g.inside || k.ride || k.state === 'hop') return;
-    if (k.state !== 'romp' && k.state !== 'sit' && k.state !== 'walk' && k.state !== 'follow') return; // scared off by a car, say
-    k.state = 'romp';
+    if (!k || this.home || this.g.inCar || this.g.inside || k.ride || k.state === CatState.HOP) return;
+    if (
+      k.state !== CatState.ROMP &&
+      k.state !== CatState.SIT &&
+      k.state !== CatState.WALK &&
+      k.state !== CatState.FOLLOW
+    )
+      return; // scared off by a car, say
+    k.state = CatState.ROMP;
     k.epa = null;
     k.dog.x = dog.x;
     k.dog.z = dog.z;
@@ -554,7 +587,7 @@ export class CatColony {
     const k = this.owned;
     if (!k || !this.home) return;
     this.placeNear(k, T, CAT_CALL_M);
-    k.state = 'sit';
+    k.state = CatState.SIT;
     k.t = 1;
     this.cats.push(k);
     this.home = false;
@@ -571,8 +604,13 @@ export class CatColony {
     if (this.home) this.home = false;
     else if (k.ride) this.hopOff(k);
     else if (k.hop?.onto) this.landHop(k);
-    else if (k.state === 'follow' || k.state === 'cower' || k.state === 'romp' || k.state === 'under') {
-      k.state = 'sit';
+    else if (
+      k.state === CatState.FOLLOW ||
+      k.state === CatState.COWER ||
+      k.state === CatState.ROMP ||
+      k.state === CatState.UNDER
+    ) {
+      k.state = CatState.SIT;
       k.t = 2;
     }
     k.dog.s = 0; // a stray takes no notice of Bulten
@@ -631,7 +669,7 @@ export class CatColony {
       z,
       h,
       want: h,
-      state: 'sit',
+      state: CatState.SIT,
       t: 3 + rnd() * 15,
       nope: 0,
       phase: 0,
@@ -685,7 +723,7 @@ export class CatColony {
   }
 
   private startHop(k: Cat, x0: number, z0: number, onto: CatCar | null, tx = 0, tz = 0) {
-    k.state = 'hop';
+    k.state = CatState.HOP;
     k.speed = 0;
     k.hop = { x0, z0, onto, tx, tz, p: 0, seat: onto ? this.seat(onto) : CAT_SEATS.car };
     if (onto) onto.cat = k;
@@ -732,7 +770,7 @@ export class CatColony {
     if (c) {
       k.ride = c;
       k.seat = S;
-      k.state = 'sit';
+      k.state = CatState.SIT;
       k.t = CAT_EPA_RIDE_S + rnd() * 20;
       if (k.owned)
         this.g.toast(
@@ -741,11 +779,11 @@ export class CatColony {
         );
       else if (c === this.g.pcar) this.g.toast('”Mjau.”\n”Jaha, ska du åka mä, du?”', 3);
     } else if (k.owned) {
-      k.state = 'sit';
+      k.state = CatState.SIT;
       k.t = 1;
     } // yours stays with you rather than wander off
     else {
-      k.state = 'walk';
+      k.state = CatState.WALK;
       k.t = 2 + rnd() * 3;
       k.want = rnd() * Math.PI * 2;
     }
@@ -760,7 +798,7 @@ export class CatColony {
       else if (k.epa === c) {
         // one trotting towards the tailgate sits down where it is
         k.epa = null;
-        k.state = 'sit';
+        k.state = CatState.SIT;
         k.t = 3 + this.rnd() * 6;
       }
     }
@@ -838,7 +876,7 @@ export class CatColony {
       if (k.owned ? c !== car : Math.abs(c.v) < STILL_MS && k.t <= 0 && rnd() < CAT_EPA_OFF * dt) this.hopOff(k); // yours gets out when you do
       return;
     }
-    if (k.state === 'hop') {
+    if (k.state === CatState.HOP) {
       if (k.owned && k.hop!.onto && k.hop!.onto !== car) this.landHop(k);
       this.stepHop(k, dt);
       return;
@@ -867,7 +905,7 @@ export class CatColony {
       }
     }
     if (fx || fz) {
-      k.state = 'flee';
+      k.state = CatState.FLEE;
       k.t = 1.5 + rnd();
       k.want = Math.atan2(fx, -fz);
       k.epa = null;
@@ -877,10 +915,10 @@ export class CatColony {
     let follow = 0; // how fast the owned cat walks after the player this frame (m/s)
     if (
       k.owned &&
-      k.state !== 'flee' &&
-      k.state !== 'cower' &&
-      k.state !== 'romp' &&
-      k.state !== 'under' &&
+      k.state !== CatState.FLEE &&
+      k.state !== CatState.COWER &&
+      k.state !== CatState.ROMP &&
+      k.state !== CatState.UNDER &&
       !g.inCar &&
       !g.inside
     ) {
@@ -894,15 +932,15 @@ export class CatColony {
         d = Math.hypot(dx, dz);
       } // too far, or stuck in the lake: it catches up out of sight
       if (d > CAT_FOLLOW_M) {
-        k.state = 'follow';
+        k.state = CatState.FOLLOW;
         k.t = 1;
         k.want = Math.atan2(dx, -dz);
         follow = clamp((d - CAT_FOLLOW_M) * 2, CAT_TROT, CAT_RUN);
-      } else if (k.state === 'follow') {
-        k.state = 'sit';
+      } else if (k.state === CatState.FOLLOW) {
+        k.state = CatState.SIT;
         k.t = 4 + rnd() * 8;
       }
-    } else if (car && k.state !== 'flee') {
+    } else if (car && k.state !== CatState.FLEE) {
       // run to your car and hop in; left behind, it waits, and catches up when you walk again
       const dx = car.x - k.x,
         dz = car.z - k.z,
@@ -913,21 +951,21 @@ export class CatColony {
         return;
       }
       if (d < CAT_FIND_M) {
-        k.state = 'follow';
+        k.state = CatState.FOLLOW;
         k.t = 1;
         k.want = Math.atan2(dx, -dz);
         follow = CAT_RUN;
-      } else if (k.state === 'follow') {
-        k.state = 'sit';
+      } else if (k.state === CatState.FOLLOW) {
+        k.state = CatState.SIT;
         k.t = 4 + rnd() * 8;
       }
-    } else if (k.state === 'follow') {
-      k.state = 'sit';
+    } else if (k.state === CatState.FOLLOW) {
+      k.state = CatState.SIT;
       k.t = 4 + rnd() * 8;
     }
     let dogSpeed = 0; // how fast your cat runs from Bulten, or to him, this frame (m/s)
     const { dog } = g;
-    if (k.state === 'under' && dog) {
+    if (k.state === CatState.UNDER && dog) {
       k.dog.x = dog.x; // it keeps an eye on him from under there
       k.dog.z = dog.z;
       // not while he's about, unless you've gone on out of sight: then it slips off after you, as a lost cat catches up
@@ -937,15 +975,18 @@ export class CatColony {
       )
         k.dog.s = Math.max(k.dog.s, dt);
     }
-    if ((k.state === 'cower' || k.state === 'romp' || k.state === 'under') && (k.dog.s <= 0 || g.inside)) {
-      k.state = 'sit'; // from under a car too: it walks out after you once he has gone
+    if (
+      (k.state === CatState.COWER || k.state === CatState.ROMP || k.state === CatState.UNDER) &&
+      (k.dog.s <= 0 || g.inside)
+    ) {
+      k.state = CatState.SIT; // from under a car too: it walks out after you once he has gone
       k.t = 2 + rnd() * 4;
       k.dog.car = null;
-    } else if (k.state === 'under') {
+    } else if (k.state === CatState.UNDER) {
       const c = k.dog.car!;
       if (Math.abs(c.v) > STILL_MS || (c.mode !== CarMode.PARKED && c.mode !== CarMode.IDLE)) {
         // someone got in, or it's moving: out from under it to one side, and off
-        k.state = 'flee';
+        k.state = CatState.FLEE;
         k.t = 1.5 + rnd();
         k.want = wrap(c.h + (rnd() < 0.5 ? 1 : -1) * (Math.PI / 2));
         k.dog.car = null;
@@ -962,7 +1003,7 @@ export class CatColony {
         } else k.want = wrap(c.h + side * (Math.PI / 2)); // crouched under it, its head out of the side the dog is on
         k.t = 1; // its fear ends it, not its timer
       }
-    } else if (k.state === 'romp') {
+    } else if (k.state === CatState.ROMP) {
       const dx = k.dog.x - k.x,
         dz = k.dog.z - k.z,
         d = Math.hypot(dx, dz) || 1;
@@ -981,7 +1022,7 @@ export class CatColony {
         this.stepHop(k, dt);
         return;
       } else k.want = Math.atan2(dx, -dz); // crouched for the next pounce
-    } else if (k.state === 'cower') {
+    } else if (k.state === CatState.COWER) {
       const ax = player.x - k.dog.x,
         az = player.z - k.dog.z,
         ad = Math.hypot(ax, az) || 1,
@@ -994,20 +1035,20 @@ export class CatColony {
       } else k.want = Math.atan2(k.dog.x - k.x, -(k.dog.z - k.z)); // crouched, eyes on the dog
       k.t = 1; // its fear ends it, not its timer
     }
-    if (!k.owned && k.state === 'sit' && rnd() < CAT_EPA_ON * dt) {
+    if (!k.owned && k.state === CatState.SIT && rnd() < CAT_EPA_ON * dt) {
       const c = this.freeEpa(k);
       if (c) {
-        k.state = 'epa';
+        k.state = CatState.EPA;
         k.epa = c;
         k.t = CAT_EPA_TROT_S;
       }
     }
-    if (k.state === 'epa' && k.epa) {
+    if (k.state === CatState.EPA && k.epa) {
       const c = k.epa,
         bx = c.x - Math.sin(c.h) * 3,
         bz = c.z + Math.cos(c.h) * 3; // trot to just behind the tailgate
       if (Math.abs(c.v) > STILL_MS || c.cat) {
-        k.state = 'sit';
+        k.state = CatState.SIT;
         k.t = 3 + rnd() * 6;
         k.epa = null;
       } else if (Math.hypot(bx - k.x, bz - k.z) < 0.5) {
@@ -1019,26 +1060,26 @@ export class CatColony {
     }
     if (k.t <= 0) {
       k.epa = null;
-      if (k.state === 'sit' && !k.owned) {
+      if (k.state === CatState.SIT && !k.owned) {
         // your own cat sits and waits rather than wander off
-        k.state = 'walk';
+        k.state = CatState.WALK;
         k.t = 2 + rnd() * 4;
         k.want = rnd() * Math.PI * 2;
       } else {
-        k.state = 'sit';
+        k.state = CatState.SIT;
         k.t = 4 + rnd() * 16;
       }
     }
     const sp =
-      k.state === 'flee'
+      k.state === CatState.FLEE
         ? CAT_RUN
-        : k.state === 'walk'
+        : k.state === CatState.WALK
           ? CAT_WALK
-          : k.state === 'epa'
+          : k.state === CatState.EPA
             ? CAT_TROT
-            : k.state === 'follow'
+            : k.state === CatState.FOLLOW
               ? follow
-              : k.state === 'cower' || k.state === 'romp' || k.state === 'under'
+              : k.state === CatState.COWER || k.state === CatState.ROMP || k.state === CatState.UNDER
                 ? dogSpeed
                 : 0;
     k.h = wrap(k.h + wrap(k.want - k.h) * Math.min(1, dt * (sp > 1 ? 10 : 3)));
@@ -1051,7 +1092,7 @@ export class CatColony {
         k.z = nz;
         clampInside(bounds, k, 2);
       }
-      if (this.collide(k, CAT_R_M) && k.state === 'walk') k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
+      if (this.collide(k, CAT_R_M) && k.state === CatState.WALK) k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
       k.phase += sp * dt * 9;
     }
     k.speed = sp;

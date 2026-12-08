@@ -82,10 +82,10 @@ export class YardDogMesh {
       sit = HIND_FEET_Z * Math.sin(this.pitch); // tipped back for a pet, his hind feet would sink this far: lift him by it
     mesh.position.set(_at.x, groundAt(_at.x, _at.z) + bob + hop + sit, _at.z);
     mesh.rotation.set(this.pitch, -_at.h, 0);
-    const hostile =
+    const tailHigh =
       dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD || dog.mode === DogMode.CAT || dog.mode === DogMode.PLAY;
     tail.rotation.set(
-      -(hostile ? TAIL_UP_HOSTILE_RAD : TAIL_UP_RAD),
+      -(tailHigh ? TAIL_UP_HOSTILE_RAD : TAIL_UP_RAD),
       dog.wagging ? Math.sin(t * Math.PI * 2 * WAG_HZ) * WAG_RAD : 0,
       0,
     );

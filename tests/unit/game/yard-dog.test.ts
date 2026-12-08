@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CAT_DOG_PALS, dogFriends } from '#game/cats';
+import { CAT_DOG_PALS, CatState, dogFriends } from '#game/cats';
 import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
 import { OWNER_AT } from '#game/skroten';
 import { worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
 import { type DogCar, DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
+import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { colony } from './cat-colony';
 
 const STEP_S = 1 / 60;
+const PLAY_RUN_MS = 3.8, // his fastest in tag (PLAY_MS in yard-dog.ts)
+  PLAY_FLEE_MS = 2.8; // and chased in it (m/s)
 
 // Bulten in an empty yard: the fence's rectangle in the yard's frame, nothing to collide with. You stand at (u, v) of the
 // yard's frame; v < 0 is outside the gate.
@@ -30,7 +33,7 @@ function yardDog(
     shoves,
     cars: [] as DogCar[],
     owner: OWNER_AT as { x: number; z: number }, // Plåt-Pelle, by the hut, where the game has him
-    cat: null as { x: number; z: number; name: string; dogPals: number } | null,
+    cat: null as { x: number; z: number; name: string; dogPals: number; state: CatState } | null,
     scares,
     plays,
     meetings,
@@ -556,7 +559,7 @@ describe('Bulten and your cat', () => {
   // you and your cat by the gate inside the yard, where he notices it
   const withCat = (o: Parameters<typeof yardDog>[0] = {}) => {
     const t = yardDog({ u: 0, v: 3, ...o });
-    t.cat = { ...yardToWorld(1, 3), name: 'Misse', dogPals: 0 };
+    t.cat = { ...yardToWorld(1, 3), name: 'Misse', dogPals: 0, state: CatState.SIT };
     return t;
   };
   const CAT_MODES: number[] = [DogMode.CAT, DogMode.SNIFF, DogMode.PLAY];
@@ -645,7 +648,7 @@ describe('Bulten and your cat', () => {
     const t = yardDog({ u: 0, v: -40 });
     t.run(20);
     expect(t.meetings).toEqual([]);
-    t.cat = { ...yardToWorld(0, -40), name: 'Misse', dogPals: 0 };
+    t.cat = { ...yardToWorld(0, -40), name: 'Misse', dogPals: 0, state: CatState.SIT };
     t.run(20);
     expect(t.meetings).toEqual([]);
   });
@@ -653,7 +656,7 @@ describe('Bulten and your cat', () => {
   it('dashes at it, but never out of the yard after it', () => {
     const t = withCat();
     for (let i = 0; i < 6; i++) {
-      t.cat = { ...yardToWorld(1, 3), name: 'Misse', dogPals: 0 };
+      t.cat = { ...yardToWorld(1, 3), name: 'Misse', dogPals: 0, state: CatState.SIT };
       nextMeeting(t);
       Object.assign(t.cat, yardToWorld(0, -3)); // then it slips out of the gate
       for (let s = 0; s < 60 * 7; s++) {
@@ -661,6 +664,23 @@ describe('Bulten and your cat', () => {
         expect(worldToYard(t.d.dog.x, t.d.dog.z).v).toBeGreaterThanOrEqual(0);
       }
       endMeeting(t);
+    }
+  });
+
+  it('holds no meeting with a cat still hiding or cowering from the last, until it has come out', () => {
+    for (const state of [CatState.UNDER, CatState.COWER]) {
+      const t = withCat();
+      nextMeeting(t);
+      endMeeting(t);
+      t.cat!.state = state;
+      for (let i = 0; i < 60 * 40; i++) {
+        const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z); // 3 m from him, towards the yard's middle, as nextMeeting keeps it
+        Object.assign(t.cat!, yardToWorld(u - Math.sign(u) * 3, v + (v < 10 ? 3 : -3)));
+        t.run(STEP_S);
+        expect(CAT_MODES, state).not.toContain(t.d.dog.mode);
+      }
+      t.cat!.state = CatState.SIT;
+      nextMeeting(t);
     }
   });
 
@@ -770,7 +790,15 @@ describe('Bulten and your cat', () => {
     Object.assign(t.d.dog, yardToWorld(YARD.uMax - 0.3, 20)); // his back to the side fence
     Object.assign(t.cat!, yardToWorld(YARD.uMax - 2.5, 20)); // the cat coming at him from inside
     const { x, z } = t.d.dog;
-    t.run(0.3);
+    for (let i = 0; i < 18; i++) {
+      const was = { x: t.d.dog.x, z: t.d.dog.z, h: t.d.dog.h };
+      t.run(STEP_S);
+      // one step and one turn a frame, which his speed reports: not a slide with a run on top of it
+      const moved = Math.hypot(t.d.dog.x - was.x, t.d.dog.z - was.z);
+      expect(moved).toBeLessThan(PLAY_FLEE_MS * STEP_S + 1e-6);
+      expect(t.d.dog.speed * STEP_S).toBeCloseTo(moved, 6);
+      expect(Math.abs(wrap(t.d.dog.h - was.h))).toBeLessThan(0.21); // 12 rad/s at 60 steps a second, and a little to spare
+    }
     expect(Math.hypot(t.d.dog.x - x, t.d.dog.z - z)).toBeGreaterThan(0.5);
   });
 
@@ -831,7 +859,7 @@ describe('Bulten playing tag with a real cat', () => {
       dog.update(STEP_S);
       if (dog.dog.mode !== DogMode.PLAY) continue;
       played++;
-      if (cats.cat.state === 'hop') pounced = true;
+      if (cats.cat.state === CatState.HOP) pounced = true;
       closest = Math.min(closest, Math.hypot(cats.cat.x - dog.dog.x, cats.cat.z - dog.dog.z));
     }
     expect(played).toBeGreaterThan(60 * 8);
@@ -874,9 +902,16 @@ describe('Bulten playing tag with a real cat', () => {
     let h = dog.dog.h,
       played = 0;
     for (let i = 0; i < 60 * 40; i++) {
+      const { x, z } = dog.dog;
       cats.c.update(cats.player, STEP_S);
       dog.update(STEP_S);
-      if (dog.dog.mode === DogMode.PLAY) played++;
+      if (dog.dog.mode === DogMode.PLAY) {
+        played++;
+        // one step a frame, which his speed reports: never a slide and a run on top of it
+        const moved = Math.hypot(dog.dog.x - x, dog.dog.z - z);
+        expect(moved).toBeLessThan(PLAY_RUN_MS * STEP_S + 1e-6);
+        expect(dog.dog.speed * STEP_S).toBeCloseTo(moved, 6);
+      }
       let turn = Math.abs(dog.dog.h - h) % (2 * Math.PI);
       if (turn > Math.PI) turn = 2 * Math.PI - turn;
       expect(turn).toBeLessThan(0.21); // 12 rad/s at 60 steps a second, and a little to spare

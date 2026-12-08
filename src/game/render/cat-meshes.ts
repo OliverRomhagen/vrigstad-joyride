@@ -3,7 +3,16 @@
 // between the game's last two steps, as the cars and the player are. Reads the cats; never writes them.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, catParts, type Hop } from '#game/cats';
+import {
+  CAT_HOP_S,
+  CAT_SIZE_MIN,
+  CAT_SIZE_SPREAD,
+  type Cat,
+  type CatCar,
+  CatState,
+  catParts,
+  type Hop,
+} from '#game/cats';
 import type { Pose } from './smoothing';
 
 const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
@@ -160,8 +169,9 @@ export class CatMeshes {
     d.hop = null;
     shadow.position.y = BLOB_Y_M;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z) + (k.speed ? Math.abs(Math.sin(k.phase)) * BOB_M : 0), _at.z);
-    const cowering = (k.state === 'cower' || k.state === 'under') && !k.speed; // behind you, or under a car
-    d.pitch += ((k.state === 'sit' ? SIT_PITCH : cowering ? COWER_PITCH : 0) - d.pitch) * Math.min(1, dt * SIT_EASE); // sitting: front up, rear down
+    const cowering = (k.state === CatState.COWER || k.state === CatState.UNDER) && !k.speed; // behind you, or under a car
+    d.pitch +=
+      ((k.state === CatState.SIT ? SIT_PITCH : cowering ? COWER_PITCH : 0) - d.pitch) * Math.min(1, dt * SIT_EASE); // sitting: front up, rear down
     this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
     mesh.rotation.set(d.pitch, -_at.h, 0);
   }
