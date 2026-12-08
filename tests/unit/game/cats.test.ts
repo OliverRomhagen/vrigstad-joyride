@@ -695,6 +695,78 @@ describe('your cat and Bulten', () => {
   });
 });
 
+describe('your cat and Bulten, as the review found', () => {
+  const DOG = { x: 6, z: 0 };
+  const yours = () => {
+    const t = colony();
+    t.c.adopt(t.cat);
+    run(t.c, t.player, 1);
+    return t;
+  };
+
+  it('keeps to one reaction for as long as he keeps barking, and picks again once he has been quiet', () => {
+    for (let seed = 0; seed < 6; seed++) {
+      const t = yours();
+      for (let i = 0; i < seed; i++) {
+        t.c.scare(DOG);
+        run(t.c, t.player, 10);
+      }
+      t.c.scare(DOG);
+      const first = t.cat.dog.fright;
+      for (let i = 0; i < 6; i++) {
+        run(t.c, t.player, 2.5);
+        t.c.scare(DOG);
+        expect(t.cat.dog.fright).toBe(first);
+      }
+    }
+  });
+
+  it("doesn't hide on an EPA's flak, nor in a car behind a wall, nor in one out of reach", () => {
+    for (const [car, wall] of [
+      [{ type: 'epa', x: -2, z: 0, h: 0, v: 0, mode: CarMode.PARKED }, false],
+      [{ type: 'volvo', x: -2.5, z: 0, h: 0, v: 0, mode: CarMode.PARKED }, true],
+      [{ type: 'volvo', x: -8, z: 0, h: 0, v: 0, mode: CarMode.PARKED }, false],
+    ] as [CatCar, boolean][]) {
+      const t = wall ? colony(undefined, o => o.x < -1.3 && o.x > -1.8) : colony(); // a wall between you and the car
+      t.c.adopt(t.cat);
+      run(t.c, t.player, 1);
+      t.drive.cars.push(car);
+      for (let i = 0; i < 20; i++) {
+        t.c.scare({ x: -6, z: 0 }); // from beyond the car, so it bolts and cowers away from the wall
+        expect(t.cat.state, `${car.type} at ${car.x}, cat at ${t.cat.x.toFixed(1)}`).not.toBe('hop');
+        run(t.c, t.player, 10);
+      }
+    }
+  });
+
+  it('gets out of your car with you, even just after a scare', () => {
+    const t = yours(),
+      mine: CatCar = { type: 'volvo', x: 1, z: 1, h: 0, v: 0 };
+    t.drive.cars.push(mine);
+    t.c.scare(DOG);
+    t.drive.inCar = true;
+    t.drive.pcar = mine;
+    run(t.c, t.player, 1.5);
+    expect(t.cat.ride).toBe(mine);
+    t.drive.inCar = false;
+    t.drive.pcar = null;
+    run(t.c, t.player, 1);
+    expect(t.cat.ride).toBe(null);
+  });
+
+  it('set free while cowering, it stops: a stray takes no notice of him', () => {
+    const t = yours();
+    for (let i = 0; i < 40 && t.cat.state !== 'cower'; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    expect(t.cat.state).toBe('cower');
+    t.c.setFree();
+    expect(t.cat.state).toBe('sit');
+    expect(t.cat.dog.s).toBe(0);
+  });
+});
+
 describe('the dev console’s dog-friends', () => {
   it('makes your cat and Bulten friends, flips back, and asks for a cat when you have none', () => {
     const t = colony(),

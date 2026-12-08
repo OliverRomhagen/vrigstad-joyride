@@ -57,25 +57,29 @@ export const NIP_HP = 3; // health a nip takes
 const BARK_S = 1.8; // a bark's toast
 const BARK_GAP_S = 5; // while chasing he barks at most this often (s)
 const GUARD_BARK_DOUBLINGS = 3; // at the gate the gap doubles with each bark, up to 2³ times BARK_GAP_S (40 s)
-// your cat: he meets it when it comes this close or into the yard, and after the meeting leaves it be a while
+// your cat: he meets it when it comes this close, and after the meeting leaves it be a while; only meetings in the yard count
 const CAT_NOTICE_M = 10; // (m)
 const CAT_AGAIN_S = 15; // (s)
 const CAT_GOOD_SHARE = 0.5; // the share of meetings that go well: with CAT_DOG_PALS in a row they are friends, as with adopting
 const CAT_S = 7; // a bad meeting: barks at it this long (s)
-const CAT_BARK_GAP_S = 2.5; // barks at it this often (s); each bark scares it afresh
+const CAT_BARK_GAP_S = 2.5; // barks at it this often (s); each bark scares it afresh, shown or not
 const CAT_DASH_SHARE = 0.5, // the share of goes he starts with a dash at it
   CAT_DASH_S = 1.2, // a dash lasts at most this long (s)
   CAT_DASH_STOP_M = 1.5; // and stops this short of the cat (m): he never gets it
 const SNIFF_MS = 2.2, // a good meeting: he trots up to your cat (m/s)
   SNIFF_M = 0.9, // stops this short of it (m)
-  SNIFF_SLACK_M = 0.2, // and counts as there within this much more, so a cat shifting about doesn't keep him coming (m)
+  SNIFF_SLACK_M = 0.2, // and counts as there within this much more, so a cat shifting about doesn't keep him coming (m); in tag too
   SNIFF_S = 4; // and sniffs it this long once he is there (s)
+const SNIFF_BARK_GAP_S = ROAM_GIVE_UP_S + SNIFF_S; // longer than a sniff can last: one soft bark a meeting
 const PLAY_S = 12, // a game of tag lasts this long (s)
   PLAY_TURN_S = 2.5, // each takes a turn at chasing this long (s), he first
   PLAY_MS = 3.8, // running in play (m/s): a little faster than the cat, so he gains on it
+  PLAY_FLEE_MS = 2.8, // and slower when it's the cat's turn, so it catches him and pounces
+  PLAY_START_M = 2.5, // he trots up this close before the game starts (m)
+  PLAY_REACH_S = 6, // or starts it wherever he is after this long (s)
   PLAY_STOP_M = 0.8, // chasing it, he stops this short of it (m)
   PLAY_AWAY_M = 3, // chased, he runs for a spot this far from it (m)
-  PLAY_BARK_GAP_S = 4;
+  PLAY_BARK_GAP_S = 6;
 const NIP_LINE_S = 1.5; // what you say when he nips: shorter than his cooldown, so a line can get in between nips
 const HOME_UV = { u: -9, v: 13 } as const; // by the hut and Plåt-Pelle, where he starts (yard frame, m)
 const ROAM_U = [YARD.uMin + 2, YARD.uMax - 2] as const, // where he picks spots to amble to, in the yard frame (m)
@@ -113,7 +117,7 @@ export interface Dog extends Point {
   /** where he is going, for the modes that walk somewhere */
   tx: number;
   tz: number;
-  /** wagging: greeting you or being petted */
+  /** wagging: greeting you, being petted, or sniffing or playing with your cat */
   wagging: boolean;
 }
 
@@ -137,6 +141,8 @@ export interface YardDogDeps {
 }
 
 const GATE = yardToWorld(0, 0); // the middle of the gate
+const YARD_MIDDLE = yardToWorld(0, YARD.depth / 2);
+const CAT_MODES: readonly DogMode[] = [DogMode.CAT, DogMode.SNIFF, DogMode.PLAY]; // a meeting with your cat
 const _uv = { u: 0, v: 0 },
   _p = { x: 0, z: 0 },
   _probe = { x: 0, z: 0 };
@@ -153,7 +159,9 @@ export class YardDog {
   private shouted = false; // Plåt-Pelle has sent him after you, this time
   private catAgainS = 0; // until he goes for your cat again
   private dashing = false; // this go at your cat started with a dash
-  private resume: { mode: DogMode; waitS: number } = { mode: DogMode.ROAM, waitS: 0 }; // what he goes back to after a leap
+  private catBarkS = 0; // until his next bark at your cat, which scares it whether or not the bark can be shown
+  private playS = -1; // how long the game of tag has gone (s); below 0 while he is still trotting up to start it
+  private resume: { mode: DogMode; modeS: number; waitS: number } = { mode: DogMode.ROAM, modeS: 0, waitS: 0 }; // what he goes back to after a leap
 
   constructor(g: YardDogDeps) {
     this.g = g;
@@ -203,6 +211,7 @@ export class YardDog {
 
   private enter(mode: DogMode, waitS = 0) {
     const { dog } = this;
+    if (CAT_MODES.includes(dog.mode) && mode !== dog.mode) this.catAgainS = CAT_AGAIN_S; // however it ends: petted, stars, done
     if (mode === DogMode.ROAM) {
       this.guardBarks = 0; // calmed down: the next time at the gate starts barking afresh
       this.barkS = 0; // and a long wait from the gate doesn't swallow his next greeting
@@ -230,6 +239,7 @@ export class YardDog {
     // a car coming at him beats everything: he leaps aside, and afterwards picks up where he was
     if (dog.mode !== DogMode.LEAP && this.leapFromCar()) {
       this.resume.mode = dog.mode;
+      this.resume.modeS = dog.modeS;
       this.resume.waitS = dog.waitS;
       dog.mode = DogMode.LEAP;
       dog.modeS = 0;
@@ -247,7 +257,7 @@ export class YardDog {
       }
       // back to it, without the fresh start a new mode gets (his barks keep their spacing)
       dog.mode = this.resume.mode;
-      dog.modeS = 0;
+      dog.modeS = this.resume.modeS; // a dash or a game of tag goes on where it was, not from the start
       dog.waitS = this.resume.waitS;
     }
 
@@ -266,13 +276,12 @@ export class YardDog {
         g.toast(SENT_LINE, 3);
       }
     } else if (dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD) this.enter(DogMode.ROAM, ROAM_PAUSE_S);
-    else if (dog.mode === DogMode.CAT || dog.mode === DogMode.SNIFF || dog.mode === DogMode.PLAY) {
+    else if (CAT_MODES.includes(dog.mode)) {
       const { cat } = g;
-      if (dog.waitS <= 0 || !cat || Math.hypot(cat.x - dog.x, cat.z - dog.z) > FORGET_M) {
-        this.catAgainS = CAT_AGAIN_S;
+      if (dog.waitS <= 0 || !cat || Math.hypot(cat.x - dog.x, cat.z - dog.z) > FORGET_M)
         this.enter(DogMode.ROAM, ROAM_PAUSE_S);
-      }
-    } else if (dog.mode !== DogMode.PETTED && this.catAgainS <= 0 && this.catInReach()) this.meetCat(g.cat!);
+    } else if (!this.hostile && dog.mode !== DogMode.PETTED && this.catAgainS <= 0 && this.catInReach())
+      this.meetCat(g.cat!);
     else if (dog.mode === DogMode.PETTED && dog.waitS <= 0) this.enter(DogMode.GREET, GREET_S);
     else if (dog.mode === DogMode.ROAM && near && !this.greeted) {
       this.greeted = true;
@@ -287,7 +296,6 @@ export class YardDog {
     dog.wagging =
       dog.mode === DogMode.GREET ||
       dog.mode === DogMode.PETTED ||
-      dog.mode === DogMode.CAT ||
       dog.mode === DogMode.SNIFF ||
       dog.mode === DogMode.PLAY;
     dog.speed = 0;
@@ -312,7 +320,14 @@ export class YardDog {
           this.dashing = false;
           this.face(cat);
         }
-        if (this.bark(CAT_BARKS, CAT_BARK_GAP_S)) g.scareCat(dog);
+        this.catBarkS = Math.max(0, this.catBarkS - dt);
+        if (this.catBarkS <= 0) {
+          // the cat hears him whatever is being said; only the bark's toast waits its turn
+          this.catBarkS = CAT_BARK_GAP_S;
+          g.scareCat(dog);
+          this.barkS = 0;
+          this.bark(CAT_BARKS, CAT_BARK_GAP_S);
+        }
         break;
       }
       case DogMode.SNIFF: {
@@ -323,24 +338,30 @@ export class YardDog {
           this.moveTo(cat.x, cat.z, SNIFF_MS, dt, dc - SNIFF_M);
           if (dog.modeS < ROAM_GIVE_UP_S) dog.waitS = SNIFF_S; // the sniff's time starts once he's there, unless he can't get there
         } else this.face(cat);
-        this.bark(SNIFF_BARKS, SNIFF_S); // once, softly
+        this.bark(SNIFF_BARKS, SNIFF_BARK_GAP_S); // once, softly
         break;
       }
       case DogMode.PLAY: {
         const { cat } = g;
         if (!cat) break;
-        const chasing = Math.floor(dog.modeS / PLAY_TURN_S) % 2 === 0,
-          dx = cat.x - dog.x,
+        const dx = cat.x - dog.x,
           dz = cat.z - dog.z,
           dc = Math.hypot(dx, dz) || 1;
+        if (this.playS < 0) {
+          // trots up first: the game and its time start once he's close
+          if (dc > PLAY_START_M + SNIFF_SLACK_M && dog.modeS < PLAY_REACH_S) {
+            this.moveTo(cat.x, cat.z, PLAY_MS, dt, dc - PLAY_START_M);
+            dog.waitS = PLAY_S;
+            break;
+          }
+          this.playS = 0;
+        }
+        this.playS += dt;
+        const chasing = Math.floor(this.playS / PLAY_TURN_S) % 2 === 0;
         if (chasing) {
           if (dc > PLAY_STOP_M) this.moveTo(cat.x, cat.z, PLAY_MS, dt, dc - PLAY_STOP_M);
           else this.face(cat);
-        } else {
-          const tx = dog.x - (dx / dc) * PLAY_AWAY_M,
-            tz = dog.z - (dz / dc) * PLAY_AWAY_M;
-          this.moveTo(tx, tz, PLAY_MS, dt, PLAY_AWAY_M);
-        }
+        } else this.runFrom(dx / dc, dz / dc, dt);
         g.playCat(dog, chasing);
         this.bark(PLAY_BARKS, PLAY_BARK_GAP_S);
         break;
@@ -401,16 +422,30 @@ export class YardDog {
     return false;
   }
 
-  // a meeting with your cat: friends play; otherwise it goes well or badly, and counts towards being friends or starts over
+  // chased in tag: away from the cat, along (fx, fz) from it; sideways, towards the yard's middle, when the fence is in the way
+  private runFrom(fx: number, fz: number, dt: number) {
+    const { dog } = this;
+    this.moveTo(dog.x - fx * PLAY_AWAY_M, dog.z - fz * PLAY_AWAY_M, PLAY_FLEE_MS, dt, PLAY_AWAY_M);
+    if (dog.speed > PLAY_FLEE_MS * 0.3) return;
+    const side = (YARD_MIDDLE.x - dog.x) * fz - (YARD_MIDDLE.z - dog.z) * fx >= 0 ? 1 : -1; // the turn that faces the middle
+    this.moveTo(dog.x + fz * side * PLAY_AWAY_M, dog.z - fx * side * PLAY_AWAY_M, PLAY_FLEE_MS, dt, PLAY_AWAY_M);
+  }
+
+  // a meeting with your cat: friends play; otherwise it goes well or badly, and counts towards being friends or starts over.
+  // Through the fence it doesn't count: he barks at it, or, friends, stands wagging at it
   private meetCat(cat: NonNullable<YardDogDeps['cat']>) {
     const { g } = this;
     this.greeted = true; // the meeting stands in for his greeting
+    this.catBarkS = 0;
+    this.playS = -1;
+    this.dashing = false;
+    const inside = g.inYard(cat.x, cat.z);
     if (dogFriends(cat)) {
-      this.enter(DogMode.PLAY, PLAY_S);
+      this.enter(inside ? DogMode.PLAY : DogMode.SNIFF, inside ? PLAY_S : SNIFF_S);
       return;
     }
-    const good = g.rnd() < CAT_GOOD_SHARE;
-    g.metCat(good);
+    const good = inside && g.rnd() < CAT_GOOD_SHARE;
+    if (inside) g.metCat(good);
     if (!good) {
       this.dashing = g.rnd() < CAT_DASH_SHARE;
       this.enter(DogMode.CAT, CAT_S);
@@ -425,11 +460,11 @@ export class YardDog {
     } else this.enter(DogMode.SNIFF, SNIFF_S);
   }
 
-  // your cat is close to him, or in the yard
+  // your cat is close to him, on either side of the fence
   private catInReach() {
     const { cat } = this.g,
       { dog } = this;
-    return !!cat && (Math.hypot(cat.x - dog.x, cat.z - dog.z) < CAT_NOTICE_M || this.g.inYard(cat.x, cat.z));
+    return !!cat && Math.hypot(cat.x - dog.x, cat.z - dog.z) < CAT_NOTICE_M;
   }
 
   private roam(dt: number) {

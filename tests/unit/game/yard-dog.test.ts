@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CAT_DOG_PALS } from '#game/cats';
+import { CAT_DOG_PALS, dogFriends } from '#game/cats';
 import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
 import { worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
 import { type DogCar, DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
 import { makeRnd } from '#world/random';
+import { colony } from './cat-colony';
 
 const STEP_S = 1 / 60;
 
@@ -376,8 +377,13 @@ describe('Bulten and your cat', () => {
   };
   const CAT_MODES: number[] = [DogMode.CAT, DogMode.SNIFF, DogMode.PLAY];
   // runs until he meets the cat, and returns the mode the meeting puts him in
-  const nextMeeting = (t: ReturnType<typeof withCat>) => {
+  const nextMeeting = (t: ReturnType<typeof withCat>, beside = true) => {
     for (let i = 0; i < 60 * 40; i++) {
+      if (beside) {
+        // the cat keeps 3 m from him, towards the yard's middle, so it's in the yard and in his reach
+        const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
+        Object.assign(t.cat!, yardToWorld(u - Math.sign(u) * 3, v + (v < 10 ? 3 : -3)));
+      }
       t.run(STEP_S);
       if (CAT_MODES.includes(t.d.dog.mode)) return t.d.dog.mode;
     }
@@ -472,5 +478,86 @@ describe('Bulten and your cat', () => {
       }
       endMeeting(t);
     }
+  });
+
+  it("petting him mid-meeting ends it, and the next waits as long as any other: friendship can't be farmed", () => {
+    const t = withCat();
+    nextMeeting(t);
+    Object.assign(t.you, { x: t.d.dog.x + 1, z: t.d.dog.z });
+    t.d.pet();
+    expect(t.d.dog.mode).toBe(DogMode.PETTED);
+    const met = t.meetings.length;
+    for (let i = 0; i < 60 * 12; i++) {
+      Object.assign(t.cat!, { x: t.d.dog.x + 2, z: t.d.dog.z });
+      t.run(STEP_S);
+    }
+    expect(t.meetings.length).toBe(met);
+  });
+
+  it('barks at it through the fence, but a meeting there never counts', () => {
+    const t = withCat();
+    for (let i = 0; i < 4; i++) {
+      // just outside the fence, wherever he is along it
+      const at = () => {
+        const { u } = worldToYard(t.d.dog.x, t.d.dog.z);
+        Object.assign(t.cat!, yardToWorld(u, -2));
+      };
+      for (let s = 0; s < 60 * 20 && !CAT_MODES.includes(t.d.dog.mode); s++) {
+        Object.assign(t.d.dog, yardToWorld(worldToYard(t.d.dog.x, t.d.dog.z).u, 2));
+        at();
+        t.run(STEP_S);
+      }
+      expect(t.d.dog.mode).toBe(DogMode.CAT);
+      endMeeting(t);
+    }
+    expect(t.meetings).toEqual([]);
+  });
+});
+
+describe('Bulten playing tag with a real cat', () => {
+  it('the cat catches him on its turn and pounces, and he catches up with it on his', () => {
+    const t = yardDog({ u: 0, v: 3 }),
+      cats = colony();
+    cats.c.adopt(cats.cat);
+    cats.cat.dogPals = CAT_DOG_PALS;
+    expect(dogFriends(cats.cat)).toBe(true);
+    Object.assign(cats.player, t.you);
+    Object.assign(cats.cat, yardToWorld(-6, 10)); // near his home spot
+    const dog = new YardDog({
+      inYard: (x, z) => {
+        const { u, v } = worldToYard(x, z);
+        return u >= YARD.uMin && u <= YARD.uMax && v >= 0 && v <= YARD.depth;
+      },
+      collide: () => false,
+      rnd: makeRnd(1),
+      you: t.you,
+      inCar: false,
+      stars: 0,
+      sentAfterYou: false,
+      canSpeak: true,
+      cars: [],
+      get cat() {
+        return cats.c.owned;
+      },
+      metCat: good => cats.c.metDog(good),
+      scareCat: from => cats.c.scare(from),
+      playCat: (from, chasing) => cats.c.playDog(from, chasing),
+      toast: () => {},
+      shove: () => true,
+    });
+    let pounced = false,
+      closest = Infinity,
+      played = 0;
+    for (let i = 0; i < 60 * 20; i++) {
+      cats.c.update(cats.player, STEP_S);
+      dog.update(STEP_S);
+      if (dog.dog.mode !== DogMode.PLAY) continue;
+      played++;
+      if (cats.cat.state === 'hop') pounced = true;
+      closest = Math.min(closest, Math.hypot(cats.cat.x - dog.dog.x, cats.cat.z - dog.dog.z));
+    }
+    expect(played).toBeGreaterThan(60 * 8);
+    expect(pounced).toBe(true);
+    expect(closest).toBeLessThan(1.5);
   });
 });
