@@ -13,11 +13,11 @@ export const SpaceSetting = { OFF: 'off' } as const;
 /** the speed of sound in air (m/s) */
 const SOUND_MS = 343;
 /** how much of the sound comes back off a wall right beside you, × the sound itself; it falls to nothing at the range */
-const REFLECTION = 0.4;
+const REFLECTION = 0.2;
 /** a wall's echo fades faster than in a line with distance: the sound spreads on the way there and back */
 const FALLOFF_POWER = 1.5;
 /** what comes back is duller than what went out: a wall and the air take the highs (Hz) */
-const REFLECTION_TONE_HZ = 2600;
+const REFLECTION_TONE_HZ = 1800;
 /** how far to its side each wall's echo is heard, 0 in the middle to 1 hard over */
 const SIDE_PAN = 0.75;
 /** the shortest echo (s): a wall closer than a metre is a car's length of delay all the same */

@@ -100,11 +100,11 @@ export const SOUNDS = {
   // First guesses from what each car is, to be tuned by ear. Lowered and darkened once, after a first listen found
   // them sharp: growl before brightness.
   // the B21, a slow-revving four: the version picked by ear from four try-outs, deep and with its pistons heard
-  'engine-volvo': engine({ idleHz: 21, topHz: 145, roughness: 0.24, brightHz: 1050, boom: 1.7, pistons: 0.18 }),
-  'engine-saab': engine({ idleHz: 26, topHz: 190, roughness: 0.1, brightHz: 1600 }), // a turbo: smoother, revs higher
+  'engine-volvo': engine({ idleHz: 21, topHz: 120, roughness: 0.24, brightHz: 800, boom: 1.7, pistons: 0.28 }),
+  'engine-saab': engine({ idleHz: 26, topHz: 160, roughness: 0.1, brightHz: 1200 }), // a turbo: smoother, revs higher
   'engine-epa': engine({ idleHz: 22, topHz: 85, roughness: 0.22, brightHz: 1100 }), // geared down to 30 km/h: it screams at walking pace
   'engine-traktor': engine({ idleHz: 16, topHz: 62, roughness: 0.32, brightHz: 850 }), // a slow diesel that lopes
-  'engine-polis': engine({ idleHz: 27, topHz: 200, roughness: 0.07, brightHz: 1800 }), // new, even and sharp
+  'engine-polis': engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
 } as const satisfies Record<string, Patch>;
 
 /** A sound's id, as people type it. */

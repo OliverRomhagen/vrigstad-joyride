@@ -35,7 +35,7 @@ export interface EngineVoice {
 // The pistons are heard because no two cylinders fire alike: a ramp a quarter as fast as the firing gives each of
 // the four its own loudness, the same four again every two turns of the crank, which is the half-order rumble of a
 // real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
-// a chorus does: in the head, not in a car.) The chest lifts a broad band around 190 Hz (about 100 to 350) with the
+// a chorus does: in the head, not in a car.) The chest lifts a broad band around 150 Hz (about 80 to 280) with the
 // throttle: the lowest band a phone speaker still plays, above the sub, which a phone can't.
 export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons = 0.12 }: EngineVoice) =>
   definePatch({
@@ -81,7 +81,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.05,
       },
-      speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.35, curve: CURVE.LINEAR, smoothS: 0.2 },
+      speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.25, curve: CURVE.LINEAR, smoothS: 0.2 },
       damage: {
         kind: KIND.INPUT,
         input: GAME_INPUT.DAMAGE,
@@ -153,21 +153,26 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       // damage, which is at least the engine's own roughness
       lope: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE },
       'lope-depth': { kind: KIND.GAIN, gain: 0 },
-      load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 1.5 },
+      // no peak of its own at the cutoff (q 0.71): with one, flat out, it rang near 1000 Hz whatever the revs, an
+      // electric shaver over the engine
+      load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 0.71 },
       pull: { kind: KIND.GAIN, gain: 0.6 },
       // the chest: the lowest band a phone speaker still plays, above the sub, louder as the throttle opens
-      chest: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 190, q: 0.8 },
+      chest: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 150, q: 0.8 },
       'chest-level': { kind: KIND.GAIN, gain: 0 },
-      pipe: { kind: KIND.DELAY, timeS: 0.006, feedback: 0.45, mix: 0.4 },
+      // 9 ms: its ring is at 111 Hz and its multiples, clear of the boom. On the boom's own note the two made one hum
+      // that held half the level at mid revs and never moved with them
+      pipe: { kind: KIND.DELAY, timeS: 0.009, feedback: 0.3, mix: 0.35 },
       grit: { kind: KIND.SHAPER, drive: 0.3 },
       'grit-level': { kind: KIND.GAIN, gain: 0 },
-      boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 160, q: 3.5 },
+      // broad (q 1.4): a narrow one is a note of its own, a broad one colours whatever harmonics pass through it
+      boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 130, q: 1.4 },
       'boom-level': { kind: KIND.GAIN, gain: boom },
       // the block: iron ringing an octave above the boom
-      block: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 340, q: 4 },
-      'block-level': { kind: KIND.GAIN, gain: 0.5 },
-      rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 750, q: 3 },
-      'rasp-level': { kind: KIND.GAIN, gain: 0.25 },
+      block: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 300, q: 2 },
+      'block-level': { kind: KIND.GAIN, gain: 0.3 },
+      rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 620, q: 1.5 },
+      'rasp-level': { kind: KIND.GAIN, gain: 0.15 },
       crank: { kind: KIND.NOISE, colour: NOISE.PINK },
       'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 450, q: 1.5 },
       // shut but for a leak: each bang opens it, so the combustion is a burst a firing
@@ -175,7 +180,8 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       'fire-depth': { kind: KIND.GAIN, gain: 1 },
       'crank-level': { kind: KIND.GAIN, gain: 0 },
       air: { kind: KIND.NOISE, colour: NOISE.PINK },
-      'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 0.8 },
+      // wind and tyres are a low rush: around 900 Hz it was a hiss on top of the engine
+      'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 420, q: 0.6 },
       'air-level': { kind: KIND.GAIN, gain: 0 },
       pops: { kind: KIND.NOISE, colour: NOISE.WHITE },
       'pop-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 0.9 },
@@ -381,8 +387,8 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       },
     ],
     // above the menus and the ambience, under the siren: with the voices full, the car you drive is among the last to go
-    // -10 dB: flat out it averages about a tenth of full level, a bed under everything else and not the whole mix
+    // -12 dB: flat out it averages about a tenth of full level, a bed under everything else and not the whole mix
     // 12 m: the camera follows a car from 10 to 13 m, so the car you drive is at full level and falls off only as you
     // zoom out; 150 m is where another car's engine would be stopped
-    mix: { bus: BUS.ENGINE, gainDb: -10, positional: true, referenceM: 12, maxM: 150, maxVoices: 1, priority: 8 },
+    mix: { bus: BUS.ENGINE, gainDb: -12, positional: true, referenceM: 12, maxM: 150, maxVoices: 1, priority: 8 },
   });
