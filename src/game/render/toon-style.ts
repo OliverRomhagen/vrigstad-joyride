@@ -211,9 +211,18 @@ export class ToonStyle {
     }
     object.userData[INK_KIND_KEY] = kind;
     if (kind !== InkKind.NONE) {
-      const { geometry } = object as THREE.Mesh;
-      if (!geometry.hasAttribute(INK_EDGE_ATTRIBUTE))
-        bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] });
+      const { geometry, material } = object as THREE.Mesh;
+      if (
+        !geometry.hasAttribute(INK_EDGE_ATTRIBUTE) &&
+        bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })
+      )
+        // a geometry that was already non-indexed keeps the attributes its shader reads, so three wouldn't build the
+        // shader again to read the new one; a new version makes it compare the cache key, which now holds the edges
+        for (const m of Array.isArray(material) ? material : [material]) {
+          m.needsUpdate = true;
+          const toon = this.toons.get(m);
+          if (toon) toon.needsUpdate = true;
+        }
     }
   }
   /** A small thing, whose ink is drawn only near the camera: under INK_SMALL_M across as drawn, and not marked as a piece of something bigger */

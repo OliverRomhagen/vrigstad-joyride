@@ -213,3 +213,19 @@ test('baked, each corner is a unit vector, but for the edges without ink, and th
   bakeInkEdges(g, 34); // once only
   expect(g.getAttribute(INK_EDGE_ATTRIBUTE).array).toEqual(before);
 });
+
+test('a geometry with morph targets or per-instance data is left unbaked, as making it non-indexed would break them', () => {
+  const morphed = new THREE.BoxGeometry(1, 1, 1);
+  morphed.morphAttributes.position = [morphed.getAttribute('position').clone()];
+  expect(bakeInkEdges(morphed, 34)).toBe(false);
+  expect(morphed.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+  expect(morphed.getIndex()).not.toBeNull();
+
+  const instanced = new THREE.BoxGeometry(1, 1, 1);
+  instanced.setAttribute('offset', new THREE.InstancedBufferAttribute(new Float32Array(3), 3));
+  expect(bakeInkEdges(instanced, 34)).toBe(false);
+
+  const plain = new THREE.BoxGeometry(1, 1, 1);
+  expect(bakeInkEdges(plain, 34)).toBe(true);
+  expect(bakeInkEdges(plain, 34)).toBe(false);
+});

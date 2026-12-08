@@ -125,10 +125,10 @@ const FULL = 255; // 1 in a normalized 8-bit attribute
  * the least of them is how near the nearest ink edge is. An edge without ink is moved out of reach: its component is 1
  * at all three corners. Each triangle needs its own three corners, so an indexed geometry is turned into a non-indexed
  * one. In place, so the meshes that share it and the code that frees it keep the same geometry; once, as it then has
- * the attribute.
+ * the attribute. Returns whether it baked now.
  */
 export function bakeInkEdges(geometry: THREE.BufferGeometry, creaseDeg: number, options: InkEdgeOptions = {}) {
-  if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE)) return;
+  if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || !canBakeInkEdges(geometry)) return false;
   const index = geometry.getIndex(),
     count = index ? index.count : geometry.getAttribute('position').count,
     inked = new Uint8Array(Math.floor(count / 3)); // per triangle, a bit for each of its edges with ink
@@ -154,4 +154,17 @@ export function bakeInkEdges(geometry: THREE.BufferGeometry, creaseDeg: number, 
     }
   }
   geometry.setAttribute(INK_EDGE_ATTRIBUTE, new THREE.BufferAttribute(edge, 4, true));
+  return true;
+}
+
+/**
+ * Whether bakeInkEdges can turn this geometry non-indexed: not with morph targets, whose texture three keeps per
+ * geometry for the old corners (Morph.js), nor with per-instance attributes, which toNonIndexed would spread over the
+ * corners. Neither is inked today; such a geometry keeps only the silhouette's ink.
+ */
+function canBakeInkEdges(geometry: THREE.BufferGeometry) {
+  if (Object.values(geometry.morphAttributes).some(list => list.length > 0)) return false;
+  return !Object.values(geometry.attributes).some(
+    a => (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute,
+  );
 }

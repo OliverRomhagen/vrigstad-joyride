@@ -10,9 +10,10 @@ import * as THREE from 'three';
 import {
   attribute,
   color,
+  dFdx,
+  dFdy,
   Fn,
   float,
-  fwidth,
   If,
   mix,
   mrt,
@@ -108,7 +109,10 @@ export function screenInk(
     const geometryOf = builder as NodeBuilder & { hasGeometryAttribute(name: string): boolean };
     if (!geometryOf.hasGeometryAttribute(INK_EDGE_ATTRIBUTE)) return float(0);
     const e: N = attribute(INK_EDGE_ATTRIBUTE, 'vec4').xyz;
-    const px: N = e.div(fwidth(e).max(MIN_STEP));
+    // the gradient's length, not fwidth's |dx| + |dy|, which is √2 too much on a diagonal and thins its line
+    const ex: N = dFdx(e),
+      ey: N = dFdy(e);
+    const px: N = e.div(ex.mul(ex).add(ey.mul(ey)).sqrt().max(MIN_STEP));
     const nearest: N = px.x.min(px.y).min(px.z);
     return float(1)
       .sub(smoothstep(edgeHalfPx.sub(0.5), edgeHalfPx.add(0.5), nearest))
