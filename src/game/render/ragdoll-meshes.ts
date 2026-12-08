@@ -6,8 +6,7 @@ import type { Npc } from '#game/pedestrians';
 import type { KnockedDown } from '#game/ragdolls';
 import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '#game/sim/ragdoll';
 import type { PersonMesh } from './pedestrian-meshes';
-
-const SKIN = '#e2b796'; // personParts' skin colour
+import { SKIN } from './person-body';
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {
