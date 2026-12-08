@@ -4,7 +4,7 @@
 // does. Other cars' engines are still to come.
 import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
-import { ENGINE_BY_CAR, ENGINE_OFF, ENGINE_START } from '#game/sim/sounds/library';
+import { ENGINE_BY_CAR, SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
 import { engineShares, newEngineShares, newGearbox } from '#game/sim/sounds/revs';
 import { topSpeedOf } from '#game/sim/upgrades';
@@ -76,13 +76,14 @@ export class EngineSound {
       this.voice = null;
       this.crank?.cut(); // out before it caught: the starter lets go
       this.crank = null;
-      if (gotOut && this.car && this.car === lastLeft) this.player.play(ENGINE_OFF, undefined, this.place(this.car));
+      if (gotOut && this.car && this.car === lastLeft)
+        this.player.play(SOUND.ENGINE_OFF, undefined, this.place(this.car));
       this.car = running;
       this.gearbox.gear = 0;
       this.retryIn = 0;
       this.catchesAt = 0;
       // the loop waits for the starter only when it plays: inside its cooldown, or with sound off, it starts at once
-      this.crank = gotIn && running ? this.player.play(ENGINE_START, undefined, this.place(running)) : null;
+      this.crank = gotIn && running ? this.player.play(SOUND.ENGINE_START, undefined, this.place(running)) : null;
       if (this.crank) this.catchesAt = this.now() + CRANK_S;
     }
     if (!running) return;

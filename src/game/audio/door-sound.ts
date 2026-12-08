@@ -2,7 +2,7 @@
 // car's left side, where the driver sits in a Swedish car, so it is heard where the player is seen getting in. It
 // reads the car and never writes it.
 import type { Car } from '#game/cars';
-import { CAR_DOOR } from '#game/sim/sounds/library';
+import { SOUND } from '#game/sim/sounds/library';
 import type { WorldPoint } from './place';
 import type { SoundPlayer } from './player';
 
@@ -38,6 +38,6 @@ export class DoorSound {
     at.x = door.x - Math.cos(door.h) * DOOR_LEFT_M;
     at.z = door.z - Math.sin(door.h) * DOOR_LEFT_M;
     at.y = this.groundAt(door.x, door.z) + DOOR_UP_M;
-    this.player.play(CAR_DOOR, undefined, at);
+    this.player.play(SOUND.CAR_DOOR, undefined, at);
   }
 }

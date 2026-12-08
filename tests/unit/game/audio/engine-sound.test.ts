@@ -5,6 +5,7 @@ import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
+import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
@@ -78,7 +79,7 @@ function engineOf() {
 
 /** the sounds started, by id, leaving out the starter's crank and the switch-off */
 const loops = <T extends { id: string }>(started: T[]) =>
-  started.filter(v => v.id !== 'engine-start' && v.id !== 'engine-off');
+  started.filter(v => v.id !== SOUND.ENGINE_START && v.id !== SOUND.ENGINE_OFF);
 
 describe('EngineSound', () => {
   it('starts the car’s own engine as you get in, follows it each frame, and stops it as you get out', () => {

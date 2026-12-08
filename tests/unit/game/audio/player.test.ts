@@ -3,7 +3,7 @@ import { Mixer } from '#game/audio/mixer.svelte';
 import { PlaceSetting } from '#game/audio/place';
 import { NO_CONTEXT, SoundPlayer } from '#game/audio/player';
 import { KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
-import { SOUNDS } from '#game/sim/sounds/library';
+import { SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
 import { type FakeNode, fakeContext } from './fake-context';
 
@@ -49,14 +49,14 @@ describe('SoundPlayer', () => {
   it('makes nothing until it is unlocked, then one context, and plays into the sound’s bus', () => {
     const { ctx, player, contextsMade } = playerOf(SOUNDS);
     expect(player.state).toEqual({ context: NO_CONTEXT, voices: 0, started: 0 });
-    expect(player.play('click')).toBeNull();
+    expect(player.play(SOUND.CLICK)).toBeNull();
     expect(contextsMade()).toBe(0);
 
     player.unlock();
     player.unlock();
     expect(contextsMade()).toBe(1);
     ctx.currentTime = 4;
-    expect(player.play('click')).not.toBeNull();
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
     expect(player.state).toEqual({ context: 'running', voices: 1, started: 1 });
     // a moment ahead, so every node of it starts together
     expect(ctx.of('oscillator')[0].startedAt).toBeCloseTo(4.002);
@@ -69,11 +69,11 @@ describe('SoundPlayer', () => {
     const { player, contextsMade } = playerOf(SOUNDS);
     player.enabled = false;
     player.unlock(); // Start, with sound off in the settings
-    expect(player.play('click')).toBeNull();
+    expect(player.play(SOUND.CLICK)).toBeNull();
     expect(contextsMade()).toBe(0);
     player.enabled = true; // the switch in the pause menu, which is a click
     expect(contextsMade()).toBe(1);
-    expect(player.play('click')).not.toBeNull();
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
   });
 
   it('doesn’t make a context when sound is switched on before Start', () => {
@@ -101,11 +101,11 @@ describe('SoundPlayer', () => {
   it('clicks when sound is switched off and on again at once, and stays awake', () => {
     const { ctx, player } = playerOf(SOUNDS);
     player.unlock();
-    player.play('click'); // the switch's own click, as it is switched off
+    player.play(SOUND.CLICK); // the switch's own click, as it is switched off
     player.enabled = false;
     player.enabled = true;
     // the clock hasn't moved: the click's cooldown doesn't hold the next one back
-    expect(player.play('click')).not.toBeNull();
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
     vi.advanceTimersByTime(200);
     expect(ctx.state).toBe('running');
   });
@@ -115,12 +115,12 @@ describe('SoundPlayer', () => {
     player.unlock();
     player.hush();
     expect(ctx.state).toBe('suspended');
-    expect(player.play('click')).toBeNull();
+    expect(player.play(SOUND.CLICK)).toBeNull();
     player.unlock(); // a key press in a hidden tab doesn't wake it
     expect(ctx.state).toBe('suspended');
     player.wake();
     expect(ctx.state).toBe('running');
-    expect(player.play('click')).not.toBeNull();
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
   });
 
   it('stays asleep when the tab shows with sound off', () => {
@@ -138,7 +138,7 @@ describe('SoundPlayer', () => {
     const { ctx, player } = playerOf(SOUNDS);
     player.unlock();
     ctx.state = 'interrupted'; // iOS, during a call
-    expect(player.play('click')).toBeNull();
+    expect(player.play(SOUND.CLICK)).toBeNull();
     player.unlock();
     expect(ctx.state).toBe('running');
   });
@@ -146,11 +146,11 @@ describe('SoundPlayer', () => {
   it('holds a sound to its cooldown', () => {
     const { ctx, player } = playerOf(SOUNDS);
     player.unlock();
-    expect(player.play('click')).not.toBeNull();
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
     ctx.currentTime = 0.01;
-    expect(player.play('click')).toBeNull();
+    expect(player.play(SOUND.CLICK)).toBeNull();
     ctx.currentTime = 0.04;
-    expect(player.play('click')).not.toBeNull();
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
     expect(player.state.started).toBe(2);
   });
 
