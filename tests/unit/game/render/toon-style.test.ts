@@ -691,7 +691,7 @@ test('a thing that jumps with the camera, as the player does on a respawn, keeps
   expect(person.children[0].visible).toBe(true);
 });
 
-// ?lab=ink-pass: the ink is drawn in one pass over the screen (ink-pass.ts), so the style marks what it reads instead
+// with the WebGPU renderer, the ink is drawn in one pass over the screen (ink-pass.ts), so the style marks what it reads instead
 function screenInkStyle(renderer: { render: () => void }) {
   const pass = { render: vi.fn(), dispose: vi.fn() };
   const make = vi.fn(() => pass);

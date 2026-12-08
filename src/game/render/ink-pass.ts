@@ -1,4 +1,4 @@
-// The ink drawn in one pass over the screen (?lab=ink-pass, #1027; the plan is docs/plans/ink-pass.md), in place
+// The ink drawn in one pass over the screen (#1027; the plan is docs/plans/ink-pass.md), in place
 // of the toon style's lines on every mesh (toon-style.ts). The scene is drawn once into three targets at once: its
 // colour, its view-space normals and an ink mask that says which pixels belong to something that gets ink. A pass over
 // the screen then draws a line where the depth jumps (a silhouette) or the normal turns sharply (a crease), on the

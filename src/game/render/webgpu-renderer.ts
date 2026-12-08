@@ -47,7 +47,7 @@ export interface WebGPUStart {
   clipGroup: typeof clipGroup;
   /**
    * the tone mapping the materials apply themselves once port has run, for the ink drawn in one pass over the screen
-   * (ink-pass.ts, ?lab=ink-pass), whose output step matches it; the lab loads that pass itself, so it isn't imported here
+   * (ink-pass.ts), whose output step matches it; the game makes that pass, so the map, which has no ink, doesn't load it
    */
   readonly mapping: THREE.ToneMapping;
 }

@@ -92,7 +92,7 @@ const _v = new THREE.Vector3();
 type LitMaterial = THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.MeshStandardMaterial;
 type MeshMaterial = THREE.Material | THREE.Material[];
 type Renderer = Pick<THREE.WebGLRenderer, 'render'>;
-/** Makes the ink pass over the screen for a scene and its camera (ink-pass.ts, ?lab=ink-pass). */
+/** Makes the ink pass over the screen for a scene and its camera (ink-pass.ts). */
 export type MakeScreenInk = (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => ScreenInk;
 
 // a material with its own shader patch (the water) keeps it: a toon copy would draw it in its plain, often white, colour. A
@@ -182,7 +182,7 @@ export class ToonStyle {
   private readonly originals: MeshMaterial[] = [];
   private readonly lights: THREE.Light[] = [];
   private readonly intensities: number[] = [];
-  // ?lab=ink-pass: the pass that draws the ink over the screen instead of lines on every mesh, made on the first frame
+  // with the WebGPU renderer: the pass that draws the ink over the screen instead of lines on every mesh, made on the first frame
   // for the scene and camera drawn then, and again if the camera changes. Each mesh's kind of ink is worked out once
   private readonly makeScreenInk: MakeScreenInk | null;
   private screenInk: ScreenInk | null = null;
@@ -283,7 +283,7 @@ export class ToonStyle {
    * renderer that ignores the lines' GLSL patch (the WebGPU renderer), makes the material that pulls them in its own shader
    * language. The lines are made with it from the first, so it's never swapped under them. If making the port throws,
    * the lines keep the GLSL material and are drawn unpulled, as the renderer draws them without a port.
-   * `screenInk`: draws the ink in one pass over the screen instead (?lab=ink-pass), and no mesh gets lines.
+   * `screenInk`: draws the ink in one pass over the screen instead (with the WebGPU renderer), and no mesh gets lines.
    */
   constructor(
     private readonly renderer: Renderer,
@@ -343,7 +343,7 @@ export class ToonStyle {
     }
   }
 
-  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without ?lab=ink-pass, or without the WebGPU renderer. */
+  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without the WebGPU renderer. */
   private screenInkFor(scene: THREE.Scene, camera: THREE.Camera): ScreenInk | null {
     if (!this.makeScreenInk || !(camera instanceof THREE.PerspectiveCamera)) return null;
     if (this.screenInk && this.screenInkCamera !== camera) {

@@ -17,7 +17,7 @@ export const INK_NO_FEET_FLAG = 'toonInkNoFeet';
  */
 export const INK_ANY_DISTANCE_FLAG = 'toonInkAnyDistance';
 
-// For the ink drawn in one pass over the screen (ink-pass.ts, ?lab=ink-pass): here, so the toon style writes them
+// For the ink drawn in one pass over the screen (ink-pass.ts): here, so the toon style writes them
 // without importing the pass, which needs three's WebGPU build
 /**
  * The key a drawn object's userData carries for this pass, which the toon style writes on every object it walks each
