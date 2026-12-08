@@ -754,6 +754,36 @@ describe('your cat and Bulten, as the review found', () => {
     expect(t.cat.ride).toBe(null);
   });
 
+  it('picks its reaction at the first bark even when that finds it busy, so it never just reuses an old one', () => {
+    const seen = new Set<number>();
+    for (let n = 0; n < 12; n++) {
+      const t = yours();
+      for (let i = 0; i < n; i++) {
+        t.cat.nope = 0;
+        t.c.pet(t.cat); // each pet rolls on the cats' stream: a different place in it each time
+      }
+      t.cat.state = 'flee'; // busy at his first bark: bolting from a car, or mid-hop out of yours
+      t.cat.t = 1;
+      t.c.scare(DOG);
+      run(t.c, t.player, 2);
+      t.c.scare(DOG);
+      seen.add(t.cat.dog.fright);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  it('hides in a car without a word: no "hop in" line', () => {
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -2, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && t.cat.ride !== car; i++) {
+      t.c.scare({ x: 6, z: 0 });
+      run(t.c, t.player, 1);
+    }
+    expect(t.cat.ride).toBe(car);
+    expect(t.toasts.join()).not.toMatch(/Hoppa in/);
+  });
+
   it('set free while cowering, it stops: a stray takes no notice of him', () => {
     const t = yours();
     for (let i = 0; i < 40 && t.cat.state !== 'cower'; i++) {

@@ -278,8 +278,8 @@ export class YardDog {
     } else if (dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD) this.enter(DogMode.ROAM, ROAM_PAUSE_S);
     else if (CAT_MODES.includes(dog.mode)) {
       const { cat } = g;
-      if (dog.waitS <= 0 || !cat || Math.hypot(cat.x - dog.x, cat.z - dog.z) > FORGET_M)
-        this.enter(DogMode.ROAM, ROAM_PAUSE_S);
+      if (this.hostile || dog.waitS <= 0 || !cat || Math.hypot(cat.x - dog.x, cat.z - dog.z) > FORGET_M)
+        this.enter(DogMode.ROAM, ROAM_PAUSE_S); // with stars he has no time for it, even with you far off
     } else if (!this.hostile && dog.mode !== DogMode.PETTED && this.catAgainS <= 0 && this.catInReach())
       this.meetCat(g.cat!);
     else if (dog.mode === DogMode.PETTED && dog.waitS <= 0) this.enter(DogMode.GREET, GREET_S);
@@ -334,7 +334,7 @@ export class YardDog {
         const { cat } = g;
         if (!cat) break;
         const dc = Math.hypot(cat.x - dog.x, cat.z - dog.z);
-        if (dc > SNIFF_M + SNIFF_SLACK_M) {
+        if (dc > SNIFF_M + SNIFF_SLACK_M && g.inYard(cat.x, cat.z)) {
           this.moveTo(cat.x, cat.z, SNIFF_MS, dt, dc - SNIFF_M);
           if (dog.modeS < ROAM_GIVE_UP_S) dog.waitS = SNIFF_S; // the sniff's time starts once he's there, unless he can't get there
         } else this.face(cat);

@@ -512,6 +512,97 @@ describe('Bulten and your cat', () => {
     }
     expect(t.meetings).toEqual([]);
   });
+
+  // runs meetings (with the cat beside him) until one puts him in `mode`
+  const meetingIn = (t: ReturnType<typeof withCat>, mode: number) => {
+    for (let n = 0; n < 30; n++) {
+      if (nextMeeting(t) === mode) return;
+      endMeeting(t);
+      if (t.cat!.dogPals >= CAT_DOG_PALS && mode !== DogMode.PLAY) t.cat!.dogPals = 0;
+    }
+    throw new Error('no such meeting');
+  };
+
+  it('scares the cat with each bark even while another line is showing, and only the bark waits', () => {
+    const t = withCat({ canSpeak: false });
+    meetingIn(t, DogMode.CAT);
+    t.run(5);
+    expect(t.scares.length).toBeGreaterThanOrEqual(2);
+    expect(t.said).toEqual([]);
+  });
+
+  it('with stars, drops a meeting at once and starts none, even with you far off outside', () => {
+    const t = withCat();
+    meetingIn(t, DogMode.CAT);
+    t.place(0, -60); // far off, outside: not near enough for a chase
+    t.stars = 1;
+    t.run(STEP_S * 2);
+    expect(CAT_MODES).not.toContain(t.d.dog.mode);
+    const met = t.meetings.length;
+    for (let i = 0; i < 60 * 25; i++) {
+      Object.assign(t.cat!, { x: t.d.dog.x + 2, z: t.d.dog.z });
+      t.run(STEP_S);
+      expect(CAT_MODES).not.toContain(t.d.dog.mode);
+    }
+    expect(t.meetings.length).toBe(met);
+  });
+
+  it('with a friend outside the fence, stands wagging at it rather than play into the fence', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS;
+    for (let s = 0; s < 60 * 20 && !CAT_MODES.includes(t.d.dog.mode); s++) {
+      Object.assign(t.d.dog, yardToWorld(worldToYard(t.d.dog.x, t.d.dog.z).u, 2));
+      Object.assign(t.cat!, yardToWorld(worldToYard(t.d.dog.x, t.d.dog.z).u, -2));
+      t.run(STEP_S);
+    }
+    expect(t.d.dog.mode).toBe(DogMode.SNIFF);
+    t.run(1);
+    expect(t.d.dog.speed).toBe(0);
+    expect(t.d.dog.wagging).toBe(true);
+    expect(t.plays).toEqual([]);
+  });
+
+  it('trots up to a friend before the game starts', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS;
+    const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
+    Object.assign(t.cat!, yardToWorld(u + (u < 0 ? 8 : -8), v)); // 8 m off, in reach
+    for (let s = 0; s < 60 * 5 && t.d.dog.mode !== DogMode.PLAY; s++) t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.PLAY);
+    while (t.plays.length === 0) {
+      expect(Math.hypot(t.cat!.x - t.d.dog.x, t.cat!.z - t.d.dog.z)).toBeGreaterThan(2.5);
+      t.run(STEP_S);
+    }
+    expect(Math.hypot(t.cat!.x - t.d.dog.x, t.cat!.z - t.d.dog.z)).toBeLessThan(2.8);
+  });
+
+  it('chased against the fence, runs along it instead of freezing', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS;
+    meetingIn(t, DogMode.PLAY);
+    while (t.plays.at(-1) !== false) t.run(STEP_S); // the cat's turn to chase
+    Object.assign(t.d.dog, yardToWorld(YARD.uMax - 0.3, 20)); // his back to the side fence
+    Object.assign(t.cat!, yardToWorld(YARD.uMax - 2.5, 20)); // the cat coming at him from inside
+    const { x, z } = t.d.dog;
+    t.run(0.3);
+    expect(Math.hypot(t.d.dog.x - x, t.d.dog.z - z)).toBeGreaterThan(0.5);
+  });
+
+  it('after leaping from a car mid-game, plays on where the game was rather than from the start', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS;
+    meetingIn(t, DogMode.PLAY);
+    t.run(3);
+    const modeS = t.d.dog.modeS;
+    const { x, z } = t.d.dog;
+    t.cars.push({ x, z: z + 8, h: 0, v: 8 });
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.LEAP);
+    t.cars.length = 0;
+    for (let s = 0; s < 60 && t.d.dog.mode === DogMode.LEAP; s++) t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.PLAY);
+    expect(t.d.dog.modeS).toBeGreaterThanOrEqual(modeS);
+  });
 });
 
 describe('Bulten playing tag with a real cat', () => {
