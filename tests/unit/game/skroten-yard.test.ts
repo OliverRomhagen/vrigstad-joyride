@@ -169,6 +169,27 @@ describe('Skroten yard', () => {
     expect(ws.props.filter(p => p.kind === 'post')).toHaveLength(2);
   });
 
+  it("hangs the tool board on the back wall and puts the people's door on the gate side, whichever way the outline runs", () => {
+    const reversed: number[] = [];
+    for (let i = HALL.length - 2; i >= 0; i -= 2) reversed.push(HALL[i]!, HALL[i + 1]!);
+    for (const hall of [HALL, reversed]) {
+      const ws = yardLayout([{ p: hall }]).workshop!,
+        bench = ws.props.find(p => p.kind === 'bench')!,
+        // the bench's local -z, where its tool board is, from the yard's frame (u, v) into the world
+        o = yardToWorld(0, 0),
+        b = yardToWorld(-Math.sin(bench.turn), -Math.cos(bench.turn));
+      expect((b.x - o.x) * ws.bay.inX + (b.z - o.z) * ws.bay.inZ, 'board towards the back wall').toBeGreaterThan(0.99);
+      const toGate = (s: number) =>
+        Math.hypot(
+          ws.doorWall.x0 + ws.doorWall.ux * s - YARD_GATE.x,
+          ws.doorWall.z0 + ws.doorWall.uz * s - YARD_GATE.z,
+        );
+      expect(toGate(ws.peopleDoor), "people's door nearer the gate").toBeLessThan(
+        toGate((ws.doorFrom + ws.doorTo) / 2) - 2,
+      );
+    }
+  });
+
   it('knows what is in the yard: inside the fence, the workshop too, not the road or the ground outside', () => {
     for (const layout of [yardLayout(FOOTPRINTS), yardLayout([{ p: HALL }]), yardLayout([])]) {
       const at = (u: number, v: number) => {

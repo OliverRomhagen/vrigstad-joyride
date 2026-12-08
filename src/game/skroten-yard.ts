@@ -136,6 +136,8 @@ export interface Workshop extends FloorArea {
   doorWall: Wall;
   doorFrom: number;
   doorTo: number;
+  /** The middle of the door for people, this far along doorWall (m): beside the garage door, on the gate's side. */
+  peopleDoor: number;
   bay: { x: number; z: number; inX: number; inZ: number };
   props: WorkshopProp[];
 }
@@ -411,8 +413,8 @@ const WRECK_ROWS = [
 ];
 /** Cars for sale: clean paint in the colours of the day. */
 export const FRESH_COLOURS = ['#b9bab4', '#1f3b6a', '#8c1c1c', '#e8e4d8', '#2b2b2b', '#3c5a3a', '#6d7f8f'];
-/** The TILL SALU sign, in front of the row of cars for sale, facing the yard. */
-export const SALE_SIGN_W_M = 5; // the TILL SALU board's width (m)
+/** The TILL SALU board's width (m): it hangs on the workshop's wall facing the cars for sale (YardLayout.saleSign). */
+export const SALE_SIGN_W_M = 5;
 const WRECK_GAP_M = 2.6; // between the middles of neighbours in a row
 const FRESH_GAP_M = 2.9; // the same for the cars for sale: about a metre between two cars' sides, room to walk in and stand by the one you want
 const WRECK_HALF_LEN_M = 2.7; // half the longest car's length, for the row's outline
@@ -519,7 +521,14 @@ export function yardLayout(
       door = { x: doorWall.x0 + doorWall.ux * mid, z: doorWall.z0 + doorWall.uz * mid },
       bay = { x: door.x + inX * BAY_IN_M, z: door.z + inZ * BAY_IN_M, inX, inZ },
       deep = Math.hypot(outline[4]! - outline[2]!, outline[5]! - outline[3]!),
-      side = doorWall.len / 2 - WALL_THICK_M / 2 - 0.05; // from the middle line to just inside a side wall
+      side = doorWall.len / 2 - WALL_THICK_M / 2 - 0.05, // from the middle line to just inside a side wall
+      // the people's door goes on the stretch of the door wall nearer the gate, whichever way the outline runs
+      startToGate = Math.hypot(doorWall.x0 - YARD_GATE.x, doorWall.z0 - YARD_GATE.z),
+      endToGate = Math.hypot(
+        doorWall.x0 + doorWall.ux * doorWall.len - YARD_GATE.x,
+        doorWall.z0 + doorWall.uz * doorWall.len - YARD_GATE.z,
+      ),
+      peopleDoor = startToGate < endToGate ? doorFrom / 2 : (doorTo + doorWall.len) / 2;
     // a prop `inM` in from the door and `across` the middle line (towards the door wall's end), its back to the wall it stands at: along
     // the middle line when it stands at the back wall, else along the side wall
     const prop = (kind: WorkshopProp['kind'], inM: number, across: number, atBack = false): WorkshopProp => {
@@ -527,7 +536,7 @@ export function yardLayout(
         a = across - Math.sign(across) * d,
         i = atBack ? inM - d : inM,
         p = worldToYard(door.x + inX * i + doorWall.ux * a, door.z + inZ * i + doorWall.uz * a),
-        [dx, dz] = atBack ? [doorWall.ux, doorWall.uz] : [inX, inZ];
+        [dx, dz] = atBack ? [-inZ, inX] : [inX, inZ]; // so a bench's back (-z) is towards the back wall, whichever way the outline runs
       return { kind, ...p, turn: -Math.atan2(dx * INTO.x + dz * INTO.z, dx * ALONG.x + dz * ALONG.z) };
     };
     const post = (s: number): WorkshopProp => ({
@@ -555,6 +564,7 @@ export function yardLayout(
       doorWall,
       doorFrom,
       doorTo,
+      peopleDoor,
       bay,
       props,
       floor,
