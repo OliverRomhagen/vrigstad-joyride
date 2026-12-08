@@ -3,6 +3,8 @@
 import { OWNER_SAYS } from './skroten';
 
 const REMIND_EVERY_S = 12; // between one reminder and the next
+const ANGRY_FROM = 4, // from his 4th reminder on he has lost his patience,
+  ANGRY_REMIND_EVERY_S = 6; // and they come this often, so his count to three and Bulten (yard-dog.ts) come within a minute
 const LINE_S = 4; // a reminder's toast
 /** What he says, calmest first; once through, the last FURIOUS of them go round. */
 export const LEAVE_LINES = [
@@ -61,7 +63,7 @@ export class ClosingTime {
     }
     if (this.waitS <= 0) {
       this.reminders++;
-      this.waitS = REMIND_EVERY_S;
+      this.waitS = this.reminders >= ANGRY_FROM ? ANGRY_REMIND_EVERY_S : REMIND_EVERY_S;
       this.due = true;
     }
     if (!this.due || !g.canSpeak) return;
