@@ -75,16 +75,16 @@ export class Mixer {
 
   /**
    * Makes the nodes in `ctx`: the world's buses through the cabin and the space into the master, the menus' straight into it, and
-   * the master through the limiter to the speakers.
+   * the master through the limiter to the speakers, or to `destination` when one is given (the studio meters the mix).
    */
-  connect(ctx: BaseAudioContext) {
+  connect(ctx: BaseAudioContext, destination: AudioNode = ctx.destination) {
     // A soft clip, not Web Audio's compressor: in Chrome that one cut a 50 ms click to a third even below its
     // threshold (found in the studio's prototype). Here a short sound plays as loud as it is, and one that runs away
     // can't pass 1.
     const limiter = ctx.createWaveShaper();
     limiter.curve = clipCurve();
     limiter.oversample = '2x';
-    limiter.connect(ctx.destination);
+    limiter.connect(destination);
     const headroom = ctx.createGain();
     headroom.gain.value = 1 / CLIP_HEADROOM;
     headroom.connect(limiter);

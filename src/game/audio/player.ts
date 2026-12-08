@@ -33,6 +33,8 @@ export interface SoundPlayerDeps {
   budget: number;
   /** its own stream of numbers in [0, 1), so a sound's variation doesn't shift the game's rolls */
   rnd: () => number;
+  /** where the mix plays, in the context `makeContext` makes: the speakers unless given (the studio meters it) */
+  destination?: AudioNode;
 }
 
 /** A sound that is playing, as whoever started it holds it. */
@@ -85,7 +87,7 @@ export class SoundPlayer {
     if (!this.ctx) {
       this.ctx = this.deps.makeContext();
       this.noise = new NoiseBank(this.ctx);
-      this.deps.mixer.connect(this.ctx);
+      this.deps.mixer.connect(this.ctx, this.deps.destination);
       this.ears.connect(this.ctx);
       // the noise is made now, while the context starts up, not as the first sound that needs it is asked for
       for (const patch of Object.values(this.deps.sounds))
@@ -160,6 +162,24 @@ export class SoundPlayer {
     let heard = false;
     for (const { slot, voice } of this.playing.values())
       if (slot.sound === id && voice.setKnob(module, knob, value)) heard = true;
+    return heard;
+  }
+
+  /**
+   * Changes one choice in every playing voice of a sound (an oscillator's wave, a filter's type). True when a voice
+   * took it at once; false when none is playing, or the choice is only read as a sound starts (a noise's colour).
+   */
+  setChoice(id: string, module: string, field: string, value: string): boolean {
+    let heard = false;
+    for (const { slot, voice } of this.playing.values())
+      if (slot.sound === id && voice.setChoice(module, field, value)) heard = true;
+    return heard;
+  }
+
+  /** Moves every playing voice of a sound to a new level in the mix (dB). True when one of them took it. */
+  setLevel(id: string, db: number): boolean {
+    let heard = false;
+    for (const { slot, voice } of this.playing.values()) if (slot.sound === id && voice.setLevel(db)) heard = true;
     return heard;
   }
 

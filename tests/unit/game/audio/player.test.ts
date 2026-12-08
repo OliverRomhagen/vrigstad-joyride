@@ -205,6 +205,46 @@ describe('SoundPlayer', () => {
     expect(ctx.of('oscillator').map(n => n.frequency.target)).toEqual([330, undefined, 330]);
   });
 
+  it('changes a choice in every playing voice of the sound, and in no other', () => {
+    const { ctx, player } = playerOf({ hum: drone(5), wind: drone(2) });
+    player.unlock();
+    expect(player.setChoice('hum', 'tone', 'wave', WAVE.SQUARE)).toBe(false); // nothing of it is playing
+    player.play('hum');
+    player.play('wind');
+    expect(player.setChoice('hum', 'tone', 'wave', 'hum')).toBe(false); // no such wave
+    expect(player.setChoice('hum', 'tone', 'wave', WAVE.SQUARE)).toBe(true);
+    expect(ctx.of('oscillator').map(n => n.type)).toEqual([WAVE.SQUARE, WAVE.SINE]);
+  });
+
+  it('moves the level of every playing voice of the sound, and of no other', () => {
+    const { ctx, mixer, player } = playerOf({ hum: drone(5), wind: drone(2) });
+    player.unlock();
+    expect(player.setLevel('hum', -6)).toBe(false); // nothing of it is playing
+    player.play('hum');
+    player.play('wind');
+    expect(player.setLevel('hum', -6)).toBe(true);
+    const bus = mixer.input(BUS.EFFECTS) as unknown as FakeNode;
+    const outs = ctx.of('gain').filter(n => n.to.includes(bus));
+    expect(outs.map(n => n.gain.target)).toEqual([10 ** (-6 / 20), undefined]);
+  });
+
+  it('plays the mix into the destination it is given, in place of the speakers', () => {
+    const ctx = fakeContext();
+    const meter = ctx.createGain();
+    const player = new SoundPlayer({
+      sounds: SOUNDS,
+      mixer: new Mixer(),
+      budget: 4,
+      rnd: () => 0.5,
+      makeContext: () => ctx.asContext,
+      destination: meter as unknown as AudioNode,
+    });
+    player.unlock();
+    const [limiter] = ctx.of('shaper');
+    expect(limiter.to).toEqual([meter]);
+    expect(ctx.made.some(n => n.to.includes(ctx.destination))).toBe(false);
+  });
+
   it('plays a sound with a place through a panner at that place, and one without straight into its bus', () => {
     const far = { referenceM: 12, maxM: 150 };
     const { ctx, mixer, player } = playerOf({ engine: drone(5, { positional: true, ...far }), menu: drone(1) });
