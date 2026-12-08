@@ -1,12 +1,12 @@
 // The water on the real map (data/vrigstad.json): the channels, the lakes and what they must leave alone.
 import { describe, expect, it } from 'vitest';
+import { BridgeIndex } from '#world/bridges';
+import { ROAD_WIDTH_M, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
+import { WaterBodies } from '#world/water-shapes';
 import data from '../../../data/vrigstad.json';
-import { BridgeIndex } from '../../../src/world/bridges';
-import { ROAD_WIDTH_M, type WorldData } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { RoadNetwork } from '../../../src/world/roads';
-import { Water } from '../../../src/world/water';
-import { WaterBodies } from '../../../src/world/water-shapes';
 
 const D = data as unknown as WorldData;
 const base = new Heightfield(D);
@@ -15,6 +15,7 @@ const ground = new Heightfield(D, { cut: bodies });
 const bridges = new BridgeIndex(D, base);
 const roads = new RoadNetwork(D, ground, bridges);
 const water = new Water(D, roads, { bodies, ground, decks: bridges });
+const SOUTH_STRIP_Z = 1100; // the world's south edge before #897 moved it to 1250
 
 describe('the water on the real map', () => {
   it('finds the four lakes and joins the waterways into courses', () => {
@@ -29,9 +30,10 @@ describe('the water on the real map', () => {
     for (const c of bodies.courses)
       for (let k = 1; k < c.x.length; k++) {
         const ds = c.s[k] - c.s[k - 1];
-        // it falls with the ground, never in a step: no steeper than a few centimetres a metre (the stream beside
-        // Växjövägen, south of the treatment plant's road, runs down the steepest slope: up to about 5 %)
-        expect(Math.abs(c.level[k] - c.level[k - 1])).toBeLessThanOrEqual(0.05 * ds + 1e-9);
+        // it falls with the ground, never in a step: no steeper than a few centimetres a metre, but for the stream
+        // beside Växjövägen in the strip south of z 1100, which runs down the steepest slope: up to about 5 %
+        const steep = c.z[k] > SOUTH_STRIP_Z || c.z[k - 1] > SOUTH_STRIP_Z;
+        expect(Math.abs(c.level[k] - c.level[k - 1])).toBeLessThanOrEqual((steep ? 0.05 : 0.035) * ds + 1e-9);
         if (c.lake[k] >= 0) expect(c.level[k]).toBe(bodies.lakes[c.lake[k]].level);
       }
   });

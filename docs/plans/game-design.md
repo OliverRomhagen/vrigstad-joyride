@@ -67,6 +67,7 @@ Newer issues replaced the first idea of three modes (Story, Versus, Sandbox). Wh
 - **A village on the real clock** ([#755](https://github.com/OliverRomhagen/vrigstad-joyride/issues/755)) proposes a mode too; decide it with the persisting world.
 - **The networking** stays in [#1](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1); a lab prototype over tabs and WebRTC is [#411](https://github.com/OliverRomhagen/vrigstad-joyride/pull/411).
 - **Minigames live inside the world**, not in a mode of their own.
+- **Factions are the weather every mode is played in**, proposed: players play a gang, while a faction is never picked and acts the same everywhere. The police are the first ([police.md](npc-drafts/police.md)): crooked, a ladder from two old constables to Landsfiskalen, raids, a truce in the hero battle, and the authorities (myndigheterna) as a second branch that costs you money rather than freedom.
 
 ### Activities
 
@@ -88,7 +89,7 @@ An activity's tone can differ from the rest of the game: a case can be darker th
 
 - **The village remembers you** ([#702](https://github.com/OliverRomhagen/vrigstad-joyride/issues/702)): a reputation that moves slowly, from what people see you do.
 - **Money and what you own:** an economy ([#76](https://github.com/OliverRomhagen/vrigstad-joyride/issues/76)) and one inventory ([#713](https://github.com/OliverRomhagen/vrigstad-joyride/issues/713)).
-- **Your car:** Skroten buys, sells, mends and restyles cars ([#683](https://github.com/OliverRomhagen/vrigstad-joyride/issues/683)), with garages to tune them ([#3](https://github.com/OliverRomhagen/vrigstad-joyride/issues/3)).
+- **Your car:** Skroten buys, sells, mends and restyles cars ([#683](https://github.com/OliverRomhagen/vrigstad-joyride/issues/683)), with garages to tune them ([#3](https://github.com/OliverRomhagen/vrigstad-joyride/issues/3)). Cars and weapons could share one way of being built from parts: [Builds](builds.md).
 - **Quests start small:** a guided first mission ([#79](https://github.com/OliverRomhagen/vrigstad-joyride/issues/79)), conversations with choices written as data ([#719](https://github.com/OliverRomhagen/vrigstad-joyride/issues/719)), and errands from named characters ([#720](https://github.com/OliverRomhagen/vrigstad-joyride/issues/720)), on the way to quests ([#4](https://github.com/OliverRomhagen/vrigstad-joyride/issues/4)).
 
 ## Appearance

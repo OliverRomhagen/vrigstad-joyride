@@ -3,13 +3,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>People workbench</title>
 <style>
+:root {
+  --ink: #2f363c;
+  --muted: #5b646b;
+  --line: rgb(47 54 60 / 0.12);
+  --panel: rgb(255 255 255 / 0.72);
+  --hover: rgb(47 54 60 / 0.07);
+}
 html,
 body {
   margin: 0;
   height: 100%;
   background: #dfe7ea;
   overflow: hidden;
-  color: #2f363c;
+  color: var(--ink);
   font:
     14px / 1.25 system-ui,
     sans-serif;
@@ -20,205 +27,456 @@ canvas {
   height: 100%;
   touch-action: none;
 }
-/* the menu: a tree of the people and the weapons, down the left side, as in the weapon drafts' preview (#868) */
-.menu,
-.options {
-  position: fixed;
-  top: 12px;
-  max-height: calc(100% - 24px);
-  overflow: auto;
-  box-sizing: border-box;
-  padding: 6px;
-  border-radius: 12px;
-  background: rgb(255 255 255 / 0.55);
+button {
+  font: inherit;
+  color: inherit;
 }
-.menu {
-  left: 12px;
-  width: 232px;
-}
-.menu summary,
-.options summary {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  cursor: pointer;
-  list-style: none;
-  user-select: none;
-}
-.menu summary::-webkit-details-marker,
-.options summary::-webkit-details-marker {
-  display: none;
-}
-.fold > summary,
-.tree > details > summary {
-  font-weight: 600;
-}
-.fold > summary span {
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
-.menu svg,
-.options svg {
+.filter {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+svg {
   flex: none;
   width: 1em;
   height: 1em;
 }
-.menu details[open] > summary > svg,
-.options details[open] > summary > svg {
+/* every fold: no marker, a chevron that turns when open */
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary > svg {
   rotate: 90deg;
 }
-.menu .tree details details {
-  margin-left: 12px;
+/* two panels down the sides: the library of models on the left, what's shown and how on the right */
+.panel {
+  position: fixed;
+  top: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
 }
-.menu a {
+.library {
+  left: 12px;
+  width: 264px;
+}
+.side {
+  right: 12px;
+  width: 244px;
+  overflow: auto;
+  padding: 12px;
+  gap: 10px;
+}
+/* ---------- the library: a search, the categories, the status, then the models by family ---------- */
+.library-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+}
+.chips,
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chips button,
+.seg button {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chips button[aria-pressed="true"],
+.seg button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.chips .n {
+  margin-left: 4px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.list {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 6px 8px;
+}
+.cat-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 10px 8px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.family > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.count {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* "Show all": the family, or the whole category, in a lineup */
+.all {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+.row {
   display: block;
-  margin-left: 12px;
-  padding: 7px 8px 7px 24px;
+  padding: 5px 8px 5px 28px;
   border-radius: 8px;
   color: inherit;
   text-decoration: none;
 }
-.menu a.group {
-  font-style: italic;
+.row .meta {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
 }
-.menu a[aria-current] {
-  background: #2f363c;
+.row[aria-current] {
+  background: var(--ink);
   color: #fff;
 }
-/* the switches: what the shown model wears and how it's drawn */
-.options {
-  right: 12px;
-  width: 200px;
-  padding: 10px 12px;
+.row[aria-current] .meta {
+  color: rgb(255 255 255 / 0.75);
 }
-.options fieldset {
-  margin: 0 0 8px;
+.empty {
+  padding: 12px 8px;
+  color: var(--muted);
+}
+/* ---------- the right side: the inspector, then the switches by what they're for ---------- */
+.inspector h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.inspector .sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.inspector dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.inspector dt {
+  color: var(--muted);
+}
+.inspector dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.source {
+  padding: 0;
+  border: 0;
+  background: none;
+  font:
+    12px ui-monospace,
+    monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: copy;
+}
+.section {
+  border-top: 1px solid var(--line);
+}
+.section > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 6px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.switches fieldset {
+  margin: 0 0 6px;
   padding: 0;
   border: 0;
 }
-.options legend {
+.switches legend {
   padding: 0;
-  margin-bottom: 4px;
-  font-weight: 600;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 12px;
 }
-.options label {
+.switches label {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 3px 0;
 }
-.options label:has(input:disabled) {
+.switches label:has(input:disabled),
+.switches fieldset:disabled {
   opacity: 0.5;
 }
-.options .cost {
-  margin: 8px 0 0;
+.why {
+  display: block;
+  margin: -2px 0 4px;
+  color: var(--muted);
   font-size: 12px;
-  color: #5b646b;
+}
+.why[hidden] {
+  display: none;
+}
+.looks > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+kbd {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.cost {
+  margin: auto 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.options small {
-  display: block;
-  color: #5b646b;
-}
-.caption {
+/* ---------- over the view: the caption and the lineup's pages, and the names over a lineup's heads ---------- */
+.bar {
   position: fixed;
   left: 50%;
   bottom: 12px;
   translate: -50% 0;
-  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 560px);
   box-sizing: border-box;
   padding: 6px 10px;
   border-radius: 8px;
-  background: rgb(255 255 255 / 0.55);
-  text-align: center;
+  background: var(--panel);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pager[hidden] {
+  display: none;
+}
+.pager button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.pager button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.8);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.phone-bar {
+  display: none;
 }
 @media (hover: hover) {
-  .menu summary:hover,
-  .options summary:hover,
-  .menu a:not([aria-current]):hover {
-    background: rgb(47 54 60 / 0.08);
+  .family > summary:hover,
+  .row:not([aria-current]):hover,
+  .all:hover,
+  .pager button:not(:disabled):hover,
+  .chips button:not([aria-pressed="true"]):hover,
+  .seg button:not([aria-pressed="true"]):hover {
+    background: var(--hover);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .menu svg,
-  .options svg {
+  details > summary > svg {
     transition: rotate 0.15s;
   }
 }
-/* on a wide window both panels stay open, their fold's bar hidden */
-@media (min-width: 700px) {
-  .fold > summary {
-    display: none;
-  }
-}
-/* on a phone both fold into one bar along the top, the model's name and the switches, so the figure has the screen
-   below them; each opens over the view, and picking a model folds the menu again */
+/* on a phone the panels become sheets from the bottom, opened from a bar there, so the model keeps the screen */
 @media (max-width: 699px) {
-  .menu,
-  .options {
-    padding: 4px;
-    max-height: 70%;
-  }
-  .menu {
-    right: 148px; /* the switches' bar, and a gap */
+  .panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
     width: auto;
-    z-index: 1;
+    height: 62%;
+    border-radius: 12px 12px 0 0;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+    display: none;
+    z-index: 2;
   }
-  .options {
-    right: 12px;
-    width: 128px;
-  }
-  /* the switches open across the whole bar: the menu's half steps aside, or it shows through them */
-  .options:has(> details[open]) {
-    left: 12px;
-    width: auto;
-  }
-  body:has(.options > details[open]) .menu {
-    visibility: hidden;
-  }
-  .switches {
+  body[data-sheet="library"] .library,
+  body[data-sheet="side"] .side {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0 16px;
-    padding: 4px 8px 6px;
   }
-  .options fieldset {
-    margin: 0;
+  .phone-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    background: var(--panel);
+    backdrop-filter: blur(6px);
   }
-  /* the width of the screen, not half of it, so a long cast stays a few lines */
-  .caption {
-    left: 12px;
-    right: 12px;
-    translate: none;
-    width: fit-content;
-    max-width: none;
-    margin: 0 auto;
+  .phone-bar button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    white-space: nowrap;
+  }
+  .phone-bar .phone-name {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    border: 0;
+    background: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body[data-sheet] .phone-bar button[aria-expanded="true"] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: #fff;
+  }
+  .bar {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    max-width: calc(100% - 24px);
     font-size: 12px;
+  }
+  body[data-sheet] .bar {
+    visibility: hidden;
   }
 }
 </style>
-<!-- A workbench for the people drafts, drawn roughly as the game draws them (toon bands, ink lines): one person or
-     one group on the turntable at a time, picked from the menu and swapped in place. Serve it with
-     `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
-     ?model= picks what's shown (p:<kind> a person, g:<kinds> a group, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, pelle); ?armed, ?test=silhouette|gray, ?side, ?fx-off=music,bass,gas,shots, ?ko, ?fx=soft|inked|mixed and ?edges=bevel set the switches; ?yaw=20&pitch=8 holds one view.
+<!-- A workbench for the people, weapon and other drafts, drawn as the game draws them (its toon pass and ink): pick a
+     model in the library on the left, or a family's or a category's lineup; the right side says what it is and holds the
+     switches. Serve it with `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
+     ?model= picks what's shown (p:<kind> a person, g:<kinds> a lineup, v:<a|b|c|now> an earlier sketch, w:<draft id> a
+     weapon, a:<ids> animals, prop:<ids> props, ctx:<car> a street scene, pelle) and &page=2 a lineup's page; ?find=,
+     ?cat= and ?status= the library's filters; ?armed, ?test=silhouette|gray, ?side, ?names=off, ?fx-off=music,bass,gas,shots,
+     ?fx-layers-off=rays,words, ?ko, ?fx=soft|inked and ?edges=bevel|cut set the switches; ?yaw=20&pitch=8 holds one view.
+     Keys: / search, [ and ] the previous and next model, S side-on, T the tests, N names, R reset, Esc closes a sheet.
      The weapons are the weapon drafts' (#868). -->
-<nav class="menu">
-  <details class="fold" open>
-    <summary><span></span></summary>
-    <div class="tree"></div>
-  </details>
+<nav class="panel library" aria-label="Models">
+  <div class="library-head">
+    <input class="search" type="search" placeholder="Search models" aria-label="Search models" aria-keyshortcuts="/">
+    <fieldset class="filter">
+      <legend class="sr">Category</legend>
+      <div class="chips"></div>
+    </fieldset>
+    <fieldset class="filter">
+      <legend class="sr">Status</legend>
+      <div class="seg"></div>
+    </fieldset>
+  </div>
+  <div class="list"></div>
 </nav>
-<aside class="options">
-  <details class="fold" open>
-    <summary><span>Switches</span></summary>
-    <div class="switches"></div>
-  </details>
+<aside class="panel side" aria-label="What's shown, and the switches">
+  <p class="sr" aria-live="polite"></p>
+  <section class="inspector"></section>
+  <div class="switches"></div>
+  <p class="cost"></p>
 </aside>
-<p class="caption"></p>
+<div class="bar">
+  <span class="caption"></span>
+  <span class="pager" hidden>
+    <button type="button" class="prev" aria-label="Previous page"></button>
+    <span class="range"></span>
+    <button type="button" class="next" aria-label="Next page"></button>
+  </span>
+</div>
+<div class="labels" aria-hidden="true"></div>
+<nav class="phone-bar" aria-label="Panels">
+  <button type="button" data-sheet="library" aria-expanded="false">Library</button>
+  <button type="button" class="phone-name" data-sheet="side" aria-expanded="false"></button>
+  <button type="button" data-sheet="side" aria-expanded="false">Switches</button>
+</nav>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -233,7 +491,7 @@ import { addBuildings } from '/src/game/render/world-meshes.ts';
 import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
-import { shotEffectFor } from '../paintball-pistol/comic-fx.ts';
+import { EffectLayer, shotEffectFor } from '../paintball-pistol/comic-fx.ts';
 import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts (#868)
 import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
 import {
@@ -250,6 +508,7 @@ import {
   draftPerson,
   EDGES_NAMES,
   Edges,
+  handOf,
   headOf,
   KINDS,
   kindName,
@@ -286,125 +545,230 @@ const STREET_PROPS = [
   ['silage-bale-white', 10.4],
 ];
 
-// ---------- what can be shown ----------
-// A leaf is a person, a group (shown as a row), an earlier sketch's lineup or a weapon; a branch has what's under it.
-const person = kind => ({ name: kindName(kind), id: `p:${kind}` });
-const group = (name, kinds) => ({ name, id: `g:${kinds.join(',')}`, group: true });
-const MENU = [
-  {
-    name: 'The cast',
-    open: true,
-    under: [group('Everyone', kindsOf('d'))],
-  },
-  {
-    name: 'Families',
-    open: true,
-    under: [
-      {
-        name: 'Jaktlaget',
-        under: [person(K.JAGARE), person(K.JAGARE_SHORT), group('The club', [K.JAGARE_SHORT, K.JAGARE])],
-      },
-      {
-        name: 'EPA-gänget',
-        under: [
-          person(K.EPA_GIRL),
-          person(K.EPA),
-          person(K.EPA_KID),
-          person(K.EPA_SHORT),
-          group('The three', [K.EPA_GIRL, K.EPA, K.EPA_KID]),
-          group('The four', [K.EPA_GIRL, K.EPA, K.EPA_SHORT, K.EPA_KID]),
-        ],
-      },
-      {
-        name: 'Raggarna',
-        under: [
-          person(K.RAGGARE_BRUD),
-          person(K.RAGGARE),
-          person(K.RAGGARE_CONNY),
-          group('The three', [K.RAGGARE_BRUD, K.RAGGARE, K.RAGGARE_CONNY]),
-          person(K.RAGGARE_FUSION),
-          person(K.RAGGARE_LEGEND),
-          group('Wagge, Conny and the two together', [K.RAGGARE, K.RAGGARE_CONNY, K.RAGGARE_FUSION]),
-        ],
-      },
-      {
-        name: 'Pigga Pensionärer',
-        under: [person(K.PENSIONER), person(K.PENSIONER_MAN), group('The couple', [K.PENSIONER, K.PENSIONER_MAN])],
-      },
+// ---------- what can be shown: the library ----------
+// One entry per model, shaped as the model registry will be (docs/plans/model-workbench.md): the id the address takes,
+// a name, a category, a family in it, whether it's a draft or in the game, and who makes it. A family's or a category's
+// "Show all" puts its people, animals or props in a lineup, a page of them at a time.
+const Category = { PEOPLE: 'people', ANIMALS: 'animals', WEAPONS: 'weapons', PROPS: 'props', SCENES: 'scenes' };
+const CATEGORY_NAMES = {
+  [Category.PEOPLE]: 'People',
+  [Category.ANIMALS]: 'Animals',
+  [Category.WEAPONS]: 'Weapons',
+  [Category.PROPS]: 'Props',
+  [Category.SCENES]: 'Scenes',
+};
+const Status = { DRAFT: 'draft', IN_GAME: 'in-game', SKETCH: 'sketch' };
+const STATUS_NAMES = { [Status.DRAFT]: 'Draft', [Status.IN_GAME]: 'In the game', [Status.SKETCH]: 'Sketch' };
+const ALL = 'all'; // a filter that lets everything through
+const SOURCES = {
+  [Category.PEOPLE]: 'docs/plans/npc-drafts/people-model.ts',
+  [Category.ANIMALS]: 'docs/plans/npc-drafts/animals-model.ts',
+  [Category.WEAPONS]: 'docs/plans/paintball-pistol/pickadoll-model.ts',
+  [Category.PROPS]: 'src/world/mesh/street-furniture.ts',
+  [Category.SCENES]: 'docs/plans/npc-drafts/preview.html',
+};
+// the people by family; Freddie is a raggare first and a Pigga Pensionär too, listed once
+const FAMILIES = [
+  ['Jaktlaget', [K.JAGARE, K.JAGARE_SHORT]],
+  ['EPA-gänget', [K.EPA_GIRL, K.EPA, K.EPA_KID, K.EPA_SHORT]],
+  ['Raggarna', [K.RAGGARE_BRUD, K.RAGGARE, K.RAGGARE_CONNY, K.RAGGARE_FUSION, K.RAGGARE_LEGEND]],
+  ['Pigga Pensionärer', [K.PENSIONER, K.PENSIONER_MAN]],
+  ['Kiosken', [K.KIOSK_KEEPER, K.KIOSK_KEEPER_NIGHT]],
+  [
+    'Polisen',
+    [
+      K.POLICE_DONK,
+      K.POLICE_DUNK,
+      K.POLICE_LOCAL,
+      K.POLICE_CITY,
+      K.POLICE_RIOT,
+      K.POLICE_SWAT,
+      K.LANDSFISKAL,
+      K.P_VAKT,
     ],
-  },
-  {
-    name: 'Special NPCs',
-    under: [
-      person(K.KIOSK_KEEPER),
-      person(K.RAGGARE_LEGEND),
-      person(K.KIOSK_KEEPER_NIGHT),
-      group('Kioskägaren, day and night', [K.KIOSK_KEEPER, K.KIOSK_KEEPER_NIGHT]),
-      { name: 'Plåt-Pelle (today’s; Martina’s)', id: 'pelle' },
-    ],
-  },
-  {
-    name: 'Regular crowd',
-    under: [
-      person(K.JOGGER),
-      person(K.PRAM_PARENT),
-      person(K.FARMER),
-      person(K.JKPG),
-      person(K.CHILD),
-      group('The crowd', [K.JOGGER, K.PRAM_PARENT, K.FARMER, K.JKPG, K.CHILD]),
-    ],
-  },
-  {
-    name: 'Animals (style samples)',
-    under: [
-      ...ANIMAL_IDS.map(id => ({ name: animalName(id), id: `a:${id}` })),
-      { name: 'All of them', id: `a:${ANIMAL_IDS.join(',')}`, group: true },
-    ],
-  },
-  {
-    name: 'In context',
-    under: CONTEXT_CARS.map(c => ({ name: `By the ${c.name}`, id: `ctx:${c.id}`, group: true })),
-  },
-  {
-    name: 'Props (the game’s own)',
-    under: [
-      ...PROP_IDS.map(id => ({ name: propName(id), id: `prop:${id}` })),
-      { name: 'All of them', id: `prop:${PROP_IDS.join(',')}`, group: true },
-    ],
-  },
-  {
-    name: 'Earlier sketches',
-    under: [
-      { name: 'Today’s one body', id: 'v:now', group: true },
-      { name: 'A · Tidier boxes', id: 'v:a', group: true },
-      { name: 'B · Toy figures', id: 'v:b', group: true },
-      { name: 'C · Pixel skins', id: 'v:c', group: true },
-    ],
-  },
-];
-// the weapon drafts' own menu (#868)
-const tiers = ids => ids.map((id, i) => ({ name: `Tier ${i + 1}`, id: `w:${id}` }));
-MENU.push({
-  name: 'Weapons',
-  under: [
-    { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: 'w:4' }] },
-    { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'w:gp' }] },
-    { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
-    { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
-    { name: 'Kassettbandaren', id: 'w:k' },
-    { name: 'Ljuva åren', id: 'w:j' },
-    { name: 'Gamla Bettan', id: 'w:g' },
-    { name: 'Rock-Rullen, Freddie’s six-shooter', id: 'w:rr' },
-    { name: 'Minigun', id: 'w:mg' },
-    { name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) },
-    { name: 'Fotanglar', id: 'w:f7' },
   ],
-});
+  ['The crowd', [K.JOGGER, K.PRAM_PARENT, K.FARMER, K.JKPG, K.CHILD]],
+];
+const PERSON_NOTES = {
+  [K.RAGGARE_LEGEND]: 'Also a Pigga Pensionär',
+  [K.RAGGARE_FUSION]: 'Wagge and Conny fused',
+  [K.KIOSK_KEEPER_NIGHT]: 'After dark',
+  [K.POLICE_LOCAL]: 'One star',
+  [K.POLICE_CITY]: 'Two stars',
+  [K.POLICE_RIOT]: 'Three stars',
+  [K.P_VAKT]: 'Not police',
+  [K.POLICE_DONK]: 'Before the stars',
+  [K.POLICE_DUNK]: 'Before the stars',
+  [K.POLICE_SWAT]: "When Värnamo doesn't come",
+  [K.LANDSFISKAL]: 'For unpaid fines',
+};
+// the weapon drafts by gun, each with who makes it, and each draft's id and name (#868)
+const WEAPON_FAMILIES = [
+  [
+    'Pistol',
+    'Kiosken',
+    [
+      ['1', 'Tier 1'],
+      ['2', 'Tier 2'],
+      ['3', 'Tier 3'],
+      ['4', 'Trisspuffran', true],
+    ],
+  ],
+  [
+    'Rifle',
+    'Jaktlaget',
+    [
+      ['r1', 'Tier 1'],
+      ['r2', 'Tier 2'],
+      ['r3', 'Tier 3'],
+      ['gp', 'Guldärtpuffran', true],
+    ],
+  ],
+  [
+    'Sprayer',
+    'Skroten',
+    [
+      ['s1', 'Tier 1'],
+      ['s2', 'Tier 2'],
+      ['s3', 'Tier 3'],
+    ],
+  ],
+  [
+    'Dunken',
+    'EPA-gänget',
+    [
+      ['d1', 'Tier 1'],
+      ['d2', 'Tier 2'],
+      ['d3', 'Tier 3 · Basbazookan'],
+    ],
+  ],
+  [
+    'Dans',
+    'Moheda’s raggare',
+    [
+      ['k', 'Kassettbandaren'],
+      ['j', 'Ljuva åren', true],
+    ],
+  ],
+  ['Crossbow', 'Jaktlaget', [['g', 'Gamla Bettan', true]]],
+  ['Revolver', 'Freddie För Tusan', [['rr', 'Rock-Rullen', true]]],
+  ['Minigun', 'no gang yet', [['mg', 'Minigun']]],
+  [
+    'Shovel',
+    'Smedjan',
+    [
+      ['m1', 'Tier 1'],
+      ['m2', 'Tier 2'],
+      ['m3', 'Tier 3'],
+    ],
+  ],
+  [
+    'Garage',
+    'Raggarna',
+    [
+      ['tj', 'Tier 1 · Däckjärnet'],
+      ['hk', 'Tier 2 · Hjulkorset'],
+      ['dk', 'Tier 3 · Domkraften'],
+      ['km', 'Kammen'],
+    ],
+  ],
+  [
+    'Fotanglar',
+    'Skroten',
+    [
+      ['f1', 'One'],
+      ['f7', 'On the road'],
+    ],
+  ],
+];
+const LIBRARY = [
+  ...FAMILIES.flatMap(([family, kinds]) =>
+    kinds.map(kind => ({
+      id: `p:${kind}`,
+      name: kindName(kind),
+      category: Category.PEOPLE,
+      family,
+      status: Status.DRAFT,
+      kind,
+      note: PERSON_NOTES[kind],
+    })),
+  ),
+  {
+    id: 'pelle',
+    name: 'Plåt-Pelle',
+    category: Category.PEOPLE,
+    family: 'Skroten',
+    status: Status.IN_GAME,
+    source: 'src/game/render/skroten.ts',
+    note: 'As the game draws him today (Martina’s)',
+  },
+  ...[
+    ['now', 'Today’s one body'],
+    ['a', 'A · Tidier boxes'],
+    ['b', 'B · Toy figures'],
+    ['c', 'C · Pixel skins'],
+  ].map(([variant, name]) => ({
+    id: `v:${variant}`,
+    name,
+    category: Category.PEOPLE,
+    family: 'Earlier sketches',
+    status: Status.SKETCH,
+  })),
+  ...ANIMAL_IDS.map(id => ({
+    id: `a:${id}`,
+    name: animalName(id),
+    category: Category.ANIMALS,
+    family: 'Style samples',
+    status: Status.DRAFT,
+  })),
+  ...WEAPON_FAMILIES.flatMap(([family, maker, drafts]) =>
+    drafts.map(([gun, name, legendary]) => ({
+      id: `w:${gun}`,
+      name,
+      category: Category.WEAPONS,
+      family,
+      maker,
+      legendary,
+      status: Status.DRAFT,
+      gun,
+    })),
+  ),
+  ...PROP_IDS.map(id => ({
+    id: `prop:${id}`,
+    name: propName(id),
+    category: Category.PROPS,
+    family: propName(id.split('-')[0]),
+    status: Status.IN_GAME,
+  })),
+  ...CONTEXT_CARS.map(c => ({
+    id: `ctx:${c.id}`,
+    name: `By the ${c.name}`,
+    category: Category.SCENES,
+    family: 'Street scenes',
+    status: Status.DRAFT,
+    note: 'Three villagers, a house and street props beside one of the game’s cars',
+  })),
+];
+const ENTRIES = new Map(LIBRARY.map(e => [e.id, e]));
+const CAST = kindsOf('d'); // the whole cast in the order it stands, each neighbour a contrast
+// one id that shows a set of entries in a lineup, or null when they don't make one: people (in the cast's order),
+// animals or props
+function lineupOf(entries) {
+  const kinds = entries.filter(e => e.kind).map(e => e.kind);
+  if (kinds.length > 1) return `g:${CAST.filter(k => kinds.includes(k)).join(',')}`;
+  for (const prefix of ['a:', 'prop:'])
+    if (entries.length > 1 && entries.every(e => e.id.startsWith(prefix)))
+      return `${prefix}${entries.map(e => e.id.slice(prefix.length)).join(',')}`;
+  return null;
+}
+// what a lineup is called, from the button that showed it: "Everyone", "EPA-gänget", "Every animal"
+const lineupNames = new Map([[`g:${CAST.join(',')}`, 'Everyone']]);
 
 // each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
 // the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
-// (decided): the hunting club, the EPA gang, the two kiosk keepers, whose weapons are built into them, and Freddie,
-// the one armed raggare; the other raggare, the pensioners, the Jönköpingsbo, the child and the plain crowd go unarmed.
+// (decided): the hunting club, the EPA gang and the two kiosk keepers, whose weapons are built into them, and now the
+// raggare as brawlers, with garage tools (raggare-brawlers.md), Freddie with his gun; the pensioners, the
+// Jönköpingsbo, the child and the plain crowd go unarmed.
 const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.EPA_KID]);
 const ARMED = {
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
@@ -417,7 +781,35 @@ const ARMED = {
   // Freddie's legendary, Rock-Rullen, a six-shooter in his free left hand; the mic stand stays in his right, and his song
   // fires out of its muzzle (effects-model.ts)
   [K.RAGGARE_LEGEND]: { hand: [0.3, 0.9, 0.15], gun: 'rr' },
+  // the brawlers' garage tools (raggare-brawlers.md): Wagge's lug wrench, Conny's jack, Raggarbrud's comb
+  [K.RAGGARE]: { hand: handOf(K.RAGGARE), gun: 'hk' },
+  [K.RAGGARE_CONNY]: { hand: handOf(K.RAGGARE_CONNY), gun: 'dk' },
+  [K.RAGGARE_BRUD]: { hand: handOf(K.RAGGARE_BRUD), gun: 'km' },
 };
+// What the people hold: their own weapon (the one their story gives them, as above), none, or one weapon picked for
+// everyone who will hold it, to try every gun on every character. A picked weapon goes in the hand above where one is
+// tuned, else in the hand the body has (handOf).
+const Held = { OWN: 'own', NONE: 'none' };
+const WEAPON_IDS = WEAPON_FAMILIES.flatMap(([, , drafts]) => drafts.map(([gun]) => gun));
+// the shovel and the raggare's garage tools are swung, the fotanglar thrown; everything else fires something
+const MELEE = new Set(['m1', 'm2', 'm3', 'tj', 'hk', 'dk', 'km']);
+const shoots = gun => !MELEE.has(gun) && !/^f\d/.test(gun);
+// Who won't hold what, and why: drafts of the characters' stories, for the game designer to settle
+const REFUSALS = {
+  [K.CHILD]: () => 'a child: holds no weapon',
+  [K.PRAM_PARENT]: () => 'both hands on the pram',
+  [K.PENSIONER]: gun => shoots(gun) && 'won’t shoot (how the pensioners fight is still open)',
+  [K.PENSIONER_MAN]: gun => shoots(gun) && 'won’t shoot (how the pensioners fight is still open)',
+};
+const refusal = (kind, gun) => REFUSALS[kind]?.(gun) || null;
+// what one villager holds now: { gun, hand, own } or null, and the reason when they turned the picked one down
+function heldBy(kind) {
+  if (state.weapon === Held.NONE) return { held: null };
+  if (state.weapon === Held.OWN)
+    return { held: ARMED[kind] ? { ...ARMED[kind], own: true } : OWN_WEAPON.has(kind) ? { own: true } : null };
+  const no = refusal(kind, state.weapon);
+  return no ? { held: null, refused: no } : { held: { gun: state.weapon, hand: ARMED[kind]?.hand ?? handOf(kind) } };
+}
 
 // ---------- drawing, by the game's own code ----------
 // The game's renderer set-up (shadows, sRGB out, ACES tone mapping), its lights and its toon pass with the ink, so a
@@ -451,7 +843,10 @@ scene.add(ground);
 const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
 const state = {
   id: q.get('model') ?? `g:${kindsOf('d').join(',')}`,
-  armed: q.has('armed'),
+  // the weapon in the people's hands: ?armed their own, ?weapon=<draft id> one for everyone, else none
+  weapon: q.has('armed') ? Held.OWN : WEAPON_IDS.includes(q.get('weapon')) ? q.get('weapon') : Held.NONE,
+  page: Math.max(0, (Number(q.get('page')) || 1) - 1), // a lineup's page, from 0
+  names: q.get('names') !== 'off',
   test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
   side: q.has('side'),
   fx: Object.values(EffectStyle).includes(q.get('fx')) ? q.get('fx') : EffectStyle.COMIC,
@@ -463,6 +858,12 @@ const FX_GROUPS = Object.values(EffectGroup),
   fxOn = group => state[fxKey(group)];
 const fxOffAtStart = new Set((q.get('fx-off') ?? '').split(','));
 for (const g of FX_GROUPS) state[fxKey(g)] = g === EffectGroup.KNOCKOUT ? q.has('ko') : !fxOffAtStart.has(g);
+// the comic layers over every effect, the rays and the words, each on or off on its own
+const FX_LAYERS = Object.values(EffectLayer),
+  layerKey = layer => `layer:${layer}`,
+  layerOn = layer => state[layerKey(layer)];
+const layersOffAtStart = new Set((q.get('fx-layers-off') ?? '').split(','));
+for (const l of FX_LAYERS) state[layerKey(l)] = !layersOffAtStart.has(l);
 // every mesh casts and takes shadows, as the game's close-up models do; the blob shadow isn't drawn with the sun's
 const prepare = m => {
   if (!m.isMesh) return;
@@ -486,23 +887,28 @@ const COUNTER = [
   [1.06, 0.08, 0.02, 0, 0.92, 0.71, '#f2c230'], // a stripe in the sign's yellow
 ];
 function villager(variant, kind) {
-  // the day keeper's hagelbössa and lillebror's Basbazookan are their own, built into them
-  const p = draftPerson(variant, kind, state.edges, state.armed && OWN_WEAPON.has(kind)),
-    armed = state.armed && variant === 'd' && ARMED[kind];
+  const { held, refused } = variant === 'd' ? heldBy(kind) : { held: null },
+    own = !!held?.own,
+    // the day keeper's hagelbössa and lillebror's Basbazookan are their own, built into them
+    p = draftPerson(variant, kind, state.edges, own && OWN_WEAPON.has(kind));
   p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
-  const fx = effectsFor(kind, state.armed, state.fx, fxOn);
+  p.userData.label = refused ? `${kindName(kind)} · won’t hold it` : kindName(kind);
+  p.userData.refused = refused;
+  p.userData.name = kindName(kind);
+  // the effects that come out of their own weapon (the Dunken's beat, Freddie's song from his Minigun) only with it
+  const fx = effectsFor(kind, own, state.fx, fxOn);
   if (fx) p.add(fx);
   if (fxOn(EffectGroup.KNOCKOUT) && variant === 'd') p.add(knockoutFor(headOf(kind)));
   if (KEEPERS.has(kind)) p.add(new THREE.Mesh(boxGeo(COUNTER), paintMat));
-  if (armed) {
-    const gun = weapons.draftModel(armed.gun).model,
-      shot = fxOn(EffectGroup.SHOTS) && shotEffectFor(armed.gun, gun); // in the gun's frame, so it follows the hand
+  if (held?.gun) {
+    const gun = weapons.draftModel(held.gun).model,
+      shot = fxOn(EffectGroup.SHOTS) && shotEffectFor(held.gun, gun); // in the gun's frame, so it follows the hand
     // a gun in a hand casts no shadow: its triangles would be drawn again, in the sun's shadow pass, for a shadow
     // that falls on the body holding it and hardly shows
     for (const part of gun.children) part.userData.inHand = true;
     if (shot) gun.add(shot);
     gun.rotation.y = Math.PI;
-    gun.position.set(...armed.hand);
+    gun.position.set(...held.hand);
     p.add(gun);
   }
   return p;
@@ -545,8 +951,9 @@ async function vehicle(id) {
   }
   const def = vehicleDefinition(id),
     paint = VEHICLE_SPECS[def.archetype].cols[0]; // its type's first colour, as the game paints one
-  // the registry's url is relative to the game's page; this page is served from the repo's root
-  const car = (await vehicles.template({ id: def.id, url: `/src/public/${def.url}` })).clone(true);
+  // the registry's url is relative to the game's public folder, which this page's Vite config serves at BASE_URL (the
+  // server's root) and copies beside the page built (vite.config.mjs)
+  const car = (await vehicles.template({ id: def.id, url: `${import.meta.env.BASE_URL}${def.url}` })).clone(true);
   // its geometry and materials are the loader's, shared by every clone: freed with nothing but its own paint
   car.userData.shared = true;
   car.userData.owned = [];
@@ -618,20 +1025,45 @@ async function inContext(carId) {
 }
 
 const PERSON_KINDS = new Set(Object.values(K));
-let menuIds = null; // the ids the menu lists, built on first use (leafIds is declared further down)
-const inMenu = id => {
-  menuIds ??= new Set(MENU.flatMap(leafIds));
-  return menuIds.has(id);
+const inMenu = id => ENTRIES.has(id);
+// a lineup shows a page of at most 8 (3 on a phone), so nobody in it is too small to judge
+const pageSize = () => (innerWidth < 700 ? 3 : 8);
+function paged(list) {
+  const size = pageSize(),
+    pages = Math.max(1, Math.ceil(list.length / size));
+  const page = Math.min(Math.max(state.page, 0), pages - 1);
+  if (page !== state.page) {
+    state.page = page;
+    save();
+  }
+  return list.slice(state.page * size, (state.page + 1) * size);
+}
+const named = (model, label) => {
+  model.userData.label = label;
+  return model;
 };
 function build(id) {
   const [kind, rest] = id.includes(':') ? id.split(/:(.*)/s) : [id, ''],
     kinds = rest.split(',');
-  if ((kind === 'p' || kind === 'g') && kinds.every(k => PERSON_KINDS.has(k))) {
-    if (kind === 'p') return { model: row([villager('d', rest)]), caption: kindName(rest) };
-    return { model: row(kinds.map(k => villager('d', k))), caption: kinds.map(kindName).join(' · '), group: true };
+  if (kind === 'p' && PERSON_KINDS.has(rest)) return { model: row([villager('d', rest)]), caption: kindName(rest) };
+  if (kind === 'g' && kinds.every(k => PERSON_KINDS.has(k))) {
+    const page = paged(kinds);
+    return {
+      model: row(page.map(k => villager('d', k))),
+      caption: page.map(kindName).join(' · '),
+      group: true,
+      total: kinds.length,
+    };
   }
-  if (kind === 'v' && inMenu(id))
-    return { model: row(KINDS.map(k => draftPerson(rest, k))), caption: KINDS.map(kindName).join(' · '), group: true };
+  if (kind === 'v' && inMenu(id)) {
+    const page = paged(KINDS);
+    return {
+      model: row(page.map(k => named(draftPerson(rest, k), kindName(k)))),
+      caption: page.map(kindName).join(' · '),
+      group: true,
+      total: KINDS.length,
+    };
+  }
   if (kind === 'w' && inMenu(id)) {
     const { name, model } = weapons.draftModel(rest),
       shot = fxOn(EffectGroup.SHOTS) && shotEffectFor(rest, model);
@@ -639,18 +1071,27 @@ function build(id) {
     return { model, caption: name, weapon: true };
   }
   if (kind === 'a' && kinds.every(k => ANIMAL_IDS.includes(k))) {
-    const animals = kinds.map(k => draftAnimal(k));
+    const page = paged(kinds),
+      animals = page.map(k => named(draftAnimal(k), animalName(k)));
     return {
       model: rowBySize(animals),
-      caption: `${kinds.map(animalName).join(' · ')}, birds bigger than life to read from the chase camera`,
+      caption: `${page.map(animalName).join(' · ')}, birds bigger than life to read from the chase camera`,
       group: kinds.length > 1,
+      total: kinds.length,
       animals: true,
     };
   }
   if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
   if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
-    const props = kinds.map(prop);
-    return { model: rowBySize(props), caption: kinds.map(propName).join(' · '), group: kinds.length > 1, props: true };
+    const page = paged(kinds),
+      props = page.map(k => named(prop(k), propName(k)));
+    return {
+      model: rowBySize(props),
+      caption: page.map(propName).join(' · '),
+      group: kinds.length > 1,
+      total: kinds.length,
+      props: true,
+    };
   }
   if (id === 'pelle') {
     // Plåt-Pelle as the game draws him today: facing -z, so turned to face the camera like everyone else
@@ -691,12 +1132,6 @@ controls.addEventListener('start', () => (controls.autoRotate = false));
 let drawWanted = true;
 const wantDraw = () => (drawWanted = true);
 controls.addEventListener('change', wantDraw);
-// R puts the view back where it started and fits the model again
-addEventListener('keydown', e => {
-  if (e.key !== 'r' || e.metaKey || e.ctrlKey || e.target.closest?.('input, select, textarea')) return;
-  camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-  show();
-});
 const caption = document.querySelector('.caption');
 const _seenFrom = new THREE.Vector3(),
   _bounds = new THREE.Box3(),
@@ -766,6 +1201,10 @@ async function show() {
   windowFrames = built.frames ?? null; // only a house has window frames to place
   shown = built.model;
   prepareTree(shown);
+  // each comic layer hidden as a whole where it's switched off: the effects' ticks set their parts' own visibility
+  shown.traverse(o => {
+    if (o.userData.effectLayer) o.visible = layerOn(o.userData.effectLayer);
+  });
   ticking = [];
   effectRoots = [];
   shown.traverse(o => {
@@ -778,18 +1217,22 @@ async function show() {
   renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
   // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
   grid.visible = !built.weapon && !built.unknown && !built.context && state.test !== Test.SILHOUETTE;
+  // a switch that doesn't apply here stays where it is, greyed, with the reason, so the panel never jumps
   const peopleView = EDGE_VIEWS.some(view => state.id.startsWith(view));
-  edgesChoice.hidden = !peopleView;
+  edgesChoice.disabled = weaponField.disabled = !peopleView;
+  edgesWhy.hidden = weaponWhy.hidden = peopleView;
   const firing = peopleView || state.id.startsWith('w:');
-  effectsField.hidden = !firing;
-  fxChoice.hidden = !firing || !FX_GROUPS.some(fxOn);
-  for (const [linkId, link] of links)
-    if (linkId === state.id) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-  menuName.textContent = links.get(state.id)?.textContent ?? state.id;
+  effectsGroups.disabled = layersField.disabled = !firing;
+  effectsWhy.hidden = firing;
+  markCurrent();
   shownBuilt = built; // before the unknown case, so a resize never frames the model this replaced
+  stats = {};
+  showPager(built);
   if (built.unknown) {
     caption.textContent = built.caption;
+    labels = [];
+    labelBox.replaceChildren();
+    renderInspector();
     return;
   }
   // a single model turns by itself, a row stands still; never by itself with reduced motion or a held view
@@ -806,6 +1249,16 @@ function frame(built) {
   const lifted = effectRoots.map(fx => [fx, fx.parent]);
   for (const [fx, parent] of lifted) parent.remove(fx);
   for (const o of built.fit ?? [shown]) _bounds.expandByObject(o);
+  labels = [];
+  labelBox.replaceChildren();
+  if (built.group)
+    for (const m of shown.children) {
+      if (!m.userData.label) continue;
+      const box = new THREE.Box3().setFromObject(m),
+        tag = el('span', 'label', m.userData.label);
+      labelBox.append(tag);
+      labels.push({ el: tag, at: new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.06, box.max.z) });
+    }
   for (const [fx, parent] of lifted) parent.add(fx);
   _bounds.getCenter(controls.target);
   const size = _bounds.getSize(_size),
@@ -824,123 +1277,323 @@ function frame(built) {
       : built.animals || built.props
         ? `${built.caption} — up to ${maxTriangles(shown)} triangles each`
         : `${built.caption} — ${built.group ? 'up to ' : ''}${maxTriangles(shown)} triangles${built.group ? ' a person' : `, ${metres(size.y)} tall`}`;
+  const most = built.weapon ? trianglesOf(shown) : maxTriangles(shown),
+    lineup = built.group || built.animals || built.props;
+  stats = built.context
+    ? {}
+    : built.weapon
+      ? { triangles: String(most), size: metres(size.z), sizeName: 'Length' }
+      : {
+          triangles: lineup ? `up to ${most} each` : String(most),
+          size: lineup ? '' : metres(size.y),
+          sizeName: 'Height',
+        };
+  renderInspector();
   window.__drawn = false;
   wantDraw();
 }
 // each person's own count, weapon left out; Plåt-Pelle, built elsewhere, is counted as he is
 const maxTriangles = row => Math.max(...row.children.map(p => p.userData.triangles ?? trianglesOf(p)));
 
-// ---------- the menu and the switches ----------
-const links = new Map();
+// the edges apply only to the people (the D bodies), alone, in a lineup or in a street scene
+const EDGE_VIEWS = ['p:', 'g:', 'ctx:'];
+// ---------- the library ----------
 const chevron =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
-const leafIds = node => (node.under ? node.under.flatMap(leafIds) : [node.id]);
-function entry(node) {
-  if (!node.under) {
-    const a = document.createElement('a');
-    a.href = `?model=${encodeURIComponent(node.id)}`;
-    a.textContent = node.name;
-    if (node.group) a.className = 'group';
-    a.addEventListener('click', e => {
-      e.preventDefault();
-      state.id = node.id;
-      save();
-      show();
-      if (!wide.matches) menuFold.open = false; // on a phone, out of the way of what was picked
-    });
-    links.set(node.id, a);
-    return a;
-  }
-  const details = document.createElement('details'),
-    summary = document.createElement('summary');
-  summary.innerHTML = chevron;
-  summary.append(node.name);
-  details.append(summary, ...node.under.map(entry));
-  // open where the shown model is, and the top kinds that ask for it on a wide window
-  details.open = leafIds(node).includes(state.id) || (node.open && innerWidth >= 700);
-  return details;
-}
-document.querySelector('.menu .tree').append(...MENU.map(entry));
-// the panels' folds: open on a wide window, folded to a bar on a phone (the CSS hides the bar on a wide one)
-const wide = matchMedia('(min-width: 700px)'),
-  folds = document.querySelectorAll('.fold'),
-  [menuFold] = folds,
-  menuName = menuFold.querySelector('summary span');
-for (const s of document.querySelectorAll('.fold > summary')) s.insertAdjacentHTML('afterbegin', chevron);
-const unfold = () => {
-  for (const f of folds) f.open = wide.matches;
+const chevronLeft =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+const el = (tag, className, text) => {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
 };
-unfold();
-wide.addEventListener('change', unfold);
+const filter = {
+  find: q.get('find') ?? '',
+  cat: Object.values(Category).includes(q.get('cat')) ? q.get('cat') : ALL,
+  status: Object.values(Status).includes(q.get('status')) ? q.get('status') : ALL,
+};
+const words = () => filter.find.toLowerCase().split(/\s+/).filter(Boolean);
+const haystack = e =>
+  [
+    e.name,
+    e.family,
+    e.maker,
+    e.note,
+    CATEGORY_NAMES[e.category],
+    STATUS_NAMES[e.status],
+    e.id,
+    e.legendary && 'legendary',
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+// whether an entry passes the filters, all but `skip` (the chips count what each category would show)
+const passes = (e, skip) =>
+  (skip === 'cat' || filter.cat === ALL || e.category === filter.cat) &&
+  (filter.status === ALL || e.status === filter.status) &&
+  words().every(w => haystack(e).includes(w));
+const search = document.querySelector('.search'),
+  chips = document.querySelector('.chips'),
+  seg = document.querySelector('.seg'),
+  list = document.querySelector('.list');
+search.value = filter.find;
+let visible = []; // the entries the list shows, in order, which [ and ] step through
+const rows = new Map();
+const openFamilies = new Set(); // the families opened or closed by hand, so a re-render keeps them
+const closedFamilies = new Set();
+const familyKey = (cat, family) => `${cat}/${family}`;
+function toggleButtons(box, items, current, set) {
+  box.replaceChildren(
+    ...items.map(([value, label, n]) => {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(current === value));
+      if (n !== undefined) b.append(el('span', 'n', String(n)));
+      b.addEventListener('click', () => set(value));
+      return b;
+    }),
+  );
+}
+function showAll(id, name) {
+  const b = el('button', 'all', 'Show all');
+  b.type = 'button';
+  b.title = `${name} in a lineup`;
+  b.addEventListener('click', e => {
+    e.preventDefault(); // inside a summary, it would fold the family too
+    lineupNames.set(id, name);
+    pick(id);
+  });
+  return b;
+}
+function renderLibrary() {
+  const counts = Object.fromEntries(
+    Object.values(Category).map(c => [c, LIBRARY.filter(e => e.category === c && passes(e, 'cat')).length]),
+  );
+  toggleButtons(
+    chips,
+    [
+      [ALL, 'All', Object.values(counts).reduce((a, n) => a + n, 0)],
+      ...Object.values(Category).map(c => [c, CATEGORY_NAMES[c], counts[c]]),
+    ],
+    filter.cat,
+    c => {
+      filter.cat = c;
+      save();
+      renderLibrary();
+    },
+  );
+  toggleButtons(
+    seg,
+    [
+      [ALL, 'All'],
+      [Status.DRAFT, STATUS_NAMES[Status.DRAFT]],
+      [Status.IN_GAME, STATUS_NAMES[Status.IN_GAME]],
+    ],
+    filter.status,
+    s => {
+      filter.status = s;
+      save();
+      renderLibrary();
+    },
+  );
+  visible = LIBRARY.filter(e => passes(e));
+  rows.clear();
+  list.replaceChildren();
+  if (!visible.length) {
+    list.append(el('p', 'empty', 'Nothing matches. Clear the search or pick All.'));
+    return;
+  }
+  const narrowed = words().length > 0; // a search opens every family it found something in
+  for (const cat of Object.values(Category)) {
+    const inCat = visible.filter(e => e.category === cat);
+    if (!inCat.length) continue;
+    const title = el('div', 'cat-title', CATEGORY_NAMES[cat]);
+    title.append(el('span', 'count', String(inCat.length)));
+    const everyone = lineupOf(inCat);
+    if (everyone) {
+      const name = everyone === `g:${CAST.join(',')}` ? 'Everyone' : `Every ${CATEGORY_NAMES[cat].toLowerCase()}`;
+      title.append(showAll(everyone, name));
+    }
+    list.append(title);
+    for (const family of [...new Set(inCat.map(e => e.family))]) {
+      const members = inCat.filter(e => e.family === family),
+        key = familyKey(cat, family),
+        details = el('details', 'family'),
+        summary = el('summary');
+      summary.innerHTML = chevron;
+      summary.append(family, el('span', 'count', String(members.length)));
+      const lineup = lineupOf(members);
+      if (lineup) summary.append(showAll(lineup, family));
+      details.append(summary);
+      for (const e of members) {
+        const a = el('a', 'row', e.name);
+        a.href = `?model=${encodeURIComponent(e.id)}`;
+        const meta = [e.maker, e.legendary && 'Legendary', STATUS_NAMES[e.status], e.note].filter(Boolean).join(' · ');
+        a.append(el('span', 'meta', meta));
+        a.addEventListener('click', ev => {
+          ev.preventDefault();
+          pick(e.id);
+        });
+        rows.set(e.id, a);
+        details.append(a);
+      }
+      const holdsCurrent = members.some(e => e.id === state.id);
+      details.open = !closedFamilies.has(key) && (narrowed || holdsCurrent || openFamilies.has(key));
+      details.addEventListener('toggle', () => {
+        (details.open ? openFamilies : closedFamilies).add(key);
+        (details.open ? closedFamilies : openFamilies).delete(key);
+      });
+      list.append(details);
+    }
+  }
+  markCurrent();
+}
+function markCurrent() {
+  for (const [id, a] of rows)
+    if (id === state.id) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  const family = rows.get(state.id)?.closest('details');
+  if (family && !family.open) family.open = true;
+}
+search.addEventListener('input', () => {
+  filter.find = search.value;
+  save();
+  renderLibrary();
+});
+// Enter in the search shows the first model it found
+search.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && visible.length) pick(visible[0].id);
+});
+function pick(id) {
+  state.id = id;
+  state.page = 0;
+  save();
+  show();
+  closeSheet(); // on a phone, out of the way of what was picked
+}
+// [ and ]: the previous and next model the list shows
+function step(by) {
+  if (!visible.length) return;
+  const i = visible.findIndex(e => e.id === state.id),
+    next = i < 0 ? (by > 0 ? 0 : visible.length - 1) : (i + by + visible.length) % visible.length;
+  pick(visible[next].id);
+  rows.get(visible[next].id)?.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- on a phone: the panels as sheets, from a bar along the bottom ----------
+const phoneButtons = document.querySelectorAll('.phone-bar [data-sheet]'),
+  phoneName = document.querySelector('.phone-name');
+phoneName.insertAdjacentHTML('beforeend', chevron);
+function openSheet(sheet) {
+  document.body.dataset.sheet = sheet;
+  for (const b of phoneButtons) b.setAttribute('aria-expanded', String(b.dataset.sheet === sheet));
+}
+function closeSheet() {
+  delete document.body.dataset.sheet;
+  for (const b of phoneButtons) b.setAttribute('aria-expanded', 'false');
+}
+for (const b of phoneButtons)
+  b.addEventListener('click', () =>
+    document.body.dataset.sheet === b.dataset.sheet ? closeSheet() : openSheet(b.dataset.sheet),
+  );
+
+// ---------- the right side: what's shown, then the switches ----------
+const inspector = document.querySelector('.inspector'),
+  live = document.querySelector('.side .sr');
+let stats = {}; // what frame() measured of the shown model: its triangles and its size
+function renderInspector() {
+  const e = ENTRIES.get(state.id),
+    name = e?.name ?? lineupNames.get(state.id) ?? shownBuilt?.caption ?? state.id,
+    facts = [];
+  if (e) {
+    facts.push(['Status', STATUS_NAMES[e.status]]);
+    if (e.maker) facts.push(['Made by', e.maker]);
+  } else if (shownBuilt?.total) facts.push(['Lineup', `${shownBuilt.total} models`]);
+  if (stats.triangles) facts.push(['Triangles', stats.triangles]);
+  if (stats.size) facts.push([stats.sizeName, stats.size]);
+  const one = shown?.children.length === 1 ? shown.children[0] : null;
+  if (e?.kind && one?.userData.refused) facts.push(['Holds', `nothing: ${one.userData.refused}`]);
+  const refusers = !e && shown ? shown.children.filter(c => c.userData.refused).map(c => c.userData.name) : [];
+  if (refusers.length) facts.push(['Won’t hold it', refusers.join(', ')]);
+  if (e?.note) facts.push(['Note', e.note]);
+  const h2 = el('h2', '', name),
+    meta = el(
+      'p',
+      'sub',
+      e ? [CATEGORY_NAMES[e.category], e.family].join(' · ') : shownBuilt?.total ? 'A lineup' : 'Not in the library',
+    ),
+    dl = el('dl');
+  for (const [term, value] of facts) dl.append(el('dt', '', term), el('dd', '', value));
+  const source = e?.source ?? (e ? SOURCES[e.category] : null);
+  if (source) {
+    const b = el('button', 'source', source);
+    b.type = 'button';
+    b.title = 'Copy the path';
+    b.addEventListener('click', () => navigator.clipboard?.writeText(source).catch(() => {}));
+    dl.append(el('dt', '', 'Source'), el('dd', '', '')); // a button can't sit in a dd built by text
+    dl.lastChild.append(b);
+  }
+  inspector.replaceChildren(h2, meta, dl);
+  phoneName.firstChild.textContent = name;
+  phoneName.setAttribute('aria-label', `${name}: what it is, and the switches`);
+  if (live.textContent !== name) live.textContent = name;
+}
+phoneName.prepend(document.createTextNode(''));
 
 function save() {
   q.set('model', state.id);
   for (const [key, on] of [
-    ['armed', state.armed],
     ['side', state.side],
+    ['armed', state.weapon === Held.OWN],
   ])
     on ? q.set(key, '') : q.delete(key);
-  state.test === Test.COLOUR ? q.delete('test') : q.set('test', state.test);
-  state.edges === Edges.BOX ? q.delete('edges') : q.set('edges', state.edges);
+  const set = (key, value, fallback) => (value === fallback ? q.delete(key) : q.set(key, value));
+  set('weapon', [Held.OWN, Held.NONE].includes(state.weapon) ? '' : state.weapon, '');
+  set('page', String(state.page + 1), '1');
+  set('names', state.names ? '' : 'off', '');
+  set('test', state.test, Test.COLOUR);
+  set('edges', state.edges, Edges.BOX);
+  set('fx', state.fx, EffectStyle.COMIC);
+  set('find', filter.find, '');
+  set('cat', filter.cat, ALL);
+  set('status', filter.status, ALL);
   const off = FX_GROUPS.filter(g => g !== EffectGroup.KNOCKOUT && !fxOn(g));
-  off.length ? q.set('fx-off', off.join(',')) : q.delete('fx-off');
+  set('fx-off', off.join(','), '');
+  set('fx-layers-off', FX_LAYERS.filter(l => !layerOn(l)).join(','), '');
   fxOn(EffectGroup.KNOCKOUT) ? q.set('ko', '') : q.delete('ko');
-  state.fx === EffectStyle.COMIC ? q.delete('fx') : q.set('fx', state.fx);
   history.replaceState(null, '', `?${q}`.replaceAll('=&', '&').replace(/=$/, ''));
 }
-const options = document.querySelector('.options .switches');
-const check = (label, key, disabledNote) => {
-  const l = document.createElement('label'),
-    input = document.createElement('input');
+const switches = document.querySelector('.switches');
+const inputs = {}; // each switch's input by its key in state, so a key press can tick it too
+// a switch with a note under it when it doesn't apply, and why
+const check = (label, key, changed = show) => {
+  const l = el('label'),
+    input = el('input');
   input.type = 'checkbox';
   input.checked = state[key];
-  input.disabled = !!disabledNote;
   input.addEventListener('change', () => {
     state[key] = input.checked;
     save();
-    show();
+    changed();
   });
+  inputs[key] = input;
   l.append(input, label);
-  if (disabledNote) {
-    const small = document.createElement('small');
-    small.textContent = disabledNote;
-    l.append(small);
-  }
   return l;
 };
 const fieldset = (title, ...children) => {
-  const f = document.createElement('fieldset'),
-    legend = document.createElement('legend');
-  legend.textContent = title;
-  f.append(legend, ...children);
+  const f = el('fieldset');
+  if (title) f.append(el('legend', '', title));
+  f.append(...children);
   return f;
 };
-const radios = Object.entries({ [Test.COLOUR]: 'Colour', [Test.SILHOUETTE]: 'Silhouette', [Test.GRAY]: 'Grey' }).map(
-  ([value, label]) => {
-    const l = document.createElement('label'),
-      input = document.createElement('input');
-    input.type = 'radio';
-    input.name = 'test';
-    input.value = value;
-    input.checked = state.test === value;
-    input.addEventListener('change', () => {
-      state.test = value;
-      save();
-      show();
-    });
-    l.append(input, label);
-    return l;
-  },
-);
-// the edges apply only to the people (the D bodies), alone, in a group or in a street scene: hidden elsewhere
-const EDGE_VIEWS = ['p:', 'g:', 'ctx:'];
 // a choice of one value of state[key], from a map of value to label, rebuilding the view on a change
 const choice = (title, key, names) =>
   fieldset(
     title,
     ...Object.entries(names).map(([value, label]) => {
-      const l = document.createElement('label'),
-        input = document.createElement('input');
+      const l = el('label'),
+        input = el('input');
       input.type = 'radio';
       input.name = key;
       input.value = value;
@@ -954,22 +1607,160 @@ const choice = (title, key, names) =>
       return l;
     }),
   );
-const edgesChoice = choice('Edges', 'edges', EDGES_NAMES);
-const fxChoice = choice('Effects look', 'fx', EFFECT_STYLE_NAMES);
-// one switch an effect group, each under its own key in state
-const effectsField = fieldset('Effects', ...FX_GROUPS.map(g => check(EFFECT_GROUP_NAMES[g], fxKey(g))));
+const section = (title, ...children) => {
+  const d = el('details', 'section'),
+    s = el('summary');
+  d.open = true;
+  s.innerHTML = chevron;
+  s.append(title);
+  d.append(s, ...children);
+  return d;
+};
+const TEST_NAMES = { [Test.COLOUR]: 'Colour', [Test.SILHOUETTE]: 'Silhouette', [Test.GRAY]: 'Grey' };
+const testChoice = choice('Test', 'test', TEST_NAMES);
+const edgesChoice = choice('Edges', 'edges', EDGES_NAMES),
+  edgesWhy = el('small', 'why', 'People only');
+// the weapon picker: their own, none, or any weapon draft by its gun
+const weaponPick = el('select');
+weaponPick.setAttribute('aria-label', 'Weapon in hand');
+weaponPick.append(
+  new Option('Their own, as their story has it', Held.OWN),
+  new Option('None', Held.NONE),
+  ...WEAPON_FAMILIES.map(([family, , drafts]) => {
+    const g = el('optgroup');
+    g.label = family;
+    g.append(...drafts.map(([gun, name]) => new Option(name === family ? name : `${family} · ${name}`, gun)));
+    return g;
+  }),
+);
+weaponPick.value = state.weapon;
+weaponPick.addEventListener('change', () => {
+  state.weapon = weaponPick.value;
+  save();
+  show();
+});
+const weaponField = fieldset('Weapon in hand', weaponPick),
+  weaponWhy = el('small', 'why', 'People only');
+const effectsWhy = el('small', 'why', 'People and weapons only'),
+  effectsGroups = fieldset('Effects', ...FX_GROUPS.map(g => check(EFFECT_GROUP_NAMES[g], fxKey(g)))),
+  layerNames = { [EffectLayer.RAYS]: 'Rays', [EffectLayer.WORDS]: 'Comic words' },
+  layersField = fieldset('On every effect', ...FX_LAYERS.map(l => check(layerNames[l], layerKey(l)))),
+  looks = el('details', 'looks'),
+  looksSummary = el('summary');
+looksSummary.innerHTML = chevron;
+looksSummary.append('Earlier looks');
+looks.append(looksSummary, choice('', 'fx', EFFECT_STYLE_NAMES));
+looks.open = state.fx !== EffectStyle.COMIC;
+const keysNote = el('small', 'why');
+keysNote.innerHTML =
+  '<kbd>/</kbd> search · <kbd>[</kbd> <kbd>]</kbd> step · <kbd>S</kbd> side · <kbd>T</kbd> test · <kbd>N</kbd> names · <kbd>R</kbd> reset';
+switches.append(
+  section('View', check('Side-on', 'side'), check('Names over a lineup', 'names', wantDraw), keysNote),
+  section('Check', testChoice, edgesChoice, edgesWhy, weaponField, weaponWhy),
+  section('Effects', effectsWhy, effectsGroups, layersField, looks),
+);
 // what the view costs to draw: the draw calls and triangles of every pass, ink included, the draws a second (0 while
 // nothing moves) and the JavaScript time of one draw (the GPU's own time isn't measured)
-const cost = document.createElement('p');
-cost.className = 'cost';
-options.append(
-  fieldset('Show', check('Weapons in hand', 'armed'), check('Side-on', 'side')),
-  fieldset('Test', ...radios),
-  edgesChoice,
-  effectsField,
-  fxChoice,
-  cost,
-);
+const cost = document.querySelector('.cost');
+
+// ---------- the lineup's pages, and the names over its heads ----------
+const pager = document.querySelector('.pager'),
+  [prevPage, nextPage] = pager.querySelectorAll('button'),
+  range = pager.querySelector('.range');
+prevPage.innerHTML = chevronLeft;
+nextPage.innerHTML = chevron;
+const turnPage = by => {
+  state.page += by;
+  save();
+  show();
+};
+prevPage.addEventListener('click', () => turnPage(-1));
+nextPage.addEventListener('click', () => turnPage(1));
+function showPager(built) {
+  const size = pageSize(),
+    pages = built.total ? Math.ceil(built.total / size) : 1;
+  pager.hidden = pages < 2;
+  if (pager.hidden) return;
+  const from = state.page * size + 1;
+  range.textContent = `${from}–${Math.min(from + size - 1, built.total)} of ${built.total}`;
+  prevPage.disabled = state.page === 0;
+  nextPage.disabled = state.page >= pages - 1;
+}
+const labelBox = document.querySelector('.labels');
+let labels = []; // { el, at }: a name and the point over its model's head, in the world
+const _label = new THREE.Vector3();
+function placeLabels() {
+  labelBox.hidden = !state.names || !labels.length;
+  if (labelBox.hidden) return;
+  for (const { el: tag, at } of labels) {
+    _label.copy(at).project(camera);
+    const x = ((_label.x + 1) / 2) * innerWidth,
+      y = ((1 - _label.y) / 2) * innerHeight;
+    tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    tag.hidden = _label.z > 1;
+  }
+}
+
+// ---------- keys ----------
+addEventListener('keydown', e => {
+  const bracket = e.key === '[' || e.key === ']'; // Option+8 and 9 on a Swedish Mac, AltGr on Windows
+  if (e.metaKey || ((e.ctrlKey || e.altKey) && !bracket)) return;
+  const typing = e.target.closest?.('input:not([type="checkbox"], [type="radio"]), select, textarea');
+  if (e.key === 'Escape') {
+    if (typing) e.target.blur();
+    closeSheet();
+    return;
+  }
+  if (typing) return;
+  const flip = (key, changed = show) => {
+    state[key] = !state[key];
+    inputs[key].checked = state[key];
+    save();
+    changed();
+  };
+  switch (e.key.toLowerCase()) {
+    case '/':
+      e.preventDefault();
+      if (!wide.matches) openSheet('library');
+      search.focus();
+      break;
+    case '[':
+      step(-1);
+      break;
+    case ']':
+      step(1);
+      break;
+    case 's':
+      flip('side');
+      break;
+    case 'n':
+      flip('names', wantDraw);
+      break;
+    case 't': {
+      const tests = Object.values(Test);
+      state.test = tests[(tests.indexOf(state.test) + 1) % tests.length];
+      for (const r of testChoice.querySelectorAll('input')) r.checked = r.value === state.test;
+      save();
+      show();
+      break;
+    }
+    case 'r':
+      // the view back where it started, the model fitted again
+      camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      show();
+      break;
+  }
+});
+const wide = matchMedia('(min-width: 700px)');
+wide.addEventListener('change', () => {
+  closeSheet();
+  if (!shownBuilt?.total) return;
+  // a lineup's page holds fewer on a phone: the page that has the first model shown before
+  state.page = Math.floor((state.page * (wide.matches ? 3 : 8)) / pageSize());
+  save();
+  show();
+});
+renderLibrary();
 
 // ---------- go ----------
 const fit = () => {
@@ -1014,6 +1805,7 @@ renderer.setAnimationLoop(() => {
   windowFrames?.update(camera.position.x, camera.position.z);
   renderer.info.reset();
   toonStyle.render(scene, camera);
+  placeLabels();
   drawMs += (performance.now() - now - drawMs) * 0.2;
   drawsThisSecond++;
   window.__drawn = true;
