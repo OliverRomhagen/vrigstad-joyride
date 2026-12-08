@@ -1155,14 +1155,14 @@ test.describe('game (index.html)', () => {
       await page.keyboard.press('Enter');
     }
     await page.keyboard.press('Escape');
-    // DogMode in src/game/yard-dog.ts: 3 is CHASE, 0 ROAM
-    await expect.poll(async () => (await state(page)).dog.mode).toBe(3);
+    const CHASE = 3; // DogMode.CHASE in src/game/yard-dog.ts, which a unit test pins to 3
+    await expect.poll(async () => (await state(page)).dog.mode).toBe(CHASE);
     await page.screenshot({ path: testInfo.outputPath('game-yard-dog.png') });
     await page.keyboard.press('Backquote');
     await page.keyboard.type('stars 0');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Escape');
-    await expect.poll(async () => (await state(page)).dog.mode).not.toBe(3);
+    await expect.poll(async () => (await state(page)).dog.mode).not.toBe(CHASE);
     expect(errors).toEqual([]);
   });
 

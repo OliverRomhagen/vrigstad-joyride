@@ -218,29 +218,7 @@ export class YardDog {
     if (!g.sentAfterYou) this.shouted = false;
     else if (g.stars > 0) this.shouted = true; // already after you for the stars: no word from Plåt-Pelle to wait for when they clear
 
-    // a car coming at him beats everything: he leaps aside, and afterwards picks up where he was
-    if (dog.mode !== DogMode.LEAP && this.leapFromCar()) {
-      this.resume.mode = dog.mode;
-      this.resume.waitS = dog.waitS;
-      dog.mode = DogMode.LEAP;
-      dog.modeS = 0;
-      dog.waitS = LEAP_S;
-    }
-    if (dog.mode === DogMode.LEAP) {
-      dog.wagging = false;
-      dog.speed = 0;
-      const left = Math.hypot(dog.tx - dog.x, dog.tz - dog.z);
-      if (dog.waitS > 0 && left > ARRIVE_M) {
-        const { h } = dog;
-        this.moveTo(dog.tx, dog.tz, LEAP_MS, dt, left);
-        dog.h = h; // he jumps sideways, still looking the way he did
-        return;
-      }
-      // back to it, without the fresh start a new mode gets (his barks keep their spacing)
-      dog.mode = this.resume.mode;
-      dog.modeS = 0;
-      dog.waitS = this.resume.waitS;
-    }
+    if (this.leaping(dt)) return;
 
     // the modes' switches, in priority order: a reaction always wins over business
     // once he's after you, he holds the gate until you are well off from it
@@ -334,6 +312,33 @@ export class YardDog {
         break;
       }
     }
+  }
+
+  // a car coming at him beats everything: he leaps aside, and afterwards picks up where he was. True while he is still leaping
+  private leaping(dt: number) {
+    const { dog } = this;
+    if (dog.mode !== DogMode.LEAP && this.leapFromCar()) {
+      this.resume.mode = dog.mode;
+      this.resume.waitS = dog.waitS;
+      dog.mode = DogMode.LEAP;
+      dog.modeS = 0;
+      dog.waitS = LEAP_S;
+    }
+    if (dog.mode !== DogMode.LEAP) return false;
+    dog.wagging = false;
+    dog.speed = 0;
+    const left = Math.hypot(dog.tx - dog.x, dog.tz - dog.z);
+    if (dog.waitS > 0 && left > ARRIVE_M) {
+      const { h } = dog;
+      this.moveTo(dog.tx, dog.tz, LEAP_MS, dt, left);
+      dog.h = h; // he jumps sideways, still looking the way he did
+      return true;
+    }
+    // back to it, without the fresh start a new mode gets (his barks keep their spacing)
+    dog.mode = this.resume.mode;
+    dog.modeS = 0;
+    dog.waitS = this.resume.waitS;
+    return false;
   }
 
   // a car coming at him: sets where he leaps to, out of its path to the side he is on, or the other side if that is fenced off
