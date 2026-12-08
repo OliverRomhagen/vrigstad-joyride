@@ -183,6 +183,17 @@ rock is full of, and nobody real. From the `art-director` agent's design.
 
 ![Wagge, Freddie För Tusan and a pensioner](freddie.png)
 
+### Polisen
+
+A faction, not a gang: Konstapel Donk and Konstapel Dunk before the stars (a wink at Kling and Klang),
+Bygdepolisen at one star, Värnamokonstapeln at two, the same in a helmet with a shield at three, Bygdestyrkan for raids,
+Landsfiskalen for unpaid fines, and P-vakten, who wishes he were police. A peaked cap wider than the head and a lime
+vest with blue checks: a pattern, not one colour. Crooked, in the details. Their design, the ladder, the modes and the
+lines are in [police.md](police.md); a review of the whole cast and the hero battle is in [review.md](review.md).
+
+![The police](police.png)
+![The old guard, the raid and the law machine](police-classic.png)
+
 ### Every car, and the game's props
 
 **In context** has a street scene for every car the game has (each GLB in the vehicle registry, and the tractor the
