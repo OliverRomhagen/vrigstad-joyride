@@ -1,11 +1,12 @@
 // The ink drawn in one pass over the screen (#1027; the plan is docs/plans/ink-pass.md), in place
 // of the toon style's lines on every mesh (toon-style.ts). The scene is drawn once into three targets at once: its
 // colour, its view-space normals and an ink mask that says which pixels belong to something that gets ink. A pass over
-// the screen then draws a line where the depth jumps (a silhouette) or the normal turns sharply (a crease), on the
-// pixels of inked things only, and mixes it over the colour. No mesh needs lines of its own, so a crowd can be one
-// instanced mesh (#859). The first pass of its kind: a later one (#502's bold ink, #503's retro style) chains onto this
-// pipeline's output rather than making its own.
+// the screen then draws a line where the depth jumps (a silhouette), the normal turns sharply (a crease) or one inked
+// piece meets another (a seam), on the pixels of inked things only, and mixes it over the colour. No mesh needs lines
+// of its own, so a crowd can be one instanced mesh (#859). The first pass of its kind: a later one (#502's bold ink,
+// #503's retro style) chains onto this pipeline's output rather than making its own.
 import * as THREE from 'three';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import {
   color,
   Fn,
@@ -19,6 +20,7 @@ import {
   packNormalToRGB,
   pass,
   perspectiveDepthToViewZ,
+  rtt,
   screenUV,
   smoothstep,
   sRGBTransferOETF,
@@ -28,13 +30,12 @@ import {
   unpackRGBToNormal,
   userData,
   vec2,
-  vec3,
   vec4,
 } from 'three/tsl';
 import { BlendMode, type NodeBuilder, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import { col, srgb } from '#world/three-legacy';
-import { INK_COLOR, INK_COVERS_KEY, INK_KIND_KEY } from './ink-flag';
+import { INK_COLOR, INK_COVERS_KEY, INK_ID_KEY, INK_KIND_KEY } from './ink-flag';
 import { wantsMsaa } from './stage';
 
 // as today's lines (toon-style.ts): a line where faces meet at more than this, at this opacity
@@ -50,8 +51,17 @@ const SMALL_FADE_M = { near: 50, far: 60 } as const;
 const SMALL_FADE_COARSE_M = { near: 30, far: 40 } as const;
 // a pixel is inked when at least this much of it belongs to something inked: multisampling averages the mask at edges
 const INKED_COVERAGE = 0.1;
+// a seam is drawn only between two pixels wholly covered by inked pieces: at an inked piece's edge against something
+// uninked, multisampling averages its id with the 0 there, which would read as another piece (a wall's foot on the
+// ground). At or above this, as an 8-bit target stores 1
+const WHOLLY_INKED = 0.99;
+// two pieces' ids differ by at least one step of the 8-bit mask (inkPieceId); half of one is the same piece
+const PIECE_ID_STEP = 1 / 255;
 // a crease isn't drawn on a surface about as dark as the ink, where a line shows nothing but noise: dark cloth, a
-// window pane. The brightness of its colour as drawn (encoded sRGB, so about 8% in linear light); a silhouette still is
+// window pane. Its colour's strongest channel as drawn (encoded sRGB, so about 8% in linear light), not its luminance,
+// which ranks a deep red (the Volvo's paint, about 0.1) as dark as navy cloth; and of the brightest of the pixels
+// across the crease, so a dark lens or a tyre against a lit body still gets its line. A silhouette and a seam are
+// drawn on any surface
 const DARK_SURFACE = 0.3;
 /**
  * The layer the drawn-on-top objects (`overlays`) are moved to, out of the scene pass: a full-screen effect with its
@@ -86,11 +96,14 @@ export function screenInk(
   // multisampled as the renderer's canvas is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
   // into dots; at 2x and up it isn't needed, and at 1280x720 by 2 it made the pass about 3 ms a frame. three resolves
   // the targets before the pass over the screen reads them (WebGPU, checked on an M3)
-  const scenePass = pass(scene, camera, { samples: wantsMsaa(renderer.getPixelRatio()) ? 4 : 0 });
+  const multisampled = wantsMsaa(renderer.getPixelRatio());
+  const scenePass = pass(scene, camera, { samples: multisampled ? 4 : 0 });
   const covers: N = userData(INK_COVERS_KEY, 'float');
   const kind: N = userData(INK_KIND_KEY, 'float');
-  // the mask: red, whether it gets ink; green, whether it's a small thing. Apart, so a pixel half covered by a house's
-  // edge, averaged by the multisampling, still reads as a house's and not as a small thing's
+  const pieceId: N = userData(INK_ID_KEY, 'float');
+  // the mask: red, whether it gets ink; green, whether it's a small thing; blue, which piece it is (inkPieceId). Apart,
+  // so a pixel half covered by a house's edge, averaged by the multisampling, still reads as a house's and not as a
+  // small thing's
   const inkedFlag: N = kind.greaterThan(0.25).select(float(1), float(0));
   const smallFlag: N = kind.greaterThan(0.25).and(kind.lessThan(0.75)).select(float(1), float(0));
   // the surface's own normal, without its normal map: a creased line follows the shape, and a normal map's relief on an
@@ -105,7 +118,7 @@ export function screenInk(
   const targets = mrt({
     output,
     normal: vec4(packNormalToRGB(surfaceNormal), covers),
-    ink: vec4(inkedFlag, smallFlag, 0, covers),
+    ink: vec4(inkedFlag, smallFlag, pieceId, covers),
   });
   // the two targets blend as the material does, so a transparent one (which blends) keeps what's under it
   const blend = new BlendMode(THREE.MaterialBlending);
@@ -148,7 +161,10 @@ export function screenInk(
 
   const distanceAt = (uv: N): N => perspectiveDepthToViewZ(depth.sample(uv).x, near, far).negate();
   const normalAt = (uv: N): N => unpackRGBToNormal(normals.sample(uv).xyz).normalize();
-  const inkedAt = (uv: N): N => mask.sample(uv).x.greaterThan(INKED_COVERAGE);
+  const brightAt = (uv: N): N => {
+    const c: N = colour.sample(uv);
+    return c.r.max(c.g).max(c.b);
+  };
 
   const inked = Fn(() => {
     const uv: N = screenUV;
@@ -172,15 +188,39 @@ export function screenInk(
       const acrossX: N = dl.add(dr).sub(d.mul(2)).abs().greaterThan(step).and(dl.max(dr).sub(d).greaterThan(step));
       const acrossY: N = du.add(dd).sub(d.mul(2)).abs().greaterThan(step).and(du.max(dd).sub(d).greaterThan(step));
       const farther: N = acrossX.or(acrossY);
-      // a crease against the pixel to the right and the one below only, so it isn't drawn twice, two pixels wide, and
-      // only against one that gets ink too: a wall's foot on the ground or a tyre on the road is no crease
-      const creased: N = n
-        .dot(normalAt(right))
-        .lessThan(cosCrease)
-        .and(inkedAt(right))
-        .or(n.dot(normalAt(down)).lessThan(cosCrease).and(inkedAt(down)));
-      const lit: N = here.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).greaterThan(DARK_SURFACE);
-      const line: N = farther.or(creased.and(lit)).select(float(1), float(0));
+      // a crease where the faces on either side of the pixel turn from each other, and only where both get ink: a
+      // wall's foot on the ground or a tyre on the road is no crease. Across the pixel, not against its neighbour:
+      // multisampling averages the normals of the pixel the crease runs through, so neither of its own two steps turns
+      // far enough, and a crease drawn against the neighbour can break into dashes. Of the two pixels a crease between them
+      // would light, only the one before the larger turn draws it, so it stays one pixel wide
+      const inkRight: N = mask.sample(right);
+      const inkDown: N = mask.sample(down);
+      const brightHere: N = brightAt(uv);
+      const creaseAcross = (before: N, after: N): N => {
+        const nb: N = normalAt(before);
+        const na: N = normalAt(after);
+        return nb
+          .dot(na)
+          .lessThan(cosCrease)
+          .and(n.dot(na).lessThanEqual(nb.dot(n)))
+          .and(mask.sample(before).x.min(mask.sample(after).x).greaterThan(INKED_COVERAGE))
+          .and(brightHere.max(brightAt(before)).max(brightAt(after)).greaterThan(DARK_SURFACE));
+      };
+      // a seam where one inked piece meets another flush, with no crease between them (a lamp's lens in the body),
+      // against the pixel to the right and the one below only, so it isn't drawn twice, two pixels wide
+      const seamAcross = (inkAcross: N): N =>
+        inkHere.x
+          .min(inkAcross.x)
+          .greaterThan(WHOLLY_INKED)
+          .and(
+            inkHere.z
+              .sub(inkAcross.z)
+              .abs()
+              .greaterThan(PIECE_ID_STEP / 2),
+          );
+      const creased: N = creaseAcross(left, right).or(creaseAcross(up, down));
+      const seam: N = seamAcross(inkRight).or(seamAcross(inkDown));
+      const line: N = farther.or(seam).or(creased).select(float(1), float(0));
       // a small thing's ink fades out with distance; a piece of the houses' keeps it
       const small: N = inkHere.y.greaterThan(inkHere.x.mul(0.5));
       const distanceFade: N = small.select(float(1).sub(smoothstep(fade.near, fade.far, d)), float(1));
@@ -196,12 +236,17 @@ export function screenInk(
     return result;
   });
 
-  const pipeline = new RenderPipeline(renderer, inked());
+  // the ink is decided per pixel, all or nothing, after the multisampling is resolved, so where the scene pass is
+  // multisampled the lines' steps would show against its smooth edges: FXAA smooths them, on the finished frame in
+  // sRGB, as it expects. It reads the inked frame from a target of its own (rtt), drawn by a quad of its own
+  const frame: N | null = multisampled ? rtt(inked()) : null;
+  const pipeline = new RenderPipeline(renderer, frame ? fxaa(frame) : inked());
   // the materials already tone-map and encode their colours (outputAsWebGLDoes), so the pipeline converts nothing, and
-  // its own quad is marked as written: that patch would otherwise tone-map and encode the finished frame a second time.
-  // three r187 keeps the quad as _quadMesh, which it doesn't document: check it when three is upgraded
+  // its own quad, and FXAA's, are marked as written: that patch would otherwise tone-map and encode the finished frame
+  // a second time. three r187 keeps each quad as _quadMesh, which it doesn't document: check it when three is upgraded
   pipeline.outputColorTransform = false;
-  (pipeline as unknown as { _quadMesh: { material: THREE.Material } })._quadMesh.material.userData[AS_WRITTEN] = true;
+  for (const owner of frame ? [pipeline, frame] : [pipeline])
+    (owner as unknown as { _quadMesh: { material: THREE.Material } })._quadMesh.material.userData[AS_WRITTEN] = true;
   return {
     render: () => {
       // a stand-in shows when its overlay does, which the overlay's owner decides each frame (SunStreaks.update)
@@ -220,6 +265,7 @@ export function screenInk(
       pipeline.dispose();
       scenePass.dispose();
       overlayPass?.dispose();
+      frame?.dispose();
       for (const o of overlays) o.layers.set(0);
     },
   };

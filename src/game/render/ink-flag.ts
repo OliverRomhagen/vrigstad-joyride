@@ -38,3 +38,16 @@ export type InkKind = (typeof InkKind)[keyof typeof InkKind];
  * writes them whole; a cut-out (a splat) is opaque, and lies flat on what it's stuck to, so it makes no edge.
  */
 export const INK_COVERS_KEY = 'inkPassCovers';
+/**
+ * The key a drawn object's userData carries for which piece it is, for the ink pass's seams: two inked pieces that
+ * meet flush (a tail lamp's lens set into the body, a trim strip) make neither a silhouette nor a crease, so the pass
+ * draws a line where the piece changes, as each piece's own lines outlined it. 0 for an object without ink.
+ */
+export const INK_ID_KEY = 'inkPassId';
+// 1/φ: stepping by it spreads consecutive object ids far apart over 0 to 1, so pieces made one after the other (a
+// car's parts) get ids that differ by much more than one step of an 8-bit target
+const GOLDEN_RATIO_FRACTION = 0.6180339887;
+/** A piece's id from its object's id (Object3D.id): one of 255 steps from 1/255 to 1, never 0, as an 8-bit target stores it. */
+export function inkPieceId(objectId: number) {
+  return Math.round(((objectId * GOLDEN_RATIO_FRACTION) % 1) * 254 + 1) / 255;
+}

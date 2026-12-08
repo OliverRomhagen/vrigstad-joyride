@@ -6,6 +6,7 @@ import {
   INK_ANY_DISTANCE_FLAG,
   INK_COVERS_KEY,
   INK_FLAG,
+  INK_ID_KEY,
   INK_KIND_KEY,
   INK_NO_FEET_FLAG,
   InkKind,
@@ -719,6 +720,24 @@ test('with the ink pass, no mesh gets lines, and each is marked with its kind of
     InkKind.NONE,
   ]);
   expect([body, glass, houses, ground].map(m => m.userData[INK_COVERS_KEY])).toEqual([1, 0, 1, 1]);
+});
+
+test('with the ink pass, each inked piece is marked with an id of its own, and the rest with 0', () => {
+  const scene = new THREE.Scene(),
+    car = new THREE.Group(),
+    body = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    lens = new THREE.Mesh(box, new THREE.MeshLambertMaterial()),
+    glass = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5 })),
+    ground = new THREE.Mesh(box, new THREE.MeshLambertMaterial());
+  car.userData[INK_FLAG] = true;
+  car.add(body, lens, glass);
+  scene.add(car, ground);
+  screenInkStyle({ render: () => {} }).style.render(scene, camera);
+  const [bodyId, lensId] = [body, lens].map(m => m.userData[INK_ID_KEY]);
+  expect(bodyId).toBeGreaterThan(0);
+  expect(lensId).toBeGreaterThan(0);
+  expect(bodyId).not.toBe(lensId);
+  expect([glass, ground].map(m => m.userData[INK_ID_KEY])).toEqual([0, 0]);
 });
 
 test('with the ink pass, the frame is drawn through it, and by the renderer while outlines are off', () => {

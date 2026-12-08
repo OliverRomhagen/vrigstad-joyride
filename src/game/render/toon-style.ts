@@ -8,9 +8,11 @@ import {
   INK_COLOR,
   INK_COVERS_KEY,
   INK_FLAG,
+  INK_ID_KEY,
   INK_KIND_KEY,
   INK_NO_FEET_FLAG,
   InkKind,
+  inkPieceId,
 } from './ink-flag';
 import type { ScreenInk } from './ink-pass';
 import { hasFlakes, setFlakes } from './paint-flakes';
@@ -188,7 +190,7 @@ export class ToonStyle {
   private screenInk: ScreenInk | null = null;
   private screenInkCamera: THREE.Camera | null = null;
   private readonly inkKinds = new WeakMap<THREE.Mesh, InkKind>();
-  /** Writes what the ink pass reads off a drawn object: whether it covers what's behind it, and its kind of ink. */
+  /** Writes what the ink pass reads off a drawn object: whether it covers what's behind it, its kind of ink and which piece it is. */
   private markForScreenInk(object: THREE.Object3D, flagged: boolean) {
     const material = (object as THREE.Object3D & { material?: MeshMaterial }).material;
     if (!material) return;
@@ -204,6 +206,7 @@ export class ToonStyle {
       }
     }
     object.userData[INK_KIND_KEY] = kind;
+    object.userData[INK_ID_KEY] = kind === InkKind.NONE ? 0 : inkPieceId(object.id);
   }
   /** A small thing, whose ink is drawn only near the camera: under INK_SMALL_M across as drawn, and not marked as a piece of something bigger */
   private isSmall(object: THREE.Mesh) {
