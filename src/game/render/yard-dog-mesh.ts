@@ -11,6 +11,8 @@ const WAG_HZ = 5, // tail beats a second while wagging
   WAG_RAD = 0.7; // and how far either side
 const TAIL_UP_RAD = 0.5, // his tail's lift: held up calm, higher when he's after you
   TAIL_UP_HOSTILE_RAD = 0.9;
+const LEAP_HOP_M = 0.35,
+  LEAP_HOP_S = 0.4; // and how long the hop takes (s): a leap is over in about this // how high he is off the ground halfway through a leap aside (m)
 const SIT_PITCH = 0.35,
   SIT_EASE = 4; // sitting for a pet: front up (rad), eased at this rate (per s)
 
@@ -65,7 +67,8 @@ export class YardDogMesh {
     this.stepPhase += dt * Math.PI * STEP_HZ_PER_MS * dog.speed;
     const bob = dog.speed ? Math.abs(Math.sin(this.stepPhase)) * BOB_M : 0;
     this.pitch += ((dog.mode === DogMode.PETTED ? SIT_PITCH : 0) - this.pitch) * Math.min(1, dt * SIT_EASE);
-    mesh.position.set(_at.x, groundAt(_at.x, _at.z) + bob, _at.z);
+    const hop = dog.mode === DogMode.LEAP ? Math.sin(Math.min(1, dog.modeS / LEAP_HOP_S) * Math.PI) * LEAP_HOP_M : 0;
+    mesh.position.set(_at.x, groundAt(_at.x, _at.z) + bob + hop, _at.z);
     mesh.rotation.set(this.pitch, -_at.h, 0);
     const hostile = dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD;
     tail.rotation.set(
