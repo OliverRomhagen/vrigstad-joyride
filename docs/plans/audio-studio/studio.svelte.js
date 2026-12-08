@@ -3,6 +3,8 @@
 // state, so both views (Simple and the board) redraws itself when it changes; the player gets a plain snapshot of it,
 // as Web Audio needs plain data. In the game this becomes the studio's panel store (#581), on the panels store (#1084).
 import { SvelteSet } from 'svelte/reactivity';
+import { ENGINE_BY_CAR } from '#game/sim/sounds/library';
+import { TyreGround } from '#game/sim/sounds/tyres';
 import { BOARDS } from './boards.js';
 import { GAME_INPUT, isShelfQ, KIND, KNOB, knobValue, MODULE_KINDS, OUT, SHELF_Q_MAX } from './kinds.js';
 import {
@@ -17,7 +19,7 @@ import {
   taperFor,
   toShare,
 } from './logic.js';
-import { Player, patchLength, rollTake } from './player.js';
+import { Player, patchLength, rollTakeWithFactors } from './player.js';
 import { deleteSequence, deleteSound, listSequences, listSounds, saveSequence, saveSound } from './saved.js';
 import { buildSimplePatch, isSectionOff, SIMPLE_BOARDS, SIMPLE_SECTIONS } from './simple.js';
 
@@ -47,15 +49,39 @@ export const REPEAT_GAP_MAX_S = 3;
 export const REPEAT_GAP_MIN_S = 0.005;
 /** the pause's slider, on a log scale, so the short pauses a rattle needs get most of it, not its first few pixels */
 export const REPEAT_GAP_SCALE = { min: REPEAT_GAP_MIN_S, max: REPEAT_GAP_MAX_S, taper: TAPER.LOG, unit: 's' };
-/** where each game input starts when you open a board: an engine ticking over, a little throttle */
+/**
+ * where each game input starts when you open a board: an engine ticking over, a little throttle, the tyres gripping
+ * on a hard road, and a slide's own character halfway
+ */
 const START_INPUTS = {
+  ...Object.fromEntries(Object.values(GAME_INPUT).map(input => [input, 0])),
   [GAME_INPUT.REVS]: 0.2,
   [GAME_INPUT.THROTTLE]: 0.15,
-  [GAME_INPUT.SPEED]: 0,
-  [GAME_INPUT.DAMAGE]: 0,
+  [GAME_INPUT.TREAD]: 0.5,
+  [GAME_INPUT.HARD]: 1,
 };
 /** the pretend car of Drive: how fast it gains and loses speed (share of top speed per second) */
 export const DRIVE = { ACCEL: 0.16, COAST: 0.05, GEARS: 3, TOP_KMH: 160 };
+/**
+ * Drive's slide: how fast the tyres break loose and grip again (per second), and how long a held slide takes to charge
+ * the mini-turbo to its orange spark (s); the blue spark comes at half of it
+ */
+const SLIDE = { GRIP_PER_S: 6, CHARGE_S: 2, BLUE_AT: 0.5, BLUE: 0.5 };
+/** the game inputs Drive moves itself; the rest stay sliders while it drives */
+export const DRIVEN_INPUTS = [
+  GAME_INPUT.REVS,
+  GAME_INPUT.THROTTLE,
+  GAME_INPUT.SPEED,
+  GAME_INPUT.SKID,
+  GAME_INPUT.CHARGE,
+  GAME_INPUT.SPARK,
+];
+/** the game input that says how much of the tyres is on each ground */
+export const GROUND_INPUT = {
+  [TyreGround.HARD]: GAME_INPUT.HARD,
+  [TyreGround.GRAVEL]: GAME_INPUT.GRAVEL,
+  [TyreGround.GRASS]: GAME_INPUT.GRASS,
+};
 /** a sound's parameters as faders or as knobs: a preference each viewer keeps in this browser */
 export const CONTROL_STYLE = { SLIDER: 'slider', KNOB: 'knob' };
 const CONTROL_STYLE_KEY = 'sound-studio:controls';
@@ -100,9 +126,9 @@ export const SIDE = { A: 'a', B: 'b' };
  */
 export const BED = {
   NONE: { id: 'none', label: 'Nothing', boards: [] },
-  ENGINE: { id: 'engine', label: 'Your engine, cruising', boards: ['engine'] },
+  ENGINE: { id: 'engine', label: 'Your engine, cruising', boards: [ENGINE_BY_CAR.volvo] },
   SIREN: { id: 'siren', label: 'A siren', boards: ['siren'] },
-  CHASE: { id: 'chase', label: 'A chase: engine and siren', boards: ['engine', 'siren'] },
+  CHASE: { id: 'chase', label: 'A chase: engine and siren', boards: [ENGINE_BY_CAR.volvo, 'siren'] },
 };
 const BED_INPUTS = {
   [GAME_INPUT.REVS]: 0.45,
@@ -251,9 +277,14 @@ export class Studio {
   /** counts the plays that start a fresh reading of the meter's peak (a play, Play ×5, the sequence): the meter starts
    * drawing again on each */
   meterEpoch = $state(0);
+  /** the game's voice playing the sound (src/game/audio/voice.ts) */
   voice = null;
+  /** the patch the voice plays, as it was started or last followed: a playing loop moves to match each edit from it */
+  #voicePatch = null;
   /** the Drive buttons and keys held down */
-  pedals = $state({ gas: false, brake: false });
+  pedals = $state({ gas: false, brake: false, slide: false });
+  /** what Drive's tyres slide on */
+  ground = $state(TyreGround.HARD);
   #repeatTimer = 0;
   #lastFrame = 0;
   /** a knob moved that the playing loop couldn't follow: it starts again when the knob is let go */
@@ -490,7 +521,8 @@ export class Studio {
     this.#ensurePlayer();
     this.#startBed();
     this.meterEpoch++;
-    this.voice = this.player.play($state.snapshot(this.patch), $state.snapshot(this.inputs));
+    this.#voicePatch = $state.snapshot(this.patch);
+    this.voice = this.player.play(this.#voicePatch, $state.snapshot(this.inputs));
     this.looping = this.patch.isLoop;
   }
   restart() {
@@ -499,14 +531,15 @@ export class Studio {
   }
   stopAll() {
     // a loop lets its release fall; a one-shot, which stop() leaves alone, is cut, so it doesn't ring over what comes next
-    if (this.voice?.isLoop) this.voice.stop();
-    else this.voice?.cancel();
+    this.voice?.stop();
+    if (this.voice && !this.voice.isEnding) this.voice.cut();
     this.voice = null;
+    this.#voicePatch = null;
     this.looping = false;
     this.repeat = false;
     clearTimeout(this.#repeatTimer);
     for (const t of this.#takeTimers) clearTimeout(t);
-    for (const v of this.#takeVoices) v.cancel();
+    for (const v of this.#takeVoices) v.cut();
     this.#takeTimers = [];
     this.#takeVoices = [];
     this.takeNow = -1;
@@ -580,7 +613,7 @@ export class Studio {
     const patch = $state.snapshot(this.patch);
     const inputs = $state.snapshot(this.inputs);
     const step = patch.isLoop ? LOOP_TAKE_S : patchLength(patch) + this.repeatGap;
-    const list = Array.from({ length: TAKE_COUNT }, () => rollTake(patch));
+    const list = Array.from({ length: TAKE_COUNT }, () => rollTakeWithFactors(patch));
     const start = player.ctx.currentTime + 0.05;
     list.forEach((take, i) => {
       const at = start + i * step;
@@ -764,7 +797,7 @@ export class Studio {
     clearInterval(seq.timer);
     cancelAnimationFrame(seq.frame);
     // what is booked ahead, or still ringing, stops with it
-    for (const { voice } of seq.voices) voice.cancel();
+    for (const { voice } of seq.voices) voice.cut();
     this.#seq = null;
     this.seqPlaying = false;
     this.seqStep = -1;
@@ -834,12 +867,12 @@ export class Studio {
   /** moves a playing loop to match the patch, knob by knob; false when it has to start again */
   syncLoop() {
     const v = this.voice;
-    if (!v || !this.looping) return true;
-    const patch = this.patch;
-    if (v.isLoop !== patch.isLoop || JSON.stringify(v.patch.wires) !== JSON.stringify($state.snapshot(patch.wires)))
-      return false;
+    const played = this.#voicePatch;
+    if (!v || !played || !this.looping) return true;
+    const patch = $state.snapshot(this.patch);
+    if (played.isLoop !== patch.isLoop || JSON.stringify(played.wires) !== JSON.stringify(patch.wires)) return false;
     for (const [name, m] of Object.entries(patch.modules)) {
-      const was = v.modules[name];
+      const was = played.modules[name];
       if (!was || was.kind !== m.kind) return false;
       const kind = MODULE_KINDS[m.kind];
       for (const { field } of Object.values(kind.choices))
@@ -849,8 +882,9 @@ export class Studio {
         if (value !== knobValue(was, knob) && !v.setKnob(name, knob, value)) return false;
       }
     }
-    if (Object.keys(v.modules).length !== Object.keys(patch.modules).length) return false;
+    if (Object.keys(played.modules).length !== Object.keys(patch.modules).length) return false;
     v.setLevel(patch.mix.gainDb);
+    this.#voicePatch = patch;
     return true;
   }
 
@@ -1352,7 +1386,7 @@ export class Studio {
   }
   setDriving(on) {
     this.driving = on;
-    this.pedals = { gas: false, brake: false };
+    this.pedals = { gas: false, brake: false, slide: false };
     this.#lastFrame = 0;
     if (!on) return;
     if (this.patch.isLoop && !this.looping) this.togglePlay();
@@ -1360,6 +1394,12 @@ export class Studio {
   }
   pedal(which, down) {
     if (this.driving) this.pedals[which] = down;
+  }
+  /** puts all four tyres on one ground: its share is 1, the others' 0 */
+  setGround(ground) {
+    this.ground = ground;
+    for (const [each, input] of Object.entries(GROUND_INPUT)) this.inputs[input] = each === ground ? 1 : 0;
+    this.voice?.setInputs($state.snapshot(this.inputs));
   }
   #driveFrame(now) {
     if (!this.driving) return;
@@ -1376,6 +1416,11 @@ export class Studio {
     const within = geared - gear;
     i.revs = i.speed < 0.02 ? 0.15 + i.throttle * 0.35 : gear === 0 ? 0.15 + 0.85 * within : 0.35 + 0.65 * within;
     this.gear = gear + 1;
+    // a held slide breaks the tyres loose and charges the mini-turbo, which sparks blue, then orange
+    const sliding = this.pedals.slide;
+    i.skid += ((sliding ? 1 : 0) - i.skid) * Math.min(1, dt * SLIDE.GRIP_PER_S);
+    i.charge = sliding ? Math.min(1, i.charge + dt / SLIDE.CHARGE_S) : 0;
+    i.spark = i.charge >= 1 ? 1 : i.charge >= SLIDE.BLUE_AT ? SLIDE.BLUE : 0;
     this.voice?.setInputs($state.snapshot(i));
     requestAnimationFrame(t => this.#driveFrame(t));
   }

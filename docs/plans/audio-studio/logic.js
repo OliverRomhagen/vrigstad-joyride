@@ -6,6 +6,7 @@ import {
   CURVE,
   FILTER,
   GAME_INPUT,
+  isOfTheKnob,
   isShelfQ,
   KIND,
   KNOB,
@@ -96,7 +97,7 @@ export function scaleOf(patch, name, knob) {
   const spec = kindOf(patch, name).knobs[knob];
   // the format's check refuses more resonance on a low- or high-pass, so the slider stops there
   if (isShelfQ(patch.modules[name], knob)) return taperFor({ ...spec, max: SHELF_Q_MAX });
-  if (!spec.ofTheKnob) return taperFor(spec);
+  if (!isOfTheKnob(spec)) return taperFor(spec);
   const target = targetOf(patch, name)?.spec;
   if (knob === KNOB.TO_MIN || knob === KNOB.TO_MAX) return taperFor(target ?? { min: 0, max: 1, unit: '' });
   if (!target) return { min: -1, max: 1, taper: TAPER.SIGNED, unit: '' };

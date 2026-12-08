@@ -66,7 +66,7 @@ const TABS = [
   { mode: MODE.SEQUENCE, label: 'Sequence', keys: KEYS.SEQUENCE, what: 'hear sounds together, in time' },
 ];
 /** the Drive pedals on the keyboard */
-const PEDAL_KEYS = { w: 'gas', s: 'brake' };
+const PEDAL_KEYS = { w: 'gas', s: 'brake', d: 'slide' };
 
 let width = $state(1280);
 let height = $state(800);
@@ -264,8 +264,13 @@ const selectAll = el => {
                   <option value={board.id}>{board.name}</option>
                 {/each}
               </optgroup>
-              <optgroup label="Rack">
-                {#each BOARDS as board (board.id)}
+              <optgroup label="In the game">
+                {#each BOARDS.filter(b => b.isGame) as board (board.id)}
+                  <option value={board.id}>{board.name}</option>
+                {/each}
+              </optgroup>
+              <optgroup label="Rack drafts">
+                {#each BOARDS.filter(b => !b.isGame) as board (board.id)}
                   <option value={board.id}>{board.name}</option>
                 {/each}
               </optgroup>

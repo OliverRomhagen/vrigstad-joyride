@@ -59,8 +59,13 @@ let bpm = $derived(Math.round(60000 / (seq.stepMs * STEPS_PER_BEAT)));
                 <option value={board.id}>{board.name}</option>
               {/each}
             </optgroup>
-            <optgroup label="Rack">
-              {#each BOARDS.filter(b => Object.keys(b.patch.modules).length) as board (board.id)}
+            <optgroup label="In the game">
+              {#each BOARDS.filter(b => b.isGame) as board (board.id)}
+                <option value={board.id}>{board.name}</option>
+              {/each}
+            </optgroup>
+            <optgroup label="Rack drafts">
+              {#each BOARDS.filter(b => !b.isGame && Object.keys(b.patch.modules).length) as board (board.id)}
                 <option value={board.id}>{board.name}</option>
               {/each}
             </optgroup>

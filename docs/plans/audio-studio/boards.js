@@ -1,238 +1,12 @@
-// The starting boards: one patch per kind of sound, in #1092's format, to start from and tune by ear. Tuned by the
-// sound designer toward the real thing with the modules there are: each board's comment says what it is modelled on.
+// The starting boards. First the game's own sounds (src/game/sim/sounds/library.ts), under the ids the game gives them,
+// as the game plays them: tune one here and Copy it back. Then the drafts of sounds the game doesn't have yet, one
+// patch per kind of sound, in #1092's format, to start from and tune by ear. Tuned by the sound designer toward the
+// real thing with the modules there are: each draft's comment says what it is modelled on.
 // Random hits come from noise: a low rumble through a hard shaper is a random on/off, wired into a gain's knob. A board isn't a finished sound: Play it, Mutate it, and Copy what you like into a PR.
-import { BUS, CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, OUT, WAVE } from './kinds.js';
+import { SOUNDS } from '#game/sim/sounds/library';
+import { BUS, FILTER, KIND, KNOB, NOISE, OUT, WAVE } from './kinds.js';
 
 const UI_MIX = { bus: BUS.UI, gainDb: -6, positional: false, maxVoices: 2, priority: 5 };
-
-// A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
-// 200 Hz. The tone sits on that and its harmonics, phase-locked as cylinders are (no detuned beating); pink noise
-// chopped at the firing rate is the combustion; two fixed exhaust resonances let the harmonics sweep through them as
-// the revs climb; a slow uneven pulse at half the firing rate is the lope, and damage deepens it into a misfire.
-// No two firings are alike: slow noise nudges the pitch by about half a hertz (2 % at idle, next to nothing flat out,
-// as a real engine settles at high revs) and the loudness by a few percent, and faster noise varies each chuff. A short
-// delay feeding back on itself is the exhaust pipe's ring, a comb that gives the tone its car; grit comes in with the
-// throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short random bursts,
-// about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing), only while the
-// throttle is closed and the revs high, and played down the pipe.
-// Size breaks the phase-lock on purpose: a copy 10 cents sharp beats slowly against the tone, which no four-cylinder
-// does but sounds bigger. The chest lifts a broad band around 190 Hz (about 100 to 350) with the throttle: the lowest
-// band a phone speaker still plays, above the sub, which a phone can't.
-const engine = {
-  modules: {
-    revs: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 27, toMax: 200, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },
-    'lope-rate': {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.REVS,
-      toMin: 13.5,
-      toMax: 100,
-      curve: CURVE.EXPONENTIAL,
-      smoothS: 0.08,
-    },
-    throttle: {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.THROTTLE,
-      toMin: 400,
-      toMax: 1800,
-      curve: CURVE.LINEAR,
-      smoothS: 0.05,
-    },
-    'throttle-pull': {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.THROTTLE,
-      toMin: 0.6,
-      toMax: 1,
-      curve: CURVE.LINEAR,
-      smoothS: 0.08,
-    },
-    'throttle-noise': {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.THROTTLE,
-      toMin: 0.05,
-      toMax: 0.35,
-      curve: CURVE.LINEAR,
-      smoothS: 0.05,
-    },
-    speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.35, curve: CURVE.LINEAR, smoothS: 0.2 },
-    damage: { kind: KIND.INPUT, input: GAME_INPUT.DAMAGE, toMin: 0.12, toMax: 0.6, curve: CURVE.LINEAR, smoothS: 0.3 },
-    'throttle-chest': {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.THROTTLE,
-      toMin: 0.15,
-      toMax: 0.45,
-      curve: CURVE.LINEAR,
-      smoothS: 0.08,
-    },
-    'throttle-grit': {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.THROTTLE,
-      toMin: 0,
-      toMax: 0.5,
-      curve: CURVE.LINEAR,
-      smoothS: 0.08,
-    },
-    // the crackle's two gates: open with the throttle shut, and with the revs up
-    lift: {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.THROTTLE,
-      toMin: 1,
-      toMax: 0.01,
-      curve: CURVE.EXPONENTIAL,
-      smoothS: 0.15,
-    },
-    'overrun-revs': {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.REVS,
-      toMin: 0.02,
-      toMax: 1,
-      curve: CURVE.EXPONENTIAL,
-      smoothS: 0.1,
-    },
-    jitter: { kind: KIND.NOISE, colour: NOISE.PINK },
-    'jitter-slow': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
-    'jitter-hz': { kind: KIND.GAIN, gain: 2.5 },
-    'jitter-swell': { kind: KIND.GAIN, gain: 0.375 },
-    'jitter-fast': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 80, q: 0.71 },
-    'fire-jitter': { kind: KIND.GAIN, gain: 1 },
-    'saw-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
-    'fire-level': { kind: KIND.GAIN, gain: 0.3 },
-    'saw-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2 },
-    h2: { kind: KIND.GAIN, gain: 0.3 },
-    // size: a copy of the firing and octave tones 10 cents sharp, beating slowly against them as two engines would
-    'unison-a': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, detuneCents: 10 },
-    'unison-a-level': { kind: KIND.GAIN, gain: 0.15 },
-    'unison-b': { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 2, detuneCents: 10 },
-    'unison-b-level': { kind: KIND.GAIN, gain: 0.15 },
-    sub: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, ratio: 0.5 },
-    'sub-level': { kind: KIND.GAIN, gain: 0.4 },
-    body: { kind: KIND.GAIN, gain: 1 },
-    lope: { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 13.5, depth: 0.12 },
-    load: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 400, q: 1.5 },
-    pull: { kind: KIND.GAIN, gain: 0.6 },
-    // the chest: the lowest band a phone speaker still plays, above the sub, louder as the throttle opens
-    chest: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 190, q: 0.8 },
-    'chest-level': { kind: KIND.GAIN, gain: 0 },
-    pipe: { kind: KIND.DELAY, timeS: 0.006, feedback: 0.45, mix: 0.4 },
-    grit: { kind: KIND.SHAPER, drive: 0.3 },
-    'grit-level': { kind: KIND.GAIN, gain: 0 },
-    boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 160, q: 2.5 },
-    'boom-level': { kind: KIND.GAIN, gain: 1 },
-    rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 750, q: 3 },
-    'rasp-level': { kind: KIND.GAIN, gain: 0.4 },
-    crank: { kind: KIND.NOISE, colour: NOISE.PINK },
-    'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 450, q: 1.5 },
-    chop: { kind: KIND.GAIN, gain: 0.5 },
-    'fire-lfo': { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 27, depth: 0.5 },
-    'crank-level': { kind: KIND.GAIN, gain: 0 },
-    air: { kind: KIND.NOISE, colour: NOISE.PINK },
-    'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 0.8 },
-    'air-level': { kind: KIND.GAIN, gain: 0 },
-    pops: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'pop-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 0.9 },
-    'pop-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
-    'pop-clock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 60, q: 0.7 },
-    'pop-drive': { kind: KIND.GAIN, gain: 3 },
-    // a shaper at drive 0 is a hard clip at ±1: it caps the powers below at 1, so a rare loud peak can't open the gate
-    // to hundreds of times
-    'pop-clip': { kind: KIND.SHAPER, drive: 0 },
-    // a gain fed its own signal into its gain squares it; three times is the eighth power
-    'pop-sq': { kind: KIND.GAIN, gain: 0 },
-    'pop-fourth': { kind: KIND.GAIN, gain: 0 },
-    'pop-peaks': { kind: KIND.GAIN, gain: 0 },
-    'pop-gate': { kind: KIND.GAIN, gain: 0 },
-    overrun: { kind: KIND.GAIN, gain: 0 },
-    'overrun-high': { kind: KIND.GAIN, gain: 0 },
-    'crackle-level': { kind: KIND.GAIN, gain: 2 },
-    hold: { kind: KIND.ENVELOPE, attackS: 0.15, releaseS: 0.3, depth: 1 },
-    master: { kind: KIND.GAIN, gain: 0 },
-  },
-  wires: [
-    { from: 'revs', to: 'saw-a', knob: KNOB.FREQUENCY_HZ },
-    { from: 'revs', to: 'saw-b', knob: KNOB.FREQUENCY_HZ },
-    { from: 'revs', to: 'sub', knob: KNOB.FREQUENCY_HZ },
-    { from: 'revs', to: 'fire-lfo', knob: KNOB.RATE_HZ },
-    { from: 'saw-a', to: 'fire-level' },
-    { from: 'saw-b', to: 'h2' },
-    { from: 'sub', to: 'sub-level' },
-    { from: 'fire-level', to: 'body' },
-    { from: 'h2', to: 'body' },
-    { from: 'sub-level', to: 'body' },
-    { from: 'revs', to: 'unison-a', knob: KNOB.FREQUENCY_HZ },
-    { from: 'revs', to: 'unison-b', knob: KNOB.FREQUENCY_HZ },
-    { from: 'jitter-hz', to: 'unison-a', knob: KNOB.FREQUENCY_HZ },
-    { from: 'jitter-hz', to: 'unison-b', knob: KNOB.FREQUENCY_HZ },
-    { from: 'unison-a', to: 'unison-a-level' },
-    { from: 'unison-b', to: 'unison-b-level' },
-    { from: 'unison-a-level', to: 'body' },
-    { from: 'unison-b-level', to: 'body' },
-    { from: 'lope-rate', to: 'lope', knob: KNOB.RATE_HZ },
-    { from: 'damage', to: 'lope', knob: KNOB.DEPTH },
-    { from: 'lope', to: 'body', knob: KNOB.GAIN },
-    { from: 'jitter', to: 'jitter-slow' },
-    { from: 'jitter-slow', to: 'jitter-hz' },
-    { from: 'jitter-hz', to: 'saw-a', knob: KNOB.FREQUENCY_HZ },
-    { from: 'jitter-hz', to: 'saw-b', knob: KNOB.FREQUENCY_HZ },
-    { from: 'jitter-hz', to: 'sub', knob: KNOB.FREQUENCY_HZ },
-    { from: 'jitter-slow', to: 'jitter-swell' },
-    { from: 'jitter-swell', to: 'body', knob: KNOB.GAIN },
-    { from: 'jitter', to: 'jitter-fast' },
-    { from: 'jitter-fast', to: 'fire-jitter' },
-    { from: 'fire-jitter', to: 'chop', knob: KNOB.GAIN },
-    { from: 'body', to: 'load' },
-    { from: 'throttle', to: 'load', knob: KNOB.CUTOFF_HZ },
-    { from: 'load', to: 'pull' },
-    { from: 'throttle-pull', to: 'pull', knob: KNOB.GAIN },
-    { from: 'pull', to: 'pipe' },
-    { from: 'pull', to: 'chest' },
-    { from: 'chest', to: 'chest-level' },
-    { from: 'throttle-chest', to: 'chest-level', knob: KNOB.GAIN },
-    { from: 'chest-level', to: 'pipe' },
-    { from: 'pipe', to: 'master' },
-    { from: 'pipe', to: 'boom' },
-    { from: 'boom', to: 'boom-level' },
-    { from: 'boom-level', to: 'master' },
-    { from: 'pipe', to: 'rasp' },
-    { from: 'rasp', to: 'rasp-level' },
-    { from: 'rasp-level', to: 'master' },
-    // grit on the engine's body only, before the pipe: a shaper lifts quiet sounds, so the crackle stays out of it
-    { from: 'pull', to: 'grit' },
-    { from: 'grit', to: 'grit-level' },
-    { from: 'throttle-grit', to: 'grit-level', knob: KNOB.GAIN },
-    { from: 'grit-level', to: 'pipe' },
-    { from: 'crank', to: 'crank-band' },
-    { from: 'crank-band', to: 'chop' },
-    { from: 'fire-lfo', to: 'chop', knob: KNOB.GAIN },
-    { from: 'chop', to: 'crank-level' },
-    { from: 'throttle-noise', to: 'crank-level', knob: KNOB.GAIN },
-    { from: 'crank-level', to: 'master' },
-    { from: 'air', to: 'air-band' },
-    { from: 'air-band', to: 'air-level' },
-    { from: 'speed', to: 'air-level', knob: KNOB.GAIN },
-    { from: 'air-level', to: 'master' },
-    { from: 'pops', to: 'pop-band' },
-    { from: 'pop-band', to: 'pop-gate' },
-    { from: 'pop-clock', to: 'pop-clock-band' },
-    { from: 'pop-clock-band', to: 'pop-drive' },
-    { from: 'pop-drive', to: 'pop-clip' },
-    { from: 'pop-clip', to: 'pop-sq' },
-    { from: 'pop-clip', to: 'pop-sq', knob: KNOB.GAIN },
-    { from: 'pop-sq', to: 'pop-fourth' },
-    { from: 'pop-sq', to: 'pop-fourth', knob: KNOB.GAIN },
-    { from: 'pop-fourth', to: 'pop-peaks' },
-    { from: 'pop-fourth', to: 'pop-peaks', knob: KNOB.GAIN },
-    { from: 'pop-peaks', to: 'pop-gate', knob: KNOB.GAIN },
-    { from: 'pop-gate', to: 'overrun' },
-    { from: 'lift', to: 'overrun', knob: KNOB.GAIN },
-    { from: 'overrun', to: 'overrun-high' },
-    { from: 'overrun-revs', to: 'overrun-high', knob: KNOB.GAIN },
-    { from: 'overrun-high', to: 'crackle-level' },
-    { from: 'crackle-level', to: 'pipe' },
-    { from: 'hold', to: 'master', knob: KNOB.GAIN },
-    { from: 'master', to: OUT },
-  ],
-  isLoop: true,
-  mix: { bus: BUS.ENGINE, gainDb: -6, positional: false, maxVoices: 1, priority: 5 },
-};
 
 // An electronic wail, as Swedish police cars run today: a slow triangle sweep from 600 to 1400 Hz over 4.3 s, through
 // a horn speaker (a band-pass and a high-pass). For the yelp in a close chase: swing sawtooth at 3.3 Hz. From memory,
@@ -292,34 +66,6 @@ const no = {
   ],
   isLoop: false,
   mix: UI_MIX,
-};
-
-// A menu button: a switch, not a beep. A narrow tick of noise and a tone that drops in 10 ms.
-const click = {
-  modules: {
-    tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 1200 },
-    'tone-drop': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.01, depth: 800 },
-    'tone-level': { kind: KIND.GAIN, gain: 0 },
-    'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: 0.015, depth: 0.35 },
-    tick: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'tick-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3500, q: 6 },
-    'tick-level': { kind: KIND.GAIN, gain: 0 },
-    'tick-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.012, depth: 0.5 },
-  },
-  wires: [
-    { from: 'tone-drop', to: 'tone', knob: KNOB.FREQUENCY_HZ },
-    { from: 'tone', to: 'tone-level' },
-    { from: 'tone-amp', to: 'tone-level', knob: KNOB.GAIN },
-    { from: 'tone-level', to: OUT },
-    { from: 'tick', to: 'tick-band' },
-    { from: 'tick-band', to: 'tick-level' },
-    { from: 'tick-amp', to: 'tick-level', knob: KNOB.GAIN },
-    { from: 'tick-level', to: OUT },
-  ],
-  isLoop: false,
-  variation: [{ module: 'tone', knob: KNOB.FREQUENCY_HZ, share: 0.04 }],
-  // a narrow tick passes little energy, so it sits at 0 dB to peak near the old 50 ms beep
-  mix: { ...UI_MIX, gainDb: 0, priority: 1 },
 };
 
 // A real crash layers: the body's thud, a crumple of many small hits, metal ringing at a panel's inharmonic modes,
@@ -725,92 +471,6 @@ const CHIME = ['ding', 'dong'];
 const CHIME_ENVELOPES = ['-amp', '-beat-amp', '-partial-amp', '-high-amp', '-strike-amp'];
 
 const CONTROLS = {
-  engine: [
-    {
-      label: 'idle pitch',
-      group: 'Running',
-      help: 'the firing rate at idle: low is a big engine',
-      targets: [to('revs', KNOB.TO_MIN, 18, 45)],
-    },
-    {
-      label: 'top pitch',
-      group: 'Running',
-      help: 'the firing rate flat out: an EPA tops out near 90 Hz, a Volvo near 250',
-      targets: [to('revs', KNOB.TO_MAX, 80, 300)],
-    },
-    {
-      label: 'brightness',
-      group: 'Body',
-      help: 'how far the throttle opens the sound',
-      targets: [to('throttle', KNOB.TO_MAX, 700, 4000)],
-    },
-    {
-      label: 'roughness',
-      group: 'Running',
-      help: 'how unevenly it runs, before any damage',
-      targets: [to('damage', KNOB.TO_MIN, 0, 0.45)],
-    },
-    {
-      label: 'exhaust boom',
-      group: 'Exhaust',
-      help: 'the low resonance of the exhaust',
-      targets: [to('boom-level', KNOB.GAIN, 0, 2)],
-    },
-    {
-      label: 'rasp',
-      group: 'Exhaust',
-      help: 'the exhaust’s higher, buzzing resonance',
-      targets: [to('rasp-level', KNOB.GAIN, 0, 1.2)],
-    },
-    {
-      label: 'combustion',
-      group: 'Noise',
-      help: 'the chuff of the explosions, louder with throttle',
-      targets: [to('throttle-noise', KNOB.TO_MIN, 0, 0.15), to('throttle-noise', KNOB.TO_MAX, 0, 0.8)],
-    },
-    {
-      label: 'wind',
-      group: 'Noise',
-      help: 'wind and tyres at speed',
-      targets: [to('speed', KNOB.TO_MAX, 0, 0.8)],
-    },
-    {
-      label: 'wobble',
-      group: 'Running',
-      help: 'how unsteady the pitch and loudness are, most at idle: 0 is a machine',
-      targets: [to('jitter-hz', KNOB.GAIN, 0, 4), to('jitter-swell', KNOB.GAIN, 0, 0.6)],
-    },
-    {
-      label: 'exhaust pipe',
-      group: 'Exhaust',
-      help: 'the ring of the pipe, which makes it a car',
-      targets: [to('pipe', KNOB.MIX, 0, 0.8)],
-    },
-    {
-      label: 'grit',
-      group: 'Body',
-      help: 'the bite under load, louder with throttle',
-      targets: [to('throttle-grit', KNOB.TO_MAX, 0, 1.2)],
-    },
-    {
-      label: 'size',
-      group: 'Body',
-      help: 'a second engine a hair out of tune beside the first: 0 is one clean engine',
-      targets: [to('unison-a-level', KNOB.GAIN, 0, 0.3), to('unison-b-level', KNOB.GAIN, 0, 0.3)],
-    },
-    {
-      label: 'chest',
-      group: 'Body',
-      help: 'the low-mid weight a phone can still play, more with throttle',
-      targets: [to('throttle-chest', KNOB.TO_MIN, 0, 0.3), to('throttle-chest', KNOB.TO_MAX, 0, 0.9)],
-    },
-    {
-      label: 'crackle',
-      group: 'Exhaust',
-      help: 'the pops when you lift off at high revs',
-      targets: [to('crackle-level', KNOB.GAIN, 0, 6)],
-    },
-  ],
   siren: [
     { label: 'pitch', help: 'the middle of the wail', targets: [to('tone', KNOB.FREQUENCY_HZ, 500, 1600)] },
     { label: 'width', help: 'how far the wail swings each way', targets: [to('swing', KNOB.DEPTH, 50, 700)] },
@@ -835,15 +495,6 @@ const CONTROLS = {
       targets: [to('grit', KNOB.DRIVE, 0, 1), to('mains-lfo', KNOB.DEPTH, 0, 0.4)],
     },
     { label: 'length', help: 'how long the second buzz holds', targets: [to('amp-2', KNOB.HOLD_S, 0.03, 0.4)] },
-  ],
-  click: [
-    {
-      label: 'pitch',
-      help: 'small and high, or big and low',
-      targets: [to('tone', KNOB.FREQUENCY_HZ, 500, 3000), to('tick-band', KNOB.CUTOFF_HZ, 1500, 7000)],
-    },
-    { label: 'snap', help: 'the tick of the switch', targets: [to('tick-amp', KNOB.DEPTH, 0, 1)] },
-    { label: 'tone', help: 'the beep under it', targets: [to('tone-amp', KNOB.DEPTH, 0, 0.8)] },
   ],
   crash: [
     {
@@ -951,11 +602,19 @@ const CONTROLS = {
   ],
 };
 
-export const BOARDS = [
-  { id: 'engine', name: 'Engine', what: 'Your car: a loop on revs and throttle', patch: engine },
+/** the game's own sounds, each under its id in the game */
+const GAME_BOARDS = Object.entries(SOUNDS).map(([id, patch]) => ({
+  id,
+  name: id,
+  what: `The game’s own ${patch.isLoop ? 'loop' : 'one-shot'}, as it plays in the game`,
+  patch,
+  isGame: true,
+}));
+
+/** the drafts: sounds the game doesn't have yet */
+const DRAFT_BOARDS = [
   { id: 'siren', name: 'Siren', what: 'A police car chasing you', patch: siren },
   { id: 'no', name: 'No', what: 'Every refusal, one sound', patch: no },
-  { id: 'click', name: 'Click', what: 'A menu button, a switch', patch: click },
   { id: 'crash', name: 'Crash', what: 'A crumple, a thump, metal and glass', patch: crash },
   { id: 'gegga-pop', name: 'Gegga pop', what: 'The paintball gun: a puff and a thoop', patch: geggaPop },
   { id: 'gegga-splat', name: 'Gegga splat', what: 'A paintball landing', patch: geggaSplat },
@@ -964,3 +623,5 @@ export const BOARDS = [
   { id: 'lake', name: 'Lake', what: 'Water lapping at the shore', patch: lake },
   { id: 'empty', name: 'Empty', what: 'Nothing yet: add modules', patch: empty },
 ].map(board => (CONTROLS[board.id] ? { ...board, patch: { ...board.patch, controls: CONTROLS[board.id] } } : board));
+
+export const BOARDS = [...GAME_BOARDS, ...DRAFT_BOARDS];
