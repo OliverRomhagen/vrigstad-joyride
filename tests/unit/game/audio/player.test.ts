@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mixer } from '#game/audio/mixer.svelte';
 import { PlaceSetting } from '#game/audio/place';
-import { NO_CONTEXT, SoundPlayer } from '#game/audio/player';
+import { CONTEXT_STATE, NO_CONTEXT, SoundPlayer } from '#game/audio/player';
 import { KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
@@ -137,7 +137,7 @@ describe('SoundPlayer', () => {
   it('wakes a context the browser interrupted, on the next click', () => {
     const { ctx, player } = playerOf(SOUNDS);
     player.unlock();
-    ctx.state = 'interrupted'; // iOS, during a call
+    ctx.state = CONTEXT_STATE.INTERRUPTED; // iOS, during a call
     expect(player.play(SOUND.CLICK)).toBeNull();
     player.unlock();
     expect(ctx.state).toBe('running');
@@ -146,7 +146,7 @@ describe('SoundPlayer', () => {
   it('starts nothing while the browser has put it to sleep, so nothing plays all at once as it wakes', () => {
     const { ctx, player } = playerOf(SOUNDS);
     player.unlock();
-    ctx.state = 'suspended'; // the output device changed, say, with the tab still showing
+    ctx.state = CONTEXT_STATE.SUSPENDED; // the output device changed, say, with the tab still showing
     expect(player.play(SOUND.CLICK)).toBeNull();
     player.unlock(); // the next click wakes it
     expect(ctx.state).toBe('running');
@@ -156,11 +156,11 @@ describe('SoundPlayer', () => {
   it('lets the click that wakes it sound as it wakes, in a browser that reports it asleep until then', async () => {
     const { ctx, player } = playerOf(SOUNDS);
     let woken = () => {};
-    ctx.state = 'suspended';
+    ctx.state = CONTEXT_STATE.SUSPENDED;
     ctx.resume = () =>
       new Promise<void>(resolve => {
         woken = () => {
-          ctx.state = 'running';
+          ctx.state = CONTEXT_STATE.RUNNING;
           resolve();
         };
       });
@@ -168,7 +168,7 @@ describe('SoundPlayer', () => {
     expect(player.play(SOUND.CLICK)).not.toBeNull();
     woken();
     await vi.runAllTimersAsync();
-    ctx.state = 'suspended'; // asleep again, not by the game's asking
+    ctx.state = CONTEXT_STATE.SUSPENDED; // asleep again, not by the game's asking
     ctx.currentTime = 1; // past the click's cooldown
     expect(player.play(SOUND.CLICK)).toBeNull();
   });
@@ -176,7 +176,7 @@ describe('SoundPlayer', () => {
   it('lets sounds wait for a click’s resume only for a moment, when the browser leaves it hanging', () => {
     const { ctx, player } = playerOf(SOUNDS);
     player.unlock();
-    ctx.state = 'suspended';
+    ctx.state = CONTEXT_STATE.SUSPENDED;
     ctx.resume = () => new Promise<void>(() => {}); // not allowed to start: it neither settles nor fails
     player.unlock();
     expect(player.play(SOUND.CLICK)).not.toBeNull();

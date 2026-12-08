@@ -30,6 +30,16 @@ const WAKE_WINDOW_MS = 250;
 const noiseColours = (patch: Patch): NoiseColour[] =>
   Object.values(patch.modules).flatMap(mod => (mod.kind === KIND.NOISE ? [mod.colour ?? NOISE.WHITE] : []));
 
+/**
+ * The audio context's states the game tells apart, spelled as the browser gives them. `interrupted` is iOS's, during
+ * a call or another app's sound, and isn't in TypeScript's own list.
+ */
+export const CONTEXT_STATE = {
+  RUNNING: 'running',
+  SUSPENDED: 'suspended',
+  INTERRUPTED: 'interrupted',
+} as const satisfies Record<string, AudioContextState | 'interrupted'>;
+
 /** Where the audio context is: not made yet, or the state the browser gives it. */
 export const NO_CONTEXT = 'none';
 
@@ -105,7 +115,7 @@ export class SoundPlayer {
       // million random numbers, which held the click's own sound back. A sound that needs a colour before then makes it
       this.makeNoise();
     }
-    if (!this.hushed && this.ctx.state !== 'running') this.resume(true);
+    if (!this.hushed && this.ctx.state !== CONTEXT_STATE.RUNNING) this.resume(true);
   }
 
   /** The tab was hidden: no frames are drawn, so a loop would keep sounding at its last values. */
@@ -154,7 +164,7 @@ export class SoundPlayer {
     // wakes: heard as sounds playing by themselves. Only while a wake the game asked for is on its way may a sound wait
     // for it, as the Start button's click does in a browser that reports a new context as suspended
     if (!ctx || !noise || !this.on || this.hushed) return null;
-    if (ctx.state !== 'running' && !(ctx.state === 'suspended' && this.waking)) return null;
+    if (ctx.state !== CONTEXT_STATE.RUNNING && !(ctx.state === CONTEXT_STATE.SUSPENDED && this.waking)) return null;
     const patch = Object.hasOwn(this.deps.sounds, id) ? this.deps.sounds[id] : undefined;
     if (!patch) {
       console.warn(`Sound: no sound "${id}"`);
