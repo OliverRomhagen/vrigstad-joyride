@@ -16,10 +16,16 @@ import type { PlayingSound, SoundPlayer } from './player';
 const RETRY_FRAMES = 30;
 
 /**
- * how long the starter cranks before the engine catches and its loop takes over (s): the length of ENGINE_START up
- * to its catch. Short, as the car can be driven at once; touching the throttle catches it sooner.
+ * how long after you get in the key is turned (s): after the door's thunk, which comes 0.45 s in (car-doors.ts), and
+ * its ring, so the two are heard one after the other. Touching the throttle before then starts the engine at once.
  */
-export const CRANK_S = 0.55;
+export const KEY_TURNS_AFTER_S = 0.8;
+
+/**
+ * how long the starter cranks before the engine catches and its loop takes over (s): the length of ENGINE_START up
+ * to its catch. Touching the throttle catches it sooner.
+ */
+export const CRANK_S = 0.8;
 
 /** the engine is this far ahead of the car's middle, and this far above the ground under it (m) */
 const ENGINE_AHEAD_M = 1.4;
@@ -32,6 +38,8 @@ export class EngineSound {
   private car: EngineCar | null = null;
   // the car you are in, running or a wreck: what tells getting in and out from a car being wrecked under you
   private driven: EngineCar | null = null;
+  // when the key is turned, on `now`'s clock (s); 0 when it isn't waiting to be
+  private keyAt = 0;
   // when the starter lets go and the loop starts, on `now`'s clock (s); 0 when it isn't cranking
   private catchesAt = 0;
   private voice: PlayingSound | null = null;
@@ -82,11 +90,21 @@ export class EngineSound {
       this.gearbox.gear = 0;
       this.retryIn = 0;
       this.catchesAt = 0;
-      // the loop waits for the starter only when it plays: inside its cooldown, or with sound off, it starts at once
-      this.crank = gotIn && running ? this.player.play(SOUND.ENGINE_START, undefined, this.place(running)) : null;
-      if (this.crank) this.catchesAt = this.now() + CRANK_S;
+      this.keyAt = gotIn && running ? this.now() + KEY_TURNS_AFTER_S : 0;
     }
     if (!running) return;
+    if (this.keyAt) {
+      // forwards or in reverse, the throttle before the key starts the engine at once, with no starter
+      if (running.thr === 0 && this.now() < this.keyAt) return;
+      const turned = running.thr === 0;
+      this.keyAt = 0;
+      // the loop waits for the starter only when it plays: inside its cooldown, or with sound off, it starts at once
+      this.crank = turned ? this.player.play(SOUND.ENGINE_START, undefined, this.place(running)) : null;
+      if (this.crank) {
+        this.catchesAt = this.now() + CRANK_S;
+        return;
+      }
+    }
     if (this.catchesAt) {
       // forwards or in reverse, the throttle catches it at once
       if (running.thr === 0 && this.now() < this.catchesAt) return;
