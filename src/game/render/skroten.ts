@@ -731,7 +731,7 @@ function signMeshes(heightAt: SkrotenMeshDeps['heightAt'], signs: YardLayout['si
 }
 
 // the workshop in world coordinates, a rectangle with its garage door in the middle of its end towards the road: walls of ribbed steel
-// sheet up to a level top, gable ends under a roof whose ridge runs from the door to the back, windows high along the sides, a door
+// sheet up to a level top, gable ends under a roof whose ridge runs from the door to the back, a door
 // beside the garage door, the garage door's opening with its door rolled up inside, and a concrete floor with a ramp down from the door
 function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse: boolean) {
   const pieces: THREE.BufferGeometry[] = [],
@@ -750,7 +750,7 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse:
     // a point `s` along the door wall, `d` in from it, at height y
     at = (s: number, d: number, y: number) => [dw.x0 + dw.ux * s + inX * d, y, dw.z0 + dw.uz * s + inZ * d];
   // a door for people beside the garage door, towards the yard's gate
-  const pd = doorFrom / 2,
+  const pd = ws.peopleDoor,
     pdY = level(dw.x0 + dw.ux * pd, dw.z0 + dw.uz * pd);
   for (const w of ws.walls) {
     const front = w === dw,

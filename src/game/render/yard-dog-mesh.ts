@@ -11,12 +11,12 @@ const WAG_HZ = 5, // tail beats a second while wagging
   WAG_RAD = 0.7; // and how far either side
 const TAIL_UP_RAD = 0.5, // his tail's lift: held up calm, higher when he's after you, barking at your cat or playing with it
   TAIL_UP_HOSTILE_RAD = 0.9;
-const LEAP_HOP_M = 0.35, // how high he is off the ground halfway through a leap aside (m)
-  LEAP_HOP_S = 0.4; // and how long the hop takes (s): a leap is over in about this
+const LEAP_HOP_M = 0.35; // how high he is off the ground halfway through a leap aside (m)
 const PLAY_BOUNCE_M = 0.18, // playing, he bounds along this high (m)
   PLAY_BOUNCE_HZ = 2.5; // this many bounds a second
 const SIT_PITCH = 0.35,
   SIT_EASE = 4; // sitting for a pet: front up (rad), eased at this rate (per s)
+const HIND_FEET_Z = 0.22; // his hind feet, behind his middle (m, as in dogParts): he sits back on them
 
 /** What drawing Bulten needs: the shared box geometry, paint and blob, and the time the frame draws (s). */
 export interface YardDogMeshDeps extends CatMeshMaker {
@@ -34,6 +34,7 @@ export class YardDogMesh {
   private readonly mesh: THREE.Mesh;
   private readonly tail: THREE.Object3D;
   private readonly smoothing = new Smoothing();
+  private readonly drawn: readonly Dog[]; // him, as the one thing smoothing remembers: made once, not every step
   private pitch = 0;
   private stepPhase = 0; // how far through his steps he is (rad): added up, so a change of pace doesn't jump it
   private lastS = 0;
@@ -52,11 +53,12 @@ export class YardDogMesh {
     g.scene.add(mesh);
     this.mesh = mesh;
     this.tail = tail;
-    this.smoothing.remember([g.dog]);
+    this.drawn = [g.dog];
+    this.smoothing.remember(this.drawn);
   }
 
   /** Before each of the game's steps, so he is drawn between where it starts and where it leaves him. */
-  remember = () => this.smoothing.remember([this.g.dog]);
+  remember = () => this.smoothing.remember(this.drawn);
 
   /** Each frame: `alpha` (0 to 1) of the way through the step after his last. */
   draw = (alpha: number) => {
@@ -70,12 +72,15 @@ export class YardDogMesh {
     const bob = dog.speed ? Math.abs(Math.sin(this.stepPhase)) * BOB_M : 0;
     this.pitch += ((dog.mode === DogMode.PETTED ? SIT_PITCH : 0) - this.pitch) * Math.min(1, dt * SIT_EASE);
     const hop =
-      dog.mode === DogMode.LEAP
-        ? Math.sin(Math.min(1, dog.modeS / LEAP_HOP_S) * Math.PI) * LEAP_HOP_M
-        : dog.mode === DogMode.PLAY
-          ? Math.abs(Math.sin(dog.modeS * Math.PI * PLAY_BOUNCE_HZ)) * PLAY_BOUNCE_M
-          : 0;
-    mesh.position.set(_at.x, groundAt(_at.x, _at.z) + bob + hop, _at.z);
+        dog.mode === DogMode.LEAP
+          ? dog.leapS > 0
+            ? Math.sin(Math.min(1, dog.modeS / dog.leapS) * Math.PI) * LEAP_HOP_M
+            : 0
+          : dog.mode === DogMode.PLAY
+            ? Math.abs(Math.sin(dog.modeS * Math.PI * PLAY_BOUNCE_HZ)) * PLAY_BOUNCE_M
+            : 0,
+      sit = HIND_FEET_Z * Math.sin(this.pitch); // tipped back for a pet, his hind feet would sink this far: lift him by it
+    mesh.position.set(_at.x, groundAt(_at.x, _at.z) + bob + hop + sit, _at.z);
     mesh.rotation.set(this.pitch, -_at.h, 0);
     const hostile =
       dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD || dog.mode === DogMode.CAT || dog.mode === DogMode.PLAY;
