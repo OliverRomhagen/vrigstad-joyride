@@ -33,13 +33,13 @@ The first full-screen pass in TSL, so this is the shape later ones (#502's ink, 
 ## Risks, to prove first
 
 1. **Glass, glows and splats** would overwrite the mask under them and cut holes in lines, as the extra target doesn't blend by default. Those materials need to leave the targets as they are. The first spike proves this works on both backends.
-2. **Antialiasing:** when this was planned, the WebGPU lab turned multisampling on at every pixel ratio (`webgpu-renderer.ts`), and the pass would then have multisampled every target, four times the memory. Pass the samples from `wantsMsaa`, as the WebGL game does, and check that a multisampled depth can be read on both backends.
+2. **Antialiasing:** when this was planned, the WebGPU lab turned multisampling on at every pixel ratio (`webgpu-renderer.ts`), and the pass would then have multisampled every target, four times the memory. Pass the samples from `wantsMsaa`, as the WebGL game does, and check that a multisampled depth can be read on both backends. On a GPU emulated in software (CI's SwiftShader) the pass isn't multisampled at all: there it made the start about 4 s slower ([#1213](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1213)).
 3. **A phone's memory bandwidth:** about 9 MB of targets at a phone's 1.5× (more with multisampling), against the draws it saves. Budget: no more frame time than today's lines. Measure today's lines on and off first, then the pass, on a real GPU (AGENTS.md, Tests), with `?gpu=webgl2` too. If phones can't afford it, a touch tier draws only silhouettes from depth.
 
 ## In steps
 
-1. **The spike** (this PR's first commits): the pass drawing silhouettes and creases, with the per-mesh lines off, transparent things proven, at Torget. Measured against today's lines.
-2. **The look rules:** the distance fade, fog and dark cloth (thin parts are later, under Not covered).
+1. **The spike** (this PR's first commits): the pass drawing silhouettes from depth, with the per-mesh lines off, transparent things proven, at Torget. Measured against today's lines. Its creases first came from a normal target; they now come from the edges baked into each mesh (How it's built).
+2. **The look rules:** the distance fade and fog (thin parts are later, under Not covered). The dark-surface gate went with the normal target, as the baked edges draw only real creases.
 3. **Judged side by side:** today's lines, the pass and `?outlines=off`, at 1280 px and 390 px, at noon, late afternoon and night, at Torget, a person close up, a row of houses and a thin prop.
 
 ## Not covered
