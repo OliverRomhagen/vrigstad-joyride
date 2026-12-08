@@ -2,7 +2,7 @@
 // context's life. The context is made in the Start button's click, since a browser only lets sound start from a
 // gesture; it is suspended while the tab is hidden and woken when it shows. With sound switched off, nothing is made.
 // docs/plans/audio.md has the design.
-import { KIND, type Knob, NOISE } from '#game/sim/sounds/kinds';
+import { KIND, type Knob, NOISE, type NoiseColour } from '#game/sim/sounds/kinds';
 import type { Patch } from '#game/sim/sounds/patch';
 import { rollTake } from '#game/sim/sounds/play';
 import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
@@ -19,6 +19,16 @@ const LEAD_S = 0.002;
 
 /** with sound switched off, the context sleeps this long after (ms): twice the cut voices' fade, to be clear of it */
 const SLEEP_AFTER_CUT_MS = CUT_FADE_S * 2 * 1000;
+
+/**
+ * how long sounds may wait for a click's resume to run the context (ms): a browser that allows it does so within a
+ * few frames; one that doesn't leaves the resume hanging, and sounds asked for meanwhile would pile up on its clock
+ */
+const WAKE_WINDOW_MS = 250;
+
+/** The noise colours a patch plays. */
+const noiseColours = (patch: Patch): NoiseColour[] =>
+  Object.values(patch.modules).flatMap(mod => (mod.kind === KIND.NOISE ? [mod.colour ?? NOISE.WHITE] : []));
 
 /** Where the audio context is: not made yet, or the state the browser gives it. */
 export const NO_CONTEXT = 'none';
@@ -44,8 +54,10 @@ export class SoundPlayer {
   private on = true;
   private unlocked = false;
   private hushed = false;
-  // a resume the game asked for is on its way: the browser hasn't said the context runs yet
+  // a click's resume is on its way, and the browser hasn't said the context runs yet: sounds may wait for it (play)
   private waking = false;
+  // which resume is the latest: an earlier one that settles late doesn't close a later one's window
+  private resumes = 0;
   private nextId = 1;
   private startedCount = 0;
   private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice }>();
@@ -89,11 +101,11 @@ export class SoundPlayer {
       this.noise = new NoiseBank(this.ctx);
       this.deps.mixer.connect(this.ctx);
       this.ears.connect(this.ctx);
-      // the noise every sound needs is made just after this click, not in it: ten seconds of each colour is over a
+      // the noise every sound needs is made just after this click, not in it: ten seconds of each colour is half a
       // million random numbers, which held the click's own sound back. A sound that needs a colour before then makes it
-      setTimeout(() => this.makeNoise(), 0);
+      this.makeNoise();
     }
-    if (!this.hushed && this.ctx.state !== 'running') this.resume();
+    if (!this.hushed && this.ctx.state !== 'running') this.resume(true);
   }
 
   /** The tab was hidden: no frames are drawn, so a loop would keep sounding at its last values. */
@@ -105,29 +117,30 @@ export class SoundPlayer {
   /** The tab shows again. */
   wake() {
     this.hushed = false;
-    if (this.on) this.resume();
+    // not a click: a browser may not let it run until the next one, so sounds don't wait for it
+    if (this.on) this.resume(false);
   }
 
-  // Wakes the context. Until the browser says it runs, sounds may still be asked for (the click that woke it), and
-  // start as it does; asleep for any other reason, they aren't (play).
-  private resume() {
+  // Wakes the context. Woken by a click (`byClick`), sounds may be asked for until the browser says it runs (the
+  // click that woke it), and start as it does; but only for a moment, as a resume the browser doesn't allow neither
+  // settles nor fails. Asleep for any other reason, they aren't (play).
+  private resume(byClick: boolean) {
     const { ctx } = this;
     if (!ctx) return;
-    this.waking = true;
-    ctx
-      .resume()
-      .catch(ignore)
-      .finally(() => {
-        this.waking = false;
-      });
+    const resume = ++this.resumes;
+    const done = () => {
+      if (resume === this.resumes) this.waking = false;
+    };
+    this.waking = byClick;
+    if (byClick) setTimeout(done, WAKE_WINDOW_MS);
+    ctx.resume().catch(ignore).finally(done);
   }
 
+  // one colour a task, so the game's first moments after Start don't stall on all of them at once
   private makeNoise() {
-    const { noise } = this;
-    if (!noise) return;
-    for (const patch of Object.values(this.deps.sounds))
-      for (const mod of Object.values(patch.modules))
-        if (mod.kind === KIND.NOISE) noise.buffer(mod.colour ?? NOISE.WHITE);
+    const colours = new Set<NoiseColour>();
+    for (const patch of Object.values(this.deps.sounds)) for (const colour of noiseColours(patch)) colours.add(colour);
+    for (const colour of colours) setTimeout(() => this.noise?.buffer(colour), 0);
   }
 
   /**
@@ -147,6 +160,8 @@ export class SoundPlayer {
       console.warn(`Sound: no sound "${id}"`);
       return null;
     }
+    // its noise is made before the clock is read: made after, the time it takes would put its start in the past
+    for (const colour of noiseColours(patch)) noise.buffer(colour);
     const nowS = ctx.currentTime;
     const slots = [...this.playing.values()].map(p => p.slot);
     const placed = at && patch.mix.positional && this.placing !== PlaceSetting.OFF ? at : null;

@@ -173,6 +173,28 @@ describe('SoundPlayer', () => {
     expect(player.play(SOUND.CLICK)).toBeNull();
   });
 
+  it('lets sounds wait for a click’s resume only for a moment, when the browser leaves it hanging', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    player.unlock();
+    ctx.state = 'suspended';
+    ctx.resume = () => new Promise<void>(() => {}); // not allowed to start: it neither settles nor fails
+    player.unlock();
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
+    vi.advanceTimersByTime(300);
+    ctx.currentTime = 1; // past the click's cooldown
+    expect(player.play(SOUND.CLICK)).toBeNull();
+  });
+
+  it('doesn’t let sounds wait for the resume as the tab shows, which isn’t a click', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    player.unlock();
+    player.hush();
+    ctx.resume = () => new Promise<void>(() => {});
+    player.wake();
+    expect(ctx.state).toBe('suspended');
+    expect(player.play(SOUND.CLICK)).toBeNull();
+  });
+
   it('makes the noise just after the click that unlocks it, not in it, but at once for a sound that needs it', () => {
     const { ctx, player } = playerOf(SOUNDS);
     const buffers = vi.spyOn(ctx, 'createBuffer');
