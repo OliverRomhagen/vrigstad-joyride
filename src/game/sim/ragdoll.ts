@@ -181,7 +181,7 @@ export interface Push {
 
 /** How a person is thrown. Plain data, rolled once per hit. */
 interface Throw {
-  fx: number; // the way they are thrown: the car's (a unit vector along the ground)
+  fx: number; // the way they are thrown: the push's (a unit vector along the ground)
   fz: number;
   launch: number; // m/s
   away: number; // share of the launch that goes to the left of the throw (negative: to the right)
@@ -208,7 +208,7 @@ export function carPush(person: { x: number; z: number }, car: HitCar): Push | n
 
 /** Takes the throw's rolls, always in this order, so the same stream throws the same way. */
 function rollThrow({ fx, fz, speed, left }: Push, spread: () => number): Throw {
-  // thrown away from the side of the car they were on, a little more the further out they stood
+  // thrown away from the side of the push's line they were on, a little more the further out they stood
   const away = Math.max(-1, Math.min(1, left / AWAY_SPREAD_M)) * AWAY_KEEP + spread() * AWAY_JITTER;
   return {
     fx,

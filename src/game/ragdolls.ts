@@ -88,7 +88,11 @@ export class Ragdolls {
    */
   readonly push = (n: Npc, dx: number, dz: number, speedMs: number): boolean => {
     if (n.down || speedMs < HIT_MIN_MS || this.bodies.length >= this.max) return false;
-    const r = knockOver(n, { fx: dx, fz: dz, speed: speedMs, left: 0 }, this.g.world, this.rnd, n.scale);
+    // a shot straight up or down has no way along the ground: south, as the old stand-in car threw it
+    const len = Math.hypot(dx, dz);
+    const fx = len > 1e-6 ? dx / len : 0;
+    const fz = len > 1e-6 ? dz / len : 1;
+    const r = knockOver(n, { fx, fz, speed: speedMs, left: 0 }, this.g.world, this.rnd, n.scale);
     n.down = true;
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
     return true;
