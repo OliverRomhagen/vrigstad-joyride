@@ -164,6 +164,23 @@ describe('Wanted', () => {
     expect(driven.at(-1)?.thr).toBe(-1);
   });
 
+  it('chases again with the car that is driving off when a star comes back, without spawning another', () => {
+    const { w, world } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    const car = w.police[0];
+    car.x = 100;
+    world.lyingLow = true;
+    w.lieLow(0.005);
+    w.update(0.01, target, 0);
+    expect(w.police).toHaveLength(0);
+    world.lyingLow = false;
+    w.addStar('Ramming a police car.');
+    w.update(0.01, target, 0);
+    expect(w.police).toEqual([car]);
+    expect(car.x).toBeLessThan(300); // not a fresh car from the spawn road
+  });
+
   it('leaves a wrecked police car where it is until you are far away', () => {
     const { w, world } = wanted();
     w.addStar();

@@ -66,6 +66,7 @@ export class Wanted {
   bust = 0; // time with a police car on you while you're slow (s); it drains when you get going
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
+  private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
   private readonly g: WantedDeps;
 
   constructor(g: WantedDeps) {
@@ -75,6 +76,7 @@ export class Wanted {
   addStar(msg?: string) {
     if (this.stars < MAX_STARS) this.stars++;
     this.evade = 0;
+    this.recall();
     this.g.drawStars();
     if (msg) this.g.toast(msg);
   }
@@ -90,6 +92,21 @@ export class Wanted {
     this.resetStars();
     for (const car of this.police) this.leaving.push({ car, left: LEAVE_MAX_S });
     this.police.length = 0;
+  }
+
+  /** Called when stars come back: working cars that were driving off join the chase again, up to one per star, before update() spawns new ones. */
+  private recall() {
+    let live = 0;
+    for (const p of this.police) if (!wrecked(p)) live++;
+    for (let i = 0; i < this.leaving.length && live < this.stars; ) {
+      const car = this.leaving[i].car;
+      if (wrecked(car)) i++;
+      else {
+        this.police.push(car);
+        this.leaving.splice(i, 1);
+        live++;
+      }
+    }
   }
 
   private resetStars() {
@@ -114,22 +131,7 @@ export class Wanted {
         this.leaving.splice(i, 1);
       } else if (wrecked(c)) this.g.drive(c, 0, 0, false, dt);
       else {
-        // same rules as chase(): ease off while turning round (a car stopped at the door faces the house), back out when stuck
-        const diff = wrap(Math.atan2(-dx, dz) - c.h);
-        let thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE,
-          steer = clamp(diff * STEER_GAIN, -1, 1);
-        if (c.rev > 0) {
-          c.rev -= dt;
-          thr = -1;
-          steer = c.revSteer;
-        } else if (Math.abs(c.v) < STUCK_MS) {
-          c.stuck += dt;
-          if (c.stuck > STUCK_S) {
-            c.stuck = 0;
-            c.rev = REVERSE_S;
-            c.revSteer = this.g.rnd() < 0.5 ? 1 : -1;
-          }
-        } else c.stuck = 0;
+        const { thr, steer } = this.steering(c, dt, wrap(Math.atan2(-dx, dz) - c.h), true);
         this.g.drive(c, thr, steer, false, dt);
       }
     }
@@ -226,6 +228,27 @@ export class Wanted {
     this.police.push(this.g.spawnCar(spot[0], spot[1], Math.atan2(T.x - spot[0], -(T.z - spot[1]))));
   }
 
+  /** Throttle and steering for a car whose wanted heading is `diff` rad off its own: ease off while turning round, and back out once stuck for STUCK_S (counted only when `canStick`). Shared by the chase and the drive-off. */
+  private steering(c: PoliceCar, dt: number, diff: number, canStick: boolean) {
+    const o = this.out;
+    o.thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE;
+    o.steer = clamp(diff * STEER_GAIN, -1, 1);
+    o.reversing = c.rev > 0;
+    if (o.reversing) {
+      c.rev -= dt;
+      o.thr = -1;
+      o.steer = c.revSteer;
+    } else if (Math.abs(c.v) < STUCK_MS && canStick) {
+      c.stuck += dt;
+      if (c.stuck > STUCK_S) {
+        c.stuck = 0;
+        c.rev = REVERSE_S;
+        c.revSteer = this.g.rnd() < 0.5 ? 1 : -1;
+      }
+    } else c.stuck = 0;
+    return o;
+  }
+
   /** Drives one police car towards the target, moving at `tv` (m/s); returns its distance from the target (m). */
   private chase(c: PoliceCar, dt: number, T: Point, tv: number) {
     const dx = T.x - c.x,
@@ -235,28 +258,10 @@ export class Wanted {
       this.g.drive(c, 0, 0, false, dt);
       return d;
     } // a wreck only rolls to a stop: no chasing, and no stuck rolls from rnd()
-    const diff = wrap(Math.atan2(dx, -dz) - c.h);
-    let thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE,
-      steer = clamp(diff * STEER_GAIN, -1, 1),
-      brake = false;
-    if (d < STOP_M) {
-      thr = 0;
-      brake = c.v > Math.max(1, tv);
-    }
-    if (c.rev > 0) {
-      c.rev -= dt;
-      thr = -1;
-      steer = c.revSteer;
-      brake = false;
-    } else if (Math.abs(c.v) < STUCK_MS && d > STOP_M) {
-      c.stuck += dt;
-      if (c.stuck > STUCK_S) {
-        c.stuck = 0;
-        c.rev = REVERSE_S;
-        c.revSteer = this.g.rnd() < 0.5 ? 1 : -1;
-      }
-    } else c.stuck = 0;
-    this.g.drive(c, thr, steer, brake, dt);
+    const { thr, steer, reversing } = this.steering(c, dt, wrap(Math.atan2(dx, -dz) - c.h), d > STOP_M);
+    const stopping = d < STOP_M && !reversing, // next to you: stop, unless backing out
+      brake = stopping && c.v > Math.max(1, tv);
+    this.g.drive(c, stopping ? 0 : thr, steer, brake, dt);
     return d;
   }
 }
