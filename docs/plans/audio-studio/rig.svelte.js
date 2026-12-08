@@ -10,7 +10,7 @@ import { TyreSound } from '#game/audio/tyre-sound';
 import { CarMode, Fleet, newCar, TURBO_AT } from '#game/cars';
 import { FixedStep, STEP_S } from '#game/sim/fixed-step';
 import { SoundBank } from '#game/sim/sounds/bank';
-import { ENGINE_BY_CAR, SOUNDS, TYRES } from '#game/sim/sounds/library';
+import { ENGINE_BY_CAR, SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { engineShares, newEngineShares, newGearbox } from '#game/sim/sounds/revs';
 import { TyreGround, turboCharge, turboSpark, tyreSkid } from '#game/sim/sounds/tyres';
 import { VOICE_BUDGET } from '#game/sim/sounds/voices';
@@ -90,7 +90,7 @@ export class CarRig {
 
   /** whether the rig plays a sound of this id: the engines and the tyres */
   plays(id) {
-    return id === TYRES || Object.values(ENGINE_BY_CAR).includes(id);
+    return id === SOUND.TYRES || Object.values(ENGINE_BY_CAR).includes(id);
   }
 
   /**
@@ -109,7 +109,7 @@ export class CarRig {
       });
       // no houses: nothing comes back, so the space adds nothing
       this.#mixer.space.enabled = false;
-      this.#engine = new EngineSound(this.#player, this.#mixer, flat);
+      this.#engine = new EngineSound(this.#player, this.#mixer, flat, () => performance.now() / 1000);
       this.#tyres = new TyreSound(this.#player, flat, () => SURFACE_OF[this.ground], makeRnd(5802));
       this.#fleet = new Fleet(this.#fleetDeps());
     }
@@ -182,7 +182,7 @@ export class CarRig {
     };
     if (followPatch(voices, played, patch)) return;
     // the next frame's update starts it again from the bank, as a car got into does
-    if (id === TYRES) this.#tyres.update(null, false);
+    if (id === SOUND.TYRES) this.#tyres.update(null, false);
     else if (this.#car && id === ENGINE_BY_CAR[this.#car.type]) this.#engine.update(null, false);
   }
 
