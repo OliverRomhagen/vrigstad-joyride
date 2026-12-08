@@ -1,4 +1,4 @@
-// The ink drawn in one pass over the screen (?lab=webgpu,ink-pass, #1027; the plan is docs/plans/ink-pass.md), in place
+// The ink drawn in one pass over the screen (?lab=ink-pass, #1027; the plan is docs/plans/ink-pass.md), in place
 // of the toon style's lines on every mesh (toon-style.ts). The scene is drawn once into three targets at once: its
 // colour, its view-space normals and an ink mask that says which pixels belong to something that gets ink. A pass over
 // the screen then draws a line where the depth jumps (a silhouette) or the normal turns sharply (a crease), on the
@@ -83,7 +83,7 @@ export function screenInk(
     overlays = [],
   }: { coarse?: boolean; mapping: THREE.ToneMapping; overlays?: readonly THREE.Object3D[] },
 ): ScreenInk {
-  // multisampled as the WebGL game is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
+  // multisampled as the renderer's canvas is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
   // into dots; at 2x and up it isn't needed, and at 1280x720 by 2 it made the pass about 3 ms a frame. three resolves
   // the targets before the pass over the screen reads them (WebGPU, checked on an M3)
   const scenePass = pass(scene, camera, { samples: wantsMsaa(renderer.getPixelRatio()) ? 4 : 0 });

@@ -34,17 +34,12 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'instanced-crowd',
     name: 'The crowd as instances',
-    cost: 'Less: the pedestrians are 8 draw calls however many there are, not about 7 each. Without ?lab=webgpu,ink-pass they have no outlines, as the per-mesh ink lines cannot follow instances',
-  },
-  {
-    id: 'webgpu',
-    name: 'WebGPU renderer',
-    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing), and draws everything the WebGL renderer does. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
+    cost: 'Less: the pedestrians are 8 draw calls however many there are, not about 7 each. Without ?lab=ink-pass they have no outlines, as the per-mesh ink lines cannot follow instances',
   },
   {
     id: 'ink-pass',
     name: 'Ink drawn in one pass over the screen',
-    cost: 'Only with webgpu on too: the scene draws into two more screen-sized targets and a pass over the screen finds the edges, in place of a draw call for every inked mesh. Nothing to download',
+    cost: 'The scene draws into two more screen-sized targets and a pass over the screen finds the edges, in place of a draw call for every inked mesh. Nothing to download',
   },
   {
     id: 'textures',
