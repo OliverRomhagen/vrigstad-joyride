@@ -53,15 +53,17 @@ const CAT_FOLLOW_M = 2.5,
 const CAT_CATCH_UP_M = 6,
   CAT_CALL_M = 20; // a lost cat catching up shows up this far from you (m); a called one comes running from this far (m)
 const CAT_NEW_M = 1.5; // a cat made on the spot (the dev console's adopt) appears this far from you (m)
-// your cat and Bulten, the yard dog (yard-dog.ts): barked at, it bolts from him, hides behind you, or hides in a parked car
-// close by; enough good meetings in a row and they are friends, and play instead
+// your cat and Bulten, the yard dog (yard-dog.ts): barked at, it bolts from him, hides behind you, or hides under a parked
+// car close by; enough good meetings in a row and they are friends, and play instead
 /** What your cat does when Bulten barks at it; it keeps to one for as long as he keeps barking. */
 export const CatFright = { BOLT: 0, COWER: 1, HIDE: 2 } as const;
 export type CatFright = (typeof CatFright)[keyof typeof CatFright];
 /** good meetings in a row with Bulten before your cat and he are friends; a bad one starts over, as with adopting */
 export const CAT_DOG_PALS = 3;
 const CAT_FEAR_S = 4; // a bark keeps it scared this long (s): crouched behind you, or in the car, until he has been quiet a while
-const CAT_HIDE_CAR_M = 4; // it hides in a parked car closer than this (m), with nothing in the way: a hop, as into your car
+const CAT_HIDE_CAR_M = 8, // it runs under a parked car closer than this (m), with nothing in the way
+  CAT_UNDER_AT_M = 0.3, // close enough to its spot under the car (m)
+  CAT_PEEK_M = 0.85; // its spot: this far from the car's middle, on the side facing the dog, so its head peeks out of most (m)
 const CAT_COWER_M = 0.8, // behind you this far, on your side away from the dog (m)
   CAT_COWER_AT_M = 0.3; // close enough to that spot to crouch there (m)
 const CAT_ROMP_MS = 3.5, // playing tag with him: how fast it runs (m/s)
@@ -148,7 +150,7 @@ export interface Cat extends Point {
   name: string;
   h: number;
   want: number;
-  state: 'sit' | 'walk' | 'flee' | 'epa' | 'hop' | 'follow' | 'cower' | 'romp';
+  state: 'sit' | 'walk' | 'flee' | 'epa' | 'hop' | 'follow' | 'cower' | 'romp' | 'under';
   t: number;
   nope: number;
   phase: number;
@@ -168,7 +170,7 @@ export interface Cat extends Point {
   dogPals: number;
   /**
    * While he barks at it or plays with it: where he is, how long it stays at it (s), what it does about his barks, the car
-   * it hid in, whether he is the one chasing in tag, and until it can pounce at him again (s).
+   * it hides under, whether he is the one chasing in tag, and until it can pounce at him again (s).
    */
   dog: { x: number; z: number; s: number; fright: CatFright; car: CatCar | null; chasing: boolean; pounceS: number };
 }
@@ -314,7 +316,7 @@ export class CatColony {
       bd = CAT_PET_M;
     for (const k of this.cats) {
       const d = Math.hypot(k.x - player.x, k.z - player.z);
-      if (d < bd && k.state !== 'flee' && k.state !== 'hop' && !k.ride && k.nope <= 0) {
+      if (d < bd && k.state !== 'flee' && k.state !== 'under' && k.state !== 'hop' && !k.ride && k.nope <= 0) {
         bd = d;
         best = k;
       }
@@ -431,7 +433,7 @@ export class CatColony {
 
   /**
    * A dog barked at your cat from `from`: if it's out on foot and not already scared, it bolts from him, hides behind you, or
-   * hides in a parked car close by, picked at random, and does the same again for each bark until he has been quiet a while.
+   * hides under a parked car close by, picked at random, and does the same again for each bark until he has been quiet a while.
    */
   scare(from: Point) {
     const k = this.owned,
@@ -443,15 +445,16 @@ export class CatColony {
     k.dog.z = from.z;
     const car = this.hideCar(k);
     // picked at the first bark of a run, even one that finds it busy (mid-hop out of your car, say), so the next keeps to it
-    if (!still || (k.dog.fright === CatFright.HIDE && !car && !k.ride && !k.hop)) {
+    if (!still || (k.dog.fright === CatFright.HIDE && !car && k.state !== 'under')) {
       const r = Math.floor(this.rnd() * (car ? 3 : 2));
       k.dog.fright = r === 0 ? CatFright.BOLT : r === 1 ? CatFright.COWER : CatFright.HIDE;
     }
-    if (k.state === 'flee' || k.state === 'cower' || k.state === 'hop' || k.ride) return;
+    if (k.state === 'flee' || k.state === 'cower' || k.state === 'under' || k.state === 'hop' || k.ride) return;
     k.epa = null;
     if (k.dog.fright === CatFright.HIDE && car) {
+      k.state = 'under';
+      k.t = 1;
       k.dog.car = car;
-      this.board(k, car);
     } else if (k.dog.fright === CatFright.BOLT) {
       k.state = 'flee';
       k.t = 1.5 + this.rnd();
@@ -482,8 +485,7 @@ export class CatColony {
     k.dog.chasing = chasing;
   }
 
-  // a parked car near your cat to hide in: one with room inside, out of sight (not an EPA's flak), no other cat, and nothing
-  // in the way of the hop
+  // a parked car near your cat to hide under, with nothing in the way of the run there
   private hideCar(k: Cat) {
     let best: CatCar | null = null,
       bd = CAT_HIDE_CAR_M;
@@ -491,8 +493,6 @@ export class CatColony {
       const d = Math.hypot(c.x - k.x, c.z - k.z);
       if (
         d < bd &&
-        !c.cat &&
-        (CAT_SEATS[c.type] || CAT_SEATS.car).inside &&
         Math.abs(c.v) < STILL_MS &&
         (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) &&
         this.clearWay(k, c)
@@ -561,7 +561,7 @@ export class CatColony {
     if (this.home) this.home = false;
     else if (k.ride) this.hopOff(k);
     else if (k.hop?.onto) this.landHop(k);
-    else if (k.state === 'follow' || k.state === 'cower' || k.state === 'romp') {
+    else if (k.state === 'follow' || k.state === 'cower' || k.state === 'romp' || k.state === 'under') {
       k.state = 'sit';
       k.t = 2;
     }
@@ -724,11 +724,11 @@ export class CatColony {
       k.seat = S;
       k.state = 'sit';
       k.t = CAT_EPA_RIDE_S + rnd() * 20;
-      if (k.owned && c !== k.dog.car)
+      if (k.owned)
         this.g.toast(
           S.hi.replace('{n}', () => k.name),
           2.5,
-        ); // hiding from Bulten, it gets in without a word
+        );
       else if (c === this.g.pcar) this.g.toast('”Mjau.”\n”Jaha, ska du åka mä, du?”', 3);
     } else if (k.owned) {
       k.state = 'sit';
@@ -818,9 +818,6 @@ export class CatColony {
       rnd = this.rnd;
     const car = k.owned && g.inCar ? g.pcar : null; // the car your own cat goes with
     if (k.dog.s > 0) k.dog.s -= dt;
-    if (car && (k.ride === car || k.hop?.onto === car)) k.dog.car = null; // your car now: it gets out when you do
-    // hiding from Bulten in a car that isn't yours: it stays put until he has been quiet a while
-    const hiding = k.owned && !car && k.dog.s > 0 && !!k.dog.car && (k.ride === k.dog.car || k.hop?.onto === k.dog.car);
     if (k.dog.pounceS > 0) k.dog.pounceS -= dt;
     if (k.ride) {
       const c = k.ride;
@@ -828,12 +825,11 @@ export class CatColony {
       k.x = c.x;
       k.z = c.z;
       k.t -= dt;
-      if (k.owned ? c !== car && !hiding : Math.abs(c.v) < STILL_MS && k.t <= 0 && rnd() < CAT_EPA_OFF * dt)
-        this.hopOff(k); // yours gets out when you do
+      if (k.owned ? c !== car : Math.abs(c.v) < STILL_MS && k.t <= 0 && rnd() < CAT_EPA_OFF * dt) this.hopOff(k); // yours gets out when you do
       return;
     }
     if (k.state === 'hop') {
-      if (k.owned && k.hop!.onto && k.hop!.onto !== car && !hiding) this.landHop(k);
+      if (k.owned && k.hop!.onto && k.hop!.onto !== car) this.landHop(k);
       this.stepHop(k, dt);
       return;
     }
@@ -869,7 +865,15 @@ export class CatColony {
     k.t -= dt;
     if (k.nope > 0) k.nope -= dt;
     let follow = 0; // how fast the owned cat walks after the player this frame (m/s)
-    if (k.owned && k.state !== 'flee' && k.state !== 'cower' && k.state !== 'romp' && !g.inCar && !g.inside) {
+    if (
+      k.owned &&
+      k.state !== 'flee' &&
+      k.state !== 'cower' &&
+      k.state !== 'romp' &&
+      k.state !== 'under' &&
+      !g.inCar &&
+      !g.inside
+    ) {
       let dx = player.x - k.x,
         dz = player.z - k.z,
         d = Math.hypot(dx, dz);
@@ -912,9 +916,31 @@ export class CatColony {
       k.t = 4 + rnd() * 8;
     }
     let dogSpeed = 0; // how fast your cat runs from Bulten, or to him, this frame (m/s)
-    if ((k.state === 'cower' || k.state === 'romp') && (k.dog.s <= 0 || g.inside)) {
-      k.state = 'sit';
+    if ((k.state === 'cower' || k.state === 'romp' || k.state === 'under') && (k.dog.s <= 0 || g.inside)) {
+      k.state = 'sit'; // from under a car too: it walks out after you once he has been quiet a while
       k.t = 2 + rnd() * 4;
+      k.dog.car = null;
+    } else if (k.state === 'under') {
+      const c = k.dog.car!;
+      if (Math.abs(c.v) > STILL_MS || (c.mode !== CarMode.PARKED && c.mode !== CarMode.IDLE)) {
+        // someone got in, or it's moving: out from under it to one side, and off
+        k.state = 'flee';
+        k.t = 1.5 + rnd();
+        k.want = wrap(c.h + (rnd() < 0.5 ? 1 : -1) * (Math.PI / 2));
+        k.dog.car = null;
+      } else {
+        // the car's right, (cos h, sin h), and which side of it the dog is on
+        const rx = Math.cos(c.h),
+          rz = Math.sin(c.h),
+          side = (k.dog.x - c.x) * rx + (k.dog.z - c.z) * rz >= 0 ? 1 : -1,
+          dx = c.x + rx * side * CAT_PEEK_M - k.x,
+          dz = c.z + rz * side * CAT_PEEK_M - k.z;
+        if (Math.hypot(dx, dz) > CAT_UNDER_AT_M) {
+          k.want = Math.atan2(dx, -dz);
+          dogSpeed = CAT_RUN;
+        } else k.want = wrap(c.h + side * (Math.PI / 2)); // crouched under it, its head out of the side, eyes on the dog
+        k.t = 1; // its fear ends it, not its timer
+      }
     } else if (k.state === 'romp') {
       const dx = k.dog.x - k.x,
         dz = k.dog.z - k.z,
@@ -991,7 +1017,7 @@ export class CatColony {
             ? CAT_TROT
             : k.state === 'follow'
               ? follow
-              : k.state === 'cower' || k.state === 'romp'
+              : k.state === 'cower' || k.state === 'romp' || k.state === 'under'
                 ? dogSpeed
                 : 0;
     k.h = wrap(k.h + wrap(k.want - k.h) * Math.min(1, dt * (sp > 1 ? 10 : 3)));

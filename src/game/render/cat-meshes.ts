@@ -11,7 +11,7 @@ const HOP_ARC_M = 0.7; // how far a hop rises above the straight line from where
 const BOB_M = 0.03; // how far a walking or running cat bobs up with each step (m)
 const SIT_PITCH = 0.3,
   SIT_EASE = 4; // a sitting cat's front is this far up (rad); it sits up or stands at this rate (per s)
-const COWER_SQUASH = 0.3, // a cowering cat is this share of its height lower (cats.ts, scared of a dog)
+const COWER_SQUASH = 0.3, // a cowering cat is this share of its height lower (cats.ts, scared of a dog), as it is under a car
   COWER_PITCH = -0.12, // with its front down (rad)
   COWER_EASE = 8; // crouching or getting up at this rate (per s)
 
@@ -160,7 +160,7 @@ export class CatMeshes {
     d.hop = null;
     shadow.position.y = BLOB_Y_M;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z) + (k.speed ? Math.abs(Math.sin(k.phase)) * BOB_M : 0), _at.z);
-    const cowering = k.state === 'cower' && !k.speed;
+    const cowering = (k.state === 'cower' || k.state === 'under') && !k.speed; // behind you, or under a car
     d.pitch += ((k.state === 'sit' ? SIT_PITCH : cowering ? COWER_PITCH : 0) - d.pitch) * Math.min(1, dt * SIT_EASE); // sitting: front up, rear down
     this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
     mesh.rotation.set(d.pitch, -_at.h, 0);
