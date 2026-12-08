@@ -310,7 +310,7 @@ describe('Bulten along the fence', () => {
     return swings;
   };
 
-  it('holding the gate while you walk to and fro outside it, side-steps facing you rather than swing round', () => {
+  it("holding the gate while you walk to and fro outside it, doesn't swing to and fro", () => {
     const t = yardDog({ u: 0, v: 4, stars: 1 });
     t.run(3); // he comes for you in the yard
     t.place(-4, -3);
@@ -318,7 +318,34 @@ describe('Bulten along the fence', () => {
     expect(t.d.dog.mode).toBe(DogMode.GUARD);
     // you stroll along outside the gate, 1 m/s, back and forth over 8 m
     const swings = swingsWhile(t, 16, i => t.place(-4 + 4 * (1 - Math.cos((i / 60) * (Math.PI / 4))), -3));
-    expect(swings).toBeLessThan(6); // he turns to follow you: once each way you turn, not every few steps
+    expect(swings).toBeLessThan(20); // a turn to go and a turn back to look, every couple of metres: not every few steps
+  });
+
+  it('at the gate, walks the way he faces, never crabwise, and stands to look at you between goes', () => {
+    const t = yardDog({ u: 0, v: 4, stars: 1 });
+    t.run(3);
+    t.place(-4, -3);
+    t.run(4);
+    let moving = 0,
+      crab = 0,
+      standing = 0;
+    for (let i = 0; i < 60 * 16; i++) {
+      t.place(-4 + 4 * (1 - Math.cos((i / 60) * (Math.PI / 4))), -3);
+      const { x, z } = t.d.dog;
+      t.run(STEP_S);
+      const dx = t.d.dog.x - x,
+        dz = t.d.dog.z - z;
+      if (Math.hypot(dx, dz) < 1e-4) {
+        standing++;
+        continue;
+      }
+      moving++;
+      const off = Math.atan2(dx, -dz) - t.d.dog.h;
+      if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > 1.1) crab++;
+    }
+    expect(moving).toBeGreaterThan(30);
+    expect(standing).toBeGreaterThan(moving); // mostly he stands and looks
+    expect(crab).toBe(0);
   });
 
   it('chasing you in the yard, keeps his eyes on you', () => {
