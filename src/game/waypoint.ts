@@ -48,8 +48,17 @@ export function minimapOffset(
   dz: number,
   range: number,
   edge = range * 0.88,
+  out: { dx: number; dz: number; onRim: boolean } = { dx: 0, dz: 0, onRim: false }, // pass one to reuse it
 ): { dx: number; dz: number; onRim: boolean } {
   const L = Math.hypot(dx, dz);
-  if (L <= edge) return { dx, dz, onRim: false };
-  return { dx: (dx * edge) / L, dz: (dz * edge) / L, onRim: true };
+  if (L <= edge) {
+    out.dx = dx;
+    out.dz = dz;
+    out.onRim = false;
+  } else {
+    out.dx = (dx * edge) / L;
+    out.dz = (dz * edge) / L;
+    out.onRim = true;
+  }
+  return out;
 }

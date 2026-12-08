@@ -1,7 +1,7 @@
 // HUD: toasts, the clock, wanted stars, the health and damage bars, the minimap and the street sign. DOM over the canvas.
 // Moved from src/game/main.ts (#177); main.ts passes in what the HUD reads from the rest of the game.
 import type { Label } from '#world/data';
-import type { RoadNetwork } from '#world/roads';
+import type { RoadNetwork, Point as RoutePoint } from '#world/roads';
 import { CarMode } from './cars';
 import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr, TRISS_KR } from './economy';
@@ -10,6 +10,10 @@ import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { minimapOffset, type Waypoint } from './waypoint';
 
+const ROUTE_DASH = [6, 5]; // the route's dashes, as setLineDash takes them (px)
+const NO_DASH: number[] = [];
+const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route guide
+const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MR = 210; // the minimap shows this far around the player (m)
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
 
@@ -229,25 +233,28 @@ export class Hud {
     // the waypoint: the way along the roads to it, dashed, and a diamond on it; past the rim, the diamond stays pinned there
     const wp = this.g.waypoint.current;
     if (wp) {
-      const o = minimapOffset(wp.x - T.x, wp.z - T.z, MR);
+      const o = minimapOffset(wp.x - T.x, wp.z - T.z, MR, MR * 0.88, _wpOffset);
       const x = q(o.dx),
         y = q(o.dz);
-      const route = this.g.guide.update([T.x, T.z], this.clockS, this.g.inCar, wp, this.g.waypoint.version);
-      mctx.setLineDash([6, 5]);
+      _from[0] = T.x;
+      _from[1] = T.z;
+      const route = this.g.guide.update(_from, this.clockS, this.g.inCar, wp, this.g.waypoint.version);
+      mctx.setLineDash(ROUTE_DASH);
       mctx.strokeStyle = '#5ad1ff';
       mctx.lineWidth = 3;
       mctx.beginPath();
       if (route.length > 1) {
-        route.forEach((p, i) => {
+        for (let i = 0; i < route.length; i++) {
+          const p = route[i];
           if (i) mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z));
           else mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z));
-        });
+        }
       } else {
         mctx.moveTo(MW / 2, MW / 2);
         mctx.lineTo(x, y);
       }
       mctx.stroke();
-      mctx.setLineDash([]);
+      mctx.setLineDash(NO_DASH);
       mctx.beginPath();
       mctx.moveTo(x, y - 10);
       mctx.lineTo(x + 10, y);

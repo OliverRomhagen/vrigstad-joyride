@@ -4,7 +4,7 @@
 // The game is paused while it is open (src/game/map-overlay.ts mounts it). M, Esc or the close button closes it.
 import { onMount } from 'svelte';
 import type { Place } from '#game/places';
-import type { Waypoint, WaypointSpot } from '../waypoint';
+import type { Waypoint, WaypointSpot } from '#game/waypoint';
 
 interface Spot {
   x: number;

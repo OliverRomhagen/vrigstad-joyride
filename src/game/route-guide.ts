@@ -1,5 +1,5 @@
 // The way to the waypoint along the roads (#waypoints): planned from where the player is, drawn on the minimap, and planned
-// again when the waypoint or the way of travelling changes, when the player strays off the route, or every few seconds, so it
+// again when the waypoint or the way of travelling changes, when the player strays off the route, or every few seconds while they move, so it
 // stays the closest way from where they are. The graphs are built the first time each mode is needed. Plain data, no DOM.
 // shortcut: the first leg runs straight from the player to the nearest road vertex, through any houses in between.
 import type { Point, RoadLine } from '#world/roads';
@@ -7,6 +7,7 @@ import { buildRoadGraph, planRoute, type RoadGraph, RouteMode } from '#world/rou
 import type { WaypointSpot } from './waypoint';
 
 const REPLAN_S = 10; // plan again this often while moving, so a shorter way found on the way is taken
+const MOVED_M = 1; // moving means being this far from where the route was planned
 const OFF_ROUTE_M = 15; // or at once when the player is this far from the route
 
 /** Distance (m) from `p` to the polyline `pts`. */
@@ -31,6 +32,7 @@ export class RouteGuide {
   private version = -1; // the waypoint's version the route was planned for
   private mode: RouteMode | null = null;
   private plannedAtS = -Infinity;
+  private plannedFrom: Point = [0, 0];
 
   constructor(lines: readonly RoadLine[]) {
     this.lines = lines;
@@ -56,7 +58,8 @@ export class RouteGuide {
     const stale =
       version !== this.version ||
       mode !== this.mode ||
-      nowS - this.plannedAtS >= REPLAN_S ||
+      (nowS - this.plannedAtS >= REPLAN_S &&
+        Math.hypot(from[0] - this.plannedFrom[0], from[1] - this.plannedFrom[1]) >= MOVED_M) ||
       (this.line.length > 1 && distanceToLine(from, this.line) > OFF_ROUTE_M);
     if (stale) this.plan(from, spot, mode, version, nowS);
     return this.line;
@@ -70,7 +73,8 @@ export class RouteGuide {
     }
     const to: Point = [spot.x, spot.z];
     const roads = planRoute(g, from, to);
-    this.line = roads ? [from, ...roads, to] : [];
+    this.plannedFrom = [from[0], from[1]]; // a copy: the caller may reuse `from`
+    this.line = roads ? [this.plannedFrom, ...roads, to] : [];
     this.version = version;
     this.mode = mode;
     this.plannedAtS = nowS;

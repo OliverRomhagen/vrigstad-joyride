@@ -50,6 +50,25 @@ describe('RouteGuide', () => {
   it('plans again every few seconds while the player moves', () => {
     const guide = new RouteGuide([street]);
     const first = guide.update([0, 0], 0, false, spot, 1);
-    expect(guide.update([0, 0], 10, false, spot, 1)).not.toBe(first);
+    expect(guide.update([20, 0], 10, false, spot, 1)).not.toBe(first);
+  });
+
+  it('keeps the route when the player stands still, however long', () => {
+    const guide = new RouteGuide([street]);
+    const first = guide.update([0, 0], 0, false, spot, 1);
+    expect(guide.update([0, 0], 30, false, spot, 1)).toBe(first);
+  });
+
+  it('does not plan again before the few seconds are up', () => {
+    const guide = new RouteGuide([street]);
+    const first = guide.update([0, 0], 0, false, spot, 1);
+    expect(guide.update([20, 0], 9.9, false, spot, 1)).toBe(first);
+  });
+
+  it('plans again when the way of travel changes', () => {
+    const path: RoadLine = { ...street, c: RoadClass.PATH };
+    const guide = new RouteGuide([path]);
+    expect(guide.update([0, 0], 0, false, spot, 1).length).toBeGreaterThan(0); // walkers may use paths
+    expect(guide.update([0, 0], 1, true, spot, 1)).toEqual([]); // drivers may not
   });
 });

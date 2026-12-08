@@ -92,4 +92,17 @@ describe('planRoute', () => {
     expect(planRoute(drive, [0, 100], [0, 0])).toBeNull();
     expect(planRoute(buildRoadGraph([oneWay], RouteMode.WALK), [0, 100], [0, 0])).not.toBeNull();
   });
+
+  it('keeps drivers to the way a backward one-way road runs', () => {
+    const backward = road(
+      [
+        [0, 0],
+        [0, 100],
+      ],
+      { ow: OneWay.BACKWARD },
+    );
+    const drive = buildRoadGraph([backward], RouteMode.DRIVE);
+    expect(planRoute(drive, [0, 100], [0, 0])).not.toBeNull();
+    expect(planRoute(drive, [0, 0], [0, 100])).toBeNull();
+  });
 });
