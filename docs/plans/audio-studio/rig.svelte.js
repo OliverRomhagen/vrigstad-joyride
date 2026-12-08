@@ -36,7 +36,7 @@ export const RIG_KEYS = { w: 'up', s: 'down', a: 'left', d: 'right', ' ': 'brake
 /** where the blue spark comes, as a share of the way to the orange: the turbo bar's mark */
 export const RIG_BLUE_AT = TURBO_AT[0] / TURBO_AT[1];
 /** the mini-turbo's spark as the readout names it, by turboSpark's step */
-const SPARK_NAME = { 0: 'none', 0.5: 'blue', 1: 'orange' };
+export const SPARK_NAME = { 0: 'none', 0.5: 'blue', 1: 'orange' };
 /** the ground the rig drives on, as the world's surface it stands for: only a hard top is a road */
 const SURFACE_OF = {
   [TyreGround.HARD]: Surface.ASPHALT,

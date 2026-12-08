@@ -6,7 +6,7 @@
 -->
 <script>
 import { TyreGround } from '#game/sim/sounds/tyres';
-import { RIG_BLUE_AT, RIG_CAMERA_M, RIG_CARS } from '../rig.svelte.js';
+import { RIG_BLUE_AT, RIG_CAMERA_M, RIG_CARS, SPARK_NAME } from '../rig.svelte.js';
 import { GROUND_INPUT } from '../studio.svelte.js';
 
 let { studio } = $props();
@@ -102,7 +102,7 @@ const draw = el => {
     if (l.spark !== shown.spark) {
       shown.spark = l.spark;
       el.dataset.spark = String(l.spark);
-      spark.textContent = l.spark === 1 ? 'orange' : l.spark ? 'blue' : '';
+      spark.textContent = l.spark ? SPARK_NAME[l.spark] : '';
     }
     frame = requestAnimationFrame(tick);
   };
@@ -159,25 +159,43 @@ const draw = el => {
   <div class="rig-view" data-ground={rig.ground} {@attach draw}>
     <svg class="rig-car" viewBox="0 0 110 {VIEW_H}" aria-hidden="true">
       <defs>
-        <pattern id="{uid}-hard" data-part="road" width="110" height={TILE_PX} patternUnits="userSpaceOnUse">
+        <pattern
+          id="{uid}-{TyreGround.HARD}"
+          data-part="road"
+          width="110"
+          height={TILE_PX}
+          patternUnits="userSpaceOnUse"
+        >
           <rect class="ground hard" width="110" height={TILE_PX} />
           <rect class="lane" x="54" width="2" height={TILE_PX / 2} />
         </pattern>
-        <pattern id="{uid}-gravel" data-part="road" width={TILE_PX} height={TILE_PX} patternUnits="userSpaceOnUse">
+        <pattern
+          id="{uid}-{TyreGround.GRAVEL}"
+          data-part="road"
+          width={TILE_PX}
+          height={TILE_PX}
+          patternUnits="userSpaceOnUse"
+        >
           <rect class="ground gravel" width={TILE_PX} height={TILE_PX} />
           <circle class="grain" cx="4" cy="5" r="1" />
           <circle class="grain" cx="12" cy="12" r="0.8" />
           <circle class="grain" cx="10" cy="3" r="0.6" />
         </pattern>
-        <pattern id="{uid}-grass" data-part="road" width={TILE_PX} height={TILE_PX} patternUnits="userSpaceOnUse">
+        <pattern
+          id="{uid}-{TyreGround.GRASS}"
+          data-part="road"
+          width={TILE_PX}
+          height={TILE_PX}
+          patternUnits="userSpaceOnUse"
+        >
           <rect class="ground grass" width={TILE_PX} height={TILE_PX} />
           <path class="blade" d="M4 12 l1 -4 M11 6 l-1 -4 M13 15 l1 -3" />
         </pattern>
       </defs>
       <!-- the ground runs out past any width the strip can have; a hard top is a road with grass either side -->
       {#if rig.ground === TyreGround.HARD}
-        <rect x="-2000" width="4110" height={VIEW_H} fill="url(#{uid}-grass)" />
-        <rect x={ROAD.X} width={ROAD.W} height={VIEW_H} fill="url(#{uid}-hard)" />
+        <rect x="-2000" width="4110" height={VIEW_H} fill="url(#{uid}-{TyreGround.GRASS})" />
+        <rect x={ROAD.X} width={ROAD.W} height={VIEW_H} fill="url(#{uid}-{TyreGround.HARD})" />
         <line class="edge" x1={ROAD.X} x2={ROAD.X} y2={VIEW_H} />
         <line class="edge" x1={ROAD.X + ROAD.W} x2={ROAD.X + ROAD.W} y2={VIEW_H} />
       {:else}

@@ -493,11 +493,12 @@ svg.lucide {
 .rig-car {
   width: 100%;
 }
-.rig-gauge {
+.rig-view .rig-gauge {
   position: absolute;
   top: 6px;
   right: 6px;
-  bottom: 6px;
+  /* an absolute svg doesn't stretch between top and bottom: its height is set, the scene's less the gaps */
+  height: calc(100% - 12px);
   width: auto;
   padding: 2px 6px;
   border-radius: 6px;
@@ -593,6 +594,7 @@ svg.lucide {
   stroke: var(--line);
   stroke-width: 1;
 }
+/* the spark's steps, as turboSpark gives them (SPARK_NAME in rig.svelte.js) */
 .rig-view[data-spark="0.5"] .charge,
 .rig-view[data-spark="0.5"] .spark {
   fill: var(--spark-blue);
