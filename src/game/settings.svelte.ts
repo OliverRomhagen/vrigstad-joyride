@@ -4,7 +4,7 @@
 // A setting can also be given in the address under its id (`?outlines=off`, #402): that holds for the visit and isn't
 // saved, and a change made while it is there is written back into the address, so a reload keeps what you see.
 
-import { withParam } from '../lab/flags';
+import { withParam } from '#lab/flags';
 import { num, toggle } from './command-args';
 
 /** How a setting is changed: a switch, or a slider between two numbers. */
