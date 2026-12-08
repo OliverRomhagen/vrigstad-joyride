@@ -89,30 +89,56 @@ type PassState = Pick<
   | 'lighting'
 >;
 
+/** The renderer's plain settings the scene pass changes, beside its target and MRT. */
+type HeldSettings = Pick<
+  PassState,
+  | 'autoClear'
+  | 'autoClearColor'
+  | 'autoClearDepth'
+  | 'autoClearStencil'
+  | 'opaque'
+  | 'transparent'
+  | 'contextNode'
+  | 'lighting'
+>;
+
 /**
- * Notes what three r187's `PassNode.updateBefore` changes on the renderer and gives back a function that puts it back.
- * A throw inside the pass skips three's own restore, and the renderer would then draw every later frame, the plain
- * fallback's too, into the pass's offscreen target instead of the screen.
+ * Notes what three r187's `PassNode.updateBefore` changes on the renderer (`hold`) and puts it back (`restore`). A throw
+ * inside the pass skips three's own restore, and the renderer would then draw every later frame, the plain fallback's
+ * too, into the pass's offscreen target instead of the screen. Made once per pass and held again before each draw, so a
+ * frame allocates nothing for the rare one that throws.
  */
-export function holdRendererState(renderer: PassState): () => void {
-  const target = renderer.getRenderTarget(),
-    mrt = renderer.getMRT(),
-    { autoClear, autoClearColor, autoClearDepth, autoClearStencil, opaque, transparent, contextNode, lighting } =
-      renderer;
-  return () => {
-    renderer.setRenderTarget(target);
-    renderer.setMRT(mrt);
-    Object.assign(renderer, {
-      autoClear,
-      autoClearColor,
-      autoClearDepth,
-      autoClearStencil,
-      opaque,
-      transparent,
-      contextNode,
-      lighting,
-    });
-  };
+export class RendererStateHold {
+  private target: Parameters<PassState['setRenderTarget']>[0] = null;
+  private mrt: Parameters<PassState['setMRT']>[0] = null;
+  private readonly settings: HeldSettings;
+  constructor(private readonly renderer: PassState) {
+    this.settings = pickSettings(renderer);
+  }
+  hold() {
+    const { renderer, settings } = this;
+    this.target = renderer.getRenderTarget();
+    this.mrt = renderer.getMRT();
+    settings.autoClear = renderer.autoClear;
+    settings.autoClearColor = renderer.autoClearColor;
+    settings.autoClearDepth = renderer.autoClearDepth;
+    settings.autoClearStencil = renderer.autoClearStencil;
+    settings.opaque = renderer.opaque;
+    settings.transparent = renderer.transparent;
+    settings.contextNode = renderer.contextNode;
+    settings.lighting = renderer.lighting;
+  }
+  restore() {
+    this.renderer.setRenderTarget(this.target);
+    this.renderer.setMRT(this.mrt);
+    Object.assign(this.renderer, this.settings);
+  }
+}
+
+function pickSettings(renderer: PassState): HeldSettings {
+  const { autoClear, autoClearColor, autoClearDepth, autoClearStencil, opaque, transparent, contextNode, lighting } =
+    renderer;
+  return { autoClear, autoClearColor, autoClearDepth, autoClearStencil, opaque, transparent, contextNode, lighting };
 }
 
 /**
@@ -237,6 +263,7 @@ export function screenInk(
   });
 
   const pipeline = new RenderPipeline(renderer, inked());
+  const held = new RendererStateHold(renderer);
   // the materials already tone-map and encode their colours (outputAsWebGLDoes), so the pipeline converts nothing, and
   // its own quad is marked as written: that patch would otherwise tone-map and encode the finished frame a second time.
   // three r187 keeps the quad as _quadMesh, which it doesn't document: check it when three is upgraded
@@ -250,11 +277,11 @@ export function screenInk(
       // while Outlines is off) still sees them; freeing and remaking the pass instead would leave three's per-mesh
       // state for the old pass behind, as three r187 keeps it per render context and frees it only with the mesh
       for (const o of overlays) o.layers.set(OVERLAY_LAYER);
-      const restore = holdRendererState(renderer);
+      held.hold();
       try {
         pipeline.render();
       } catch (err) {
-        restore();
+        held.restore();
         throw err;
       } finally {
         for (const o of overlays) o.layers.set(0);

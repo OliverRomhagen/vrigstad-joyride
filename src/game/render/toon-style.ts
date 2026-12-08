@@ -193,6 +193,8 @@ export class ToonStyle {
   // fails on the GPU doesn't throw (three logs it and skips the draw), so this doesn't catch that
   private screenInkFailed = false;
   private readonly inkKinds = new WeakMap<THREE.Mesh, InkKind>();
+  // geometries bakeInkEdges turned down (morph targets, per-instance attributes), so each is judged once, not every frame
+  private readonly unbakeableInk = new WeakSet<THREE.BufferGeometry>();
   /**
    * Writes what the ink pass reads off a drawn object: whether it covers what's behind it and its kind of ink; and bakes
    * an inked mesh's ink edges into its geometry (bakeInkEdges), before the geometry is first drawn. Checked every frame,
@@ -216,17 +218,18 @@ export class ToonStyle {
     object.userData[INK_KIND_KEY] = kind;
     if (kind !== InkKind.NONE) {
       const { geometry, material } = object as THREE.Mesh;
-      if (
-        !geometry.hasAttribute(INK_EDGE_ATTRIBUTE) &&
-        bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })
-      )
-        // a geometry that was already non-indexed keeps the attributes its shader reads, so three wouldn't build the
-        // shader again to read the new one; a new version makes it compare the cache key, which now holds the edges
-        for (const m of Array.isArray(material) ? material : [material]) {
-          m.needsUpdate = true;
-          const toon = this.toons.get(m);
-          if (toon) toon.needsUpdate = true;
-        }
+      if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || this.unbakeableInk.has(geometry)) return;
+      if (!bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })) {
+        this.unbakeableInk.add(geometry);
+        return;
+      }
+      // a geometry that was already non-indexed keeps the attributes its shader reads, so three wouldn't build the
+      // shader again to read the new one; a new version makes it compare the cache key, which now holds the edges
+      for (const m of Array.isArray(material) ? material : [material]) {
+        m.needsUpdate = true;
+        const toon = this.toons.get(m);
+        if (toon) toon.needsUpdate = true;
+      }
     }
   }
   /** A small thing, whose ink is drawn only near the camera: under INK_SMALL_M across as drawn, and not marked as a piece of something bigger */
