@@ -17,6 +17,7 @@ export const DogMode = {
   PETTED: 2, // sits for a pet
   CHASE: 3, // you have stars, or Plåt-Pelle sent him: runs at you while you are in the yard
   GUARD: 4, // you are out of the yard, still wanted: he holds the gate and barks
+  LEAP: 5, // a car is coming at him: he jumps out of its way, then goes back to what he was doing
 } as const;
 export type DogMode = (typeof DogMode)[keyof typeof DogMode];
 
@@ -32,7 +33,15 @@ const ROAM_PAUSE_S = 2.5,
   ROAM_PAUSE_SPREAD_S = 4; // stands this long and up to this much more at each spot before the next
 const ROAM_GIVE_UP_S = 10; // a spot he can't reach (a wreck in the way) is given up after this long
 const ARRIVE_M = 0.4; // close enough to a spot to call it reached (m)
-const CAR_KEEP_M = 3; // runs no closer than this to a car you drive (m): barks beside it
+const CAR_KEEP_M = 4.5; // runs no closer than this to a car you drive (m): barks beside it, with room to get out of its way
+// a car coming at him makes him leap aside: one moving faster than LEAP_CAR_MS, that would reach him within LEAP_WARN_S, and whose
+// path passes closer than LEAP_PATH_HALF_M to him (half a car's width and his own, and a margin)
+const LEAP_CAR_MS = 1,
+  LEAP_WARN_S = 1.3,
+  LEAP_PATH_HALF_M = 2.2;
+const LEAP_CLEAR_M = 1, // he lands this far outside the car's path (m)
+  LEAP_MS = 9, // and how fast (m/s)
+  LEAP_S = 0.5; // the longest a leap lasts (s); then he goes back to what he was doing
 const GATE_IN_M = 2; // guards the gate this far inside it (m)
 export const PET_M = 1.6; // reach to pet him (m)
 const PET_S = 3; // sits for a pet this long, and can't be petted again until he's up
@@ -61,6 +70,8 @@ const NIP_LINES = ['”AJ! Han nappa mä i hälen!”', '”Släpp byxbenet, din
 export const SENT_LINE = OWNER_SAYS + '”BULTEN! Visa’n vägen ut!”';
 
 type Point = { x: number; z: number };
+/** A car as Bulten sees it: where it is, its heading (rad, forward along (sin h, −cos h)) and its speed (m/s, below 0 reversing). */
+export type DogCar = Point & { h: number; v: number };
 /** Bulten as plain data: where he is, which way he faces (rad, as the cats' h), and what he is doing. */
 export interface Dog extends Point {
   h: number;
@@ -87,6 +98,7 @@ export interface YardDogDeps {
   readonly inCar: boolean;
   readonly stars: number;
   readonly sentAfterYou: boolean; // Plåt-Pelle has run out of patience after closing (closing-time.ts)
+  readonly cars: readonly DogCar[]; // every car: one coming at him makes him leap aside
   readonly canSpeak: boolean; // nothing else is being said: barks wait their turn rather than cover a line
   toast(msg: string, secs?: number): void;
   shove(dx: number, dz: number, hp: number): boolean; // pushes you on foot and hurts you; false when you can't be pushed
@@ -107,6 +119,7 @@ export class YardDog {
   private barkS = 0; // until he can bark again
   private nipS = 0; // until he can nip again
   private shouted = false; // Plåt-Pelle has sent him after you, this time
+  private resume: { mode: DogMode; waitS: number } = { mode: DogMode.ROAM, waitS: 0 }; // what he goes back to after a leap
 
   constructor(g: YardDogDeps) {
     this.g = g;
@@ -179,6 +192,30 @@ export class YardDog {
     if (!g.sentAfterYou) this.shouted = false;
     else if (g.stars > 0) this.shouted = true; // already after you for the stars: no word from Plåt-Pelle to wait for when they clear
 
+    // a car coming at him beats everything: he leaps aside, and afterwards picks up where he was
+    if (dog.mode !== DogMode.LEAP && this.leapFromCar()) {
+      this.resume.mode = dog.mode;
+      this.resume.waitS = dog.waitS;
+      dog.mode = DogMode.LEAP;
+      dog.modeS = 0;
+      dog.waitS = LEAP_S;
+    }
+    if (dog.mode === DogMode.LEAP) {
+      dog.wagging = false;
+      dog.speed = 0;
+      const left = Math.hypot(dog.tx - dog.x, dog.tz - dog.z);
+      if (dog.waitS > 0 && left > ARRIVE_M) {
+        const { h } = dog;
+        this.moveTo(dog.tx, dog.tz, LEAP_MS, dt, left);
+        dog.h = h; // he jumps sideways, still looking the way he did
+        return;
+      }
+      // back to it, without the fresh start a new mode gets (his barks keep their spacing)
+      dog.mode = this.resume.mode;
+      dog.modeS = 0;
+      dog.waitS = this.resume.waitS;
+    }
+
     // the modes' switches, in priority order: a reaction always wins over business
     // once he's after you, he holds the gate until you are well off from it
     const atGate =
@@ -243,6 +280,35 @@ export class YardDog {
         break;
       }
     }
+  }
+
+  // a car coming at him: sets where he leaps to, out of its path to the side he is on, or the other side if that is fenced off
+  private leapFromCar() {
+    const { dog, g } = this;
+    for (const c of g.cars) {
+      const speed = Math.abs(c.v);
+      if (speed < LEAP_CAR_MS) continue;
+      const dx = dog.x - c.x,
+        dz = dog.z - c.z;
+      if (dx * dx + dz * dz > (speed * LEAP_WARN_S + LEAP_PATH_HALF_M) ** 2) continue;
+      const dir = Math.sign(c.v),
+        fx = Math.sin(c.h) * dir, // the way it is going
+        fz = -Math.cos(c.h) * dir,
+        ahead = dx * fx + dz * fz,
+        side = dx * -fz + dz * fx; // to the right of its path, as it goes
+      if (ahead < -LEAP_PATH_HALF_M || ahead > speed * LEAP_WARN_S || Math.abs(side) > LEAP_PATH_HALF_M) continue;
+      const away = side >= 0 ? 1 : -1;
+      for (const s of [away, -away]) {
+        const by = s * (LEAP_PATH_HALF_M + LEAP_CLEAR_M) - side, // across the path, from where he is to where he lands
+          tx = dog.x - fz * by,
+          tz = dog.z + fx * by;
+        if (!g.inYard(tx, tz)) continue;
+        dog.tx = tx;
+        dog.tz = tz;
+        return true;
+      }
+    }
+    return false;
   }
 
   private roam(dt: number) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
 import { worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
-import { DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
+import { type DogCar, DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
 import { makeRnd } from '#world/random';
 
 const STEP_S = 1 / 60;
@@ -22,6 +22,7 @@ function yardDog(
     canSpeak: o.canSpeak ?? true,
     said,
     shoves,
+    cars: [] as DogCar[],
   };
   const dog = new YardDog({
     inYard: (x, z) => {
@@ -44,6 +45,9 @@ function yardDog(
     },
     get canSpeak() {
       return t.canSpeak;
+    },
+    get cars() {
+      return t.cars;
     },
     toast: msg => void said.push(msg),
     shove: (dx, dz, hp) => {
@@ -270,6 +274,65 @@ describe('Bulten and what else is being said', () => {
     t.besideDog(1);
     expect(t.d.canPet({ x: t.you.x + 2, z: t.you.z }, null)).toBe(true);
     expect(t.d.canPet({ x: t.you.x + 0.5, z: t.you.z })).toBe(false);
+  });
+});
+
+describe('Bulten and cars', () => {
+  // a car `away` m from him, heading straight at him (or `aside` m off his line) at `v` m/s
+  function carAt(t: ReturnType<typeof yardDog>, away: number, v: number, aside = 0): DogCar {
+    const { x, z } = t.d.dog;
+    return { x: x + aside, z: z + away, h: 0, v }; // h = 0 heads towards −z: from +z straight at him
+  }
+
+  it('leaps aside, out of the path of a car coming at him, and goes back to roaming', () => {
+    const t = yardDog();
+    t.run(1);
+    const car = carAt(t, 8, 8);
+    t.cars.push(car);
+    const { x } = t.d.dog;
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.LEAP);
+    t.run(0.6);
+    expect(Math.abs(t.d.dog.x - x)).toBeGreaterThan(2.2); // out of the car's path, which runs along z
+    t.cars.length = 0;
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.ROAM);
+  });
+
+  it('ignores a parked car, one driving away, and one that will pass him by', () => {
+    const t = yardDog();
+    t.run(1);
+    t.cars.push(carAt(t, 3, 0), carAt(t, 4, -0.2), carAt(t, -4, 8), carAt(t, 8, 8, 4));
+    t.run(1);
+    expect(t.d.dog.mode).not.toBe(DogMode.LEAP);
+  });
+
+  it('leaps from a car reversing at him too', () => {
+    const t = yardDog();
+    t.run(1);
+    const { x, z } = t.d.dog;
+    t.cars.push({ x, z: z - 5, h: 0, v: -4 }); // heads to −z, reversing to +z: back first at him
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.LEAP);
+  });
+
+  it('picks up his chase after a leap', () => {
+    const t = yardDog({ stars: 1 });
+    t.place(-10, 50);
+    t.run(STEP_S);
+    t.cars.push(carAt(t, 6, 8));
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.LEAP);
+    t.cars.length = 0;
+    t.run(1);
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+  });
+
+  it('runs beside a car you drive with room to get out of its way', () => {
+    const t = yardDog({ stars: 1, inCar: true });
+    t.place(10, 30);
+    t.run(10);
+    expect(Math.hypot(t.d.dog.x - t.you.x, t.d.dog.z - t.you.z)).toBeGreaterThan(4);
   });
 });
 
