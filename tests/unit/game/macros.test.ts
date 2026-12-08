@@ -260,7 +260,7 @@ describe('built-in macros', () => {
       const out = commands.execute(`macro ${m.name}`);
       expect(out, `${m.name}: ${out.text}`).toMatchObject({ ok: true });
       // one that loads the page again does it on its last line, the only one that would run
-      if (/^url\b/m.test(m.lines.replaceAll(';', '\n').trim())) expect(loaded, m.name).toMatch(/^\?dev&/);
+      if (/^\s*url\b/m.test(m.lines.replaceAll(';', '\n').trim())) expect(loaded, m.name).toMatch(/^\?dev&/);
     }
   });
 });

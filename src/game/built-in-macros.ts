@@ -20,8 +20,8 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',
-    lines: 'url veg=low lod=far cloudQuality=low',
-    help: 'fewer trees, far detail and plain clouds, for a phone or profiling',
+    lines: 'url veg=low cloudQuality=low',
+    help: 'the trees and clouds a phone starts with, for profiling on a desktop',
   },
   {
     name: 'review-light',
