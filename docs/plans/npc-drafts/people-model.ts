@@ -1506,3 +1506,15 @@ function grime(geo: THREE.BufferGeometry, how: Grime, seed: number) {
 
 /** A person's head box, for what happens to it (the effects' knockout). */
 export const headOf = (kind: string): BoxPart => HEADS[kind as AnyKind];
+
+/** Where a body's hand is, to put a weapon in it that it wasn't drawn holding: the middle of its lowest hand on its
+ * right (-x, where the drafts' weapons go), else its left. A hand is a small skin box out at the end of an arm; a body
+ * without one (gloves, a pram's handle) gets a hand at a grown-up's hip. */
+export function handOf(kind: string): [x: number, y: number, z: number] {
+  const hands = (BODIES[kind as AnyKind]?.body ?? []).filter(
+      p => SKINS.has(p[6]) && Math.max(p[0], p[1], p[2]) < 0.14 && Math.abs(p[3]) > 0.12 && p[4] < 1.3,
+    ),
+    right = hands.filter(p => p[3] < 0),
+    [low] = (right.length ? right : hands).toSorted((a, b) => a[4] - b[4]);
+  return low ? [low[3], low[4] - 0.02, low[5]] : [-0.3, 0.85, 0.08];
+}
