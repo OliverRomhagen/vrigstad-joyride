@@ -920,14 +920,20 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?dev, the console opens with §, its keys never move the player, Tab completes, kr and mynt add money, tune set changes a tunable, stars and god work, coords shows where you stand, adopt cat gives you a cat, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
-    page,
-  }) => {
+  // The console test was one, near its CI time limit (#539): each test below loads the page once.
+  test('without ?dev, there is no console and no errors box', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote'); // no dev mode: no console
     expect(await state(page)).toMatchObject({ devcon: false });
     await expect(page.locator('#debug')).toHaveCount(0); // nor the errors box
+  });
+
+  test('with ?dev, the console opens with §, its keys never move the player, and kr, mynt, adopt, enter, tune, stars, god, coords and help work', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?dev');
     await page.locator('#go').click();
     const { x, z } = await state(page);
@@ -985,6 +991,24 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ ownCat: true });
     await expect(page.locator('#pets')).toBeVisible();
     await expect(await run('adopt cat')).toHaveText('You already have a cat, Kisse. Set it free first (P).');
+  });
+
+  test('with ?dev, Tab completes in the console, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    expect(await state(page)).toMatchObject({ devcon: true });
+    const run = async line => {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+      return page.locator('#devcon li').last();
+    };
+    await expect(await run('kr 500')).toHaveText('Wallet: 700 riksdaler.');
+    await run('mynt'); // 200 + 500 + 1 000 kr
+    await expect(page.locator('#kr')).toHaveText('1 700 riksdaler');
     const line = page.locator('#devcon input');
     await page.keyboard.type('ado');
     await page.keyboard.press('Tab'); // completes the name, keeps focus, and shows how to use the command
@@ -1071,7 +1095,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // A test of its own: the console test above is near its time limit in CI, and this one loads the page a second time.
+  // A test of its own: this one loads the page a second time.
   test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
