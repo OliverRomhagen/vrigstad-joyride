@@ -82,7 +82,7 @@ describe('TyreSound', () => {
     });
     expect(player.started[0].at).toEqual([{ x: 20, y: 2.3, z: expect.closeTo(6.3, 6) }]);
 
-    car.slip = 0.33;
+    car.slip = 0.37;
     car.x = 30;
     tyres.update(car, false);
     expect(player.started).toHaveLength(1); // the same voice, followed
@@ -104,7 +104,7 @@ describe('TyreSound', () => {
 
   it('keeps squealing a little under where it started, so it doesn’t stutter at the edge', () => {
     const { player, tyres } = tyresOf();
-    const slide = (skid: number) => volvo({ v: 20, slip: 0.06 + skid * 0.54 });
+    const slide = (skid: number) => volvo({ v: 20, slip: 0.14 + skid * 0.46 });
     tyres.update(slide(0.05), false);
     expect(player.started).toHaveLength(0);
     tyres.update(slide(0.1), false);

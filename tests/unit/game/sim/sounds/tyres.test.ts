@@ -38,8 +38,8 @@ describe('tyreSkid', () => {
   });
 
   it('screams in a slide, whichever way the nose points off the line', () => {
-    expect(tyreSkid(car({ speedMs: 15, slipRad: 0.03 }))).toBe(0);
-    expect(tyreSkid(car({ speedMs: 15, slipRad: 0.33 }))).toBeCloseTo(0.5, 6);
+    expect(tyreSkid(car({ speedMs: 15, slipRad: 0.11 }))).toBe(0); // a firm ordinary curve, gripping
+    expect(tyreSkid(car({ speedMs: 15, slipRad: 0.37 }))).toBeCloseTo(0.5, 6);
     expect(tyreSkid(car({ speedMs: 15, slipRad: -0.9 }))).toBe(1);
     // a drift is held with the brake: the louder of the two is heard
     expect(tyreSkid(car({ speedMs: 15, slipRad: 0.9, braking: true }))).toBe(1);

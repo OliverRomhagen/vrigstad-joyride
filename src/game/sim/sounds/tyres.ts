@@ -13,8 +13,12 @@ const BRAKE_SQUEAL_FROM_MS = 10;
 const BRAKE_SQUEAL_SPAN_MS = 12;
 /** how hard braking in a straight line slides the tyres, as a share of a full slide: a howl under the drift's scream */
 const BRAKE_SKID = 0.4;
-/** a car is sliding sideways from this much slip (rad), and all the way at this much */
-const SLIP_FROM_RAD = 0.06;
+/**
+ * a car is sliding sideways from this much slip (rad), and all the way at this much. A car that grips still holds a
+ * little slip in a turn, its yaw rate over its grip: at full lock that is about 0.11 rad from 30 to 90 km/h, so the
+ * squeal starts past it, or every firm curve whooshes
+ */
+const SLIP_FROM_RAD = 0.14;
 const SLIP_FULL_RAD = 0.6;
 /**
  * the squeal's pitch, as a share of its range: each slide's own character moves it up or down this far, and sliding
