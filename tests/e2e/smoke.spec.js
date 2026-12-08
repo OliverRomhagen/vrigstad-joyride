@@ -362,16 +362,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=webgpu draws with the WebGPU renderer, or its WebGL 2 fallback, without errors', async ({ page }) => {
+  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, and its old lab flag is ignored', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?lab=webgpu');
-    // a renderer that fails to start only warns and the page draws with WebGL, so wait for the lab's own renderer.
+    // a renderer that fails to start only warns and the page draws with WebGLRenderer, so wait for the WebGPU one.
     // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
     // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
       .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
       .toMatch(/^(webgpu|webgl2)$/);
+    expect((await state(page)).lab).toEqual([]); // the flag is no lab any more
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).started).toBe(true);
     await frames(page, 10);
@@ -384,6 +387,8 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/');
     await page.locator('#go').click();
     await page.getByRole('button', { name: 'Menu' }).click();
+    // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
+    await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
     const celShaded = page.getByRole('switch', { name: /Cel-shaded style/ });
     await expect(celShaded).toBeChecked();
@@ -733,6 +738,37 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('M opens the map over the game and M or Esc closes it, and the car does not drive while it is open (#707)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/');
+    await page.locator('#go').click();
+    await keysNow(page, [['keydown', 'KeyM']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
+    expect((await state(page)).mapOpen).toBe(true);
+    expect((await state(page)).paused).toBe(true); // the game pauses while the map is open
+    // a driving key while the map is open does not move the player: the map has the keys
+    const { x } = await state(page);
+    await keysNow(page, [['keydown', 'KeyW']]);
+    await frames(page, 5);
+    expect((await state(page)).x).toBe(x);
+    await keysNow(page, [
+      ['keyup', 'KeyW'],
+      ['keydown', 'KeyM'],
+    ]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(0);
+    expect((await state(page)).mapOpen).toBe(false);
+    // Esc closes it too, and does not open the pause menu on the way
+    await keysNow(page, [['keydown', 'KeyM']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
+    await keysNow(page, [['keydown', 'Escape']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(0);
+    expect((await state(page)).paused).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
@@ -760,15 +796,17 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     await expect.poll(async () => (await state(page)).y).toBe(0);
 
-    await frames(page, 30); // held through a whole hop: one jump per press, no re-hop
-    await page.keyboard.down('Space');
+    // No wait is needed between hops: a press takes off whenever you stand on the ground. Each frame costs about
+    // 0.2 s in software WebGL, so a long wait here pushed this test past its timeout on a slow runner.
+    await frames(page, 2);
+    await page.keyboard.down('Space'); // held through a whole hop: one jump per press, no re-hop
     await expect.poll(async () => (await state(page)).y, { intervals: [30] }).toBeGreaterThan(0.2);
     await expect.poll(async () => (await state(page)).y).toBe(0);
     await frames(page, 10);
     expect(await state(page)).toMatchObject({ y: 0 });
     await page.keyboard.up('Space');
 
-    await frames(page, 30);
+    await frames(page, 2); // a short gap only: the tap's keydown jumps whatever the loop last saw
     await keysNow(page, [
       ['keydown', 'Space'],
       ['keyup', 'Space'],
@@ -1351,6 +1389,12 @@ test.describe('game (WebGL context loss)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/');
     await expectWebGL(page);
+    // the renderer makes the canvas's context and listens for its loss once it has started: a context this test made
+    // and lost before that would be one nobody listens to. Software WebGL has no WebGPU, so this is the WebGL 2
+    // fallback, whose lost context waits for its restore; a lost WebGPU device reloads the page instead
+    await expect
+      .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
+      .toBe('webgl2');
     await page.evaluate(() => {
       window.__lostContextMarker = true;
       const gl =
@@ -1376,9 +1420,15 @@ test.describe('game (WebGL context loss)', () => {
 });
 
 test.describe('map (play/map.html)', () => {
-  test('loads with no console errors and draws the map', async ({ page }, testInfo) => {
+  test('loads with no console errors and draws the map with the WebGPU renderer', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
+    // a renderer that fails to start only warns and the map draws with WebGLRenderer; the WebGPU one says what it draws on
+    // (its WebGL 2 fallback in CI's software rendering)
+    const drawsOn = page.waitForEvent('console', m =>
+      /^WebGPU renderer draws the map on (webgpu|webgl2)\b/.test(m.text()),
+    );
     await page.goto('/play/map.html');
+    await drawsOn;
     await expectWebGL(page);
     // A place label only gets a screen position once a frame has been drawn with the camera.
     await expect(page.locator('#labels .lbl', { hasText: /^Torget$/ })).toHaveAttribute('style', /translate/);

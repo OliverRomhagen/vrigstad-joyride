@@ -31,12 +31,12 @@ export interface ActionsDeps {
   view: ViewState;
   player: PlayerState;
   readonly cars: readonly Car[];
-  places: Pick<Places, 'inside' | 'list'>;
+  places: Pick<Places, 'inside' | 'list' | 'doors'>;
   wanted: Pick<Wanted, 'addStar' | 'police' | 'stars' | 'clear'>;
   health: Health;
   wallet: Wallet;
   commands: Pick<Commands, 'execute'>; // what E runs enter and exit through
-  menuOpen(): boolean; // the menu plate is up: E closes it
+  menuOpen(): boolean; // a screen is open (the menu plate, the garage, the pause menu): E closes the plate, and enter and exit wait
   closeMenu(): void;
   showPlayer(shown: boolean): void; // the player's mesh: hidden while you drive
   nearPlace(): Place | null;
@@ -340,7 +340,7 @@ export class Actions {
   };
   // health at zero: with the police after you it's Gripen!, otherwise you come to at the nearest safehouse, or Torget
   knockedOut = () => {
-    const { player, places, wanted, health, collide, drawHealth, titleCard, sayLater, pickLine } = this.g;
+    const { player, view, places, wanted, health, collide, drawHealth, titleCard, sayLater, pickLine } = this.g;
     if (wanted.stars) {
       const stars = wanted.stars;
       wanted.clear();
@@ -351,6 +351,9 @@ export class Actions {
     this.respawn();
     standAt(player, spot.x, spot.z);
     collide(player, 0.6);
+    // you and the camera face the door, which is behind the spot: the spot is the door's outward normal away, so the door is the other way
+    const door = places.doors[places.list.indexOf(spot as Place)];
+    if (door) view.camYaw = player.h = Math.atan2(-door.nx, door.nz);
     health.hp = HP_MAX;
     drawHealth();
     titleCard(
