@@ -504,6 +504,15 @@ describe('StreetscapeIndex', () => {
     expect(index.surfaceAt(65, 65)).toBe(heightfield.heightAt(65, 65) + roadLiftM(RoadClass.SERVICE));
     expect(index.surfaceAt(77, 72)).toBeNull();
   });
+
+  it('says what the top is laid with: the sidewalk as the layout laid it, a car park’s tarmac, nothing on the road', () => {
+    const z = ROAD_WIDTH_M[RoadClass.STREET] / 2 + CURB_TOP_M + SIDEWALK_RESIDENTIAL_M / 2;
+    const { part, surface } = layout.surface;
+    const sidewalk = surface[part.indexOf(Part.SIDEWALK)];
+    expect(index.laidWithAt(3, z)).toBe(sidewalk);
+    expect(index.laidWithAt(65, 65)).toBe(Surface.ASPHALT);
+    expect(index.laidWithAt(3, 0)).toBeNull();
+  });
 });
 
 describe('streetscape: trees, determinism and disposal', () => {

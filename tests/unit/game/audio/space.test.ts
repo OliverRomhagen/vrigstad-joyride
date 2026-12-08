@@ -87,6 +87,14 @@ describe('Space', () => {
     expect(levelOf(left).gain.target).toBeCloseTo(outside);
     expect((left.to[0] as FakeNode).frequency.target).toBe(1800);
   });
+
+  it('takes the seat into account when the sound starts there', () => {
+    const ctx = fakeContext();
+    const space = new Space();
+    space.inside = true;
+    space.connect(ctx.asContext, ctx.createGain() as unknown as AudioNode);
+    expect((ctx.of('delay')[0].to[0] as FakeNode).frequency.value).toBe(900);
+  });
 });
 
 describe('Mixer and the space', () => {

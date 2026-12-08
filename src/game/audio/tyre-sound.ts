@@ -22,8 +22,6 @@ const AXLE_BEHIND_M = 1.3;
 const AXLE_UP_M = 0.3;
 /** wheels spinning their hardest against the brake squeal at the pitch of a car at this share of its top speed */
 const BURNOUT_PITCH = 0.6;
-/** from the driver's seat the squeal comes through the doors: × this (−6 dB) */
-const INSIDE_SQUEAL = 0.5;
 
 /** What it reads of a car. */
 type TyreCar = Pick<Car, 'type' | 'v' | 'thr' | 'brk' | 'slip' | 'wet' | 'x' | 'z' | 'h' | 'T' | 'mods' | 'limiterOff'>;
@@ -72,7 +70,8 @@ export class TyreSound {
     }
     const { at, shares } = this;
     const top = topSpeedOf(car);
-    shares[GAME_INPUT.SKID] = seat ? skid * INSIDE_SQUEAL : skid;
+    // from the seat the cabin's low-pass dulls it (cabin.ts): the skid stays as it is, as the screech's swell follows it
+    shares[GAME_INPUT.SKID] = skid;
     // the pitch is the wheels' speed over the road: the car's, or in a burnout the wheels' own
     shares[GAME_INPUT.SPEED] = Math.max(
       top > 0 ? Math.min(1, Math.abs(car.v) / top) : 0,

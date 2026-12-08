@@ -83,7 +83,7 @@ export class Space {
       const delay = ctx.createDelay(MAX_DELAY_S);
       const tone = ctx.createBiquadFilter();
       tone.type = 'lowpass';
-      tone.frequency.value = REFLECTION_TONE_HZ;
+      tone.frequency.value = this.isInside ? INSIDE_TONE_HZ : REFLECTION_TONE_HZ;
       const place = ctx.createStereoPanner();
       place.pan.value = pan;
       const level = ctx.createGain();

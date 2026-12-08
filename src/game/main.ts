@@ -31,7 +31,7 @@ import { CoordsLine } from './coords-line';
 import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
 import { BridgeIndex } from '#world/bridges';
 import { BuildingIndex } from '#world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, Surface, type WorldData } from '#world/data';
+import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { clamp, wrap } from '#world/math';
 import { col } from '#world/three-legacy';
@@ -745,9 +745,8 @@ loop.addFrameUpdate(() => {
 });
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused, seat));
 // its tyres squeal as they slide: a drift, a hard stop from speed, flooring it from a standstill (src/game/audio/tyre-sound.ts)
-// what the wheels slide on: a paved patch of the streetscape (a sidewalk, a driveway's mouth, a car park) is hard, else
-// the road you are on, else grass
-const surfaceUnder = (x: number, z: number) => (streetIndex && streetIndex.surfaceAt(x, z) !== null ? Surface.PAVING : roads.surfaceAt(x, z));
+// what the wheels slide on: the streetscape where it is (a sidewalk, a verge, a car park), else the road you are on, else grass
+const surfaceUnder = (x: number, z: number) => streetIndex?.laidWithAt(x, z) ?? roads.surfaceAt(x, z);
 const tyreSound = new TyreSound(sounds, groundAt, surfaceUnder);
 loop.addFrameUpdate(() => tyreSound.update(game.inCar ? game.pcar : null, game.paused, seat));
 
