@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
+import { OWNER_AT } from '#game/skroten';
 import { worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
 import { type DogCar, DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
 import { makeRnd } from '#world/random';
@@ -23,6 +24,7 @@ function yardDog(
     said,
     shoves,
     cars: [] as DogCar[],
+    owner: OWNER_AT as { x: number; z: number }, // Plåt-Pelle, by the hut, where the game has him
   };
   const dog = new YardDog({
     inYard: (x, z) => {
@@ -33,6 +35,9 @@ function yardDog(
     rnd: makeRnd(1),
     get you() {
       return t.you;
+    },
+    get owner() {
+      return t.owner;
     },
     get inCar() {
       return t.inCar;
@@ -86,6 +91,9 @@ describe("Bulten, Skroten's yard dog", () => {
     t.run(STEP_S);
     expect(t.d.dog.mode).toBe(DogMode.GREET);
     expect(t.d.dog.wagging).toBe(true);
+    expect(t.said).toEqual([]); // he trots over first, and barks once he's there
+    t.run(4);
+    expect(Math.hypot(t.d.dog.x - t.you.x, t.d.dog.z - t.you.z)).toBeLessThan(3);
     expect(t.said).toHaveLength(1);
     expect(t.said[0]).toMatch(/^Bulten: /);
     t.run(10);
@@ -96,7 +104,8 @@ describe("Bulten, Skroten's yard dog", () => {
   it('barks at a car you drive up in too', () => {
     const t = yardDog({ inCar: true });
     t.besideDog(10);
-    t.run(STEP_S);
+    t.run(4);
+    expect(t.d.dog.mode).toBe(DogMode.GREET);
     expect(t.said).toHaveLength(1);
   });
 
@@ -114,6 +123,56 @@ describe("Bulten, Skroten's yard dog", () => {
       expect(u >= YARD.uMin && u <= YARD.uMax && v >= 0 && v <= YARD.depth).toBe(true);
       h = t.d.dog.h;
     }
+  });
+
+  it('hears you coming from outside the yard, and trots to the inside of the gate to greet you there', () => {
+    const t = yardDog();
+    Object.assign(t.d.dog, yardToWorld(0, 10));
+    t.place(0, -20); // 30 m off, out on the road
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.GREET);
+    t.run(6);
+    const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
+    expect(Math.abs(u)).toBeLessThan(1);
+    expect(v).toBeGreaterThan(0); // still inside
+    expect(v).toBeLessThan(3);
+    expect(t.said).toHaveLength(1); // and barks once he's there
+  });
+
+  it("doesn't hear you on foot from farther off, but hears a car from there", () => {
+    const t = yardDog();
+    Object.assign(t.d.dog, yardToWorld(0, 10));
+    t.place(0, -30); // 40 m
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.ROAM);
+    t.inCar = true;
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.GREET);
+  });
+
+  it('greets you when you come into the yard, however far off he is in it', () => {
+    const t = yardDog();
+    Object.assign(t.d.dog, yardToWorld(35, 58));
+    t.place(-15, 4); // about 70 m off, past his hearing, but inside
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.GREET);
+  });
+
+  it('spends time by Plåt-Pelle on his rounds, and by you while you are in the yard', () => {
+    const t = yardDog({ canSpeak: false });
+    let byOwner = 0,
+      byYou = 0;
+    for (let n = 0; n < 60 * 600; n++) {
+      t.run(STEP_S);
+      if (Math.hypot(t.d.dog.x - t.owner.x, t.d.dog.z - t.owner.z) < 4) byOwner++;
+    }
+    expect(byOwner / (60 * 600)).toBeGreaterThan(0.1); // a circle of 4 m is under 2 % of the yard
+    t.place(25, 40);
+    for (let n = 0; n < 60 * 600; n++) {
+      t.run(STEP_S);
+      if (Math.hypot(t.d.dog.x - t.you.x, t.d.dog.z - t.you.z) < 4) byYou++;
+    }
+    expect(byYou / (60 * 600)).toBeGreaterThan(0.05); // he shares his company spots between you and Plåt-Pelle
   });
 
   it('can be petted on foot without stars, and sits for it', () => {
@@ -275,7 +334,7 @@ describe('Bulten and what else is being said', () => {
   it('drops a greeting bark that never got said, rather than bark it at the next greeting', () => {
     const t = yardDog({ canSpeak: false });
     t.besideDog(5);
-    t.run(9); // the whole greeting, with a line showing all the while
+    t.run(12); // the whole greeting, trotting over included, with a line showing all the while
     expect(t.d.dog.mode).toBe(DogMode.ROAM);
     t.canSpeak = true;
     t.besideDog(1);
