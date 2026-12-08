@@ -107,6 +107,14 @@ const isLit = (material: THREE.Material): material is LitMaterial =>
 const isSolid = (m: THREE.Material) => !m.transparent && !m.alphaTest;
 const isOpaque = (material: MeshMaterial) => (Array.isArray(material) ? material.every(isSolid) : isSolid(material));
 const isSeenThrough = (m: THREE.Material) => m.transparent;
+// a lit material the renderer draws toon by itself (drawToon in paint-flakes-node.ts), whatever patch it has: the
+// WebGPU renderer ignores a GLSL patch, and the water, the one lit material with one of its own, is drawn by its port
+const isLitType = (material: THREE.Material): material is LitMaterial =>
+  material instanceof THREE.MeshLambertMaterial ||
+  material instanceof THREE.MeshPhongMaterial ||
+  material instanceof THREE.MeshStandardMaterial;
+// the ramp the toon lighting samples, read off the material it draws: three's lit materials don't declare it
+type RampedMaterial = LitMaterial & { gradientMap?: THREE.Texture | null };
 
 export function finishOf(material: THREE.Material): Finish {
   const name = material.name.toLowerCase();
@@ -148,10 +156,12 @@ export function toonGradient(levels: readonly number[] = TOON_LEVELS): THREE.Dat
 }
 
 /**
- * Draws the scene cel-shaded (#206). For the length of a frame it swaps every lit material for a MeshToonMaterial
- * copy and shifts light from the fill to the sun, then puts everything back, so game code keeps owning, animating
- * and disposing its own materials and lights. What a material is made of (maps, vertex colours, sides) is copied
- * once; what the game animates (colour, emissive, opacity) is copied every frame.
+ * Draws the scene cel-shaded (#206), shifting light from the fill to the sun for the length of a frame. With the WebGPU
+ * renderer drawing every lit material toon by itself (`rendererDrawsToon`, #750), each material stays on its mesh and
+ * only gets its finish's ramp, once, the first time it's seen. Otherwise (WebGLRenderer), for the length of a frame it
+ * swaps every lit material for a MeshToonMaterial copy, then puts everything back. Either way game code keeps owning,
+ * animating and disposing its own materials and lights. A copy takes what a material is made of (maps, vertex colours,
+ * sides) once, and what the game animates (colour, emissive, opacity) every frame.
  * Ink lines are the one lasting change: meshes under an object flagged with INK_FLAG get a line child, once.
  * Unlit and custom materials (sky, blob shadows, sparks, markers) are drawn as they are. A lit material with its own
  * shader patch (the water) keeps its material too, but is lit by the shifted lights like everything else.
@@ -179,6 +189,9 @@ export class ToonStyle {
       `#include <project_vertex>\nmvPosition.xyz *= ${(1 - INK_PULL).toFixed(6)};\ngl_Position = projectionMatrix * mvPosition;`,
     );
   };
+  // the WebGPU renderer draws each lit material toon itself, so nothing is swapped: each is only given its ramp, once
+  private readonly rendererDrawsToon: boolean;
+  private readonly ramped = new WeakSet<THREE.Material>();
   private readonly swapped: THREE.Mesh[] = [];
   private readonly originals: MeshMaterial[] = [];
   private readonly lights: THREE.Light[] = [];
@@ -298,6 +311,11 @@ export class ToonStyle {
     else if (object instanceof THREE.DirectionalLight) this.scaleLight(object, TOON_SUN_SCALE);
     if (!(object instanceof THREE.Mesh)) return;
     const material: MeshMaterial = object.material;
+    if (this.rendererDrawsToon) {
+      if (!Array.isArray(material)) this.giveRamp(material);
+      else for (let i = 0; i < material.length; i++) this.giveRamp(material[i]);
+      return;
+    }
     const toon = this.toonFor(material);
     if (toon === material) return;
     this.swapped.push(object);
@@ -311,6 +329,7 @@ export class ToonStyle {
    * language. The lines are made with it from the first, so it's never swapped under them. If making the port throws,
    * the lines keep the GLSL material and are drawn unpulled, as the renderer draws them without a port.
    * `screenInk`: draws the ink in one pass over the screen instead (with the WebGPU renderer), and no mesh gets lines.
+   * `rendererDrawsToon`: the renderer draws every lit material toon by itself (drawToon), so none is swapped.
    */
   constructor(
     private readonly renderer: Renderer,
@@ -318,12 +337,15 @@ export class ToonStyle {
       coarse = false,
       portInk,
       screenInk,
+      rendererDrawsToon = false,
     }: {
       coarse?: boolean;
       portInk?: (glsl: THREE.LineBasicMaterial) => THREE.Material;
       screenInk?: MakeScreenInk;
+      rendererDrawsToon?: boolean;
     } = {},
   ) {
+    this.rendererDrawsToon = rendererDrawsToon;
     this.makeScreenInk = screenInk ?? null;
     const ink = new THREE.LineBasicMaterial({
       color: col(INK_COLOR), // the frames' rims and the board seams draw this colour in sRGB too; colour management is off
@@ -461,6 +483,17 @@ export class ToonStyle {
     toon.visible = material.visible;
     setFlakes(toon, hasFlakes(material)); // a metallic paint sparkles in the toon style too, and stops when resprayed
     return toon;
+  }
+
+  /**
+   * Gives a lit material its finish's ramp, before it's first drawn, for the renderer that draws it toon. Every
+   * material of a kind shares one shader, which samples the ramp of the material it draws, so it's the material's own,
+   * not built into the shader. A material made later, such as a clone, is given its own the first time it's seen.
+   */
+  private giveRamp(material: THREE.Material) {
+    if (this.ramped.has(material) || !isLitType(material)) return;
+    this.ramped.add(material);
+    (material as RampedMaterial).gradientMap = this.gradientFor(finishOf(material));
   }
 
   private gradientFor(finish: Finish): THREE.DataTexture {

@@ -79,6 +79,30 @@ test('each finish draws with its own ramp, shared between materials', () => {
   expect(ramps[3]).toBe(ramps[0]);
 });
 
+test('with the renderer drawing toon, each material stays on its mesh and gets its finish’s ramp once (#750)', () => {
+  const scene = new THREE.Scene(),
+    paint = new THREE.MeshStandardMaterial({ name: 'body paint' }),
+    glass = new THREE.MeshStandardMaterial({ name: 'smoky glass' }),
+    plain = new THREE.MeshBasicMaterial(),
+    meshes = [new THREE.Mesh(box, paint), new THREE.Mesh(box, [glass, plain])];
+  scene.add(...meshes);
+  const renderer = recordingRenderer(scene),
+    style = new ToonStyle(renderer, { rendererDrawsToon: true });
+  style.render(scene, camera);
+  expect(renderer.seen.get(meshes[0])).toBe(paint);
+  expect(renderer.seen.get(meshes[1])).toEqual([glass, plain]);
+  type Ramped = THREE.Material & { gradientMap?: THREE.DataTexture };
+  const ramp = (m: THREE.Material) => Array.from((m as Ramped).gradientMap?.image.data as Uint8Array);
+  expect(ramp(paint)).toEqual([...FINISH_LEVELS.paint]);
+  expect(ramp(glass)).toEqual([...FINISH_LEVELS.glass]);
+  expect((plain as Ramped).gradientMap).toBeUndefined(); // unlit: drawn as it is
+  // given once: a material the game gives a ramp of its own after that keeps it
+  const own = toonGradient([1, 2]);
+  (paint as Ramped).gradientMap = own;
+  style.render(scene, camera);
+  expect((paint as Ramped).gradientMap).toBe(own);
+});
+
 test('the houses get more, finer bands, so two walls at different angles to the sun shade apart (#413)', () => {
   const scene = new THREE.Scene(),
     [house, car] = [HOUSE_SHELLS_MATERIAL, 'body paint'].map(

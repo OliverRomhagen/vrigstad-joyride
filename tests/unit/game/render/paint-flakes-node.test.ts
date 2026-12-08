@@ -1,8 +1,16 @@
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial, MeshToonNodeMaterial, StandardNodeLibrary, type WebGPURenderer } from 'three/webgpu';
+import {
+  MeshLambertNodeMaterial,
+  MeshPhongNodeMaterial,
+  MeshPhysicalNodeMaterial,
+  MeshStandardNodeMaterial,
+  MeshToonNodeMaterial,
+  StandardNodeLibrary,
+  type WebGPURenderer,
+} from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { setFlakes } from '#game/render/paint-flakes';
-import { drawFlakes } from '#game/render/paint-flakes-node';
+import { drawFlakes, drawToon } from '#game/render/paint-flakes-node';
 
 type NodeClass = new () => THREE.Material & { setupLightingModel(): { direct: unknown } };
 
@@ -74,5 +82,52 @@ describe('drawFlakes', () => {
     setFlakes(material, true);
     expect(material.customProgramCacheKey()).not.toBe(plain);
     expect(material.version).toBeGreaterThan(version); // the renderer checks the key again, and converts it again
+  });
+});
+
+describe('drawToon', () => {
+  // the lit types' classes in three r187's library, as the renderer makes it
+  const litLibrary = () =>
+    new Map<string, unknown>([
+      ['MeshLambertMaterial', MeshLambertNodeMaterial],
+      ['MeshPhongMaterial', MeshPhongNodeMaterial],
+      ['MeshStandardMaterial', MeshStandardNodeMaterial],
+      ['MeshPhysicalMaterial', MeshPhysicalNodeMaterial],
+      ['MeshToonMaterial', MeshToonNodeMaterial],
+    ]);
+
+  it('draws every lit material toon, keeping the flakes’ glint, and drawFlakes after it keeps that', () => {
+    const materialNodes = litLibrary(),
+      renderer = { library: { materialNodes } } as unknown as WebGPURenderer;
+    expect(drawToon(renderer)).toBe(true);
+    expect(drawFlakes(renderer)).toBe(true);
+    const classes = materialNodes as Map<string, NodeClass>;
+    for (const material of [
+      new THREE.MeshLambertMaterial(),
+      new THREE.MeshPhongMaterial(),
+      new THREE.MeshStandardMaterial(),
+      new THREE.MeshPhysicalMaterial(),
+      new THREE.MeshToonMaterial(),
+    ])
+      expect(convert(classes, material)).toBeInstanceOf(MeshToonNodeMaterial);
+    const paint = new THREE.MeshStandardMaterial();
+    setFlakes(paint, true);
+    expect(Object.hasOwn(convert(classes, paint).setupLightingModel(), 'direct')).toBe(true);
+  });
+
+  it('finds three’s own lit classes where it replaces them', () => {
+    const { materialNodes } = new StandardNodeLibrary() as unknown as { materialNodes: Map<string, unknown> };
+    for (const [type, own] of litLibrary()) expect(materialNodes.get(type)).toBe(own);
+  });
+
+  it('warns and changes nothing when a lit type isn’t three’s own', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    class Other {}
+    const materialNodes = litLibrary();
+    materialNodes.set('MeshPhongMaterial', Other);
+    expect(drawToon({ library: { materialNodes } } as unknown as WebGPURenderer)).toBe(false);
+    expect(materialNodes.get('MeshStandardMaterial')).toBe(MeshStandardNodeMaterial);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });
