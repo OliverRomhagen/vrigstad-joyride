@@ -15,13 +15,15 @@ export const carDoor = definePatch({
     // the same latch catching, a hair after the hit begins: the edge of one impact
     'close-amp': { kind: KIND.ENVELOPE, delayS: 0.222, attackS: 0.001, holdS: 0.002, releaseS: 0.03, depth: 1.1 },
     thunk: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: 105 }, // the door's mass; its overtones carry on a phone
-    'thunk-bend': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.04, depth: 95 }, // 200 Hz down an octave: a thump
+    // a slight sag as it lands, 117 Hz to 105: a drop of an octave, as before, was heard as a plop, a drop into water
+    'thunk-bend': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.04, depth: 12 },
     'thunk-level': { kind: KIND.GAIN, gain: 0 },
-    'thunk-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.002, holdS: 0.015, releaseS: 0.12, depth: 0.8 },
+    // short and under the panel's noise: a low tone left to ring is a plop too, where noise is a thud
+    'thunk-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.002, holdS: 0.01, releaseS: 0.06, depth: 0.55 },
     'thunk-grit': { kind: KIND.SHAPER, drive: 0.05 }, // thickens the peak only; past 0.1 it buzzes
     'body-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 220, q: 0.9 }, // the panel's "dub"
     'body-level': { kind: KIND.GAIN, gain: 0 },
-    'body-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.07, depth: 2.2 },
+    'body-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.09, depth: 2.4 },
   },
   wires: [
     { from: 'noise', to: 'latch-band' },

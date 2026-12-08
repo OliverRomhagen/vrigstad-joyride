@@ -203,7 +203,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       'crackle-level': { kind: KIND.GAIN, gain: 1 },
       // The starter motor, while the key is turned: built on the engine's own firing ramp, so each compression it
       // labours against is one of the engine's own, in step. A grind that never stops (the motor keeps turning between
-      // compressions), a whine that sags as each one loads it, and a body felt through the floor. A whine whose pitch
+      // compressions) and a body felt through the floor. A tone of its own whose pitch
       // and level never moved was heard as a beep
       starter: {
         kind: KIND.INPUT,
@@ -220,13 +220,6 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       'grind-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 1.5 },
       'grind-depth': { kind: KIND.GAIN, gain: 0.65 },
       grind: { kind: KIND.GAIN, gain: 0.35 },
-      whine: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, frequencyHz: 520 },
-      // ±16 Hz with the ramp, in two steps as a gain goes no higher than 4: lowest just as a compression lets go,
-      // climbing as the motor frees
-      'whine-sag': { kind: KIND.GAIN, gain: 4 },
-      'whine-sag-hz': { kind: KIND.GAIN, gain: 4 },
-      'whine-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1040, q: 3 },
-      'whine-level': { kind: KIND.GAIN, gain: 0.32 }, // 10 dB under the grind
       'starter-thud': { kind: KIND.NOISE, colour: NOISE.BROWN },
       'starter-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 180, q: 1 },
       'starter-body-depth': { kind: KIND.GAIN, gain: 0.9 },
@@ -327,12 +320,6 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       { from: 'starter-load', to: 'grind-depth' },
       { from: 'grind-depth', to: 'grind', knob: KNOB.GAIN },
       { from: 'grind', to: 'starter-level' },
-      { from: 'ramp', to: 'whine-sag' },
-      { from: 'whine-sag', to: 'whine-sag-hz' },
-      { from: 'whine-sag-hz', to: 'whine', knob: KNOB.FREQUENCY_HZ },
-      { from: 'whine', to: 'whine-band' },
-      { from: 'whine-band', to: 'whine-level' },
-      { from: 'whine-level', to: 'starter-level' },
       { from: 'starter-thud', to: 'starter-band' },
       { from: 'starter-band', to: 'starter-body' },
       { from: 'starter-load', to: 'starter-body-depth' },
