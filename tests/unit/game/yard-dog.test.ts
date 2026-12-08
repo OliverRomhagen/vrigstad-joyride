@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CAT_DOG_PALS } from '#game/cats';
 import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
 import { worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
 import { type DogCar, DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
@@ -13,7 +14,10 @@ function yardDog(
 ) {
   const you = yardToWorld(o.u ?? 0, o.v ?? -40),
     said: string[] = [],
-    shoves: { dx: number; dz: number; hp: number }[] = [];
+    shoves: { dx: number; dz: number; hp: number }[] = [],
+    scares: { x: number; z: number }[] = [],
+    plays: boolean[] = [],
+    meetings: boolean[] = [];
   const t = {
     you,
     stars: o.stars ?? 0,
@@ -23,6 +27,10 @@ function yardDog(
     said,
     shoves,
     cars: [] as DogCar[],
+    cat: null as { x: number; z: number; name: string; dogPals: number } | null,
+    scares,
+    plays,
+    meetings,
   };
   const dog = new YardDog({
     inYard: (x, z) => {
@@ -49,6 +57,15 @@ function yardDog(
     get cars() {
       return t.cars;
     },
+    get cat() {
+      return t.cat;
+    },
+    metCat: good => {
+      meetings.push(good);
+      if (t.cat && t.cat.dogPals < CAT_DOG_PALS) t.cat.dogPals = good ? t.cat.dogPals + 1 : 0; // as the colony counts
+    },
+    scareCat: from => void scares.push({ x: from.x, z: from.z }),
+    playCat: (_from, chasing) => void plays.push(chasing),
     toast: msg => void said.push(msg),
     shove: (dx, dz, hp) => {
       shoves.push({ dx, dz, hp });
@@ -347,5 +364,113 @@ describe('closing time sends Bulten', () => {
     c.update(12);
     expect(said).toHaveLength(LEAVE_LINES.length);
     expect(c.sendsDog).toBe(true);
+  });
+});
+
+describe('Bulten and your cat', () => {
+  // you and your cat by the gate inside the yard, where he notices it
+  const withCat = (o: Parameters<typeof yardDog>[0] = {}) => {
+    const t = yardDog({ u: 0, v: 3, ...o });
+    t.cat = { ...yardToWorld(1, 3), name: 'Misse', dogPals: 0 };
+    return t;
+  };
+  const CAT_MODES: number[] = [DogMode.CAT, DogMode.SNIFF, DogMode.PLAY];
+  // runs until he meets the cat, and returns the mode the meeting puts him in
+  const nextMeeting = (t: ReturnType<typeof withCat>) => {
+    for (let i = 0; i < 60 * 40; i++) {
+      t.run(STEP_S);
+      if (CAT_MODES.includes(t.d.dog.mode)) return t.d.dog.mode;
+    }
+    throw new Error('never met the cat');
+  };
+  // and then until the meeting is over
+  const endMeeting = (t: ReturnType<typeof withCat>) => {
+    for (let i = 0; i < 60 * 20 && CAT_MODES.includes(t.d.dog.mode); i++) t.run(STEP_S);
+    expect(CAT_MODES).not.toContain(t.d.dog.mode);
+  };
+
+  it('barks at it and scares it on a bad meeting, sniffs it on a good one, and counts them as the colony does', () => {
+    const t = withCat();
+    const seen = new Set<number>();
+    for (let n = 0; n < 12 && t.cat!.dogPals < CAT_DOG_PALS; n++) {
+      const before = t.scares.length,
+        mode = nextMeeting(t);
+      seen.add(mode);
+      let closest = Infinity;
+      for (let s = 0; s < 60 * 8 && t.d.dog.mode === mode; s++) {
+        t.run(STEP_S);
+        closest = Math.min(closest, Math.hypot(t.cat!.x - t.d.dog.x, t.cat!.z - t.d.dog.z));
+      }
+      if (mode === DogMode.CAT) {
+        expect(t.meetings.at(-1)).toBe(false);
+        expect(t.scares.length).toBeGreaterThan(before); // each bark at it scares it
+        expect(t.cat!.dogPals).toBe(0);
+      } else if (mode === DogMode.SNIFF) {
+        expect(t.meetings.at(-1)).toBe(true);
+        expect(t.scares.length).toBe(before);
+        expect(closest).toBeLessThan(1.15); // nose to nose
+      }
+      endMeeting(t);
+    }
+    expect(seen).toContain(DogMode.CAT);
+    expect(seen).toContain(DogMode.SNIFF);
+  });
+
+  it('plays with it once they are friends: the meeting that makes them friends, and every one after', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS - 1;
+    let mode = nextMeeting(t);
+    while (mode !== DogMode.PLAY) {
+      endMeeting(t);
+      t.cat!.dogPals = CAT_DOG_PALS - 1;
+      mode = nextMeeting(t);
+    }
+    expect(t.said).toContain('”Nämen titta! Misse å Bulten ä kompisar nu!”');
+    t.scares.length = 0; // from the bad meetings before
+    t.run(6);
+    expect(t.plays).toContain(true); // he chases it
+    expect(t.plays).toContain(false); // and it him
+    expect(t.d.dog.wagging).toBe(true);
+    expect(t.scares).toEqual([]);
+    endMeeting(t);
+    expect(nextMeeting(t)).toBe(DogMode.PLAY); // friends stay friends: no roll, no count
+  });
+
+  it('leaves it be for a while after a meeting', () => {
+    const t = withCat();
+    nextMeeting(t);
+    endMeeting(t);
+    t.run(10);
+    expect(CAT_MODES).not.toContain(t.d.dog.mode);
+  });
+
+  it('with stars, is after you, not your cat', () => {
+    const t = withCat({ stars: 1 });
+    t.run(3);
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+    expect(t.meetings).toEqual([]);
+  });
+
+  it("doesn't notice a cat that isn't out, nor one far off outside the yard", () => {
+    const t = yardDog({ u: 0, v: -40 });
+    t.run(20);
+    expect(t.meetings).toEqual([]);
+    t.cat = { ...yardToWorld(0, -40), name: 'Misse', dogPals: 0 };
+    t.run(20);
+    expect(t.meetings).toEqual([]);
+  });
+
+  it('dashes at it, but never out of the yard after it', () => {
+    const t = withCat();
+    for (let i = 0; i < 6; i++) {
+      t.cat = { ...yardToWorld(1, 3), name: 'Misse', dogPals: 0 };
+      nextMeeting(t);
+      Object.assign(t.cat, yardToWorld(0, -3)); // then it slips out of the gate
+      for (let s = 0; s < 60 * 7; s++) {
+        t.run(STEP_S);
+        expect(worldToYard(t.d.dog.x, t.d.dog.z).v).toBeGreaterThanOrEqual(0);
+      }
+      endMeeting(t);
+    }
   });
 });

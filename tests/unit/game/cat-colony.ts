@@ -67,6 +67,8 @@ function stray(over: Partial<Cat> = {}): Cat {
     pets: 0,
     owned: false,
     name: 'Kisse',
+    dogPals: 0,
+    dog: { x: 0, z: 0, s: 0, chasing: false },
     ...over,
   };
 }

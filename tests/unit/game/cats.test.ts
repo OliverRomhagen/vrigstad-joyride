@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CAT_COLS, type Cat, type CatCar, type CatColony, canTend, catParts, seatOnGround } from '#game/cats';
+import { CarMode } from '#game/cars';
+import {
+  CAT_COLS,
+  CAT_DOG_PALS,
+  type Cat,
+  type CatCar,
+  type CatColony,
+  canTend,
+  catParts,
+  dogFriends,
+  seatOnGround,
+} from '#game/cats';
 import { type CollideStub, colony, run } from './cat-colony';
 
 // pets until the cat asks to be adopted; returns how many tries it took
@@ -564,5 +575,120 @@ describe('seatOnGround', () => {
     seatOnGround({ x: 0, z: 0, h: Math.PI / 2 }, { x: 0.35, z: 1.5 }, at);
     expect(at.x).toBeCloseTo(-1.5);
     expect(at.z).toBeCloseTo(0.35);
+  });
+});
+
+describe('your cat and Bulten', () => {
+  const DOG = { x: 6, z: 0 }; // he barks from 6 m east of you
+  // you at the origin with your own cat beside you, settled
+  const yours = () => {
+    const t = colony();
+    t.c.adopt(t.cat);
+    run(t.c, t.player, 1);
+    return t;
+  };
+
+  it('bolts from him, crouches behind you, or hides in a parked car, and each happens', () => {
+    const seen = new Set<string>();
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && seen.size < 3; i++) {
+      t.c.scare(DOG);
+      seen.add(t.cat.state === 'hop' ? 'car' : t.cat.state);
+      run(t.c, t.player, 10); // quiet again: it comes back
+      expect(t.cat.ride).toBe(null);
+      expect(t.cat.state).not.toBe('cower');
+    }
+    expect([...seen].sort()).toEqual(['car', 'cower', 'flee']);
+  });
+
+  it('crouches on your far side from him while he barks, and gets up once he has been quiet a while', () => {
+    const t = yours();
+    for (let i = 0; i < 40 && t.cat.state !== 'cower'; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    expect(t.cat.state).toBe('cower');
+    for (let s = 0; s < 3; s++) {
+      run(t.c, t.player, 1);
+      t.c.scare(DOG); // he keeps on
+    }
+    expect(t.cat.x).toBeLessThan(-0.4); // behind you, away from him
+    expect(t.cat.speed).toBe(0);
+    run(t.c, t.player, 5);
+    expect(t.cat.state).not.toBe('cower');
+  });
+
+  it('stays hidden in the car while scared, then hops out and follows you again', () => {
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && t.cat.state !== 'hop'; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    run(t.c, t.player, 1);
+    expect(t.cat.ride).toBe(car);
+    run(t.c, t.player, 2);
+    expect(t.cat.ride).toBe(car);
+    run(t.c, t.player, 4);
+    expect(t.cat.ride).toBe(null);
+  });
+
+  it("doesn't hide in a car someone drives", () => {
+    const t = yours();
+    t.drive.cars.push({ type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.AI });
+    for (let i = 0; i < 30; i++) {
+      t.c.scare(DOG);
+      expect(t.cat.state).not.toBe('hop');
+      run(t.c, t.player, 10);
+    }
+  });
+
+  it('a stray, and a cat at home, are left alone', () => {
+    const t = colony();
+    t.c.scare(DOG);
+    expect(t.cat.state).toBe('sit');
+    t.c.adopt(t.cat);
+    t.c.sendHome();
+    t.c.scare(DOG);
+    expect(t.cat.dog.s).toBe(0);
+  });
+
+  it('counts good meetings in a row towards being friends, a bad one starts over, and friends stay friends', () => {
+    const t = yours();
+    t.c.metDog(true);
+    t.c.metDog(true);
+    t.c.metDog(false);
+    expect(t.cat.dogPals).toBe(0);
+    for (let i = 0; i < CAT_DOG_PALS; i++) t.c.metDog(true);
+    expect(dogFriends(t.cat)).toBe(true);
+    t.c.metDog(false);
+    expect(dogFriends(t.cat)).toBe(true);
+  });
+
+  it('plays tag: runs from him on his turn, and goes for him and pounces on its own', () => {
+    const t = yours(),
+      at = { ...DOG, x: 2 };
+    t.c.playDog(at, true);
+    run(t.c, t.player, 0.1);
+    expect(t.cat.state).toBe('romp');
+    const from = Math.hypot(t.cat.x - at.x, t.cat.z - at.z);
+    for (let i = 0; i < 30; i++) {
+      t.c.playDog(at, true);
+      run(t.c, t.player, 1 / 30);
+    }
+    expect(Math.hypot(t.cat.x - at.x, t.cat.z - at.z)).toBeGreaterThan(from + 2);
+    let pounced = false;
+    for (let i = 0; i < 90; i++) {
+      t.c.playDog(at, false);
+      run(t.c, t.player, 1 / 30);
+      if (t.cat.state === 'hop') pounced = true;
+    }
+    expect(pounced).toBe(true);
+    expect(Math.hypot(t.cat.x - at.x, t.cat.z - at.z)).toBeLessThan(2);
+    run(t.c, t.player, 1); // he stopped playing
+    expect(t.cat.state).not.toBe('romp');
   });
 });
