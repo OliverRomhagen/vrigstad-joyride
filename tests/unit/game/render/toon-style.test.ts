@@ -305,7 +305,7 @@ test('ink lines stay on far-off parts of a mesh, and are pulled towards the came
   );
 });
 
-test('with a port for the ink (?lab=webgpu), every line is drawn with it, and Outlines still switch it', () => {
+test('with a port for the ink (the WebGPU renderer), every line is drawn with it, and Outlines still switch it', () => {
   const scene = new THREE.Scene(),
     crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial());
   crate.userData[INK_FLAG] = true;

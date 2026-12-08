@@ -36,7 +36,7 @@ export interface TestHookDeps {
   readonly remotePlayers: number; // other players shown (lab: multiplayer)
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
-  readonly webgpu: GpuBackend | null; // ?lab=webgpu once its renderer has started: 'webgpu' or 'webgl2', the backend it draws on
+  readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly stars: number;
   readonly cats: number;
