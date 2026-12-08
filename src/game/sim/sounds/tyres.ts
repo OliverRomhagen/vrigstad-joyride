@@ -180,7 +180,8 @@ export const tyres = definePatch({
     shriek: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 10 },
     'shriek-level': { kind: KIND.GAIN, gain: 0.6 },
     screech: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3200, q: 18 },
-    'screech-level': { kind: KIND.GAIN, gain: 0.55 },
+    // a thin tone where the ear is keenest (about 3 kHz): it sounds louder than it measures
+    'screech-level': { kind: KIND.GAIN, gain: 0.35 },
     'screech-edge': { kind: KIND.GAIN, gain: 0 },
     scrub: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 320, q: 0.9 },
     // less of the 2-3 kHz the ear is keenest on, more of the broad scrub, which the ear places out at the car
