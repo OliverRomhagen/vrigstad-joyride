@@ -77,6 +77,12 @@ export const GAME_INPUT = {
   DAMAGE: 'damage',
   /** how hard the tyres are sliding (tyres.ts) */
   SKID: 'skid',
+  /** what the tyres slide on, a share each, so a car on an edge hears both (tyres.ts): a road's hard top, */
+  HARD: 'hard',
+  /** loose gravel or sand, */
+  GRAVEL: 'gravel',
+  /** or grass, the open ground off the roads */
+  GRASS: 'grass',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 

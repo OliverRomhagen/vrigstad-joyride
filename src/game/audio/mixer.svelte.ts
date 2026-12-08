@@ -3,6 +3,7 @@
 // console, the studio). The mixer is a plain object, not Svelte context: the game loop reaches it outside any
 // component. It holds its values before there is an audio context, and makes its nodes when it is given one.
 import { BUS, type Bus } from '#game/sim/sounds/patch';
+import { Cabin } from './cabin';
 import { Space } from './space';
 
 /** a volume moved while sound plays glides with this time constant (s), so a slider drag doesn't click */
@@ -63,10 +64,12 @@ export class Mixer {
   };
   /** where the world's buses are heard: everything but the menus comes back off the houses near you */
   readonly space = new Space();
+  /** the driver's seat: the world through the car's body, ahead of the space */
+  readonly cabin = new Cabin();
   private inputByBus: Record<Bus, GainNode> | null = null;
 
   /**
-   * Makes the nodes in `ctx`: the world's buses through the space into the master, the menus' straight into it, and
+   * Makes the nodes in `ctx`: the world's buses through the cabin and the space into the master, the menus' straight into it, and
    * the master through the limiter to the speakers.
    */
   connect(ctx: BaseAudioContext) {
@@ -79,10 +82,19 @@ export class Mixer {
     limiter.connect(ctx.destination);
     const master = this.master.connect(ctx, limiter);
     const inputs = {} as Record<Bus, GainNode>;
-    const world = this.space.connect(ctx, master);
+    const world = this.cabin.connect(ctx, this.space.connect(ctx, master));
     // the menus are no place in the village: they play straight into the master
     for (const bus of Object.values(BUS)) inputs[bus] = this.buses[bus].connect(ctx, bus === BUS.UI ? master : world);
     this.inputByBus = inputs;
+  }
+
+  /** Whether the ears are in the driver's seat: the world duller through the body, and the houses' echoes fainter. */
+  get inside(): boolean {
+    return this.cabin.inside;
+  }
+  set inside(on: boolean) {
+    this.cabin.inside = on;
+    this.space.inside = on;
   }
 
   /** Where a voice on `bus` plays into. Only once `connect` has made the nodes. */

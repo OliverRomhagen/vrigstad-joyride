@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
-import { burnout, type Sliding, tyreSkid, tyres } from '#game/sim/sounds/tyres';
+import { burnout, type Sliding, TyreGround, tyreGround, tyreSkid, tyres } from '#game/sim/sounds/tyres';
+import { Surface } from '#world/data';
 
 const car = (more: Partial<Sliding> = {}): Sliding => ({
   speedMs: 0,
@@ -51,5 +52,16 @@ describe('tyreSkid', () => {
 describe('the tyres’ patch', () => {
   it('passes the checker', () => {
     expect(checkPatch(tyres)).toEqual([]);
+  });
+
+  it('hears a hard top sing, gravel and sand crunch, and grass swish', () => {
+    expect([Surface.ASPHALT, Surface.CONCRETE, Surface.PAVING, Surface.UNKNOWN].map(tyreGround)).toEqual([
+      TyreGround.HARD,
+      TyreGround.HARD,
+      TyreGround.HARD,
+      TyreGround.HARD,
+    ]);
+    expect([Surface.GRAVEL, Surface.UNPAVED].map(tyreGround)).toEqual([TyreGround.GRAVEL, TyreGround.GRAVEL]);
+    expect(tyreGround(Surface.GRASS)).toBe(TyreGround.GRASS);
   });
 });

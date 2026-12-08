@@ -291,8 +291,9 @@ describe('Mixer', () => {
     const master = ctx.of('gain').find(n => n.to.includes(limiter)) as FakeNode;
     expect(master.gain.value).toBe(0.7);
     const engine = mixer.input(BUS.ENGINE) as unknown as FakeNode;
-    // by way of the space, which the world's buses are heard in (space.test.ts)
-    expect((engine.to[0] as FakeNode).to.includes(master)).toBe(true);
+    // by way of the cabin and the space, which the world's buses are heard in (space.test.ts)
+    const space = (((engine.to[0] as FakeNode).to[0] as FakeNode).to[0] as FakeNode).to[0] as FakeNode;
+    expect(space.to.includes(master)).toBe(true);
     expect(engine.gain.value).toBe(0.5);
     expect((mixer.input(BUS.VOICE) as unknown as FakeNode).gain.value).toBe(0);
   });

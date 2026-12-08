@@ -13,8 +13,13 @@ import type { InputShares } from './voice';
 /** How long `sound play` lets a loop run when no time is given (s). */
 const LOOP_PLAY_S = 3;
 const LOOP_PLAY_MAX_S = 60;
-/** A loop played from the console has no car to follow: every input sits in the middle. */
-const MIDDLE: InputShares = Object.fromEntries(Object.values(GAME_INPUT).map(input => [input, 0.5]));
+/** A loop played from the console has no car to follow: every input sits in the middle, and the tyres on a road. */
+const MIDDLE: InputShares = {
+  ...Object.fromEntries(Object.values(GAME_INPUT).map(input => [input, 0.5])),
+  [GAME_INPUT.HARD]: 1,
+  [GAME_INPUT.GRAVEL]: 0,
+  [GAME_INPUT.GRASS]: 0,
+};
 
 /** Why `sound` refused, for code that matches on it. */
 export const SOUND_REFUSAL = {

@@ -64,7 +64,17 @@ describe('sound command', () => {
     expect(played[0]).toEqual({ id: 'click', shares: undefined, stopped: false });
 
     expect(c.run('sound play hum')).toBe('Playing hum for 3 s.');
-    expect(played[1].shares).toEqual({ revs: 0.5, throttle: 0.5, speed: 0.5, damage: 0.5, skid: 0.5 });
+    // and the tyres on a road
+    expect(played[1].shares).toEqual({
+      revs: 0.5,
+      throttle: 0.5,
+      speed: 0.5,
+      damage: 0.5,
+      skid: 0.5,
+      hard: 1,
+      gravel: 0,
+      grass: 0,
+    });
     vi.advanceTimersByTime(2900);
     expect(played[1].stopped).toBe(false);
     vi.advanceTimersByTime(200);

@@ -31,7 +31,7 @@ import { CoordsLine } from './coords-line';
 import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
 import { BridgeIndex } from '#world/bridges';
 import { BuildingIndex } from '#world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
+import { ROAD_WIDTH_M as ROAD_W, Surface, type WorldData } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { clamp, wrap } from '#world/math';
 import { col } from '#world/three-legacy';
@@ -730,7 +730,9 @@ const engineSound = new EngineSound(sounds, mixer, groundAt);
 // them flat, to hear what a place adds, and ?place=hrtf as a head hears them (src/game/audio/place.ts).
 { const place = new URLSearchParams(location.search).get('place'); sounds.placing = place === PlaceSetting.OFF || place === PlaceSetting.HRTF ? place : null; }
 const _look = new THREE.Vector3();
-loop.addFrameUpdate(() => { camera.getWorldDirection(_look); sounds.ears.set(camera.position.x, camera.position.y, camera.position.z, _look.x, _look.y, _look.z); });
+// in the driver's seat (?lab=cockpit) the world is heard through the car's body, and your car's own sounds at the ears
+let seat: THREE.Vector3 | null = null;
+loop.addFrameUpdate(() => { seat = game.inCar && cockpit?.inside ? camera.position : null; mixer.inside = seat !== null; camera.getWorldDirection(_look); sounds.ears.set(camera.position.x, camera.position.y, camera.position.z, _look.x, _look.y, _look.z); });
 // The space the world's sounds are heard in: the nearest house on either side of you, left and right as the camera looks
 // (its view along the ground, so the driver's seat, off the car's middle, hears the same sides), a few times a second. ?space=off plays the mix dry, to hear what the houses add.
 mixer.space.enabled = new URLSearchParams(location.search).get('space') !== SpaceSetting.OFF;
@@ -741,10 +743,13 @@ loop.addFrameUpdate(() => {
   const at = game.inCar && game.pcar ? game.pcar : player, fx = _look.x, fz = _look.z, len = Math.hypot(fx, fz) || 1;
   mixer.space.set(wallsBeside(buildings, at.x, at.z, fx / len, fz / len, SPACE_RANGE_M, wallsNow));
 });
-loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused));
+loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused, seat));
 // its tyres squeal as they slide: a drift, a hard stop from speed, flooring it from a standstill (src/game/audio/tyre-sound.ts)
-const tyreSound = new TyreSound(sounds, groundAt);
-loop.addFrameUpdate(() => tyreSound.update(game.inCar ? game.pcar : null, game.paused));
+// what the wheels slide on: a paved patch of the streetscape (a sidewalk, a driveway's mouth, a car park) is hard, else
+// the road you are on, else grass
+const surfaceUnder = (x: number, z: number) => (streetIndex && streetIndex.surfaceAt(x, z) !== null ? Surface.PAVING : roads.surfaceAt(x, z));
+const tyreSound = new TyreSound(sounds, groundAt, surfaceUnder);
+loop.addFrameUpdate(() => tyreSound.update(game.inCar ? game.pcar : null, game.paused, seat));
 
 loop.start();
 

@@ -4,8 +4,9 @@
 import type { Car } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { TYRES } from '#game/sim/sounds/library';
-import { burnout, type Sliding, tyreSkid } from '#game/sim/sounds/tyres';
+import { burnout, type Sliding, TyreGround, tyreGround, tyreSkid } from '#game/sim/sounds/tyres';
 import { topSpeedOf } from '#game/sim/upgrades';
+import type { Surface } from '#world/data';
 import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
@@ -21,6 +22,8 @@ const AXLE_BEHIND_M = 1.3;
 const AXLE_UP_M = 0.3;
 /** wheels spinning their hardest against the brake squeal at the pitch of a car at this share of its top speed */
 const BURNOUT_PITCH = 0.6;
+/** from the driver's seat the squeal comes through the doors: × this (−6 dB) */
+const INSIDE_SQUEAL = 0.5;
 
 /** What it reads of a car. */
 type TyreCar = Pick<Car, 'type' | 'v' | 'thr' | 'brk' | 'slip' | 'wet' | 'x' | 'z' | 'h' | 'T' | 'mods' | 'limiterOff'>;
@@ -30,16 +33,27 @@ export class TyreSound {
   private retryIn = 0;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false };
-  private readonly shares: InputShares = { [GAME_INPUT.SKID]: 0, [GAME_INPUT.SPEED]: 0 };
+  private readonly shares: InputShares = {
+    [GAME_INPUT.SKID]: 0,
+    [GAME_INPUT.SPEED]: 0,
+    [GAME_INPUT.HARD]: 1,
+    [GAME_INPUT.GRAVEL]: 0,
+    [GAME_INPUT.GRASS]: 0,
+  };
 
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
     /** the ground's height at (x, z), in metres */
     private readonly groundAt: (x: number, z: number) => number,
+    /** what the ground at (x, z) is laid with */
+    private readonly surfaceAt: (x: number, z: number) => Surface,
   ) {}
 
-  /** Once a frame: `car` is the one being driven, or null on foot. Nothing slides under the pause menu. */
-  update(car: TyreCar | null, paused: boolean) {
+  /**
+   * Once a frame: `car` is the one being driven, or null on foot. Nothing slides under the pause menu. `seat` is where
+   * the ears sit in the driver's seat, or null outside: in there the squeal is heard through the body, at the ears.
+   */
+  update(car: TyreCar | null, paused: boolean, seat: Readonly<WorldPoint> | null = null) {
     const { sliding } = this;
     if (car) {
       sliding.speedMs = car.v;
@@ -58,15 +72,28 @@ export class TyreSound {
     }
     const { at, shares } = this;
     const top = topSpeedOf(car);
-    shares[GAME_INPUT.SKID] = skid;
+    shares[GAME_INPUT.SKID] = seat ? skid * INSIDE_SQUEAL : skid;
     // the pitch is the wheels' speed over the road: the car's, or in a burnout the wheels' own
     shares[GAME_INPUT.SPEED] = Math.max(
       top > 0 ? Math.min(1, Math.abs(car.v) / top) : 0,
       BURNOUT_PITCH * burnout(sliding),
     );
-    at.x = car.x - Math.sin(car.h) * AXLE_BEHIND_M;
-    at.z = car.z + Math.cos(car.h) * AXLE_BEHIND_M;
-    at.y = this.groundAt(car.x, car.z) + AXLE_UP_M;
+    // what the rear wheels slide on: the voice blends a change over a tenth of a second
+    const axleX = car.x - Math.sin(car.h) * AXLE_BEHIND_M;
+    const axleZ = car.z + Math.cos(car.h) * AXLE_BEHIND_M;
+    const ground = tyreGround(this.surfaceAt(axleX, axleZ));
+    shares[GAME_INPUT.HARD] = ground === TyreGround.HARD ? 1 : 0;
+    shares[GAME_INPUT.GRAVEL] = ground === TyreGround.GRAVEL ? 1 : 0;
+    shares[GAME_INPUT.GRASS] = ground === TyreGround.GRASS ? 1 : 0;
+    if (seat) {
+      at.x = seat.x;
+      at.y = seat.y;
+      at.z = seat.z;
+    } else {
+      at.x = axleX;
+      at.z = axleZ;
+      at.y = this.groundAt(car.x, car.z) + AXLE_UP_M;
+    }
     if (this.voice) {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);

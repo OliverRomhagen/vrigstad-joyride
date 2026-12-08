@@ -6,6 +6,7 @@ import type { InputShares } from '#game/audio/voice';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { noMods } from '#game/sim/upgrades';
 import { specFor } from '#game/sim/vehicle-spec';
+import { Surface } from '#world/data';
 
 // a stub player: it starts what it is asked for, and remembers what each voice was given
 function stubPlayer() {
@@ -48,8 +49,14 @@ const volvo = (more: { v?: number; thr?: number; brk?: boolean; slip?: number; w
 
 function tyresOf() {
   const player = stubPlayer();
+  // asphalt, unless a test lays something else; where it was last asked for
+  const ground = { surface: Surface.ASPHALT as Surface, askedAt: [0, 0] };
+  const surfaceAt = (x: number, z: number) => {
+    ground.askedAt = [x, z];
+    return ground.surface;
+  };
   // ground that rises to the east, so a height says where it was asked for
-  return { player, tyres: new TyreSound(player, x => x / 10) };
+  return { player, ground, tyres: new TyreSound(player, x => x / 10, surfaceAt) };
 }
 
 describe('TyreSound', () => {
@@ -62,7 +69,7 @@ describe('TyreSound', () => {
     car.slip = 0.9;
     tyres.update(car, false);
     expect(player.started.map(v => v.id)).toEqual(['tyres']);
-    expect(player.started[0].shares[0]).toEqual({
+    expect(player.started[0].shares[0]).toMatchObject({
       [GAME_INPUT.SKID]: 1,
       [GAME_INPUT.SPEED]: expect.closeTo(20 / specFor('volvo').max, 6),
     });
@@ -85,7 +92,7 @@ describe('TyreSound', () => {
     tyres.update(volvo({ thr: 1 }), false);
     expect(player.started).toEqual([]); // floored without the brake
     tyres.update(volvo({ thr: 1, brk: true }), false);
-    expect(player.started[0].shares[0]).toEqual({ [GAME_INPUT.SKID]: 1, [GAME_INPUT.SPEED]: 0.6 });
+    expect(player.started[0].shares[0]).toMatchObject({ [GAME_INPUT.SKID]: 1, [GAME_INPUT.SPEED]: 0.6 });
   });
 
   it('keeps squealing a little under where it started, so it doesn’t stutter at the edge', () => {
@@ -129,12 +136,44 @@ describe('TyreSound', () => {
         return null;
       },
     };
-    const tyres = new TyreSound(refusing, () => 0);
+    const tyres = new TyreSound(
+      refusing,
+      () => 0,
+      () => Surface.ASPHALT,
+    );
     const car = volvo({ v: 20, slip: 0.9 });
     for (let frame = 0; frame < 30; frame++) tyres.update(car, false);
     expect(asked).toBe(1);
     tyres.update(car, false);
     expect(asked).toBe(2);
     expect(player.started).toEqual([]);
+  });
+
+  it('tells the ground under the rear wheels: a road sings, gravel and grass have a sound of their own', () => {
+    const { player, ground, tyres } = tyresOf();
+    const car = volvo({ v: 20, slip: 0.9 });
+    tyres.update(car, false);
+    expect(ground.askedAt[0]).toBeCloseTo(20);
+    expect(ground.askedAt[1]).toBeCloseTo(5 + 1.3); // the rear axle, behind a car facing north
+    const last = () => player.started[0].shares.at(-1) as InputShares;
+    expect([last()[GAME_INPUT.HARD], last()[GAME_INPUT.GRAVEL], last()[GAME_INPUT.GRASS]]).toEqual([1, 0, 0]);
+    ground.surface = Surface.UNPAVED; // a sandy path crunches as gravel does
+    tyres.update(car, false);
+    expect([last()[GAME_INPUT.HARD], last()[GAME_INPUT.GRAVEL], last()[GAME_INPUT.GRASS]]).toEqual([0, 1, 0]);
+    ground.surface = Surface.GRASS;
+    tyres.update(car, false);
+    expect([last()[GAME_INPUT.HARD], last()[GAME_INPUT.GRAVEL], last()[GAME_INPUT.GRASS]]).toEqual([0, 0, 1]);
+    expect(player.started).toHaveLength(1); // one voice across the change
+  });
+
+  it('is heard at the ears from the driver’s seat, quieter through the doors', () => {
+    const { player, tyres } = tyresOf();
+    const car = volvo({ v: 20, slip: 0.9 });
+    tyres.update(car, false);
+    const outside = player.started[0].shares[0][GAME_INPUT.SKID] ?? 0;
+    const seat = { x: 19.6, y: 1.2, z: 4 };
+    tyres.update(car, false, seat);
+    expect(player.started[0].at.at(-1)).toEqual(seat);
+    expect(player.started[0].shares.at(-1)?.[GAME_INPUT.SKID]).toBeCloseTo(outside / 2);
   });
 });

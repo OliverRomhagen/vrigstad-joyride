@@ -1,5 +1,7 @@
 // The tyres (docs/plans/audio.md, "Tyres"): what a car's wheels sound like when they slide on the road, and how hard
 // they are sliding. Plain data and functions: only the sound reads them, the driving doesn't.
+
+import { Surface } from '#world/data';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT } from './patch';
 
@@ -31,6 +33,16 @@ export interface Sliding {
   wet: boolean;
 }
 
+/** each loose surface's level at a full slide, × its sound: set by measuring it against the squeal on asphalt */
+const GRAVEL_LEVEL = 0.43;
+const GRASS_LEVEL = 0.31;
+/**
+ * how far the gravel's loudness stutters, × the slow noise on its level: 6 in all, a third of its level up and down
+ * (measured), in two stages as a gain module goes to 4
+ */
+const GRIT_DEPTH = 3;
+const GRIT_MORE = 2;
+
 const share = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
@@ -55,11 +67,24 @@ export function tyreSkid(d: Sliding): number {
   return Math.max(sideways, braking, burnout(d));
 }
 
+/** What the tyres slide on, as their sound tells it apart. */
+export const TyreGround = { HARD: 'hard', GRAVEL: 'gravel', GRASS: 'grass' } as const;
+export type TyreGround = (typeof TyreGround)[keyof typeof TyreGround];
+
+/** A surface as the tyres hear it: asphalt, concrete and paving sing, gravel and sand crunch, grass swishes. */
+export function tyreGround(surface: Surface): TyreGround {
+  if (surface === Surface.GRAVEL || surface === Surface.UNPAVED) return TyreGround.GRAVEL;
+  if (surface === Surface.GRASS) return TyreGround.GRASS;
+  return TyreGround.HARD;
+}
+
 // Rubber sliding on a road is noise, not a note: it howls where the tread sticks and lets go, a narrow band that rises
 // with the speed, with a second band above it and the scrub of the rubber under both. Narrow bands of noise wander by
 // themselves, which is what keeps a squeal from sounding like a whistle. Two wobbles move the howl, as the load
 // shifts from wheel to wheel. How hard the tyres slide is how loud it is, and the hardest slides add a thin note on
-// top, the screech, which swells in a moment after the squeal does.
+// top, the screech, which swells in a moment after the squeal does. Only a hard top sings: on gravel the slide is a
+// low scrub and a spray of stones, its loudness stuttering as they give way, and on grass a soft swish with no grain.
+// Each surface has its own share, so a car with a wheel on each blends them.
 export const tyres = definePatch({
   modules: {
     skid: { kind: KIND.INPUT, input: GAME_INPUT.SKID, toMin: 0, toMax: 1, curve: CURVE.LINEAR, smoothS: 0.08 },
@@ -90,6 +115,25 @@ export const tyres = definePatch({
     // next to nothing in a gentle slide, all of it in the hardest: half a slide gives an eighth of it. Slow, so it
     // comes in after the squeal has started and a held slide builds
     edge: { kind: KIND.INPUT, input: GAME_INPUT.SKID, toMin: 0.015, toMax: 1, curve: CURVE.EXPONENTIAL, smoothS: 0.5 },
+    // the surfaces' shares, each × its level at a full slide: gravel 3 dB under the squeal, grass 10 dB (measured at
+    // half the top speed); quick, so crossing onto the verge is heard as it happens
+    hard: { kind: KIND.INPUT, input: GAME_INPUT.HARD, toMin: 0, toMax: 1, curve: CURVE.LINEAR, smoothS: 0.1 },
+    gravel: {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.GRAVEL,
+      toMin: 0,
+      toMax: GRAVEL_LEVEL,
+      curve: CURVE.LINEAR,
+      smoothS: 0.1,
+    },
+    grass: {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.GRASS,
+      toMin: 0,
+      toMax: GRASS_LEVEL,
+      curve: CURVE.LINEAR,
+      smoothS: 0.1,
+    },
     rubber: { kind: KIND.NOISE, colour: NOISE.WHITE },
     howl: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 800, q: 14 },
     'howl-level': { kind: KIND.GAIN, gain: 2.2 },
@@ -101,6 +145,24 @@ export const tyres = definePatch({
     scrub: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 320, q: 0.9 },
     'scrub-level': { kind: KIND.GAIN, gain: 0.35 },
     // two wobbles that never line up, in Hz: the slow one is the load shifting, the quick one the tread chattering
+    sings: { kind: KIND.GAIN, gain: 0 },
+    'gravel-scrub': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 250, q: 0.9 },
+    'gravel-scrub-level': { kind: KIND.GAIN, gain: 1 },
+    spray: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 0.7 },
+    'spray-level': { kind: KIND.GAIN, gain: 0.8 },
+    // the stones: the spray's band hops about quickly, and the whole crunch's loudness stutters, slow noise on its level
+    stones: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 9, depth: 600 },
+    grit: { kind: KIND.NOISE, colour: NOISE.BROWN },
+    'grit-slow': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 25, q: 0.71 },
+    'grit-depth': { kind: KIND.GAIN, gain: GRIT_DEPTH },
+    'grit-more': { kind: KIND.GAIN, gain: GRIT_MORE },
+    crunch: { kind: KIND.GAIN, gain: 1 },
+    'gravel-mix': { kind: KIND.GAIN, gain: 0 },
+    swish: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 450, q: 0.5 },
+    'swish-level': { kind: KIND.GAIN, gain: 0.6 },
+    blades: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3000, q: 0.5 },
+    'blades-level': { kind: KIND.GAIN, gain: 0.3 },
+    'grass-mix': { kind: KIND.GAIN, gain: 0 },
     wander: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.83, depth: 90 },
     chatter: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 5.7, depth: 35 },
     hold: { kind: KIND.ENVELOPE, attackS: 0.04, releaseS: 0.18, depth: 1 },
@@ -111,20 +173,44 @@ export const tyres = definePatch({
     { from: 'rubber', to: 'howl' },
     { from: 'howl-hz', to: 'howl', knob: KNOB.CUTOFF_HZ },
     { from: 'howl', to: 'howl-level' },
-    { from: 'howl-level', to: 'held' },
+    { from: 'howl-level', to: 'sings' },
     { from: 'rubber', to: 'shriek' },
     { from: 'shriek-hz', to: 'shriek', knob: KNOB.CUTOFF_HZ },
     { from: 'shriek', to: 'shriek-level' },
-    { from: 'shriek-level', to: 'held' },
+    { from: 'shriek-level', to: 'sings' },
     { from: 'rubber', to: 'screech' },
     { from: 'screech-hz', to: 'screech', knob: KNOB.CUTOFF_HZ },
     { from: 'screech', to: 'screech-level' },
     { from: 'screech-level', to: 'screech-edge' },
     { from: 'edge', to: 'screech-edge', knob: KNOB.GAIN },
-    { from: 'screech-edge', to: 'held' },
+    { from: 'screech-edge', to: 'sings' },
     { from: 'rubber', to: 'scrub' },
     { from: 'scrub', to: 'scrub-level' },
-    { from: 'scrub-level', to: 'held' },
+    { from: 'scrub-level', to: 'sings' },
+    { from: 'hard', to: 'sings', knob: KNOB.GAIN },
+    { from: 'sings', to: 'held' },
+    { from: 'rubber', to: 'gravel-scrub' },
+    { from: 'gravel-scrub', to: 'gravel-scrub-level' },
+    { from: 'gravel-scrub-level', to: 'crunch' },
+    { from: 'rubber', to: 'spray' },
+    { from: 'stones', to: 'spray', knob: KNOB.CUTOFF_HZ },
+    { from: 'spray', to: 'spray-level' },
+    { from: 'spray-level', to: 'crunch' },
+    { from: 'grit', to: 'grit-slow' },
+    { from: 'grit-slow', to: 'grit-depth' },
+    { from: 'grit-depth', to: 'grit-more' },
+    { from: 'grit-more', to: 'crunch', knob: KNOB.GAIN },
+    { from: 'crunch', to: 'gravel-mix' },
+    { from: 'gravel', to: 'gravel-mix', knob: KNOB.GAIN },
+    { from: 'gravel-mix', to: 'held' },
+    { from: 'rubber', to: 'swish' },
+    { from: 'swish', to: 'swish-level' },
+    { from: 'swish-level', to: 'grass-mix' },
+    { from: 'rubber', to: 'blades' },
+    { from: 'blades', to: 'blades-level' },
+    { from: 'blades-level', to: 'grass-mix' },
+    { from: 'grass', to: 'grass-mix', knob: KNOB.GAIN },
+    { from: 'grass-mix', to: 'held' },
     { from: 'wander', to: 'howl', knob: KNOB.CUTOFF_HZ },
     { from: 'wander', to: 'shriek', knob: KNOB.CUTOFF_HZ },
     { from: 'chatter', to: 'howl', knob: KNOB.CUTOFF_HZ },
@@ -155,6 +241,22 @@ export const tyres = definePatch({
       label: 'scrub',
       help: 'the rubber dragging under the squeal',
       targets: [{ module: 'scrub-level', knob: KNOB.GAIN, from: 0, to: 1.2 }],
+    },
+    {
+      label: 'gravel',
+      help: 'the slide on gravel and sand: scrub, spray and crunch',
+      targets: [
+        { module: 'gravel-scrub-level', knob: KNOB.GAIN, from: 0, to: 2 },
+        { module: 'spray-level', knob: KNOB.GAIN, from: 0, to: 1.6 },
+      ],
+    },
+    {
+      label: 'grass',
+      help: 'the slide on grass: a soft swish',
+      targets: [
+        { module: 'swish-level', knob: KNOB.GAIN, from: 0, to: 1.2 },
+        { module: 'blades-level', knob: KNOB.GAIN, from: 0, to: 0.6 },
+      ],
     },
     {
       label: 'wander',

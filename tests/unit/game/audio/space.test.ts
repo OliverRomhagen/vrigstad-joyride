@@ -75,6 +75,18 @@ describe('Space', () => {
     space.connect(ctx.asContext, ctx.createGain() as unknown as AudioNode);
     expect(ctx.of('delay')[0].delayTime.target).toBeCloseTo(10 / 343);
   });
+
+  it('from the driver’s seat brings the walls back fainter and duller, still there', () => {
+    const { space, left, levelOf } = spaceOf();
+    space.set({ leftM: 5, rightM: NONE });
+    const outside = levelOf(left).gain.target as number;
+    space.inside = true;
+    expect(levelOf(left).gain.target).toBeCloseTo(outside * 0.3);
+    expect((left.to[0] as FakeNode).frequency.target).toBe(900);
+    space.inside = false;
+    expect(levelOf(left).gain.target).toBeCloseTo(outside);
+    expect((left.to[0] as FakeNode).frequency.target).toBe(1800);
+  });
 });
 
 describe('Mixer and the space', () => {
@@ -87,11 +99,13 @@ describe('Mixer and the space', () => {
     const ui = mixer.input(BUS.UI) as unknown as FakeNode;
     const engine = mixer.input(BUS.ENGINE) as unknown as FakeNode;
     expect(ui.to[0]).toBe(master);
-    const world = engine.to[0] as FakeNode;
+    // through the cabin first: its low-pass, its boom and its level (cabin.test.ts)
+    const cabin = engine.to[0] as FakeNode;
+    const world = ((cabin.to[0] as FakeNode).to[0] as FakeNode).to[0] as FakeNode;
     expect(world).not.toBe(master);
     expect(world.to.includes(master)).toBe(true);
     expect(world.to).toHaveLength(3); // on as it is, and to each wall
     for (const bus of [BUS.EFFECTS, BUS.VOICE, BUS.AMBIENCE])
-      expect((mixer.input(bus) as unknown as FakeNode).to[0]).toBe(world);
+      expect((mixer.input(bus) as unknown as FakeNode).to[0]).toBe(cabin);
   });
 });

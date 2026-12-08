@@ -27,9 +27,17 @@ const MAX_DELAY_S = (2 * SPACE_RANGE_M) / SOUND_MS + 0.05;
 /** a wall's echo moves to its new time and level with these time constants (s): slow, so a house passing doesn't warble */
 const TIME_GLIDE_S = 0.25;
 const LEVEL_GLIDE_S = 0.12;
+/**
+ * from the driver's seat the houses are heard through the glass: their echoes × this (−10 dB), duller (Hz), still
+ * there so a street sounds unlike a field; and crossing over as the view changes (s)
+ */
+const INSIDE_ECHO = 0.3;
+const INSIDE_TONE_HZ = 900;
+const INSIDE_CROSS_S = 0.05;
 
 interface Side {
   delay: DelayNode;
+  tone: BiquadFilterNode;
   level: GainNode;
   /** a wall on this side is sending sound back */
   heard: boolean;
@@ -39,6 +47,7 @@ export class Space {
   private left: Side | null = null;
   private right: Side | null = null;
   private on = true;
+  private isInside = false;
   private readonly walls: WallsBeside = { leftM: Number.POSITIVE_INFINITY, rightM: Number.POSITIVE_INFINITY };
 
   /** Whether walls send sound back. Off: the mix plays dry, to hear what the space adds. */
@@ -47,6 +56,22 @@ export class Space {
   }
   set enabled(on: boolean) {
     this.on = on;
+    this.apply();
+  }
+
+  /** Whether the ears are in the driver's seat. */
+  get inside(): boolean {
+    return this.isInside;
+  }
+  set inside(on: boolean) {
+    if (on === this.isInside) return;
+    this.isInside = on;
+    for (const side of [this.left, this.right])
+      side?.tone.frequency.setTargetAtTime(
+        on ? INSIDE_TONE_HZ : REFLECTION_TONE_HZ,
+        side.tone.context.currentTime,
+        INSIDE_CROSS_S,
+      );
     this.apply();
   }
 
@@ -64,7 +89,7 @@ export class Space {
       const level = ctx.createGain();
       level.gain.value = 0;
       input.connect(delay).connect(tone).connect(place).connect(level).connect(destination);
-      return { delay, level, heard: false };
+      return { delay, tone, level, heard: false };
     };
     this.left = side(-SIDE_PAN);
     this.right = side(SIDE_PAN);
@@ -88,7 +113,9 @@ export class Space {
     if (!side) return;
     const now = side.level.context.currentTime;
     const inRange = this.on && wallM < SPACE_RANGE_M;
-    const level = inRange ? REFLECTION * (1 - wallM / SPACE_RANGE_M) ** FALLOFF_POWER : 0;
+    const level = inRange
+      ? REFLECTION * (this.isInside ? INSIDE_ECHO : 1) * (1 - wallM / SPACE_RANGE_M) ** FALLOFF_POWER
+      : 0;
     side.level.gain.setTargetAtTime(level, now, LEVEL_GLIDE_S);
     if (inRange) {
       const thereAndBackS = Math.max(MIN_DELAY_S, (2 * wallM) / SOUND_MS);
