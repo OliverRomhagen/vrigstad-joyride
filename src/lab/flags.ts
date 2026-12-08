@@ -32,9 +32,9 @@ export const LAB_EXPERIMENTS = [
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
   },
   {
-    id: 'webgpu',
-    name: 'WebGPU renderer',
-    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing), and draws everything the WebGL renderer does. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
+    id: 'ink-pass',
+    name: 'Ink drawn in one pass over the screen',
+    cost: 'The scene draws into two more screen-sized targets and a pass over the screen finds the edges, in place of a draw call for every inked mesh. Nothing to download',
   },
   {
     id: 'textures',
