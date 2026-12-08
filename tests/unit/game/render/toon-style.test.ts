@@ -778,3 +778,30 @@ test('with the ink pass, a new camera gets a new pass and the old one is freed',
   expect(make).toHaveBeenCalledTimes(2);
   expect(pass.dispose).toHaveBeenCalledTimes(1);
 });
+
+test('a pass that fails to build or draw is given up once, and the world is drawn plainly from then on', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}),
+    scene = new THREE.Scene(),
+    renderer = { render: vi.fn() },
+    { style, make, pass } = screenInkStyle(renderer);
+  pass.render.mockImplementation(() => {
+    throw new Error('no shader');
+  });
+  style.render(scene, camera);
+  style.render(scene, camera);
+  expect(pass.render).toHaveBeenCalledTimes(1); // not tried again every frame
+  expect(pass.dispose).toHaveBeenCalledTimes(1);
+  expect(renderer.render).toHaveBeenCalledTimes(2); // the failed frame too, so it isn't blank
+
+  const broken = new ToonStyle(renderer, {
+    screenInk: () => {
+      throw new Error('no pipeline');
+    },
+  });
+  broken.render(scene, camera);
+  broken.render(scene, camera);
+  expect(renderer.render).toHaveBeenCalledTimes(4);
+  expect(make).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledTimes(2); // once for each style
+  warn.mockRestore();
+});

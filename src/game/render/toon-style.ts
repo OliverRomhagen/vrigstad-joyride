@@ -188,6 +188,9 @@ export class ToonStyle {
   private readonly makeScreenInk: MakeScreenInk | null;
   private screenInk: ScreenInk | null = null;
   private screenInkCamera: THREE.Camera | null = null;
+  // set when the pass failed to build or draw: the world is then drawn plainly, without ink, rather than failing every
+  // frame. The meshes have no lines to fall back on, as they were left out for the pass
+  private screenInkFailed = false;
   private readonly inkKinds = new WeakMap<THREE.Mesh, InkKind>();
   /**
    * Writes what the ink pass reads off a drawn object: whether it covers what's behind it and its kind of ink; and bakes
@@ -348,8 +351,7 @@ export class ToonStyle {
       scene.matrixWorldAutoUpdate = false;
       this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
       const screenInk = this.inkOn ? this.screenInkFor(scene, camera) : null;
-      if (screenInk) screenInk.render();
-      else this.renderer.render(scene, camera);
+      if (!screenInk || !this.drewScreenInk(screenInk)) this.renderer.render(scene, camera);
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;
       for (let i = 0; i < this.swapped.length; i++) this.swapped[i].material = this.originals[i];
@@ -363,16 +365,44 @@ export class ToonStyle {
 
   /** The ink pass for this scene and camera, made on the first frame they're drawn; null without the WebGPU renderer. */
   private screenInkFor(scene: THREE.Scene, camera: THREE.Camera): ScreenInk | null {
-    if (!this.makeScreenInk || !(camera instanceof THREE.PerspectiveCamera)) return null;
+    if (!this.makeScreenInk || this.screenInkFailed || !(camera instanceof THREE.PerspectiveCamera)) return null;
     if (this.screenInk && this.screenInkCamera !== camera) {
       this.screenInk.dispose();
       this.screenInk = null;
     }
     if (!this.screenInk) {
-      this.screenInk = this.makeScreenInk(scene, camera);
+      try {
+        this.screenInk = this.makeScreenInk(scene, camera);
+      } catch (err) {
+        this.giveUpScreenInk(err);
+        return null;
+      }
       this.screenInkCamera = camera;
     }
     return this.screenInk;
+  }
+
+  /** Draws the frame through the ink pass; false, once and for good, when the pass throws. */
+  private drewScreenInk(screenInk: ScreenInk): boolean {
+    try {
+      screenInk.render();
+      return true;
+    } catch (err) {
+      this.giveUpScreenInk(err);
+      return false;
+    }
+  }
+
+  private giveUpScreenInk(err: unknown) {
+    console.warn('Ink pass failed: the world is drawn without ink', err);
+    this.screenInkFailed = true;
+    try {
+      this.screenInk?.dispose();
+    } catch {
+      // what it holds goes with the page; the plain draw doesn't need it
+    }
+    this.screenInk = null;
+    this.screenInkCamera = null;
   }
 
   /** Frees a geometry's ink lines with it, so line buffers don't build up as meshes come and go. */
