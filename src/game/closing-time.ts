@@ -69,7 +69,8 @@ export class ClosingTime {
     }
     if (!this.due || !g.canSpeak) return;
     this.due = false;
-    g.toast(OWNER_SAYS + leaveLine(this.reminders), LINE_S);
-    if (this.reminders >= LEAVE_LINES.length) this.countedToThree = true;
+    const line = leaveLine(this.reminders);
+    g.toast(OWNER_SAYS + line, LINE_S);
+    if (line === LEAVE_LINES.at(-1)) this.countedToThree = true; // not a later line said in its place
   }
 }

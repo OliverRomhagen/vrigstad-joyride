@@ -51,7 +51,7 @@ const COMPANY_SHARE = 0.5,
   COMPANY_PAUSE_TIMES = 2; // times as long a stay
 const ROAM_PAUSE_S = 2.5,
   ROAM_PAUSE_SPREAD_S = 4; // stands this long and up to this much more at each spot before the next
-const ROAM_GIVE_UP_S = 10; // a spot he can't reach (a wreck in the way) is given up after this long
+const ROAM_GIVE_UP_S = 10; // a spot he can't reach (a wreck in the way) is given up this long after he'd have walked there
 const ARRIVE_M = 0.4; // close enough to a spot to call it reached (m)
 const CAR_KEEP_M = 4.5; // runs no closer than this to a car you drive (m): barks beside it, with room to get out of its way
 // a car coming at him makes him leap aside: one moving faster than LEAP_CAR_MS, that would reach him within LEAP_WARN_S, and whose
@@ -143,6 +143,7 @@ export class YardDog {
   private greeted = false; // he has greeted you since you last came near
   private company: Company = Company.NONE; // whom the spot he is going to is by
   private keeping: Company = Company.NONE; // and whom he is keeping company at the spot he is at
+  private walkS = ROAM_GIVE_UP_S; // how long he walks to the next spot before he gives up on it (s)
   private owesBark = false; // his greeting's bark, said once nothing else is being said
   private guardBarks = 0; // barks at the gate since he took it: each waits longer than the last
   private barkS = 0; // until he can bark again
@@ -188,9 +189,7 @@ export class YardDog {
   /** E beside him: he sits and you give him a scratch. */
   pet = () => {
     if (!this.canPet()) return;
-    const { dog } = this;
-    this.enter(DogMode.PETTED, PET_S);
-    dog.h = Math.atan2(this.g.you.x - dog.x, -(this.g.you.z - dog.z));
+    this.enter(DogMode.PETTED, PET_S); // he turns to you as he sits, at his usual rate
     this.g.toast(PET_LINES[Math.floor(this.g.rnd() * PET_LINES.length)]!, 3);
   };
 
@@ -394,9 +393,12 @@ export class YardDog {
       // standing about at a spot, looking at whoever he came to keep company
       const by = this.companyAt(this.keeping);
       if (by) this.face(by, dt);
+      // the walk to the next spot is timed from when he sets off, not from when he got here, and by how far it is
+      dog.modeS = 0;
+      this.walkS = left / WALK_MS + ROAM_GIVE_UP_S;
       return;
     }
-    if (left < ARRIVE_M || dog.modeS > ROAM_GIVE_UP_S) {
+    if (left < ARRIVE_M || dog.modeS > this.walkS) {
       this.keeping = left < ARRIVE_M ? this.company : Company.NONE;
       this.pickSpot();
       const pause = ROAM_PAUSE_S + g.rnd() * ROAM_PAUSE_SPREAD_S;

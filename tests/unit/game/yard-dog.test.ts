@@ -179,6 +179,32 @@ describe("Bulten, Skroten's yard dog", () => {
     expect(byYou / (60 * 600)).toBeGreaterThan(0.05); // he shares his company spots between you and Plåt-Pelle
   });
 
+  it('walks all the way to each spot in an empty yard: his stay at the last one is no part of the walk', () => {
+    const t = yardDog(); // you outside, so he roams
+    let { tx, tz } = t.d.dog,
+      spots = 0;
+    for (let n = 0; n < 60 * 300; n++) {
+      t.run(STEP_S);
+      const { dog } = t.d;
+      if (dog.tx === tx && dog.tz === tz) continue;
+      expect(Math.hypot(dog.x - tx, dog.z - tz)).toBeLessThan(0.5); // reached, not given up
+      ({ tx, tz } = dog);
+      spots++;
+    }
+    expect(spots).toBeGreaterThan(5);
+  });
+
+  it('turns to you at his usual rate when petted, not all at once', () => {
+    const t = yardDog();
+    t.besideDog(PET_M - 0.2);
+    t.run(STEP_S);
+    const { dog } = t.d,
+      toYou = Math.atan2(t.you.x - dog.x, -(t.you.z - dog.z));
+    dog.h = toYou + Math.PI; // facing away
+    t.d.pet();
+    expect(Math.abs(dog.h - toYou)).toBeGreaterThan(3);
+  });
+
   it('can be petted on foot without stars, and sits for it', () => {
     const t = yardDog();
     t.besideDog(PET_M - 0.2);
