@@ -185,7 +185,7 @@ export const tyres = definePatch({
     'shriek-level': { kind: KIND.GAIN, gain: 0.6 },
     screech: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3200, q: 18 },
     // a thin tone where the ear is keenest (about 3 kHz): it sounds louder than it measures
-    'screech-level': { kind: KIND.GAIN, gain: 0.35 },
+    'screech-level': { kind: KIND.GAIN, gain: 0.25 },
     'screech-edge': { kind: KIND.GAIN, gain: 0 },
     // the rubber dragging: narrow enough to be rubber, where a wide band of noise is heard as air rushing past
     scrub: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 320, q: 1.6 },

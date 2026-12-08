@@ -82,7 +82,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         smoothS: 0.05,
       },
       // the wind with speed: under the engine, felt more than heard, as in a playtest it was a whoosh on top of it
-      speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.12, curve: CURVE.LINEAR, smoothS: 0.2 },
+      speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.085, curve: CURVE.LINEAR, smoothS: 0.2 },
       damage: {
         kind: KIND.INPUT,
         input: GAME_INPUT.DAMAGE,
