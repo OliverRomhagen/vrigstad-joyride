@@ -27,6 +27,10 @@ const STOP_M = 9,
   STUCK_S = 1.1,
   REVERSE_S = 1.3; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s)
 
+// when the safehouse timer ends the police drive off, and a car is removed once it is this far from you (m) or has been leaving this long (s), e.g. stuck
+const LEAVE_GONE_M = 260,
+  LEAVE_MAX_S = 30;
+
 type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
 export interface PoliceCar extends Point {
@@ -61,6 +65,7 @@ export class Wanted {
   evade = 0; // time out of reach of every police car (s)
   bust = 0; // time with a police car on you while you're slow (s); it drains when you get going
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
+  private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly g: WantedDeps;
 
   constructor(g: WantedDeps) {
@@ -75,13 +80,41 @@ export class Wanted {
   }
 
   clear() {
+    this.resetStars();
+    for (const p of this.police) this.g.removeCar(p);
+    this.police.length = 0;
+  }
+
+  /** The police give up: the stars go, and their cars drive away instead of vanishing (a wreck stays where it is) until they're far from you. */
+  private sendAway() {
+    this.resetStars();
+    for (const car of this.police) this.leaving.push({ car, left: LEAVE_MAX_S });
+    this.police.length = 0;
+  }
+
+  private resetStars() {
     this.stars = 0;
     this.evade = 0;
     this.bust = 0;
-    for (const p of this.police) this.g.removeCar(p);
-    this.police.length = 0;
     this.g.drawStars();
     this.g.showEvading(false);
+  }
+
+  /** Drives the police that gave up away from `target`, and removes each once it is far enough away to be out of sight. */
+  private driveOff(dt: number, T: Point) {
+    for (let i = this.leaving.length - 1; i >= 0; i--) {
+      const l = this.leaving[i],
+        c = l.car,
+        dx = T.x - c.x,
+        dz = T.z - c.z,
+        far = Math.hypot(dx, dz) > LEAVE_GONE_M;
+      l.left -= dt;
+      if (far || (l.left <= 0 && !wrecked(c))) {
+        this.g.removeCar(c);
+        this.leaving.splice(i, 1);
+      } else if (wrecked(c)) this.g.drive(c, 0, 0, false, dt);
+      else this.g.drive(c, 1, clamp(wrap(Math.atan2(-dx, dz) - c.h) * STEER_GAIN, -1, 1), false, dt);
+    }
   }
 
   /** Sets the wanted level, for the dev console: 0 clears it, fewer stars send the extra police cars away. */
@@ -125,6 +158,7 @@ export class Wanted {
   /** One frame: tops up the police to one working car per star (a wreck is out of the chase), chases `target` (you, or the car you drive) and decides whether you got away or got caught.
    *  Returns whether you were wanted at the start of the frame. */
   update(dt: number, target: Point, speed: number): boolean {
+    this.driveOff(dt, target);
     let live = 0;
     for (const p of this.police) if (!wrecked(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
@@ -146,7 +180,7 @@ export class Wanted {
     if (this.g.lyingLow) {
       this.hideLeft -= dt;
       if (this.hideLeft <= 0) {
-        this.clear();
+        this.sendAway();
         this.g.toast('The police gave up. The coast is clear.');
       }
     } else if (!this.g.god && md < BUST_DIST_M && speed < BUST_SPEED_MS) {
