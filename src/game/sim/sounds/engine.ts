@@ -184,7 +184,8 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 420, q: 0.6 },
       'air-level': { kind: KIND.GAIN, gain: 0 },
       pops: { kind: KIND.NOISE, colour: NOISE.WHITE },
-      'pop-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 0.9 },
+      // a pop from the exhaust, not paper crumpling by your ear: low and narrow enough to have a body (Hz)
+      'pop-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 650, q: 1.6 },
       'pop-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
       'pop-clock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 60, q: 0.7 },
       'pop-drive': { kind: KIND.GAIN, gain: 3 },
@@ -198,7 +199,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       'pop-gate': { kind: KIND.GAIN, gain: 0 },
       overrun: { kind: KIND.GAIN, gain: 0 },
       'overrun-high': { kind: KIND.GAIN, gain: 0 },
-      'crackle-level': { kind: KIND.GAIN, gain: 2 },
+      'crackle-level': { kind: KIND.GAIN, gain: 1 },
       hold: { kind: KIND.ENVELOPE, attackS: 0.15, releaseS: 0.3, depth: 1 },
       master: { kind: KIND.GAIN, gain: 0 },
     },
