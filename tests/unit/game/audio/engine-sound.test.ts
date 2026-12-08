@@ -82,7 +82,7 @@ function engineOf() {
   return { player, mixer, clock, engine, start };
 }
 
-/** the sounds started, by id, leaving out the starter's whir and the switch-off */
+/** the sounds started, by id, leaving out the starter meshing and the switch-off */
 const loops = <T extends { id: string }>(started: T[]) =>
   started.filter(v => v.id !== SOUND.ENGINE_START && v.id !== SOUND.ENGINE_OFF);
 
@@ -119,7 +119,7 @@ describe('EngineSound', () => {
     expect(player.started.map(v => v.id)).not.toContain('engine-off');
   });
 
-  it('turns the key once the door has shut: the starter whirs and the engine’s own sound turns over', () => {
+  it('turns the key once the door has shut: the starter meshes and turns the engine’s own sound over', () => {
     const { player, clock, engine } = engineOf();
     const volvo = car('volvo');
     engine.update(volvo, false);
@@ -129,12 +129,16 @@ describe('EngineSound', () => {
     clock.s += KEY_TURNS_AFTER_S / 2;
     engine.update(volvo, false);
     expect(player.started.map(v => v.id)).toEqual(['engine-start', 'engine-volvo']);
-    expect(player.started[1].shares[0][GAME_INPUT.REVS]).toBe(START.CRANK_FROM); // below idle
+    expect(player.started[1].shares[0]).toMatchObject({
+      [GAME_INPUT.REVS]: START.CRANK_FROM, // below idle
+      [GAME_INPUT.STARTER]: 1,
+    });
   });
 
   it('turns the engine over below idle, then it catches, flares and settles to idle, and the starter lets go', () => {
     const { player, clock, engine } = engineOf();
     const volvo = car('volvo');
+    const starter = () => loops(player.started)[0].shares.at(-1)?.[GAME_INPUT.STARTER];
     const revsAfter = (s: number) => {
       clock.s += s;
       engine.update(volvo, false);
@@ -143,9 +147,9 @@ describe('EngineSound', () => {
     engine.update(volvo, false);
     revsAfter(KEY_TURNS_AFTER_S);
     expect(revsAfter(CRANK_S / 2)).toBeLessThan(0);
-    expect(player.started[0].stopped).toBe(false);
+    expect(starter()).toBe(1);
     expect(revsAfter(CRANK_S / 2 + START.FLARE_S)).toBeCloseTo(START.FLARE, 6);
-    expect(player.started[0].stopped).toBe(true);
+    expect(starter()).toBe(0);
     expect(revsAfter(START.IDLE_S)).toBe(0); // idling: the driving's revs again
   });
 
@@ -168,13 +172,13 @@ describe('EngineSound', () => {
     clock.s += CRANK_S / 4;
     volvo.thr = -1; // in reverse
     engine.update(volvo, false);
-    expect(player.started[0].stopped).toBe(true); // the starter let go
+    expect(player.started[1].shares.at(-1)?.[GAME_INPUT.STARTER]).toBe(0); // the starter let go
     clock.s += START.FLARE_S;
     engine.update(volvo, false);
     expect(player.started[1].shares.at(-1)?.[GAME_INPUT.REVS]).toBeCloseTo(START.FLARE, 6);
   });
 
-  it('lets go of the starter when you get out before it caught', () => {
+  it('stops the engine, starter and all, when you get out before it caught', () => {
     const { player, clock, engine } = engineOf();
     const volvo = car('volvo');
     engine.update(volvo, false);
@@ -182,7 +186,7 @@ describe('EngineSound', () => {
     engine.update(volvo, false);
     engine.update(null, false, volvo);
     expect(player.started.map(v => [v.id, v.stopped])).toEqual([
-      ['engine-start', true],
+      ['engine-start', false], // over in a moment, by itself
       ['engine-volvo', true],
       ['engine-off', false],
     ]);
@@ -206,7 +210,7 @@ describe('EngineSound', () => {
     start(car('volvo', { v: 30 }));
     engine.update(car('epa', { v: 1 }), false);
     expect(player.started.map(v => [v.id, v.stopped])).toEqual([
-      ['engine-start', true],
+      ['engine-start', false],
       ['engine-volvo', true],
       ['engine-epa', false],
     ]);

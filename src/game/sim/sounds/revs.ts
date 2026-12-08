@@ -127,6 +127,7 @@ export const newEngineShares = (): EngineShares => ({
   [GAME_INPUT.THROTTLE]: 0,
   [GAME_INPUT.SPEED]: 0,
   [GAME_INPUT.DAMAGE]: 0,
+  [GAME_INPUT.STARTER]: 0,
 });
 
 const share = (v: number) => Math.min(1, Math.max(0, v));
@@ -151,5 +152,6 @@ export function engineShares(box: Gearbox, d: Driving, out: EngineShares): Engin
   out[GAME_INPUT.THROTTLE] = throttle;
   out[GAME_INPUT.SPEED] = speed;
   out[GAME_INPUT.DAMAGE] = share(d.damageShare);
+  out[GAME_INPUT.STARTER] = 0; // only the start turns it on (EngineSound)
   return out;
 }

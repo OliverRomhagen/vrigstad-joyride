@@ -84,6 +84,8 @@ export const GAME_INPUT = {
   THROTTLE: 'throttle',
   SPEED: 'speed',
   DAMAGE: 'damage',
+  /** the starter turning the engine over, 0 to 1: on from the key until it catches (revs.ts, START) */
+  STARTER: 'starter',
   /** how hard the tyres are sliding (tyres.ts) */
   SKID: 'skid',
   /** how far a drift has charged its mini-turbo, 0 to 1 at the orange spark (tyres.ts) */

@@ -15,13 +15,15 @@ export const carDoor = definePatch({
     // the same latch catching, a hair after the hit begins: the edge of one impact
     'close-amp': { kind: KIND.ENVELOPE, delayS: 0.222, attackS: 0.001, holdS: 0.002, releaseS: 0.03, depth: 1.1 },
     thunk: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: 105 }, // the door's mass; its overtones carry on a phone
-    'thunk-bend': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.04, depth: 95 }, // 200 Hz down an octave: a thump
+    // a slight sag as it lands, 117 Hz to 105: a drop of an octave, as before, was heard as a plop, a drop into water
+    'thunk-bend': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.04, depth: 12 },
     'thunk-level': { kind: KIND.GAIN, gain: 0 },
-    'thunk-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.002, holdS: 0.015, releaseS: 0.12, depth: 0.8 },
+    // short and under the panel's noise: a low tone left to ring is a plop too, where noise is a thud
+    'thunk-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.002, holdS: 0.01, releaseS: 0.06, depth: 0.55 },
     'thunk-grit': { kind: KIND.SHAPER, drive: 0.05 }, // thickens the peak only; past 0.1 it buzzes
     'body-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 220, q: 0.9 }, // the panel's "dub"
     'body-level': { kind: KIND.GAIN, gain: 0 },
-    'body-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.07, depth: 2.2 },
+    'body-amp': { kind: KIND.ENVELOPE, delayS: 0.22, attackS: 0.001, releaseS: 0.09, depth: 2.4 },
   },
   wires: [
     { from: 'noise', to: 'latch-band' },
@@ -59,32 +61,29 @@ export const carDoor = definePatch({
   },
 });
 
-// The starter motor's whir, under the engine's own sound as it turns it over below idle (START in revs.ts, CRANK_S):
-// an electric motor gathering speed, between the engine's block and its rasp so it stands out without covering the
-// compressions, about 8 dB under them. No rhythm of its own: it couldn't keep in step with each car's own cranking.
+// The key turned: the starter's pinion meshing with the flywheel, a short thump through the floor. The starter motor
+// itself is in the engine's own sound (engine.ts), turning on its firing ramp, so it keeps step with each car's
+// cranking. A whir of its own here was a tone whose pitch and level never moved, heard as a beep.
 // On the engines' bus, as part of the engine: it follows the engine's fader.
 export const engineStart = definePatch({
   modules: {
-    motor: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: 380 },
-    // 380 rising to 460 Hz as it gathers speed, falling as it lets go
-    'spin-up': { kind: KIND.ENVELOPE, attackS: 0.2, holdS: 0.55, releaseS: 0.15, depth: 80 },
-    tone: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 1200, q: 0.71 }, // a whir, not a whine
+    clunk: { kind: KIND.NOISE, colour: NOISE.BROWN },
+    band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 180, q: 1.2 }, // the lowest a phone plays is about 150
     level: { kind: KIND.GAIN, gain: 0 },
-    amp: { kind: KIND.ENVELOPE, attackS: 0.03, holdS: 0.72, releaseS: 0.08, depth: 0.2 }, // done just past the catch
+    amp: { kind: KIND.ENVELOPE, attackS: 0.003, holdS: 0.01, releaseS: 0.03, depth: 2 },
   },
   wires: [
-    { from: 'spin-up', to: 'motor', knob: KNOB.FREQUENCY_HZ },
-    { from: 'motor', to: 'tone' },
-    { from: 'tone', to: 'level' },
+    { from: 'clunk', to: 'band' },
+    { from: 'band', to: 'level' },
     { from: 'amp', to: 'level', knob: KNOB.GAIN },
     { from: 'level', to: OUT },
   ],
   isLoop: false,
-  variation: [{ module: 'motor', knob: KNOB.FREQUENCY_HZ, share: 0.08 }],
-  // the cooldown, at least its length, keeps a mashed E from restarting it
+  variation: [{ module: 'band', knob: KNOB.CUTOFF_HZ, share: 0.1 }],
+  // the cooldown keeps a mashed E from meshing it again
   mix: {
     bus: BUS.ENGINE,
-    gainDb: -12,
+    gainDb: -10,
     positional: true,
     referenceM: 12,
     maxM: 60,

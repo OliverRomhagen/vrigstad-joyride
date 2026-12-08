@@ -31,8 +31,7 @@ const RETRY_FRAMES = 30;
 export const KEY_TURNS_AFTER_S = 0.6;
 
 /**
- * how long the starter turns the engine before it catches (s): the length of ENGINE_START, the starter motor's whir.
- * Touching the throttle catches it sooner.
+ * how long the starter turns the engine before it catches (s): the STARTER input is on this long. Touching the throttle catches it sooner.
  */
 export const CRANK_S = 0.8;
 
@@ -52,8 +51,6 @@ export class EngineSound {
   // when the key was turned, on `now`'s clock (s): the start runs from it; null once the engine idles
   private turnedAt: number | null = null;
   private voice: PlayingSound | null = null;
-  // the starter motor's whir, while it turns the engine
-  private starter: PlayingSound | null = null;
   private retryIn = 0;
   // what the pause last set the bus to, so a mute from elsewhere (the settings, the console) isn't undone every frame
   private wasPaused = false;
@@ -93,7 +90,6 @@ export class EngineSound {
       // out of the car, into another, or it was wrecked: the old engine dies away by its own release
       this.voice?.stop();
       this.voice = null;
-      this.letGoOfStarter(); // out before it caught
       if (gotOut && this.car && this.car === lastLeft)
         this.player.play(SOUND.ENGINE_OFF, undefined, this.place(this.car));
       this.car = running;
@@ -109,7 +105,7 @@ export class EngineSound {
       if (running.thr === 0 && now < this.keyAt) return;
       if (running.thr === 0) {
         this.turnedAt = now;
-        this.starter = this.player.play(SOUND.ENGINE_START, undefined, this.place(running));
+        this.player.play(SOUND.ENGINE_START, undefined, this.place(running)); // the starter meshing
       }
       this.keyAt = null;
     }
@@ -137,7 +133,6 @@ export class EngineSound {
       this.turnedAt = this.now() - CRANK_S;
       sinceKeyS = CRANK_S;
     }
-    if (sinceKeyS >= CRANK_S) this.letGoOfStarter();
     const start = startShares(sinceKeyS, CRANK_S, this.start);
     if (!start) {
       this.turnedAt = null; // it idles: the driving's inputs alone from here
@@ -147,12 +142,7 @@ export class EngineSound {
     shares[GAME_INPUT.REVS] = pressing ? Math.max(start.revs, shares[GAME_INPUT.REVS]) : start.revs;
     shares[GAME_INPUT.THROTTLE] = Math.max(start.throttle, shares[GAME_INPUT.THROTTLE]);
     shares[GAME_INPUT.DAMAGE] = Math.max(start.roughness, shares[GAME_INPUT.DAMAGE]);
-  }
-
-  // the engine caught, or you got out: a whir still playing is cut short, as the starter's pinion springs back
-  private letGoOfStarter() {
-    this.starter?.cut();
-    this.starter = null;
+    shares[GAME_INPUT.STARTER] = sinceKeyS < CRANK_S ? 1 : 0; // the starter motor, in the engine's own sound
   }
 
   // from the driver's seat too: a metre or two away it is near the middle and at full volume, where placing it at
