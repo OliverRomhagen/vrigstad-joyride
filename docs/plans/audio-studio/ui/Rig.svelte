@@ -41,75 +41,109 @@ const ARC = (() => {
   return `M ${at(-SWEEP_DEG)} A 40 40 0 1 1 ${at(SWEEP_DEG)}`;
 })();
 
+/** one part of the picture, found once in the view; the function it returns moves it to the rig's live figures */
+const part = (el, name) => el.querySelector(`[data-part="${name}"]`);
+const parts = (el, name) => el.querySelectorAll(`[data-part="${name}"]`);
+
+/** the car, turned off its line of travel by the slide, its front wheels by the steering */
+const carPainter = el => {
+  const body = part(el, 'body');
+  const wheels = parts(el, 'front');
+  return l => {
+    body.setAttribute('transform', `translate(${CAR.X} ${CAR.Y}) rotate(${(l.slip * DEG).toFixed(1)})`);
+    for (const w of wheels) w.setAttribute('transform', `rotate(${(l.wheel * WHEEL_LOCK_DEG).toFixed(1)})`);
+  };
+};
+
+/** the skid marks: from the rear wheels where the slide has turned them, straight back along the travel */
+const marksPainter = el => {
+  const marks = parts(el, 'mark');
+  return l => {
+    const s = Math.sin(l.slip);
+    const c = Math.cos(l.slip);
+    marks.forEach((m, i) => {
+      const side = i ? REAR.SIDE : -REAR.SIDE;
+      const x = (CAR.X + side * c - REAR.BACK * s).toFixed(1);
+      m.setAttribute('x1', x);
+      m.setAttribute('x2', x);
+      m.setAttribute('y1', (CAR.Y + side * s + REAR.BACK * c).toFixed(1));
+      m.setAttribute('opacity', (l.skid * MARK_MAX).toFixed(2));
+    });
+  };
+};
+
+/** the ground, scrolling by as far as the car has gone; asked for less motion, it holds still */
+const groundPainter = el => {
+  const road = parts(el, 'road');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  return l => {
+    if (still.matches) return;
+    const offset = ((l.travelM * ROAD_PX_PER_M) % TILE_PX).toFixed(1);
+    for (const p of road) p.setAttribute('patternTransform', `translate(0 ${offset})`);
+  };
+};
+
+/** the rev counter's arc and needle, and the gear and speed under it, their text written only when it changes */
+const gaugePainter = el => {
+  const revs = part(el, 'revs');
+  const needle = part(el, 'needle');
+  const gear = part(el, 'gear');
+  const kmh = part(el, 'kmh');
+  const shown = { gear: '', kmh: '' };
+  return l => {
+    revs.setAttribute('stroke-dasharray', `${(l.revs * 100).toFixed(1)} 100`);
+    needle.setAttribute('transform', `rotate(${(-SWEEP_DEG + 2 * SWEEP_DEG * l.revs).toFixed(1)} 60 56)`);
+    const g = String(l.gear);
+    const k = `${Math.round(l.kmh)} km/h`;
+    if (g !== shown.gear) gear.textContent = shown.gear = g;
+    if (k !== shown.kmh) kmh.textContent = shown.kmh = k;
+  };
+};
+
+/** the mini-turbo's bar, and its spark's colour and name when the spark changes */
+const turboPainter = el => {
+  const charge = part(el, 'charge');
+  const spark = part(el, 'spark');
+  let shown = -1;
+  return l => {
+    charge.setAttribute('width', (l.charge * 80).toFixed(1));
+    if (l.spark === shown) return;
+    shown = l.spark;
+    el.dataset.spark = String(l.spark);
+    spark.textContent = l.spark ? SPARK_NAME[l.spark] : '';
+  };
+};
+
+/** keeps the scene's width in its own units to its shape on the page, centred on the car; returns the stop */
+const fitScene = el => {
+  const scene = el.querySelector('.rig-car');
+  const sizes = new ResizeObserver(() => {
+    const { width, height } = scene.getBoundingClientRect();
+    if (!height) return;
+    const w = (VIEW_H * width) / height;
+    scene.setAttribute('viewBox', `${(CAR.X - w / 2).toFixed(1)} 0 ${w.toFixed(1)} ${VIEW_H}`);
+  });
+  sizes.observe(scene);
+  return () => sizes.disconnect();
+};
+
 /**
  * Draws the picture from the rig's live figures every frame until the view goes: a plain loop that writes attributes,
  * so the page's state doesn't wake 60 times a second. Asked for less motion, the road holds still; the car, the needle
  * and the bar are readings, so they still move.
  */
 const draw = el => {
-  const part = name => el.querySelector(`[data-part="${name}"]`);
-  const body = part('body');
-  const wheels = el.querySelectorAll('[data-part="front"]');
-  const marks = el.querySelectorAll('[data-part="mark"]');
-  const road = el.querySelectorAll('[data-part="road"]');
-  const revs = part('revs');
-  const needle = part('needle');
-  const gear = part('gear');
-  const kmh = part('kmh');
-  const charge = part('charge');
-  const spark = part('spark');
-  const scene = el.querySelector('.rig-car');
-  // the scene's width in its own units, from its shape on the page, centred on the car
-  const fit = () => {
-    const { width, height } = scene.getBoundingClientRect();
-    if (!height) return;
-    const w = (VIEW_H * width) / height;
-    scene.setAttribute('viewBox', `${(CAR.X - w / 2).toFixed(1)} 0 ${w.toFixed(1)} ${VIEW_H}`);
-  };
-  const sizes = new ResizeObserver(fit);
-  sizes.observe(scene);
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const shown = { gear: '', kmh: '', spark: -1 };
+  const unfit = fitScene(el);
+  const painters = [carPainter, marksPainter, groundPainter, gaugePainter, turboPainter].map(paint => paint(el));
   let frame = 0;
   const tick = () => {
-    const l = rig.live;
-    const slipDeg = l.slip * DEG;
-    body.setAttribute('transform', `translate(${CAR.X} ${CAR.Y}) rotate(${slipDeg.toFixed(1)})`);
-    for (const w of wheels) w.setAttribute('transform', `rotate(${(l.wheel * WHEEL_LOCK_DEG).toFixed(1)})`);
-    // the rear wheels where the slide has turned them; the marks run straight back from there, along the travel
-    const s = Math.sin(l.slip);
-    const c = Math.cos(l.slip);
-    marks.forEach((m, i) => {
-      const side = i ? REAR.SIDE : -REAR.SIDE;
-      const x = CAR.X + side * c - REAR.BACK * s;
-      const y = CAR.Y + side * s + REAR.BACK * c;
-      m.setAttribute('x1', x.toFixed(1));
-      m.setAttribute('x2', x.toFixed(1));
-      m.setAttribute('y1', y.toFixed(1));
-      m.setAttribute('opacity', (l.skid * MARK_MAX).toFixed(2));
-    });
-    if (!still.matches) {
-      const offset = ((l.travelM * ROAD_PX_PER_M) % TILE_PX).toFixed(1);
-      for (const p of road) p.setAttribute('patternTransform', `translate(0 ${offset})`);
-    }
-    revs.setAttribute('stroke-dasharray', `${(l.revs * 100).toFixed(1)} 100`);
-    needle.setAttribute('transform', `rotate(${(-SWEEP_DEG + 2 * SWEEP_DEG * l.revs).toFixed(1)} 60 56)`);
-    charge.setAttribute('width', (l.charge * 80).toFixed(1));
-    const g = String(l.gear);
-    const k = `${Math.round(l.kmh)} km/h`;
-    if (g !== shown.gear) gear.textContent = shown.gear = g;
-    if (k !== shown.kmh) kmh.textContent = shown.kmh = k;
-    if (l.spark !== shown.spark) {
-      shown.spark = l.spark;
-      el.dataset.spark = String(l.spark);
-      spark.textContent = l.spark ? SPARK_NAME[l.spark] : '';
-    }
+    for (const paint of painters) paint(rig.live);
     frame = requestAnimationFrame(tick);
   };
   tick();
   return () => {
     cancelAnimationFrame(frame);
-    sizes.disconnect();
+    unfit();
   };
 };
 </script>
