@@ -95,6 +95,16 @@ describe('Space', () => {
     space.connect(ctx.asContext, ctx.createGain() as unknown as AudioNode);
     expect((ctx.of('delay')[0].to[0] as FakeNode).frequency.value).toBe(900);
   });
+
+  it('sends nothing back off a wall so close its echo would only sweep like a flanger, and fades one in further off', () => {
+    const { space, left, right, levelOf } = spaceOf();
+    space.set({ leftM: 1.5, rightM: 3 }); // back in 9 ms and in 17 ms
+    expect(levelOf(left).gain.target).toBe(0);
+    const fading = levelOf(right).gain.target as number;
+    space.set({ leftM: 1.5, rightM: 5 }); // back in 29 ms: heard as an echo
+    expect(fading).toBeGreaterThan(0);
+    expect(fading).toBeLessThan(levelOf(right).gain.target as number);
+  });
 });
 
 describe('Mixer and the space', () => {

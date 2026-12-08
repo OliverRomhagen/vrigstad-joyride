@@ -44,8 +44,8 @@ export interface Sliding {
 }
 
 /** each loose surface's level at a full slide, × its sound: set by measuring it against the squeal on asphalt */
-const GRAVEL_LEVEL = 0.32;
-const GRASS_LEVEL = 0.22;
+const GRAVEL_LEVEL = 0.28;
+const GRASS_LEVEL = 0.12;
 /**
  * how far the gravel's loudness stutters, × the slow noise on its level: 6 in all, a third of its level up and down
  * (measured), in two stages as a gain module goes to 4
@@ -155,7 +155,7 @@ export const tyres = definePatch({
       curve: CURVE.EXPONENTIAL,
       smoothS: 0.1,
     },
-    // the surfaces' shares, each × its level at a full slide: gravel 3 dB under the squeal, grass 10 dB (measured at
+    // the surfaces' shares, each × its level at a full slide: gravel 3 dB under the squeal, grass 14 dB (measured at
     // half the top speed); quick, so crossing onto the verge is heard as it happens
     hard: { kind: KIND.INPUT, input: GAME_INPUT.HARD, toMin: 0, toMax: 1, curve: CURVE.LINEAR, smoothS: 0.1 },
     gravel: {
@@ -183,11 +183,11 @@ export const tyres = definePatch({
     // a thin tone where the ear is keenest (about 3 kHz): it sounds louder than it measures
     'screech-level': { kind: KIND.GAIN, gain: 0.35 },
     'screech-edge': { kind: KIND.GAIN, gain: 0 },
-    scrub: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 320, q: 0.9 },
-    // less of the 2-3 kHz the ear is keenest on, more of the broad scrub, which the ear places out at the car
-    'scrub-level': { kind: KIND.GAIN, gain: 0.5 },
-    // the throttle down in a slide drags the rubber harder: up to twice the scrub, flat out
-    power: { kind: KIND.INPUT, input: GAME_INPUT.THROTTLE, toMin: 1, toMax: 2, curve: CURVE.LINEAR, smoothS: 0.2 },
+    // the rubber dragging: narrow enough to be rubber, where a wide band of noise is heard as air rushing past
+    scrub: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 320, q: 1.6 },
+    'scrub-level': { kind: KIND.GAIN, gain: 0.35 },
+    // the throttle down in a slide drags the rubber harder: up to 3 dB more scrub, flat out
+    power: { kind: KIND.INPUT, input: GAME_INPUT.THROTTLE, toMin: 1, toMax: 1.4, curve: CURVE.LINEAR, smoothS: 0.2 },
     'scrub-power': { kind: KIND.GAIN, gain: 1 },
     // each slide's own character: how much the tread chatters, from a steady sing to a ragged one (Hz)
     tread: { kind: KIND.INPUT, input: GAME_INPUT.TREAD, toMin: 15, toMax: 70, curve: CURVE.LINEAR, smoothS: 0.05 },

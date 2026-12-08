@@ -32,6 +32,12 @@ const LEVEL_GLIDE_S = 0.12;
  * there so a street sounds unlike a field; and crossing over as the view changes (s)
  */
 const INSIDE_ECHO = 0.3;
+/**
+ * an echo back sooner than this (s) isn't heard as one: mixed with the sound it colours it, and as you drive past a
+ * house it sweeps like a flanger, a whoosh. It fades in from nothing at the first to full at the second
+ */
+const COMB_UNDER_S = 0.012;
+const ECHO_FROM_S = 0.025;
 const INSIDE_TONE_HZ = 900;
 const INSIDE_CROSS_S = 0.05;
 
@@ -113,12 +119,13 @@ export class Space {
     if (!side) return;
     const now = side.level.context.currentTime;
     const inRange = this.on && wallM < SPACE_RANGE_M;
+    const thereAndBackS = Math.max(MIN_DELAY_S, (2 * wallM) / SOUND_MS);
+    const heardAsEcho = Math.min(1, Math.max(0, (thereAndBackS - COMB_UNDER_S) / (ECHO_FROM_S - COMB_UNDER_S)));
     const level = inRange
-      ? REFLECTION * (this.isInside ? INSIDE_ECHO : 1) * (1 - wallM / SPACE_RANGE_M) ** FALLOFF_POWER
+      ? REFLECTION * (this.isInside ? INSIDE_ECHO : 1) * heardAsEcho * (1 - wallM / SPACE_RANGE_M) ** FALLOFF_POWER
       : 0;
     side.level.gain.setTargetAtTime(level, now, LEVEL_GLIDE_S);
     if (inRange) {
-      const thereAndBackS = Math.max(MIN_DELAY_S, (2 * wallM) / SOUND_MS);
       // a wall coming into range is set at once, while its echo is still silent: gliding there from wherever the
       // last wall was would be heard as a sweep in pitch. One already heard moves slowly, as you pass along it
       if (side.heard) side.delay.delayTime.setTargetAtTime(thereAndBackS, now, TIME_GLIDE_S);
