@@ -37,7 +37,13 @@ function input(
 ) {
   const win = new EventTarget(),
     els: Record<string, Stub> = {};
-  const doc = Object.assign(new EventTarget(), { pointerLockElement: null as object | null });
+  const doc = Object.assign(new EventTarget(), {
+    pointerLockElement: null as object | null,
+    unlocks: 0,
+    exitPointerLock() {
+      doc.unlocks++; // a browser lets go later, with a pointerlockchange: the tests fire it when they need it
+    },
+  });
   const canvas = Object.assign(stub(), {
     locks: 0,
     requestPointerLock() {
@@ -48,7 +54,7 @@ function input(
   const calls: string[] = [],
     looks: [number, number][] = [],
     zooms: number[] = [];
-  const game = { started: opts.started ?? true, menuOpen: false, consoleOpen: false };
+  const game = { started: opts.started ?? true, mapOpen: false };
   const deps: InputDeps = {
     win,
     doc,
@@ -58,11 +64,12 @@ function input(
     get started() {
       return game.started;
     },
-    get menuOpen() {
-      return game.menuOpen;
+    get mapOpen() {
+      return game.mapOpen;
     },
-    get consoleOpen() {
-      return game.consoleOpen;
+    map: () => {
+      calls.push('map');
+      game.mapOpen = !game.mapOpen;
     },
     menuKey: opts.menuKey ?? (() => false),
     keyTaken: opts.keyTaken ?? (() => false),
@@ -108,6 +115,35 @@ describe('Input', () => {
     expect(i.keys.up).toBe(false);
     fire(win, 'blur');
     expect(i.keys.left).toBe(false);
+  });
+
+  it('M opens and closes the map, and while it is open the driving keys do nothing (#707)', () => {
+    const { i, win, doc, calls, game } = input();
+    fire(win, 'keydown', { code: 'KeyW' });
+    fire(win, 'keydown', { code: 'KeyM' });
+    expect(calls).toEqual(['map']);
+    expect(i.keys.up).toBe(false); // held keys are let go as the map opens
+    fire(win, 'keydown', { code: 'KeyW' });
+    expect(i.keys.up).toBe(false);
+    // the pointer lock ending while the map is open is not a reason to tell the player to click the game
+    fire(doc, 'pointerlockchange');
+    expect(calls).not.toContain('lockLost');
+    fire(win, 'keydown', { code: 'KeyM', repeat: true });
+    fire(win, 'keydown', { code: 'KeyM' });
+    expect(calls).toEqual(['map', 'map']);
+    expect(game.mapOpen).toBe(false);
+    fire(win, 'keydown', { code: 'KeyW' });
+    expect(i.keys.up).toBe(true);
+  });
+
+  it("M doesn't open the map under a window that holds the cursor", () => {
+    const { i, win, calls } = input();
+    i.holdCursor();
+    fire(win, 'keydown', { code: 'KeyM' });
+    expect(calls).toEqual([]);
+    i.releaseCursor();
+    fire(win, 'keydown', { code: 'KeyM' });
+    expect(calls).toEqual(['map']);
   });
 
   it('ignores the keys before Start', () => {
@@ -165,16 +201,62 @@ describe('Input', () => {
   });
 
   it('locks the mouse on a click unless a menu is open, and says so when the lock ends', () => {
-    const { canvas, doc, calls, game } = input();
+    const { i, canvas, doc, calls } = input();
     fire(canvas, 'pointerdown', { pointerId: 1, pointerType: 'mouse' });
     expect(canvas.locks).toBe(1);
-    game.menuOpen = true;
+    i.holdCursor();
     fire(canvas, 'pointerdown', { pointerId: 1, pointerType: 'mouse' });
     expect(canvas.locks).toBe(1);
     fire(doc, 'pointerlockchange');
-    game.menuOpen = false;
+    i.releaseCursor();
     fire(doc, 'pointerlockchange');
     expect(calls).toEqual(['lockLost']);
+  });
+
+  it('frees a locked mouse for the first window that holds the cursor, and locks it again after the last', () => {
+    const { i, canvas, doc } = input();
+    doc.pointerLockElement = canvas;
+    i.holdCursor();
+    expect(doc.unlocks).toBe(1);
+    doc.pointerLockElement = null; // the browser lets go
+    i.holdCursor(); // a second window
+    expect(doc.unlocks).toBe(1);
+    i.releaseCursor();
+    expect(canvas.locks).toBe(0); // one is still open
+    i.releaseCursor();
+    expect(canvas.locks).toBe(1);
+    i.releaseCursor(); // nothing held: a stray release locks nothing
+    expect(canvas.locks).toBe(1);
+  });
+
+  it('leaves the cursor as it was before the first window, whichever of two closes first', () => {
+    for (const lastFirst of [false, true]) {
+      const { i, canvas, doc } = input();
+      doc.pointerLockElement = canvas;
+      i.holdCursor(); // the console
+      doc.pointerLockElement = null;
+      i.holdCursor(); // a menu over it
+      i.releaseCursor(); // either one
+      expect(canvas.locks, String(lastFirst)).toBe(0);
+      i.releaseCursor();
+      expect(canvas.locks, String(lastFirst)).toBe(1);
+    }
+    const free = input();
+    free.i.holdCursor();
+    free.i.releaseCursor();
+    expect(free.canvas.locks).toBe(0); // free before: stays free
+  });
+
+  it('locks the mouse again after a window that opened as Esc let go of the lock', () => {
+    const { i, canvas } = input();
+    i.relockLater(); // nothing holds the cursor: nothing to remember
+    i.holdCursor(); // the pause menu, after the lock was already lost
+    i.releaseCursor();
+    expect(canvas.locks).toBe(0);
+    i.holdCursor();
+    i.relockLater();
+    i.releaseCursor();
+    expect(canvas.locks).toBe(1);
   });
 
   it('neither locks the mouse nor says it lost the lock before Start', () => {
@@ -314,31 +396,31 @@ describe('Input.addControl', () => {
     fire(plain.win, 'keydown', { code: 'KeyG', ctrlKey: true });
     fire(plain.win, 'keydown', { code: 'KeyG', altKey: true });
     expect(control.held).toBe(false);
-    plain.game.menuOpen = true; // open, though it left the key alone
+    plain.i.holdCursor(); // a window is open, though it left the key alone
     fire(plain.win, 'keydown', { code: 'KeyG' });
     expect(control.held).toBe(false);
   });
 
   it('is let go by its key after a menu opened or the game stopped, though it can not be pressed then', () => {
-    const { win, game, control } = fireControl();
+    const { win, i, control } = fireControl();
     fire(win, 'keydown', { code: 'KeyX' });
-    game.menuOpen = true;
+    i.holdCursor();
     expect(control.held).toBe(true);
     fire(win, 'keyup', { code: 'KeyX' });
     expect(control.held).toBe(false);
   });
 
   it('is not pressed by the mouse or a touch button before Start or with a menu open', () => {
-    const { canvas, doc, game, control, log } = fireControl(),
+    const { i, canvas, doc, game, control, log } = fireControl(),
       button = stub();
     control.hold(button);
     doc.pointerLockElement = canvas;
-    game.menuOpen = true;
+    i.holdCursor();
     mouse(canvas, 'pointerdown', 1);
     mouse(canvas, 'pointerup', 0);
     fire(button, 'pointerdown');
     fire(button, 'pointerup');
-    game.menuOpen = false;
+    i.releaseCursor();
     game.started = false;
     mouse(canvas, 'pointerdown', 1);
     fire(button, 'pointerdown');
@@ -423,10 +505,10 @@ describe('Input.addControl', () => {
   });
 
   it('is pressed by a key held since a menu was open, when it repeats after the menu closes', () => {
-    const { win, game, control, log } = fireControl();
-    game.menuOpen = true;
+    const { win, i, control, log } = fireControl();
+    i.holdCursor();
     fire(win, 'keydown', { code: 'KeyX' });
-    game.menuOpen = false;
+    i.releaseCursor();
     fire(win, 'keydown', { code: 'KeyX', repeat: true });
     fire(win, 'keydown', { code: 'KeyX', repeat: true });
     expect(control.held).toBe(true);
@@ -434,10 +516,10 @@ describe('Input.addControl', () => {
   });
 
   it('is not pressed by its touch button while the dev console is open', () => {
-    const { game, control, log } = fireControl(),
+    const { i, control, log } = fireControl(),
       button = stub();
     control.hold(button);
-    game.consoleOpen = true;
+    i.holdCursor(); // the dev console
     fire(button, 'pointerdown');
     expect(control.held).toBe(false);
     expect(log).toEqual([]);
