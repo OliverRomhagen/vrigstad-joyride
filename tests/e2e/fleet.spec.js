@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { watchErrors } from './render-helpers.js';
 
-// The car's model is set up once the WebGPU renderer has started, which takes 20 to 40 s in CI's software WebGL:
-// the same wait the tests that poll for the renderer use
+// The test hook and the car's model only exist once the WebGPU renderer has started, which takes 20 to 40 s in CI's
+// software WebGL: the same wait the tests that poll for the renderer use
 const VEHICLE_WAIT_MS = 60_000;
 
 // Not the default Volvo, so this fails if ?vehicle= is ignored. The Impala's 3.02 m wheelbase differs from its
