@@ -126,9 +126,20 @@ test.describe('game (index.html)', () => {
         { timeout: 30_000, intervals: [1000] },
       )
       .toBeGreaterThan(0.9);
-    await frames(page, 10);
+    // landed: poll rather than count frames, as ten frames are 0.7 s of game time in software WebGL but 0.17 s on a GPU
+    await expect
+      .poll(async () => {
+        const s = await state(page);
+        return Math.abs(s.y - s.floor);
+      })
+      .toBeLessThan(0.000005);
+    expect((await state(page)).floor).toBeGreaterThan(0.9); // on its roof
+    // and you stand on it: still there 40 fixed steps (0.67 s of game time) later, counted by Rapier, which steps with the game
+    await expect.poll(async () => (await state(page)).rapier?.steps ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+    const landedAt = (await state(page)).rapier.steps;
+    await expect.poll(async () => (await state(page)).rapier.steps).toBeGreaterThanOrEqual(landedAt + 40);
     const up = await state(page);
-    expect(up.floor).toBeGreaterThan(0.9); // still up there, on its roof
+    expect(up.floor).toBeGreaterThan(0.9);
     expect(up.y).toBeCloseTo(up.floor, 5);
     await page.screenshot({ path: testInfo.outputPath('game-on-a-car.png') });
     expect(errors).toEqual([]);
@@ -288,18 +299,26 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls and the cel-shaded style are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style and Rapier are on for everyone, and their old lab flags are ignored', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
-    // One page load for both retired flags: neither shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon');
+    const fetched = [];
+    page.on('request', r => fetched.push(new URL(r.url()).pathname));
+    // One page load for the three retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier');
     await page.locator('#go').click();
     expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
     await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
+    // Rapier loads as a file of its own. A failed load only warns, so wait for its world: without this, a game without Rapier would pass
+    await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect(fetched).toContain('/play/vendor/rapier.mjs');
+    const before = (await state(page)).rapier.steps;
+    await frames(page, 10);
+    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
     expect(errors).toEqual([]);
   });
 
@@ -309,6 +328,7 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.goto('/play/');
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
+    await expect(page.locator('#iso800-grain')).toHaveCount(0); // the film grain is opt-in (grain.spec.js)
     await expectWebGL(page);
     expect(await state(page)).toMatchObject({ started: false, inCar: false });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
@@ -340,25 +360,6 @@ test.describe('game (index.html)', () => {
     const notice = await page.request.get('/play/media/vehicles/NOTICE.txt');
     expect(notice.ok()).toBe(true);
     expect(await notice.text()).toContain('Vehicle models by Axel Tidehorn');
-    expect(errors).toEqual([]);
-  });
-
-  test('Rapier loads as a file of its own for everyone and builds its world, and its old lab flag is ignored', async ({
-    page,
-  }) => {
-    const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 });
-    const fetched = [];
-    page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    await page.goto('/play/?lab=rapier');
-    await page.locator('#go').click();
-    expect((await state(page)).lab).toEqual([]); // the flag is no lab any more
-    // a failed load only warns, so wait for the world itself: without this, a game without Rapier would pass
-    await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
-    expect(fetched).toContain('/play/vendor/rapier.mjs');
-    const before = (await state(page)).rapier.steps;
-    await frames(page, 10);
-    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
     expect(errors).toEqual([]);
   });
 
@@ -523,11 +524,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the wheel zooms the camera, and the browser zoom is blocked', async ({ page }) => {
+  test('dragging the view turns the camera, the wheel zooms it, and the browser zoom is blocked', async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto('/play/');
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
+    // The pointer lock is taken away (see beforeEach), so this covers the drag that touch and lock-refusing browsers fall back to.
+    const { yaw } = await state(page);
+    await page.mouse.move(300, 300);
+    await page.mouse.down();
+    await page.mouse.move(400, 300, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await state(page)).yaw).toBeGreaterThan(yaw);
+
     expect(await state(page)).toMatchObject({ zoom: 1 });
 
     await page.mouse.move(320, 200);
@@ -720,21 +729,6 @@ test.describe('game (index.html)', () => {
     await expect(page.getByLabel('Invert look up/down')).toBeChecked();
     await page.keyboard.press('Escape');
     await expect(page.locator('#pause')).toBeHidden();
-    expect(errors).toEqual([]);
-  });
-
-  test('dragging the view turns the camera', async ({ page }) => {
-    // The pointer lock is taken away (see beforeEach), so this covers the drag that touch and lock-refusing browsers fall back to.
-    const errors = watchErrors(page);
-    await page.goto('/play/');
-    await page.locator('#go').click();
-    const { yaw } = await state(page);
-
-    await page.mouse.move(300, 300);
-    await page.mouse.down();
-    await page.mouse.move(400, 300, { steps: 5 });
-    await page.mouse.up();
-    await expect.poll(async () => (await state(page)).yaw).toBeGreaterThan(yaw);
     expect(errors).toEqual([]);
   });
 
@@ -1330,29 +1324,24 @@ test.describe('game with the pointer locked (faked)', () => {
       return window.__joyride.state().yaw - y0;
     }, events);
 
-  test('a mouse Start locks the pointer, and the mouse turns the camera with no button held', async ({ page }) => {
+  test('a mouse Start locks the pointer, the mouse turns the camera with no button held, and a touch drag meanwhile turns at drag speed', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.goto('/play/');
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
     const d = await turn(page, [['pointermove', { pointerId: 1, pointerType: 'mouse', movementX: 50 }]]);
     expect(d).toBeCloseTo(50 * 0.4 * 0.006, 5); // LOCK_K and the look rate in src/game/main.ts
-    expect(errors).toEqual([]);
-  });
 
-  test('a touch drag while the mouse holds the lock turns at drag speed', async ({ page }) => {
-    const errors = watchErrors(page);
-    await page.goto('/play/');
-    await page.locator('#go').click();
-    await expect.poll(() => isLocked(page)).toBe(true);
     const touch = { pointerId: 7, pointerType: 'touch' };
-    const d = await turn(page, [
+    const dTouch = await turn(page, [
       ['pointerdown', { ...touch, clientX: 300, clientY: 300 }],
       ['pointermove', { pointerId: 1, pointerType: 'mouse', movementX: 0, clientX: 640, clientY: 360 }], // a locked mouse move in between
       ['pointermove', { ...touch, clientX: 400, clientY: 300, movementX: 100 }],
       ['pointerup', { ...touch, clientX: 400, clientY: 300 }],
     ]);
-    expect(d).toBeCloseTo(100 * 0.006, 5);
+    expect(dTouch).toBeCloseTo(100 * 0.006, 5);
     expect(await isLocked(page)).toBe(true);
     expect(errors).toEqual([]);
   });
