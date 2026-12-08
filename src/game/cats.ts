@@ -9,6 +9,8 @@ import { pointInPolygon as inPoly } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import type { BoxPart } from './box-part';
 import { CarMode } from './cars';
+import { command, optional, toggle } from './command-args';
+import type { Commands } from './commands';
 
 const CAT_NEAR = 150,
   CAT_FAR = 210; // spawn / despawn radius around the player (m)
@@ -168,6 +170,28 @@ export interface Cat extends Point {
 /** Whether your cat and Bulten are friends: they play instead of him barking at it. */
 export function dogFriends(k: Pick<Cat, 'dogPals'>) {
   return k.dogPals >= CAT_DOG_PALS;
+}
+
+/**
+ * The dev console's `dog-friends [on|off]`: makes your cat and Bulten friends at once, to try their play without the
+ * meetings it takes, or strangers again. On its own it flips.
+ */
+export function registerDogFriendsCommand(commands: Pick<Commands, 'register'>, colony: Pick<CatColony, 'owned'>) {
+  commands.register(
+    'dog-friends',
+    command({
+      help: 'make your cat and Bulten, the yard dog, friends at once, or strangers again',
+      examples: ['dog-friends', 'dog-friends off'],
+      args: [optional(toggle('mode'))],
+      run: ({ mode }) => {
+        const k = colony.owned;
+        if (!k) return 'You have no cat. Adopt one first (adopt cat).';
+        const on = mode ?? !dogFriends(k);
+        k.dogPals = on ? CAT_DOG_PALS : 0;
+        return on ? k.name + ' and Bulten are friends.' : k.name + ' and Bulten are strangers again.';
+      },
+    }),
+  );
 }
 
 /** Whether a cat's menu stays open: you're on foot, near it, and it isn't running off. */

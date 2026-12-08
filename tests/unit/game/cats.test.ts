@@ -9,8 +9,10 @@ import {
   canTend,
   catParts,
   dogFriends,
+  registerDogFriendsCommand,
   seatOnGround,
 } from '#game/cats';
+import { Commands } from '#game/commands';
 import { type CollideStub, colony, run } from './cat-colony';
 
 // pets until the cat asks to be adopted; returns how many tries it took
@@ -690,5 +692,22 @@ describe('your cat and Bulten', () => {
     expect(Math.hypot(t.cat.x - at.x, t.cat.z - at.z)).toBeLessThan(2);
     run(t.c, t.player, 1); // he stopped playing
     expect(t.cat.state).not.toBe('romp');
+  });
+});
+
+describe('the dev console’s dog-friends', () => {
+  it('makes your cat and Bulten friends, flips back, and asks for a cat when you have none', () => {
+    const t = colony(),
+      c = new Commands(),
+      owner = { owned: null as Cat | null };
+    registerDogFriendsCommand(c, owner);
+    expect(c.run('dog-friends')).toMatch(/adopt cat/);
+    t.c.adopt(t.cat);
+    owner.owned = t.cat;
+    expect(c.run('dog-friends')).toBe('Kisse and Bulten are friends.');
+    expect(dogFriends(t.cat)).toBe(true);
+    expect(c.run('dog-friends on')).toBe('Kisse and Bulten are friends.'); // on stays on
+    expect(c.run('dog-friends')).toBe('Kisse and Bulten are strangers again.');
+    expect(t.cat.dogPals).toBe(0);
   });
 });
