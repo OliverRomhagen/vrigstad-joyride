@@ -406,7 +406,7 @@ describe('PhysicsWorld', () => {
     const w = world(flat),
       player = { x: 20, z: 5 };
     w.follow([], player, player, null);
-    // biome-ignore lint/complexity/useLiteralKeys: reads a private field, which the test needs; w.x would not compile
+    // biome-ignore lint/complexity/useLiteralKeys: playerBody is private, so w.playerBody would not compile
     const at = w['playerBody'].translation();
     expect([at.x, at.z]).toEqual([20, 5]);
     expect(at.y).toBeCloseTo(0.9); // a person 1.8 m tall, standing on the ground
@@ -414,7 +414,7 @@ describe('PhysicsWorld', () => {
     player.x += 0.05;
     w.follow([], player, player, null);
     w.step();
-    // biome-ignore lint/complexity/useLiteralKeys: reads a private field, which the test needs; w.x would not compile
+    // biome-ignore lint/complexity/useLiteralKeys: playerBody is private, so w.playerBody would not compile
     expect(Math.hypot(w['playerBody'].linvel().x, w['playerBody'].linvel().y)).toBeLessThan(5);
     w.dispose();
   });
@@ -465,7 +465,7 @@ describe('PhysicsWorld', () => {
       c = car(0); // facing east
     w.follow([c], null, c, null);
     // the body turns π - h about y, so its capsule's z, the car's length, lies along x
-    // biome-ignore lint/complexity/useLiteralKeys: reads a private field, which the test needs; w.x would not compile
+    // biome-ignore lint/complexity/useLiteralKeys: carBodies is private, so w.carBodies would not compile
     const q = w['carBodies'].get(c)?.rotation();
     expect(q?.y).toBeCloseTo(Math.sin((Math.PI - c.h) / 2));
     expect(q?.w).toBeCloseTo(Math.cos((Math.PI - c.h) / 2));
