@@ -1199,12 +1199,14 @@ export class Pickadoll {
     this.kickUp += kick;
     pushViewKick(this.viewKick, kick);
     this.kickSideSign = (last?.seed ?? 0.5) * 2 - 1;
-    // a puff at the gun's end, or just outside the car, along the aim
-    const cp = Math.cos(pitch),
+    // a puff at the gun's end, or just outside the car, along the aim. On foot it goes where the gun is drawn this
+    // frame: the arm tipped up by the kick just added (as the stance below draws it), the gun pulled back along it
+    const puffPitch = car ? pitch : this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
+      cp = Math.cos(puffPitch),
       dx = Math.sin(yaw) * cp,
-      dy = Math.sin(pitch),
+      dy = Math.sin(puffPitch),
       dz = -Math.cos(yaw) * cp,
-      reach = car ? PUFF_FROM_CAR_M : this.g.fx.gunReachM,
+      reach = car ? PUFF_FROM_CAR_M : this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD,
       { muzzle } = this;
     this.g.fx.puff(
       muzzle.x + dx * reach,
