@@ -41,6 +41,13 @@ import Transport from './Transport.svelte';
 
 let { studio } = $props();
 
+// every edit of a sound the car rig plays reaches it, the Game inputs strip open or folded: the snapshot reads the
+// whole patch, so any change runs this again
+$effect(() => {
+  const id = studio.rigSoundId;
+  if (id) studio.rig.follow(id, $state.snapshot(studio.patch));
+});
+
 /** each tab's main strip: its title, its help, and the line it shows when folded */
 const MAIN = {
   [MODE.SIMPLE]: {
@@ -168,6 +175,8 @@ const selectAll = el => {
   onkeyup={e => pedalKey(e, false)}
   onblur={() => studio.rig.letGo()}
 />
+
+<svelte:document onvisibilitychange={() => studio.rig.setHidden(document.hidden)} />
 
 <div id="stage" class={{ phone }} style="--fit: {fit}">
   <div class="scene" aria-hidden="true"></div>

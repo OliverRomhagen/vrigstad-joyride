@@ -1,6 +1,5 @@
 <!--
   The car rig's controls and readouts: which car, what it drives on, where the ears are, and what the car is doing.
-  It also hands the open sound to the rig on every edit, so a knob turned here is heard in the car at once.
 -->
 <script>
 import { RIG_CAMERA_M, RIG_CARS } from '../rig.svelte.js';
@@ -10,12 +9,6 @@ let { studio } = $props();
 const uid = $props.id();
 let rig = $derived(studio.rig);
 let r = $derived(rig.readout);
-
-// every edit of a sound the rig plays: the snapshot reads the whole patch, so any change runs this again
-$effect(() => {
-  const id = studio.rigSoundId;
-  if (id) rig.follow(id, $state.snapshot(studio.patch));
-});
 </script>
 
 <div class="rig">

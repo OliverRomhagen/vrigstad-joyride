@@ -123,6 +123,15 @@ export class CarRig {
     this.#tyres?.update(null, false);
   }
 
+  /**
+   * The tab was hidden, or shows again: no frames run while it is hidden, so the car's sounds would hold their last
+   * revs. Hidden, the sound is suspended, as the game's is
+   */
+  setHidden(hidden) {
+    if (hidden) this.#player?.hush();
+    else this.#player?.wake();
+  }
+
   /** Another car type, where this one stands, at a standstill: its own engine starts. */
   setType(type) {
     this.type = type;
