@@ -34,8 +34,8 @@ const CAR_REFUSAL = { ONE_PAINT: 'one-paint' } as const; // the type comes in on
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
-  PARK_CLEAR_M = 2.6, // a parked car stands this clear of any wall
-  PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
+  PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
+export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
 // The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
 // reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
 // there, so they can't drift apart; the comments here keep the reasons.
