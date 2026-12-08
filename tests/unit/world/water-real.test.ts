@@ -1,12 +1,12 @@
 // The water on the real map (data/vrigstad.json): the channels, the lakes and what they must leave alone.
 import { describe, expect, it } from 'vitest';
+import { BridgeIndex } from '#world/bridges';
+import { ROAD_WIDTH_M, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
+import { WaterBodies } from '#world/water-shapes';
 import data from '../../../data/vrigstad.json';
-import { BridgeIndex } from '../../../src/world/bridges';
-import { ROAD_WIDTH_M, type WorldData } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { RoadNetwork } from '../../../src/world/roads';
-import { Water } from '../../../src/world/water';
-import { WaterBodies } from '../../../src/world/water-shapes';
 
 const D = data as unknown as WorldData;
 const base = new Heightfield(D);
