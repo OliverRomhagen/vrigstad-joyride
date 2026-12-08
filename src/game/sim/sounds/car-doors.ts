@@ -68,7 +68,7 @@ export const carDoor = definePatch({
 export const engineStart = definePatch({
   modules: {
     clunk: { kind: KIND.NOISE, colour: NOISE.BROWN },
-    band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 120, q: 1.2 },
+    band: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 180, q: 1.2 }, // the lowest a phone plays is about 150
     level: { kind: KIND.GAIN, gain: 0 },
     amp: { kind: KIND.ENVELOPE, attackS: 0.003, holdS: 0.01, releaseS: 0.03, depth: 2 },
   },

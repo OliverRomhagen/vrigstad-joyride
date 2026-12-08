@@ -203,8 +203,8 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       'crackle-level': { kind: KIND.GAIN, gain: 1 },
       // The starter motor, while the key is turned: built on the engine's own firing ramp, so each compression it
       // labours against is one of the engine's own, in step. A grind that never stops (the motor keeps turning between
-      // compressions) and a body felt through the floor. A tone of its own whose pitch
-      // and level never moved was heard as a beep
+      // compressions) and a body felt through the floor. A tone of its own, whose pitch and level never moved, was
+      // heard as a beep.
       starter: {
         kind: KIND.INPUT,
         input: GAME_INPUT.STARTER,
@@ -213,8 +213,8 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.05,
       },
-      // the ramp squared, once: the load builds as the piston rises and lets go at the top. Not the bang's eighth
-      // power, a click, nor a square, whose edges click and at 7 Hz sound like a beeper
+      // the ramp squared, once: a swell that peaks at each firing, in step with the bang, and dips between them. Not
+      // the bang's eighth power, a click, nor a square, whose edges click and at 7 Hz sound like a beeper
       'starter-load': { kind: KIND.GAIN, gain: 0 },
       // above the engine's crank band (450 Hz), not on it
       'grind-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 900, q: 1.5 },
