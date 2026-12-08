@@ -11,6 +11,10 @@ import type { BoxPart } from './box-part';
 import { OWNER_SAYS } from './skroten';
 import { worldToYard, YARD, yardToWorld } from './skroten-yard';
 
+/** Whom he is keeping company on his way about the yard. */
+const Company = { NONE: 0, OWNER: 1, YOU: 2 } as const;
+type Company = (typeof Company)[keyof typeof Company];
+
 /** What Bulten is doing. */
 export const DogMode = {
   ROAM: 0, // ambles from spot to spot in the yard
@@ -30,8 +34,20 @@ const DOG_R_M = 0.35; // half as wide as he collides (m)
 const TURN_RAD_S = 12; // how fast he turns (rad/s): about in a quarter of a second
 const SLIDE_TURNS = [0, 0.6, -0.6, 1.2, -1.2] as const; // with the fence in the way, his step turned this far, either way (rad)
 const NOTICE_M = 14; // he notices you, on foot or in a car, from this close (m)
-const FORGET_M = 30; // and forgets you once you are this far (m): coming back gets you a new bark
-const GREET_S = 8; // stands facing you this long, then goes back to roaming
+const FORGET_M = 30; // and forgets you once you are this far (m)
+// he hears you coming, from further than he notices you: he trots over to greet you, or to the gate if you're still outside
+const HEAR_M = 35, // on foot (m)
+  HEAR_CAR_M = 55; // a car, louder (m)
+const GREET_FORGET_M = 70; // he forgets having greeted you once you're this far off, out of the yard (m): coming back gets a new greeting
+const GREET_MS = 2.6, // trotting over to greet you (m/s)
+  GREET_M = 2, // stopping this short of you on foot (m); of a car, CAR_KEEP_M
+  GREET_REACH_S = 40; // and greeting from wherever he got to after this long (s): the yard's far corners are 85 m apart
+const GREET_S = 8; // stands facing you this long, once you're close, then goes back to roaming
+// he likes company: some of his roaming spots are by Plåt-Pelle, or by you while you're in the yard on foot, and he stays longer there
+const COMPANY_SHARE = 0.5,
+  COMPANY_NEAR_M = 1.5, // a spot this far from them
+  COMPANY_FAR_M = 3, // to this far (m)
+  COMPANY_PAUSE_TIMES = 2; // times as long a stay
 const ROAM_PAUSE_S = 2.5,
   ROAM_PAUSE_SPREAD_S = 4; // stands this long and up to this much more at each spot before the next
 const ROAM_GIVE_UP_S = 10; // a spot he can't reach (a wreck in the way) is given up after this long
@@ -100,6 +116,7 @@ export interface YardDogDeps {
   collide(o: Point, r: number): boolean; // pushes o out of walls, the fence and the gate; true when it hit one
   rnd: Rnd; // his own stream (AGENTS.md, rule 5)
   readonly you: Point; // where you are: on foot, or the car you drive
+  readonly owner: Point; // Plåt-Pelle, whom he likes to hang about
   readonly inCar: boolean;
   readonly stars: number;
   readonly sentAfterYou: boolean; // Plåt-Pelle has run out of patience after closing (closing-time.ts)
@@ -119,6 +136,8 @@ export class YardDog {
   readonly dog: Dog;
   private readonly g: YardDogDeps;
   private greeted = false; // he has greeted you since you last came near
+  private company: Company = Company.NONE; // whom the spot he is going to is by
+  private keeping: Company = Company.NONE; // and whom he is keeping company at the spot he is at
   private owesBark = false; // his greeting's bark, said once nothing else is being said
   private guardBarks = 0; // barks at the gate since he took it: each waits longer than the last
   private barkS = 0; // until he can bark again
@@ -189,12 +208,13 @@ export class YardDog {
       { you } = g,
       d = Math.hypot(you.x - dog.x, you.z - dog.z),
       youInYard = g.inYard(you.x, you.z),
-      near = d < NOTICE_M || youInYard;
+      near = d < NOTICE_M || youInYard,
+      heard = d < (g.inCar ? HEAR_CAR_M : HEAR_M) || youInYard;
     dog.modeS += dt;
     dog.waitS = Math.max(0, dog.waitS - dt);
     this.barkS = Math.max(0, this.barkS - dt);
     this.nipS = Math.max(0, this.nipS - dt);
-    if (d > FORGET_M && !youInYard) this.greeted = false;
+    if (d > GREET_FORGET_M && !youInYard) this.greeted = false;
     if (!g.sentAfterYou) this.shouted = false;
     else if (g.stars > 0) this.shouted = true; // already after you for the stars: no word from Plåt-Pelle to wait for when they clear
 
@@ -238,11 +258,11 @@ export class YardDog {
       }
     } else if (dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD) this.enter(DogMode.ROAM, ROAM_PAUSE_S);
     else if (dog.mode === DogMode.PETTED && dog.waitS <= 0) this.enter(DogMode.GREET, GREET_S);
-    else if (dog.mode === DogMode.ROAM && near && !this.greeted) {
+    else if (dog.mode === DogMode.ROAM && heard && !this.greeted) {
       this.greeted = true;
       this.owesBark = true;
       this.enter(DogMode.GREET, GREET_S);
-    } else if (dog.mode === DogMode.GREET && (dog.waitS <= 0 || !near)) this.enter(DogMode.ROAM, ROAM_PAUSE_S);
+    } else if (dog.mode === DogMode.GREET && (dog.waitS <= 0 || !heard)) this.enter(DogMode.ROAM, ROAM_PAUSE_S);
     if (dog.mode !== DogMode.GREET) this.owesBark = false; // a greeting bark nothing let him say is dropped, not saved for the next
     // sent after you once he has closed, he waits for Plåt-Pelle's word before he goes: until then, he only stands and looks
     const waitsForWord = g.sentAfterYou && !this.shouted && g.stars === 0;
@@ -254,10 +274,29 @@ export class YardDog {
       case DogMode.ROAM:
         this.roam(dt);
         break;
-      case DogMode.GREET:
-        this.face(you, dt);
-        if (this.owesBark && this.bark(BARKS)) this.owesBark = false;
+      case DogMode.GREET: {
+        // over to you, or to the inside of the gate, level with you, while you're still outside
+        let tx = you.x,
+          tz = you.z,
+          stop = g.inCar ? CAR_KEEP_M : GREET_M;
+        if (!youInYard) {
+          worldToYard(you.x, you.z, _uv);
+          const at = yardToWorld(Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)), GATE_IN_M, _p);
+          tx = at.x;
+          tz = at.z;
+          stop = 0;
+        }
+        const left = Math.hypot(tx - dog.x, tz - dog.z) - stop,
+          there = left <= ARRIVE_M || dog.modeS >= GREET_REACH_S; // or as near as he got
+        if (!there) this.moveTo(tx, tz, GREET_MS, dt, left);
+        else {
+          this.face(you, dt);
+          if (this.owesBark && this.bark(BARKS)) this.owesBark = false; // there: his greeting's bark
+        }
+        // the greeting's time starts once he's there, and at the gate once you've come up to it too
+        if (!there || (!youInYard && d > NOTICE_M)) dog.waitS = GREET_S;
         break;
+      }
       case DogMode.PETTED:
         this.face(you, dt);
         break;
@@ -329,18 +368,52 @@ export class YardDog {
   private roam(dt: number) {
     const { dog, g } = this;
     const left = Math.hypot(dog.tx - dog.x, dog.tz - dog.z);
-    if (dog.waitS > 0) return; // standing about at a spot
+    if (dog.waitS > 0) {
+      // standing about at a spot, looking at whoever he came to keep company
+      const by = this.companyAt(this.keeping);
+      if (by) this.face(by, dt);
+      return;
+    }
     if (left < ARRIVE_M || dog.modeS > ROAM_GIVE_UP_S) {
+      this.keeping = left < ARRIVE_M ? this.company : Company.NONE;
       this.pickSpot();
-      this.enter(DogMode.ROAM, ROAM_PAUSE_S + g.rnd() * ROAM_PAUSE_SPREAD_S);
+      const pause = ROAM_PAUSE_S + g.rnd() * ROAM_PAUSE_SPREAD_S;
+      this.enter(DogMode.ROAM, this.keeping === Company.NONE ? pause : pause * COMPANY_PAUSE_TIMES);
       return;
     }
     this.moveTo(dog.tx, dog.tz, WALK_MS, dt, left);
   }
 
-  // a spot in the yard for him to amble to; tries a few, and stays put if none is clear
+  // where whoever he keeps company is: Plåt-Pelle, or you while you're on foot in the yard; null for nobody, or you gone
+  private companyAt(who: Company): Point | null {
+    const { g } = this;
+    if (who === Company.OWNER) return g.owner;
+    if (who === Company.YOU && !g.inCar && g.inYard(g.you.x, g.you.z)) return g.you;
+    return null;
+  }
+
+  // a spot in the yard for him to amble to: now and then by Plåt-Pelle or you, else anywhere; tries a few, and stays put if
+  // none is clear
   private pickSpot() {
     const { dog, g } = this;
+    this.company = Company.NONE;
+    if (g.rnd() < COMPANY_SHARE) {
+      const who = this.companyAt(Company.YOU) && g.rnd() < 0.5 ? Company.YOU : Company.OWNER,
+        by = this.companyAt(who)!;
+      for (let i = 0; i < 6; i++) {
+        const a = g.rnd() * Math.PI * 2,
+          r = COMPANY_NEAR_M + g.rnd() * (COMPANY_FAR_M - COMPANY_NEAR_M);
+        _probe.x = by.x + Math.sin(a) * r;
+        _probe.z = by.z - Math.cos(a) * r;
+        if (!g.inYard(_probe.x, _probe.z)) continue;
+        const { x, z } = _probe;
+        if (g.collide(_probe, DOG_R_M)) continue;
+        dog.tx = x;
+        dog.tz = z;
+        this.company = who;
+        return;
+      }
+    }
     for (let i = 0; i < 6; i++) {
       const u = ROAM_U[0] + g.rnd() * (ROAM_U[1] - ROAM_U[0]),
         v = ROAM_V[0] + g.rnd() * (ROAM_V[1] - ROAM_V[0]),
