@@ -1,6 +1,7 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
 import type { CarType } from '#game/sim/vehicle-spec';
+import { carDoor, engineOff, engineStart } from './car-doors';
 import { engine } from './engine';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
@@ -108,6 +109,10 @@ export const SOUNDS = {
   'engine-polis': engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
   tyres,
+  // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
+  'car-door': carDoor,
+  'engine-start': engineStart,
+  'engine-off': engineOff,
 } as const satisfies Record<string, Patch>;
 
 /** A sound's id, as people type it. */
@@ -115,6 +120,13 @@ export type SoundId = keyof typeof SOUNDS;
 
 /** The squeal of the tyres of the car you drive. */
 export const TYRES: SoundId = 'tyres';
+
+/** The driver's door, opened and shut as you get in or out. */
+export const CAR_DOOR: SoundId = 'car-door';
+
+/** The starter cranking as you get in, before the engine catches; and the engine switched off as you get out. */
+export const ENGINE_START: SoundId = 'engine-start';
+export const ENGINE_OFF: SoundId = 'engine-off';
 
 /** Each car type's engine. */
 export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
