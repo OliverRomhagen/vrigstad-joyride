@@ -3,7 +3,7 @@
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT } from './patch';
 
-// The latch clacks as the door opens, then at 0.45 s a solid "ka-THUNK" as it shuts. A Volvo 240's door: thick steel and
+// The latch clacks as the door opens, then at 0.35 s a solid "ka-THUNK" as it shuts. A Volvo 240's door: thick steel and
 // a good seal, so low and short, never a rattle. Every layer is pink noise or low tones, so it doesn't hiss from the
 // chase camera, and its weight sits at 150 to 300 Hz, the band a phone speaker plays: the engine's chest.
 export const carDoor = definePatch({
@@ -13,15 +13,15 @@ export const carDoor = definePatch({
     'latch-level': { kind: KIND.GAIN, gain: 0 },
     'open-amp': { kind: KIND.ENVELOPE, attackS: 0.001, holdS: 0.003, releaseS: 0.025, depth: 0.9 },
     // the same latch catching, a hair after the hit begins: the edge of one impact
-    'close-amp': { kind: KIND.ENVELOPE, delayS: 0.452, attackS: 0.001, holdS: 0.002, releaseS: 0.03, depth: 1.1 },
+    'close-amp': { kind: KIND.ENVELOPE, delayS: 0.352, attackS: 0.001, holdS: 0.002, releaseS: 0.03, depth: 1.1 },
     thunk: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: 105 }, // the door's mass; its overtones carry on a phone
-    'thunk-bend': { kind: KIND.ENVELOPE, delayS: 0.45, attackS: 0.001, releaseS: 0.04, depth: 95 }, // 200 Hz down an octave: a thump
+    'thunk-bend': { kind: KIND.ENVELOPE, delayS: 0.35, attackS: 0.001, releaseS: 0.04, depth: 95 }, // 200 Hz down an octave: a thump
     'thunk-level': { kind: KIND.GAIN, gain: 0 },
-    'thunk-amp': { kind: KIND.ENVELOPE, delayS: 0.45, attackS: 0.002, holdS: 0.015, releaseS: 0.12, depth: 0.8 },
+    'thunk-amp': { kind: KIND.ENVELOPE, delayS: 0.35, attackS: 0.002, holdS: 0.015, releaseS: 0.12, depth: 0.8 },
     'thunk-grit': { kind: KIND.SHAPER, drive: 0.05 }, // thickens the peak only; past 0.1 it buzzes
     'body-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 220, q: 0.9 }, // the panel's "dub"
     'body-level': { kind: KIND.GAIN, gain: 0 },
-    'body-amp': { kind: KIND.ENVELOPE, delayS: 0.45, attackS: 0.001, releaseS: 0.07, depth: 2.2 },
+    'body-amp': { kind: KIND.ENVELOPE, delayS: 0.35, attackS: 0.001, releaseS: 0.07, depth: 2.2 },
   },
   wires: [
     { from: 'noise', to: 'latch-band' },
