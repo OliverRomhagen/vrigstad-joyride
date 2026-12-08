@@ -10,7 +10,7 @@ One rule turns a build into numbers, the same for cars and weapons, so any combi
 
 - **Each characteristic belongs to one slot**, which sets it: a gun's barrel sets the shot speed, a car's engine its top speed.
 - **Other slots only multiply it**: a gun's power multiplies the speed the barrel set.
-- **Or replace it outright**, now and then: a tuned EPA engine's limiter switch replaces its top speed and acceleration with a Volvo's, rather than multiplying them. A replacement is applied after the multiplying.
+- **Or replace it outright**, now and then: a tuned EPA engine's limiter switch replaces its top speed and acceleration with a Volvo's, rather than multiplying them. With the limiter on, a tuned EPA engine replaces its top speed too, with 50 km/h (`EPA_TOP_MS`, 13.9 m/s, not 8.33 × 1.15), while its acceleration is still multiplied; step 1 keeps both, so the tuned EPA keeps its 50 km/h. A replacement is applied after the multiplying.
 - **The result is capped**, so no combination runs away: no shot faster than the Älgstudsare's, and each car type its own ceiling, set above what today's best upgrade reaches, so the cap never slows a car that exists.
 - **A twist** is the one thing a part does that isn't a number (a weapon's homing, the limiter switch as something you flip with T), written down once, with its own rule.
 
