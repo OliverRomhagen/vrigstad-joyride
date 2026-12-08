@@ -288,7 +288,10 @@ describe('Mixer', () => {
     mixer.connect(ctx.asContext);
     const [limiter] = ctx.of('shaper');
     expect(limiter.to[0]).toBe(ctx.destination);
-    const master = ctx.of('gain').find(n => n.to.includes(limiter)) as FakeNode;
+    // the master, then the headroom ahead of the limiter
+    const headroom = ctx.of('gain').find(n => n.to.includes(limiter)) as FakeNode;
+    expect(headroom.gain.value).toBe(0.25);
+    const master = ctx.of('gain').find(n => n.to.includes(headroom)) as FakeNode;
     expect(master.gain.value).toBe(0.7);
     const engine = mixer.input(BUS.ENGINE) as unknown as FakeNode;
     // by way of the cabin and the space, which the world's buses are heard in (space.test.ts)
@@ -320,14 +323,17 @@ describe('Mixer', () => {
     expect(node.gain.target).toBe(0.4);
   });
 
-  it('rounds the loudest peaks off under 1 and leaves the rest as it is', () => {
+  it('rounds the loudest peaks off under 1, up to 12 dB over, and leaves the rest as it is', () => {
     const ctx = fakeContext();
     new Mixer().connect(ctx.asContext);
     const curve = ctx.of('shaper')[0].curve as Float32Array;
-    const at = (x: number) => curve[Math.round(((x + 1) / 2) * (curve.length - 1))];
+    // the mix comes in a quarter as loud: the curve's −1..1 is the mix's −4..4
+    const at = (mix: number) => curve[Math.round(((mix / 4 + 1) / 2) * (curve.length - 1))];
     expect(at(0.5)).toBeCloseTo(0.5, 2);
     expect(at(-0.5)).toBeCloseTo(-0.5, 2);
     expect(at(1)).toBeLessThan(1);
     expect(at(1)).toBeGreaterThan(0.9);
+    expect(at(2)).toBeGreaterThan(at(1)); // past full scale it still rises, where a hard clip would hold flat
+    expect(at(4)).toBeLessThanOrEqual(1);
   });
 });

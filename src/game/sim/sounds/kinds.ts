@@ -77,6 +77,10 @@ export const GAME_INPUT = {
   DAMAGE: 'damage',
   /** how hard the tyres are sliding (tyres.ts) */
   SKID: 'skid',
+  /** how far a drift has charged its mini-turbo, 0 to 1 at the orange spark (tyres.ts) */
+  CHARGE: 'charge',
+  /** the mini-turbo's spark: 0 none yet, 0.5 the blue, 1 the orange (tyres.ts) */
+  SPARK: 'spark',
   /** each slide's own character, a roll as it starts, so no two sound alike (tyres.ts) */
   TREAD: 'tread',
   /** what the tyres slide on, a share each, so a car on an edge hears both (tyres.ts): a road's hard top, */

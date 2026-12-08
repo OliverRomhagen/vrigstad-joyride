@@ -11,6 +11,11 @@ const GLIDE_S = 0.015;
 /** the master's soft clip is a straight line up to this level, then rounds off so nothing passes 1 */
 const CLIP_KNEE = 0.7;
 const CLIP_POINTS = 2049;
+/**
+ * a shaper holds its curve's end for anything past ±1, a hard clip: the mix goes in × 1/this, and the curve spans this
+ * much, so up to +12 dB over full scale still rounds off
+ */
+const CLIP_HEADROOM = 4;
 
 /** One fader: a bus, or the master. */
 class Strip {
@@ -80,7 +85,10 @@ export class Mixer {
     limiter.curve = clipCurve();
     limiter.oversample = '2x';
     limiter.connect(ctx.destination);
-    const master = this.master.connect(ctx, limiter);
+    const headroom = ctx.createGain();
+    headroom.gain.value = 1 / CLIP_HEADROOM;
+    headroom.connect(limiter);
+    const master = this.master.connect(ctx, headroom);
     const inputs = {} as Record<Bus, GainNode>;
     const world = this.cabin.connect(ctx, this.space.connect(ctx, master));
     // the menus are no place in the village: they play straight into the master
@@ -107,7 +115,8 @@ export class Mixer {
 function clipCurve(): Float32Array<ArrayBuffer> {
   const curve = new Float32Array(CLIP_POINTS);
   for (let i = 0; i < CLIP_POINTS; i++) {
-    const x = (i / (CLIP_POINTS - 1)) * 2 - 1;
+    // the curve's −1..1 is the mix's −CLIP_HEADROOM..CLIP_HEADROOM, after the headroom gain
+    const x = ((i / (CLIP_POINTS - 1)) * 2 - 1) * CLIP_HEADROOM;
     const a = Math.abs(x);
     const y = a <= CLIP_KNEE ? a : CLIP_KNEE + (1 - CLIP_KNEE) * Math.tanh((a - CLIP_KNEE) / (1 - CLIP_KNEE));
     curve[i] = Math.sign(x) * y;

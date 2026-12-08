@@ -31,7 +31,9 @@ function stubPlayer() {
   };
 }
 
-const volvo = (more: { v?: number; thr?: number; brk?: boolean; slip?: number; wet?: boolean } = {}) => ({
+const volvo = (
+  more: { v?: number; thr?: number; brk?: boolean; slip?: number; wet?: boolean; charge?: number } = {},
+) => ({
   type: 'volvo' as const,
   T: specFor('volvo'),
   mods: noMods(),
@@ -41,6 +43,7 @@ const volvo = (more: { v?: number; thr?: number; brk?: boolean; slip?: number; w
   brk: false,
   slip: 0,
   wet: false,
+  charge: 0,
   x: 20,
   z: 5,
   h: 0, // nose to the north, where z falls
@@ -194,5 +197,20 @@ describe('TyreSound', () => {
     expect(player.started[0].shares[0][GAME_INPUT.THROTTLE]).toBe(1);
     tyres.update(volvo({ v: 20, slip: 0.9, thr: -1 }), false);
     expect(player.started[0].shares.at(-1)?.[GAME_INPUT.THROTTLE]).toBe(0);
+  });
+
+  it('swells the screech as a drift charges its mini-turbo, and steps it up at each spark', () => {
+    const { player, tyres } = tyresOf();
+    const car = volvo({ v: 20, slip: 0.9, brk: true });
+    const last = () => player.started[0].shares.at(-1) as InputShares;
+    tyres.update(car, false);
+    expect([last()[GAME_INPUT.CHARGE], last()[GAME_INPUT.SPARK]]).toEqual([0, 0]);
+    car.charge = 1.1; // past the blue spark
+    tyres.update(car, false);
+    expect(last()[GAME_INPUT.CHARGE]).toBeCloseTo(0.5);
+    expect(last()[GAME_INPUT.SPARK]).toBe(0.5);
+    car.charge = 3; // past the orange
+    tyres.update(car, false);
+    expect([last()[GAME_INPUT.CHARGE], last()[GAME_INPUT.SPARK]]).toEqual([1, 1]);
   });
 });

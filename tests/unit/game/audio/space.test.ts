@@ -103,7 +103,10 @@ describe('Mixer and the space', () => {
     const mixer = new Mixer();
     mixer.connect(ctx.asContext);
     const [limiter] = ctx.of('shaper');
-    const master = ctx.of('gain').find(n => n.to.includes(limiter)) as FakeNode;
+    // the master, then the headroom ahead of the limiter
+    const headroom = ctx.of('gain').find(n => n.to.includes(limiter)) as FakeNode;
+    expect(headroom.gain.value).toBe(0.25);
+    const master = ctx.of('gain').find(n => n.to.includes(headroom)) as FakeNode;
     const ui = mixer.input(BUS.UI) as unknown as FakeNode;
     const engine = mixer.input(BUS.ENGINE) as unknown as FakeNode;
     expect(ui.to[0]).toBe(master);

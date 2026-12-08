@@ -16,6 +16,7 @@ const LOOP_PLAY_MAX_S = 60;
 /** A loop played from the console has no car to follow: every input sits in the middle, and the tyres on a road. */
 const MIDDLE: InputShares = {
   ...Object.fromEntries(Object.values(GAME_INPUT).map(input => [input, 0.5])),
+  [GAME_INPUT.SPARK]: 0,
   [GAME_INPUT.HARD]: 1,
   [GAME_INPUT.GRAVEL]: 0,
   [GAME_INPUT.GRASS]: 0,

@@ -1,16 +1,18 @@
 // The tyres (docs/plans/audio.md, "Tyres"): what a car's wheels sound like when they slide on the road, and how hard
 // they are sliding. Plain data and functions: only the sound reads them, the driving doesn't.
 
+import { TURBO_AT } from '#game/cars';
 import { Surface } from '#world/data';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT } from './patch';
 
-/** under this speed (m/s) braking only stops the car; over it the tyres start to squeal */
-const BRAKE_SQUEAL_FROM_MS = 5;
+/** under this speed (m/s, 36 km/h) braking only stops the car; over it the tyres start to squeal: an ordinary stop is
+ * quiet, so a squeal means a hard one */
+const BRAKE_SQUEAL_FROM_MS = 10;
 /** the brake's squeal is at its loudest from this far over that speed (m/s) */
 const BRAKE_SQUEAL_SPAN_MS = 12;
 /** how hard braking in a straight line slides the tyres, as a share of a full slide: a howl under the drift's scream */
-const BRAKE_SKID = 0.6;
+const BRAKE_SKID = 0.4;
 /** a car is sliding sideways from this much slip (rad), and all the way at this much */
 const SLIP_FROM_RAD = 0.06;
 const SLIP_FULL_RAD = 0.6;
@@ -37,11 +39,13 @@ export interface Sliding {
   slipRad: number;
   /** in water: wet tyres slide without a sound */
   wet: boolean;
+  /** s of drifting towards the mini-turbo (TURBO_AT) */
+  chargeS: number;
 }
 
 /** each loose surface's level at a full slide, × its sound: set by measuring it against the squeal on asphalt */
-const GRAVEL_LEVEL = 0.39;
-const GRASS_LEVEL = 0.27;
+const GRAVEL_LEVEL = 0.32;
+const GRASS_LEVEL = 0.22;
 /**
  * how far the gravel's loudness stutters, × the slow noise on its level: 6 in all, a third of its level up and down
  * (measured), in two stages as a gain module goes to 4
@@ -59,6 +63,16 @@ export function burnout(d: Sliding): number {
   if (d.wet || !d.braking) return 0;
   const standing = share(1 - Math.abs(d.speedMs) / BURNOUT_UNDER_MS);
   return standing * share((d.throttle - BURNOUT_FROM_THROTTLE) / (1 - BURNOUT_FROM_THROTTLE));
+}
+
+/** How far a drift has charged its mini-turbo, 0 to 1 at the orange spark: the screech swells with it. */
+export function turboCharge(d: Sliding): number {
+  return share(d.chargeS / TURBO_AT[1]);
+}
+
+/** The mini-turbo's spark as the screech steps up to it: 0 none yet, 0.5 the blue, 1 the orange. */
+export function turboSpark(d: Sliding): number {
+  return d.chargeS > TURBO_AT[1] ? 1 : d.chargeS > TURBO_AT[0] ? 0.5 : 0;
 }
 
 /** How far sideways a car slides, 0 (on its line) to 1 (as far as a drift goes). */
@@ -122,17 +136,25 @@ export const tyres = definePatch({
       curve: CURVE.EXPONENTIAL,
       smoothS: 0.15,
     },
+    // the screech steps up at each spark of the mini-turbo: hold it, almost there (Hz)
     'screech-hz': {
       kind: KIND.INPUT,
-      input: GAME_INPUT.SPEED,
+      input: GAME_INPUT.SPARK,
       toMin: 2900,
-      toMax: 3800,
-      curve: CURVE.EXPONENTIAL,
-      smoothS: 0.15,
+      toMax: 3500,
+      curve: CURVE.LINEAR,
+      smoothS: 0.03,
     },
-    // next to nothing in a gentle slide, all of it in the hardest: half a slide gives an eighth of it. Slow, so it
-    // comes in after the squeal has started and a held slide builds
-    edge: { kind: KIND.INPUT, input: GAME_INPUT.SKID, toMin: 0.015, toMax: 1, curve: CURVE.EXPONENTIAL, smoothS: 0.5 },
+    // the screech swells as a drift charges its mini-turbo (or a burnout spins its hardest): next to nothing as it
+    // starts, all of it at the orange spark, half the charge an eighth of it
+    edge: {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.CHARGE,
+      toMin: 0.015,
+      toMax: 1,
+      curve: CURVE.EXPONENTIAL,
+      smoothS: 0.1,
+    },
     // the surfaces' shares, each × its level at a full slide: gravel 3 dB under the squeal, grass 10 dB (measured at
     // half the top speed); quick, so crossing onto the verge is heard as it happens
     hard: { kind: KIND.INPUT, input: GAME_INPUT.HARD, toMin: 0, toMax: 1, curve: CURVE.LINEAR, smoothS: 0.1 },
@@ -154,14 +176,15 @@ export const tyres = definePatch({
     },
     rubber: { kind: KIND.NOISE, colour: NOISE.WHITE },
     howl: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 800, q: 14 },
-    'howl-level': { kind: KIND.GAIN, gain: 2.2 },
+    'howl-level': { kind: KIND.GAIN, gain: 1.8 },
     shriek: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 10 },
-    'shriek-level': { kind: KIND.GAIN, gain: 0.9 },
+    'shriek-level': { kind: KIND.GAIN, gain: 0.6 },
     screech: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3200, q: 18 },
     'screech-level': { kind: KIND.GAIN, gain: 0.55 },
     'screech-edge': { kind: KIND.GAIN, gain: 0 },
     scrub: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 320, q: 0.9 },
-    'scrub-level': { kind: KIND.GAIN, gain: 0.35 },
+    // less of the 2-3 kHz the ear is keenest on, more of the broad scrub, which the ear places out at the car
+    'scrub-level': { kind: KIND.GAIN, gain: 0.5 },
     // the throttle down in a slide drags the rubber harder: up to twice the scrub, flat out
     power: { kind: KIND.INPUT, input: GAME_INPUT.THROTTLE, toMin: 1, toMax: 2, curve: CURVE.LINEAR, smoothS: 0.2 },
     'scrub-power': { kind: KIND.GAIN, gain: 1 },

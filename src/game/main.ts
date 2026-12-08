@@ -591,7 +591,14 @@ $('menu').addEventListener('click', () => pause.open());
 const CLICK: SoundId = 'click', TOGGLE_ON: SoundId = 'toggle-on', TOGGLE_OFF: SoundId = 'toggle-off';
 const mixer = new Mixer(); mixer.master.volume = settings.get(SETTINGS.VOLUME);
 const soundBank = new SoundBank(SOUNDS);   // the sounds as the console's `sound` commands have changed them
-const sounds = new SoundPlayer({ sounds: soundBank.patches, mixer, makeContext: () => new AudioContext(), budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
+// The game's sound is playback, as a video's is: without it an iPhone's silent switch mutes the game (Safari 16.4+;
+// elsewhere audioSession isn't there, and nothing changes)
+const playbackContext = () => {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = 'playback';
+  return new AudioContext();
+};
+const sounds = new SoundPlayer({ sounds: soundBank.patches, mixer, makeContext: playbackContext, budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
 sounds.enabled = settings.get(SETTINGS.SOUND);
 registerSoundCommands(commands, soundBank, sounds);   // sound play click, sound set …, sound copy
 settings.watch(SETTINGS.SOUND, on => { sounds.enabled = on; if (on) sounds.play(TOGGLE_ON); });   // the switch's own sound came before sound was on

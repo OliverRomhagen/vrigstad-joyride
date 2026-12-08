@@ -40,6 +40,8 @@ export interface Driving {
 type TyreInput =
   | typeof GAME_INPUT.SKID
   | typeof GAME_INPUT.TREAD
+  | typeof GAME_INPUT.CHARGE
+  | typeof GAME_INPUT.SPARK
   | typeof GAME_INPUT.HARD
   | typeof GAME_INPUT.GRAVEL
   | typeof GAME_INPUT.GRASS;

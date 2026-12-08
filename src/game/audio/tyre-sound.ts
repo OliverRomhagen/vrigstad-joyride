@@ -4,7 +4,16 @@
 import type { Car } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { TYRES } from '#game/sim/sounds/library';
-import { burnout, type Sliding, squealPitch, TyreGround, tyreGround, tyreSkid } from '#game/sim/sounds/tyres';
+import {
+  burnout,
+  type Sliding,
+  squealPitch,
+  TyreGround,
+  turboCharge,
+  turboSpark,
+  tyreGround,
+  tyreSkid,
+} from '#game/sim/sounds/tyres';
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { Surface } from '#world/data';
 import type { Rnd } from '#world/random';
@@ -25,7 +34,10 @@ const AXLE_UP_M = 0.3;
 const BURNOUT_PITCH = 0.6;
 
 /** What it reads of a car. */
-type TyreCar = Pick<Car, 'type' | 'v' | 'thr' | 'brk' | 'slip' | 'wet' | 'x' | 'z' | 'h' | 'T' | 'mods' | 'limiterOff'>;
+type TyreCar = Pick<
+  Car,
+  'type' | 'v' | 'thr' | 'brk' | 'slip' | 'wet' | 'charge' | 'x' | 'z' | 'h' | 'T' | 'mods' | 'limiterOff'
+>;
 
 export class TyreSound {
   private voice: PlayingSound | null = null;
@@ -34,12 +46,14 @@ export class TyreSound {
   private tread = 0.5;
   private isRolled = false;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
-  private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false };
+  private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false, chargeS: 0 };
   private readonly shares: InputShares = {
     [GAME_INPUT.SKID]: 0,
     [GAME_INPUT.SPEED]: 0,
     [GAME_INPUT.THROTTLE]: 0,
     [GAME_INPUT.TREAD]: 0.5,
+    [GAME_INPUT.CHARGE]: 0,
+    [GAME_INPUT.SPARK]: 0,
     [GAME_INPUT.HARD]: 1,
     [GAME_INPUT.GRAVEL]: 0,
     [GAME_INPUT.GRASS]: 0,
@@ -64,6 +78,7 @@ export class TyreSound {
       sliding.braking = car.brk;
       sliding.slipRad = car.slip;
       sliding.wet = car.wet;
+      sliding.chargeS = car.charge;
     }
     const skid = car && !paused ? tyreSkid(sliding) : 0;
     if (this.voice?.isEnding) this.voice = null; // taken for a sound that matters more, or cut with the sound off
@@ -88,6 +103,9 @@ export class TyreSound {
     const wheelShare = Math.max(top > 0 ? Math.min(1, Math.abs(car.v) / top) : 0, BURNOUT_PITCH * burnout(sliding));
     shares[GAME_INPUT.SPEED] = squealPitch(wheelShare, sliding, this.tread);
     shares[GAME_INPUT.THROTTLE] = Math.max(0, car.thr);
+    // the screech: the mini-turbo charging in a drift, stepping up at its sparks; a burnout's hardest spin has it too
+    shares[GAME_INPUT.CHARGE] = Math.max(turboCharge(sliding), burnout(sliding));
+    shares[GAME_INPUT.SPARK] = turboSpark(sliding);
     // what the rear wheels slide on: the voice blends a change over a tenth of a second
     const axleX = car.x - Math.sin(car.h) * AXLE_BEHIND_M;
     const axleZ = car.z + Math.cos(car.h) * AXLE_BEHIND_M;

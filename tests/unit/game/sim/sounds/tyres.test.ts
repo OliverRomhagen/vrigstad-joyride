@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
-import { burnout, type Sliding, squealPitch, TyreGround, tyreGround, tyreSkid, tyres } from '#game/sim/sounds/tyres';
+import {
+  burnout,
+  type Sliding,
+  squealPitch,
+  TyreGround,
+  turboCharge,
+  turboSpark,
+  tyreGround,
+  tyreSkid,
+  tyres,
+} from '#game/sim/sounds/tyres';
 import { Surface } from '#world/data';
 
 const car = (more: Partial<Sliding> = {}): Sliding => ({
@@ -9,6 +19,7 @@ const car = (more: Partial<Sliding> = {}): Sliding => ({
   braking: false,
   slipRad: 0,
   wet: false,
+  chargeS: 0,
   ...more,
 });
 
@@ -19,11 +30,11 @@ describe('tyreSkid', () => {
     expect(tyreSkid(car({ throttle: 1 }))).toBe(0); // floored, but not moving yet
   });
 
-  it('squeals under the brake at speed, more the faster, and not at walking pace', () => {
-    expect(tyreSkid(car({ braking: true, speedMs: 4 }))).toBe(0);
-    expect(tyreSkid(car({ braking: true, speedMs: 11 }))).toBeCloseTo(0.3, 6); // halfway from 5 to 17 m/s
-    expect(tyreSkid(car({ braking: true, speedMs: 30 }))).toBeCloseTo(0.6, 6);
-    expect(tyreSkid(car({ braking: true, speedMs: -30 }))).toBeCloseTo(0.6, 6); // in reverse too
+  it('squeals under the brake at speed, more the faster, and not on an ordinary stop', () => {
+    expect(tyreSkid(car({ braking: true, speedMs: 9 }))).toBe(0); // under 36 km/h
+    expect(tyreSkid(car({ braking: true, speedMs: 16 }))).toBeCloseTo(0.2, 6); // halfway from 10 to 22 m/s
+    expect(tyreSkid(car({ braking: true, speedMs: 30 }))).toBeCloseTo(0.4, 6);
+    expect(tyreSkid(car({ braking: true, speedMs: -30 }))).toBeCloseTo(0.4, 6); // in reverse too
   });
 
   it('screams in a slide, whichever way the nose points off the line', () => {
@@ -66,12 +77,18 @@ describe('the tyres’ patch', () => {
   });
 
   it('pitches the squeal by the wheels’ speed, moved by the slide’s character and bent down sideways', () => {
-    const straight: Sliding = { speedMs: 20, throttle: 0, braking: true, slipRad: 0, wet: false };
+    const straight: Sliding = { speedMs: 20, throttle: 0, braking: true, slipRad: 0, wet: false, chargeS: 0 };
     expect(squealPitch(0.5, straight, 0.5)).toBe(0.5);
     expect(squealPitch(0.5, straight, 1)).toBeCloseTo(0.66);
     expect(squealPitch(0.5, straight, 0)).toBeCloseTo(0.34);
     expect(squealPitch(0.5, { ...straight, slipRad: 0.9 }, 0.5)).toBeCloseTo(0.38);
     expect(squealPitch(1, straight, 1)).toBe(1);
     expect(squealPitch(0, { ...straight, slipRad: 0.9 }, 0)).toBe(0);
+  });
+
+  it('charges the screech towards the orange spark, and steps it at the blue and the orange', () => {
+    expect(turboCharge(car({ chargeS: 1.1 }))).toBeCloseTo(0.5);
+    expect(turboCharge(car({ chargeS: 5 }))).toBe(1);
+    expect([0.5, 1.5, 2.5].map(chargeS => turboSpark(car({ chargeS })))).toEqual([0, 0.5, 1]);
   });
 });
