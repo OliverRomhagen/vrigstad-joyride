@@ -33,21 +33,13 @@ export const InkKind = { NONE: 0, SMALL: 0.5, ANY_DISTANCE: 1 } as const;
 export type InkKind = (typeof InkKind)[keyof typeof InkKind];
 /**
  * The key a drawn object's userData carries for whether it covers what's behind it (1) or is seen through (0: glass,
- * glows, sparks). One that's seen through leaves the normals and the mask under it as they were, so it cuts no hole in
- * a line behind it: the two targets blend by its 0 as their alpha. An opaque material doesn't blend at all, so it
- * writes them whole; a cut-out (a splat) is opaque, and lies flat on what it's stuck to, so it makes no edge.
+ * glows, sparks). One that's seen through leaves the mask under it as it was, so it cuts no hole in a line behind
+ * it: the mask blends by its 0 as its alpha. An opaque material doesn't blend at all, so it writes the mask whole; a cut-out (a splat) is opaque, and lies flat on what it's stuck to, so it makes no edge.
  */
 export const INK_COVERS_KEY = 'inkPassCovers';
 /**
- * The key a drawn object's userData carries for which piece it is, for the ink pass's seams: two inked pieces that
- * meet flush (a tail lamp's lens set into the body, a trim strip) make neither a silhouette nor a crease, so the pass
- * draws a line where the piece changes, as each piece's own lines outlined it. 0 for an object without ink.
+ * The attribute an inked mesh's geometry carries for the ink pass (bakeInkEdges in ink-edges.ts): per corner, what
+ * blends into how near the nearest of its triangle's ink edges is, so the pass draws the same creases and open edges
+ * as the per-mesh lines. The toon style bakes it into each inked geometry the first time it's drawn.
  */
-export const INK_ID_KEY = 'inkPassId';
-// 1/φ: stepping by it spreads consecutive object ids far apart over 0 to 1, so pieces made one after the other (a
-// car's parts) get ids that differ by much more than one step of an 8-bit target
-const GOLDEN_RATIO_FRACTION = 0.6180339887;
-/** A piece's id from its object's id (Object3D.id): one of 255 steps from 1/255 to 1, never 0, as an 8-bit target stores it. */
-export function inkPieceId(objectId: number) {
-  return Math.round(((objectId * GOLDEN_RATIO_FRACTION) % 1) * 254 + 1) / 255;
-}
+export const INK_EDGE_ATTRIBUTE = 'inkEdge';

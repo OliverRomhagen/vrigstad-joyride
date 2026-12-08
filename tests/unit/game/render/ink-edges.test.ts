@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { inkEdges } from '#game/render/ink-edges';
+import { bakeInkEdges, inkEdges } from '#game/render/ink-edges';
+import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 
 type P = [number, number, number];
 /** A non-indexed geometry from quads, each four corners in order round its edge, as the house shells are built. */
@@ -23,6 +24,7 @@ function segments(g: THREE.BufferGeometry) {
     );
   return out;
 }
+const NO_FEET = { noFeet: true }; // a mesh with no floor, as the house shells are
 const lowestY = (s: number[]) => Math.min(s[1], s[4]);
 const level = (s: number[]) => Math.abs(s[1] - s[4]) < 1e-6;
 
@@ -41,6 +43,7 @@ test('a wall with no floor keeps its top and sides, and loses its foot, which th
         [0, 3, 0],
       ]),
       34,
+      NO_FEET,
     ),
   );
   expect(s).toHaveLength(3);
@@ -67,6 +70,7 @@ test('a ledge keeps the edge where it meets the wall, and its open foot goes', (
         ],
       ),
       34,
+      NO_FEET,
     ),
   );
   expect(s.some(e => level(e) && e[1] === 0.5 && e[2] === 0 && e[5] === 0)).toBe(true); // the inner edge, against the wall
@@ -79,7 +83,7 @@ test('a triangle with no area gives no line and takes none away', () => {
   const pos = [0, 0, 0, 4, 0, 0, 4, 3, 0, 0, 0, 0, 4, 3, 0, 0, 3, 0, 0, 3, 0, 4, 3, 0, 4, 3, 0];
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  expect(segments(inkEdges(g, 34))).toHaveLength(3); // the top and the sides; the foot goes
+  expect(segments(inkEdges(g, 34, NO_FEET))).toHaveLength(3); // the top and the sides; the foot goes
 });
 
 test('the same corners in an indexed geometry give the same lines', () => {
@@ -101,6 +105,111 @@ test('two faces in one plane get no line between them, however each is wound', (
       [4, 2.8, 0.4],
       [0, 2.8, 0.4],
     ]; // runs along the shared edge the same way
-  const s = segments(inkEdges(quads(roof, overhang), 34));
+  const s = segments(inkEdges(quads(roof, overhang), 34, NO_FEET));
   expect(s.some(e => level(e) && e[1] === 3)).toBe(false);
+});
+
+/** The segments as a set, each end in a fixed order, so lines drawn either way round and in any order compare equal. */
+function segmentSet(g: THREE.BufferGeometry) {
+  return new Set(
+    segments(g).map(e => {
+      const [a, b] = [e.slice(0, 3).join(), e.slice(3).join()].sort();
+      return `${a}|${b}`;
+    }),
+  );
+}
+/** A smooth-shaded panel bent along x = 0 by `turnDeg`, its corners shared (indexed) and their normals averaged across the bend. */
+function bentPanel(turnDeg: number) {
+  const t = THREE.MathUtils.DEG2RAD * turnDeg,
+    // a trunk lid and the rear panel below it: two strips of two quads, meeting at x = 0
+    xs = [-2, -1, 0, Math.cos(t), 2 * Math.cos(t)],
+    ys = [0, 0, 0, -Math.sin(t), -2 * Math.sin(t)],
+    pos: number[] = [],
+    index: number[] = [];
+  for (let i = 0; i < xs.length; i++) for (const z of [0, 1]) pos.push(xs[i], ys[i], z);
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const [a, b, c, d] = [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 3];
+    index.push(a, b, c, c, b, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+test("without the no-floor option, the edges are exactly three.js EdgesGeometry's", () => {
+  const wall = quads([
+    [0, 0, 0],
+    [4, 0, 0],
+    [4, 3, 0],
+    [0, 3, 0],
+  ]);
+  for (const g of [
+    new THREE.BoxGeometry(2, 1, 3),
+    bentPanel(40),
+    bentPanel(20),
+    wall,
+    new THREE.CylinderGeometry(1, 1, 2, 8),
+  ])
+    expect(segmentSet(inkEdges(g, 34))).toEqual(segmentSet(new THREE.EdgesGeometry(g, 34)));
+  const fold = '0,0,0|0,0,1';
+  expect(segmentSet(inkEdges(bentPanel(40), 34))).toContain(fold); // the trunk's crease, though its normals are smooth
+  expect(segmentSet(inkEdges(bentPanel(20), 34))).not.toContain(fold); // a gentle bend gets none
+});
+
+/** For each triangle of a baked geometry, the edges whose coordinate isn't 1 all over it: the ones with ink. */
+function bakedSegments(g: THREE.BufferGeometry) {
+  const edge = g.getAttribute(INK_EDGE_ATTRIBUTE),
+    pos = g.getAttribute('position'),
+    out = new THREE.BufferGeometry(),
+    lines: number[] = [];
+  for (let t = 0; t + 2 < pos.count; t += 3)
+    for (let j = 0; j < 3; j++) {
+      const k = (j + 2) % 3; // the corner opposite edge j, whose coordinate measures it (read as 0 to 1, as it is normalized)
+      if ([0, 1, 2].every(c => edge.getComponent(t + c, k) === 1)) continue;
+      for (const c of [j, (j + 1) % 3]) lines.push(pos.getX(t + c), pos.getY(t + c), pos.getZ(t + c));
+    }
+  out.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+  return out;
+}
+
+test("baked, each triangle's edges with ink are the lines", () => {
+  for (const make of [() => new THREE.BoxGeometry(2, 1, 3), () => bentPanel(40)]) {
+    const g = make();
+    bakeInkEdges(g, 34);
+    expect(segmentSet(bakedSegments(g))).toEqual(segmentSet(inkEdges(make(), 34)));
+  }
+  const wall = () =>
+    quads([
+      [0, 0, 0],
+      [4, 0, 0],
+      [4, 3, 0],
+      [0, 3, 0],
+    ]);
+  const g = wall();
+  bakeInkEdges(g, 34, NO_FEET);
+  expect(segmentSet(bakedSegments(g))).toEqual(segmentSet(inkEdges(wall(), 34, NO_FEET))); // no foot
+});
+
+test('baked, each corner is a unit vector, but for the edges without ink, and the geometry is the same one, unindexed', () => {
+  const g = new THREE.BoxGeometry(2, 1, 3),
+    corners = g.toNonIndexed().getAttribute('position'),
+    groups = g.groups.map(group => ({ ...group }));
+  bakeInkEdges(g, 34);
+  expect(g.index).toBeNull();
+  expect(Array.from(g.getAttribute('position').array)).toEqual(Array.from(corners.array)); // in draw order
+  expect(g.groups).toEqual(groups); // the box's six materials still fall where they did
+  const edge = g.getAttribute(INK_EDGE_ATTRIBUTE) as THREE.BufferAttribute;
+  expect([edge.itemSize, edge.normalized, edge.array.constructor]).toEqual([4, true, Uint8Array]);
+  for (let t = 0; t < edge.count; t += 3) {
+    // a box's face is two triangles: their diagonal has no ink, so its coordinate is 1 at all three corners
+    const flat = [0, 1, 2].filter(k => [0, 1, 2].every(c => edge.getComponent(t + c, k) === 1));
+    expect(flat).toHaveLength(1);
+    for (let c = 0; c < 3; c++)
+      for (const k of [0, 1, 2].filter(k => k !== flat[0])) expect(edge.getComponent(t + c, k)).toBe(k === c ? 1 : 0);
+  }
+  const before = edge.array.slice();
+  bakeInkEdges(g, 34); // once only
+  expect(g.getAttribute(INK_EDGE_ATTRIBUTE).array).toEqual(before);
 });
