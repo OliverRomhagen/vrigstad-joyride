@@ -81,7 +81,8 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.05,
       },
-      speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.25, curve: CURVE.LINEAR, smoothS: 0.2 },
+      // the wind with speed: under the engine, felt more than heard, as in a playtest it was a whoosh on top of it
+      speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.12, curve: CURVE.LINEAR, smoothS: 0.2 },
       damage: {
         kind: KIND.INPUT,
         input: GAME_INPUT.DAMAGE,
@@ -181,7 +182,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       'crank-level': { kind: KIND.GAIN, gain: 0 },
       air: { kind: KIND.NOISE, colour: NOISE.PINK },
       // wind and tyres are a low rush: around 900 Hz it was a hiss on top of the engine
-      'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 420, q: 0.6 },
+      'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 300, q: 0.6 },
       'air-level': { kind: KIND.GAIN, gain: 0 },
       pops: { kind: KIND.NOISE, colour: NOISE.WHITE },
       // a pop from the exhaust, not paper crumpling by your ear: low and narrow enough to have a body (Hz)
