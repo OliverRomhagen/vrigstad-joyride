@@ -93,7 +93,7 @@ type LitMaterial = THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.M
 type MeshMaterial = THREE.Material | THREE.Material[];
 type Renderer = Pick<THREE.WebGLRenderer, 'render'>;
 /** Makes the ink pass over the screen for a scene and its camera (ink-pass.ts, ?lab=ink-pass). */
-type MakeScreenInk = (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => ScreenInk;
+export type MakeScreenInk = (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => ScreenInk;
 
 // a material with its own shader patch (the water) keeps it: a toon copy would draw it in its plain, often white, colour. A
 // metallic paint's flakes only add glints to its own colour, so it goes toon like any paint, and its toon copy gets them too
@@ -132,7 +132,7 @@ function portedInk(
     glsl.dispose();
     return ported;
   } catch (err) {
-    console.warn('Lab: webgpu could not port the ink lines', err);
+    console.warn('WebGPU renderer could not port the ink lines', err);
     return glsl;
   }
 }
@@ -170,7 +170,7 @@ export class ToonStyle {
   private readonly inkNearM: number;
   private inkOn = true;
   private readonly eye = new THREE.Vector3(); // the camera, this frame
-  // every line's material: the GLSL one the constructor makes, or its port for ?lab=webgpu's renderer
+  // every line's material: the GLSL one the constructor makes, or its port for the WebGPU renderer
   private readonly inkMaterial: THREE.Material;
   private readonly pullInk = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.vertexShader = shader.vertexShader.replace(
@@ -280,7 +280,7 @@ export class ToonStyle {
 
   /**
    * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M). `portInk`: for a
-   * renderer that ignores the lines' GLSL patch (?lab=webgpu), makes the material that pulls them in its own shader
+   * renderer that ignores the lines' GLSL patch (the WebGPU renderer), makes the material that pulls them in its own shader
    * language. The lines are made with it from the first, so it's never swapped under them. If making the port throws,
    * the lines keep the GLSL material and are drawn unpulled, as the renderer draws them without a port.
    * `screenInk`: draws the ink in one pass over the screen instead (?lab=ink-pass), and no mesh gets lines.
@@ -343,7 +343,7 @@ export class ToonStyle {
     }
   }
 
-  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without ?lab=ink-pass. */
+  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without ?lab=ink-pass, or without the WebGPU renderer. */
   private screenInkFor(scene: THREE.Scene, camera: THREE.Camera): ScreenInk | null {
     if (!this.makeScreenInk || !(camera instanceof THREE.PerspectiveCamera)) return null;
     if (this.screenInk && this.screenInkCamera !== camera) {
