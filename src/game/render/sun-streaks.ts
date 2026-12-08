@@ -5,7 +5,7 @@
 // The sun's direction is the day cycle's (SUN_DIR, shared, not copied) and its strength the day cycle's direct light
 // times the clouds' shade, so the streaks, the disc, the sky's glow and the shadows all follow one sun.
 import * as THREE from 'three';
-import { col } from '../../world/three-legacy';
+import { col } from '#world/three-legacy';
 
 /**
  * The lab's five rays, measured for a 16:9 frame: angle off the fan's axis (rad), length and width (in frame heights,
@@ -150,7 +150,7 @@ const _white = col(0xffffff);
 export class SunStreaks {
   readonly object = new THREE.Group();
   /**
-   * the full-screen streak quad; ?lab=webgpu swaps its material for the TSL port (sun-streaks-node.ts). It must stay a
+   * the full-screen streak quad; the WebGPU renderer swaps its material for the TSL port (sun-streaks-node.ts). It must stay a
    * child of `object`: update keeps a quad taken out of it hidden, as a failed port does
    */
   readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
@@ -238,7 +238,7 @@ export class SunStreaks {
     u.axis.value.set(ax / len, ay / len);
     // a source far off screen lengthens the rays (same angles) so they still reach into the frame, but they fade on the way
     u.reach.value = this.reach * Math.max(1, 0.6 * Math.hypot(s.x, s.y) + 1);
-    // a quad taken out of the scene (?lab=webgpu, when its port fails) stays hidden, so state() never reports it drawn
+    // a quad taken out of the scene (the WebGPU renderer, when its port fails) stays hidden, so state() never reports it drawn
     this.quad.visible = this.quad.parent === this.object && (u.presence.value > 0.002 || u.glare.value > 0.002);
   }
 

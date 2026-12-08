@@ -362,16 +362,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?lab=webgpu draws with the WebGPU renderer, or its WebGL 2 fallback, without errors', async ({ page }) => {
+  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, and its old lab flag is ignored', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?lab=webgpu');
-    // a renderer that fails to start only warns and the page draws with WebGL, so wait for the lab's own renderer.
+    // a renderer that fails to start only warns and the page draws with WebGLRenderer, so wait for the WebGPU one.
     // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
     // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
       .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
       .toMatch(/^(webgpu|webgl2)$/);
+    expect((await state(page)).lab).toEqual([]); // the flag is no lab any more
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).started).toBe(true);
     await frames(page, 10);
@@ -1384,6 +1387,12 @@ test.describe('game (WebGL context loss)', () => {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/');
     await expectWebGL(page);
+    // the renderer makes the canvas's context and listens for its loss once it has started: a context this test made
+    // and lost before that would be one nobody listens to. Software WebGL has no WebGPU, so this is the WebGL 2
+    // fallback, whose lost context waits for its restore; a lost WebGPU device reloads the page instead
+    await expect
+      .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
+      .toBe('webgl2');
     await page.evaluate(() => {
       window.__lostContextMarker = true;
       const gl =
@@ -1409,9 +1418,15 @@ test.describe('game (WebGL context loss)', () => {
 });
 
 test.describe('map (play/map.html)', () => {
-  test('loads with no console errors and draws the map', async ({ page }, testInfo) => {
+  test('loads with no console errors and draws the map with the WebGPU renderer', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
+    // a renderer that fails to start only warns and the map draws with WebGLRenderer; the WebGPU one says what it draws on
+    // (its WebGL 2 fallback in CI's software rendering)
+    const drawsOn = page.waitForEvent('console', m =>
+      /^WebGPU renderer draws the map on (webgpu|webgl2)\b/.test(m.text()),
+    );
     await page.goto('/play/map.html');
+    await drawsOn;
     await expectWebGL(page);
     // A place label only gets a screen position once a frame has been drawn with the camera.
     await expect(page.locator('#labels .lbl', { hasText: /^Torget$/ })).toHaveAttribute('style', /translate/);
