@@ -155,7 +155,10 @@ export interface Patch<Name extends string = string> {
   wires: Wire<Name>[];
   /**
    * a loop plays until it is stopped, its envelopes held at the top, then lets them fall; a one-shot ends when its
-   * longest envelope has (delay + attack + hold + release), so it needs one
+   * longest envelope has (delay + attack + hold + release), so it needs one. Either then rings on through its echoes:
+   * each delay on the way out adds its tail, the time its echoes take to fall 60 dB, `timeS · ln(0.001) /
+   * ln(feedback)` (one `timeS` at feedback 0), with both at their largest when a wire moves them, and delays one after
+   * another add theirs. At the knobs' limits (2 s, 0.95) a tail is over four minutes, so the player may cut it short
    */
   isLoop: boolean;
   variation?: Variation<Name>[];
