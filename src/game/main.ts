@@ -747,7 +747,7 @@ loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game
 // its tyres squeal as they slide: a drift, a hard stop from speed, flooring it from a standstill (src/game/audio/tyre-sound.ts)
 // what the wheels slide on: the streetscape where it is (a sidewalk, a verge, a car park), else the road you are on, else grass
 const surfaceUnder = (x: number, z: number) => streetIndex?.laidWithAt(x, z) ?? roads.surfaceAt(x, z);
-const tyreSound = new TyreSound(sounds, groundAt, surfaceUnder);
+const tyreSound = new TyreSound(sounds, groundAt, surfaceUnder, makeRnd(5802));   // own stream: it rolls during play
 loop.addFrameUpdate(() => tyreSound.update(game.inCar ? game.pcar : null, game.paused, seat));
 
 loop.start();

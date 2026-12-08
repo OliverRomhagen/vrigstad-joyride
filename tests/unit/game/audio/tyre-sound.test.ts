@@ -56,7 +56,10 @@ function tyresOf() {
     return ground.surface;
   };
   // ground that rises to the east, so a height says where it was asked for
-  return { player, ground, tyres: new TyreSound(player, x => x / 10, surfaceAt) };
+  // each slide's character rolls from a list, so a test knows what it gets
+  const rolls = [0.5];
+  const rnd = () => rolls.shift() ?? 0.5;
+  return { player, ground, rolls, tyres: new TyreSound(player, x => x / 10, surfaceAt, rnd) };
 }
 
 describe('TyreSound', () => {
@@ -71,7 +74,7 @@ describe('TyreSound', () => {
     expect(player.started.map(v => v.id)).toEqual(['tyres']);
     expect(player.started[0].shares[0]).toMatchObject({
       [GAME_INPUT.SKID]: 1,
-      [GAME_INPUT.SPEED]: expect.closeTo(20 / specFor('volvo').max, 6),
+      [GAME_INPUT.SPEED]: expect.closeTo(20 / specFor('volvo').max - 0.12, 6), // bent down: all the way sideways
     });
     expect(player.started[0].at).toEqual([{ x: 20, y: 2.3, z: expect.closeTo(6.3, 6) }]);
 
@@ -140,6 +143,7 @@ describe('TyreSound', () => {
       refusing,
       () => 0,
       () => Surface.ASPHALT,
+      () => 0.5,
     );
     const car = volvo({ v: 20, slip: 0.9 });
     for (let frame = 0; frame < 30; frame++) tyres.update(car, false);
@@ -175,5 +179,31 @@ describe('TyreSound', () => {
     tyres.update(car, false, seat);
     expect(player.started[0].at.at(-1)).toEqual(seat);
     expect(player.started[0].shares.at(-1)?.[GAME_INPUT.SKID]).toBeCloseTo(outside);
+  });
+
+  it('gives each slide a character of its own, higher or lower, and keeps it until the slide ends', () => {
+    const { player, rolls, tyres } = tyresOf();
+    rolls.splice(0, rolls.length, 1, 0);
+    const car = volvo({ v: 20, slip: 0.9 });
+    tyres.update(car, false);
+    tyres.update(car, false);
+    const first = player.started[0].shares;
+    expect(first[0][GAME_INPUT.TREAD]).toBe(1);
+    expect(first.at(-1)?.[GAME_INPUT.TREAD]).toBe(1);
+    car.slip = 0;
+    tyres.update(car, false); // grips again
+    car.slip = 0.9;
+    tyres.update(car, false);
+    const second = player.started[1].shares[0];
+    expect(second[GAME_INPUT.TREAD]).toBe(0);
+    expect(second[GAME_INPUT.SPEED]).toBeLessThan(first[0][GAME_INPUT.SPEED] ?? 0);
+  });
+
+  it('drags harder with the throttle down in a slide', () => {
+    const { player, tyres } = tyresOf();
+    tyres.update(volvo({ v: 20, slip: 0.9, thr: 1 }), false);
+    expect(player.started[0].shares[0][GAME_INPUT.THROTTLE]).toBe(1);
+    tyres.update(volvo({ v: 20, slip: 0.9, thr: -1 }), false);
+    expect(player.started[0].shares.at(-1)?.[GAME_INPUT.THROTTLE]).toBe(0);
   });
 });

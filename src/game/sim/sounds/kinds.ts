@@ -77,6 +77,8 @@ export const GAME_INPUT = {
   DAMAGE: 'damage',
   /** how hard the tyres are sliding (tyres.ts) */
   SKID: 'skid',
+  /** each slide's own character, a roll as it starts, so no two sound alike (tyres.ts) */
+  TREAD: 'tread',
   /** what the tyres slide on, a share each, so a car on an edge hears both (tyres.ts): a road's hard top, */
   HARD: 'hard',
   /** loose gravel or sand, */

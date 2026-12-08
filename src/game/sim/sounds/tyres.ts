@@ -14,6 +14,12 @@ const BRAKE_SKID = 0.6;
 /** a car is sliding sideways from this much slip (rad), and all the way at this much */
 const SLIP_FROM_RAD = 0.06;
 const SLIP_FULL_RAD = 0.6;
+/**
+ * the squeal's pitch, as a share of its range: each slide's own character moves it up or down this far, and sliding
+ * all the way sideways bends it this far down, as more of the tread drags and less of it sings
+ */
+const TREAD_PITCH = 0.16;
+const SIDEWAYS_BEND = 0.12;
 /** a burnout is the brake held with the throttle down, the car at a standstill or slower than this (m/s) */
 const BURNOUT_UNDER_MS = 5;
 /** the wheels start to spin against the brake from this much throttle, 0 to 1, and spin their hardest floored */
@@ -34,8 +40,8 @@ export interface Sliding {
 }
 
 /** each loose surface's level at a full slide, × its sound: set by measuring it against the squeal on asphalt */
-const GRAVEL_LEVEL = 0.43;
-const GRASS_LEVEL = 0.31;
+const GRAVEL_LEVEL = 0.39;
+const GRASS_LEVEL = 0.27;
 /**
  * how far the gravel's loudness stutters, × the slow noise on its level: 6 in all, a third of its level up and down
  * (measured), in two stages as a gain module goes to 4
@@ -55,6 +61,19 @@ export function burnout(d: Sliding): number {
   return standing * share((d.throttle - BURNOUT_FROM_THROTTLE) / (1 - BURNOUT_FROM_THROTTLE));
 }
 
+/** How far sideways a car slides, 0 (on its line) to 1 (as far as a drift goes). */
+function sideways(d: Sliding): number {
+  return share((Math.abs(d.slipRad) - SLIP_FROM_RAD) / (SLIP_FULL_RAD - SLIP_FROM_RAD));
+}
+
+/**
+ * The squeal's pitch, 0 to 1: the wheels' speed over the road (`wheelShare`, of the car's top), moved by this slide's
+ * own character (`tread`, 0 to 1, 0.5 in the middle) and bent down the more sideways it slides.
+ */
+export function squealPitch(wheelShare: number, d: Sliding, tread: number): number {
+  return share(wheelShare + (tread - 0.5) * 2 * TREAD_PITCH - SIDEWAYS_BEND * sideways(d));
+}
+
 /**
  * How hard a car's tyres are sliding, 0 (gripping, silent) to 1: sideways in a drift, locked up under the brake at
  * speed, or spinning against the brake in a burnout, whichever is most.
@@ -62,9 +81,8 @@ export function burnout(d: Sliding): number {
 export function tyreSkid(d: Sliding): number {
   if (d.wet) return 0;
   const speed = Math.abs(d.speedMs);
-  const sideways = share((Math.abs(d.slipRad) - SLIP_FROM_RAD) / (SLIP_FULL_RAD - SLIP_FROM_RAD));
   const braking = d.braking ? BRAKE_SKID * share((speed - BRAKE_SQUEAL_FROM_MS) / BRAKE_SQUEAL_SPAN_MS) : 0;
-  return Math.max(sideways, braking, burnout(d));
+  return Math.max(sideways(d), braking, burnout(d));
 }
 
 /** What the tyres slide on, as their sound tells it apart. */
@@ -140,10 +158,15 @@ export const tyres = definePatch({
     shriek: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 10 },
     'shriek-level': { kind: KIND.GAIN, gain: 0.9 },
     screech: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3200, q: 18 },
-    'screech-level': { kind: KIND.GAIN, gain: 1.1 },
+    'screech-level': { kind: KIND.GAIN, gain: 0.55 },
     'screech-edge': { kind: KIND.GAIN, gain: 0 },
     scrub: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 320, q: 0.9 },
     'scrub-level': { kind: KIND.GAIN, gain: 0.35 },
+    // the throttle down in a slide drags the rubber harder: up to twice the scrub, flat out
+    power: { kind: KIND.INPUT, input: GAME_INPUT.THROTTLE, toMin: 1, toMax: 2, curve: CURVE.LINEAR, smoothS: 0.2 },
+    'scrub-power': { kind: KIND.GAIN, gain: 1 },
+    // each slide's own character: how much the tread chatters, from a steady sing to a ragged one (Hz)
+    tread: { kind: KIND.INPUT, input: GAME_INPUT.TREAD, toMin: 15, toMax: 70, curve: CURVE.LINEAR, smoothS: 0.05 },
     // two wobbles that never line up, in Hz: the slow one is the load shifting, the quick one the tread chattering
     sings: { kind: KIND.GAIN, gain: 0 },
     'gravel-scrub': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 250, q: 0.9 },
@@ -186,7 +209,10 @@ export const tyres = definePatch({
     { from: 'screech-edge', to: 'sings' },
     { from: 'rubber', to: 'scrub' },
     { from: 'scrub', to: 'scrub-level' },
-    { from: 'scrub-level', to: 'sings' },
+    { from: 'scrub-level', to: 'scrub-power' },
+    { from: 'power', to: 'scrub-power', knob: KNOB.GAIN },
+    { from: 'scrub-power', to: 'sings' },
+    { from: 'tread', to: 'chatter', knob: KNOB.DEPTH },
     { from: 'hard', to: 'sings', knob: KNOB.GAIN },
     { from: 'sings', to: 'held' },
     { from: 'rubber', to: 'gravel-scrub' },
@@ -266,6 +292,7 @@ export const tyres = definePatch({
   ],
   // -9 dB: narrow bands pass little of the noise, and a full slide then averages about half the engine flat out, in
   // the band the ear hears best, where it was too loud level with it
-  // under the engine of the car you drive and the siren; from the car, and gone well before another car's would matter
-  mix: { bus: BUS.EFFECTS, gainDb: -9, positional: true, referenceM: 12, maxM: 120, maxVoices: 2, priority: 6 },
+  // under the engine of the car you drive and the siren; from the car, and gone well before another car's would matter.
+  // Full volume only within 4 m, so from the chase camera, several metres back, it is heard out at the car, not in your ear
+  mix: { bus: BUS.EFFECTS, gainDb: -9, positional: true, referenceM: 4, maxM: 120, maxVoices: 2, priority: 6 },
 });

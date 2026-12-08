@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
-import { burnout, type Sliding, TyreGround, tyreGround, tyreSkid, tyres } from '#game/sim/sounds/tyres';
+import { burnout, type Sliding, squealPitch, TyreGround, tyreGround, tyreSkid, tyres } from '#game/sim/sounds/tyres';
 import { Surface } from '#world/data';
 
 const car = (more: Partial<Sliding> = {}): Sliding => ({
@@ -63,5 +63,15 @@ describe('the tyres’ patch', () => {
     ]);
     expect([Surface.GRAVEL, Surface.UNPAVED].map(tyreGround)).toEqual([TyreGround.GRAVEL, TyreGround.GRAVEL]);
     expect(tyreGround(Surface.GRASS)).toBe(TyreGround.GRASS);
+  });
+
+  it('pitches the squeal by the wheels’ speed, moved by the slide’s character and bent down sideways', () => {
+    const straight: Sliding = { speedMs: 20, throttle: 0, braking: true, slipRad: 0, wet: false };
+    expect(squealPitch(0.5, straight, 0.5)).toBe(0.5);
+    expect(squealPitch(0.5, straight, 1)).toBeCloseTo(0.66);
+    expect(squealPitch(0.5, straight, 0)).toBeCloseTo(0.34);
+    expect(squealPitch(0.5, { ...straight, slipRad: 0.9 }, 0.5)).toBeCloseTo(0.38);
+    expect(squealPitch(1, straight, 1)).toBe(1);
+    expect(squealPitch(0, { ...straight, slipRad: 0.9 }, 0)).toBe(0);
   });
 });

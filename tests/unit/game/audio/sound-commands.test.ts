@@ -71,6 +71,7 @@ describe('sound command', () => {
       speed: 0.5,
       damage: 0.5,
       skid: 0.5,
+      tread: 0.5,
       hard: 1,
       gravel: 0,
       grass: 0,
