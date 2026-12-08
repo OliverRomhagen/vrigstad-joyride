@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { archetypeOf, BridgeIndex, crest, WALKWAY_CURB_M } from '#world/bridges';
+import { BuildingIndex } from '#world/buildings';
+import { RoadClass, Surface, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { RoadNetwork, ribbonLiftM, roadLiftM } from '#world/roads';
+import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
+import { classifyStreetscape } from '#world/streetscape-rules';
 import data from '../../../data/vrigstad.json';
-import { archetypeOf, BridgeIndex, crest, WALKWAY_CURB_M } from '../../../src/world/bridges';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { RoadClass, Surface, type WorldData } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { RoadNetwork, ribbonLiftM, roadLiftM } from '../../../src/world/roads';
-import { STREETSCAPE_OVERRIDES } from '../../../src/world/streetscape-overrides';
-import { classifyStreetscape } from '../../../src/world/streetscape-rules';
 import { makeWorld } from './fixture';
 
 // a terrain sloping 2 % to the east, so heights tell the deck from the ground

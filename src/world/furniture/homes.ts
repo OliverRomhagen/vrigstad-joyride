@@ -1,17 +1,17 @@
 // What a house has at its street (#305): a mailbox at the property line, wheelie bins against the wall facing the
 // street, a shared mailbox stand in the outskirts, and a street cabinet in the verge now and then. Pure: no three.js.
 // Artistic values, not a survey of Vrigstad. houses.ts works out which street each house fronts.
-import { ROAD_WIDTH_M, RoadClass } from '../data';
-import { pointAtArc } from '../polyline';
-import { hash01 } from '../random';
+import { ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { pointAtArc } from '#world/polyline';
+import { hash01 } from '#world/random';
 import { FURNITURE, type FurnitureModelId } from './definitions';
 import { type HouseFront, houseFronts } from './houses';
 import { byOrder, type Candidate, heading, jitterRad, type Placer } from './placer';
 
 /** the property line, where the mailbox stands: this far past a sidewalk's outer edge (m) */
-const HOUSE_PAST_SIDEWALK_M = 0.3;
+export const HOUSE_PAST_SIDEWALK_M = 0.3;
 /** ... or, without a sidewalk, this far past the carriageway's edge (m) */
-const HOUSE_LINE_M = 1.4;
+export const HOUSE_LINE_M = 1.4;
 /** without a mapped driveway, the mailbox stands this far along the street from the point opposite the house (m) */
 const HOUSE_SPLIT_M = 1.2;
 /** a driveway opening this close along the street to a house's front is that house's (m) */

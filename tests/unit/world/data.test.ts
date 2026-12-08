@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import data from '../../../data/vrigstad.json';
 import {
   BuildingKind,
   CrossingKind,
@@ -16,7 +15,8 @@ import {
   surfaceOf,
   WaterwayKind,
   type WorldData,
-} from '../../../src/world/data';
+} from '#world/data';
+import data from '../../../data/vrigstad.json';
 
 // The pages import the JSON without type checks, so this is what holds tools/process.py to WorldData.
 const codes = (kinds: Record<string, number>) => new Set(Object.values(kinds));

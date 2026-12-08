@@ -1,9 +1,9 @@
 // Draws the shots (#17, lab: pickadoll): the shots in the air, the splats they leave on the ground, on walls, on cars
 // and on people, and the mark where the next shot would land. The rules are in ../sim/shots.ts.
 import * as THREE from 'three';
-import { AMMOS, AmmoId } from '../sim/ammo';
-import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '../sim/shots';
-import { SPIKES_MAX } from '../sim/spikes';
+import { AMMOS, AmmoId } from '#game/sim/ammo';
+import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
+import { SPIKES_MAX } from '#game/sim/spikes';
 
 const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen

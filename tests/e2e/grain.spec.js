@@ -43,8 +43,11 @@ test('grain covers canvas and UI, boils through resize, and preserves mouse/keyb
     HTMLCanvasElement.prototype.requestPointerLock = undefined;
   });
   await page.setViewportSize({ width: 800, height: 600 });
-  await page.goto('/index.html?grain=on');
+  await page.goto('/play/?grain=on&lab=from-a-newer-preview');
   await expect(layer(page)).toBeVisible();
+  // the older parameter becomes the lab flag, so the console's lab command sees the grain as on and can switch it off;
+  // an experiment this build doesn't know stays in the address
+  expect(new URL(page.url()).search).toBe('?lab=from-a-newer-preview,grain');
   await expectCoverage(page);
   const texture = await layer(page).evaluate(element => element.style.backgroundImage);
   const position = await layer(page).evaluate(element => getComputedStyle(element).backgroundPosition);
@@ -86,7 +89,7 @@ test('grain covers canvas and UI, boils through resize, and preserves mouse/keyb
 
 test('grain=off allocates no overlay and preserves Start', async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto('/index.html?grain=off');
+  await page.goto('/play/?grain=off');
   await expect(page.locator('#go')).toBeVisible();
   await expect(layer(page)).toHaveCount(0);
   await page.locator('#go').click();
@@ -94,11 +97,19 @@ test('grain=off allocates no overlay and preserves Start', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('grain is absent by default and reduced motion keeps an enabled texture static', async ({ page }) => {
-  await page.goto('/index.html');
-  await expect(layer(page)).toHaveCount(0);
+// A test of its own: each page load costs CI seconds of software WebGL (AGENTS.md, Tests)
+test('grain is on with ?lab=grain, the lab experiment beside the older ?grain=on', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.goto('/play/?lab=grain');
+  await expect(layer(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// That grain is absent by default is checked in the first-load smoke test, which loads the page anyway.
+test('reduced motion keeps an enabled grain texture static', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/index.html?grain=on');
+  await page.goto('/play/?grain=on');
   await expect(layer(page)).toBeVisible();
   expect(await layer(page).evaluate(element => element.getAnimations().length)).toBe(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -118,7 +129,7 @@ test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport', as
   try {
     const page = await context.newPage(),
       errors = watchErrors(page);
-    await page.goto('/index.html?grain=on');
+    await page.goto('/play/?grain=on');
     await expect(layer(page)).toBeVisible();
     await expectCoverage(page);
     expect(await layer(page).evaluate(element => getComputedStyle(element).backgroundSize)).toMatch(/^256px 256px,/);

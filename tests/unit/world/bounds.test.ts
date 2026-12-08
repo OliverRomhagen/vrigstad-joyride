@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { alongEdge, insideBounds } from '../../../src/world/bounds';
-import type { WorldBounds } from '../../../src/world/data';
+import { alongEdge, insideBounds } from '#world/bounds';
+import type { WorldBounds } from '#world/data';
 
 // A rectangle that isn't centred on the origin, like the real world.
 const B: WorldBounds = [-1100, -1100, 1500, 1100];

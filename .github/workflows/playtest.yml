@@ -96,17 +96,19 @@ jobs:
             echo "The build failed, so nothing was deployed: one of the merged PRs doesn't build, alone or with the others."
             echo "Its error is in the build step's log. Remove the \`playtest\` label from that PR and run again."
           } >> "$GITHUB_STEP_SUMMARY"
-      # As in preview.yml: the wiki goes to wiki/ under the preview, and one that fails to build is left out
+      # As in preview.yml: the site (the wiki and the marketing page) is built into dist-site/ for the playtest's folder on the
+      # custom domain, and copied into dist/ once it has built; one that fails to build is left out
       - if: steps.merge.outputs.merged != '0'
         id: wiki
         continue-on-error: true
         run: npm ci --prefix wiki && npm run build --prefix wiki
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/pr-preview/playtest/wiki
+          BASE_PATH: /pr-preview/playtest
+      - if: steps.wiki.outcome == 'success'
+        run: cp -r dist-site/. dist/
       - if: steps.wiki.outcome == 'failure'
         run: |
-          rm -rf dist/wiki
-          echo "The wiki didn't build with these PRs, so this playtest has none; the error is in the wiki step's log." >> "$GITHUB_STEP_SUMMARY"
+          echo "The site didn't build with these PRs, so this playtest has no wiki; the error is in the wiki step's log." >> "$GITHUB_STEP_SUMMARY"
       - if: steps.merge.outputs.merged != '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -140,5 +142,5 @@ jobs:
           # The default force push would drop a preview pushed to gh-pages since the checkout; rebase onto it instead
           force: false
       - run: |
-          url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/pr-preview/playtest/"
-          echo "Deployed to $url (it serves a minute or so after this run)." >> "$GITHUB_STEP_SUMMARY"
+          url="https://$(cat CNAME)/pr-preview/playtest/"
+          echo "Deployed: the game at ${url}play/, the front page at $url (it serves a minute or so after this run)." >> "$GITHUB_STEP_SUMMARY"

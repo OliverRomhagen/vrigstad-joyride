@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CAT_COLS,
-  type Cat,
-  type CatCar,
-  type CatColony,
-  canTend,
-  catParts,
-  seatOnGround,
-} from '../../../src/game/cats';
-import { colony, run } from './cat-colony';
+import { CAT_COLS, type Cat, type CatCar, type CatColony, canTend, catParts, seatOnGround } from '#game/cats';
+import { type CollideStub, colony, run } from './cat-colony';
 
 // pets until the cat asks to be adopted; returns how many tries it took
 function petUntilReady(c: CatColony, cat: Cat) {
@@ -144,8 +136,8 @@ describe('owning a cat', () => {
 
 describe('your cat rides along', () => {
   // a car of this type 6 m from the player, with the player in it
-  function getIn(type: string) {
-    const t = colony(),
+  function getIn(type: string, collide?: CollideStub, water?: Parameters<typeof colony>[0]) {
+    const t = colony(water, collide),
       car: CatCar = { type, x: 6, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
@@ -156,7 +148,7 @@ describe('your cat rides along', () => {
 
   for (const [type, y] of [
     ['epa', 0.77],
-    ['traktor', 2.72],
+    ['traktor', 2.75],
     ['volvo', 0.8],
     ['saab', 0.8],
     ['polis', 0.8],
@@ -182,19 +174,146 @@ describe('your cat rides along', () => {
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(3);
   });
 
-  it('lands on the side away from you, out of petting reach, so E gets you back in', () => {
+  // getting out puts you 2 m to the car's left, or to its right when something is in the way there
+  it.each([-1, 1])('lands on the side away from you, out of petting reach, so E gets you back in (you at %i)', side => {
     const { c, cat, car, player, drive } = getIn('volvo');
     run(c, player, 3);
-    player.x = car.x - 2;
-    player.z = car.z; // getting out puts you 2 m to the car's left
+    player.x = car.x + 2 * side;
+    player.z = car.z;
     drive.inCar = false;
     drive.pcar = null;
     run(c, player, 0.6); // the hop down
-    expect(cat.x).toBeGreaterThan(car.x);
+    expect((cat.x - car.x) * side).toBeLessThan(0);
     expect(cat.state).not.toBe('walk'); // it doesn't wander off
     run(c, player, 4);
     expect(c.nearest()).toBeNull();
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(3);
+  });
+
+  // a thin fence along x = at, which keeps what meets it on its own side
+  const fence = (at: number) => (o: { x: number }, r: number) => {
+    if (Math.abs(o.x - at) >= r) return false;
+    o.x = o.x < at ? at - r : at + r;
+    return true;
+  };
+
+  it.each([-1, 1])(
+    'never hops off through a fence beside the car, nor within petting reach (fence at side %i)',
+    side => {
+      const at = 6 + 1.2 * side,
+        { c, cat, car, player, drive } = getIn('volvo', fence(at));
+      run(c, player, 3);
+      expect(cat.ride).toBe(car);
+      player.x = car.x - 2 * side; // you got out on the other side
+      player.z = car.z;
+      drive.inCar = false;
+      drive.pcar = null;
+      run(c, player, 4);
+      expect((cat.x - at) * side).toBeLessThan(0); // on the car's side of it
+      expect(c.nearest()).toBeNull();
+      expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(4);
+    },
+  );
+
+  // where your cat lands when you get out of a car turned 1 rad, in the car's frame: metres to its right and behind its middle
+  type Place = { right: number; back: number };
+  function landing(
+    o: { wall?: (p: Place) => boolean; water?: (p: Place) => boolean; collide?: CollideStub; you?: Place } = {},
+  ) {
+    const H = 1,
+      frame = (x: number, z: number): Place => ({
+        right: (x - 6) * Math.cos(H) + z * Math.sin(H),
+        back: -(x - 6) * Math.sin(H) + z * Math.cos(H),
+      });
+    let on = false; // nothing in the way until you are both in
+    const { c, cat, car, player, drive } = getIn(
+      'volvo',
+      (q, r) => on && (o.collide ? o.collide(q, r) : !!o.wall?.(frame(q.x, q.z))),
+      (x, z) => on && !!o.water?.(frame(x, z)),
+    );
+    run(c, player, 3);
+    expect(cat.ride).toBe(car);
+    on = true;
+    car.h = H;
+    const you = o.you ?? { right: -2, back: 0 };
+    player.x = car.x + Math.cos(H) * you.right - Math.sin(H) * you.back;
+    player.z = car.z + Math.sin(H) * you.right + Math.cos(H) * you.back;
+    drive.inCar = false;
+    drive.pcar = null;
+    c.update(player, 1 / 30);
+    return { ...frame(cat.hop!.tx, cat.hop!.tz), turn: Math.atan2(Math.sin(cat.h - H), Math.cos(cat.h - H)) };
+  }
+  const beside = (p: Place) => p.right > 0.5,
+    behind = (p: Place) => p.back > 2 && Math.abs(p.right) < 0.5,
+    ahead = (p: Place) => p.back < -2,
+    yours = (p: Place) => p.right < -0.5;
+  const any =
+    (...l: ((p: Place) => boolean)[]) =>
+    (p: Place) =>
+      l.some(f => f(p));
+  const FAR = { right: 1.8, back: 1.4, turn: Math.PI / 2 },
+    BEHIND = { right: 0, back: 3.2, turn: Math.PI },
+    AHEAD = { right: 0, back: -3.2, turn: 0 },
+    YOURS = { right: -1.8, back: 3.2, turn: -Math.PI / 2 };
+  it.each([
+    ['on the far side', {}, FAR],
+    ['behind with a wall on the far side', { wall: beside }, BEHIND],
+    ['behind with water on the far side', { water: beside }, BEHIND],
+    ['ahead with a wall on the far side and water behind', { wall: beside, water: behind }, AHEAD],
+    ['ahead when you stand behind', { wall: beside, you: { right: -1, back: 3.2 } }, AHEAD],
+    ['on the far side with water all round', { water: () => true }, FAR],
+    ['further back on your side with the rest walled off', { wall: any(beside, behind, ahead) }, YOURS],
+  ])('lands %s', (_, o, want) => {
+    const at = landing(o);
+    expect(at.right).toBeCloseTo(want.right);
+    expect(at.back).toBeCloseTo(want.back);
+    expect(Math.abs(Math.sin((at.turn - want.turn) / 2))).toBeCloseTo(0);
+  });
+
+  it('stays by the car when it is shut in all round', () => {
+    const at = landing({
+      collide: (q, r) => {
+        const dx = q.x - 6,
+          d = Math.hypot(dx, q.z);
+        if (d < 1.5 - r) return false;
+        q.x = 6 + (dx / d) * (1.5 - r);
+        q.z *= (1.5 - r) / d;
+        return true;
+      },
+    });
+    expect(Math.hypot(at.right, at.back)).toBeCloseTo(1.25);
+    expect(at.right).toBeGreaterThan(0); // towards the far side
+  });
+
+  it('stops short on dry ground rather than land in water', () => {
+    const at = landing({ water: beside, wall: any(behind, ahead, yours) });
+    expect(at.right).toBeLessThanOrEqual(0.5);
+    expect(Math.hypot(at.right, at.back)).toBeLessThan(3);
+  });
+
+  it('stops short out of petting reach rather than land beside you', () => {
+    // you stand behind the car, with water on the far side and ahead: the dry spots are all within reach of you
+    const you = { right: -0.6, back: 3.2 },
+      at = landing({ water: any(beside, ahead), you });
+    expect(Math.hypot(at.right - you.right, at.back - you.back)).toBeGreaterThan(1.6);
+  });
+
+  it('stops as far from the car as it gets when every way is walled off', () => {
+    const at = landing({ wall: any(beside, behind, ahead, yours) });
+    expect(Math.hypot(at.right, at.back)).toBeGreaterThan(2);
+  });
+
+  it("doesn't hop across a ditch", () => {
+    const ditch = (p: Place) => p.back > 2 && p.back < 2.6;
+    const at = landing({ wall: beside, water: ditch });
+    expect(at.right).toBeCloseTo(0);
+    expect(at.back).toBeCloseTo(-3.2); // ahead
+  });
+
+  it('lands on dry ground behind a car driven nose first into the water', () => {
+    const at = landing({ water: p => p.back < 1 || beside(p) }); // its middle and its far side in the lake
+    expect(at.right).toBeCloseTo(0);
+    expect(at.back).toBeCloseTo(3.2);
   });
 
   it('makes a stray on the EPA flak hop off', () => {

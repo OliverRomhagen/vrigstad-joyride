@@ -5,7 +5,7 @@
 // The sun's direction is the day cycle's (SUN_DIR, shared, not copied) and its strength the day cycle's direct light
 // times the clouds' shade, so the streaks, the disc, the sky's glow and the shadows all follow one sun.
 import * as THREE from 'three';
-import { col } from '../../world/three-legacy';
+import { col } from '#world/three-legacy';
 
 /**
  * The lab's five rays, measured for a 16:9 frame: angle off the fan's axis (rad), length and width (in frame heights,
@@ -149,7 +149,13 @@ const _white = col(0xffffff);
  */
 export class SunStreaks {
   readonly object = new THREE.Group();
-  private readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  /**
+   * the full-screen streak quad; the WebGPU renderer swaps its material for the TSL port (sun-streaks-node.ts). It must stay a
+   * child of `object`: update keeps a quad taken out of it hidden, as a failed port does
+   */
+  readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
+  /** the quad's uniforms, written every frame by update; kept here, as a ported material has none of its own */
+  readonly uniforms: Record<string, THREE.IUniform>;
   private readonly disc: THREE.Sprite;
   private readonly sunDir: THREE.Vector3;
   private readonly strength: number;
@@ -161,17 +167,18 @@ export class SunStreaks {
     this.sunDir = sunDir;
     this.strength = strength;
     this.reach = rayReach;
+    this.uniforms = {
+      src: { value: new THREE.Vector2() },
+      axis: { value: new THREE.Vector2(0, -1) },
+      aspect: { value: 1 },
+      presence: { value: 0 },
+      glare: { value: 0 },
+      reach: { value: rayReach },
+      width: { value: rayWidth },
+      rays: { value: RAYS.map(r => new THREE.Vector4(...r)) },
+    };
     const material = new THREE.ShaderMaterial({
-      uniforms: {
-        src: { value: new THREE.Vector2() },
-        axis: { value: new THREE.Vector2(0, -1) },
-        aspect: { value: 1 },
-        presence: { value: 0 },
-        glare: { value: 0 },
-        reach: { value: rayReach },
-        width: { value: rayWidth },
-        rays: { value: RAYS.map(r => new THREE.Vector4(...r)) },
-      },
+      uniforms: this.uniforms,
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       depthTest: false,
@@ -212,7 +219,7 @@ export class SunStreaks {
       up = _axis.set(0, 1, 0).applyQuaternion(q).dot(d),
       forward = -_axis.set(0, 0, 1).applyQuaternion(q).dot(d);
     sunSource(right, up, forward, Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), s);
-    const u = this.quad.material.uniforms,
+    const u = this.uniforms,
       shade = 1 - cloudCover,
       k = this.light * this.strength * shade,
       low = 1 - smoothstep(LOW_SUN_Y, HIGH_SUN_Y, d.y);
@@ -231,7 +238,8 @@ export class SunStreaks {
     u.axis.value.set(ax / len, ay / len);
     // a source far off screen lengthens the rays (same angles) so they still reach into the frame, but they fade on the way
     u.reach.value = this.reach * Math.max(1, 0.6 * Math.hypot(s.x, s.y) + 1);
-    this.quad.visible = u.presence.value > 0.002 || u.glare.value > 0.002;
+    // a quad taken out of the scene (the WebGPU renderer, when its port fails) stays hidden, so state() never reports it drawn
+    this.quad.visible = this.quad.parent === this.object && (u.presence.value > 0.002 || u.glare.value > 0.002);
   }
 
   /** read-only state for the test hook */

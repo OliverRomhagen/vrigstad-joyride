@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { WORKSHOP_PAINTS } from '../../../../src/game/sim/paint-jobs';
-import { VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
-import { FRESH_COLOURS, TRACTORS, WRECK_COLOURS } from '../../../../src/game/skroten-yard';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { FRESH_COLOURS, TRACTORS, WRECK_COLOURS } from '#game/skroten-yard';
 
 const UNIQUE_DE = 25; // CIE76 ΔE: about where two paints stop reading as the same at a glance
 

@@ -2,7 +2,7 @@
 // the police play the same at 30, 60 and 144 fps, and the same inputs give the same game. A frame runs as many steps
 // as the time since the last one holds, and the page draws between the last two of them.
 
-/** One step of the game's rules (s): the same as Rapier's (PHYSICS_STEP_S in physics-world.ts), until the two share one clock. */
+/** One step of the game's rules (s), and of Rapier's world, which steps with them (physics-world.ts). */
 export const STEP_S = 1 / 60;
 /**
  * The most steps one frame catches up (4 steps: 67 ms). A longer frame, a stall or a slow device, drops the rest rather

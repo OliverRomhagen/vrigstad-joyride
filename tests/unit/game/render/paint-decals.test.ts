@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { glassByRays, sideSpanByRays } from '../../../../src/game/render/paint-decals';
+import { glassByRays, sideSpanByRays } from '#game/render/paint-decals';
 
 // a box from y0 to y1, its face toward the car's right at x
 function box(x: number, y0: number, y1: number) {

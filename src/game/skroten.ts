@@ -1,7 +1,8 @@
 // Skroten buys the car you drive in (#76): drive onto its ring, press E, and Plåt-Pelle makes an offer by the car's model and damage.
-// He mends, upgrades and paints the car you drive onto the workshop's lift (special paints and decals too), and sells the cars on his lot: press E by one for his price. Neither with the police after you, and he never buys a police car.
+// He mends, upgrades and paints the car you drive onto the workshop's lift (special paints and decals too), and sells the cars on his lot: press E by one for his price. None of it with the police after you or outside his opening hours, and he never buys a police car.
 // On foot you can talk to him. main.ts passes in the menu plate, the wallet and what happens to the car. No three.js or DOM here.
 import { type Car, type CarForSale, NO_FLAT } from './cars';
+import { clockText } from './day-cycle';
 import {
   carPrice,
   DECAL_KR,
@@ -15,6 +16,7 @@ import {
   UPGRADE_KR,
   type Wallet,
 } from './economy';
+import { SKROTEN_HOURS } from './opening-hours';
 import type { MenuItem } from './pets';
 import { tooFastToGetOut } from './player';
 import { DECAL_NAMES, DECAL_ORDER, DECALS, type Decal, takesDecal, WORKSHOP_PAINTS } from './sim/paint-jobs';
@@ -23,12 +25,22 @@ import type { CarType } from './sim/vehicle-spec';
 import { LIFT_RING_M, OWNER_UV, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
 import type { GameState } from './state';
 
-const OWNER_SAYS = 'Plåt-Pelle: ';
+/** How his lines begin in a toast or on the menu plate. */
+export const OWNER_SAYS = 'Plåt-Pelle: ';
 const OWNER_AT = yardToWorld(OWNER_UV.u, OWNER_UV.v);
 const TALK_M = 3; // how close you stand to talk to him
 const SALE_REACH_M = 5; // his price stays on the plate while you stand this close to the car; a little over the reach to get in
 const NO_POLICE = OWNER_SAYS + '”En polisbil? Ä du inte klok? Den rör ja inte.”';
 const CHASED = OWNER_SAYS + '”Inte mä snuten i hälarna! Kom tebaks när du ä av mä dom.”';
+// an hour as he says it: 8 on the hour, 8.30 for half past, as a Swede writes the time
+const spokenHour = (h: number) => (Number.isInteger(h) ? String(h) : clockText(h).replace(/^0/, '').replace(':', '.'));
+const CLOSED =
+  OWNER_SAYS +
+  '”Dä ä stängt. Ja har öppet ' +
+  spokenHour(SKROTEN_HOURS.opensH) +
+  ' te ' +
+  spokenHour(SKROTEN_HOURS.closesH) +
+  '.”';
 /** Plåt-Pelle's line when the wallet is short, without his name: the garage says it over the shelf. */
 export const shortLine = (kr: number) => '”' + fmtKr(kr) + ', sa ja. Kom tebaks när du har pengarna.”';
 const SHORT = (kr: number) => OWNER_SAYS + shortLine(kr);
@@ -85,6 +97,7 @@ export interface SkrotenDeps {
   game: Pick<GameState, 'inCar' | 'pcar'>;
   player: { readonly x: number; readonly z: number };
   readonly stars: number;
+  readonly isOpen: boolean; // it is inside SKROTEN_HOURS
   openMenu(
     kind: string,
     title: string,
@@ -111,16 +124,25 @@ export class Skroten {
     this.g = g;
   }
 
+  // why Plåt-Pelle won't deal with you now, whatever the car, or null when he will
+  private refusesYou(): string | null {
+    if (this.g.stars) return CHASED;
+    return this.g.isOpen ? null : CLOSED;
+  }
+
+  /** He does business with you now: no police after you, and open. */
+  deals() {
+    return this.refusesYou() === null;
+  }
+
   // what Skroten pays for c, or the reason it won't buy it
   private offer(c: Car): number | string {
-    if (this.g.stars) return CHASED;
-    return carPrice(c.type, this.g.modelId(c), c.dmg, c.flat !== NO_FLAT) ?? NO_POLICE;
+    return this.refusesYou() ?? carPrice(c.type, this.g.modelId(c), c.dmg, c.flat !== NO_FLAT) ?? NO_POLICE;
   }
 
   // why Plåt-Pelle won't touch c on the lift, or null when he will
   private refusesLift(c: Car): string | null {
-    if (this.g.stars) return CHASED;
-    return repairPrice(c.type, this.g.modelId(c), 0) === null ? NO_POLICE : null;
+    return this.refusesYou() ?? (repairPrice(c.type, this.g.modelId(c), 0) === null ? NO_POLICE : null);
   }
 
   // what he asks to mend c, a flat tyre included: 0 for a whole car
@@ -147,10 +169,11 @@ export class Skroten {
     return !game.inCar && d < TALK_M && (!car || d < Math.hypot(player.x - car.x, player.z - car.z));
   }
 
-  /** E next to him: his next line, or a word about the police. */
+  /** E next to him: his next line, or a word about the police or the hour. */
   talk = () => {
-    const { stars, toast } = this.g;
+    const { stars, isOpen, toast } = this.g;
     if (stars) toast(OWNER_SAYS + '”Försvinn! Du har ju snuten efter dej!”', 3);
+    else if (!isOpen) toast(CLOSED, 3.5);
     else toast(OWNER_SAYS + OWNER_LINES[this.said++ % OWNER_LINES.length], 4);
   };
 
@@ -178,7 +201,7 @@ export class Skroten {
       k => {
         if (k === 'sell') this.sell(c);
       },
-      () => game.pcar === c && atSkroten() && !tooFastToGetOut(c),
+      () => game.pcar === c && atSkroten() && !tooFastToGetOut(c) && this.deals(),
     );
     return true;
   };
@@ -199,7 +222,7 @@ export class Skroten {
     return this.onLift(c) && !tooFastToGetOut(c);
   }
 
-  // each job is checked and priced again at the moment of paying: stars can come while the garage is open, and the car can drive off
+  // each job is checked and priced again at the moment of paying: stars or closing time can come while the garage is open, and the car can drive off
   // before it closes. `done` does the job once it's paid for, and says what he says. True when it was done.
   private work(c: Car, kr: number, done: () => string): boolean {
     const { toast, wallet } = this.g;
@@ -259,7 +282,10 @@ export class Skroten {
       })),
       paints: [
         ...c.T.cols.map(paint => ({ paint, name: paintName(paint), kr: RESPRAY_KR, special: false })),
-        ...WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true })),
+        // a tractor's model wears its paint baked in, so neither a special paint nor a decal would show on it
+        ...(takesDecal(c.type)
+          ? WORKSHOP_PAINTS.map(({ paint, name }) => ({ paint, name, kr: SPECIAL_PAINT_KR, special: true }))
+          : []),
       ],
       decals: takesDecal(c.type) ? DECAL_ORDER.map(decal => ({ decal, name: DECAL_NAMES[decal], kr: DECAL_KR })) : [],
     };
@@ -272,7 +298,7 @@ export class Skroten {
     if (job.kind === LIFT_JOBS.PAINT) {
       const { paint } = job,
         special = WORKSHOP_PAINTS.find(p => p.paint === paint);
-      if (paint === c.color || (!special && !otherPaints(c).includes(paint))) return false;
+      if (paint === c.color || (special ? !takesDecal(c.type) : !otherPaints(c).includes(paint))) return false;
       return this.work(c, special ? SPECIAL_PAINT_KR : RESPRAY_KR, () => {
         c.color = paint;
         return special ? specialDone(special.name) : RESPRAY_DONE;
@@ -306,11 +332,12 @@ export class Skroten {
     toast(OWNER_SAYS + '”Affärer ä affärer. Ja frågar inte var den kommer ifrån.” +' + fmtKr(kr) + '.', 4);
   }
 
-  /** E by a car on his lot: his price on the menu plate, or a word about the police. */
+  /** E by a car on his lot: his price on the menu plate, or why he won't sell it now. */
   offerCar = (c: Car) => {
-    const { stars, openMenu, toast, carName } = this.g;
-    if (stars) {
-      toast(CHASED, 3.5);
+    const { openMenu, toast, carName } = this.g,
+      no = this.refusesYou();
+    if (no) {
+      toast(no, 3.5);
       return;
     }
     const kr = c.saleKr;
@@ -328,19 +355,20 @@ export class Skroten {
     );
   };
 
-  // you stand on foot by the car for sale, with no police after you: what keeps his menu open
+  // you stand on foot by the car for sale, and he would sell it: what keeps his menu open
   private standsByCar(c: Car) {
-    const { game, player, stars } = this.g;
-    return !game.inCar && !stars && c.saleKr > 0 && Math.hypot(player.x - c.x, player.z - c.z) < SALE_REACH_M;
+    const { game, player } = this.g;
+    return !game.inCar && this.deals() && c.saleKr > 0 && Math.hypot(player.x - c.x, player.z - c.z) < SALE_REACH_M;
   }
 
-  // all asked again at the moment of paying, as for a sale: stars can come while the menu is open, and you can walk off before it closes
+  // all asked again at the moment of paying, as for a sale: stars or closing time can come while the menu is open, and you can walk off before it closes
   private buy(c: Car) {
-    const { stars, toast, wallet } = this.g;
+    const { toast, wallet } = this.g,
+      no = this.refusesYou();
     if (!c.saleKr) return;
-    if (!stars && !this.standsByCar(c)) return; // walked off or got in: no sale, and no word
-    if (stars) {
-      toast(CHASED, 3.5);
+    if (!no && !this.standsByCar(c)) return; // walked off or got in: no sale, and no word
+    if (no) {
+      toast(no, 3.5);
       return;
     }
     const kr = c.saleKr;
@@ -348,6 +376,7 @@ export class Skroten {
     else {
       c.saleKr = 0;
       c.owned = true;
+      c.bought = true;
       toast(OWNER_SAYS + '”Affärer ä affärer! Den ä din nu. Kör försiktigt.” −' + fmtKr(kr) + '.', 4);
     }
   }

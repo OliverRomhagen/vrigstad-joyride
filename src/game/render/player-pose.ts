@@ -2,7 +2,7 @@
 // walk phase or the emote and its time, writes the limbs, and says how the loop should lift, lean and turn the body.
 // Angles are radians. An arm or leg turned +x swings forward; the right arm turned +z (the left −z) swings out to the side.
 import * as THREE from 'three';
-import { EmoteId, emoteSecs } from '../emotes';
+import { EmoteId, emoteSecs } from '#game/emotes';
 import { boxGeo, type Person, paintMat, SKIN } from './models';
 
 /** How the loop places the body: `lift` (m) on top of the jump, `lean` forward (−) or back (+), `twist` added to the heading. */

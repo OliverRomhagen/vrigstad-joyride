@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
-import { LAB_EXPERIMENTS, LabFlags } from '../../../src/lab/flags';
-import { registerLabCommands } from '../../../src/lab/lab-commands';
+import { Commands } from '#game/commands';
+import { LAB_EXPERIMENTS, LabFlags } from '#lab/flags';
+import { registerLabCommands } from '#lab/lab-commands';
 
 /** The console over a page that was loaded with `search`; `reloads` holds each query string it was loaded again with. */
 function console_(search = '') {

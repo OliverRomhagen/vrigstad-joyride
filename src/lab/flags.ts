@@ -27,9 +27,19 @@ export const LAB_EXPERIMENTS = [
     cost: "A small download; in the driver's seat (V in a car), a simple interior of a few dozen meshes",
   },
   {
-    id: 'webgpu',
-    name: 'WebGPU renderer',
-    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing); the sun's disc and streaks, the paint flakes and the ink's pull aren't drawn yet, and the cockpit lab's view is blocked by the car's body. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
+    id: 'grain',
+    name: 'ISO 800 film grain',
+    cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
+  },
+  {
+    id: 'ink-pass',
+    name: 'Ink drawn in one pass over the screen',
+    cost: 'The scene draws into two more screen-sized targets and a pass over the screen finds the edges, in place of a draw call for every inked mesh. Nothing to download',
+  },
+  {
+    id: 'textures',
+    name: 'Generated normal maps: relief on the ground',
+    cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
   },
 ] as const satisfies readonly LabExperiment[];
 
@@ -82,6 +92,23 @@ export function withLabFlag(search: string, id: LabId, on: boolean): string {
   else ids.delete(id);
   const lab = LAB_EXPERIMENTS.map(e => e.id).filter(i => ids.has(i));
   return withParam(search, 'lab', lab.length ? lab.join(',') : null);
+}
+
+/** What the older `?grain=` took to show the ISO 800 grain, in any case; grainAsLab turns either into `?lab=grain`. */
+const GrainSetting = { ON: 'on', ISO800: 'iso800' } as const;
+
+/**
+ * The older `?grain=on` (or `iso800`) rewritten as `?lab=grain`, so lab.on('grain') is the grain's one gate: the
+ * console's `lab` lists it as on, and `lab off grain` reloads without it. Ids in `lab` this build doesn't know stay, so
+ * a link with a newer preview's experiment keeps it, and `grain` isn't added twice. Any other query string comes back
+ * as it was.
+ */
+export function grainAsLab(search: string): string {
+  const grain = new URLSearchParams(search).get('grain')?.trim().toLowerCase();
+  if (grain !== GrainSetting.ON && grain !== GrainSetting.ISO800) return search;
+  const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
+  if (!ids.some(id => id.trim().toLowerCase() === 'grain')) ids.push('grain');
+  return withParam(withParam(search, 'lab', ids.map(encodeURIComponent).join(',')), 'grain', null);
 }
 
 /** The experiments switched on for this page load. Everything is off by default. */

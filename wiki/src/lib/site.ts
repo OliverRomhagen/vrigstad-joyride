@@ -1,9 +1,14 @@
 import { resolve } from '$app/paths';
 
-// The wiki is built into dist/wiki/, next to the game and its map, so the game is one level up from the wiki's own base path
-// (/vrigstad-joyride/wiki/ → /vrigstad-joyride/, a PR preview's pr-preview/pr-<n>/wiki/ → its own game). In `npm run dev` the
-// game is its own dev server (the root's `npm run dev`).
-export const GAME_URL = import.meta.env.DEV ? 'http://localhost:5173/' : resolve('/').replace(/wiki\/$/, '');
+// The addresses come from the environment (wiki/.env, which wiki/.env.local or the shell can override).
+// The site is built into dist/, next to the game and its map: the site's own base path (/ on vrigstad-joyride.se, a PR
+// preview's /pr-preview/pr-<n>/). The game is at play/ under it. In `npm run dev` the game and the map are their own dev
+// server (the root's `npm run dev`), at VITE_GAME_URL, with its last slash added, as every link here goes on straight after
+// it (`${SITE_URL}play/`). The map is beside the game, at play/map.html (map.html in dev).
+const SITE_URL = (import.meta.env.DEV ? import.meta.env.VITE_GAME_URL : resolve('/')).replace(/\/?$/, '/');
+export const GAME_URL = import.meta.env.DEV ? SITE_URL : `${SITE_URL}play/`;
 export const MAP_URL = `${GAME_URL}map.html`;
-export const SOURCE_URL = 'https://github.com/OliverRomhagen/vrigstad-joyride';
-export const DISCORD_URL = 'https://discord.gg/HcGzsUqY9h';
+// the live site, which serves what only the deploy puts there, such as media/
+export const LIVE_SITE_URL = import.meta.env.VITE_SITE_URL;
+export const SOURCE_URL = import.meta.env.VITE_SOURCE_URL;
+export const DISCORD_URL = import.meta.env.VITE_DISCORD_URL;

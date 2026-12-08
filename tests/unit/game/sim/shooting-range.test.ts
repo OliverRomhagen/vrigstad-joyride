@@ -1,7 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { registerPhysicsTunables } from '../../../../src/game/sim/physics-tunables';
-import { newSegmentHit, PHYSICS_STEP_S, PhysicsWorld, type PropPose } from '../../../../src/game/sim/physics-world';
+import { STEP_S } from '#game/sim/fixed-step';
+import { registerPhysicsTunables } from '#game/sim/physics-tunables';
+import { newSegmentHit, PhysicsWorld, type PropPose } from '#game/sim/physics-world';
 import {
   BANK,
   FIRING_LINE_HALF_M,
@@ -23,8 +24,8 @@ import {
   TARGET,
   TARGET_DISTANCES_M,
   targetSpecs,
-} from '../../../../src/game/sim/shooting-range';
-import { physicsCast } from '../../../../src/game/sim/shot-physics';
+} from '#game/sim/shooting-range';
+import { physicsCast } from '#game/sim/shot-physics';
 import {
   aimShot,
   knockbackOf,
@@ -36,8 +37,8 @@ import {
   stepShot,
   WEAPONS,
   WeaponId,
-} from '../../../../src/game/sim/shots';
-import { Tunables } from '../../../../src/game/sim/tunables';
+} from '#game/sim/shots';
+import { Tunables } from '#game/sim/tunables';
 import { makeWorld } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());
@@ -109,12 +110,12 @@ describe('the shooting range', () => {
       i = 1, // the 10 m target
       { x, z } = rangeTargets()[i],
       p = pose();
-    w.follow([], { x, z: z - 5 }, { x, z: z - 5 }); // in front of it
+    w.follow([], { x, z: z - 5 }, { x, z: z - 5 }, null); // in front of it
     w.knockProp(i, x, ground + TARGET.heightM - 0.3, z, 0, 0, 20);
-    for (let k = 0; k < 60; k++) w.step(PHYSICS_STEP_S);
+    for (let k = 0; k < 60; k++) w.step();
     expect(w.isLoose(i)).toBe(true);
     expect(w.propPose(i, p).y).toBeLessThan(ground + 0.5); // lying on the ground
-    for (let k = 0; k < 120; k++) w.step(PHYSICS_STEP_S);
+    for (let k = 0; k < 120; k++) w.step();
     expect(w.isLoose(i)).toBe(false);
     expect(w.propPose(i, p).y).toBeCloseTo(ground + TARGET.heightM / 2, 6);
     expect(w.propPose(i, p).z).toBeCloseTo(z, 6);
@@ -126,12 +127,12 @@ describe('the shooting range', () => {
     const w = rangeWorld(),
       i = 1,
       { x, z } = rangeTargets()[i];
-    w.follow([], { x, z }, { x, z }); // right where it stands
+    w.follow([], { x, z }, { x, z }, null); // right where it stands
     w.knockProp(i, x, ground + TARGET.heightM - 0.3, z, 0, 0, 20);
-    for (let k = 0; k < 180; k++) w.step(PHYSICS_STEP_S);
+    for (let k = 0; k < 180; k++) w.step();
     expect(w.isLoose(i)).toBe(true);
-    w.follow([], { x: x + 10, z }, { x: x + 10, z });
-    for (let k = 0; k < 90; k++) w.step(PHYSICS_STEP_S);
+    w.follow([], { x: x + 10, z }, { x: x + 10, z }, null);
+    for (let k = 0; k < 90; k++) w.step();
     expect(w.isLoose(i)).toBe(false);
     w.dispose();
   });
@@ -294,12 +295,12 @@ describe('the moving targets', () => {
     expect(w.joined).toHaveLength(first + MOVING_TARGETS.length);
     let tS = 0;
     for (let k = 0; k < 120; k++) {
-      tS += PHYSICS_STEP_S;
+      tS += STEP_S;
       MOVING_TARGETS.forEach((m, n) => {
         moverPose(m, tS, mp);
         w.moveStanding(first + n, mp.x, ground, mp.z, mp.rotationY);
       });
-      w.step(PHYSICS_STEP_S);
+      w.step();
     }
     const x = RANGE_X + moose.fromM + 2 * moose.speedMps, // 8 m along after 2 s
       p = w.propPose(first, pose());

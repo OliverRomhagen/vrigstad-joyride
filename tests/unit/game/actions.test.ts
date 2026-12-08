@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_REFUSAL, Actions, type ActionsDeps } from '../../../src/game/actions';
-import { type Car, CarMode } from '../../../src/game/cars';
-import type { Cat } from '../../../src/game/cats';
-import { Commands } from '../../../src/game/commands';
-import { FINE_PER_STAR_KR } from '../../../src/game/economy';
-import { HP_MAX } from '../../../src/game/health';
-import type { Place } from '../../../src/game/places';
-import { HOME } from '../../../src/game/player';
-import { newGameState, newViewState } from '../../../src/game/state';
+import { ACTION_REFUSAL, Actions, type ActionsDeps } from '#game/actions';
+import { type Car, CarMode } from '#game/cars';
+import type { Cat } from '#game/cats';
+import { Commands } from '#game/commands';
+import { FINE_PER_STAR_KR } from '#game/economy';
+import { HP_MAX } from '#game/health';
+import type { Door, Place } from '#game/places';
+import { HOME } from '#game/player';
+import { newGameState, newViewState } from '#game/state';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
 const parked = (o: Partial<Car> = {}) =>
@@ -38,6 +38,7 @@ function actions(
     stars?: number;
     place?: Place | null;
     places?: Place[];
+    doors?: Door[];
     inside?: Place | null;
     cat?: Cat | null;
     menuOpen?: boolean;
@@ -75,7 +76,7 @@ function actions(
     view,
     player,
     cars: o.cars ?? [],
-    places: { inside: o.inside ?? null, list: o.places ?? [] },
+    places: { inside: o.inside ?? null, list: o.places ?? [], doors: o.doors ?? [] },
     wanted,
     health,
     wallet,
@@ -102,6 +103,7 @@ function actions(
     talkToOwner: () => void calls.push('owner'),
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
+    inWater: () => false,
     placeCar: () => {},
     rnd: () => o.roll ?? 0.9,
     pick: a => a[0],
@@ -285,6 +287,31 @@ describe('Actions.action', () => {
     expect(t.view.lookOff).toBe(0);
     expect(t.view.camYaw).toBeCloseTo(0.5);
     expect(t.mesh.visible).toBe(true);
+  });
+});
+
+describe('which car lastCar keeps', () => {
+  it('exit sets it to the car you got out of', () => {
+    const c = parked(),
+      t = actions({ cars: [c] });
+    t.a.action();
+    t.a.action();
+    expect(t.game.lastCar).toBe(c);
+  });
+
+  it('a respawn in another car keeps the one you left before, and one in lastCar itself forgets it', () => {
+    const left = parked(),
+      other = parked(),
+      t = actions({ cars: [left, other] });
+    t.game.lastCar = left;
+    t.game.pcar = other;
+    t.game.inCar = true;
+    t.a.respawn();
+    expect(t.game.lastCar).toBe(left);
+    t.game.pcar = left;
+    t.game.inCar = true;
+    t.a.respawn();
+    expect(t.game.lastCar).toBeNull();
   });
 });
 
@@ -502,5 +529,17 @@ describe('Actions after a chase or a crash', () => {
     const t = actions({ places: [safe, { kind: 'kiosk', name: 'Kiosken', x: 0, z: 0 }] });
     t.a.knockedOut();
     expect(t.screens.at(-1)).toBe('Knocked out. You come to at the safehouse on Storgatan.');
+  });
+
+  it('a knock-out at a safehouse turns the camera to its door', () => {
+    const safe: Place = { kind: 'safe', name: 'Storgatan', x: 1, z: 0 };
+    const door: Door = { mx: 0, mz: 0, nx: 1, nz: 0 }; // wall faces east, so the door is to the west of where you stand
+    const t = actions({ places: [safe], doors: [door] });
+    t.view.camYaw = 2;
+    t.a.knockedOut();
+    // the camera looks along (sin yaw, -cos yaw): west is (-1, 0)
+    expect(Math.sin(t.view.camYaw)).toBeCloseTo(-1);
+    expect(Math.cos(t.view.camYaw)).toBeCloseTo(0);
+    expect(t.player.h).toBeCloseTo(t.view.camYaw);
   });
 });

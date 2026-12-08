@@ -14,5 +14,7 @@ export default defineConfig({
   },
   // compiles the runes in .svelte.ts modules (src/game/settings.svelte.ts), as the pages' build does
   plugins: [svelte()],
-  test: { include: ['tests/unit/**/*.test.ts'] },
+  // 5 s is too short when over a hundred test files start workers on a few cores: unrelated tests then time out at
+  // random. Hooks get the same limit, up from 10 s: the heavy setup (RAPIER.init, a GLB load) runs in beforeAll
+  test: { include: ['tests/unit/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 30_000 },
 });

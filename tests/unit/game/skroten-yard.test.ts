@@ -1,11 +1,13 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { describe, expect, it } from 'vitest';
-import { VEHICLES } from '../../../src/game/render/vehicle-registry';
-import { PhysicsWorld } from '../../../src/game/sim/physics-world';
+import { VEHICLES } from '#game/render/vehicle-registry';
+import { PhysicsWorld } from '#game/sim/physics-world';
+import { specFor } from '#game/sim/vehicle-spec';
 import {
   FENCE_PANEL_M,
   floorAt,
   hallLevels,
+  inYard,
   OWNER_UV,
   RAMP_M,
   RING_UV,
@@ -19,10 +21,10 @@ import {
   yardFloorAt,
   yardLayout,
   yardToWorld,
-} from '../../../src/game/skroten-yard';
-import { BuildingIndex } from '../../../src/world/buildings';
-import { BuildingKind } from '../../../src/world/data';
-import { pointInPolygon, segmentDistance } from '../../../src/world/polygon';
+} from '#game/skroten-yard';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind } from '#world/data';
+import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { makeWorld } from '../world/fixture';
 
 // the hall that becomes the workshop, as data/vrigstad.json has it, among two other buildings
@@ -158,6 +160,26 @@ describe('Skroten yard', () => {
     expect(ws.props.filter(p => p.kind === 'post')).toHaveLength(2);
   });
 
+  it('knows what is in the yard: inside the fence, the workshop and the carport, not the road or the ground outside', () => {
+    for (const layout of [yardLayout(FOOTPRINTS), yardLayout([{ p: HALL }]), yardLayout([])]) {
+      const at = (u: number, v: number) => {
+        const { x, z } = yardToWorld(u, v);
+        return inYard(layout, x, z);
+      };
+      expect(at(RING_UV.u, RING_UV.v)).toBe(true);
+      expect(at(OWNER_UV.u, OWNER_UV.v)).toBe(true);
+      expect(at(YARD.uMin + 1, 20)).toBe(true);
+      expect(at(0, 0.5)).toBe(true); // just inside the gate
+      expect(at(0, -0.5)).toBe(false); // and just outside it
+      expect(at(YARD.uMin - 1, 20)).toBe(false);
+    }
+    const full = yardLayout(FOOTPRINTS),
+      { bay } = full.workshop!;
+    expect(inYard(full, bay.x, bay.z)).toBe(true); // on the lift
+    expect(inYard(full, 913, 123)).toBe(true); // under the carport
+    expect(inYard(full, 1000, 88)).toBe(false); // past the hall
+  });
+
   it('stands every solid up from the ground: the fence a panel at a time on a slope, the hall to one level top, tyres below a person', () => {
     const slope = (x: number, z: number) => 0.05 * x + 0.02 * z,
       y = yardLayout(FOOTPRINTS, slope),
@@ -258,6 +280,8 @@ describe('Skroten yard', () => {
       fresh = y.forSale;
     expect(fresh.length).toBeGreaterThanOrEqual(8);
     expect(fresh.filter(c => c.model === 'traktor')).toHaveLength(1); // the green tractor, the one that still runs
+    // in its type's only paint, so Plåt-Pelle offers no respray that its baked-paint model couldn't show
+    expect(specFor('traktor').cols).toEqual(fresh.filter(c => c.model === 'traktor').map(c => c.colour));
     for (const c of fresh) {
       expect(c.tilt).toBe(0);
       expect(c.pitch).toBe(0);

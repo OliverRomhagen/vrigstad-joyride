@@ -63,7 +63,7 @@ test.describe('game (index.html)', () => {
 
   test('builds the streetscape and reports it on the hook, also in the debug view', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html?debug=streetscape');
+    await page.goto('/play/?debug=streetscape');
     await expectWebGL(page);
     const { streetscape: s } = await state(page);
     // every count is there; what is mapped depends on the OSM snapshot, but the centre always gets inferred pavement
@@ -84,7 +84,7 @@ test.describe('game (index.html)', () => {
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html?at=-60,-518,1.6,0.3');
+    await page.goto('/play/?at=-60,-518,1.6,0.3');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     const { water: w } = await state(page);
@@ -112,7 +112,7 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     // the Volvo parked by Torget stands at (-1.9, 33.1), nose at 0.6 rad: start at its right side, where the push out of
     // cars leaves you against it, so a jump alone climbs it, with no run-up to time at software WebGL's frame rate
-    await page.goto('/index.html?at=-1.08,33.67,-0.97,0.3');
+    await page.goto('/play/?at=-1.08,33.67,-0.97,0.3');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     await page.locator('#go').click();
@@ -126,9 +126,20 @@ test.describe('game (index.html)', () => {
         { timeout: 30_000, intervals: [1000] },
       )
       .toBeGreaterThan(0.9);
-    await frames(page, 10);
+    // landed: poll rather than count frames, as ten frames are 0.7 s of game time in software WebGL but 0.17 s on a GPU
+    await expect
+      .poll(async () => {
+        const s = await state(page);
+        return Math.abs(s.y - s.floor);
+      })
+      .toBeLessThan(0.000005);
+    expect((await state(page)).floor).toBeGreaterThan(0.9); // on its roof
+    // and you stand on it: still there 40 fixed steps (0.67 s of game time) later, counted by Rapier, which steps with the game
+    await expect.poll(async () => (await state(page)).rapier?.steps ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+    const landedAt = (await state(page)).rapier.steps;
+    await expect.poll(async () => (await state(page)).rapier.steps).toBeGreaterThanOrEqual(landedAt + 40);
     const up = await state(page);
-    expect(up.floor).toBeGreaterThan(0.9); // still up there, on its roof
+    expect(up.floor).toBeGreaterThan(0.9);
     expect(up.y).toBeCloseTo(up.floor, 5);
     await page.screenshot({ path: testInfo.outputPath('game-on-a-car.png') });
     expect(errors).toEqual([]);
@@ -136,7 +147,7 @@ test.describe('game (index.html)', () => {
 
   test('builds the six mapped bridges and starts you on the Jönköpingsvägen deck', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html?at=-33.9,-8.4,1.6,0.3');
+    await page.goto('/play/?at=-33.9,-8.4,1.6,0.3');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     const { bridges: b, water: w } = await state(page);
@@ -160,7 +171,7 @@ test.describe('game (index.html)', () => {
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html?at=1288,420,1.6,0.3');
+    await page.goto('/play/?at=1288,420,1.6,0.3');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     const s = await state(page);
@@ -177,11 +188,11 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('places street lamps, benches and bins and reports them on the hook, also in the debug view', async ({
+  test('places street lamps, benches and bins, and hedges, fences and walls round the plots, also in the debug view', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html?debug=furniture&at=-30,48,2.3,0.35');
+    await page.goto('/play/?debug=furniture&at=-30,48,2.3,0.35');
     await expectWebGL(page);
     const { furniture: f } = await state(page);
     // what is mapped depends on the OSM snapshot; the rules always light the centre and furnish Torget
@@ -194,6 +205,19 @@ test.describe('game (index.html)', () => {
     expect(f.meshes).toBeGreaterThan(0);
     expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2200 m world spans 7 × 6 cells
     expect(f.debug).toBe(true);
+    // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
+    // and the paving are built after the first frame
+    await expect.poll(async () => (await state(page)).plots.ready).toBe(true);
+    const { plots: p } = await state(page);
+    expect(p.plots).toBeGreaterThan(400);
+    expect(p.driveways.mapped + p.driveways.generated).toBeGreaterThan(0.95 * p.plots);
+    for (const k of ['hedge', 'picket', 'board', 'wall', 'mesh']) expect(p.boundaryM[k]).toBeGreaterThan(0); // mesh: round industrial land
+    expect(p.meshes).toBeGreaterThan(0);
+    // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
+    // 1100 touch 12 × 10
+    expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
+    expect(p.drivewayMeshes).toBeGreaterThan(0); // asphalt and gravel on the driveways
+    expect(p.debug).toBe(false);
     await page.locator('#go').click();
     await frames(page, 5);
     await page.screenshot({ path: testInfo.outputPath('game-furniture-debug.png') });
@@ -203,7 +227,7 @@ test.describe('game (index.html)', () => {
   // Torget at low quality in the debug view: the rules put trees round Torget and on the banks whatever the quality (#250)
   test('grows town trees and riverside greenery, also at low quality in the debug view', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html?veg=low&debug=vegetation&at=-8.9,30.1,0,0.15');
+    await page.goto('/play/?veg=low&debug=vegetation&at=-8.9,30.1,0,0.15');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     const { vegetation: v } = await state(page);
@@ -238,7 +262,7 @@ test.describe('game (index.html)', () => {
     }) => {
       const errors = watchErrors(page);
       await page.setViewportSize({ width: 640, height: 360 });
-      await page.goto('/index.html' + (query && '?' + query));
+      await page.goto('/play/' + (query && '?' + query));
       await expectWebGL(page);
       const first = (await state(page)).clouds;
       expect(first).toMatchObject(clouds);
@@ -255,7 +279,7 @@ test.describe('game (index.html)', () => {
   test("V puts the camera in the driver's seat, with ?lab=cockpit (#473)", async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/index.html?lab=cockpit');
+    await page.goto('/play/?lab=cockpit');
     await expectWebGL(page);
     await page.locator('#go').click();
     await expect(page.locator('#p-view')).toBeHidden();
@@ -275,18 +299,26 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls and the cel-shaded style are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style and Rapier are on for everyone, and their old lab flags are ignored', async ({
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
-    // One page load for both retired flags: neither shows up as an experiment, nor switches its feature off.
-    await page.goto('/index.html?lab=ragdoll,toon');
+    const fetched = [];
+    page.on('request', r => fetched.push(new URL(r.url()).pathname));
+    // One page load for the three retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier');
     await page.locator('#go').click();
     expect(await state(page)).toMatchObject({ lab: [], ragdolls: 0, styled: true, pickadoll: null }); // nobody knocked over yet, and no lab without its flag
     await frames(page, 10); // the toon shaders compile and the ink lines are built on its first frames; an error there is logged
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('game-toon.png') });
+    // Rapier loads as a file of its own. A failed load only warns, so wait for its world: without this, a game without Rapier would pass
+    await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
+    expect(fetched).toContain('/play/vendor/rapier.mjs');
+    const before = (await state(page)).rapier.steps;
+    await frames(page, 10);
+    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
     expect(errors).toEqual([]);
   });
 
@@ -294,8 +326,9 @@ test.describe('game (index.html)', () => {
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
+    await expect(page.locator('#iso800-grain')).toHaveCount(0); // the film grain is opt-in (grain.spec.js)
     await expectWebGL(page);
     expect(await state(page)).toMatchObject({ started: false, inCar: false });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
@@ -312,6 +345,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
     await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
+    expect((await state(page)).skroten).toEqual({ open: true, gateClosedShare: 0 });
     await expect(page.locator('#hp')).toHaveAttribute('aria-valuenow', '100'); // full health
     expect(await state(page)).toMatchObject({ hp: 100, carDmg: null });
 
@@ -323,41 +357,25 @@ test.describe('game (index.html)', () => {
     expect(s.startGapM).toBeGreaterThanOrEqual(7); // no car was placed inside another, the Volvo at Torget included (#409)
     const fleet = { volvo: ['volvo240', 'impala1970'], saab: ['saab900', 'xc70', 'micra-k11'], epa: ['duett-epa'] };
     for (const c of s.traffic) expect(fleet[c.type] ?? [null]).toContain(c.vehicle?.id ?? null);
-    const notice = await page.request.get('/media/vehicles/NOTICE.txt');
+    const notice = await page.request.get('/play/media/vehicles/NOTICE.txt');
     expect(notice.ok()).toBe(true);
     expect(await notice.text()).toContain('Vehicle models by Axel Tidehorn');
     expect(errors).toEqual([]);
   });
 
-  test('Rapier loads as a file of its own for everyone and builds its world, and its old lab flag is ignored', async ({
+  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, and its old lab flag is ignored', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    const fetched = [];
-    page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    await page.goto('/index.html?lab=rapier');
-    await page.locator('#go').click();
-    expect((await state(page)).lab).toEqual([]); // the flag is no lab any more
-    // a failed load only warns, so wait for the world itself: without this, a game without Rapier would pass
-    await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
-    expect(fetched).toContain('/vendor/rapier.mjs');
-    const before = (await state(page)).rapier.steps;
-    await frames(page, 10);
-    expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world is stepped every frame
-    expect(errors).toEqual([]);
-  });
-
-  test('?lab=webgpu draws with the WebGPU renderer, or its WebGL 2 fallback, without errors', async ({ page }) => {
-    const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?lab=webgpu');
-    // a renderer that fails to start only warns and the page draws with WebGL, so wait for the lab's own renderer.
-    // Software WebGL in CI has no WebGPU, so this is the fallback there. The page waits for it before Start does
-    // anything, and the test hook comes after Start's handler, so once it names a backend, Start works
+    await page.goto('/play/?lab=webgpu');
+    // a renderer that fails to start only warns and the page draws with WebGLRenderer, so wait for the WebGPU one.
+    // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
+    // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
       .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
       .toMatch(/^(webgpu|webgl2)$/);
+    expect((await state(page)).lab).toEqual([]); // the flag is no lab any more
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).started).toBe(true);
     await frames(page, 10);
@@ -367,9 +385,11 @@ test.describe('game (index.html)', () => {
   test('the pause menu turns the cel-shaded style off after a reload, and the choice is kept', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await page.getByRole('button', { name: 'Menu' }).click();
+    // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
+    await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
     await expect(page.getByRole('switch', { name: /Outlines/ })).toBeEnabled();
     const celShaded = page.getByRole('switch', { name: /Cel-shaded style/ });
     await expect(celShaded).toBeChecked();
@@ -391,7 +411,7 @@ test.describe('game (index.html)', () => {
   test('a setting in the address holds for the visit, and a change to it is written back there', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the menu and the address
     const errors = watchErrors(page);
-    await page.goto('/index.html?outlines=off');
+    await page.goto('/play/?outlines=off');
     await page.locator('#go').click();
     await page.getByRole('button', { name: 'Menu' }).click();
     const outlines = page.getByRole('switch', { name: /Outlines/ });
@@ -406,7 +426,7 @@ test.describe('game (index.html)', () => {
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
-    await page.goto('/index.html?lab=pickadoll');
+    await page.goto('/play/?lab=pickadoll');
     await page.locator('#go').click();
     // the lab loads behind its flag, and a failure to load only warns: without this, the plain game would pass
     await expect
@@ -487,7 +507,7 @@ test.describe('game (index.html)', () => {
   test('?lab=pickadoll sends shots through Rapier, and they land', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?lab=pickadoll');
+    await page.goto('/play/?lab=pickadoll');
     await page.locator('#go').click();
     // both load behind their flags, and a failure only warns: wait until the shots ask Rapier
     await expect
@@ -504,11 +524,19 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the wheel zooms the camera, and the browser zoom is blocked', async ({ page }) => {
+  test('dragging the view turns the camera, the wheel zooms it, and the browser zoom is blocked', async ({ page }) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
+    // The pointer lock is taken away (see beforeEach), so this covers the drag that touch and lock-refusing browsers fall back to.
+    const { yaw } = await state(page);
+    await page.mouse.move(300, 300);
+    await page.mouse.down();
+    await page.mouse.move(400, 300, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await state(page)).yaw).toBeGreaterThan(yaw);
+
     expect(await state(page)).toMatchObject({ zoom: 1 });
 
     await page.mouse.move(320, 200);
@@ -531,7 +559,7 @@ test.describe('game (index.html)', () => {
     test.setTimeout(240_000); // the simulation caps dt while software WebGL advances slowly
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable with detailed cars
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     const from = await state(page);
     expect(from).toMatchObject({ started: true, inCar: false, car: null });
@@ -606,7 +634,7 @@ test.describe('game (index.html)', () => {
     test.setTimeout(180_000); // the simulation caps dt while software WebGL advances slowly
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable with detailed cars
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await getInParkedCar(page);
 
@@ -657,7 +685,7 @@ test.describe('game (index.html)', () => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await getInParkedCar(page);
 
@@ -677,7 +705,7 @@ test.describe('game (index.html)', () => {
   test('Esc pauses the game and shows the settings, which are kept, and Resume carries on', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the DOM; keep software WebGL affordable
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
 
@@ -704,25 +732,41 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('dragging the view turns the camera', async ({ page }) => {
-    // The pointer lock is taken away (see beforeEach), so this covers the drag that touch and lock-refusing browsers fall back to.
+  test('M opens the map over the game and M or Esc closes it, and the car does not drive while it is open (#707)', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/');
     await page.locator('#go').click();
-    const { yaw } = await state(page);
-
-    await page.mouse.move(300, 300);
-    await page.mouse.down();
-    await page.mouse.move(400, 300, { steps: 5 });
-    await page.mouse.up();
-    await expect.poll(async () => (await state(page)).yaw).toBeGreaterThan(yaw);
+    await keysNow(page, [['keydown', 'KeyM']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
+    expect((await state(page)).mapOpen).toBe(true);
+    expect((await state(page)).paused).toBe(true); // the game pauses while the map is open
+    // a driving key while the map is open does not move the player: the map has the keys
+    const { x } = await state(page);
+    await keysNow(page, [['keydown', 'KeyW']]);
+    await frames(page, 5);
+    expect((await state(page)).x).toBe(x);
+    await keysNow(page, [
+      ['keyup', 'KeyW'],
+      ['keydown', 'KeyM'],
+    ]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(0);
+    expect((await state(page)).mapOpen).toBe(false);
+    // Esc closes it too, and does not open the pause menu on the way
+    await keysNow(page, [['keydown', 'KeyM']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(1);
+    await keysNow(page, [['keydown', 'Escape']]);
+    await expect(page.locator('[role="dialog"][aria-label="Map of Vrigstad"]')).toHaveCount(0);
+    expect((await state(page)).paused).toBe(false);
     expect(errors).toEqual([]);
   });
 
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/index.html?lights=on');
+    await page.goto('/play/?lights=on');
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
@@ -737,7 +781,7 @@ test.describe('game (index.html)', () => {
     test.setTimeout(180_000); // three jump phases in one test, and software WebGL advances slowly in CI
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable with detailed cars
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     expect(await state(page)).toMatchObject({ y: 0 });
 
@@ -746,15 +790,17 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     await expect.poll(async () => (await state(page)).y).toBe(0);
 
-    await frames(page, 30); // held through a whole hop: one jump per press, no re-hop
-    await page.keyboard.down('Space');
+    // No wait is needed between hops: a press takes off whenever you stand on the ground. Each frame costs about
+    // 0.2 s in software WebGL, so a long wait here pushed this test past its timeout on a slow runner.
+    await frames(page, 2);
+    await page.keyboard.down('Space'); // held through a whole hop: one jump per press, no re-hop
     await expect.poll(async () => (await state(page)).y, { intervals: [30] }).toBeGreaterThan(0.2);
     await expect.poll(async () => (await state(page)).y).toBe(0);
     await frames(page, 10);
     expect(await state(page)).toMatchObject({ y: 0 });
     await page.keyboard.up('Space');
 
-    await frames(page, 30);
+    await frames(page, 2); // a short gap only: the tap's keydown jumps whatever the loop last saw
     await keysNow(page, [
       ['keydown', 'Space'],
       ['keyup', 'Space'],
@@ -770,7 +816,7 @@ test.describe('game (index.html)', () => {
   test('Space held from braking does not jump on getting out', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable while walking to the interaction
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await getInParkedCar(page);
 
@@ -805,7 +851,7 @@ test.describe('game (index.html)', () => {
   }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable while walking to the interaction
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).cats).toBeGreaterThan(0); // Torget is built-up, so cats spawn at once
     expect(await state(page)).toMatchObject({ treats: 0, kr: 200 });
@@ -843,7 +889,7 @@ test.describe('game (index.html)', () => {
   test('draws the sunlight streaks and the sun disc facing a low evening sun (#212)', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     // Torget looking west at 18:30, the clock held and the sky clear, so nothing covers the sun
-    await page.goto('/index.html?time=18.5&cycle=off&clouds=clear&at=-60,-10,-1.45,0.06');
+    await page.goto('/play/?time=18.5&cycle=off&clouds=clear&at=-60,-10,-1.45,0.06');
     await page.setViewportSize({ width: 640, height: 360 });
     await expectWebGL(page);
     await page.locator('#go').click();
@@ -858,7 +904,7 @@ test.describe('game (index.html)', () => {
 
   test('the day ends at 19:00 and blends into the night skip', async ({ page }) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html?time=18.99');
+    await page.goto('/play/?time=18.99');
     await expectWebGL(page);
     await frames(page, 5);
     expect(await state(page)).toMatchObject({ hour: 18.99, night: 0 }); // the clock waits on the title screen
@@ -868,7 +914,8 @@ test.describe('game (index.html)', () => {
     const begun = s => s.night > 0 || s.hour < 6;
     await expect.poll(async () => begun(await state(page))).toBe(true);
     const s = await state(page);
-    if (s.night > 0) expect(s.hour).toBe(19);
+    // the hook gives the hour through the skip too (hourOf): from 19:00 past midnight to 05:00, as far on as the skip is
+    if (s.night > 0) expect(s.hour).toBeCloseTo((19 + Math.min(1, s.night) * 10) % 24, 3);
     else expect(s.hour).toBeGreaterThanOrEqual(5);
     expect(errors).toEqual([]);
   });
@@ -876,12 +923,12 @@ test.describe('game (index.html)', () => {
   test('with ?dev, the console opens with §, its keys never move the player, Tab completes, kr and mynt add money, tune set changes a tunable, stars and god work, coords shows where you stand, adopt cat gives you a cat, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
     page,
   }) => {
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote'); // no dev mode: no console
     expect(await state(page)).toMatchObject({ devcon: false });
     await expect(page.locator('#debug')).toHaveCount(0); // nor the errors box
-    await page.goto('/index.html?dev');
+    await page.goto('/play/?dev');
     await page.locator('#go').click();
     const { x, z } = await state(page);
     await page.keyboard.press('Backquote');
@@ -927,7 +974,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#coords')).toBeHidden(); // #637: the coordinates line, off until asked for
     await expect(await run('coords on')).toHaveText(/^Coordinates on/);
     await expect(page.locator('#coords span')).toHaveText(/^x -?\d+\.\d {2}z -?\d+\.\d {2}[NESW]{1,2} \d+°$/);
-    await expect(await run('coords')).toHaveText(/\/index\.html\?dev&at=-?\d+\.\d,-?\d+\.\d,-?\d+\.\d\d,\d\.\d\d$/);
+    await expect(await run('coords')).toHaveText(/\/play\/\?dev&at=-?\d+\.\d,-?\d+\.\d,-?\d+\.\d\d,\d\.\d\d$/);
     await expect(await run('coords off')).toHaveText('Coordinates off.');
     await expect(page.locator('#coords')).toBeHidden();
     await expect(await run('adopt --help')).toHaveText(
@@ -1000,8 +1047,10 @@ test.describe('game (index.html)', () => {
   test('with ?dev, the console plays an emote by its name, and walking or E stops it (#296)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/index.html?dev');
+    await page.goto('/play/?dev&debug=fps'); // the frame times show from the start, for a phone with no console key
     await page.locator('#go').click();
+    expect(await state(page)).toMatchObject({ fps: true });
+    await expect(page.locator('#debug-record button').first()).toHaveText('Record 10 s');
     await page.keyboard.press('Backquote');
     await page.keyboard.type('emote dance');
     await page.keyboard.press('Enter');
@@ -1026,7 +1075,7 @@ test.describe('game (index.html)', () => {
   test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?dev');
+    await page.goto('/play/?dev');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote');
     const run = async line => {
@@ -1051,7 +1100,7 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     const start = async () => {
-      await page.goto('/index.html?dev');
+      await page.goto('/play/?dev');
       await page.locator('#go').click();
       await page.keyboard.press('Backquote');
     };
@@ -1071,7 +1120,7 @@ test.describe('game (index.html)', () => {
 
   test('Skroten buys the car you drive onto its ring', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html?dev');
+    await page.goto('/play/?dev');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote');
     await page.keyboard.type('go skroten'); // onto Skroten's ring (SKROTEN in src/game/places.ts)
@@ -1098,7 +1147,7 @@ test.describe('game (index.html)', () => {
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?dev&lab=garage');
+    await page.goto('/play/?dev&lab=garage');
     await page.locator('#go').click();
     expect((await state(page)).lab).toEqual([]); // the retired flag is no experiment any more
     await page.keyboard.press('Backquote');
@@ -1150,7 +1199,7 @@ test.describe('game (index.html)', () => {
   }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/index.html?dev');
+    await page.goto('/play/?dev');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote');
     for (const line of ['kr 1000', 'car volvo240']) {
@@ -1191,11 +1240,36 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Skroten’s gate stops you outside its hours', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
+    await page.goto('/play/?dev&at=893.9,59.3,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateClosedShare: 1 });
+    await page.keyboard.down('KeyS');
+    await expect.poll(async () => (await state(page)).z).toBeGreaterThan(60.9); // up against it
+    await frames(page, 15); // far enough to walk a metre or more past it
+    await page.keyboard.up('KeyS');
+    expect((await state(page)).z).toBeLessThan(62); // and no further
+    expect(errors).toEqual([]);
+  });
+
+  test('Plåt-Pelle wants you out of his yard once he has closed, and the gate stays open for you', async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&at=893.9,75,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
+    await page.locator('#go').click();
+    await expect(page.locator('#toast')).toContainText('Plåt-Pelle', { timeout: 90_000 }); // after Start's own toast, 5 s of game time
+    expect((await state(page)).skroten).toEqual({ open: false, gateClosedShare: 0 });
+    expect(errors).toEqual([]);
+  });
+
   test('Plåt-Pelle sells you a car from his lot, and it is yours to drive', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     // one load: start 3.5 m behind the first car of the fresh row (906.6, 93.2), worked out from the yard's layout (src/game/skroten-yard.ts)
-    await page.goto('/index.html?dev&at=907,89.75,0');
+    await page.goto('/play/?dev&at=907,89.75,0');
     const { forSale: lot, x, z } = await state(page);
     expect(lot.length).toBeGreaterThanOrEqual(8);
     const c = lot.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
@@ -1250,29 +1324,24 @@ test.describe('game with the pointer locked (faked)', () => {
       return window.__joyride.state().yaw - y0;
     }, events);
 
-  test('a mouse Start locks the pointer, and the mouse turns the camera with no button held', async ({ page }) => {
+  test('a mouse Start locks the pointer, the mouse turns the camera with no button held, and a touch drag meanwhile turns at drag speed', async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
     const d = await turn(page, [['pointermove', { pointerId: 1, pointerType: 'mouse', movementX: 50 }]]);
     expect(d).toBeCloseTo(50 * 0.4 * 0.006, 5); // LOCK_K and the look rate in src/game/main.ts
-    expect(errors).toEqual([]);
-  });
 
-  test('a touch drag while the mouse holds the lock turns at drag speed', async ({ page }) => {
-    const errors = watchErrors(page);
-    await page.goto('/index.html');
-    await page.locator('#go').click();
-    await expect.poll(() => isLocked(page)).toBe(true);
     const touch = { pointerId: 7, pointerType: 'touch' };
-    const d = await turn(page, [
+    const dTouch = await turn(page, [
       ['pointerdown', { ...touch, clientX: 300, clientY: 300 }],
       ['pointermove', { pointerId: 1, pointerType: 'mouse', movementX: 0, clientX: 640, clientY: 360 }], // a locked mouse move in between
       ['pointermove', { ...touch, clientX: 400, clientY: 300, movementX: 100 }],
       ['pointerup', { ...touch, clientX: 400, clientY: 300 }],
     ]);
-    expect(d).toBeCloseTo(100 * 0.006, 5);
+    expect(dTouch).toBeCloseTo(100 * 0.006, 5);
     expect(await isLocked(page)).toBe(true);
     expect(errors).toEqual([]);
   });
@@ -1281,7 +1350,7 @@ test.describe('game with the pointer locked (faked)', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.goto('/index.html');
+    await page.goto('/play/');
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
 
@@ -1303,10 +1372,52 @@ test.describe('game with the pointer locked (faked)', () => {
   });
 });
 
-test.describe('map (map.html)', () => {
-  test('loads with no console errors and draws the map', async ({ page }, testInfo) => {
+test.describe('game (WebGL context loss)', () => {
+  // #69: a lost context shows a message instead of a frozen canvas, and a restored one reloads the page
+  test('a lost WebGL context shows a message, and a restored one reloads', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/');
+    await expectWebGL(page);
+    // the renderer makes the canvas's context and listens for its loss once it has started: a context this test made
+    // and lost before that would be one nobody listens to. Software WebGL has no WebGPU, so this is the WebGL 2
+    // fallback, whose lost context waits for its restore; a lost WebGPU device reloads the page instead
+    await expect
+      .poll(() => page.evaluate(() => window.__joyride?.state().webgpu ?? null), { timeout: 60_000 })
+      .toBe('webgl2');
+    await page.evaluate(() => {
+      window.__lostContextMarker = true;
+      const gl =
+        document.getElementById('gl').getContext('webgl2') || document.getElementById('gl').getContext('webgl');
+      window.__loseContext = gl.getExtension('WEBGL_lose_context');
+      window.__loseContext.loseContext();
+    });
+    await expect(page.locator('#fail')).toBeVisible();
+    await expect(page.locator('#fail')).toContainText('graphics were interrupted');
+    await expect(page.locator('#ui')).toBeHidden(); // #ui paints over #fail, so it has to go
+    await expect(page.locator('#intro')).toBeHidden(); // so does the start card, which is up when this test loses the context
+    // Esc can't open the pause menu before Start, so open it by hand: what opens after the loss must stay hidden
+    await page.evaluate(() => {
+      document.getElementById('pause').hidden = false;
+    });
+    await expect(page.locator('#pause')).toBeHidden();
+    const reloaded = page.waitForEvent('load');
+    await page.evaluate(() => window.__loseContext.restoreContext());
+    await reloaded;
+    await expect(page.locator('#fail')).toBeHidden();
+    expect(await page.evaluate(() => window.__lostContextMarker)).toBeUndefined();
+  });
+});
+
+test.describe('map (play/map.html)', () => {
+  test('loads with no console errors and draws the map with the WebGPU renderer', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/map.html');
+    // a renderer that fails to start only warns and the map draws with WebGLRenderer; the WebGPU one says what it draws on
+    // (its WebGL 2 fallback in CI's software rendering)
+    const drawsOn = page.waitForEvent('console', m =>
+      /^WebGPU renderer draws the map on (webgpu|webgl2)\b/.test(m.text()),
+    );
+    await page.goto('/play/map.html');
+    await drawsOn;
     await expectWebGL(page);
     // A place label only gets a screen position once a frame has been drawn with the camera.
     await expect(page.locator('#labels .lbl', { hasText: /^Torget$/ })).toHaveAttribute('style', /translate/);
@@ -1318,7 +1429,7 @@ test.describe('map (map.html)', () => {
   test('embeds focused on a place, without its tools', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/map.html?focus=-433,-835&embed');
+    await page.goto('/play/map.html?focus=-433,-835&embed');
     await expectWebGL(page);
     // the label gets its translate once a frame is drawn; focused on the lake, the label sits near the frame's middle,
     // where the overview would put it off to the upper left

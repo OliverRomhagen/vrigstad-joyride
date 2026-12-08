@@ -1,98 +1,539 @@
+<!-- The marketing page (#170): what the game is, its teaser, a getaway to poke at on the real map, and the way in. It has
+     its own header and footer, not the wiki's (+layout.svelte), and its own look (landing.css). -->
 <script lang="ts">
-import Head from '#lib/Head.svelte';
+import ArrowDown from '@lucide/svelte/icons/arrow-down';
+import BookOpen from '@lucide/svelte/icons/book-open';
+import Cat from '@lucide/svelte/icons/cat';
+import House from '@lucide/svelte/icons/house';
+import MapIcon from '@lucide/svelte/icons/map';
+import MapPin from '@lucide/svelte/icons/map-pin';
+import Play from '@lucide/svelte/icons/play';
+import Siren from '@lucide/svelte/icons/siren';
+import Smartphone from '@lucide/svelte/icons/smartphone';
+import Tractor from '@lucide/svelte/icons/tractor';
+import { SAFE_S, SAFE_SEEN_M, SAFEHOUSES } from '#game/places';
+import { EVADE_DIST_M, EVADE_S } from '#game/police';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import BrandIcon from '#lib/landing/BrandIcon.svelte';
+import Getaway from '#lib/landing/Getaway.svelte';
+import Nightfall from '#lib/Nightfall.svelte';
+import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, SOURCE_URL } from '#lib/site';
 import { resolve } from '$app/paths';
+import '#lib/landing/landing.css';
 
 let { data } = $props();
+
+// the poster and the teaser are on the live site: only the deploy copies media/ next to the pages, so a preview and
+// `npm run dev` have none of their own
+const MEDIA = `${LIVE_SITE_URL}media/`;
+
+const FEATURES = [
+  {
+    icon: MapPin,
+    title: 'The real Vrigstad',
+    text: 'Every building, road, field and lake comes from OpenStreetMap and real elevation data. Drive past the church, round Slättsjön, up Gästgivaregatan.',
+  },
+  {
+    icon: Siren,
+    title: 'Police with patience',
+    text: `Up to three stars, one police car each. Lose them for ${EVADE_S} seconds and they go back to their coffee.`,
+  },
+  {
+    icon: House,
+    title: 'Safehouses',
+    text: `${SAFEHOUSES.length} houses around the village. Get inside with no police within ${SAFE_SEEN_M} m, lie low for ${SAFE_S} seconds, and the stars are gone.`,
+  },
+  {
+    icon: Tractor,
+    title: 'The EPA-traktor',
+    text: `A car legally limited to ${Math.round(VEHICLE_SPECS.epa.max * 3.6)} km/h, a Swedish rural classic. Perfect for getaways, if nobody is chasing you.`,
+  },
+  {
+    icon: Cat,
+    title: 'Cats',
+    text: "They live around the village. Some let you pet them. Some don't. A treat helps.",
+  },
+  {
+    icon: Smartphone,
+    title: 'Plays on your phone',
+    text: 'No install, no account. Open the link, press Start. A stick and buttons appear on touch screens.',
+  },
+];
+
+// three stars on the hero and the page gets blue lights; a fourth click calms it down
+const HINTS = [
+  'Go on. Raise your wanted level.',
+  'Somebody saw that.',
+  'They are calling it in.',
+  'Well, now you have done it. Click once more to calm down.',
+];
+let heroStars = $state(0);
+
+// The game was the site's root until it moved to play/ (#175), so links shared before then (?at=x,z, ?lab=…) land here. This
+// page reads no query of its own: a visit with one goes on to the game, with the same query, before the page draws.
+// Campaign tags (utm_…, fbclid, gclid, ref) don't count, so a shared link to the front page stays on it. Inline in the
+// prerendered page, so it runs before Svelte loads; split '</' so this <script> doesn't end here.
+const OLD_GAME_LINK_REDIRECT =
+  '<script>(function(){for(var k of new URLSearchParams(location.search).keys())' +
+  "if(!/^utm_|^(fbclid|gclid|ref)$/.test(k)){location.replace(location.pathname.replace(/[^/]*$/,'')+'play/'+location.search+location.hash);return}})()<" +
+  '/script>';
 </script>
 
-<Head description="The places and people of Vrigstad Joyride, a driving game set in a real village in Småland." />
+<svelte:head>
+  <!-- {@html}: a fixed string of ours with no input in it, so it is safe to write as it is -->
+  {@html OLD_GAME_LINK_REDIRECT}
+  <title>Vrigstad Joyride</title>
+  <!-- a phone's browser bar in the top of the hero's sky (--sky-top in landing.css) -->
+  <meta name="theme-color" content="#34495a">
+  <meta
+    name="description"
+    content="An open-world driving game set in the real village of Vrigstad, Sweden. Borrow a Volvo 240 and outrun the police. Free in your browser."
+  >
+  <meta property="og:title" content="Vrigstad Joyride: nothing ever happens here">
+  <meta
+    property="og:description"
+    content="Every building and real street in Vrigstad, one borrowed Volvo 240. Free in your browser."
+  >
+  <meta property="og:image" content="{MEDIA}poster.png">
+</svelte:head>
 
-<section class="hero">
-  <!-- the header above is the page's name, the village's sign and "wiki": the heading says it again only to those who
-       don't see it -->
-  <h1 class="visually-hidden"><span lang="sv">Vrigstad</span> wiki</h1>
-  <p class="summary">
-    The places and people of Vrigstad Joyride, a driving game set in a real village in Småland, where nothing ever
-    happens until you take a car.
-  </p>
-</section>
+<div class={['landing', { sirens: heroStars === 3 }]}>
+  <header class="hero">
+    <div class="wrap">
+      <nav aria-label="Site">
+        <a class="brand" href="#top" id="top"><span lang="sv">Vrigstad</span> <b>Joyride</b></a>
+        <div class="links">
+          <a href="#getaway" class="wide">Getaway</a>
+          <a href="{resolve('/wiki')}/">Wiki</a>
+          <a href={MAP_URL} rel="external" class="wide">3D map</a>
+          <a href={DISCORD_URL} class="icon" aria-label="Discord"><BrandIcon name="discord" /></a>
+          <a href={SOURCE_URL} class="icon" aria-label="Source on GitHub"><BrandIcon name="github" /></a>
+        </div>
+      </nav>
+      <div class="title">
+        <p class="kicker">Småland, Sweden · 57.3555° N</p>
+        <h1>Vrigstad <span>Joyride</span></h1>
+        <p class="tagline">Nothing ever happens here</p>
+        <hr>
+        <p class="facts">{data.buildings} buildings<i>·</i>every real street<i>·</i>one borrowed Volvo 240</p>
+        <div class="cta">
+          <a class="btn go" href={GAME_URL} rel="external"
+            ><Play size="1em" strokeWidth={2.5} /> Play free in your browser</a
+          >
+          <a class="btn" href="#getaway"><ArrowDown size="1em" strokeWidth={2.5} /> Try a getaway first</a>
+        </div>
+        <button
+          class="wanted"
+          type="button"
+          aria-label="Wanted level, {heroStars} of 3 stars. Click to change it."
+          onclick={() => (heroStars = (heroStars + 1) % 4)}
+        >
+          {#each [0, 1, 2] as i (i)}
+            <b class={{ on: i < heroStars }}>★</b>
+          {/each}
+        </button>
+        <span class="hint" aria-live="polite">{HINTS[heroStars]}</span>
+      </div>
+    </div>
+  </header>
 
-{#snippet card(href: string, title: string, summary?: string)}
-  <li>
-    <a {href}>
-      <strong>{title}</strong>
-      {#if summary}
-        <span>{summary}</span>
-      {/if}
-    </a>
-  </li>
-{/snippet}
+  <main>
+    <section id="trailer">
+      <div class="wrap">
+        <p class="kicker">The teaser · turn the sound on</p>
+        <h2>Fifty seconds of <em>Småland</em></h2>
+        <div class="screen">
+          <!-- svelte-ignore a11y_media_has_caption -->
+          <!-- biome-ignore lint/a11y/useMediaCaption: the teaser has no speech, only synthesised music and engines (tools/trailer/synth.js); its label describes what it shows -->
+          <video
+            controls
+            playsinline
+            preload="metadata"
+            src="{MEDIA}teaser.mp4#t=0.5"
+            aria-label="Teaser trailer: the village from the air, a red Volvo 240 chased by three police cars, an EPA-traktor at 30 km/h, and the title card"
+          ></video>
+        </div>
+      </div>
+    </section>
 
-{#each data.sections as s (s.folder)}
-  <section>
-    <h2>{s.label}</h2>
-    <ul class="cards">
-      {#each s.entries as d (d.slug)}
-        {@render card(resolve('/[...slug]', { slug: d.slug }), d.title, d.summary)}
-      {/each}
-    </ul>
-  </section>
-{/each}
+    <section id="getaway">
+      <div class="wrap">
+        <p class="kicker">Getaway · the real map</p>
+        <h2>You just took <em>a Volvo 240</em></h2>
+        <p class="lede">
+          The owner saw. Stay {EVADE_DIST_M} m clear of every police car for {EVADE_S} seconds and they give up. Get
+          rammed and you're
+          <i lang="sv">gripen</i>. This is the real street map of Vrigstad, from OpenStreetMap.
+        </p>
+        <div class="stage"><Getaway /></div>
+        <p class="note">Off-road is slower.</p>
+      </div>
+    </section>
 
-<section>
-  <h2>From the game</h2>
-  <ul class="cards">
-    {@render card(resolve('/map'), 'The map', 'Vrigstad in 3D, built from the same data the game drives on.')}
-    {@render card(
-      resolve('/garage'),
-      'The garage',
-      "Every car in the game on Plåt-Pelle's ring, with the numbers it drives by.",
-    )}
-  </ul>
-</section>
+    <section id="features">
+      <div class="wrap">
+        <p class="kicker">What's in it</p>
+        <h2>A whole village, <em>one square kilometre at a time</em></h2>
+        <div class="stats">
+          <div>{data.buildings}<small>Buildings</small></div>
+          <div>{data.streets}<small>Named streets</small></div>
+          <div>2.2 km<small>Square of Småland</small></div>
+          <div>0 kr<small>To play</small></div>
+        </div>
+        <ul class="grid">
+          {#each FEATURES as f (f.title)}
+            <li>
+              <f.icon size="1.75rem" strokeWidth={2} aria-hidden="true" />
+              <h3>{f.title}</h3>
+              <p>{f.text}</p>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </section>
+
+    <section class="finale">
+      <div class="wrap">
+        <p class="kicker">Vrigstad is waiting</p>
+        <h2>Something is about<br>to <em>happen here</em></h2>
+        <div class="cta">
+          <a class="btn go" href={GAME_URL} rel="external"><Play size="1em" strokeWidth={2.5} /> Play now</a>
+          <a class="btn" href={MAP_URL} rel="external"><MapIcon size="1em" strokeWidth={2.5} /> Explore the 3D map</a>
+          <a class="btn" href="{resolve('/wiki')}/"><BookOpen size="1em" strokeWidth={2.5} /> Read the wiki</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- the page starts by day and ends as the wiki's pages do: the village at nightfall, the credit on the ground under it -->
+  <footer>
+    <Nightfall />
+    <div class="ground">
+      <div class="wrap credits">
+        <span
+          >Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
+          Elevation: Mapzen terrain tiles.</span
+        >
+        <span
+          >Made with love for Vrigstad · <a href={DISCORD_URL}>Discord</a> · <a href={SOURCE_URL}>GitHub</a> ·
+          <a href="{SOURCE_URL}/issues/new/choose">Got an idea?</a></span
+        >
+      </div>
+    </div>
+  </footer>
+</div>
 
 <style>
+section {
+  padding: clamp(64px, 10vw, 120px) 0;
+}
+
+/* ---------- hero ---------- */
 .hero {
-  margin-bottom: 16px;
-}
-h2 {
-  font-size: 1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--gold);
-  margin: 36px 0 10px;
-}
-.cards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+  position: relative;
+  min-height: 100svh;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 14px;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    var(--sky-top) 0%,
+    var(--sky) 46%,
+    color-mix(in srgb, var(--sky) 30%, var(--road)) 70%,
+    var(--road) 100%
+  );
 }
-.cards a {
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--road) 15%, transparent) 0%,
+    color-mix(in srgb, var(--road) 45%, transparent) 30%,
+    color-mix(in srgb, var(--road) 75%, transparent) 75%,
+    var(--road) 100%
+  );
+}
+.hero .wrap {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  height: 100%;
-  padding: 16px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  color: var(--cream);
-  text-decoration: none;
+  gap: 24px;
+  width: 100%;
+  padding-block: 24px 40px;
 }
-@media (hover: hover) {
-  .cards a:hover {
-    border-color: var(--gold);
-  }
+nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
-.cards strong {
-  font: 700 1.625rem var(--font);
+.links {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font: 600 1rem var(--font);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.cards span {
+.links a {
+  color: var(--cream);
+  text-decoration: none;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+@media (hover: hover) {
+  .links a:hover {
+    color: var(--gold);
+  }
+}
+.links .icon {
+  display: inline-grid;
+  font-size: 1.375rem;
+  /* the tap target is bigger than the mark: 44px, as a finger needs */
+  padding: 11px;
+  margin: -11px;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.5));
+}
+
+/* the title is the hero; the catchphrase sits under it, smaller, as on a film poster */
+.title {
+  margin: auto 0;
+  text-align: center;
+}
+.title h1 {
+  font-size: clamp(4.5rem, min(18vw, 19vh), 12.5rem);
+  line-height: 0.86;
+}
+.title h1 span {
+  display: block;
+  color: var(--gold);
+}
+.tagline {
+  font: 600 clamp(1.25rem, 3vw, 2rem) / 1.1 var(--font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin: clamp(14px, 2.5vh, 22px) 0 0;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+.title hr {
+  width: 120px;
+  border: 0;
+  border-top: 6px solid var(--gold);
+  margin: clamp(16px, 3vh, 28px) auto;
+}
+.facts {
+  font: 700 clamp(0.9375rem, 2.2vw, 1.375rem) var(--font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.facts i {
+  color: var(--gold);
+  font-style: normal;
+  padding: 0 0.5em;
+}
+.cta {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: clamp(18px, 3vh, 30px);
+}
+.wanted {
+  display: inline-flex;
+  gap: 4px;
+  margin-top: clamp(14px, 2.5vh, 26px);
+  padding: 4px 12px 6px;
+  background: var(--glass);
+  border-radius: 4px;
+  border: 0;
+  cursor: pointer;
+  font-size: 1.875rem;
+  line-height: 1;
+  color: color-mix(in srgb, var(--cream) 35%, transparent);
+}
+.wanted b {
+  font-weight: 400;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wanted b {
+    transition:
+      color 0.15s,
+      transform 0.15s;
+  }
+}
+.wanted b.on {
+  color: var(--gold);
+  transform: scale(1.12);
+}
+.hint {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+/* Three stars on the hero: blue lights at the window's edges. The two sides alternate, 2.5 flashes a second in all, under WCAG
+   2.3.1's three, and hold still with reduced motion. */
+.sirens::before,
+.sirens::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: 26vw;
+  pointer-events: none;
+  z-index: 50;
+}
+.sirens::before {
+  left: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--sign-blue) 55%, transparent), transparent);
+}
+.sirens::after {
+  right: 0;
+  background: linear-gradient(-90deg, color-mix(in srgb, var(--sign-blue) 55%, transparent), transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* step-end: each side is hard on, then off; the 0.4 s delay puts the right side half a cycle behind the left */
+  .sirens::before,
+  .sirens::after {
+    animation: siren 0.8s step-end infinite;
+  }
+  .sirens::after {
+    animation-delay: 0.4s;
+  }
+}
+@keyframes siren {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sirens::before,
+  .sirens::after {
+    opacity: 0.5;
+  }
+}
+
+/* ---------- teaser ---------- */
+#trailer {
+  padding-top: 24px;
+}
+.screen {
+  margin-top: 28px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 3px solid var(--glass);
+  background: #000;
+  aspect-ratio: 16 / 9;
+}
+.screen video {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- getaway ---------- */
+#getaway {
+  background: var(--panel);
+}
+.stage {
+  margin-top: 28px;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin: 12px 0 0;
+}
+
+/* ---------- features ---------- */
+.stats {
+  display: flex;
+  gap: clamp(24px, 6vw, 72px);
+  flex-wrap: wrap;
+  margin-top: 36px;
+}
+.stats div {
+  font: 700 clamp(2.75rem, 7vw, 4.5rem) / 1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+.stats small {
+  display: block;
+  font: 600 0.875rem var(--font);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.grid li {
+  background: var(--road);
+  padding: 26px 24px 28px;
+  color: var(--gold);
+}
+.grid h3 {
+  font-size: 1.625rem;
+  margin: 12px 0 8px;
+  color: var(--cream);
+}
+.grid p {
+  margin: 0;
   color: var(--muted);
   font-size: 1rem;
+}
+
+/* ---------- finale and footer ---------- */
+.finale {
+  text-align: center;
+  padding-bottom: 0; /* the village at nightfall, under it, is the end of the page */
+}
+.finale h2 {
+  font-size: clamp(3rem, 10vw, 6.875rem);
+}
+.finale .cta {
+  margin-top: 36px;
+}
+footer {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.ground {
+  background: var(--ground);
+  padding: 4px 0 calc(24px + env(safe-area-inset-bottom, 0px));
+}
+.credits {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .links {
+    gap: 16px;
+    font-size: 0.875rem;
+  }
+  .links .wide {
+    display: none;
+  }
 }
 </style>

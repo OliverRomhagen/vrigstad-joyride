@@ -1,9 +1,11 @@
 // The low-poly models: merged box and extruded geometry, the procedural cars and tractor, people, and the soft blob shadow under them.
 // Moved from src/game/main.ts (#177); main.ts hands these to the modules that build the cars, people, cats and places.
 import * as THREE from 'three';
-import { col } from '../../world/three-legacy';
-import type { BoxPart } from '../box-part';
-import { isMetallicPaint, takesDecal } from '../sim/paint-jobs';
+import type { BoxPart } from '#game/box-part';
+import { hasLamps } from '#game/car-lamps';
+import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
+import type { CarType } from '#game/sim/vehicle-spec';
+import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 
@@ -271,11 +273,11 @@ function softCar(t: string, c: string) {
 }
 /**
  * The procedural car's two rear (`end` 1) or head (`end` -1) lamps, a hair proud of the ones baked into its body, so they
- * can be lit over them (#304): shared by type. Null for the tractor, which has none.
+ * can be lit over them (#304): shared by type. Null for a type without lamps (hasLamps).
  */
-export const lampGeo = (t: string, end: 1 | -1) => {
+export const lampGeo = (t: CarType, end: 1 | -1) => {
   const P = PROFILES[t];
-  if (t === 'traktor' || !P) return null;
+  if (!hasLamps(t) || !P) return null;
   const z = end * (P.len / 2 + 0.105); // just outside the baked lamps' faces, at len / 2 + 0.07 + 0.03
   return cached('lamps:' + t + end, () =>
     boxGeo([

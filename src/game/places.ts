@@ -22,6 +22,7 @@ export const SAFEHOUSES: readonly (readonly [name: string, x: number, z: number]
   ['Gästgivaregatan', 39.9, -43.6],
   ['Göransgatan', -379.5, -157.8],
   ['Sigfridsvägen', 340.2, 271.5],
+  ['Backgränd', 91.7, 631.3],
 ];
 /** The kiosk on Torget: its middle, its size across x and z and its walls' height (m), and its counter, which faces south towards the spawn point. */
 export const KIOSK = { x: -13, z: 25.5, w: 3, d: 2.2, heightM: 2.3, counterZ: 2.3 } as const;

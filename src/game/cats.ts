@@ -1,12 +1,12 @@
 // Cats: lounge by the house walls, wander a little, bolt from cars and running feet, and can be petted.
 // Moved from src/game/main.ts (#177); main.ts passes in what the cats read from the rest of the game. Plain data and rules:
 // render/cat-meshes.ts draws them (#49).
-import { clampInside, insideBounds } from '../world/bounds';
-import { BUILDING_CELL_M as BC, type BuildingIndex } from '../world/buildings';
-import type { WorldBounds } from '../world/data';
-import { clamp, wrap } from '../world/math';
-import { pointInPolygon as inPoly } from '../world/polygon';
-import { makeRnd } from '../world/random';
+import { clampInside, insideBounds } from '#world/bounds';
+import { BUILDING_CELL_M as BC, type BuildingIndex } from '#world/buildings';
+import type { WorldBounds } from '#world/data';
+import { clamp, wrap } from '#world/math';
+import { pointInPolygon as inPoly } from '#world/polygon';
+import { makeRnd } from '#world/random';
 import type { BoxPart } from './box-part';
 
 const CAT_NEAR = 150,
@@ -31,13 +31,16 @@ export type Seat = { x: number; y: number; z: number; ry: number; rx: number; in
 // is hidden (the car glass isn't see-through). Only the EPA takes cats that aren't yours. {n} is your cat's name.
 const CAT_SEATS: Record<string, Seat> = {
   epa: { x: 0, y: FLAK_Y, z: 1.5, ry: Math.PI, rx: 0.3, hi: '”Upp på flaket mä dä, {n}!”' },
-  traktor: { x: 0, y: 2.72, z: 0.8, ry: 0, rx: 0.3, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
+  traktor: { x: 0, y: 2.75, z: 0.8, ry: 0, rx: 0.3, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
   car: { x: 0.35, y: 0.8, z: 0.55, ry: 0, rx: 0.3, inside: true, hi: '”Mjau.”\n”Hoppa in, {n}. Baksätet ä ditt.”' },
 };
 const CAT_BOARD_M = 3; // your cat hops into your car from this close (m)
 const CAT_MENU_M = 4; // a cat's menu (the adopt question, or your own cat's) closes when you get further than this from it (m), or it bolts, or you get in a car
 const CAT_OFF_SIDE_M = 1.8,
-  CAT_OFF_BACK_M = 1.4; // a cat hopping off a car lands this far to its side and behind its middle (m); yours on the side away from you
+  CAT_OFF_BACK_M = 1.4, // a cat hopping off a car lands this far to its side and behind its middle (m); yours on the side away from you
+  CAT_OFF_END_M = 3.2, // or, with a wall or water there, this far behind or ahead of its middle (m), clear of its ends
+  CAT_OFF_STEP_M = 0.2, // the way there is checked in steps this short, so a thin fence is seen
+  CAT_R_M = 0.25; // half as wide as a cat collides (m)
 const STILL_MS = 0.3; // a car slower than this (m/s) counts as standing still
 const CAT_EPA_TROT_S = 15; // a cat trotting to an EPA gives up after this long (s)
 // owning a cat: enough good pets of the same cat and it asks to come home with you; then it follows you on foot
@@ -377,7 +380,7 @@ export class CatColony {
       const a = this.rnd() * Math.PI * 2;
       k.x = T.x + Math.sin(a) * d;
       k.z = T.z + Math.cos(a) * d;
-      this.collide(k, 0.25);
+      this.collide(k, CAT_R_M);
       if (!this.g.inWater(k.x, k.z)) return;
     }
     k.x = T.x;
@@ -615,15 +618,52 @@ export class CatColony {
     c.cat = null;
     k.ride = null;
     k.seat = null;
-    // you get out on the car's left (side -1), so your cat lands on its right, out of petting reach: E then still gets you back in
-    let side = k.owned || this.rnd() < 0.5 ? 1 : -1;
     const sh = Math.sin(c.h),
       ch = Math.cos(c.h),
-      tx = (s: number) => c.x + ch * s * CAT_OFF_SIDE_M - sh * CAT_OFF_BACK_M,
-      tz = (s: number) => c.z + sh * s * CAT_OFF_SIDE_M + ch * CAT_OFF_BACK_M;
-    if (g.inWater(tx(side), tz(side))) side = -side; // the dry side, if there is one
-    k.h = k.want = wrap(c.h + (Math.PI * side) / 2);
-    this.startHop(k, _seat.x, _seat.z, null, tx(side), tz(side));
+      youOut = k.owned && !g.inCar,
+      youOnRight = youOut && (g.player.x - c.x) * ch + (g.player.z - c.z) * sh > 0;
+    // your cat lands on the side you didn't get out on, out of petting reach: E then still gets you back in
+    const side = k.owned ? (youOnRight ? -1 : 1) : this.rnd() < 0.5 ? 1 : -1;
+    // and where it can get to: not through a wall, a fence or a gate, nor into water
+    const spots: readonly (readonly [right: number, back: number])[] = [
+      [side * CAT_OFF_SIDE_M, CAT_OFF_BACK_M],
+      [0, CAT_OFF_END_M],
+      [0, -CAT_OFF_END_M],
+      [-side * CAT_OFF_SIDE_M, CAT_OFF_END_M],
+    ];
+    // a car standing in water has nothing dry to hop onto: then water doesn't stop it
+    const inWater = (x: number, z: number) => g.inWater(x, z),
+      wet = inWater(c.x, c.z) ? () => false : inWater,
+      inReach = (p: { x: number; z: number }) => youOut && Math.hypot(p.x - g.player.x, p.z - g.player.z) < CAT_PET_M;
+    // the way towards a spot, step by step: where it stops (pushed back off a wall, or the last dry step before water), and whether it got there
+    const walk = ([right, back]: readonly [number, number]) => {
+      const n = Math.ceil(Math.hypot(right, back) / CAT_OFF_STEP_M),
+        at = { x: c.x, z: c.z };
+      for (let i = 1; i <= n; i++) {
+        const x = c.x + ((ch * right - sh * back) * i) / n,
+          z = c.z + ((sh * right + ch * back) * i) / n;
+        if (wet(x, z)) return { at, there: false };
+        at.x = x;
+        at.z = z;
+        if (this.collide(at, CAT_R_M)) return { at, there: false };
+      }
+      return { at, there: true };
+    };
+    const ways = spots.map(s => ({ spot: s, ...walk(s) }));
+    type Way = (typeof ways)[number];
+    const out = (w: Way) => Math.hypot(w.at.x - c.x, w.at.z - c.z);
+    // none free: as far out from the car's middle as it gets towards one of them, out of petting reach if it can
+    const farthest = (l: typeof ways) =>
+      l.reduce<Way | undefined>((a, w) => (!a || out(w) > out(a) ? w : a), undefined);
+    const free = (w: Way) => w.there && !inReach(w.at),
+      way =
+        ways.find(w => free(w) && !inWater(w.at.x, w.at.z)) ?? // dry ground, even from a car standing in water
+        ways.find(free) ??
+        farthest(ways.filter(w => !inReach(w.at))) ??
+        farthest(ways)!;
+    const [right, back] = way.spot;
+    k.h = k.want = wrap(c.h + (right ? (Math.PI / 2) * Math.sign(right) : back > 0 ? Math.PI : 0));
+    this.startHop(k, _seat.x, _seat.z, null, way.at.x, way.at.z);
     if (!k.owned && c === g.pcar) g.toast('”Hej då, kisse!”', 2.5);
   }
 
@@ -775,7 +815,7 @@ export class CatColony {
         k.z = nz;
         clampInside(bounds, k, 2);
       }
-      if (this.collide(k, 0.25) && k.state === 'walk') k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
+      if (this.collide(k, CAT_R_M) && k.state === 'walk') k.want = wrap(k.h + (rnd() < 0.5 ? 1.6 : -1.6));
       k.phase += sp * dt * 9;
     }
     k.speed = sp;

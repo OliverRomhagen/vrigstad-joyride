@@ -1,24 +1,26 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '../../../src/world/buildings';
+import { BuildingIndex } from '#world/buildings';
 import {
   CrossingKind,
   LandUse,
   ParkingKind,
+  ParkingOrientation,
   ROAD_WIDTH_M,
   type Road,
   RoadClass,
   RoadUse,
   SideState,
+  StreetParking,
   Surface,
   type WorldData,
-} from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { ParkingMesh, parkingSurfaces } from '../../../src/world/mesh/parking-mesh';
-import { SidewalkMesh } from '../../../src/world/mesh/sidewalk-mesh';
-import { polygonArea, segmentDistance } from '../../../src/world/polygon';
-import { resample, ribbonEdges } from '../../../src/world/polyline';
-import { RoadNetwork, ribbonLiftM, roadLiftM } from '../../../src/world/roads';
+} from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { ParkingMesh, parkingSurfaces } from '#world/mesh/parking-mesh';
+import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
+import { polygonArea, segmentDistance } from '#world/polygon';
+import { resample, ribbonEdges } from '#world/polyline';
+import { RoadNetwork, ribbonLiftM, roadLiftM } from '#world/roads';
 import {
   buildStreetscape,
   CURB_TOP_M,
@@ -28,8 +30,11 @@ import {
   Part,
   type Soup,
   StreetscapeIndex,
-} from '../../../src/world/streetscape';
-import { CURB_RESIDENTIAL_M, classifyStreetscape, SIDEWALK_RESIDENTIAL_M } from '../../../src/world/streetscape-rules';
+  type StreetscapeInputs,
+  sidewalkCentreM,
+  streetsideBackM,
+} from '#world/streetscape';
+import { CURB_RESIDENTIAL_M, classifyStreetscape, SIDEWALK_RESIDENTIAL_M, VERGE_M } from '#world/streetscape-rules';
 import { centred, makeWorld, square } from './fixture';
 
 // A 400 m world with uneven ground: a 5 × 5 grid, samples 100 m apart, heights in decimetres, so nothing is planar.
@@ -44,13 +49,22 @@ const street = (p: number[], extra: Partial<Road> = {}): Road => ({
   ...extra,
 });
 
-function build(world: Partial<WorldData>, avoidTrees?: number[]) {
+function build(world: Partial<WorldData>, avoidTrees?: number[], driveways?: StreetscapeInputs['driveways']) {
   const data = makeWorld({ bounds: centred(400), nx: 5, nz: 5, elev: BUMPY, ...world });
   const heightfield = new Heightfield(data);
   const roads = new RoadNetwork(data, heightfield);
   const buildings = new BuildingIndex(data);
   const sides = classifyStreetscape(data, roads, buildings);
-  const layout = buildStreetscape({ data, roads, heightfield, buildings, sides, avoidTrees, treeRoadClearanceM: 2.5 });
+  const layout = buildStreetscape({
+    data,
+    roads,
+    heightfield,
+    buildings,
+    sides,
+    avoidTrees,
+    treeRoadClearanceM: 2.5,
+    driveways,
+  });
   return { data, heightfield, roads, buildings, layout };
 }
 
@@ -302,6 +316,49 @@ describe('buildStreetscape: junctions', () => {
     }
   });
 
+  it('lowers the curb at a generated driveway too, once where a mapped one is already', () => {
+    // a 3.2 m driveway meeting the street's south edge at x = 20, and one on top of the mapped driveway at x = 0
+    const drive: Road = { c: RoadClass.SERVICE, n: '', p: [0, 0, 0, 30], s: RoadUse.DRIVEWAY, i: 5 };
+    const generated = [
+      { ri: 0, x: 20, z: ROAD_WIDTH_M[RoadClass.STREET] / 2, widthM: 3.2 },
+      { ri: 0, x: 0, z: ROAD_WIDTH_M[RoadClass.STREET] / 2, widthM: 3.2 },
+    ];
+    const { layout } = build({ r: [street([-150, 0, 0, 0, 150, 0]), drive] }, undefined, generated);
+    const driveways = layout.openings.filter(o => o.kind === 'driveway');
+    expect(driveways).toHaveLength(2);
+    expect(driveways[1]).toMatchObject({ ri: 0, side: 1, half: (3.2 + 1) / 2 });
+    expect(driveways[1].s).toBeCloseTo(170, 6);
+    const heights = curbHeights(layout.surface);
+    const south = heights.filter(c => c.z > 0 && Math.abs(c.x - 20) <= 2.1 + 1e-9); // across the 2.1 m half opening
+    expect(south.length).toBeGreaterThan(0);
+    for (const c of south) expect(c.h).toBeCloseTo(LOWERED_CURB_M, 9);
+    for (const c of heights.filter(c => c.z < 0 && Math.abs(c.x - 20) <= 2.1))
+      expect(c.h).toBeCloseTo(CURB_RESIDENTIAL_M, 9);
+  });
+
+  it('paves the verge across a generated driveway, and leaves it grass beside it', () => {
+    // the south side gets a 0.8 m verge; a 3.2 m driveway meets that side at x = 20 (a 2.1 m half opening)
+    const data = makeWorld({ bounds: centred(400), nx: 5, nz: 5, elev: BUMPY, r: [street([-150, 0, 150, 0])] });
+    const heightfield = new Heightfield(data);
+    const roads = new RoadNetwork(data, heightfield);
+    const buildings = new BuildingIndex(data);
+    const sides = classifyStreetscape(data, roads, buildings);
+    sides[0].right = { ...sides[0].right, vergeM: VERGE_M };
+    const driveways = [{ ri: 0, x: 20, z: ROAD_WIDTH_M[RoadClass.STREET] / 2, widthM: 3.2 }];
+    const { surface } = buildStreetscape({ data, roads, heightfield, buildings, sides, driveways });
+    const verge = triangles(surface)
+      .filter(t => t.part === Part.VERGE)
+      .map(t => centroid(t.v));
+    expect(verge.some(c => c[2] > 0)).toBe(true); // grass on the south side away from the driveway
+    expect(verge.filter(c => c[2] > 0 && Math.abs(c[0] - 20) < 2.1)).toHaveLength(0);
+    const paved = triangles(surface).filter(t => {
+      const c = centroid(t.v);
+      const fromEdge = c[2] - ROAD_WIDTH_M[RoadClass.STREET] / 2 - CURB_TOP_M;
+      return t.part === Part.SIDEWALK && Math.abs(c[0] - 20) < 2.1 && fromEdge > 0 && fromEdge < VERGE_M;
+    });
+    expect(paved.length).toBeGreaterThan(0);
+  });
+
   it('lowers the curb across a driveway and runs the sidewalk on, on that side only', () => {
     const drive: Road = { c: RoadClass.SERVICE, n: '', p: [0, 0, 0, 30], s: RoadUse.DRIVEWAY, i: 5 };
     const { layout } = build({ r: [street([-150, 0, 0, 0, 150, 0]), drive] });
@@ -515,5 +572,20 @@ describe('streetscape: trees, determinism and disposal', () => {
     parking.dispose();
     expect(freed.size).toBe(sidewalks.meshes.length + parking.meshes.length);
     expect(materialFreed).toBe(false);
+  });
+});
+
+describe('streetsideBackM', () => {
+  it("ends a side's own strips behind its sidewalk, else at the carriageway's edge", () => {
+    const side = {
+      sidewalk: 'present' as const,
+      widthM: 1.8,
+      vergeM: 0.5,
+      parking: StreetParking.NONE,
+      orientation: ParkingOrientation.UNKNOWN,
+    };
+    expect(streetsideBackM(side, RoadClass.STREET)).toBeCloseTo(sidewalkCentreM(side, RoadClass.STREET)! + 0.9, 9);
+    const none = { ...side, sidewalk: 'absent' as const, widthM: 0 };
+    expect(streetsideBackM(none, RoadClass.STREET)).toBe(ROAD_WIDTH_M[RoadClass.STREET] / 2); // no curb without one
   });
 });

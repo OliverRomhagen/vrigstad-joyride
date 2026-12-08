@@ -2,27 +2,27 @@
 // the streetscape's pavements and parking, and the trees. The world's data and queries come from src/world/.
 // Moved from src/game/main.ts (#177); main.ts calls these in the same order as before, since the house colours roll rnd().
 import * as THREE from 'three';
-import type { BridgeIndex } from '../../world/bridges';
-import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '../../world/buildings';
-import { ChunkMap } from '../../world/chunks';
-import { Surface, type WorldBounds, type WorldData } from '../../world/data';
-import type { Heightfield } from '../../world/heightfield';
-import { BridgeMesh } from '../../world/mesh/bridge-mesh';
-import { type EmitVertex, PaintedBuildingShells } from '../../world/mesh/building-shells';
-import { ParkingMesh } from '../../world/mesh/parking-mesh';
-import { RoadRibbons } from '../../world/mesh/road-ribbons';
-import { ShoreProps } from '../../world/mesh/shore-props';
-import { SidewalkMesh } from '../../world/mesh/sidewalk-mesh';
-import { TerrainMesh } from '../../world/mesh/terrain';
-import { WaterMaterial } from '../../world/mesh/water-material';
-import { WaterSurface } from '../../world/mesh/water-surface';
-import { pointInPolygon as inPoly } from '../../world/polygon';
-import type { RoadNetwork } from '../../world/roads';
-import type { ShoreLayout } from '../../world/shore';
-import type { StreetscapeLayout } from '../../world/streetscape';
-import { col } from '../../world/three-legacy';
-import { GAME_WATER } from '../../world/water-palette';
-import type { WaterBodies } from '../../world/water-shapes';
+import type { BridgeIndex } from '#world/bridges';
+import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '#world/buildings';
+import { ChunkMap } from '#world/chunks';
+import { Surface, type WorldBounds, type WorldData } from '#world/data';
+import type { Heightfield } from '#world/heightfield';
+import { BridgeMesh } from '#world/mesh/bridge-mesh';
+import { type EmitVertex, PaintedBuildingShells } from '#world/mesh/building-shells';
+import { ParkingMesh } from '#world/mesh/parking-mesh';
+import { RoadRibbons } from '#world/mesh/road-ribbons';
+import { ShoreProps } from '#world/mesh/shore-props';
+import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
+import { TerrainMesh } from '#world/mesh/terrain';
+import { WaterMaterial } from '#world/mesh/water-material';
+import { WaterSurface } from '#world/mesh/water-surface';
+import { pointInPolygon as inPoly } from '#world/polygon';
+import type { RoadNetwork } from '#world/roads';
+import type { ShoreLayout } from '#world/shore';
+import type { StreetscapeLayout } from '#world/streetscape';
+import { col } from '#world/three-legacy';
+import { GAME_WATER } from '#world/water-palette';
+import type { WaterBodies } from '#world/water-shapes';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import { mergeGeo } from './models';
@@ -30,11 +30,19 @@ import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-f
 
 // ---------- terrain ----------
 const SKIRT_DEPTH_M = 1.5; // the skirt round the edge, and the far ground plane, sit this far below height 0
-/** The terrain wearing the ground texture, its skirt, and a far ground plane out to the fog. */
-export function addTerrain(scene: THREE.Scene, heightfield: Heightfield, texture: THREE.Texture) {
+/**
+ * The terrain wearing the ground texture, its skirt, and a far ground plane out to the fog. `relief` adds a normal map
+ * on top (?lab=textures, #1039); the refined meshes share the material, so they get it too.
+ */
+export function addTerrain(
+  scene: THREE.Scene,
+  heightfield: Heightfield,
+  texture: THREE.Texture,
+  relief?: { name: string; normalMap: THREE.Texture; normalScale: THREE.Vector2 },
+) {
   const terrain = new TerrainMesh(heightfield, {
     skirtDepthM: SKIRT_DEPTH_M,
-    material: new THREE.MeshLambertMaterial({ map: texture }),
+    material: new THREE.MeshLambertMaterial({ map: texture, ...relief }),
     skirtMaterial: new THREE.MeshLambertMaterial({ color: col(0x6f8a58), side: THREE.DoubleSide }),
   });
   const far = new THREE.Mesh(
@@ -253,13 +261,40 @@ export function addBuildings(
         y(crossY - cross / 2) - y(crossY + cross / 2),
       ); // cross bars
     }
-    const t = new THREE.CanvasTexture(cv);
+    // The skin is blended over the wall, with mips (#1101): cut at an alpha test without mips, a far front's grid of
+    // frames and sills beat against the pixels and rippled as the camera moved, and with mips the test made the
+    // windows vanish at a distance. Blended, a far window fades into a slightly darker wall. The canvas keeps no colour
+    // where it's transparent (black), which the mips would average into the windows' edges, so those texels get the
+    // window's average colour, in a DataTexture rather than the canvas, which would premultiply it away again.
+    const px = x.getImageData(0, 0, 128, 128).data;
+    const sum = [0, 0, 0];
+    let opaque = 0;
+    for (let i = 0; i < px.length; i += 4)
+      if (px[i + 3] > 0) {
+        for (let c = 0; c < 3; c++) sum[c] += px[i + c];
+        opaque++;
+      }
+    const fill = sum.map(s => Math.round(s / Math.max(opaque, 1)));
+    const data = new Uint8Array(px.length);
+    for (let row = 0; row < 128; row++) {
+      // the canvas's top row is the tile's top (v = 1), a DataTexture's first row is v = 0
+      const from = row * 128 * 4,
+        to = (127 - row) * 128 * 4;
+      for (let i = 0; i < 128 * 4; i += 4) {
+        const a = px[from + i + 3];
+        for (let c = 0; c < 3; c++) data[to + i + c] = a > 0 ? px[from + i + c] : fill[c];
+        data[to + i + 3] = a;
+      }
+    }
+    const t = new THREE.DataTexture(data, 128, 128);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = maxAnisotropy;
-    t.generateMipmaps = false;
-    t.minFilter = THREE.LinearFilter;
-    return t; // mips average the mostly transparent tile below alphaTest, so windows would vanish at a distance
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.needsUpdate = true;
+    return t;
   })();
   // the frames hold only their own copy of the windows, so the arrays built here can go once this returns
   return (() => {
@@ -640,8 +675,10 @@ export function addBuildings(
     // the window skin: the trim is in the shells now (#413)
     const skinMat = new THREE.MeshLambertMaterial({
       map: winTex,
-      alphaTest: 0.5,
+      transparent: true, // blended, not cut, so the mips fade far windows (winTex)
+      depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true, // three otherwise draws a blended two-sided material twice, back then front: on a wall the back adds nothing
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -2,
@@ -658,6 +695,7 @@ export function addBuildings(
       const skin = skinMesh(wp, wu, skinMat);
       skin.geometry.computeVertexNormals();
       skin.receiveShadow = true;
+      skin.renderOrder = -1; // first among the transparent things, as the seams below, but over them
       scene.add(skin);
     }
     const near = frames.length ? new WindowFrames(scene, new Float32Array(frames), { radiusM: windowFramesM }) : null;
@@ -681,6 +719,7 @@ export function addBuildings(
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true, // as the windows'
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
@@ -689,7 +728,7 @@ export function addBuildings(
         // drawn first among the transparent things, not sorted in among them by its chunk's distance, so smoke, drift
         // sprites and the place markers in front of a house stay in front of its seams
         const seams = skinMesh(bp, bu, seamMat);
-        seams.renderOrder = -1;
+        seams.renderOrder = -2; // under the windows, which stand further out
         scene.add(seams);
       }
     }
