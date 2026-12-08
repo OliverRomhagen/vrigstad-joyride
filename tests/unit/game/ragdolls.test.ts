@@ -91,13 +91,16 @@ describe('Ragdolls', () => {
     expect(n.down).toBeFalsy();
   });
 
-  it('throws someone a shot pushes straight down south, not straight up', () => {
-    const { ragdolls, npcs } = setUp();
-    const n = person();
-    npcs.push(n);
-    expect(ragdolls.push(n, 0, 0, 10)).toBe(true);
-    for (let t = 0; t < 30 && ragdolls.count; t += 1 / 60) ragdolls.update(1 / 60);
-    expect(n.z).toBeGreaterThan(1);
+  it('throws a shot with no way along the ground as it throws one going south', () => {
+    const landing = (dx: number, dz: number) => {
+      const { ragdolls, npcs } = setUp();
+      const n = person();
+      npcs.push(n);
+      expect(ragdolls.push(n, dx, dz, 10)).toBe(true);
+      for (let t = 0; t < 30 && ragdolls.count; t += 1 / 60) ragdolls.update(1 / 60);
+      return [n.x, n.z];
+    };
+    expect(landing(0, 0)).toEqual(landing(0, 1)); // same seed, so the same throw
   });
 
   it('refuses a push on someone already down, and one past the most that can be down', () => {
