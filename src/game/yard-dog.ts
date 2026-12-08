@@ -51,7 +51,8 @@ const LEAP_CLEAR_M = 1, // he lands this far outside the car's path (m)
   LEAP_MS = 9, // and how fast (m/s)
   LEAP_S = 0.5; // the longest a leap lasts (s); then he goes back to what he was doing
 const GATE_IN_M = 2; // guards the gate this far inside it (m)
-const GUARD_SIDESTEP_M = 3; // closer than this to his spot by the gate, he side-steps there facing you (m)
+const GUARD_SLACK_M = 2, // at the gate he stands facing you until his spot level with you is this far off (m); then he goes
+  GUARD_TURN_FIRST_RAD = 1; // turning to go there first, if it's further round than this (rad): he walks there, not crabwise
 export const PET_M = 1.6; // reach to pet him (m)
 const PET_S = 3; // sits for a pet this long, and can't be petted again until he's up
 export const NIP_M = 1.1; // reaches your heels from this close (m)
@@ -164,6 +165,7 @@ export class YardDog {
   private catAgainS = 0; // until he goes for your cat again
   private dashing = false; // this go at your cat started with a dash
   private catBarkS = 0; // until his next bark at your cat, which scares it whether or not the bark can be shown
+  private guardGoing = false; // at the gate, on his way to his spot level with you, to look at you again once there
   private playS = -1; // how long the game of tag has gone (s); below 0 while he is still trotting up to start it
   private resume: { mode: DogMode; modeS: number; waitS: number } = { mode: DogMode.ROAM, modeS: 0, waitS: 0 }; // what he goes back to after a leap
 
@@ -389,10 +391,16 @@ export class YardDog {
         const u = Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)),
           at = yardToWorld(u, GATE_IN_M, _p),
           left = Math.hypot(at.x - dog.x, at.z - dog.z);
-        // running to the gate he looks where he runs; along it, keeping level with you, he side-steps facing you
-        if (left > ARRIVE_M && !waitsForWord)
-          this.moveTo(at.x, at.z, RUN_MS, dt, left, left < GUARD_SIDESTEP_M ? you : undefined);
-        else this.face(you, dt);
+        // he lets you wander a little, facing you; then he goes to where he's level with you again, and looks once there
+        if (left > GUARD_SLACK_M) this.guardGoing = true;
+        if (this.guardGoing && left > ARRIVE_M && !waitsForWord) {
+          const way = Math.atan2(at.x - dog.x, -(at.z - dog.z));
+          if (Math.abs(wrap(way - dog.h)) > GUARD_TURN_FIRST_RAD) this.turnTo(way, dt);
+          else this.moveTo(at.x, at.z, RUN_MS, dt, left);
+        } else {
+          this.guardGoing = false;
+          this.face(you, dt);
+        }
         // each bark at the gate waits twice as long as the last, so he doesn't keep on all night at someone by the road
         if (this.bark(GROWLS, BARK_GAP_S * 2 ** Math.min(this.guardBarks, GUARD_BARK_DOUBLINGS))) this.guardBarks++;
         break;
