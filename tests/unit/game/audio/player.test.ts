@@ -143,6 +143,47 @@ describe('SoundPlayer', () => {
     expect(ctx.state).toBe('running');
   });
 
+  it('starts nothing while the browser has put it to sleep, so nothing plays all at once as it wakes', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    player.unlock();
+    ctx.state = 'suspended'; // the output device changed, say, with the tab still showing
+    expect(player.play(SOUND.CLICK)).toBeNull();
+    player.unlock(); // the next click wakes it
+    expect(ctx.state).toBe('running');
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
+  });
+
+  it('lets the click that wakes it sound as it wakes, in a browser that reports it asleep until then', async () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    let woken = () => {};
+    ctx.state = 'suspended';
+    ctx.resume = () =>
+      new Promise<void>(resolve => {
+        woken = () => {
+          ctx.state = 'running';
+          resolve();
+        };
+      });
+    player.unlock(); // the Start button's click
+    expect(player.play(SOUND.CLICK)).not.toBeNull();
+    woken();
+    await vi.runAllTimersAsync();
+    ctx.state = 'suspended'; // asleep again, not by the game's asking
+    ctx.currentTime = 1; // past the click's cooldown
+    expect(player.play(SOUND.CLICK)).toBeNull();
+  });
+
+  it('makes the noise just after the click that unlocks it, not in it, but at once for a sound that needs it', () => {
+    const { ctx, player } = playerOf(SOUNDS);
+    const buffers = vi.spyOn(ctx, 'createBuffer');
+    player.unlock();
+    expect(buffers).not.toHaveBeenCalled();
+    player.play(SOUND.CLICK); // its tick is white noise
+    expect(buffers).toHaveBeenCalledTimes(1);
+    vi.runAllTimers();
+    expect(buffers).toHaveBeenCalledTimes(3); // pink and brown too, for the sounds that use them
+  });
+
   it('holds a sound to its cooldown', () => {
     const { ctx, player } = playerOf(SOUNDS);
     player.unlock();

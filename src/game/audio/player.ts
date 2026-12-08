@@ -44,6 +44,8 @@ export class SoundPlayer {
   private on = true;
   private unlocked = false;
   private hushed = false;
+  // a resume the game asked for is on its way: the browser hasn't said the context runs yet
+  private waking = false;
   private nextId = 1;
   private startedCount = 0;
   private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice }>();
@@ -87,12 +89,11 @@ export class SoundPlayer {
       this.noise = new NoiseBank(this.ctx);
       this.deps.mixer.connect(this.ctx);
       this.ears.connect(this.ctx);
-      // the noise is made now, while the context starts up, not as the first sound that needs it is asked for
-      for (const patch of Object.values(this.deps.sounds))
-        for (const mod of Object.values(patch.modules))
-          if (mod.kind === KIND.NOISE) this.noise.buffer(mod.colour ?? NOISE.WHITE);
+      // the noise every sound needs is made just after this click, not in it: ten seconds of each colour is over a
+      // million random numbers, which held the click's own sound back. A sound that needs a colour before then makes it
+      setTimeout(() => this.makeNoise(), 0);
     }
-    if (!this.hushed && this.ctx.state !== 'running') this.ctx.resume().catch(ignore);
+    if (!this.hushed && this.ctx.state !== 'running') this.resume();
   }
 
   /** The tab was hidden: no frames are drawn, so a loop would keep sounding at its last values. */
@@ -104,7 +105,29 @@ export class SoundPlayer {
   /** The tab shows again. */
   wake() {
     this.hushed = false;
-    if (this.on) this.ctx?.resume().catch(ignore);
+    if (this.on) this.resume();
+  }
+
+  // Wakes the context. Until the browser says it runs, sounds may still be asked for (the click that woke it), and
+  // start as it does; asleep for any other reason, they aren't (play).
+  private resume() {
+    const { ctx } = this;
+    if (!ctx) return;
+    this.waking = true;
+    ctx
+      .resume()
+      .catch(ignore)
+      .finally(() => {
+        this.waking = false;
+      });
+  }
+
+  private makeNoise() {
+    const { noise } = this;
+    if (!noise) return;
+    for (const patch of Object.values(this.deps.sounds))
+      for (const mod of Object.values(patch.modules))
+        if (mod.kind === KIND.NOISE) noise.buffer(mod.colour ?? NOISE.WHITE);
   }
 
   /**
@@ -114,8 +137,11 @@ export class SoundPlayer {
    */
   play(id: string, shares: InputShares = {}, at?: Readonly<WorldPoint>): PlayingSound | null {
     const { ctx, noise } = this;
-    // while the context sleeps its clock stands still, so everything asked for meanwhile would start at once as it wakes
-    if (!ctx || !noise || !this.on || this.hushed || ctx.state === 'interrupted') return null;
+    // while the context sleeps its clock stands still, so everything asked for meanwhile would start at once as it
+    // wakes: heard as sounds playing by themselves. Only while a wake the game asked for is on its way may a sound wait
+    // for it, as the Start button's click does in a browser that reports a new context as suspended
+    if (!ctx || !noise || !this.on || this.hushed) return null;
+    if (ctx.state !== 'running' && !(ctx.state === 'suspended' && this.waking)) return null;
     const patch = Object.hasOwn(this.deps.sounds, id) ? this.deps.sounds[id] : undefined;
     if (!patch) {
       console.warn(`Sound: no sound "${id}"`);
