@@ -30,6 +30,7 @@ import type { PersonMesh } from './render/pedestrian-meshes';
 import type { ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
+import { blastShake, GUN_FEEL, kickOf, puffOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -214,6 +215,7 @@ const GUN_M: Record<WeaponId, readonly [number, number]> = {
   [WeaponId.GRANAT]: [0.14, 0.14],
   [WeaponId.FOTANGLAR]: [0.12, 0.16],
 };
+const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
 const HIT_MARK_S = 0.1; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (index.html)
 // a headshot (onHead): the crosshair stays red this long, and the hit does more: a harder throw, a longer stare or dance
 const HEAD_MARK_S = 0.35,
@@ -256,6 +258,7 @@ export interface PickadollDeps {
   readonly inside: boolean; // in a safehouse
   toast(msg: string, secs?: number): void;
   hurtPlayer(n: number): void;
+  shake(dmg: number): void; // the camera's jolt, as a crash of `dmg` damage gives it: a blast near you
   /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
   readonly physics: Pick<PhysicsWorld, 'castSegment' | 'knockProp' | 'isTarget' | 'isLoose'> | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
@@ -287,6 +290,16 @@ export class Pickadoll {
   private markS = 0; // s the crosshair's hit ticks stay on
   private markedHits = 0; // hits on a person or a car, for the test hook
   private headMarkS = 0; // s the crosshair stays red after a headshot
+  // the feel of firing (./sim/gun-feel.ts): the gun's kick (rad), which the arm, the gun and the crosshair show, the
+  // view's spring that follows a share of it, the side the last shot's view kick went (-1..1), and a hit's punch (share
+  // of the field of view); and what the crosshair last showed of them, so it changes only on a change
+  private kickUp = 0;
+  private readonly viewKick: ViewKick = { angle: 0, speed: 0 };
+  private kickSideSign = 0;
+  private punch = 0;
+  private shownBloom = 1;
+  private shownCool = -1;
+  private readonly coolRing: HTMLElement; // fills up on the crosshair while a slow weapon gets ready
   private headshots = 0; // for the test hook
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
@@ -407,6 +420,10 @@ export class Pickadoll {
     this.crosshair = document.createElement('div');
     this.crosshair.id = 'lab-crosshair';
     this.crosshair.hidden = true;
+    this.coolRing = document.createElement('div');
+    this.coolRing.className = 'lab-cool';
+    this.coolRing.hidden = true;
+    this.crosshair.append(this.coolRing);
     this.scope = document.createElement('div');
     this.scope.id = 'lab-scope';
     g.canvas.after(this.scope); // over the view and under the HUD, which stays readable
@@ -903,6 +920,7 @@ export class Pickadoll {
     this.crosshair.classList.toggle('hit', this.markS > 0);
     this.headMarkS -= dt;
     this.crosshair.classList.toggle('head', this.headMarkS > 0);
+    this.feel(dt, weapon, armed);
     // a click a moment before the weapon is ready still fires; an older one is dropped, so clicks never queue up
     if (this.pulledS >= 0) this.pulledS += dt;
     if (!armed || this.pulledS > PULL_KEEP_S + dt) this.pulledS = -1;
@@ -950,7 +968,11 @@ export class Pickadoll {
     // the shot goes at the aim's own pitch; only the arm eases, and it starts from the aim when it comes up
     this.armPitch = raised ? this.armPitch + (pitch - this.armPitch) * (1 - Math.exp(-ARM_EASE_PER_S * dt)) : pitch;
     if (arms && !car && armed) {
-      const stance = this.isWindingUp ? WIND_UP_RAD : raised ? Math.PI / 2 + this.armPitch : null;
+      const stance = this.isWindingUp
+        ? WIND_UP_RAD
+        : raised
+          ? Math.PI / 2 + this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K
+          : null;
       if (stance !== null) {
         player.emote = null;
         arms[1].rotation.set(stance, 0, 0);
@@ -1035,6 +1057,18 @@ export class Pickadoll {
 
   /** After the game's camera is placed: moves it over your shoulder while you aim, and back when you stop. */
   aimCamera() {
+    this.placeAim();
+    // the kick and the punch go on top, wherever the camera is; none with less motion, but called with zeros all the
+    // same, so a kick that was on when reduced motion was switched on is cleared and sightLine reads the real view
+    const up = this.g.calmMotion.matches ? 0 : this.viewKick.angle;
+    this.g.fx.kickView(
+      up,
+      up * GUN_FEEL.KICK_SIDE_SHARE * this.kickSideSign,
+      this.g.calmMotion.matches ? 0 : this.punch,
+    );
+  }
+
+  private placeAim() {
     const { player, view, world, fx, game } = this.g,
       scope = WEAPONS[this.weapon].scope,
       isScoped = scope > 0 && this.aimK > SCOPE_ON_K;
@@ -1053,30 +1087,32 @@ export class Pickadoll {
       lookX = Math.sin(yaw) * cp,
       lookY = Math.sin(this.aimPitch),
       lookZ = -Math.cos(yaw) * cp,
-      ground = world.groundAt(player.x, player.z);
+      // where you are drawn, between the game's steps (loop.ts), not where the last step left you: the camera followed
+      // the steps and you were drawn between them, so you shook in the view while you walked and aimed
+      { x: px, z: pz } = player.mesh.position,
+      ground = world.groundAt(px, pz);
     if (scope) {
       // forward of your middle, but back from a wall you stand against: nearer than the camera draws, the wall would
       // be cut away and you would look into the house
       let fwd = SCOPE_FWD_M;
       for (let d = 0; d < SCOPE_CLEAR_M; d += 0.15)
-        if (!this.clear(player.x + Math.sin(yaw) * (SCOPE_FWD_M + d), player.z - Math.cos(yaw) * (SCOPE_FWD_M + d))) {
+        if (!this.clear(px + Math.sin(yaw) * (SCOPE_FWD_M + d), pz - Math.cos(yaw) * (SCOPE_FWD_M + d))) {
           fwd = SCOPE_FWD_M + d - SCOPE_CLEAR_M;
           break;
         }
-      const ex = player.x + Math.sin(yaw) * fwd,
+      const ex = px + Math.sin(yaw) * fwd,
         ey = ground + player.y + SCOPE_EYE_M,
-        ez = player.z - Math.cos(yaw) * fwd;
+        ez = pz - Math.cos(yaw) * fwd;
       fx.aimCamera(this.aimK, ex, ey, ez, ex + lookX, ey + lookY, ez + lookZ, fx.magnified(this.scopeTimes));
       return;
     }
     // the shoulder, pulled in when a wall is beside you
     let side = AIM_SIDE_M;
-    for (; side > 0; side -= 0.2)
-      if (this.clear(player.x + Math.cos(yaw) * side, player.z + Math.sin(yaw) * side)) break;
+    for (; side > 0; side -= 0.2) if (this.clear(px + Math.cos(yaw) * side, pz + Math.sin(yaw) * side)) break;
     side = Math.max(0, side);
-    const sx = player.x + Math.cos(yaw) * side,
+    const sx = px + Math.cos(yaw) * side,
       sy = ground + player.y + AIM_UP_M,
-      sz = player.z + Math.sin(yaw) * side;
+      sz = pz + Math.sin(yaw) * side;
     // back from the shoulder as far as there is room: not into a wall, not under the ground
     let back = AIM_BACK_M;
     for (; back > 0.3; back -= 0.25) {
@@ -1140,6 +1176,60 @@ export class Pickadoll {
       this.shots.push(s);
     }
     this.fired++;
+    // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
+    const kick = kickOf(weapon),
+      last = this.shots[this.shots.length - 1];
+    this.kickUp += kick;
+    pushViewKick(this.viewKick, kick);
+    this.kickSideSign = (last?.seed ?? 0.5) * 2 - 1;
+    // a puff at the gun's end, or just outside the car, along the aim. On foot it goes where the gun is drawn this
+    // frame: the arm tipped up by the kick just added (as the stance below draws it), the gun pulled back along it
+    const puffPitch = car ? pitch : this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
+      cp = Math.cos(puffPitch),
+      dx = Math.sin(yaw) * cp,
+      dy = Math.sin(puffPitch),
+      dz = -Math.cos(yaw) * cp,
+      reach = car ? PUFF_FROM_CAR_M : this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD,
+      { muzzle } = this;
+    this.g.fx.puff(
+      muzzle.x + dx * reach,
+      muzzle.y + dy * reach,
+      muzzle.z + dz * reach,
+      dx,
+      dy,
+      dz,
+      puffOf(weapon),
+      this.colourOf({ seed: last?.seed ?? 0, ammo }),
+    );
+    // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
+    this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
+  }
+
+  // the kick eases back, the crosshair opens with it and a slow weapon's ring fills up; the gun jerks back in the hand.
+  // With less motion the view and the crosshair stay still: only the arm and the gun move
+  private feel(dt: number, weapon: (typeof WEAPONS)[number], armed: boolean) {
+    const back = Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * dt);
+    this.kickUp *= back;
+    stepViewKick(this.viewKick, dt);
+    this.punch *= Math.exp(-GUN_FEEL.PUNCH_RETURN_PER_S * dt);
+    if (this.kickUp < 1e-5) this.kickUp = 0;
+    this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
+    const bloom = this.g.calmMotion.matches ? 1 : 1 + this.kickUp * GUN_FEEL.BLOOM_PER_RAD;
+    if (Math.abs(bloom - this.shownBloom) > 0.01 || (bloom === 1 && this.shownBloom !== 1)) {
+      this.shownBloom = bloom;
+      // its size grows, not a scale, which would thicken its line too (index.html)
+      this.crosshair.style.setProperty('--bloom', bloom.toFixed(3));
+    }
+    // the share of the wait done, in steps of 2%; -1 hides the ring
+    const cool =
+      armed && !weapon.thrown && weapon.coolS >= GUN_FEEL.COOL_RING_MIN_S && this.coolS > 0 && !this.burstLeft
+        ? Math.round((1 - this.coolS / weapon.coolS) * 50) / 50
+        : -1;
+    if (cool !== this.shownCool) {
+      this.shownCool = cool;
+      this.coolRing.hidden = cool < 0;
+      if (cool >= 0) this.coolRing.style.setProperty('--cool', String(cool));
+    }
   }
 
   // a shot splits where it is into its weapon's scatterInto smaller ones, which keep its ammo and rain on
@@ -1218,6 +1308,9 @@ export class Pickadoll {
     } else if (splat) fx.splat(hit, splatM, colour, s.seed);
     if (person || car) this.mark(isHead);
     if (!weapon.blastM) return;
+    const near = this.g.game.inCar && this.g.game.pcar ? this.g.game.pcar : this.g.player,
+      shake = blastShake(Math.hypot(hit.x - near.x, hit.z - near.z));
+    if (shake > 0) this.g.shake(shake);
     const { push } = this;
     for (const n of crowd.npcs) {
       if (n === person || n.down || !blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
@@ -1247,6 +1340,7 @@ export class Pickadoll {
     this.markedHits++;
     this.markS = HIT_MARK_S;
     if (!isHead) return;
+    this.punch = Math.max(this.punch, GUN_FEEL.PUNCH_K);
     this.headshots++;
     this.headMarkS = HEAD_MARK_S;
     // each headshot kicks the ring again, in a burst too: the class comes off, a layout, and it goes back on
@@ -1294,7 +1388,6 @@ export class Pickadoll {
             this.stagger(n, dx, dz);
             break;
           }
-          // too many down already: they are only knocked a step back
           if (
             !ragdolls.push(
               n,
@@ -1303,9 +1396,12 @@ export class Pickadoll {
               (PANG_THROW_MS + knockbackNs * PANG_THROW_MS_PER_NS) * (isHead ? HEAD_THROW_K : 1),
             )
           ) {
+            // too many down already: they are only knocked a step back
             n.x += dx * PANG_STEP_BACK_M;
             n.z += dz * PANG_STEP_BACK_M;
+            break;
           }
+          this.punch = Math.max(this.punch, GUN_FEEL.PUNCH_K); // a throw punches the view, as a headshot does
           break;
         case EffectKind.DANCE:
           if (this.dancers.some(d => d.npc === n)) break;

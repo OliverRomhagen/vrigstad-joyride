@@ -7,14 +7,17 @@
 import * as THREE from 'three';
 import type { BoxPart } from '../../../src/game/box-part';
 import { boxGeo, mergeGeo, paintMat } from '../../../src/game/render/models';
+import { col } from '../../../src/world/three-legacy';
 import {
   BOIL_SIZE,
   BOIL_TURN_RAD,
   boil,
   cloud,
+  EffectLayer,
   ease,
   INK,
   inked,
+  layerGroup,
   pick,
   pop,
   type RaySet,
@@ -41,18 +44,17 @@ export type EffectKind = (typeof EffectKind)[keyof typeof EffectKind];
 /**
  * How the effects look. SOFT: see-through boxes that drift and fade (the first draft). COMIC: flat cut-out stickers
  * with the models' ink round them and a sound-effect word, Scott Pilgrim's comic panels over the 3D. INKED: the boxes,
- * solid and inked like the models. MIXED: the inked boxes, with the comic word on the big moments. The comic word comes
- * with action rays shot out along the effect's direction. All but SOFT pop in and out instead of fading, as a comic's
- * panels do,
+ * solid and inked like the models. All but SOFT have the comic layers too, each switched on its own (EffectLayer): a
+ * sound-effect word on the big moments, and action rays shot out along the effect's direction. All but SOFT pop in and
+ * out instead of fading, as a comic's panels do,
  * and boil: they move smoothly, while their drawing wobbles BOIL_FPS times a second.
  */
-export const EffectStyle = { SOFT: 'soft', COMIC: 'comic', INKED: 'inked', MIXED: 'mixed' } as const;
+export const EffectStyle = { SOFT: 'soft', COMIC: 'comic', INKED: 'inked' } as const;
 export type EffectStyle = (typeof EffectStyle)[keyof typeof EffectStyle];
 export const EFFECT_STYLE_NAMES: Record<EffectStyle, string> = {
   [EffectStyle.SOFT]: 'See-through boxes',
   [EffectStyle.COMIC]: 'Comic stickers',
   [EffectStyle.INKED]: 'Inked boxes',
-  [EffectStyle.MIXED]: 'Inked boxes and words',
 };
 
 interface Emitter {
@@ -125,7 +127,7 @@ const TIMING: Record<EffectKind, Timing> = {
   // EPA-dunk: four hard beats, DUU DUU DUU DUU, a ring each, then a breath before the next bar
   [EffectKind.DUNK]: { PERIOD_S: 2.2, LIFE_S: 0.6, PIECES: 4, SPREAD_S: 1.2 },
   [EffectKind.BURP]: GAS_TIMING,
-  [EffectKind.FART]: { ...GAS_TIMING, LIFE_S: 2.2, PIECES: 7, SPREAD_S: 0.7 },
+  [EffectKind.FART]: { ...GAS_TIMING, PERIOD_S: 10, LIFE_S: 2.2, PIECES: 7, SPREAD_S: 0.7 }, // the cloud stays 8 s
   [EffectKind.HORN]: { ...GAS_TIMING, PERIOD_S: 3.4, LIFE_S: 1.4 },
   // his special attack: a burst of notes fired out of the mic, then a breath
   [EffectKind.SING]: { PERIOD_S: 2.8, LIFE_S: 0.9, PIECES: 8, SPREAD_S: 0.5 },
@@ -274,12 +276,113 @@ const comicPiece = (kind: EffectKind, i: number) =>
       ? signTriangle(0.34)
       : stickerPiece(cloud(GAS_COLOUR[kind]), 0.16);
 
+// ---------- the raggare's gas as areas: where it hurts, so a player learns to stay out ----------
+// From the raggare-brawlers plan (raggare-brawlers.md): Wagge's burp is a cone that shoves you back, its reach shown
+// faintly on the ground while he winds up; Conny's fart is a low dome left where he stood, hurting while you're in it,
+// its edge a dark ring with puffs rolling round it and two flies over it. Both in the stink olive, see-through, so the
+// cast shows through them; the two gases share the colour but never the shape.
+const STINK = '#7d8a2e',
+  STINK_RIM = '#5f5a22';
+const BURP_AREA = { RANGE_M: 4, HALF_ANGLE_RAD: Math.PI / 6, WIND_UP_S: 0.8, GROW_S: 0.15, GONE_S: 0.4 };
+const FART_AREA = { RADIUS_M: 1.25, HEIGHT_M: 1.2, BEHIND_M: 0.6, HOLD_S: 8, THIN_S: 2, END_SCALE: 0.6, FLIES: 2 };
+const seeThrough = (colour: string, opacity: number) =>
+  new THREE.MeshBasicMaterial({
+    color: col(colour),
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+interface Area {
+  parts: THREE.Object3D[];
+  tick: (loop: number, periodS: number, t: number) => void;
+}
+// the burp, from the mouth at `at`: the cone over the 0.4 s it lasts, and its reach on the ground while he winds up
+function burpArea(at: Vec): Area {
+  const { RANGE_M: range, HALF_ANGLE_RAD: half } = BURP_AREA,
+    groundMat = seeThrough(STINK, 0.25),
+    ground = new THREE.Mesh(
+      new THREE.CircleGeometry(range, 16, Math.PI / 2 - half, half * 2).rotateX(Math.PI / 2),
+      groundMat,
+    ),
+    coneMat = seeThrough(STINK, 0.4),
+    cone = new THREE.Mesh(
+      new THREE.ConeGeometry(range * Math.tan(half), range, 20, 1, true)
+        .rotateX(-Math.PI / 2)
+        .translate(0, 0, range / 2)
+        .scale(1, 0.5, 1), // flattened to a fan: a round cone from a mouth 1.75 m up would reach into the ground
+      coneMat,
+    );
+  ground.position.y = 0.02 - at[1];
+  return {
+    parts: [ground, cone],
+    tick: (loop, periodS) => {
+      const windingUp = loop > periodS - BURP_AREA.WIND_UP_S,
+        blast = loop < BURP_AREA.GONE_S;
+      ground.visible = windingUp || blast;
+      groundMat.opacity = windingUp ? 0.25 * ((loop - (periodS - BURP_AREA.WIND_UP_S)) / BURP_AREA.WIND_UP_S) : 0.3;
+      cone.visible = blast;
+      if (!blast) return;
+      const size = ease(Math.min(1, loop / BURP_AREA.GROW_S));
+      cone.scale.set(size, size, size);
+      coneMat.opacity = 0.4 * Math.min(1, (BURP_AREA.GONE_S - loop) / 0.15);
+    },
+  };
+}
+// the fart, behind and below Conny at `at`: a dome on the ground for 8 s, shrinking and thinning in its last 2
+function fartArea(at: Vec): Area {
+  const { RADIUS_M: r, HEIGHT_M: h, HOLD_S: hold, THIN_S: thin, END_SCALE: end } = FART_AREA,
+    spot = new THREE.Group(),
+    domeMat = seeThrough(STINK, 0.28),
+    dome = new THREE.Mesh(
+      new THREE.SphereGeometry(r, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, h / r, 1),
+      domeMat,
+    ),
+    // the edge you mustn't cross: solid, so the toon pass inks it like the models
+    rim = new THREE.Mesh(
+      new THREE.RingGeometry(r - 0.08, r + 0.04, 40).rotateX(-Math.PI / 2).translate(0, 0.015, 0),
+      new THREE.MeshLambertMaterial({ color: col(STINK_RIM) }),
+    ),
+    puffs = [0, 1, 2, 3].map(() => stickerPiece(cloud(GAS_COLOUR[EffectKind.FART]), 0.35)),
+    flies = Array.from(
+      { length: FART_AREA.FLIES },
+      () => new THREE.Mesh(boxGeo([[0.03, 0.02, 0.04, 0, 0, 0, '#151515']]), paintMat),
+    );
+  spot.position.set(0, -at[1], -FART_AREA.BEHIND_M);
+  spot.add(dome, rim, ...puffs, ...flies);
+  return {
+    parts: [spot],
+    tick: (loop, _periodS, t) => {
+      spot.visible = loop < hold;
+      if (!spot.visible) return;
+      const leaving = Math.max(0, (loop - (hold - thin)) / thin),
+        size = Math.min(1, loop / 0.3) * (1 - leaving * (1 - end));
+      dome.scale.setScalar(size);
+      rim.scale.setScalar(size);
+      domeMat.opacity = 0.28 * (1 - leaving * 0.6);
+      for (let i = 0; i < puffs.length; i++) {
+        const a = loop * 0.35 + (i / puffs.length) * Math.PI * 2;
+        puffs[i].position.set(Math.cos(a) * r * size, 0.18 + Math.sin(loop * 2 + i) * 0.04, Math.sin(a) * r * size);
+      }
+      for (let i = 0; i < flies.length; i++) {
+        const a = t * (5 + i) + i * Math.PI;
+        flies[i].position.set(
+          Math.cos(a) * 0.35,
+          h * size + 0.25 + Math.sin(t * 13 + i) * 0.05,
+          Math.sin(a * 1.3) * 0.3,
+        );
+      }
+    },
+  };
+}
+
 function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
   const g = new THREE.Group(),
     time = TIMING[kind],
     comic = style === EffectStyle.COMIC,
     popping = style !== EffectStyle.SOFT,
-    words = comic || style === EffectStyle.MIXED,
+    // the rays and the words with every popping look; each is a layer the page switches on its own
+    layered = popping,
     pieces: THREE.Object3D[] = [];
   g.position.set(...at);
   for (let i = 0; i < time.PIECES; i++) {
@@ -288,16 +391,19 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     g.add(p);
   }
   // the comic word, and action rays shot along the effect's direction; the notes are their own word
-  const wordStickers = words
+  const wordStickers = layered
       ? (WORDS[kind] ?? []).map(text => stickerPiece(word(text, WORD_FILL[kind] ?? BASS_COLOUR), 0.5))
       : [],
-    raySet = words ? RAYS[kind] : undefined,
+    raySet = layered ? RAYS[kind] : undefined,
     shot = raySet ? rays(raySet) : null;
-  for (const w of wordStickers) {
-    w.renderOrder = 2;
-    g.add(w);
-  }
-  if (shot) for (const r of shot.list) g.add(r.mesh);
+  for (const w of wordStickers) w.renderOrder = 2;
+  g.add(
+    layerGroup(EffectLayer.WORDS, wordStickers),
+    layerGroup(EffectLayer.RAYS, shot ? shot.list.map(r => r.mesh) : []),
+  );
+  // where the gas hurts: the burp's cone, the fart's dome
+  const area = kind === EffectKind.BURP ? burpArea(at) : kind === EffectKind.FART ? fartArea(at) : null;
+  if (area) g.add(...area.parts);
   let round = -1;
   const out = kind === EffectKind.FART ? -1 : 1;
 
@@ -343,6 +449,7 @@ function effect({ kind, at }: Emitter, style: EffectStyle): THREE.Group {
     // each time it goes off: new rays, and another word
     if (now !== round && shot) shot.roll((now + 1) * 7919 + kind.length * 31);
     round = now;
+    area?.tick(loop, time.PERIOD_S, t);
     const wordSticker = wordStickers.length ? wordStickers[pick(now, wordStickers.length)] : null;
     for (const w of wordStickers) w.visible = false;
     for (let i = 0; i < pieces.length; i++) {
@@ -483,10 +590,13 @@ export function knockoutFor([w, h, d, x, y, z, skin]: BoxPart): THREE.Group {
       ),
       KO_EYES,
     );
-  for (const r of flash.list) {
-    r.mesh.position.set(x, top, z);
-    g.add(r.mesh);
-  }
+  for (const r of flash.list) r.mesh.position.set(x, top, z);
+  g.add(
+    layerGroup(
+      EffectLayer.RAYS,
+      flash.list.map(r => r.mesh),
+    ),
+  );
   eyes.receiveShadow = true;
   eyes.userData.shared = true; // KO_EYES is every knockout's: only this one's shape goes with it
   eyes.userData.owned = [eyes.geometry];
