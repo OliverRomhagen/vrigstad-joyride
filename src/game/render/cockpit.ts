@@ -76,7 +76,7 @@ export interface CockpitDeps {
   profiles: Readonly<Record<string, CarProfile>>; // the simple cars' side profiles (models.ts' PROFILES)
   renderer: Pick<THREE.WebGLRenderer, 'localClippingEnabled'>; // clips your own car's body at the belt line
   /**
-   * For a renderer that ignores a material's clipping planes (?lab=webgpu's): makes a group that cuts what hangs in it
+   * For a renderer that ignores a material's clipping planes (the WebGPU renderer's): makes a group that cuts what hangs in it
    * where all the planes agree (webgpu-renderer.ts). Null for WebGLRenderer, which clips by the material.
    */
   clipGroup: ((planes: THREE.Plane[]) => THREE.Group) | null;
