@@ -435,7 +435,7 @@ svg.lucide {
   font-size: 12px;
 }
 
-/* the car rig: its car, ground and ears in a row that wraps, then what the car is doing as small readouts */
+/* the car rig: its car, ground, ears and camera in a row that wraps, then what the car is doing as one scene */
 .rig {
   display: grid;
   gap: 6px;
@@ -454,43 +454,76 @@ svg.lucide {
   color: var(--dim);
   font-size: 13px;
 }
-.rig .input-grid {
-  padding: 0;
+.rig-camera {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.rig-camera input {
+  width: 96px;
+  height: 20px;
+}
+.rig-camera-m {
+  min-width: 4ch;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .drawer .rig-short {
   display: inline;
 }
-/* what the car is doing, as a picture: the car from above and the rev counter side by side, at a phone's width too */
+/*
+ * what the car is doing, as one scene the strip's width: the ground under the car fills it, and the rev counter sits
+ * on a plate at its right, clear of the car in the middle at a phone's width too
+ */
 .rig-view {
   --spark-blue: #7cc0ec;
   --spark-orange: #f39a45;
-  display: flex;
-  justify-content: center;
-  gap: 12px;
+  --scene-h: 128px;
+  position: relative;
+  height: var(--scene-h);
+  overflow: hidden;
+  border-radius: 6px;
 }
 .rig-view svg {
   display: block;
-  height: 104px;
-  width: auto;
-  overflow: visible;
+  height: 100%;
 }
-.rig-view .ground {
+.rig-car {
+  width: 100%;
+}
+.rig-gauge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  bottom: 6px;
+  width: auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--hud);
+}
+.rig-view .hard {
   fill: #3b413e;
+}
+.rig-view .edge {
+  stroke: rgba(244, 241, 230, 0.22);
+  stroke-width: 1;
 }
 .rig-view .lane {
   fill: rgba(244, 241, 230, 0.35);
 }
-.rig-view[data-ground="gravel"] .ground {
+.rig-view .gravel {
   fill: #6b6254;
 }
 .rig-view .grain {
-  fill: rgba(244, 241, 230, 0.28);
+  fill: rgba(244, 241, 230, 0.18);
 }
-.rig-view[data-ground="grass"] .ground {
-  fill: #4f6b3c;
+.rig-view .grass {
+  fill: #435a39;
 }
 .rig-view .blade {
-  stroke: rgba(190, 220, 150, 0.35);
+  stroke: rgba(190, 220, 150, 0.16);
   stroke-width: 1;
   stroke-linecap: round;
 }
@@ -568,9 +601,9 @@ svg.lucide {
 .rig-view[data-spark="1"] .spark {
   fill: var(--spark-orange);
 }
-/* the phone's drawer has half the screen: a smaller picture leaves the controls room */
-.drawer .rig-view svg {
-  height: 80px;
+/* the phone's drawer has half the screen: a lower scene leaves the controls room */
+.drawer .rig-view {
+  --scene-h: 80px;
 }
 /* the figures as words, for a screen reader only */
 .rig .sr-only {
@@ -582,10 +615,11 @@ svg.lucide {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* the phone's drawer has half the screen: the car, the ground and the ears in one row, and no keys to name */
+/* the phone's drawer has half the screen: the car, the ground and the ears in one row, no camera (its sliders are hidden too) and no keys to name */
 .rig-short,
 .drawer .rig-long,
 .drawer .rig-pick span,
+.drawer .rig-camera,
 .drawer .rig-keys {
   display: none;
 }

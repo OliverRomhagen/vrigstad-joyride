@@ -2,7 +2,7 @@
   The values the game would send the sound each frame, as sliders, or driven by a pretend car: hold the button or W
   to accelerate through the gears, S to brake, D to slide the tyres on the ground picked. What Drive doesn't move
   (damage, the ground, a slide's character) stays a slider. The car rig drives the game's own car instead, with all
-  its sounds at once (Rig.svelte).
+  its sounds at once (Rig.svelte), so Drive is offered only for a sound the rig doesn't play.
 -->
 <script>
 import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -74,7 +74,10 @@ let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.used
       >
         Sliders
       </button>
-      <button type="button" aria-pressed={studio.driving} onclick={() => studio.setDriving(true)}>Drive</button>
+      <!-- Drive's stand-in car is for a sound the game doesn't play yet: the rig drives the game's own -->
+      {#if studio.driving || !studio.rigSoundId}
+        <button type="button" aria-pressed={studio.driving} onclick={() => studio.setDriving(true)}>Drive</button>
+      {/if}
       <button
         type="button"
         aria-pressed={studio.rig.running}

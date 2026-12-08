@@ -1,10 +1,11 @@
 <!--
-  The car rig's controls, and what the car is doing as a picture: the car from above, turned off its line of travel as
-  it slides, its skid marks and the ground under it; a rev counter with the gear and the speed; and the mini-turbo's
-  bar. The picture follows the car each frame on its own (draw, below), never through the page's state, and with no
+  The car rig's controls, and what the car is doing as a picture: one scene the strip's width, with the car from above
+  in its middle, turned off its line of travel as it slides, its skid marks and the ground under it, and on a plate at
+  the right a rev counter with the gear and the speed, and the mini-turbo's bar. The picture follows the car each frame on its own (draw, below), never through the page's state, and with no
   easing, so it never lags what you hear. The same figures are words for a screen reader.
 -->
 <script>
+import { TyreGround } from '#game/sim/sounds/tyres';
 import { RIG_BLUE_AT, RIG_CAMERA_M, RIG_CARS } from '../rig.svelte.js';
 import { GROUND_INPUT } from '../studio.svelte.js';
 
@@ -13,6 +14,10 @@ const uid = $props.id();
 let rig = $derived(studio.rig);
 let r = $derived(rig.readout);
 
+/** the scene's height in its own units: its width follows the strip's, so the car keeps its size and the ground fills */
+const VIEW_H = 110;
+/** the hard top's road: its left edge and width in the scene; grass either side */
+const ROAD = { X: 27, W: 56 };
 /** the car view: px a metre of road scrolls by, and the size of one tile of the ground's pattern (px) */
 const ROAD_PX_PER_M = 4;
 const TILE_PX = 16;
@@ -53,6 +58,16 @@ const draw = el => {
   const kmh = part('kmh');
   const charge = part('charge');
   const spark = part('spark');
+  const scene = el.querySelector('.rig-car');
+  // the scene's width in its own units, from its shape on the page, centred on the car
+  const fit = () => {
+    const { width, height } = scene.getBoundingClientRect();
+    if (!height) return;
+    const w = (VIEW_H * width) / height;
+    scene.setAttribute('viewBox', `${(CAR.X - w / 2).toFixed(1)} 0 ${w.toFixed(1)} ${VIEW_H}`);
+  };
+  const sizes = new ResizeObserver(fit);
+  sizes.observe(scene);
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const shown = { gear: '', kmh: '', spark: -1 };
   let frame = 0;
@@ -92,7 +107,10 @@ const draw = el => {
     frame = requestAnimationFrame(tick);
   };
   tick();
-  return () => cancelAnimationFrame(frame);
+  return () => {
+    cancelAnimationFrame(frame);
+    sizes.disconnect();
+  };
 };
 </script>
 
@@ -120,13 +138,10 @@ const draw = el => {
         <span class="rig-long">Driver’s seat</span><span class="rig-short">Seat</span>
       </button>
     </span>
-  </div>
-  {#if !rig.seated}
-    <div class="input-grid">
-      <div class="cell">
-        <div class="cell-top">
-          <label for="{uid}-camera">camera</label><span>{rig.cameraM} m</span>
-        </div>
+    <!-- how far behind the chase camera hears from: beside Chase, as it is Chase's own -->
+    {#if !rig.seated}
+      <span class="rig-camera">
+        <label for="{uid}-camera">camera</label>
         <input
           id="{uid}-camera"
           type="range"
@@ -137,30 +152,39 @@ const draw = el => {
           aria-valuetext="{rig.cameraM} m behind the car"
           oninput={e => (rig.cameraM = Number(e.currentTarget.value))}
         >
-      </div>
-    </div>
-  {/if}
+        <span class="rig-camera-m">{rig.cameraM} m</span>
+      </span>
+    {/if}
+  </div>
   <div class="rig-view" data-ground={rig.ground} {@attach draw}>
-    <svg class="rig-car" viewBox="0 0 110 110" aria-hidden="true">
+    <svg class="rig-car" viewBox="0 0 110 {VIEW_H}" aria-hidden="true">
       <defs>
         <pattern id="{uid}-hard" data-part="road" width="110" height={TILE_PX} patternUnits="userSpaceOnUse">
-          <rect class="ground" width="110" height={TILE_PX} />
+          <rect class="ground hard" width="110" height={TILE_PX} />
           <rect class="lane" x="54" width="2" height={TILE_PX / 2} />
         </pattern>
         <pattern id="{uid}-gravel" data-part="road" width={TILE_PX} height={TILE_PX} patternUnits="userSpaceOnUse">
-          <rect class="ground" width={TILE_PX} height={TILE_PX} />
+          <rect class="ground gravel" width={TILE_PX} height={TILE_PX} />
           <circle class="grain" cx="4" cy="5" r="1" />
           <circle class="grain" cx="12" cy="12" r="0.8" />
           <circle class="grain" cx="10" cy="3" r="0.6" />
         </pattern>
         <pattern id="{uid}-grass" data-part="road" width={TILE_PX} height={TILE_PX} patternUnits="userSpaceOnUse">
-          <rect class="ground" width={TILE_PX} height={TILE_PX} />
+          <rect class="ground grass" width={TILE_PX} height={TILE_PX} />
           <path class="blade" d="M4 12 l1 -4 M11 6 l-1 -4 M13 15 l1 -3" />
         </pattern>
       </defs>
-      <rect width="110" height="110" rx="6" fill="url(#{uid}-{rig.ground})" />
-      <line class="mark" data-part="mark" y2="110" opacity="0" />
-      <line class="mark" data-part="mark" y2="110" opacity="0" />
+      <!-- the ground runs out past any width the strip can have; a hard top is a road with grass either side -->
+      {#if rig.ground === TyreGround.HARD}
+        <rect x="-2000" width="4110" height={VIEW_H} fill="url(#{uid}-grass)" />
+        <rect x={ROAD.X} width={ROAD.W} height={VIEW_H} fill="url(#{uid}-hard)" />
+        <line class="edge" x1={ROAD.X} x2={ROAD.X} y2={VIEW_H} />
+        <line class="edge" x1={ROAD.X + ROAD.W} x2={ROAD.X + ROAD.W} y2={VIEW_H} />
+      {:else}
+        <rect x="-2000" width="4110" height={VIEW_H} fill="url(#{uid}-{rig.ground})" />
+      {/if}
+      <line class="mark" data-part="mark" y2={VIEW_H} opacity="0" />
+      <line class="mark" data-part="mark" y2={VIEW_H} opacity="0" />
       <!-- the line of travel: straight up; the nose turned off it is the slide -->
       <path class="travel" d="M 49 13 L 55 7 L 61 13" />
       <g data-part="body">
