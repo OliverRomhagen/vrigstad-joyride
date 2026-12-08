@@ -536,6 +536,13 @@ describe('parkCars', () => {
     }
   });
 
+  it('parks none on a crossing road, only on the street whose kerb it picked', () => {
+    const { cars } = fleet({ r: [MAIN_ROAD, STREET] });
+    cars.parkCars();
+    expect(cars.cars.length).toBeGreaterThan(10);
+    for (const c of cars.cars) expect(Math.abs(c.x)).toBeGreaterThan(ROAD_WIDTH_M[RoadClass.PRIMARY] / 2);
+  });
+
   it('parks only where canPark allows', () => {
     const { cars } = fleet({ r: [STREET] }, (_x, z) => z < 0); // as if the south side of the street were pavement
     cars.parkCars();
