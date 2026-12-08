@@ -1,4 +1,4 @@
-// The street lamps' pools and halos (street-lights.ts) for the WebGPU lab (?lab=webgpu, #870). Their GLSL fades an
+// The street lamps' pools and halos (street-lights.ts) for the WebGPU renderer (#870). Their GLSL fades an
 // additive glow to black in the fog (fogToBlack), a patch WebGPURenderer ignores: it converts the materials by itself
 // and mixes them toward the fog's pale colour, so far away even an unlit pool or halo adds that colour to the ground
 // and the sky. The game makes these materials itself and never changes them, so the port makes node materials directly,
@@ -63,6 +63,6 @@ export function haloNodeMaterial(source: THREE.PointsMaterial, fog: THREE.FogExp
 /** The scene's fog, as the ports need it: three's FogExp2, the only kind the game uses (render/stage.ts) */
 export function expFog(scene: THREE.Scene): THREE.FogExp2 | null {
   if (scene.fog instanceof THREE.FogExp2) return scene.fog;
-  console.warn("Lab: webgpu: the street lamps' fog is not FogExp2, so they keep three's fog");
+  console.warn("WebGPU renderer: the street lamps' fog is not FogExp2, so they keep three's fog");
   return null;
 }
