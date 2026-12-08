@@ -46,6 +46,7 @@ const LEAP_CLEAR_M = 1, // he lands this far outside the car's path (m)
   LEAP_MS = 9, // and how fast (m/s)
   LEAP_S = 0.5; // the longest a leap lasts (s); then he goes back to what he was doing
 const GATE_IN_M = 2; // guards the gate this far inside it (m)
+const GUARD_SIDESTEP_M = 3; // closer than this to his spot by the gate, he side-steps there facing you (m)
 export const PET_M = 1.6; // reach to pet him (m)
 const PET_S = 3; // sits for a pet this long, and can't be petted again until he's up
 export const NIP_M = 1.1; // reaches your heels from this close (m)
@@ -264,8 +265,9 @@ export class YardDog {
           break;
         }
         const keep = g.inCar ? CAR_KEEP_M : NIP_M * 0.8;
-        if (d > keep) this.moveTo(you.x, you.z, RUN_MS, dt, d - keep);
-        this.face(you, dt);
+        if (d > keep)
+          this.moveTo(you.x, you.z, RUN_MS, dt, d - keep, you); // eyes on you, sliding along the fence too
+        else this.face(you, dt);
         this.bark(GROWLS);
         if (!g.inCar && d < NIP_M && this.nipS <= 0) this.nip();
         break;
@@ -276,7 +278,9 @@ export class YardDog {
         const u = Math.max(-YARD.gateHalf + 1, Math.min(YARD.gateHalf - 1, _uv.u)),
           at = yardToWorld(u, GATE_IN_M, _p),
           left = Math.hypot(at.x - dog.x, at.z - dog.z);
-        if (left > ARRIVE_M && !waitsForWord) this.moveTo(at.x, at.z, RUN_MS, dt, left);
+        // running to the gate he looks where he runs; along it, keeping level with you, he side-steps facing you
+        if (left > ARRIVE_M && !waitsForWord)
+          this.moveTo(at.x, at.z, RUN_MS, dt, left, left < GUARD_SIDESTEP_M ? you : undefined);
         else this.face(you, dt);
         // each bark at the gate waits twice as long as the last, so he doesn't keep on all night at someone by the road
         if (this.bark(GROWLS, BARK_GAP_S * 2 ** Math.min(this.guardBarks, GUARD_BARK_DOUBLINGS))) this.guardBarks++;
@@ -346,8 +350,9 @@ export class YardDog {
   }
 
   // a step towards (x, z), `left` m away, at `speed`, kept out of walls and inside the yard. He guards the yard and doesn't
-  // leave it: where the fence or the gate is in the way, he slides along it, as far as the step's share along the fence takes him
-  private moveTo(x: number, z: number, speed: number, dt: number, left: number) {
+  // leave it: where the fence or the gate is in the way, he slides along it, as far as the step's share along the fence takes him.
+  // He looks the way he goes, or at `look` if given: one heading a step, so two turns don't fight and swing him to and fro
+  private moveTo(x: number, z: number, speed: number, dt: number, left: number, look?: Point) {
     const { dog, g } = this,
       step = Math.min(left, speed * dt),
       want = Math.atan2(x - dog.x, -(z - dog.z)),
@@ -365,8 +370,9 @@ export class YardDog {
     }
     const moved = Math.hypot(dog.x - ox, dog.z - oz);
     dog.speed = moved / dt;
+    if (look) this.face(look, dt);
     // he looks the way he goes: along the fence when he slides, at where he wants to be when he can't move at all
-    this.turnTo(moved > step * 0.2 ? Math.atan2(dog.x - ox, -(dog.z - oz)) : want, dt);
+    else this.turnTo(moved > step * 0.2 ? Math.atan2(dog.x - ox, -(dog.z - oz)) : want, dt);
   }
 
   private face(p: Point, dt: number) {
