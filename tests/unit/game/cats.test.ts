@@ -643,6 +643,40 @@ describe('your cat and Bulten', () => {
     expect(Math.hypot(t.cat.x, t.cat.z)).toBeLessThan(3); // back by you
   });
 
+  it('stays under the car while he is about, however quiet, and comes out once he has gone', () => {
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && t.cat.state !== 'under'; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    t.bulten.at = { x: 3, z: 2 }; // he hangs about, quiet, 6 m off
+    run(t.c, t.player, 20);
+    expect(t.cat.state).toBe('under');
+    expect(t.cat.dog.x).toBe(3); // and it watches him
+    t.bulten.at = { x: 30, z: 0 }; // he's off
+    run(t.c, t.player, 1);
+    expect(t.cat.state).not.toBe('under');
+  });
+
+  it('slips out from under the car after you if you go on out of sight, even with him still about', () => {
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && t.cat.state !== 'under'; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    t.bulten.at = { x: 3, z: 2 };
+    run(t.c, t.player, 2);
+    expect(t.cat.state).toBe('under');
+    Object.assign(t.player, { x: 0, z: 80 }); // you walk on
+    run(t.c, t.player, 3);
+    expect(t.cat.state).not.toBe('under');
+    expect(Math.hypot(t.cat.x - t.player.x, t.cat.z - t.player.z)).toBeLessThan(10); // and it caught up
+  });
+
   it('bolts out from under the car when someone gets in', () => {
     const t = yours(),
       car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };

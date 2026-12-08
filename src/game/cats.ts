@@ -64,7 +64,8 @@ const CAT_FEAR_S = 4; // a bark keeps it scared this long (s): crouched behind y
 const CAT_HIDE_CAR_M = 8, // it runs under a parked car closer than this (m), with nothing in the way
   CAT_UNDER_AT_M = 0.3, // close enough to its spot under the car (m)
   CAT_HIDE_AWAY_COS = 0.5, // nor one towards the dog: only a car more than 60° off his direction, as the cat sees it
-  CAT_PEEK_M = 0.85; // its spot: this far from the car's middle, on the side facing the dog, so its head peeks out of most (m)
+  CAT_PEEK_M = 0.85;
+const CAT_DOG_GONE_M = 10; // hidden under a car, it comes out once he's further than this (m), and he has been quiet a while // its spot: this far from the car's middle, on the side facing the dog, so its head peeks out of most (m)
 const CAT_COWER_M = 0.8, // behind you this far, on your side away from the dog (m)
   CAT_COWER_AT_M = 0.3; // close enough to that spot to crouch there (m)
 const CAT_ROMP_MS = 3.5, // playing tag with him: how fast it runs (m/s)
@@ -254,6 +255,8 @@ export interface CatDeps {
   readonly inside: unknown;
   /** takes a treat from the player's pockets if there is one */
   useTreat(): boolean;
+  /** Bulten, Skroten's yard dog (yard-dog.ts), where he is: your cat hiding from him watches him, and stays hidden until he's gone */
+  readonly dog: Point | null;
 }
 
 /** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
@@ -921,8 +924,19 @@ export class CatColony {
       k.t = 4 + rnd() * 8;
     }
     let dogSpeed = 0; // how fast your cat runs from Bulten, or to him, this frame (m/s)
+    const { dog } = g;
+    if (k.state === 'under' && dog) {
+      k.dog.x = dog.x; // it keeps an eye on him from under there
+      k.dog.z = dog.z;
+      // not while he's about, unless you've gone on out of sight: then it slips off after you, as a lost cat catches up
+      if (
+        Math.hypot(dog.x - k.x, dog.z - k.z) < CAT_DOG_GONE_M &&
+        Math.hypot(player.x - k.x, player.z - k.z) < CAT_FIND_M
+      )
+        k.dog.s = Math.max(k.dog.s, dt);
+    }
     if ((k.state === 'cower' || k.state === 'romp' || k.state === 'under') && (k.dog.s <= 0 || g.inside)) {
-      k.state = 'sit'; // from under a car too: it walks out after you once he has been quiet a while
+      k.state = 'sit'; // from under a car too: it walks out after you once he has gone
       k.t = 2 + rnd() * 4;
       k.dog.car = null;
     } else if (k.state === 'under') {
@@ -943,7 +957,7 @@ export class CatColony {
         if (Math.hypot(dx, dz) > CAT_UNDER_AT_M) {
           k.want = Math.atan2(dx, -dz);
           dogSpeed = CAT_RUN;
-        } else k.want = wrap(c.h + side * (Math.PI / 2)); // crouched under it, its head out of the side, eyes on the dog
+        } else k.want = wrap(c.h + side * (Math.PI / 2)); // crouched under it, its head out of the side the dog is on
         k.t = 1; // its fear ends it, not its timer
       }
     } else if (k.state === 'romp') {
