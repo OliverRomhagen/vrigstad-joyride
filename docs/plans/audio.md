@@ -268,6 +268,16 @@ Left out on purpose: air temperature and humidity, which change very little; rai
 changes (#981). Under a bridge, in the woods and between tall walls the two nearest walls say too little: a count of
 what is near, and a short tail, would be the next step.
 
+## Tyres
+
+The tyres of the car you drive squeal as they slide (`src/game/sim/sounds/tyres.ts`, `src/game/audio/tyre-sound.ts`):
+sideways in a drift, under the brake from speed, and spinning as the car is floored from a standstill. One number, how
+hard they slide, sets how loud it is, and the speed sets its pitch. The sound is noise through narrow bands, not a
+tone: a squeal that wanders, as rubber does. It starts as the slide does and dies away as the tyres grip, so it holds
+no voice while they do. It is heard from the rear wheels. In water there is none.
+
+Not built: other cars' tyres, the surface under them (gravel and grass don't squeal), and skid marks to go with it.
+
 ## Sound families
 
 Sounds with the same job share their character, so a player hears what kind of thing happened before working out

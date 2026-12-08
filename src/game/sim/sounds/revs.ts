@@ -36,7 +36,7 @@ export interface Driving {
 }
 
 /** The game's values for a sound's inputs, each a share from 0 to 1 (kinds.ts). */
-export type EngineShares = Record<GameInput, number>;
+export type EngineShares = Record<Exclude<GameInput, typeof GAME_INPUT.SKID>, number>; // the skid is the tyres' own
 
 export const newEngineShares = (): EngineShares => ({
   [GAME_INPUT.REVS]: 0,

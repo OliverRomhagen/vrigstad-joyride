@@ -76,6 +76,7 @@ import { Mixer } from './audio/mixer.svelte';
 import { EngineSound } from './audio/engine-sound';
 import { PlaceSetting } from './audio/place';
 import { SoundPlayer } from './audio/player';
+import { TyreSound } from './audio/tyre-sound';
 import { SPACE_RANGE_M, SpaceSetting } from './audio/space';
 import { registerSoundCommands } from './audio/sound-commands';
 import { SoundBank } from './sim/sounds/bank';
@@ -701,6 +702,9 @@ loop.addFrameUpdate(() => {
   mixer.space.set(wallsBeside(buildings, at.x, at.z, fx / len, fz / len, SPACE_RANGE_M, wallsNow));
 });
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused));
+// its tyres squeal as they slide: a drift, a hard stop from speed, flooring it from a standstill (src/game/audio/tyre-sound.ts)
+const tyreSound = new TyreSound(sounds, groundAt);
+loop.addFrameUpdate(() => tyreSound.update(game.inCar ? game.pcar : null, game.paused));
 
 loop.start();
 

@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import type { WorldPoint } from '#game/audio/place';
+import type { PlayingSound } from '#game/audio/player';
+import { TyreSound } from '#game/audio/tyre-sound';
+import type { InputShares } from '#game/audio/voice';
+import { GAME_INPUT } from '#game/sim/sounds/kinds';
+import { noMods } from '#game/sim/upgrades';
+import { specFor } from '#game/sim/vehicle-spec';
+
+// a stub player: it starts what it is asked for, and remembers what each voice was given
+function stubPlayer() {
+  const started: { id: string; shares: InputShares[]; at: WorldPoint[]; stopped: boolean; isEnding: boolean }[] = [];
+  return {
+    started,
+    play(id: string, shares: InputShares = {}, at?: Readonly<WorldPoint>): PlayingSound | null {
+      const voice = { id, shares: [{ ...shares }], at: at ? [{ ...at }] : [], stopped: false, isEnding: false };
+      started.push(voice);
+      return {
+        stop() {
+          voice.stopped = true;
+          voice.isEnding = true;
+        },
+        setInputs: s => void voice.shares.push({ ...s }),
+        moveTo: to => void voice.at.push({ ...to }),
+        get isEnding() {
+          return voice.isEnding;
+        },
+      };
+    },
+  };
+}
+
+const volvo = (more: { v?: number; thr?: number; brk?: boolean; slip?: number; wet?: boolean } = {}) => ({
+  type: 'volvo' as const,
+  T: specFor('volvo'),
+  mods: noMods(),
+  limiterOff: false,
+  v: 0,
+  thr: 0,
+  brk: false,
+  slip: 0,
+  wet: false,
+  x: 20,
+  z: 5,
+  h: 0, // nose to the north, where z falls
+  ...more,
+});
+
+function tyresOf() {
+  const player = stubPlayer();
+  // ground that rises to the east, so a height says where it was asked for
+  return { player, tyres: new TyreSound(player, x => x / 10) };
+}
+
+describe('TyreSound', () => {
+  it('is silent while the car grips, squeals from the rear wheels as it slides, and stops as it grips again', () => {
+    const { player, tyres } = tyresOf();
+    const car = volvo({ v: 20, thr: 1 });
+    tyres.update(car, false);
+    expect(player.started).toEqual([]);
+
+    car.slip = 0.9;
+    tyres.update(car, false);
+    expect(player.started.map(v => v.id)).toEqual(['tyres']);
+    expect(player.started[0].shares[0]).toEqual({
+      [GAME_INPUT.SKID]: 1,
+      [GAME_INPUT.SPEED]: expect.closeTo(20 / specFor('volvo').max, 6),
+    });
+    expect(player.started[0].at).toEqual([{ x: 20, y: 2.3, z: expect.closeTo(6.3, 6) }]);
+
+    car.slip = 0.33;
+    car.x = 30;
+    tyres.update(car, false);
+    expect(player.started).toHaveLength(1); // the same voice, followed
+    expect(player.started[0].shares.at(-1)?.[GAME_INPUT.SKID]).toBeCloseTo(0.5, 6);
+    expect(player.started[0].at.at(-1)?.x).toBe(30);
+
+    car.slip = 0;
+    tyres.update(car, false);
+    expect(player.started[0].stopped).toBe(true);
+  });
+
+  it('keeps squealing a little under where it started, so it doesn’t stutter at the edge', () => {
+    const { player, tyres } = tyresOf();
+    const slide = (skid: number) => volvo({ v: 20, slip: 0.06 + skid * 0.54 });
+    tyres.update(slide(0.05), false);
+    expect(player.started).toHaveLength(0);
+    tyres.update(slide(0.1), false);
+    tyres.update(slide(0.05), false);
+    expect(player.started[0].stopped).toBe(false);
+    tyres.update(slide(0.02), false);
+    expect(player.started[0].stopped).toBe(true);
+  });
+
+  it('stops as you get out, and under the pause menu', () => {
+    const { player, tyres } = tyresOf();
+    tyres.update(volvo({ v: 20, slip: 0.9 }), false);
+    tyres.update(null, false);
+    expect(player.started[0].stopped).toBe(true);
+
+    tyres.update(volvo({ v: 20, slip: 0.9 }), false);
+    tyres.update(volvo({ v: 20, slip: 0.9 }), true);
+    expect(player.started[1].stopped).toBe(true);
+  });
+
+  it('starts again when its voice was taken for a sound that matters more', () => {
+    const { player, tyres } = tyresOf();
+    const car = volvo({ v: 20, slip: 0.9 });
+    tyres.update(car, false);
+    player.started[0].isEnding = true;
+    tyres.update(car, false);
+    expect(player.started).toHaveLength(2);
+  });
+});

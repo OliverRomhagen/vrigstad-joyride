@@ -70,7 +70,14 @@ export type Curve = (typeof CURVE)[keyof typeof CURVE];
  * every car: revs as a share of the pretend rev range, throttle as pressed, speed as a share of the car's top speed,
  * damage as a share of a wreck. A patch can't read anything it isn't given.
  */
-export const GAME_INPUT = { REVS: 'revs', THROTTLE: 'throttle', SPEED: 'speed', DAMAGE: 'damage' } as const;
+export const GAME_INPUT = {
+  REVS: 'revs',
+  THROTTLE: 'throttle',
+  SPEED: 'speed',
+  DAMAGE: 'damage',
+  /** how hard the tyres are sliding (tyres.ts) */
+  SKID: 'skid',
+} as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 
 /** A number knob: the field it is in a module, and the description a tunable has. */

@@ -4,6 +4,7 @@ import type { CarType } from '../vehicle-spec';
 import { engine } from './engine';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
+import { tyres } from './tyres';
 
 // Sounds with the same job are one family (docs/plans/audio.md, "Sound families"): one recipe, as a function, and
 // the few named things its members differ in, each of which means something.
@@ -105,10 +106,15 @@ export const SOUNDS = {
   'engine-epa': engine({ idleHz: 22, topHz: 85, roughness: 0.22, brightHz: 1100 }), // geared down to 30 km/h: it screams at walking pace
   'engine-traktor': engine({ idleHz: 16, topHz: 62, roughness: 0.32, brightHz: 850 }), // a slow diesel that lopes
   'engine-polis': engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
+  // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
+  tyres,
 } as const satisfies Record<string, Patch>;
 
 /** A sound's id, as people type it. */
 export type SoundId = keyof typeof SOUNDS;
+
+/** The squeal of the tyres of the car you drive. */
+export const TYRES: SoundId = 'tyres';
 
 /** Each car type's engine. */
 export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
