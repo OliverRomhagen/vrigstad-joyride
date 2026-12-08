@@ -793,15 +793,15 @@ test('a pass that fails to build or draw is given up once, and the world is draw
   expect(pass.dispose).toHaveBeenCalledTimes(1);
   expect(renderer.render).toHaveBeenCalledTimes(2); // the failed frame too, so it isn't blank
 
-  const broken = new ToonStyle(renderer, {
-    screenInk: () => {
+  const makeBroken = vi.fn(() => {
       throw new Error('no pipeline');
-    },
-  });
+    }),
+    broken = new ToonStyle(renderer, { screenInk: makeBroken });
   broken.render(scene, camera);
   broken.render(scene, camera);
   expect(renderer.render).toHaveBeenCalledTimes(4);
   expect(make).toHaveBeenCalledTimes(1);
+  expect(makeBroken).toHaveBeenCalledTimes(1);
   expect(warn).toHaveBeenCalledTimes(2); // once for each style
   warn.mockRestore();
 });

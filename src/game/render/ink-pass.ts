@@ -72,6 +72,49 @@ export interface ScreenInk {
   dispose(): void;
 }
 
+/** The parts of the renderer three's scene pass switches to its own while it draws, and puts back only if nothing throws. */
+type PassState = Pick<
+  WebGPURenderer,
+  | 'getRenderTarget'
+  | 'setRenderTarget'
+  | 'getMRT'
+  | 'setMRT'
+  | 'autoClear'
+  | 'autoClearColor'
+  | 'autoClearDepth'
+  | 'autoClearStencil'
+  | 'opaque'
+  | 'transparent'
+  | 'contextNode'
+  | 'lighting'
+>;
+
+/**
+ * Notes what three r187's `PassNode.updateBefore` changes on the renderer and gives back a function that puts it back.
+ * A throw inside the pass skips three's own restore, and the renderer would then draw every later frame, the plain
+ * fallback's too, into the pass's offscreen target instead of the screen.
+ */
+export function holdRendererState(renderer: PassState): () => void {
+  const target = renderer.getRenderTarget(),
+    mrt = renderer.getMRT(),
+    { autoClear, autoClearColor, autoClearDepth, autoClearStencil, opaque, transparent, contextNode, lighting } =
+      renderer;
+  return () => {
+    renderer.setRenderTarget(target);
+    renderer.setMRT(mrt);
+    Object.assign(renderer, {
+      autoClear,
+      autoClearColor,
+      autoClearDepth,
+      autoClearStencil,
+      opaque,
+      transparent,
+      contextNode,
+      lighting,
+    });
+  };
+}
+
 /**
  * The pass for one scene seen by one camera. `toneMapping` is the tone mapping the materials apply themselves
  * (webgpu-renderer.ts, outputAsWebGLDoes), which the ink goes through too, so it matches the lines' colour.
@@ -207,8 +250,12 @@ export function screenInk(
       // while Outlines is off) still sees them; freeing and remaking the pass instead would leave three's per-mesh
       // state for the old pass behind, as three r187 keeps it per render context and frees it only with the mesh
       for (const o of overlays) o.layers.set(OVERLAY_LAYER);
+      const restore = holdRendererState(renderer);
       try {
         pipeline.render();
+      } catch (err) {
+        restore();
+        throw err;
       } finally {
         for (const o of overlays) o.layers.set(0);
       }

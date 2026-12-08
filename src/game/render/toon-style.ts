@@ -188,8 +188,9 @@ export class ToonStyle {
   private readonly makeScreenInk: MakeScreenInk | null;
   private screenInk: ScreenInk | null = null;
   private screenInkCamera: THREE.Camera | null = null;
-  // set when the pass failed to build or draw: the world is then drawn plainly, without ink, rather than failing every
-  // frame. The meshes have no lines to fall back on, as they were left out for the pass
+  // set when the pass threw while it was built, drawn or freed: the world is then drawn plainly, without ink, rather than
+  // failing every frame. The meshes have no lines to fall back on, as they were left out for the pass. A shader that
+  // fails on the GPU doesn't throw (three logs it and skips the draw), so this doesn't catch that
   private screenInkFailed = false;
   private readonly inkKinds = new WeakMap<THREE.Mesh, InkKind>();
   /**
@@ -367,7 +368,12 @@ export class ToonStyle {
   private screenInkFor(scene: THREE.Scene, camera: THREE.Camera): ScreenInk | null {
     if (!this.makeScreenInk || this.screenInkFailed || !(camera instanceof THREE.PerspectiveCamera)) return null;
     if (this.screenInk && this.screenInkCamera !== camera) {
-      this.screenInk.dispose();
+      try {
+        this.screenInk.dispose();
+      } catch (err) {
+        this.giveUpScreenInk(err);
+        return null;
+      }
       this.screenInk = null;
     }
     if (!this.screenInk) {
