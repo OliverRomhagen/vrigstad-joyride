@@ -144,11 +144,24 @@ describe('Wanted', () => {
     driven.length = 0;
     w.update(0.01, target, 0); // not wanted any more: it still drives, and steers off the line to you
     expect(driven).toHaveLength(1);
-    expect(driven[0].thr).toBe(1);
+    expect(driven[0].thr).toBeGreaterThan(0); // it faces you, so it eases off while it turns round
+    expect(driven[0].thr).toBeLessThan(1);
     expect(Math.abs(driven[0].steer)).toBeGreaterThan(0.5);
     car.x = 400;
     w.update(0.01, target, 0);
     expect(world.removed).toBe(1);
+  });
+
+  it('backs a stuck leaving police car out instead of driving into the wall', () => {
+    const { w, world, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 100;
+    world.lyingLow = true;
+    w.lieLow(0.005);
+    w.update(0.01, target, 0); // gives up; the car is stopped at 100 m
+    run(w, 1.2);
+    expect(driven.at(-1)?.thr).toBe(-1);
   });
 
   it('leaves a wrecked police car where it is until you are far away', () => {

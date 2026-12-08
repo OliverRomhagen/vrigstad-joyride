@@ -113,7 +113,25 @@ export class Wanted {
         this.g.removeCar(c);
         this.leaving.splice(i, 1);
       } else if (wrecked(c)) this.g.drive(c, 0, 0, false, dt);
-      else this.g.drive(c, 1, clamp(wrap(Math.atan2(-dx, dz) - c.h) * STEER_GAIN, -1, 1), false, dt);
+      else {
+        // same rules as chase(): ease off while turning round (a car stopped at the door faces the house), back out when stuck
+        const diff = wrap(Math.atan2(-dx, dz) - c.h);
+        let thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE,
+          steer = clamp(diff * STEER_GAIN, -1, 1);
+        if (c.rev > 0) {
+          c.rev -= dt;
+          thr = -1;
+          steer = c.revSteer;
+        } else if (Math.abs(c.v) < STUCK_MS) {
+          c.stuck += dt;
+          if (c.stuck > STUCK_S) {
+            c.stuck = 0;
+            c.rev = REVERSE_S;
+            c.revSteer = this.g.rnd() < 0.5 ? 1 : -1;
+          }
+        } else c.stuck = 0;
+        this.g.drive(c, thr, steer, false, dt);
+      }
     }
   }
 
