@@ -17,6 +17,8 @@ export interface Invites {
   finish(code: string): Promise<void>;
   /** how many friends are connected now, whether or not they are shown */
   readonly links: number;
+  /** how many swapped codes never became a connection, so far: the panel says so rather than wait on */
+  readonly failures: number;
   /** drops the invites and replies still waiting on a friend */
   cancel(): void;
 }

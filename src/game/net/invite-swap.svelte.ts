@@ -102,6 +102,16 @@ export class InviteSwap {
       },
     );
 
+  /** the swapped codes didn't become a connection: the swap that waited for it ends, with what to try */
+  failed() {
+    if (!this.waiting) return;
+    this.reset();
+    this.say(
+      "Couldn't connect. A VPN on either computer often stops it: turn it off, both reload, and make a new invite.",
+      true,
+    );
+  }
+
   /** a friend connecting ends the swap that waits for them, and not one started since */
   connected() {
     if (this.waiting) this.reset();

@@ -17,6 +17,7 @@ const MAX_CODE_CHARS = 20_000,
   MAX_MESSAGE_CHARS = 256_000;
 const GATHER_MS = 4000; // wait this long for the browser to find its addresses, then go with what it has
 const FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
+const CONNECT_MS = 20_000; // after the reply is pasted, give up on a connection not open by then
 const MAX_PENDING = 4; // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
 
 /**
@@ -120,6 +121,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     pending = new Map<string, Link>(), // invites out, by invite id, waiting for their reply
     answered = new Map<string, Link>(), // replies sent, by invite id, waiting for the friend to paste them
     every = new Set<Link>(); // every link not closed yet, connected or not, for `close`
+  let failures = 0; // links whose codes were swapped, and that never opened
 
   // both ends make the same two channels, so neither waits for the other to open them
   function makeLink(): Link {
@@ -158,6 +160,13 @@ export function webrtcTransport(): Transport & { invites: Invites } {
   // message can't speak as another player. What the code says is still only the word of whoever wrote it.
   function connect(link: Link, peer: string) {
     const { pc, reliable, fast } = link;
+    let opened = false;
+    // the two browsers found no way to each other; a link that opened and then broke is a player who left
+    const fail = () => {
+      if (opened || !every.has(link)) return;
+      failures++;
+      gone();
+    };
     const gone = () => {
       shut(link); // also a link that never opened: its friend never pasted the reply
       if (links.get(peer) !== link) return;
@@ -176,6 +185,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     };
     reliable.onmessage = fast.onmessage = hear;
     reliable.onopen = () => {
+      opened = true;
       for (const [id, l] of answered) if (l === link) answered.delete(id);
       // two codes with one id, both pasted before either connected: the first to connect keeps it
       if (links.has(peer)) shut(link);
@@ -183,8 +193,10 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     };
     reliable.onclose = gone;
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') gone();
+      if (pc.connectionState === 'failed') fail();
+      else if (pc.connectionState === 'closed') gone();
     };
+    return fail;
   }
 
   const stun = stunServer();
@@ -194,6 +206,9 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       : 'Making a code asks no server, so it only works on the same network. Your friend sees your address.',
     get links() {
       return links.size;
+    },
+    get failures() {
+      return failures;
     },
     cancel() {
       for (const waiting of [pending, answered]) {
@@ -240,7 +255,8 @@ export function webrtcTransport(): Transport & { invites: Invites } {
         throw new Error('That reply code is damaged. Ask your friend to make it again.');
       }
       pending.delete(answer.invite);
-      connect(link, answer.from);
+      // a browser can take longer than this to call a connection failed; by then the players have waited long enough
+      setTimeout(connect(link, answer.from), CONNECT_MS);
     },
   };
 
