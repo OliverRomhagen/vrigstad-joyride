@@ -35,9 +35,11 @@ describe('FirstPerson.update', () => {
       { fp, camera } = withGame(jolt);
     fp.update();
     expect(camera.position.y).toBeCloseTo(2 + EYE_M);
+    const turned = camera.quaternion.clone();
     jolt.x = 0.1;
     jolt.y = -0.05;
     fp.update();
+    expect(camera.quaternion.angleTo(turned)).toBeCloseTo(0); // the view jolts, it doesn't turn
     expect(camera.position.x).toBeCloseTo(0.1);
     expect(camera.position.y).toBeCloseTo(2 + EYE_M - 0.05);
   });
