@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAT_TREAT, type Cat } from '#game/cats';
+import { CAT_TREAT, type Cat, CatState } from '#game/cats';
 import { brokeLine, KORV_KR, TREATS_KR } from '#game/economy';
 import { HP_MAX, KORV_HP } from '#game/health';
 import { KioskCatMenus, type KioskCatMenusDeps } from '#game/kiosk-cat-menus';
@@ -94,7 +94,7 @@ describe('the kiosk', () => {
 });
 
 describe('the cat menus', () => {
-  const cat = (o: Partial<Cat> = {}) => ({ x: 1, z: 0, name: 'Misse', state: 'sit', owned: false, ...o }) as Cat;
+  const cat = (o: Partial<Cat> = {}) => ({ x: 1, z: 0, name: 'Misse', state: CatState.SIT, owned: false, ...o }) as Cat;
 
   it('asks whether a stray ready to adopt comes home with you', () => {
     const t = menus();
@@ -113,7 +113,7 @@ describe('the cat menus', () => {
     t.player.x = 9;
     expect(stay()).toBe(false);
     t.player.x = 0;
-    k.state = 'flee';
+    k.state = CatState.FLEE;
     expect(stay()).toBe(false);
   });
 
