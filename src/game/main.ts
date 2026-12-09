@@ -570,7 +570,8 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
 const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels });
-pauseWhenHidden(document, pause);
+// The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.
+pauseWhenHidden(document, { open: () => { if (!mapOverlay.open) pause.open(); } });
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 mount(AboutPanel, { target: $('pause-about'), props: { renderer: drawnWith, build: __BUILD__ } });
 $('menu').addEventListener('click', () => pause.open());
