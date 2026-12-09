@@ -27,6 +27,7 @@ export interface FirstPersonDeps {
   view: Pick<ViewState, 'camYaw' | 'zoom'>;
   player: { mesh: THREE.Object3D }; // where you are drawn, between the game's steps
   readonly bodyY: number; // how high your body is drawn this frame (m), without the walk's bob (loop.ts)
+  readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
 }
@@ -81,7 +82,7 @@ export class FirstPerson {
         run: ({ on }) => {
           // chosen, not `on`: in a car first person is still chosen, and you step out into it
           if (!(on ?? !this.isChosen)) {
-            this.isChosen = false; // the camera is back at its closest, as zooming out leaves you
+            this.isChosen = false; // the camera is back at the zoom it had: its closest, unless you zoomed out in a car
             return 'Behind you.';
           }
           if (!this.onFoot)
@@ -143,5 +144,9 @@ export class FirstPerson {
       camera.position.y + Math.sin(this.pitch),
       z - Math.cos(view.camYaw) * cp,
     );
+    const { jolt } = this.g; // after the look, as the game's camera shakes: the view jolts, it doesn't turn
+    camera.position.x += jolt.x;
+    camera.position.y += jolt.y;
+    camera.position.z += jolt.z;
   }
 }

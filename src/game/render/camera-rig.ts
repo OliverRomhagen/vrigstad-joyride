@@ -69,6 +69,7 @@ export class CameraRig {
   private readonly g: CameraRigDeps;
   private shakeT = 0;
   private shakeM = 0;
+  private readonly joltNow = { x: 0, y: 0, z: 0 }; // m the shake moves the camera this frame: zero when still
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
   private showing = false; // the garage's camera was on last frame
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
@@ -78,6 +79,11 @@ export class CameraRig {
 
   constructor(g: CameraRigDeps) {
     this.g = g;
+  }
+
+  /** m the shake moves the camera this frame, for a view placed after this one (first person) to shake too */
+  get jolt(): Readonly<{ x: number; y: number; z: number }> {
+    return this.joltNow;
   }
 
   shake = (dmg: number) => {
@@ -107,6 +113,8 @@ export class CameraRig {
    * than jumping a metre and a half in a frame as you climb up or step off, and lifts with a share of each hop.
    */
   update(T: Point & { readonly floor?: number; readonly y?: number }, now: number, dt: number) {
+    const jolt = this.joltNow;
+    jolt.x = jolt.y = jolt.z = 0;
     const { camera, sun, skyDome, game, view, groundAt, heightAt: hAt, rnd: dmgRnd } = this.g,
       floor = T.floor ?? 0,
       hop = this.g.calmMotion.matches ? 0 : Math.max(0, (T.y ?? 0) - floor); // reduced motion: hops don't move the view
@@ -169,9 +177,12 @@ export class CameraRig {
     if (this.shakeT > 0) {
       this.shakeT -= dt;
       const k = Math.max(0, this.shakeT / SHAKE_S) ** 2 * this.shakeM * 2; // eases out, so the jolt fades instead of stopping dead
-      camera.position.x += (dmgRnd() - 0.5) * k;
-      camera.position.y += (dmgRnd() - 0.5) * k;
-      camera.position.z += (dmgRnd() - 0.5) * k;
+      jolt.x = (dmgRnd() - 0.5) * k;
+      jolt.y = (dmgRnd() - 0.5) * k;
+      jolt.z = (dmgRnd() - 0.5) * k;
+      camera.position.x += jolt.x;
+      camera.position.y += jolt.y;
+      camera.position.z += jolt.z;
     }
     // the shadow box: ahead of the player in the camera's direction, moved only in whole pixels (render/sun-shadow.ts)
     // cx, cz are where the camera is before the shake, so a crash doesn't jolt the box

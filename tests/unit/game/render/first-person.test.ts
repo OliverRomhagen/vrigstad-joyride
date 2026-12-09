@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
-import { ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
+import { EYE_M, ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
 import { FirstPerson } from '#game/render/first-person';
 import { newGameState, newViewState } from '#game/state';
 
@@ -10,22 +10,38 @@ function inFirstPerson() {
   return withGame().fp;
 }
 
-function withGame() {
+function withGame(jolt = { x: 0, y: 0, z: 0 }) {
   const view = newViewState(0, 0.3);
   view.zoom = ZOOM_MIN;
   const game = { ...newGameState(), started: true, inCar: false };
+  const camera = new THREE.PerspectiveCamera();
   const fp = new FirstPerson({
-    camera: new THREE.PerspectiveCamera(),
+    camera,
     game,
     view,
     player: { mesh: new THREE.Object3D() },
-    bodyY: 0,
+    bodyY: 2,
+    jolt,
     inside: false,
     showroom: false,
   });
   fp.zoom(0.9);
-  return { fp, game, view };
+  return { fp, game, view, camera };
 }
+
+describe('FirstPerson.update', () => {
+  it('puts the eye on the body as drawn, and shakes with the game camera', () => {
+    const jolt = { x: 0, y: 0, z: 0 },
+      { fp, camera } = withGame(jolt);
+    fp.update();
+    expect(camera.position.y).toBeCloseTo(2 + EYE_M);
+    jolt.x = 0.1;
+    jolt.y = -0.05;
+    fp.update();
+    expect(camera.position.x).toBeCloseTo(0.1);
+    expect(camera.position.y).toBeCloseTo(2 + EYE_M - 0.05);
+  });
+});
 
 describe('FirstPerson.zoom', () => {
   it('stays on through a pinch whose fingers jitter a hair outward and back', () => {

@@ -351,6 +351,7 @@ export class Pickadoll {
   private holstered = true;
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
+  private wasAiming = false; // aiming last frame: a new aim starts where you look
   private ready = false;
   private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
   private sittingIn: RenderedCar | null = null; // the car you sit in this frame, which the aim and your blasts pass by
@@ -832,8 +833,12 @@ export class Pickadoll {
     else if (!this.trigger.held) this.isTriggerSpent = false;
     const pulling = this.trigger.held && !this.isTriggerSpent;
     // going over to the shoulder: the crosshair moves to the middle of the screen with the camera
-    if (aiming && this.aimK === 0)
+    const fp = this.g.firstPerson;
+    // in first person a new aim starts at the view's tilt even while the last one eases out: you looked on from it since
+    if (aiming && !this.wasAiming && fp?.on) this.aimPitch = fp.pitch;
+    else if (aiming && this.aimK === 0)
       this.aimPitch = clamp(Math.asin(this.line.dy), -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD); // keep looking where you looked
+    this.wasAiming = aiming;
     this.aimK = this.g.calmMotion.matches
       ? aiming
         ? 1
@@ -844,7 +849,6 @@ export class Pickadoll {
       this.crossY = crossY;
       this.crosshair.style.top = 50 - crossY * 50 + '%';
     }
-    const fp = this.g.firstPerson;
     if (aiming && fp?.on) fp.pitch = this.aimPitch; // first person goes on from where the aim looked
     if (aiming) {
       player.h = view.camYaw; // you face where you aim, and walk sideways
