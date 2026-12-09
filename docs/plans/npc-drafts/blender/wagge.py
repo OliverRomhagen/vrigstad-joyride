@@ -154,7 +154,7 @@ box('nose', (0.032, 0.062, 0.04), (0.016, 1.775, 0.122), SKIN, rot=(-0.25, 0, 0.
 for s in (-1, 1):
     sphere('ear', 0.026, (0.01 + s * 0.1, 1.775, 0.0), (0.45, 1.1, 0.8), SKIN, (8, 6))
     lens = sphere('lens', 0.035, (0.01 + s * 0.042, 1.795, 0.112), (1.05, 0.82, 0.32), LENS_CRACKED if s > 0 else LENS, (10, 6))
-    lens.rotation_euler = (0, 0, s * 0.18)
+    lens.rotation_euler = (0, s * 0.18, 0)  # tilted in the face plane into a teardrop, as box() turns a roll
     box('sideburn', (0.02, 0.075, 0.035), (0.01 + s * 0.092, 1.76, 0.04), HAIR)
 box('bridge', (0.15, 0.008, 0.01), (0.01, 1.82, 0.12), CHROME)
 box('brow', (0.05, 0.014, 0.02), (-0.032, 1.838, 0.113), HAIR, rot=(0, 0, 0.12))

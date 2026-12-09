@@ -1,6 +1,6 @@
-# What the people modelled in Blender for the gritty look share (wagge.py, epa_girl.py): their paints, the stick
-# figure the Skin modifier grows a body from (and makes the skeleton of), the simple solids, metaballs, and the
-# export. Not decided, not in the game.
+# What the people modelled in Blender for the gritty look share (wagge.py, conny.py, epa_girl.py, epa_kid.py): their
+# paints, the stick figure the Skin modifier grows a body from (and makes the skeleton of), the simple solids,
+# metaballs, and the export. Not decided, not in the game.
 #
 # Every face is painted in its corners with a paint's number in COLOR_0's red (number / 255), and the paints
 # themselves (colour, shade, grime, gloss, scratches, grain, mud, stain) go in the object's extras (its node in the
