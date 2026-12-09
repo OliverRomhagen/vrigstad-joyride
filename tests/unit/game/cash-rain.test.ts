@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CashRain, GAWK_LINES, RAIN_LINES } from '../../../src/game/cash-rain';
-import { RAIN_KR } from '../../../src/game/economy';
-import { newGameState } from '../../../src/game/state';
+import { CashRain, GAWK_LINES, RAIN_LINES } from '#game/cash-rain';
+import { RAIN_KR } from '#game/economy';
+import { newGameState } from '#game/state';
 
 function rain(o: { kr?: number; seen?: boolean; calm?: boolean; menuOpen?: boolean; lyingLow?: boolean } = {}) {
   const game = { ...newGameState(), started: true },

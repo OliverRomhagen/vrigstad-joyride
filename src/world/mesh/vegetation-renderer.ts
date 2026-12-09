@@ -1,11 +1,11 @@
 // Draws the town trees and bank greenery (#250 §9) in square chunks, one level of detail per chunk: near and medium as
 // one InstancedMesh per model, far as one merged mesh, so a distant chunk is a single draw call whatever it holds.
 // Instances are written once; a frame only flips each chunk's `visible` flags. Only near and medium cast shadows.
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { hash01 } from '../random';
-import { TEMPLATES, type TreeArchetype, type VegetationPlacement, type VegetationPriority } from '../vegetation';
-import type { VegetationColour } from '../vegetation-palette';
+import { hash01 } from '#world/random';
+import { TEMPLATES, type TreeArchetype, type VegetationPlacement, type VegetationPriority } from '#world/vegetation';
+import type { VegetationColour } from '#world/vegetation-palette';
 import { DetailLevel, vegetationModel } from './tree-models';
 
 export const VegetationQuality = { LOW: 'low', MEDIUM: 'medium', HIGH: 'high' } as const;

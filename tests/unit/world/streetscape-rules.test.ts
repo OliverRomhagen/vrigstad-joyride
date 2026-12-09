@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '../../../src/world/buildings';
+import { BuildingIndex } from '#world/buildings';
 import {
   type Building,
   LandUse,
@@ -10,15 +10,15 @@ import {
   StreetParking,
   Surface,
   type WorldData,
-} from '../../../src/world/data';
-import { RoadNetwork } from '../../../src/world/roads';
+} from '#world/data';
+import { RoadNetwork } from '#world/roads';
 import {
   classifyStreetscape,
   SIDEWALK_CENTRE_M,
   SIDEWALK_RESIDENTIAL_M,
   sideSpecOf,
   VERGE_M,
-} from '../../../src/world/streetscape-rules';
+} from '#world/streetscape-rules';
 import { centred, makeWorld, square } from './fixture';
 
 const flat = { heightAt: () => 0 };

@@ -3,7 +3,7 @@
 // Browser only: import it on demand, from an attachment.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { gameLights, SUN_DIR, setUpRenderer } from '#game/render/stage';
+import { gameLights, pixelRatio, SUN_DIR, setUpRenderer } from '#game/render/stage';
 // importing three-legacy turns colour management off, as the game's colours expect
 import { col } from '#world/three-legacy';
 
@@ -58,7 +58,7 @@ export class Stage {
     view: { fov: number; near: number; far: number },
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: !this.coarse, alpha: true });
-    setUpRenderer(this.renderer, this.coarse);
+    setUpRenderer(this.renderer, pixelRatio(this.coarse, devicePixelRatio));
     host.append(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(view.fov, 1, view.near, view.far);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
