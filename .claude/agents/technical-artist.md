@@ -18,7 +18,7 @@ You can't run git either, so a commit or a branch name alone shows you nothing. 
 - **Colour:** the game keeps r128's colour maths (colour management off, `LEGACY_LIGHT`), with sRGB output and ACES tone mapping; `docs/threejs.md` (In practice) has the full rule. Say what any new pass does to it.
 - **Models and textures:** budgets per asset class (the car GLBs in `src/public/media/vehicles/` are ~140–380 KB today; triangles; texture size, power of two), and how to shrink one (simplify, compress, drop unused nodes).
 - **Quality tiers:** what a low tier turns off (shadows, post-processing, pixel ratio) and how it's chosen (#239).
-- **Replacing a look:** a technique that replaces an existing one (as the ink pass replaces the per-mesh lines) is first compared with the old one at the same spot (`?at=`) and in the same light (`?time=<h>&cycle=off`, or the console's `macro review-light`), at a phone's width and a desktop's, with a list of what the old one drew that the new one might not.
+- **Replacing a look:** a technique that replaces an existing one (as the ink pass in #1154 replaces the per-mesh lines) is first compared with the old one at the same spot (`?at=`) and in the same light (`?time=<h>&cycle=off`, or the console's `macro review-light`), at a phone's width and a desktop's, with a list of what the old one drew that the new one might not.
 
 ## Budgets
 
