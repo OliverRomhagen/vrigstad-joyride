@@ -1,4 +1,4 @@
-// The stylised water (water-material.ts) ported to TSL for the WebGPU spike (?lab=webgpu, #57), line for line from its
+// The stylised water (water-material.ts) ported to TSL for the WebGPU renderer (#57), line for line from its
 // GLSL patch. A Lambert node material, so fog, shadows and the lights work as on the GLSL one: its colour is the bands
 // and ripples, and the tint at grazing angles and the glints are added to the lit colour before fog, where the patch
 // adds them. The uniforms stay the WaterMaterial's own, read once a frame, so its tick, toon and setColours still apply.

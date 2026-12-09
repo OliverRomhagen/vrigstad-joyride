@@ -1,9 +1,9 @@
 // Pedestrians: walk the streets and footpaths, now and then stop for a while.
 // Moved from src/game/main.ts (#177); main.ts passes in what the pedestrians read from the rest of the game.
-import type * as THREE from 'three';
 import type { BuildingIndex } from '#world/buildings';
 import type { Label } from '#world/data';
 import { wrap } from '#world/math';
+import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 
@@ -21,9 +21,25 @@ const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55'
   PANTS = ['#3a3a3a', '#2b3a55', '#4a4038', '#5a6470', '#23272b'],
   HAIR = ['#5a4632', '#2a2320', '#c9a560', '#8a8580', '#7a3f22'];
 
+// Knock someone over with your car (the ragdolls decide what counts) and they come after you once they're up: run you
+// down on foot and shove you. Calmed down, they run back to their path as after getting up (lost).
+export const MAD_S = 20; // how long they stay angry once they're up after the last hit (s)
+const MAD_RUN_MS = 5.5; // their chase speed (m/s): faster than your walk (4.6), slower than your sprint (8)
+export const MAD_GIVE_UP_M = 60; // they give up when you get this far away
+const SHOVE_REACH_M = 1.1,
+  SHOVE_PUSH_M = 1.6,
+  SHOVE_COOL_S = 1.5; // on foot within reach: pushes you this far, then waits this long before the next shove
+export const SHOVE_HP = 5; // health a shove takes
+export const MAD_SHOUT_GAP_S = 6; // the crowd shouts after a knock-down at most this often (s): a car through a group gets one shout, not a queue of them
+const MAD_LINES = [
+    '”Aj! Va fan gör du?!”',
+    '”Hörru! Kör du på folk, din dåre?!”',
+    '”Kom hit, så ska du få se!”',
+    '”Ja ska ta dej, din fähund!”',
+  ],
+  SHOVE_LINES = ['”Ta dä, din bilbuse!”', '”Där fick du!”', '”Lär dej köra, för fan!”'];
+
 type Point = { x: number; z: number };
-/** A person's mesh, as personParts in src/game/render/models.ts builds it. */
-export type PersonMesh = THREE.Object3D & { legs: THREE.Object3D[] };
 /** Where a pedestrian is on the walk graph: road ri, from vertex a towards a + dir, t metres along; the same shape as a car's. */
 export interface Npc extends Point {
   ri: number;
@@ -38,9 +54,10 @@ export interface Npc extends Point {
   phase: number;
   first: boolean;
   gawk: number; // s left staring at the player
+  mad: number; // s left chasing the player
+  cool: number; // s until they can shove again
   look: Look;
-  scale: number; // their size: 1 is the standard person
-  mesh: PersonMesh;
+  scale: number; // their size: 1 is the standard person; drawn by render/pedestrian-meshes.ts, which owns their model
   down?: boolean; // knocked over: the ragdolls (src/game/ragdolls.ts) move them until they clear this
   lost?: number; // back on their feet off their path: they run back to it rather than snap, for at most this many more seconds
 }
@@ -53,7 +70,6 @@ export interface Look {
 
 /** What the pedestrians read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface CrowdDeps {
-  scene: THREE.Scene;
   roads: Pick<RoadNetwork, 'lines' | 'grid'>;
   buildings: Pick<BuildingIndex, 'footprints' | 'collide'>;
   labels: readonly Label[];
@@ -62,14 +78,21 @@ export interface CrowdDeps {
   coarse: boolean; // touch screen: fewer pedestrians
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
-  personParts(shirt: string, pants: string, hair: string): PersonMesh;
   /** moves a walker on to the next segment at a junction of `graph` */
   advance(n: Npc, graph: Map<string, number[]>): void;
   cars: readonly CarBody[];
   /** a car drives into n: true takes n out of the crowd's hands (n.down) instead of pushing them aside. Unset, everyone is pushed. */
   readonly hit?: ((n: Npc, car: Point) => boolean) | null;
-  readonly player: Point;
+  readonly player: Point; // angry pedestrians run at it
   readonly inCar: boolean;
+  /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
+  readonly outOfReach: boolean;
+  toast(msg: string): void;
+  /** shows a line once the toast on screen has cleared: the shout after a knock-down waits for the police line it would cover */
+  sayLater(line: string): void;
+  /** an angry pedestrian pushes the player (dx, dz) metres and takes hp health; the game keeps the player out of walls,
+   * and false is a player it can't reach: up on a car's roof or in the air */
+  shove(dx: number, dz: number, hp: number): boolean;
 }
 
 /** The pedestrians around the player: a crowd as busy as the area, walking the streets and paths. */
@@ -87,6 +110,8 @@ export class Crowd {
   private npcT = 0; // s until the next spawn check
   private npcX = 1e9; // where the player was at the last spawn check (m)
   private npcZ = 1e9;
+  private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
+  private shoutT = 0; // s until someone knocked down can shout again
 
   constructor(g: CrowdDeps) {
     this.g = g;
@@ -141,7 +166,7 @@ export class Crowd {
   }
 
   private spawn(T: Point, minD: number) {
-    const { rnd, pick, scene } = this.g,
+    const { rnd, pick } = this.g,
       { R } = this;
     for (let t = 0; t < 12; t++) {
       const ang = rnd() * Math.PI * 2,
@@ -169,28 +194,33 @@ export class Crowd {
         phase: 0,
         first: true,
         gawk: 0,
+        mad: 0,
+        cool: 0,
         scale: 1,
-        ...this.dress(pick(SHIRTS), pick(PANTS), pick(HAIR)),
+        look: { shirt: pick(SHIRTS), pants: pick(PANTS), hair: pick(HAIR) },
       };
       n.scale = 0.92 + rnd() * 0.14;
-      n.mesh.scale.setScalar(n.scale);
-      scene.add(n.mesh);
       this.npcs.push(n);
       return;
     }
   }
 
-  private dress(shirt: string, pants: string, hair: string) {
-    return { look: { shirt, pants, hair }, mesh: this.g.personParts(shirt, pants, hair) };
+  private line(lines: readonly string[]): string {
+    return lines[Math.floor(this.lineRnd() * lines.length)];
   }
 
   private updateNpc(n: Npc, dt: number) {
     if (n.down) return;
-    const { rnd, advance, cars, hit, player, inCar, walkOffset } = this.g,
+    const { rnd, advance, cars, hit, player, inCar, outOfReach, walkOffset, toast, sayLater, shove } = this.g,
       { R } = this;
-    const d0 = this.densAt(n.x, n.z);
+    const d0 = this.densAt(n.x, n.z),
+      mad = n.mad > 0;
     if (n.gawk > 0) n.gawk -= dt;
-    if (n.idle > 0) {
+    if (mad) {
+      // chasing: their place on the path waits for them
+      n.mad -= dt;
+      n.cool -= dt;
+    } else if (n.idle > 0) {
       n.idle -= dt;
       n.phase *= 0.8;
     } else {
@@ -220,7 +250,28 @@ export class Crowd {
       pz = A[1] + dz * n.t + dx * off;
     let rx = 0,
       rz = 0;
-    if (n.lost) {
+    if (mad) {
+      const ex = player.x - n.x,
+        ez = player.z - n.z,
+        d = Math.hypot(ex, ez);
+      if (d > MAD_GIVE_UP_M || outOfReach) n.mad = 0;
+      // in a car you're out of their hands: they wait where they are, glaring, rather than run into it (and get knocked down again)
+      else if (d > SHOVE_REACH_M && !inCar) {
+        const run = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt),
+          s = run / d;
+        n.x += ex * s;
+        n.z += ez * s;
+        n.phase += run * 2.1;
+      } else {
+        n.phase *= 0.8; // standing in reach, or waiting you out in your car: the legs settle, as when idle
+        if (!inCar && n.cool <= 0 && d > 0.01) {
+          n.cool = SHOVE_COOL_S;
+          if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(this.line(SHOVE_LINES));
+        }
+      }
+      // a chase can take them far from their place on the path: time enough to run all the way back, as after getting up
+      if (n.mad <= 0) n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
+    } else if (n.lost) {
       const ex = px - n.x,
         ez = pz - n.z,
         d = Math.hypot(ex, ez),
@@ -250,6 +301,12 @@ export class Crowd {
         apart = bodyRadius(c) + PERSON_RADIUS_M;
       if (d < apart && d > 0.01) {
         if (hit?.(n, c)) {
+          // knocked over by your car: angry once they're up (another hit starts the time again)
+          if (n.mad <= 0 && this.shoutT <= 0) {
+            sayLater(this.line(MAD_LINES));
+            this.shoutT = MAD_SHOUT_GAP_S;
+          }
+          n.mad = MAD_S;
           n.down = true;
           return;
         }
@@ -267,25 +324,28 @@ export class Crowd {
       }
     }
     this.collide(n, 0.35);
-    // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking
+    // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking;
+    // angry: glare at the player
     const ph = Math.hypot(player.x - n.x, player.z - n.z),
       want =
-        rx || rz
-          ? Math.atan2(rx, -rz)
-          : n.idle > 0
-            ? ph < 8 || n.gawk > 0
-              ? Math.atan2(player.x - n.x, -(player.z - n.z))
-              : n.h
-            : Math.atan2(dx, -dz);
+        n.mad > 0
+          ? Math.atan2(player.x - n.x, -(player.z - n.z))
+          : rx || rz
+            ? Math.atan2(rx, -rz)
+            : n.idle > 0
+              ? ph < 8 || n.gawk > 0
+                ? Math.atan2(player.x - n.x, -(player.z - n.z))
+                : n.h
+              : Math.atan2(dx, -dz);
     n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
     n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
   }
 
-  /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up. True when anyone saw. */
+  /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up, and anyone angry is already after you. True when anyone saw. */
   stare(o: Point, r: number, s: number) {
     let seen = false;
     for (const n of this.npcs)
-      if (!n.down && Math.hypot(n.x - o.x, n.z - o.z) < r) {
+      if (!n.down && n.mad <= 0 && Math.hypot(n.x - o.x, n.z - o.z) < r) {
         n.gawk = s;
         n.idle = Math.max(n.idle, s);
         seen = true;
@@ -295,19 +355,16 @@ export class Crowd {
 
   /** Keeps a crowd around the player that matches how busy the area is, refilling everything after a teleport, and moves everyone; T is where the player (or their car) is. */
   update(T: Point, dt: number) {
-    const { npcs } = this,
-      { scene } = this.g;
+    const { npcs } = this;
     this.npcT -= dt;
+    this.shoutT -= dt;
     if (this.npcT <= 0) {
       this.npcT = 0.4;
       const jump = Math.hypot(T.x - this.npcX, T.z - this.npcZ) > 120;
       this.npcX = T.x;
       this.npcZ = T.z;
       for (let i = npcs.length - 1; i >= 0; i--)
-        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) {
-          scene.remove(npcs[i].mesh);
-          npcs.splice(i, 1);
-        }
+        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) npcs.splice(i, 1);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
       const want = Math.round(this.max * Math.min(1, (s / 81) * 2.2));

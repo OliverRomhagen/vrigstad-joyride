@@ -30,11 +30,12 @@ export interface TestHookDeps {
   health: Health;
   cars: readonly Car[];
   labs: readonly string[]; // the lab experiments switched on
+  readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
-  readonly webgpu: GpuBackend | null; // ?lab=webgpu once its renderer has started: 'webgpu' or 'webgl2', the backend it draws on
+  readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly stars: number;
   readonly cats: number;
@@ -59,7 +60,8 @@ export interface TestHookDeps {
     layout: readonly Pick<Plot, 'driveway'>[];
     runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[];
     draw: { meshes: readonly unknown[]; triangles: number };
-    /** the boundaries are built after the first frame: until then they are empty */
+    drives: { meshes: readonly unknown[]; triangles: number };
+    /** the boundaries and the paving are built after the first frame: until then they are empty */
     ready: boolean;
     ms: number;
   };
@@ -90,6 +92,7 @@ export interface TestHookDeps {
   readonly fps: boolean; // the console's frame times show
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
     readonly dark: number;
@@ -127,7 +130,7 @@ export function installTestHook(g: TestHookDeps) {
     };
   }
   function plotsState() {
-    const { layout, runs, draw, ready, ms } = g.plots;
+    const { layout, runs, draw, drives, ready, ms } = g.plots;
     const boundaryM = [0, 0, 0, 0, 0];
     for (const r of runs)
       for (let i = 2; i < r.p.length; i += 2)
@@ -147,6 +150,8 @@ export function installTestHook(g: TestHookDeps) {
         mesh: metres(BoundaryKind.MESH),
       },
       meshes: draw.meshes.length,
+      drivewayMeshes: drives.meshes.length,
+      drivewayTriangles: drives.triangles,
       triangles: draw.triangles,
       buildMs: Math.round(ms),
       ready,
@@ -243,6 +248,7 @@ export function installTestHook(g: TestHookDeps) {
         displayCar = g.displayCar;
       return {
         started: game.started,
+        mapOpen: g.mapOpen,
         paused: game.paused,
         lab: g.labs,
         cockpit: g.cockpit,
@@ -313,6 +319,7 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,
           dark: g.lights.dark,

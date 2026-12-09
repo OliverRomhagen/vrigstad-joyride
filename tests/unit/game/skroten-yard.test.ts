@@ -16,9 +16,8 @@ import {
   worldToYard,
   YARD,
   YARD_CAR_MODELS,
-  type YardCar,
+  YARD_GATE,
   type YardSolid,
-  yardFloorAt,
   yardLayout,
   yardToWorld,
 } from '#game/skroten-yard';
@@ -27,14 +26,9 @@ import { BuildingKind } from '#world/data';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { makeWorld } from '../world/fixture';
 
-// the hall that becomes the workshop, as data/vrigstad.json has it, among two other buildings
-const HALL = [
-  922.7, 73.4, 932.3, 73.5, 932.2, 79.0, 967.3, 79.5, 967.2, 90.2, 961.5, 90.1, 961.5, 94.4, 956.1, 94.4, 956.0, 98.7,
-  931.7, 98.4, 931.7, 92.2, 922.5, 92.1,
-];
-// and the long carport behind the yard
-const CARPORT = [890.7, 134.5, 890.3, 113.0, 934.9, 112.0, 935.3, 133.6];
-const FOOTPRINTS = [{ p: [0, 0, 10, 0, 10, 10, 0, 10] }, { p: HALL }, { p: CARPORT }];
+// the treatment plant's hall, whose front becomes the workshop, as data/vrigstad.json has it, after another building
+const HALL = [-503.0, 1003.8, -493.1, 995.7, -465.0, 1029.9, -474.8, 1038.0];
+const FOOTPRINTS = [{ p: [0, 0, 10, 0, 10, 10, 0, 10] }, { p: HALL }];
 const CAR_R_M = 1.5; // a car's collision radius (cars.ts)
 
 // how far the world point (x, z) is from the nearest outline you collide with; 0 inside one
@@ -81,7 +75,8 @@ describe('Skroten yard', () => {
       b = yardToWorld(0, 10);
     expect(Math.hypot(a.x - o.x, a.z - o.z)).toBeCloseTo(10, 2);
     expect(Math.hypot(b.x - o.x, b.z - o.z)).toBeCloseTo(10, 2);
-    expect(b.z).toBeGreaterThan(o.z); // into the yard is southwards, away from Stockarydsvägen
+    expect(b.z).toBeLessThan(o.z); // into the yard is north-westwards, away from the road
+    expect(b.x).toBeLessThan(o.x);
     const back = worldToYard(yardToWorld(-12, 30).x, yardToWorld(-12, 30).z);
     expect(back.u).toBeCloseTo(-12, 2);
     expect(back.v).toBeCloseTo(30, 2);
@@ -120,24 +115,38 @@ describe('Skroten yard', () => {
         passable: y.passable,
       });
     expect(w.castRay(-20, 2, 5, 1, 0, 0, 40)).toBeCloseTo(20, 2); // the house, first in data.b, keeps its walls
-    expect(w.castRay(900, 2, 88, 1, 0, 0, 40)).toBeNull(); // into the hall through its west wall
-    expect(w.castRay(870, 2, 123, 1, 0, 0, 30)).toBeNull(); // into the carport through its west end
+    expect(w.castRay(-520, 2, 1017, 1, 0, 0, 60)).toBeNull(); // across the hall, through the workshop
+    expect(w.castRay(-520, 2, 1001, 1, 0, 0, 60)).toBeNull(); // and through its back, which is yard now
     w.dispose();
   });
 
   it('opens the yard onto the workshop, whose hall stops colliding as a block and gets walls with a door instead', () => {
     const y = yardLayout(FOOTPRINTS);
-    expect(y.passable).toEqual([1, 2]);
-    expect(worldToYard(SKROT_HALL.x, SKROT_HALL.z).u).toBeGreaterThan(YARD.uMax);
+    expect(y.passable).toEqual([1]);
+    expect(pointInPolygon(HALL, SKROT_HALL.x, SKROT_HALL.z)).toBe(true);
     const ws = y.workshop!;
     expect(ws.doorTo - ws.doorFrom).toBeCloseTo(WORKSHOP_DOOR.w);
-    expect(ws.doorWall.nx).toBeLessThan(-0.9); // the west wall, facing the yard
+    const out = { u: 0, v: 0 };
+    worldToYard(YARD_GATE.x + ws.doorWall.nx, YARD_GATE.z + ws.doorWall.nz, out);
+    expect(out.v).toBeLessThan(-0.99); // the end facing the road
+    // the hall's front, 25 m deep, inside the hall and inside the fence
+    expect(ws.walls.map(w => Math.round(w.len)).sort((a, b) => a - b)).toEqual([13, 13, 25, 25]);
+    const o = ws.outline,
+      cx = (o[0]! + o[2]! + o[4]! + o[6]!) / 4,
+      cz = (o[1]! + o[3]! + o[5]! + o[7]!) / 4;
+    for (let i = 0; i < o.length; i += 2) {
+      const x = o[i]!,
+        z = o[i + 1]!,
+        d = Math.hypot(cx - x, cz - z); // each corner pulled 10 cm towards the middle, off the hall's own walls
+      expect(pointInPolygon(HALL, x + ((cx - x) / d) * 0.1, z + ((cz - z) / d) * 0.1), `corner ${x}, ${z}`).toBe(true);
+      expect(inYard(y, x, z)).toBe(true);
+    }
     // no fence between the yard and the door: a car fits through it
     const mid = (ws.doorFrom + ws.doorTo) / 2,
       dx = ws.doorWall.x0 + ws.doorWall.ux * mid,
       dz = ws.doorWall.z0 + ws.doorWall.uz * mid;
     expect(clearanceXZ(y.outlines, dx, dz)).toBeGreaterThan(CAR_R_M);
-    expect(pointInPolygon(HALL, dx + 1, dz)).toBe(true);
+    expect(pointInPolygon(HALL, dx - ws.doorWall.nx, dz - ws.doorWall.nz)).toBe(true); // a metre in from it is in the hall
   });
 
   it('keeps a clear way from the ring to the door and on in to the bay between the lift posts', () => {
@@ -160,7 +169,28 @@ describe('Skroten yard', () => {
     expect(ws.props.filter(p => p.kind === 'post')).toHaveLength(2);
   });
 
-  it('knows what is in the yard: inside the fence, the workshop and the carport, not the road or the ground outside', () => {
+  it("hangs the tool board on the back wall and puts the people's door on the gate side, whichever way the outline runs", () => {
+    const reversed: number[] = [];
+    for (let i = HALL.length - 2; i >= 0; i -= 2) reversed.push(HALL[i]!, HALL[i + 1]!);
+    for (const hall of [HALL, reversed]) {
+      const ws = yardLayout([{ p: hall }]).workshop!,
+        bench = ws.props.find(p => p.kind === 'bench')!,
+        // the bench's local -z, where its tool board is, from the yard's frame (u, v) into the world
+        o = yardToWorld(0, 0),
+        b = yardToWorld(-Math.sin(bench.turn), -Math.cos(bench.turn));
+      expect((b.x - o.x) * ws.bay.inX + (b.z - o.z) * ws.bay.inZ, 'board towards the back wall').toBeGreaterThan(0.99);
+      const toGate = (s: number) =>
+        Math.hypot(
+          ws.doorWall.x0 + ws.doorWall.ux * s - YARD_GATE.x,
+          ws.doorWall.z0 + ws.doorWall.uz * s - YARD_GATE.z,
+        );
+      expect(toGate(ws.peopleDoor), "people's door nearer the gate").toBeLessThan(
+        toGate((ws.doorFrom + ws.doorTo) / 2) - 2,
+      );
+    }
+  });
+
+  it('knows what is in the yard: inside the fence, the workshop too, not the road or the ground outside', () => {
     for (const layout of [yardLayout(FOOTPRINTS), yardLayout([{ p: HALL }]), yardLayout([])]) {
       const at = (u: number, v: number) => {
         const { x, z } = yardToWorld(u, v);
@@ -176,8 +206,9 @@ describe('Skroten yard', () => {
     const full = yardLayout(FOOTPRINTS),
       { bay } = full.workshop!;
     expect(inYard(full, bay.x, bay.z)).toBe(true); // on the lift
-    expect(inYard(full, 913, 123)).toBe(true); // under the carport
-    expect(inYard(full, 1000, 88)).toBe(false); // past the hall
+    expect(inYard(full, -497, 1001)).toBe(true); // behind the workshop, where the hall went on
+    const past = yardToWorld(YARD.uMax + 1, 20);
+    expect(inYard(full, past.x, past.z)).toBe(false); // past the plot's far side
   });
 
   it('stands every solid up from the ground: the fence a panel at a time on a slope, the hall to one level top, tyres below a person', () => {
@@ -207,62 +238,50 @@ describe('Skroten yard', () => {
     expect(Math.min(...y.solids.flatMap(above))).toBeLessThan(1); // a stack of three tyres
   });
 
-  it('closes the fence at uMax without the hall', () => {
+  it('builds no workshop without the hall, and fences the same plot', () => {
     const y = yardLayout([]);
     expect(y.workshop).toBeNull();
     expect(y.passable).toEqual([]);
     expect(Math.max(...y.fence.flatMap(f => [f.u0, f.u1]))).toBe(YARD.uMax);
   });
 
-  it('keeps a hall with no wall facing the yard solid, since it gets no walls of its own', () => {
-    const diamond = [935, 88, 945, 78, 955, 88, 945, 98], // every wall at 45°, so none faces back along u
-      y = yardLayout([{ p: [0, 0, 10, 0, 10, 10, 0, 10] }, { p: diamond }, { p: CARPORT }]);
+  it('keeps a hall with no wall facing the road solid, since it gets no walls of its own', () => {
+    // every wall at 45° to the yard's frame, so none faces the road
+    const c = worldToYard(SKROT_HALL.x, SKROT_HALL.z),
+      diamond = [
+        [7, 0],
+        [0, 7],
+        [-7, 0],
+        [0, -7],
+      ].flatMap(([du, dv]) => {
+        const p = yardToWorld(c.u + du!, c.v + dv!);
+        return [p.x, p.z];
+      }),
+      y = yardLayout([{ p: [0, 0, 10, 0, 10, 10, 0, 10] }, { p: diamond }]);
     expect(y.workshop).toBeNull();
-    expect(y.passable).toEqual([2]); // the carport only
-  });
-
-  it('opens the yard onto the carport: a car drives from the ring into an empty bay between its posts', () => {
-    const y = yardLayout(FOOTPRINTS),
-      cp = y.carport!;
-    expect(cp.posts).toHaveLength(7);
-    expect(cp.front.nz).toBeLessThan(-0.9); // open to the north, towards the yard and the road
-    const ring = yardToWorld(RING_UV.u, RING_UV.v),
-      s = cp.front.len * (2.5 / 6), // the third bay, left empty
-      mouth = {
-        x: cp.front.x0 + cp.front.ux * s + cp.front.nx * 3,
-        z: cp.front.z0 + cp.front.uz * s + cp.front.nz * 3,
-      },
-      inside = { x: mouth.x - cp.front.nx * 9, z: mouth.z - cp.front.nz * 9 };
-    for (const [a, b] of [
-      [ring, mouth],
-      [mouth, inside],
-    ] as const)
-      for (let t = 0.1; t <= 1; t += 0.05) {
-        const x = a.x + (b.x - a.x) * t,
-          z = a.z + (b.z - a.z) * t;
-        expect(clearanceXZ(y.outlines, x, z), `at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(CAR_R_M);
-      }
-    const inCarport = (w: YardCar) => pointInPolygon(CARPORT, yardToWorld(w.u, w.v).x, yardToWorld(w.u, w.v).z);
-    expect(y.forSale.filter(inCarport).filter(w => w.model !== 'traktor')).toHaveLength(4); // cars for sale
-    expect(y.forSale.filter(inCarport).filter(w => w.model === 'traktor')).toHaveLength(1); // and the green tractor
-    expect(y.yardCars.filter(inCarport)).toEqual([]);
+    expect(y.passable).toEqual([]);
   });
 
   it('gives the workshop an even floor clear of bumpy, rising ground, with a ramp from the door down to the yard', () => {
-    const ground = (x: number, z: number) => 0.09 * (x - 900) + 0.3 * Math.sin(x / 7) * Math.cos(z / 5), // rises east, bumpy
+    const ground = (x: number, z: number) => 0.09 * (x + 500) + 0.3 * Math.sin(x / 7) * Math.cos(z / 5), // rises east, bumpy
       ws = yardLayout(FOOTPRINTS, ground).workshop!,
       floor = (x: number, z: number) => floorAt(ws, x, z, ground);
-    for (let x = 923; x < 967; x += 1.3)
-      for (let z = 74; z < 98; z += 1.3) {
-        const f = floor(x, z);
-        if (f === null) continue; // outside the outline's notches
+    let inside = 0;
+    for (let x = ws.bounds.x0; x < ws.bounds.x1; x += 1.3)
+      for (let z = ws.bounds.z0; z < ws.bounds.z1; z += 1.3) {
+        if (!pointInPolygon(ws.outline as number[], x, z)) continue; // the bounds are a box round a turned rectangle
+        const f = floor(x, z)!;
+        inside++;
         expect(f).toBeGreaterThanOrEqual(ground(x, z));
         expect(f - ground(x, z)).toBeLessThan(1); // just clear of it, not a plinth
       }
+    expect(inside).toBeGreaterThan(100);
     // even: halfway between two points, the floor is halfway between their heights
-    const a = floor(930, 85)!,
-      b = floor(950, 90)!;
-    expect(floor(940, 87.5)).toBeCloseTo((a + b) / 2, 6);
+    const { bay } = ws,
+      far = { x: bay.x + bay.inX * 12, z: bay.z + bay.inZ * 12 },
+      a = floor(bay.x, bay.z)!,
+      b = floor(far.x, far.z)!;
+    expect(floor((bay.x + far.x) / 2, (bay.z + far.z) / 2)).toBeCloseTo((a + b) / 2, 6);
     // the ramp: from the sill to the yard's ground over RAMP_M, nothing past it or beside the door
     const w = ws.doorWall,
       mid = (ws.doorFrom + ws.doorTo) / 2,
@@ -274,22 +293,78 @@ describe('Skroten yard', () => {
     expect(floor(10, 10)).toBeNull();
   });
 
-  it('keeps the wrecks on the west side and the cars for sale, standing straight, by the workshop and under the carport', () => {
+  it('stands the cars for sale straight, in rows between the ring and the workshop, clear of the way to its door and of the wrecks', () => {
     const y = yardLayout(FOOTPRINTS),
+      ws = y.workshop!,
       wrecks = y.yardCars.filter(c => c.model !== 'traktor'), // the yard's own props are all wrecks; the cars for sale are in forSale
       fresh = y.forSale;
-    expect(fresh.length).toBeGreaterThanOrEqual(8);
+    expect(fresh.length).toBeGreaterThanOrEqual(7);
     expect(fresh.filter(c => c.model === 'traktor')).toHaveLength(1); // the green tractor, the one that still runs
     // in its type's only paint, so Plåt-Pelle offers no respray that its baked-paint model couldn't show
     expect(specFor('traktor').cols).toEqual(fresh.filter(c => c.model === 'traktor').map(c => c.colour));
+    const mid = (ws.doorFrom + ws.doorTo) / 2,
+      door = worldToYard(ws.doorWall.x0 + ws.doorWall.ux * mid, ws.doorWall.z0 + ws.doorWall.uz * mid),
+      wall = Math.min(...[0, 2, 4, 6].map(i => worldToYard(ws.outline[i]!, ws.outline[i + 1]!).u));
     for (const c of fresh) {
       expect(c.tilt).toBe(0);
       expect(c.pitch).toBe(0);
       expect(c.stack).toBe(0);
-      expect(c.u).toBeGreaterThan(0); // east of every wreck
+      expect(c.u).toBeGreaterThan(RING_UV.u + 2); // clear of the drive from the gate to the ring
+      expect(c.u).toBeLessThan(wall - 3); // a car's length short of the workshop's side
+      // the cars for sale are fleet cars, not outlines, so the clear way above doesn't see them: 3 m clear of the line from the ring
+      // to the door, a car's radius each
+      const t = Math.max(
+        0,
+        Math.min(
+          1,
+          ((c.u - RING_UV.u) * (door.u - RING_UV.u) + (c.v - RING_UV.v) * (door.v - RING_UV.v)) /
+            ((door.u - RING_UV.u) ** 2 + (door.v - RING_UV.v) ** 2),
+        ),
+      );
+      expect(
+        Math.hypot(c.u - RING_UV.u - t * (door.u - RING_UV.u), c.v - RING_UV.v - t * (door.v - RING_UV.v)),
+      ).toBeGreaterThan(3);
+      for (const w of wrecks) expect(Math.hypot(w.u - c.u, w.v - c.v)).toBeGreaterThan(5);
     }
-    for (const c of wrecks) expect(c.u).toBeLessThan(0);
     expect(wrecks.some(c => c.tilt !== 0)).toBe(true);
+  });
+
+  it('leaves the front row of cars for sale a clear way out towards the ring, with nothing standing in front of it', () => {
+    const y = yardLayout(FOOTPRINTS),
+      front = Math.min(...y.forSale.map(c => c.v));
+    for (const c of y.forSale.filter(c => c.v === front))
+      for (let v = front - 3; v >= RING_UV.v; v -= 0.5) expect(clearance(y.outlines, c.u, v)).toBeGreaterThan(CAR_R_M);
+  });
+
+  it('hangs the TILL SALU board flat on the workshop wall that faces the cars for sale, between their rows', () => {
+    const y = yardLayout(FOOTPRINTS),
+      sign = y.saleSign!,
+      { x, z } = yardToWorld(sign.u, sign.v);
+    expect(clearanceXZ([y.workshop!.outline as number[]], x, z)).toBeCloseTo(0, 5); // on the wall's middle line
+    expect(Math.sin(sign.turn)).toBeLessThan(-0.95); // its front faces down the yard, towards the lot (-u)
+    const vs = y.forSale.map(c => c.v);
+    expect(sign.v).toBeGreaterThan(Math.min(...vs));
+    expect(sign.v).toBeLessThan(Math.max(...vs));
+    expect(yardLayout([]).saleSign).toBeNull();
+  });
+
+  it('keeps every car, heap and stack of tyres inside the fence and out of the workshop', () => {
+    const y = yardLayout(FOOTPRINTS),
+      ws = y.workshop!,
+      inside = 0.15 + 0.05; // half the fence's thickness, and a little
+    // a heap's solid is two squares, one turned by 45°, which reach r · 0.8 · √2 from its middle
+    for (const h of y.heaps) {
+      const reach = h.r * 0.8 * Math.SQRT2;
+      expect(h.u - reach, `heap at ${h.u}, ${h.v}`).toBeGreaterThan(YARD.uMin + inside);
+      expect(h.u + reach, `heap at ${h.u}, ${h.v}`).toBeLessThan(YARD.uMax - inside);
+      expect(h.v - reach, `heap at ${h.u}, ${h.v}`).toBeGreaterThan(inside);
+      expect(h.v + reach, `heap at ${h.u}, ${h.v}`).toBeLessThan(YARD.depth - inside);
+    }
+    for (const c of [...y.yardCars, ...y.forSale, ...y.heaps, ...y.tyres]) {
+      const { x, z } = yardToWorld(c.u, c.v);
+      expect(inYard(y, x, z), `${c.u}, ${c.v}`).toBe(true);
+      expect(clearanceXZ([ws.outline as number[]], x, z), `${c.u}, ${c.v}`).toBeGreaterThan(1);
+    }
   });
 
   it('has one broken tractor, leaning, with its wheel on the ground beside it', () => {
@@ -298,26 +373,6 @@ describe('Skroten yard', () => {
     expect(broken).toHaveLength(1);
     expect(broken[0]!.tilt).not.toBe(0);
     expect(Math.hypot(y.looseWheel!.u - broken[0]!.u, y.looseWheel!.v - broken[0]!.v)).toBeLessThan(3.5);
-  });
-
-  it('gives the carport an even floor too, with a ramp along its whole open front', () => {
-    const ground = (x: number, z: number) => 0.06 * (x - 890) + 0.2 * Math.sin(z / 3),
-      y = yardLayout(FOOTPRINTS, ground),
-      cp = y.carport!,
-      f = cp.front;
-    for (let x = 892; x < 934; x += 2.1)
-      for (let z = 114; z < 133; z += 2.1) {
-        const h = yardFloorAt(y, x, z, ground);
-        expect(h).not.toBeNull();
-        expect(h!).toBeGreaterThanOrEqual(ground(x, z));
-      }
-    // the ramp reaches the yard's ground at both ends of the front, and in the middle
-    for (const s of [0.5, f.len / 2, f.len - 0.5]) {
-      const x = f.x0 + f.ux * s + f.nx * (RAMP_M - 0.001),
-        z = f.z0 + f.uz * s + f.nz * (RAMP_M - 0.001);
-      expect(floorAt(cp, x, z, ground)).toBeCloseTo(ground(x, z), 2);
-    }
-    expect(yardFloorAt(y, 860, 70, ground)).toBeNull(); // the yard itself is just ground
   });
 
   it('stands an oil drum and a stack of tyres inside the workshop, against its walls', () => {

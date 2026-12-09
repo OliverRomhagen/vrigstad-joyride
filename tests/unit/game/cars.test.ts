@@ -8,6 +8,7 @@ import {
   Fleet,
   NO_FLAT,
   newCar,
+  PARK_HALF_LENGTH_M,
   registerFlatTyreCommand,
   type TrafficCar,
   TURBO_AT,
@@ -19,10 +20,10 @@ import { WHEEL_NODES } from '#game/render/vehicle-registry';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
-import { BuildingKind, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
 import { makeRnd } from '#world/random';
-import { RoadNetwork } from '#world/roads';
+import { nodeKey, RoadNetwork } from '#world/roads';
 import { Water } from '#world/water';
 import { centred, makeWorld, square } from '../world/fixture';
 
@@ -408,6 +409,81 @@ describe('traffic', () => {
     expect(at).toEqual({ ri: 0, a: 1, dir: -1 });
   });
 
+  describe('on one-way roads (#851)', () => {
+    // an arm from the south joins a square roundabout at (0, 20); vertices run counter-clockwise seen from above
+    const ARM = { c: RoadClass.PRIMARY, n: 'Storgatan', p: [0, 100, 0, 20] };
+    const RING = { c: RoadClass.PRIMARY, n: '', p: [0, 20, 20, 0, 0, -20, -20, 0, 0, 20], ow: OneWay.FORWARD };
+    /** The directions a car takes round the ring (road 1) in 400 steps, and how often it left it for the arm. */
+    function roundTheRing(ow: OneWay) {
+      const { cars } = fleet({ r: [ARM, { ...RING, ow }] });
+      const at = { ri: 0, a: 0, dir: 1 };
+      const dirs = new Set<number>();
+      let exits = 0;
+      for (let i = 0; i < 400; i++) {
+        const was = at.ri;
+        cars.advance(at);
+        if (at.ri === 1) dirs.add(at.dir);
+        else if (was === 1) exits++;
+      }
+      return { dirs: [...dirs], exits };
+    }
+
+    it('goes round a roundabout one way only, past where the ring closes, and leaves it', () => {
+      const { dirs, exits } = roundTheRing(OneWay.FORWARD);
+      expect(dirs).toEqual([1]);
+      expect(exits).toBeGreaterThan(10);
+    });
+
+    it('goes on round more often than it leaves where the ring closes', () => {
+      for (const [ow, a, dir] of [
+        [OneWay.FORWARD, 3, 1],
+        [OneWay.BACKWARD, 1, -1],
+      ] as const) {
+        const { cars } = fleet({ r: [ARM, { ...RING, ow }] });
+        let exits = 0;
+        for (let i = 0; i < 1000; i++) {
+          const at = { ri: 1, a, dir }; // the next vertex is where the ring closes, and the arm joins
+          cars.advance(at);
+          if (at.ri === 0) exits++;
+        }
+        expect(exits / 1000).toBeLessThan(0.25); // 0.35 × ½ ≈ 17.5%; half the time without straight on
+      }
+    });
+
+    it('follows a way tagged against its own direction', () => {
+      const { dirs, exits } = roundTheRing(OneWay.BACKWARD);
+      expect(dirs).toEqual([-1]);
+      expect(exits).toBeGreaterThan(10);
+    });
+
+    it('turns back where the only road on is one-way towards it', () => {
+      const against = { c: RoadClass.STREET, n: '', p: [0, -60, 0, 20], ow: OneWay.FORWARD }; // ends where the arm does
+      const { cars } = fleet({ r: [ARM, against] });
+      const at = { ri: 0, a: 0, dir: 1 };
+      cars.advance(at);
+      expect(at).toEqual({ ri: 0, a: 1, dir: -1 });
+    });
+
+    it('lets a walker go against it', () => {
+      const { cars } = fleet({ r: [RING] });
+      const at = { ri: 0, a: 2, dir: -1 };
+      cars.advance(at, new Map([[nodeKey([20, 0]), [0, 1]]])); // vertex 1
+      expect(at).toEqual({ ri: 0, a: 1, dir: -1 });
+    });
+
+    it('spawns facing the right way, with road ahead of it', () => {
+      for (const ow of [OneWay.FORWARD, OneWay.BACKWARD]) {
+        const { cars } = fleet({ r: [{ ...STREET, p: [-600, 0, 0, 0, 600, 0], ow }] });
+        for (let i = 0; i < 2; i++) cars.spawnTraffic(null);
+        expect(cars.cars).toHaveLength(2);
+        for (const c of cars.cars as TrafficCar[]) {
+          expect(c.dir).toBe(ow);
+          expect([0, 1, 2]).toContain(c.a + c.dir);
+        }
+      }
+    });
+  });
+
   it('spawns on a driveable road, away from the given point', () => {
     const { cars, player } = fleet();
     const c = cars.spawnTraffic(player);
@@ -459,6 +535,14 @@ describe('parkCars', () => {
       expect(Math.abs(c.z)).toBeCloseTo(kerbM);
       for (const o of cars.cars) if (o !== c) expect(Math.hypot(o.x - c.x, o.z - c.z)).toBeGreaterThanOrEqual(7);
     }
+  });
+
+  it('parks none on a crossing road, only on the street whose kerb it picked', () => {
+    const { cars } = fleet({ r: [MAIN_ROAD, STREET] });
+    cars.parkCars();
+    expect(cars.cars.length).toBeGreaterThan(10);
+    for (const c of cars.cars)
+      expect(Math.abs(c.x)).toBeGreaterThan(ROAD_WIDTH_M[RoadClass.PRIMARY] / 2 + PARK_HALF_LENGTH_M); // not even the car's end on the asphalt
   });
 
   it('parks only where canPark allows', () => {

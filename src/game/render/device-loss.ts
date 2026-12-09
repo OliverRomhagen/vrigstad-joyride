@@ -1,0 +1,44 @@
+// A lost WebGPU device never comes back, so the page reloads to get a new one (#876). A device that is lost again
+// soon after such a reload, as on a bad driver or a GPU short of memory, would reload the page for ever: the tab then
+// keeps off WebGPU and draws on WebGL 2, where a lost context waits to be restored instead.
+import { GPU_PARAM, GpuBackend } from './gpu-backend';
+
+/**
+ * How soon after one lost device a second counts as the same fault (ms). Longer than a slow phone takes to load the
+ * page and lose its device again; shorter than a player takes to leave the game for another app twice.
+ */
+export const REPEAT_LOSS_MS = 60_000;
+
+/** where the tab remembers a lost device: the time of the last one (ms), or OFF_WEBGPU once two came close together */
+const LOSS_KEY = 'joyride.device-lost';
+const OFF_WEBGPU = 'off';
+
+/** The tab's own storage, gone when the tab closes; null where site data is blocked, and nothing is remembered. */
+type TabStore = Pick<Storage, 'getItem' | 'setItem'> | null;
+
+// storage throws where site data is blocked or full: the loss is then not remembered, and the page still reloads
+function read(store: TabStore): string | null {
+  try {
+    return store?.getItem(LOSS_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remembers a lost device, before the reload. A second within REPEAT_LOSS_MS keeps the tab off WebGPU. */
+export function noteDeviceLost(store: TabStore, nowMs: number) {
+  const last = read(store);
+  if (last === OFF_WEBGPU) return;
+  const repeated = last !== null && nowMs - Number(last) < REPEAT_LOSS_MS;
+  try {
+    store?.setItem(LOSS_KEY, repeated ? OFF_WEBGPU : String(nowMs));
+  } catch {}
+}
+
+/** The address's parameters for the renderer's start: with `gpu=webgl2` once the tab keeps off WebGPU. */
+export function searchAfterLoss(search: string, store: TabStore): string {
+  if (read(store) !== OFF_WEBGPU) return search;
+  const params = new URLSearchParams(search);
+  params.set(GPU_PARAM, GpuBackend.WEBGL2);
+  return `?${params}`;
+}

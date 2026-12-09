@@ -1,24 +1,27 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { Npc, PersonMesh } from '#game/pedestrians';
-import { PedestrianMeshes } from '#game/render/pedestrian-meshes';
+import type { Npc } from '#game/pedestrians';
+import { PedestrianMeshes, type PersonMesh } from '#game/render/pedestrian-meshes';
 import { Smoothing } from '#game/render/smoothing';
 
-// a person at (x, 0) facing north, with a model of their own; the ground rises 1 m for each 10 m east
+// a person at (x, 0) facing north; the ground rises 1 m for each 10 m east
 const person = (x = 0): Npc =>
-  ({
-    x,
-    z: 0,
-    h: 0,
-    phase: 0,
-    mesh: Object.assign(new THREE.Group(), { legs: [new THREE.Object3D(), new THREE.Object3D()] }) as PersonMesh,
-  }) as Npc;
+  ({ x, z: 0, h: 0, phase: 0, scale: 1, look: { shirt: '#b5463a', pants: '#3a3a3a', hair: '#5a4632' } }) as Npc;
+const model = (): PersonMesh =>
+  Object.assign(new THREE.Group(), { legs: [new THREE.Object3D(), new THREE.Object3D()] });
 const slope = (x: number) => x / 10;
 
 function setUp(...npcs: Npc[]) {
   const smoothing = new Smoothing(),
     groundLookups: number[] = [],
+    scene = new THREE.Scene(),
+    made: string[] = [],
     meshes = new PedestrianMeshes({
+      scene,
+      personParts: shirt => {
+        made.push(shirt);
+        return model();
+      },
       groundAt: x => {
         groundLookups.push(x);
         return slope(x);
@@ -32,50 +35,53 @@ function setUp(...npcs: Npc[]) {
   };
   // draws a frame `alpha` of the way from the last step to the next, as the loop does
   const draw = (alpha: number) => meshes.update((n, out) => smoothing.between(n, alpha, out), alpha);
-  return { smoothing, meshes, remember, draw, groundLookups };
+  // the model a person is drawn with, once they have been
+  const mesh = (n: Npc) => meshes.meshOf(n) as PersonMesh;
+  return { smoothing, meshes, remember, draw, groundLookups, scene, made, mesh, npcs };
 }
 
 describe('drawing the pedestrians', () => {
   it('draws a walker that far between where they were before the last step and where they are, on the ground', () => {
     const n = person(),
-      { remember, draw } = setUp(n);
+      { remember, draw, mesh } = setUp(n);
     draw(0); // drawn once: their first frame is where they are
     remember();
     n.x = 2; // one step: 2 m east, turning to face east
     n.h = Math.PI / 2;
     draw(0.5);
-    expect(n.mesh.position.x).toBeCloseTo(1, 6);
-    expect(n.mesh.position.y).toBeCloseTo(0.1, 6); // between the ground under them before the step and after it
-    expect(n.mesh.rotation.y).toBeCloseTo(-Math.PI / 4, 6);
+    expect(mesh(n).position.x).toBeCloseTo(1, 6);
+    expect(mesh(n).position.y).toBeCloseTo(0.1, 6); // between the ground under them before the step and after it
+    expect(mesh(n).rotation.y).toBeCloseTo(-Math.PI / 4, 6);
     draw(1);
-    expect(n.mesh.position.x).toBeCloseTo(2, 6);
+    expect(mesh(n).position.x).toBeCloseTo(2, 6);
   });
 
   it('swings their legs opposite ways by where they are in their stride', () => {
     const n = person(),
-      { draw } = setUp(n);
+      { draw, mesh } = setUp(n);
     n.phase = Math.PI / 2; // the top of a stride
     draw(0);
-    expect(n.mesh.legs[0].rotation.x).toBeCloseTo(0.6, 6);
-    expect(n.mesh.legs[1].rotation.x).toBeCloseTo(-0.6, 6);
+    expect(mesh(n).legs[0].rotation.x).toBeCloseTo(0.6, 6);
+    expect(mesh(n).legs[1].rotation.x).toBeCloseTo(-0.6, 6);
   });
 
   it('draws someone who got up between two steps where they stand, once their place from before they fell is forgotten', () => {
     const n = person(),
-      { smoothing, remember, draw } = setUp(n);
+      { smoothing, remember, draw, mesh } = setUp(n);
+    draw(0);
     remember(); // the step they were hit in
     n.down = true;
     smoothing.forget(n); // the loop forgets everyone down before each step
     n.x = 4; // their ragdoll tumbled 4 m, and they get up there in a frame between two steps
     n.down = false;
     draw(0.5);
-    expect(n.mesh.position.x).toBeCloseTo(4, 6);
-    expect(n.mesh.position.y).toBeCloseTo(0.4, 6); // on the ground where they got up, not between there and where they fell
+    expect(mesh(n).position.x).toBeCloseTo(4, 6);
+    expect(mesh(n).position.y).toBeCloseTo(0.4, 6); // on the ground where they got up, not between there and where they fell
   });
 
   it('looks up the ground once a step for a walker, however many frames are drawn between, and never for someone standing', () => {
     const n = person(3),
-      { remember, draw, groundLookups } = setUp(n);
+      { remember, draw, groundLookups, mesh } = setUp(n);
     draw(0);
     expect(groundLookups).toEqual([3]);
     for (const alpha of [0.4, 0.8]) draw(alpha); // standing still, two frames
@@ -90,24 +96,43 @@ describe('drawing the pedestrians', () => {
     n.x = 6;
     draw(0.5);
     expect(groundLookups).toEqual([3, 4, 5, 6]);
-    expect(n.mesh.position.y).toBeCloseTo(0.55, 6); // halfway between the ground at 5 m and at 6 m
+    expect(mesh(n).position.y).toBeCloseTo(0.55, 6); // halfway between the ground at 5 m and at 6 m
   });
 
   it('sets the model back on the ground under whatever lifted it', () => {
     const n = person(3),
-      { draw } = setUp(n);
+      { draw, mesh } = setUp(n);
     draw(0);
-    n.mesh.position.y = 5; // a hop, set over the drawing
+    mesh(n).position.y = 5; // a hop, set over the drawing
     draw(0.5); // standing still
-    expect(n.mesh.position.y).toBeCloseTo(0.3, 6);
+    expect(mesh(n).position.y).toBeCloseTo(0.3, 6);
   });
 
   it('leaves someone knocked down to the ragdolls', () => {
     const n = person(5),
-      { draw } = setUp(n);
+      { draw, mesh } = setUp(n);
+    draw(0);
     n.down = true;
-    n.mesh.position.set(9, 9, 9); // where their ragdoll has them
+    mesh(n).position.set(9, 9, 9); // where their ragdoll has them
     draw(0.5);
-    expect(n.mesh.position.toArray()).toEqual([9, 9, 9]);
+    expect(mesh(n).position.toArray()).toEqual([9, 9, 9]);
+  });
+
+  it('makes a model for each person when they turn up, in their clothes and at their size, and drops it when they leave', () => {
+    const a = person(),
+      b = Object.assign(person(1), { scale: 1.05, look: { shirt: '#3f6b8a', pants: '#2b3a55', hair: '#2a2320' } }),
+      { draw, made, scene, meshes, npcs } = setUp(a);
+    draw(0);
+    expect(made).toEqual(['#b5463a']);
+    npcs.push(b); // b turns up in the crowd
+    draw(0);
+    draw(0.5);
+    expect(made).toEqual(['#b5463a', '#3f6b8a']); // once each, not every frame
+    expect(meshes.meshOf(b)?.scale.x).toBeCloseTo(1.05, 6);
+    expect(scene.children).toHaveLength(2);
+    npcs.splice(0, 1); // a leaves
+    draw(0);
+    expect(meshes.meshOf(a)).toBeUndefined();
+    expect(scene.children).toEqual([meshes.meshOf(b)]);
   });
 });

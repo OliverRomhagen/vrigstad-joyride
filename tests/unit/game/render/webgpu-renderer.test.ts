@@ -32,7 +32,7 @@ function stage() {
   return { scene, sky, lake, water, plain, custom };
 }
 
-describe('portMeshes (the map with ?lab=webgpu)', () => {
+describe('portMeshes (the map)', () => {
   it('swaps the water for its TSL port and hides an unported shader, in a scene with no sky', () => {
     const { lake, water, plain, custom } = stage();
     const scene = new THREE.Scene();
@@ -45,7 +45,7 @@ describe('portMeshes (the map with ?lab=webgpu)', () => {
   });
 });
 
-describe('portScene (?lab=webgpu)', () => {
+describe('portScene', () => {
   it('swaps the sky and the water for their TSL ports, and leaves ordinary materials to the renderer', () => {
     const { scene, sky, lake, water, plain } = stage();
     const plainMaterial = plain.material;
@@ -141,7 +141,7 @@ describe('portScene (?lab=webgpu)', () => {
   });
 });
 
-describe('portScene: the street lamps (?lab=webgpu)', () => {
+describe('portScene: the street lamps', () => {
   const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
   function lamps(scene: THREE.Scene) {
     const lights = new StreetLights({
@@ -199,7 +199,7 @@ describe('portScene: the street lamps (?lab=webgpu)', () => {
   });
 });
 
-describe('holdOutputOff (?lab=webgpu)', () => {
+describe('holdOutputOff', () => {
   /** the two settings as WebGPURenderer starts with them, after the page's setUpRenderer */
   function renderer() {
     return {
@@ -241,7 +241,7 @@ describe('holdOutputOff (?lab=webgpu)', () => {
   });
 });
 
-describe('startOnCanvas (?lab=webgpu)', () => {
+describe('startOnCanvas', () => {
   /** a canvas as far as startOnCanvas uses one: the unit tests have no DOM */
   function stubCanvas() {
     const fresh = {} as HTMLCanvasElement;
