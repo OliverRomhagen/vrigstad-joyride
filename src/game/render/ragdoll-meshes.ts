@@ -2,10 +2,11 @@
 // while the pedestrian's own mesh is hidden; once they are up, their own mesh comes back where they stand.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
+import type { Npc } from '#game/pedestrians';
 import type { KnockedDown } from '#game/ragdolls';
 import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '#game/sim/ragdoll';
-
-const SKIN = '#e2b796'; // personParts' skin colour
+import type { PersonMesh } from './pedestrian-meshes';
+import { SKIN } from './person-body';
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {
@@ -16,6 +17,8 @@ export interface RagdollMeshDeps {
   paintMat: THREE.Material;
   blob(parent: THREE.Object3D, w: number, l: number): THREE.Object3D;
   ragdolls: { readonly bodies: readonly KnockedDown[] };
+  /** the model a pedestrian is drawn with on their feet (PedestrianMeshes.meshOf), hidden while they're down */
+  meshOf(n: Npc): PersonMesh | undefined;
 }
 
 /** The six boxes that draw one knocked-over person. */
@@ -53,11 +56,15 @@ export class RagdollMeshes {
       { drawn } = this;
     for (let i = drawn.length - 1; i >= 0; i--) {
       if (ragdolls.bodies.includes(drawn[i].body)) continue;
-      // up again (or despawned): the crowd moved on before this, so their mesh is still where they were hit
-      const n = drawn[i].body.npc;
-      n.mesh.visible = true;
-      n.mesh.position.set(n.x, groundAt(n.x, n.z), n.z);
-      n.mesh.rotation.y = -n.h;
+      // up again (or despawned): the pedestrians' drawing (pedestrian-meshes.ts) left them alone while they were down,
+      // and it ran before this, so their mesh is still where they were hit
+      const n = drawn[i].body.npc,
+        mesh = this.g.meshOf(n);
+      if (mesh) {
+        mesh.visible = true;
+        mesh.position.set(n.x, groundAt(n.x, n.z), n.z);
+        mesh.rotation.y = -n.h;
+      }
       scene.remove(drawn[i].group);
       drawn.splice(i, 1);
     }
@@ -88,7 +95,8 @@ export class RagdollMeshes {
     const group = new THREE.Group();
     group.add(torso, head, ...arms, ...legs);
     const shadow = this.g.blob(group, 1.1, 1.1);
-    body.npc.mesh.visible = false;
+    const own = this.g.meshOf(body.npc);
+    if (own) own.visible = false;
     this.g.scene.add(group);
     return { body, group, torso, head, arms, legs, shadow };
   }

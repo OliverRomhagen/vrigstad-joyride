@@ -25,6 +25,7 @@ What ducks what (voice lines duck engine and ambience), and ambience layers per 
 ## Rules
 
 - `writer` writes the words of voice lines.
+- `audio-director` sets the direction a sheet follows (what a sound means, its place on the loudness and priority ladder); `webaudio-specialist` reviews the code that plays it.
 - Browsers start audio only after a user gesture: the Start button unlocks it.
 - Any recorded or downloaded sound needs its licence in `LICENSE` (`/asset-audit` checks).
 - Mobile: keep the total decoded audio small, and stop distant loops instead of muting them.

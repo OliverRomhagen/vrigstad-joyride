@@ -1,6 +1,6 @@
-// The WebGPU spike (?lab=webgpu, #57): draws the game with three's WebGPURenderer, which uses WebGPU where the browser
-// has it and WebGL 2 where it doesn't (`?gpu=webgl2` forces the fallback, to measure it). Loaded with import() behind
-// the flag, so without it the page makes a WebGLRenderer exactly as before.
+// The game's and the map's renderer (#876, measured in #57): three's WebGPURenderer, which uses WebGPU where the
+// browser has it and WebGL 2 where it doesn't (`?gpu=webgl2` forces the fallback, to measure it). Where it can't start
+// at all, the page makes a WebGLRenderer instead (startOnCanvas), until #876 retires that.
 //
 // WebGPURenderer turns the ordinary materials into node materials by itself, but it can't run hand-written GLSL: a
 // ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky, the
@@ -14,7 +14,7 @@ import type { RenderInfo } from '#game/presentation/debug-overlay';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
-import { GpuBackend } from './gpu-backend';
+import { GPU_PARAM, GpuBackend } from './gpu-backend';
 import { inkNodeMaterial } from './ink-node';
 import { drawFlakes } from './paint-flakes-node';
 import { drawPointsAtSize } from './sized-points';
@@ -35,16 +35,21 @@ const START_TIMEOUT_MS = 8000;
 
 export interface WebGPUStart {
   renderer: WebGPURenderer;
-  /** the ink lines' material, pulled towards the camera in TSL (ink-node.ts), for ToonStyle's portInk; reached through this lazy start so three/webgpu loads only behind the lab's import() */
+  /** the ink lines' material, pulled towards the camera in TSL (ink-node.ts), for ToonStyle's portInk */
   portInk: typeof inkNodeMaterial;
   backend: GpuBackend;
   maxAnisotropy: number;
   maxTextureSize: number;
   /** the part of `renderer.info` the dev overlay reads, in WebGLRenderer's shape: WebGPU's `calls` counts renders, not draws */
   info: RenderInfo;
-  /** sets the output up as WebGLRenderer's and the paint's flakes, then portScene; handed out here so the page needs no second import() */
+  /** sets the output up as WebGLRenderer's and the paint's flakes, then portScene; handed out here with the renderer it ports for */
   port: typeof portScene;
   clipGroup: typeof clipGroup;
+  /**
+   * the tone mapping the materials apply themselves once port has run, for the ink drawn in one pass over the screen
+   * (ink-pass.ts, ?lab=ink-pass), whose output step matches it; the lab loads that pass itself, so it isn't imported here
+   */
+  readonly mapping: THREE.ToneMapping;
 }
 
 /**
@@ -64,7 +69,7 @@ export interface WebGPUStart {
  * This copies by hand what three's own output step does, and patches a method three doesn't document
  * (NodeMaterial.setupOutput). Checked against three r187: compare the two again when three is upgraded.
  */
-function outputAsWebGLDoes(renderer: WebGPURenderer) {
+function outputAsWebGLDoes(renderer: WebGPURenderer): THREE.ToneMapping {
   const mapping = renderer.toneMapping;
   const material = NodeMaterial.prototype as unknown as {
     setupOutput(this: THREE.Material, builder: unknown, output: N): N;
@@ -77,6 +82,7 @@ function outputAsWebGLDoes(renderer: WebGPURenderer) {
     return output.call(this, builder, vec4(encoded, out.a));
   };
   holdOutputOff(renderer);
+  return mapping;
 }
 
 /**
@@ -94,7 +100,7 @@ export function holdOutputOff(renderer: Pick<WebGPURenderer, 'toneMapping' | 'ou
       set: (next: WebGPURenderer[K]) => {
         if (next !== value)
           console.warn(
-            `Lab: webgpu ignores renderer.${key} = ${next}: the materials tone-map and encode by themselves`,
+            `WebGPU renderer ignores renderer.${key} = ${next}: the materials tone-map and encode by themselves`,
           );
       },
     });
@@ -107,7 +113,7 @@ export function holdOutputOff(renderer: Pick<WebGPURenderer, 'toneMapping' | 'ou
  * fixed when the renderer is made, so the page decides it from the pixel ratio it will draw at (wantsMsaa in stage.ts).
  */
 async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias: boolean): Promise<WebGPUStart> {
-  const forceWebGL = new URLSearchParams(search).get('gpu') === GpuBackend.WEBGL2;
+  const forceWebGL = new URLSearchParams(search).get(GPU_PARAM) === GpuBackend.WEBGL2;
   const renderer = new WebGPURenderer({ canvas, antialias, forceWebGL });
   // a start that fails here has nothing to free: three r187's dispose() frees only a renderer that finished init()
   await renderer.init();
@@ -122,6 +128,8 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
     ? (backend.device?.limits.maxTextureDimension2D ?? 8192)
     : (backend.gl?.getParameter(backend.gl.MAX_TEXTURE_SIZE) ?? 4096);
   const { info } = renderer;
+  // the tone mapping the materials apply themselves, once port has taken it over from the renderer
+  let mapping: THREE.ToneMapping = renderer.toneMapping;
   return {
     renderer,
     portInk: inkNodeMaterial,
@@ -131,9 +139,12 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
     clipGroup,
     port: (...args) => {
       // after the page's setUpRenderer, whose tone mapping and exposure this takes over
-      outputAsWebGLDoes(renderer);
+      mapping = outputAsWebGLDoes(renderer);
       drawFlakes(renderer);
       return portScene(...args);
+    },
+    get mapping() {
+      return mapping;
     },
     info: {
       render: {
@@ -169,7 +180,7 @@ export async function startOnCanvas(
   try {
     return { gpu: await Promise.race([started, timedOut]), canvas };
   } catch (err) {
-    console.warn('Lab: webgpu failed', err);
+    console.warn('WebGPU renderer failed to start; drawing with WebGLRenderer', err);
     // one that starts after all, too late, is freed: the page has already made a WebGLRenderer
     started.then(
       late => disposeQuietly(late.renderer),
@@ -226,7 +237,7 @@ export function portScene(
       streaks.quad.material = sunStreaksNodeMaterial(streaks.uniforms, glsl);
       glsl.dispose(); // SunStreaks.dispose() frees the quad's material, now the port
     } catch (err) {
-      console.warn('Lab: webgpu could not port the sunlight streaks', err);
+      console.warn('WebGPU renderer could not port the sunlight streaks', err);
       // out of the scene, not hidden: SunStreaks.update shows a hidden quad again, but keeps one out of the scene hidden
       streaks.quad.removeFromParent();
       hidden.add('the sunlight streaks');
@@ -247,14 +258,14 @@ export function portScene(
         }
       });
     } catch (err) {
-      console.warn("Lab: webgpu could not port the street lamps' fog", err);
+      console.warn("WebGPU renderer could not port the street lamps' fog", err);
     }
   try {
     const glsl = sky.mesh.material;
     sky.mesh.material = skyNodeMaterial(sky.uniforms, sky.defines);
     glsl.dispose(); // Sky.dispose() frees the mesh's material, now the port
   } catch (err) {
-    console.warn('Lab: webgpu could not port the sky', err);
+    console.warn('WebGPU renderer could not port the sky', err);
     sky.mesh.visible = false;
     hidden.add(sky.mesh.name || 'the sky');
   }
@@ -268,7 +279,7 @@ export function portScene(
     try {
       drawPointsAtSize(p);
     } catch (err) {
-      console.warn(`Lab: webgpu could not draw ${p.name || 'a glow'} at its size`, err); // drawn one pixel wide, as before
+      console.warn(`WebGPU renderer could not draw ${p.name || 'a glow'} at its size`, err); // drawn one pixel wide, as before
     }
   return [...hidden];
 }
@@ -289,7 +300,7 @@ export function portMeshes(scene: THREE.Scene, water: readonly WaterMaterial[], 
       w.material.addEventListener('dispose', () => node.dispose());
       ported.set(w.material, node);
     } catch (err) {
-      console.warn('Lab: webgpu could not port the water', err);
+      console.warn('WebGPU renderer could not port the water', err);
     }
   scene.traverse(object => {
     if (!(object instanceof THREE.Mesh) || object === skip) return;

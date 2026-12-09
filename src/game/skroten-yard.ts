@@ -1,36 +1,37 @@
-// Skroten's yard (#76), at the welding workshop on the south side of Stockarydsvägen, east of the village, as it stands there: a low
-// brick workshop to the east, a long open carport to the south, and the yard between them and the road. The fence, the gate, the hut, the
-// containers, the cars and the scrap heaps are laid out once from their own random stream. The workshop is hollow, with a garage door
-// wide enough to drive a car in, and the carport's bays open onto the yard. Plain data: render/skroten.ts draws it, and main.ts adds the outlines
-// to the buildings so cars and people collide with them. No three.js or DOM here.
+// Skroten's yard (#76, moved in #421), on the fenced industrial plot by the treatment plant, south-west of the village at the end of
+// the small road off Växjövägen: the fence follows the plot, and the plant's long hall, cut short, is the workshop. The fence, the gate,
+// the hut, the containers, the cars and the scrap heaps are laid out once from their own random stream. The workshop is hollow, with a
+// garage door wide enough to drive a car in. Plain data: render/skroten.ts draws it, and main.ts adds the outlines to the buildings so
+// cars and people collide with them. No three.js or DOM here.
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 
 /**
- * The yard is laid out in its own frame: u runs along the road (eastwards), v from the road into the yard (southwards), in metres, with
- * (0, 0) in the middle of the gate. The gate stands 10 m from the road's middle line, where it passes x = 895, west of the hall.
+ * The yard is laid out in its own frame: u runs along the road (south-westwards, to its end), v from the road into the yard
+ * (north-westwards), in metres, with (0, 0) in the middle of the gate. The frame's axes are the plot's edges, so the plot is the
+ * rectangle the fence follows (YARD); the gate stands in the plot's road side, 20 m from its east corner, about 4.5 m from the road's
+ * middle line.
  */
-export const YARD_GATE = { x: 893.9, z: 61.7 } as const;
-const ALONG = { x: 0.9944, z: 0.1059 }, // the road's direction along the yard, as a unit vector
-  INTO = { x: -0.1059, z: 0.9944 }; // and the way into the yard, at right angles to it
+export const YARD_GATE = { x: -444.96, z: 1026.31 } as const;
+const ALONG = { x: -0.7881, z: 0.6156 }, // the road's direction along the yard, as a unit vector
+  INTO = { x: -0.6156, z: -0.7881 }; // and the way into the yard, at right angles to it
 /** The yard frame's turn about y, for three.js: local x is u, local z is v. */
 export const YARD_TURN = -Math.atan2(ALONG.z, ALONG.x);
 /** The heading (Car.h: rad, 0 is north) of a car standing in the yard at `turn`: a model's nose, local -z, turned by YARD_TURN + turn. */
 export const yardHeading = (turn: number) => -(YARD_TURN + turn);
-/** A point inside the hall that becomes Skroten's workshop, to find its outline among the buildings. */
-export const SKROT_HALL = { x: 945, z: 88 } as const;
-/** A point inside the long open carport behind the yard. */
-export const SKROT_CARPORT = { x: 913, z: 123 } as const;
-const CARPORT_BAYS = 6,
-  CARPORT_POST_M = 0.3,
-  CARPORT_PARK_M = 5.5; // a car in a bay stands this far in from the open front
-
+/** A point inside the plant's hall, whose front becomes Skroten's workshop, to find its outline among the buildings. */
+export const SKROT_HALL = { x: -484, z: 1017 } as const;
 /**
- * The fence runs from 36 m west of the gate's middle to the hall, and 44 m back from the road, short of the building behind; the gate is
- * 12 m wide, room to swing a car in. uMax is where the fence turns back without a hall.
+ * The workshop is the hall's front, the end facing the road, this deep (m): the real hall runs 44 m back, longer than a workshop
+ * needs, and the rest of it becomes yard.
  */
-export const YARD = { uMin: -36, uMax: 26, depth: 44, gateHalf: 6 } as const;
-const { uMin: U_MIN, depth: DEPTH_M, gateHalf: GATE_HALF_M } = YARD;
+const WORKSHOP_DEPTH_M = 25;
+
+/** The fence follows the plot: from its east corner (uMin) to its south one (uMax), and back to its far side; the gate is 12 m wide, room to swing a car in. */
+export const YARD = { uMin: -20, uMax: 39, depth: 62, gateHalf: 6 } as const;
+const { uMin: U_MIN, uMax: U_MAX, depth: DEPTH_M, gateHalf: GATE_HALF_M } = YARD;
+/** The gate's leaf runs this far in from the fence's line (m), so it slides clear of the sheets and the gate's post. */
+export const LEAF_V_M = 0.35;
 const FENCE_THICK_M = 0.3; // what you collide with; the panels themselves are thinner
 const WALL_THICK_M = 0.3; // the workshop's walls, the same
 /** The fence is drawn in sheets this long, between posts (m). */
@@ -38,8 +39,6 @@ export const FENCE_PANEL_M = 3;
 /** The workshop's walls stand this tall over the floor at its door, and at least HALL_MIN_H_M over the floor where it is highest, to one level top (m). */
 const HALL_H_M = 6,
   HALL_MIN_H_M = 3.8;
-/** The carport's walls and posts reach this far over its floor (m). */
-export const SHED_WALL_M = 3.4;
 // How tall each of the rest stands above the ground, as drawn by render/skroten.ts, for what has height, such as a shot in Rapier's world (m)
 const FENCE_H_M = 2.9, // to the top wire
   HUT_H_M = 2.85,
@@ -49,15 +48,17 @@ const FENCE_H_M = 2.9, // to the top wire
   STACKED_WRECKS_H_M = 2.7,
   TRACTOR_H_M = 2.8,
   LOOSE_WHEEL_H_M = 0.5,
-  SALE_SIGN_H_M = 2.85,
   HEAP_H_PER_R = 0.65, // a heap's height, per metre of its radius
   TYRE_H_M = 0.24; // one tyre, of a stack of n
-/** The workshop's garage door: wide and tall enough to drive in, in the middle of the wall facing the yard. */
+/** The workshop's garage door: wide and tall enough to drive in, in the middle of its end towards the road. */
 export const WORKSHOP_DOOR = { w: 6.5, h: 3.8 } as const;
-/** The arrow signs, about 70 m either way, 6 m off the road's middle on the yard's side: where the road bends, so given in world metres. */
+/**
+ * The arrow signs on Växjövägen, 35 m either side of where the yard's road turns off it to the west, 6 m off its middle line on that
+ * side; each faces `from`, a point up the road the drivers it is for come from (world metres).
+ */
 const SIGNS_XZ = [
-  { x: 823.4, z: 43.1, facing: 1 },
-  { x: 965, z: 62.1, facing: -1 },
+  { x: -218.1, z: 1109.5, from: { x: -197.6, z: 1053.1 }, facing: 1 }, // for those coming south from the village
+  { x: -236, z: 1177.3, from: { x: -247.3, z: 1250 }, facing: -1 }, // and north, from Växjö
 ] as const;
 
 /** The ring you drive onto to sell a car, just inside the gate, and where Plåt-Pelle stands beside it. */
@@ -65,8 +66,8 @@ export const RING_UV = { u: 0, v: 10 } as const;
 export const OWNER_UV = { u: -7.5, v: 9 } as const;
 /** The hut by the gate: its middle and its size along u and v (m). Its door is on the end towards the ring. */
 export const HUT = { u: -13, v: 7, w: 7, d: 3 } as const;
-/** Two containers side by side, and one on top across them. */
-export const CONTAINERS = { u: 16, v: 5, w: 6.1, d: 2.45 } as const;
+/** Two containers side by side, and one on top across them, in the corner past the workshop's door. */
+export const CONTAINERS = { u: 35.4, v: 4.6, w: 6.1, d: 2.45 } as const;
 
 /** The cars' models: the game's cars by id (render/vehicle-registry.ts), and the tractor by its type, which picks its model (its wreck keeps the simple shape). */
 export const YARD_CAR_MODELS = ['volvo240', 'saab900', 'xc70', 'impala1970', 'micra-k11', 'duett-epa'] as const;
@@ -116,11 +117,6 @@ export interface WorkshopProp {
   turn: number;
 }
 /**
- * The workshop: the hall's outline, its walls, the one with the garage door, and where along that wall the door begins and ends (m). The
- * bay is the spot between the lift's posts where a car parks to be worked on, for upgrades and repairs to come; `in` points from the door
- * towards it.
- */
-/**
  * A building with an even floor: its outline, the floor (h = a + bx·x + cz·z, fitted to the ground under it and lifted just clear of
  * it), and the stretch of one wall, from `from` to `to` metres along it, where a ramp runs down from the floor to the yard.
  */
@@ -131,11 +127,17 @@ export interface FloorArea {
   /** The outline's bounds and the ramp's: outside them there is no floor. */
   bounds: { x0: number; x1: number; z0: number; z1: number };
 }
+/**
+ * The workshop: its outline, its walls, the one with the garage door, and where along that wall the door begins and ends (m). The bay is
+ * the spot between the lift's posts where a car parks to be worked on; `in` points from the door towards it.
+ */
 export interface Workshop extends FloorArea {
   walls: Wall[];
   doorWall: Wall;
   doorFrom: number;
   doorTo: number;
+  /** The middle of the door for people, this far along doorWall (m): beside the garage door, on the gate's side. */
+  peopleDoor: number;
   bay: { x: number; z: number; inX: number; inZ: number };
   props: WorkshopProp[];
 }
@@ -152,14 +154,8 @@ const FLOOR_STEP_M = 1, // the floor is fitted to the ground sampled this far ap
   FLOOR_CLEAR_M = 0.05; // and stands this far above its highest point
 /** The ring round the lift's bay: its outer radius (m), inside the posts. A car whose middle is inside it stands on the lift. */
 export const LIFT_RING_M = 1.85;
-const BAY_IN_M = 15, // the bay's middle, this far in from the door
+const BAY_IN_M = 8, // the bay's middle, this far in from the door
   LIFT_HALF_M = 2.1; // the lift's posts, this far either side of the bay's middle: a car's 1.5 m collision radius passes between
-/** The carport: its outline and walls, the open front, and the posts along it (world metres). */
-export interface Carport extends FloorArea {
-  walls: Wall[];
-  front: Wall;
-  posts: { x: number; z: number }[];
-}
 /** Something with height in the yard: a convex outline, how high its top stands over each corner, and where its bottom is. */
 export interface YardSolid {
   /** a world outline, flat [x, z, ...] */
@@ -171,7 +167,7 @@ export interface YardSolid {
 }
 export interface YardLayout {
   fence: FenceRun[];
-  /** The ground the fence closes in with its gate, as a world outline; the workshop and the carport stand partly outside it. */
+  /** The ground the fence closes in with its gate, as a world outline; the workshop stands inside it. */
   grounds: number[];
   yardCars: YardCar[];
   /** The cars for sale: real cars that main.ts parks in the fleet, so they are neither drawn nor solid here. */
@@ -180,11 +176,18 @@ export interface YardLayout {
   looseWheel: { u: number; v: number } | null;
   heaps: Heap[];
   tyres: Tyres[];
-  /** Arrow signs by the road: where they stand, and whether the yard is to the driver's right as they pass it. */
-  signs: { u: number; v: number; facing: 1 | -1 }[];
+  /**
+   * Arrow signs by the road, in world metres: where they stand, their turn about y (their front, +z, faces the drivers they are for), and
+   * whether the yard is to the driver's right as they pass it.
+   */
+  signs: { x: number; z: number; turn: number; facing: 1 | -1 }[];
   workshop: Workshop | null;
-  carport: Carport | null;
-  /** The indices among the footprints of the workshop and the carport, which stop colliding as blocks; their walls are in `outlines`. */
+  /**
+   * The TILL SALU board, flat on the workshop's wall that faces the cars for sale, halfway along it: where it meets the wall's middle
+   * line, in the yard's frame, and its turn about y, its front (+z) out from the wall. Null with no workshop.
+   */
+  saleSign: { u: number; v: number; turn: number } | null;
+  /** The index among the footprints of the hall the workshop is cut from, which stops colliding as a block; its walls are in `outlines`. */
   passable: number[];
   /** World outlines (flat [x, z, ...]) that cars and people collide with. */
   outlines: number[][];
@@ -196,15 +199,19 @@ export interface YardLayout {
 }
 
 /** A point of the yard's frame in world coordinates. */
-export function yardToWorld(u: number, v: number) {
-  return { x: YARD_GATE.x + u * ALONG.x + v * INTO.x, z: YARD_GATE.z + u * ALONG.z + v * INTO.z };
+export function yardToWorld(u: number, v: number, out = { x: 0, z: 0 }) {
+  out.x = YARD_GATE.x + u * ALONG.x + v * INTO.x;
+  out.z = YARD_GATE.z + u * ALONG.z + v * INTO.z;
+  return out;
 }
 
 /** A world point in the yard's frame. */
-export function worldToYard(x: number, z: number) {
+export function worldToYard(x: number, z: number, out = { u: 0, v: 0 }) {
   const dx = x - YARD_GATE.x,
     dz = z - YARD_GATE.z;
-  return { u: dx * ALONG.x + dz * ALONG.z, v: dx * INTO.x + dz * INTO.z };
+  out.u = dx * ALONG.x + dz * ALONG.z;
+  out.v = dx * INTO.x + dz * INTO.z;
+  return out;
 }
 
 // a rectangle of the yard's frame, centred on (u, v) and turned by `turn`, as a world outline
@@ -271,6 +278,15 @@ function wallFacing(walls: readonly Wall[], dx: number, dz: number) {
   return best;
 }
 
+// where the TILL SALU board hangs: halfway along the workshop's wall that faces down the yard, towards the cars for sale, so it
+// stands in nobody's way
+function saleSignOn(walls: readonly Wall[]) {
+  const w = wallFacing(walls, -ALONG.x, -ALONG.z);
+  if (!w) return null;
+  const { u, v } = worldToYard(w.x0 + (w.ux * w.len) / 2, w.z0 + (w.uz * w.len) / 2);
+  return { u, v, turn: Math.atan2(w.nx * ALONG.x + w.nz * ALONG.z, w.nx * INTO.x + w.nz * INTO.z) };
+}
+
 /** How high a floor's plane stands at (x, z) (m). */
 export const floorLevel = (area: Pick<FloorArea, 'floor'>, x: number, z: number) =>
   area.floor.a + area.floor.bx * x + area.floor.cz * z;
@@ -293,7 +309,7 @@ function cornerTops(p: readonly number[], at: (x: number, z: number) => number) 
 }
 
 // the least-squares plane through the ground under an outline, lifted so it stands clear of every sample: the workshop's floor. The
-// ground there is the coarse elevation grid, rising about 4 m across the hall; a level floor would need that much digging out.
+// ground there is the coarse elevation grid, which slopes under a building; a level floor would have to be dug out of it.
 function fitFloor(p: readonly number[], heightAt: (x: number, z: number) => number) {
   const pts: [number, number, number][] = [],
     xs = p.filter((_, i) => i % 2 === 0),
@@ -356,41 +372,19 @@ export function floorAt(area: FloorArea, x: number, z: number, heightAt: (x: num
   return sill > ground ? sill + (ground - sill) * t : null;
 }
 
-/** The floor under (x, z) in the workshop or the carport, or on their ramps; null elsewhere. Everyone stands on it: main.ts reads it in groundAt. */
+/** The floor under (x, z) in the workshop, or on its ramp; null elsewhere. Everyone stands on it: main.ts reads it in groundAt. */
 export function yardFloorAt(
-  y: Pick<YardLayout, 'workshop' | 'carport'>,
+  y: Pick<YardLayout, 'workshop'>,
   x: number,
   z: number,
   heightAt: (x: number, z: number) => number,
 ) {
-  return (
-    (y.workshop && floorAt(y.workshop, x, z, heightAt)) ?? (y.carport && floorAt(y.carport, x, z, heightAt)) ?? null
-  );
+  return y.workshop && floorAt(y.workshop, x, z, heightAt);
 }
 
-/** Whether (x, z) is in the yard: inside its fence, or in the workshop or the carport. */
-export function inYard(
-  { grounds, workshop, carport }: Pick<YardLayout, 'grounds' | 'workshop' | 'carport'>,
-  x: number,
-  z: number,
-) {
-  return (
-    pointInPolygon(grounds, x, z) ||
-    (!!workshop && pointInPolygon(workshop.outline as number[], x, z)) ||
-    (!!carport && pointInPolygon(carport.outline as number[], x, z))
-  );
-}
-
-// where a car parks in bay k of the carport, nose in, in the yard's frame
-function inBay(cp: Carport, k: number) {
-  const f = cp.front,
-    s = (f.len * (k + 0.5)) / CARPORT_BAYS,
-    du = -(f.nx * ALONG.x + f.nz * ALONG.z),
-    dv = -(f.nx * INTO.x + f.nz * INTO.z);
-  return {
-    ...worldToYard(f.x0 + f.ux * s - f.nx * CARPORT_PARK_M, f.z0 + f.uz * s - f.nz * CARPORT_PARK_M),
-    turn: Math.atan2(-du, -dv), // its nose, -z, points into the carport
-  };
+/** Whether (x, z) is in the yard: inside its fence, the workshop included. */
+export function inYard({ grounds }: Pick<YardLayout, 'grounds'>, x: number, z: number) {
+  return pointInPolygon(grounds, x, z);
 }
 
 export const WRECK_COLOURS = [
@@ -407,31 +401,59 @@ export const WRECK_COLOURS = [
   '#5d6b7a',
 ];
 const WRECK_ROWS = [
-  // rows of cars parked side by side, noses towards the road or away: from u0 to u1, at v. The wrecks are on the west side, stacked in
-  // the back row; the cars for sale stand between the workshop's door and the carport, leaving the way to both clear.
-  { u0: -33, u1: -17, v: 20, stacks: false, fresh: false },
-  { u0: -33, u1: -17, v: 29, stacks: false, fresh: false },
-  { u0: -33, u1: -8, v: 43, stacks: true, fresh: false }, // in the back corner, clear of the carport's bays
-  { u0: 16, u1: 26, v: 30, stacks: false, fresh: true },
+  // rows of cars parked side by side, noses towards the road or away: from u0 to u1, at v. The wrecks are on the east side and along
+  // the back fence, stacked behind the heap; the cars for sale stand in two short rows between the ring and the workshop, back from the
+  // way to its door, with room to walk between them.
+  { u0: -18, u1: -7.6, v: 22, stacks: false, fresh: false },
+  { u0: -18, u1: -7.6, v: 31, stacks: false, fresh: false },
+  { u0: -18, u1: 8, v: 58, stacks: true, fresh: false },
+  { u0: 21, u1: 36, v: 58, stacks: false, fresh: false }, // behind the workshop
+  { u0: 5, u1: 10.8, v: 20, stacks: false, fresh: true },
+  { u0: 5, u1: 10.8, v: 26.5, stacks: false, fresh: true },
 ];
 /** Cars for sale: clean paint in the colours of the day. */
 export const FRESH_COLOURS = ['#b9bab4', '#1f3b6a', '#8c1c1c', '#e8e4d8', '#2b2b2b', '#3c5a3a', '#6d7f8f'];
-/** The TILL SALU sign, in front of the row of cars for sale, facing the yard. */
-export const SALE_SIGN = { u: 21, v: 25.2, w: 5 } as const; // w: the TILL SALU board's width (m), its posts inside it
+/** The TILL SALU board's width (m): it hangs on the workshop's wall facing the cars for sale (YardLayout.saleSign). */
+export const SALE_SIGN_W_M = 5;
 const WRECK_GAP_M = 2.6; // between the middles of neighbours in a row
 const FRESH_GAP_M = 2.9; // the same for the cars for sale: about a metre between two cars' sides, room to walk in and stand by the one you want
 const WRECK_HALF_LEN_M = 2.7; // half the longest car's length, for the row's outline
 const WRECK_SPREAD_M = 0.5; // how far a wreck's jitter (±0.4 m, ±0.15 rad) can carry its ends past its row's line
 export const TRACTORS = [
-  // two old tractors: a broken red one in the yard, leaning where its wheel came off, and a green one that still runs, for sale in the
-  // carport's last bay (here only when there is no carport)
-  { u: -27, v: 14, turn: 0.4, colour: '#8a2f2a', broken: true, bay: null },
-  { u: -5, v: 22, turn: 0.2, colour: '#367c2b', broken: false, bay: 5 }, // the type's only paint, so Plåt-Pelle offers no respray its baked-paint model can't show
+  // two old tractors: a broken red one among the wrecks, leaning where its wheel came off, and a green one that still runs, for sale
+  // at the workshop's end of the front row of cars, in line with them
+  { u: -15, v: 42, turn: 0.4, colour: '#8a2f2a', broken: true },
+  { u: 13.9, v: 20, turn: Math.PI, colour: '#367c2b', broken: false }, // the type's only paint, so Plåt-Pelle offers no respray its baked-paint model can't show
 ];
 
 /**
- * The whole yard, around the hall among `footprints` that SKROT_HALL picks (without it, the fence closes at uMax). The layout comes from
- * its own seed, so it is the same on every load and moves no other roll.
+ * The workshop's outline: the hall's end towards the road, carried WORKSHOP_DEPTH_M back into it (less if the hall is shorter), so its
+ * door is in the hall's own wall; null without a wall facing the road.
+ */
+function workshopOutline(hall: readonly number[]) {
+  const front = wallFacing(outlineWalls(hall), -INTO.x, -INTO.z);
+  if (!front) return null;
+  let deep = 0;
+  for (let i = 0; i < hall.length; i += 2)
+    deep = Math.max(deep, -((hall[i]! - front.x0) * front.nx + (hall[i + 1]! - front.z0) * front.nz));
+  const d = Math.min(WORKSHOP_DEPTH_M, deep),
+    x1 = front.x0 + front.ux * front.len,
+    z1 = front.z0 + front.uz * front.len;
+  return [
+    front.x0,
+    front.z0,
+    x1,
+    z1,
+    x1 - front.nx * d,
+    z1 - front.nz * d,
+    front.x0 - front.nx * d,
+    front.z0 - front.nz * d,
+  ];
+}
+
+/**
+ * The whole yard, around the hall among `footprints` that SKROT_HALL picks (without it, there is no workshop). The layout comes from its
+ * own seed, so it is the same on every load and moves no other roll.
  */
 export function yardLayout(
   footprints: readonly { p: readonly number[] }[] = [],
@@ -441,13 +463,9 @@ export function yardLayout(
   const rnd = makeRnd(seed),
     pick = <T>(a: readonly T[]) => a[Math.floor(rnd() * a.length)]!;
   const hallIndex = footprints.findIndex(b => pointInPolygon(b.p as number[], SKROT_HALL.x, SKROT_HALL.z)),
-    shedIndex = footprints.findIndex(b => pointInPolygon(b.p as number[], SKROT_CARPORT.x, SKROT_CARPORT.z)),
-    outline = hallIndex >= 0 ? footprints[hallIndex]!.p : null,
-    shedOutline = shedIndex >= 0 ? footprints[shedIndex]!.p : null,
-    shedWalls = shedOutline ? outlineWalls(shedOutline) : [],
-    shedFront = wallFacing(shedWalls, -INTO.x, -INTO.z), // open towards the road
+    outline = hallIndex >= 0 ? workshopOutline(footprints[hallIndex]!.p) : null,
     walls = outline ? outlineWalls(outline) : [],
-    doorWall = wallFacing(walls, -INTO.z, INTO.x), // the wall facing back along u, towards the yard
+    doorWall = wallFacing(walls, -INTO.x, -INTO.z), // the end facing the road
     outlines: number[][] = [],
     solids: YardSolid[] = [],
     // an outline you collide with, whose top is `at` over each corner
@@ -458,54 +476,13 @@ export function yardLayout(
     // one that stands heightM over the ground
     solid = (p: number[], heightM: number) => solidTo(p, (x, z) => heightAt(x, z) + heightM);
 
-  // the fence: along the road, then back to the workshop's corner on the yard's side, so the yard opens onto its door; behind, from the
-  // workshop to the carport, and from the carport's far end back to the road, so the yard opens onto the bays
-  let east: FenceRun[],
-    westBack = DEPTH_M;
-  if (doorWall && shedFront && outline) {
-    const a = worldToYard(doorWall.x0, doorWall.z0),
-      b = worldToYard(doorWall.x0 + doorWall.ux * doorWall.len, doorWall.z0 + doorWall.uz * doorWall.len),
-      front = a.v < b.v ? a : b,
-      s0 = worldToYard(shedFront.x0, shedFront.z0),
-      s1 = worldToYard(shedFront.x0 + shedFront.ux * shedFront.len, shedFront.z0 + shedFront.uz * shedFront.len),
-      [shedW, shedE] = s0.u < s1.u ? [s0, s1] : [s1, s0],
-      shedEW = yardToWorld(shedE.u, shedE.v);
-    let corner = { u: 0, v: 0 },
-      best = Infinity; // the workshop's corner nearest the carport's east end
-    for (let i = 0; i < outline.length; i += 2) {
-      const d = Math.hypot(outline[i]! - shedEW.x, outline[i + 1]! - shedEW.z);
-      if (d < best) {
-        best = d;
-        corner = worldToYard(outline[i]!, outline[i + 1]!);
-      }
-    }
-    westBack = shedW.v + ((shedW.v - shedE.v) / (shedE.u - shedW.u)) * (shedW.u - U_MIN); // the carport's line, carried on to the west
-    east = [
-      { u0: GATE_HALF_M, v0: 0, u1: front.u, v1: 0 },
-      { u0: front.u, v0: 0, u1: front.u, v1: front.v },
-      { u0: corner.u, v0: corner.v, u1: shedE.u, v1: shedE.v },
-      { u0: shedW.u, v0: shedW.v, u1: U_MIN, v1: westBack },
-    ];
-  } else if (doorWall) {
-    const a = worldToYard(doorWall.x0, doorWall.z0),
-      b = worldToYard(doorWall.x0 + doorWall.ux * doorWall.len, doorWall.z0 + doorWall.uz * doorWall.len),
-      [front, back] = a.v < b.v ? [a, b] : [b, a];
-    east = [
-      { u0: GATE_HALF_M, v0: 0, u1: front.u, v1: 0 },
-      { u0: front.u, v0: 0, u1: front.u, v1: front.v },
-      { u0: back.u, v0: back.v, u1: back.u, v1: DEPTH_M },
-      { u0: back.u, v0: DEPTH_M, u1: U_MIN, v1: DEPTH_M },
-    ];
-  } else
-    east = [
-      { u0: GATE_HALF_M, v0: 0, u1: YARD.uMax, v1: 0 },
-      { u0: YARD.uMax, v0: 0, u1: YARD.uMax, v1: DEPTH_M },
-      { u0: YARD.uMax, v0: DEPTH_M, u1: U_MIN, v1: DEPTH_M },
-    ];
+  // the fence round the plot, from the gate's east side about the yard and back to its west side
   const fence: FenceRun[] = [
+    { u0: GATE_HALF_M, v0: 0, u1: U_MAX, v1: 0 },
+    { u0: U_MAX, v0: 0, u1: U_MAX, v1: DEPTH_M },
+    { u0: U_MAX, v0: DEPTH_M, u1: U_MIN, v1: DEPTH_M },
+    { u0: U_MIN, v0: DEPTH_M, u1: U_MIN, v1: 0 },
     { u0: U_MIN, v0: 0, u1: -GATE_HALF_M, v1: 0 },
-    ...east,
-    { u0: U_MIN, v0: westBack, u1: U_MIN, v1: 0 },
   ];
   // the runs go round the yard in order, so their ends are its corners
   const grounds = fence.flatMap(f => [yardToWorld(f.u0, f.v0), yardToWorld(f.u1, f.v1)]).flatMap(p => [p.x, p.z]);
@@ -541,35 +518,41 @@ export function yardLayout(
     const inX = -doorWall.nx,
       inZ = -doorWall.nz,
       mid = (doorFrom + doorTo) / 2,
-      bay = {
-        x: doorWall.x0 + doorWall.ux * mid + inX * BAY_IN_M,
-        z: doorWall.z0 + doorWall.uz * mid + inZ * BAY_IN_M,
-        inX,
-        inZ,
-      };
-    // a prop against wall w, `at` (0–1) along it, standing just inside
-    const against = (kind: WorkshopProp['kind'], w: Wall | null, at: number): WorkshopProp | null => {
-      if (!w) return null;
-      const out = PROP_SIZE[kind].d / 2 + WALL_THICK_M / 2 + 0.05,
-        p = worldToYard(w.x0 + w.ux * w.len * at - w.nx * out, w.z0 + w.uz * w.len * at - w.nz * out),
-        du = w.ux * ALONG.x + w.uz * ALONG.z,
-        dv = w.ux * INTO.x + w.uz * INTO.z;
-      return { kind, ...p, turn: -Math.atan2(dv, du) };
+      door = { x: doorWall.x0 + doorWall.ux * mid, z: doorWall.z0 + doorWall.uz * mid },
+      bay = { x: door.x + inX * BAY_IN_M, z: door.z + inZ * BAY_IN_M, inX, inZ },
+      deep = Math.hypot(outline[4]! - outline[2]!, outline[5]! - outline[3]!),
+      side = doorWall.len / 2 - WALL_THICK_M / 2 - 0.05, // from the middle line to just inside a side wall
+      // the people's door goes on the stretch of the door wall nearer the gate, whichever way the outline runs
+      startToGate = Math.hypot(doorWall.x0 - YARD_GATE.x, doorWall.z0 - YARD_GATE.z),
+      endToGate = Math.hypot(
+        doorWall.x0 + doorWall.ux * doorWall.len - YARD_GATE.x,
+        doorWall.z0 + doorWall.uz * doorWall.len - YARD_GATE.z,
+      ),
+      peopleDoor = startToGate < endToGate ? doorFrom / 2 : (doorTo + doorWall.len) / 2;
+    // a prop `inM` in from the door and `across` the middle line (towards the door wall's end), its back to the wall it stands at: along
+    // the middle line when it stands at the back wall, else along the side wall
+    const prop = (kind: WorkshopProp['kind'], inM: number, across: number, atBack = false): WorkshopProp => {
+      const d = PROP_SIZE[kind].d / 2,
+        a = across - Math.sign(across) * d,
+        i = atBack ? inM - d : inM,
+        p = worldToYard(door.x + inX * i + doorWall.ux * a, door.z + inZ * i + doorWall.uz * a),
+        [dx, dz] = atBack ? [-inZ, inX] : [inX, inZ]; // so a bench's back (-z) is towards the back wall, whichever way the outline runs
+      return { kind, ...p, turn: -Math.atan2(dx * INTO.x + dz * INTO.z, dx * ALONG.x + dz * ALONG.z) };
     };
-    const across = { x: doorWall.ux, z: doorWall.uz },
-      post = (side: number): WorkshopProp => ({
-        kind: 'post',
-        ...worldToYard(bay.x + across.x * side * LIFT_HALF_M, bay.z + across.z * side * LIFT_HALF_M),
-        turn: 0,
-      });
-    const props = [
-      against('bench', wallFacing(walls, ALONG.x, ALONG.z), 0.5), // along the far end, facing the door
-      against('shelf', wallFacing(walls, INTO.x, INTO.z), 0.3),
-      against('shelf', wallFacing(walls, INTO.x, INTO.z), 0.65),
-      against('rack', wallFacing(walls, -INTO.x, -INTO.z), 0.75), // tyres along the road side
-      post(-1),
-      post(1),
-    ].filter((p): p is WorkshopProp => !!p);
+    const post = (s: number): WorkshopProp => ({
+      kind: 'post',
+      ...worldToYard(bay.x + doorWall.ux * s * LIFT_HALF_M, bay.z + doorWall.uz * s * LIFT_HALF_M),
+      turn: 0,
+    });
+    const back = deep - WALL_THICK_M / 2 - 0.05,
+      props = [
+        prop('bench', back, 0, true), // along the back wall, facing the door
+        prop('shelf', deep * 0.6, side),
+        prop('shelf', deep * 0.82, side),
+        prop('rack', deep * 0.7, -side), // tyres along the other side
+        post(-1),
+        post(1),
+      ];
     for (const p of props)
       solidTo(
         rect(p.u, p.v, PROP_SIZE[p.kind].w, PROP_SIZE[p.kind].d, p.turn),
@@ -581,39 +564,12 @@ export function yardLayout(
       doorWall,
       doorFrom,
       doorTo,
+      peopleDoor,
       bay,
       props,
       floor,
       ramp: { wall: doorWall, from: doorFrom, to: doorTo },
       bounds: floorBounds(outline),
-    };
-  }
-
-  // the carport: walls on three sides, posts along the open front between its bays
-  let carport: Carport | null = null;
-  if (shedOutline && shedFront) {
-    const posts: { x: number; z: number }[] = [],
-      floor = fitFloor(shedOutline, heightAt),
-      eaves = (x: number, z: number) => floorLevel({ floor }, x, z) + SHED_WALL_M;
-    for (const w of shedWalls) if (w !== shedFront) solidTo(wallStrip(w, 0, w.len, WALL_THICK_M), eaves);
-    for (let k = 0; k <= CARPORT_BAYS; k++) {
-      const s = (shedFront.len * k) / CARPORT_BAYS,
-        x = shedFront.x0 + shedFront.ux * s - shedFront.nx * 0.2,
-        z = shedFront.z0 + shedFront.uz * s - shedFront.nz * 0.2;
-      posts.push({ x, z });
-      solidTo(
-        wallStrip({ ...shedFront, x0: x, z0: z }, -CARPORT_POST_M / 2, CARPORT_POST_M / 2, CARPORT_POST_M),
-        eaves,
-      );
-    }
-    carport = {
-      outline: shedOutline,
-      walls: shedWalls,
-      front: shedFront,
-      posts,
-      floor,
-      ramp: { wall: shedFront, from: 0, to: shedFront.len }, // along the whole open front
-      bounds: floorBounds(shedOutline),
     };
   }
 
@@ -668,8 +624,7 @@ export function yardLayout(
       );
   }
   let looseWheel: { u: number; v: number } | null = null;
-  for (const { broken, bay, ...spot } of TRACTORS) {
-    const t = { ...spot, ...(carport && bay !== null ? inBay(carport, bay) : {}) };
+  for (const { broken, ...t } of TRACTORS) {
     (broken ? yardCars : forSale).push({
       ...t,
       tilt: broken ? 0.16 : 0,
@@ -682,29 +637,11 @@ export function yardLayout(
     looseWheel = { u: t.u + 2.4, v: t.v + 0.6 }; // lying on the ground by its side
     solid(rect(looseWheel.u, looseWheel.v, 1.6, 1.6), LOOSE_WHEEL_H_M);
   }
-  solid(rect(SALE_SIGN.u, SALE_SIGN.v, SALE_SIGN.w, 0.4), SALE_SIGN_H_M); // its posts and the board between them
-
-  // more cars for sale, parked nose in under the carport, in four of its six bays; the third stays free to drive into
-  if (carport) {
-    for (const k of [0, 1, 3, 4]) {
-      const { turn, ...p } = inBay(carport, k),
-        t = turn + (rnd() - 0.5) * 0.15;
-      forSale.push({
-        ...p,
-        turn: t,
-        tilt: 0,
-        pitch: 0,
-        model: pick(YARD_CAR_MODELS),
-        colour: pick(FRESH_COLOURS),
-        stack: 0,
-      });
-    }
-  }
 
   const heaps: Heap[] = [
-    { u: 0, v: 33, r: 5 }, // the big heap at the back of the drive
-    { u: -27, v: 6, r: 3 },
-    { u: -25, v: 36, r: 2.5 },
+    { u: 2, v: 44, r: 5 }, // the big heap at the back of the drive
+    { u: -16, v: 14, r: 3 },
+    { u: 28, v: 46, r: 4 }, // behind the workshop
   ];
   for (const h of heaps) {
     solid(rect(h.u, h.v, h.r * 1.6, h.r * 1.6, Math.PI / 4), h.r * HEAP_H_PER_R);
@@ -712,10 +649,10 @@ export function yardLayout(
   }
 
   const tyres: Tyres[] = [
-    { u: -19, v: 4, n: 5 },
-    { u: -19.9, v: 4.7, n: 3 },
-    { u: 22.5, v: 3.5, n: 6 },
-    { u: -9, v: 27, n: 4 },
+    { u: -18.6, v: 3.4, n: 5 },
+    { u: -18.4, v: 4.4, n: 3 },
+    { u: 34, v: 14, n: 6 },
+    { u: -4, v: 30, n: 4 },
   ];
   for (const t of tyres) solid(rect(t.u, t.v, 0.8, 0.8), t.n * TYRE_H_M);
 
@@ -727,10 +664,10 @@ export function yardLayout(
     looseWheel,
     heaps,
     tyres,
-    signs: SIGNS_XZ.map(s => ({ ...worldToYard(s.x, s.z), facing: s.facing })),
+    signs: SIGNS_XZ.map(({ x, z, from, facing }) => ({ x, z, turn: Math.atan2(from.x - x, from.z - z), facing })),
     workshop,
-    carport,
-    passable: [workshop ? hallIndex : -1, carport ? shedIndex : -1].filter(i => i >= 0), // only a building whose walls were built
+    saleSign: workshop && saleSignOn(workshop.walls),
+    passable: workshop ? [hallIndex] : [], // only a hall whose walls were built
     outlines,
     solids,
   };

@@ -32,9 +32,9 @@ export const LAB_EXPERIMENTS = [
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
   },
   {
-    id: 'webgpu',
-    name: 'WebGPU renderer',
-    cost: "Draws with three's WebGPU renderer (WebGL 2 where WebGPU is missing), and draws everything the WebGL renderer does. Its code is in the page for everyone, flag or not: about 175 kB more to download, compressed",
+    id: 'ink-pass',
+    name: 'Ink drawn in one pass over the screen',
+    cost: 'The scene draws into two more screen-sized targets and a pass over the screen finds the edges, in place of a draw call for every inked mesh. Nothing to download',
   },
   {
     id: 'textures',
@@ -94,6 +94,9 @@ export function withLabFlag(search: string, id: LabId, on: boolean): string {
   return withParam(search, 'lab', lab.length ? lab.join(',') : null);
 }
 
+/** What the older `?grain=` took to show the ISO 800 grain, in any case; grainAsLab turns either into `?lab=grain`. */
+const GrainSetting = { ON: 'on', ISO800: 'iso800' } as const;
+
 /**
  * The older `?grain=on` (or `iso800`) rewritten as `?lab=grain`, so lab.on('grain') is the grain's one gate: the
  * console's `lab` lists it as on, and `lab off grain` reloads without it. Ids in `lab` this build doesn't know stay, so
@@ -102,7 +105,7 @@ export function withLabFlag(search: string, id: LabId, on: boolean): string {
  */
 export function grainAsLab(search: string): string {
   const grain = new URLSearchParams(search).get('grain')?.trim().toLowerCase();
-  if (grain !== 'on' && grain !== 'iso800') return search;
+  if (grain !== GrainSetting.ON && grain !== GrainSetting.ISO800) return search;
   const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
   if (!ids.some(id => id.trim().toLowerCase() === 'grain')) ids.push('grain');
   return withParam(withParam(search, 'lab', ids.map(encodeURIComponent).join(',')), 'grain', null);

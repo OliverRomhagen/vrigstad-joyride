@@ -161,6 +161,9 @@ canvas {
 .part-labels b {
   font-weight: 600;
 }
+.shot-switch[hidden] {
+  display: none;
+}
 .shot-switch {
   position: fixed;
   right: 12px;
@@ -179,7 +182,8 @@ canvas {
 </style>
 <!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
      Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
-     The menu is a tree: a kind, a gun, then its tiers. The workshop (?model=w) builds a gun from a part per slot,
+     The menu is a tree: a kind, then the guns' makers with their default builds, and the sketches.
+     The workshop (?model=w) builds a gun from a part per slot,
      ?build=body:kiosken,barrel:long,… picks them (workshop.ts), and ?explode=on shows the build pulled apart. Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft (the ids are DRAFTS' in pickadoll-model.ts), ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
 <script type="module">
 import * as THREE from 'three';
@@ -203,47 +207,64 @@ scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.3 * LEGACY_LIGHT)
 
 const gradientMap = toonGradient();
 const ink = new THREE.LineBasicMaterial({ color: col(0x10151c), transparent: true, opacity: 0.67 });
+// One toon material for each look, kept for every model after: a new one for each rebuild would be disposed with the
+// old model, and three.js would compile the shader again on the next frame, a hitch of about 20 ms at every change.
+const toonLooks = new Map();
 const toon = m => {
   if (!m.isMesh) return;
-  const old = m.material;
-  m.material = new THREE.MeshToonMaterial({
-    gradientMap,
-    vertexColors: old.vertexColors,
-    color: old.color,
-    transparent: old.transparent,
-    opacity: old.opacity,
-    depthWrite: old.depthWrite,
-  });
+  const old = m.material,
+    look = [old.vertexColors, old.color?.toArray(), old.transparent, old.opacity, old.depthWrite].join();
+  if (!toonLooks.has(look)) {
+    const material = new THREE.MeshToonMaterial({
+      gradientMap,
+      vertexColors: old.vertexColors,
+      color: old.color,
+      transparent: old.transparent,
+      opacity: old.opacity,
+      depthWrite: old.depthWrite,
+    });
+    material.userData.kept = true;
+    toonLooks.set(look, material);
+  }
+  m.material = toonLooks.get(look);
   if (!old.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
 };
-// The menu's tree: a branch has a name and what is under it, a leaf a name and the `?model=` it opens. The kinds are
-// the ones a workbench for every model would have (#863); the weapons have drafts so far.
+// The menu's tree: a branch has a name and what is under it, a leaf a name and the `?model=` it opens, and for one of
+// the workshop's default builds, the build. The kinds are the ones a workbench for every model would have (#863); the
+// weapons have drafts so far. The guns are the workshop's default builds, under their makers (#1056); the hand-made
+// models they grew from are kept as sketches, to follow the process. Melee and thrown weapons aren't paintball guns,
+// so they stay hand-made.
+const WORKSHOP = 'w';
 const tiers = ids => ids.map((id, i) => ({ name: `Tier ${i + 1}`, id }));
+// each maker's default builds, named as the workshop names the bodies
+const byMaker = Object.entries(SLOTS.body.parts)
+  .map(([body, maker]) => ({
+    name: maker,
+    under: Object.entries(DEFAULT_BUILDS)
+      .filter(([, defaults]) => defaults.body === body)
+      .map(([name]) => ({ name, id: WORKSHOP, build: name })),
+  }))
+  .filter(maker => maker.under.length);
 const MENU = [
   {
     name: 'Weapons',
     under: [
-      { name: 'Workshop: build your own', id: 'w' },
+      ...byMaker,
       {
-        name: 'Ranged',
+        name: 'Melee',
         under: [
-          { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: '4' }] },
-          { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'gp' }] },
-          { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
-          { name: 'Crossbow', under: [{ name: 'Gamla Bettan', id: 'g' }] },
-          { name: 'Revolver', under: [{ name: 'Rock-Rullen, Freddie’s', id: 'rr' }] },
-          { name: 'Minigun', under: [{ name: 'Minigun', id: 'mg' }] },
+          { name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) },
+          {
+            name: 'Garage (Raggarna)',
+            under: [
+              { name: 'Däckjärnet', id: 'tj' },
+              { name: 'Hjulkorset', id: 'hk' },
+              { name: 'Domkraften', id: 'dk' },
+              { name: 'Kammen', id: 'km' },
+            ],
+          },
         ],
       },
-      {
-        name: 'Dans',
-        under: [
-          { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
-          { name: 'Kassettbandaren', id: 'k' },
-          { name: 'Ljuva åren', id: 'j' },
-        ],
-      },
-      { name: 'Melee', under: [{ name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) }] },
       {
         name: 'Thrown',
         under: [
@@ -256,11 +277,38 @@ const MENU = [
           },
         ],
       },
+      {
+        name: 'Sketches',
+        under: [
+          {
+            name: 'Ranged',
+            under: [
+              { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: '4' }] },
+              { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'gp' }] },
+              { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
+              { name: 'Crossbow', under: [{ name: 'Gamla Bettan', id: 'g' }] },
+              { name: 'Revolver', under: [{ name: 'Rock-Rullen, Freddie’s', id: 'rr' }] },
+              { name: 'Minigun', under: [{ name: 'Minigun', id: 'mg' }] },
+            ],
+          },
+          {
+            name: 'Dans',
+            under: [
+              { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
+              { name: 'Kassettbandaren', id: 'k' },
+              { name: 'Ljuva åren', id: 'j' },
+            ],
+          },
+        ],
+      },
     ],
   },
 ];
-const FIRST_ID = '1';
-// an id the menu doesn't list, such as a typo, opens the first draft, so the menu marks the one shown
+// a leaf's own key, for its link: a draft's id, or the default build it starts
+const keyOf = node => (node.build ? `build:${node.build}` : node.id);
+const FIRST_ID = WORKSHOP;
+// an id the menu doesn't list, such as a typo, opens the workshop with the address's build, so the menu marks the one
+// shown
 const leafIds = node => (node.under ? node.under.flatMap(leafIds) : [node.id]);
 const DRAFT_IDS = new Set(MENU.flatMap(leafIds));
 const draftId = id => (DRAFT_IDS.has(id) ? id : FIRST_ID);
@@ -293,7 +341,7 @@ controls.autoRotate = !q.has('yaw') && !matchMedia('(prefers-reduced-motion: red
 controls.autoRotateSpeed = 1.5;
 controls.addEventListener('start', () => (controls.autoRotate = false));
 
-const links = new Map(); // each draft's link in the menu, by its id
+const links = new Map(); // each link in the menu, by keyOf: a sketch by its id, a default build as build:<name>
 const _seenFrom = new THREE.Vector3(),
   _bounds = new THREE.Box3(),
   _size = new THREE.Vector3();
@@ -318,25 +366,40 @@ function placeCamera(amount) {
     .multiplyScalar(THREE.MathUtils.lerp(from.dist, to.dist, amount))
     .add(controls.target);
 }
+// moves the camera `by` of the way from the first framing to the second, from wherever the person has put it
+const _shift = new THREE.Vector3();
+function shiftCamera(by) {
+  const [from, to] = framings;
+  _shift.subVectors(to.target, from.target).multiplyScalar(by);
+  controls.target.add(_shift);
+  _seenFrom.copy(camera.position).sub(controls.target).add(_shift);
+  const dist = Math.max(0.05, _seenFrom.length() + (to.dist - from.dist) * by);
+  camera.position.copy(controls.target).addScaledVector(_seenFrom.normalize(), dist);
+}
 // the shot: rays, a puff and a word out of the muzzle (comic-fx.ts); on unless ?shot=off, and switched on the page
 let shooting = q.get('shot') !== 'off',
   shot = null,
   currentId = null; // the draft on the turntable, to show again when the shot is switched
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Puts a draft on the turntable in the place of the one there, without loading the page again, and frames it.
-function show(id) {
+// Puts a draft on the turntable in the place of the one there, without loading the page again, and frames it; with
+// `keepCamera`, as for a changed part, the camera stays where the person put it. With `reveal`, as when the person
+// goes to a model from the menu or with back and forward, the menu's branches around it open; otherwise the menu stays
+// as the person (or a narrow window) left it.
+function show(id, { keepCamera = false, reveal = false } = {}) {
   currentId = id;
   if (shown) {
     stage.remove(shown);
-    // the ink lines share one material, which stays
+    // the ink lines share one material, and the toon materials are kept for the next model
     shown.traverse(part => {
       if (part.userData.shared) return; // the shot's rays and stickers are comic-fx's cache, kept for the next one
       part.geometry?.dispose();
-      if (part.isMesh) part.material.dispose();
+      if (part.isMesh && !part.material.userData.kept) part.material.dispose();
     });
   }
   const building = id === WORKSHOP;
   workshop.hidden = !building;
+  // a build has no shot yet, so its switch would do nothing
+  shotLabel.hidden = building;
   shown = building ? buildShown() : draftModel(id).model;
   partLabels.hidden = !building;
   // a draft has no pieces, and the last build's labels would hold on to its removed model
@@ -356,19 +419,38 @@ function show(id) {
     frameOf(framings[1]);
     pullApart(shown, eased(apart));
   }
-  placeCamera(building ? eased(apart) : 0);
+  if (!keepCamera) placeCamera(building ? eased(apart) : 0);
   // after the framing, so the shot's rays don't count towards the gun's size
   if (shot) shown.add(shot);
-  for (const [linkId, link] of links) {
-    if (linkId === id) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
+  const shownKey = currentKey(id);
+  for (const [key, link] of links) {
+    if (key === shownKey) {
+      link.setAttribute('aria-current', 'page');
+      // the branches around it open, so what is marked can be seen
+      if (reveal)
+        for (let branch = link.closest('details'); branch; branch = branch.parentElement.closest('details'))
+          branch.open = true;
+    } else link.removeAttribute('aria-current');
   }
   window.__drawn = false;
 }
 
 // ---------- the workshop: a choice per slot, any part with any other ----------
-const WORKSHOP = 'w';
 let build = buildFrom(q.get('build'));
+// the menu's key for what is shown: a draft's id, or a default build left as it is; a build of your own has no entry, so
+// the menu marks nothing for it
+function currentKey(id) {
+  if (id !== WORKSHOP) return id;
+  const text = buildText(build),
+    name = Object.keys(DEFAULT_BUILDS).find(n => buildText(DEFAULT_BUILDS[n]) === text);
+  return name ? `build:${name}` : WORKSHOP;
+}
+// puts a build on the workshop's panel, without building it
+function applyBuild(next) {
+  build = { ...next };
+  for (const [slot, select] of selects) select.value = build[slot];
+  gold.checked = build.gold;
+}
 const workshop = document.createElement('aside');
 workshop.className = 'workshop';
 workshop.hidden = true;
@@ -441,10 +523,12 @@ function stepApart() {
   lastFrameS = nowS;
   const target = apartWanted ? 1 : 0;
   if (apart !== target) {
+    const previous = apart;
     apart = calm ? target : apartWanted ? Math.min(1, apart + dt / APART_S) : Math.max(0, apart - dt / TOGETHER_S);
     if (shown && currentId === WORKSHOP) {
+      const before = eased(previous);
       pullApart(shown, eased(apart));
-      placeCamera(eased(apart));
+      shiftCamera(eased(apart) - before);
     }
   }
 }
@@ -493,10 +577,10 @@ const choice = (labelText, options, value, choose) => {
   return { label, select };
 };
 const selects = new Map(); // each slot's select, by its slot
-function rebuild() {
+function rebuild(keepCamera = false) {
   q.set('build', buildText(build));
   history.replaceState(null, '', `?${q}`);
-  show(WORKSHOP);
+  show(WORKSHOP, { keepCamera });
 }
 const presets = choice(
   'Start from',
@@ -504,9 +588,7 @@ const presets = choice(
   '',
   name => {
     if (!name) return;
-    build = { ...DEFAULT_BUILDS[name] };
-    for (const [slot, select] of selects) select.value = build[slot];
-    gold.checked = build.gold;
+    applyBuild(DEFAULT_BUILDS[name]);
     presets.select.value = '';
     rebuild();
   },
@@ -515,7 +597,7 @@ workshop.append(presets.label);
 for (const [slot, { name, parts }] of Object.entries(SLOTS)) {
   const { label, select } = choice(name, parts, build[slot], part => {
     build = { ...build, [slot]: part };
-    rebuild();
+    rebuild(true);
   });
   selects.set(slot, select);
   workshop.append(label);
@@ -526,7 +608,7 @@ gold.type = 'checkbox';
 gold.checked = build.gold;
 gold.addEventListener('change', () => {
   build = { ...build, gold: gold.checked };
-  rebuild();
+  rebuild(true);
 });
 goldLabel.append('Gold leaf (legendary)', gold);
 const apartLabel = document.createElement('label'),
@@ -562,7 +644,8 @@ if (!q.has('yaw')) document.body.append(workshop);
 const CHEVRON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
 const firstId = draftId(q.get('model'));
-const holds = node => (node.under ? node.under.some(holds) : node.id === firstId);
+const firstKey = currentKey(firstId);
+const holds = node => (node.under ? node.under.some(holds) : keyOf(node) === firstKey);
 // a branch starts open when the model shown is somewhere under it
 function menuItem(node) {
   if (node.under) {
@@ -577,6 +660,7 @@ function menuItem(node) {
   const link = document.createElement('a'),
     to = new URLSearchParams(q);
   to.set('model', node.id);
+  if (node.build) to.set('build', buildText(DEFAULT_BUILDS[node.build]));
   link.href = `?${to}`;
   link.textContent = node.name;
   // a plain click swaps the model in place; one that asks for a new tab or window is left to the browser
@@ -585,10 +669,14 @@ function menuItem(node) {
     e.preventDefault();
     if (link.hasAttribute('aria-current')) return;
     q.set('model', node.id);
+    if (node.build) {
+      applyBuild(DEFAULT_BUILDS[node.build]);
+      q.set('build', buildText(build));
+    }
     history.pushState(null, '', `?${q}`);
-    show(node.id);
+    show(node.id, { reveal: true });
   });
-  links.set(node.id, link);
+  links.set(keyOf(node), link);
   return link;
 }
 // the kinds start shut on a narrow window, so the gun shows; the menu is left out of a held view, which is for a
@@ -600,7 +688,18 @@ if (!matchMedia('(min-width: 700px)').matches) for (const kind of menu.children)
 if (!q.has('yaw')) document.body.append(menu);
 show(firstId);
 // the browser's back and forward buttons step through the models looked at
-addEventListener('popstate', () => show(draftId(new URLSearchParams(location.search).get('model'))));
+addEventListener('popstate', () => {
+  // only the model and its build: the view's switches (shot effects, pull apart) stay as they are, and stay in the address
+  const back = new URLSearchParams(location.search);
+  for (const key of ['model', 'build']) {
+    if (back.has(key)) q.set(key, back.get(key));
+    else q.delete(key);
+  }
+  history.replaceState(null, '', `?${q}`);
+  const id = draftId(q.get('model'));
+  if (id === WORKSHOP) applyBuild(buildFrom(q.get('build')));
+  show(id, { reveal: true });
+});
 
 const fit = () => {
   renderer.setSize(innerWidth, innerHeight, false);
