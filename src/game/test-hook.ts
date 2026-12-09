@@ -36,7 +36,7 @@ export interface TestHookDeps {
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
-  readonly webgpu: GpuBackend | null; // ?lab=webgpu once its renderer has started: 'webgpu' or 'webgl2', the backend it draws on
+  readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly stars: number;
   readonly cats: number;
@@ -93,6 +93,7 @@ export interface TestHookDeps {
   readonly fps: boolean; // the console's frame times show
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
   readonly lights: {
     readonly mode: string;
     readonly dark: number;
@@ -320,6 +321,7 @@ export function installTestHook(g: TestHookDeps) {
         night: g.day.night,
         sunLight: g.day.sunLight,
         skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
         lights: {
           mode: g.lights.mode,
           dark: g.lights.dark,

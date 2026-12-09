@@ -3,6 +3,7 @@
 // drawn full screen, with the player's arrow, the places, pan and zoom, and the waypoint: a tap sets it, and the minimap points to it.
 // The game is paused while it is open (src/game/map-overlay.ts mounts it). M, Esc or the close button closes it.
 import { onMount } from 'svelte';
+import { MAP_KEY } from '#game/input';
 import type { Place } from '#game/places';
 import type { Waypoint, WaypointSpot } from '#game/waypoint';
 
@@ -246,8 +247,8 @@ $effect(() => {
         onpointercancel={up}
       ></canvas>
       <div class="header">
-        <span>Karta <b>Vrigstad</b></span>
-        <button type="button" onclick={onClose} aria-label="Close map (M)">M</button>
+        <span>Map <b>Vrigstad</b></span>
+        <button type="button" onclick={onClose} aria-label="Close map ({MAP_KEY.LABEL})">{MAP_KEY.LABEL}</button>
       </div>
       <div class="tools">
         <button type="button" onclick={() => zoomBy(1.5)} aria-label="Zoom in">+</button>

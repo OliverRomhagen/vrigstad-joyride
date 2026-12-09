@@ -132,7 +132,7 @@ body { isolation: isolate; }
 #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; font-size: 15px; color: #16201c; }
 #stage.lost > :not(#gl, #fail) { display: none; } /* a lost WebGL context: only the message, whatever opens after it */
 /* the pickadoll lab's crosshair: 35% down is 0.3 of half the height above the middle (CROSSHAIR_NDC_Y); gold over a person or a car */
-#lab-crosshair { position: absolute; left: 50%; top: 35%; width: 16px; height: 16px; margin: -10px 0 0 -10px; border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(16, 20, 15, .45), inset 0 0 0 1.5px rgba(16, 20, 15, .45); pointer-events: none; }
+#lab-crosshair { position: absolute; left: 50%; top: 35%; width: calc(16px * var(--bloom, 1)); height: calc(16px * var(--bloom, 1)); margin: calc(-8px * var(--bloom, 1) - 2px) 0 0 calc(-8px * var(--bloom, 1) - 2px); border: 2px solid rgba(255, 255, 255, .9); border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(16, 20, 15, .45), inset 0 0 0 1.5px rgba(16, 20, 15, .45); pointer-events: none; }
 #lab-crosshair { --tick: rgba(255, 255, 255, .95); }
 #lab-crosshair.on { border-color: var(--gold); }
 /* a hit on a person or a car: four ticks around the ring, there at once and fading out. Each bar is two ticks, with the ring in its gap */
@@ -147,6 +147,11 @@ body { isolation: isolate; }
   #lab-crosshair.head { animation: lab-headshot .28s ease-out; }
   @keyframes lab-headshot { from { scale: 1.45; } to { scale: 1; } }
 }
+/* a slow weapon getting ready: a thin ring around the crosshair fills clockwise, --cool from 0 to 1 (pickadoll.ts) */
+#lab-crosshair .lab-cool { position: absolute; inset: -7px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--tick) calc(var(--cool, 0) * 1turn), rgba(16, 20, 15, .3) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
 /* a scope: the view through a round glass with a fine cross, dark around it. The ring and its hit ticks stay on top */
 #lab-scope { position: absolute; inset: 0; pointer-events: none; opacity: 0;
   background:
@@ -155,55 +160,7 @@ body { isolation: isolate; }
     radial-gradient(circle at 50% 50%, transparent 0 37.5vmin, rgba(8, 10, 8, .55) 38vmin 38.6vmin, rgba(8, 10, 8, .96) 39.4vmin); }
 #lab-scope.on { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) { #lab-scope { transition: opacity .08s ease-in; } #lab-scope.on { transition-duration: .14s; } }
-/* the pickadoll lab's weapon wheel (#526): a ring of slices round the middle while Q or the weapon button is held. The
-   slice pointed at turns gold, the one you hold is outlined, and the disc in the middle names the one pointed at, or
-   what you hold. It comes in a little slower than it goes */
-#lab-wheel { --size: min(80vmin, 360px); position: absolute; left: 50%; top: 50%; width: var(--size); aspect-ratio: 1; translate: -50% -50%;
-  pointer-events: none; opacity: 0; visibility: hidden; }
-#lab-wheel.open { opacity: 1; visibility: visible; }
-@media (orientation: portrait) { #lab-wheel { top: 55%; } }   /* clear of the HUD's buttons down the right, and still above the joystick */
-#lab-wheel svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-#lab-wheel path { fill: rgba(16, 20, 15, .52); }
-#lab-wheel path.held { stroke: var(--ink); stroke-width: 2px; stroke-opacity: .85; vector-effect: non-scaling-stroke; paint-order: stroke; }
-#lab-wheel path.pointed { fill: var(--gold); }
-#lab-wheel .disc { fill: rgba(16, 20, 15, .78); }
-/* each slot's words sit in the middle of its slice, halfway across the ring */
-#lab-wheel .slot { position: absolute; left: 50%; top: 50%; width: 84px; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  color: var(--ink); text-align: center; transform: rotate(var(--turn)) translateY(calc(var(--size) * -.34)) rotate(calc(-1 * var(--turn))); }
-#lab-wheel b { font: 600 16px/1 var(--display); letter-spacing: .01em; }
-#lab-wheel .ammo { display: inline-flex; align-items: center; gap: 3px; font: 500 12px/1 var(--body); opacity: .8; }
-#lab-wheel .ammo svg { position: static; width: 13px; height: 13px; flex: none; }
-#lab-wheel .slot.pointed { color: #1a1a14; }
-/* each slice's number key, near the rim; a finger has no keys */
-#lab-wheel kbd { position: absolute; left: 50%; top: 50%; translate: -50% -50%; min-width: 14px; padding: 1px 3px; border-radius: 3px; font: 600 10px/1.2 var(--body); text-align: center;
-  color: var(--ink); background: rgba(244, 241, 230, .14); transform: rotate(var(--turn)) translateY(calc(var(--size) * -.455)) rotate(calc(-1 * var(--turn))); }
-@media (pointer: coarse) { #lab-wheel kbd { display: none; } }
-#lab-wheel .slot.pointed .ammo { opacity: 1; }
-#lab-wheel .centre { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: calc(var(--size) * .33); margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px;
-  text-align: center; color: var(--ink); }
-#lab-wheel .centre b { font-size: 20px; }
-#lab-wheel .centre .ammo { font-size: 13px; }
-#lab-wheel .centre small { font: 500 11px/1 var(--body); opacity: .6; }
-/* where the mouse or the drag points, from the middle to the disc's edge; faint while it is too near the middle to pick */
-#lab-wheel .dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--gold);
-  translate: calc(var(--x, 0) * var(--size) * .15) calc(var(--y, 0) * var(--size) * .15); }
-#lab-wheel .dot.dead { opacity: .35; }
-/* held on a slot, its ammo fans out in small slices just beyond the ring, and the rest of the ring steps back */
-#lab-wheel path.fan { fill: rgba(16, 20, 15, .7); }
-#lab-wheel path.fan.pointed { fill: var(--gold); }
-#lab-wheel.fanned path.slice:not(.pointed), #lab-wheel.fanned .slot:not(.pointed) { opacity: .45; }
-#lab-wheel .fan-item { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap;
-  font: 600 12px/1 var(--body); color: var(--ink); transform: rotate(var(--turn)) translateY(calc(var(--size) * -.5675)) rotate(calc(-1 * var(--turn))); }
-#lab-wheel .fan-item svg { position: static; width: 15px; height: 15px; flex: none; }
-#lab-wheel .fan-item.pointed { color: #1a1a14; }
-@keyframes fan-in { from { opacity: 0; } }
 #stage:has(#lab-wheel.open) #toast { visibility: hidden; }   /* a toast would cover the top of the wheel */
-@media (prefers-reduced-motion: no-preference) {
-  #lab-wheel { transition: opacity .08s ease-in, visibility 0s .08s; }
-  #lab-wheel.open { transition: opacity .14s ease-out; }
-  #lab-wheel path, #lab-wheel .slot { transition: fill .08s, color .08s, opacity .08s; }
-  #lab-wheel path.fan, #lab-wheel .fan-item { animation: fan-in .12s ease-out both; }
-}
 #p-aim[aria-pressed="true"] { background: var(--gold); color: #1a1a14; }
 /* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
@@ -338,6 +295,7 @@ body.in-garage #gl:active { cursor: grabbing; }
     <h2 id="pause-t">Paused</h2>
     <div id="pause-settings"></div>
     <button type="button" id="resume">Resume</button>
+    <div id="pause-about"></div>
   </div></div>
   <div id="intro">
     <div id="card">

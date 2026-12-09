@@ -1,5 +1,5 @@
 // The weapon wheel's slots (#526, lab: pickadoll): each slot is a loadout, a weapon with one ammo, or Hands with none.
-// Holding Q or the weapon button opens the wheel; the page module (../pickadoll.ts) draws it (../weapon-wheel.ts) and
+// Holding Q or the weapon button opens the wheel; the page module (../pickadoll.ts) draws it (../ui/WeaponWheel.svelte) and
 // carries out a pick through the `slot` command. Plain data: which slot is pointed at, which is held, which you own.
 import { AmmoId } from './ammo';
 import { WeaponId } from './shots';
