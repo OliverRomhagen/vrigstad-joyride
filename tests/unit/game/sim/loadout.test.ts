@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { AmmoId, accepts } from '../../../../src/game/sim/ammo';
+import { AmmoId, accepts } from '#game/sim/ammo';
 import {
   changeTo,
   DEFAULT_SLOTS,
+  FAN_ITEM_TURN,
+  FAN_MARGIN_TURN,
   heldSlot,
   type Loadout,
   type LoadoutHistory,
   movePointer,
   ownedSlots,
+  pointedFan,
   pointedSlot,
   sameLoadout,
-} from '../../../../src/game/sim/loadout';
-import { WEAPONS, WeaponId } from '../../../../src/game/sim/shots';
+  withAmmo,
+} from '#game/sim/loadout';
+import { WEAPONS, WeaponId } from '#game/sim/shots';
 
 const HANDS: Loadout = { weapon: null, ammo: null };
 const pick = (ammo: AmmoId): Loadout => ({ weapon: WeaponId.PICKADOLL, ammo });
@@ -100,5 +104,34 @@ describe('swapping back', () => {
     changeTo(h, pick(AmmoId.GEGGA));
     expect(h.last).toEqual(HANDS);
     expect(sameLoadout(HANDS, { weapon: null, ammo: AmmoId.GEGGA })).toBe(true);
+  });
+});
+
+describe('the ammo fan', () => {
+  // a slot a quarter turn round, to the right, with three ammos fanned out round it
+  const at = (turn: number): [number, number] => [Math.sin(turn * 2 * Math.PI), -Math.cos(turn * 2 * Math.PI)];
+  it('takes the middle ammo straight out from the slot, and its neighbours one fan width either side', () => {
+    expect(pointedFan(...at(0.25), 0.25, 3)).toBe(1);
+    expect(pointedFan(...at(0.25 - FAN_ITEM_TURN), 0.25, 3)).toBe(0);
+    expect(pointedFan(...at(0.25 + FAN_ITEM_TURN), 0.25, 3)).toBe(2);
+  });
+  it("takes an end's ammo a little past that end, also across the top of the wheel", () => {
+    expect(pointedFan(...at(0.4), 0.25, 3)).toBe(2);
+    expect(pointedFan(...at(0.95), 0, 3)).toBe(0); // just left of the top: before the first slot's middle
+    expect(pointedFan(...at(0.05), 0, 3)).toBe(2);
+  });
+  it('points away from the fan further round, such as on the far side of the wheel', () => {
+    expect(pointedFan(...at(0.75), 0.25, 3)).toBe(-1);
+    expect(pointedFan(...at(0.25 + 1.5 * FAN_ITEM_TURN + FAN_MARGIN_TURN + 0.01), 0.25, 3)).toBe(-1);
+    expect(pointedFan(...at(0.5), 0, 3)).toBe(-1);
+  });
+  it('points at nothing with no ammo to fan out', () => {
+    expect(pointedFan(...at(0), 0, 0)).toBe(-1);
+  });
+  it("changes only that slot's ammo, and never Hands'", () => {
+    const slots = withAmmo(DEFAULT_SLOTS, 1, AmmoId.PANG);
+    expect(slots[1]).toEqual(pick(AmmoId.PANG));
+    expect(slots.filter((s, i) => s !== DEFAULT_SLOTS[i])).toHaveLength(1);
+    expect(withAmmo(DEFAULT_SLOTS, 0, AmmoId.PANG)[0]).toEqual(HANDS);
   });
 });

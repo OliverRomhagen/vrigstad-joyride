@@ -1,9 +1,14 @@
 // The dev overlay (#356, from the closed #257): the console's `fps` shows frame times as a graph, fps and the slowest
 // recent frame, what the renderer drew and the build. Uncaught errors show in a red box whenever it exists (dev mode),
-// since a phone has no devtools to show them; a tap on the box, or `errors clear`, empties it.
-import { command, group, optional, toggle } from '../command-args';
-import type { Commands } from '../commands';
-import { FrameStats } from '../sim/frame-stats';
+// since a phone has no devtools to show them; a tap on the box, or `errors clear`, empties it. `?dev&debug=fps` shows
+// the frame times from the start, for a phone, which has no key for the console; its Record button, or `fps-record`,
+// takes ten seconds of frames and sums them up as one line to copy (#57).
+import { command, group, optional, toggle } from '#game/command-args';
+import type { Commands } from '#game/commands';
+import { CANT_COPY_S, COPIED, COPIED_S, copyText, type TextClipboard } from '#game/sim/copy-text';
+import { FrameRecording, RECORDING_S, summaryLine } from '#game/sim/frame-recording';
+import { FrameStats } from '#game/sim/frame-stats';
+import type { RendererKind } from '#game/sim/renderer-kind';
 
 const TEXT_EVERY_MS = 250; // the numbers change this often, so they can be read
 const GRAPH_FRAMES = 120; // bars in the graph, one per frame
@@ -11,6 +16,9 @@ const GRAPH_MAX_MS = 50; // a frame this long fills the graph's height
 const BUDGET_60_MS = 1000 / 60,
   BUDGET_30_MS = 1000 / 30;
 const ERRORS_KEPT = 5;
+const RECORD = `Record ${RECORDING_S} s`,
+  COPY = 'Copy',
+  CANT_COPY = 'Can’t copy here: select the line';
 // the graph's bars, by the budget a frame kept, and its budget lines; the page has no tokens for the green or the lines
 const BAR_60_FPS = '#7fc97f',
   BUDGET_LINE = 'rgba(255, 255, 255, .45)';
@@ -28,6 +36,14 @@ const CSS = `
   display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: min(92vw, 420px); }
 #debug-stats { background: var(--hud); border-radius: 4px; padding: 4px 6px; white-space: pre; }
 #debug-graph { display: block; width: 120px; height: 36px; margin-bottom: 3px; }
+/* the recording: buttons a thumb can hit, and a result that wraps and can be selected where it can't be copied */
+#debug-record { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; pointer-events: auto; }
+#debug-record button { font: inherit; color: inherit; min-height: 36px; padding: 0 12px; border: 1px solid rgba(244, 241, 230, .35); border-radius: 4px; background: transparent; cursor: pointer; touch-action: manipulation; }
+#debug-record button:disabled { opacity: .6; cursor: default; }
+#debug-record button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) { #debug-record button:not(:disabled):hover { border-color: var(--ink); } }
+#debug-result { flex-basis: 100%; white-space: normal; max-width: 300px; user-select: text; -webkit-user-select: text; }
+#debug-result:empty { display: none; }
 #debug-errors { pointer-events: auto; cursor: pointer; background: color-mix(in srgb, var(--alarm) 60%, black); color: var(--ink); border-radius: 4px; padding: 4px 8px; white-space: pre-wrap; word-break: break-word; }
 #debug-errors:empty { display: none; }
 /* a phone held upright has the minimap, hearts and stars across the top, and toasts under them: go below those */
@@ -35,6 +51,18 @@ const CSS = `
 /* a phone on its side has the toasts at 22% of very little height: drop the graph so the numbers end above them */
 @media (max-height: 500px) and (min-width: 601px) { #debug-graph { display: none; } }
 `;
+
+/** What the overlay is told about the page it's over. */
+export interface OverlayView {
+  /** whether the frame times show from the start (`?debug=fps`) */
+  shown: boolean;
+  renderer: RendererKind;
+  /** the game's canvas, for the size of its drawing buffer */
+  canvas: Pick<HTMLCanvasElement, 'width' | 'height'>;
+  pixelRatio(): number;
+  /** undefined where the page can't write to the clipboard (not https, an old browser) */
+  clipboard: TextClipboard | undefined;
+}
 
 /** Formats an uncaught error event, or a rejection's reason, as one line. */
 export function errorLine(e: { message?: string; filename?: string; lineno?: number; reason?: unknown }): string {
@@ -63,6 +91,12 @@ function describe(r: unknown): string {
 /** The overlay. Build it early, so it catches errors from the rest of the start-up, and call `frame` once per frame. */
 export class DebugOverlay {
   private readonly stats = new FrameStats();
+  private readonly recording = new FrameRecording();
+  private readonly view: OverlayView;
+  private readonly recordBtn: HTMLButtonElement;
+  private readonly copyBtn: HTMLButtonElement;
+  private readonly resultEl: HTMLElement;
+  private copiedTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly statsEl: HTMLElement;
   private readonly text: HTMLElement;
   private readonly errorsEl: HTMLElement;
@@ -74,8 +108,9 @@ export class DebugOverlay {
   private last = -1; // when the previous frame ended (ms); -1 while the stats are hidden
   private textAt = 0; // when the numbers were last written (ms)
 
-  constructor(parent: HTMLElement, build: string, target: Window = window) {
+  constructor(parent: HTMLElement, build: string, view: OverlayView, target: Window = window) {
     this.build = build;
+    this.view = view;
     const doc = parent.ownerDocument,
       style = doc.createElement('style'),
       root = doc.createElement('div');
@@ -87,7 +122,7 @@ export class DebugOverlay {
     root.id = 'debug';
     this.statsEl = doc.createElement('div');
     this.statsEl.id = 'debug-stats';
-    this.statsEl.hidden = true;
+    this.statsEl.hidden = !view.shown;
     const graph = doc.createElement('canvas');
     graph.id = 'debug-graph';
     graph.width = GRAPH_FRAMES * 2;
@@ -97,11 +132,32 @@ export class DebugOverlay {
     this.text.textContent = 'build ' + build;
     this.errorsEl = doc.createElement('div');
     this.errorsEl.id = 'debug-errors';
-    this.statsEl.append(graph, this.text);
+    const record = doc.createElement('div');
+    record.id = 'debug-record';
+    const button = (label: string) => {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      return b;
+    };
+    this.recordBtn = button(RECORD);
+    this.copyBtn = button(COPY);
+    this.copyBtn.hidden = true;
+    this.resultEl = doc.createElement('div');
+    this.resultEl.id = 'debug-result';
+    record.append(this.recordBtn, this.copyBtn, this.resultEl);
+    this.statsEl.append(graph, this.text, record);
     root.append(this.statsEl, this.errorsEl);
     doc.head.append(style);
     parent.append(root);
     this.errorsEl.addEventListener('click', () => this.clearErrors());
+    this.recordBtn.addEventListener('click', () => this.record());
+    this.copyBtn.addEventListener('click', () => this.copy());
+    // a hidden tab, or a phone's app in the background, draws no frames but doesn't pause the game: the first frame back
+    // would count the whole time away as one, and end a recording at once with it
+    doc.addEventListener('visibilitychange', () => {
+      if (doc.hidden) this.skipFrame();
+    });
     target.addEventListener('error', e => this.error(errorLine(e)));
     target.addEventListener('unhandledrejection', e => this.error(errorLine(e)));
   }
@@ -111,7 +167,64 @@ export class DebugOverlay {
     return !this.statsEl.hidden;
   }
 
-  /** The dev console's `fps [on]`, which flips on its own, and `errors clear`. */
+  /** The last recording's line, or '' before one has finished. */
+  get result(): string {
+    return this.resultEl.textContent ?? '';
+  }
+
+  /** Shows the frame times and records them for RECORDING_S; the line to copy shows when it's done. */
+  record(): void {
+    // give the keys back to the game: a focused button would take the next Space as another press
+    this.recordBtn.blur();
+    if (this.recording.running) return;
+    if (!this.shown) this.last = -1; // the time it was hidden isn't a frame
+    this.statsEl.hidden = false;
+    this.recording.start();
+    this.recordBtn.disabled = true;
+    this.copyBtn.hidden = true;
+    this.resultEl.textContent = '';
+  }
+
+  /** Stops a recording before its time is up, with nothing to show: the frame times were hidden. */
+  private cancelRecording(): void {
+    this.recording.stop();
+    this.recordBtn.disabled = false;
+    this.recordBtn.textContent = RECORD;
+  }
+
+  // time went by with no frame timed (a hidden tab), so the next frame isn't timed from before it
+  private skipFrame(): void {
+    this.last = -1;
+  }
+
+  private finishRecording(): void {
+    const { renderer, canvas } = this.view;
+    this.resultEl.textContent = summaryLine(
+      { renderer, pixelRatio: this.view.pixelRatio(), width: canvas.width, height: canvas.height },
+      this.recording.summary(),
+    );
+    this.recordBtn.disabled = false;
+    this.recordBtn.textContent = RECORD;
+    this.copyBtn.textContent = COPY;
+    this.copyBtn.hidden = false;
+  }
+
+  private copy(): void {
+    this.copyBtn.blur();
+    copyText(this.view.clipboard, this.result).then(copied => {
+      this.copyBtn.textContent = copied ? COPIED : CANT_COPY;
+      // one timer: a second press starts its own wait, and the first press's timer doesn't cut it short
+      clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(
+        () => {
+          this.copyBtn.textContent = COPY;
+        },
+        (copied ? COPIED_S : CANT_COPY_S) * 1000,
+      );
+    });
+  }
+
+  /** The dev console's `fps [on]`, which flips on its own, `fps-record` and `errors clear`. */
   registerCommands(commands: Pick<Commands, 'register'>) {
     commands.register(
       'fps',
@@ -124,7 +237,24 @@ export class DebugOverlay {
         run: ({ on }) => {
           this.statsEl.hidden = !(on ?? !this.shown);
           this.last = -1; // the time it was hidden isn't a frame
+          // hidden, it sees no frames, so a recording would never end and `fps-record` would stay refused
+          if (!this.shown && this.recording.running) this.cancelRecording();
           return this.shown ? 'Frame times on.' : 'Frame times off.';
+        },
+      }),
+    );
+    commands.register(
+      'fps-record',
+      command({
+        help: `record frame times for ${RECORDING_S} s, then show them as one line to copy`,
+        details:
+          'The line has the renderer, the pixel ratio, the canvas size, the frames, the median and 95th-percentile time between frames, the median work and the draw calls. Start it with ?dev&debug=fps and its button on a phone.',
+        examples: ['fps-record'],
+        args: [],
+        run: () => {
+          if (this.recording.running) return 'Already recording.';
+          this.record();
+          return `Recording frame times for ${RECORDING_S} s.`;
         },
       }),
     );
@@ -156,18 +286,40 @@ export class DebugOverlay {
   /** Records the frame that ends now (ms, performance.now) after `workMs` of our own work, and redraws. */
   frame(now: number, workMs: number, info: RenderInfo): void {
     if (!this.shown) return;
-    if (this.last >= 0) this.stats.push(now, now - this.last, workMs);
+    if (this.last >= 0) {
+      this.stats.push(now, now - this.last, workMs);
+      if (this.recording.push(now - this.last, workMs, info.render.calls)) this.finishRecording();
+    }
     this.last = now;
     this.drawGraph();
     if (now - this.textAt < TEXT_EVERY_MS) return;
     this.textAt = now;
-    const s = this.stats,
-      r = info.render,
-      m = info.memory;
+    if (this.recording.running) {
+      const label = `Recording ${this.recording.secondsLeft()} s`;
+      if (this.recordBtn.textContent !== label) this.recordBtn.textContent = label;
+    }
+    const s = this.stats;
     this.text.textContent =
       `${Math.round(s.fps(now))} fps · worst ${s.worst(now).toFixed(1)} ms · work ${s.workMs(now).toFixed(1)} ms\n` +
+      this.drawnLines(info);
+  }
+
+  /**
+   * After a frame drawn while paused, which draws only when something changes: the numbers say so rather than freeze,
+   * with what that frame drew, and the time until the next frame drawn isn't counted as one long frame.
+   */
+  pause(info: RenderInfo): void {
+    if (!this.shown) return;
+    this.last = -1;
+    this.text.textContent = 'paused\n' + this.drawnLines(info);
+  }
+
+  // what the renderer drew, and the build
+  private drawnLines({ render: r, memory: m }: RenderInfo): string {
+    return (
       `${r.calls} calls · ${(r.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` +
-      `build ${this.build}`;
+      `build ${this.build}`
+    );
   }
 
   /** Shows an error line; a repeat counts up instead of filling the box. */

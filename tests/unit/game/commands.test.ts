@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type Call,
-  Commands,
-  HELP_MAX,
-  type Outcome,
-  parseKr,
-  REFUSAL,
-  refuse,
-  UsageError,
-} from '../../../src/game/commands';
+import { type Call, Commands, HELP_MAX, type Outcome, parseKr, REFUSAL, refuse, UsageError } from '#game/commands';
 
 describe('commands', () => {
   const echo = () => {

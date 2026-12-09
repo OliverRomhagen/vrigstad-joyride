@@ -1,6 +1,6 @@
 // Waste bins (#144): beside some of Torget's benches, at the bus stops, and along the centre's and main roads now and
 // then. Pure: no three.js.
-import { hash01 } from '../random';
+import { hash01 } from '#world/random';
 import { FURNITURE, type FurnitureContext } from './definitions';
 import { byOrder, type Candidate, jitterRad, type Placer } from './placer';
 

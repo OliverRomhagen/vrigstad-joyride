@@ -1,23 +1,26 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { inkEdges } from '../../../../src/game/render/ink-edges';
-import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '../../../../src/game/render/ink-flag';
-import { finishOf } from '../../../../src/game/render/toon-style';
-import {
-  addBuildings,
-  PLINTH_OUT_M,
-  PLINTH_TOP_M,
-  WINDOW_H_M,
-  WINDOW_SILL_M,
-} from '../../../../src/game/render/world-meshes';
-import { WORLD_CHUNK_M } from '../../../../src/world/chunks';
-import { BuildingKind, type WorldData } from '../../../../src/world/data';
-import { Heightfield } from '../../../../src/world/heightfield';
+import { inkEdges } from '#game/render/ink-edges';
+import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '#game/render/ink-flag';
+import { finishOf } from '#game/render/toon-style';
+import { addBuildings, PLINTH_OUT_M, PLINTH_TOP_M, WINDOW_H_M, WINDOW_SILL_M } from '#game/render/world-meshes';
+import { WORLD_CHUNK_M } from '#world/chunks';
+import { BuildingKind, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
 import { makeWorld, square } from '../../world/fixture';
 
-// Node has no canvas: the textures get one that ignores what's drawn on it. Hoisted, since modules draw some as they load.
+// Node has no canvas: the textures get one that ignores what's drawn on it, and reads back as transparent. Hoisted,
+// since modules draw some as they load.
 vi.hoisted(() => {
-  const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+  const ctx = new Proxy(
+    {},
+    {
+      get: (_t, name) =>
+        name === 'getImageData'
+          ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
+          : () => ({ addColorStop() {} }),
+    },
+  );
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
 });
 
@@ -367,7 +370,7 @@ describe('board seams', () => {
       boardSeams: true,
     });
     return scene.children.find(
-      o => o instanceof THREE.Mesh && o.renderOrder === -1 && (o.material as THREE.MeshBasicMaterial).map,
+      o => o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material.map,
     ) as THREE.Mesh | undefined;
   };
   // where each wall's boards start, in boards: one quad of six vertices per wall, its first vertex at the wall's start
@@ -417,7 +420,7 @@ describe('3D window frames', () => {
     expect(frames).not.toBeNull();
     frames?.update(6, 6);
     const skin = scene.children.find(
-      o => o instanceof THREE.Mesh && (o.material as THREE.MeshLambertMaterial).alphaTest === 0.5,
+      o => o instanceof THREE.Mesh && o.material instanceof THREE.MeshLambertMaterial && o.material.map,
     ) as THREE.Mesh;
     const pos = skin.geometry.getAttribute('position'),
       uv = skin.geometry.getAttribute('uv'),

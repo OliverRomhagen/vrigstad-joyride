@@ -1,8 +1,8 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { type Bridge, type BridgeArchetype, type BridgeIndex, RAILING_INSET_M, WALKWAY_CURB_M } from '../bridges';
-import { mitreAt, pointAtArc, resample } from '../polyline';
-import { hash01 } from '../random';
+import { type Bridge, type BridgeArchetype, type BridgeIndex, RAILING_INSET_M, WALKWAY_CURB_M } from '#world/bridges';
+import { mitreAt, pointAtArc, resample } from '#world/polyline';
+import { hash01 } from '#world/random';
 
 // The bridges' structure (#238): deck, edge beams or girders, walkways and railings, as one vertex-coloured body and
 // one railing mesh per bridge. Every part is a box swept along the deck, its heights relative to the driving surface
