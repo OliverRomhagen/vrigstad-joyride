@@ -28,18 +28,18 @@ const load = async (page, url) => {
 
 // The two-tab test walks, drives and screenshots after both pages have built the world, which alone takes most of a
 // minute under load: in CI its first run ran out of the default 120 s at its last screenshot, and its retry passed in
-// 1.9 min. 180 s leaves room. The file is serial, so a failure reruns both tests: at worst 180 + 120 s twice, 10 min,
-// which with setup and the shard's other tests stays inside the job's 15 minutes.
-const TWO_TABS_TIMEOUT_MS = 180_000;
+// 1.9 min. 180 s leaves room. The WebRTC test takes 56 s on a laptop in software WebGL, about 170 s in CI, where it ran
+// out of 120 s waiting for the panel's buttons to hold still for two frames, so it gets the same. The file is serial, so
+// a failure reruns both tests: at worst 180 + 180 s twice, 12 min, which with setup still fits the job's 15 minutes
+// only when the shard's other tests pass.
+const TWO_PAGES_TIMEOUT_MS = 180_000;
 
 test('two tabs in one room show each other, on foot and in a car', async ({ context }, info) => {
-  test.setTimeout(TWO_TABS_TIMEOUT_MS);
+  test.setTimeout(TWO_PAGES_TIMEOUT_MS);
   const room = 'test-' + info.workerIndex + '-' + Date.now();
   const pages = await twoPages(context);
   const errors = pages.map(watchErrors);
-  await Promise.all(
-    pages.map(page => load(page, `/index.html?lab=multiplayer&${NO_CLOUDS}&${NEAR_VOLVO}&room=${room}`)),
-  );
+  await Promise.all(pages.map(page => load(page, `/play/?lab=multiplayer&${NO_CLOUDS}&${NEAR_VOLVO}&room=${room}`)));
   for (const page of pages) await page.locator('#go').click();
   const [a, b] = pages;
   const carCount = (await state(b)).carCount;
@@ -63,10 +63,13 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   expect((await state(b)).remotePlayers).toBe(1);
   // the car a drives is the same car in b: b moves its own one, and has no car more than before
   await expect.poll(async () => (await state(b)).remoteCars.length).toBe(1);
-  await a.waitForTimeout(600); // a's car has stopped, and b has caught up
-  const [at, seen] = [await state(a), await state(b)];
-  expect(seen.carCount).toBe(carCount);
-  expect(Math.hypot(seen.remoteCars[0].x - at.x, seen.remoteCars[0].z - at.z)).toBeLessThan(1);
+  // once a's car has rolled to a stop, b catches up with it: polled, as a coasting car stops later on a slow runner
+  const gap = async () => {
+    const [at, seen] = [await state(a), await state(b)];
+    return Math.hypot(seen.remoteCars[0].x - at.x, seen.remoteCars[0].z - at.z);
+  };
+  await expect.poll(gap, { timeout: 15_000 }).toBeLessThan(1);
+  expect((await state(b)).carCount).toBe(carCount);
   await info.attach('tab-b-sees-tab-a', {
     body: await b.screenshot({ path: info.outputPath('tab-b-sees-tab-a.png') }),
     contentType: 'image/png',
@@ -82,10 +85,10 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
 // the webrtc connector (&net=webrtc): two pages swap an invite code and a reply code through the panel.
 // &stun=off: the test asks no server outside this computer
 test('two pages swap WebRTC invite and reply codes through the panel', async ({ context }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(TWO_PAGES_TIMEOUT_MS);
   const pages = await twoPages(context);
   const errors = pages.map(watchErrors);
-  await Promise.all(pages.map(page => load(page, `/index.html?lab=multiplayer&net=webrtc&stun=off&${NO_CLOUDS}`)));
+  await Promise.all(pages.map(page => load(page, `/play/?lab=multiplayer&net=webrtc&stun=off&${NO_CLOUDS}`)));
   for (const page of pages) {
     await page.locator('#go').click();
     const invite = page.locator('#mp button', { hasText: 'Invite' }).first();
