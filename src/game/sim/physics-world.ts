@@ -221,12 +221,32 @@ interface Target {
   isDriven: boolean;
   /** the body it steers, so the loops over the targets need no map entries */
   body: Body;
+  /** which way it moves across the ground in this step, a unit vector; 0, 0 when it stands still or only turns */
+  dirX: number;
+  dirZ: number;
+  /** what the props it pushed have pushed back, against its move, since `takePushBack` last read it (N·s) */
+  pushBackNs: number;
   /** one of the people, who push what is loose but knock nothing loose, so keep no prop in the world */
   person: boolean;
 }
 
+/**
+ * A car's speed (m/s) once the props it pushed have pushed back `pushBackNs` against its move (N·s), the car weighing
+ * `carKg`: slowed toward a stop, never turned round.
+ */
+export function speedAfterPushBack(v: number, pushBackNs: number, carKg: number) {
+  const slowed = Math.abs(v) - pushBackNs / carKg;
+  return slowed <= 0 ? 0 : Math.sign(v) * slowed;
+}
+
+// a contact is reported only above this (N), whole force, the vertical part too: a light prop resting on a stopped car
+// stays quiet, but a heavy one (a 700 kg bale weighs about 6.9 kN) still reports every step, which `addPushBack` drops
+// as the car's direction is 0. A knock at speed is many times this, and one below it would slow a car by under
+// 0.006 m/s a step
+const PUSH_BACK_THRESHOLD_N = 500;
 const _v = { x: 0, y: 0, z: 0 };
 const _vel = { x: 0, y: 0, z: 0 }; // a rolling bale's velocity, read and written back each step
+const _f = { x: 0, y: 0, z: 0 }; // a contact's force on the car (addPushBack)
 /** a quarter turn about z, which lays Rapier's upright cylinder along x */
 const Z_TO_X = { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 };
 const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it's given, so one serves every call
@@ -277,6 +297,15 @@ export class PhysicsWorld {
   /** each loose prop's pose before the last step, 7 numbers a prop (x, y, z, qx, qy, qz, qw), for drawnPose */
   private readonly prevPose: Float64Array;
   private readonly hasPrev: Uint8Array;
+  /**
+   * For addPushBack, each prop a car pushed: the step that was, and what of the momentum it took in that step (N·s)
+   * its contacts haven't counted yet: a lamp's pole and arm are two contacts, and they share one prop's take
+   */
+  private readonly pushedAtStepByProp: Float64Array;
+  private readonly pushLeftByProp: Float64Array;
+  /** each loose prop's horizontal velocity (x, z) just before a step, and the step that was, for addPushBack */
+  private readonly preVelByProp: Float64Array;
+  private readonly preVelAtStepByProp: Float64Array;
   /**
    * where each prop stands now, 4 numbers a prop (x, the middle's y, z, rotationY): where its spec puts it, or for one
    * that moves, where `moveStanding` last put it
@@ -377,6 +406,10 @@ export class PhysicsWorld {
     this.looseByProp = new Uint8Array(props.length);
     this.prevPose = new Float64Array(props.length * 7);
     this.hasPrev = new Uint8Array(props.length);
+    this.pushedAtStepByProp = new Float64Array(props.length).fill(-2);
+    this.preVelByProp = new Float64Array(props.length * 2);
+    this.preVelAtStepByProp = new Float64Array(props.length).fill(-2);
+    this.pushLeftByProp = new Float64Array(props.length);
     this.goesBackByProp = new Uint8Array(props.length);
     this.looseAtStepByProp = new Uint32Array(props.length);
     this.keptByProp = new Uint8Array(props.length);
@@ -477,7 +510,11 @@ export class PhysicsWorld {
         const collider = this.world.createCollider(
           R.ColliderDesc.capsule(half, r)
             .setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 })
-            .setTranslation(0, 0, ahead),
+            .setTranslation(0, 0, ahead)
+            // the props it pushes report how hard they push back (addPushBack); only a car's contacts, so a prop resting
+            // on the ground or on another prop costs no event a step
+            .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS)
+            .setContactForceEventThreshold(PUSH_BACK_THRESHOLD_N),
           body,
         );
         this.carBodies.set(car, body);
@@ -597,6 +634,14 @@ export class PhysicsWorld {
       for (const i of this.loosened) this.propBodies[i]?.wakeUp();
     }
     this.loosenMoversMeeting();
+    // which way each car moves in this step, for what the props it pushes push back against (addPushBack)
+    for (const t of this.targets.values()) {
+      const dx = t.moving ? t.x - t.fromX : 0,
+        dz = t.moving ? t.z - t.fromZ : 0,
+        d = Math.hypot(dx, dz);
+      t.dirX = d > 0 ? dx / d : 0;
+      t.dirZ = d > 0 ? dz / d : 0;
+    }
     for (const t of this.targets.values()) {
       if (!t.moving) continue;
       const { body } = t;
@@ -611,10 +656,14 @@ export class PhysicsWorld {
       this.loosenAhead(t.x, t.z, t.angle, t, Math.hypot(t.x - t.fromX, t.z - t.fromZ));
     }
     for (const i of this.movers) this.moveMover(i);
-    for (const i of this.loosened) this.keepPrev(i);
+    for (const i of this.loosened) {
+      this.keepPrev(i);
+      this.keepPreVel(i);
+    }
     this.world.step(this.events);
     this.dampRolls();
     this.events.drainCollisionEvents(this.loosenTouched);
+    this.events.drainContactForceEvents(this.addPushBack);
     if (++this.stepCount % RESPAWN_CHECK_STEPS === 0) {
       this.freeRaisedCells();
       this.respawnFarAway();
@@ -651,6 +700,20 @@ export class PhysicsWorld {
   /** Whether prop i is one of the shooting range's targets, standing or moving. */
   isTarget(i: number) {
     return !!this.props[i]?.isTarget;
+  }
+
+  /**
+   * How hard the props `car` pushed have pushed back against its move since this was last asked, and forgets it (N·s):
+   * the impulse it handed them, along its way. Rapier moves the cars as the game says, so the game takes this off its speed.
+   * Never below 0: a prop that hits the car from behind doesn't speed it up.
+   */
+  takePushBack(car: CarBody) {
+    const body = this.carBodies.get(car),
+      t = body && this.targets.get(body);
+    if (!t) return 0;
+    const ns = Math.max(0, t.pushBackNs);
+    t.pushBackNs = 0;
+    return ns;
   }
 
   /** Whether prop i has been knocked loose and isn't back on its stand. Until then it stands, anchored, where it is drawn. */
@@ -870,6 +933,9 @@ export class PhysicsWorld {
         ahead: 0,
         isDriven: false,
         body,
+        dirX: 0,
+        dirZ: 0,
+        pushBackNs: 0,
         person,
       };
       this.targets.set(body, t);
@@ -1123,6 +1189,47 @@ export class PhysicsWorld {
   };
 
   /**
+   * A car and a prop pushed on each other this step: what the prop pushed back on the car, against the car's move, is
+   * held for the car. Rapier lists the force as acting on the second collider, so which of the two is the car gives its
+   * sign. Each contact counts only when it opposes the move: one that would speed the car up counts for nothing.
+   *
+   * It counts no more than the momentum the prop took along the car's way in this step: its speed now against its speed
+   * just before the step (`preVelByProp`), whether or not a contact was reported then. A prop pinned against the ground or a wall, or one already
+   * pushed along at the car's speed, takes next to none, and the solver's push to part them, which grows for as long as
+   * the car drives into it, isn't the car's loss: otherwise a car pushing a fallen lamp post stops dead with its foot
+   * down. And as the car is kinematic, Rapier hands the prop the impulse of a car that weighs without end: shared as
+   * momentum is, the car keeps M / (M + m) of it.
+   */
+  private readonly addPushBack = (e: InstanceType<Rapier['TempContactForceEvent']>) => {
+    const a = e.collider1(),
+      b = e.collider2(),
+      car = this.carByCollider.get(a) ?? this.carByCollider.get(b),
+      i = this.propByCollider.get(a) ?? this.propByCollider.get(b),
+      body = car && this.carBodies.get(car),
+      t = body && this.targets.get(body),
+      prop = i === undefined ? null : this.propBodies[i];
+    if (!t || !prop || i === undefined || (t.dirX === 0 && t.dirZ === 0)) return;
+    const f = e.totalForce(_f),
+      onCar = this.carByCollider.has(b) ? 1 : -1,
+      against = -onCar * (f.x * t.dirX + f.z * t.dirZ) * STEP_S;
+    if (against <= 0) return;
+    const m = prop.mass();
+    if (this.pushedAtStepByProp[i] !== this.stepCount) {
+      // the prop's first contact this step: what it took since the step before, which its contacts share
+      const vel = prop.linvel(_vel),
+        speed = vel.x * t.dirX + vel.z * t.dirZ,
+        had = this.preVelAtStepByProp[i] === this.stepCount,
+        before = had ? this.preVelByProp[i * 2]! * t.dirX + this.preVelByProp[i * 2 + 1]! * t.dirZ : 0;
+      this.pushedAtStepByProp[i] = this.stepCount;
+      this.pushLeftByProp[i] = m * Math.max(0, speed - before);
+    }
+    const counted = Math.min(against, this.pushLeftByProp[i]!),
+      carKg = PHYSICS.CAR_MASS_KG;
+    this.pushLeftByProp[i]! -= counted;
+    t.pushBackNs += (counted * carKg) / (carKg + m);
+  };
+
+  /**
    * A loose prop the player's car runs into is theirs from then on: one traffic knocked over that they throw on, and
    * what it lays down after. Not while the car stands: a prop thrown against it parked isn't the player's doing.
    */
@@ -1241,6 +1348,16 @@ export class PhysicsWorld {
       if (Math.hypot(at.x - x, at.z - z) < clearPropM) return false;
     }
     return true;
+  }
+
+  /** Keeps prop i's velocity before the step about to run, for addPushBack. */
+  private keepPreVel(i: number) {
+    const body = this.propBodies[i];
+    if (!body) return;
+    const v = body.linvel(_vel);
+    this.preVelByProp[i * 2] = v.x;
+    this.preVelByProp[i * 2 + 1] = v.z;
+    this.preVelAtStepByProp[i] = this.stepCount;
   }
 
   /** Keeps prop i's pose before the step about to run, for drawnPose. */

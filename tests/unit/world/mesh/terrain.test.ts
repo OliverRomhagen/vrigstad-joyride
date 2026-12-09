@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { WaterwayKind } from '../../../../src/world/data';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { TerrainMesh } from '../../../../src/world/mesh/terrain';
-import { WaterBodies } from '../../../../src/world/water-shapes';
+import { WaterwayKind } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { TerrainMesh } from '#world/mesh/terrain';
+import { WaterBodies } from '#world/water-shapes';
 import { makeValley, makeWorld } from '../fixture';
 
 // uneven, so each cell's two diagonals give different surfaces

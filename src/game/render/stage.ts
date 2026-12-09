@@ -1,8 +1,8 @@
 // The stage: the renderer's settings, and the scene with its fog, lights, sky and camera.
 // Moved from src/game/main.ts (#177); main.ts makes the renderer, since it shows the fail screen when WebGL is missing, and passes it in.
 import * as THREE from 'three';
-import { parseCloudConfig } from '../../world/clouds';
-import { col, LEGACY_LIGHT, srgb } from '../../world/three-legacy';
+import { parseCloudConfig } from '#world/clouds';
+import { col, LEGACY_LIGHT, srgb } from '#world/three-legacy';
 import { Sky } from './sky';
 import {
   SHADOW_BIAS,
@@ -25,6 +25,18 @@ export const CAMERA_FOV_DEG = 58;
 // sky: a gradient dome with the sun's glow and drifting fair-weather clouds (src/game/render/sky.ts); it follows the camera
 // and fades into the fog at the horizon. ?clouds=clear|scattered|partly|mostly|off, cloudSeed, wind=from°,m/s (see clouds.ts)
 
+// ?dpr= (dev mode): the range a forced pixel ratio is kept in. Below 0.5 nothing can be read; above 4 a phone's canvas
+// passes the size its browser will make
+const PIXEL_RATIO_MIN = 0.5,
+  PIXEL_RATIO_MAX = 4;
+
+/** The pixel ratio `?dpr=<number>` asks for, kept within 0.5 to 4; null for a value that isn't a number above 0. */
+export function pixelRatioParam(raw: string): number | null {
+  const ratio = Number(raw);
+  if (!raw.trim() || !Number.isFinite(ratio) || ratio <= 0) return null;
+  return Math.min(PIXEL_RATIO_MAX, Math.max(PIXEL_RATIO_MIN, ratio));
+}
+
 /** Highest pixel ratio the game draws at with a mouse: a 3× screen gets 2×, which costs less and looks the same. */
 const MAX_PIXEL_RATIO = 2;
 /** Highest pixel ratio on a touch screen, whose GPU is a phone's. */
@@ -45,9 +57,12 @@ export function wantsMsaa(ratio: number) {
   return ratio < MSAA_BELOW_PIXEL_RATIO;
 }
 
-/** Sets up the renderer: pixel ratio, shadows, colour space and tone mapping. */
-export function setUpRenderer(renderer: THREE.WebGLRenderer, coarse: boolean) {
-  renderer.setPixelRatio(pixelRatio(coarse, devicePixelRatio));
+/**
+ * Sets up the renderer: pixel ratio, shadows, colour space and tone mapping. `ratio` is pixelRatio's, or one `?dpr=`
+ * forces; the caller decides antialiasing from the same number when it makes the renderer (wantsMsaa).
+ */
+export function setUpRenderer(renderer: THREE.WebGLRenderer, ratio: number) {
+  renderer.setPixelRatio(ratio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { PHYSICS } from '#game/sim/physics-tunables';
 import { runRapierWorld } from '#game/sim/rapier-run';
 
 // What keeps a knocked mailbox flying as far at 15 fps as at 60 (docs/rapier-trial.md): the cars move into Rapier's
 // world in every fixed step, just before it steps, never once a frame. The loop's own test pins one step update per step.
 
 /** Wires a world that writes down what it is asked to do, and hands back the loop's two hooks. */
-function wire() {
+function wire(cars: { x: number; z: number; h: number; T: { lengthM: number; widthM: number }; v: number }[] = []) {
   const calls: string[] = [];
   let stepUpdate = (_dt: number) => {},
     frameUpdate = (_alpha: number) => {};
@@ -14,12 +15,16 @@ function wire() {
     followPeople: () => calls.push('followPeople'),
     moveStanding: () => calls.push('moveStanding'),
     step: () => calls.push('step'),
+    takePushBack: () => {
+      calls.push('takePushBack');
+      return 3000; // N·s, what each car's props pushed back with in the step
+    },
     buildRaisedGround: () => calls.push('buildRaisedGround'),
   };
   let clockMs = 0;
   const run = runRapierWorld(
     {
-      cars: [],
+      cars,
       people: [],
       player: { x: 0, z: 0 },
       inCar: () => false,
@@ -46,6 +51,14 @@ describe('runRapierWorld', () => {
     const { calls, stepUpdate } = wire();
     stepUpdate(1 / 60);
     expect(calls).toEqual(['follow', 'followPeople', 'moveStanding', 'step']);
+  });
+
+  it('slows each car by what it hit, after the step that hit it (#691)', () => {
+    const car = { x: 0, z: 0, h: 0, T: { lengthM: 4.8, widthM: 1.8 }, v: 25 },
+      { calls, stepUpdate } = wire([car]);
+    stepUpdate(1 / 60);
+    expect(calls.indexOf('takePushBack')).toBeGreaterThan(calls.indexOf('step'));
+    expect(car.v).toBeCloseTo(25 - 3000 / PHYSICS.CAR_MASS_KG);
   });
 
   it('only builds the ground and draws once a frame', () => {

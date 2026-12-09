@@ -1,7 +1,7 @@
 <script lang="ts">
 // One setting in the settings panel: its label, a slider or a switch, and its line of help. The store comes from the
 // panel's context (./context.ts).
-import { type Setting, SettingKind } from '../settings.svelte';
+import { type Setting, SettingKind } from '#game/settings.svelte';
 import { getSettings } from './context';
 
 let { setting }: { setting: Setting } = $props();

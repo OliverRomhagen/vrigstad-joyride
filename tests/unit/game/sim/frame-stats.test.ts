@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { errorLine } from '../../../../src/game/presentation/debug-overlay';
-import { FRAMES_KEPT, FrameStats } from '../../../../src/game/sim/frame-stats';
+import { errorLine } from '#game/presentation/debug-overlay';
+import { FRAMES_KEPT, FrameStats } from '#game/sim/frame-stats';
 
 // Frames of `ms` each from t = 0, `n` of them, all with `work` ms of our own work; returns when the last one ended.
 function run(s: FrameStats, n: number, ms: number, work = 2, from = 0): number {

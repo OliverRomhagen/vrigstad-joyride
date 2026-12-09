@@ -16,6 +16,7 @@ import { EVADE_DIST_M, EVADE_S } from '#game/police';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import BrandIcon from '#lib/landing/BrandIcon.svelte';
 import Getaway from '#lib/landing/Getaway.svelte';
+import Nightfall from '#lib/Nightfall.svelte';
 import { DISCORD_URL, GAME_URL, LIVE_SITE_URL, MAP_URL, SOURCE_URL } from '#lib/site';
 import { resolve } from '$app/paths';
 import '#lib/landing/landing.css';
@@ -100,7 +101,7 @@ const OLD_GAME_LINK_REDIRECT =
   <header class="hero">
     <div class="wrap">
       <nav aria-label="Site">
-        <a class="sign" href="#top" id="top">Vrigstad Joyride<small>Sävsjö kommun</small></a>
+        <a class="brand" href="#top" id="top"><span lang="sv">Vrigstad</span> <b>Joyride</b></a>
         <div class="links">
           <a href="#getaway" class="wide">Getaway</a>
           <a href="{resolve('/wiki')}/">Wiki</a>
@@ -176,7 +177,7 @@ const OLD_GAME_LINK_REDIRECT =
         <div class="stats">
           <div>{data.buildings}<small>Buildings</small></div>
           <div>{data.streets}<small>Named streets</small></div>
-          <div>2.2 km<small>Square of Småland</small></div>
+          <div>{data.areaKm2.toFixed(1)} km²<small>Of Småland</small></div>
           <div>0 kr<small>To play</small></div>
         </div>
         <ul class="grid">
@@ -204,16 +205,20 @@ const OLD_GAME_LINK_REDIRECT =
     </section>
   </main>
 
+  <!-- the page starts by day and ends as the wiki's pages do: the village at nightfall, the credit on the ground under it -->
   <footer>
-    <div class="wrap credits">
-      <span
-        >Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Elevation:
-        Mapzen terrain tiles.</span
-      >
-      <span
-        >Made with love for Vrigstad · <a href={DISCORD_URL}>Discord</a> · <a href={SOURCE_URL}>GitHub</a> ·
-        <a href="{SOURCE_URL}/issues/new/choose">Got an idea?</a></span
-      >
+    <Nightfall />
+    <div class="ground">
+      <div class="wrap credits">
+        <span
+          >Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
+          Elevation: Mapzen terrain tiles.</span
+        >
+        <span
+          >Made with love for Vrigstad · <a href={DISCORD_URL}>Discord</a> · <a href={SOURCE_URL}>GitHub</a> ·
+          <a href="{SOURCE_URL}/issues/new/choose">Got an idea?</a></span
+        >
+      </div>
     </div>
   </footer>
 </div>
@@ -229,7 +234,13 @@ section {
   min-height: 100svh;
   display: grid;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky) 46%, #4b5250 70%, var(--road) 100%);
+  background: linear-gradient(
+    180deg,
+    var(--sky-top) 0%,
+    var(--sky) 46%,
+    color-mix(in srgb, var(--sky) 30%, var(--road)) 70%,
+    var(--road) 100%
+  );
 }
 .hero::after {
   content: "";
@@ -237,9 +248,9 @@ section {
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(17, 20, 19, 0.15) 0%,
-    rgba(17, 20, 19, 0) 35%,
-    rgba(17, 20, 19, 0.75) 75%,
+    color-mix(in srgb, var(--road) 15%, transparent) 0%,
+    color-mix(in srgb, var(--road) 45%, transparent) 30%,
+    color-mix(in srgb, var(--road) 75%, transparent) 75%,
     var(--road) 100%
   );
 }
@@ -267,7 +278,7 @@ nav {
   text-transform: uppercase;
 }
 .links a {
-  color: var(--ink);
+  color: var(--cream);
   text-decoration: none;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
@@ -334,13 +345,13 @@ nav {
   gap: 4px;
   margin-top: clamp(14px, 2.5vh, 26px);
   padding: 4px 12px 6px;
-  background: var(--plate);
+  background: var(--glass);
   border-radius: 4px;
   border: 0;
   cursor: pointer;
   font-size: 1.875rem;
   line-height: 1;
-  color: rgba(244, 241, 230, 0.35);
+  color: color-mix(in srgb, var(--cream) 35%, transparent);
 }
 .wanted b {
   font-weight: 400;
@@ -359,7 +370,7 @@ nav {
 .hint {
   display: block;
   font-size: 0.8125rem;
-  color: var(--dim);
+  color: var(--muted);
   margin-top: 6px;
 }
 /* Three stars on the hero: blue lights at the window's edges. The two sides alternate, 2.5 flashes a second in all, under WCAG
@@ -376,11 +387,11 @@ nav {
 }
 .sirens::before {
   left: 0;
-  background: linear-gradient(90deg, rgba(31, 95, 168, 0.55), transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--sign-blue) 55%, transparent), transparent);
 }
 .sirens::after {
   right: 0;
-  background: linear-gradient(-90deg, rgba(31, 95, 168, 0.55), transparent);
+  background: linear-gradient(-90deg, color-mix(in srgb, var(--sign-blue) 55%, transparent), transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
   /* step-end: each side is hard on, then off; the 0.4 s delay puts the right side half a cycle behind the left */
@@ -412,7 +423,7 @@ nav {
   margin-top: 28px;
   border-radius: 6px;
   overflow: hidden;
-  border: 3px solid var(--plate);
+  border: 3px solid var(--glass);
   background: #000;
   aspect-ratio: 16 / 9;
 }
@@ -424,13 +435,13 @@ nav {
 
 /* ---------- getaway ---------- */
 #getaway {
-  background: var(--asphalt);
+  background: var(--panel);
 }
 .stage {
   margin-top: 28px;
 }
 .note {
-  color: var(--dim);
+  color: var(--muted);
   font-size: 0.875rem;
   margin: 12px 0 0;
 }
@@ -451,7 +462,7 @@ nav {
   font: 600 0.875rem var(--font);
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--dim);
+  color: var(--muted);
   margin-top: 6px;
 }
 .grid {
@@ -474,18 +485,18 @@ nav {
 .grid h3 {
   font-size: 1.625rem;
   margin: 12px 0 8px;
-  color: var(--ink);
+  color: var(--cream);
 }
 .grid p {
   margin: 0;
-  color: var(--dim);
+  color: var(--muted);
   font-size: 1rem;
 }
 
 /* ---------- finale and footer ---------- */
 .finale {
   text-align: center;
-  background: linear-gradient(180deg, var(--road), #2a3330);
+  padding-bottom: 0; /* the village at nightfall, under it, is the end of the page */
 }
 .finale h2 {
   font-size: clamp(3rem, 10vw, 6.875rem);
@@ -494,10 +505,12 @@ nav {
   margin-top: 36px;
 }
 footer {
-  padding: 32px 0 calc(32px + env(safe-area-inset-bottom, 0px));
-  color: var(--dim);
+  color: var(--muted);
   font-size: 0.875rem;
-  border-top: 1px solid var(--line);
+}
+.ground {
+  background: var(--ground);
+  padding: 4px 0 calc(24px + env(safe-area-inset-bottom, 0px));
 }
 .credits {
   display: flex;

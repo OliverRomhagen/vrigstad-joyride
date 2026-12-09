@@ -1,6 +1,6 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import type { WaterColours } from '../water-palette';
+import type { WaterColours } from '#world/water-palette';
 
 export interface WaterMaterialOptions {
   colours: WaterColours;
@@ -99,7 +99,7 @@ const FRAGMENT_LIGHT = /* glsl */ `
  */
 export class WaterMaterial {
   readonly material: THREE.MeshLambertMaterial;
-  /** the patch's uniforms, read by reference by a ported material (?lab=webgpu) */
+  /** the patch's uniforms, read by reference by a ported material (the WebGPU renderer) */
   readonly uniforms: Record<string, THREE.IUniform>;
   private readonly convert: boolean;
 

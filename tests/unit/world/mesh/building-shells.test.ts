@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { WORLD_CHUNK_M } from '../../../../src/world/chunks';
-import { BuildingKind } from '../../../../src/world/data';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { BuildingShellsByMaterial, PaintedBuildingShells } from '../../../../src/world/mesh/building-shells';
+import { WORLD_CHUNK_M } from '#world/chunks';
+import { BuildingKind } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { BuildingShellsByMaterial, PaintedBuildingShells } from '#world/mesh/building-shells';
 import { makeWorld, square } from '../fixture';
 
 describe('PaintedBuildingShells', () => {
