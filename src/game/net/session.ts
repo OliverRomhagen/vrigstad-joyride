@@ -7,7 +7,7 @@ import { type RestingCar, SharedCars, type SharedCarsDeps } from './shared-cars'
 import { blankSnapshot, type CarLook, INTERP_DELAY_MS, SEND_HZ, type Snapshot, SnapshotBuffer } from './snapshots';
 import type { Transport } from './transport';
 
-export const SILENT_MS = 3000; // a player not heard from this long has gone (closed, or in the background, where frames stop)
+export const SILENT_MS = 3000; // a player not heard from this long has gone (closed, or a page the browser suspended)
 const MAX_CARS = 500; // more resting cars than this in one message is not a village
 // What a peer may say: a little past the playable square (±1100 m), past any car's top speed, and times no further
 // ahead of the room's now than this (a snapshot's own time no further either way), so a number can't overflow the
@@ -123,8 +123,8 @@ export class Session {
   private readonly g: SessionDeps;
   private readonly cars: SharedCars;
   private readonly shown = new Map<string, Shown>();
-  // when each other player last sent anything (ms, this clock). A tab in the background still answers pings, but
-  // sends no snapshots: it stays in the room, and is not shown
+  // when each other player last sent anything (ms, this clock). A player who only answers pings, sending no
+  // snapshots, stays in the room, and is not shown
   private readonly heard = new Map<string, number>();
   private readonly met = new Map<string, number>(); // when this player first heard each other player (ms, this clock)
   private readonly out = blankSnapshot();
@@ -139,7 +139,7 @@ export class Session {
   private sure = true; // false between hearing of a new keeper and their first answer
   private readings: { rtt: number; offset: number }[] = [];
   private pingIn = 0;
-  private lastFrame: number; // this clock at the last update: a long gap means the tab was in the background
+  private lastFrame: number; // this clock at the last update: a long gap means the page was suspended
 
   constructor(g: SessionDeps) {
     this.g = g;

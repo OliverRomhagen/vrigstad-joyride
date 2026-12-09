@@ -8,6 +8,8 @@ import { connect } from './connectors';
 import { Session } from './session';
 import type { CarLook } from './snapshots';
 
+const BACKUP_MS = 200; // with no frame for this long, the session runs on a timer instead (ms)
+
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
   stage: HTMLElement;
@@ -72,24 +74,36 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   if (invites)
     (await import('./invite-panel')).showInvitePanel({ stage: g.stage, invites, peers: () => session.peers });
 
-  let running = true;
+  let running = true,
+    lastUpdate = Date.now();
+  // The game's loop stops while the pause menu is open, and the pause menu opens whenever the tab is hidden (#1070),
+  // which is every time a player goes to a chat app to send a code. A player not heard from for SILENT_MS drops out of
+  // the room and loses their car, so the session also runs on a timer when no frame has run it lately. A hidden tab's
+  // timers run about once a second, inside SILENT_MS; a phone that suspends the page altogether still drops out, and
+  // comes back when it returns.
+  const backup = setInterval(() => {
+    if (Date.now() - lastUpdate > BACKUP_MS) update();
+  }, BACKUP_MS);
+  function update() {
+    if (!running) return;
+    lastUpdate = Date.now();
+    try {
+      session.update();
+    } catch (err) {
+      running = false;
+      clearInterval(backup);
+      console.warn('Lab: multiplayer stopped', err);
+      try {
+        session.leave();
+      } catch (e) {
+        console.warn('Lab: multiplayer could not leave', e);
+      }
+    }
+  }
   return {
     // A throw turns multiplayer off with a warning: thrown every frame, it would stop each frame before the drawing.
     // Leaving lets go of the cars the others drove.
-    update() {
-      if (!running) return;
-      try {
-        session.update();
-      } catch (err) {
-        running = false;
-        console.warn('Lab: multiplayer stopped', err);
-        try {
-          session.leave();
-        } catch (e) {
-          console.warn('Lab: multiplayer could not leave', e);
-        }
-      }
-    },
+    update,
     get peers() {
       return running ? session.peers : 0;
     },
