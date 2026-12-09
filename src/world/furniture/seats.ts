@@ -1,8 +1,8 @@
 // Benches (#144): round Torget, at bus stops, in the parks near Torget and round the church, with how many each place
 // takes. Pure: no three.js.
-import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass } from '../data';
-import { vertexCentre } from '../polygon';
-import { fnv1a, hash01 } from '../random';
+import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { vertexCentre } from '#world/polygon';
+import { fnv1a, hash01 } from '#world/random';
 import { FURNITURE } from './definitions';
 import {
   byOrder,

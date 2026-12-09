@@ -1,8 +1,8 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { placementFeet } from '../furniture/bales';
-import type { FurnitureModelId, FurnitureSource } from '../furniture/definitions';
-import type { FurniturePlacement } from '../furniture/placement';
+import { placementFeet } from '#world/furniture/bales';
+import type { FurnitureModelId, FurnitureSource } from '#world/furniture/definitions';
+import type { FurniturePlacement } from '#world/furniture/placement';
 import { SOURCE_TINTS } from './sidewalk-mesh';
 
 // Street furniture as low-poly Swedish small-town models (#144): one InstancedMesh per model and map cell, set once

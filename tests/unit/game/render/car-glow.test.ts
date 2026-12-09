@@ -5,11 +5,11 @@ import { CarGlow } from '../../../../src/game/render/car-glow';
 import type { RenderedCar } from '../../../../src/game/render/car-meshes';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
-const car = (x: number, z: number, h = 0) => {
+const car = (x: number, z: number, h = 0, type = 'volvo') => {
   const mesh = new THREE.Object3D(); // placed as placeCar would on flat ground: facing h, its forward its local -z
   mesh.position.set(x, 0, z);
   mesh.rotation.y = -h;
-  return { x, z, h, T: { lengthM: 4.8, widthM: 1.8 }, mesh } as unknown as RenderedCar;
+  return { x, z, h, type, T: { lengthM: 4.8, widthM: 1.8 }, mesh } as unknown as RenderedCar;
 };
 const lit = (o: Partial<LampState>) => () => ({ ...lampsOff(), ...o });
 const glowOf = (scene: THREE.Scene) => scene.children.find(o => o instanceof THREE.Points) as THREE.Points;
@@ -35,6 +35,12 @@ describe('CarGlow (#304)', () => {
     expect(Math.abs(pos.getX(0) - pos.getX(1))).toBeCloseTo(1.8 - 0.6, 5); // a lamp each side, in from the body's sides
     expect(col.getX(2)).toBeGreaterThan(col.getY(2) * 5); // the tails are red
     expect(glowOf(scene).geometry.drawRange.count).toBe(4);
+  });
+
+  it('leaves the tractor dark, which has no lamps to glow round', () => {
+    const glow = new CarGlow({ scene: new THREE.Scene(), doc });
+    glow.update([car(0, 0, 0, 'traktor')], 1, lit({ head: 1, rear: 0.6, hazard: 1 }), { x: 0, z: 0 });
+    expect(glow.count).toBe(0);
   });
 
   it('dims with the dark, brightens a braking tail, and skips cars out of range', () => {

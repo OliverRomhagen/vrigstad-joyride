@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts passes in the menus' key handling and what each key or button does. Turning
 // this into one set of intents (throttle / steer / brake / action) for keyboard, touch and gamepad is #50. Until then a
 // module that needs a key or a button of its own adds a control (`addControl`, below) and never listens itself (rule 3).
-import { clamp } from '../world/math';
+import { clamp } from '#world/math';
 
 const KEYMAP: Record<string, Key> = {
   KeyW: 'up',
@@ -54,6 +54,8 @@ export type Key = 'up' | 'down' | 'left' | 'right' | 'brake' | 'run';
 /** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */
 export const MouseButton = { LEFT: 1, RIGHT: 2 } as const;
 export type MouseButton = (typeof MouseButton)[keyof typeof MouseButton];
+/** The map's key: its code, and the letter the map's close button shows. */
+export const MAP_KEY = { CODE: 'KeyM', LABEL: 'M' } as const;
 /**
  * What a module's control is held by, and what holding it does. A press counts only while the game is played: not
  * before Start, and not while a menu or the dev console is open. A key or a touch button already held when a menu
@@ -65,6 +67,9 @@ export interface ControlSpec {
   mouseButton?: MouseButton; // counts only while the mouse is locked on the game: the click that locks it never presses
   press?(): void; // at each fresh press of a key or a button of it: twice when two of them are pressed together,
   release?(): void; // and this once, when the last of them is let go. Don't count one against the other
+  // a key's repeats don't press it: only a key that goes down in the game does, never one held since a menu took
+  // it. Such a control may share the keys the menus use only while open (InputDeps.keyShared)
+  ignoresRepeats?: boolean;
 }
 /** A control a module added with `Input.addControl`. */
 export interface Control {
@@ -88,19 +93,22 @@ export interface InputElement extends Pick<HTMLElement, 'addEventListener' | 'se
 /** What the input reads from and calls in the rest of the game. The getters are read when used, so main.ts can declare them later. */
 export interface InputDeps {
   win: EventTarget; // window: keys, focus loss and the first touch
-  doc: EventTarget & { readonly pointerLockElement: object | null };
+  doc: EventTarget & { readonly pointerLockElement: object | null; exitPointerLock(): void };
   canvas: Pick<HTMLCanvasElement, 'addEventListener' | 'setPointerCapture'> & {
     requestPointerLock?(): Promise<void> | undefined;
   }; // older browsers return nothing, or lack the lock
   $(id: string): InputElement; // the joystick, its knob, the touch pad and its buttons
   coarse: boolean; // a touchscreen: show the touch controls from the start
   readonly started: boolean;
-  readonly menuOpen: boolean; // the kiosk / pet menu needs the cursor
-  readonly consoleOpen: boolean; // the dev console: a module's control can't be pressed under it
-  menuKey(e: KeyboardEvent): boolean; // the menus see each key first; true when they used it
+  menuKey(e: KeyboardEvent): boolean; // the windows over the game see each key first (src/game/panels.svelte.ts); true when one used it
+  readonly mapOpen: boolean; // the map over the game (#707) has the keys, so the car stays put
+  map(): void; // M: opens or closes the map
   // Whether the menus or the dev console use this key, open or not: a control can't take it. A menu's key closes the
   // menu, and its next repeat would press a control on it
   keyTaken(code: string): boolean;
+  // Whether the menus use this key only while one is open, such as a number picking an option: a control that
+  // ignores repeats may take it too, as the menu sees it first while open and its repeats then press nothing
+  keyShared(code: string): boolean;
   action(): void; // E, F, Enter or the touch action button
   respawn(): void; // R
   rain(): void; // L: låt det regna
@@ -108,7 +116,7 @@ export interface InputDeps {
   jump(): void; // a fresh Space / touch Brake press; main.ts decides whether a jump can start
   look(dx: number, dy: number): void; // turns the camera by this many pixels: a drag's own, or a locked mouse's scaled by LOCK_K
   zoom(factor: number): void; // multiplies the camera distance: above 1 is further out
-  lockLost(): void; // the pointer lock ended while playing with no menu open
+  lockLost(): void; // the pointer lock ended while playing with no window holding the cursor and the map closed
   pause(): void; // Esc with the mouse free (a locked mouse's Esc only frees it: see lockLost)
 }
 
@@ -140,8 +148,12 @@ class HeldControl implements Control {
     return this.holders.size > 0;
   }
 
-  take(by: string | object) {
-    if (this.holders.has(by) || !this.playing()) return;
+  get ignoresRepeats() {
+    return !!this.spec.ignoresRepeats;
+  }
+
+  take(by: string | object, isRepeat = false) {
+    if (this.holders.has(by) || !this.playing() || (isRepeat && this.spec.ignoresRepeats)) return;
     this.holders.add(by);
     this.spec.press?.();
   }
@@ -180,6 +192,8 @@ export class Input {
   private readonly byCode = new Map<string, HeldControl>();
   private mouseButtons = 0; // the mouse buttons down, as PointerEvent.buttons
   private mouseMask = 0; // the mouse buttons the controls took, as PointerEvent.buttons
+  private cursorHolds = 0; // the windows open that need the cursor (holdCursor)
+  private relock = false; // the mouse was locked when the first of them opened, so it is locked again when the last closes
   private readonly g: InputDeps;
 
   constructor(g: InputDeps) {
@@ -191,7 +205,17 @@ export class Input {
       if (!this.g.started) return;
       const k = KEYMAP[e.code],
         command = GAME_KEYS[e.code];
+      // the map is open: M or Esc closes it, before the menus can take Esc for the pause menu, and nothing else reaches the game
+      if (this.g.mapOpen) {
+        if (!e.repeat && (e.code === MAP_KEY.CODE || e.code === 'Escape')) this.g.map();
+        return;
+      }
       if (this.g.menuKey(e)) return;
+      if (e.code === MAP_KEY.CODE && !e.repeat && !this.cursorHeld) {
+        this.releaseKeys(); // a key held into the map would have its keyup go to the map, not here
+        this.g.map();
+        return;
+      }
       if (k) {
         keys[k] = true;
         e.preventDefault();
@@ -199,8 +223,9 @@ export class Input {
       } else if (command) {
         if (!e.repeat || command === 'respawn') this.g[command]();
       }
-      // a repeat too: a key held since before Start or a menu closed then presses the control, as it moves the player
-      else if (!e.ctrlKey && !e.metaKey && !e.altKey) this.byCode.get(e.code)?.take(e.code);
+      // a repeat too: a key held since before Start or a menu closed then presses the control, as it moves the player,
+      // unless the control ignores repeats
+      else if (!e.ctrlKey && !e.metaKey && !e.altKey) this.byCode.get(e.code)?.take(e.code, e.repeat);
     });
     win.addEventListener('keyup', ev => {
       const code = (ev as KeyboardEvent).code,
@@ -217,7 +242,7 @@ export class Input {
       try {
         this.eachControl(c => c.drop('mouse'));
       } finally {
-        if (this.g.started && !this.g.menuOpen) this.g.lockLost();
+        if (this.g.started && !this.cursorHeld && !this.g.mapOpen) this.g.lockLost();
       }
     });
     canvas.addEventListener('pointerdown', e => {
@@ -227,8 +252,8 @@ export class Input {
       try {
         canvas.setPointerCapture(e.pointerId);
       } catch {}
-      if (this.g.started && !this.g.menuOpen && e.pointerType === 'mouse') this.lockMouse();
-    }); // the kiosk menu needs the cursor
+      if (this.g.started && !this.cursorHeld && e.pointerType === 'mouse') this.lockMouse();
+    }); // an open window needs the cursor
     // Only the mouse takes the locked path: a finger dragging while the mouse holds the lock keeps drag speed. The locked mouse's
     // clientX is frozen, so it must not touch lx / ly, or the next touch move jumps.
     canvas.addEventListener('pointermove', e => {
@@ -426,11 +451,13 @@ export class Input {
    * and adds nothing then.
    */
   addControl(spec: ControlSpec): Control {
-    const bound = new HeldControl(spec, () => this.g.started && !this.g.menuOpen && !this.g.consoleOpen);
+    const bound = new HeldControl(spec, () => this.g.started && !this.cursorHeld);
     for (const code of bound.codes) {
       if (MODIFIER_KEYS.test(code)) throw new Error(`Input: ${code} is a modifier, which can't hold a control`);
       if (KEYMAP[code] || GAME_KEYS[code] || this.g.keyTaken(code) || this.byCode.has(code))
         throw new Error(`Input: ${code} is already taken`);
+      if (this.g.keyShared(code) && !bound.ignoresRepeats)
+        throw new Error(`Input: ${code} is the menus' while one is open, so its control must ignore repeats`);
     }
     if (this.mouseMask & bound.mouseButton)
       throw new Error(`Input: mouse button ${bound.mouseButton} is already taken`);
@@ -438,6 +465,33 @@ export class Input {
     for (const code of bound.codes) this.byCode.set(code, bound);
     this.mouseMask |= bound.mouseButton;
     return bound;
+  }
+
+  /** A window needs the cursor: a module's control can't be pressed, and a click on the game doesn't lock the mouse. */
+  get cursorHeld() {
+    return this.cursorHolds > 0;
+  }
+
+  /**
+   * A window that needs the cursor opened. The first lets go of a locked mouse; each call is matched by one
+   * releaseCursor, and the mouse is locked again after the last only if it was locked when the first came.
+   */
+  holdCursor() {
+    if (this.cursorHolds++ === 0) this.relock = this.locked();
+    if (this.locked()) this.g.doc.exitPointerLock();
+  }
+
+  /** Esc let go of a locked mouse just before a window opened: lock it again when the last window lets go. */
+  relockLater() {
+    if (this.cursorHeld) this.relock = true;
+  }
+
+  /** A window that held the cursor closed; after the last, the mouse is locked again if it was before. */
+  releaseCursor() {
+    if (!this.cursorHeld) return;
+    if (--this.cursorHolds > 0 || !this.relock) return;
+    this.relock = false;
+    this.lockMouse(); // can be refused right after Esc: a click on the game locks it then
   }
 
   lockMouse() {

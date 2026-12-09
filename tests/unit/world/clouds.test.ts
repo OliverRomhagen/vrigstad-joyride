@@ -12,7 +12,7 @@ import {
   seedOffset,
   sunCover,
   windOffset,
-} from '../../../src/world/clouds';
+} from '#world/clouds';
 
 const q = (s: string) => new URLSearchParams(s);
 const cfg = (over: Partial<CloudConfig> = {}): CloudConfig => ({ ...DEFAULT_CLOUDS, ...over });

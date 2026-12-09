@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
-import { LAB_EXPERIMENTS, LabFlags } from '../../../src/lab/flags';
-import { registerLabCommands } from '../../../src/lab/lab-commands';
+import { Commands } from '#game/commands';
+import { LAB_EXPERIMENTS, LabFlags } from '#lab/flags';
+import { registerLabCommands } from '#lab/lab-commands';
 
 /** The console over a page that was loaded with `search`; `reloads` holds each query string it was loaded again with. */
 function console_(search = '') {
@@ -37,6 +37,15 @@ describe('lab commands', () => {
     const { c, reloads } = console_('?dev');
     c.run('lab on cockpit');
     expect(reloads).toEqual(['?dev&lab=cockpit&at=12.5,-3.0,0.60,0.34']);
+  });
+
+  it('tells the console the page is going away when it switches one, and not when it was already there', () => {
+    const { c } = console_('?lab=hello');
+    expect(c.execute('lab on cockpit')).toMatchObject({ ok: true, reloads: true });
+    expect(c.execute('lab off hello')).toMatchObject({ ok: true, reloads: true });
+    // the flags are the page's own, read at load, so the switches above leave hello on and cockpit off
+    expect(c.execute('lab on hello')).not.toHaveProperty('reloads');
+    expect(c.execute('lab off cockpit')).not.toHaveProperty('reloads');
   });
 
   it('leaves the page alone when the experiment is already there', () => {
