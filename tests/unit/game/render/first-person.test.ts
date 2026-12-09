@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
-import { ZOOM_MIN } from '#game/render/camera-rig';
+import { ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
 import { FirstPerson } from '#game/render/first-person';
 import { newGameState, newViewState } from '#game/state';
 
@@ -103,6 +103,13 @@ describe('FirstPerson.zoom', () => {
     c.execute('first-person on');
     expect(fp.pitch).toBe(pitch);
     expect(pitch).not.toBe(0);
+  });
+
+  it('leaves the camera no further out than its furthest after one big step out', () => {
+    const { fp, view } = withGame();
+    fp.zoom(Math.exp(900 * 0.0015)); // a fast wheel spin of 900 px in one event
+    expect(fp.on).toBe(false);
+    expect(view.zoom).toBe(ZOOM_MAX);
   });
 
   it('forgets a pinch from before a car once you are back on foot', () => {

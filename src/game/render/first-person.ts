@@ -7,7 +7,7 @@ import { command, optional, toggle } from '#game/command-args';
 import { type Commands, refuse } from '#game/commands';
 import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
-import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K, ZOOM_MIN } from './camera-rig';
+import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K, ZOOM_MAX, ZOOM_MIN } from './camera-rig';
 
 // zooming out leaves first person once it adds up past this (times the distance): a pinch's fingers jitter, so a
 // single move a hair over 1 mid-pinch would flick it off and straight back on; one wheel notch is about 1.16
@@ -61,7 +61,7 @@ export class FirstPerson {
       if (this.zoomedOut > LEAVE_ZOOM_OUT) {
         // the camera starts that far out from its closest, so a jitter back in doesn't put you straight back here
         this.isChosen = false;
-        this.g.view.zoom = ZOOM_MIN * this.zoomedOut;
+        this.g.view.zoom = Math.min(ZOOM_MIN * this.zoomedOut, ZOOM_MAX); // within the camera's own limit
       }
       return true;
     }

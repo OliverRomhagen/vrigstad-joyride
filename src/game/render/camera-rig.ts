@@ -22,7 +22,7 @@ const SHAKE_S = 0.45,
   SHAKE_PER_DMG_M = 1 / 150; // s it lasts; camera offset (m) at the smallest and largest hit, and per point of car damage
 /** the camera's closest zoom (#208), times the normal camera distance; zooming in past it enters first person (lab) */
 export const ZOOM_MIN = 0.6;
-const ZOOM_MAX = 2; // and its furthest
+export const ZOOM_MAX = 2; // and its furthest
 // looking from your own eyes, in first person (lab) and through the weapons lab's aim: both use these, so the view
 // doesn't jump as you start or stop aiming
 /** the eye, above your feet: the head's middle is 1.62 m up (models.ts) */
