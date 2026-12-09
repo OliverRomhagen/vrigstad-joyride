@@ -526,7 +526,7 @@ debugOverlay?.registerCommands(commands);
 registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); streetLights.land(lightLevel(dayClock, lightsMode), game.clockS); });   // time <hour>: the lamps land lit or dark at once, as a paused game's lamps can't strike
 
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
-const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; } });
+const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu'), $('devcon')], game, get input() { return input; } });
 pauseWhenHidden(document, pause);
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 $('menu').addEventListener('click', () => pause.open());
