@@ -19,7 +19,7 @@ export interface Invites {
   readonly links: number;
   /** how many swapped codes never became a connection, so far: the panel says so rather than wait on */
   readonly failures: number;
-  /** drops the invites and replies still waiting on a friend */
+  /** drops every link not connected yet: invites out, replies sent, and finished invites still trying */
   cancel(): void;
 }
 

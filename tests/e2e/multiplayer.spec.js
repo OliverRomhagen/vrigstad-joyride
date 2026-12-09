@@ -116,12 +116,17 @@ test('two pages swap WebRTC invite and reply codes through the panel', async ({ 
     body: await b.screenshot({ path: info.outputPath('reply-code.png') }),
     contentType: 'image/png',
   });
-  await a.locator('#mp-in').fill(await code(b).inputValue());
+  const reply = await code(b).inputValue();
+  await a.locator('#mp-in').fill(reply);
   await a.locator('#mp-go').click();
-  // the reply is taken. The test stops here: whether the two pages then reach each other depends on the network
-  // of the computer it runs on (a headless browser on a VPN or in a container often can't reach itself)
-  await expect(a.locator('#mp-status')).toHaveText('Connecting…');
-  // a reply can't be used twice
+  // the reply is taken. Whether the two pages then reach each other depends on the network of the computer it runs on
+  // (a headless browser on a VPN or in a container often can't reach itself), but the swap ends either way: connected,
+  // or given up on after 20 s, with what to try
+  await expect(a.locator('#mp-status')).toHaveText(/^(Connected\.|Couldn't connect\. A VPN)/, { timeout: 40_000 });
+  // a reply can't be used twice: pasted into a new invite, it is refused
+  await a.getByRole('button', { name: 'Invite a friend' }).click();
+  await expect(code(a)).toHaveValue(/^vj1\./);
+  await a.locator('#mp-in').fill(reply);
   await a.locator('#mp-go').click();
   await expect(a.locator('#mp-status')).toHaveText('That reply is to another invite. Make a new invite and try again.');
   expect(errors.flat()).toEqual([]);

@@ -158,12 +158,14 @@ export function webrtcTransport(): Transport & { invites: Invites } {
 
   // Who the other end is comes from the code they sent, never from a message, and is refused when it is taken: a
   // message can't speak as another player. What the code says is still only the word of whoever wrote it.
-  function connect(link: Link, peer: string) {
+  // `final`: this end has both codes, so a link that fails now has failed. The end that made the reply starts trying
+  // before the friend has pasted it, and its browser may call that a failure first, so it waits for its friend's word
+  function connect(link: Link, peer: string, final: boolean) {
     const { pc, reliable, fast } = link;
     let opened = false;
     // the two browsers found no way to each other; a link that opened and then broke is a player who left
     const fail = () => {
-      if (opened || !every.has(link)) return;
+      if (opened || !every.has(link) || !final) return;
       failures++;
       gone();
     };
@@ -184,18 +186,23 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       transport.receive(peer, data);
     };
     reliable.onmessage = fast.onmessage = hear;
-    reliable.onopen = () => {
+    const open = () => {
       opened = true;
       for (const [id, l] of answered) if (l === link) answered.delete(id);
       // two codes with one id, both pasted before either connected: the first to connect keeps it
       if (links.has(peer)) shut(link);
       else links.set(peer, link);
     };
+    reliable.onopen = open;
     reliable.onclose = gone;
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed') fail();
-      else if (pc.connectionState === 'closed') gone();
+      if (pc.connectionState === 'failed') {
+        if (opened) gone();
+        else fail();
+      } else if (pc.connectionState === 'closed') gone();
     };
+    // on a fast network the channel can open while the reply was still being read, before anyone listened
+    if (reliable.readyState === 'open') open();
     return fail;
   }
 
@@ -210,11 +217,12 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     get failures() {
       return failures;
     },
+    // every link not connected yet: invites out, replies sent, and invites finished and still trying
     cancel() {
-      for (const waiting of [pending, answered]) {
-        for (const l of waiting.values()) shut(l);
-        waiting.clear();
-      }
+      const connected = new Set(links.values());
+      for (const l of every) if (!connected.has(l)) shut(l);
+      pending.clear();
+      answered.clear();
     },
     async invite() {
       const link = makeLink(),
@@ -234,7 +242,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
         shut(link);
         throw new Error('That invite code is damaged. Ask for a new one.');
       }
-      connect(link, offer.from);
+      connect(link, offer.from, false);
       keep(answered, offer.invite, link);
       return pack({ from: me, invite: offer.invite, type: 'answer', sdp: await described(link.pc), build: __BUILD__ });
     },
@@ -256,7 +264,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       }
       pending.delete(answer.invite);
       // a browser can take longer than this to call a connection failed; by then the players have waited long enough
-      setTimeout(connect(link, answer.from), CONNECT_MS);
+      setTimeout(connect(link, answer.from, true), CONNECT_MS);
     },
   };
 
