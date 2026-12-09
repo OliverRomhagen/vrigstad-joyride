@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newGameState, newViewState } from '../../../src/game/state';
+import { newGameState, newViewState } from '#game/state';
 
 describe('newGameState', () => {
   it('starts before Start, on foot, with nothing taken and no timer running', () => {
