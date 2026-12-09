@@ -7,7 +7,7 @@
 // they connect from. To be reached from outside their home network a browser asks a STUN server what its public
 // address is; that server sees the address, and nothing of the game. ?stun=off asks none (same network only), and
 // ?stun=host:port asks another one.
-import { mayAnswer, type Outgoing, readSignal, toOffer } from './introductions';
+import { MAX_ROSTER, mayAnswer, type Outgoing, readSignal, toOffer } from './introductions';
 import type { Invites, Transport } from './transport';
 
 // Cloudflare's public one: its docs say anyone may use it, free. Ours to pick again when the game has a server
@@ -19,8 +19,7 @@ const MAX_CODE_CHARS = 20_000,
 const GATHER_MS = 4000; // wait this long for the browser to find its addresses, then go with what it has
 const FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
 const CONNECT_MS = 20_000; // after the reply is pasted, give up on a connection not open by then
-const MAX_PENDING = 4;
-const MAX_INTRODUCED = 16; // links being made through other players at once: a room of friends needs a few // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
+const MAX_PENDING = 4; // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
 
 /**
  * What a code holds. `invite` ties a reply to its invite, so a host can have several out at once. `build` is the
@@ -232,6 +231,10 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     }
   }
 
+  // A room as big as a roster may name is full: no more introductions, made up or not. A bigger room would send
+  // rosters the others refuse, which would stop introductions for everyone
+  const full = () => links.size + introduced.size >= MAX_ROSTER;
+
   // tells every linked player who this one is linked to, so each can meet the ones they haven't
   function tellRoster() {
     const peers = [...links.keys()];
@@ -257,21 +260,27 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       const to = links.get(m.to);
       if (to && m.to !== viaPeer) sendSignal(to, { from: viaPeer, type: m.type, sdp: m.sdp });
     } else if (m.type === 'offer') {
-      if (introduced.size >= MAX_INTRODUCED || !mayAnswer(m.from, me, id => links.has(id))) return;
-      const old = introduced.get(m.from); // they offered again: the first one died on their end
+      if (!mayAnswer(m.from, me, id => links.has(id))) return;
+      // they offered again, through the same friend: the first one died on their end. Through another friend, it
+      // could be that friend speaking for them, so the introduction under way stays
+      const old = introduced.get(m.from);
+      if (old ? old.via !== via : full()) return;
       if (old) shut(old.link);
       void meet(m.from, via, m.sdp);
     } else {
       const made = introduced.get(m.from);
       if (made?.via !== via || made.link.pc.signalingState !== 'have-local-offer') return;
-      made.link.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => shut(made.link));
+      made.link.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {
+        shut(made.link);
+        if (introduced.get(m.from) === made) introduced.delete(m.from);
+      });
     }
   }
 
   // Makes a link to a player met through `via`: an offer, or the answer to their `offer`, sent through `via`. It is
   // given up on quietly if it isn't open in CONNECT_MS.
   async function meet(peer: string, via: Link, offer?: string) {
-    if (!offer && introduced.size >= MAX_INTRODUCED) return;
+    if (!offer && full()) return;
     const link = makeLink();
     introduced.set(peer, { link, via });
     setTimeout(connect(link, peer, true, false), CONNECT_MS);
@@ -293,8 +302,8 @@ export function webrtcTransport(): Transport & { invites: Invites } {
   const stun = stunServer();
   const invites: Invites = {
     notice: stun
-      ? 'Making a code asks ' + stun + ' for your public address. Your friend sees your address too.'
-      : 'Making a code asks no server, so it only works on the same network. Your friend sees your address.',
+      ? 'Making a code asks ' + stun + ' for your public address. Everyone in the room sees your address too.'
+      : 'Making a code asks no server, so it only works on the same network. Everyone in the room sees your address.',
     get links() {
       return links.size;
     },

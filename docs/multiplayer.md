@@ -460,8 +460,13 @@ The browsers then talk straight to each other. There is no server of ours, and n
   (`stun.cloudflare.com:3478`), which its docs say anyone may use; `&stun=off` asks none (same network only) and
   `&stun=host:port` asks another. The panel names the server before a player makes a code. A server of our own
   would be the only fully private one, and belongs with the opt-in backend.
-- **Who is who** comes from the code a player sent, never from a message, and an id already in the room is
-  refused, so a code can't take a connected player's place. Codes and messages are size-limited and checked
+- **Who is who** comes from the code a player sent, or for a player the room introduced, from the friend who
+  passed the introduction on, and an id already in the room is refused, so a code can't take a connected player's
+  place. A friend in the middle can speak for a player you haven't met yet, or sit between the two of you: an
+  introduction is only as trusted as that friend. A room stops introducing past 16 players, so made-up ones can't
+  grow it without end.
+- **Everyone in the room sees everyone's address**, from the descriptions passed on when they are introduced, and
+  the friend in the middle sees both. The panel says so before a player makes a code. Codes and messages are size-limited and checked
   before use, and a code from another build is refused.
 - **A code is only as trusted as the chat it came through.** Whoever swaps a code in the chat becomes the friend.
   A crafted code can also make the browser try to reach addresses it names, as WebRTC always does: send codes over
