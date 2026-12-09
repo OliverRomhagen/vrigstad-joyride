@@ -7,6 +7,7 @@
 // they connect from. To be reached from outside their home network a browser asks a STUN server what its public
 // address is; that server sees the address, and nothing of the game. ?stun=off asks none (same network only), and
 // ?stun=host:port asks another one.
+import { mayAnswer, type Outgoing, readSignal, toOffer } from './introductions';
 import type { Invites, Transport } from './transport';
 
 // Cloudflare's public one: its docs say anyone may use it, free. Ours to pick again when the game has a server
@@ -18,14 +19,16 @@ const MAX_CODE_CHARS = 20_000,
 const GATHER_MS = 4000; // wait this long for the browser to find its addresses, then go with what it has
 const FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
 const CONNECT_MS = 20_000; // after the reply is pasted, give up on a connection not open by then
-const MAX_PENDING = 4; // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
+const MAX_PENDING = 4;
+const MAX_INTRODUCED = 16; // links being made through other players at once: a room of friends needs a few // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
 
 /**
  * What a code holds. `invite` ties a reply to its invite, so a host can have several out at once. `build` is the
  * game's: a car's id or a message can mean something else in another build.
  */
 type Signal = { from: string; invite: string; type: 'offer' | 'answer'; sdp: string; build: string };
-type Link = { pc: RTCPeerConnection; reliable: RTCDataChannel; fast: RTCDataChannel };
+// `signal` carries the connector's own messages, which introduce players to each other; the game never sees them
+type Link = { pc: RTCPeerConnection; reliable: RTCDataChannel; fast: RTCDataChannel; signal: RTCDataChannel };
 
 const b64 = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
@@ -120,16 +123,19 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     links = new Map<string, Link>(), // the players connected, by id
     pending = new Map<string, Link>(), // invites out, by invite id, waiting for their reply
     answered = new Map<string, Link>(), // replies sent, by invite id, waiting for the friend to paste them
-    every = new Set<Link>(); // every link not closed yet, connected or not, for `close`
+    every = new Set<Link>(), // every link not closed yet, connected or not, for `close`
+    // links being made to players met through another (`via`), by their id: offered, or answered
+    introduced = new Map<string, { link: Link; via: Link }>();
   let failures = 0; // links whose codes were swapped, and that never opened
 
-  // both ends make the same two channels, so neither waits for the other to open them
+  // both ends make the same three channels, so neither waits for the other to open them
   function makeLink(): Link {
     const pc = new RTCPeerConnection({ iceServers: iceServers() }),
       link = {
         pc,
         reliable: pc.createDataChannel('reliable', { negotiated: true, id: 0 }),
         fast: pc.createDataChannel('fast', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 }),
+        signal: pc.createDataChannel('signal', { negotiated: true, id: 2 }),
       };
     every.add(link);
     return link;
@@ -159,18 +165,20 @@ export function webrtcTransport(): Transport & { invites: Invites } {
   // Who the other end is comes from the code they sent, never from a message, and is refused when it is taken: a
   // message can't speak as another player. What the code says is still only the word of whoever wrote it.
   // `final`: this end has both codes, so a link that fails now has failed. The end that made the reply starts trying
-  // before the friend has pasted it, and its browser may call that a failure first, so it waits for its friend's word
-  function connect(link: Link, peer: string, final: boolean) {
-    const { pc, reliable, fast } = link;
+  // before the friend has pasted it, and its browser may call that a failure first, so it waits for its friend's word.
+  // `byHand`: the codes were swapped by the players, so a failure is theirs to hear about; an introduction fails quietly
+  function connect(link: Link, peer: string, final: boolean, byHand = true) {
+    const { pc, reliable, fast, signal } = link;
     let opened = false;
     // the two browsers found no way to each other; a link that opened and then broke is a player who left
     const fail = () => {
       if (opened || !every.has(link) || !final) return;
-      failures++;
+      if (byHand) failures++;
       gone();
     };
     const gone = () => {
       shut(link); // also a link that never opened: its friend never pasted the reply
+      if (introduced.get(peer)?.link === link) introduced.delete(peer);
       if (links.get(peer) !== link) return;
       links.delete(peer);
       transport.left(peer);
@@ -190,10 +198,19 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       opened = true;
       for (const [id, l] of answered) if (l === link) answered.delete(id);
       // two codes with one id, both pasted before either connected: the first to connect keeps it
-      if (links.has(peer)) shut(link);
-      else links.set(peer, link);
+      if (links.has(peer)) return shut(link);
+      links.set(peer, link);
+      // a link to the same player still being made another way isn't needed now
+      const other = introduced.get(peer);
+      if (other && other.link !== link) shut(other.link);
+      introduced.delete(peer);
+      tellRoster();
     };
     reliable.onopen = open;
+    signal.onmessage = e => introduce(link, peer, e.data);
+    signal.onopen = () => {
+      if (links.get(peer) === link) tellRoster();
+    };
     reliable.onclose = gone;
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') {
@@ -204,6 +221,73 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     // on a fast network the channel can open while the reply was still being read, before anyone listened
     if (reliable.readyState === 'open') open();
     return fail;
+  }
+
+  function sendSignal(link: Link, message: object) {
+    if (link.signal.readyState !== 'open') return;
+    try {
+      link.signal.send(JSON.stringify(message));
+    } catch {
+      // the channel closed under us: `gone` follows
+    }
+  }
+
+  // tells every linked player who this one is linked to, so each can meet the ones they haven't
+  function tellRoster() {
+    const peers = [...links.keys()];
+    for (const link of links.values()) sendSignal(link, { peers });
+  }
+
+  // A message on `via`'s signal channel, from the linked player `viaPeer`. What it says is input from outside: checked,
+  // and acted on only while `via` is linked. Who an introduced player is comes from the player in the middle, never
+  // from the one introduced, so they are trusted as far as that friend is.
+  function introduce(via: Link, viaPeer: string, data: unknown) {
+    if (links.get(viaPeer) !== via || typeof data !== 'string' || data.length > MAX_MESSAGE_CHARS) return;
+    let m: ReturnType<typeof readSignal>;
+    try {
+      m = readSignal(JSON.parse(data));
+    } catch {
+      return;
+    }
+    if (!m) return;
+    if ('peers' in m) {
+      for (const id of toOffer(m.peers, me, id => links.has(id) || introduced.has(id))) void meet(id, via);
+    } else if ('to' in m) {
+      // passing on, between two players this one is linked to, saying who it is from
+      const to = links.get(m.to);
+      if (to && m.to !== viaPeer) sendSignal(to, { from: viaPeer, type: m.type, sdp: m.sdp });
+    } else if (m.type === 'offer') {
+      if (introduced.size >= MAX_INTRODUCED || !mayAnswer(m.from, me, id => links.has(id))) return;
+      const old = introduced.get(m.from); // they offered again: the first one died on their end
+      if (old) shut(old.link);
+      void meet(m.from, via, m.sdp);
+    } else {
+      const made = introduced.get(m.from);
+      if (made?.via !== via || made.link.pc.signalingState !== 'have-local-offer') return;
+      made.link.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => shut(made.link));
+    }
+  }
+
+  // Makes a link to a player met through `via`: an offer, or the answer to their `offer`, sent through `via`. It is
+  // given up on quietly if it isn't open in CONNECT_MS.
+  async function meet(peer: string, via: Link, offer?: string) {
+    if (!offer && introduced.size >= MAX_INTRODUCED) return;
+    const link = makeLink();
+    introduced.set(peer, { link, via });
+    setTimeout(connect(link, peer, true, false), CONNECT_MS);
+    try {
+      if (offer) {
+        await link.pc.setRemoteDescription({ type: 'offer', sdp: offer });
+        await link.pc.setLocalDescription(await link.pc.createAnswer());
+      } else await link.pc.setLocalDescription(await link.pc.createOffer());
+      const sdp = await described(link.pc);
+      if (introduced.get(peer)?.link !== link) return;
+      const out: Outgoing = { to: peer, type: offer ? 'answer' : 'offer', sdp };
+      sendSignal(via, out);
+    } catch {
+      shut(link);
+      if (introduced.get(peer)?.link === link) introduced.delete(peer);
+    }
   }
 
   const stun = stunServer();
@@ -217,10 +301,11 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     get failures() {
       return failures;
     },
-    // every link not connected yet: invites out, replies sent, and invites finished and still trying
+    // every link not connected yet: invites out, replies sent, and invites finished and still trying, but not the
+    // introductions to the room, which the player never started
     cancel() {
-      const connected = new Set(links.values());
-      for (const l of every) if (!connected.has(l)) shut(l);
+      const keep = new Set([...links.values(), ...[...introduced.values()].map(i => i.link)]);
+      for (const l of every) if (!keep.has(l)) shut(l);
       pending.clear();
       answered.clear();
     },

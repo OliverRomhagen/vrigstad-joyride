@@ -466,8 +466,12 @@ The browsers then talk straight to each other. There is no server of ours, and n
 - **A code is only as trusted as the chat it came through.** Whoever swaps a code in the chat becomes the friend.
   A crafted code can also make the browser try to reach addresses it names, as WebRTC always does: send codes over
   a chat you trust.
-- **Two players for now.** Every pair needs its own swap of codes; a third player has to swap with both. With a
-  host, each guest swaps with the host only.
+- **One swap per friend.** A player swaps codes only with the friend who invites them; the room introduces them
+  to everyone else. Whenever a link opens, both ends tell every player they are linked to who they are linked to,
+  and of each two players who have no link yet, the one with the lower id offers one, through a player linked to
+  both, who passes the offer and the answer on (`src/game/net/introductions.ts`). Who an introduced player is comes
+  from the player in the middle, so they are trusted as far as that friend is. Two players whose networks can't
+  reach each other stay without a link: everyone else sees both, but they don't see each other.
 - **No TURN.** Two players who are both behind strict networks (some mobile and company networks) won't connect.
 - **Not tested end to end.** The smoke test swaps the codes through the panel; the computer the tests ran on
   could not reach itself over WebRTC, so a live connection is untried.
