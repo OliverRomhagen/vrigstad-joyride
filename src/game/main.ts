@@ -225,10 +225,6 @@ setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
 
-// ---------- lab: opt-in experiments, switched on with ?lab=<id>,<id> (src/lab/flags.ts) ----------
-// an experiment's code lives where it belongs, and lab.on('<id>') gates it here or where it's wired in below (#323);
-// code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
-// After the WebGL check, so none starts behind the fail screen; one that fails to load or start should only warn
 // the Rapier car's drive, once its code has loaded (?lab=rapier-drive); roadLift is set below, once the ground is known
 let rapierDrive: RapierDrive | null = null;
 let roadLift = (_x: number, _z: number) => 0;
