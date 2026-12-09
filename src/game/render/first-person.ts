@@ -52,7 +52,11 @@ export class FirstPerson {
   zoom(factor: number): boolean {
     if (this.on) {
       this.zoomedOut = Math.max(1, this.zoomedOut * factor); // zooming in again takes back what a jitter added
-      if (this.zoomedOut > LEAVE_ZOOM_OUT) this.isChosen = false; // and the camera is back at its closest
+      if (this.zoomedOut > LEAVE_ZOOM_OUT) {
+        // the camera starts that far out from its closest, so a jitter back in doesn't put you straight back here
+        this.isChosen = false;
+        this.g.view.zoom = ZOOM_MIN * this.zoomedOut;
+      }
       return true;
     }
     if (this.isChosen || factor >= 1 || this.g.view.zoom > ZOOM_MIN + 1e-6) return false;
@@ -76,6 +80,7 @@ export class FirstPerson {
   update() {
     const { camera, player, view } = this.g;
     if (!this.on) {
+      this.zoomedOut = 1; // a pinch from before a car or a house doesn't count once you are back on foot
       // a car or a house hides you themselves, and shows you again as you step out
       if (this.isHiding && !this.g.game.inCar && !this.g.inside) player.mesh.visible = true;
       if (this.isHiding) {

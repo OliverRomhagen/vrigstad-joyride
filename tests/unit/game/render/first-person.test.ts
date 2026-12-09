@@ -6,11 +6,16 @@ import { newGameState, newViewState } from '#game/state';
 
 // on foot, with the camera at its closest, zoomed in once more: in first person
 function inFirstPerson() {
+  return withGame().fp;
+}
+
+function withGame() {
   const view = newViewState(0, 0.3);
   view.zoom = ZOOM_MIN;
+  const game = { ...newGameState(), started: true, inCar: false };
   const fp = new FirstPerson({
     camera: new THREE.PerspectiveCamera(),
-    game: { ...newGameState(), started: true, inCar: false },
+    game,
     view,
     player: { y: 0, mesh: new THREE.Object3D() },
     groundAt: () => 0,
@@ -18,7 +23,7 @@ function inFirstPerson() {
     showroom: false,
   });
   fp.zoom(0.9);
-  return fp;
+  return { fp, game, view };
 }
 
 describe('FirstPerson.zoom', () => {
@@ -44,5 +49,24 @@ describe('FirstPerson.zoom', () => {
     expect(fp.on).toBe(true);
     fp.zoom(1.02);
     expect(fp.on).toBe(false);
+  });
+
+  it('stays out through a jitter back in just after leaving', () => {
+    const { fp, view } = withGame();
+    fp.zoom(1.06);
+    expect(view.zoom).toBeCloseTo(ZOOM_MIN * 1.06);
+    fp.zoom(0.99);
+    expect(fp.on).toBe(false);
+  });
+
+  it('forgets a pinch from before a car once you are back on foot', () => {
+    const { fp, game } = withGame();
+    fp.zoom(1.04);
+    game.inCar = true;
+    fp.update();
+    game.inCar = false;
+    fp.update();
+    fp.zoom(1.02);
+    expect(fp.on).toBe(true);
   });
 });
