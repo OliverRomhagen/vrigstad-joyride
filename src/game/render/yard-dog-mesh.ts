@@ -85,8 +85,10 @@ export class YardDogMesh {
       sit = HIND_FEET_Z * Math.sin(this.pitch), // tipped back for a pet, his hind feet would sink this far: lift him by it
       lift = bob + hop + sit;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z) + lift, _at.z);
-    // the blob stays on the ground below him: in his own scale and tipped with him, as it's a child of the mesh
+    // the blob stays on the ground below him: it's a child of the mesh, so its height is in his own scale and tipped with
+    // him, and its own rotation undoes his pitch so it lies flat instead of sinking at the back while he sits
     shadow.position.y = (BLOB_Y_M - lift) / (mesh.scale.y * Math.cos(this.pitch));
+    shadow.rotation.x = -this.pitch;
     mesh.rotation.set(this.pitch, -_at.h, 0);
     const tailHigh =
       dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD || dog.mode === DogMode.CAT || dog.mode === DogMode.PLAY;
