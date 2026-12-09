@@ -103,6 +103,7 @@ const PLAY_S = 12, // a game of tag lasts this long (s)
   PLAY_REACH_S = 6, // or starts it wherever he is after this long (s)
   PLAY_STOP_M = 0.8, // chasing it, he stops this short of it (m)
   PLAY_AWAY_M = 3, // chased, he runs for a spot this far from it (m)
+  PLAY_STUCK_SHARE = 0.6, // slower than this share of PLAY_FLEE_MS, sliding along the fence, he counts as stuck and runs sideways
   PLAY_BARK_GAP_S = 6; // while playing he barks at most this often (s)
 const NIP_LINE_S = 1.5; // what you say when he nips: shorter than his cooldown, so a line can get in between nips
 const HOME_UV = { u: -9, v: 13 } as const; // by the hut and Plåt-Pelle, where he starts (yard frame, m)
@@ -504,7 +505,7 @@ export class YardDog {
       oz = dog.z,
       oh = dog.h;
     this.moveTo(dog.x - fx * PLAY_AWAY_M, dog.z - fz * PLAY_AWAY_M, PLAY_FLEE_MS, dt, PLAY_AWAY_M);
-    if (dog.speed > PLAY_FLEE_MS * 0.6) return; // sliding slowly along the fence is no way to get away
+    if (dog.speed > PLAY_FLEE_MS * PLAY_STUCK_SHARE) return; // sliding slowly along the fence is no way to get away
     // one step a frame: the sideways run goes from where he was, not on top of the slide
     dog.x = ox;
     dog.z = oz;
