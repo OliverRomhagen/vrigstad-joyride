@@ -24,6 +24,7 @@ import { type Control, type Input, MouseButton } from './input';
 import type { Npc } from './pedestrians';
 import type { PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
+import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K } from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
@@ -83,8 +84,7 @@ import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
 const CROSSHAIR_NDC_Y = 0.3, // how far above the middle of the screen, as a share of half its height; #lab-crosshair's top is the same point
   SIGHT_M = 160; // the line of sight looks this far past you
 // a weapon with a scope: aiming looks through it, from your eye, and the line of sight reaches further
-const SCOPE_EYE_M = 1.6, // the eye, above your feet
-  SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear of your own head
+const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear of your own head
   SCOPE_CLEAR_M = 1.1, // and keeps this far back from a wall ahead: the camera draws nothing nearer than 0.8 m (stage.ts)
   SCOPE_SIGHT_M = 420,
   SCOPE_ON_K = 0.6; // the scope's edge and cross show, and you are hidden, from this far into the aim
@@ -96,14 +96,11 @@ const START_WEAPON = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
   AIM_SIDE_M = 0.6, // and this far to the right of your middle
   AIM_UP_M = 1.6, // at this height above your feet
-  AIM_PITCH_MAX = 1.25, // rad up or down from level
   AIM_LOOK_K = 0.7, // the look is this much slower while aiming, for finer aim
   AIM_IN_PER_S = 14, // how fast the camera goes over to the shoulder and back (1/s)
   AIM_ZOOM = 0.9, // the field of view while aiming, times the usual
   AIM_ROOM_M = 0.25, // the camera keeps this far from walls
-  AIM_MUZZLE_SIDE_M = 0.3, // while aiming, shots leave from your right side, nearer the camera's line
-  LOOK_YAW_K = 0.006, // rad per pixel of look, as the game's own camera
-  LOOK_PITCH_K = 0.004;
+  AIM_MUZZLE_SIDE_M = 0.3; // while aiming, shots leave from your right side, nearer the camera's line
 // the lab's keys: the code Input listens for, and the letter its button shows and announces
 const LAB_KEYS = {
   FIRE: { code: 'KeyX', label: 'X' },
@@ -834,7 +831,8 @@ export class Pickadoll {
     else if (!this.trigger.held) this.isTriggerSpent = false;
     const pulling = this.trigger.held && !this.isTriggerSpent;
     // going over to the shoulder: the crosshair moves to the middle of the screen with the camera
-    if (aiming && this.aimK === 0) this.aimPitch = clamp(Math.asin(this.line.dy), -AIM_PITCH_MAX, AIM_PITCH_MAX); // keep looking where you looked
+    if (aiming && this.aimK === 0)
+      this.aimPitch = clamp(Math.asin(this.line.dy), -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD); // keep looking where you looked
     this.aimK = this.g.calmMotion.matches
       ? aiming
         ? 1
@@ -1056,7 +1054,7 @@ export class Pickadoll {
       // through a scope the look slows with the view, so the picture moves as far for the same move of the hand
       k = AIM_LOOK_K * (scope ? fx.magnified(this.scopeTimes) : 1);
     view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K * k);
-    this.aimPitch = clamp(this.aimPitch - dy * LOOK_PITCH_K * k, -AIM_PITCH_MAX, AIM_PITCH_MAX);
+    this.aimPitch = clamp(this.aimPitch - dy * LOOK_PITCH_K * k, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
     return true;
   }
 
@@ -1109,7 +1107,7 @@ export class Pickadoll {
           break;
         }
       const ex = px + Math.sin(yaw) * fwd,
-        ey = ground + player.y + SCOPE_EYE_M,
+        ey = ground + player.y + EYE_M,
         ez = pz - Math.cos(yaw) * fwd;
       fx.aimCamera(
         this.aimK,

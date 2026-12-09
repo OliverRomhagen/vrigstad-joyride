@@ -2,8 +2,8 @@
 // drive; a crash shakes it. The sun's shadow and the sky dome follow it.
 // Moved from src/game/main.ts (#177); main.ts passes in the camera, the sun, the sky and the shared view state.
 import type * as THREE from 'three';
-import { clamp, wrap } from '../../world/math';
-import type { GameState, ViewState } from '../state';
+import type { GameState, ViewState } from '#game/state';
+import { clamp, wrap } from '#world/math';
 import type { Sky } from './sky';
 import { SUN_DIR } from './stage';
 import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
@@ -23,6 +23,15 @@ const SHAKE_S = 0.45,
 /** the camera's closest zoom (#208), times the normal camera distance; zooming in past it enters first person (lab) */
 export const ZOOM_MIN = 0.6;
 const ZOOM_MAX = 2; // and its furthest
+// looking from your own eyes, in first person (lab) and through the weapons lab's aim: both use these, so the view
+// doesn't jump as you start or stop aiming
+/** the eye, above your feet: the head's middle is 1.62 m up (models.ts) */
+export const EYE_M = 1.6;
+/** rad up or down from level */
+export const LOOK_PITCH_MAX_RAD = 1.25;
+/** rad per pixel of look, as the game's own camera turns and tilts */
+export const LOOK_YAW_K = 0.006,
+  LOOK_PITCH_K = 0.004;
 const RISE_K = 5; // 1/s: how fast the camera follows a new height under your feet (a car's roof, #451): 90% in about 0.45 s
 const HOP_FOLLOW = 0.3; // share of a hop's height the camera lifts with: some life in a jump, without the view bobbing
 

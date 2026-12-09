@@ -3,14 +3,13 @@
 // up and down. In a car, in a house or in the garage the game's own camera takes over, and you come back to first
 // person when you step out. Reads the player and the view; turns only the view's yaw, as the game's own look does.
 import type * as THREE from 'three';
+import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
-import type { GameState, ViewState } from '../state';
-import { ZOOM_MIN } from './camera-rig';
+import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K, ZOOM_MIN } from './camera-rig';
 
-const EYE_M = 1.6; // the eye over your feet: the head's middle is 1.62 m up (models.ts)
-const PITCH_MAX_RAD = 1.35; // up or down from level
-const LOOK_YAW_K = 0.006, // rad per pixel of look, as the game's own camera
-  LOOK_PITCH_K = 0.004;
+// zooming out leaves first person once it adds up past this (times the distance): a pinch's fingers jitter, so a
+// single move a hair over 1 mid-pinch would flick it off and straight back on; one wheel notch is about 1.16
+const LEAVE_ZOOM_OUT = 1.05;
 // the camera's near plane while you look from your eyes, so a wall you stand against isn't cut away and seen through;
 // the game's own is put back when you leave (as the driver's view does)
 const NEAR_M = 0.1;
@@ -31,6 +30,7 @@ export class FirstPerson {
   private isChosen = false; // zoomed in to first person; it shows whenever you are on foot
   /** rad above level: the weapons lab's aim hands its own back when you stop aiming, so the view doesn't jump */
   pitch = 0;
+  private zoomedOut = 1; // how far zooming out has added up since you came into first person, times the distance
   private isHiding = false; // the body was hidden here, and is shown again here
   private readonly near: number;
 
@@ -51,13 +51,15 @@ export class FirstPerson {
    */
   zoom(factor: number): boolean {
     if (this.on) {
-      if (factor > 1) this.isChosen = false; // and the camera is back at its closest
+      this.zoomedOut = Math.max(1, this.zoomedOut * factor); // zooming in again takes back what a jitter added
+      if (this.zoomedOut > LEAVE_ZOOM_OUT) this.isChosen = false; // and the camera is back at its closest
       return true;
     }
     if (this.isChosen || factor >= 1 || this.g.view.zoom > ZOOM_MIN + 1e-6) return false;
     const { game } = this.g;
     if (!game.started || game.inCar || this.g.inside || this.g.showroom) return false;
     this.isChosen = true;
+    this.zoomedOut = 1;
     this.pitch = 0;
     return true;
   }
@@ -66,7 +68,7 @@ export class FirstPerson {
   look(dx: number, dy: number): boolean {
     if (!this.on) return false;
     this.g.view.camYaw = wrap(this.g.view.camYaw + dx * LOOK_YAW_K);
-    this.pitch = clamp(this.pitch - dy * LOOK_PITCH_K, -PITCH_MAX_RAD, PITCH_MAX_RAD);
+    this.pitch = clamp(this.pitch - dy * LOOK_PITCH_K, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
     return true;
   }
 
