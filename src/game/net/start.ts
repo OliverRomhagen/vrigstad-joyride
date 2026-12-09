@@ -45,6 +45,9 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   const query = new URLSearchParams(location.search),
     transport = await connect(query.get('net') || 'tabs', query.get('room') || 'torget'),
     driven = () => (g.game.inCar ? g.game.pcar : null);
+  // the backup timer below runs the session while the game stands still: the speed is then 0, whatever it was when the
+  // game stopped, or the others would coast the player on past where they stand, and pull them back at each snapshot
+  let still = false;
   const session = new Session({
     clock: Date.now,
     transport,
@@ -53,8 +56,8 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       const c = driven(),
         p = g.player;
       return c
-        ? { x: c.x, z: c.z, h: c.h, vh: c.vh, v: c.v, y: 0, phase: 0, hidden: false }
-        : { x: p.x, z: p.z, h: p.h, vh: p.h, v: p.speed, y: p.y, phase: p.phase, hidden: g.inside() };
+        ? { x: c.x, z: c.z, h: c.h, vh: c.vh, v: still ? 0 : c.v, y: 0, phase: 0, hidden: false }
+        : { x: p.x, z: p.z, h: p.h, vh: p.h, v: still ? 0 : p.speed, y: p.y, phase: p.phase, hidden: g.inside() };
     },
     cars: {
       cars: g.cars,
@@ -82,7 +85,10 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   // timers run about once a second, inside SILENT_MS; a phone that suspends the page altogether still drops out, and
   // comes back when it returns.
   const backup = setInterval(() => {
-    if (Date.now() - lastUpdate > BACKUP_MS) update();
+    if (Date.now() - lastUpdate <= BACKUP_MS) return;
+    still = true;
+    update();
+    still = false;
   }, BACKUP_MS);
   function update() {
     if (!running) return;

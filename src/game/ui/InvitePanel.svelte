@@ -142,12 +142,15 @@ textarea {
   user-select: text;
   -webkit-touch-callout: default;
 }
-/* above the joystick and the Use button, as the kiosk menu is, and a size a finger can hit */
+/* Once the game runs, above the touch pad and the speed plate over it, which reaches about 175px up in a car. On the
+   title screen that height would cover Start, so it waits for the title screen to go. */
 @media (pointer: coarse) {
   #mp {
-    bottom: calc(160px + env(safe-area-inset-bottom, 0px));
-    max-height: calc(100dvh - 172px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
     overflow-y: auto;
+  }
+  :global(#stage:has(#intro[hidden])) #mp {
+    bottom: calc(200px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 212px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
   }
   button {
     min-height: 44px;
