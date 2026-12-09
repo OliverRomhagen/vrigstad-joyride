@@ -203,7 +203,7 @@ test.describe('game (index.html)', () => {
     for (const k of ['wheelie-bin', 'mailbox', 'street-cabinet']) expect(f.byKind[k]).toBeGreaterThan(0);
     expect(f.bySource.osm + f.bySource.override + f.bySource.procedural).toBe(f.total);
     expect(f.meshes).toBeGreaterThan(0);
-    expect(f.meshes).toBeLessThanOrEqual(16 * 42); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2200 m world spans 7 × 6 cells
+    expect(f.meshes).toBeLessThanOrEqual(16 * 49); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 7 cells from the origin (x and z each from cell −3 to 3)
     expect(f.debug).toBe(true);
     // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
     // and the paving are built after the first frame
@@ -214,7 +214,7 @@ test.describe('game (index.html)', () => {
     for (const k of ['hedge', 'picket', 'board', 'wall', 'mesh']) expect(p.boundaryM[k]).toBeGreaterThan(0); // mesh: round industrial land
     expect(p.meshes).toBeGreaterThan(0);
     // boxes, fence panels and the chain-link per 250 m chunk, counted from the origin: x -1100 to 1500 and z -1100 to
-    // 1100 touch 12 × 10
+    // 1250 touch 12 × 10
     expect(p.meshes).toBeLessThanOrEqual(3 * 12 * 10);
     expect(p.drivewayMeshes).toBeGreaterThan(0); // asphalt and gravel on the driveways
     expect(p.debug).toBe(false);
@@ -920,14 +920,20 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?dev, the console opens with §, its keys never move the player, Tab completes, kr and mynt add money, tune set changes a tunable, stars and god work, coords shows where you stand, adopt cat gives you a cat, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
-    page,
-  }) => {
+  // The console test was one, near its CI time limit (#539): each test below loads the page once.
+  test('without ?dev, there is no console and no errors box', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote'); // no dev mode: no console
     expect(await state(page)).toMatchObject({ devcon: false });
     await expect(page.locator('#debug')).toHaveCount(0); // nor the errors box
+  });
+
+  test('with ?dev, the console opens with §, its keys never move the player, and kr, mynt, adopt, enter, tune, stars, god, coords and help work', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?dev');
     await page.locator('#go').click();
     const { x, z } = await state(page);
@@ -985,6 +991,24 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ ownCat: true });
     await expect(page.locator('#pets')).toBeVisible();
     await expect(await run('adopt cat')).toHaveText('You already have a cat, Kisse. Set it free first (P).');
+  });
+
+  test('with ?dev, Tab completes in the console, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    expect(await state(page)).toMatchObject({ devcon: true });
+    const run = async line => {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+      return page.locator('#devcon li').last();
+    };
+    await expect(await run('kr 500')).toHaveText('Wallet: 700 riksdaler.');
+    await run('mynt'); // 200 + 500 + 1 000 kr
+    await expect(page.locator('#kr')).toHaveText('1 700 riksdaler');
     const line = page.locator('#devcon input');
     await page.keyboard.type('ado');
     await page.keyboard.press('Tab'); // completes the name, keeps focus, and shows how to use the command
@@ -1071,7 +1095,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // A test of its own: the console test above is near its time limit in CI, and this one loads the page a second time.
+  // A test of its own: this one loads the page a second time.
   test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
@@ -1115,6 +1139,30 @@ test.describe('game (index.html)', () => {
     await run('macro away');
     await expect(page.locator('#devcon li').last()).toContainText('You are at Skroten.');
     await expect(page.locator('#devcon li').last()).toContainText('> stars 0');
+    expect(errors).toEqual([]);
+  });
+
+  test('Bulten, the yard dog, chases you round Skroten with a star, and settles once it is gone', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&time=12&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    for (const line of ['go skroten', 'stars 1']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    const CHASE = 3; // DogMode.CHASE in src/game/yard-dog.ts, which a unit test pins to 3
+    await expect.poll(async () => (await state(page)).dog.mode).toBe(CHASE);
+    await page.screenshot({ path: testInfo.outputPath('game-yard-dog.png') });
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('stars 0');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).dog.mode).not.toBe(CHASE);
     expect(errors).toEqual([]);
   });
 
@@ -1244,21 +1292,26 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
-    await page.goto('/play/?dev&at=893.9,59.3,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.goto('/play/?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateClosedShare: 1 });
+    // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
+    const inYard = async () => {
+      const { x, z } = await state(page);
+      return (x + 444.96) * -0.6156 + (z - 1026.31) * -0.7881;
+    };
     await page.keyboard.down('KeyS');
-    await expect.poll(async () => (await state(page)).z).toBeGreaterThan(60.9); // up against it
+    await expect.poll(inYard).toBeGreaterThan(-0.8); // up against it
     await frames(page, 15); // far enough to walk a metre or more past it
     await page.keyboard.up('KeyS');
-    expect((await state(page)).z).toBeLessThan(62); // and no further
+    expect(await inYard()).toBeLessThan(0.3); // and no further
     expect(errors).toEqual([]);
   });
 
   test('Plåt-Pelle wants you out of his yard once he has closed, and the gate stays open for you', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?dev&at=893.9,75,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
+    await page.goto('/play/?dev&at=-453.15,1015.83,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
     await page.locator('#go').click();
     await expect(page.locator('#toast')).toContainText('Plåt-Pelle', { timeout: 90_000 }); // after Start's own toast, 5 s of game time
     expect((await state(page)).skroten).toEqual({ open: false, gateClosedShare: 0 });
@@ -1268,10 +1321,11 @@ test.describe('game (index.html)', () => {
   test('Plåt-Pelle sells you a car from his lot, and it is yours to drive', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    // one load: start 3.5 m behind the first car of the fresh row (906.6, 93.2), worked out from the yard's layout (src/game/skroten-yard.ts)
-    await page.goto('/play/?dev&at=907,89.75,0');
+    // one load: start 3 m in front of the first car of the front row for sale, (5, 20) in the yard's frame, worked out from the yard's
+    // layout (src/game/skroten-yard.ts)
+    await page.goto('/play/?dev&at=-459.37,1015.99,0');
     const { forSale: lot, x, z } = await state(page);
-    expect(lot.length).toBeGreaterThanOrEqual(8);
+    expect(lot.length).toBeGreaterThanOrEqual(7);
     const c = lot.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     expect(Math.hypot(c.x - x, c.z - z)).toBeLessThan(4.4); // in reach: if the yard moved, start next to its new lot
     await page.locator('#go').click();

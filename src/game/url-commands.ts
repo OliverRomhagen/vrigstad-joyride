@@ -9,7 +9,7 @@ import { DetailLevel } from '#world/mesh/tree-models';
 import { VegetationQuality } from '#world/mesh/vegetation-renderer';
 import { LightsMode } from './car-lamps';
 import { num } from './command-args';
-import { type Commands, UsageError } from './commands';
+import { type Commands, reloading, UsageError } from './commands';
 import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
@@ -180,7 +180,7 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
       }
       if (!keysGiven.has(ParamKey.AT)) next = withParam(next, ParamKey.AT, deps.at());
       deps.reload(next);
-      return `Loading the page again with ${next || 'no parameters'}…`;
+      return reloading(`Loading the page again with ${next || 'no parameters'}…`);
     },
   });
 }
