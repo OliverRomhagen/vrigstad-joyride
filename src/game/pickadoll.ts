@@ -241,6 +241,7 @@ export interface PickadollDeps {
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
+  readonly bodyY: number; // how high your body is drawn this frame (m), without the walk's bob (loop.ts): the aim's cameras sit on it
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
   /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the lab poses it over the crowd's drawing */
@@ -1092,8 +1093,7 @@ export class Pickadoll {
       lookZ = -Math.cos(yaw) * cp,
       // where you are drawn, between the game's steps (loop.ts), not where the last step left you: the camera followed
       // the steps and you were drawn between them, so you shook in the view while you walked and aimed
-      { x: px, z: pz } = player.mesh.position,
-      ground = world.groundAt(px, pz);
+      { x: px, z: pz } = player.mesh.position;
     // through a scope, or in first person, you aim from your own eye
     if (scope || this.g.firstPerson?.on) {
       // forward of your middle, but back from a wall you stand against: nearer than the camera draws, the wall would
@@ -1107,7 +1107,7 @@ export class Pickadoll {
           break;
         }
       const ex = px + Math.sin(yaw) * fwd,
-        ey = ground + player.y + EYE_M,
+        ey = this.g.bodyY + EYE_M, // as first person places it, so starting and stopping an aim doesn't jump
         ez = pz - Math.cos(yaw) * fwd;
       fx.aimCamera(
         this.aimK,
@@ -1126,7 +1126,7 @@ export class Pickadoll {
     for (; side > 0; side -= 0.2) if (this.clear(px + Math.cos(yaw) * side, pz + Math.sin(yaw) * side)) break;
     side = Math.max(0, side);
     const sx = px + Math.cos(yaw) * side,
-      sy = ground + player.y + AIM_UP_M,
+      sy = this.g.bodyY + AIM_UP_M, // with the body as drawn, as the eye is
       sz = pz + Math.sin(yaw) * side;
     // back from the shoulder as far as there is room: not into a wall, not under the ground
     let back = AIM_BACK_M;

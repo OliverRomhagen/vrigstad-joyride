@@ -18,8 +18,8 @@ function withGame() {
     camera: new THREE.PerspectiveCamera(),
     game,
     view,
-    player: { y: 0, mesh: new THREE.Object3D() },
-    groundAt: () => 0,
+    player: { mesh: new THREE.Object3D() },
+    bodyY: 0,
     inside: false,
     showroom: false,
   });

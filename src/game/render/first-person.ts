@@ -25,8 +25,8 @@ export interface FirstPersonDeps {
   camera: THREE.PerspectiveCamera;
   game: Pick<GameState, 'started' | 'inCar'>;
   view: Pick<ViewState, 'camYaw' | 'zoom'>;
-  player: { readonly y: number; mesh: THREE.Object3D }; // mesh: where you are drawn, between the game's steps
-  groundAt(x: number, z: number): number;
+  player: { mesh: THREE.Object3D }; // where you are drawn, between the game's steps
+  readonly bodyY: number; // how high your body is drawn this frame (m), without the walk's bob (loop.ts)
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
 }
@@ -137,7 +137,7 @@ export class FirstPerson {
     player.mesh.visible = false;
     const { x, z } = player.mesh.position,
       cp = Math.cos(this.pitch);
-    camera.position.set(x, this.g.groundAt(x, z) + player.y + EYE_M, z);
+    camera.position.set(x, this.g.bodyY + EYE_M, z); // with the body as drawn: in a hop and in water too
     camera.lookAt(
       x + Math.sin(view.camYaw) * cp,
       camera.position.y + Math.sin(this.pitch),
