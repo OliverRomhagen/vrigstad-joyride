@@ -893,6 +893,14 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#inventory .caption')).toHaveText('Cat treat stays in your pocket.');
     expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
     await page.screenshot({ path: testInfo.outputPath('game-inventory.png') });
+    // hiding the tab leaves the bag as it is: no pause menu over it, whose Resume would run the game under the bag
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    });
+    await expect(page.locator('#pause')).toBeHidden();
+    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
     await page.keyboard.press('KeyI');
     await expect(bag).toBeHidden();
     expect(await state(page)).toMatchObject({ inventoryOpen: false, paused: false });
