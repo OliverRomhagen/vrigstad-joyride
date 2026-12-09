@@ -320,6 +320,10 @@ order and shows each line's answer; `macro list` (or `macro` alone) shows them, 
 - **Built-in macros** are one list in `src/game/built-in-macros.ts`: a name, the lines as typed after `macro add`, and
   a line of help each. Adding one is a line there. A saved macro can't take a built-in's name, and a built-in can't be
   removed.
+- **A line that loads the page again ends what runs.** `url`, `lab on` and `lab off` return `reloading(…)` (`src/game/commands.ts`)
+  when they reload, and `executeLines` refuses the line after one (`after-reload`) rather than run it on a page that
+  is going away, which stops the macro. So `url` goes last: the built-ins `low-spec`, `review-light` and `night-lamps`
+  are one `url` line each. Carrying the lines after it across the reload waits for `?cmd=` (step 7).
 - Not built: macros with arguments (`macro goto <place>`), and sharing them between browsers or in a link.
 
 ### Commands that take time
@@ -399,6 +403,24 @@ Each step is a PR of its own, in this order; the first two are what #218 asks fo
    `lab on <experiment>` and `lab off <experiment>`. The game reads the flags once, at page load, so a switch
    rewrites the `lab` parameter in the address, sets `at` to where you stand and look, leaves every other parameter
    as it was written, and loads the page again. You start on foot at the same spot; the rest of the game starts over. `LabFlags` stays the one place gameplay asks.
+
+   **URL parameters** get the same treatment from `url` (`src/game/url-commands.ts`): alone it lists every parameter the
+   game reads, with its values and what it does, and `url clouds=clear time=18` sets them (`clouds=` removes one), adds
+   `at=` unless you give it, and loads the page again. A parameter the game doesn't read is refused, and so is a value
+   a parameter with set values doesn't take, and a `lab=` id no experiment has, so a typo doesn't reload for nothing. A key
+   is taken in any case and written as the game reads it. `time=` takes an hour as the console's `time`
+   does, and passes `16:30` on as `16.5`, as `?time=` reads it. Tab completes `key=value` for a parameter with set values, and stops after `key=` for a free
+   one, leaving out the ones already on the line, and `help url` lists them all. The list is in that file: add a parameter there when you add one to the game; a
+   unit test fails on a `.get('key')` in the game's code that isn't on it. The pause menu's settings join it by their ids, from their own list in
+   `src/game/settings.svelte.ts`: `url outlines=off`.
+
+   **The player's settings** (#402) are another adapter, over the pause menu's store (`src/game/settings.svelte.ts`):
+   `src/game/settings-commands.ts` adds `settings`, which lists each setting with its value and what it takes,
+   `settings <setting> <value>` (`settings outlines off`, `settings look-speed 1.5`), which changes one and saves it as the
+   menu does, and `settings reset`. It is a `player` command. The address gives a setting under its id
+   (`?outlines=off`) for that visit, unsaved; while it does, a change from the menu or the console is written back into
+   the address, so a reload keeps it. A setting the game reads only at load says so after the change.
+
 4. **Tabs, panels and the Log tab.** The console box gets the panel contract (see [Panels and
    plugins](#panels-and-plugins)), and the Dev tab and a Log tab are its first two panels. The Log is a small `Log` in
    sim code (a ring buffer of `{ level, text, at }`) that any module writes to; warnings that go to `console.warn`

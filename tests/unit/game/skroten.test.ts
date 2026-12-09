@@ -1,27 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, NO_FLAT, WHEEL } from '../../../src/game/cars';
-import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '../../../src/game/economy';
-import type { MenuItem } from '../../../src/game/pets';
-import { CIVILIAN_CAR_TYPES } from '../../../src/game/render/vehicle-registry';
-import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
-import { noMods } from '../../../src/game/sim/upgrades';
-import { specFor, VEHICLE_SPECS } from '../../../src/game/sim/vehicle-spec';
+import { type Car, NO_FLAT, WHEEL } from '#game/cars';
+import { DECAL_KR, fmtKr, RESPRAY_KR, SPECIAL_PAINT_KR, TYRE_KR, UPGRADE_KR } from '#game/economy';
+import type { MenuItem } from '#game/pets';
+import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import { noMods } from '#game/sim/upgrades';
+import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import {
   carsForSale,
   LIFT_JOBS,
+  type LiftOffer,
   OWNER_LINES,
   paintName,
   paintsByName,
   Skroten,
   type SkrotenDeps,
-} from '../../../src/game/skroten';
-import { OWNER_UV, type YardCar, yardHeading, yardToWorld } from '../../../src/game/skroten-yard';
-import { newGameState } from '../../../src/game/state';
+} from '#game/skroten';
+import { OWNER_UV, type YardCar, yardHeading, yardToWorld } from '#game/skroten-yard';
+import { newGameState } from '#game/state';
 
 const LIFT = { x: 50, z: 0 };
 
 // You drive `car` onto Skroten's ring with `stars`; `open` holds the last menu, `choose` picks from it.
-function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: number } = {}) {
+function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: number; isOpen?: boolean } = {}) {
   const calls: string[] = [];
   let open: {
     kind: string;
@@ -50,6 +51,7 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
     game,
     player: { x: 0, z: 0 },
     stars: o.stars ?? 0,
+    isOpen: o.isOpen ?? true,
     openMenu: (kind, title, items, pick, stay) => {
       open = { kind, title, items, pick, stay };
     },
@@ -398,13 +400,14 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(t.wallet.kr).toBe(2000 - 2 * DECAL_KR);
   });
 
-  it('paints no decal on a tractor, which has no panels for one, but sprays his paints', () => {
+  it('paints no decal or special paint on a tractor, whose model wears its paint baked in', () => {
     const t = onLift({ car: { type: 'traktor', T: specFor('traktor'), color: specFor('traktor').cols[0]! }, kr: 2000 }),
       o = t.s.liftOffer(t.car);
     if (typeof o === 'string') throw new Error(o);
     expect(o.decals).toEqual([]);
-    expect(o.paints.some(p => p.special)).toBe(true);
+    expect(o.paints.some(p => p.special)).toBe(false);
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.DECAL, decal: 'flames' })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PAINT, paint: WORKSHOP_PAINTS[0]!.paint })).toBe(false);
     expect(t.wallet.kr).toBe(2000);
   });
 
@@ -435,7 +438,7 @@ describe('Skroten sells the cars on its lot', () => {
   // you stand on foot `away` m from a Volvo on the lot that costs 2 000, with `kr` in your pocket
   function lot(o: { kr?: number; stars?: number; away?: number } = {}) {
     const t = skroten({ kr: o.kr ?? 5000, stars: o.stars }),
-      car = { type: 'volvo', x: 0, z: 0, saleKr: 2000, owned: false, dmg: 0, flat: NO_FLAT } as Car;
+      car = { type: 'volvo', x: 0, z: 0, saleKr: 2000, owned: false, bought: false, dmg: 0, flat: NO_FLAT } as Car;
     t.game.inCar = false;
     t.game.pcar = null;
     Object.assign(t.g.player, { x: o.away ?? 2, z: 0 });
@@ -463,6 +466,7 @@ describe('Skroten sells the cars on its lot', () => {
     t.choose('buy');
     expect(t.wallet.kr).toBe(3000);
     expect(t.car.owned).toBe(true);
+    expect(t.car.bought).toBe(true); // pruneAbandoned keeps it
     expect(t.car.saleKr).toBe(0);
     expect(t.calls[0]).toContain('Den ä din nu');
   });
@@ -473,11 +477,13 @@ describe('Skroten sells the cars on its lot', () => {
     no.choose('no');
     expect(no.wallet.kr).toBe(5000);
     expect(no.car.owned).toBe(false);
+    expect(no.car.bought).toBe(false);
     const broke = lot({ kr: 1999 });
     broke.s.offerCar(broke.car);
     broke.choose('buy');
     expect(broke.wallet.kr).toBe(1999);
     expect(broke.car.owned).toBe(false);
+    expect(broke.car.bought).toBe(false);
     expect(broke.calls[0]).toContain('Kom tebaks när du har pengarna');
   });
 
@@ -492,6 +498,7 @@ describe('Skroten sells the cars on its lot', () => {
     late.choose('buy');
     expect(late.wallet.kr).toBe(5000);
     expect(late.car.owned).toBe(false);
+    expect(late.car.bought).toBe(false);
   });
 
   it('keeps his price on the plate only while you stand by the car on foot', () => {
@@ -543,5 +550,70 @@ describe('paints by name, for the car command', () => {
     const names = paintsByName(Object.values(VEHICLE_SPECS).flatMap(s => s.cols)),
       models = [...CIVILIAN_CAR_TYPES.keys()].map(id => id.toLowerCase());
     for (const id of models) expect(names.has(id), id).toBe(false);
+  });
+});
+
+describe('closed', () => {
+  const CLOSED = 'toast Plåt-Pelle: ”Dä ä stängt. Ja har öppet 8 te 17.”';
+  const close = (t: ReturnType<typeof skroten>) => {
+    (t.g as { isOpen: boolean }).isOpen = false;
+  };
+
+  it('buys nothing, and says when it opens', () => {
+    const t = skroten({ isOpen: false });
+    expect(t.s.buys()).toBe(false);
+    expect(t.s.open()).toBe(false);
+    expect(t.menu()).toBe(null);
+    expect(t.calls).toEqual([CLOSED]);
+  });
+
+  it('stops a sale when it closes while the menu is open', () => {
+    const t = skroten();
+    t.s.open();
+    expect(t.menu()!.stay!()).toBe(true);
+    close(t);
+    expect(t.menu()!.stay!()).toBe(false);
+    t.choose('sell');
+    expect(t.calls).toEqual([CLOSED]);
+    expect(t.wallet.kr).toBe(0);
+  });
+
+  it('works on nothing on the lift, and charges nothing when it closes while the garage is open', () => {
+    const t = skroten({ kr: 5000, car: { dmg: 50 } });
+    t.driveOntoLift();
+    const { fixKr } = t.s.liftOffer(t.game.pcar!) as LiftOffer;
+    close(t);
+    expect(t.s.liftJob(t.game.pcar!, { kind: LIFT_JOBS.FIX, kr: fixKr })).toBe(false);
+    expect(t.s.open()).toBe(false);
+    expect(t.calls).toEqual([CLOSED, CLOSED]);
+    expect(t.wallet.kr).toBe(5000);
+    expect(t.game.pcar!.dmg).toBe(50);
+    expect(t.s.liftRepairKr()).toBe(null);
+    expect(t.s.liftOffer(t.game.pcar!)).toBe(CLOSED.slice('toast '.length));
+  });
+
+  it('sells no car on the lot', () => {
+    const t = skroten({ kr: 5000, car: { saleKr: 2000 } }),
+      c = t.game.pcar!;
+    t.game.inCar = false;
+    t.s.offerCar(c);
+    expect(t.menu()!.stay!()).toBe(true);
+    close(t);
+    expect(t.s.deals()).toBe(false);
+    expect(t.menu()!.stay!()).toBe(false);
+    t.choose('buy');
+    t.s.offerCar(c);
+    expect(t.calls).toEqual([CLOSED, CLOSED]);
+    expect(t.wallet.kr).toBe(5000);
+    expect(c.saleKr).toBe(2000);
+  });
+
+  it('says so when you talk to him, but the police come first', () => {
+    const t = skroten({ isOpen: false });
+    t.s.talk();
+    expect(t.calls).toEqual([CLOSED]);
+    const chased = skroten({ isOpen: false, stars: 1 });
+    chased.s.open();
+    expect(chased.calls[0]).toContain('Inte mä snuten i hälarna!');
   });
 });

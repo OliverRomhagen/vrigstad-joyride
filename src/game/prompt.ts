@@ -8,6 +8,7 @@ import type { Place } from './places';
 import { tooFastToGetOut } from './player';
 import { hasLimiterSwitch } from './sim/upgrades';
 import type { GameState } from './state';
+import { DOG_NAME } from './yard-dog';
 
 // a tuned EPA's limiter on the speed plate, with the key that flips it; a touch screen shows the Limiter button instead
 const limiterNote = (c: Car, coarse: boolean) =>
@@ -24,7 +25,9 @@ export interface ActionPromptDeps {
   nearPlace(): Place | null;
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
+  skrotenDeals(): boolean; // Plåt-Pelle does business with you now
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
+  nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -50,7 +53,9 @@ export class ActionPrompt {
       nearPlace,
       skrotenBuys,
       skrotenLiftRepairKr,
+      skrotenDeals,
       nearOwner,
+      nearDog,
       nearCat,
       nearestCar,
       catFirst,
@@ -81,6 +86,9 @@ export class ActionPrompt {
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken');
+    } else if (game.started && nearDog()) {
+      pr.hidden = this.g.menuOpen;
+      pr.innerHTML = '<kbd>E</kbd>Pet ' + DOG_NAME;
     } else if (game.started && nearOwner()) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = '<kbd>E</kbd>Talk to Plåt-Pelle';
@@ -96,7 +104,7 @@ export class ActionPrompt {
       pr.hidden = tooFastToGetOut(game.pcar);
       pr.innerHTML = '<kbd>E</kbd>Get out';
     } else if (c?.saleKr) {
-      pr.hidden = this.g.menuOpen || !!wanted.stars; // like the sell prompt, none when Plåt-Pelle would refuse: with stars
+      pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       pr.innerHTML = '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr);
     } else if (c) {
       pr.hidden = false;

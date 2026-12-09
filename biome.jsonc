@@ -70,14 +70,17 @@
         "!src/game/test-hook.ts",
         "!src/game/capture-hook.ts",
         "!src/game/devconsole.ts",
+        "!src/game/map-overlay.ts",
         "!src/game/confetti.ts",
         "!src/game/rapier-lab.ts",
         "!src/game/coords-line.ts",
         "!src/game/pickadoll.ts",
-        "!src/game/weapon-wheel.ts",
         "!src/game/garage-hud.ts",
         "!src/game/settings.svelte.ts",
-        "!src/game/ui/**"
+        "!src/game/panels.svelte.ts",
+        "!src/game/settings-commands.ts",
+        "!src/game/ui/**",
+        "!src/game/url-commands.ts"
       ],
       "plugins": [
         // Rule 2: a listener on any object, such as an element passed in, which noRestrictedGlobals can't see.

@@ -3,6 +3,7 @@
 // ray meets the layer and reads the cloud field there, so the clouds stay put in the world when the camera turns and
 // drift past with parallax when it moves. The field is src/world/clouds.ts's, mirrored in GLSL below.
 import * as THREE from 'three';
+import { approach } from '#game/sim/handling';
 import {
   CLOUD_ALTITUDE_M,
   CLOUD_CURVE,
@@ -10,6 +11,8 @@ import {
   CLOUD_PRESETS,
   CLOUD_SCALE_M,
   type CloudConfig,
+  CloudQuality,
+  CloudsSetting,
   EROSION,
   evolveAt,
   octavesFor,
@@ -17,9 +20,8 @@ import {
   seedOffset,
   sunCover,
   windOffset,
-} from '../../world/clouds';
-import { srgb } from '../../world/three-legacy';
-import { approach } from '../sim/handling';
+} from '#world/clouds';
+import { srgb } from '#world/three-legacy';
 
 export interface SkyOptions {
   /** sRGB colours, used as written (colour management is off, see three-legacy.ts) */
@@ -120,7 +122,11 @@ void main() {
  * multiply the sun's intensity by it.
  */
 export class Sky {
-  readonly mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  readonly mesh: THREE.Mesh<THREE.SphereGeometry, THREE.Material>;
+  /** the shader's uniforms, kept here so a ported material (the WebGPU renderer) reads the same values */
+  readonly uniforms: Record<string, THREE.IUniform>;
+  /** the shader's defines: whether there are clouds, their quality and their constants */
+  readonly defines: Record<string, unknown>;
   /** 1 under a clear sun, lower while a cloud is in front of it; eased, never jumps */
   sunFactor = 1;
   private readonly cfg: CloudConfig;
@@ -134,7 +140,7 @@ export class Sky {
     this.cfg = { ...clouds };
     this.seed = seedOffset(clouds.seed);
     this.sunDir = sunDir;
-    const on = clouds.cover !== 'off';
+    const on = clouds.cover !== CloudsSetting.OFF;
     const preset = CLOUD_PRESETS[on ? (clouds.cover as keyof typeof CLOUD_PRESETS) : 'partly'];
     const material = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -142,7 +148,7 @@ export class Sky {
       fog: false,
       defines: {
         CLOUDS: on ? 1 : 0,
-        SHADE: clouds.quality === 'high' ? 1 : 0,
+        SHADE: clouds.quality === CloudQuality.HIGH ? 1 : 0,
         OCTAVES: octavesFor(clouds.quality),
         ALTITUDE: CLOUD_ALTITUDE_M.toFixed(1),
         SCALE: CLOUD_SCALE_M.toFixed(1),
@@ -168,6 +174,8 @@ export class Sky {
         'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: FRAGMENT,
     });
+    this.uniforms = material.uniforms;
+    this.defines = material.defines;
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16), material);
     this.mesh.renderOrder = -1;
     this.mesh.frustumCulled = false;
@@ -180,8 +188,8 @@ export class Sky {
   update(camera: THREE.Vector3, timeS: number, dt: number) {
     this.mesh.position.copy(camera);
     this.timeS = timeS;
-    if (this.cfg.cover === 'off') return;
-    const u = this.mesh.material.uniforms;
+    if (this.cfg.cover === CloudsSetting.OFF) return;
+    const u = this.uniforms;
     u.camPos.value.copy(camera);
     windOffset(this.cfg, timeS, this.wind);
     u.wind.value.set(this.wind[0], this.wind[1]);

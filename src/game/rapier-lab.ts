@@ -2,24 +2,20 @@
 // comes as a file of its own, vendor/rapier.mjs beside the page (vite.config.ts), fetched once the page has loaded: an
 // ordinary import would put its 1.65 MB inside the page, and the game would wait for it before it could start.
 import * as THREE from 'three';
-import type { WorldData } from '../world/data';
-import { placementFeet } from '../world/furniture/bales';
-import type { FurnitureKind, FurnitureModelId } from '../world/furniture/definitions';
-import type { FurniturePlacement } from '../world/furniture/placement';
-import { FURNITURE_MODELS, type StreetFurniture } from '../world/mesh/street-furniture';
+import type { WorldData } from '#world/data';
+import { placementFeet } from '#world/furniture/bales';
+import type { FurnitureKind, FurnitureModelId } from '#world/furniture/definitions';
+import type { FurniturePlacement } from '#world/furniture/placement';
+import type { PlotBoundaries } from '#world/mesh/plot-boundaries';
+import { FURNITURE_MODELS, type StreetFurniture } from '#world/mesh/street-furniture';
+import { BoundaryKind } from '#world/plot-boundaries';
 import { KIOSK } from './places';
 import { boxGeo, paintMat } from './render/models';
 import { PhysicsProps } from './render/physics-props';
 import { ShootingRangeMeshes } from './render/shooting-range';
-import type { CarBody } from './sim/car-body';
-import {
-  type PersonBody,
-  PhysicsWorld,
-  type PhysicsWorldOptions,
-  type PropSpec,
-  type Rapier,
-} from './sim/physics-world';
-import { MOVING_TARGETS, type MoverPose, moverPose, moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
+import { PhysicsWorld, type PhysicsWorldOptions, type PropSpec, type Rapier } from './sim/physics-world';
+import { type RapierRunDeps, runRapierWorld } from './sim/rapier-run';
+import { moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
 import type { YardLayout } from './skroten-yard';
 
 /** what a car can knock over, and what each weighs (kg) */
@@ -32,6 +28,14 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'roadside-post': 3, // a hollow plastic post, made to give way
   'silage-bale': 700, // wrapped grass, 1.5 m across and 1.3 m long
 };
+/** a fence's panel between two posts, by its kind (kg): pickets on two rails, close boards, or chain-link and its top rail */
+const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
+  [BoundaryKind.PICKET]: 15,
+  [BoundaryKind.BOARD]: 30,
+  [BoundaryKind.MESH]: 20,
+};
+/** a panel collides as a board this thick (m): its pickets or boards and their rails */
+const PANEL_THICK_M = 0.1;
 /**
  * A street lamp collides as its pole, this thick (m), with its arm and head as a second box at the top: one box round
  * the whole model would reach out to the end of the arm, and a pole alone lets a fallen lamp lie with its arm in the ground.
@@ -40,27 +44,22 @@ const LAMP_POLE_M = 0.2,
   LAMP_ARM_THICK_M = 0.3, // across the arm and the luminaire, and from the arm's foot to the top of the head
   LAMP_ARM_SHARE = 0.15; // of the lamp's weight, in the arm and head
 
-export interface RapierLabDeps {
+export interface RapierLabDeps extends RapierRunDeps {
   scene: THREE.Scene;
   data: WorldData;
   heightfield: PhysicsWorldOptions['heightfield'];
-  /** the ground the furniture is drawn on: curbs, road lifts and floors included */
-  groundAt(x: number, z: number): number;
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
+  /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
+  fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
-  cars: readonly CarBody[];
-  /** the pedestrians, with ?lab=pickadoll: the ones near the player join the world, for shots to hit. Null without */
-  people: readonly PersonBody[] | null;
   /** builds the shooting range by Stockarydsvägen (#545), its targets, bank and pavilion: with ?lab=pickadoll, whose weapons it is for */
   range: boolean;
-  player: { x: number; z: number };
-  inCar(): boolean;
-  /** the car the player drives, while in one */
-  playerCar(): { x: number; z: number } | null;
-  /** runs a function once every frame, after the cars and the player have moved */
-  addFrameUpdate(update: (dt: number) => void): void;
+  /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
+  knockDown(id: string, down: boolean): void;
+  /** tells what cars drive into that fence panel k (in `fences.panels`) is off its line, or back on it (BoundaryIndex) */
+  fenceDown(k: number, down: boolean): void;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -75,8 +74,13 @@ export interface RapierLabState {
   /** the props knocked loose and not yet put back, each drawn on its own meanwhile */
   readonly loose: number;
   readonly awake: number;
-  /** the last frame's physics steps (ms) */
+  /** the last physics step (ms) */
   readonly stepMs: number;
+  /**
+   * the last frame's physics (ms): all its steps, moving the cars, the people and the targets into the world included,
+   * and the raised ground; up to four steps a frame on a slow device, so it can be several times stepMs
+   */
+  readonly frameMs: number;
   /** the steps run since the world was built */
   readonly steps: number;
   /** the people near the player that the world holds */
@@ -119,6 +123,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
 
   const placements: FurniturePlacement[] = [],
     specs: PropSpec[] = [],
+    panelByProp: number[] = [], // the fence panel behind each prop after the furniture, by its index in g.fences.panels
     feet = placementFeet(g.placements, g.groundAt);
   for (const [k, p] of g.placements.entries()) {
     const massKg = PROP_MASS_KG[p.kind];
@@ -161,7 +166,26 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   placements.forEach((p, i) => {
     if (p.restsOn) specs[i].restsOn = p.restsOn.flatMap(id => specById.get(id) ?? []);
   });
-  // the shooting range's targets go after the street furniture, so the furniture's indices match its placements
+  const furnitureProps = specs.length;
+  g.fences.panels.forEach((panel, k) => {
+    const massKg = PANEL_MASS_KG[panel.kind];
+    if (massKg === undefined) return;
+    panelByProp.push(k);
+    // the body starts at the ground, like the furniture's, not in the part of the panel sunk below it
+    const baseY = g.groundAt(panel.x, panel.z);
+    specs.push({
+      x: panel.x,
+      z: panel.z,
+      rotationY: panel.rotationY,
+      baseY,
+      widthM: panel.lengthM,
+      depthM: PANEL_THICK_M,
+      heightM: panel.baseY + panel.heightM - baseY,
+      massKg,
+    });
+  });
+  const drawnProps = specs.length; // the furniture and the fence panels, drawn by PhysicsProps
+  // the shooting range's targets go last, so the furniture's and the panels' indices match their own lists
   const standing = g.range ? targetSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
     movers = g.range ? moverSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
     targets = [...standing, ...movers];
@@ -178,10 +202,32 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   const buildMs = performance.now() - t1;
   const draw = new PhysicsProps({
     scene: g.scene,
-    furniture: g.furniture,
     world,
-    placements,
-    heightByProp: specs.map(s => s.heightM),
+    // the furniture first, then the fence panels; a street lamp's light is out while it's off its foot, and a panel
+    // slows no car where it stood
+    detach: i => {
+      if (i >= furnitureProps) {
+        const k = panelByProp[i - furnitureProps];
+        const panel = g.fences.panels[k];
+        // its origin at the ground its body starts from, as the furniture's, not at the bottom of the part sunk below it
+        const model = g.fences.detach(k, g.groundAt(panel.x, panel.z));
+        if (model) g.fenceDown(k, true);
+        return model;
+      }
+      const model = g.furniture.detach(placements[i]);
+      if (model) g.knockDown(placements[i].id, true);
+      return model;
+    },
+    reattach: i => {
+      if (i >= furnitureProps) {
+        const k = panelByProp[i - furnitureProps];
+        g.fenceDown(k, false);
+        return g.fences.reattach(k);
+      }
+      g.furniture.reattach(placements[i]);
+      g.knockDown(placements[i].id, false);
+    },
+    heightByProp: specs.slice(0, drawnProps).map(s => s.heightM),
   });
   const range = g.range
     ? new ShootingRangeMeshes({
@@ -194,31 +240,17 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
         movers,
       })
     : null;
-  const now = () => performance.now(),
-    moverAt: MoverPose = { x: 0, z: 0, rotationY: 0 };
-  let rangeS = 0; // the game's time since the range was built, which the movers run by (s)
-  // An experiment that fails only warns (AGENTS.md, Lab experiments), also once it runs: an error thrown here would end
-  // every frame before the camera, the HUD and the drawing, so the first one stops the physics, and the game plays on
-  let failed = false;
-  g.addFrameUpdate(dt => {
-    if (failed) return;
-    try {
-      const viewer = g.playerCar() ?? g.player;
-      world.follow(g.cars, g.inCar() ? null : g.player, viewer);
-      if (g.people) world.followPeople(g.people, viewer);
-      rangeS += dt;
-      for (let k = 0; k < movers.length; k++) {
-        const at = moverPose(MOVING_TARGETS[k], rangeS, moverAt);
-        world.moveStanding(movers[k], at.x, g.groundAt(at.x, at.z), at.z, at.rotationY);
-      }
-      world.step(dt, now);
-      draw.update();
-      range?.update();
-    } catch (err) {
-      failed = true;
-      console.warn('Lab: rapier failed, and has stopped', err);
-    }
-  });
+  const run = runRapierWorld(
+    g,
+    world,
+    movers,
+    alpha => {
+      draw.update(alpha);
+      range?.update(alpha);
+    },
+    () => performance.now(),
+    err => console.warn('Lab: rapier failed, and has stopped', err),
+  );
   console.info(
     `Lab: rapier ready in ${Math.round(loadMs)} ms, its world built in ${Math.round(buildMs)} ms, ${specs.length} props`,
   );
@@ -233,10 +265,13 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return world.loosened.length;
     },
     get awake() {
-      return failed ? 0 : world.awakeProps; // asks Rapier, which may not answer once it has failed
+      return run.failed ? 0 : world.awakeProps; // asks Rapier, which may not answer once it has failed
     },
     get stepMs() {
       return world.stepMs;
+    },
+    get frameMs() {
+      return run.frameMs;
     },
     get steps() {
       return world.steps;
@@ -252,7 +287,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return n;
     },
     get world() {
-      return failed ? null : world; // stopped: the weapons go back to their own checks
+      return run.failed ? null : world; // stopped: the weapons go back to their own checks
     },
     targetMesh: i => range?.meshOf(i) ?? null,
   };

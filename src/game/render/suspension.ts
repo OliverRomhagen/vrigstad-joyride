@@ -1,8 +1,9 @@
 // The body's movement on its springs: roll in corners, squat and dive under throttle and brakes, a bounce over
 // bumps. Purely visual; the driving model never reads it. Pure data and functions, no three.js.
 // Each type's spring settings are in sim/vehicle-spec.ts.
-import { clamp } from '../../world/math';
-import type { Suspension } from '../sim/vehicle-spec';
+
+import type { Suspension } from '#game/sim/vehicle-spec';
+import { clamp } from '#world/math';
 
 /** Spring state per axis: offset and its rate. Plain data, so it can be reset or snapshotted. */
 export type BodyState = { roll: number; rollV: number; pitch: number; pitchV: number; heave: number; heaveV: number };

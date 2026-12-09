@@ -1,0 +1,5 @@
+{
+  // For the editor, which only reads files named tsconfig.json: without this one it opens a test with no project, and
+  // the aliases in package.json's imports don't resolve. npm run check reads tsconfig.tests.json itself.
+  "extends": "../../tsconfig.tests.json"
+}

@@ -66,16 +66,26 @@ jobs:
         env:
           BUILD_SHA: ${{ github.event.pull_request.head.sha }}
         run: npm ci && npm run build
-      # the wiki is part of the preview, at wiki/ under it, next to the game and its map. One that fails to build is left out,
-      # so the game's preview still deploys; wiki.yml fails the PR for it.
+      # the site (the wiki at wiki/, the marketing page at about/) is part of the preview, under it, next to the game and its map.
+      # One that fails to build is left out, so the game's preview still deploys; wiki.yml fails the PR for it.
       - if: steps.decide.outputs.action == 'deploy'
         id: wiki
         continue-on-error: true
         run: npm ci --prefix wiki && npm run build --prefix wiki
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/pr-preview/pr-${{ github.event.number }}/wiki
-      - if: steps.wiki.outcome == 'failure'
-        run: rm -rf dist/wiki
+          # under the custom domain's root (vrigstad-joyride.se/pr-preview/pr-<n>/), not the repository's github.io path
+          BASE_PATH: /pr-preview/pr-${{ github.event.number }}
+      - if: steps.wiki.outcome == 'success'
+        run: cp -r dist-site/. dist/
+      # The people and weapon drafts' workbench, at workbench/, while the drafts are in the repo (docs/plans/npc-drafts/),
+      # so reviewers can open the models without a checkout. Its own Vite config builds it; one that fails to build is
+      # left out, as the site is, and the comment says so.
+      - if: steps.decide.outputs.action == 'deploy' && hashFiles('docs/plans/npc-drafts/vite.config.mjs') != ''
+        id: workbench
+        continue-on-error: true
+        env:
+          BUILD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npx vite build --config docs/plans/npc-drafts/vite.config.mjs
       # No wait-for-pages-deployment: it needs pages: read, and it times out until Pages serves gh-pages.
       # The link then works a minute or so after the comment.
       - if: steps.decide.outputs.action != 'none'
@@ -83,3 +93,39 @@ jobs:
         with:
           source-dir: dist
           action: ${{ steps.decide.outputs.action }}
+          # its comment links only the preview's root, which is the marketing page now (the game is at play/): the step below
+          # writes the deploy's comment; the action still writes "Preview removed"
+          comment: ${{ steps.decide.outputs.action == 'remove' }}
+      # The deploy's comment, with the game first. It edits the action's own sticky comment, found by the marker the action
+      # writes (marocchino/sticky-pull-request-comment, header pr-preview), so a later "Preview removed" replaces it.
+      - if: steps.decide.outputs.action == 'deploy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          SITE: ${{ steps.wiki.outcome }}
+          WORKBENCH: ${{ steps.workbench.outcome }}
+        run: |
+          URL="https://$(cat CNAME)/pr-preview/pr-$PR/"
+          marker='<!-- Sticky Pull Request Commentpr-preview -->'
+          if [[ $SITE == success ]]; then
+            site="- **Front page:** ${URL}"$'\n'"- **Wiki:** ${URL}wiki/"
+          else
+            site="- The front page and the wiki didn't build, so this preview has only the game; the Wiki build check says why."
+          fi
+          body=":rocket: **Preview** of ${SHA:0:7}, ready a minute or two after this comment:"$'\n\n'
+          body+="- **Game:** ${URL}play/"$'\n'"${site}"$'\n'"- **3D map:** ${URL}play/map.html"$'\n'
+          # only when the drafts are in this PR; without them the step's outcome is `skipped`, and no line is added
+          if [[ $WORKBENCH == success ]]; then
+            body+="- **Workbench** (the people and weapon drafts): ${URL}workbench/preview.html"$'\n'
+          elif [[ $WORKBENCH == failure ]]; then
+            body+="- The drafts' workbench didn't build, so it's left out; the workflow's log says why."$'\n'
+          fi
+          body+=$'\n'"${marker}"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)
+          if [[ -n $id ]]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" --silent
+          fi

@@ -1,6 +1,11 @@
 // The player's settings (#78): what each one is, and a store that keeps their values, saves them in the browser and
 // tells the game when one changes. The pause menu reads and sets the store (src/game/ui/); the game reads it when it
 // builds what a setting decides, and listens for the ones it can change while it runs. Page code: it uses localStorage.
+// A setting can also be given in the address under its id (`?outlines=off`, #402): that holds for the visit and isn't
+// saved, and a change made while it is there is written back into the address, so a reload keeps what you see.
+
+import { withParam } from '../lab/flags';
+import { num, toggle } from './command-args';
 
 /** How a setting is changed: a switch, or a slider between two numbers. */
 export const SettingKind = { TOGGLE: 'toggle', RANGE: 'range' } as const;
@@ -103,6 +108,29 @@ export const LEGACY_SETTINGS_KEY = 'joyride.settings';
 /** What the store needs of localStorage, so a test can pass a stub. */
 export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+/** The page's address, as the store reads and keeps it: the query string now, and a way to write a new one without loading the page again. */
+export interface SettingsAddress {
+  search(): string;
+  replace(search: string): void;
+}
+
+/** A value as the address and the console write it: on or off for a switch, the number for a slider. */
+export function wordOf(value: boolean | number): string {
+  return typeof value === 'boolean' ? (value ? 'on' : 'off') : String(value);
+}
+
+// a value as the address gives it, read as the console reads one (on, off, yes, 1, … and numbers with either decimal
+// mark), a slider's held inside its range; undefined for a word the setting can't use, which the address then leaves out
+function fromWord(setting: SettingDef, word: string): boolean | number | undefined {
+  try {
+    return setting.kind === SettingKind.TOGGLE
+      ? toggle(setting.id).parse(word)
+      : accept(setting, num(setting.id).parse(word));
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The settings' values: read from `storage` once, saved there on every change. A value it can't read (no storage,
  * a broken or older entry, an unknown setting, a number out of range) falls back to the default or is held inside
@@ -110,17 +138,29 @@ export type SettingsStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'
  */
 export class Settings {
   private readonly values = $state<Values>(defaults());
+  // what is saved: the values, but for any the address gave for this visit, which keep what was saved before
+  private readonly saved: Values;
   // what each value was when the page loaded, which is what the game built with
   private readonly loaded: Values;
   // a plain Map, not a SvelteMap: no one renders from it, the game only calls it
   private readonly listeners = new Map<SettingId, ((value: boolean | number) => void)[]>();
 
-  constructor(private readonly storage: SettingsStorage | null) {
+  constructor(
+    private readonly storage: SettingsStorage | null,
+    private readonly address: SettingsAddress | null = null,
+  ) {
     const { values, fromLegacy } = read(storage);
     for (const [id, value] of Object.entries(values)) {
       const setting = byId(id),
         valid = setting && accept(setting, value);
       if (setting && valid !== undefined) this.write(setting, valid);
+    }
+    this.saved = $state.snapshot(this.values);
+    const given = new URLSearchParams(address?.search() ?? '');
+    for (const setting of Object.values(SETTINGS)) {
+      const word = given.get(setting.id),
+        valid = word === null ? undefined : fromWord(setting, word);
+      if (valid !== undefined) this.write(setting, valid);
     }
     this.loaded = $state.snapshot(this.values);
     if (fromLegacy) this.save({ dropLegacy: true }); // moved to this entry once, so the old one isn't read again
@@ -130,13 +170,28 @@ export class Settings {
     return this.values[setting.id] as SettingValue<S>;
   }
 
-  /** Sets a value, held inside a slider's range, saves it and tells whoever watches it. A value that can't be used is dropped. */
+  /**
+   * Sets a value, held inside a slider's range, saves it and tells whoever watches it. A value that can't be used is
+   * dropped. One the address gives is written there too, so a reload keeps it.
+   */
   set<S extends Setting>(setting: S, value: SettingValue<S>) {
     const valid = accept(setting, value);
-    if (valid === undefined || this.values[setting.id] === valid) return;
+    if (valid === undefined) return;
+    // one the address gives can already show the value while another is saved: the player's choice is saved all the same
+    const changed = this.values[setting.id] !== valid;
+    if (!changed && this.saved[setting.id] === valid) return;
     this.write(setting, valid);
+    (this.saved as Record<SettingId, boolean | number>)[setting.id] = valid;
     this.save();
-    for (const listener of this.listeners.get(setting.id) ?? []) listener(valid);
+    const search = this.address?.search() ?? '';
+    if (new URLSearchParams(search).has(setting.id))
+      this.address?.replace(withParam(search, setting.id, wordOf(valid)));
+    if (changed) for (const listener of this.listeners.get(setting.id) ?? []) listener(valid);
+  }
+
+  /** Puts every setting back to its default, as `set` does each one. */
+  reset() {
+    for (const setting of Object.values(SETTINGS)) this.set(setting, setting.default as SettingValue<typeof setting>);
   }
 
   /** Whether a setting does anything: the one it requires, if any, is on, as the page has it. */
@@ -172,7 +227,7 @@ export class Settings {
 
   private save({ dropLegacy = false } = {}) {
     try {
-      this.storage?.setItem(SETTINGS_KEY, JSON.stringify({ version: VERSION, values: this.values }));
+      this.storage?.setItem(SETTINGS_KEY, JSON.stringify({ version: VERSION, values: this.saved }));
       if (dropLegacy) this.storage?.removeItem(LEGACY_SETTINGS_KEY); // only once its values are saved here
     } catch (err) {
       console.warn('Settings: not saved', err);

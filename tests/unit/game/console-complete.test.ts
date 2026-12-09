@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
-import { tabComplete } from '../../../src/game/console-complete';
+import { Commands } from '#game/commands';
+import { tabComplete } from '#game/console-complete';
 
 describe('tabComplete', () => {
   it('fills in the only option and adds a space', () => {
     expect(tabComplete('he', ['help'])).toEqual({ line: 'help ', choices: [] });
     expect(tabComplete('go sk', ['skroten'])).toEqual({ line: 'go skroten ', choices: [] });
+  });
+
+  it('adds no space after a key=, so its value can follow', () => {
+    expect(tabComplete('url cloudSe', ['cloudSeed='])).toEqual({ line: 'url cloudSeed=', choices: [] });
   });
 
   it('fills in what several options share, and lists them', () => {

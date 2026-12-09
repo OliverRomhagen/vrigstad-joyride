@@ -1,4 +1,4 @@
-import type { CarType } from '../sim/vehicle-spec';
+import type { CarType } from '#game/sim/vehicle-spec';
 
 // Metres, +Y up, -Z forward; normalized exports share these node names. rearAxle is metres behind the model's centre.
 // length is the model's, measured along Z; width is the body's without mirrors, from the car's spec sheet: the hitbox (#201).
@@ -12,6 +12,8 @@ export const WHEEL_NODES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'] as c
 export const GLASS_PREFIX = 'glass_';
 /** The driver's view's interior (cockpit.ts), hung on the sprung body while you sit in it: not part of the model. */
 export const COCKPIT_NODE = 'cockpit';
+/** On a userData: a copy of the paint the driver's view draws in a mesh's place (cockpit.ts), not part of the model. */
+export const STAND_IN_FLAG = 'cockpitStandIn';
 export const BEACON_PARTS = /^lamp_(blue_module|police_grille)/;
 /** Whether a model's node by this name is painted bodywork: the body, or a panel of it named body_… */
 export const isPaintedPanel = (name: string) => name === BODY_NODE || name.startsWith(BODY_NODE + '_');
@@ -190,10 +192,43 @@ export const VEHICLES = [
     lamps: { head: ['lamp_headlamp'], rear: ['parts_tail_red'], hazard: ['lamp_indicator'] },
     police: false,
   },
+  {
+    id: 'jd6820',
+    spokenName: 'traktorn',
+    name: 'John Deere 6820',
+    archetype: 'traktor',
+    url: 'media/vehicles/jd6820.glb',
+    radius: 0.868, // the rear wheels'; the front ones are smaller and turn faster
+    frontRadius: 0.6705,
+    wheelbase: 2.778,
+    rearAxle: 1.3495,
+    length: 4.75, // scaled to the real tractor's length; its wheelbase and cab roof follow the model's proportions (the real one's: 2.64 m and 2.90 m)
+    width: 2.38,
+    height: 2.75, // the model's cab roof
+    deck: 1.8, // the bonnet's top along its middle, 1.70 to 1.86 m on the model
+    // turns as the procedural tractor did (#662's review): the model's longer wheelbase would steer it about 14% wider
+    steersAsType: true,
+    roofRear: -1.39,
+    roofFront: 0.16,
+    bakedPaint: true, // its paint is baked into its texture: a colour would only darken it
+    // the cab for the driver's view (?lab=cockpit), measured on the model, which has no glass meshes to find it by: (z, y)
+    // corners from the windscreen, roof overhang included, to the rear glass, from the window sills to under the roof
+    cab: {
+      glass: [
+        [-0.3, 1.95],
+        [1.45, 1.95],
+        [1.45, 2.62],
+        [-0.3, 2.62],
+      ],
+      gw: 1.8,
+    },
+    lamps: { head: [], rear: [] }, // one baked mesh with one material: no lamp of its own to light
+    police: false,
+  },
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
-/** The kind of car each civilian model is, by id, and the tractor, which has no model of its own: what Skroten buys and sells and the `car` command parks. */
+/** The kind of car each civilian model is, by id, and `traktor`, the tractor by its type, which picks its model: what Skroten buys and sells and the `car` command parks. */
 export const CIVILIAN_CAR_TYPES: ReadonlyMap<string, CarType> = new Map<string, CarType>([
   ...VEHICLES.filter(v => !v.police).map(v => [v.id, v.archetype] as const),
   ['traktor', 'traktor'],
@@ -211,8 +246,9 @@ export const VEHICLE_VARIANTS: Readonly<Partial<Record<CarType, readonly (readon
   ],
   epa: [['duett-epa', 1]],
   polis: [['xc70-police', 1]],
+  traktor: [['jd6820', 1]],
 };
-// roll is in [0, 1); types without a model (the tractor) get none and keep the procedural mesh.
+// roll is in [0, 1); a type without a model would get none and keep the procedural mesh.
 export function pickVariant(type: CarType, roll: number): VehicleId | undefined {
   const variants = VEHICLE_VARIANTS[type];
   if (!variants) return undefined;

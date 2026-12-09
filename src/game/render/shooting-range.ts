@@ -118,9 +118,9 @@ export class ShootingRangeMeshes {
 
   /**
    * Puts each target's model where its body is, while it falls or settles, and once when it's knocked or back on its
-   * stand. One that stands, or lies still, keeps its place.
+   * stand. One that stands, or lies still, keeps its place. `alpha`: how far the frame is into the next step (PhysicsWorld.drawnPose).
    */
-  update() {
+  update(alpha: number) {
     const { world, targets } = this.g;
     for (let k = 0; k < targets.length; k++) {
       const loose = world.isLoose(targets[k]);
@@ -130,7 +130,7 @@ export class ShootingRangeMeshes {
       if (loose === this.targetLooseWhenDrawn[k] && !awake && !this.targetAwakeWhenDrawn[k]) continue;
       this.targetLooseWhenDrawn[k] = loose;
       this.targetAwakeWhenDrawn[k] = awake;
-      const p = world.drawnPose(targets[k], _pose),
+      const p = world.drawnPose(targets[k], alpha, _pose),
         m = this.targetMeshes[k];
       m.position.set(p.x, p.y, p.z);
       m.quaternion.set(p.qx, p.qy, p.qz, p.qw);
@@ -139,7 +139,7 @@ export class ShootingRangeMeshes {
     // meets them
     const { movers } = this.g;
     for (let k = 0; k < movers.length; k++) {
-      const p = world.drawnPose(movers[k], _pose),
+      const p = world.drawnPose(movers[k], alpha, _pose),
         m = this.moverMeshes[k];
       m.position.set(p.x, p.y, p.z);
       m.quaternion.set(p.qx, p.qy, p.qz, p.qw);

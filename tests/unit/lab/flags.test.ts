@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAB_EXPERIMENTS, LabFlags, parseLabFlags, withLabFlag, withParam } from '../../../src/lab/flags';
+import { grainAsLab, LAB_EXPERIMENTS, LabFlags, parseLabFlags, withLabFlag, withParam } from '../../../src/lab/flags';
 
 describe('parseLabFlags', () => {
   it('is empty without a lab parameter', () => {
@@ -71,6 +71,32 @@ describe('withParam', () => {
 
   it('leaves a parameter whose name only starts the same', () => {
     expect(withParam('?attic=1&at=1,2', 'at', '3,4')).toBe('?attic=1&at=3,4');
+  });
+});
+
+describe('grainAsLab', () => {
+  it('leaves a query string without the older grain switch as it was', () => {
+    for (const search of ['', '?dev', '?grain=', '?grain=unknown', '?grain=off', '?grain=%20OFF%20', '?lab=nope,grain'])
+      expect(grainAsLab(search)).toBe(search);
+    // no strengths until they differ
+    for (const value of ['subtle', 'strong']) expect(grainAsLab('?grain=' + value)).toBe('?grain=' + value);
+  });
+
+  it('rewrites ?grain=on and iso800 as the grain lab flag', () => {
+    expect(grainAsLab('?grain=on')).toBe('?lab=grain');
+    expect(grainAsLab('?grain=iso800')).toBe('?lab=grain');
+    expect(grainAsLab('?grain=%20ON%20')).toBe('?lab=grain');
+    expect(grainAsLab('?dev&grain=on&at=1,2')).toBe('?dev&at=1,2&lab=grain');
+  });
+
+  it('keeps ids this build does not know', () => {
+    expect(grainAsLab('?lab=nope&grain=on')).toBe('?lab=nope,grain');
+    expect(grainAsLab('?lab=hello&lab=nope&grain=on')).toBe('?lab=hello,nope,grain');
+  });
+
+  it('does not add grain twice', () => {
+    expect(grainAsLab('?lab=grain&grain=on')).toBe('?lab=grain');
+    expect(grainAsLab('?lab=GRAIN,hello&grain=on')).toBe('?lab=GRAIN,hello');
   });
 });
 

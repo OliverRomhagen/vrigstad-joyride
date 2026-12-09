@@ -2,7 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["vite/client", "node"],
-    // the wiki's alias for the game's code (wiki/vite.config.ts), for tests of wiki code that reads them
+    // the wiki's alias for the game's code (wiki/vite.config.ts), for tests of wiki code that reads them; it also maps
+    // #game/ for the tests themselves, ahead of package.json's imports
     "paths": { "#game/*": ["./src/game/*"] }
   },
   "include": [

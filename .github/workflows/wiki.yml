@@ -38,7 +38,10 @@ jobs:
       - run: npm ci --prefix wiki
       # types and Svelte's own checks, which the build doesn't do
       - run: npm run check --prefix wiki
-      # the live site's base path, so the links are checked as they will be served
+      # for the root, as the live site is served at vrigstad-joyride.se/, so the links are checked as they will be served
+      - run: npm run build --prefix wiki
+      # and under a base path, as every PR preview and the playtest are served: the prerender fails on a link that leaves it, such
+      # as one written as /wiki/garage instead of through resolve(), which the root build can't tell from a good one
       - run: npm run build --prefix wiki
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/wiki
+          BASE_PATH: /pr-preview/pr-0

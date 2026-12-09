@@ -8,7 +8,33 @@
 # - src/map/main.ts is map.html's script, and tools/build.mjs builds map.html, but Fallow's Vite plugin finds only index.html.
 # - tools/trailer/rig.js reads inpage.js with fs.readFileSync and runs it in the page.
 # - wiki/src/lib/Page.svelte: mdsvex wraps every Markdown page in it (templates in wiki/vite.config.ts).
-entry = ["src/map/main.ts", "tools/trailer/inpage.js", "wiki/src/lib/Page.svelte"]
+# - docs/plans/paintball-pistol/pickadoll-model.ts: a draft, drawn by preview.html beside it, until it moves into the game.
+# - docs/plans/paintball-pistol/workshop.ts: builds a draft from parts, for preview.html beside it.
+# - docs/plans/paintball-pistol/comic-fx.ts: the comic effects' toolkit and a gun's shot, for the drafts' workbenches.
+# - docs/plans/paintball-pistol/check-floaters.mjs: run by hand, and loads floaters.ts through Vite by its path.
+# - docs/plans/paintball-pistol/floaters.ts: the floater check itself, which check-floaters.mjs loads with Vite's
+#   ssrLoadModule, an import Fallow can't follow.
+# - docs/plans/npc-drafts/people-model.ts, animals-model.ts and effects-model.ts: drafts, drawn by preview.html beside them, until they move into the game.
+# - docs/plans/npc-drafts/gritty-look.ts and gritty-people.ts: two people in another style, drawn by gritty-people.html.
+entry = [
+  "src/map/main.ts",
+  "tools/trailer/inpage.js",
+  "wiki/src/lib/Page.svelte",
+  "docs/plans/paintball-pistol/pickadoll-model.ts",
+  "docs/plans/paintball-pistol/workshop.ts",
+  "docs/plans/paintball-pistol/comic-fx.ts",
+  "docs/plans/paintball-pistol/check-floaters.mjs",
+  "docs/plans/paintball-pistol/floaters.ts",
+  "docs/plans/npc-drafts/people-model.ts",
+  "docs/plans/npc-drafts/animals-model.ts",
+  "docs/plans/npc-drafts/effects-model.ts",
+  "docs/plans/npc-drafts/gritty-look.ts",
+  "docs/plans/npc-drafts/gritty-people.ts",
+]
+
+# wiki/package.json's scripts run svelte-kit, which the wiki's own packages provide (npm ci --prefix wiki). `npm run check`
+# and CI's check job install only the root's, so without this every run warns that no package provides it.
+ignoreBinaries = ["svelte-kit"]
 
 # Exceptions: exported, but only used in their own file. Un-export them, or use them in a test, then drop the entry.
 # tools/streetscape-report.mjs loads these through Vite's runnerImport, which Fallow can't follow.
@@ -44,7 +70,7 @@ patterns = ["src/world/**"]
 # The page modules in src/game/, which would otherwise fall into sim below. They are page code (see the last zone).
 [[boundaries.zones]]
 name = "page"
-patterns = ["src/game/main.ts", "src/game/hud.ts", "src/game/input.ts", "src/game/menu.ts", "src/game/pause-menu.ts", "src/game/loop.ts", "src/game/prompt.ts", "src/game/test-hook.ts", "src/game/capture-hook.ts", "src/game/devconsole.ts", "src/game/confetti.ts", "src/game/rapier-lab.ts", "src/game/coords-line.ts", "src/game/pickadoll.ts", "src/game/weapon-wheel.ts", "src/game/garage-hud.ts", "src/game/settings.svelte.ts", "src/game/ui/**"]
+patterns = ["src/game/main.ts", "src/game/hud.ts", "src/game/input.ts", "src/game/menu.ts", "src/game/pause-menu.ts", "src/game/loop.ts", "src/game/prompt.ts", "src/game/test-hook.ts", "src/game/capture-hook.ts", "src/game/devconsole.ts", "src/game/map-overlay.ts", "src/game/confetti.ts", "src/game/rapier-lab.ts", "src/game/coords-line.ts", "src/game/pickadoll.ts", "src/game/garage-hud.ts", "src/game/settings.svelte.ts", "src/game/panels.svelte.ts", "src/game/ui/**", "src/game/settings-commands.ts", "src/game/url-commands.ts"]
 
 [[boundaries.zones]]
 name = "render"

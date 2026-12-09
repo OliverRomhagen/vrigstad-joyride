@@ -1,20 +1,24 @@
 // The test hook: read-only state for the smoke tests (tests/e2e), so they do not have to read pixels. Keep it read-only.
 // Moved from src/game/main.ts (#177).
 
-import type { BridgeIndex } from '../world/bridges';
-import { FURNITURE } from '../world/furniture/definitions';
-import type { FurnitureLayout } from '../world/furniture/placement';
-import type { VegetationRenderer } from '../world/mesh/vegetation-renderer';
-import type { ShoreLayout } from '../world/shore';
-import type { StreetscapeLayout } from '../world/streetscape';
-import { VegetationContext, VegetationKind, type VegetationLayout } from '../world/vegetation';
-import type { WaterBodies } from '../world/water-shapes';
+import type { BridgeIndex } from '#world/bridges';
+import { FURNITURE } from '#world/furniture/definitions';
+import type { FurnitureLayout } from '#world/furniture/placement';
+import type { VegetationRenderer } from '#world/mesh/vegetation-renderer';
+import { BoundaryKind, type BoundaryRun } from '#world/plot-boundaries';
+import { DrivewaySource, type Plot } from '#world/plots';
+import type { ShoreLayout } from '#world/shore';
+import type { StreetscapeLayout } from '#world/streetscape';
+import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
+import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
+import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
+import type { StreetLights } from './render/street-lights';
 import type { SunStreaks } from './render/sun-streaks';
 import type { GameState, ViewState } from './state';
 
@@ -26,10 +30,12 @@ export interface TestHookDeps {
   health: Health;
   cars: readonly Car[];
   labs: readonly string[]; // the lab experiments switched on
+  readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
+  readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly stars: number;
   readonly cats: number;
@@ -50,6 +56,16 @@ export interface TestHookDeps {
   };
   furniture: { layout: FurnitureLayout; draw: { meshes: readonly unknown[]; triangles: number }; ms: number };
   debugFurniture: boolean;
+  plots: {
+    layout: readonly Pick<Plot, 'driveway'>[];
+    runs: readonly Pick<BoundaryRun, 'kind' | 'p'>[];
+    draw: { meshes: readonly unknown[]; triangles: number };
+    drives: { meshes: readonly unknown[]; triangles: number };
+    /** the boundaries and the paving are built after the first frame: until then they are empty */
+    ready: boolean;
+    ms: number;
+  };
+  debugPlots: boolean;
   vegetation: {
     layout: VegetationLayout;
     draw: Pick<VegetationRenderer, 'kept' | 'triangles' | 'visible' | 'chunkCount'>;
@@ -74,8 +90,15 @@ export interface TestHookDeps {
   readonly devcon: boolean; // the dev console is open
   build: string; // the commit the page was built from (vite.config.ts)
   readonly fps: boolean; // the console's frame times show
-  readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts) and the sun's share of its light
-  readonly lights: { readonly mode: string; readonly dark: number; readonly glow: number }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps
+  readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
+  readonly skroten: { readonly open: boolean; readonly gateClosedShare: number }; // its hours, and how far its gate has slid across: 0 open, 1 shut
+  readonly dog: { readonly mode: number; readonly x: number; readonly z: number }; // Bulten, Skroten's yard dog: his DogMode (src/game/yard-dog.ts) and where he is
+  readonly lights: {
+    readonly mode: string;
+    readonly dark: number;
+    readonly glow: number;
+    readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
+  }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
 }
 
@@ -104,6 +127,35 @@ export function installTestHook(g: TestHookDeps) {
       triangles: draw.triangles,
       buildMs: Math.round(ms),
       debug: g.debugFurniture,
+    };
+  }
+  function plotsState() {
+    const { layout, runs, draw, drives, ready, ms } = g.plots;
+    const boundaryM = [0, 0, 0, 0, 0];
+    for (const r of runs)
+      for (let i = 2; i < r.p.length; i += 2)
+        boundaryM[r.kind] += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]);
+    const metres = (k: BoundaryKind) => Math.round(boundaryM[k]);
+    return {
+      plots: layout.length,
+      driveways: {
+        mapped: layout.filter(p => p.driveway?.source === DrivewaySource.MAPPED).length,
+        generated: layout.filter(p => p.driveway?.source === DrivewaySource.INFERRED).length,
+      },
+      boundaryM: {
+        hedge: metres(BoundaryKind.HEDGE),
+        picket: metres(BoundaryKind.PICKET),
+        board: metres(BoundaryKind.BOARD),
+        wall: metres(BoundaryKind.WALL),
+        mesh: metres(BoundaryKind.MESH),
+      },
+      meshes: draw.meshes.length,
+      drivewayMeshes: drives.meshes.length,
+      drivewayTriangles: drives.triangles,
+      triangles: draw.triangles,
+      buildMs: Math.round(ms),
+      ready,
+      debug: g.debugPlots,
     };
   }
   function vegetationState() {
@@ -196,6 +248,7 @@ export function installTestHook(g: TestHookDeps) {
         displayCar = g.displayCar;
       return {
         started: game.started,
+        mapOpen: g.mapOpen,
         paused: game.paused,
         lab: g.labs,
         cockpit: g.cockpit,
@@ -209,6 +262,7 @@ export function installTestHook(g: TestHookDeps) {
           loose: g.rapier.loose,
           awake: g.rapier.awake,
           stepMs: g.rapier.stepMs,
+          frameMs: g.rapier.frameMs,
           steps: g.rapier.steps,
           people: g.rapier.people,
           targets: g.rapier.targets,
@@ -216,6 +270,7 @@ export function installTestHook(g: TestHookDeps) {
           movers: g.rapier.movers,
         },
         pickadoll: g.pickadoll,
+        webgpu: g.webgpu,
         x: player.x,
         z: player.z,
         y: player.y,
@@ -263,10 +318,23 @@ export function installTestHook(g: TestHookDeps) {
         hour: g.day.hour,
         night: g.day.night,
         sunLight: g.day.sunLight,
-        lights: { mode: g.lights.mode, dark: g.lights.dark, glow: g.lights.glow },
+        skroten: { open: g.skroten.open, gateClosedShare: g.skroten.gateClosedShare },
+        dog: { mode: g.dog.mode, x: g.dog.x, z: g.dog.z },
+        lights: {
+          mode: g.lights.mode,
+          dark: g.lights.dark,
+          glow: g.lights.glow,
+          street: {
+            lit: g.lights.street.lit,
+            total: g.lights.street.total,
+            cycling: g.lights.street.cycling,
+            dead: g.lights.street.dead,
+          },
+        },
         sunStreaks: g.sunStreaks?.state() ?? null,
         streetscape: streetscapeState(),
         furniture: furnitureState(),
+        plots: plotsState(),
         vegetation: vegetationState(),
         water: waterState(),
         bridges: bridgeState(),

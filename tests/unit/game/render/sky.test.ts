@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { Sky } from '../../../../src/game/render/sky';
-import { CLOUD_PRESETS, DEFAULT_CLOUDS, LOW_OCTAVES, seedOffset } from '../../../../src/world/clouds';
+import { Sky } from '#game/render/sky';
+import { CLOUD_PRESETS, DEFAULT_CLOUDS, LOW_OCTAVES, seedOffset } from '#world/clouds';
 
 const make = (clouds = DEFAULT_CLOUDS, sunDir = new THREE.Vector3(-0.55, 0.75, 0.37).normalize()) =>
   new Sky({ top: 0x5f97c9, horizon: 0xd6e4e6, sunColour: 0xfff1d0, sunDir, clouds });
@@ -10,7 +10,7 @@ describe('Sky', () => {
   it('keeps the uniforms the day cycle (#204) drives, and shares the sun direction instead of copying it', () => {
     const sunDir = new THREE.Vector3(0, 1, 0);
     const sky = make(DEFAULT_CLOUDS, sunDir);
-    const u = sky.mesh.material.uniforms;
+    const u = sky.uniforms;
     for (const k of ['top', 'hor', 'sunC']) expect(u[k].value).toBeInstanceOf(THREE.Color);
     expect(u.sunDir.value).toBe(sunDir);
     expect(u.seed.value.toArray()).toEqual(seedOffset(DEFAULT_CLOUDS.seed));
@@ -22,7 +22,7 @@ describe('Sky', () => {
     const cam = new THREE.Vector3(10, 20, 30);
     sky.update(cam, 100, 1 / 60);
     expect(sky.mesh.position.toArray()).toEqual([10, 20, 30]);
-    const u = sky.mesh.material.uniforms;
+    const u = sky.uniforms;
     const at100 = u.wind.value.clone();
     for (let i = 0; i < 10; i++) sky.update(cam, 100 + i / 10, 1 / 10);
     sky.update(cam, 101, 1 / 10);
@@ -42,7 +42,7 @@ describe('Sky', () => {
     const off = make({ ...DEFAULT_CLOUDS, cover: 'off' });
     off.update(new THREE.Vector3(), 50, 1);
     expect(off.sunFactor).toBe(1);
-    expect(off.mesh.material.defines.CLOUDS).toBe(0);
+    expect(off.defines.CLOUDS).toBe(0);
   });
 
   it('starts the sunlight where it should be, with no fade-in on the first frame', () => {
@@ -55,7 +55,7 @@ describe('Sky', () => {
   });
 
   it('draws fewer octaves and no self-shadow in the low quality mode', () => {
-    const d = make({ ...DEFAULT_CLOUDS, quality: 'low' }).mesh.material.defines;
+    const d = make({ ...DEFAULT_CLOUDS, quality: 'low' }).defines;
     expect(d.OCTAVES).toBe(LOW_OCTAVES);
     expect(d.SHADE).toBe(0);
   });

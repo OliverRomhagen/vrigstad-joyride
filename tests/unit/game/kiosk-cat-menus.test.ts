@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Cat } from '../../../src/game/cats';
-import { brokeLine, KORV_KR, TREATS_KR } from '../../../src/game/economy';
-import { HP_MAX, KORV_HP } from '../../../src/game/health';
-import { KioskCatMenus, type KioskCatMenusDeps } from '../../../src/game/kiosk-cat-menus';
-import type { MenuItem } from '../../../src/game/pets';
-import { newGameState } from '../../../src/game/state';
+import { type Cat, CatState } from '#game/cats';
+import { brokeLine, KORV_KR, TREATS_KR } from '#game/economy';
+import { HP_MAX, KORV_HP } from '#game/health';
+import { KioskCatMenus, type KioskCatMenusDeps } from '#game/kiosk-cat-menus';
+import type { MenuItem } from '#game/pets';
+import { newGameState } from '#game/state';
 
 // The menus with a stub plate: `open` holds the last menu opened, and `choose` picks from it.
 function menus(o: { hp?: number; treats?: number; kr?: number } = {}) {
@@ -88,7 +88,7 @@ describe('the kiosk', () => {
 });
 
 describe('the cat menus', () => {
-  const cat = (o: Partial<Cat> = {}) => ({ x: 1, z: 0, name: 'Misse', state: 'sit', owned: false, ...o }) as Cat;
+  const cat = (o: Partial<Cat> = {}) => ({ x: 1, z: 0, name: 'Misse', state: CatState.SIT, owned: false, ...o }) as Cat;
 
   it('asks whether a stray ready to adopt comes home with you', () => {
     const t = menus();
@@ -107,7 +107,7 @@ describe('the cat menus', () => {
     t.player.x = 9;
     expect(stay()).toBe(false);
     t.player.x = 0;
-    k.state = 'flee';
+    k.state = CatState.FLEE;
     expect(stay()).toBe(false);
   });
 

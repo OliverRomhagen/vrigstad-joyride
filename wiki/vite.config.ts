@@ -1,11 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { mdsvex } from 'mdsvex';
 import { defineConfig } from 'vite';
 
+// the live site's address, from the repo's CNAME, the one place the domain is written. Set before Vite reads the
+// environment, so the pages get it as import.meta.env.VITE_SITE_URL like the addresses in wiki/.env; the shell can override it.
+// With its last slash added, as every address made from it goes on straight after it (`${VITE_SITE_URL}wiki/`).
+process.env.VITE_SITE_URL = (
+  process.env.VITE_SITE_URL ?? `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}`
+).replace(/\/?$/, '/');
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
-const LIVE_WIKI = 'https://oliverromhagen.github.io/vrigstad-joyride/wiki/';
+const LIVE_WIKI = `${process.env.VITE_SITE_URL}wiki/`;
 
 export default defineConfig({
   plugins: [
@@ -19,7 +26,8 @@ export default defineConfig({
       // becomes a path under the wiki's own base path, so a preview links to its own garage and the prerender checks it.
       rewrite: (url, { type }) => {
         if (type !== 'link') return undefined;
-        if (url.startsWith(LIVE_WIKI)) return `${process.env.BASE_PATH ?? ''}/${url.slice(LIVE_WIKI.length)}`;
+        // the wiki's routes are under routes/wiki/, so a page of it is the site's base path plus wiki/
+        if (url.startsWith(LIVE_WIKI)) return `${process.env.BASE_PATH ?? ''}/wiki/${url.slice(LIVE_WIKI.length)}`;
         if (/^[a-z]+:|^\/\//i.test(url)) return undefined;
         if (url.startsWith('/'))
           throw new Error(
@@ -29,11 +37,11 @@ export default defineConfig({
       },
     }),
     sveltekit({
-      // into the game's dist/, so one deploy serves both: the game at the root, the wiki in wiki/. Build the game first, its build
-      // empties dist/.
-      adapter: adapter({ pages: '../dist/wiki', assets: '../dist/wiki' }),
+      // its own folder, not dist/: the adapter empties its output, and the game's build fills dist/. CI copies it into dist/ after
+      // the game's build, so one deploy serves both: the marketing page at the root, the game at play/ and the wiki at wiki/.
+      adapter: adapter({ pages: '../dist-site', assets: '../dist-site' }),
       extensions: ['.svelte', '.md', '.svx'],
-      // served next to the game on GitHub Pages: BASE_PATH=/vrigstad-joyride/wiki npm run build
+      // served next to the game, at the root of vrigstad-joyride.se; a PR preview: BASE_PATH=/pr-preview/pr-<n> npm run build
       paths: { base: (process.env.BASE_PATH ?? '') as '' },
       prerender: { handleHttpError: 'fail' },
     }),
@@ -43,8 +51,9 @@ export default defineConfig({
   server: { fs: { allow: ['..'] }, port: 5174, strictPort: true },
   resolve: {
     // the game's own code, which the infoboxes, tables and garage show, its world code, data and fonts: one path to each,
-    // so a move in src/ or data/ is an edit here and in tsconfig.json (for tsc and Fallow), and for #game/ also in the
-    // root's vitest.config.ts and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
+    // so a move in src/ or data/ is an edit here and in tsconfig.json (for tsc and Fallow), for #game/ and #world/ also in
+    // the root's package.json (`imports`, which the game's own code uses), and for #game/ in the root's vitest.config.ts
+    // and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
     // import can't leave wiki/
     alias: [
       { find: /^#game\//, replacement: fileURLToPath(new URL('../src/game/', import.meta.url)) },

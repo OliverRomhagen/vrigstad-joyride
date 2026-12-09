@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { CarMode } from '#game/cars';
 import {
   CAT_COLS,
+  CAT_DOG_PALS,
   type Cat,
   type CatCar,
   type CatColony,
+  CatState,
   canTend,
   catParts,
+  dogFriends,
+  registerDogFriendsCommand,
   seatOnGround,
-} from '../../../src/game/cats';
-import { colony, run } from './cat-colony';
+} from '#game/cats';
+import { Commands } from '#game/commands';
+import { type CollideStub, colony, run } from './cat-colony';
 
 // pets until the cat asks to be adopted; returns how many tries it took
 function petUntilReady(c: CatColony, cat: Cat) {
@@ -144,8 +150,8 @@ describe('owning a cat', () => {
 
 describe('your cat rides along', () => {
   // a car of this type 6 m from the player, with the player in it
-  function getIn(type: string) {
-    const t = colony(),
+  function getIn(type: string, collide?: CollideStub, water?: Parameters<typeof colony>[0]) {
+    const t = colony(water, collide),
       car: CatCar = { type, x: 6, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.c.adopt(t.cat);
@@ -156,7 +162,7 @@ describe('your cat rides along', () => {
 
   for (const [type, y] of [
     ['epa', 0.77],
-    ['traktor', 2.72],
+    ['traktor', 2.75],
     ['volvo', 0.8],
     ['saab', 0.8],
     ['polis', 0.8],
@@ -182,24 +188,151 @@ describe('your cat rides along', () => {
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(3);
   });
 
-  it('lands on the side away from you, out of petting reach, so E gets you back in', () => {
+  // getting out puts you 2 m to the car's left, or to its right when something is in the way there
+  it.each([-1, 1])('lands on the side away from you, out of petting reach, so E gets you back in (you at %i)', side => {
     const { c, cat, car, player, drive } = getIn('volvo');
     run(c, player, 3);
-    player.x = car.x - 2;
-    player.z = car.z; // getting out puts you 2 m to the car's left
+    player.x = car.x + 2 * side;
+    player.z = car.z;
     drive.inCar = false;
     drive.pcar = null;
     run(c, player, 0.6); // the hop down
-    expect(cat.x).toBeGreaterThan(car.x);
+    expect((cat.x - car.x) * side).toBeLessThan(0);
     expect(cat.state).not.toBe('walk'); // it doesn't wander off
     run(c, player, 4);
     expect(c.nearest()).toBeNull();
     expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(3);
   });
 
+  // a thin fence along x = at, which keeps what meets it on its own side
+  const fence = (at: number) => (o: { x: number }, r: number) => {
+    if (Math.abs(o.x - at) >= r) return false;
+    o.x = o.x < at ? at - r : at + r;
+    return true;
+  };
+
+  it.each([-1, 1])(
+    'never hops off through a fence beside the car, nor within petting reach (fence at side %i)',
+    side => {
+      const at = 6 + 1.2 * side,
+        { c, cat, car, player, drive } = getIn('volvo', fence(at));
+      run(c, player, 3);
+      expect(cat.ride).toBe(car);
+      player.x = car.x - 2 * side; // you got out on the other side
+      player.z = car.z;
+      drive.inCar = false;
+      drive.pcar = null;
+      run(c, player, 4);
+      expect((cat.x - at) * side).toBeLessThan(0); // on the car's side of it
+      expect(c.nearest()).toBeNull();
+      expect(Math.hypot(cat.x - player.x, cat.z - player.z)).toBeLessThan(4);
+    },
+  );
+
+  // where your cat lands when you get out of a car turned 1 rad, in the car's frame: metres to its right and behind its middle
+  type Place = { right: number; back: number };
+  function landing(
+    o: { wall?: (p: Place) => boolean; water?: (p: Place) => boolean; collide?: CollideStub; you?: Place } = {},
+  ) {
+    const H = 1,
+      frame = (x: number, z: number): Place => ({
+        right: (x - 6) * Math.cos(H) + z * Math.sin(H),
+        back: -(x - 6) * Math.sin(H) + z * Math.cos(H),
+      });
+    let on = false; // nothing in the way until you are both in
+    const { c, cat, car, player, drive } = getIn(
+      'volvo',
+      (q, r) => on && (o.collide ? o.collide(q, r) : !!o.wall?.(frame(q.x, q.z))),
+      (x, z) => on && !!o.water?.(frame(x, z)),
+    );
+    run(c, player, 3);
+    expect(cat.ride).toBe(car);
+    on = true;
+    car.h = H;
+    const you = o.you ?? { right: -2, back: 0 };
+    player.x = car.x + Math.cos(H) * you.right - Math.sin(H) * you.back;
+    player.z = car.z + Math.sin(H) * you.right + Math.cos(H) * you.back;
+    drive.inCar = false;
+    drive.pcar = null;
+    c.update(player, 1 / 30);
+    return { ...frame(cat.hop!.tx, cat.hop!.tz), turn: Math.atan2(Math.sin(cat.h - H), Math.cos(cat.h - H)) };
+  }
+  const beside = (p: Place) => p.right > 0.5,
+    behind = (p: Place) => p.back > 2 && Math.abs(p.right) < 0.5,
+    ahead = (p: Place) => p.back < -2,
+    yours = (p: Place) => p.right < -0.5;
+  const any =
+    (...l: ((p: Place) => boolean)[]) =>
+    (p: Place) =>
+      l.some(f => f(p));
+  const FAR = { right: 1.8, back: 1.4, turn: Math.PI / 2 },
+    BEHIND = { right: 0, back: 3.2, turn: Math.PI },
+    AHEAD = { right: 0, back: -3.2, turn: 0 },
+    YOURS = { right: -1.8, back: 3.2, turn: -Math.PI / 2 };
+  it.each([
+    ['on the far side', {}, FAR],
+    ['behind with a wall on the far side', { wall: beside }, BEHIND],
+    ['behind with water on the far side', { water: beside }, BEHIND],
+    ['ahead with a wall on the far side and water behind', { wall: beside, water: behind }, AHEAD],
+    ['ahead when you stand behind', { wall: beside, you: { right: -1, back: 3.2 } }, AHEAD],
+    ['on the far side with water all round', { water: () => true }, FAR],
+    ['further back on your side with the rest walled off', { wall: any(beside, behind, ahead) }, YOURS],
+  ])('lands %s', (_, o, want) => {
+    const at = landing(o);
+    expect(at.right).toBeCloseTo(want.right);
+    expect(at.back).toBeCloseTo(want.back);
+    expect(Math.abs(Math.sin((at.turn - want.turn) / 2))).toBeCloseTo(0);
+  });
+
+  it('stays by the car when it is shut in all round', () => {
+    const at = landing({
+      collide: (q, r) => {
+        const dx = q.x - 6,
+          d = Math.hypot(dx, q.z);
+        if (d < 1.5 - r) return false;
+        q.x = 6 + (dx / d) * (1.5 - r);
+        q.z *= (1.5 - r) / d;
+        return true;
+      },
+    });
+    expect(Math.hypot(at.right, at.back)).toBeCloseTo(1.25);
+    expect(at.right).toBeGreaterThan(0); // towards the far side
+  });
+
+  it('stops short on dry ground rather than land in water', () => {
+    const at = landing({ water: beside, wall: any(behind, ahead, yours) });
+    expect(at.right).toBeLessThanOrEqual(0.5);
+    expect(Math.hypot(at.right, at.back)).toBeLessThan(3);
+  });
+
+  it('stops short out of petting reach rather than land beside you', () => {
+    // you stand behind the car, with water on the far side and ahead: the dry spots are all within reach of you
+    const you = { right: -0.6, back: 3.2 },
+      at = landing({ water: any(beside, ahead), you });
+    expect(Math.hypot(at.right - you.right, at.back - you.back)).toBeGreaterThan(1.6);
+  });
+
+  it('stops as far from the car as it gets when every way is walled off', () => {
+    const at = landing({ wall: any(beside, behind, ahead, yours) });
+    expect(Math.hypot(at.right, at.back)).toBeGreaterThan(2);
+  });
+
+  it("doesn't hop across a ditch", () => {
+    const ditch = (p: Place) => p.back > 2 && p.back < 2.6;
+    const at = landing({ wall: beside, water: ditch });
+    expect(at.right).toBeCloseTo(0);
+    expect(at.back).toBeCloseTo(-3.2); // ahead
+  });
+
+  it('lands on dry ground behind a car driven nose first into the water', () => {
+    const at = landing({ water: p => p.back < 1 || beside(p) }); // its middle and its far side in the lake
+    expect(at.right).toBeCloseTo(0);
+    expect(at.back).toBeCloseTo(3.2);
+  });
+
   it('makes a stray on the EPA flak hop off', () => {
     const { c, cat, car, player } = getIn('epa');
-    const stray: Cat = { ...cat, owned: false, x: 6, z: 0, state: 'sit', ride: car };
+    const stray: Cat = { ...cat, owned: false, x: 6, z: 0, state: CatState.SIT, ride: car };
     car.cat = stray;
     c.cats.push(stray);
     run(c, player, 3);
@@ -289,8 +422,8 @@ describe('strays on the EPA flak', () => {
   it('trots over, hops on, rides while it drives, and hops off once it has stood still a while', () => {
     const { c, cat, car, player } = epaScene();
     for (let i = 0; i < 3000 && !cat.ride; i++) {
-      if (cat.state === 'walk' || cat.state === 'flee') {
-        cat.state = 'sit';
+      if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+        cat.state = CatState.SIT;
         cat.t = 99;
       }
       c.update(player, 1 / 30);
@@ -304,16 +437,16 @@ describe('strays on the EPA flak', () => {
     let off = false;
     for (let i = 0; i < 120 * 30 && !off; i++) {
       c.update(player, 1 / 30);
-      off = !cat.ride && cat.state !== 'hop' && !car.cat;
+      off = !cat.ride && cat.state !== CatState.HOP && !car.cat;
     }
     expect(off).toBe(true);
   });
 
   it('adopted mid-hop onto the flak, it lands on the ground and leaves the EPA free', () => {
     const { c, cat, car, player } = epaScene();
-    for (let i = 0; i < 3000 && cat.state !== 'hop'; i++) {
-      if (cat.state === 'walk' || cat.state === 'flee') {
-        cat.state = 'sit';
+    for (let i = 0; i < 3000 && cat.state !== CatState.HOP; i++) {
+      if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+        cat.state = CatState.SIT;
         cat.t = 99;
       }
       c.update(player, 1 / 30);
@@ -327,9 +460,9 @@ describe('strays on the EPA flak', () => {
 
   it('trotting to an EPA that Skroten takes, it sits down and never boards the gone car', () => {
     const { c, cat, car, player, drive } = epaScene();
-    for (let i = 0; i < 3000 && cat.state !== 'epa'; i++) {
-      if (cat.state === 'walk' || cat.state === 'flee') {
-        cat.state = 'sit';
+    for (let i = 0; i < 3000 && cat.state !== CatState.EPA; i++) {
+      if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+        cat.state = CatState.SIT;
         cat.t = 99;
       }
       c.update(player, 1 / 30);
@@ -393,14 +526,14 @@ describe('naming your cat', () => {
 describe("a cat's menu", () => {
   const player = { x: 0, z: 0 };
   it("stays open while you are on foot within 4 m and the cat isn't running off", () => {
-    expect(canTend({ x: 3.9, z: 0, state: 'sit' }, player, false)).toBe(true);
-    expect(canTend({ x: 0, z: 2, state: 'follow' }, player, false)).toBe(true); // your own cat, following you
-    expect(canTend({ x: 4, z: 0, state: 'sit' }, player, false)).toBe(false);
-    expect(canTend({ x: 3, z: 3, state: 'follow' }, player, false)).toBe(false); // 4.24 m away
+    expect(canTend({ x: 3.9, z: 0, state: CatState.SIT }, player, false)).toBe(true);
+    expect(canTend({ x: 0, z: 2, state: CatState.FOLLOW }, player, false)).toBe(true); // your own cat, following you
+    expect(canTend({ x: 4, z: 0, state: CatState.SIT }, player, false)).toBe(false);
+    expect(canTend({ x: 3, z: 3, state: CatState.FOLLOW }, player, false)).toBe(false); // 4.24 m away
   });
   it('closes when the cat bolts or you get in a car', () => {
-    expect(canTend({ x: 1, z: 0, state: 'flee' }, player, false)).toBe(false);
-    expect(canTend({ x: 1, z: 0, state: 'sit' }, player, true)).toBe(false);
+    expect(canTend({ x: 1, z: 0, state: CatState.FLEE }, player, false)).toBe(false);
+    expect(canTend({ x: 1, z: 0, state: CatState.SIT }, player, true)).toBe(false);
   });
 });
 
@@ -445,5 +578,300 @@ describe('seatOnGround', () => {
     seatOnGround({ x: 0, z: 0, h: Math.PI / 2 }, { x: 0.35, z: 1.5 }, at);
     expect(at.x).toBeCloseTo(-1.5);
     expect(at.z).toBeCloseTo(0.35);
+  });
+});
+
+describe('your cat and Bulten', () => {
+  const DOG = { x: 6, z: 0 }; // he barks from 6 m east of you
+  // you at the origin with your own cat beside you, settled
+  const yours = () => {
+    const t = colony();
+    t.c.adopt(t.cat);
+    run(t.c, t.player, 1);
+    return t;
+  };
+
+  it('bolts from him, crouches behind you, or hides under a parked car, and each happens', () => {
+    const seen = new Set<string>();
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && seen.size < 3; i++) {
+      t.c.scare(DOG);
+      seen.add(t.cat.state);
+      run(t.c, t.player, 10); // quiet again: it comes back
+      expect(t.cat.ride).toBe(null);
+      expect(t.cat.state).not.toBe('cower');
+      expect(t.cat.state).not.toBe('under');
+    }
+    expect([...seen].sort()).toEqual(['cower', 'flee', 'under']);
+  });
+
+  it('crouches on your far side from him while he barks, and gets up once he has been quiet a while', () => {
+    const t = yours();
+    for (let i = 0; i < 40 && t.cat.state !== CatState.COWER; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    expect(t.cat.state).toBe('cower');
+    for (let s = 0; s < 3; s++) {
+      run(t.c, t.player, 1);
+      t.c.scare(DOG); // he keeps on
+    }
+    expect(t.cat.x).toBeLessThan(-0.4); // behind you, away from him
+    expect(t.cat.speed).toBe(0);
+    run(t.c, t.player, 5);
+    expect(t.cat.state).not.toBe('cower');
+  });
+
+  it('hides under the car, crouched, while scared, then comes out and follows you again', () => {
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && t.cat.state !== CatState.UNDER; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    run(t.c, t.player, 1.5);
+    expect(t.cat.state).toBe('under');
+    expect(Math.hypot(t.cat.x - (car.x + 0.85), t.cat.z - car.z)).toBeLessThan(0.35); // under its side facing him (east)
+    expect(t.cat.speed).toBe(0);
+    expect(t.cat.ride).toBe(null); // under it, not in it
+    expect(t.c.nearest()).toBe(null); // E gets you into the car, not to the cat
+    run(t.c, t.player, 4);
+    expect(t.cat.state).not.toBe('under');
+    run(t.c, t.player, 5);
+    expect(Math.hypot(t.cat.x, t.cat.z)).toBeLessThan(3); // back by you
+  });
+
+  it('stays under the car while he is about, however quiet, and comes out once he has gone', () => {
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && t.cat.state !== CatState.UNDER; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    t.bulten.at = { x: 3, z: 2 }; // he hangs about, quiet, 6 m off
+    run(t.c, t.player, 20);
+    expect(t.cat.state).toBe('under');
+    expect(t.cat.dog.x).toBe(3); // and it watches him
+    t.bulten.at = { x: 30, z: 0 }; // he's off
+    run(t.c, t.player, 1);
+    expect(t.cat.state).not.toBe('under');
+  });
+
+  it('slips out from under the car after you if you go on out of sight, even with him still about', () => {
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && t.cat.state !== CatState.UNDER; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    t.bulten.at = { x: 3, z: 2 };
+    run(t.c, t.player, 2);
+    expect(t.cat.state).toBe('under');
+    Object.assign(t.player, { x: 0, z: 80 }); // you walk on
+    run(t.c, t.player, 3);
+    expect(t.cat.state).not.toBe('under');
+    expect(Math.hypot(t.cat.x - t.player.x, t.cat.z - t.player.z)).toBeLessThan(10); // and it caught up
+  });
+
+  it('bolts out from under the car when someone gets in', () => {
+    const t = yours(),
+      car: CatCar = { type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.PARKED };
+    t.drive.cars.push(car);
+    for (let i = 0; i < 40 && t.cat.state !== CatState.UNDER; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    run(t.c, t.player, 1.5);
+    expect(t.cat.state).toBe('under');
+    car.mode = CarMode.PLAYER;
+    run(t.c, t.player, 0.1);
+    expect(t.cat.state).toBe('flee');
+    run(t.c, t.player, 0.5);
+    expect(Math.hypot(t.cat.x - car.x, t.cat.z - car.z)).toBeGreaterThan(1.5);
+  });
+
+  it("doesn't run towards him to hide: a car the same way as the dog is no hiding place", () => {
+    const t = yours();
+    t.drive.cars.push({ type: 'volvo', x: 4, z: 0.5, h: 0, v: 0, mode: CarMode.PARKED }); // between the cat and him, a little off
+    for (let i = 0; i < 30; i++) {
+      t.c.scare(DOG);
+      expect(t.cat.state).not.toBe('under');
+      run(t.c, t.player, 10);
+    }
+    t.drive.cars[0]!.x = -4; // the other way: it hides there
+    let hid = false;
+    for (let i = 0; i < 30 && !hid; i++) {
+      t.c.scare(DOG);
+      hid = t.cat.state === CatState.UNDER;
+      run(t.c, t.player, 10);
+    }
+    expect(hid).toBe(true);
+  });
+
+  it("doesn't hide under a car someone drives", () => {
+    const t = yours();
+    t.drive.cars.push({ type: 'volvo', x: -3, z: 0, h: 0, v: 0, mode: CarMode.AI });
+    for (let i = 0; i < 30; i++) {
+      t.c.scare(DOG);
+      expect(t.cat.state).not.toBe('under');
+      run(t.c, t.player, 10);
+    }
+  });
+
+  it('a stray, and a cat at home, are left alone', () => {
+    const t = colony();
+    t.c.scare(DOG);
+    expect(t.cat.state).toBe('sit');
+    t.c.adopt(t.cat);
+    t.c.sendHome();
+    t.c.scare(DOG);
+    expect(t.cat.dog.s).toBe(0);
+  });
+
+  it('counts good meetings in a row towards being friends, a bad one starts over, and friends stay friends', () => {
+    const t = yours();
+    t.c.metDog(true);
+    t.c.metDog(true);
+    t.c.metDog(false);
+    expect(t.cat.dogPals).toBe(0);
+    for (let i = 0; i < CAT_DOG_PALS; i++) t.c.metDog(true);
+    expect(dogFriends(t.cat)).toBe(true);
+    t.c.metDog(false);
+    expect(dogFriends(t.cat)).toBe(true);
+  });
+
+  it('plays tag: runs from him on his turn, and goes for him and pounces on its own', () => {
+    const t = yours(),
+      at = { ...DOG, x: 2 };
+    t.c.playDog(at, true);
+    run(t.c, t.player, 0.1);
+    expect(t.cat.state).toBe('romp');
+    const from = Math.hypot(t.cat.x - at.x, t.cat.z - at.z);
+    for (let i = 0; i < 30; i++) {
+      t.c.playDog(at, true);
+      run(t.c, t.player, 1 / 30);
+    }
+    expect(Math.hypot(t.cat.x - at.x, t.cat.z - at.z)).toBeGreaterThan(from + 2);
+    let pounced = false;
+    for (let i = 0; i < 90; i++) {
+      t.c.playDog(at, false);
+      run(t.c, t.player, 1 / 30);
+      if (t.cat.state === CatState.HOP) pounced = true;
+    }
+    expect(pounced).toBe(true);
+    expect(Math.hypot(t.cat.x - at.x, t.cat.z - at.z)).toBeLessThan(2);
+    run(t.c, t.player, 1); // he stopped playing
+    expect(t.cat.state).not.toBe('romp');
+  });
+});
+
+describe('your cat and Bulten, as the review found', () => {
+  const DOG = { x: 6, z: 0 };
+  const yours = () => {
+    const t = colony();
+    t.c.adopt(t.cat);
+    run(t.c, t.player, 1);
+    return t;
+  };
+
+  it('keeps to one reaction for as long as he keeps barking, and picks again once he has been quiet', () => {
+    for (let seed = 0; seed < 6; seed++) {
+      const t = yours();
+      for (let i = 0; i < seed; i++) {
+        t.c.scare(DOG);
+        run(t.c, t.player, 10);
+      }
+      t.c.scare(DOG);
+      const first = t.cat.dog.fright;
+      for (let i = 0; i < 6; i++) {
+        run(t.c, t.player, 2.5);
+        t.c.scare(DOG);
+        expect(t.cat.dog.fright).toBe(first);
+      }
+    }
+  });
+
+  it("doesn't hide under a car behind a wall, nor one out of reach", () => {
+    for (const [car, wall] of [
+      [{ type: 'volvo', x: -2.5, z: 0, h: 0, v: 0, mode: CarMode.PARKED }, true],
+      [{ type: 'volvo', x: -14, z: 0, h: 0, v: 0, mode: CarMode.PARKED }, false],
+    ] as [CatCar, boolean][]) {
+      const t = wall ? colony(undefined, o => o.x < -1.3 && o.x > -1.8) : colony(); // a wall between you and the car
+      t.c.adopt(t.cat);
+      run(t.c, t.player, 1);
+      t.drive.cars.push(car);
+      for (let i = 0; i < 20; i++) {
+        t.c.scare({ x: 0, z: 6 }); // from the south: the car is off to the side, and it bolts and cowers north, clear of the wall
+        expect(t.cat.state, `${car.type} at ${car.x}, cat at ${t.cat.x.toFixed(1)}`).not.toBe('under');
+        run(t.c, t.player, 10);
+      }
+    }
+  });
+
+  it('gets out of your car with you, even just after a scare', () => {
+    const t = yours(),
+      mine: CatCar = { type: 'volvo', x: 1, z: 1, h: 0, v: 0 };
+    t.drive.cars.push(mine);
+    t.c.scare(DOG);
+    t.drive.inCar = true;
+    t.drive.pcar = mine;
+    run(t.c, t.player, 1.5);
+    expect(t.cat.ride).toBe(mine);
+    t.drive.inCar = false;
+    t.drive.pcar = null;
+    run(t.c, t.player, 1);
+    expect(t.cat.ride).toBe(null);
+  });
+
+  it('picks its reaction at the first bark even when that finds it busy, so it never just reuses an old one', () => {
+    const seen = new Set<number>();
+    for (let n = 0; n < 12; n++) {
+      const t = yours();
+      for (let i = 0; i < n; i++) {
+        t.cat.nope = 0;
+        t.c.pet(t.cat); // each pet rolls on the cats' stream: a different place in it each time
+      }
+      t.cat.state = CatState.FLEE; // busy at his first bark: bolting from a car, or mid-hop out of yours
+      t.cat.t = 1;
+      t.c.scare(DOG);
+      run(t.c, t.player, 2);
+      t.c.scare(DOG);
+      seen.add(t.cat.dog.fright);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  it('set free while cowering, it stops: a stray takes no notice of him', () => {
+    const t = yours();
+    for (let i = 0; i < 40 && t.cat.state !== CatState.COWER; i++) {
+      run(t.c, t.player, 10);
+      t.c.scare(DOG);
+    }
+    expect(t.cat.state).toBe('cower');
+    t.c.setFree();
+    expect(t.cat.state).toBe('sit');
+    expect(t.cat.dog.s).toBe(0);
+  });
+});
+
+describe('the dev console’s dog-friends', () => {
+  it('makes your cat and Bulten friends, flips back, and asks for a cat when you have none', () => {
+    const t = colony(),
+      c = new Commands(),
+      owner = { owned: null as Cat | null };
+    registerDogFriendsCommand(c, owner);
+    expect(c.run('dog-friends')).toMatch(/adopt cat/);
+    t.c.adopt(t.cat);
+    owner.owned = t.cat;
+    expect(c.run('dog-friends')).toBe('Kisse and Bulten are friends.');
+    expect(dogFriends(t.cat)).toBe(true);
+    expect(c.run('dog-friends on')).toBe('Kisse and Bulten are friends.'); // on stays on
+    expect(c.run('dog-friends')).toBe('Kisse and Bulten are strangers again.');
+    expect(t.cat.dogPals).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '../../../../src/world/buildings';
+import { BuildingIndex } from '#world/buildings';
 import {
   type Building,
   BuildingKind,
@@ -15,23 +15,23 @@ import {
   StreetParking,
   Surface,
   type WorldData,
-} from '../../../../src/world/data';
-import { placementFeet } from '../../../../src/world/furniture/bales';
-import { FURNITURE } from '../../../../src/world/furniture/definitions';
-import type { FurnitureOverride } from '../../../../src/world/furniture/overrides';
+} from '#world/data';
+import { placementFeet } from '#world/furniture/bales';
+import { FURNITURE } from '#world/furniture/definitions';
+import type { FurnitureOverride } from '#world/furniture/overrides';
 import {
   type FurnitureInput,
   type FurniturePlacement,
   lampEmitters,
   placeFurniture,
   TORGET_TARGETS,
-} from '../../../../src/world/furniture/placement';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { segmentDistance } from '../../../../src/world/polygon';
-import { RoadNetwork } from '../../../../src/world/roads';
-import { sidewalkCentreM } from '../../../../src/world/streetscape';
-import type { Profile, SideSpec, StreetSides } from '../../../../src/world/streetscape-rules';
-import { Water } from '../../../../src/world/water';
+} from '#world/furniture/placement';
+import { Heightfield } from '#world/heightfield';
+import { segmentDistance } from '#world/polygon';
+import { RoadNetwork } from '#world/roads';
+import { sidewalkCentreM } from '#world/streetscape';
+import type { Profile, SideSpec, StreetSides } from '#world/streetscape-rules';
+import { Water } from '#world/water';
 import { centred, makeWorld, square } from '../fixture';
 
 // A flat 1000 m world. Roads are hand-placed so every expected position can be worked out.

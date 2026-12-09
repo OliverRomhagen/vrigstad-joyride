@@ -28,11 +28,6 @@ export function grainKeyframes(): Keyframe[] {
   }));
 }
 
-export function grainEnabled(search: string) {
-  const value = new URLSearchParams(search).get('grain')?.trim().toLowerCase();
-  return value === 'on' || value === 'iso800';
-}
-
 type Vec = { x: number; y: number; z: number };
 type Quat = Vec & { w: number };
 /** Whether the camera moved or turned noticeably between two frames. Plain numbers, so the effect needs no three.js. */
@@ -103,8 +98,9 @@ export class FilmGrain {
     }
   };
 
-  constructor(host: HTMLElement, search = location.search) {
-    if (!grainEnabled(search)) return;
+  /** `enabled` comes from main.ts: `?lab=grain`, which the older `?grain=on` is rewritten as (grainAsLab). */
+  constructor(host: HTMLElement, enabled: boolean) {
+    if (!enabled) return;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = GRAIN_TILE_SIZE;
     const context = canvas.getContext('2d');
