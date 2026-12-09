@@ -1,4 +1,4 @@
-// The waypoint: one spot on the ground the player picks on the map, which the minimap points to (#waypoints).
+// The waypoint: one spot on the ground the player picks on the map, which the minimap points to (#1232).
 // Plain data and rules, no DOM: the map sets it, the HUD reads it.
 
 import type { WorldBounds } from '#world/data';

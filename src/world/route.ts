@@ -1,4 +1,4 @@
-// Routes along the roads (#waypoints): the shortest way over the road network from one spot to another, so the minimap can
+// Routes along the roads (#1232): the shortest way over the road network from one spot to another, so the minimap can
 // lead you along the streets instead of a straight line through houses. Walkers use every road and path, both ways. Drivers
 // use the streets and bigger, and keep to one-way roads, as traffic does. Plain data and functions; the graph is built once.
 import { OneWay, RoadClass } from './data';
