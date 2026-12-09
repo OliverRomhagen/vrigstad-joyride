@@ -423,9 +423,9 @@ export class GameLoop {
         m = player.mesh;
       m.blob.position.y = 0.06 - lift; // the blob shadow stays flat on the ground
       m.blob.rotation.x = -pose.lean;
-      const ground = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y;
-      this.bodyY = ground + (e ? Math.min(0, pose.lift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
-      m.position.set(at.x, ground + pose.lift, at.z);
+      const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
+      this.bodyY = standY + (e ? Math.min(0, pose.lift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
+      m.position.set(at.x, standY + pose.lift, at.z);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
       focus.floor = player.floor;
       focus.y = y;
