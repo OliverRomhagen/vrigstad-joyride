@@ -370,7 +370,7 @@ const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunS
 if (sunStreaks) scene.add(sunStreaks.object);
 // ?lab=firstperson: zooming in past the closest camera looks from your own eyes on foot (src/game/render/first-person.ts)
 let firstPerson: FirstPerson | null = null;
-if (lab.on('firstperson')) import('./render/first-person').then(m => { firstPerson = new m.FirstPerson({ camera, game, view, player, groundAt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); } }); }).catch(err => console.warn('Lab: firstperson failed', err));
+if (lab.on('firstperson')) import('./render/first-person').then(m => { firstPerson = new m.FirstPerson({ camera, game, view, player, groundAt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); } }); firstPerson.registerCommands(commands); }).catch(err => console.warn('Lab: firstperson failed', err));
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { cameraRig.update(T, now, dt); firstPerson?.update(); cockpit?.update(inGarage()); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
   windowFrames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413)
   vegetation.draw.update(camera.position.x, camera.position.z);   // each chunk of town trees and bank greenery at its level of detail

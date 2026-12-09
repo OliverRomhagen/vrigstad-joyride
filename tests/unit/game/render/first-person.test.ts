@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { Commands } from '#game/commands';
 import { ZOOM_MIN } from '#game/render/camera-rig';
 import { FirstPerson } from '#game/render/first-person';
 import { newGameState, newViewState } from '#game/state';
@@ -57,6 +58,51 @@ describe('FirstPerson.zoom', () => {
     expect(view.zoom).toBeCloseTo(ZOOM_MIN * 1.06);
     fp.zoom(0.99);
     expect(fp.on).toBe(false);
+  });
+
+  it('leaves through first-person off, and comes back with first-person on, the camera at its closest', () => {
+    const { fp, view } = withGame();
+    const c = new Commands();
+    fp.registerCommands(c);
+    expect(c.execute('first-person off')).toMatchObject({ ok: true });
+    expect(fp.on).toBe(false);
+    view.zoom = 1.4;
+    expect(c.execute('first-person on')).toMatchObject({ ok: true });
+    expect(fp.on).toBe(true);
+    expect(view.zoom).toBe(ZOOM_MIN);
+    c.execute('first-person');
+    expect(fp.on).toBe(false);
+  });
+
+  it('refuses first-person on in a car', () => {
+    const { fp, game } = withGame();
+    const c = new Commands();
+    fp.registerCommands(c);
+    c.execute('first-person off');
+    game.inCar = true;
+    expect(c.execute('first-person on')).toMatchObject({ ok: false, code: 'not-on-foot' });
+    expect(fp.on).toBe(false);
+  });
+
+  it('switches off with a bare first-person in a car, so you step out behind yourself', () => {
+    const { fp, game } = withGame();
+    const c = new Commands();
+    fp.registerCommands(c);
+    game.inCar = true;
+    expect(c.execute('first-person')).toMatchObject({ ok: true });
+    game.inCar = false;
+    expect(fp.on).toBe(false);
+  });
+
+  it('keeps the view tilted on first-person on while already there', () => {
+    const { fp } = withGame();
+    const c = new Commands();
+    fp.registerCommands(c);
+    fp.look(0, -100);
+    const pitch = fp.pitch;
+    c.execute('first-person on');
+    expect(fp.pitch).toBe(pitch);
+    expect(pitch).not.toBe(0);
   });
 
   it('forgets a pinch from before a car once you are back on foot', () => {

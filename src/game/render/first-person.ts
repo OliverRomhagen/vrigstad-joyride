@@ -3,6 +3,8 @@
 // up and down. In a car, in a house or in the garage the game's own camera takes over, and you come back to first
 // person when you step out. Reads the player and the view; turns only the view's yaw, as the game's own look does.
 import type * as THREE from 'three';
+import { command, optional, toggle } from '#game/command-args';
+import { type Commands, refuse } from '#game/commands';
 import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
 import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K, ZOOM_MIN } from './camera-rig';
@@ -10,6 +12,11 @@ import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K, ZOOM_MIN } from '.
 // zooming out leaves first person once it adds up past this (times the distance): a pinch's fingers jitter, so a
 // single move a hair over 1 mid-pinch would flick it off and straight back on; one wheel notch is about 1.16
 const LEAVE_ZOOM_OUT = 1.05;
+/** Why `first-person on` refused, for code that matches on it. */
+export const FIRST_PERSON_REFUSAL = {
+  /** you aren't on foot in the open: not started, in a car, a house or the garage */
+  NOT_ON_FOOT: 'not-on-foot',
+} as const;
 // the camera's near plane while you look from your eyes, so a wall you stand against isn't cut away and seen through;
 // the game's own is put back when you leave (as the driver's view does)
 const NEAR_M = 0.1;
@@ -41,8 +48,7 @@ export class FirstPerson {
 
   /** Whether the camera is at your eyes this frame. */
   get on() {
-    const { game } = this.g;
-    return this.isChosen && game.started && !game.inCar && !this.g.inside && !this.g.showroom;
+    return this.isChosen && this.onFoot;
   }
 
   /**
@@ -59,13 +65,45 @@ export class FirstPerson {
       }
       return true;
     }
-    if (this.isChosen || factor >= 1 || this.g.view.zoom > ZOOM_MIN + 1e-6) return false;
+    if (this.isChosen || factor >= 1 || this.g.view.zoom > ZOOM_MIN + 1e-6 || !this.onFoot) return false;
+    this.enter();
+    return true;
+  }
+
+  /** The console's `first-person [on|off]`: to your eyes or back behind yourself without zooming; switches when you say neither. */
+  registerCommands(commands: Pick<Commands, 'register'>) {
+    commands.register(
+      'first-person',
+      command({
+        help: 'look from your own eyes, or from behind you: switches when you say neither',
+        examples: ['first-person', 'first-person off'],
+        args: [optional(toggle('on'))],
+        run: ({ on }) => {
+          // chosen, not `on`: in a car first person is still chosen, and you step out into it
+          if (!(on ?? !this.isChosen)) {
+            this.isChosen = false; // the camera is back at its closest, as zooming out leaves you
+            return 'Behind you.';
+          }
+          if (!this.onFoot)
+            return refuse(FIRST_PERSON_REFUSAL.NOT_ON_FOOT, 'First person is on foot, out in the open.');
+          if (this.on) return 'From your eyes.'; // already: entering again would level the view
+          this.g.view.zoom = ZOOM_MIN; // so zooming out leaves it as it would after zooming in
+          this.enter();
+          return 'From your eyes.';
+        },
+      }),
+    );
+  }
+
+  private get onFoot() {
     const { game } = this.g;
-    if (!game.started || game.inCar || this.g.inside || this.g.showroom) return false;
+    return game.started && !game.inCar && !this.g.inside && !this.g.showroom;
+  }
+
+  private enter() {
     this.isChosen = true;
     this.zoomedOut = 1;
     this.pitch = 0;
-    return true;
   }
 
   /** The look in first person: turns you and tilts the view. True when it took it, so the game's camera doesn't. */
