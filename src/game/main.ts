@@ -61,7 +61,7 @@ import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } f
 import { lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarGlow } from './render/car-glow';
 import { StreetLights } from './render/street-lights';
-import { CatColony } from './cats';
+import { CatColony, registerDogFriendsCommand } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
 import { MapOverlay } from './map-overlay';
@@ -397,7 +397,8 @@ const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, pai
 // the getters are read when the cats use them, so they can name things declared further down
 const colony = new CatColony({ buildings, inWater, bounds: BOUNDS, coarse, cars, toast,
   get player() { return player; }, get keys() { return keys; }, get joy() { return joy; }, get kmenu() { return kmenu; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; }, get inside() { return places.inside; },
-  useTreat() { if (game.treats <= 0) return false; game.treats--; drawTreats(); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); } });
+  useTreat() { if (game.treats <= 0) return false; game.treats--; drawTreats(); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); },
+  get dog() { return yardDog.dog; } });   // Bulten is made further down; the cats only read him once the game runs
 const { cats } = colony, updateCats = colony.update.bind(colony), catFirst = colony.catFirst.bind(colony), nearCat = colony.nearest.bind(colony);
 const catMeshes = new CatMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, colony, carMesh: c => meshed(c as Car).mesh });
 
@@ -513,7 +514,7 @@ buildings.addBarrier(skrotenGate);
 const canSpeak = () => !hud.toasting && game.titleCardT <= 0 && !!kmenu.hidden;   // nothing else is being said: Skroten's lines wait their turn
 const closingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, inYard: () => inYard(yard, player.x, player.z), get canSpeak() { return canSpeak(); }, toast });
 // Bulten, Plåt-Pelle's yard dog (src/game/yard-dog.ts): barks at you, chases you out with stars or after closing, and E pets him
-const yardDog = new YardDog({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(687), get you() { return game.inCar && game.pcar ? game.pcar : player; }, owner: OWNER_AT, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get sentAfterYou() { return closingTime.sendsDog; }, cars, get canSpeak() { return canSpeak(); }, toast, shove: shovePlayer });
+const yardDog = new YardDog({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(687), get you() { return game.inCar && game.pcar ? game.pcar : player; }, owner: OWNER_AT, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get sentAfterYou() { return closingTime.sendsDog; }, cars, get canSpeak() { return canSpeak(); }, get cat() { const k = colony.owned; return k && !colony.home && !k.ride && !game.inCar ? k : null; }, metCat: good => colony.metDog(good), scareCat: from => colony.scare(from), playCat: (from, chasing) => colony.playDog(from, chasing), toast, shove: shovePlayer });
 const yardDogMesh = new YardDogMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, dog: yardDog.dog, now: () => loop.drawnS });
 // ---------- garage (#3): the lift's jobs on one screen, the car on a turntable in its own showroom (src/game/garage.ts, garage-hud.ts, render/showroom.ts) ----------
 const garage = new Garage({ skroten, game, wallet, carName });
@@ -553,6 +554,7 @@ const commands = new Commands();
 const devcon = new DevConsole({ root: $('devcon'), commands, canvas, get input() { return input; }, get enabled() { return DEV; }, panels });
 registerWalletCommands(commands, wallet);
 pets.registerCommands(commands);
+registerDogFriendsCommand(commands, colony);   // dog-friends [on|off]: your cat and Bulten (yard-dog.ts)
 wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));

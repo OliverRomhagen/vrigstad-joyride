@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { CAT_DOG_PALS, CatState, dogFriends } from '#game/cats';
 import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
 import { OWNER_AT } from '#game/skroten';
 import { worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
 import { type DogCar, DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
+import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
+import { colony } from './cat-colony';
 
 const STEP_S = 1 / 60;
+const PLAY_RUN_MS = 3.8, // his fastest in tag (PLAY_MS in yard-dog.ts)
+  PLAY_FLEE_MS = 2.8; // and chased in it (m/s)
 
 // Bulten in an empty yard: the fence's rectangle in the yard's frame, nothing to collide with. You stand at (u, v) of the
 // yard's frame; v < 0 is outside the gate.
@@ -14,7 +19,10 @@ function yardDog(
 ) {
   const you = yardToWorld(o.u ?? 0, o.v ?? -40),
     said: string[] = [],
-    shoves: { dx: number; dz: number; hp: number }[] = [];
+    shoves: { dx: number; dz: number; hp: number }[] = [],
+    scares: { x: number; z: number }[] = [],
+    plays: boolean[] = [],
+    meetings: boolean[] = [];
   const t = {
     you,
     stars: o.stars ?? 0,
@@ -25,6 +33,10 @@ function yardDog(
     shoves,
     cars: [] as DogCar[],
     owner: OWNER_AT as { x: number; z: number }, // Plåt-Pelle, by the hut, where the game has him
+    cat: null as { x: number; z: number; name: string; dogPals: number; state: CatState } | null,
+    scares,
+    plays,
+    meetings,
   };
   const dog = new YardDog({
     inYard: (x, z) => {
@@ -54,6 +66,15 @@ function yardDog(
     get cars() {
       return t.cars;
     },
+    get cat() {
+      return t.cat;
+    },
+    metCat: good => {
+      meetings.push(good);
+      if (t.cat && t.cat.dogPals < CAT_DOG_PALS) t.cat.dogPals = good ? t.cat.dogPals + 1 : 0; // as the colony counts
+    },
+    scareCat: from => void scares.push({ x: from.x, z: from.z }),
+    playCat: (_from, chasing) => void plays.push(chasing),
     toast: msg => void said.push(msg),
     shove: (dx, dz, hp) => {
       shoves.push({ dx, dz, hp });
@@ -113,22 +134,6 @@ describe("Bulten, Skroten's yard dog", () => {
     expect(t.said).toHaveLength(1);
   });
 
-  it('turns smoothly and slides along the fence, never snapping round or leaving the yard', () => {
-    const t = yardDog({ u: YARD.uMax - 1, v: 20, canSpeak: false });
-    let h = t.d.dog.h;
-    for (let i = 0; i < 60 * 300; i++) {
-      // you pace up and down by the fence, so he comes to you there and goes about the yard between
-      if (i % (60 * 30) === 0) t.place(YARD.uMax - 1, i % (60 * 60) === 0 ? 20 : 45);
-      t.run(STEP_S);
-      let turn = Math.abs(t.d.dog.h - h) % (2 * Math.PI);
-      if (turn > Math.PI) turn = 2 * Math.PI - turn;
-      expect(turn).toBeLessThan(0.21); // 12 rad/s at 60 steps a second, and a little to spare
-      const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
-      expect(u >= YARD.uMin && u <= YARD.uMax && v >= 0 && v <= YARD.depth).toBe(true);
-      h = t.d.dog.h;
-    }
-  });
-
   it('hears you coming from outside the yard, and trots to the inside of the gate to greet you there', () => {
     const t = yardDog();
     Object.assign(t.d.dog, yardToWorld(0, 10));
@@ -177,6 +182,22 @@ describe("Bulten, Skroten's yard dog", () => {
       if (Math.hypot(t.d.dog.x - t.you.x, t.d.dog.z - t.you.z) < 4) byYou++;
     }
     expect(byYou / (60 * 600)).toBeGreaterThan(0.05); // he shares his company spots between you and Plåt-Pelle
+  });
+
+  it('turns smoothly and slides along the fence, never snapping round or leaving the yard', () => {
+    const t = yardDog({ u: YARD.uMax - 1, v: 20, canSpeak: false });
+    let h = t.d.dog.h;
+    for (let i = 0; i < 60 * 300; i++) {
+      // you pace up and down by the fence, so he comes to you there and goes about the yard between
+      if (i % (60 * 30) === 0) t.place(YARD.uMax - 1, i % (60 * 60) === 0 ? 20 : 45);
+      t.run(STEP_S);
+      let turn = Math.abs(t.d.dog.h - h) % (2 * Math.PI);
+      if (turn > Math.PI) turn = 2 * Math.PI - turn;
+      expect(turn).toBeLessThan(0.21); // 12 rad/s at 60 steps a second, and a little to spare
+      const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
+      expect(u >= YARD.uMin && u <= YARD.uMax && v >= 0 && v <= YARD.depth).toBe(true);
+      h = t.d.dog.h;
+    }
   });
 
   it('walks all the way to each spot in an empty yard: his stay at the last one is no part of the walk', () => {
@@ -557,5 +578,372 @@ describe('closing time sends Bulten', () => {
     c.update(STEP_S);
     expect(said.at(-1)).toContain(LEAVE_LINES.at(-1));
     expect(c.sendsDog).toBe(true);
+  });
+});
+
+describe('Bulten and your cat', () => {
+  // you and your cat by the gate inside the yard, where he notices it
+  const withCat = (o: Parameters<typeof yardDog>[0] = {}) => {
+    const t = yardDog({ u: 0, v: 3, ...o });
+    t.cat = { ...yardToWorld(1, 3), name: 'Misse', dogPals: 0, state: CatState.SIT };
+    return t;
+  };
+  const CAT_MODES: number[] = [DogMode.CAT, DogMode.SNIFF, DogMode.PLAY];
+  // runs until he meets the cat, and returns the mode the meeting puts him in
+  const nextMeeting = (t: ReturnType<typeof withCat>, beside = true) => {
+    for (let i = 0; i < 60 * 40; i++) {
+      if (beside) {
+        // the cat keeps 3 m from him, towards the yard's middle, so it's in the yard and in his reach
+        const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
+        Object.assign(t.cat!, yardToWorld(u - Math.sign(u) * 3, v + (v < 10 ? 3 : -3)));
+      }
+      t.run(STEP_S);
+      if (CAT_MODES.includes(t.d.dog.mode)) return t.d.dog.mode;
+    }
+    throw new Error('never met the cat');
+  };
+  // and then until the meeting is over
+  const endMeeting = (t: ReturnType<typeof withCat>) => {
+    for (let i = 0; i < 60 * 20 && CAT_MODES.includes(t.d.dog.mode); i++) t.run(STEP_S);
+    expect(CAT_MODES).not.toContain(t.d.dog.mode);
+  };
+
+  it('barks at it and scares it on a bad meeting, sniffs it on a good one, and counts them as the colony does', () => {
+    const t = withCat();
+    const seen = new Set<number>();
+    for (let n = 0; n < 12 && t.cat!.dogPals < CAT_DOG_PALS; n++) {
+      const before = t.scares.length,
+        mode = nextMeeting(t);
+      seen.add(mode);
+      let closest = Infinity;
+      for (let s = 0; s < 60 * 8 && t.d.dog.mode === mode; s++) {
+        t.run(STEP_S);
+        closest = Math.min(closest, Math.hypot(t.cat!.x - t.d.dog.x, t.cat!.z - t.d.dog.z));
+      }
+      if (mode === DogMode.CAT) {
+        expect(t.meetings.at(-1)).toBe(false);
+        expect(t.scares.length).toBeGreaterThan(before); // each bark at it scares it
+        expect(t.cat!.dogPals).toBe(0);
+      } else if (mode === DogMode.SNIFF) {
+        expect(t.meetings.at(-1)).toBe(true);
+        expect(t.scares.length).toBe(before);
+        expect(closest).toBeLessThan(1.15); // nose to nose
+      }
+      endMeeting(t);
+    }
+    expect(seen).toContain(DogMode.CAT);
+    expect(seen).toContain(DogMode.SNIFF);
+  });
+
+  it('plays with it once they are friends: the meeting that makes them friends, and every one after', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS - 1;
+    let mode = nextMeeting(t);
+    while (mode !== DogMode.PLAY) {
+      endMeeting(t);
+      t.cat!.dogPals = CAT_DOG_PALS - 1;
+      mode = nextMeeting(t);
+    }
+    expect(t.said).toContain('”Nämen titta! Misse å Bulten ä kompisar nu!”');
+    t.scares.length = 0; // from the bad meetings before
+    t.run(6);
+    expect(t.plays).toContain(true); // he chases it
+    expect(t.plays).toContain(false); // and it him
+    expect(t.d.dog.wagging).toBe(true);
+    expect(t.scares).toEqual([]);
+    endMeeting(t);
+    expect(nextMeeting(t)).toBe(DogMode.PLAY); // friends stay friends: no roll, no count
+  });
+
+  it('leaves it be for a while after a meeting', () => {
+    const t = withCat();
+    nextMeeting(t);
+    endMeeting(t);
+    t.run(10);
+    expect(CAT_MODES).not.toContain(t.d.dog.mode);
+  });
+
+  it('with stars, is after you, not your cat', () => {
+    const t = withCat({ stars: 1 });
+    t.run(3);
+    expect(t.d.dog.mode).toBe(DogMode.CHASE);
+    expect(t.meetings).toEqual([]);
+  });
+
+  it("doesn't notice a cat that isn't out, nor one far off outside the yard", () => {
+    const t = yardDog({ u: 0, v: -40 });
+    t.run(20);
+    expect(t.meetings).toEqual([]);
+    t.cat = { ...yardToWorld(0, -40), name: 'Misse', dogPals: 0, state: CatState.SIT };
+    t.run(20);
+    expect(t.meetings).toEqual([]);
+  });
+
+  it('dashes at it, but never out of the yard after it', () => {
+    const t = withCat();
+    for (let i = 0; i < 6; i++) {
+      t.cat = { ...yardToWorld(1, 3), name: 'Misse', dogPals: 0, state: CatState.SIT };
+      nextMeeting(t);
+      Object.assign(t.cat, yardToWorld(0, -3)); // then it slips out of the gate
+      for (let s = 0; s < 60 * 7; s++) {
+        t.run(STEP_S);
+        expect(worldToYard(t.d.dog.x, t.d.dog.z).v).toBeGreaterThanOrEqual(0);
+      }
+      endMeeting(t);
+    }
+  });
+
+  it('holds no meeting with a cat still hiding or cowering from the last, until it has come out', () => {
+    for (const state of [CatState.UNDER, CatState.COWER]) {
+      const t = withCat();
+      nextMeeting(t);
+      endMeeting(t);
+      t.cat!.state = state;
+      for (let i = 0; i < 60 * 40; i++) {
+        const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z); // 3 m from him, towards the yard's middle, as nextMeeting keeps it
+        Object.assign(t.cat!, yardToWorld(u - Math.sign(u) * 3, v + (v < 10 ? 3 : -3)));
+        t.run(STEP_S);
+        expect(CAT_MODES, state).not.toContain(t.d.dog.mode);
+      }
+      t.cat!.state = CatState.SIT;
+      nextMeeting(t);
+    }
+  });
+
+  it("petting him mid-meeting ends it, and the next waits as long as any other: friendship can't be farmed", () => {
+    const t = withCat();
+    nextMeeting(t);
+    Object.assign(t.you, { x: t.d.dog.x + 1, z: t.d.dog.z });
+    t.d.pet();
+    expect(t.d.dog.mode).toBe(DogMode.PETTED);
+    const met = t.meetings.length;
+    for (let i = 0; i < 60 * 12; i++) {
+      Object.assign(t.cat!, { x: t.d.dog.x + 2, z: t.d.dog.z });
+      t.run(STEP_S);
+    }
+    expect(t.meetings.length).toBe(met);
+  });
+
+  it('barks at it through the fence, but a meeting there never counts', () => {
+    const t = withCat();
+    for (let i = 0; i < 4; i++) {
+      // just outside the fence, wherever he is along it
+      const at = () => {
+        const { u } = worldToYard(t.d.dog.x, t.d.dog.z);
+        Object.assign(t.cat!, yardToWorld(u, -2));
+      };
+      for (let s = 0; s < 60 * 20 && !CAT_MODES.includes(t.d.dog.mode); s++) {
+        Object.assign(t.d.dog, yardToWorld(worldToYard(t.d.dog.x, t.d.dog.z).u, 2));
+        at();
+        t.run(STEP_S);
+      }
+      expect(t.d.dog.mode).toBe(DogMode.CAT);
+      endMeeting(t);
+    }
+    expect(t.meetings).toEqual([]);
+  });
+
+  // runs meetings (with the cat beside him) until one puts him in `mode`
+  const meetingIn = (t: ReturnType<typeof withCat>, mode: number) => {
+    for (let n = 0; n < 30; n++) {
+      if (nextMeeting(t) === mode) return;
+      endMeeting(t);
+      if (t.cat!.dogPals >= CAT_DOG_PALS && mode !== DogMode.PLAY) t.cat!.dogPals = 0;
+    }
+    throw new Error('no such meeting');
+  };
+
+  it('scares the cat with each bark even while another line is showing, and only the bark waits', () => {
+    const t = withCat({ canSpeak: false });
+    meetingIn(t, DogMode.CAT);
+    t.run(5);
+    expect(t.scares.length).toBeGreaterThanOrEqual(2);
+    expect(t.said).toEqual([]);
+  });
+
+  it('with stars, drops a meeting at once and starts none, even with you far off outside', () => {
+    const t = withCat();
+    meetingIn(t, DogMode.CAT);
+    t.place(0, -60); // far off, outside: not near enough for a chase
+    t.stars = 1;
+    t.run(STEP_S * 2);
+    expect(CAT_MODES).not.toContain(t.d.dog.mode);
+    const met = t.meetings.length;
+    for (let i = 0; i < 60 * 25; i++) {
+      Object.assign(t.cat!, { x: t.d.dog.x + 2, z: t.d.dog.z });
+      t.run(STEP_S);
+      expect(CAT_MODES).not.toContain(t.d.dog.mode);
+    }
+    expect(t.meetings.length).toBe(met);
+  });
+
+  it('with a friend outside the fence, stands wagging at it rather than play into the fence', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS;
+    for (let s = 0; s < 60 * 20 && !CAT_MODES.includes(t.d.dog.mode); s++) {
+      Object.assign(t.d.dog, yardToWorld(worldToYard(t.d.dog.x, t.d.dog.z).u, 2));
+      Object.assign(t.cat!, yardToWorld(worldToYard(t.d.dog.x, t.d.dog.z).u, -2));
+      t.run(STEP_S);
+    }
+    expect(t.d.dog.mode).toBe(DogMode.SNIFF);
+    t.run(1);
+    expect(t.d.dog.speed).toBe(0);
+    expect(t.d.dog.wagging).toBe(true);
+    expect(t.plays).toEqual([]);
+    t.run(4); // and the sniff takes its own time, not the time he'd give pushing at the fence
+    expect(t.d.dog.mode).not.toBe(DogMode.SNIFF);
+  });
+
+  it('trots up to a friend before the game starts', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS;
+    const { u, v } = worldToYard(t.d.dog.x, t.d.dog.z);
+    Object.assign(t.cat!, yardToWorld(u + (u < 0 ? 8 : -8), v)); // 8 m off, in reach
+    for (let s = 0; s < 60 * 5 && t.d.dog.mode !== DogMode.PLAY; s++) t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.PLAY);
+    while (t.plays.length === 0) {
+      expect(Math.hypot(t.cat!.x - t.d.dog.x, t.cat!.z - t.d.dog.z)).toBeGreaterThan(2.5);
+      t.run(STEP_S);
+    }
+    expect(Math.hypot(t.cat!.x - t.d.dog.x, t.cat!.z - t.d.dog.z)).toBeLessThan(2.8);
+  });
+
+  it('chased against the fence, runs along it instead of freezing', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS;
+    meetingIn(t, DogMode.PLAY);
+    while (t.plays.at(-1) !== false) t.run(STEP_S); // the cat's turn to chase
+    Object.assign(t.d.dog, yardToWorld(YARD.uMax - 0.3, 20)); // his back to the side fence
+    Object.assign(t.cat!, yardToWorld(YARD.uMax - 2.5, 20)); // the cat coming at him from inside
+    const { x, z } = t.d.dog;
+    for (let i = 0; i < 18; i++) {
+      const was = { x: t.d.dog.x, z: t.d.dog.z, h: t.d.dog.h };
+      t.run(STEP_S);
+      // one step and one turn a frame, which his speed reports: not a slide with a run on top of it
+      const moved = Math.hypot(t.d.dog.x - was.x, t.d.dog.z - was.z);
+      expect(moved).toBeLessThan(PLAY_FLEE_MS * STEP_S + 1e-6);
+      expect(t.d.dog.speed * STEP_S).toBeCloseTo(moved, 6);
+      expect(Math.abs(wrap(t.d.dog.h - was.h))).toBeLessThan(0.21); // 12 rad/s at 60 steps a second, and a little to spare
+    }
+    expect(Math.hypot(t.d.dog.x - x, t.d.dog.z - z)).toBeGreaterThan(0.5);
+  });
+
+  it('after leaping from a car mid-game, plays on where the game was rather than from the start', () => {
+    const t = withCat();
+    t.cat!.dogPals = CAT_DOG_PALS;
+    meetingIn(t, DogMode.PLAY);
+    t.run(3);
+    const modeS = t.d.dog.modeS;
+    const { x, z } = t.d.dog;
+    t.cars.push({ x, z: z + 8, h: 0, v: 8 });
+    t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.LEAP);
+    t.cars.length = 0;
+    for (let s = 0; s < 60 && t.d.dog.mode === DogMode.LEAP; s++) t.run(STEP_S);
+    expect(t.d.dog.mode).toBe(DogMode.PLAY);
+    expect(t.d.dog.modeS).toBeGreaterThanOrEqual(modeS);
+  });
+});
+
+describe('Bulten playing tag with a real cat', () => {
+  it('the cat catches him on its turn and pounces, and he catches up with it on his', () => {
+    const t = yardDog({ u: 0, v: 3 }),
+      cats = colony();
+    cats.c.adopt(cats.cat);
+    cats.cat.dogPals = CAT_DOG_PALS;
+    expect(dogFriends(cats.cat)).toBe(true);
+    Object.assign(cats.player, t.you);
+    Object.assign(cats.cat, yardToWorld(-6, 10)); // near his home spot
+    const dog = new YardDog({
+      inYard: (x, z) => {
+        const { u, v } = worldToYard(x, z);
+        return u >= YARD.uMin && u <= YARD.uMax && v >= 0 && v <= YARD.depth;
+      },
+      collide: () => false,
+      rnd: makeRnd(1),
+      you: t.you,
+      owner: t.owner,
+      inCar: false,
+      stars: 0,
+      sentAfterYou: false,
+      canSpeak: true,
+      cars: [],
+      get cat() {
+        return cats.c.owned;
+      },
+      metCat: good => cats.c.metDog(good),
+      scareCat: from => cats.c.scare(from),
+      playCat: (from, chasing) => cats.c.playDog(from, chasing),
+      toast: () => {},
+      shove: () => true,
+    });
+    let pounced = false,
+      closest = Infinity,
+      played = 0;
+    for (let i = 0; i < 60 * 20; i++) {
+      cats.c.update(cats.player, STEP_S);
+      dog.update(STEP_S);
+      if (dog.dog.mode !== DogMode.PLAY) continue;
+      played++;
+      if (cats.cat.state === CatState.HOP) pounced = true;
+      closest = Math.min(closest, Math.hypot(cats.cat.x - dog.dog.x, cats.cat.z - dog.dog.z));
+    }
+    expect(played).toBeGreaterThan(60 * 8);
+    expect(pounced).toBe(true);
+    expect(closest).toBeLessThan(1.5);
+  });
+
+  it('playing by the fence, slides along it and turns smoothly, never snapping round', () => {
+    const t = yardDog({ u: YARD.uMax - 3, v: 20 }),
+      cats = colony();
+    cats.c.adopt(cats.cat);
+    cats.cat.dogPals = CAT_DOG_PALS;
+    Object.assign(cats.player, t.you);
+    Object.assign(cats.cat, yardToWorld(YARD.uMax - 4, 21));
+    const inYard = (x: number, z: number) => {
+      const { u, v } = worldToYard(x, z);
+      return u >= YARD.uMin && u <= YARD.uMax && v >= 0 && v <= YARD.depth;
+    };
+    const dog = new YardDog({
+      inYard,
+      collide: () => false,
+      rnd: makeRnd(3),
+      you: t.you,
+      owner: t.owner,
+      inCar: false,
+      stars: 0,
+      sentAfterYou: false,
+      canSpeak: true,
+      cars: [],
+      get cat() {
+        return cats.c.owned;
+      },
+      metCat: good => cats.c.metDog(good),
+      scareCat: from => cats.c.scare(from),
+      playCat: (from, chasing) => cats.c.playDog(from, chasing),
+      toast: () => {},
+      shove: () => true,
+    });
+    Object.assign(dog.dog, yardToWorld(YARD.uMax - 1, 18));
+    let h = dog.dog.h,
+      played = 0;
+    for (let i = 0; i < 60 * 40; i++) {
+      const { x, z } = dog.dog;
+      cats.c.update(cats.player, STEP_S);
+      dog.update(STEP_S);
+      if (dog.dog.mode === DogMode.PLAY) {
+        played++;
+        // one step a frame, which his speed reports: never a slide and a run on top of it
+        const moved = Math.hypot(dog.dog.x - x, dog.dog.z - z);
+        expect(moved).toBeLessThan(PLAY_RUN_MS * STEP_S + 1e-6);
+        expect(dog.dog.speed * STEP_S).toBeCloseTo(moved, 6);
+      }
+      let turn = Math.abs(dog.dog.h - h) % (2 * Math.PI);
+      if (turn > Math.PI) turn = 2 * Math.PI - turn;
+      expect(turn).toBeLessThan(0.21); // 12 rad/s at 60 steps a second, and a little to spare
+      expect(inYard(dog.dog.x, dog.dog.z)).toBe(true);
+      h = dog.dog.h;
+    }
+    expect(played).toBeGreaterThan(60 * 8);
   });
 });

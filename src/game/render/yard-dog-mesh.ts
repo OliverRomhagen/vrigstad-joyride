@@ -9,9 +9,11 @@ const BOB_M = 0.03; // how far he bobs up with each step (m)
 const STEP_HZ_PER_MS = 1.6; // steps a second for each m/s he moves
 const WAG_HZ = 5, // tail beats a second while wagging
   WAG_RAD = 0.7; // and how far either side
-const TAIL_UP_RAD = 0.5, // his tail's lift: held up calm, higher when he's after you
+const TAIL_UP_RAD = 0.5, // his tail's lift: held up calm, higher when he's after you, barking at your cat or playing with it
   TAIL_UP_HOSTILE_RAD = 0.9;
 const LEAP_HOP_M = 0.35; // how high he is off the ground halfway through a leap aside (m)
+const PLAY_BOUNCE_M = 0.18, // playing, he bounds along this high (m)
+  PLAY_BOUNCE_HZ = 2.5; // this many bounds a second
 const SIT_PITCH = 0.35,
   SIT_EASE = 4; // sitting for a pet: front up (rad), eased at this rate (per s)
 const HIND_FEET_Z = 0.22; // his hind feet, behind his middle (m, as in dogParts): he sits back on them
@@ -73,9 +75,13 @@ export class YardDogMesh {
     const bob = dog.speed ? Math.abs(Math.sin(this.stepPhase)) * BOB_M : 0;
     this.pitch += ((dog.mode === DogMode.PETTED ? SIT_PITCH : 0) - this.pitch) * Math.min(1, dt * SIT_EASE);
     const hop =
-        dog.mode === DogMode.LEAP && dog.leapS > 0
-          ? Math.sin(Math.min(1, dog.modeS / dog.leapS) * Math.PI) * LEAP_HOP_M
-          : 0,
+        dog.mode === DogMode.LEAP
+          ? dog.leapS > 0
+            ? Math.sin(Math.min(1, dog.modeS / dog.leapS) * Math.PI) * LEAP_HOP_M
+            : 0
+          : dog.mode === DogMode.PLAY
+            ? Math.abs(Math.sin(dog.modeS * Math.PI * PLAY_BOUNCE_HZ)) * PLAY_BOUNCE_M
+            : 0,
       sit = HIND_FEET_Z * Math.sin(this.pitch), // tipped back for a pet, his hind feet would sink this far: lift him by it
       lift = bob + hop + sit;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z) + lift, _at.z);
@@ -84,9 +90,10 @@ export class YardDogMesh {
     shadow.position.y = (BLOB_Y_M - lift) / (mesh.scale.y * Math.cos(this.pitch));
     shadow.rotation.x = -this.pitch;
     mesh.rotation.set(this.pitch, -_at.h, 0);
-    const hostile = dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD;
+    const tailHigh =
+      dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD || dog.mode === DogMode.CAT || dog.mode === DogMode.PLAY;
     tail.rotation.set(
-      -(hostile ? TAIL_UP_HOSTILE_RAD : TAIL_UP_RAD),
+      -(tailHigh ? TAIL_UP_HOSTILE_RAD : TAIL_UP_RAD),
       dog.wagging ? Math.sin(t * Math.PI * 2 * WAG_HZ) * WAG_RAD : 0,
       0,
     );
