@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BoxPart } from '#game/box-part';
-import { CAT_COLS, type CatCar, catParts } from '#game/cats';
+import { CAT_COLS, type CatCar, CatState, catParts } from '#game/cats';
 import { CatMeshes, catMesh } from '#game/render/cat-meshes';
 import { Smoothing } from '#game/render/smoothing';
 import { colony, run } from '../cat-colony';
@@ -113,8 +113,8 @@ describe('drawing the cats', () => {
     const m = () => t.meshes.meshOf(t.cat)!,
       shadow = () => m().children[0];
     t.play(100, () => {
-      if (t.cat.state === 'walk' || t.cat.state === 'flee') {
-        t.cat.state = 'sit';
+      if (t.cat.state === CatState.WALK || t.cat.state === CatState.FLEE) {
+        t.cat.state = CatState.SIT;
         t.cat.t = 99;
       }
       return t.cat.hop?.onto === car && t.cat.hop.p >= 0.5;
@@ -168,7 +168,7 @@ describe('drawing the cats between steps', () => {
   it('draws a walking cat that far between where it was before the last step and where it is', () => {
     const { c, cat, player, meshes } = drawn(),
       smoothing = new Smoothing();
-    cat.state = 'walk';
+    cat.state = CatState.WALK;
     cat.t = 99;
     cat.want = cat.h = Math.PI / 2; // east, away from the player
     meshes.update(1 / 30); // drawn once: its first frame is where it is

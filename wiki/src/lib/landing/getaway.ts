@@ -90,7 +90,7 @@ function trace(ctx: CanvasPath, p: number[], close: boolean) {
   if (close) ctx.closePath();
 }
 
-// each layer traced once into a Path2D, so a frame only fills and strokes them: tracing the whole 2.2 km map every frame
+// each layer traced once into a Path2D, so a frame only fills and strokes them: tracing the whole map every frame
 // was slow on phones
 function path(lines: readonly number[][], close: boolean) {
   const p = new Path2D();

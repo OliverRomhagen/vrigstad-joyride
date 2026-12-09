@@ -199,7 +199,7 @@ export interface BuildingMeshOptions {
   rnd(): number;
   pick<T>(a: readonly T[]): T;
   maxAnisotropy: number;
-  /** A point inside each building to leave out, because the game draws it itself: Skroten's workshop and carport (render/skroten.ts). */
+  /** A point inside each building to leave out, because the game draws it itself: Skroten's workshop (render/skroten.ts). */
   skip?: readonly { x: number; z: number }[];
   /** Walls in one colour, without darkening towards the ground: the toon style's bands read better on them (#413). */
   flatWalls?: boolean;
