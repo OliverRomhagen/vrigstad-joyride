@@ -49,7 +49,12 @@ function copyCode() {
           {inviting ? '1. Send this invite code to your friend:' : '2. Send this reply code back to your friend:'}
         </p>
         <textarea id="mp-out" aria-label="Code to send" readonly value={swap.code} bind:this={codeBox}></textarea>
-        <div class="row"><button type="button" onclick={copyCode}>Copy</button></div>
+        <div class="row">
+          {#if swap.canShare}
+            <button type="button" onclick={swap.share}>Share</button>
+          {/if}
+          <button type="button" onclick={copyCode}>Copy</button>
+        </div>
       {/if}
       {#if swap.pasting}
         <p>{inviting ? '2. Paste the reply code they send back:' : '1. Paste the invite code from your friend:'}</p>
@@ -132,6 +137,21 @@ textarea {
   border-radius: 4px;
   padding: 4px 6px;
   word-break: break-all;
+  /* the page turns selecting off everywhere; a code has to be selectable to copy it by hand, on iOS too */
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+/* above the joystick and the Use button, as the kiosk menu is, and a size a finger can hit */
+@media (pointer: coarse) {
+  #mp {
+    bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 172px - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
+    overflow-y: auto;
+  }
+  button {
+    min-height: 44px;
+  }
 }
 .error {
   color: #ffb4a8;

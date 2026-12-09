@@ -79,10 +79,27 @@ export class InviteSwap {
     this.say('');
   };
 
-  copy = () =>
-    navigator.clipboard?.writeText(this.code).then(
+  copy = () => {
+    // no clipboard on a page that isn't https, such as the dev server opened on a phone over the home network
+    if (!navigator.clipboard) return this.say('Select the code and copy it.');
+    navigator.clipboard.writeText(this.code).then(
       () => this.say('Copied.'),
       () => this.say('Select the code and copy it.'),
+    );
+  };
+
+  /** the browser can hand the code to another app, as phones do: the quickest way to a chat */
+  get canShare() {
+    return typeof navigator.share === 'function';
+  }
+
+  share = () =>
+    navigator.share({ text: this.code }).then(
+      () => this.say(''),
+      // closing the share sheet isn't a failure; anything else falls back to copying
+      (err: unknown) => {
+        if (!(err instanceof DOMException && err.name === 'AbortError')) this.copy();
+      },
     );
 
   /** a friend connecting ends the swap that waits for them, and not one started since */
