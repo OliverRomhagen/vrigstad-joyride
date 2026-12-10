@@ -323,6 +323,14 @@ describe('isSoftwareGpu', () => {
     } as unknown as WebGL2RenderingContext;
     expect(isSoftwareGpu(firefox)).toBe(true);
     expect(firefox.getExtension).not.toHaveBeenCalled();
+    // nor for a real GPU's name there
+    const firefoxGpu = {
+      ...firefox,
+      getParameter: () => 'Apple M3',
+      getExtension: vi.fn(),
+    } as unknown as WebGL2RenderingContext;
+    expect(isSoftwareGpu(firefoxGpu)).toBe(false);
+    expect(firefoxGpu.getExtension).not.toHaveBeenCalled();
   });
 
   it('knows a fallback or software WebGPU adapter', () => {

@@ -743,6 +743,41 @@ test("with the ink pass, an inked mesh's geometry gets its ink edges baked in, i
   expect(body.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
 });
 
+test('with the ink pass, nothing is baked while the ink is not drawn, and a mesh is baked once it is back', () => {
+  const inked = () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
+    mesh.userData[INK_FLAG] = true;
+    return mesh;
+  };
+  const scene = new THREE.Scene(),
+    body = inked(),
+    { style } = screenInkStyle({ render: () => {} });
+  scene.add(body);
+  style.ink = false; // the Outlines setting off
+  style.render(scene, camera);
+  expect(body.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+  style.ink = true;
+  style.render(scene, camera);
+  expect(body.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}),
+    broken = new ToonStyle(
+      { render: () => {} },
+      {
+        screenInk: () => {
+          throw new Error('no pipeline');
+        },
+      },
+    ),
+    later = inked();
+  broken.render(new THREE.Scene(), camera); // the pass is given up
+  const world = new THREE.Scene();
+  world.add(later);
+  broken.render(world, camera);
+  expect(later.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+  warn.mockRestore();
+});
+
 test('with the ink pass, the frame is drawn through it, and by the renderer while outlines are off', () => {
   const scene = new THREE.Scene(),
     renderer = { render: vi.fn() },

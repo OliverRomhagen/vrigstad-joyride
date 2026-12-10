@@ -35,6 +35,8 @@ const START_TIMEOUT_MS = 8000;
 // what a GPU emulated in software calls itself: SwiftShader (Chrome's, which CI's smoke tests draw on), Mesa's llvmpipe and
 // softpipe, and Windows' Microsoft Basic Render Driver
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
+// what Chrome and Safari give as WebGL's plain renderer name, which says nothing of the GPU
+const MASKED_GPU_NAME = 'WebKit WebGL';
 
 export interface WebGPUStart {
   renderer: WebGPURenderer;
@@ -124,8 +126,8 @@ interface GpuAdapterInfo {
 /**
  * Whether the GPU is emulated in software: a fallback WebGPU adapter, or an adapter or WebGL context that names a software
  * renderer (SOFTWARE_GPU). WebGL's plain renderer name is read first: Firefox gives the real one there, and warns that
- * WEBGL_debug_renderer_info is deprecated. Only when it doesn't match is the unmasked name asked for (Chrome's plain one
- * says nothing). A browser that hides both, as Safari does, counts as a real GPU.
+ * WEBGL_debug_renderer_info is deprecated. Only when it is the masked name (MASKED_GPU_NAME, as Chrome's is) is the
+ * unmasked one asked for. A browser that hides both, as Safari does, counts as a real GPU.
  */
 export function isSoftwareGpu(
   gpu: GpuAdapterInfo | Pick<WebGL2RenderingContext, 'getExtension' | 'getParameter' | 'RENDERER'> | null | undefined,
@@ -133,7 +135,9 @@ export function isSoftwareGpu(
   if (!gpu) return false;
   if ('getParameter' in gpu) {
     const names = (name: unknown) => typeof name === 'string' && SOFTWARE_GPU.test(name);
-    if (names(gpu.getParameter(gpu.RENDERER))) return true;
+    const plain = gpu.getParameter(gpu.RENDERER);
+    if (names(plain)) return true;
+    if (plain !== MASKED_GPU_NAME) return false;
     const debug = gpu.getExtension('WEBGL_debug_renderer_info');
     return !!debug && names(gpu.getParameter(debug.UNMASKED_RENDERER_WEBGL));
   }

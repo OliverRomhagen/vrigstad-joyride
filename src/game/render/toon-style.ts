@@ -197,8 +197,10 @@ export class ToonStyle {
   private readonly unbakeableInk = new WeakSet<THREE.BufferGeometry>();
   /**
    * Writes what the ink pass reads off a drawn object: whether it covers what's behind it and its kind of ink; and bakes
-   * an inked mesh's ink edges into its geometry (bakeInkEdges), before the geometry is first drawn. Checked every frame,
-   * as a car's body is given a new geometry when it's resprayed. A geometry shared by a mesh with no floor and one with
+   * an inked mesh's ink edges into its geometry (bakeInkEdges), before the geometry is first drawn with ink. Checked
+   * every frame, as a car's body is given a new geometry when it's resprayed. Not baked while the ink isn't drawn (the
+   * Outlines setting off, or the pass given up), as the edges cost memory and a shader build; a mesh that shows then
+   * is baked on the first frame the ink is back. A geometry shared by a mesh with no floor and one with
    * gets the edges of whichever is drawn first.
    */
   private markForScreenInk(object: THREE.Object3D, flagged: boolean) {
@@ -216,7 +218,7 @@ export class ToonStyle {
       }
     }
     object.userData[INK_KIND_KEY] = kind;
-    if (kind !== InkKind.NONE) {
+    if (kind !== InkKind.NONE && this.inkOn && !this.screenInkFailed) {
       const { geometry, material } = object as THREE.Mesh;
       if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || this.unbakeableInk.has(geometry)) return;
       if (!bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })) {

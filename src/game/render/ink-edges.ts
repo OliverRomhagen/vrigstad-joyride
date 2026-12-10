@@ -139,6 +139,9 @@ export function bakeInkEdges(geometry: THREE.BufferGeometry, creaseDeg: number, 
   if (index) {
     // toNonIndexed keeps the corners in draw order, so the triangles, the groups and the draw range stay where they were
     const flat = geometry.toNonIndexed();
+    // frees the GPU buffers of the index and attributes about to be replaced, if it was drawn already: three frees only
+    // what a geometry holds when it's disposed, and builds the new ones on its next draw
+    geometry.dispose();
     geometry.setIndex(null);
     for (const name of Object.keys(flat.attributes)) geometry.setAttribute(name, flat.getAttribute(name));
     geometry.morphAttributes = flat.morphAttributes;

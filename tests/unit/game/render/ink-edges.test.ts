@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { bakeInkEdges, inkEdges } from '#game/render/ink-edges';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 
@@ -212,6 +212,20 @@ test('baked, each corner is a unit vector, but for the edges without ink, and th
   const before = edge.array.slice();
   bakeInkEdges(g, 34); // once only
   expect(g.getAttribute(INK_EDGE_ATTRIBUTE).array).toEqual(before);
+});
+
+test('baking an indexed geometry frees the buffers of what it replaces, and a non-indexed one keeps its own', () => {
+  const indexed = new THREE.BoxGeometry(),
+    disposed = vi.fn();
+  indexed.addEventListener('dispose', disposed);
+  bakeInkEdges(indexed, 34);
+  expect(disposed).toHaveBeenCalledOnce(); // three frees a drawn geometry's GPU buffers only on its dispose
+
+  const flat = new THREE.BoxGeometry().toNonIndexed(),
+    kept = vi.fn();
+  flat.addEventListener('dispose', kept);
+  bakeInkEdges(flat, 34);
+  expect(kept).not.toHaveBeenCalled(); // only an attribute is added; nothing is replaced
 });
 
 test('a geometry with morph targets or per-instance data is left unbaked, as making it non-indexed would break them', () => {
