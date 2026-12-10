@@ -48,6 +48,13 @@ bumpers and trim do, lamps, grilles, rims, beacons and glass don't. Coarse detai
 meshes do not cast additional shadows. The read-only game hook exposes the selected car's actual
 loading/fallback/detail and wheel state for tests.
 
+## Husqvarna 250 CR (not in the fleet yet)
+
+`husqvarna-250cr.glb` is a two-wheeler, so it is not in `VEHICLES`: the registry, the asset test and the car rules assume
+four wheels (`wheel_fl` … `wheel_rr`). It is built to the 1983 brochure (wheelbase 1480 mm, length 2180, seat 1100,
+clearance 360, 21"/18" wheels, 29° rake) by `python3 tools/vehicles/husqvarna_250cr.py`, which fails if the length or height
+drift more than 15 mm. Nodes: `body`, `steering` (turns about the axis in its extras) with `wheel_f` inside, `wheel_r`.
+
 ## Sources and regeneration
 
 All models: Axel Tidehorn, CC BY 4.0. Original generators: MIT, explicitly
