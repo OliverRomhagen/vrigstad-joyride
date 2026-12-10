@@ -1,0 +1,59 @@
+// A look from the character builder (#18) as a box person: the box person's plan with its head, hair, cap and legs
+// changed, the colours to paint it in, and how wide to draw it. The colours and shapes are placeholders, as the option
+// lists are, until the wardrobe (#137) and the village's posable people (#1025) bring the real ones. The default look is
+// the box person exactly, in the player's old yellow shirt and blue jeans.
+import { type Appearance, Bottom, Build, Face, Hair, Hat, Skin, Top } from '#game/sim/appearance';
+import {
+  BOX_PERSON,
+  type BodyBox,
+  BodyPartName,
+  type BodyPlan,
+  LookSlot,
+  type Paint,
+  partOf,
+  SKIN,
+} from './person-body';
+
+const SKINS: Record<Appearance['skin'], string> = {
+  [Skin.LIGHT]: '#f0cfb0',
+  [Skin.MEDIUM]: SKIN,
+  [Skin.DARK]: '#8d5a3b',
+};
+const TOPS: Record<Appearance['top'], string> = { [Top.TSHIRT]: '#f2c230', [Top.JACKET]: '#3d5a40' };
+const BOTTOMS: Record<Appearance['bottom'], string> = { [Bottom.JEANS]: '#2b3a55', [Bottom.SHORTS]: '#6b5a3a' };
+const HAIR_COLOUR = '#5a4632';
+/** How wide each build is drawn, as a share of the box person's width. */
+const WIDTHS: Record<Appearance['build'], number> = { [Build.SLIM]: 0.88, [Build.AVERAGE]: 1, [Build.BROAD]: 1.14 };
+
+const [TORSO, HEAD, HAIR_TOP] = partOf(BOX_PERSON, BodyPartName.BODY).boxes;
+const [LEG] = partOf(BOX_PERSON, BodyPartName.LEFT_LEG).boxes;
+// m, from the feet, facing −z: a longer, narrower head under the same hair; long hair hangs down the back of the head
+const LONG_HEAD: BodyBox = [0.25, 0.33, 0.27, 0, 1.59, 0, LookSlot.SKIN];
+const HAIR_BACK: BodyBox = [0.29, 0.34, 0.08, 0, 1.6, 0.13, LookSlot.HAIR];
+// a cap in the top's colour (a look has no slot of its own for it): its crown over the hair, its brim out over the face
+const CAP: readonly BodyBox[] = [
+  [0.31, 0.09, 0.31, 0, 1.85, 0, LookSlot.SHIRT],
+  [0.31, 0.03, 0.14, 0, 1.81, -0.2, LookSlot.SHIRT],
+];
+// shorts: the leg in its pants to above the knee, bare below; from the hip, as the leg's own box is
+const SHORTS_LEG: readonly BodyBox[] = [
+  [0.19, 0.35, 0.21, 0, -0.175, 0, LookSlot.PANTS],
+  [0.17, 0.45, 0.19, 0, -0.575, 0, LookSlot.SKIN],
+];
+
+/** The plan, paint and width that draw `look`. */
+export function lookBody(look: Appearance): { plan: BodyPlan; paint: Paint; widthK: number } {
+  const hair = look.hair === Hair.BALD ? [] : look.hair === Hair.LONG ? [HAIR_TOP, HAIR_BACK] : [HAIR_TOP],
+    body = [TORSO, look.face === Face.LONG ? LONG_HEAD : HEAD, ...hair, ...(look.hat === Hat.CAP ? CAP : [])],
+    leg = look.bottom === Bottom.SHORTS ? SHORTS_LEG : [LEG];
+  const plan = BOX_PERSON.map(part => {
+    if (part.name === BodyPartName.BODY) return { ...part, boxes: body };
+    if (part.name === BodyPartName.LEFT_LEG || part.name === BodyPartName.RIGHT_LEG) return { ...part, boxes: leg };
+    return part;
+  });
+  return {
+    plan,
+    paint: { shirt: TOPS[look.top], pants: BOTTOMS[look.bottom], hair: HAIR_COLOUR, skin: SKINS[look.skin] },
+    widthK: WIDTHS[look.build],
+  };
+}
