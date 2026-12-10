@@ -25,11 +25,11 @@ try {
     const merged = join(scratch, file);
     writeFileSync(merged, glb);
     const destination = join(output, basename(file));
-    // The redraws have dense curved glass and repeated wheels; bound the delivery cost without moving border vertices.
-    const quality =
-      file === 'xc70-civilian.glb' || file === 'xc70-police.glb'
-        ? ['-si', '0.5', '-se', '0.0005', '-slb', '-vp', '16', '-vn', '10', '-vpf']
-        : ['-noq'];
+    // The redraws have dense curved glass and repeated wheels, and the bike a dense tank, tyres and springs; bound the
+    // delivery cost without moving border vertices, which keeps the edges between materials (the tank's stripe). The
+    // bike's share is lower to fit the same 300 kB budget as a car.
+    const simplify = { 'xc70-civilian.glb': '0.5', 'xc70-police.glb': '0.5', 'husqvarna-250cr.glb': '0.4' }[file];
+    const quality = simplify ? ['-si', simplify, '-se', '0.0005', '-slb', '-vp', '16', '-vn', '10', '-vpf'] : ['-noq'];
     execFileSync(process.execPath, [cli, '-i', merged, '-o', destination, '-c', '-kn', '-km', ...quality], {
       stdio: 'inherit',
     });
