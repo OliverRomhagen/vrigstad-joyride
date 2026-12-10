@@ -390,6 +390,111 @@ def add_furniture(e, t, pt):
     return True
 
 
+# points of interest (#798): codes as src/world/data.ts PoiKind and PoiMatch
+PK_FUEL, PK_FOOD_SHOP, PK_SHOP, PK_PHARMACY, PK_RESTAURANT, PK_CAFE, PK_BANK, PK_POST, PK_LIBRARY = range(9)
+PK_SCHOOL, PK_HEALTH, PK_LODGING, PK_CULTURE, PK_CIVIC, PK_WORSHIP, PK_SERVICE, PK_STATION = range(9, 17)
+PM_SAME, PM_INSIDE, PM_NEAR = 1, 2, 3
+POI_AMENITY = {
+    'fuel': PK_FUEL, 'pharmacy': PK_PHARMACY, 'restaurant': PK_RESTAURANT, 'fast_food': PK_RESTAURANT, 'pub': PK_RESTAURANT,
+    'bar': PK_RESTAURANT, 'food_court': PK_RESTAURANT, 'cafe': PK_CAFE, 'ice_cream': PK_CAFE, 'bank': PK_BANK, 'atm': PK_BANK,
+    'post_office': PK_POST, 'library': PK_LIBRARY, 'school': PK_SCHOOL, 'kindergarten': PK_SCHOOL, 'college': PK_SCHOOL,
+    'university': PK_SCHOOL, 'townhall': PK_CIVIC, 'community_centre': PK_CIVIC, 'police': PK_CIVIC, 'fire_station': PK_CIVIC,
+    'social_facility': PK_CIVIC, 'marketplace': PK_CIVIC, 'clinic': PK_HEALTH, 'doctors': PK_HEALTH, 'dentist': PK_HEALTH,
+    'hospital': PK_HEALTH, 'veterinary': PK_HEALTH, 'place_of_worship': PK_WORSHIP, 'theatre': PK_CULTURE, 'cinema': PK_CULTURE,
+    'arts_centre': PK_CULTURE, 'car_wash': PK_SERVICE}
+POI_TOURISM = {
+    'hotel': PK_LODGING, 'motel': PK_LODGING, 'guest_house': PK_LODGING, 'hostel': PK_LODGING, 'chalet': PK_LODGING,
+    'apartment': PK_LODGING, 'camp_site': PK_LODGING, 'caravan_site': PK_LODGING, 'museum': PK_CULTURE, 'gallery': PK_CULTURE,
+    'attraction': PK_CULTURE, 'viewpoint': PK_CULTURE, 'information': PK_CULTURE}
+POI_FOOD_SHOPS = {'supermarket', 'convenience', 'greengrocer', 'butcher', 'bakery', 'deli', 'kiosk', 'confectionery', 'farm', 'pastry', 'seafood'}
+POI_KEEP_TAGS = ('addr:street', 'addr:housenumber', 'cuisine', 'opening_hours', 'building')   # the rest of the tags stay in data/raw/
+# tag keys tried in this order: a petrol station mapped as amenity=fuel + shop=convenience is a fuel station
+POI_KEYS = ('amenity', 'shop', 'healthcare', 'tourism', 'craft', 'office', 'railway')
+POI_NEAR_M = 8            # a node this close to one building, and no other, is taken to belong to it
+POI_NEAR_GAP_M = 4        # ... when the next building is at least this much farther: else it is ambiguous and stays unmatched
+POI_NEAR_MIN_M2 = 25      # a shed or a carport is never the fallback's answer
+POI_DUPLICATE_M = 40      # the same name and kind this close is one business mapped twice
+
+
+def poi_class(t):
+    """(kind, primary key, subtype) of a tagged element, or None when it is not a business, service or destination."""
+    for key in POI_KEYS:
+        v = t.get(key)
+        if v is None: continue
+        if key == 'amenity' and v in POI_AMENITY: return POI_AMENITY[v], key, v
+        if key == 'shop' and v != 'no': return (PK_FOOD_SHOP if v in POI_FOOD_SHOPS else PK_SHOP), key, v
+        if key == 'healthcare': return PK_HEALTH, key, v
+        if key == 'tourism' and v in POI_TOURISM: return POI_TOURISM[v], key, v
+        if key in ('craft', 'office'): return PK_SERVICE, key, v
+        if key == 'railway' and v == 'station': return PK_STATION, key, v
+    return None
+
+
+def add_poi(e, t, pt):
+    c = poi_class(t)
+    if c is None or 'highway' in t: return
+    if not inside(pt): report['pois outside the world'] += 1; return
+    p = {'i': e['id'], 'k': c[0], 's': c[2], 'x': round(pt[0], 1), 'z': round(pt[1], 1)}
+    if e['type'] != 'node': p['e'] = e['type'][0]
+    for f, tag in (('n', 'name'), ('br', 'brand'), ('op', 'operator')):
+        if t.get(tag): p[f] = t[tag]
+    extra = {k: t[k] for k in POI_KEEP_TAGS if k in t}
+    if extra: p['t'] = extra
+    pois.append(p)
+
+
+def dist_to_ring(ring, pt):
+    best = math.inf
+    for i in range(len(ring)):
+        (ax, az), (bx, bz) = ring[i - 1], ring[i]
+        dx, dz = bx - ax, bz - az
+        u = 0 if dx == dz == 0 else max(0, min(1, ((pt[0] - ax) * dx + (pt[1] - az) * dz) / (dx * dx + dz * dz)))
+        best = min(best, math.hypot(pt[0] - ax - u * dx, pt[1] - az - u * dz))
+    return best
+
+
+def poi_name_key(p):
+    return re.sub(r'[\W_]+', '', (p.get('n') or '').lower())
+
+
+def match_pois(pois, buildings, building_of_way):
+    """Sets p['b'] (index in buildings) and p['m'] (PM_*) on each POI that belongs to a building; the rest stay as they are.
+    Same OSM element first, then the smallest footprint a node is inside, then the one building a node is clearly nearest to."""
+    rings = [list(zip(b['p'][::2], b['p'][1::2])) for b in buildings]
+    areas = [area(r) for r in rings]
+    eligible = [i for i, b in enumerate(buildings) if 's' not in b]   # the church's tower is part of the church
+    for p in pois:
+        if p.get('e') == 'w':
+            bi = building_of_way.get(p['i'])
+            if bi is not None:
+                p['b'], p['m'] = bi, PM_SAME
+                p['x'], p['z'] = (round(v, 1) for v in area_centroid(rings[bi]))
+            continue   # an area that isn't a building (a market square, a camp site) is not pinned to one
+        pt = (p['x'], p['z'])
+        inside_of = [i for i in eligible if point_in(rings[i], pt)]
+        if inside_of:
+            p['b'], p['m'] = min(inside_of, key=lambda i: (areas[i], i)), PM_INSIDE
+            continue
+        near = sorted((dist_to_ring(rings[i], pt), i) for i in eligible if areas[i] >= POI_NEAR_MIN_M2)
+        near = [n for n in near if n[0] <= POI_NEAR_M + POI_NEAR_GAP_M]
+        if near and near[0][0] <= POI_NEAR_M and (len(near) == 1 or near[1][0] - near[0][0] >= POI_NEAR_GAP_M):
+            p['b'], p['m'] = near[0][1], PM_NEAR
+
+
+def drop_duplicate_pois(pois):
+    """One business mapped as several elements (a node in a building and the building itself): keep the one that is
+    tied to a building, then the way, then the lowest id."""
+    def rank(p): return ('b' not in p, p.get('e') != 'w', p['i'])
+    kept = []
+    for p in sorted(pois, key=rank):
+        n = poi_name_key(p)
+        twin = any(q['k'] == p['k'] and math.hypot(q['x'] - p['x'], q['z'] - p['z']) <= (POI_DUPLICATE_M if n else 3)
+                   and poi_name_key(q) == n and (n or q['s'] == p['s']) for q in kept)
+        if twin: report['duplicate pois'] += 1
+        else: kept.append(p)
+    return kept
+
+
 # ---------- features ----------
 d = json.load(open(data_dir + '/osm.json'))
 seen, elements, skipped = set(), [], collections.Counter()
@@ -439,6 +544,7 @@ if os.environ.get('BUILDING_SHIFT'):   # the unit tests' own table, as JSON, so 
 shifted = set()   # BUILDING_SHIFT ways kept as buildings
 buildings, roads, water, waterways, land, labels = [], [], [], [], [], {}
 parking_areas, parking_spaces, crossings, kerbs, trees, furniture = [], [], [], [], [], []
+pois, building_of_way = [], {}
 road_nodes = []              # per road: the OSM node id of each kept vertex, None where clipping made the vertex
 report = collections.Counter()
 nodes_by_id = {}             # crossing and kerb nodes, matched to road vertices once every road is in
@@ -495,6 +601,7 @@ for e in elements:
     if e['type'] == 'node':
         pt = proj(e['lat'], e['lon'])
         add_furniture(e, t, pt)   # and on: a bus stop can carry kerb=raised too
+        add_poi(e, t, pt)
         if not inside(pt): continue
         if t.get('natural') == 'tree': trees.append(pt)
         if t.get('amenity') == 'parking_space': report['parking space nodes'] += 1
@@ -514,6 +621,7 @@ for e in elements:
         continue
     pts = geom(e)
     ring = closed_ring(pts)
+    if e['type'] == 'way' and 'highway' not in t: add_poi(e, t, centroid(ring) if ring else point_along(pts, length(pts) / 2))
     if (furniture_code(t) is not None or t.get('leisure') == 'picnic_table') and 'highway' not in t and 'building' not in t:
         add_furniture(e, t, centroid(ring) if ring else point_along(pts, length(pts) / 2))   # a way-mapped bench or bin: its middle
         continue
@@ -556,6 +664,7 @@ for e in elements:
         g = gable(walls)
         if g: b['g'] = g
         buildings.append(b)
+        building_of_way[e['id']] = len(buildings) - 1
         if tower:
             buildings.append({'p': flat(tower), 'h': 25, 'k': 1, 's': 13})   # s = spire height
         if name: add_label(name, centroid(ring), 'p', a)
@@ -655,6 +764,9 @@ if parking_spaces: out['ps'] = parking_spaces
 if crossings: out['x'] = crossings
 if kerbs: out['kb'] = kerbs
 if trees: out['t'] = flat(trees)
+match_pois(pois, buildings, building_of_way)
+pois = drop_duplicate_pois(pois)
+if pois: out['poi'] = sorted(pois, key=lambda p: (p['k'], p.get('e', 'n'), p['i']))
 if furniture: out['fu'] = sorted(furniture, key=lambda f: (f['k'], f.get('e', 'n'), f['i']))
 # Label order is draw priority on the map: these first, the rest as found.
 order = ['Vrigstad Kyrka', 'Torget', 'Vrigstad Värdshus', 'Slättsjön', 'Lundholmssjön', 'Vrigstadsån']
@@ -731,6 +843,13 @@ print(f'bridges: {len(br)} pieces ' + ', '.join(f"{r['i']} (class {r['c']}, {rou
 print(f'bridges over the raceway, kept on the ground: {report["bridges over the raceway, kept on the ground"]}')
 print('one-way carriageways: ' + ', '.join(f"{r['i']} ({r['ow']:+d})" for r in carriage if 'ow' in r))
 print(f'carriageway surface tags: {sum(v for k, v in surf.items() if k)} of {len(carriage)} pieces')
+
+# ---------- points of interest coverage (#798) ----------
+print('\n## Points of interest (OSM, in the world square)')
+for p in sorted(pois, key=lambda p: (p['k'], p['i'])):
+    near = f' {round(min(dist_to_ring(list(zip(buildings[p["b"]]["p"][::2], buildings[p["b"]]["p"][1::2])), (p["x"], p["z"])), 99), 1)} m' if p.get('m') == PM_NEAR else ''
+    print(f'  kind {p["k"]:2} {p["s"]:14} {p.get("n", "-"):32} {p.get("e", "n")}{p["i"]:<12} ' + (f'building {p["b"]} (match {p["m"]}{near})' if 'b' in p else 'unmatched'))
+print(f'{len(pois)} pois, {sum("b" in p for p in pois)} matched, {report["duplicate pois"]} duplicates dropped, {report["pois outside the world"]} outside the world')
 
 # ---------- street furniture coverage (#144; tools/furniture-report.ts adds what the game generates) ----------
 print('\n## Street furniture coverage (OSM, in the world square)')

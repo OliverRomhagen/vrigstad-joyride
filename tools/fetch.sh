@@ -29,6 +29,13 @@ cat > query.txt <<Q
  node["highway"="bus_stop"]($BBOX);
  nwr["leisure"="picnic_table"]($BBOX);
  node["man_made"="street_cabinet"]($BBOX);
+ nw["shop"]($BBOX);
+ nw["amenity"~"^(fuel|pharmacy|restaurant|cafe|fast_food|pub|bar|ice_cream|food_court|bank|atm|post_office|library|school|kindergarten|college|university|townhall|community_centre|police|fire_station|clinic|doctors|dentist|hospital|veterinary|place_of_worship|social_facility|car_wash|marketplace|theatre|cinema|arts_centre)$"]($BBOX);
+ nw["tourism"~"^(hotel|motel|guest_house|hostel|museum|gallery|attraction|viewpoint|camp_site|caravan_site|information|chalet|apartment)$"]($BBOX);
+ nw["healthcare"]($BBOX);
+ nw["craft"]($BBOX);
+ nw["office"]($BBOX);
+ nw["railway"="station"]($BBOX);
 );
 out geom;
 Q

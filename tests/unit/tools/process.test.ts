@@ -9,6 +9,8 @@ import {
   Kerb,
   ParkingKind,
   ParkingOrientation,
+  PoiKind,
+  PoiMatch,
   RoadUse,
   SideState,
   StreetParking,
@@ -361,5 +363,133 @@ describe('tools/process.py streetscape data', () => {
 
   it('keeps trees inside the world and samples tree rows every 8 m', () => {
     expect(out.t).toEqual([60, 60, 100, 100, 108, 100, 116, 100]);
+  });
+});
+
+describe('tools/process.py points of interest', () => {
+  const b = (id: number, x: number, z: number, size = 20, tags: Record<string, string> = {}) =>
+    way(id, ring(x, z, size, size), { building: 'yes', ...tags });
+  const poiWorld = [
+    way(48762655, church, { building: 'church' }),
+    b(1, 500, 500), // two businesses in one building
+    b(2, 540, 500), // a node 12 m off its wall: too far
+    b(3, 500, 560, 20, { shop: 'supermarket', name: 'Testlivs', brand: 'Testkedjan' }), // the building is the shop
+    b(4, 600, 500), // 3 m from a node that is 3 m from b5 as well
+    b(5, 626, 500),
+    b(6, 700, 500, 3), // a shed: never the fallback's answer
+    b(7, 800, 500), // a node 5 m off its wall: the only building near
+    b(8, 900, 500, 20, { amenity: 'pharmacy', name: 'Apotek Test' }), // also mapped as a node inside
+    b(9, 1000, 500, 20, { shop: 'bakery' }), // an unnamed shop way
+    b(10, 1100, 500), // a node inside two overlapping footprints
+    b(11, 1105, 505, 5),
+    node(101, 505, 505, { amenity: 'pharmacy', name: 'Apotek Ett' }),
+    node(102, 510, 510, {
+      amenity: 'cafe',
+      name: 'Kafé Ett',
+      cuisine: 'coffee_shop',
+      'addr:street': 'Gatan',
+      ref: 'x',
+    }),
+    node(103, 572, 510, { shop: 'hairdresser', name: 'Frisör Långt' }),
+    node(104, 623, 510, { shop: 'florist', name: 'Blommor Mitt' }),
+    node(105, 706, 502, { shop: 'bakery', name: 'Bageri Skjul' }),
+    node(106, 810, 525, { shop: 'florist', name: 'Blommor Nära' }),
+    node(107, 910, 510, { amenity: 'pharmacy', name: 'apotek  test' }), // the same business as way 8
+    node(108, 1400, 1000, {
+      amenity: 'fuel',
+      shop: 'convenience',
+      name: 'Bensinen',
+      brand: 'Märket',
+      operator: 'Bolaget',
+    }),
+    node(109, 1110, 510, { amenity: 'restaurant', name: 'Mat Små' }),
+    node(110, 1107, 507, { amenity: 'restaurant', name: 'Mat Stora' }),
+    node(111, 300, 300, { amenity: 'bench' }), // furniture, not a POI
+    node(112, 310, 300, { amenity: 'parking' }),
+    node(113, 5000, 0, { shop: 'supermarket', name: 'Utanför' }), // outside the world
+    node(114, 520, 520, { shop: 'no' }),
+    node(115, 530, 500, { craft: 'carpenter', name: 'Snickeri', phone: '1' }),
+    node(116, 1000, 520, { shop: 'bakery', name: 'Bageri Nod' }),
+    way(117, ring(1200, 500, 30, 30), { amenity: 'marketplace', name: 'Torgplatsen' }),
+  ];
+  let w: WorldData;
+  let poiLog = '';
+  beforeAll(() => {
+    ({ out: w, log: poiLog } = runProcess(poiWorld, {}));
+  });
+  const poi = (i: number, e?: 'w') => w.poi?.find(p => p.i === i && p.e === e);
+  const buildingIndex = (id: number) => {
+    // a building's index is its order in the data: find it by its corner
+    const x = { 1: 500, 2: 540, 3: 500, 4: 600, 5: 626, 6: 700, 7: 800, 8: 900, 9: 1000, 10: 1100, 11: 1105 }[id as 1];
+    const z = { 3: 560, 11: 505 }[id as 3] ?? 500;
+    return w.b.findIndex(bb => bb.p[0] === x && bb.p[1] === z);
+  };
+
+  it('extracts nodes and ways with their metadata', () => {
+    expect(poi(108)).toMatchObject({ k: PoiKind.FUEL, s: 'fuel', n: 'Bensinen', br: 'Märket', op: 'Bolaget' });
+    expect(poi(102)).toMatchObject({ k: PoiKind.CAFE, t: { cuisine: 'coffee_shop', 'addr:street': 'Gatan' } });
+    expect(poi(102)?.t).not.toHaveProperty('ref');
+    expect(poi(3, 'w')).toMatchObject({ k: PoiKind.FOOD_SHOP, s: 'supermarket', n: 'Testlivs', br: 'Testkedjan' });
+    expect(poi(115)).toMatchObject({ k: PoiKind.SERVICE, s: 'carpenter' });
+  });
+
+  it('leaves out furniture, parking, shop=no and what is outside the world', () => {
+    expect(w.poi?.map(p => p.i)).not.toContain(111);
+    for (const i of [112, 113, 114]) expect(poi(i)).toBeUndefined();
+  });
+
+  it('ties a way that is a building to its own building', () => {
+    const p = poi(3, 'w');
+    expect(p).toMatchObject({ b: buildingIndex(3), m: PoiMatch.SAME_ELEMENT, x: 510, z: 570 });
+  });
+
+  it('ties a node to the footprint it is inside, several to one building', () => {
+    expect(poi(101)).toMatchObject({ b: buildingIndex(1), m: PoiMatch.INSIDE });
+    expect(poi(102)).toMatchObject({ b: buildingIndex(1), m: PoiMatch.INSIDE });
+  });
+
+  it('takes the smallest footprint when footprints overlap', () => {
+    expect(poi(109)?.b).toBe(buildingIndex(10)); // (1110, 510) is outside the 5 m building (1105..1110)
+    expect(poi(110)?.b).toBe(buildingIndex(11));
+  });
+
+  it('falls back to the one clearly nearest building within a few metres', () => {
+    expect(poi(106)).toMatchObject({ b: buildingIndex(7), m: PoiMatch.NEAREST }); // 5 m south of the wall
+  });
+
+  it('does not match a node that is too far, ambiguous, or nearest to a shed', () => {
+    expect(poi(103)?.b).toBeUndefined(); // 12 m from b2's east wall
+    expect(poi(104)?.b).toBeUndefined(); // 3 m from b4 and 3 m from b5
+    expect(poi(105)?.b).toBeUndefined(); // only a 9 m2 shed is near
+  });
+
+  it('keeps unmatched POIs, and areas that are not buildings, in the data', () => {
+    expect(poi(103)).toMatchObject({ k: PoiKind.SHOP, x: 572, z: 510 });
+    expect(poi(108)?.b).toBeUndefined();
+    expect(poi(117, 'w')).toMatchObject({ k: PoiKind.CIVIC, s: 'marketplace' });
+    expect(poi(117, 'w')?.b).toBeUndefined();
+  });
+
+  it('keeps one of a business mapped as a building and as a node', () => {
+    expect(poi(8, 'w')).toMatchObject({ m: PoiMatch.SAME_ELEMENT });
+    expect(poi(107)).toBeUndefined();
+    expect(poiLog).toMatch(/1 duplicates dropped/);
+  });
+
+  it('keeps an unnamed shop in a building that has a named one of its kind nearby apart', () => {
+    expect(poi(9, 'w')).toBeDefined();
+    expect(poi(116)).toBeDefined(); // another name, so another business
+  });
+
+  it('sorts by kind, element type and id', () => {
+    const keys = (w.poi ?? []).map(p => [p.k, p.e ?? 'n', p.i]);
+    expect(keys).toEqual(
+      [...keys].sort(
+        (a, b) =>
+          (a[0] as number) - (b[0] as number) ||
+          String(a[1]).localeCompare(String(b[1])) ||
+          (a[2] as number) - (b[2] as number),
+      ),
+    );
   });
 });
