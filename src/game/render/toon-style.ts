@@ -355,8 +355,9 @@ export class ToonStyle {
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     try {
       scene.matrixWorldAutoUpdate = false;
-      this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
+      // the pass first, so a pass that fails to build is given up before the walk would bake for it
       const screenInk = this.inkOn ? this.screenInkFor(scene, camera) : null;
+      this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
       if (!screenInk || !this.drewScreenInk(screenInk)) this.renderer.render(scene, camera);
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;

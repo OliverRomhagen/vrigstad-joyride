@@ -770,10 +770,9 @@ test('with the ink pass, nothing is baked while the ink is not drawn, and a mesh
       },
     ),
     later = inked();
-  broken.render(new THREE.Scene(), camera); // the pass is given up
   const world = new THREE.Scene();
   world.add(later);
-  broken.render(world, camera);
+  broken.render(world, camera); // the pass is given up on its first frame, before the walk would bake
   expect(later.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
   warn.mockRestore();
 });

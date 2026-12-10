@@ -153,15 +153,15 @@ export function screenInk(
     coarse = false,
     mapping,
     overlays = [],
-    software = false,
-  }: { coarse?: boolean; mapping: THREE.ToneMapping; overlays?: readonly THREE.Object3D[]; software?: boolean },
+    softwareGpu = false,
+  }: { coarse?: boolean; mapping: THREE.ToneMapping; overlays?: readonly THREE.Object3D[]; softwareGpu?: boolean },
 ): ScreenInk {
   // multisampled as the renderer's canvas is (wantsMsaa): below 2x, without it thin parts such as the window frames break up
   // into dots; at 2x and up it isn't needed, and at 1280x720 by 2 it made the pass about 3 ms a frame. three resolves
   // the targets before the pass over the screen reads them (WebGPU, checked on an M3). Not on a GPU emulated in software
-  // (`software`, the smoke tests' SwiftShader): there the multisampled pass made the start about 4 s slower and each frame
+  // (`softwareGpu`, the smoke tests' SwiftShader): there the multisampled pass made the start about 4 s slower and each frame
   // nearly twice as long (#1213), which the dots aren't worth
-  const multisampled = !software && wantsMsaa(renderer.getPixelRatio());
+  const multisampled = !softwareGpu && wantsMsaa(renderer.getPixelRatio());
   const scenePass = pass(scene, camera, { samples: multisampled ? 4 : 0 });
   const covers: N = userData(INK_COVERS_KEY, 'float');
   const kind: N = userData(INK_KIND_KEY, 'float');

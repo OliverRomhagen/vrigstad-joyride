@@ -44,7 +44,7 @@ export interface WebGPUStart {
   portInk: typeof inkNodeMaterial;
   backend: GpuBackend;
   /** the GPU is emulated in software (isSoftwareGpu), where a multisampled pass costs seconds (#1213) */
-  software: boolean;
+  softwareGpu: boolean;
   maxAnisotropy: number;
   maxTextureSize: number;
   /** the part of `renderer.info` the dev overlay reads, in WebGLRenderer's shape: WebGPU's `calls` counts renders, not draws */
@@ -166,7 +166,7 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
   const maxTextureSize = isWebGPU
     ? (backend.device?.limits.maxTextureDimension2D ?? 8192)
     : (backend.gl?.getParameter(backend.gl.MAX_TEXTURE_SIZE) ?? 4096);
-  const software = isWebGPU ? isSoftwareGpu(backend.device?.adapterInfo) : isSoftwareGpu(backend.gl ?? null);
+  const softwareGpu = isWebGPU ? isSoftwareGpu(backend.device?.adapterInfo) : isSoftwareGpu(backend.gl ?? null);
   const { info } = renderer;
   // the tone mapping the materials apply themselves, once port has taken it over from the renderer
   let mapping: THREE.ToneMapping = renderer.toneMapping;
@@ -174,7 +174,7 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
     renderer,
     portInk: inkNodeMaterial,
     backend: isWebGPU ? GpuBackend.WEBGPU : GpuBackend.WEBGL2,
-    software,
+    softwareGpu,
     maxAnisotropy: renderer.getMaxAnisotropy(),
     maxTextureSize,
     clipGroup,
