@@ -3,7 +3,7 @@
 // it puts in context for the controls below (./context.ts); a setting the game reads only at load offers a reload
 // once it's changed.
 import RotateCw from '@lucide/svelte/icons/rotate-cw';
-import { SETTING_GROUPS, SETTINGS, type Settings } from '../settings.svelte';
+import { SETTING_GROUPS, SETTINGS, type Settings } from '#game/settings.svelte';
 import { setSettings } from './context';
 import SettingControl from './SettingControl.svelte';
 

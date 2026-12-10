@@ -1,11 +1,13 @@
 // Runs Rapier's world (src/game/rapier-lab.ts) on the game's loop: what moves in each fixed step, and what once a frame.
 import type { CarBody } from './car-body';
-import type { PersonBody, PhysicsWorld } from './physics-world';
+import { PHYSICS } from './physics-tunables';
+import { type PersonBody, type PhysicsWorld, speedAfterPushBack } from './physics-world';
 import { MOVING_TARGETS, type MoverPose, moverPose } from './shooting-range';
 
 /** What runRapierWorld reads from the game, each step, and how it joins the game's loop. */
 export interface RapierRunDeps {
-  cars: readonly CarBody[];
+  /** `v`, each car's speed (m/s), is slowed by what it knocks over */
+  cars: readonly (CarBody & { v: number })[];
   /** the pedestrians, with ?lab=pickadoll: the ones near the player join the world, for shots to hit. Null without */
   people: readonly PersonBody[] | null;
   player: { x: number; z: number };
@@ -29,7 +31,7 @@ export interface RapierRunDeps {
  */
 export function runRapierWorld(
   g: RapierRunDeps,
-  world: Pick<PhysicsWorld, 'follow' | 'followPeople' | 'moveStanding' | 'step' | 'buildRaisedGround'>,
+  world: Pick<PhysicsWorld, 'follow' | 'followPeople' | 'moveStanding' | 'step' | 'takePushBack' | 'buildRaisedGround'>,
   movers: readonly number[],
   /** draws the knocked props, as far as the frame is into the next step (0 to 1) */
   draw: (alpha: number) => void,
@@ -62,6 +64,9 @@ export function runRapierWorld(
         world.moveStanding(movers[k], at.x, g.groundAt(at.x, at.z), at.z, at.rotationY);
       }
       world.step(now);
+      // Rapier moves the cars as the game says and can't push them back, so a car feels what it hit only here, in the
+      // same step: a heavy prop takes a good part of its speed, a mailbox next to none
+      for (const car of g.cars) car.v = speedAfterPushBack(car.v, world.takePushBack(car), PHYSICS.CAR_MASS_KG);
     } catch (err) {
       fail(err);
     }

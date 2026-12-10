@@ -2,14 +2,20 @@
 // silhouettes, at three levels of detail. Every level is built on the same lobes (centres and radii), so a switch
 // changes detail, not shape. Opaque, with vertex colours that darken the inside and the bottom of a crown and normals
 // bent towards the crown's middle, so the light and the cel-shaded bands read one crown, not a pile of balls.
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { hash01 } from '../random';
-import { TreeArchetype } from '../vegetation';
-import { VegetationColour } from '../vegetation-palette';
+import { hash01 } from '#world/random';
+import { TreeArchetype } from '#world/vegetation';
+import { VegetationColour } from '#world/vegetation-palette';
 
 export const DetailLevel = { NEAR: 0, MEDIUM: 1, FAR: 2 } as const;
 export type DetailLevel = (typeof DetailLevel)[keyof typeof DetailLevel];
+
+/** The level a name gives, in any case (`?lod=near` lists them in lower case), or undefined for no name or an unknown one. */
+export function detailLevelNamed(name: string | null): DetailLevel | undefined {
+  const key = name?.toUpperCase() ?? '';
+  return Object.hasOwn(DetailLevel, key) ? DetailLevel[key as keyof typeof DetailLevel] : undefined;
+}
 
 /** One rounded mass of leaves, in model space at scale 1, y up from the ground (m). */
 export interface Lobe {

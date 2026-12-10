@@ -7,7 +7,10 @@ import { VehicleVisuals } from '../../../src/game/render/vehicle-visuals';
 import { WORKSHOP_PAINTS } from '../../../src/game/sim/paint-jobs';
 import '../../../src/world/three-legacy';
 
-const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const parser = new GLTFLoader()
+  .setMeshoptDecoder(MeshoptDecoder)
+  // the tractor's paint is a JPEG, which Node can't decode: these tests read the nodes and geometry, not the textures
+  .register(() => ({ name: 'no-textures', loadTexture: () => Promise.resolve(new THREE.Texture()) }));
 async function parse(url: string) {
   return parser.parseAsync(new Uint8Array(readFileSync('src/public/' + url)).buffer, '');
 }
@@ -132,6 +135,19 @@ test('wheel travel, reverse steering and teleport reset use rendered motion', as
   expect(assets.state(c)!.wheels[0].spin).toBe(spin);
 });
 
+test('the tractor keeps its baked paint, and its small front wheels turn faster than its big rear ones', async () => {
+  const assets = new VehicleVisuals(false),
+    c = car();
+  assets.attach(c, 'jd6820', c.fallback, '#b5302a');
+  assets.update(focus, 0.4);
+  await settle(assets, [c]);
+  expect(mesh(c.mesh, 'body').material.color.equals(new THREE.Color(1, 1, 1))).toBe(true);
+  c.z -= 1;
+  assets.sync(c);
+  const [front, , rear] = assets.state(c)!.wheels;
+  expect(front!.spin).toBeCloseTo(-1 / 0.6705);
+  expect(rear!.spin).toBeCloseTo(-1 / 0.868);
+});
 test('police retain authored paint and their real beacon meshes flash', async () => {
   const assets = new VehicleVisuals(false),
     c = car();

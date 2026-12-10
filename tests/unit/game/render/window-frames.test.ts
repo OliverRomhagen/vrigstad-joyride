@@ -8,7 +8,7 @@ import {
   WINDOW_TILE_M,
   WindowFrames,
   windowRun,
-} from '../../../../src/game/render/window-frames';
+} from '#game/render/window-frames';
 
 /** Windows 1 m wide and 1.25 m tall facing south, one per x along z = 0, as addBuildings records them. */
 function placements(...xs: number[]) {

@@ -8,9 +8,17 @@ import { Heightfield } from '../../../../src/world/heightfield';
 import { makeRnd } from '../../../../src/world/random';
 import { makeWorld, square } from '../../world/fixture';
 
-// Node has no canvas: the textures get one that ignores what's drawn on it.
+// Node has no canvas: the textures get one that ignores what's drawn on it, and reads back as transparent.
 vi.hoisted(() => {
-  const ctx = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+  const ctx = new Proxy(
+    {},
+    {
+      get: (_t, name) =>
+        name === 'getImageData'
+          ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
+          : () => ({ addColorStop() {} }),
+    },
+  );
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
 });
 

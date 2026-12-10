@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { RoadClass, WaterwayKind } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { layoutShore, STRETCH_M } from '../../../src/world/shore';
-import { WaterBodies } from '../../../src/world/water-shapes';
+import { RoadClass, WaterwayKind } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { layoutShore, STRETCH_M } from '#world/shore';
+import { WaterBodies } from '#world/water-shapes';
 import { makeValley, square } from './fixture';
 
 const RIVER = { k: WaterwayKind.RIVER, p: [-180, 0, 180, 0] };

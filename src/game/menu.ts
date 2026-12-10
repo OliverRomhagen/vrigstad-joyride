@@ -1,7 +1,7 @@
 // The menu plate: small menus on one plate over the game (the kiosk's one lucka, a cat, your pets, naming a pet).
 // Number keys / Esc, or tap; walking away closes it. DOM over the canvas.
 // Moved from src/game/main.ts (#177); main.ts passes in what the plate reads from the rest of the game.
-import type { Input } from './input';
+import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import type { MenuItem, Pet } from './pets';
 
 // The plate's keys, as KeyboardEvent.code: a number picks an option, Enter saves, Esc closes, and P opens your pets
@@ -10,33 +10,39 @@ const NUMBER_KEY = /^(?:Digit|Numpad)([1-9])$/,
   CLOSE_KEY = 'Escape',
   PETS_KEY = 'KeyP';
 /** Whether the menus use this key, with a menu open or not: Input then refuses it to a module's control. */
-export const menuOwnsKey = (code: string) =>
-  NUMBER_KEY.test(code) || OK_KEYS.includes(code) || code === CLOSE_KEY || code === PETS_KEY;
+export const menuOwnsKey = (code: string) => OK_KEYS.includes(code) || code === CLOSE_KEY || code === PETS_KEY;
+/** Whether the menus use this key only while one is open: the number keys, which a control that ignores repeats may share. */
+export const menuSharesKey = (code: string) => NUMBER_KEY.test(code);
 
 /** What the menu plate reads from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface MenuPlateDeps {
   kmenu: HTMLElement; // the plate
   canvas: Pick<HTMLElement, 'focus'>; // focus goes back to the game after a tapped choice
-  doc: Pick<Document, 'exitPointerLock' | 'createElement'>;
-  readonly input: Pick<Input, 'locked' | 'lockMouse'>;
+  doc: Pick<Document, 'createElement'>;
+  panels: Pick<Panels, 'register' | 'open' | 'close'>; // frees the cursor while a menu is open, and closes the dev console
   readonly hasPets: boolean; // P opens your pets only once you have one
   openPets: () => void;
   toast: (msg: string, secs?: number) => void;
-  readonly consoleRelock: boolean; // the dev console freed the cursor and takes it back on close: a menu opened over it takes that over
-  closeConsole: () => void;
 }
 
 /** The one menu that can be open at a time: what it shows, what a choice does, and what keeps it open. */
 export class MenuPlate {
   private readonly g: MenuPlateDeps;
-  private relock = false; // a menu needs the cursor: free it while the menu is open, and take it back after
   private menuPick: ((k: string) => void) | null = null; // what a choice does
   private menuStay: (() => boolean) | null = null; // what keeps the menu open (checked 4 times a second; none: stays open)
   private nameIn: HTMLInputElement | null = null;
+  private downInName = new Set<string>(); // keys that went down in the name field: only their repeats type there
   private kind: string | null = null;
 
   constructor(g: MenuPlateDeps) {
     this.g = g;
+    g.panels.register({
+      id: PanelId.MENU_PLATE,
+      kind: PanelKind.SCREEN,
+      needsCursor: true,
+      takeKey: this.menuKey,
+      close: this.closeMenu,
+    });
     g.kmenu.addEventListener('click', e => {
       const b = (e.target as Element).closest('button');
       if (b) {
@@ -59,7 +65,7 @@ export class MenuPlate {
     pick: (k: string) => void,
     stay: (() => boolean) | null = null,
   ) => {
-    const { kmenu, input, doc } = this.g;
+    const { kmenu, panels } = this.g;
     this.nameIn = null;
     kmenu.innerHTML =
       '<p id="kmenu-t">' +
@@ -80,22 +86,15 @@ export class MenuPlate {
     this.kind = kind;
     this.menuPick = pick;
     this.menuStay = stay;
-    if (kmenu.hidden) {
-      this.relock = input.locked() || this.g.consoleRelock;
-      if (input.locked()) doc.exitPointerLock();
-    }
     kmenu.hidden = false;
-    this.g.closeConsole(); // after the plate shows, so the console doesn't take the cursor back
+    panels.open(PanelId.MENU_PLATE); // closes the dev console, and keeps the cursor it freed
   };
   closeMenu = () => {
-    const { kmenu, input } = this.g;
+    const { kmenu, panels } = this.g;
     kmenu.hidden = true;
     this.nameIn = null;
     this.kind = this.menuPick = this.menuStay = null;
-    if (this.relock) {
-      this.relock = false;
-      input.lockMouse();
-    }
+    panels.close(PanelId.MENU_PLATE); // locks the mouse again if it was locked before
   };
   // a choice can open the next menu (a pet's "are you sure?"): then the menu stays up, and the cursor stays free
   menuChoose(k: string) {
@@ -127,6 +126,7 @@ export class MenuPlate {
     );
     const nameIn = doc.createElement('input');
     this.nameIn = nameIn;
+    this.downInName.clear();
     nameIn.type = 'text';
     nameIn.value = p.name;
     nameIn.setAttribute('aria-label', 'Name');
@@ -143,6 +143,12 @@ export class MenuPlate {
       { nameIn } = this;
     if (nameIn && e.target === nameIn) {
       if (e.isComposing) return true;
+      // a key held since before the field opened (a number for the weapon wheel, the one that chose Byt namn) types nothing
+      if (!e.repeat) this.downInName.add(e.code);
+      else if (!this.downInName.has(e.code)) {
+        e.preventDefault();
+        return true;
+      }
       if (OK_KEYS.includes(e.code) || e.code === CLOSE_KEY) {
         e.preventDefault();
         this.menuChoose(e.code === CLOSE_KEY ? 'no' : 'ok');
@@ -151,8 +157,13 @@ export class MenuPlate {
       return true;
     } // typing a name
     if (!kmenu.hidden) {
-      const n = NUMBER_KEY.exec(e.code),
-        b = n && kmenu.querySelectorAll('button')[+n[1] - 1];
+      const n = NUMBER_KEY.exec(e.code);
+      // a number key's repeat picks nothing: it was held since before the menu opened, for a control that shares it
+      if (n && e.repeat) {
+        e.preventDefault();
+        return true;
+      }
+      const b = n && kmenu.querySelectorAll('button')[+n[1] - 1];
       if (e.code === CLOSE_KEY || (b && b.dataset.k !== 'no')) {
         e.preventDefault();
         this.menuChoose(e.code === CLOSE_KEY ? 'no' : b!.dataset.k!);

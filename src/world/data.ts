@@ -14,6 +14,10 @@ export interface Building {
   colour?: string;
 }
 
+/** Which way vehicles drive a one-way road: oneway=* or junction=roundabout. The value is the step from vertex to vertex. */
+export const OneWay = { FORWARD: 1, BACKWARD: -1 } as const;
+export type OneWay = (typeof OneWay)[keyof typeof OneWay];
+
 export interface Road {
   c: RoadClass;
   /** street name, '' when unnamed */
@@ -41,6 +45,8 @@ export interface Road {
   po?: [ParkingOrientation, ParkingOrientation];
   /** lit=yes (1) or lit=no (2); absent when not mapped */
   lt?: 1 | 2;
+  /** one-way for vehicles; absent when they drive both ways */
+  ow?: OneWay;
   /** bridge=* other than no: the road crosses on a bridge (#238) */
   br?: BridgeTags;
 }

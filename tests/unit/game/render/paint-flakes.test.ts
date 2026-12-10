@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { FlakeWarmer } from '../../../../src/game/render/paint-flakes';
+import { FlakeWarmer } from '#game/render/paint-flakes';
 
 // a renderer that records what it was asked to compile
 function warmer() {

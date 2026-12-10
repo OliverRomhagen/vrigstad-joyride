@@ -41,10 +41,9 @@ export interface BuildModeDeps {
   furnitureChanged(pending: FurnitureOverride[]): void;
   /** opens a draft PR with the saved edits, as the developer's own GitHub account; resolves with a line to show */
   publish(): Promise<string>;
-  /** leaves the mouse lock, so the cursor is free in build mode */
-  freeMouse(): void;
-  /** the dev console takes the typed keys, so it closes when build mode opens */
-  closeConsole(): void;
+  /** build mode is a screen in the panels store: the cursor is free, and the console closes, while it's open */
+  openScreen(): void;
+  closeScreen(): void;
 }
 
 /** A piece of street furniture as build mode sees it: where it stands now, with its pending moves. */
@@ -166,13 +165,13 @@ export class BuildMode {
     if (on) {
       this.startView();
       this.d.setPaused(true);
-      this.d.freeMouse();
-      this.d.closeConsole();
+      this.d.openScreen();
       this.aimCamera();
       this.refresh();
       return 'Build mode on. Wheel zooms, right-drag pans, middle-drag turns. F or a click picks a house or a bench, lamp or bin. Drag moves it, arrows or WASD nudge it, R turns it, Delete removes a bench, lamp or bin.';
     }
     this.d.setPaused(false);
+    this.d.closeScreen();
     this.clearSelection();
     return 'Build mode off. Unsaved changes stay until you save or discard them.';
   }

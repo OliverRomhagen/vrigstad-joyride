@@ -2,33 +2,41 @@
 // the streetscape's pavements and parking, and the trees. The world's data and queries come from src/world/.
 // Moved from src/game/main.ts (#177); main.ts calls these in the same order as before, since the house colours roll rnd().
 import * as THREE from 'three';
-import type { BridgeIndex } from '../../world/bridges';
-import { Surface, type WorldBounds, type WorldData } from '../../world/data';
-import type { Heightfield } from '../../world/heightfield';
-import { BridgeMesh } from '../../world/mesh/bridge-mesh';
-import { ParkingMesh } from '../../world/mesh/parking-mesh';
-import { RoadRibbons } from '../../world/mesh/road-ribbons';
-import { ShoreProps } from '../../world/mesh/shore-props';
-import { SidewalkMesh } from '../../world/mesh/sidewalk-mesh';
-import { TerrainMesh } from '../../world/mesh/terrain';
-import { WaterMaterial } from '../../world/mesh/water-material';
-import { WaterSurface } from '../../world/mesh/water-surface';
-import type { RoadNetwork } from '../../world/roads';
-import type { ShoreLayout } from '../../world/shore';
-import type { StreetscapeLayout } from '../../world/streetscape';
-import { col } from '../../world/three-legacy';
-import { GAME_WATER } from '../../world/water-palette';
-import type { WaterBodies } from '../../world/water-shapes';
+import type { BridgeIndex } from '#world/bridges';
+import { Surface, type WorldBounds, type WorldData } from '#world/data';
+import type { Heightfield } from '#world/heightfield';
+import { BridgeMesh } from '#world/mesh/bridge-mesh';
+import { ParkingMesh } from '#world/mesh/parking-mesh';
+import { RoadRibbons } from '#world/mesh/road-ribbons';
+import { ShoreProps } from '#world/mesh/shore-props';
+import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
+import { TerrainMesh } from '#world/mesh/terrain';
+import { WaterMaterial } from '#world/mesh/water-material';
+import { WaterSurface } from '#world/mesh/water-surface';
+import type { RoadNetwork } from '#world/roads';
+import type { ShoreLayout } from '#world/shore';
+import type { StreetscapeLayout } from '#world/streetscape';
+import { col } from '#world/three-legacy';
+import { GAME_WATER } from '#world/water-palette';
+import type { WaterBodies } from '#world/water-shapes';
 import { type BuildingMeshOptions, HouseMeshes } from './house-meshes';
 import { mergeGeo } from './models';
 
 // ---------- terrain ----------
 const SKIRT_DEPTH_M = 1.5; // the skirt round the edge, and the far ground plane, sit this far below height 0
-/** The terrain wearing the ground texture, its skirt, and a far ground plane out to the fog. */
-export function addTerrain(scene: THREE.Scene, heightfield: Heightfield, texture: THREE.Texture) {
+/**
+ * The terrain wearing the ground texture, its skirt, and a far ground plane out to the fog. `relief` adds a normal map
+ * on top (?lab=textures, #1039); the refined meshes share the material, so they get it too.
+ */
+export function addTerrain(
+  scene: THREE.Scene,
+  heightfield: Heightfield,
+  texture: THREE.Texture,
+  relief?: { name: string; normalMap: THREE.Texture; normalScale: THREE.Vector2 },
+) {
   const terrain = new TerrainMesh(heightfield, {
     skirtDepthM: SKIRT_DEPTH_M,
-    material: new THREE.MeshLambertMaterial({ map: texture }),
+    material: new THREE.MeshLambertMaterial({ map: texture, ...relief }),
     skirtMaterial: new THREE.MeshLambertMaterial({ color: col(0x6f8a58), side: THREE.DoubleSide }),
   });
   const far = new THREE.Mesh(
