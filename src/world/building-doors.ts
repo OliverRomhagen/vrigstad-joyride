@@ -7,6 +7,8 @@ import type { RoadNetwork } from './roads';
 /** a door is this wide, and this much more with its frame (m) */
 export const DOOR_W_M = 1.0,
   DOOR_FRAME_W_M = 1.2;
+/** the stoop in front of a door is this wide (m); it has to stay inside the wall too */
+export const STOOP_W_M = 1.6;
 /** the shortest wall a door goes on (m): the frame plus 0.2 m of wall each side */
 const DOOR_WALL_MIN_M = DOOR_FRAME_W_M + 0.4;
 /** a wall counts as facing the street when its outward normal and the way to the street's nearest point have a dot product above this */
@@ -48,18 +50,18 @@ export function frontWall(ring: readonly Pt[], winding: number, street: Pt | nul
 
 /**
  * How far along a wall `len` m long its door's middle goes: on a boundary between two window tiles (`run`, as
- * windowRun gives it; null for a wall with no windows), where a window is a clear 1 m or more away, picked by `pick`
- * (0 to 1) so the houses along a street don't all put it in the same place. Null when no spot has room for the frame.
+ * windowRun gives it; null for a wall with no windows), never at the wall's ends, picked by `pick`
+ * (0 to 1) so the houses along a street don't all put it in the same place. Null when no spot has room for the stoop.
  */
 export function doorAlong(
   len: number,
   run: { count: number; start: number; tile: number } | null,
   pick: number,
 ): number | null {
-  const half = DOOR_FRAME_W_M / 2;
+  const half = Math.max(DOOR_FRAME_W_M, STOOP_W_M) / 2;
   if (!run) return len >= DOOR_WALL_MIN_M ? len / 2 : null;
   const spots: number[] = [];
-  for (let k = 0; k <= run.count; k++) {
+  for (let k = 1; k < run.count; k++) {
     const along = run.start + k * run.tile;
     if (along >= half && along <= len - half) spots.push(along);
   }

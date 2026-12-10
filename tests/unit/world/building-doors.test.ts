@@ -37,8 +37,13 @@ describe('doorAlong', () => {
     const along = doorAlong(10, run, 0.5);
     expect(along).not.toBeNull();
     expect([3.4, 6.6].some(v => Math.abs(v - (along ?? 0)) < 1e-9)).toBe(true);
-    expect(along).toBeGreaterThanOrEqual(0.6);
-    expect(along).toBeLessThanOrEqual(9.4);
+    expect(along).toBeGreaterThanOrEqual(0.8);
+    expect(along).toBeLessThanOrEqual(9.2);
+  });
+  it('never goes at the wall ends', () => {
+    expect(doorAlong(4, { count: 1, start: 0.56, tile: 2.88 }, 0.5)).toBeNull();
+    for (const pick of [0, 0.5, 0.99])
+      expect(doorAlong(10, { count: 3, start: 0.68, tile: 2.88 }, pick)).not.toBeCloseTo(0.68);
   });
   it('goes in the middle of a wall with no windows, and nowhere on a wall too short', () => {
     expect(doorAlong(4, null, 0.9)).toBe(2);

@@ -3,7 +3,7 @@
 // Moved from src/game/main.ts (#177); main.ts calls these in the same order as before, since the house colours roll rnd().
 import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
-import { DOOR_FRAME_W_M, DOOR_W_M, doorAlong, frontWall, nearestStreetPoint } from '#world/building-doors';
+import { DOOR_FRAME_W_M, DOOR_W_M, doorAlong, frontWall, nearestStreetPoint, STOOP_W_M } from '#world/building-doors';
 import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '#world/buildings';
 import { ChunkMap } from '#world/chunks';
 import { Surface, type WorldBounds, type WorldData } from '#world/data';
@@ -192,7 +192,6 @@ export const PLINTH_OUT_M = 0.08;
 const DOOR_H_M = 2.1,
   DOOR_FRAME_OUT_M = 0.045,
   DOOR_OUT_M = 0.065,
-  STOOP_W_M = 1.6,
   STOOP_OUT_M = 0.5,
   DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
 /** how high the plinth's top stands over the highest ground under a house (m) */
