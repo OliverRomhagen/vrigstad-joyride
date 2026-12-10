@@ -41,6 +41,7 @@ export interface CameraRigDeps {
   readonly sunIntensity: number; // the sun's intensity for the time of day under a clear sky (Daylight.sunIntensity)
   readonly showroom?: boolean; // the garage is open (#3); the camera stands still off the car, in the showroom's layer
   readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
+  readonly posing?: boolean; // the character builder is open (#18): on foot, the camera comes in close to look at you
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
@@ -53,6 +54,13 @@ const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing 
   SHOWROOM_FIT_MAX = 1.6,
   SHOWROOM_SIDE = -Math.PI / 2 - 0.6, // off the car's right front, as it stood when the garage opened: its paint, rims and nose
   SHOWROOM_PITCH = 0.26; // rad; dragging up and down tilts it a little from here (main.ts)
+// the character builder's camera: dragging circles you and the wheel zooms, as on foot, but from closer in; zoomed all the
+// way in (ZOOM_MIN) it stands 1.8 m off and aims at your face, and from 4.5 m out at your middle, so all of you is in view
+const POSE_DIST_M = 3,
+  POSE_FACE_DIST_M = 1.8,
+  POSE_BODY_DIST_M = 4.5,
+  POSE_FACE_Y_M = 1.6,
+  POSE_BODY_Y_M = 1;
 
 /** Places the camera every frame; `shake` jolts it after a crash. */
 export class CameraRig {
@@ -148,9 +156,13 @@ export class CameraRig {
       dist = 10 + Math.abs(game.pcar.v) * 0.09;
     } else {
       if (this.showing) this.leaveShowroom(); // out of the car with the garage open, as a sale or a respawn does
-      dist = this.g.inside ? 15 : 6.2;
+      dist = this.g.posing ? POSE_DIST_M : this.g.inside ? 15 : 6.2;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
+    if (this.g.posing && game.started && !game.inCar) {
+      const k = clamp((dist - POSE_FACE_DIST_M) / (POSE_BODY_DIST_M - POSE_FACE_DIST_M), 0, 1);
+      lookY = POSE_FACE_Y_M + (POSE_BODY_Y_M - POSE_FACE_Y_M) * k;
+    }
     const cp = Math.cos(view.camPitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;

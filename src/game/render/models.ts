@@ -3,12 +3,14 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
+import type { Appearance } from '#game/sim/appearance';
 import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
+import { lookBody } from './look-body';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
-import { BOX_PERSON, BodyPartName, type Paint, paintedBoxes, partOf, SKIN } from './person-body';
+import { BOX_PERSON, BodyPartName, type BodyPlan, type Paint, paintedBoxes, partOf, SKIN } from './person-body';
 
 /** One part of a model: a geometry and its sRGB colour; the colour attribute is left out when the parts have none. */
 type Part = [geometry: THREE.BufferGeometry, colour?: string];
@@ -23,7 +25,7 @@ type Profile = {
   extra?: (c: string) => BoxPart[];
 };
 /** A person's mesh: the legs (and the player's arms) swing as they walk. */
-export type Person = THREE.Group & { legs: THREE.Mesh[]; blob: THREE.Mesh; arms?: THREE.Mesh[] };
+export type Person = THREE.Group & { body: THREE.Mesh; legs: THREE.Mesh[]; blob: THREE.Mesh; arms?: THREE.Mesh[] };
 
 // soft round shadow under cars, people and trees, so nothing looks pasted onto the ground
 export const blobTex = (() => {
@@ -351,6 +353,7 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
   // shadow pass at Torget went from 278 draw calls to 163 (#425)
   b.castShadow = l.castShadow = r.castShadow = castsShadow;
   g.add(b, l, r);
+  g.body = b;
   g.legs = [l, r];
   g.blob = blob(g, 0.9, 0.9);
   g.userData[INK_FLAG] = true; // inked in the toon style, like the cars and houses
@@ -366,3 +369,23 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
   }
   return g;
 }
+
+/**
+ * Dresses a box person in a look from the character builder (#18, render/look-body.ts): new boxes on the same meshes, so
+ * its pose, its shadow and anything held in its hand stay as they are.
+ */
+export function dressPerson(p: Person, look: Appearance) {
+  const { plan, paint, widthK } = lookBody(look),
+    key = 'look:' + Object.values(look).join(','); // the look's options name its boxes and colours
+  p.body.geometry = cached(key + ':body', () =>
+    boxGeo(paintedBoxes([partOf(plan, BodyPartName.BODY), ...(p.arms ? [] : armsOf(plan))], paint, false)),
+  );
+  const leg = cached(key + ':leg', () => boxGeo(paintedBoxes([partOf(plan, BodyPartName.LEFT_LEG)], paint)));
+  for (const l of p.legs) l.geometry = leg;
+  if (p.arms) {
+    const arm = cached(key + ':arm', () => boxGeo(paintedBoxes([partOf(plan, BodyPartName.LEFT_ARM)], paint)));
+    for (const a of p.arms) a.geometry = arm;
+  }
+  p.scale.x = widthK;
+}
+const armsOf = (plan: BodyPlan) => [partOf(plan, BodyPartName.LEFT_ARM), partOf(plan, BodyPartName.RIGHT_ARM)];
