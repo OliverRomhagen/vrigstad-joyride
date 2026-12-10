@@ -67,7 +67,9 @@ function siteLabelInTitle(): Plugin {
     configResolved(config) {
       label = process.env.SITE_LABEL || (config.command === 'serve' ? 'Dev' : '');
     },
-    transformIndexHtml: html => (label ? html.replace('<title>', `<title>${label} · `) : html),
+    // any attributes on the tag stay, so adding one (lang, data-…) doesn't silently drop the label
+    transformIndexHtml: html =>
+      label ? html.replace(/<title(\s[^>]*)?>/i, (_tag, attrs = '') => `<title${attrs}>${label} · `) : html,
   };
 }
 
