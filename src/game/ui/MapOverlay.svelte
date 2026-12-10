@@ -240,7 +240,7 @@ $effect(() => {
         bind:this={canvas}
         width={Math.round(width * dpr)}
         height={Math.round(height * dpr)}
-        aria-label="Map of Vrigstad. Drag to move the map, scroll to zoom."
+        aria-label="Map of Vrigstad. Tap to set a waypoint, drag to move the map, scroll to zoom."
         onpointerdown={down}
         onpointermove={move}
         onpointerup={up}
@@ -255,7 +255,7 @@ $effect(() => {
         <button type="button" onclick={() => zoomBy(1 / 1.5)} aria-label="Zoom out">−</button>
       </div>
       <div class="footer">
-        <span>Tap to set a waypoint · drag to move</span>
+        <span>Tap to set a waypoint · drag to move · scroll to zoom</span>
         <div class="actions">
           <button type="button" onclick={centre}>Centre on me</button>
           {#if spot}
@@ -411,6 +411,7 @@ button {
 }
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .footer button {
