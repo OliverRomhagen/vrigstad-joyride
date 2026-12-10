@@ -103,6 +103,9 @@ body { isolation: isolate; }
 /* the build mode's panel (#779, src/game/build-mode.ts): dev only, so no styling for players to see */
 #build-panel { position: absolute; left: 16px; top: 240px; width: min(300px, calc(100% - 32px)); padding: 12px 14px; display: grid; gap: 8px; font: 14px/1.35 var(--display); }
 #build-panel[hidden] { display: none; }
+/* clicks and drags over the panel's empty space reach the scene (the camera pans there); its controls still take them */
+#build-panel { pointer-events: none; }
+#build-panel button, #build-panel input, #build-panel select, #build-panel label { pointer-events: auto; }
 /* a phone is too narrow for the panel beside the scene: it becomes a sheet along the bottom, so the houses above it stay in view */
 @media (max-width: 600px) {
   #build-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 45vh; overflow-y: auto; border-radius: 12px 12px 0 0; }

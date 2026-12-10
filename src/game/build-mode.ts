@@ -41,6 +41,8 @@ export interface BuildModeDeps {
   groundAt(x: number, z: number): number;
   /** the world stops while building: traffic, police and the player stand still; the camera is ours */
   setPaused(on: boolean): void;
+  /** the paused game draws only when asked: a camera or edit change asks, or the view stays as it was */
+  redraw(): void;
   save(edits: BuildingEdit[], furniture: FurnitureOverride[]): Promise<void>;
   /** redraws the street furniture with these unsaved edits on top of the game's list as it was at load */
   furnitureChanged(pending: FurnitureOverride[]): void;
@@ -216,6 +218,7 @@ export class BuildMode {
     );
     cam.lookAt(v.tx, v.ty, v.tz);
     cam.updateMatrixWorld();
+    this.d.redraw();
   }
 
   private pan(dx: number, dy: number) {
@@ -408,6 +411,7 @@ export class BuildMode {
 
   /** Draws the outline of what's selected (a house, or a square on the spot of a bench, lamp or bin), and updates the panel. */
   private refresh() {
+    this.d.redraw(); // the outline, the furniture and the houses it shows may have changed
     if (this.ghost) {
       this.d.scene.remove(this.ghost);
       this.ghost.traverse(o => (o as THREE.Mesh).geometry?.dispose());

@@ -614,7 +614,7 @@ const buildMode = new BuildMode({
   focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
   // the game already shows what's saved: it becomes the base the next previews start from, so nothing flashes back
   save: async (edits, furnitureEdits) => { await saveBuildingEdits(edits, furnitureEdits); appliedEdits.push(...edits); furnitureAtLoad = furniture.layout.placements; },
-  groundAt, setPaused: on => { game.paused = on; },
+  groundAt, setPaused: on => { game.paused = on; }, redraw: () => loop.redraw(),
   openScreen: () => panels.open(PanelId.BUILD),
   closeScreen: () => panels.close(PanelId.BUILD),
 });
