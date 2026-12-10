@@ -13,6 +13,8 @@ export const STOOP_W_M = 1.6;
 const DOOR_WALL_MIN_M = DOOR_FRAME_W_M + 0.4;
 /** a wall counts as facing the street when its outward normal and the way to the street's nearest point have a dot product above this */
 const FACING_MIN = 0.3;
+/** half the width of a window (m): as WINDOW_W_M in the render code, which the world code can't import */
+const WINDOW_HALF_W_M = 0.5;
 
 interface Pt {
   x: number;
@@ -61,6 +63,12 @@ export function doorAlong(
   const half = Math.max(DOOR_FRAME_W_M, STOOP_W_M) / 2;
   if (!run) return len >= DOOR_WALL_MIN_M ? len / 2 : null;
   const spots: number[] = [];
+  if (run.count === 1) {
+    // one window, no boundary: the middle of the gap on either side of it, kept only where the stoop fits beside it
+    const mid = run.start + run.tile / 2;
+    for (const along of [(mid - WINDOW_HALF_W_M) / 2, (mid + WINDOW_HALF_W_M + len) / 2])
+      if (along >= half && along <= len - half && Math.abs(along - mid) >= WINDOW_HALF_W_M + half) spots.push(along);
+  }
   for (let k = 1; k < run.count; k++) {
     const along = run.start + k * run.tile;
     if (along >= half && along <= len - half) spots.push(along);
