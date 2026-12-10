@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CAT_TREAT, type Cat, CatState } from '#game/cats';
+import { CAT_TREAT, type Cat, CatState, treatsOf } from '#game/cats';
 import { brokeLine, KORV_KR, TREATS_KR } from '#game/economy';
 import { HP_MAX, KORV_HP } from '#game/health';
 import { KioskCatMenus, type KioskCatMenusDeps } from '#game/kiosk-cat-menus';
 import type { MenuItem } from '#game/pets';
-import { countOf, give, Items } from '#game/sim/inventory';
+import { give, Items } from '#game/sim/inventory';
 import { newGameState } from '#game/state';
 
 // The menus with a stub plate: `open` holds the last menu opened, and `choose` picks from it.
@@ -18,7 +18,7 @@ function menus(o: { hp?: number; treats?: number; kr?: number } = {}) {
     player = { x: 0, z: 0 },
     wallet = { kr: o.kr ?? 1000 };
   give(items, game.inventory, CAT_TREAT.id, o.treats ?? 0);
-  const treats = () => countOf(game.inventory, CAT_TREAT.id);
+  const treats = () => treatsOf(game.inventory);
   const colony = {
     pet: () => true,
     adopt: () => void calls.push('adopt'),
@@ -65,10 +65,11 @@ describe('the kiosk', () => {
   });
 
   it('sells treats a bag at a time, up to what fits in your pockets', () => {
-    const t = menus({ treats: 7 });
+    const t = menus({ treats: 7, kr: 1000 });
     t.m.openKiosk();
     t.choose('treats');
     expect(t.treats()).toBe(9);
+    expect(t.wallet.kr).toBe(1000 - TREATS_KR); // a bag that doesn't all fit still costs a bag
     t.choose('treats');
     expect(t.treats()).toBe(9);
     expect(t.calls.at(-1)).toBe('toast ”Nämen, du har ju fickera fulla redan!”');
