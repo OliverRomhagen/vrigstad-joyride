@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  Bottom,
   Build,
   DEFAULT_APPEARANCE,
+  Face,
   Hair,
   Hat,
   PART_OPTIONS,
   parseAppearance,
+  Skin,
   setPart,
   Top,
 } from '#game/sim/appearance';
