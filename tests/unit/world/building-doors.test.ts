@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { doorAlong, frontWall } from '#world/building-doors';
+
+// a 10 × 6 m house, counter-clockwise on the map (x east, z south): winding is the sign BuildingShape uses
+const ring = [
+  { x: 0, z: 0 },
+  { x: 0, z: 6 },
+  { x: 10, z: 6 },
+  { x: 10, z: 0 },
+];
+
+describe('frontWall', () => {
+  it('picks the wall that faces the street, whichever way the ring runs', () => {
+    const south = frontWall(ring, 1, { x: 5, z: 30 });
+    const north = frontWall(ring, 1, { x: 5, z: -30 });
+    expect(south).not.toBe(north);
+    const flipped = [...ring].reverse();
+    // the same wall, as the segment between the same two points
+    const wallOf = (r: typeof ring, i: number) => [r[i], r[(i + 1) % r.length]].map(p => `${p.x},${p.z}`).sort();
+    expect(wallOf(flipped, frontWall(flipped, -1, { x: 5, z: 30 }))).toEqual(wallOf(ring, south));
+  });
+  it('is -1 without a street, or with a street behind no wall long enough', () => {
+    expect(frontWall(ring, 1, null)).toBe(-1);
+    const hut = [
+      { x: 0, z: 0 },
+      { x: 0, z: 1 },
+      { x: 1, z: 1 },
+      { x: 1, z: 0 },
+    ];
+    expect(frontWall(hut, 1, { x: 0.5, z: 30 })).toBe(-1);
+  });
+});
+
+describe('doorAlong', () => {
+  it('goes between two windows, clear of the corners', () => {
+    const run = { count: 3, start: 0.2, tile: 3.2 };
+    const along = doorAlong(10, run, 0.5);
+    expect(along).not.toBeNull();
+    expect([3.4, 6.6].some(v => Math.abs(v - (along ?? 0)) < 1e-9)).toBe(true);
+    expect(along).toBeGreaterThanOrEqual(0.6);
+    expect(along).toBeLessThanOrEqual(9.4);
+  });
+  it('goes in the middle of a wall with no windows, and nowhere on a wall too short', () => {
+    expect(doorAlong(4, null, 0.9)).toBe(2);
+    expect(doorAlong(1.5, null, 0.9)).toBeNull();
+  });
+});
