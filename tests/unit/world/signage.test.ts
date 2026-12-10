@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import { BuildingKind, type Poi, PoiKind, PoiMatch, type Road, RoadClass, RoadUse } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { RoadNetwork } from '#world/roads';
+import { planSigns, signFor } from '#world/signage';
+import { makeWorld } from './fixture';
+
+// A street along z = 0 and a 20 x 15 m building south of it (z 5..20, 300 m², 5.5 m high): its north wall is the front.
+const street: Road = { c: RoadClass.STREET, n: 'Gatan', p: [-50, 0, 50, 0] };
+const house = (x0: number, z0: number, w: number, d: number, extra = {}) => ({
+  p: [x0, z0, x0 + w, z0, x0 + w, z0 + d, x0, z0 + d],
+  h: 5.5,
+  k: BuildingKind.OTHER,
+  ...extra,
+});
+const poi = (i: number, k: PoiKind, s: string, extra: Partial<Poi> = {}): Poi => ({
+  i,
+  k,
+  s,
+  x: 0,
+  z: 10,
+  b: 0,
+  m: PoiMatch.INSIDE,
+  ...extra,
+});
+const plan = (pois: Poi[], b = [house(-10, 5, 20, 15)], r = [street]) => {
+  const data = makeWorld({ b, r, poi: pois });
+  return planSigns(data, new Heightfield(data), new RoadNetwork(data, new Heightfield(data)));
+};
+
+describe('signFor', () => {
+  it('uses generic Swedish words, never the name or brand', () => {
+    const s = signFor({ k: PoiKind.FUEL, s: 'fuel' });
+    expect(s?.text).toBe('Bensin');
+    expect(signFor({ k: PoiKind.FOOD_SHOP, s: 'supermarket' })?.text).toBe('Livs');
+    expect(signFor({ k: PoiKind.PHARMACY, s: 'pharmacy' })?.text).toBe('Apotek');
+    expect(signFor({ k: PoiKind.RESTAURANT, s: 'fast_food', t: { cuisine: 'pizza' } })?.text).toBe('Pizzeria');
+    expect(signFor({ k: PoiKind.CAFE, s: 'cafe' })?.text).toBe('Café');
+  });
+
+  it('tells the categories apart and gives a church nothing', () => {
+    const board = (k: PoiKind, s: string) => signFor({ k, s })?.style.board;
+    expect(
+      new Set([
+        board(PoiKind.FUEL, 'fuel'),
+        board(PoiKind.FOOD_SHOP, 'supermarket'),
+        board(PoiKind.PHARMACY, 'pharmacy'),
+        board(PoiKind.RESTAURANT, 'restaurant'),
+        board(PoiKind.BANK, 'bank'),
+      ]).size,
+    ).toBe(5);
+    expect(signFor({ k: PoiKind.WORSHIP, s: 'place_of_worship' })).toBeNull();
+    expect(signFor({ k: PoiKind.CIVIC, s: 'marketplace' })).toBeNull();
+  });
+});
+
+describe('planSigns', () => {
+  it('puts the sign on the wall that faces the street, above the windows, scaled to the wall', () => {
+    const [sign] = plan([poi(1, PoiKind.PHARMACY, 'pharmacy', { n: 'Apotek Riktigt', br: 'Kedjan' })]);
+    expect(sign).toMatchObject({ text: 'Apotek', nx: 0, nz: -1 });
+    expect(sign.z).toBeCloseTo(5 - 0.08, 5);
+    expect(sign.x).toBeCloseTo(0, 5);
+    expect(sign.y).toBeGreaterThan(2.4); // over the ground floor's windows, which end 2.15 m above the base
+    expect(sign.y + sign.h / 2).toBeLessThan(5.5);
+    expect(sign.w).toBeLessThanOrEqual(20);
+    expect(JSON.stringify(sign)).not.toMatch(/Riktigt|Kedjan/);
+  });
+
+  it('prefers a long wall to a short one when both face the street', () => {
+    // a street at the corner: the 20 m north wall and the 6 m west wall both look towards it
+    const west = { c: RoadClass.STREET, n: 'Hörn', p: [-16, 0, -16, 40] };
+    const [sign] = plan([poi(1, PoiKind.FOOD_SHOP, 'supermarket')], [house(-10, 5, 20, 6)], [street, west]);
+    expect(sign.nz).toBe(-1);
+  });
+
+  it('leaves out what is not surely in the building: nearest-building guesses and unmatched POIs', () => {
+    expect(plan([poi(1, PoiKind.PHARMACY, 'pharmacy', { m: PoiMatch.NEAREST })])).toEqual([]);
+    expect(plan([poi(1, PoiKind.PHARMACY, 'pharmacy', { b: undefined, m: undefined })])).toEqual([]);
+  });
+
+  it('accepts a POI that is the building itself', () => {
+    expect(plan([poi(1, PoiKind.PHARMACY, 'pharmacy', { m: PoiMatch.SAME_ELEMENT })])).toHaveLength(1);
+  });
+
+  it('skips a church, a shed, a low building, and a building with no street near', () => {
+    const p = [poi(1, PoiKind.FOOD_SHOP, 'supermarket')];
+    expect(plan(p, [house(-10, 5, 20, 15, { k: BuildingKind.CHURCH })])).toEqual([]);
+    expect(plan(p, [house(-3, 5, 5, 5)])).toEqual([]); // 25 m²
+    expect(plan(p, [house(-10, 5, 20, 15, { h: 2.8 })])).toEqual([]); // no room above the windows
+    expect(plan(p, [house(-10, 100, 20, 15)])).toEqual([]); // 100 m from the street
+  });
+
+  it('uses the wall that faces the street, wherever that is, and no path', () => {
+    // the street is north; a building whose only long wall faces south, behind a 5 m north wall, still has a north wall
+    const side = { c: RoadClass.STREET, n: 'Bakom', p: [-50, 60, 50, 60] };
+    const [sign] = plan([poi(1, PoiKind.PHARMACY, 'pharmacy')], [house(-10, 5, 20, 15)], [side]);
+    expect(sign.nz).toBe(1);
+    expect(
+      plan([poi(1, PoiKind.PHARMACY, 'pharmacy')], [house(-10, 5, 20, 15)], [{ ...side, c: RoadClass.PATH }]),
+    ).toEqual([]);
+  });
+
+  it('ignores sidewalks as streets', () => {
+    const data = makeWorld({
+      b: [house(-10, 5, 20, 15)],
+      r: [{ ...street, s: RoadUse.SIDEWALK }],
+      poi: [poi(1, PoiKind.PHARMACY, 'pharmacy')],
+    });
+    expect(planSigns(data, new Heightfield(data), new RoadNetwork(data, new Heightfield(data)))).toEqual([]);
+  });
+
+  it('shares a facade between businesses without overlap, and one word once', () => {
+    const signs = plan([
+      poi(1, PoiKind.PHARMACY, 'pharmacy'),
+      poi(2, PoiKind.CAFE, 'cafe'),
+      poi(3, PoiKind.CAFE, 'ice_cream', { n: 'Annat' }),
+      poi(4, PoiKind.CAFE, 'cafe'), // a second Café: one sign
+    ]);
+    expect(signs.map(s => s.text)).toEqual(['Apotek', 'Café', 'Glass']);
+    const spans = signs.map(s => [s.x - s.w / 2, s.x + s.w / 2]).sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < spans.length; i++) expect(spans[i][0]).toBeGreaterThanOrEqual(spans[i - 1][1]);
+    for (const [a, b] of spans) expect(a >= -10 && b <= 10).toBe(true);
+  });
+
+  it('drops what does not fit, the lower priority first', () => {
+    // a 6 m wall holds two signs of 2.2 m
+    const signs = plan(
+      [poi(1, PoiKind.SHOP, 'florist'), poi(2, PoiKind.FUEL, 'fuel'), poi(3, PoiKind.CAFE, 'cafe')],
+      [house(-3, 5, 6, 10)],
+    );
+    expect(signs.map(s => s.text).sort()).toEqual(['Bensin', 'Café']);
+  });
+});

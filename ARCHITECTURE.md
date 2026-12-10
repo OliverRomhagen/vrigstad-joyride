@@ -42,6 +42,12 @@ data/vrigstad.json ──► streetscape-rules.ts ──► StreetSides per road
 - A missing OSM tag means unknown, never "no". Explicit tags beat inference; overrides (by OSM way id, empty by default) beat both, but fixing OSM is the better fix.
 - Choices hash the OSM way id (`fnv1a` in `random.ts`), never data order or the game's `rnd()`.
 
+### Points of interest and signs (#798)
+
+- `tools/process.py` collects the mapped businesses, services and destinations (shops, the amenities, tourism, healthcare, craft and office tags, railway stations; `fetch.sh` has the selectors) into `WorldData.poi`: nodes and ways, with OSM id, a kind (`PoiKind`), the OSM subtype, name, brand, operator and a few tags. Street furniture and parking keep their own data and are not repeated.
+- **Matching to buildings** is deterministic and kept in the data (`b` is the building's index in `WorldData.b`, `m` how it was found): the same OSM way first, then the smallest footprint a node is inside, then, within `POI_NEAR_M`, the one building a node is clearly nearest to (`POI_NEAR_GAP_M` closer than the next one, never a shed). Anything else stays unmatched, and so does a way that is not a building (a market square). Several POIs may share a building; the same name and kind within `POI_DUPLICATE_M` is one business mapped twice, and the building-tied element is kept.
+- `src/world/signage.ts` (pure) turns the surely matched POIs into signs: the wall that faces the nearest street best (longest first), a board over the ground floor's windows, shared side by side where several businesses share a facade, in generic Swedish words per kind (`Bensin`, `Livs`, `Apotek`): never the name or brand, which stay data (`docs/plans/style-and-tone.md`). `src/game/render/signs.ts` draws them as one mesh. Nothing yet reads the POIs for the map, labels or archetypes.
+
 ### Street furniture (#144)
 
 - `src/world/furniture/` decides where street lamps, benches and waste bins stand; `src/world/mesh/street-furniture.ts` models and draws them. Placement knows each kind's footprint (`definitions.ts`), never its model; the models know nothing about OSM.
