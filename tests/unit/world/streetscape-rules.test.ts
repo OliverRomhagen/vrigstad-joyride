@@ -111,14 +111,14 @@ describe('classifyStreetscape: profiles', () => {
     expect([s.left.sidewalk, s.right.sidewalk, s.streetTrees]).toEqual(['absent', 'absent', false]);
   });
 
-  it('gives the centre a 2 m sidewalk on both sides', () => {
+  it('gives the centre a 2 m asphalt sidewalk on both sides', () => {
     const [s] = classify({ r: [street()], b: centreHouses, labels: [TORGET] });
     expect(s.profile).toBe('centre');
     for (const side of [s.left, s.right])
       expect(side).toMatchObject({
         sidewalk: 'present',
         widthM: SIDEWALK_CENTRE_M,
-        surface: Surface.PAVING,
+        surface: Surface.ASPHALT,
         source: 'inferred',
       });
   });
