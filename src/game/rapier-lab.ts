@@ -6,7 +6,9 @@ import type { WorldData } from '#world/data';
 import { placementFeet } from '#world/furniture/bales';
 import type { FurnitureKind, FurnitureModelId } from '#world/furniture/definitions';
 import type { FurniturePlacement } from '#world/furniture/placement';
+import type { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { FURNITURE_MODELS, type StreetFurniture } from '#world/mesh/street-furniture';
+import { BoundaryKind } from '#world/plot-boundaries';
 import { KIOSK } from './places';
 import { boxGeo, paintMat } from './render/models';
 import { PhysicsProps } from './render/physics-props';
@@ -26,6 +28,14 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'roadside-post': 3, // a hollow plastic post, made to give way
   'silage-bale': 700, // wrapped grass, 1.5 m across and 1.3 m long
 };
+/** a fence's panel between two posts, by its kind (kg): pickets on two rails, close boards, or chain-link and its top rail */
+const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
+  [BoundaryKind.PICKET]: 15,
+  [BoundaryKind.BOARD]: 30,
+  [BoundaryKind.MESH]: 20,
+};
+/** a panel collides as a board this thick (m): its pickets or boards and their rails */
+const PANEL_THICK_M = 0.1;
 /**
  * A street lamp collides as its pole, this thick (m), with its arm and head as a second box at the top: one box round
  * the whole model would reach out to the end of the arm, and a pole alone lets a fallen lamp lie with its arm in the ground.
@@ -40,12 +50,16 @@ export interface RapierLabDeps extends RapierRunDeps {
   heightfield: PhysicsWorldOptions['heightfield'];
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
+  /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
+  fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
   /** builds the shooting range by Stockarydsvägen (#545), its targets, bank and pavilion: with ?lab=pickadoll, whose weapons it is for */
   range: boolean;
   /** puts a street lamp's light out while a car has it off its foot (StreetLights.knockDown) */
   knockDown(id: string, down: boolean): void;
+  /** tells what cars drive into that fence panel k (in `fences.panels`) is off its line, or back on it (BoundaryIndex) */
+  fenceDown(k: number, down: boolean): void;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -109,6 +123,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
 
   const placements: FurniturePlacement[] = [],
     specs: PropSpec[] = [],
+    panelByProp: number[] = [], // the fence panel behind each prop after the furniture, by its index in g.fences.panels
     feet = placementFeet(g.placements, g.groundAt);
   for (const [k, p] of g.placements.entries()) {
     const massKg = PROP_MASS_KG[p.kind];
@@ -151,7 +166,26 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   placements.forEach((p, i) => {
     if (p.restsOn) specs[i].restsOn = p.restsOn.flatMap(id => specById.get(id) ?? []);
   });
-  // the shooting range's targets go after the street furniture, so the furniture's indices match its placements
+  const furnitureProps = specs.length;
+  g.fences.panels.forEach((panel, k) => {
+    const massKg = PANEL_MASS_KG[panel.kind];
+    if (massKg === undefined) return;
+    panelByProp.push(k);
+    // the body starts at the ground, like the furniture's, not in the part of the panel sunk below it
+    const baseY = g.groundAt(panel.x, panel.z);
+    specs.push({
+      x: panel.x,
+      z: panel.z,
+      rotationY: panel.rotationY,
+      baseY,
+      widthM: panel.lengthM,
+      depthM: PANEL_THICK_M,
+      heightM: panel.baseY + panel.heightM - baseY,
+      massKg,
+    });
+  });
+  const drawnProps = specs.length; // the furniture and the fence panels, drawn by PhysicsProps
+  // the shooting range's targets go last, so the furniture's and the panels' indices match their own lists
   const standing = g.range ? targetSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
     movers = g.range ? moverSpecs(g.groundAt).map(t => specs.push(t) - 1) : [],
     targets = [...standing, ...movers];
@@ -168,11 +202,32 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   const buildMs = performance.now() - t1;
   const draw = new PhysicsProps({
     scene: g.scene,
-    furniture: g.furniture,
     world,
-    placements,
-    heightByProp: specs.map(s => s.heightM),
-    knockDown: g.knockDown,
+    // the furniture first, then the fence panels; a street lamp's light is out while it's off its foot, and a panel
+    // slows no car where it stood
+    detach: i => {
+      if (i >= furnitureProps) {
+        const k = panelByProp[i - furnitureProps];
+        const panel = g.fences.panels[k];
+        // its origin at the ground its body starts from, as the furniture's, not at the bottom of the part sunk below it
+        const model = g.fences.detach(k, g.groundAt(panel.x, panel.z));
+        if (model) g.fenceDown(k, true);
+        return model;
+      }
+      const model = g.furniture.detach(placements[i]);
+      if (model) g.knockDown(placements[i].id, true);
+      return model;
+    },
+    reattach: i => {
+      if (i >= furnitureProps) {
+        const k = panelByProp[i - furnitureProps];
+        g.fenceDown(k, false);
+        return g.fences.reattach(k);
+      }
+      g.furniture.reattach(placements[i]);
+      g.knockDown(placements[i].id, false);
+    },
+    heightByProp: specs.slice(0, drawnProps).map(s => s.heightM),
   });
   const range = g.range
     ? new ShootingRangeMeshes({

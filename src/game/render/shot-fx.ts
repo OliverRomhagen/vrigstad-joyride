@@ -1,9 +1,9 @@
 // Draws the shots (#17, lab: pickadoll): the shots in the air, the splats they leave on the ground, on walls, on cars
 // and on people, and the mark where the next shot would land. The rules are in ../sim/shots.ts.
 import * as THREE from 'three';
-import { AMMOS, AmmoId } from '../sim/ammo';
-import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '../sim/shots';
-import { SPIKES_MAX } from '../sim/spikes';
+import { AMMOS, AmmoId } from '#game/sim/ammo';
+import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
+import { SPIKES_MAX } from '#game/sim/spikes';
 
 const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen
@@ -38,6 +38,14 @@ const DROPS_PER_HIT = 5,
   DROP_OUT_MS = [1.5, 3.5], // out from the surface, between these
   DROP_SIDE_MS = 2, // and along it, up to this
   DROP_GRAVITY_MS2 = 9.8;
+// a puff at the muzzle: a few balls of paint mist that swell and shrink away, in the ammo's colour paled towards white.
+// Not see-through: solid balls read as the cel-shaded style's smoke, and need no sorting
+const PUFF_BALLS = 3,
+  PUFF_S = 0.16,
+  PUFFS_MAX = 16, // at once; the oldest goes first
+  PUFF_PALE = 0.45, // share of white mixed into the ammo's colour
+  PUFF_DRIFT_MS = 1.6, // the mist drifts on along the shot's way
+  PUFF_SPREAD = 0.6; // its balls sit up to this share of its size apart
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
 const ARM_M = 0.6, // the player's arm, shoulder to hand (models.ts)
@@ -74,6 +82,16 @@ interface Impact {
   at: THREE.Vector3;
   normal: THREE.Vector3;
   scale: number; // of the shot ball's geometry
+  colour: THREE.Color;
+  leftS: number;
+}
+
+/** A muzzle puff: PUFF_BALLS balls swelling and shrinking where a shot left. */
+interface Puff {
+  at: THREE.Vector3;
+  dir: THREE.Vector3; // the shot's way, a unit vector
+  offsets: THREE.Vector3[]; // each ball's place, as a share of sizeM
+  sizeM: number;
   colour: THREE.Color;
   leftS: number;
 }
@@ -121,6 +139,18 @@ export class ShotFx {
   private readonly drops: Drop[] = [];
   private nextDrop = 0;
   private readonly dropMesh: THREE.InstancedMesh;
+  private readonly puffs: Puff[] = [];
+  private nextPuff = 0;
+  private readonly puffMesh: THREE.InstancedMesh;
+  private gunLengthM = 0;
+  private gunThickM = 0;
+  // the camera as the game and the aim placed it, before this frame's kick: the line of sight is read from it, so the
+  // kick only shows and never moves where you aim, the same with or without reduced motion
+  private readonly restQuat = new THREE.Quaternion();
+  private restFov = 0;
+  private readonly kickedQuat = new THREE.Quaternion(); // and as kicked, while the line of sight is read
+  private kickedFov = 0;
+  private isKicked = false;
   private readonly splats: THREE.InstancedMesh;
   private readonly spikes: THREE.InstancedMesh;
   private readonly arc: THREE.InstancedMesh;
@@ -130,6 +160,7 @@ export class ShotFx {
   private readonly texture: THREE.CanvasTexture;
   private readonly stuckMats = new Map<string, THREE.Material>();
   private readonly colours = new Map<string, THREE.Color>();
+  private readonly paled = new Map<string, THREE.Color>(); // puff colours, by the ammo colour they pale
   private readonly stuck: THREE.Mesh[] = [];
   private readonly stuckMax: number;
   private readonly fov: number; // the camera's usual field of view
@@ -184,6 +215,17 @@ export class ShotFx {
     this.dropMesh.frustumCulled = false;
     this.dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     g.scene.add(this.dropMesh);
+    this.puffMesh = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 1),
+      new THREE.MeshLambertMaterial(), // lit, unlike the splats: a flat disc of mist read as a sticker, a shaded ball as a cloud
+      PUFFS_MAX * PUFF_BALLS,
+    );
+    this.puffMesh.setColorAt(0, _c.set('#ffffff'));
+    this.puffMesh.count = 0;
+    this.puffMesh.visible = false; // none in the air: no draw call
+    this.puffMesh.frustumCulled = false;
+    this.puffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    g.scene.add(this.puffMesh);
     for (const mesh of [this.shots, this.splats]) {
       mesh.setColorAt(0, _c.set('#ffffff')); // makes the colour buffer before the first frame compiles the material
       mesh.count = 0;
@@ -210,6 +252,16 @@ export class ShotFx {
     });
   }
 
+  // a colour paled towards white for a puff, mixed as written (sRGB) and then converted: mixed in linear, white took over
+  private pale(colour: string) {
+    let c = this.paled.get(colour);
+    if (!c) {
+      c = new THREE.Color(colour).lerp(_c.setRGB(1, 1, 1), PUFF_PALE).convertSRGBToLinear();
+      this.paled.set(colour, c);
+    }
+    return c;
+  }
+
   // a colour as the renderer wants it, worked out once: the shots in the air ask every frame
   private linear(colour: string) {
     let c = this.colours.get(colour);
@@ -233,6 +285,7 @@ export class ShotFx {
   ) {
     this.growSplats(dt);
     this.flyDrops(dt);
+    this.swellPuffs(dt);
     const n = Math.min(shots.length, SHOTS_MAX);
     if (!n && !this.shots.count) return; // nothing in the air, and nothing was: no buffers to send
     let balls = 0;
@@ -375,6 +428,63 @@ export class ShotFx {
     this.dropMesh.visible = true;
   }
 
+  /**
+   * A puff of `sizeM` at (x, y, z), where a shot left going along (dx, dy, dz), a unit vector, in the ammo's `colour`.
+   * With less motion it only shrinks away, without swelling or drifting.
+   */
+  puff(x: number, y: number, z: number, dx: number, dy: number, dz: number, sizeM: number, colour: string) {
+    if (sizeM <= 0) return;
+    const { rnd } = this.g;
+    if (this.puffs.length < PUFFS_MAX)
+      this.puffs.push({
+        at: new THREE.Vector3(),
+        dir: new THREE.Vector3(),
+        offsets: Array.from({ length: PUFF_BALLS }, () => new THREE.Vector3()),
+        sizeM: 0,
+        colour: new THREE.Color(),
+        leftS: 0,
+      });
+    const e = this.puffs[this.nextPuff];
+    this.nextPuff = (this.nextPuff + 1) % PUFFS_MAX;
+    e.at.set(x, y, z);
+    e.dir.set(dx, dy, dz);
+    // the first ball at the muzzle, the others a little ahead along the shot's way and to the sides
+    for (let i = 0; i < PUFF_BALLS; i++)
+      e.offsets[i]
+        .set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1)
+        .multiplyScalar(PUFF_SPREAD * (i ? 1 : 0.3))
+        .addScaledVector(e.dir, i * PUFF_SPREAD);
+    e.sizeM = sizeM;
+    e.colour.copy(this.pale(colour));
+    e.leftS = PUFF_S;
+    this.puffMesh.visible = true;
+  }
+
+  private swellPuffs(dt: number) {
+    if (!this.puffMesh.visible) return;
+    const calm = this.g.calmMotion.matches;
+    let n = 0;
+    for (const e of this.puffs) {
+      if (e.leftS <= 0) continue;
+      e.leftS -= dt;
+      const t = 1 - Math.max(0, e.leftS) / PUFF_S,
+        // swells fast to its size and shrinks away; with less motion it only shrinks
+        k = calm ? 1 - t : Math.sin(Math.PI * Math.min(1, t * 1.1 + 0.15)) * (1 - t * 0.5),
+        drift = calm ? 0 : PUFF_DRIFT_MS * t * PUFF_S;
+      for (let i = 0; i < PUFF_BALLS; i++) {
+        const r = e.sizeM * k * (i ? 0.7 : 1);
+        if (r <= 0.001) continue;
+        _p.copy(e.at).addScaledVector(e.offsets[i], e.sizeM).addScaledVector(e.dir, drift);
+        this.puffMesh.setMatrixAt(n, _m.makeScale(r, r, r).setPosition(_p));
+        this.puffMesh.setColorAt(n++, e.colour);
+      }
+    }
+    this.puffMesh.count = n;
+    this.puffMesh.visible = n > 0;
+    this.puffMesh.instanceMatrix.needsUpdate = true;
+    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+  }
+
   private flyDrops(dt: number) {
     if (!this.dropMesh.visible) return;
     let n = 0;
@@ -467,9 +577,25 @@ export class ShotFx {
 
   /** The gun's length and thickness (m), for the weapon held. */
   sizeGun(lengthM: number, thickM: number) {
+    this.gunLengthM = lengthM;
+    this.gunThickM = thickM;
     this.gun.scale.set(thickM, lengthM, thickM);
+    this.kickGun(0);
+  }
+
+  /** The gun jerked `backM` metres back along the arm, towards the shoulder, by a shot's recoil; 0 in the hand. */
+  kickGun(backM: number) {
     // on top of the hand when the arm is raised (the arm's -z is up then), so it shows over the arm from behind
-    this.gun.position.set(0, -ARM_M - lengthM / 2 + GUN_GRIP_M * 2, -(ARM_HALF_THICK_M + thickM / 2));
+    this.gun.position.set(
+      0,
+      -ARM_M - this.gunLengthM / 2 + GUN_GRIP_M * 2 + backM,
+      -(ARM_HALF_THICK_M + this.gunThickM / 2),
+    );
+  }
+
+  /** Where the gun's far end is, as a distance from the shoulder along the arm (m): a muzzle puff goes there. */
+  get gunReachM() {
+    return ARM_M + this.gunLengthM - GUN_GRIP_M * 2;
   }
 
   /** Draws the fotanglar that lie on the ground. Call it when the list changes. */
@@ -614,6 +740,47 @@ export class ShotFx {
     camera.quaternion.slerp(_spin, k);
   }
 
+  /**
+   * A shot's kick and a hit's punch on the camera, after aimCamera: the view tipped up by `upRad` and turned `sideRad`
+   * (right for more than 0), and the field of view narrowed by the share `punch`. The camera is placed again every frame,
+   * so nothing builds up.
+   */
+  kickView(upRad: number, sideRad: number, punch: number) {
+    const { camera } = this.g,
+      turns = upRad !== 0 || sideRad !== 0,
+      punches = punch > 0.0005;
+    this.isKicked = turns || punches;
+    if (!this.isKicked) return;
+    this.restQuat.copy(camera.quaternion);
+    this.restFov = camera.fov;
+    if (turns) {
+      // through a scope the view is narrower, so the kick is too: the same share of the picture as without one
+      const k = camera.fov / this.fov;
+      camera.rotateX(upRad * k);
+      camera.rotateY(-sideRad * k);
+    }
+    if (punches) {
+      camera.fov *= 1 - punch;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  // puts the camera as it was before the kick (rest), or back as kicked
+  private unkick(rest: boolean) {
+    const { camera } = this.g;
+    if (rest) {
+      this.kickedQuat.copy(camera.quaternion);
+      this.kickedFov = camera.fov;
+      camera.quaternion.copy(this.restQuat);
+      camera.fov = this.restFov;
+    } else {
+      camera.quaternion.copy(this.kickedQuat);
+      camera.fov = this.kickedFov;
+    }
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+  }
+
   /** The field of view through a scope that magnifies `times`, as a share of the usual: `zoom` for aimCamera. */
   magnified(times: number) {
     const half = THREE.MathUtils.degToRad(this.fov / 2);
@@ -626,7 +793,9 @@ export class ShotFx {
    */
   sightLine(ndcY: number, out: { x: number; y: number; z: number; dx: number; dy: number; dz: number }) {
     const { camera } = this.g;
+    if (this.isKicked) this.unkick(true);
     _p.set(0, ndcY, 0.5).unproject(camera).sub(camera.position).normalize();
+    if (this.isKicked) this.unkick(false);
     out.x = camera.position.x;
     out.y = camera.position.y;
     out.z = camera.position.z;

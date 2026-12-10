@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Cat } from '../../../src/game/cats';
-import { Commands } from '../../../src/game/commands';
-import { type MenuItem, type Pet, Pets, type PetsDeps } from '../../../src/game/pets';
+import type { Cat } from '#game/cats';
+import { Commands } from '#game/commands';
+import { type MenuItem, type Pet, Pets, type PetsDeps } from '#game/pets';
 
 // A colony stub that records what the menu asks of it, and a menu that records what it shows.
 function pets(owned: boolean, inCar = false) {

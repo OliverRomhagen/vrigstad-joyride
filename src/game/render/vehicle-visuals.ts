@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { LampState } from '../car-lamps';
-import { NO_FLAT } from '../cars';
-import { DECALS, type Decal, isMetallicPaint } from '../sim/paint-jobs';
+import type { LampState } from '#game/car-lamps';
+import { NO_FLAT } from '#game/cars';
+import { DECALS, type Decal, isMetallicPaint } from '#game/sim/paint-jobs';
 import { decalMeshes, disposeDecal, glassByRays, type Panel, type SideSpan, sideSpanByRays } from './paint-decals';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
 import type { Pose } from './smoothing';
@@ -22,7 +22,7 @@ import {
 
 type Car = { mesh: THREE.Object3D; x: number; z: number; h: number; saleKr?: number; flat?: number }; // flat: the burst tyre, as on the sim's Car
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
-type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; y: number }; // y: the pivot's height with the tyre whole
+type Wheel = { pivot: THREE.Group; spin: THREE.Group; front: boolean; radius: number; y: number }; // y: the pivot's height with the tyre whole
 type LampGroup = keyof VehicleLamps;
 /** How a lamp looks: its model's own material, or lit dimly (dipped headlights, rear position lights) or fully. */
 const LampLook = { OFF: 'off', RUN: 'run', FULL: 'full' } as const;
@@ -39,7 +39,7 @@ type Finish = { metalness: number; roughness: number };
 
 // the model's meshes for the decal's rays: its windows (with the cracks laid on them) and the rest. While you sit in it, the
 // driver's view's interior is left out: a ray through a thin or open door would hit its seats before the paint. So are the
-// view's copies of the paint (?lab=webgpu): one lies on its panel, and a tie between the two would count its hit as no paint
+// view's copies of the paint (the WebGPU renderer): one lies on its panel, and a tie between the two would count its hit as no paint
 function modelParts(root: THREE.Object3D) {
   const cabin = new Set<THREE.Object3D>(),
     windows: THREE.Mesh[] = [],
@@ -136,7 +136,7 @@ function squash(view: View, flat: number) {
     const w = view.wheels[i]!,
       s = i === flat ? FLAT_SQUASH : 1;
     w.pivot.scale.y = s;
-    w.pivot.position.y = w.y - (1 - s) * view.definition.radius;
+    w.pivot.position.y = w.y - (1 - s) * w.radius;
   }
   view.squashed = flat;
 }
@@ -188,7 +188,15 @@ export class VehicleVisuals {
           spin.add(node);
           pivot.add(spin);
           root.add(pivot);
-          view.wheels.push({ pivot, spin, front: i < 2, y: pivot.position.y });
+          const front = i < 2,
+            def = view.definition;
+          view.wheels.push({
+            pivot,
+            spin,
+            front,
+            radius: front && 'frontRadius' in def ? def.frontRadius : def.radius,
+            y: pivot.position.y,
+          });
         }
         view.squashed = NO_FLAT; // the new wheels are whole: update squashes the flat one
         const body = root.getObjectByName(BODY_NODE)!,
@@ -259,7 +267,7 @@ export class VehicleVisuals {
   }
   paint(car: Car, color: string) {
     const view = this.records.get(car);
-    if (!view || view.definition.police) return;
+    if (!view || view.definition.police || 'bakedPaint' in view.definition) return;
     view.color = color;
     if (!view.root) return;
     const body = view.root.getObjectByName(BODY_NODE);
@@ -380,7 +388,7 @@ export class VehicleVisuals {
     if (distance < 20) view.travel += advance;
     for (const w of view.wheels) {
       w.pivot.rotation.y = w.front ? steering : 0;
-      w.spin.rotation.x = -view.travel / view.definition.radius;
+      w.spin.rotation.x = -view.travel / w.radius;
     }
     view.x = at.x;
     view.z = at.z;

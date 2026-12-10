@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { inkEdges } from '../../../../src/game/render/ink-edges';
+import { inkEdges } from '#game/render/ink-edges';
 
 type P = [number, number, number];
 /** A non-indexed geometry from quads, each four corners in order round its edge, as the house shells are built. */

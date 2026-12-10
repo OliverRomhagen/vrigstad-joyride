@@ -2,7 +2,7 @@
 // before you press E from either end. It reads the cars' saleKr and never changes it. A ray finds the glass, so the cards fit every model
 // and the simple shapes alike.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
+import { makeRnd } from '#world/random';
 import type { RenderedCar } from './car-meshes';
 
 const CARD_W_M = 0.58,
@@ -13,7 +13,7 @@ const GLASS_BELOW_TOP_M = [0.3, 0.4, 0.22, 0.5]; // tried in turn: how far under
 // a face whose normal points up less than this is not the glass: at the front a grille or a bumper; at the back, where an estate's rear
 // window stands upright, only the underside of a spoiler or a roof's edge
 const GLASS_MIN_UP = { front: 0.2, back: -0.1 };
-const HAND_FONT = '"Marker Felt", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive'; // what a marker writes like, on most systems
+export const HAND_FONT = '"Marker Felt", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive'; // what a marker writes like, on most systems; Plåt-Pelle's hand on his signs too
 const WOBBLE_RAD = 0.09, // each figure leans up to this much either way
   BOUNCE_PX = 5; // and sits up to this far off the line
 const CARD_OFF_M = 0.012; // the card stands this far off the glass, so the two don't flicker into each other
@@ -84,7 +84,7 @@ export class PriceTags {
           tag?.cards ??
           ENDS.map(() => {
             const card = new THREE.Mesh(this.geo, this.material(c.saleKr));
-            card.receiveShadow = true; // under the carport roof, in the car's shade
+            card.receiveShadow = true; // in the car's shade
             return card;
           }),
         fits = tag?.fits ?? new Map<THREE.Object3D, Fit[]>();
@@ -220,7 +220,7 @@ function visibleTop(shape: THREE.Object3D, deep: boolean) {
   return _box.max.y;
 }
 
-// a model's visible windows (every car model has a glass_envelope); null if it has none, and the rays go to the whole model
+// a model's visible windows (every car model but the tractor's has a glass_envelope); null if it has none, and the rays go to the whole model
 function glassOf(shape: THREE.Object3D) {
   const glass: THREE.Object3D[] = [];
   shape.traverseVisible(o => {

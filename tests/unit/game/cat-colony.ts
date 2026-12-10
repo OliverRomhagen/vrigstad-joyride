@@ -1,7 +1,7 @@
 // A colony of cats for the tests: no houses (so nothing spawns), flat dry ground (unless `water` says where it is wet),
 // nothing to bump into (unless `collide` says what) and the player at the origin, walking, with one sitting stray 1 m
 // east of them.
-import { CAT_COLS, type Cat, type CatCar, CatColony, type CatDeps } from '#game/cats';
+import { CAT_COLS, type Cat, type CatCar, CatColony, type CatDeps, CatFright, CatState } from '#game/cats';
 import type { BuildingIndex } from '#world/buildings';
 
 /** What a building index's `collide` does: pushes `o` out of what it overlaps, and says whether it did. */
@@ -11,6 +11,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const toasts: string[] = [];
   const player = { x: 0, z: 0, speed: 0 };
   const drive = { inCar: false, pcar: null as CatCar | null, cars: [] as CatCar[] };
+  const bulten = { at: null as { x: number; z: number } | null };
   const pockets = { treats: 0 };
   const deps: CatDeps = {
     // only what the cats touch; a real index needs the map data
@@ -39,11 +40,14 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
       return true;
     },
     scratched: () => {},
+    get dog() {
+      return bulten.at;
+    },
   };
   const c = new CatColony(deps);
   const cat = stray({ x: 1, z: 0 });
   c.cats.push(cat);
-  return { c, cat, player, toasts, drive, pockets };
+  return { c, cat, player, toasts, drive, pockets, bulten };
 }
 
 /** A sitting stray, with `over` changed. */
@@ -53,7 +57,7 @@ function stray(over: Partial<Cat> = {}): Cat {
     z: 0,
     h: 0,
     want: 0,
-    state: 'sit',
+    state: CatState.SIT,
     t: 5,
     nope: 0,
     phase: 0,
@@ -67,6 +71,8 @@ function stray(over: Partial<Cat> = {}): Cat {
     pets: 0,
     owned: false,
     name: 'Kisse',
+    dogPals: 0,
+    dog: { x: 0, z: 0, s: 0, fright: CatFright.BOLT, car: null, chasing: false, pounceS: 0 },
     ...over,
   };
 }
