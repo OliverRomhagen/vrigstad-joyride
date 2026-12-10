@@ -300,9 +300,9 @@ tube('body', 'exhaust silver alloy', [(-0.175, 0.5, -0.12), (-0.18, 0.56, 0.05),
 tube('body', 'exhaust silver alloy', [(-0.15, 0.72, 0.3), (-0.14, 0.8, 0.52), (-0.135, 0.86, 0.8)], [0.032, 0.042, 0.042], 12)
 
 # tank, seat, tail
-TANK = [(-0.27, 0.93, 1.07, 0.045), (-0.22, 0.86, 1.09, 0.085), (-0.1, 0.83, 1.105, 0.105), (0.04, 0.86, 1.1, 0.105), (0.16, 0.92, 1.09, 0.095)]
+TANK = [(-0.27, 0.93, 1.07, 0.045), (-0.22, 0.86, 1.09, 0.085), (-0.1, 0.83, 1.105, 0.105), (0.03, 0.86, 1.105, 0.105), (0.09, 0.89, 1.095, 0.1)]
 loft('body', 'white plastic paint', TANK, 16, 3.2)
-SEATS = [(0.0, 0.94, 1.09, 0.09), (0.1, 0.95, 1.1, 0.12), (0.3, 0.955, 1.098, 0.127), (0.5, 0.96, 1.078, 0.11), (0.64, 0.975, 1.05, 0.085)]
+SEATS = [(0.08, 0.95, 1.065, 0.092), (0.14, 0.95, 1.085, 0.112), (0.3, 0.955, 1.098, 0.127), (0.5, 0.96, 1.078, 0.11), (0.64, 0.975, 1.05, 0.085)]
 loft('body', 'seat blue vinyl rubber', SEATS, 14, 3.0)
 SHROUD = [(0.06, 0.8, 0.96, 0.1), (0.18, 0.78, 0.96, 0.105), (0.34, 0.8, 0.96, 0.1)]  # the airbox's side covers, under the seat
 loft('body', 'white plastic paint', SHROUD, 12, 2.6)
@@ -312,7 +312,7 @@ for sx in (-1, 1):
     # stripes down the tank's sides: yellow over blue, hugging its section
     for y0, mat in ((0.0, 'tank stripe yellow paint'), (-0.026, 'tank stripe blue paint')):
         path = []
-        for z, y in ((-0.24, 1.0), (-0.16, 0.985), (-0.06, 0.97), (0.04, 0.985), (0.13, 1.02)):
+        for z, y in ((-0.24, 1.0), (-0.16, 0.985), (-0.06, 0.97), (0.03, 0.985), (0.085, 1.01)):
             path.append((sx * (side_hw(TANK, z, y + y0) + 0.0015), y + y0, z))
         tube('body', mat, path, [(0.002, 0.012)] * len(path), 4, ref=(1, 0, 0))
     # the number plates: thin ovals lying on the tail's sides, a green ring round a white face
