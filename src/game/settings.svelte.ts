@@ -95,7 +95,7 @@ export const SETTINGS = {
     id: 'force-webgl2',
     kind: SettingKind.TOGGLE,
     label: 'Force WebGL 2',
-    help: 'Draw on the WebGL 2 fallback instead of WebGPU. Try it if the game flickers, shows black or looks garbled.',
+    help: 'Draw on the WebGL 2 fallback instead of WebGPU. Try it if the About panel says WebGPU and the game flickers, shows black or looks garbled.',
     group: SETTING_GROUPS.GRAPHICS,
     default: false,
     needsReload: true, // the renderer is made once, as the page loads

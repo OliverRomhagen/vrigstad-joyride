@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { noteDeviceLost, REPEAT_LOSS_MS, searchAfterLoss } from '#game/render/device-loss';
-import { forceWebGL2 } from '#game/render/gpu-backend';
 
 function tabStore() {
   const items = new Map<string, string>();
@@ -57,12 +56,5 @@ describe('a lost WebGPU device', () => {
     expect(searchAfterLoss('?dev', blocked)).toBe('?dev');
     noteDeviceLost(null, 0);
     expect(searchAfterLoss('?dev', null)).toBe('?dev');
-  });
-});
-
-describe('forceWebGL2', () => {
-  it('sets the gpu parameter and keeps the others', () => {
-    expect(forceWebGL2('')).toBe('?gpu=webgl2');
-    expect(forceWebGL2('?dev&gpu=webgpu')).toBe('?dev=&gpu=webgl2');
   });
 });

@@ -199,8 +199,9 @@ const celShaded = settings.get(SETTINGS.CEL_SHADED);   // read once: the houses 
 
 // the tab's own storage remembers a lost WebGPU device (below); it throws where site data is blocked
 const tabStore = (() => { try { return sessionStorage; } catch { return null; } })();
-const gpuSearch = settings.get(SETTINGS.FORCE_WEBGL2) ? forceWebGL2(location.search) : searchAfterLoss(location.search, tabStore);
-if (gpuSearch !== location.search && !settings.get(SETTINGS.FORCE_WEBGL2)) console.warn('WebGPU renderer lost its device twice: this tab draws on WebGL 2 until it is closed');
+const forcedWebGL2 = settings.get(SETTINGS.FORCE_WEBGL2);
+const gpuSearch = forcedWebGL2 ? forceWebGL2(location.search) : searchAfterLoss(location.search, tabStore);
+if (gpuSearch !== location.search && !forcedWebGL2) console.warn('WebGPU renderer lost its device twice: this tab draws on WebGL 2 until it is closed');
 ({ gpu, canvas } = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio)));
 $('go').removeEventListener('click', keepStartTap);
 let renderer: THREE.WebGLRenderer;
