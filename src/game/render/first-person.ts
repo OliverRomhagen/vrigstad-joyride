@@ -9,9 +9,10 @@ import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
 import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K, ZOOM_MAX, ZOOM_MIN } from './camera-rig';
 
-// zooming out leaves first person once it adds up past this (times the distance): a pinch's fingers jitter, so a
-// single move a hair over 1 mid-pinch would flick it off and straight back on; one wheel notch is about 1.16
-const LEAVE_ZOOM_OUT = 1.05;
+// zooming out leaves first person once it adds up past this (times the distance), and zooming in at the camera's closest
+// enters it once it adds up past its inverse: a pinch's fingers jitter, so a single move a hair either side of 1
+// mid-pinch would flick it off and on; one wheel notch is about 1.16
+const SWITCH_ZOOM = 1.05;
 /** Why `first-person on` refused, for code that matches on it. */
 export const FIRST_PERSON_REFUSAL = {
   /** you aren't on foot in the open: not started, in a car, a house or the garage */
@@ -40,6 +41,7 @@ export class FirstPerson {
   /** rad above level: the weapons lab's aim hands its own back when you stop aiming, so the view doesn't jump */
   pitch = 0;
   private zoomedOut = 1; // how far zooming out has added up since you came into first person, times the distance
+  private zoomedIn = 1; // how far zooming in has added up at the camera's closest, times the distance
   private isHiding = false; // the body was hidden here, and is shown again here
   private hasNear = false; // the near plane is first person's, and is put back here
   private readonly near: number;
@@ -61,14 +63,20 @@ export class FirstPerson {
   zoom(factor: number): boolean {
     if (this.on) {
       this.zoomedOut = Math.max(1, this.zoomedOut * factor); // zooming in again takes back what a jitter added
-      if (this.zoomedOut > LEAVE_ZOOM_OUT) {
+      if (this.zoomedOut > SWITCH_ZOOM) {
         // the camera starts that far out from its closest, so a jitter back in doesn't put you straight back here
         this.isChosen = false;
         this.g.view.zoom = Math.min(ZOOM_MIN * this.zoomedOut, ZOOM_MAX); // within the camera's own limit
       }
       return true;
     }
-    if (this.isChosen || factor >= 1 || this.g.view.zoom > ZOOM_MIN + 1e-6 || !this.onFoot) return false;
+    if (this.isChosen || this.g.view.zoom > ZOOM_MIN + 1e-6 || !this.onFoot) {
+      this.zoomedIn = 1;
+      return false;
+    }
+    this.zoomedIn = Math.min(1, this.zoomedIn * factor); // zooming out again takes back what a jitter took off
+    // at its closest a zoom in wouldn't move the camera, so it is taken here; a zoom out goes on to the camera
+    if (this.zoomedIn * SWITCH_ZOOM >= 1) return factor < 1;
     this.enter();
     return true;
   }
@@ -106,6 +114,7 @@ export class FirstPerson {
   private enter() {
     this.isChosen = true;
     this.zoomedOut = 1;
+    this.zoomedIn = 1;
     this.pitch = 0;
   }
 

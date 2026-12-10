@@ -104,6 +104,31 @@ describe('FirstPerson.zoom', () => {
     expect(fp.on).toBe(true);
   });
 
+  it('stays out through a jittery pinch at the closest camera, and comes in once small steps in add up', () => {
+    const { fp } = withGame(),
+      c = new Commands();
+    fp.registerCommands(c);
+    c.execute('first-person off'); // the camera at its closest
+    for (let i = 0; i < 20; i++) {
+      fp.zoom(0.99);
+      fp.zoom(1.01);
+    }
+    expect(fp.on).toBe(false);
+    for (let i = 0; i < 4; i++) fp.zoom(0.99);
+    expect(fp.on).toBe(false);
+    fp.zoom(0.99);
+    expect(fp.on).toBe(true);
+  });
+
+  it('comes in on one wheel notch in at the closest camera', () => {
+    const { fp } = withGame(),
+      c = new Commands();
+    fp.registerCommands(c);
+    c.execute('first-person off');
+    expect(fp.zoom(Math.exp(-100 * 0.0015))).toBe(true); // a notch is about 100 px of wheel (input.ts)
+    expect(fp.on).toBe(true);
+  });
+
   it('leaves on one wheel notch out', () => {
     const fp = inFirstPerson();
     fp.zoom(Math.exp(100 * 0.0015)); // a notch is about 100 px of wheel (input.ts)
