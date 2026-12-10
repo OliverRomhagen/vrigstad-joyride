@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_APPEARANCE, PART_OPTIONS, parseAppearance, setPart } from '#game/sim/appearance';
+import {
+  Build,
+  DEFAULT_APPEARANCE,
+  Hair,
+  Hat,
+  PART_OPTIONS,
+  parseAppearance,
+  setPart,
+  Top,
+} from '#game/sim/appearance';
 
 describe('setPart', () => {
   it('changes one part and leaves the others as they were', () => {
-    const look = setPart(DEFAULT_APPEARANCE, 'hat', 'cap');
+    const look = setPart(DEFAULT_APPEARANCE, 'hat', Hat.CAP);
     expect(look.hat).toBe('cap');
-    expect({ ...look, hat: 'none' }).toEqual(DEFAULT_APPEARANCE);
+    expect({ ...look, hat: Hat.NONE }).toEqual(DEFAULT_APPEARANCE);
   });
 
   it('does not mutate the look it was given', () => {
     const look = { ...DEFAULT_APPEARANCE };
-    setPart(look, 'hair', 'long');
+    setPart(look, 'hair', Hair.LONG);
     expect(look.hair).toBe('short');
   });
 });
@@ -22,12 +31,19 @@ describe('parseAppearance', () => {
   });
 
   it('keeps every valid saved option', () => {
-    const saved = { ...DEFAULT_APPEARANCE, build: 'broad', top: 'jacket' };
+    const saved = {
+      ...DEFAULT_APPEARANCE,
+      build: Build.BROAD,
+      skin: Skin.DARK,
+      face: Face.LONG,
+      top: Top.JACKET,
+      bottom: Bottom.SHORTS,
+    };
     expect(parseAppearance(saved)).toEqual(saved);
   });
 
   it('falls back to the default for an unknown option, and keeps the rest', () => {
-    const look = parseAppearance({ build: 'giant', hat: 'cap' });
+    const look = parseAppearance({ build: 'giant', hat: Hat.CAP });
     expect(look.build).toBe(DEFAULT_APPEARANCE.build);
     expect(look.hat).toBe('cap');
   });

@@ -2,15 +2,23 @@
 // The option lists are placeholders until the wardrobe (#137) defines the real ones; a saved look is checked against
 // them on load, so an option that is later removed falls back to the default instead of breaking the character.
 
+export const Build = { SLIM: 'slim', AVERAGE: 'average', BROAD: 'broad' } as const;
+export const Skin = { LIGHT: 'light', MEDIUM: 'medium', DARK: 'dark' } as const;
+export const Face = { ROUND: 'round', LONG: 'long' } as const;
+export const Hair = { SHORT: 'short', LONG: 'long', BALD: 'bald' } as const;
+export const Top = { TSHIRT: 'tshirt', JACKET: 'jacket' } as const;
+export const Bottom = { JEANS: 'jeans', SHORTS: 'shorts' } as const;
+export const Hat = { NONE: 'none', CAP: 'cap' } as const;
+
 export const PART_OPTIONS = {
-  build: ['slim', 'average', 'broad'],
-  skin: ['light', 'medium', 'dark'],
-  face: ['round', 'long'],
-  hair: ['short', 'long', 'bald'],
-  top: ['tshirt', 'jacket'],
-  bottom: ['jeans', 'shorts'],
-  hat: ['none', 'cap'],
-} as const;
+  build: Object.values(Build),
+  skin: Object.values(Skin),
+  face: Object.values(Face),
+  hair: Object.values(Hair),
+  top: Object.values(Top),
+  bottom: Object.values(Bottom),
+  hat: Object.values(Hat),
+};
 
 export type AppearancePart = keyof typeof PART_OPTIONS;
 
@@ -18,13 +26,13 @@ export type AppearancePart = keyof typeof PART_OPTIONS;
 export type Appearance = { [P in AppearancePart]: (typeof PART_OPTIONS)[P][number] };
 
 export const DEFAULT_APPEARANCE: Appearance = {
-  build: 'average',
-  skin: 'medium',
-  face: 'round',
-  hair: 'short',
-  top: 'tshirt',
-  bottom: 'jeans',
-  hat: 'none',
+  build: Build.AVERAGE,
+  skin: Skin.MEDIUM,
+  face: Face.ROUND,
+  hair: Hair.SHORT,
+  top: Top.TSHIRT,
+  bottom: Bottom.JEANS,
+  hat: Hat.NONE,
 };
 
 /** A copy of the look with one part changed; the look itself is never mutated. */
