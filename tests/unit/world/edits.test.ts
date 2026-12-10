@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Building } from '../../../src/world/data';
-import { applyBuildingEdits, buildingKey } from '../../../src/world/edits';
+import type { Building } from '#world/data';
+import { applyBuildingEdits, buildingKey } from '#world/edits';
 import { square } from './fixture';
 
 // two 10 m houses: one centred at (5, 5), one at (50, 50)

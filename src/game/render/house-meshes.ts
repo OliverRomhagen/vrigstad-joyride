@@ -2,14 +2,14 @@
 // the world (world/chunks.ts), so the houses out of view are culled and a house that changes redraws only its chunks.
 // Moved from src/game/render/world-meshes.ts, where `addBuildings` now only creates this (#779).
 import * as THREE from 'three';
-import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '../../world/buildings';
-import { chunkKeyAt } from '../../world/chunks';
-import type { Building } from '../../world/data';
-import type { Heightfield } from '../../world/heightfield';
-import { type EmitVertex, PaintedBuildingShells } from '../../world/mesh/building-shells';
-import { pointInPolygon as inPoly, polygonArea, polygonBounds } from '../../world/polygon';
-import { hash01 } from '../../world/random';
-import { col } from '../../world/three-legacy';
+import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '#world/buildings';
+import { chunkKeyAt } from '#world/chunks';
+import type { Building } from '#world/data';
+import type { Heightfield } from '#world/heightfield';
+import { type EmitVertex, PaintedBuildingShells } from '#world/mesh/building-shells';
+import { pointInPolygon as inPoly, polygonArea, polygonBounds } from '#world/polygon';
+import { hash01 } from '#world/random';
+import { col } from '#world/three-legacy';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-frames';

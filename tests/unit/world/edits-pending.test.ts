@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { BuildingEdit } from '../../../src/world/edits';
-import { BUILDER_MARKER, insertBuildingEdits, mergePendingEdit, parseBuildingEdits } from '../../../src/world/edits';
+import type { BuildingEdit } from '#world/edits';
+import { BUILDER_MARKER, insertBuildingEdits, mergePendingEdit, parseBuildingEdits } from '#world/edits';
 
 const move = (dx: number, dz: number, at: [number, number] = [5, 5]): BuildingEdit => ({
   op: 'translate',

@@ -1,9 +1,9 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { type BuildingShape, forEachBuilding } from '../buildings';
-import { ChunkMap } from '../chunks';
-import type { Building, WorldData } from '../data';
-import type { Heightfield } from '../heightfield';
+import { type BuildingShape, forEachBuilding } from '#world/buildings';
+import { ChunkMap } from '#world/chunks';
+import type { Building, WorldData } from '#world/data';
+import type { Heightfield } from '#world/heightfield';
 
 // Walls, roofs and spires of every building. The pages build them differently: the game paints each house with vertex
 // colours, in one mesh per chunk of the world, so the houses out of view are culled; the map, which shows the whole

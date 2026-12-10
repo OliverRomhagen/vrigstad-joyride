@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Building } from '../../../src/world/data';
-import { withBuildingEdits } from '../../../src/world/edits';
+import type { Building } from '#world/data';
+import { withBuildingEdits } from '#world/edits';
 import { makeWorld, square } from './fixture';
 
 const near: Building = { p: square(0, 0, 10), h: 6, k: 0 };

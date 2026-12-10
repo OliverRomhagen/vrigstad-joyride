@@ -451,10 +451,12 @@ addFootprint([KIOSK.x - KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 
 // ---------- street furniture: lamps, benches and bins from OSM, rules where OSM says nothing (#144, src/world/furniture/) ----------
 // after the trees, the streetscape and the places, which it keeps clear of; the kiosk is a footprint by now
 const DEBUG_FURNITURE = new URLSearchParams(location.search).get('debug') === DebugView.FURNITURE;   // ?debug=furniture tints by source
+// the lamps' glass: one material for every furniture draw, so a draw rebuilt in build mode keeps the glass the street lights light
+const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
-  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE }); scene.add(...draw.meshes);
+  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes);
   return { layout, draw, ms: performance.now() - t0 };
 })();
 let furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779); a save makes the preview it
@@ -502,7 +504,7 @@ const vegetation = (function () {
   return { layout, draw, quality, ms: performance.now() - t0 };
 })();
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
-const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
+const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: lampGlass });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
 const kioskCatMenus = new KioskCatMenus({ game, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats, drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
@@ -567,7 +569,7 @@ registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
 // the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
-// the dev server (vite.config.ts) writes the edits in one request, so the page reloads once; a build without it, such as a preview, answers 404
+// the dev server (vite.config.ts) writes both lists in one request; the page is not reloaded. A build without it, such as a preview, answers 404
 // resolves once the file is written; rejects with the reason when the dev server refuses or can't be reached
 const saveBuildingEdits = async (edits: BuildingEdit[], furnitureEdits: FurnitureOverride[] = []) => {
   const r = await fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buildings: edits, furniture: furnitureEdits }) });
@@ -601,11 +603,9 @@ const buildMode = new BuildMode({
   // the builder's preview (#779): the furniture as it was at load or last saved, with the unsaved edits applied, redrawn in place
   furnitureChanged: pending => {
     const placements = previewFurniture(furnitureAtLoad, pending);
-    const draw = new StreetFurniture(placements, { groundAt, debugSources: DEBUG_FURNITURE });
-    for (const mesh of furniture.draw.meshes) {
-      scene.remove(mesh);
-      mesh.geometry.dispose();
-    }
+    const draw = new StreetFurniture(placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass });
+    for (const mesh of furniture.draw.meshes) scene.remove(mesh);
+    furniture.draw.dispose(); // frees its meshes, geometry and body material; the lamp glass is shared, so it stays
     scene.add(...draw.meshes);
     furniture.draw = draw;
     furniture.layout = { ...furniture.layout, placements };
@@ -614,13 +614,6 @@ const buildMode = new BuildMode({
   // the game already shows what's saved: it becomes the base the next previews start from, so nothing flashes back
   save: async (edits, furnitureEdits) => { await saveBuildingEdits(edits, furnitureEdits); appliedEdits.push(...edits); furnitureAtLoad = furniture.layout.placements; },
   groundAt, setPaused: on => { game.paused = on; },
-  publish: async () => {
-    // the dev server runs the git and gh commands as the developer's own accounts (tools/builder-publish.mjs)
-    const r = await fetch('/__builder/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    const text = await r.text();
-    if (!r.ok) throw new Error(text);
-    return `PR opened: ${JSON.parse(text).url}`;
-  },
   openScreen: () => panels.open(PanelId.BUILD),
   closeScreen: () => panels.close(PanelId.BUILD),
 });
@@ -765,7 +758,8 @@ let rapierLab: RapierLabState | null = null;
 // the fences' panels join it once they're built, after the first frame (#634)
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
-const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, fences, yard,
+// build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
+const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
   cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: update => loop.addStepUpdate(update), addFrameUpdate: update => loop.addFrameUpdate(update), knockDown: (id, down) => streetLights.knockDown(id, down),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })).then(s => { rapierLab = s; }).catch(err => console.warn('Rapier failed', err));
 if (document.readyState === 'complete') startRapier(); else addEventListener('load', startRapier, { once: true });

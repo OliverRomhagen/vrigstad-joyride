@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { addBuildings } from '../../../../src/game/render/world-meshes';
-import { BuildingKind, type WorldData } from '../../../../src/world/data';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { makeRnd } from '../../../../src/world/random';
+import { addBuildings } from '#game/render/world-meshes';
+import { BuildingKind, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { makeRnd } from '#world/random';
 import { makeWorld, square } from '../../world/fixture';
 
 // Node has no canvas: the textures get one that ignores what's drawn on it, and reads back as transparent.

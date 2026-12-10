@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { forEachBuilding } from '../../../src/world/buildings';
-import { BuildingKind } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { PaintedBuildingShells } from '../../../src/world/mesh/building-shells';
+import { forEachBuilding } from '#world/buildings';
+import { BuildingKind } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { PaintedBuildingShells } from '#world/mesh/building-shells';
 import { makeWorld, square } from './fixture';
 
 const house = (x: number) => ({ p: square(x, 0, 10), h: 5, k: BuildingKind.OTHER });

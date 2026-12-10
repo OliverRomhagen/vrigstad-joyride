@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDER_MARKER, insertBuildingEdit, parseBuildingEdit } from '../../../src/world/edits';
+import { BUILDER_MARKER, insertBuildingEdit, parseBuildingEdit } from '#world/edits';
 
 describe('parseBuildingEdit', () => {
   it('accepts a recolour and a translate', () => {

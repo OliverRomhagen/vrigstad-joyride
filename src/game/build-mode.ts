@@ -2,10 +2,11 @@
 // camera you zoom and pan, and the mouse is free. Pick a house or a bench, lamp or bin with a click or F (the crosshair),
 // drag it, nudge it with the arrow keys or WASD (Shift for 2 m), turn it with R (a quarter round) or , and . (45°), or
 // with Ctrl or ⌘ held while dragging a house (a free turn). Drags snap to half a metre; Alt or Option drags place freely.
-// Paint a house in the panel, or add one from the catalogue. Save writes the pending changes to src/world/edits.ts and
-// src/world/furniture/overrides.ts through the dev server. Dev mode only; a page module, so it uses the DOM.
+// Paint a house in the panel, or add one from the catalogue. The panel lists the unsaved changes. Save writes them to
+// src/world/edits.ts and src/world/furniture/overrides.ts through the dev server; Copy and Download give the same lines to
+// paste. Dev mode only; a page module, so it uses the DOM.
 import * as THREE from 'three';
-import type { Building } from '../world/data';
+import type { Building } from '#world/data';
 import {
   type AppliedBuildingEdits,
   type BuildingEdit,
@@ -14,11 +15,12 @@ import {
   footprintRect,
   mergePendingEdit,
   wrapDegrees,
-} from '../world/edits';
-import type { FurnitureKind } from '../world/furniture/definitions';
-import { CATALOGUE_KINDS, type FurnitureOverride } from '../world/furniture/overrides';
-import type { FurniturePlacement } from '../world/furniture/placer';
+} from '#world/edits';
+import type { FurnitureKind } from '#world/furniture/definitions';
+import { CATALOGUE_KINDS, type FurnitureOverride, OVERRIDE_PREFIX } from '#world/furniture/overrides';
+import type { FurniturePlacement } from '#world/furniture/placer';
 import { buildingOnRay, type NearestBuilding } from './builder';
+import { describeBuildingEdit, describeFurnitureEdit, editsSource } from './builder-changes';
 
 export interface BuildModeDeps {
   /**
@@ -42,8 +44,6 @@ export interface BuildModeDeps {
   save(edits: BuildingEdit[], furniture: FurnitureOverride[]): Promise<void>;
   /** redraws the street furniture with these unsaved edits on top of the game's list as it was at load */
   furnitureChanged(pending: FurnitureOverride[]): void;
-  /** opens a draft PR with the saved edits, as the developer's own GitHub account; resolves with a line to show */
-  publish(): Promise<string>;
   /** build mode is a screen in the panels store: the cursor is free, and the console closes, while it's open */
   openScreen(): void;
   closeScreen(): void;
@@ -98,6 +98,10 @@ const place = (v: number, free: boolean) => (free ? Math.round(v * 100) / 100 : 
 const keyPoint = (key: string): [number, number] => key.split(',').map(Number) as [number, number];
 const pointKey = (at: readonly [number, number]) => `${at[0]},${at[1]}`;
 
+/** What a drag does to the editor camera: pan it, or orbit it. */
+const LookMode = { PAN: 'pan', ORBIT: 'orbit' } as const;
+type LookMode = (typeof LookMode)[keyof typeof LookMode];
+
 export class BuildMode {
   active = false;
   /** the saved-to-be changes to houses, merged per building */
@@ -112,7 +116,7 @@ export class BuildMode {
     null;
   /** a Ctrl or ⌘ drag on a house: it turns about its centre by the pointer's angle from where it began */
   private turning: { cx: number; cz: number; start: number } | null = null;
-  private look: { mode: 'pan' | 'orbit'; x: number; y: number } | null = null;
+  private look: { mode: LookMode; x: number; y: number } | null = null;
   private dragOffset = { dx: 0, dz: 0 };
   /** the free turn under way, in degrees, before the drop is recorded */
   private turnOffset = 0;
@@ -132,9 +136,10 @@ export class BuildMode {
     kind: HTMLSelectElement;
     add: HTMLButtonElement;
     turn: HTMLButtonElement;
-    publish: HTMLButtonElement;
+    copy: HTMLButtonElement;
+    download: HTMLButtonElement;
+    changes: HTMLOListElement;
   };
-  private publishArmed = false; // the first click asks, the second opens the PR
   private closeArmed = false; // the first Close with unsaved changes asks; the second leaves them
 
   constructor(private readonly d: BuildModeDeps) {
@@ -148,9 +153,12 @@ export class BuildMode {
       kind: q('#bp-kind'),
       add: q('#bp-add'),
       turn: q('#bp-turn'),
-      publish: q('#bp-publish'),
+      copy: q('#bp-copy'),
+      download: q('#bp-download'),
+      changes: q('#bp-changes'),
     };
-    this.ui.publish.addEventListener('click', () => this.publish());
+    this.ui.copy.addEventListener('click', () => this.copyEdits());
+    this.ui.download.addEventListener('click', () => this.downloadEdits());
     this.ui.colour.addEventListener('input', () => this.paint(this.ui.colour.value));
     this.ui.add.addEventListener('click', () => this.addHere());
     this.ui.turn.addEventListener('click', () => this.turnBy(TURN_RAD));
@@ -171,6 +179,8 @@ export class BuildMode {
 
   /** `build` opens or closes it; `build on` / `build off` say which. Returns the line for the console. */
   toggle(on = !this.active): string {
+    // asking for the state it's in changes nothing: `build off` must not unpause a game a pause menu holds
+    if (on === this.active) return on ? 'Build mode is already on.' : 'Build mode is already off.';
     this.active = on;
     this.d.panel.hidden = !on;
     if (on) {
@@ -318,7 +328,7 @@ export class BuildMode {
       { op: 'add', key, kind, x, z, rotationY: 0, note: 'builder add' },
     ];
     this.furnitureDirty();
-    this.selectFurniture({ id: `ovr:${key}`, kind, x, z, rotationY: 0 });
+    this.selectFurniture({ id: `${OVERRIDE_PREFIX}${key}`, kind, x, z, rotationY: 0 });
   }
 
   /** Shows the unsaved furniture edits in the game at once: the game redraws the furniture from them. */
@@ -348,12 +358,14 @@ export class BuildMode {
     this.refresh();
   }
 
-  /** Removes the selected bench, lamp or bin. One added this session is just taken back out. */
+  /** Removes the selected bench, lamp or bin. One added and not yet saved is just taken back out; any other gets a remove. */
   private removeFurniture() {
     const s = this.selectedFurniture;
     if (!s) return;
-    if (s.id.startsWith('ovr:')) {
-      const key = s.id.slice(4);
+    const key = s.id.startsWith(OVERRIDE_PREFIX) ? s.id.slice(OVERRIDE_PREFIX.length) : null;
+    // an id with the prefix is also a piece a saved edit added, so only a pending add counts as one to take back
+    const addedNow = key !== null && this.pendingFurniture.some(o => o.op === 'add' && o.key === key);
+    if (addedNow) {
       this.pendingFurniture = this.pendingFurniture.filter(
         o => !(o.op === 'add' && o.key === key) && !(o.op === 'move' && o.id === s.id),
       );
@@ -448,6 +460,28 @@ export class BuildMode {
     this.ui.turn.disabled = !house && !furn;
     this.ui.save.disabled = unsaved === 0;
     this.ui.discard.disabled = unsaved === 0;
+    this.ui.copy.disabled = unsaved === 0;
+    this.ui.download.disabled = unsaved === 0;
+    this.ui.changes.replaceChildren(
+      ...this.changeLines().map(text => {
+        const item = this.d.panel.ownerDocument.createElement('li');
+        item.textContent = text;
+        return item;
+      }),
+    );
+  }
+
+  /** The unsaved changes as the panel lists them: the houses, then the street furniture, in the order they were made. */
+  private changeLines(): string[] {
+    const kinds = new Map<string, FurnitureKind>();
+    if (this.pendingFurniture.length) {
+      for (const p of this.d.furniture()) kinds.set(p.id, p.kind);
+      for (const o of this.pendingFurniture) if (o.op === 'add') kinds.set(`${OVERRIDE_PREFIX}${o.key}`, o.kind);
+    }
+    return [
+      ...this.pending.map(describeBuildingEdit),
+      ...this.pendingFurniture.map(o => describeFurnitureEdit(o, id => kinds.get(id))),
+    ];
   }
 
   /** Where a ray meets the ground under it, iterated so a hill under the house doesn't shift the pick. */
@@ -501,11 +535,11 @@ export class BuildMode {
   private pointerDown(e: PointerEvent) {
     if (!this.active) return;
     if (e.button === 2) {
-      this.look = { mode: 'pan', x: e.clientX, y: e.clientY };
+      this.look = { mode: LookMode.PAN, x: e.clientX, y: e.clientY };
       return;
     }
     if (e.button === 1) {
-      this.look = { mode: 'orbit', x: e.clientX, y: e.clientY };
+      this.look = { mode: LookMode.ORBIT, x: e.clientX, y: e.clientY };
       return;
     }
     if (e.button !== 0) return;
@@ -521,7 +555,7 @@ export class BuildMode {
     const hit = this.pickAimed();
     if (!hit) {
       // empty ground: a left-drag pans the view, as a right-drag does
-      this.look = { mode: 'pan', x: e.clientX, y: e.clientY };
+      this.look = { mode: LookMode.PAN, x: e.clientX, y: e.clientY };
       return;
     }
     this.select(hit);
@@ -545,7 +579,7 @@ export class BuildMode {
       const dy = e.clientY - this.look.y;
       this.look.x = e.clientX;
       this.look.y = e.clientY;
-      if (this.look.mode === 'pan') this.pan(dx, dy);
+      if (this.look.mode === LookMode.PAN) this.pan(dx, dy);
       else this.orbit(dx, dy);
       this.aimCamera();
       return;
@@ -678,24 +712,29 @@ export class BuildMode {
     this.refresh();
   }
 
-  /** Two clicks: the first asks, the second opens a draft PR with the saved house edits (not the unsaved ones). */
-  private async publish() {
-    if (!this.publishArmed) {
-      this.publishArmed = true;
-      this.ui.publish.textContent = 'Click again to open the PR';
-      return;
-    }
-    this.publishArmed = false;
-    this.ui.publish.disabled = true;
-    this.ui.publish.textContent = 'Opening the PR…';
+  /** The unsaved changes as the lines to paste into the two edit files, above their markers, as Save writes them. */
+  private editsText(): string {
+    return editsSource(this.pending, this.pendingFurniture);
+  }
+
+  /** Copies the unsaved changes to the clipboard, for pasting into the edit files by hand. */
+  private async copyEdits() {
     try {
-      this.ui.title.textContent = await this.d.publish();
-    } catch (err) {
-      this.ui.title.textContent = `Publish failed: ${err instanceof Error ? err.message : String(err)}`;
-    } finally {
-      this.ui.publish.disabled = false;
-      this.ui.publish.textContent = 'Publish PR';
+      await navigator.clipboard.writeText(this.editsText());
+      this.ui.title.textContent = 'Copied. Paste each line above its file’s marker (edits.ts, overrides.ts).';
+    } catch {
+      this.ui.title.textContent = 'Could not copy here. Download edits gives the same lines in a file.';
     }
+  }
+
+  /** Downloads the unsaved changes as a text file, for pasting into the edit files by hand. */
+  private downloadEdits() {
+    const url = URL.createObjectURL(new Blob([this.editsText()], { type: 'text/plain' }));
+    const link = this.d.panel.ownerDocument.createElement('a');
+    link.href = url;
+    link.download = 'builder-edits.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url));
   }
 
   private discard() {

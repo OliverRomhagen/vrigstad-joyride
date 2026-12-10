@@ -1,9 +1,8 @@
 // The builder's console commands (#779): pick the building nearest you, print the edit that changes it, and save it to
-// src/world/edits.ts. Dev mode only. A saved edit shows after the page reloads: the live preview would need the building
-// meshes rebuilt.
-import type { Building, WorldData } from '../world/data';
-import { type BuildingEdit, buildingKey, editLine } from '../world/edits';
-import { pointInPolygon } from '../world/polygon';
+// src/world/edits.ts. Dev mode only. A saved edit shows at once: the houses are redrawn in place, without a reload.
+import type { Building, WorldData } from '#world/data';
+import { type BuildingEdit, buildingKey, editLine } from '#world/edits';
+import { pointInPolygon } from '#world/polygon';
 import type { Commands } from './commands';
 import { UsageError } from './commands';
 
@@ -130,7 +129,7 @@ export function registerBuilderCommands(
         },
       },
       save: {
-        help: 'save the last printed edit to src/world/edits.ts (the page reloads)',
+        help: 'save the last printed edit to src/world/edits.ts (the house redraws at once)',
         run: () => {
           if (!lastEdit) throw new UsageError('Nothing to save yet: build move or build colour first.');
           const edit = lastEdit;

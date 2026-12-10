@@ -222,7 +222,7 @@ export function insertBuildingEdit(source: string, edit: BuildingEdit): string {
   return source.slice(0, lineStart) + `  ${editLine(edit)}\n` + source.slice(lineStart);
 }
 
-/** Inserts several edits, in order, above the marker: the whole save is one write, so the page reloads once. */
+/** Inserts several edits, in order, above the marker: the whole save is one write. */
 export function insertBuildingEdits(source: string, edits: readonly BuildingEdit[]): string {
   return edits.reduce((text, edit) => insertBuildingEdit(text, edit), source);
 }

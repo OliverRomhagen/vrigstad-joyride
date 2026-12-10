@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { FurnitureOverride } from '../../../src/world/furniture/overrides';
-import { previewFurniture } from '../../../src/world/furniture/placement';
-import type { FurniturePlacement } from '../../../src/world/furniture/placer';
+import type { FurnitureOverride } from '#world/furniture/overrides';
+import { previewFurniture } from '#world/furniture/placement';
+import type { FurniturePlacement } from '#world/furniture/placer';
 
 const bin: FurniturePlacement = {
   id: 'gen:bin:a:1',

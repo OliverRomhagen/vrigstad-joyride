@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Building } from '../../../src/world/data';
+import type { Building } from '#world/data';
 import {
   applyBuildingEdits,
   type BuildingEdit,
@@ -8,7 +8,7 @@ import {
   mergePendingEdit,
   parseBuildingEdit,
   rotateFootprint,
-} from '../../../src/world/edits';
+} from '#world/edits';
 import { square } from './fixture';
 
 const house: Building = { p: square(0, 0, 10), h: 6, k: 0, g: [0, 5, 10, 5, 5] };

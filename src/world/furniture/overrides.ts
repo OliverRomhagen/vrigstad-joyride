@@ -10,6 +10,9 @@ export type FurnitureOverride =
   /** rotationY is optional: left out, the placement keeps its own turn */
   | { op: 'move'; id: string; x: number; z: number; rotationY?: number; note: string };
 
+/** The id prefix of a placement an override adds (`ovr:<key>`), as the game, the hook and the builder all name it. */
+export const OVERRIDE_PREFIX = 'ovr:';
+
 /** The line the builder's save inserts new furniture edits above. Keep it inside the array, and keep its text unchanged. */
 export const FURNITURE_MARKER = '// builder: new furniture edits are added above this line';
 

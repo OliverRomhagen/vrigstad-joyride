@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildingAt, buildingOnRay } from '../../../src/game/builder';
-import type { Building } from '../../../src/world/data';
+import { buildingAt, buildingOnRay } from '#game/builder';
+import type { Building } from '#world/data';
 import { square } from '../world/fixture';
 
 const houses: Building[] = [

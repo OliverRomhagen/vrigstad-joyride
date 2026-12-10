@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_CELL_M, BuildingIndex, forEachBuilding, roofParts } from '../../../src/world/buildings';
-import { BuildingKind } from '../../../src/world/data';
-import { pointInPolygon } from '../../../src/world/polygon';
+import { BUILDING_CELL_M, BuildingIndex, forEachBuilding, roofParts } from '#world/buildings';
+import { BuildingKind } from '#world/data';
+import { pointInPolygon } from '#world/polygon';
 import { makeWorld, square } from './fixture';
 
 const HOUSE = square(0, 0, 10);

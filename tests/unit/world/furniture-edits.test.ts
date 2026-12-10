@@ -5,7 +5,7 @@ import {
   furnitureEditLine,
   insertFurnitureEdits,
   parseFurnitureEdits,
-} from '../../../src/world/furniture/overrides';
+} from '#world/furniture/overrides';
 
 describe('parseFurnitureEdits', () => {
   it('accepts an add from the catalogue, a move with or without a turn, and a remove', () => {

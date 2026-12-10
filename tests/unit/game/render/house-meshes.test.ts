@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { HouseMeshes, type HouseMeshOptions } from '../../../../src/game/render/house-meshes';
-import { WORLD_CHUNK_M } from '../../../../src/world/chunks';
-import { BuildingKind, type WorldData } from '../../../../src/world/data';
-import { rotateFootprint } from '../../../../src/world/edits';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { makeRnd } from '../../../../src/world/random';
+import { HouseMeshes, type HouseMeshOptions } from '#game/render/house-meshes';
+import { WORLD_CHUNK_M } from '#world/chunks';
+import { BuildingKind, type WorldData } from '#world/data';
+import { rotateFootprint } from '#world/edits';
+import { Heightfield } from '#world/heightfield';
+import { makeRnd } from '#world/random';
 import { makeWorld, square } from '../../world/fixture';
 
 // Node has no canvas: the textures get one that ignores what's drawn on it, and reads back as transparent.

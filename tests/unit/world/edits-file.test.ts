@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { insertBuildingEdit } from '../../../src/world/edits';
+import { insertBuildingEdit } from '#world/edits';
 
 // The save writes into the real file, so the test runs on it: an edit lands inside the list, never in the comment or
 // the constant that names the marker.
