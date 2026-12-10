@@ -12,7 +12,7 @@ import type { StreetscapeLayout } from '#world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
 import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
-import { CAT_TREAT } from './cats';
+import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
@@ -21,7 +21,6 @@ import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { StreetLights } from './render/street-lights';
 import type { SunStreaks } from './render/sun-streaks';
-import { countOf } from './sim/inventory';
 import type { GameState, ViewState } from './state';
 
 /** What the smoke tests can read. The getters are read when a test asks. */
@@ -294,7 +293,7 @@ export function installTestHook(g: TestHookDeps) {
         flickHeld: game.pcar ? game.pcar.flickHeld : 0,
         stars: g.stars,
         cats: g.cats,
-        treats: countOf(game.inventory, CAT_TREAT.id),
+        treats: treatsOf(game.inventory),
         kr: g.kr,
         banknotes: g.banknotes,
         confetti: g.confetti,

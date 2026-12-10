@@ -61,7 +61,7 @@ import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } f
 import { lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarGlow } from './render/car-glow';
 import { StreetLights } from './render/street-lights';
-import { CAT_TREAT, CatColony, registerDogFriendsCommand } from './cats';
+import { CAT_TREAT, CatColony, registerDogFriendsCommand, treatsOf } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
 import { MapOverlay } from './map-overlay';
@@ -125,7 +125,7 @@ import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerTunableCommands } from './sim/tunable-commands';
-import { countOf, Items, registerInventoryCommands, take } from './sim/inventory';
+import { Items, registerInventoryCommands, take } from './sim/inventory';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
@@ -427,7 +427,9 @@ const openPets = pets.open.bind(pets), drawPets = pets.draw.bind(pets);
 // ---------- the adopt heart: hovers over a stray once it has had a good pet, a third fuller for each good pet in a row (src/game/render/adopt-heart.ts) ----------
 const adoptHearts = new AdoptHearts({ scene, colony, meshOf: k => catMeshes.meshOf(k) }), showHeart = adoptHearts.show.bind(adoptHearts), drawHearts = adoptHearts.update.bind(adoptHearts);
 $('pets').addEventListener('click', () => { if (menuPlate.menuKind === 'pets') closeMenu(); else openPets(); canvas.focus(); });   // from the kiosk or adopt menu too
-function drawTreats() { const el = $('treats'); el.hidden = false; el.textContent = 'Cat treats: ' + countOf(game.inventory, CAT_TREAT.id); inventoryScreen.refresh(); }
+function drawTreats() { const el = $('treats'); el.hidden = false; el.textContent = 'Cat treats: ' + treatsOf(game.inventory); inventoryScreen.refresh(); }
+// after a command changed what you own or hold: the bag shows every item, and the treats plate, once you have had treats, only them
+function drawItem(id: string) { if (id === CAT_TREAT.id) drawTreats(); else inventoryScreen.refresh(); }
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
 const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
@@ -564,7 +566,7 @@ pets.registerCommands(commands);
 registerDogFriendsCommand(commands, colony);   // dog-friends [on|off]: your cat and Bulten (yard-dog.ts)
 wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
-registerInventoryCommands(commands, items, game, drawTreats);   // hold, stow, give (#713)
+registerInventoryCommands(commands, items, game, drawItem);   // hold, stow, give (#713)
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);

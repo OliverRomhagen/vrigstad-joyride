@@ -1,11 +1,11 @@
 // The kiosk's and the cats' menus, on the menu plate (src/game/menu.ts): what the kiosk sells, petting and adopting a stray, your own cat's menu.
 // Moved from src/game/main.ts (#177); main.ts passes in the plate, the cats, your health and what the HUD draws. No three.js or DOM here.
-import { CAT_TREAT, type Cat, type CatColony, canTend } from './cats';
+import { CAT_TREAT, type Cat, type CatColony, canTend, treatsOf } from './cats';
 import { brokeLine, fmtKr, KORV_KR, pay, RULLE_KR, TREAT_BAG, TREATS_KR, TRISS_KR, type Wallet } from './economy';
 import { type Health, HP_MAX, heal, KORV_HP, RULLE_HP } from './health';
 import type { MenuItem } from './pets';
 import type { Place } from './places';
-import { countOf, give, type Items, roomFor } from './sim/inventory';
+import { give, type Items, roomFor } from './sim/inventory';
 import type { GameState } from './state';
 
 type Point = { x: number; z: number };
@@ -133,7 +133,7 @@ export class KioskCatMenus {
       '”' + esc(k.name) + '”',
       [
         ['pet', 'Klappa'],
-        ...(countOf(game.inventory, CAT_TREAT.id) ? [['treat', 'Ge godis'] as MenuItem] : []),
+        ...(treatsOf(game.inventory) ? [['treat', 'Ge godis'] as MenuItem] : []),
         ['play', 'Leka'],
         ['home', 'Skicka hem'],
         ['no', 'Stäng'],

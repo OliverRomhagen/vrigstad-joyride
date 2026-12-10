@@ -11,8 +11,9 @@ import type { BoxPart } from './box-part';
 import { CarMode } from './cars';
 import { command, optional, toggle } from './command-args';
 import type { Commands } from './commands';
-import { type ItemDef, ItemKind } from './sim/inventory';
+import { countOf, type Inventory, type ItemDef, ItemKind } from './sim/inventory';
 
+const TREAT_POCKET_MAX = 9; // how many cat treats fit in your pockets
 const CAT_NEAR = 150,
   CAT_FAR = 210; // spawn / despawn radius around the player (m)
 const CAT_WALK = 0.7,
@@ -103,7 +104,9 @@ const CAT_SCRATCH = ['Dä kommer svida ett tag.', 'Dä kommer synas i mårra.', 
   t => '”AJAJAJ! Kattafan rev mä! ' + t + '”',
 );
 /** Cat treats, as an item you own (#713): bought at the kiosk, given to cats. At most `max` fit in your pockets. */
-export const CAT_TREAT: ItemDef = { id: 'cat-treat', name: 'Cat treat', kind: ItemKind.COUNTED, max: 9 };
+export const CAT_TREAT: ItemDef = { id: 'cat-treat', name: 'Cat treat', kind: ItemKind.COUNTED, max: TREAT_POCKET_MAX };
+/** How many cat treats you have. */
+export const treatsOf = (inv: Inventory): number => countOf(inv, CAT_TREAT.id);
 const CAT_PET_OWN = [
   '”Prrrrr…”\n”Ja, du ä min katt, du.”',
   '”Mjau!”\n”Ja ja, vi går snart, {n}.”',

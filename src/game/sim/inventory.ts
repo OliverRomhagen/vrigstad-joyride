@@ -102,12 +102,12 @@ export function take(inv: Inventory, id: string, n = 1): boolean {
 }
 
 /** Why an item didn't go into your hands. */
-export const HoldRefusal = {
+export const HOLD_REFUSAL = {
   UNKNOWN_ITEM: 'unknown-item',
   NOT_OWNED: 'not-owned',
   NOT_HOLDABLE: 'not-holdable',
 } as const;
-export type HoldRefusal = (typeof HoldRefusal)[keyof typeof HoldRefusal];
+export type HoldRefusal = (typeof HOLD_REFUSAL)[keyof typeof HOLD_REFUSAL];
 
 /**
  * Puts an item you own in your hands, in place of whatever was there, which you keep: you hold one thing at a time.
@@ -115,9 +115,9 @@ export type HoldRefusal = (typeof HoldRefusal)[keyof typeof HoldRefusal];
  */
 export function hold(items: Items, inv: Inventory, id: string): HoldRefusal | null {
   const def = items.get(id);
-  if (!def) return HoldRefusal.UNKNOWN_ITEM;
-  if (!def.holdable) return HoldRefusal.NOT_HOLDABLE;
-  if (countOf(inv, id) < 1) return HoldRefusal.NOT_OWNED;
+  if (!def) return HOLD_REFUSAL.UNKNOWN_ITEM;
+  if (!def.holdable) return HOLD_REFUSAL.NOT_HOLDABLE;
+  if (countOf(inv, id) < 1) return HOLD_REFUSAL.NOT_OWNED;
   inv.held = id;
   return null;
 }
@@ -129,8 +129,8 @@ export function stow(inv: Inventory): string | null {
   return was;
 }
 
-/** Why `hold`, `stow` or `give` didn't happen, beside the HoldRefusal ones: what a tutorial or a test matches on. */
-const INVENTORY_REFUSAL = {
+/** Why `hold`, `stow` or `give` didn't happen, beside the HOLD_REFUSAL ones: what a tutorial or a test matches on. */
+export const INVENTORY_REFUSAL = {
   /** you drive: your hands are on the wheel */
   IN_CAR: 'in-car',
   /** `stow` with empty hands */
@@ -146,20 +146,21 @@ export interface Carrier {
 }
 
 const HOLD_REASON: Record<HoldRefusal, (name: string) => string> = {
-  [HoldRefusal.UNKNOWN_ITEM]: name => `No item called ${name}.`,
-  [HoldRefusal.NOT_OWNED]: name => `You have no ${name}.`,
-  [HoldRefusal.NOT_HOLDABLE]: name => `${name} stays in your pocket.`,
+  [HOLD_REFUSAL.UNKNOWN_ITEM]: name => `No item called ${name}.`,
+  [HOLD_REFUSAL.NOT_OWNED]: name => `You have no ${name}.`,
+  [HOLD_REFUSAL.NOT_HOLDABLE]: name => `${name} stays in your pocket.`,
 };
 
 /**
  * The item store's commands: `hold <item>` and `stow` for the player, which a key, the wheel or a panel run too, and
- * `give <item> [count]` for the dev console. `changed` runs after each one that changed what you own or hold, for the HUD.
+ * `give <item> [count]` for the dev console. `changed` runs after each one that changed what you own or hold, with the
+ * item's id, for the HUD.
  */
 export function registerInventoryCommands(
   commands: Pick<Commands, 'register'>,
   items: Items,
   who: Carrier,
-  changed: () => void,
+  changed: (id: string) => void,
 ): void {
   const item = () => choice('item', () => items.list.map(d => d.id));
   const nameOf = (id: string) => items.get(id)?.name ?? id;
@@ -175,7 +176,7 @@ export function registerInventoryCommands(
         if (who.inCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
         const why = hold(items, who.inventory, id);
         if (why) return refuse(why, HOLD_REASON[why](nameOf(id)));
-        changed();
+        changed(id);
         return `You hold: ${nameOf(id)}.`;
       },
     }),
@@ -191,7 +192,7 @@ export function registerInventoryCommands(
       run: () => {
         const was = stow(who.inventory);
         if (was === null) return refuse(INVENTORY_REFUSAL.NOTHING_HELD, 'Your hands are empty.');
-        changed();
+        changed(was);
         return `Stowed: ${nameOf(was)}.`;
       },
     }),
@@ -206,7 +207,7 @@ export function registerInventoryCommands(
       run: ({ item: id, count }) => {
         const taken = give(items, who.inventory, id, count ?? 1);
         if (!taken) return refuse(INVENTORY_REFUSAL.NO_ROOM, `No room for more: ${nameOf(id)}.`);
-        changed();
+        changed(id);
         return `${nameOf(id)}: +${taken}, now ${countOf(who.inventory, id)}.`;
       },
     }),
