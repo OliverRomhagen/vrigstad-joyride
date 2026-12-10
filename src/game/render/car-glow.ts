@@ -15,8 +15,8 @@ const GLOW_SIZE_M = 1.4;
 /** lamps sit this high over the car's ground (m), and this far in from its sides */
 const LAMP_Y_M = 0.72,
   LAMP_IN_M = 0.3;
-// linear colours, scaled by how dark it is: headlights warm halogen, tails half a brake light; car-beams.ts lights the road in them
-export const HEAD = new THREE.Color(0xffe7c2).convertSRGBToLinear();
+// linear colours, scaled by how dark it is: headlights warm halogen, a little warmer than white and not as orange as the street lamps' sodium, tails half a brake light; car-beams.ts lights the road in them
+export const HEAD = new THREE.Color(0xffd29a).convertSRGBToLinear();
 export const BRAKE = new THREE.Color(0xff2418).convertSRGBToLinear();
 export const TAIL = BRAKE.clone().multiplyScalar(0.45);
 export const REVERSE = new THREE.Color(0xfff8f0).convertSRGBToLinear();

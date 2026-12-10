@@ -1,5 +1,5 @@
-// The cars' lamps light the road at night (#979): a soft pale beam on the road ahead of every car with its headlights
-// lit, and a pool behind it, red for the tail and brake lights, white reversing. Drawn like decals on the ground, not
+// The cars' lamps light the road at night (#979): a soft warm beam on the road ahead of each lit headlamp, two cones that
+// start at the lamps and overlap in the middle of the road, and a pool behind the car, red for the tail and brake lights, white reversing. Drawn like decals on the ground, not
 // lights in the scene: two InstancedMeshes (front, rear), additive, no shader cost, and nothing drawn by day. They
 // light the road only; the houses and trees ahead catching the player's own lamps is #980.
 import * as THREE from 'three';
@@ -10,22 +10,25 @@ import { BRAKE, HEAD, REVERSE, TAIL } from './car-glow';
 import type { RenderedCar } from './car-meshes';
 import { drawnHeading } from './smoothing';
 
-/** a headlight beam on the road: its length and its width at the car and at its far end (m) */
+/** one headlamp's beam on the road: its length and its width at the lamp and at its far end (m); the two overlap, so the pair widens like a pyramid */
 const BEAM_LENGTH_M = 22,
-  BEAM_NEAR_M = 3,
-  BEAM_FAR_M = 9;
+  BEAM_NEAR_M = 0.8,
+  BEAM_FAR_M = 11;
+/** a headlamp sits this far in from the car's side (m), as the glow's does */
+const LAMP_IN_M = 0.3;
 /** the pool behind a car: its length (m), and how much wider than the car it is */
 const POOL_LENGTH_M = 4.5,
   POOL_EXTRA_M = 1;
 /** cars further than this from the camera's focus (m) light no road; a beam fades out towards this, as the fog would fade it */
 const BEAM_RANGE_M = 150;
 /** how much a full beam and a full pool add to the road: low, so the asphalt stays asphalt */
-const BEAM_STRENGTH = 0.8,
+const BEAM_STRENGTH = 0.6,
   POOL_STRENGTH = 0.45;
 /** beams and pools lie this far over the ground (m), and are drawn in front of the roads by the polygon offset */
 const BEAM_LIFT_M = 0.05;
-/** at most this many of each, preallocated: four lamps a car in the glow's budget, so 64 cars */
-const BEAM_MAX = 64;
+/** at most this many pools, and twice as many beams, preallocated: four lamps a car in the glow's budget, so 64 cars */
+const POOL_MAX = 64;
+const BEAM_MAX = 2 * POOL_MAX;
 
 const _x = new THREE.Vector3(),
   _y = new THREE.Vector3(0, 1, 0),
@@ -51,7 +54,7 @@ function beamTexture(doc: Pick<Document, 'createElement'>) {
       for (let i = 0; i < 64; i++) {
         const along = 1 - j / 63, // v = 0 at the car
           across = 1 - Math.abs((i / 63) * 2 - 1);
-        const a = along * along * across * across * 255;
+        const a = along ** 1.5 * across ** 1.2 * 255;
         img.data.set([255, 255, 255, a], (j * 64 + i) * 4);
       }
     x.putImageData(img, 0, 0);
@@ -95,13 +98,13 @@ export class CarBeams {
       side: THREE.DoubleSide,
       fog: false,
     });
-    this.beams = this.instanced(quad(BEAM_NEAR_M / BEAM_FAR_M), 'car-beams:front');
-    this.pools = this.instanced(quad(1), 'car-beams:rear');
+    this.beams = this.instanced(quad(BEAM_NEAR_M / BEAM_FAR_M), 'car-beams:front', BEAM_MAX);
+    this.pools = this.instanced(quad(1), 'car-beams:rear', POOL_MAX);
     scene.add(this.beams, this.pools);
   }
 
-  private instanced(geometry: THREE.BufferGeometry, name: string) {
-    const mesh = new THREE.InstancedMesh(geometry, this.material, BEAM_MAX);
+  private instanced(geometry: THREE.BufferGeometry, name: string, max: number) {
+    const mesh = new THREE.InstancedMesh(geometry, this.material, max);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0, _c.setRGB(0, 0, 0)); // allocates instanceColor
     mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
@@ -119,7 +122,7 @@ export class CarBeams {
     let r = 0;
     if (dark > 0)
       for (const c of cars) {
-        if (f >= BEAM_MAX || r >= BEAM_MAX) break;
+        if (f > BEAM_MAX - 2 || r >= POOL_MAX) break;
         if (!hasLamps(c.type)) continue;
         const fade = clamp(2 * (1 - Math.hypot(c.x - focus.x, c.z - focus.z) / BEAM_RANGE_M), 0, 1);
         if (fade === 0) continue;
@@ -132,21 +135,25 @@ export class CarBeams {
         const z = c.mesh.position.z;
         const half = c.T.lengthM / 2;
         const k = dark * fade;
-        if (s.head > 0)
-          this.place(
-            this.beams,
-            f++,
-            x,
-            z,
-            fx,
-            fz,
-            half,
-            1,
-            BEAM_LENGTH_M,
-            BEAM_FAR_M,
-            HEAD,
-            k * s.head * BEAM_STRENGTH,
-          );
+        if (s.head > 0) {
+          const side = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
+          for (const sgn of [-1, 1])
+            this.place(
+              this.beams,
+              f++,
+              x,
+              z,
+              fx,
+              fz,
+              half,
+              side * sgn,
+              1,
+              BEAM_LENGTH_M,
+              BEAM_FAR_M,
+              HEAD,
+              k * s.head * BEAM_STRENGTH,
+            );
+        }
         const rear = s.brake ? BRAKE : s.reverse ? REVERSE : s.rear > 0 ? TAIL : null;
         if (rear)
           this.place(
@@ -157,6 +164,7 @@ export class CarBeams {
             fx,
             fz,
             -half,
+            0,
             -1,
             POOL_LENGTH_M,
             c.T.widthM + POOL_EXTRA_M,
@@ -179,7 +187,7 @@ export class CarBeams {
   }
 
   /**
-   * Instance i: a quad starting `start` m along the car's heading (fx, fz) from its middle, running `dir` (+1 ahead, -1
+   * Instance i: a quad starting `start` m along the car's heading (fx, fz) from its middle and `side` m out to its right, running `dir` (+1 ahead, -1
    * behind) for `length` m, `width` wide at its far end. It lies on the ground at both ends, so it climbs a slope with the road.
    */
   private place(
@@ -190,14 +198,15 @@ export class CarBeams {
     fx: number,
     fz: number,
     start: number,
+    side: number,
     dir: number,
     length: number,
     width: number,
     colour: THREE.Color,
     k: number,
   ) {
-    const x0 = x + fx * start;
-    const z0 = z + fz * start;
+    const x0 = x + fx * start - fz * side;
+    const z0 = z + fz * start + fx * side;
     const y0 = this.groundAt(x0, z0) + BEAM_LIFT_M;
     const y1 = this.groundAt(x0 + fx * dir * length, z0 + fz * dir * length) + BEAM_LIFT_M;
     _x.set(-fz * width, 0, fx * width);
