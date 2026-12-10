@@ -241,7 +241,7 @@ tube('body', 'frame white paint', [S(0.56), S(0.80)], 0.024, 10)  # head tube
 tube('body', 'frame white paint', [add(S(0.80), (0, -0.01, 0.02)), (0, 0.935, -0.02), (0, 0.925, 0.20)], [(0.026, 0.022), (0.03, 0.026), (0.03, 0.026)], 10)  # backbone, under the tank
 for sx in (-1, 1):
     # down tube, splitting into the cradle that runs under the engine and up behind it
-    tube('body', 'frame white paint', [add(S(0.66), (sx * 0.02, -0.02, -0.02)), (sx * 0.05, 0.70, -0.24), (sx * 0.11, 0.48, -0.25), (sx * 0.135, 0.40, -0.19), (sx * 0.135, 0.385, 0.05), (sx * 0.125, 0.40, 0.2), (sx * 0.1, 0.5, 0.275)], 0.016, 8)
+    tube('body', 'frame white paint', [add(S(0.66), (sx * 0.02, -0.02, -0.02)), (sx * 0.05, 0.70, -0.24), (sx * 0.11, 0.48, -0.25), (sx * 0.135, 0.40, -0.19), (sx * 0.135, 0.385, 0.05), (sx * 0.125, 0.40, 0.2), (sx * 0.1, 0.5, 0.275)], [0.021, 0.021, 0.019, 0.017, 0.016, 0.016, 0.016], 8)
     # seat tube and the rails that carry the tail
     tube('body', 'frame white paint', [(sx * 0.1, 0.5, 0.275), (sx * 0.08, 0.72, 0.23), (sx * 0.075, 0.93, 0.17)], 0.016, 8)
     tube('body', 'frame white paint', [(sx * 0.075, 0.93, 0.17), (sx * 0.075, 0.935, 0.5), (sx * 0.06, 0.925, 0.8)], 0.0145, 8)
@@ -304,21 +304,15 @@ TANK = [(-0.27, 0.93, 1.07, 0.045), (-0.22, 0.86, 1.09, 0.085), (-0.1, 0.83, 1.1
 loft('body', 'white plastic paint', TANK, 16, 3.2)
 SEATS = [(0.08, 0.95, 1.065, 0.092), (0.14, 0.95, 1.085, 0.112), (0.3, 0.955, 1.098, 0.127), (0.5, 0.96, 1.078, 0.11), (0.64, 0.975, 1.05, 0.085)]
 loft('body', 'seat blue vinyl rubber', SEATS, 14, 3.0)
-SHROUD = [(0.06, 0.8, 0.96, 0.1), (0.18, 0.78, 0.96, 0.105), (0.34, 0.8, 0.96, 0.1)]  # the airbox's side covers, under the seat
-loft('body', 'white plastic paint', SHROUD, 12, 2.6)
-TAIL = [(0.58, 0.87, 0.97, 0.095), (0.75, 0.84, 0.97, 0.1), (0.95, 0.84, 0.975, 0.1), (1.09, 0.86, 1.0, 0.085)]
-loft('body', 'white plastic paint', TAIL, 14, 4.0)
+TAIL = [(0.06, 0.83, 0.96, 0.098), (0.3, 0.82, 0.965, 0.104), (0.58, 0.87, 0.97, 0.095), (0.75, 0.84, 0.97, 0.1), (0.95, 0.84, 0.975, 0.1), (1.09, 0.86, 1.0, 0.085)]
+loft('body', 'white plastic paint', TAIL, 14, 3.4)
 for sx in (-1, 1):
     # stripes down the tank's sides: yellow over blue, hugging its section
     for y0, mat in ((0.0, 'tank stripe yellow paint'), (-0.026, 'tank stripe blue paint')):
         path = []
-        for z, y in ((-0.24, 1.0), (-0.16, 0.985), (-0.06, 0.97), (0.03, 0.985), (0.085, 1.01)):
+        for z, y in ((-0.17, 0.995), (-0.1, 0.98), (-0.02, 0.975), (0.04, 0.985), (0.085, 1.0)):
             path.append((sx * (side_hw(TANK, z, y + y0) + 0.0015), y + y0, z))
         tube('body', mat, path, [(0.002, 0.012)] * len(path), 4, ref=(1, 0, 0))
-    # the number plates: thin ovals lying on the tail's sides, a green ring round a white face
-    for mat, rz, ry, t1 in (('plate ring green paint', 0.125, 0.08, 0.007), ('plate white paint', 0.108, 0.063, 0.01)):
-        pts = [(0.905 + ry * math.sin(a), 0.89 + rz * math.cos(a)) for a in (2 * math.pi * k / 28 for k in range(28))]
-        finish('body', mat, [[(sx * (0.099 - 0.004), y, z) for y, z in pts], [(sx * (0.099 + t1), y, z) for y, z in pts]])
 
 # ---------- steering: fork, triples, bars, fender, front plate ----------
 for sx in (-1, 1):
@@ -351,7 +345,7 @@ for z, y in FENDER:
     rings.append(top + [(x, yy - 0.008, z) for x, yy, _ in reversed(top)])
 finish('steering', 'white plastic paint', rings)
 # the airguard, a black plate across the front of the cylinder
-obox('body', 'cylinder black paint', (0, 0.62, -0.245), (0.075, 0.17, 0.01), ((1, 0, 0), (0, 1, 0.2), (0, -0.2, 1)))
+obox('body', 'cylinder black paint', (0, 0.6, -0.225), (0.07, 0.14, 0.008), ((1, 0, 0), (0, 1, 0.2), (0, -0.2, 1)))
 
 # ---------- wheels ----------
 wheel('wheel_f', AX_F, FRONT_R, FRONT_RIM, 0.092, None, (0.0, 0.085))
