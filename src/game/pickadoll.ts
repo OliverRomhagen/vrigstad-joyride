@@ -24,7 +24,7 @@ import { type Control, type Input, MouseButton } from './input';
 import type { Npc } from './pedestrians';
 import type { PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
-import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K } from './render/camera-rig';
+import { EYE_ABOVE_WATER_M, EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K } from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
@@ -243,6 +243,7 @@ export interface PickadollDeps {
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
   readonly bodyY: number; // how high your body is drawn this frame (m), lifted as the game's camera is (first-person.ts): the aim's cameras sit on it
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
+  waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
   /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the lab poses it over the crowd's drawing */
   meshOf(n: Npc): PersonMesh | undefined;
@@ -1120,8 +1121,9 @@ export class Pickadoll {
           break;
         }
       const ex = px + Math.sin(yaw) * fwd,
-        ey = this.g.bodyY + EYE_M, // as first person places it, so starting and stopping an aim doesn't jump
-        ez = pz - Math.cos(yaw) * fwd;
+        ez = pz - Math.cos(yaw) * fwd,
+        // as first person places it, so starting and stopping an aim doesn't jump: above the water too
+        ey = Math.max(this.g.bodyY + EYE_M, this.waterFloor(ex, ez));
       fx.aimCamera(
         this.aimK,
         ex,
@@ -1139,25 +1141,33 @@ export class Pickadoll {
     for (; side > 0; side -= 0.2) if (this.clear(px + Math.cos(yaw) * side, pz + Math.sin(yaw) * side)) break;
     side = Math.max(0, side);
     const sx = px + Math.cos(yaw) * side,
-      sy = this.g.bodyY + AIM_UP_M, // with the body as drawn, as the eye is
-      sz = pz + Math.sin(yaw) * side;
-    // back from the shoulder as far as there is room: not into a wall, not under the ground
+      sz = pz + Math.sin(yaw) * side,
+      sy = Math.max(this.g.bodyY + AIM_UP_M, this.waterFloor(sx, sz)); // with the body as drawn, as the eye is
+    // back from the shoulder as far as there is room: not into a wall, not under the ground or the water
     let back = AIM_BACK_M;
     for (; back > 0.3; back -= 0.25) {
       const x = sx - lookX * back,
-        z = sz - lookZ * back;
-      if (this.clear(x, z) && sy - lookY * back > world.groundAt(x, z) + AIM_ROOM_M) break;
+        z = sz - lookZ * back,
+        y = sy - lookY * back;
+      if (this.clear(x, z) && y > world.groundAt(x, z) + AIM_ROOM_M && y >= this.waterFloor(x, z)) break;
     }
+    const cx = sx - lookX * back,
+      cz = sz - lookZ * back;
     fx.aimCamera(
       this.aimK,
-      sx - lookX * back,
-      sy - lookY * back,
-      sz - lookZ * back,
+      cx,
+      Math.max(sy - lookY * back, this.waterFloor(cx, cz)), // pulled all the way in and still under: up out of it
+      cz,
       sx + lookX,
       sy + lookY,
       sz + lookZ,
       AIM_ZOOM,
     );
+  }
+
+  // the lowest an aim's camera may be at (x, z): above the water's surface, or anywhere where it is dry
+  private waterFloor(x: number, z: number) {
+    return this.g.waterLevelAt(x, z) + EYE_ABOVE_WATER_M;
   }
 
   // no wall within AIM_ROOM_M of (x, z)

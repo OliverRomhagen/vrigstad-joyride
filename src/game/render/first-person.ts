@@ -7,7 +7,15 @@ import { command, optional, toggle } from '#game/command-args';
 import { type Commands, refuse } from '#game/commands';
 import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
-import { EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K, ZOOM_MAX, ZOOM_MIN } from './camera-rig';
+import {
+  EYE_ABOVE_WATER_M,
+  EYE_M,
+  LOOK_PITCH_K,
+  LOOK_PITCH_MAX_RAD,
+  LOOK_YAW_K,
+  ZOOM_MAX,
+  ZOOM_MIN,
+} from './camera-rig';
 
 // zooming out leaves first person once it adds up past this (times the distance), and zooming in at the camera's closest
 // enters it once it adds up past its inverse: a pinch's fingers jitter, so a single move a hair either side of 1
@@ -32,6 +40,7 @@ export interface FirstPersonDeps {
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
   readonly scoped: boolean; // looking through the weapons lab's scope, which hides you itself and shows you again
+  waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
 }
 
 /** The view from your eyes; `update` places the camera after the game's own has. */
@@ -152,7 +161,8 @@ export class FirstPerson {
     player.mesh.visible = false;
     const { x, z } = player.mesh.position,
       cp = Math.cos(this.pitch);
-    camera.position.set(x, this.g.bodyY + EYE_M, z); // with the body: in water too, and up a roof or a hop as the game's camera
+    // with the body: up a roof or a hop as the game's camera, and down as you wade, but never under the water's surface
+    camera.position.set(x, Math.max(this.g.bodyY + EYE_M, this.g.waterLevelAt(x, z) + EYE_ABOVE_WATER_M), z);
     camera.lookAt(
       x + Math.sin(view.camYaw) * cp,
       camera.position.y + Math.sin(this.pitch),

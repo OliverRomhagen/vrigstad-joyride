@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
-import { EYE_M, ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
+import { EYE_ABOVE_WATER_M, EYE_M, ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
 import { FirstPerson } from '#game/render/first-person';
 import { newGameState, newViewState } from '#game/state';
 
@@ -10,7 +10,7 @@ function inFirstPerson() {
   return withGame().fp;
 }
 
-function withGame(jolt = { x: 0, y: 0, z: 0 }, aim = { scoped: false }) {
+function withGame(jolt = { x: 0, y: 0, z: 0 }, aim = { scoped: false }, world = { bodyY: 2, waterY: -Infinity }) {
   const view = newViewState(0, 0.3);
   view.zoom = ZOOM_MIN;
   const game = { ...newGameState(), started: true, inCar: false };
@@ -21,13 +21,16 @@ function withGame(jolt = { x: 0, y: 0, z: 0 }, aim = { scoped: false }) {
     game,
     view,
     player,
-    bodyY: 2,
+    get bodyY() {
+      return world.bodyY;
+    },
     jolt,
     inside: false,
     showroom: false,
     get scoped() {
       return aim.scoped;
     },
+    waterLevelAt: () => world.waterY,
   });
   fp.zoom(0.9);
   return { fp, game, view, camera, player };
@@ -46,6 +49,21 @@ describe('FirstPerson.update', () => {
     expect(camera.quaternion.angleTo(turned)).toBeCloseTo(0); // the view jolts, it doesn't turn
     expect(camera.position.x).toBeCloseTo(0.1);
     expect(camera.position.y).toBeCloseTo(2 + EYE_M - 0.05);
+  });
+
+  it('goes down with you as you wade, but never under the water', () => {
+    // the ground at 2 m, the lake's surface 1.2 m over it, your feet drawn 0.95 m under the ground (loop.ts)
+    const world = { bodyY: 2, waterY: -Infinity },
+      { fp, camera } = withGame(undefined, undefined, world);
+    fp.update();
+    expect(camera.position.y).toBeCloseTo(2 + EYE_M); // dry
+    world.waterY = 3.2;
+    world.bodyY = 2 - 0.95;
+    fp.update();
+    expect(camera.position.y).toBeCloseTo(3.2 + EYE_ABOVE_WATER_M); // the body's eye would be at 2.65, under the surface
+    world.waterY = 2.1; // shallow, at the shore
+    fp.update();
+    expect(camera.position.y).toBeCloseTo(2 - 0.95 + EYE_M); // above it anyway: with the body
   });
 
   it('keeps you hidden when first person goes off while you look through the scope', () => {

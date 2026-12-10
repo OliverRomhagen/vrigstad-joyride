@@ -29,6 +29,11 @@ export const ZOOM_MAX = 2; // and its furthest
 export const EYE_M = 1.6;
 /** rad up or down from level */
 export const LOOK_PITCH_MAX_RAD = 1.25;
+/**
+ * m an eye stays above the water's surface at least, while you wade or aim over the water: clear of first person's
+ * 0.1 m near plane even looking steeply down, so the surface isn't cut away and the lake bed seen through it
+ */
+export const EYE_ABOVE_WATER_M = 0.3;
 /** rad per pixel of look, as the game's own camera turns and tilts */
 export const LOOK_YAW_K = 0.006,
   LOOK_PITCH_K = 0.004;
