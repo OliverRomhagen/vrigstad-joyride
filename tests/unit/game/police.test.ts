@@ -142,6 +142,16 @@ describe('Wanted', () => {
     expect(driven.some(d => d.thr < 0)).toBe(true);
   });
 
+  it('holds a car in bust range under the run-over limit even while you run faster', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 5;
+    w.police[0].v = 6;
+    w.update(0.01, target, 6, true);
+    expect(driven.at(-1)).toMatchObject({ thr: 0, brake: true });
+  });
+
   it('gives up while you lie low in a safehouse, even with a police car next to it', () => {
     const { w, toasts, world } = wanted();
     w.addStar();

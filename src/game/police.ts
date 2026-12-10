@@ -25,7 +25,8 @@ const FULL_ANGLE = 1.1,
 const STOP_M = 9,
   STUCK_MS = 0.8,
   STUCK_S = 1.1,
-  REVERSE_S = 1.3; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s)
+  FOOT_MARGIN_MS = 0.5,
+  REVERSE_S = 1.3; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s); on foot the car stays this far under the run-over speed (m/s) in bust range
 
 type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
@@ -188,8 +189,10 @@ export class Wanted {
       steer = clamp(diff * STEER_GAIN, -1, 1),
       brake = false;
     if (d < STOP_M) {
-      // on foot it keeps rolling in under the run-over limit, so the bust lands without a hit
-      const cap = onFoot ? Math.max(RUN_OVER_MIN_MS - 0.5, tv) : Math.max(1, tv);
+      // on foot it keeps rolling in under the run-over limit, so the bust lands without a hit; within bust range it
+      // holds that limit even when you run faster, since you can run into it and a hit counts the car's own speed
+      const safe = RUN_OVER_MIN_MS - FOOT_MARGIN_MS;
+      const cap = onFoot ? (d < BUST_DIST_M ? safe : Math.max(safe, tv)) : Math.max(1, tv);
       brake = c.v > cap;
       if (!onFoot || brake) thr = 0;
     }
