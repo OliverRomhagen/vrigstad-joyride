@@ -10,20 +10,30 @@ export const Top = { TSHIRT: 'tshirt', JACKET: 'jacket' } as const;
 export const Bottom = { JEANS: 'jeans', SHORTS: 'shorts' } as const;
 export const Hat = { NONE: 'none', CAP: 'cap' } as const;
 
-export const PART_OPTIONS = {
-  build: Object.values(Build),
-  skin: Object.values(Skin),
-  face: Object.values(Face),
-  hair: Object.values(Hair),
-  top: Object.values(Top),
-  bottom: Object.values(Bottom),
-  hat: Object.values(Hat),
-};
+export const AppearancePart = {
+  BUILD: 'build',
+  SKIN: 'skin',
+  FACE: 'face',
+  HAIR: 'hair',
+  TOP: 'top',
+  BOTTOM: 'bottom',
+  HAT: 'hat',
+} as const;
+type AppearancePart = (typeof AppearancePart)[keyof typeof AppearancePart];
 
-export type AppearancePart = keyof typeof PART_OPTIONS;
+// Frozen, so nothing can add an option to the set that parseAppearance accepts.
+export const PART_OPTIONS = Object.freeze({
+  [AppearancePart.BUILD]: Object.freeze(Object.values(Build)),
+  [AppearancePart.SKIN]: Object.freeze(Object.values(Skin)),
+  [AppearancePart.FACE]: Object.freeze(Object.values(Face)),
+  [AppearancePart.HAIR]: Object.freeze(Object.values(Hair)),
+  [AppearancePart.TOP]: Object.freeze(Object.values(Top)),
+  [AppearancePart.BOTTOM]: Object.freeze(Object.values(Bottom)),
+  [AppearancePart.HAT]: Object.freeze(Object.values(Hat)),
+});
 
 /** One chosen option per part. */
-export type Appearance = { [P in AppearancePart]: (typeof PART_OPTIONS)[P][number] };
+type Appearance = { [P in AppearancePart]: (typeof PART_OPTIONS)[P][number] };
 
 export const DEFAULT_APPEARANCE: Appearance = {
   build: Build.AVERAGE,
@@ -35,8 +45,11 @@ export const DEFAULT_APPEARANCE: Appearance = {
   hat: Hat.NONE,
 };
 
+// A part and an option for that part, as one pair: a variable typed AppearancePart can't pair with the wrong option.
+type PartChange = { [P in AppearancePart]: [part: P, option: Appearance[P]] }[AppearancePart];
+
 /** A copy of the look with one part changed; the look itself is never mutated. */
-export function setPart<P extends AppearancePart>(look: Appearance, part: P, option: Appearance[P]): Appearance {
+export function setPart(look: Appearance, ...[part, option]: PartChange): Appearance {
   return { ...look, [part]: option };
 }
 
@@ -47,7 +60,7 @@ export function setPart<P extends AppearancePart>(look: Appearance, part: P, opt
 export function parseAppearance(saved: unknown): Appearance {
   const look: Appearance = { ...DEFAULT_APPEARANCE };
   if (typeof saved !== 'object' || saved === null) return look;
-  for (const part of Object.keys(PART_OPTIONS) as AppearancePart[]) {
+  for (const part of Object.values(AppearancePart)) {
     const value = (saved as Record<string, unknown>)[part];
     if ((PART_OPTIONS[part] as readonly unknown[]).includes(value)) {
       (look as Record<AppearancePart, unknown>)[part] = value;
