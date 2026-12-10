@@ -6,12 +6,13 @@ import Fish from '@lucide/svelte/icons/fish';
 import Package from '@lucide/svelte/icons/package';
 import X from '@lucide/svelte/icons/x';
 import type { Component } from 'svelte';
-import { INVENTORY_KEY, type InventoryRow, type InventoryScreen } from '../inventory-screen.svelte';
+import { CAT_TREAT } from '#game/cats';
+import { CLOSE_KEY, INVENTORY_KEY, type InventoryRow, type InventoryScreen } from '#game/inventory-screen.svelte';
 
 const { screen }: { screen: InventoryScreen } = $props();
 
 /** Each item's picture, by its id, until icons are rendered from the items' models (#445); a box for the rest. */
-const ICONS: Record<string, Component> = { 'cat-treat': Fish };
+const ICONS: Record<string, Component> = { [CAT_TREAT.id]: Fish };
 /** Slots in a row, and the fewest rows: a few empty slots show it's a bag. It has no limit: past these, it grows a row at a time. */
 const COLUMNS = 5,
   MIN_ROWS = 3;
@@ -52,7 +53,9 @@ function press(row: InventoryRow) {
 // the first item, or the close button, takes focus as the screen opens, so the keyboard starts inside it
 // (an attachment runs again when what it reads changes: here, isOpen)
 function focusFirst(el: HTMLElement) {
-  if (screen.isOpen)
+  // closing hides the slot under a resting pointer without a pointerleave, so the hover is forgotten then
+  if (!screen.isOpen) hovered = null;
+  else
     (el.querySelector<HTMLElement>('.slot') ?? el.querySelector<HTMLElement>('.close'))?.focus({ preventScroll: true });
 }
 </script>
@@ -65,7 +68,7 @@ function focusFirst(el: HTMLElement) {
         type="button"
         class="close"
         aria-label="Close"
-        title="Close ({INVENTORY_KEY.LABEL} or Esc)"
+        title="Close ({INVENTORY_KEY.LABEL} or {CLOSE_KEY.LABEL})"
         onclick={() => screen.close()}
       >
         <X size="22" aria-hidden="true" />

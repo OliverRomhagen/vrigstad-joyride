@@ -9,6 +9,8 @@ import { countOf, type Inventory, ItemKind, type Items } from './sim/inventory';
 
 /** The screen's key: its code, and the letter its plate and close button show. */
 export const INVENTORY_KEY = { CODE: 'KeyI', LABEL: 'I' } as const;
+/** The other key that closes it, as the close button names it. */
+export const CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
 
 /** One item you own, as the screen lists it. */
 export interface InventoryRow {
@@ -128,7 +130,7 @@ export class InventoryScreen {
       e.preventDefault();
       return true;
     }
-    if ((e.code === 'Escape' || e.code === INVENTORY_KEY.CODE) && !e.repeat) {
+    if ((e.code === CLOSE_KEY.CODE || e.code === INVENTORY_KEY.CODE) && !e.repeat) {
       e.preventDefault();
       this.close();
     }
