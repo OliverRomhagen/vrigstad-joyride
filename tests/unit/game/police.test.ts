@@ -128,6 +128,20 @@ describe('Wanted', () => {
     expect(driven.at(-1)?.thr).toBeGreaterThan(0);
   });
 
+  it('brakes a fast car on foot to under the run-over limit, and still backs a stuck one out far away', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 5;
+    w.police[0].v = 12;
+    w.update(0.01, target, 0, true);
+    expect(driven.at(-1)).toMatchObject({ thr: 0, brake: true });
+    w.police[0].x = 100;
+    w.police[0].v = 0;
+    for (let t = 0; t < 5; t += 0.01) w.update(0.01, target, 0, true);
+    expect(driven.some(d => d.thr < 0)).toBe(true);
+  });
+
   it('gives up while you lie low in a safehouse, even with a police car next to it', () => {
     const { w, toasts, world } = wanted();
     w.addStar();

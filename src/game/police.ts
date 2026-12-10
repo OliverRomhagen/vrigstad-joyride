@@ -4,7 +4,7 @@ import { clamp, wrap } from '#world/math';
 import type { RoadNetwork } from '#world/roads';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
-import { wrecked } from './health';
+import { RUN_OVER_MIN_MS, wrecked } from './health';
 
 export const MAX_STARS = 3; // one police car per star
 const SPAWN_MIN_M = 200,
@@ -187,16 +187,18 @@ export class Wanted {
     let thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE,
       steer = clamp(diff * STEER_GAIN, -1, 1),
       brake = false;
-    if (d < STOP_M && !onFoot) {
-      thr = 0;
-      brake = c.v > Math.max(1, tv);
+    if (d < STOP_M) {
+      // on foot it keeps rolling in under the run-over limit, so the bust lands without a hit
+      const cap = onFoot ? Math.max(RUN_OVER_MIN_MS - 0.5, tv) : Math.max(1, tv);
+      brake = c.v > cap;
+      if (!onFoot || brake) thr = 0;
     }
     if (c.rev > 0) {
       c.rev -= dt;
       thr = -1;
       steer = c.revSteer;
       brake = false;
-    } else if (Math.abs(c.v) < STUCK_MS && d > STOP_M && !onFoot) {
+    } else if (Math.abs(c.v) < STUCK_MS && d > (onFoot ? BUST_DIST_M : STOP_M)) {
       c.stuck += dt;
       if (c.stuck > STUCK_S) {
         c.stuck = 0;
