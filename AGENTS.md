@@ -197,6 +197,7 @@ For anything a person sees and touches: the HUD, menus, the map's tools and the 
 - **Hover styles are for pointers that hover:** inside `@media (hover: hover)`, as `:hover` stays stuck on a touch screen after a tap.
 - **CSS before JavaScript for motion**, and a newer browser feature (view transitions, `@starting-style`) only where a browser without it gets the plain behaviour, not a broken one.
 - **Subtle first.** Start with less movement, less contrast and more see-through than seems right, and add from there.
+- **Accessibility checks on a PR** that adds input, HUD, motion or flashing: the contributor rules in [ACCESSIBILITY.md](ACCESSIBILITY.md#for-contributors), reviewed by the `accessibility-specialist` agent.
 
 ### Naming
 
