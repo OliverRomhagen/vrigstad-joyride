@@ -306,8 +306,8 @@ SEATS = [(0.0, 0.94, 1.09, 0.09), (0.1, 0.95, 1.1, 0.12), (0.3, 0.955, 1.098, 0.
 loft('body', 'seat blue vinyl rubber', SEATS, 14, 3.0)
 SHROUD = [(0.06, 0.8, 0.96, 0.1), (0.18, 0.78, 0.96, 0.105), (0.34, 0.8, 0.96, 0.1)]  # the airbox's side covers, under the seat
 loft('body', 'white plastic paint', SHROUD, 12, 2.6)
-TAIL = [(0.58, 0.895, 0.97, 0.095), (0.8, 0.885, 0.965, 0.1), (0.95, 0.89, 0.97, 0.1), (1.09, 0.905, 0.995, 0.085)]
-loft('body', 'white plastic paint', TAIL, 12, 2.6)
+TAIL = [(0.58, 0.87, 0.97, 0.095), (0.75, 0.84, 0.97, 0.1), (0.95, 0.84, 0.975, 0.1), (1.09, 0.86, 1.0, 0.085)]
+loft('body', 'white plastic paint', TAIL, 14, 4.0)
 for sx in (-1, 1):
     # stripes down the tank's sides: yellow over blue, hugging its section
     for y0, mat in ((0.0, 'tank stripe yellow paint'), (-0.026, 'tank stripe blue paint')):
@@ -316,8 +316,8 @@ for sx in (-1, 1):
             path.append((sx * (side_hw(TANK, z, y + y0) + 0.0015), y + y0, z))
         tube('body', mat, path, [(0.002, 0.012)] * len(path), 4, ref=(1, 0, 0))
     # the number plates: thin ovals lying on the tail's sides, a green ring round a white face
-    for mat, rz, ry, t1 in (('plate ring green paint', 0.2, 0.043, 0.007), ('plate white paint', 0.18, 0.033, 0.01)):
-        pts = [(0.93 + ry * math.sin(a), 0.84 + rz * math.cos(a)) for a in (2 * math.pi * k / 28 for k in range(28))]
+    for mat, rz, ry, t1 in (('plate ring green paint', 0.125, 0.08, 0.007), ('plate white paint', 0.108, 0.063, 0.01)):
+        pts = [(0.905 + ry * math.sin(a), 0.89 + rz * math.cos(a)) for a in (2 * math.pi * k / 28 for k in range(28))]
         finish('body', mat, [[(sx * (0.099 - 0.004), y, z) for y, z in pts], [(sx * (0.099 + t1), y, z) for y, z in pts]])
 
 # ---------- steering: fork, triples, bars, fender, front plate ----------
@@ -343,11 +343,11 @@ for mat, rx, rd, t0, t1 in (('plate ring green paint', 0.105, 0.125, 0.0, 0.012)
     pts = [add(plate_c, add((rx * math.cos(a), 0, 0), mul(D, rd * math.sin(a)))) for a in (2 * math.pi * k / 28 for k in range(28))]
     finish('steering', mat, [[add(p, mul(fwd, t0)) for p in pts], [add(p, mul(fwd, t1)) for p in pts]])
 # front fender: a high white plate carried off the fork, a long beak ahead of the tyre, ending just ahead of the head tube
-FENDER = ((-0.9, 0.79), (-0.8, 0.832), (-0.66, 0.88), (-0.52, 0.922), (-0.44, 0.936))  # (z, y) along its top
+FENDER = ((-0.9, 0.83), (-0.8, 0.87), (-0.66, 0.912), (-0.52, 0.938), (-0.44, 0.944))  # (z, y) along its top
 rings = []
 for z, y in FENDER:
     w = 0.068 if z > -0.7 else 0.078
-    top = [(x, y - 0.04 * (x / w) ** 2, z) for x in (-w, -w / 2, 0, w / 2, w)]
+    top = [(x, y - 0.065 * (x / w) ** 2, z) for x in (-w, -w / 2, 0, w / 2, w)]
     rings.append(top + [(x, yy - 0.008, z) for x, yy, _ in reversed(top)])
 finish('steering', 'white plastic paint', rings)
 # the airguard, a black plate across the front of the cylinder
