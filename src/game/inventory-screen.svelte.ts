@@ -40,6 +40,7 @@ export class InventoryScreen {
   /** what the last button was told when it was refused, for the screen to show; '' when it was done */
   note = $state('');
   private readonly g: InventoryScreenDeps;
+  private pausedBefore = false; // whether the game was paused when the screen opened: closing it puts that back
 
   constructor(g: InventoryScreenDeps) {
     this.g = g;
@@ -84,6 +85,7 @@ export class InventoryScreen {
     this.refresh();
     this.note = '';
     panels.open(PanelId.INVENTORY);
+    this.pausedBefore = game.paused;
     game.paused = true;
     input.releaseKeys();
     root.hidden = false;
@@ -97,10 +99,15 @@ export class InventoryScreen {
     root.hidden = true;
     this.isOpen = false;
     for (const el of this.g.behind) el.inert = false;
-    game.paused = false;
+    game.paused = this.pausedBefore;
     canvas.focus();
     panels.close(PanelId.INVENTORY); // locks the mouse again if it was locked before
   };
+
+  /** Clears the last refusal, once the keyboard moves on. */
+  clearNote() {
+    this.note = '';
+  }
 
   hold = (id: string) => this.runCommand(`hold ${id}`);
 
@@ -116,9 +123,9 @@ export class InventoryScreen {
   private takeKey = (e: KeyboardEvent): boolean => {
     if (!this.isOpen) {
       if (e.code !== INVENTORY_KEY.CODE || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
-      if (!this.g.game.started || this.g.panels.screenOpen || this.g.inGarage()) return false;
+      this.open(); // which says when it can't open: before Start, under another screen, in the garage
+      if (!this.isOpen) return false;
       e.preventDefault();
-      this.open();
       return true;
     }
     if ((e.code === 'Escape' || e.code === INVENTORY_KEY.CODE) && !e.repeat) {

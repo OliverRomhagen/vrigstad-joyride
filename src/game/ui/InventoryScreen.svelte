@@ -4,7 +4,6 @@
 // look follows the pause menu's.
 import Fish from '@lucide/svelte/icons/fish';
 import Package from '@lucide/svelte/icons/package';
-import Shovel from '@lucide/svelte/icons/shovel';
 import X from '@lucide/svelte/icons/x';
 import type { Component } from 'svelte';
 import { INVENTORY_KEY, type InventoryRow, type InventoryScreen } from '../inventory-screen.svelte';
@@ -12,8 +11,8 @@ import { INVENTORY_KEY, type InventoryRow, type InventoryScreen } from '../inven
 const { screen }: { screen: InventoryScreen } = $props();
 
 /** Each item's picture, by its id, until icons are rendered from the items' models (#445); a box for the rest. */
-const ICONS: Record<string, Component> = { 'cat-treat': Fish, shovel: Shovel };
-/** Slots in a row, and the fewest rows: the grid shows its empty slots, so it reads as room to fill. */
+const ICONS: Record<string, Component> = { 'cat-treat': Fish };
+/** Slots in a row, and the fewest rows: a few empty slots show it's a bag. It has no limit: past these, it grows a row at a time. */
 const COLUMNS = 5,
   MIN_ROWS = 3;
 
@@ -41,7 +40,7 @@ function describe(row: InventoryRow) {
 
 function focus(id: string) {
   focused = id;
-  screen.note = ''; // a refusal stays until the keyboard moves on, or the next press
+  screen.clearNote(); // a refusal stays until the keyboard moves on, or the next press
 }
 
 // holding something that can't be held is refused by the command, whose answer shows under the grid
@@ -66,7 +65,7 @@ function focusFirst(el: HTMLElement) {
         type="button"
         class="close"
         aria-label="Close"
-        title="Close ({INVENTORY_KEY.LABEL})"
+        title="Close ({INVENTORY_KEY.LABEL} or Esc)"
         onclick={() => screen.close()}
       >
         <X size="22" aria-hidden="true" />

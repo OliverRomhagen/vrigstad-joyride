@@ -57,6 +57,14 @@ describe('InventoryScreen', () => {
     expect(screen.isOpen).toBe(false);
   });
 
+  it('leaves the game paused on close when it was paused before it opened', () => {
+    const { screen, game } = setup();
+    game.paused = true;
+    screen.open();
+    screen.close();
+    expect(game.paused).toBe(true);
+  });
+
   it('stays shut before Start, on a held key, and under another screen', () => {
     expect(setup({ started: false }).panels.takeKey(key(INVENTORY_KEY.CODE))).toBe(false);
     const { screen, panels } = setup();
@@ -65,6 +73,7 @@ describe('InventoryScreen', () => {
     panels.open(PanelId.PAUSE);
     panels.takeKey(key(INVENTORY_KEY.CODE));
     expect(screen.isOpen).toBe(false);
+    expect(panels.takeKey(key(INVENTORY_KEY.CODE))).toBe(false); // refused: the key goes on to the game
   });
 
   it('holds and stows through the commands, and shows a refusal', () => {
