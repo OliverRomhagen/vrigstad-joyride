@@ -51,8 +51,8 @@ export function frontWall(ring: readonly Pt[], winding: number, street: Pt | nul
 }
 
 /**
- * How far along a wall `len` m long its door's middle goes: on a boundary between two window tiles (`run`, as
- * windowRun gives it; null for a wall with no windows), never at the wall's ends, picked by `pick`
+ * How far along a wall `len` m long its door's middle goes: on a boundary between two window tiles, or beside
+ * the window on a wall with only one (`run`, as windowRun gives it; null for a wall with no windows), never at the wall's ends, picked by `pick`
  * (0 to 1) so the houses along a street don't all put it in the same place. Null when no spot has room for the stoop.
  */
 export function doorAlong(
