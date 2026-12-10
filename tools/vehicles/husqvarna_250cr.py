@@ -254,7 +254,7 @@ for sx in (-1, 1):
     obox('body', 'engine case alloy', (sx * 0.2, 0.395, 0.08), (0.055, 0.007, 0.012))
     rod('body', 'frame white paint', (sx * 0.135, 0.395, 0.08), (sx * 0.16, 0.395, 0.08), 0.01, 6)
     # twin shocks: a gold body with a yellow spring round its lower part
-    top, bot = (sx * 0.125, 0.88, 0.21), (sx * 0.105, 0.47, 0.44)
+    top, bot = (sx * 0.125, 0.86, 0.26), (sx * 0.105, 0.47, 0.44)
     rod('body', 'shock gold alloy', top, bot, 0.0135, 8, (1, 0, 0))
     ax = norm(sub(bot, top))
     u = norm(cross(ax, (1, 0, 0)))
@@ -294,19 +294,32 @@ for sign, r0, r1 in ((1, 0.036, 0.1), (-1, 0.036, 0.1)):
     rod('body', 'grip black rubber', p0, p1, (0.007, 0.004), 4, (1, 0, 0))
 disc_x('body', 'hub silver alloy', FSP, 0.036, -0.012, 0.004)
 
+# kickstarter on the right, gear lever on the left, brake pedal under the right footpeg
+tube('body', 'engine case alloy', [(0.15, 0.46, 0.12), (0.21, 0.42, 0.2), (0.22, 0.36, 0.3)], 0.008, 6)
+obox('body', 'grip black rubber', (0.22, 0.355, 0.31), (0.025, 0.006, 0.018))
+tube('body', 'engine case alloy', [(-0.155, 0.45, 0.16), (-0.21, 0.43, 0.1), (-0.23, 0.42, 0.02)], 0.007, 6)
+obox('body', 'engine case alloy', (0.22, 0.41, 0.13), (0.018, 0.005, 0.04))
+
 # exhaust, on the left: a header, an expansion chamber round the front of the engine, a silencer along the tail
 tube('body', 'exhaust silver alloy', [(0, 0.725, -0.1), (-0.04, 0.7, -0.2), (-0.14, 0.58, -0.26), (-0.17, 0.5, -0.22), (-0.175, 0.5, -0.12)], [0.02, 0.02, 0.024, 0.03, 0.045], 10)
-tube('body', 'exhaust silver alloy', [(-0.175, 0.5, -0.12), (-0.18, 0.56, 0.05), (-0.17, 0.64, 0.2), (-0.15, 0.72, 0.3)], [0.04, 0.047, 0.047, 0.032], 12)
-tube('body', 'exhaust silver alloy', [(-0.15, 0.72, 0.3), (-0.14, 0.8, 0.52), (-0.135, 0.86, 0.8)], [0.032, 0.042, 0.042], 12)
+tube('body', 'exhaust silver alloy', [(-0.175, 0.5, -0.12), (-0.18, 0.56, 0.05), (-0.17, 0.64, 0.2), (-0.15, 0.72, 0.3)], [0.04, 0.047, 0.047, 0.04], 12)
+tube('body', 'exhaust silver alloy', [(-0.15, 0.72, 0.3), (-0.14, 0.775, 0.5), (-0.135, 0.82, 0.8)], [0.04, 0.045, 0.045], 12)
 
 # tank, seat, tail
-TANK = [(-0.27, 0.93, 1.07, 0.045), (-0.22, 0.86, 1.09, 0.085), (-0.1, 0.83, 1.105, 0.105), (0.03, 0.86, 1.105, 0.105), (0.09, 0.89, 1.095, 0.1)]
+TANK = [(-0.27, 0.92, 1.08, 0.055), (-0.22, 0.84, 1.105, 0.1), (-0.1, 0.81, 1.115, 0.125), (0.03, 0.83, 1.11, 0.125), (0.1, 0.86, 1.09, 0.115)]
 loft('body', 'white plastic paint', TANK, 16, 3.2)
-SEATS = [(0.08, 0.95, 1.065, 0.092), (0.14, 0.95, 1.085, 0.112), (0.3, 0.955, 1.098, 0.127), (0.5, 0.96, 1.078, 0.11), (0.64, 0.975, 1.05, 0.085)]
+# thick, and rising to the back as on the photo; its highest point is the brochure's seat height
+SEATS = [(0.08, 0.93, 1.045, 0.1), (0.2, 0.93, 1.065, 0.122), (0.4, 0.93, 1.095, 0.13), (0.55, 0.93, SEAT, 0.12), (0.68, 0.935, 1.085, 0.1)]
 loft('body', 'seat blue vinyl rubber', SEATS, 14, 3.0)
-TAIL = [(0.06, 0.83, 0.96, 0.098), (0.3, 0.82, 0.965, 0.104), (0.58, 0.87, 0.97, 0.095), (0.75, 0.84, 0.97, 0.1), (0.95, 0.84, 0.975, 0.1), (1.09, 0.86, 1.0, 0.085)]
+AIRBOX = [(0.04, 0.78, 0.94, 0.1), (0.16, 0.72, 0.95, 0.105), (0.3, 0.74, 0.95, 0.1)]  # the side covers under the seat; behind them the frame shows
+loft('body', 'white plastic paint', AIRBOX, 12, 3.0)
+TAIL = [(0.6, 0.9, 1.0, 0.1), (0.8, 0.885, 1.005, 0.1), (0.95, 0.9, 0.985, 0.092), (1.09, 0.93, 0.975, 0.08)]
 loft('body', 'white plastic paint', TAIL, 14, 3.4)
 for sx in (-1, 1):
+    # the badges: a blue disc high on the tank, a white one on the seat's side
+    bx = sx * side_hw(TANK, -0.2, 1.03)
+    disc_x('body', 'tank stripe blue paint', (bx, 1.03, -0.2), 0.022, -0.004, 0.004)
+    disc_x('body', 'plate white paint', (sx * 0.1235, 1.0, 0.56), 0.02, -0.004, 0.004)
     # stripes down the tank's sides: yellow over blue, hugging its section
     for y0, mat in ((0.0, 'tank stripe yellow paint'), (-0.026, 'tank stripe blue paint')):
         path = []
