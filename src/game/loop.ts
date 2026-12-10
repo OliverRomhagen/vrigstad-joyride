@@ -68,6 +68,7 @@ export interface GameLoopDeps {
   // the rules: stepped every fixed step (sim/fixed-step.ts), in this order
   stepDay(dt: number): void; // the time of day, first: it runs on the game's time like every other rule
   updateTrisslott(dt: number): void;
+  updatePotato(dt: number): void; // het potatis: its fuse runs in the same fixed steps
   updateNpcs(T: Point, dt: number): void; // the pedestrians
   updateCats(T: Point, dt: number): void;
   updateClosingTime(dt: number): void; // Plåt-Pelle's reminders once Skroten has closed; last in the step
@@ -311,6 +312,7 @@ export class GameLoop {
     }
     if (game.ramCool > 0) game.ramCool -= dt;
     g.updateTrisslott(dt);
+    g.updatePotato(dt);
 
     const jump = game.jumpQ;
     game.jumpQ = false;
