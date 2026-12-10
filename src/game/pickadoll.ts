@@ -757,6 +757,11 @@ export class Pickadoll {
     this.g.commands.run(word ? command + ' ' + word : command, 'input');
   }
 
+  /** Whether you look through the scope: you are hidden meanwhile, and shown again here when you stop. */
+  get scoped() {
+    return this.isScoped;
+  }
+
   /** What the test hook shows. */
   get state() {
     return {

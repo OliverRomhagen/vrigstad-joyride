@@ -10,23 +10,27 @@ function inFirstPerson() {
   return withGame().fp;
 }
 
-function withGame(jolt = { x: 0, y: 0, z: 0 }) {
+function withGame(jolt = { x: 0, y: 0, z: 0 }, aim = { scoped: false }) {
   const view = newViewState(0, 0.3);
   view.zoom = ZOOM_MIN;
   const game = { ...newGameState(), started: true, inCar: false };
-  const camera = new THREE.PerspectiveCamera();
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.8); // as the game's (stage.ts): its near is further out than first person's
+  const player = { mesh: new THREE.Object3D() };
   const fp = new FirstPerson({
     camera,
     game,
     view,
-    player: { mesh: new THREE.Object3D() },
+    player,
     bodyY: 2,
     jolt,
     inside: false,
     showroom: false,
+    get scoped() {
+      return aim.scoped;
+    },
   });
   fp.zoom(0.9);
-  return { fp, game, view, camera };
+  return { fp, game, view, camera, player };
 }
 
 describe('FirstPerson.update', () => {
@@ -42,6 +46,50 @@ describe('FirstPerson.update', () => {
     expect(camera.quaternion.angleTo(turned)).toBeCloseTo(0); // the view jolts, it doesn't turn
     expect(camera.position.x).toBeCloseTo(0.1);
     expect(camera.position.y).toBeCloseTo(2 + EYE_M - 0.05);
+  });
+
+  it('keeps you hidden when first person goes off while you look through the scope', () => {
+    const aim = { scoped: false },
+      { fp, player } = withGame(undefined, aim),
+      c = new Commands();
+    fp.registerCommands(c);
+    fp.update();
+    aim.scoped = true; // the scope hides you only as it comes on, so first person mustn't show you after
+    c.execute('first-person off');
+    fp.update();
+    expect(player.mesh.visible).toBe(false);
+  });
+
+  it('shows you again when first person goes off with no scope', () => {
+    const { fp, player } = withGame(),
+      c = new Commands();
+    fp.registerCommands(c);
+    fp.update();
+    expect(player.mesh.visible).toBe(false);
+    c.execute('first-person off');
+    fp.update();
+    expect(player.mesh.visible).toBe(true);
+  });
+
+  it('leaves the driver view its near plane getting in, and puts the game one back stepping out behind you', () => {
+    const { fp, game, camera } = withGame(),
+      c = new Commands();
+    fp.registerCommands(c);
+    const near = camera.near;
+    fp.update();
+    expect(camera.near).toBeLessThan(near);
+    const eyes = camera.near;
+    // getting in: the driver's view (cockpit.ts) runs first, keeps first person's near and sets its own
+    game.inCar = true;
+    camera.near = 0.05;
+    fp.update();
+    expect(camera.near).toBe(0.05);
+    c.execute('first-person'); // off, in the car
+    // stepping out: the driver's view hands first person's near back, then this runs
+    game.inCar = false;
+    camera.near = eyes;
+    fp.update();
+    expect(camera.near).toBe(near);
   });
 });
 

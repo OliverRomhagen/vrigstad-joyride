@@ -30,6 +30,7 @@ export interface FirstPersonDeps {
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
+  readonly scoped: boolean; // looking through the weapons lab's scope, which hides you itself and shows you again
 }
 
 /** The view from your eyes; `update` places the camera after the game's own has. */
@@ -40,6 +41,7 @@ export class FirstPerson {
   pitch = 0;
   private zoomedOut = 1; // how far zooming out has added up since you came into first person, times the distance
   private isHiding = false; // the body was hidden here, and is shown again here
+  private hasNear = false; // the near plane is first person's, and is put back here
   private readonly near: number;
 
   constructor(g: FirstPersonDeps) {
@@ -120,19 +122,22 @@ export class FirstPerson {
     const { camera, player, view } = this.g;
     if (!this.on) {
       this.zoomedOut = 1; // a pinch from before a car or a house doesn't count once you are back on foot
-      // a car or a house hides you themselves, and shows you again as you step out
-      if (this.isHiding && !this.g.game.inCar && !this.g.inside) player.mesh.visible = true;
-      if (this.isHiding) {
+      // a car, a house or the scope hide you themselves, and show you again as you step out or stop aiming
+      if (this.isHiding && !this.g.game.inCar && !this.g.inside && !this.g.scoped) player.mesh.visible = true;
+      this.isHiding = false;
+      // getting into a car, the driver's view has just taken the near plane (cockpit.ts, before this): it hands back
+      // first person's as you step out, and it is put back here once it is first person's again
+      if (this.hasNear && camera.near === NEAR_M) {
         camera.near = this.near;
         camera.updateProjectionMatrix();
+        this.hasNear = false;
       }
-      this.isHiding = false;
       return;
     }
-    // every frame, not once: stepping out of a car, the driver's view puts its own back after this has run (cockpit.ts)
-    if (camera.near !== NEAR_M) {
+    if (!this.hasNear) {
       camera.near = NEAR_M;
       camera.updateProjectionMatrix();
+      this.hasNear = true;
     }
     this.isHiding = true;
     player.mesh.visible = false;
