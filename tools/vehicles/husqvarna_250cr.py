@@ -69,6 +69,8 @@ MATERIALS = {
 
 
 # ---------- geometry ----------
+OBSTACLE_MATS = ('frame white paint', 'exhaust silver alloy', 'cylinder black paint', 'fin alloy')
+obstacles = []  # (path, radius) tubes and (stations, margin) lofts that the steering must clear
 parts = []  # finished (node, material, positions, indices)
 
 
@@ -100,6 +102,8 @@ def finish(node, material, rings, loop=False, caps=True, flip=False):
 
 def tube(node, material, path, radii, sides=8, ref=(1, 0, 0), caps=True):
     """Sweep a ring along `path`; `radii` is a number, or per point a number or (rx, ry) along ref and across it."""
+    if node == 'body' and material in OBSTACLE_MATS:
+        obstacles.append((path, max(max(r) if isinstance(r, tuple) else r for r in (radii if isinstance(radii, list) else [radii]))))
     rings = []
     for i, p in enumerate(path):
         t = norm(sub(path[min(i + 1, len(path) - 1)], path[max(i - 1, 0)]))
@@ -141,7 +145,26 @@ def superellipse(cx, ylo, yhi, hw, n=14, p=3.0):
     return pts
 
 
+def section_at(stations, z):
+    """(ylo, yhi, hw) of a loft at z, between its stations; None outside it."""
+    if not stations[0][0] <= z <= stations[-1][0]:
+        return None
+    for a, b in zip(stations, stations[1:]):
+        if a[0] <= z <= b[0]:
+            t = (z - a[0]) / ((b[0] - a[0]) or 1)
+            return tuple(lerp(a[i], b[i], t) for i in (1, 2, 3))
+
+
+def side_hw(stations, z, y, p=3.2):
+    """Half width of a loft's rounded section at height y, so a stripe can sit on its side."""
+    ylo, yhi, hw = section_at(stations, z)
+    k = max(0.0, 1 - abs((y - (ylo + yhi) / 2) / ((yhi - ylo) / 2)) ** p) ** (1 / p)
+    return hw * k
+
+
 def loft(node, material, stations, n=14, p=3.0):
+    if node == 'body':
+        obstacles.append((stations, p))
     """Stations (z, ylo, yhi, hw[, cx]) front to back, each a rounded section."""
     rings = []
     for st in stations:
@@ -214,15 +237,15 @@ def wheel(node, hub, outer, rim_r, width, sprocket, drum, spokes=18):
 
 
 # frame: a white steel backbone and cradle
-tube('body', 'frame white paint', [S(0.58), S(0.86)], 0.024, 10)  # head tube
+tube('body', 'frame white paint', [S(0.56), S(0.80)], 0.024, 10)  # head tube
 tube('body', 'frame white paint', [add(S(0.80), (0, -0.01, 0.02)), (0, 0.935, -0.02), (0, 0.925, 0.20)], [(0.026, 0.022), (0.03, 0.026), (0.03, 0.026)], 10)  # backbone, under the tank
 for sx in (-1, 1):
     # down tube, splitting into the cradle that runs under the engine and up behind it
     tube('body', 'frame white paint', [add(S(0.66), (sx * 0.02, -0.02, -0.02)), (sx * 0.05, 0.70, -0.24), (sx * 0.11, 0.48, -0.25), (sx * 0.135, 0.40, -0.19), (sx * 0.135, 0.385, 0.05), (sx * 0.125, 0.40, 0.2), (sx * 0.1, 0.5, 0.275)], 0.016, 8)
     # seat tube and the rails that carry the tail
     tube('body', 'frame white paint', [(sx * 0.1, 0.5, 0.275), (sx * 0.08, 0.72, 0.23), (sx * 0.075, 0.93, 0.17)], 0.016, 8)
-    tube('body', 'frame white paint', [(sx * 0.075, 0.93, 0.17), (sx * 0.075, 0.97, 0.5), (sx * 0.06, 0.985, 0.8)], 0.0145, 8)
-    tube('body', 'frame white paint', [(sx * 0.1, 0.62, 0.29), (sx * 0.075, 0.82, 0.55), (sx * 0.075, 0.97, 0.6)], 0.013, 8)
+    tube('body', 'frame white paint', [(sx * 0.075, 0.93, 0.17), (sx * 0.075, 0.935, 0.5), (sx * 0.06, 0.925, 0.8)], 0.0145, 8)
+    tube('body', 'frame white paint', [(sx * 0.1, 0.62, 0.29), (sx * 0.075, 0.82, 0.55), (sx * 0.075, 0.935, 0.6)], 0.013, 8)
     # swingarm
     PIV = (sx * 0.1, 0.43, 0.285)
     tube('body', 'frame white paint', [PIV, (sx * 0.09, 0.40, 0.5), (sx * 0.075, AX_R[1] + 0.01, RZ)], [(0.012, 0.022), (0.011, 0.022), (0.011, 0.022)], 8)
@@ -248,20 +271,20 @@ pivot_brace = ((-0.1, 0.43, 0.285), (0.1, 0.43, 0.285))
 rod('body', 'frame white paint', *pivot_brace, 0.011, 6)
 
 # engine: cases, a tilted finned cylinder, carb, clutch and flywheel covers, skid plate
-obox('body', 'engine case alloy', (0, 0.51, 0.04), (0.105, 0.105, 0.145))
-obox('body', 'engine case alloy', (0, 0.375, 0.0), (0.125, 0.006, 0.24))  # skid plate, bottom at 0.369
+obox('body', 'engine case alloy', (0, 0.51, 0.03), (0.115, 0.13, 0.19))
+obox('body', 'engine case alloy', (0, 0.375, 0.02), (0.125, 0.006, 0.27))  # skid plate, bottom at 0.369
 CYL = (0, 0.60, 0.0)
-cd = (0, math.cos(math.radians(12)), -math.sin(math.radians(12)))
-tube('body', 'cylinder black paint', [CYL, add(CYL, mul(cd, 0.2))], 0.058, 12)
-for k in range(9):
-    c = add(CYL, mul(cd, 0.03 + 0.0185 * k))
-    tube('body', 'fin alloy', [sub(c, mul(cd, 0.004)), add(c, mul(cd, 0.004))], 0.082 - 0.002 * (k % 2), 14, (1, 0, 0), True)
-tube('body', 'fin alloy', [add(CYL, mul(cd, 0.2)), add(CYL, mul(cd, 0.245))], [0.05, 0.038], 12)
-rod('body', 'engine case alloy', add(CYL, add(mul(cd, 0.225), (-0.05, 0, 0))), add(CYL, add(mul(cd, 0.225), (-0.09, 0.03, 0))), 0.007, 6)  # spark plug
+cd = (0, math.cos(math.radians(15)), -math.sin(math.radians(15)))
+tube('body', 'cylinder black paint', [CYL, add(CYL, mul(cd, 0.22))], 0.075, 12)
+for k in range(10):
+    c = add(CYL, mul(cd, 0.025 + 0.02 * k))
+    tube('body', 'fin alloy', [sub(c, mul(cd, 0.004)), add(c, mul(cd, 0.004))], 0.1 - 0.003 * (k % 2), 14, (1, 0, 0), True)
+tube('body', 'fin alloy', [add(CYL, mul(cd, 0.225)), add(CYL, mul(cd, 0.27))], [0.065, 0.045], 12)
+rod('body', 'engine case alloy', add(CYL, add(mul(cd, 0.26), (-0.05, 0, 0))), add(CYL, add(mul(cd, 0.26), (-0.09, 0.03, 0))), 0.007, 6)  # spark plug
 tube('body', 'engine case alloy', [(0, 0.69, 0.08), (0, 0.69, 0.2)], 0.027, 10)  # carburettor
 tube('body', 'grip black rubber', [(0, 0.69, 0.2), (0, 0.72, 0.32)], [0.03, 0.036], 10)  # its boot to the airbox
-disc_x('body', 'engine case alloy', (0, 0.49, 0.06), 0.075, 0.105, 0.14)  # clutch cover, right
-disc_x('body', 'engine case alloy', (0, 0.51, -0.01), 0.07, -0.14, -0.105)  # flywheel cover, left
+disc_x('body', 'engine case alloy', (0, 0.5, 0.08), 0.1, 0.115, 0.15)  # clutch cover, right
+disc_x('body', 'engine case alloy', (0, 0.54, -0.02), 0.09, -0.15, -0.115)  # flywheel cover, left
 # chain from the front sprocket to the rear one: a top and a bottom run
 FSP, RSP = (-0.095, 0.455, 0.14), (-0.062, REAR_R, RZ)
 run = norm(sub(RSP, FSP))
@@ -277,29 +300,30 @@ tube('body', 'exhaust silver alloy', [(-0.175, 0.5, -0.12), (-0.18, 0.56, 0.05),
 tube('body', 'exhaust silver alloy', [(-0.15, 0.72, 0.3), (-0.14, 0.8, 0.52), (-0.135, 0.86, 0.8)], [0.032, 0.042, 0.042], 12)
 
 # tank, seat, tail
-TANK = [(-0.38, 0.99, 1.075, 0.04), (-0.32, 0.955, 1.12, 0.085), (-0.14, 0.925, 1.125, 0.108), (0.02, 0.95, 1.105, 0.1), (0.14, 0.99, 1.09, 0.09)]
+TANK = [(-0.27, 0.93, 1.07, 0.045), (-0.22, 0.86, 1.09, 0.085), (-0.1, 0.83, 1.105, 0.105), (0.04, 0.86, 1.1, 0.105), (0.16, 0.92, 1.09, 0.095)]
 loft('body', 'white plastic paint', TANK, 16, 3.2)
-SEATS = [(-0.12, 0.98, 1.1, 0.075), (-0.05, 0.96, 1.105, 0.11), (0.2, 0.955, 1.1, 0.125), (0.45, 0.965, 1.075, 0.11), (0.62, 0.985, 1.045, 0.085)]
+SEATS = [(0.0, 0.94, 1.09, 0.09), (0.1, 0.95, 1.1, 0.12), (0.3, 0.955, 1.098, 0.127), (0.5, 0.96, 1.078, 0.11), (0.64, 0.975, 1.05, 0.085)]
 loft('body', 'seat blue vinyl rubber', SEATS, 14, 3.0)
-TAIL = [(0.58, 0.96, 0.995, 0.09), (0.8, 0.965, 1.0, 0.095), (0.95, 0.98, 1.025, 0.09), (1.09, 1.015, 1.07, 0.075)]
+SHROUD = [(0.06, 0.8, 0.96, 0.1), (0.18, 0.78, 0.96, 0.105), (0.34, 0.8, 0.96, 0.1)]  # the airbox's side covers, under the seat
+loft('body', 'white plastic paint', SHROUD, 12, 2.6)
+TAIL = [(0.58, 0.915, 0.955, 0.09), (0.8, 0.905, 0.945, 0.095), (0.95, 0.905, 0.945, 0.09), (1.09, 0.915, 0.965, 0.075)]
 loft('body', 'white plastic paint', TAIL, 12, 2.6)
 for sx in (-1, 1):
-    # stripes down the tank's sides: yellow over blue, following its curve
-    for y0, mat, w in ((0.0, 'tank stripe yellow paint', 0.012), (-0.026, 'tank stripe blue paint', 0.012)):
+    # stripes down the tank's sides: yellow over blue, hugging its section
+    for y0, mat in ((0.0, 'tank stripe yellow paint'), (-0.026, 'tank stripe blue paint')):
         path = []
-        for z, y in ((-0.34, 1.02), (-0.24, 1.0), (-0.14, 0.98), (-0.02, 1.0), (0.1, 1.04)):
-            ytop, ybot, hw = 1.125, 0.925, 0.108  # a close fit to the tank's mid section
-            yy = y + y0
-            k = max(0.0, 1 - (abs((yy - (ytop + ybot) / 2) / ((ytop - ybot) / 2))) ** 3.2) ** (1 / 3.2)
-            zk = 1 - min(1, abs(z + 0.14) / 0.3) ** 2 * 0.55
-            path.append((sx * (hw * k * zk + 0.0015), yy, z))
-        tube('body', mat, path, [(0.002, w)] * len(path), 4, ref=(1, 0, 0))
-    # round side plates, under the seat
-    revolve_x('body', 'plate white paint', (sx * 0.09, 0.84, 0.43), [(0.13, 0.0), (0.13, 0.012), (0.125, 0.014), (0.0001, 0.014), (0.0001, 0.0)], 28)
+        for z, y in ((-0.24, 1.0), (-0.16, 0.985), (-0.06, 0.97), (0.04, 0.985), (0.13, 1.02)):
+            path.append((sx * (side_hw(TANK, z, y + y0) + 0.0015), y + y0, z))
+        tube('body', mat, path, [(0.002, 0.012)] * len(path), 4, ref=(1, 0, 0))
+    # the number plates, flat ovals on the tail's sides
+    for mat, rz, ry, t0, t1 in (('plate ring green paint', 0.235, 0.07, 0.0, 0.01), ('plate white paint', 0.21, 0.055, 0.0, 0.014)):
+        pts = [(0, 0.935 + ry * math.sin(a), 0.855 + rz * math.cos(a)) for a in (2 * math.pi * k / 28 for k in range(28))]
+        x0 = sx * 0.1
+        finish('body', mat, [[(x0 + sx * t0, y, z) for _, y, z in pts], [(x0 + sx * t1 + sx * (0.004 if mat.startswith('plate white') else 0), y, z) for _, y, z in pts]])
 
 # ---------- steering: fork, triples, bars, fender, front plate ----------
 for sx in (-1, 1):
-    c = (sx * 0.095, 0, 0)
+    c = (sx * 0.1, 0, 0)
     tube('steering', 'frame white paint', [add(L(0.0), c), add(L(0.42), c)], 0.0185, 10)  # lower leg
     tube('steering', 'fork chrome', [add(L(0.4), c), add(L(0.86), c)], 0.0155, 10)  # stanchion
     obox('steering', 'hub silver alloy', add(add(AX_F, c), (sx * 0.006, 0, 0)), (0.012, 0.025, 0.025))  # axle lug
@@ -314,26 +338,23 @@ tube('steering', 'fork chrome', [add(S(0.9), (-0.2, 0.062, 0)), add(S(0.9), (0.2
 obox('steering', 'hub silver alloy', add(S(0.74), (0, 0, -0.045)), (0.13, 0.014, 0.028), ((1, 0, 0), D, cross((1, 0, 0), D)))  # lower triple
 obox('steering', 'hub silver alloy', add(S(0.86), (0, 0, -0.045)), (0.13, 0.012, 0.03), ((1, 0, 0), D, cross((1, 0, 0), D)))  # upper triple
 # the front plate, a round number board in front of the head tube, with its ring
-plate_c = add(S(0.74), (0, 0.045, -0.12))
+plate_c = add(S(0.74), (0, 0.05, -0.2))
 pa = norm(cross((1, 0, 0), (0, 1, 0.55)))
 for mat, r, t0, t1 in (('plate ring green paint', 0.135, 0.0, 0.012), ('plate white paint', 0.118, -0.006, 0.008)):
     pts = [(plate_c[0] + r * math.cos(a), plate_c[1] + 1.15 * r * math.sin(a) * 0.9, plate_c[2] - 0.45 * r * math.sin(a) * 0.9) for a in (2 * math.pi * k / 28 for k in range(28))]
     ring_a = [add(p, mul(pa, t0)) for p in pts]
     ring_b = [add(p, mul(pa, t1)) for p in pts]
     finish('steering', mat, [ring_a, ring_b])
-# front fender: a high white arch over the tyre, a beak at the front
-fen = []
-for a_deg in (-78, -62, -42, -20, 0, 20, 38):
-    a = math.radians(a_deg)
-    r = 0.385 + (0.045 * ((-42 - a_deg) / 36) if a_deg < -42 else 0)
-    fen.append([(x, AX_F[1] + r * math.cos(a), AX_F[2] - r * math.sin(a)) for x in (-0.062, -0.04, 0.04, 0.062)])
+# front fender: a high white plate carried off the fork, a long beak ahead of the tyre, ending just ahead of the head tube
+FENDER = ((-0.9, 0.79), (-0.8, 0.832), (-0.66, 0.88), (-0.52, 0.922), (-0.44, 0.936))  # (z, y) along its top
 rings = []
-for st in fen:
-    # a thin curved shell as a closed ring: top surface along x, then back under it
-    top = [(x, y + 0.006, z) for x, y, z in st]
-    bot = [(x, y - 0.006, z) for x, y, z in reversed(st)]
-    rings.append(top + bot)
+for z, y in FENDER:
+    w = 0.068 if z > -0.7 else 0.078
+    top = [(x, y - 0.03 * (x / w) ** 2, z) for x in (-w, -w / 2, 0, w / 2, w)]
+    rings.append(top + [(x, yy - 0.008, z) for x, yy, _ in reversed(top)])
 finish('steering', 'white plastic paint', rings)
+# the airguard, a black plate across the front of the cylinder
+obox('body', 'cylinder black paint', (0, 0.62, -0.245), (0.075, 0.17, 0.01), ((1, 0, 0), (0, 1, 0.2), (0, -0.2, 1)))
 
 # ---------- wheels ----------
 wheel('wheel_f', AX_F, FRONT_R, FRONT_RIM, 0.092, None, (0.0, 0.085))
@@ -355,6 +376,52 @@ lo, hi = bounds()
 length, height = hi[2] - lo[2], hi[1]
 assert abs(length - LENGTH) < 0.015 and abs(height - HEIGHT) < 0.015, 'off the brochure'
 print(f'length {length*1000:.0f} mm (brochure {LENGTH*1000:.0f}), height {height*1000:.0f} (brochure {HEIGHT*1000:.0f}), wheelbase {WHEELBASE*1000:.0f}', file=sys.stderr)
+
+# ---------- the steering must turn without going through the tank, the frame or the engine ----------
+def turn(pt, th):
+    """pt turned th radians about the steering axis (Rodrigues)."""
+    k, v = D, sub(pt, S0)
+    c, sn = math.cos(th), math.sin(th)
+    return add(S0, add(add(mul(v, c), mul(cross(k, v), sn)), mul(k, dot(k, v) * (1 - c))))
+
+
+def inside(pt):
+    for shape, extra in obstacles:
+        if isinstance(shape[0], tuple) and len(shape[0]) >= 4:  # a loft
+            sec = section_at(shape, pt[2])
+            if sec and sec[0] < pt[1] < sec[1]:
+                ylo, yhi, hw = sec
+                k = max(0.0, 1 - abs((pt[1] - (ylo + yhi) / 2) / ((yhi - ylo) / 2)) ** extra) ** (1 / extra)
+                if abs(pt[0]) < hw * k - 0.003:
+                    return 'loft'
+        else:  # a tube
+            for a, b in zip(shape, shape[1:]):
+                ab = sub(b, a)
+                t = max(0, min(1, dot(sub(pt, a), ab) / (dot(ab, ab) or 1)))
+                d = sub(pt, add(a, mul(ab, t)))
+                if dot(d, d) < (extra - 0.003) ** 2:
+                    return 'tube'
+    return None
+
+
+steering_pts = [
+    p
+    for node, mat, pos, _ in parts
+    if node in ('steering', 'wheel_f') and mat not in ('spoke steel alloy',)
+    for p in pos
+]
+worst = {}
+for deg in range(-40, 41, 5):
+    n = sum(1 for p in steering_pts[::3] if inside(turn(p, math.radians(deg))))
+    if n:
+        worst[deg] = n
+if '--debug' in sys.argv:
+    for node, mat, pos, _ in parts:
+        if node in ('steering', 'wheel_f') and mat != 'spoke steel alloy':
+            for p in pos:
+                if inside(p):
+                    print('  at rest:', node, mat, [round(c, 3) for c in p], file=sys.stderr)
+print('steering clips at (deg: points):', worst or 'none from -40 to 40', file=sys.stderr)
 
 # ---------- write the glb ----------
 def hub_of(node):
