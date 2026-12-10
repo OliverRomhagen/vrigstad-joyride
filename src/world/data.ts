@@ -154,6 +154,65 @@ export interface WorldData {
   t?: number[];
   /** mapped street furniture and bus stops, sorted by code and id */
   fu?: FurniturePoint[];
+  /** mapped businesses, services and destinations (#798), sorted by kind, element type and id */
+  poi?: Poi[];
+}
+
+/** What a point of interest is, as tools/process.py assigns it. The exact OSM value is in Poi.s */
+export const PoiKind = {
+  FUEL: 0,
+  FOOD_SHOP: 1,
+  SHOP: 2,
+  PHARMACY: 3,
+  RESTAURANT: 4,
+  CAFE: 5,
+  BANK: 6,
+  POST: 7,
+  LIBRARY: 8,
+  SCHOOL: 9,
+  HEALTH: 10,
+  LODGING: 11,
+  CULTURE: 12,
+  CIVIC: 13,
+  WORSHIP: 14,
+  SERVICE: 15,
+  STATION: 16,
+} as const;
+export type PoiKind = (typeof PoiKind)[keyof typeof PoiKind];
+
+/** How a POI was tied to its building. A POI with no `b` was left unmatched, never forced */
+export const PoiMatch = {
+  /** the POI and the building are the same OSM way */
+  SAME_ELEMENT: 1,
+  /** the node lies inside the footprint (the smallest one, when footprints overlap) */
+  INSIDE: 2,
+  /** the node is within a few metres of one building and clearly farther from every other */
+  NEAREST: 3,
+} as const;
+export type PoiMatch = (typeof PoiMatch)[keyof typeof PoiMatch];
+
+/** A business, service or destination from OSM. Names, brands and operators are data only: the game never draws them (docs/plans/style-and-tone.md) */
+export interface Poi {
+  /** OSM id; nodes and ways number separately */
+  i: number;
+  /** 'w' for a way; absent for a node */
+  e?: 'w';
+  k: PoiKind;
+  /** the OSM value of its main tag: fuel, supermarket, hairdresser, ... */
+  s: string;
+  /** metres; a way's is its building's centre when it is one, else its middle */
+  x: number;
+  z: number;
+  n?: string;
+  /** brand=* */
+  br?: string;
+  /** operator=* */
+  op?: string;
+  /** a few more tags: address, cuisine, opening hours */
+  t?: Record<string, string>;
+  /** index in WorldData.b of the building it is in */
+  b?: number;
+  m?: PoiMatch;
 }
 
 // Class codes, as tools/process.py assigns them
