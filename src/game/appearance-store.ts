@@ -1,17 +1,12 @@
 // Keeps the player's look between visits (#18): saved as JSON under one key. Pure: no DOM. The page passes in where it's
 // kept (localStorage), as the macros do, so the rules run in a unit test with a stub.
+import type { MacroStorage } from './macros';
 import { type Appearance, DEFAULT_APPEARANCE, parseAppearance } from './sim/appearance';
 
-/** Where the look is kept: localStorage in the page. Reading or writing it may throw (blocked storage). */
-export interface LookStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-const STORE_KEY = 'joyride.look';
+export const STORE_KEY = 'vrigstad-joyride.look';
 
 export class AppearanceStore {
-  constructor(private readonly storage: () => LookStorage) {}
+  constructor(private readonly storage: () => MacroStorage) {}
 
   /** The saved look, or the default when none is saved, the save is damaged, or the storage is blocked. */
   load(): Appearance {
