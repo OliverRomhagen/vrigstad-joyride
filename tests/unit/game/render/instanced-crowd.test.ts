@@ -6,18 +6,19 @@ import { col } from '#world/three-legacy';
 
 function setUp(max = 4) {
   const scene = new THREE.Scene(),
+    material = new THREE.MeshLambertMaterial({ vertexColors: true }),
     crowd = new InstancedCrowd({
       scene,
       plan: BOX_PERSON,
       max,
-      material: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      material,
       // one box is enough here: these check where the instances go, not the boxes' shape
       boxGeo: ([[sx, sy, sz, x, y, z]]) => new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z),
       blob: { geometry: new THREE.PlaneGeometry(), material: new THREE.MeshBasicMaterial() },
     });
   const meshes = () => scene.getObjectsByProperty('isInstancedMesh', true) as THREE.InstancedMesh[];
   const named = (name: string) => meshes().find(m => m.name === name) as THREE.InstancedMesh;
-  return { scene, crowd, meshes, named };
+  return { scene, crowd, material, meshes, named };
 }
 const pose = (x: number, swing = 0): CrowdPose => ({
   x,
@@ -34,6 +35,19 @@ describe('the instanced crowd', () => {
     const { crowd, meshes } = setUp();
     expect(crowd.draws).toBe(8); // body: shirt, skin, hair; two arms; two legs; blobs
     expect(meshes()).toHaveLength(8);
+  });
+
+  it("draws with a copy of the page's material of its own, and frees only that copy", () => {
+    const { crowd, material, meshes } = setUp();
+    const own = meshes()[0].material as THREE.Material;
+    expect(own).not.toBe(material);
+    let freed = 0,
+      pageFreed = 0;
+    own.addEventListener('dispose', () => freed++);
+    material.addEventListener('dispose', () => pageFreed++);
+    crowd.dispose();
+    expect(freed).toBe(1);
+    expect(pageFreed).toBe(0);
   });
 
   it('draws only the people added this frame, each part at its pivot from where they stand', () => {

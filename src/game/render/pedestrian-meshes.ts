@@ -68,6 +68,8 @@ export class PedestrianMeshes {
    * The model person `n` is drawn with, from the first frame they're drawn while they're in the crowd: the ragdolls hide
    * it while they're down, and ?lab=pickadoll poses it over this drawing's (a dance, a limp, a splat). With an instanced
    * crowd, the first ask gives them a model of their own, made where they stand, and they're drawn with it from then on.
+   * Without one, someone asked for before their first draw gets theirs then, a frame early. Either way an ask can add a
+   * model to the scene: undefined only for someone no longer in the crowd.
    */
   meshOf(n: Npc): PersonMesh | undefined {
     const m = this.meshByNpc.get(n);

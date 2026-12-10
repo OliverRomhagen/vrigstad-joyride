@@ -36,6 +36,8 @@ export interface InstancedCrowdDeps {
   plan: BodyPlan;
   /** the most people drawn at once */
   max: number;
+  /** the page's paint material: the crowd draws with a copy of its own, so WebGL doesn't switch programs between the
+   * instanced pieces and the box meshes, and frees that copy on dispose */
   material: THREE.Material;
   /** builds one geometry from boxes, as models.ts's boxGeo does */
   boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
@@ -63,6 +65,7 @@ export class InstancedCrowd {
   private readonly group = new THREE.Group();
   private readonly pieces: Piece[] = [];
   private readonly blobs: THREE.InstancedMesh;
+  private readonly material: THREE.Material;
   private count = 0;
   private readonly max: number;
   // each colour converted once, as boxGeo converts a box's: a crowd draws the same few dozen every frame
@@ -78,12 +81,13 @@ export class InstancedCrowd {
 
   constructor({ scene, plan, max, material, boxGeo, blob }: InstancedCrowdDeps) {
     this.max = max;
+    this.material = material.clone();
     for (const part of plan)
       for (const slot of Object.values(LookSlot)) {
         const boxes = part.boxes.filter(b => b[6] === slot);
         if (!boxes.length) continue;
         const geometry = boxGeo(paintedBoxes([{ ...part, boxes }], WHITE));
-        const mesh = new THREE.InstancedMesh(geometry, material, max);
+        const mesh = new THREE.InstancedMesh(geometry, this.material, max);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
         // the crowd stands around the player; one bounding sphere for everyone would be judged anew every frame
         mesh.frustumCulled = false;
@@ -159,9 +163,10 @@ export class InstancedCrowd {
   dispose() {
     this.group.removeFromParent();
     for (const { mesh } of this.pieces) {
-      mesh.geometry.dispose(); // made here; the material is the page's
+      mesh.geometry.dispose(); // made here
       mesh.dispose();
     }
+    this.material.dispose(); // the crowd's own copy; the blob's geometry and material are the page's
     this.blobs.dispose();
   }
 }

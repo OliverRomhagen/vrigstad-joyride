@@ -34,7 +34,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'instanced-crowd',
     name: 'The crowd as instances',
-    cost: 'Less: the pedestrians are 8 draw calls however many there are, not about 7 each. Without ?lab=ink-pass they have no outlines, as the per-mesh ink lines cannot follow instances',
+    cost: 'Less: the pedestrians are 8 draw calls however many there are, not about 7 each. Without ?lab=ink-pass they have no outlines, as the per-mesh ink lines cannot follow instances. Someone who gets a model of their own (a ragdoll, ?lab=pickadoll) keeps it until they leave the crowd',
   },
   {
     id: 'ink-pass',

@@ -386,7 +386,7 @@ const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse
   shove: (dx, dz, hp) => { if (player.floor > 0 || player.y > player.floor) return false;   // up on a car or in the air
     player.x += dx; player.z += dz; collide(player, 0.5); if (canHurt(health, hp)) shake(hp); hurtPlayer(hp); return true; } });   // after the player's own wall check: this one keeps the push out of walls
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll?.stepStumbles(dt); };   // ?lab=pickadoll's stumbles move on the crowd's steps (declared at the end)
-const crowdInstances = lab.on('instanced-crowd') ? new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat.clone(), boxGeo, blob: blobParts }) : null;   // ?lab=instanced-crowd: the crowd as instances (#859); outlined only by the ink pass (?lab=ink-pass)
+const crowdInstances = lab.on('instanced-crowd') ? new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts }) : null;   // ?lab=instanced-crowd: the crowd as instances (#859); outlined only by the ink pass (?lab=ink-pass)
 const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, instanced: crowdInstances }); // drawn once a frame, between the crowd's steps
 
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
