@@ -53,7 +53,7 @@ loading/fallback/detail and wheel state for tests.
 `husqvarna-250cr.glb` is a two-wheeler, so it is not in `VEHICLES`: the registry, the asset test and the car rules assume
 four wheels (`wheel_fl` … `wheel_rr`). It is built to the 1983 brochure (wheelbase 1480 mm, length 2180, seat 1100,
 clearance 360, 21"/18" wheels, 29° rake) by `python3 tools/vehicles/husqvarna_250cr.py`, which fails if the length or height
-drift more than 15 mm. Nodes: `body`, `steering` (turns about the axis in its extras) with `wheel_f` inside, `wheel_r`.
+drift more than 15 mm and reports whether the fork, bars, fender and front wheel clear the tank, frame and exhaust from −40° to +40° of steering (`--debug` lists what touches at rest). Nodes: `body`, `steering` (turns about the axis in its extras) with `wheel_f` inside, `wheel_r`.
 
 ## Sources and regeneration
 
