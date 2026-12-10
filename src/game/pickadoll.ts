@@ -1095,6 +1095,10 @@ export class Pickadoll {
       fx.aimCamera(0, 0, 0, 0, 0, 0, 0, 1);
       return;
     }
+    // easing out of an aim in first person, the look tilts first person's view: the aim eases toward it as it is now,
+    // not toward where you let go, which would pull the view back for a moment
+    const fp = this.g.firstPerson;
+    if (fp?.on && !this.aiming) this.aimPitch = fp.pitch;
     const yaw = view.camYaw,
       cp = Math.cos(this.aimPitch),
       lookX = Math.sin(yaw) * cp,
