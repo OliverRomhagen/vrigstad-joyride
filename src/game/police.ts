@@ -17,7 +17,7 @@ export const EVADE_DIST_M = 170,
 export const EVADE_SHOW_S = 2;
 const BUST_DIST_M = 7.5,
   BUST_SPEED_MS = 2.5,
-  BUST_S = 1.6; // a police car this close while you're this slow for this long (s) gets you Gripen!
+  BUST_S = 1.6; // a police car this close for this long (s) gets you Gripen!, when you're this slow (m/s) or on foot (#676: running never gets you caught otherwise)
 // chasing: full throttle when you're within FULL_ANGLE of straight ahead, stop next to you, back out after being stuck
 const FULL_ANGLE = 1.1,
   TURN_THROTTLE = 0.45,
@@ -124,14 +124,14 @@ export class Wanted {
 
   /** One frame: tops up the police to one working car per star (a wreck is out of the chase), chases `target` (you, or the car you drive) and decides whether you got away or got caught.
    *  Returns whether you were wanted at the start of the frame. */
-  update(dt: number, target: Point, speed: number): boolean {
+  update(dt: number, target: Point, speed: number, onFoot = false): boolean {
     let live = 0;
     for (const p of this.police) if (!wrecked(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
     if (this.stars <= 0) return false;
     let md = 1e9;
     for (const p of this.police) {
-      const d = this.chase(p, dt, target, speed);
+      const d = this.chase(p, dt, target, speed, onFoot);
       if (!wrecked(p)) md = Math.min(md, d);
     }
     if (md > EVADE_DIST_M) {
@@ -149,7 +149,7 @@ export class Wanted {
         this.clear();
         this.g.toast('The police gave up. The coast is clear.');
       }
-    } else if (!this.g.god && md < BUST_DIST_M && speed < BUST_SPEED_MS) {
+    } else if (!this.g.god && md < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
       this.bust += dt;
       if (this.bust > BUST_S) {
         const n = this.stars;
@@ -175,7 +175,7 @@ export class Wanted {
   }
 
   /** Drives one police car towards the target, moving at `tv` (m/s); returns its distance from the target (m). */
-  private chase(c: PoliceCar, dt: number, T: Point, tv: number) {
+  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean) {
     const dx = T.x - c.x,
       dz = T.z - c.z,
       d = Math.hypot(dx, dz);
@@ -187,7 +187,7 @@ export class Wanted {
     let thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE,
       steer = clamp(diff * STEER_GAIN, -1, 1),
       brake = false;
-    if (d < STOP_M) {
+    if (d < STOP_M && !onFoot) {
       thr = 0;
       brake = c.v > Math.max(1, tv);
     }
@@ -196,7 +196,7 @@ export class Wanted {
       thr = -1;
       steer = c.revSteer;
       brake = false;
-    } else if (Math.abs(c.v) < STUCK_MS && d > STOP_M) {
+    } else if (Math.abs(c.v) < STUCK_MS && d > STOP_M && !onFoot) {
       c.stuck += dt;
       if (c.stuck > STUCK_S) {
         c.stuck = 0;

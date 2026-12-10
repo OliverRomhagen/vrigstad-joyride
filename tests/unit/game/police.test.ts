@@ -117,6 +117,17 @@ describe('Wanted', () => {
     expect(w.stars).toBe(0);
   });
 
+  it('catches you on foot even while you run, and its car does not stop short of you', () => {
+    const { w, world, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 5;
+    for (let t = 0; t < 1.7; t += 0.01) w.update(0.01, target, 6, true);
+    expect(world.caught).toBe(1);
+    // on foot the car keeps its throttle up next to you (in a car it would stop at 9 m)
+    expect(driven.at(-1)?.thr).toBeGreaterThan(0);
+  });
+
   it('gives up while you lie low in a safehouse, even with a police car next to it', () => {
     const { w, toasts, world } = wanted();
     w.addStar();

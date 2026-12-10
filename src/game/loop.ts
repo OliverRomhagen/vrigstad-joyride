@@ -385,7 +385,7 @@ export class GameLoop {
     }
     g.updateNpcs(T, dt);
     g.updateCats(T, dt);
-    this.chased = g.wanted.update(dt, T, player.speed);
+    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar);
     for (const update of this.stepUpdates) update(dt);
     if (game.started) g.updateClosingTime(dt); // last, so he waits for a toast from this step
   }
