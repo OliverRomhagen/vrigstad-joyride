@@ -81,6 +81,14 @@ export class CameraRig {
     this.g = g;
   }
 
+  /**
+   * m the camera is lifted this frame for what you stand on and a share of a hop, eased (none of a hop with less
+   * motion), for an eye placed after this one (first person, the weapons lab's aim) to rise and fall with it
+   */
+  get lift() {
+    return this.rise;
+  }
+
   /** m the shake moves the camera this frame, for a view placed after this one (first person) to shake too */
   get jolt(): Readonly<{ x: number; y: number; z: number }> {
     return this.joltNow;

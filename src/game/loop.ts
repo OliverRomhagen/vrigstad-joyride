@@ -131,7 +131,7 @@ export class GameLoop {
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
   private wetNow = false; // whether the player stands in water after the last step
-  private bodyY = 0; // how high the player's body is drawn this frame (m), without the walk's bob: see playerBodyY
+  private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
   private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
@@ -189,12 +189,12 @@ export class GameLoop {
   }
 
   /**
-   * How high the player's body is drawn this frame (m): between two steps in a hop, sunk when wading, and lowered by
-   * an emote such as sitting, but without the walk's bob or an emote's lift. An eye placed from it moves with the body
-   * you see; in a car, where the last step left you.
+   * How high the ground under the player is drawn this frame (m): sunk when wading, and lowered by an emote such as
+   * sitting, but without what you stand on, a hop, the walk's bob or an emote's lift. An eye placed on it, lifted as
+   * the camera is (CameraRig.lift), moves with the body you see without jumping onto a car's roof; in a car, the ground.
    */
-  get playerBodyY() {
-    return this.bodyY;
+  get playerGroundY() {
+    return this.groundY;
   }
 
   /** Whether frames are drawn through a style. */
@@ -412,7 +412,7 @@ export class GameLoop {
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.floor = focus.y = 0;
-      this.bodyY = g.groundAt(player.x, player.z) + player.y;
+      this.groundY = g.groundAt(player.x, player.z);
     } else {
       this.smoothing.between(player, alpha, at);
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
@@ -424,7 +424,7 @@ export class GameLoop {
       m.blob.position.y = 0.06 - lift; // the blob shadow stays flat on the ground
       m.blob.rotation.x = -pose.lean;
       const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
-      this.bodyY = standY + (e ? Math.min(0, pose.lift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
+      this.groundY = standY - y + (e ? Math.min(0, pose.lift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
       m.position.set(at.x, standY + pose.lift, at.z);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
       focus.floor = player.floor;
