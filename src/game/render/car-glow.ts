@@ -15,12 +15,12 @@ const GLOW_SIZE_M = 1.4;
 /** lamps sit this high over the car's ground (m), and this far in from its sides */
 const LAMP_Y_M = 0.72,
   LAMP_IN_M = 0.3;
-// linear colours, scaled by how dark it is: headlights warm halogen, tails half a brake light; car-beams.ts lights the road in them
-export const HEAD = new THREE.Color(0xffe7c2).convertSRGBToLinear();
-export const BRAKE = new THREE.Color(0xff2418).convertSRGBToLinear();
-export const TAIL = BRAKE.clone().multiplyScalar(0.45);
-export const REVERSE = new THREE.Color(0xfff8f0).convertSRGBToLinear();
-const HAZARD = new THREE.Color(0xff9a1f).convertSRGBToLinear();
+// linear colours, scaled by how dark it is: headlights warm halogen, tails half a brake light
+const HEAD = new THREE.Color(0xffe7c2).convertSRGBToLinear(),
+  BRAKE = new THREE.Color(0xff2418).convertSRGBToLinear(),
+  TAIL = BRAKE.clone().multiplyScalar(0.45),
+  REVERSE = new THREE.Color(0xfff8f0).convertSRGBToLinear(),
+  HAZARD = new THREE.Color(0xff9a1f).convertSRGBToLinear();
 
 export interface CarGlowDeps {
   scene: THREE.Scene;
