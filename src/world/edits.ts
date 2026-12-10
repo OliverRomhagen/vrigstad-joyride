@@ -10,7 +10,7 @@ import type { Building, WorldData } from './data';
 export type BuildingEdit =
   | { op: 'recolour'; at: readonly [number, number]; colour: string; note: string }
   | { op: 'translate'; at: readonly [number, number]; dx: number; dz: number; note: string }
-  | { op: 'rotate'; at: readonly [number, number]; turns: number; note: string }
+  | { op: 'rotate'; at: readonly [number, number]; degrees: number; note: string }
   | { op: 'add'; at: readonly [number, number]; w: number; d: number; h: number; colour?: string; note: string };
 
 /** The line the builder's save inserts new edits above. Keep it inside the array, and keep its text unchanged. */
@@ -51,28 +51,28 @@ export function footprintRect(x: number, z: number, w: number, d: number): numbe
   return [x - hw, z - hd, x + hw, z - hd, x + hw, z + hd, x - hw, z + hd];
 }
 
-/** The footprint turned by quarter turns around its own centre, so the house stays where it is. */
-export function rotateFootprint(p: readonly number[], turns: number): number[] {
-  const n = p.length / 2;
-  let cx = 0;
-  let cz = 0;
-  for (let i = 0; i < p.length; i += 2) {
-    cx += p[i];
-    cz += p[i + 1];
-  }
-  cx /= n;
-  cz /= n;
-  const t = ((turns % 4) + 4) % 4;
+/** Turns (dx, dz) by `degrees` about the vertical axis; 90 is the quarter turn (dx, dz) → (-dz, dx). */
+function turnVector(dx: number, dz: number, degrees: number): [number, number] {
+  const a = (degrees * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return [dx * c - dz * s, dx * s + dz * c];
+}
+
+/** The footprint turned by `degrees` around its own centre, so the house stays where it is. */
+export function rotateFootprint(p: readonly number[], degrees: number): number[] {
+  const [cx, cz] = centroid(p);
   const out = [...p];
   for (let i = 0; i < p.length; i += 2) {
-    let dx = p[i] - cx;
-    let dz = p[i + 1] - cz;
-    for (let k = 0; k < t; k++) [dx, dz] = [-dz, dx];
+    const [dx, dz] = turnVector(p[i] - cx, p[i + 1] - cz, degrees);
     out[i] = cx + dx;
     out[i + 1] = cz + dz;
   }
   return out;
 }
+
+/** An angle in degrees, wrapped to (-180, 180], so a turn past a half round reads as the short way round. */
+export const wrapDegrees = (d: number): number => d - 360 * Math.ceil((d - 180) / 360);
 
 export interface AppliedBuildingEdits {
   buildings: Building[];
@@ -121,10 +121,9 @@ export function applyBuildingEdits(
     if (edit.op === 'recolour') {
       b.colour = edit.colour;
     } else if (edit.op === 'rotate') {
-      const turns = ((edit.turns % 4) + 4) % 4;
       const [cx, cz] = centroid(b.p);
-      if (b.g) b.g = turnRidge(b.g, cx, cz, turns);
-      b.p = rotateFootprint(b.p, turns);
+      if (b.g) b.g = turnRidge(b.g, cx, cz, edit.degrees);
+      b.p = rotateFootprint(b.p, edit.degrees);
     } else {
       b.p = b.p.map((v, j) => (j % 2 === 0 ? v + edit.dx : v + edit.dz));
       if (b.g) b.g = [b.g[0] + edit.dx, b.g[1] + edit.dz, b.g[2] + edit.dx, b.g[3] + edit.dz, b.g[4]];
@@ -134,7 +133,7 @@ export function applyBuildingEdits(
 }
 
 /** The mean of a footprint's corners: the point the walls turn about, so the roof turns with them. */
-function centroid(p: readonly number[]): [number, number] {
+export function centroid(p: readonly number[]): [number, number] {
   let cx = 0;
   let cz = 0;
   for (let i = 0; i < p.length; i += 2) {
@@ -145,11 +144,9 @@ function centroid(p: readonly number[]): [number, number] {
 }
 
 /** The roof ridge turned with its house, about the same centre as the walls. */
-function turnRidge(g: NonNullable<Building['g']>, cx: number, cz: number, turns: number): Building['g'] {
+function turnRidge(g: NonNullable<Building['g']>, cx: number, cz: number, degrees: number): Building['g'] {
   const turn = (x: number, z: number) => {
-    let dx = x - cx;
-    let dz = z - cz;
-    for (let k = 0; k < turns; k++) [dx, dz] = [-dz, dx];
+    const [dx, dz] = turnVector(x - cx, z - cz, degrees);
     return [cx + dx, cz + dz];
   };
   const [ax, az] = turn(g[0], g[1]);
@@ -165,7 +162,7 @@ export function editLine(edit: BuildingEdit): string {
     case 'recolour':
       return `{ op: 'recolour', at: ${at}, colour: '${edit.colour}', note: ${note} },`;
     case 'rotate':
-      return `{ op: 'rotate', at: ${at}, turns: ${edit.turns}, note: ${note} },`;
+      return `{ op: 'rotate', at: ${at}, degrees: ${edit.degrees}, note: ${note} },`;
     case 'add': {
       const colour = edit.colour ? `, colour: '${edit.colour}'` : '';
       return `{ op: 'add', at: ${at}, w: ${edit.w}, d: ${edit.d}, h: ${edit.h}${colour}, note: ${note} },`;
@@ -202,8 +199,8 @@ export function parseBuildingEdit(input: unknown): BuildingEdit {
     return { op: 'translate', at, dx: e.dx as number, dz: e.dz as number, note: e.note };
   }
   if (e.op === 'rotate') {
-    if (![1, 2, 3].includes(e.turns as number)) throw new Error('turns is 1, 2 or 3 quarter turns');
-    return { op: 'rotate', at, turns: e.turns as number, note: e.note };
+    if (!finite(e.degrees) || Math.abs(e.degrees as number) > 360) throw new Error('degrees is a turn of at most 360');
+    return { op: 'rotate', at, degrees: e.degrees as number, note: e.note };
   }
   if (e.op === 'add') {
     const size = (v: unknown, max: number) => finite(v) && (v as number) >= 2 && (v as number) <= max;
@@ -250,9 +247,10 @@ export function mergePendingEdit(pending: readonly BuildingEdit[], edit: Buildin
   if (!prev) return [...pending, edit];
   if (edit.op === 'recolour') return pending.map(e => (e === prev ? edit : e));
   if (edit.op === 'rotate') {
-    const turns = ((((prev as { turns: number }).turns + edit.turns) % 4) + 4) % 4;
-    if (turns === 0) return pending.filter(e => e !== prev);
-    return pending.map(e => (e === prev ? { ...edit, turns } : e));
+    // to 0.01°, so the sums stay tidy in the saved file
+    const degrees = Math.round(wrapDegrees((prev as { degrees: number }).degrees + edit.degrees) * 100) / 100;
+    if (degrees === 0) return pending.filter(e => e !== prev);
+    return pending.map(e => (e === prev ? { ...edit, degrees } : e));
   }
   const old = prev as Extract<BuildingEdit, { op: 'translate' }>;
   const dx = old.dx + edit.dx;

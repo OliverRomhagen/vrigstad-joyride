@@ -36,29 +36,38 @@ describe('add', () => {
 
 describe('rotate', () => {
   it('turns the footprint a quarter round its centre, and the roof with it', () => {
-    const { buildings } = applyBuildingEdits([house], [{ op: 'rotate', at: [5, 5], turns: 1, note: 'turn' }]);
-    expect(buildings[0].p.slice(0, 2)).toEqual([10, 0]);
-    expect(buildings[0].g).toEqual([5, 0, 5, 10, 5]);
+    const { buildings } = applyBuildingEdits([house], [{ op: 'rotate', at: [5, 5], degrees: 90, note: 'turn' }]);
+    expect(buildings[0].p[0]).toBeCloseTo(10);
+    expect(buildings[0].p[1]).toBeCloseTo(0);
+    expect(buildings[0].g?.[0]).toBeCloseTo(5);
+    expect(buildings[0].g?.[1]).toBeCloseTo(0);
+    expect(buildings[0].g?.[3]).toBeCloseTo(10);
   });
 
   it('four quarter turns are the same house', () => {
-    const { buildings } = applyBuildingEdits([house], [{ op: 'rotate', at: [5, 5], turns: 4, note: 'full' }]);
-    expect(buildings[0].p).toEqual(house.p);
+    const { buildings } = applyBuildingEdits([house], [{ op: 'rotate', at: [5, 5], degrees: 360, note: 'full' }]);
+    for (let i = 0; i < house.p.length; i++) expect(buildings[0].p[i]).toBeCloseTo(house.p[i]);
+  });
+
+  it('turns by any angle, not only quarters, and the house keeps its centre', () => {
+    const turned = rotateFootprint(square(0, 0, 10), 33.5);
+    expect(turned.reduce((s, v, i) => s + (i % 2 === 0 ? v : 0), 0) / 4).toBeCloseTo(5);
+    expect(turned.reduce((s, v, i) => s + (i % 2 === 1 ? v : 0), 0) / 4).toBeCloseTo(5);
   });
 
   it('keeps the centre, so the key still finds the house', () => {
-    const turned = rotateFootprint(square(0, 0, 10), 3);
-    expect(turned.reduce((s, v, i) => s + (i % 2 === 0 ? v : 0), 0) / 4).toBe(5);
+    const turned = rotateFootprint(square(0, 0, 10), 270);
+    expect(turned.reduce((s, v, i) => s + (i % 2 === 0 ? v : 0), 0) / 4).toBeCloseTo(5);
   });
 });
 
 describe('parseBuildingEdit for the new kinds', () => {
   it('accepts a house and a turn, and refuses sizes and turns out of range', () => {
     expect(parseBuildingEdit({ op: 'add', at: [1, 1], w: 8, d: 10, h: 6, note: '' }).op).toBe('add');
-    expect(parseBuildingEdit({ op: 'rotate', at: [1, 1], turns: 2, note: '' }).op).toBe('rotate');
+    expect(parseBuildingEdit({ op: 'rotate', at: [1, 1], degrees: 45, note: '' }).op).toBe('rotate');
     expect(() => parseBuildingEdit({ op: 'add', at: [1, 1], w: 1, d: 10, h: 6, note: '' })).toThrow('w and d');
     expect(() => parseBuildingEdit({ op: 'add', at: [1, 1], w: 8, d: 10, h: 99, note: '' })).toThrow('h is');
-    expect(() => parseBuildingEdit({ op: 'rotate', at: [1, 1], turns: 4, note: '' })).toThrow('turns is');
+    expect(() => parseBuildingEdit({ op: 'rotate', at: [1, 1], degrees: 400, note: '' })).toThrow('degrees is');
   });
 });
 
@@ -75,9 +84,16 @@ describe('editLine for the new kinds', () => {
 
 describe('mergePendingEdit for turns and houses', () => {
   it('adds turns up, and drops a house back where it started', () => {
-    const turn = (turns: number): BuildingEdit => ({ op: 'rotate', at: [5, 5], turns, note: 't' });
-    expect(mergePendingEdit([turn(1)], turn(1))[0]).toMatchObject({ turns: 2 });
-    expect(mergePendingEdit([turn(1)], turn(3))).toEqual([]);
+    const turn = (degrees: number): BuildingEdit => ({ op: 'rotate', at: [5, 5], degrees, note: 't' });
+    expect(mergePendingEdit([turn(90)], turn(90))[0]).toMatchObject({ degrees: 180 });
+    expect(mergePendingEdit([turn(90)], turn(270))).toEqual([]);
+  });
+
+  it('adds free turns up the short way round, to the hundredth of a degree', () => {
+    const turn = (degrees: number): BuildingEdit => ({ op: 'rotate', at: [5, 5], degrees, note: 't' });
+    expect(mergePendingEdit([turn(30)], turn(15))[0]).toMatchObject({ degrees: 45 });
+    expect(mergePendingEdit([turn(170)], turn(20))[0]).toMatchObject({ degrees: -170 });
+    expect(mergePendingEdit([turn(0.1)], turn(0.2))[0]).toMatchObject({ degrees: 0.3 });
   });
 
   it('never merges two new houses', () => {

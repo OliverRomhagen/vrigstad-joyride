@@ -152,7 +152,7 @@ describe('HouseMeshes', () => {
     expect(before.z).toBeGreaterThanOrEqual(10);
     expect(before.z).toBeLessThan(11.5);
 
-    expect(meshes.update([{ ...wide, p: rotateFootprint(wide.p, 1) }], NO_KEYS)).toEqual([0]);
+    expect(meshes.update([{ ...wide, p: rotateFootprint(wide.p, 90) }], NO_KEYS)).toEqual([0]);
 
     const after = shellBounds(meshes, '0,0');
     expect(after.x).toBeGreaterThanOrEqual(10);

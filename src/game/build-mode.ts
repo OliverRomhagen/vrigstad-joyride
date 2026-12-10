@@ -1,16 +1,19 @@
 // The build mode (#779): `build` opens it. The world stops (no traffic, police or player), the camera becomes an editor
 // camera you zoom and pan, and the mouse is free. Pick a house or a bench, lamp or bin with a click or F (the crosshair),
-// drag it, nudge it with the arrow keys or WASD (Shift for 2 m), turn it with R, paint a house in the panel, or add one
-// from the catalogue. Save writes the pending changes to src/world/edits.ts and src/world/furniture/overrides.ts through
-// the dev server. Dev mode only; a page module, so it uses the DOM.
+// drag it, nudge it with the arrow keys or WASD (Shift for 2 m), turn it with R (a quarter round) or , and . (45°), or
+// with Ctrl or ⌘ held while dragging a house (a free turn). Drags snap to half a metre; Alt or Option drags place freely.
+// Paint a house in the panel, or add one from the catalogue. Save writes the pending changes to src/world/edits.ts and
+// src/world/furniture/overrides.ts through the dev server. Dev mode only; a page module, so it uses the DOM.
 import * as THREE from 'three';
 import type { Building } from '../world/data';
 import {
   type AppliedBuildingEdits,
   type BuildingEdit,
   buildingKey,
+  centroid,
   footprintRect,
   mergePendingEdit,
+  wrapDegrees,
 } from '../world/edits';
 import type { FurnitureKind } from '../world/furniture/definitions';
 import { CATALOGUE_KINDS, type FurnitureOverride } from '../world/furniture/overrides';
@@ -58,6 +61,8 @@ interface FurnitureSpot {
 const STEP_M = 0.5; // one nudge, and the drag snaps to it
 const BIG_STEP_M = 2; // with Shift
 const TURN_RAD = Math.PI / 2; // one press of R
+const FINE_TURN_RAD = Math.PI / 4; // one press of , or .
+const toDegrees = (rad: number) => Math.round(((rad * 180) / Math.PI) * 100) / 100; // to 0.01°, as the edit is saved
 const WHEEL_TURN_RAD_PER_PX = 0.0015; // a wheel notch (about 100 px) is about 0.15 rad, roughly 8°
 const PICK_RANGE_M = 500; // the camera zooms out to 400 m, so a house in view can be picked
 const FURNITURE_PICK_M = 2.5; // a click this close to a bench, lamp or bin picks it
@@ -88,6 +93,8 @@ interface EditorView {
 }
 
 const snap = (v: number) => Math.round(v / STEP_M) * STEP_M;
+/** A drag's position: on the half-metre grid, or (Alt or Option held) to the centimetre. */
+const place = (v: number, free: boolean) => (free ? Math.round(v * 100) / 100 : snap(v));
 const keyPoint = (key: string): [number, number] => key.split(',').map(Number) as [number, number];
 const pointKey = (at: readonly [number, number]) => `${at[0]},${at[1]}`;
 
@@ -103,8 +110,12 @@ export class BuildMode {
   private furnitureDraft: { x: number; z: number } | null = null;
   private drag: { cx: number; cz: number; startX: number; startY: number; anchor: { x: number; y: number } } | null =
     null;
+  /** a Ctrl or ⌘ drag on a house: it turns about its centre by the pointer's angle from where it began */
+  private turning: { cx: number; cz: number; start: number } | null = null;
   private look: { mode: 'pan' | 'orbit'; x: number; y: number } | null = null;
   private dragOffset = { dx: 0, dz: 0 };
+  /** the free turn under way, in degrees, before the drop is recorded */
+  private turnOffset = 0;
   private view: EditorView = { tx: 0, ty: 0, tz: 0, yaw: 0, pitch: PITCH_START, dist: DIST_START_M };
   private ghost: THREE.Object3D | null = null;
   private readonly ghostMat = new THREE.LineBasicMaterial({ color: 0xffd34d, depthTest: false, transparent: true });
@@ -142,7 +153,7 @@ export class BuildMode {
     this.ui.publish.addEventListener('click', () => this.publish());
     this.ui.colour.addEventListener('input', () => this.paint(this.ui.colour.value));
     this.ui.add.addEventListener('click', () => this.addHere());
-    this.ui.turn.addEventListener('click', () => this.turn());
+    this.ui.turn.addEventListener('click', () => this.turnBy(TURN_RAD));
     this.ui.save.addEventListener('click', () => this.save());
     this.ui.discard.addEventListener('click', () => this.discard());
     this.ui.done.addEventListener('click', () => this.close());
@@ -168,7 +179,7 @@ export class BuildMode {
       this.d.openScreen();
       this.aimCamera();
       this.refresh();
-      return 'Build mode on. Wheel zooms, right-drag pans, middle-drag turns. F or a click picks a house or a bench, lamp or bin. Drag moves it, arrows or WASD nudge it, R turns it, Delete removes a bench, lamp or bin.';
+      return 'Build mode on. Wheel zooms, right-drag pans, middle-drag turns. F or a click picks a house or a bench, lamp or bin. Drag moves it (Alt or Option drags without snapping), Ctrl or ⌘ drag turns a house, arrows or WASD nudge it, R turns it a quarter round, , and . turn 45°, Delete removes a bench, lamp or bin.';
     }
     this.d.setPaused(false);
     this.d.closeScreen();
@@ -234,12 +245,16 @@ export class BuildMode {
     return buildings[keys.indexOf(key)];
   }
 
-  /** The pending edits with the drag under way as one more move, so the house follows the pointer before the drop. */
+  /** The pending edits with the drag or free turn under way as more edits, so the house follows the pointer before the drop. */
   private withDrag(): BuildingEdit[] {
-    const { dx, dz } = this.dragOffset;
-    if (!this.selected || (!dx && !dz)) return this.pending;
+    if (!this.selected) return this.pending;
     const at = keyPoint(this.selected.key);
-    return mergePendingEdit(this.pending, { op: 'translate', at, dx, dz, note: 'builder drag' });
+    let edits = this.pending;
+    const { dx, dz } = this.dragOffset;
+    if (dx || dz) edits = mergePendingEdit(edits, { op: 'translate', at, dx, dz, note: 'builder drag' });
+    if (this.turnOffset)
+      edits = mergePendingEdit(edits, { op: 'rotate', at, degrees: this.turnOffset, note: 'builder turn' });
+    return edits;
   }
 
   /** Shows the unsaved house edits in the game at once: the game redraws the houses and moves their walls. */
@@ -319,16 +334,16 @@ export class BuildMode {
     this.selectFurniture({ ...spot, x, z, rotationY });
   }
 
-  /** Turns the selected house or piece of furniture a quarter round, as a pending edit. */
-  private turn() {
+  /** Turns the selected house or piece of furniture by `rad` (R is a quarter round, , and . are 45°), as a pending edit. */
+  private turnBy(rad: number) {
     if (this.selectedFurniture) {
       const s = this.selectedFurniture;
-      this.moveFurniture(s, s.x, s.z, s.rotationY + TURN_RAD);
+      this.moveFurniture(s, s.x, s.z, s.rotationY + rad);
       return;
     }
     if (!this.selected) return;
     const at = keyPoint(this.selected.key);
-    this.pending = mergePendingEdit(this.pending, { op: 'rotate', at, turns: 1, note: 'builder turn' });
+    this.pending = mergePendingEdit(this.pending, { op: 'rotate', at, degrees: toDegrees(rad), note: 'builder turn' });
     this.housesDirty();
     this.refresh();
   }
@@ -356,6 +371,8 @@ export class BuildMode {
     this.selected = hit;
     this.selectedFurniture = null;
     this.dragOffset = { dx: 0, dz: 0 };
+    this.turnOffset = 0;
+    this.turning = null;
     this.refresh();
   }
 
@@ -508,6 +525,12 @@ export class BuildMode {
       return;
     }
     this.select(hit);
+    if ((e.ctrlKey || e.metaKey) && ground) {
+      // Ctrl or ⌘ turns the house about its middle, freely: by the pointer's angle from there, from where it was pressed
+      const [tx, tz] = centroid(hit.building.p);
+      this.turning = { cx: tx, cz: tz, start: Math.atan2(ground.z - tz, ground.x - tx) };
+      return;
+    }
     // The drag is anchored at the house's ground centre, not the pointer: a pointer on a wall points above the ground,
     // so its ray would never meet the ground. The house moves by where the pointer moved on screen, from that centre.
     const [cx, cz] = keyPoint(buildingKey(hit.building.p));
@@ -531,7 +554,19 @@ export class BuildMode {
       this.aim(e.clientX, e.clientY);
       const g = this.groundHit(this.ray.ray);
       if (!g) return;
-      this.furnitureDraft = { x: snap(g.x), z: snap(g.z) };
+      this.furnitureDraft = { x: place(g.x, e.altKey), z: place(g.z, e.altKey) };
+      this.refresh();
+      return;
+    }
+    if (this.turning) {
+      this.aim(e.clientX, e.clientY);
+      const g = this.groundHit(this.ray.ray);
+      if (!g) return;
+      const { cx, cz, start } = this.turning;
+      const degrees = wrapDegrees(toDegrees(Math.atan2(g.z - cz, g.x - cx) - start));
+      if (degrees === this.turnOffset) return;
+      this.turnOffset = degrees;
+      this.housesDirty(this.withDrag());
       this.refresh();
       return;
     }
@@ -540,8 +575,8 @@ export class BuildMode {
     this.aim(anchor.x + e.clientX - startX, anchor.y + e.clientY - startY);
     const ground = this.groundHit(this.ray.ray);
     if (!ground) return;
-    const dx = snap(ground.x - cx);
-    const dz = snap(ground.z - cz);
+    const dx = place(ground.x - cx, e.altKey);
+    const dz = place(ground.z - cz, e.altKey);
     if (dx === this.dragOffset.dx && dz === this.dragOffset.dz) return; // a redraw only when the house moves a step
     this.dragOffset = { dx, dz };
     this.housesDirty(this.withDrag());
@@ -558,10 +593,12 @@ export class BuildMode {
       else this.refresh();
       return;
     }
-    if (!this.drag || !this.selected) return;
+    if (!this.selected || !(this.drag || this.turning)) return;
     this.drag = null;
+    this.turning = null;
     this.pending = this.withDrag(); // the house is drawn there already, so this redraws nothing
     this.dragOffset = { dx: 0, dz: 0 };
+    this.turnOffset = 0;
     this.housesDirty();
     this.refresh();
   }
@@ -607,7 +644,10 @@ export class BuildMode {
       this.nudge(move[0], move[1]);
     } else if (e.code === 'KeyR') {
       e.preventDefault();
-      this.turn();
+      this.turnBy(TURN_RAD);
+    } else if (e.code === 'Period' || e.code === 'Comma') {
+      e.preventDefault();
+      this.turnBy(e.code === 'Period' ? FINE_TURN_RAD : -FINE_TURN_RAD);
     } else if (e.code === 'Delete' || e.code === 'Backspace') {
       e.preventDefault();
       this.removeFurniture();
