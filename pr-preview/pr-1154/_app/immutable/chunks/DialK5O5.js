@@ -1,0 +1,1 @@
+import{A as e,C as t,V as n,k as r,st as i}from"./ChyxuNKp.js";function a(a,o){var s=e(),c=n(s);t(c,()=>o.children??i),r(a,s)}export{a as t};
