@@ -105,6 +105,8 @@ export const GAME_INPUT = {
    * every frame, so the sound of one hit is set by that hit
    */
   IMPACT: 'impact',
+  /** whether a crash cracked a car's glass, 0 to 1 (impacts.ts): given once as it starts, as the hardness is */
+  SHATTER: 'shatter',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 
