@@ -15,7 +15,7 @@
     "dev": "vite",
     "build": "node tools/build.mjs",
     "preview": "vite preview",
-    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.sim.json && biome check --error-on-warnings && fallow dead-code",
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p tsconfig.sim.json && tsc --noEmit -p server/relay/tsconfig.json && biome check --error-on-warnings && fallow dead-code",
     "format": "biome check --write",
     "data": "python3 tools/process.py data/raw data/vrigstad.json",
     "data:report": "node tools/streetscape-report.mjs",
@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
+    "@cloudflare/workers-types": "5.20261207.1",
     "@playwright/test": "^1.65.0",
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@types/node": "24.19.2",
@@ -35,7 +36,8 @@
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vite-plugin-singlefile": "^2.3.4",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "wrangler": "4.171.1"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

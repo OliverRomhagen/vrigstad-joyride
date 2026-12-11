@@ -1,0 +1,15 @@
+// The multiplayer relay (docs/multiplayer.md, "The relay"): a Cloudflare Worker and one Durable Object per room.
+// Deployed by .github/workflows/relay.yml from main; `npx wrangler dev -c server/relay/wrangler.jsonc` runs it locally.
+// The account isn't written here: wrangler takes it from CLOUDFLARE_ACCOUNT_ID, or asks, so moving the relay to
+// another account changes only the deploy's secret and variable.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "vrigstad-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  // the free plan has only SQLite-backed Durable Objects; a room stores nothing in it
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // nothing about the players is logged: no messages, no addresses
+  "observability": { "enabled": false }
+}

@@ -35,6 +35,9 @@
     "src/game/net/webrtc-transport.ts",
     "src/game/net/invite-panel.ts",
     "src/game/net/invite-swap.svelte.ts",
-    "src/game/net/start.ts"
+    "src/game/net/start.ts",
+    "src/game/net/relay-transport.ts",
+    "src/game/net/room-link.svelte.ts",
+    "src/game/net/share-text.ts"
   ]
 }

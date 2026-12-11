@@ -1,6 +1,7 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): joins the room the page's address names and connects
-// the session to the game. ?net= picks the connector (tabs by default, or webrtc) and ?room= the room (torget).
-// Page code: it reads the address, and shows the invite panel for a connector that joins by codes.
+// the session to the game. ?net= picks the connector (tabs by default, webrtc or relay) and ?room= the room
+// (torget for tabs; the relay makes a new one).
+// Page code: it reads the address, and shows the invite panel for a connector that joins by codes or by a link.
 import type { Car } from '../cars';
 import { RemotePlayers, type RemotePlayersDeps } from '../render/remote-players';
 import type { GameState } from '../state';
@@ -43,7 +44,11 @@ export interface Multiplayer {
 /** Joins the room, and shows the invite panel when the connector needs one. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
   const query = new URLSearchParams(location.search),
-    transport = await connect(query.get('net') || 'tabs', query.get('room') || 'torget'),
+    transport = await connect(query.get('net') || 'tabs', query.get('room')).catch((err: unknown) => {
+      // the player asked for a room and gets none: say so, rather than leave them alone in the village
+      g.toast(err instanceof Error ? err.message : String(err), 6);
+      throw err;
+    }),
     driven = () => (g.game.inCar ? g.game.pcar : null);
   // the backup timer below runs the session while the game stands still: the speed is then 0, whatever it was when the
   // game stopped, or the others would coast the player on past where they stand, and pull them back at each snapshot
@@ -73,9 +78,10 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
-  const { invites } = transport;
-  if (invites)
-    (await import('./invite-panel')).showInvitePanel({ stage: g.stage, invites, peers: () => session.peers });
+  const { invites, roomLink } = transport,
+    panel = { stage: g.stage, peers: () => session.peers };
+  if (invites) (await import('./invite-panel')).showInvitePanel(panel, invites);
+  else if (roomLink) (await import('./invite-panel')).showRoomLinkPanel(panel, roomLink);
 
   let running = true,
     lastUpdate = Date.now();

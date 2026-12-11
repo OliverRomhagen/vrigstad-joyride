@@ -82,8 +82,13 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
     // the multiplayer lab's (src/game/net/start.ts, docs/multiplayer.md)
-    { key: 'net', values: ['tabs', 'webrtc'], help: 'multiplayer lab: other tabs, or a friend by invite codes' },
-    { key: 'room', help: 'multiplayer lab: which tabs play together, a name' },
+    {
+      key: 'net',
+      values: ['tabs', 'webrtc', 'relay'],
+      help: 'multiplayer lab: other tabs, a friend by invite codes, or everyone with the link through the relay',
+    },
+    { key: 'room', help: 'multiplayer lab: which tabs play together, a name; on the relay, the room from the link' },
+    { key: 'relay', help: "multiplayer lab: another relay than the game's, as wss://host or ws://localhost:8787" },
     { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
     ...Object.values(SETTINGS).map(s =>
