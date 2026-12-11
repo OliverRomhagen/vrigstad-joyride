@@ -3,6 +3,7 @@
 import type { CarType } from '#game/sim/vehicle-spec';
 import { carDoor, engineOff, engineStart } from './car-doors';
 import { engine } from './engine';
+import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
 import { tyres } from './tyres';
@@ -106,6 +107,16 @@ export const SOUND = {
   ENGINE_START: 'engine-start',
   /** the engine switched off as you get out */
   ENGINE_OFF: 'engine-off',
+  /** a car hitting a wall or another car */
+  CRASH: 'crash',
+  /** a person knocked down by a car */
+  KNOCK_DOWN: 'knock-down',
+  /** street furniture and fence panels knocked over (the Rapier lab), by what they are made of */
+  PROP_TIN: 'prop-tin',
+  PROP_PLASTIC: 'prop-plastic',
+  PROP_POLE: 'prop-pole',
+  PROP_WOOD: 'prop-wood',
+  PROP_SOFT: 'prop-soft',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -138,7 +149,26 @@ export const SOUNDS = {
   [SOUND.CAR_DOOR]: carDoor,
   [SOUND.ENGINE_START]: engineStart,
   [SOUND.ENGINE_OFF]: engineOff,
+  // hits, one family by what was hit (impacts.ts)
+  [SOUND.CRASH]: IMPACTS[IMPACT.CAR],
+  [SOUND.KNOCK_DOWN]: IMPACTS[IMPACT.PERSON],
+  [SOUND.PROP_TIN]: IMPACTS[IMPACT.TIN],
+  [SOUND.PROP_PLASTIC]: IMPACTS[IMPACT.PLASTIC],
+  [SOUND.PROP_POLE]: IMPACTS[IMPACT.POLE],
+  [SOUND.PROP_WOOD]: IMPACTS[IMPACT.WOOD],
+  [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
 } as const satisfies Record<SoundId, Patch>;
+
+/** Each impact's sound. */
+export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
+  [IMPACT.CAR]: SOUND.CRASH,
+  [IMPACT.PERSON]: SOUND.KNOCK_DOWN,
+  [IMPACT.TIN]: SOUND.PROP_TIN,
+  [IMPACT.PLASTIC]: SOUND.PROP_PLASTIC,
+  [IMPACT.POLE]: SOUND.PROP_POLE,
+  [IMPACT.WOOD]: SOUND.PROP_WOOD,
+  [IMPACT.SOFT]: SOUND.PROP_SOFT,
+};
 
 /** Each car type's engine. */
 export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
