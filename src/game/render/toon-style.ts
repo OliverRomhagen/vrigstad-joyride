@@ -120,24 +120,6 @@ export function finishOf(material: THREE.Material): Finish {
   return 'paint';
 }
 
-/**
- * The ink's port, freeing the GLSL material it replaces; the GLSL material itself when making the port throws. Only
- * that is caught here: a shader that fails to build does so later, in the renderer, which warns about it itself.
- */
-function portedInk(
-  glsl: THREE.LineBasicMaterial,
-  port: (glsl: THREE.LineBasicMaterial) => THREE.Material,
-): THREE.Material {
-  try {
-    const ported = port(glsl);
-    glsl.dispose();
-    return ported;
-  } catch (err) {
-    console.warn('WebGPU renderer could not port the ink lines', err);
-    return glsl;
-  }
-}
-
 /** A light ramp for MeshToonMaterial, one texel per level. It samples the red channel at `dot * 0.5 + 0.5`. */
 export function toonGradient(levels: readonly number[] = TOON_LEVELS): THREE.DataTexture {
   const texture = new THREE.DataTexture(Uint8Array.from(levels), levels.length, 1, THREE.RedFormat);
@@ -171,8 +153,8 @@ export class ToonStyle {
   private readonly inkNearM: number;
   private inkOn = true;
   private readonly eye = new THREE.Vector3(); // the camera, this frame
-  // every line's material: the GLSL one the constructor makes, or its port for the WebGPU renderer
-  private readonly inkMaterial: THREE.Material;
+  // every line's material, for the plain WebGLRenderer: with the WebGPU renderer no mesh gets lines (screenInk)
+  private readonly inkMaterial: THREE.LineBasicMaterial;
   private readonly pullInk = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
@@ -306,33 +288,27 @@ export class ToonStyle {
   }
 
   /**
-   * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M). `portInk`: for a
-   * renderer that ignores the lines' GLSL patch (the WebGPU renderer), makes the material that pulls them in its own shader
-   * language. The lines are made with it from the first, so it's never swapped under them. If making the port throws,
-   * the lines keep the GLSL material and are drawn unpulled, as the renderer draws them without a port.
+   * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M).
    * `screenInk`: draws the ink in one pass over the screen instead (with the WebGPU renderer), and no mesh gets lines.
    */
   constructor(
     private readonly renderer: Renderer,
     {
       coarse = false,
-      portInk,
       screenInk,
     }: {
       coarse?: boolean;
-      portInk?: (glsl: THREE.LineBasicMaterial) => THREE.Material;
       screenInk?: MakeScreenInk;
     } = {},
   ) {
     this.makeScreenInk = screenInk ?? null;
-    const ink = new THREE.LineBasicMaterial({
+    this.inkMaterial = new THREE.LineBasicMaterial({
       color: col(INK_COLOR), // the frames' rims and the board seams draw this colour in sRGB too; colour management is off
       transparent: true,
       opacity: INK_OPACITY,
       depthWrite: false,
     });
-    ink.onBeforeCompile = this.pullInk;
-    this.inkMaterial = portInk ? portedInk(ink, portInk) : ink;
+    this.inkMaterial.onBeforeCompile = this.pullInk;
     this.inkNearM = coarse ? INK_NEAR_COARSE_M : INK_NEAR_M;
   }
 

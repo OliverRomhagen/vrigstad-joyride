@@ -15,7 +15,6 @@ import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GPU_PARAM, GpuBackend } from './gpu-backend';
-import { inkNodeMaterial } from './ink-node';
 import { drawFlakes } from './paint-flakes-node';
 import { drawPointsAtSize } from './sized-points';
 import type { Sky } from './sky';
@@ -40,8 +39,6 @@ const MASKED_GPU_NAME = 'WebKit WebGL';
 
 export interface WebGPUStart {
   renderer: WebGPURenderer;
-  /** the ink lines' material, pulled towards the camera in TSL (ink-node.ts), for ToonStyle's portInk */
-  portInk: typeof inkNodeMaterial;
   backend: GpuBackend;
   /** the GPU is emulated in software (isSoftwareGpu), where a multisampled pass costs seconds (#1213) */
   softwareGpu: boolean;
@@ -172,7 +169,6 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
   let mapping: THREE.ToneMapping = renderer.toneMapping;
   return {
     renderer,
-    portInk: inkNodeMaterial,
     backend: isWebGPU ? GpuBackend.WEBGPU : GpuBackend.WEBGL2,
     softwareGpu,
     maxAnisotropy: renderer.getMaxAnisotropy(),
