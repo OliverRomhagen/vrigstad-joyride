@@ -82,8 +82,8 @@
   "overrides": [
     {
       // The config files list one item per line, every list and object, as fallow.toml does: a plugin, a path or an
-      // option added or removed is then one line in a diff and in a merge. Code keeps "auto", where a short list stays on
-      // one line.
+      // option added or removed is then one line in a diff and in a merge. It covers all of these files, their helper code
+      // too, so one rule holds in each. The rest of the code keeps "auto", where a short list stays on one line.
       "includes": [
         "*.json",
         "*.jsonc",
