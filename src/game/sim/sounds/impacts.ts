@@ -28,7 +28,8 @@ export interface Impact {
   body?: { hz: number; bendHz: number; depth: number };
   /**
    * metal or plastic giving way: noise through a band whose middle rises with the hit (Hz), roughened by a shaper
-   * and stuttered as it folds, then rung by `ring`, a comb as short as a panel is wide (s) and how long it rings
+   * and stuttered as it folds, then rung by `ring`, a comb as short as a panel is wide (s) and how long it rings. A
+   * delay in a loop is at least a block of 128 samples, 2.9 ms at 44.1 kHz: shorter, rolls included (±20 %), rings the same
    */
   crunch?: {
     loHz: number;
@@ -185,15 +186,16 @@ export function impact(i: Impact): Patch {
   return { modules, wires, isLoop: false, variation, mix: i.mix };
 }
 
-// The props' mix: quieter and closer than a car's crash, and many may fall at once as a car ploughs through a row
+// The props' mix: quieter and closer than a car's crash. Many may fall at once as a car ploughs through a row, so few
+// of each play at once and not in quick succession: they would take the voices of the sounds that matter more
 const PROP_MIX: Mix = {
   bus: BUS.EFFECTS,
   gainDb: -12,
   positional: true,
   referenceM: 5,
   maxM: 60,
-  maxVoices: 3,
-  cooldownS: 0.05,
+  maxVoices: 2,
+  cooldownS: 0.12,
   priority: 4,
 };
 
@@ -263,7 +265,7 @@ export const IMPACTS = {
       q: 2,
       drive: 0.5,
       depth: { from: 0.2, to: 0.6 },
-      ring: { timeS: 0.0031, feedback: 0.7 },
+      ring: { timeS: 0.0038, feedback: 0.7 },
     },
     rattle: { hz: 2600, stutterHz: 13, releaseS: 0.3, depth: { from: 0.01, to: 0.3, curve: CURVE.EXPONENTIAL } },
     mix: PROP_MIX,
@@ -291,7 +293,7 @@ export const IMPACTS = {
       q: 1.2,
       drive: 0.5,
       depth: { from: 0.2, to: 0.5 },
-      ring: { timeS: 0.0035, feedback: 0.85 },
+      ring: { timeS: 0.004, feedback: 0.85 },
     },
     glass: { depth: { from: 0.003, to: 0.25, curve: CURVE.EXPONENTIAL } },
     mix: { ...PROP_MIX, gainDb: -8, priority: 5 },
