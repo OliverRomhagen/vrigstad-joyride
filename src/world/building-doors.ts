@@ -1,4 +1,5 @@
-import { RoadClass, RoadUse, type WorldData } from './data';
+import type { WorldData } from './data';
+import { nearestHouseStreet } from './furniture/houses';
 import type { RoadNetwork } from './roads';
 
 // Where a house's front door goes: on the wall that faces the street, in a gap between its windows. Plain data and
@@ -23,9 +24,15 @@ interface Pt {
 
 /**
  * The index of the wall that faces `street` most directly (the longer on a tie), or -1: no street, or no wall long enough
- * for a door that faces it. The wall from ring[i] to ring[i + 1]; `winding` is the footprint's, as BuildingShape's.
+ * for a door that faces it. `fits` (wall index, length) says whether a door can go on that wall at all, so a wall that
+ * can't take one doesn't win the choice over another that can. The wall from ring[i] to ring[i + 1]; `winding` is the footprint's, as BuildingShape's.
  */
-export function frontWall(ring: readonly Pt[], winding: number, street: Pt | null): number {
+export function frontWall(
+  ring: readonly Pt[],
+  winding: number,
+  street: Pt | null,
+  fits: (wall: number, len: number) => boolean = () => true,
+): number {
   if (!street) return -1;
   const m = ring.length;
   let best = -1,
@@ -35,7 +42,7 @@ export function frontWall(ring: readonly Pt[], winding: number, street: Pt | nul
     const a = ring[i],
       d = ring[(i + 1) % m],
       len = Math.hypot(d.x - a.x, d.z - a.z);
-    if (len < DOOR_WALL_MIN_M) continue;
+    if (len < DOOR_WALL_MIN_M || !fits(i, len)) continue;
     const nx = (winding * (d.z - a.z)) / len,
       nz = (-winding * (d.x - a.x)) / len,
       tx = street.x - (a.x + d.x) / 2,
@@ -76,25 +83,8 @@ export function doorAlong(
   return spots.length ? spots[Math.min(spots.length - 1, Math.floor(pick * spots.length))] : null;
 }
 
-/** how far from a house the street its door faces can be (m): as houseFronts' */
-const STREET_REACH_M = 35;
-
-/** The point on the nearest street (class STREET or bigger, not a sidewalk) within STREET_REACH_M of (x, z), or null. */
+/** The point on the nearest street (class STREET or bigger, not a sidewalk) within reach of (x, z), or null: as houseFronts' street. */
 export function nearestStreetPoint(data: WorldData, roads: RoadNetwork, x: number, z: number): Pt | null {
-  let best: Pt | null = null,
-    bestD = STREET_REACH_M;
-  roads.forEachSegmentNear(x, z, STREET_REACH_M, (ax, az, bx, bz, ri) => {
-    if (roads.lines[ri].c > RoadClass.STREET || data.r[ri].s === RoadUse.SIDEWALK) return;
-    const ex = bx - ax,
-      ez = bz - az,
-      t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1))),
-      px = ax + t * ex,
-      pz = az + t * ez,
-      d = Math.hypot(x - px, z - pz);
-    if (d < bestD) {
-      bestD = d;
-      best = { x: px, z: pz };
-    }
-  });
-  return best;
+  const street = nearestHouseStreet(data, roads, () => true, x, z);
+  return street && { x: street.x, z: street.z };
 }

@@ -493,8 +493,14 @@ export function addBuildings(
       };
       const seamStarts = boarded(shape) ? boardStarts(ring) : null;
       // the wall with the front door, and a roll for where on it and what colour, from where the house stands, not rnd()
-      const front = roads ? frontWall(ring, wind, nearestStreetPoint(D, roads, shape.centre.x, shape.centre.z)) : -1,
-        roll = Math.abs(Math.sin(shape.centre.x * 12.9898 + shape.centre.z * 78.233) * 43758.5453) % 1;
+      const roll = Math.abs(Math.sin(shape.centre.x * 12.9898 + shape.centre.z * 78.233) * 43758.5453) % 1,
+        // a wall counts only where a door fits: tall enough under its eave, and a spot for it between the windows
+        doorFits = (i: number, len: number) =>
+          Math.min(yAt(ring[i]), yAt(ring[(i + 1) % m])) - (hi + PLINTH_TOP_M) > DOOR_H_M + 0.3 &&
+          doorAlong(len, windowRun(len, area > TIMBER_MAX_M2), roll) !== null,
+        front = roads
+          ? frontWall(ring, wind, nearestStreetPoint(D, roads, shape.centre.x, shape.centre.z), doorFits)
+          : -1;
       for (let i = 0; i < m; i++) {
         const a = ring[i],
           d = ring[(i + 1) % m],
@@ -567,7 +573,7 @@ export function addBuildings(
         }
         face(emit, PLINTH, OUT, [p1x, base, p1z], [p2x, base, p2z], [p2x, py, p2z], [p1x, py, p1z]);
         face(emit, PLINTH, UP, [a.x, py, a.z], [d.x, py, d.z], [p2x, py, p2z], [p1x, py, p1z]);
-        const along = i === front && Math.min(ya, yd) - py > DOOR_H_M + 0.3 ? doorAlong(len, run, roll) : null;
+        const along = i === front ? doorAlong(len, run, roll) : null;
         if (along !== null) {
           const at = (s: number, k: number, y: number): Corner => [a.x + ux * s + ox * k, y, a.z + uz * s + oz * k],
             wf = DOOR_FRAME_W_M / 2,

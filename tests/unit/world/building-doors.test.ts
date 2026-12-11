@@ -31,6 +31,15 @@ describe('frontWall', () => {
   });
 });
 
+describe('frontWall with a fit check', () => {
+  it('passes over a wall that cannot take a door for the next best one that faces the street', () => {
+    const street = { x: 5, z: 30 }; // due south: the wall at z = 6 faces it, the east and west walls only edge-on
+    const south = frontWall(ring, 1, street);
+    expect(frontWall(ring, 1, street, i => i !== south)).not.toBe(south);
+    expect(frontWall(ring, 1, street, () => false)).toBe(-1);
+  });
+});
+
 describe('doorAlong', () => {
   it('goes between two windows, clear of the corners', () => {
     const run = { count: 3, start: 0.2, tile: 3.2 };
