@@ -43,10 +43,10 @@ export class ImpactSound {
   ) {}
 
   /**
-   * Car `c` hit `o`, or a wall when `o` is null, at `impactMs` into the hit (m/s), as the cars report it. `cracked`:
-   * the hit cracked the glass of one of them, so it is the crash with the glass breaking.
+   * Car `c` hit `o`, or a wall when `o` is null, at `impactMs` into the hit (m/s), its body touching at `touch`, as the
+   * cars report it. `cracked`: the hit cracked the glass of one of them, so it is the crash with the glass breaking.
    */
-  crash(c: ImpactCar, o: ImpactCar | null, impactMs: number, cracked = false) {
+  crash(c: ImpactCar, o: ImpactCar | null, impactMs: number, touch: { x: number; z: number }, cracked = false) {
     const nowS = this.now();
     // two cars that meet report it from each side: the hit is heard once, and goes on both cars' clocks
     if (!crashHeard(this.heard.get(c), nowS, impactMs)) return;
@@ -54,10 +54,8 @@ export class ImpactSound {
     const last = { atS: nowS, impactMs };
     this.heard.set(c, last);
     if (o) this.heard.set(o, last);
-    // between the two cars; against a wall, at the car, as the hit's side isn't given
-    const x = o ? (c.x + o.x) / 2 : c.x;
-    const z = o ? (c.z + o.z) / 2 : c.z;
-    this.hit(cracked ? IMPACT.CAR_GLASS : IMPACT.CAR, crashHardness(impactMs), x, z, CRASH_UP_M);
+    // where the body touched, so a hit to the nose sounds ahead and one to the flank beside you
+    this.hit(cracked ? IMPACT.CAR_GLASS : IMPACT.CAR, crashHardness(impactMs), touch.x, touch.z, CRASH_UP_M);
   }
 
   /** A person at (x, z) knocked down, or the player run over, by a car at `speedMs`. */

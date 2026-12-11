@@ -33,13 +33,16 @@ function impactsOf(cars: { x: number; z: number; v: number }[] = []) {
   };
 }
 
+/** where a car at the origin touches a wall ahead of it */
+const NOSE = { x: 0, z: -2.4 };
+
 describe('ImpactSound', () => {
-  it('hears two cars meeting once, between them, though each reports it', () => {
+  it('hears two cars meeting once, where they touched, though each reports it', () => {
     const { played, sound } = impactsOf();
     const a = { x: 0, z: 0, v: 10 },
       b = { x: 4, z: 2, v: 0 };
-    sound.crash(a, b, 15);
-    sound.crash(b, a, 15);
+    sound.crash(a, b, 15, { x: 2, z: 1 });
+    sound.crash(b, a, 15, { x: 2.1, z: 1 });
     expect(played).toHaveLength(1);
     expect(played[0]).toMatchObject({ id: 'crash', at: { x: 2, z: 1, y: expect.closeTo(0.8, 6) } });
     expect(played[0].hardness).toBeCloseTo(13 / 28);
@@ -48,9 +51,9 @@ describe('ImpactSound', () => {
   it('breaks glass in a crash only when it cracked a car’s glass', () => {
     const { played, sound, wait } = impactsOf();
     const car = { x: 0, z: 0, v: 20 };
-    sound.crash(car, null, 25);
+    sound.crash(car, null, 25, NOSE);
     wait(1);
-    sound.crash(car, null, 25, true);
+    sound.crash(car, null, 25, NOSE, true);
     expect(played.map(p => p.id)).toEqual(['crash', 'crash-glass']);
   });
 
@@ -58,7 +61,7 @@ describe('ImpactSound', () => {
     const { played, sound, wait } = impactsOf();
     const car = { x: 0, z: 0, v: 5 };
     for (let i = 0; i < 20; i++) {
-      sound.crash(car, null, 4);
+      sound.crash(car, null, 4, NOSE);
       wait(1 / 60);
     }
     expect(played).toHaveLength(1);
