@@ -1,0 +1,150 @@
+// The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
+// tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
+import type { CarType } from '#game/sim/vehicle-spec';
+import { carDoor, engineOff, engineStart } from './car-doors';
+import { engine } from './engine';
+import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
+import { BUS, definePatch, OUT, type Patch } from './patch';
+import { tyres } from './tyres';
+
+// Sounds with the same job are one family (docs/plans/audio.md, "Sound families"): one recipe, as a function, and
+// the few named things its members differ in, each of which means something.
+
+/** What tells one of the menu's presses from another: the rest of the sound is the same for all of them. */
+interface Press {
+  /** where the tone lands (Hz) */
+  toneHz: number;
+  /**
+   * how far from there it starts (Hz), the knock of the press: above, it falls, which is a press and a switch going
+   * off; below (a negative number), it rises, which is a switch going on
+   */
+  bendHz: number;
+  /** how long the tone takes to get there (s) */
+  bendS: number;
+  /** how long the tone takes to die away (s): a few hundredths more turns a click into a clunk */
+  toneReleaseS: number;
+  /** the middle of the tick's noise (Hz): lower is a bigger, duller part */
+  tickHz: number;
+  tickReleaseS: number;
+  /** the share of the tone's pitch rolled each play; 0 for sounds told apart by their pitch */
+  pitchVariation: number;
+}
+
+// A press in the menus, as of a real switch and not a beep: a narrow tick of noise and a tone that bends into place.
+// Every menu sound is this one with other numbers, so they are heard as parts of one machine.
+const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitchVariation }: Press) =>
+  definePatch({
+    modules: {
+      tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: toneHz },
+      'tone-bend': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: bendS, depth: bendHz },
+      'tone-level': { kind: KIND.GAIN, gain: 0 },
+      'tone-amp': { kind: KIND.ENVELOPE, attackS: 0.002, releaseS: toneReleaseS, depth: 0.35 },
+      tick: { kind: KIND.NOISE, colour: NOISE.WHITE },
+      'tick-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: tickHz, q: 6 },
+      'tick-level': { kind: KIND.GAIN, gain: 0 },
+      'tick-amp': { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: tickReleaseS, depth: 0.5 },
+    },
+    wires: [
+      { from: 'tone-bend', to: 'tone', knob: KNOB.FREQUENCY_HZ },
+      { from: 'tone', to: 'tone-level' },
+      { from: 'tone-amp', to: 'tone-level', knob: KNOB.GAIN },
+      { from: 'tone-level', to: OUT },
+      { from: 'tick', to: 'tick-band' },
+      { from: 'tick-band', to: 'tick-level' },
+      { from: 'tick-amp', to: 'tick-level', knob: KNOB.GAIN },
+      { from: 'tick-level', to: OUT },
+    ],
+    isLoop: false,
+    variation: pitchVariation ? [{ module: 'tone', knob: KNOB.FREQUENCY_HZ, share: pitchVariation }] : [],
+    controls: [
+      {
+        label: 'pitch',
+        help: 'small and high, or big and low',
+        targets: [
+          { module: 'tone', knob: KNOB.FREQUENCY_HZ, from: 500, to: 3000 },
+          { module: 'tick-band', knob: KNOB.CUTOFF_HZ, from: 1500, to: 7000 },
+        ],
+      },
+      {
+        label: 'snap',
+        help: 'the tick of the switch',
+        targets: [{ module: 'tick-amp', knob: KNOB.DEPTH, from: 0, to: 1 }],
+      },
+      {
+        label: 'tone',
+        help: 'the beep under it',
+        targets: [{ module: 'tone-amp', knob: KNOB.DEPTH, from: 0, to: 0.8 }],
+      },
+    ],
+    // a narrow tick passes little energy, so it sits at 0 dB; a press repeated faster than this is one sound
+    mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: 1 },
+  });
+
+// A switch thrown: the click's bigger sibling, lower and a little longer, so it lands as a clunk. Which way it went
+// is in the tone's direction, heard without the other to compare with: on rises into place, off falls. They also
+// sit a tone and a half apart, with a brighter tick for on. Neither varies in pitch, which would blur that.
+const CLUNK = { bendS: 0.025, toneReleaseS: 0.04, tickReleaseS: 0.02, pitchVariation: 0 } as const;
+
+/**
+ * The game's sounds by the id people type (`sound play car-door`): the one place each id is written. Code plays a
+ * sound by its name here, never by the id.
+ */
+export const SOUND = {
+  CLICK: 'click',
+  TOGGLE_ON: 'toggle-on',
+  TOGGLE_OFF: 'toggle-off',
+  ENGINE_VOLVO: 'engine-volvo',
+  ENGINE_SAAB: 'engine-saab',
+  ENGINE_EPA: 'engine-epa',
+  ENGINE_TRAKTOR: 'engine-traktor',
+  ENGINE_POLIS: 'engine-polis',
+  /** the squeal of the tyres of the car you drive */
+  TYRES: 'tyres',
+  /** the driver's door, opened and shut as you get in or out */
+  CAR_DOOR: 'car-door',
+  /** the starter cranking as you get in, before the engine catches */
+  ENGINE_START: 'engine-start',
+  /** the engine switched off as you get out */
+  ENGINE_OFF: 'engine-off',
+} as const;
+/** A sound's id, as people type it. */
+export type SoundId = (typeof SOUND)[keyof typeof SOUND];
+
+export const SOUNDS = {
+  // a menu button
+  [SOUND.CLICK]: press({
+    toneHz: 1200,
+    bendHz: 800,
+    bendS: 0.01,
+    toneReleaseS: 0.015,
+    tickHz: 3500,
+    tickReleaseS: 0.012,
+    pitchVariation: 0.04,
+  }),
+  [SOUND.TOGGLE_ON]: press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
+  [SOUND.TOGGLE_OFF]: press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
+  // The engines: one recipe (engine.ts), told apart by how fast they fire, how evenly, and how bright they get.
+  // First guesses from what each car is, to be tuned by ear. Lowered and darkened once, after a first listen found
+  // them sharp: growl before brightness.
+  // the B21, a slow-revving four: the version picked by ear from four try-outs, deep and with its pistons heard
+  [SOUND.ENGINE_VOLVO]: engine({ idleHz: 21, topHz: 120, roughness: 0.24, brightHz: 800, boom: 1.7, pistons: 0.28 }),
+  [SOUND.ENGINE_SAAB]: engine({ idleHz: 26, topHz: 160, roughness: 0.1, brightHz: 1200 }), // a turbo: smoother, revs higher
+  [SOUND.ENGINE_EPA]: engine({ idleHz: 22, topHz: 85, roughness: 0.22, brightHz: 1100 }), // geared down to 30 km/h: it screams at walking pace
+  [SOUND.ENGINE_TRAKTOR]: engine({ idleHz: 16, topHz: 62, roughness: 0.32, brightHz: 850 }), // a slow diesel that lopes
+  [SOUND.ENGINE_POLIS]: engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
+  // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
+  [SOUND.TYRES]: tyres,
+  // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
+  [SOUND.CAR_DOOR]: carDoor,
+  [SOUND.ENGINE_START]: engineStart,
+  [SOUND.ENGINE_OFF]: engineOff,
+} as const satisfies Record<SoundId, Patch>;
+
+/** Each car type's engine. */
+export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
+  volvo: SOUND.ENGINE_VOLVO,
+  saab: SOUND.ENGINE_SAAB,
+  epa: SOUND.ENGINE_EPA,
+  traktor: SOUND.ENGINE_TRAKTOR,
+  polis: SOUND.ENGINE_POLIS,
+};

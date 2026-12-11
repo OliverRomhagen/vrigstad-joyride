@@ -335,7 +335,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
     await expect(page.locator('#iso800-grain')).toHaveCount(0); // the film grain is opt-in (grain.spec.js)
     await expectWebGL(page);
-    expect(await state(page)).toMatchObject({ started: false, inCar: false });
+    // no audio context before Start: a browser lets sound begin only from a click (#580)
+    expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
     await page.screenshot({ path: testInfo.outputPath('game-intro.png') });
 
@@ -343,6 +344,8 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
     expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
+    // Start's own click makes the audio context and is the first sound: nothing hears it here, so the hook says it started
+    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running', started: 1 });
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -585,6 +588,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
+    // its engine is running: the one voice that plays on, where the menus' clicks are over in a moment (#580)
+    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.
@@ -901,6 +906,27 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect(page.locator('#toast')).toContainText('mätt');
     expect(await state(page)).toMatchObject({ hp: 100, kr: 195 }); // and it costs nothing
+
+    // the treats are in the bag (#713): the Bag plate opens it, paused, and I closes it
+    const bag = page.getByRole('dialog', { name: 'Bag' });
+    await page.locator('button.bag').click();
+    await expect(bag).toBeVisible();
+    await expect(page.locator('#inventory .slot')).toHaveAccessibleName('Cat treat × 3');
+    await page.locator('#inventory .slot').click(); // treats can't be held: the command's refusal shows under the grid
+    await expect(page.locator('#inventory .caption')).toHaveText('Cat treat stays in your pocket.');
+    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
+    await page.screenshot({ path: testInfo.outputPath('game-inventory.png') });
+    // hiding the tab leaves the bag as it is: no pause menu over it, whose Resume would run the game under the bag
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    });
+    await expect(page.locator('#pause')).toBeHidden();
+    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
+    await page.keyboard.press('KeyI');
+    await expect(bag).toBeHidden();
+    expect(await state(page)).toMatchObject({ inventoryOpen: false, paused: false });
     expect(errors).toEqual([]);
   });
 
@@ -1044,7 +1070,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Tab'); // nothing shared to fill in: the first Tab lists nothing yet
     await expect(lines).toHaveCount(before);
     await page.keyboard.press('Tab'); // the second lists what could follow
-    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}help {2}kr {2}.*mynt {2}.*stars/);
+    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}help {2}.*kr {2}.*mynt {2}.*stars/);
     await page.keyboard.press('Tab'); // and a third doesn't list it again
     await expect(lines).toHaveCount(before + 1);
     await expect(line).toHaveValue('help ');

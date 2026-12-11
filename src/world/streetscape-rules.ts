@@ -257,7 +257,8 @@ function profileOf(data: WorldData, road: RoadLine, density: number): Profile {
 
 const defaultWidth = (profile: Profile) => (profile === 'centre' ? SIDEWALK_CENTRE_M : SIDEWALK_RESIDENTIAL_M);
 const defaultCurb = (profile: Profile) => (profile === 'centre' ? CURB_CENTRE_M : CURB_RESIDENTIAL_M);
-const defaultSurface = (profile: Profile) => (profile === 'centre' ? Surface.PAVING : Surface.ASPHALT);
+/** an untagged sidewalk is asphalt, like the street beside it, in the centre too (#679); a tagged surface wins */
+const DEFAULT_SIDEWALK_SURFACE = Surface.ASPHALT;
 
 /** A side with a sidewalk, from explicit or inferred evidence. */
 function present(
@@ -270,7 +271,7 @@ function present(
   return {
     sidewalk: 'present',
     widthM: widthM || defaultWidth(profile),
-    surface: surface || defaultSurface(profile),
+    surface: surface || DEFAULT_SIDEWALK_SURFACE,
     curbM: defaultCurb(profile),
     vergeM: verge ? VERGE_M : 0,
     source,
