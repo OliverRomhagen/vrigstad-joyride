@@ -34,7 +34,7 @@ import {
 import { BlendMode, type NodeBuilder, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import { col, srgb } from '#world/three-legacy';
-import { OPEN_EDGE_STEP } from './ink-edges';
+import { FULL, OPEN_EDGE_STEP } from './ink-edges';
 import { INK_COLOR, INK_COVERS_KEY, INK_EDGE_ATTRIBUTE, INK_KIND_KEY } from './ink-flag';
 import { wantsMsaa } from './stage';
 
@@ -196,7 +196,7 @@ export function screenInk(
     const px: N = e.div(ex.mul(ex).add(ey.mul(ey)).sqrt().max(MIN_STEP));
     // the open edges' bits (OPEN_EDGE_STEP), edge j's at 1 << j; the component that measures edge j is (j + 2) % 3,
     // so x measures edge 1, y edge 2 and z edge 0
-    const open: N = baked.w.mul(255 / OPEN_EDGE_STEP).round();
+    const open: N = baked.w.mul(FULL / OPEN_EDGE_STEP).round();
     const bit = (b: number): N =>
       open
         .div(2 ** b)

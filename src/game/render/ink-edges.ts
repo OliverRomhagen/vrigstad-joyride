@@ -116,7 +116,7 @@ export function inkEdges(
   return lines;
 }
 
-const FULL = 255; // 1 in a normalized 8-bit attribute
+export const FULL = 255; // 1 in a normalized 8-bit attribute
 // the fourth byte holds a bit for each of the triangle's open edges (edge j's bit is 1 << j), times this: a step of
 // 32 out of 255, so the pass reads the mask back exactly after the corners blend, though the GPU interpolates the byte
 // as a float (0 to 7 · 32 = 224, under FULL)
