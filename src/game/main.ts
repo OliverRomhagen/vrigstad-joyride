@@ -790,7 +790,7 @@ loop.addFrameUpdate(() => {
 });
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused, game.lastCar ?? soldFrom));
 // hits: crashes, people knocked down and props knocked over, each as hard as it was (src/game/audio/impact-sound.ts)
-const impactSound = new ImpactSound(sounds, groundAt, () => performance.now() / 1000, () => cars);
+const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => cars);
 // the driver's door, opened and shut as you get in and out (src/game/audio/door-sound.ts)
 const doorSound = new DoorSound(sounds, groundAt);
 loop.addFrameUpdate(() => { doorSound.update(game.inCar ? game.pcar : null, game.lastCar ?? soldFrom); soldFrom = null; });
