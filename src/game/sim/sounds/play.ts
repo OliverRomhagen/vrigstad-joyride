@@ -48,21 +48,21 @@ export function settleInputs(
 ): Wire[] {
   if (patch.isLoop) return patch.wires;
   const settled = new Set<string>();
-  for (const w of patch.wires) {
-    const from = modules[w.from];
-    const to = Object.hasOwn(modules, w.to) ? modules[w.to] : undefined;
-    const spec = to && w.knob && MODULE_KINDS[to.kind].knobs[w.knob];
+  for (const wire of patch.wires) {
+    const from = modules[wire.from];
+    const to = Object.hasOwn(modules, wire.to) ? modules[wire.to] : undefined;
+    const spec = to && wire.knob && MODULE_KINDS[to.kind].knobs[wire.knob];
     if (from?.kind !== KIND.INPUT || !spec) continue;
     (to as unknown as Record<string, number>)[spec.field] = mapInput(from, shares[from.input] ?? 0);
-    settled.add(w.from);
+    settled.add(wire.from);
   }
   // an input with a wire it couldn't settle (none should have one) keeps them all, so it still plays as before
-  for (const w of patch.wires) {
-    const to = Object.hasOwn(modules, w.to) ? modules[w.to] : undefined;
-    if (settled.has(w.from) && !(to && w.knob)) settled.delete(w.from);
+  for (const wire of patch.wires) {
+    const to = Object.hasOwn(modules, wire.to) ? modules[wire.to] : undefined;
+    if (settled.has(wire.from) && !(to && wire.knob)) settled.delete(wire.from);
   }
   for (const name of settled) delete modules[name];
-  return patch.wires.filter(w => !settled.has(w.from));
+  return patch.wires.filter(wire => !settled.has(wire.from));
 }
 
 /** How long a one-shot lasts, in seconds: its longest envelope, from the start of its delay to the end of its release. */
