@@ -17,6 +17,8 @@ interface Depth {
   to: number;
   /** exponential keeps a layer near silent until the hit is hard: the glass, the rattle */
   curve?: Curve;
+  /** what sets it: the hit's hardness unless given */
+  input?: typeof GAME_INPUT.IMPACT | typeof GAME_INPUT.SHATTER;
 }
 
 /** What one member of the family is made of. A layer left out isn't in its patch at all. */
@@ -152,7 +154,7 @@ class Builder {
     if (fixed || !layer.hard) return;
     this.add(layer.hard, {
       kind: KIND.INPUT,
-      input: GAME_INPUT.IMPACT,
+      input: depth.input ?? GAME_INPUT.IMPACT,
       toMin: depth.from,
       toMax: depth.to,
       curve: depth.curve ?? CURVE.LINEAR,
@@ -316,8 +318,8 @@ export const IMPACTS = {
     },
     // a hubcap and loose tin settling: the laugh in a crash
     rattle: { hz: 1700, stutterHz: 9, releaseS: 0.4, depth: { from: 0.01, to: 0.5, curve: CURVE.EXPONENTIAL } },
-    // the most violent layer there is, so held low; it should follow the glass cracking, not speed alone (follow-up)
-    glass: { depth: { from: 0.003, to: 0.35, curve: CURVE.EXPONENTIAL } },
+    // the most violent layer there is, so held low, and heard only when the hit cracks a car's glass: as you see it
+    glass: { depth: { from: 0, to: 0.35, input: GAME_INPUT.SHATTER } },
     // louder than the door and the tyres; under the engine you drive and the siren
     mix: {
       bus: BUS.EFFECTS,
@@ -436,6 +438,11 @@ const PROP_FULL_MS = 20;
 
 /** How hard a crash at `impactMs` (the speed into the hit, m/s) sounds, 0 to 1. */
 export const crashHardness = (impactMs: number) => share((impactMs - CRASH_SOFT_MS) / (CRASH_FULL_MS - CRASH_SOFT_MS));
+/** a crash that cracks glass breaks it at least this loud, as a share of the glass's full level */
+const SHATTER_LEAST = 0.5;
+
+/** How loud a crash's glass breaks, 0 to 1: not at all unless it `cracked` a car's glass, then with the hit's hardness. */
+export const shatterShare = (hardness: number, cracked: boolean) => (cracked ? Math.max(SHATTER_LEAST, hardness) : 0);
 /** How hard a person hit by a car at `speedMs` sounds, 0 to 1: 0 at the slowest speed that knocks anyone over. */
 export const personHardness = (speedMs: number) => share((speedMs - HIT_MIN_MS) / (PERSON_FULL_MS - HIT_MIN_MS));
 /** How hard a prop knocked over by a car at `speedMs` sounds, 0 to 1. */

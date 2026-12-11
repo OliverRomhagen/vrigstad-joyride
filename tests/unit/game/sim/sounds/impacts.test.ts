@@ -10,6 +10,7 @@ import {
   PART,
   personHardness,
   propHardness,
+  shatterShare,
 } from '#game/sim/sounds/impacts';
 import { GAME_INPUT, KIND, NOISE } from '#game/sim/sounds/kinds';
 import { BUS } from '#game/sim/sounds/patch';
@@ -34,10 +35,11 @@ describe('the impact recipe', () => {
     expect(Object.keys(IMPACTS[IMPACT.PERSON].modules)).not.toContain(PART.CRUNCH_LEVEL);
   });
 
-  it('lets the hit’s hardness set each layer it scales', () => {
-    const inputs = Object.values(IMPACTS[IMPACT.CAR].modules).filter(m => m.kind === KIND.INPUT);
-    expect(inputs.length).toBeGreaterThan(0);
-    for (const m of inputs) expect(m.kind === KIND.INPUT && m.input).toBe(GAME_INPUT.IMPACT);
+  it('lets the hit’s hardness set each layer it scales, and the glass cracking set the glass', () => {
+    const { modules } = IMPACTS[IMPACT.CAR];
+    for (const [name, m] of Object.entries(modules))
+      if (m.kind === KIND.INPUT)
+        expect(m.input, name).toBe(name === PART.GLASS_HARD ? GAME_INPUT.SHATTER : GAME_INPUT.IMPACT);
   });
 });
 
@@ -50,6 +52,12 @@ describe('how hard a hit sounds', () => {
     expect(personHardness(15 / 3.6)).toBeCloseTo(0); // the slowest car that knocks anyone over
     expect(personHardness(40)).toBe(1);
     expect(propHardness(10)).toBe(0.5);
+  });
+
+  it('breaks glass only when the hit cracked it, and then at least half as loud as it can', () => {
+    expect(shatterShare(1, false)).toBe(0);
+    expect(shatterShare(0.2, true)).toBe(0.5);
+    expect(shatterShare(0.9, true)).toBe(0.9);
   });
 });
 
