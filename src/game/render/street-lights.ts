@@ -99,7 +99,7 @@ export class StreetLights {
   private readonly lampById: Map<string, number>;
   private readonly pools: THREE.Mesh;
   private readonly poolColour: THREE.BufferAttribute;
-  /** per pool point, 0 where it touches a quad left dark beside a step and 1 elsewhere: poolGeometry's `edgeFade` */
+  /** per pool point, 0 where it touches a quad left dark beside a step and 1 elsewhere: poolGeometry's */
   private readonly poolEdgeFade: Float32Array;
   private readonly halos: THREE.Points;
   private readonly haloColour: THREE.BufferAttribute;
@@ -126,9 +126,9 @@ export class StreetLights {
     this.lampById = new Map(emitters.map((e, i) => [e.id, i]));
     this.texture = glowDot(doc);
 
-    const pool = poolGeometry(emitters, groundAt);
+    const { geometry: pool, edgeFade } = poolGeometry(emitters, groundAt);
     this.poolColour = pool.getAttribute('color') as THREE.BufferAttribute;
-    this.poolEdgeFade = pool.getAttribute('edgeFade').array as Float32Array;
+    this.poolEdgeFade = edgeFade;
     this.pools = new THREE.Mesh(
       pool,
       fogToBlack(
@@ -423,9 +423,9 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     'color',
     new THREE.BufferAttribute(new Float32Array(n * perPool * 3), 3).setUsage(THREE.DynamicDrawUsage),
   );
-  geometry.setAttribute('edgeFade', new THREE.BufferAttribute(edgeFade, 1));
   geometry.setIndex(index);
   geometry.setDrawRange(0, index.length);
   geometry.computeBoundingSphere();
-  return geometry;
+  // edgeFade stays out of the geometry: only the CPU reads it, and an attribute would be uploaded as a buffer no shader uses
+  return { geometry, edgeFade };
 }
