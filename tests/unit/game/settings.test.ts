@@ -93,6 +93,7 @@ describe('Settings', () => {
         'invert-look': false,
         'cel-shaded': true,
         outlines: false,
+        'force-webgl2': false,
         sound: true,
         volume: 0.7,
       },
@@ -131,6 +132,15 @@ describe('Settings', () => {
     expect(settings.waitingForReload).toEqual([SETTINGS.CEL_SHADED]);
     settings.set(SETTINGS.CEL_SHADED, true); // back to what the page has
     expect(settings.reloadPending).toBe(false);
+  });
+
+  it('keeps Force WebGL 2 off until asked, saves it and waits for a reload', () => {
+    const saved = storage(),
+      settings = new Settings(saved);
+    expect(settings.get(SETTINGS.FORCE_WEBGL2)).toBe(false);
+    settings.set(SETTINGS.FORCE_WEBGL2, true);
+    expect(settings.waitingForReload).toEqual([SETTINGS.FORCE_WEBGL2]);
+    expect(new Settings(saved).get(SETTINGS.FORCE_WEBGL2)).toBe(true);
   });
 
   it('makes Outlines unavailable while the page has the cel-shaded style, whose ink it is, off', () => {

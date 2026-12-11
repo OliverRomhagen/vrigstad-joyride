@@ -4,7 +4,7 @@
 // A setting can also be given in the address under its id (`?outlines=off`, #402): that holds for the visit and isn't
 // saved, and a change made while it is there is written back into the address, so a reload keeps what you see.
 
-import { withParam } from '../lab/flags';
+import { withParam } from '#lab/flags';
 import { num, toggle } from './command-args';
 
 /** How a setting is changed: a switch, or a slider between two numbers. */
@@ -101,6 +101,15 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
     requires: CEL_SHADED, // the ink is the cel-shaded style's
+  },
+  FORCE_WEBGL2: {
+    id: 'force-webgl2',
+    kind: SettingKind.TOGGLE,
+    label: 'Force WebGL 2',
+    help: 'Draw on the WebGL 2 fallback instead of WebGPU. Try it if the About panel says WebGPU and the game flickers, shows black or looks garbled.',
+    group: SETTING_GROUPS.GRAPHICS,
+    default: false,
+    needsReload: true, // the renderer is made once, as the page loads
   },
   SOUND,
   VOLUME: {

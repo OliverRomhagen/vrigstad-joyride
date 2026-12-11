@@ -2,10 +2,11 @@
 // drive; a crash shakes it. The sun's shadow and the sky dome follow it.
 // Moved from src/game/main.ts (#177); main.ts passes in the camera, the sun, the sky and the shared view state.
 import type * as THREE from 'three';
-import { clamp, wrap } from '../../world/math';
-import type { GameState, ViewState } from '../state';
+import { topSpeedOf } from '#game/sim/upgrades';
+import type { GameState, ViewState } from '#game/state';
+import { clamp, wrap } from '#world/math';
 import type { Sky } from './sky';
-import { SUN_DIR } from './stage';
+import { CAMERA_FOV_DEG, SUN_DIR } from './stage';
 import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
 
 type Point = { x: number; z: number };
@@ -20,6 +21,9 @@ const SHAKE_S = 0.45,
   SHAKE_MIN_M = 0.08,
   SHAKE_MAX_M = 0.5,
   SHAKE_PER_DMG_M = 1 / 150; // s it lasts; camera offset (m) at the smallest and largest hit, and per point of car damage
+// the car camera's field of view widens with speed, so top speed reads as fast; the widening is the share of top speed, eased in
+const FOV_TOP_ADD_DEG = 12; // at top speed the view is about 70°
+const FOV_K = 3; // 1/s: how fast the view angle follows the speed, so a crash or getting out doesn't snap it: 90% in about 0.75 s
 const ZOOM_MIN = 0.6,
   ZOOM_MAX = 2; // camera zoom (#208), times the normal camera distance
 const RISE_K = 5; // 1/s: how fast the camera follows a new height under your feet (a car's roof, #451): 90% in about 0.45 s
@@ -61,6 +65,7 @@ export class CameraRig {
   private shakeM = 0;
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
   private showing = false; // the garage's camera was on last frame
+  private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons lab scales camera.fov, so it isn't read back
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
   private pitchBefore = 0; // the pitch the garage found, given back when it closes
@@ -151,6 +156,18 @@ export class CameraRig {
       dist = this.g.inside ? 15 : 6.2;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
+    // driving, the view widens with speed, so top speed reads as fast; everywhere else it stays at the base angle
+    // reduced motion keeps it at the base angle; the share is of the car's real top speed, upgrades and the limiter included
+    const share =
+        game.inCar && game.pcar && !this.showing && !this.g.calmMotion.matches
+          ? clamp(Math.abs(game.pcar.v) / topSpeedOf(game.pcar), 0, 1)
+          : 0,
+      toFov = CAMERA_FOV_DEG + FOV_TOP_ADD_DEG * share * share;
+    this.fov += (toFov - this.fov) * (this.g.calmMotion.matches ? 1 : 1 - Math.exp(-FOV_K * dt));
+    if (camera.fov !== this.fov) {
+      camera.fov = this.fov;
+      camera.updateProjectionMatrix();
+    }
     const cp = Math.cos(view.camPitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;

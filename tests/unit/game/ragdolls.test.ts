@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOST_MAX_S, type Npc } from '#game/pedestrians';
 import { Ragdolls } from '#game/ragdolls';
-import type { HitCar } from '#game/sim/ragdoll';
+import { HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 
 // Flat ground with no houses; your car drives north (towards -z) at 14 m/s, 2 m south of each person it hits.
 const flat = { groundAt: () => 0, collide: () => false };
@@ -81,6 +81,26 @@ describe('Ragdolls', () => {
     expect(n.down).toBe(false);
     expect(n.x).toBeGreaterThan(1); // landed east of where they stood
     expect(Math.abs(n.z)).toBeLessThan(n.x); // and more east than north or south
+  });
+
+  it('refuses a push slower than a car must be to knock anyone over', () => {
+    const { ragdolls, npcs } = setUp();
+    const n = person();
+    npcs.push(n);
+    expect(ragdolls.push(n, 1, 0, HIT_MIN_MS - 0.1)).toBe(false);
+    expect(n.down).toBeFalsy();
+  });
+
+  it('throws a shot with no way along the ground as it throws one going south', () => {
+    const landing = (dx: number, dz: number) => {
+      const { ragdolls, npcs } = setUp();
+      const n = person();
+      npcs.push(n);
+      expect(ragdolls.push(n, dx, dz, 10)).toBe(true);
+      for (let t = 0; t < 30 && ragdolls.count; t += 1 / 60) ragdolls.update(1 / 60);
+      return [n.x, n.z];
+    };
+    expect(landing(0, 0)).toEqual(landing(0, 1)); // same seed, so the same throw
   });
 
   it('refuses a push on someone already down, and one past the most that can be down', () => {

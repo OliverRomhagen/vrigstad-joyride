@@ -3,6 +3,8 @@
 import { OWNER_SAYS } from './skroten';
 
 const REMIND_EVERY_S = 12; // between one reminder and the next
+const ANGRY_FROM = 4, // from his 4th reminder on he has lost his patience,
+  ANGRY_REMIND_EVERY_S = 6; // and they come this often, so his count to three and Bulten (yard-dog.ts) come within a minute
 const LINE_S = 4; // a reminder's toast
 /** What he says, calmest first; once through, the last FURIOUS of them go round. */
 export const LEAVE_LINES = [
@@ -37,16 +39,22 @@ export class ClosingTime {
   private reminders = 0; // since it closed: what his anger goes by, and it grows whether or not he gets a word in
   private waitS = 0; // until the next one
   private due = false; // one to say, once nothing else is being said
+  private countedToThree = false; // his last line has been said, since it closed
 
   constructor(g: ClosingTimeDeps) {
     this.g = g;
+  }
+
+  /** He has said his last line, "Ja räknar te tre!": he sends Bulten (yard-dog.ts) after you, until it opens. */
+  get sendsDog() {
+    return this.countedToThree;
   }
 
   update(dt: number) {
     const { g } = this;
     if (g.isOpen) {
       this.reminders = this.waitS = 0;
-      this.due = false;
+      this.due = this.countedToThree = false;
       return;
     }
     this.waitS = Math.max(0, this.waitS - dt);
@@ -56,11 +64,13 @@ export class ClosingTime {
     }
     if (this.waitS <= 0) {
       this.reminders++;
-      this.waitS = REMIND_EVERY_S;
+      this.waitS = this.reminders >= ANGRY_FROM ? ANGRY_REMIND_EVERY_S : REMIND_EVERY_S;
       this.due = true;
     }
     if (!this.due || !g.canSpeak) return;
     this.due = false;
-    g.toast(OWNER_SAYS + leaveLine(this.reminders), LINE_S);
+    const line = leaveLine(this.reminders);
+    g.toast(OWNER_SAYS + line, LINE_S);
+    if (line === LEAVE_LINES.at(-1)) this.countedToThree = true; // not a later line said in its place
   }
 }

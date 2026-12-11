@@ -2,8 +2,8 @@
 // The game reads the flags once, at page load, so a switch only writes the URL and loads the page again: LabFlags stays
 // the one place gameplay asks. The address also gets `at=`, so the page starts where you stood. No DOM here: the page
 // hands in its query string, where you are and how to reload. docs/console.md.
-import { choice, command, group } from '../game/command-args';
-import { type Commands, UsageError } from '../game/commands';
+import { choice, command, group } from '#game/command-args';
+import { type Commands, reloading, UsageError } from '#game/commands';
 import { LAB_EXPERIMENTS, type LabFlags, type LabId, withLabFlag, withParam } from './flags';
 
 export interface LabCommandsDeps {
@@ -32,7 +32,7 @@ export function registerLabCommands(commands: Pick<Commands, 'register'>, deps: 
       run: ({ experiment }) => {
         if (lab.on(experiment) === on) return `${experiment} is already ${state(experiment)}.`;
         deps.reload(withParam(withLabFlag(deps.search(), experiment, on), 'at', deps.at()));
-        return `${experiment} is ${on ? 'on' : 'off'}. Loading the page again…`;
+        return reloading(`${experiment} is ${on ? 'on' : 'off'}. Loading the page again…`);
       },
     });
 
