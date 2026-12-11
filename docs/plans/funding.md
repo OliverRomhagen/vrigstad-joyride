@@ -120,7 +120,8 @@ a promise we can't keep alongside the game. Revisit once Ko-fi and itch show tha
 
 1. **Decide** (the maintainers): this proposal, the association and who sits on its board.
 2. **Rights:** Oliver's licence to the association, contributors' agreement, the PR template line.
-3. **The association:** founding meeting, statutes, organisationsnummer, bank account.
+3. **The association:** founding meeting, statutes, organisationsnummer, bank account. Its name is Ödebygdens
+   Spelkollektiv; the drafts and the checklist are in [forening/](forening/README.md).
 4. **Ko-fi and FUNDING.yml:** the association's Ko-fi page with its first goal; FUNDING.yml in a PR; a small "Stöd
    spelet" link in the game's pause menu and on the site.
 5. **itch.io:** the page, the upload, a test on a phone and a desktop.
