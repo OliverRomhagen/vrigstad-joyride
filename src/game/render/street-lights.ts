@@ -99,7 +99,7 @@ export class StreetLights {
   private readonly lampById: Map<string, number>;
   private readonly pools: THREE.Mesh;
   private readonly poolColour: THREE.BufferAttribute;
-  /** per pool point, 0 where it touches a quad left dark beside a step and 1 elsewhere: poolGeometry's */
+  /** per pool point, 0 where it touches a quad left dark beside a step and 1 elsewhere: poolGeometry's `edgeFadeByPoint` */
   private readonly poolEdgeFadeByPoint: Float32Array;
   private readonly halos: THREE.Points;
   private readonly haloColour: THREE.BufferAttribute;
