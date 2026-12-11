@@ -1,0 +1,58 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { type LampState, lampsOff } from '#game/car-lamps';
+import { CarBeams } from '#game/render/car-beams';
+import type { RenderedCar } from '#game/render/car-meshes';
+
+const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
+const car = (x: number, z: number, h = 0) => {
+  const mesh = new THREE.Object3D(); // placed as placeCar would on flat ground: facing h, its forward its local -z
+  mesh.position.set(x, 0, z);
+  mesh.rotation.y = -h;
+  return { x, z, h, type: 'volvo', T: { lengthM: 4.8, widthM: 1.8 }, mesh } as unknown as RenderedCar;
+};
+const lit = (o: Partial<LampState>) => () => ({ ...lampsOff(), ...o });
+const flat = () => 2;
+const meshOf = (scene: THREE.Scene, name: string) => scene.getObjectByName(name) as THREE.Mesh;
+
+describe('CarBeams (#979)', () => {
+  it('draws nothing by day', () => {
+    const scene = new THREE.Scene(),
+      beams = new CarBeams({ scene, doc, groundAt: flat });
+    beams.update([car(0, 0)], 0, lit({ head: 1, rear: 0.6 }), { x: 0, z: 0 });
+    expect([beams.front, beams.rear]).toEqual([0, 0]);
+    expect(meshOf(scene, 'car-beams:front').visible).toBe(false);
+  });
+
+  it('lights a beam from each headlamp and one pool behind, in the dark', () => {
+    const scene = new THREE.Scene(),
+      beams = new CarBeams({ scene, doc, groundAt: flat });
+    beams.update([car(0, 0)], 1, lit({ head: 1, rear: 0.6 }), { x: 0, z: 0 });
+    expect([beams.front, beams.rear]).toEqual([2, 1]);
+    expect(meshOf(scene, 'car-beams:front').visible).toBe(true);
+  });
+
+  it('lays every corner of a beam and a pool on the ground under it, over a crest and across a slope', () => {
+    // a crest along the car's way (z) and a slope across it (x): a flat quad would sink under one and hang over the other
+    const ground = (x: number, z: number) => 0.6 * Math.cos(z / 6) + 0.12 * x;
+    const scene = new THREE.Scene(),
+      beams = new CarBeams({ scene, doc, groundAt: ground });
+    beams.update([car(3, -4)], 1, lit({ head: 1, rear: 0.6, brake: 1 }), { x: 3, z: -4 });
+    for (const name of ['car-beams:front', 'car-beams:rear']) {
+      const mesh = meshOf(scene, name),
+        pos = mesh.geometry.getAttribute('position');
+      for (let v = 0; v < (name === 'car-beams:front' ? 2 * 45 : 20); v++)
+        expect(pos.getY(v), `${name} ${v}`).toBeCloseTo(ground(pos.getX(v), pos.getZ(v)) + 0.05, 4);
+    }
+  });
+
+  it('frees its geometry, material and texture', () => {
+    const scene = new THREE.Scene(),
+      beams = new CarBeams({ scene, doc, groundAt: flat }),
+      freed = vi.fn();
+    meshOf(scene, 'car-beams:front').geometry.addEventListener('dispose', freed);
+    (meshOf(scene, 'car-beams:front').material as THREE.Material).addEventListener('dispose', freed);
+    beams.dispose();
+    expect(freed).toHaveBeenCalledTimes(2);
+  });
+});

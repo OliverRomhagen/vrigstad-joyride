@@ -1,12 +1,12 @@
 // The cars' lamps light the road at night (#979): a soft warm beam on the road ahead of each lit headlamp, two cones that
 // start at the lamps and overlap in the middle of the road, and a pool behind the car, red for the tail and brake lights, white reversing. Drawn like decals on the ground, not
-// lights in the scene: two InstancedMeshes (front, rear), additive, no shader cost, and nothing drawn by day. They
+// lights in the scene: two meshes (front, rear), additive, no shader cost, and nothing drawn by day. They
 // light the road only; the houses and trees ahead catching the player's own lamps is #980.
 import * as THREE from 'three';
 import { hasLamps, type LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import { clamp } from '#world/math';
-import { BRAKE, HEAD, REVERSE, TAIL } from './car-glow';
+import { BRAKE, HEAD, LAMP_IN_M, REVERSE, TAIL } from './car-glow';
 import type { RenderedCar } from './car-meshes';
 import { drawnHeading } from './smoothing';
 
@@ -14,8 +14,6 @@ import { drawnHeading } from './smoothing';
 const BEAM_LENGTH_M = 22,
   BEAM_NEAR_M = 0.8,
   BEAM_FAR_M = 11;
-/** a headlamp sits this far in from the car's side (m), as the glow's does */
-const LAMP_IN_M = 0.3;
 /** the pool behind a car: its length (m), and how much wider than the car it is */
 const POOL_LENGTH_M = 4.5,
   POOL_EXTRA_M = 1;
@@ -30,11 +28,12 @@ const BEAM_LIFT_M = 0.05;
 const POOL_MAX = 64;
 const BEAM_MAX = 2 * POOL_MAX;
 
-const _x = new THREE.Vector3(),
-  _y = new THREE.Vector3(0, 1, 0),
-  _z = new THREE.Vector3(),
-  _m = new THREE.Matrix4(),
-  _c = new THREE.Color();
+const _c = new THREE.Color();
+/** a beam is cut into this many rows along its length and columns across it, a pool into these: each corner lies on the ground under it */
+const BEAM_ROWS = 8,
+  BEAM_COLS = 4,
+  POOL_ROWS = 3,
+  POOL_COLS = 4;
 
 export interface CarBeamsDeps {
   scene: THREE.Scene;
@@ -64,56 +63,150 @@ function beamTexture(doc: Pick<Document, 'createElement'>) {
   return t;
 }
 
-/** A flat quad over the ground, 0 to 1 long (+z) and `nearWidth` to 1 wide at its far end (x), uv 0 at the car. */
-function quad(nearWidth: number) {
-  const a = nearWidth / 2;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-a, 0, 0, a, 0, 0, 0.5, 0, 1, -0.5, 0, 1], 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  return g;
+/**
+ * A batch of flat strips over the ground drawn as one mesh, `max` of them, each `rows` × `cols` quads with its own corners
+ * placed on the ground by `place`, so a strip follows a crest or a side slope instead of being one flat quad that sinks
+ * under the road or hangs over the verge. uv is 0 to 1 across (u) and along (v, 0 at the car) the strip; the quads are thin
+ * enough that a tapering strip's texture doesn't shear (each triangle is nearly a rectangle, and the bright middle is a column of corners).
+ */
+class StripBatch {
+  readonly mesh: THREE.Mesh;
+  private readonly position: THREE.BufferAttribute;
+  private readonly colour: THREE.BufferAttribute;
+  private readonly corners: number;
+  private readonly quads: number;
+
+  constructor(
+    material: THREE.Material,
+    name: string,
+    max: number,
+    private readonly rows: number,
+    private readonly cols: number,
+  ) {
+    this.corners = (rows + 1) * (cols + 1);
+    this.quads = rows * cols;
+    const uv: number[] = [],
+      index: number[] = [];
+    for (let i = 0; i < max; i++) {
+      const base = i * this.corners;
+      for (let r = 0; r <= rows; r++)
+        for (let c = 0; c <= cols; c++) {
+          uv.push(c / cols, r / rows);
+          if (r < rows && c < cols) {
+            const a = base + r * (cols + 1) + c,
+              d = a + cols + 1;
+            index.push(a, d, a + 1, a + 1, d, d + 1);
+          }
+        }
+    }
+    const g = new THREE.BufferGeometry();
+    this.position = new THREE.BufferAttribute(new Float32Array(max * this.corners * 3), 3).setUsage(
+      THREE.DynamicDrawUsage,
+    );
+    this.colour = new THREE.BufferAttribute(new Float32Array(max * this.corners * 3), 3).setUsage(
+      THREE.DynamicDrawUsage,
+    );
+    g.setAttribute('position', this.position);
+    g.setAttribute('color', this.colour);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    g.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(g, material);
+    this.mesh.name = name;
+    this.mesh.visible = false;
+    this.mesh.frustumCulled = false; // its corners move every frame; the bounding sphere would always be stale
+    this.mesh.renderOrder = 1; // after the opaque ground it lies on
+  }
+
+  /**
+   * Strip i: starting `start` m along the car's heading (fx, fz) from its middle and `side` m out to its right, running `dir`
+   * (+1 ahead, -1 behind) for `length` m, `nearWidth` wide at its start and `farWidth` at its far end, every corner on the ground under it.
+   */
+  place(
+    i: number,
+    groundAt: CarBeamsDeps['groundAt'],
+    x: number,
+    z: number,
+    fx: number,
+    fz: number,
+    start: number,
+    side: number,
+    dir: number,
+    length: number,
+    nearWidth: number,
+    farWidth: number,
+    colour: THREE.Color,
+    k: number,
+  ) {
+    const x0 = x + fx * start - fz * side,
+      z0 = z + fz * start + fx * side,
+      pos = this.position.array as Float32Array,
+      col = this.colour.array as Float32Array;
+    let v = i * this.corners * 3;
+    for (let r = 0; r <= this.rows; r++) {
+      const t = r / this.rows,
+        cx = x0 + fx * dir * length * t,
+        cz = z0 + fz * dir * length * t,
+        width = nearWidth + (farWidth - nearWidth) * t;
+      for (let c = 0; c <= this.cols; c++) {
+        const across = (c / this.cols - 0.5) * width,
+          px = cx - fz * across,
+          pz = cz + fx * across;
+        pos[v] = px;
+        pos[v + 1] = groundAt(px, pz) + BEAM_LIFT_M;
+        pos[v + 2] = pz;
+        col[v] = colour.r * k;
+        col[v + 1] = colour.g * k;
+        col[v + 2] = colour.b * k;
+        v += 3;
+      }
+    }
+  }
+
+  /** Draws the first `n` strips. */
+  finish(n: number) {
+    this.mesh.visible = n > 0;
+    this.mesh.geometry.setDrawRange(0, n * this.quads * 6);
+    if (!n) return;
+    const used = n * this.corners * 3;
+    for (const a of [this.position, this.colour]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, used);
+      a.needsUpdate = true;
+    }
+  }
 }
 
 export class CarBeams {
   /** how many beams and pools were drawn in the last update: the test hook's `lights.beams` */
   front = 0;
   rear = 0;
-  private readonly beams: THREE.InstancedMesh;
-  private readonly pools: THREE.InstancedMesh;
+  private readonly beams: StripBatch;
+  private readonly pools: StripBatch;
   private readonly material: THREE.MeshBasicMaterial;
+  private readonly texture: THREE.CanvasTexture;
   private readonly groundAt: CarBeamsDeps['groundAt'];
 
   constructor({ scene, doc, groundAt }: CarBeamsDeps) {
     this.groundAt = groundAt;
+    this.texture = beamTexture(doc);
     // no fog: a beam fades with its car's distance instead (update), where a fogged additive one would add the fog's pale colour
     this.material = new THREE.MeshBasicMaterial({
-      map: beamTexture(doc),
+      map: this.texture,
+      vertexColors: true,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       polygonOffset: true,
       polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
+      polygonOffsetUnits: -44, // past the crossings and parking paint (-40, world-meshes.ts), so they are lit too
       toneMapped: false,
       side: THREE.DoubleSide,
       fog: false,
     });
-    this.beams = this.instanced(quad(BEAM_NEAR_M / BEAM_FAR_M), 'car-beams:front', BEAM_MAX);
-    this.pools = this.instanced(quad(1), 'car-beams:rear', POOL_MAX);
-    scene.add(this.beams, this.pools);
-  }
-
-  private instanced(geometry: THREE.BufferGeometry, name: string, max: number) {
-    const mesh = new THREE.InstancedMesh(geometry, this.material, max);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.setColorAt(0, _c.setRGB(0, 0, 0)); // allocates instanceColor
-    mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
-    mesh.name = name;
-    mesh.count = 0;
-    mesh.visible = false;
-    mesh.frustumCulled = false; // its instances move every frame; the bounding sphere would always be stale
-    mesh.renderOrder = 1; // after the opaque ground it lies on
-    return mesh;
+    this.beams = new StripBatch(this.material, 'car-beams:front', BEAM_MAX, BEAM_ROWS, BEAM_COLS);
+    this.pools = new StripBatch(this.material, 'car-beams:rear', POOL_MAX, POOL_ROWS, POOL_COLS);
+    scene.add(this.beams.mesh, this.pools.mesh);
   }
 
   /** Once a frame: a beam ahead of each car with lit headlights and a pool behind each with lit rear lamps, scaled by `dark` (lightLevel's). */
@@ -137,10 +230,10 @@ export class CarBeams {
         const k = dark * fade;
         if (s.head > 0) {
           const side = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
-          for (const sgn of [-1, 1])
-            this.place(
-              this.beams,
+          for (let sgn = -1; sgn <= 1; sgn += 2)
+            this.beams.place(
               f++,
+              this.groundAt,
               x,
               z,
               fx,
@@ -149,16 +242,18 @@ export class CarBeams {
               side * sgn,
               1,
               BEAM_LENGTH_M,
+              BEAM_NEAR_M,
               BEAM_FAR_M,
               HEAD,
               k * s.head * BEAM_STRENGTH,
             );
         }
         const rear = s.brake ? BRAKE : s.reverse ? REVERSE : s.rear > 0 ? TAIL : null;
-        if (rear)
-          this.place(
-            this.pools,
+        if (rear) {
+          const width = c.T.widthM + POOL_EXTRA_M;
+          this.pools.place(
             r++,
+            this.groundAt,
             x,
             z,
             fx,
@@ -167,52 +262,23 @@ export class CarBeams {
             0,
             -1,
             POOL_LENGTH_M,
-            c.T.widthM + POOL_EXTRA_M,
+            width,
+            width,
             rear,
             k * POOL_STRENGTH,
           );
+        }
       }
     this.front = f;
     this.rear = r;
-    this.finish(this.beams, f);
-    this.finish(this.pools, r);
+    this.beams.finish(f);
+    this.pools.finish(r);
   }
 
-  private finish(mesh: THREE.InstancedMesh, n: number) {
-    mesh.count = n;
-    mesh.visible = n > 0;
-    if (!n) return;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }
-
-  /**
-   * Instance i: a quad starting `start` m along the car's heading (fx, fz) from its middle and `side` m out to its right, running `dir` (+1 ahead, -1
-   * behind) for `length` m, `width` wide at its far end. It lies on the ground at both ends, so it climbs a slope with the road.
-   */
-  private place(
-    mesh: THREE.InstancedMesh,
-    i: number,
-    x: number,
-    z: number,
-    fx: number,
-    fz: number,
-    start: number,
-    side: number,
-    dir: number,
-    length: number,
-    width: number,
-    colour: THREE.Color,
-    k: number,
-  ) {
-    const x0 = x + fx * start - fz * side;
-    const z0 = z + fz * start + fx * side;
-    const y0 = this.groundAt(x0, z0) + BEAM_LIFT_M;
-    const y1 = this.groundAt(x0 + fx * dir * length, z0 + fz * dir * length) + BEAM_LIFT_M;
-    _x.set(-fz * width, 0, fx * width);
-    _z.set(fx * dir * length, y1 - y0, fz * dir * length);
-    _m.makeBasis(_x, _y, _z).setPosition(x0, y0, z0);
-    mesh.setMatrixAt(i, _m);
-    mesh.setColorAt(i, _c.setRGB(colour.r * k, colour.g * k, colour.b * k));
+  /** Frees the geometry, the material and the texture. */
+  dispose() {
+    for (const batch of [this.beams, this.pools]) batch.mesh.geometry.dispose();
+    this.material.dispose();
+    this.texture.dispose();
   }
 }
