@@ -13,35 +13,37 @@ Föreningen har sitt säte i Sävsjö kommun.
 ## § 3 Ändamål
 
 Föreningen har till ändamål att främja kultur och lokalhistoria på den småländska landsbygden genom att skapa, bevara
-och fritt tillgängliggöra datorspel och andra digitala kulturverk som skildrar bygden, med början i spelet Vrigstad
+och göra fritt tillgängliga datorspel och andra digitala kulturverk som skildrar bygden, med början i spelet Vrigstad
 Joyride.
 
-Föreningen ska därigenom också sprida kunskap om spelutveckling, öppna kartdata och digitalt skapande, och ge fler
+Föreningen ska också sprida kunskap om spelutveckling, öppna kartdata och digitalt skapande, och ge fler
 möjlighet att delta i det arbetet.
 
-Föreningen är partipolitiskt och religiöst obunden och har inte till syfte att främja medlemmarnas ekonomiska
-intressen.
+Föreningen är partipolitiskt och religiöst obunden och har inte till syfte att främja medlemmarnas eller enskilda personers
+ekonomiska intressen.
 
 ## § 4 Verksamhet och medel
 
-Föreningen fullföljer sitt ändamål bland annat genom att utveckla och ge ut spel som är fria att spela, betala för
+Föreningen fullföljer sitt ändamål bland annat genom att utveckla och ge ut spel som är avgiftsfria att spela, betala för
 material, ljud, programvara och drift som spelen behöver, och ordna träffar, visningar och workshops.
 
 Föreningens verksamhet finansieras genom medlemsavgifter, gåvor, donationer och bidrag. Föreningens medel ska
-användas för ändamålet i § 3. Överskott delas inte ut till medlemmarna.
+användas för ändamålet i § 3. Föreningen ska uteslutande eller så gott som uteslutande bedriva verksamhet som tillgodoser ändamålet, och
+dess inkomster ska i skälig omfattning användas för ändamålet. Överskott delas inte ut till medlemmarna.
 
 ## § 5 Medlemskap
 
 Medlemskap är öppet för var och en som delar föreningens ändamål och följer dess stadgar. Ansökan om medlemskap görs
 till styrelsen, som beviljar den om inte särskilda skäl talar emot.
 
-En medlem som vill lämna föreningen anmäler det till styrelsen och anses då ha lämnat föreningen omedelbart.
+En medlem som vill lämna föreningen anmäler det till styrelsen och anses ha lämnat föreningen när anmälan kommit in till
+styrelsen.
 
 En medlem som inte betalat medlemsavgiften för det löpande året inom tre månader från påminnelse får anses ha lämnat
 föreningen.
 
 En medlem som allvarligt skadar föreningen eller motarbetar dess ändamål kan uteslutas av styrelsen. Medlemmen ska
-först få tillfälle att yttra sig inom minst 14 dagar. Beslutet kan överklagas till nästa årsmöte.
+först få minst 14 dagar på sig att yttra sig. Beslutet kan överklagas till nästa årsmöte.
 
 ## § 6 Medlemsavgift
 
@@ -92,10 +94,10 @@ medlemmarna skriftligen begär det med angivet skäl. Styrelsen kallar då inom 
 
 ## § 11 Rösträtt och beslut
 
-Varje medlem som betalat sin medlemsavgift har en röst på årsmötet. Rösträtt utövas personligen och kan inte
+Varje medlem som inte har obetalda medlemsavgifter har en röst på årsmötet. Rösträtt utövas personligen och kan inte
 överlåtas genom fullmakt. En medlem som deltar digitalt deltar personligen.
 
-Beslut fattas med enkel majoritet, utom i de fall som anges i § 14 och § 15. Val avgörs vid lika röstetal genom
+Beslut fattas med enkel majoritet, utom i de fall som anges i § 15 och § 16. Val avgörs vid lika röstetal genom
 lottning; i andra frågor gäller den mening som mötesordföranden biträder. Val sker öppet, eller med sluten omröstning
 om någon röstberättigad begär det.
 
@@ -117,11 +119,11 @@ intresse som kan strida mot föreningens.
 ## § 13 Firmateckning
 
 Föreningens firma tecknas av två styrelseledamöter i förening. Styrelsen kan därutöver ge en eller flera ledamöter rätt
-att var för sig teckna firma för löpande utgifter upp till ett belopp som styrelsen beslutar.
+att var för sig teckna firma i löpande förvaltningsärenden upp till ett belopp som styrelsen beslutar.
 
 ## § 14 Revision
 
-Årsmötet väljer en revisor och en revisorssuppleant för ett år i taget. Revisorn får inte vara ledamot eller suppleant
+Årsmötet väljer en revisor och, om årsmötet så beslutar, en revisorssuppleant för ett år i taget. Revisorn får inte vara ledamot eller suppleant
 i styrelsen.
 
 Styrelsen lämnar räkenskaperna till revisorn senast en månad före årsmötet. Revisorn granskar styrelsens förvaltning

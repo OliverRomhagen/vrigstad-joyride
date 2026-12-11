@@ -17,19 +17,23 @@ is published or collected until both are done.
 
 ## Decide before the meeting
 
-1. **The three founders** (at least three people, Skatteverket's minimum), and who among them is:
+1. **The founders**: at least three (Skatteverket's minimum), and four people in all, since the board needs
+   three and the revisor can't sit on it. Who among them is:
    - ordförande (chair), elected by the meeting;
    - kassör (treasurer) and sekreterare (secretary), chosen by the board.
-2. **A revisor** who is not on the board. A member or a friend is fine; it needs no qualification.
-3. **Who signs for the association** (_firmatecknare_): the draft says two board members together, or the chair and
-   the treasurer each alone up to an amount. The bank asks for this.
+2. **A revisor** who is not on the board, and a suppleant if you have a fifth person (optional). A member or a
+   friend is fine; it needs no qualification.
+3. **Who signs for the association** (_firmatecknare_): the draft says two board members together, and the
+   treasurer alone for everyday costs up to an amount. The bank asks for this.
 4. **The membership fee**: the draft lets the meeting set it, and 0 kr is allowed. A fee of 0 kr keeps it simple;
    a small one (50 kr) gives a membership list that means something.
 5. **The seat** (_säte_): the draft says Sävsjö kommun, where Vrigstad is. Any municipality where a board member lives
    works.
-6. **The purpose** (§ 3 in the statutes). It decides whether Skatteverket counts the association as _allmännyttig_,
-   and with that whether donations above membership income are tax free. The draft puts culture and local history
-   first and the game second, which is likelier to count than "making a game". This is the question for the one hour
+6. **The purpose** (§ 3 in the statutes). Tips, gifts and membership fees are always tax free for an ideell
+   förening. The purpose matters for anything it later sells (Ko-fi perks, merch, a paid version): that income is
+   tax free only if Skatteverket counts the association as _allmännyttig_. The draft puts culture and local history
+   first and the game second, which is likelier to count than "making a game", and keeps Oliver's licence
+   royalty-free in mind: the association can't exist to earn money for one person. This is the question for the one hour
    with someone who knows Swedish association law, before the meeting, not after.
 
 The open questions in the funding plan still stand; only the first ("who are the founders") blocks the meeting.
@@ -48,7 +52,7 @@ changes the statutes, update [stadgar.md](stadgar.md) here afterwards so it stay
 
 1. **Organisationsnummer.** Fill in [SKV 8400](https://www.skatteverket.se/4.39f16f103821c58f680007104.html)
    ("Ansökan om organisationsnummer för ideell förening") and send it **by post** to the address on the form, with a
-   copy of the signed statutes and the signed minutes. Skatteverket takes no e-mail and no e-service for it. It's
+   copy of the signed statutes and both signed minutes (the founding meeting and the board's first meeting). Skatteverket takes no e-mail and no e-service for it. It's
    free; a letter comes to the association's postal address once the number is given.
 2. **Bank account.** With the number, open an account for associations. Banks ask for the statutes, the minutes
    naming the board and the firmatecknare, the organisationsnummer and the firmatecknare's ID. Compare a few banks'
@@ -64,9 +68,9 @@ changes the statutes, update [stadgar.md](stadgar.md) here afterwards so it stay
 - Bookkeeping for the year, and the revisor's report to the årsmöte. An ideell förening must keep accounts
   (bokföringsskyldig) once its assets are worth more than 1.5 million kr or it runs a business; below that, simple
   records of what came in and went out are enough, but keep them anyway: the members and the revisor need them.
-- A tax return (_Inkomstdeklaration 3_) only if Skatteverket asks or the association has taxable income. An
-  allmännyttig association with only tax-free income can file the shorter _särskild uppgift_ instead, or apply to be
-  exempt from filing.
+- A tax return each year: Skatteverket sends _Inkomstdeklaration 3_. With only tax-free income, file its first
+  page with the _särskild uppgift_, or apply (blankett 2501) to be excused from it. Who may sign it is unchecked:
+  if Skatteverket wants a single firmatecknare, § 13's "two together" needs a board decision naming one.
 
 ## Sources
 
@@ -75,6 +79,7 @@ Checked December 2026.
 - [Skatteverket: starta en ideell förening](https://www.skatteverket.se/foreningar/driva/ideellforening/startaenideellforening.4.70ac421612e2a997f85800028338.html):
   what the statutes contain, the founding meeting, the minutes
 - [SKV 8400, ansökan om organisationsnummer](https://www.skatteverket.se/4.39f16f103821c58f680007104.html)
-- [Skatteverket: villkor för en allmännyttig ideell förening](https://skatteverket.se/foreningar/driva/ideellforening/villkorforattvaraenallmannyttigideellforening.4.70ac421612e2a997f85800029958.html):
+- [Skatteverket: allmännyttig ideell förening (rättslig vägledning)](https://www4.skatteverket.se/rattsligvagledning/323754.html):
   the four conditions the statutes are written for
-- [Skatteverket: deklarera och betala skatt i en ideell förening](https://www.skatteverket.se/foreningar/deklarera/deklareraochbetalaskattienideellforeningelleretttrossamfund.4.1927c51b15e7ee438721ff8.html)
+- [Skatteverket: deklarera och betala skatt i en ideell förening](https://www.skatteverket.se/foreningar/deklarera/deklareraochbetalaskattienideellforeningelleretttrossamfund.4.1927c51b15e7ee438721ff8.html):
+  gifts always tax free, the yearly return

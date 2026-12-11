@@ -36,7 +36,7 @@ Mötet beslutade att anta det framlagda förslaget till stadgar (bilaga 1).
 
 ## § 8 Medlemmar
 
-Mötet noterade att de närvarande är föreningens första medlemmar.
+Mötet beslutade att de närvarande blir föreningens första medlemmar.
 
 ## § 9 Val av styrelse
 
@@ -52,7 +52,7 @@ Mötet valde följande styrelse till och med det första ordinarie årsmötet:
 
 ## § 10 Val av revisor
 
-Mötet valde ____________ till revisor och ____________ till revisorssuppleant till och med det första ordinarie
+Mötet valde ____________ till revisor [och ____________ till revisorssuppleant] till och med det första ordinarie
 årsmötet.
 
 ## § 11 Medlemsavgift
@@ -102,19 +102,21 @@ Styrelsen konstituerade sig enligt följande:
 | Ordförande (vald av mötet) | |
 | Kassör | |
 | Sekreterare | |
-| Ledamot | |
+| [Ledamot] | |
+| [Ledamot] | |
 
 ## § 3 Firmateckning
 
 Styrelsen beslutade att föreningens firma tecknas av två styrelseledamöter i förening, enligt stadgarna § 13.
+Firmatecknarnas personnummer står i protokollet från det konstituerande mötet, § 9.
 
-Styrelsen beslutade vidare att ____________ (kassör) var för sig får teckna firma och sköta föreningens bankkonto för
-löpande utgifter upp till ______ kronor per tillfälle. [Stryk stycket om ingen ska teckna ensam.]
+Styrelsen beslutade vidare att ____________ (kassör, personnummer ____________) var för sig får teckna firma och
+sköta föreningens bankkonto i löpande förvaltningsärenden upp till ______ kronor per tillfälle. [Stryk stycket om ingen ska teckna ensam.]
 
 ## § 4 Ansökan om organisationsnummer
 
 Styrelsen uppdrog åt ____________ att skicka ansökan om organisationsnummer (SKV 8400) till Skatteverket, med
-stadgarna och protokollet från det konstituerande mötet.
+stadgarna, protokollet från det konstituerande mötet och detta protokoll.
 
 ## § 5 Bankkonto
 
