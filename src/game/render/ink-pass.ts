@@ -109,6 +109,11 @@ type HeldSettings = Pick<
  * inside the pass skips three's own restore, and the renderer would then draw every later frame, the plain fallback's
  * too, into the pass's offscreen target instead of the screen. Made once per pass and held again before each draw, so a
  * frame allocates nothing for the rare one that throws.
+ * Only the renderer's target, MRT and these settings: the rest three changes in a pass needs no hold here.
+ * `RenderPipeline.render` also switches the tone mapping and output colour space, which holdOutputOff
+ * (webgpu-renderer.ts) pins anyway, and XR, which is never on. `PassNode` touches the camera's layer mask and the
+ * scene's override material only when given `setLayers` or an `overrideMaterial`, which this pass doesn't use: one that
+ * does needs them held too.
  */
 export class RendererStateHold {
   private target: Parameters<PassState['setRenderTarget']>[0] = null;
