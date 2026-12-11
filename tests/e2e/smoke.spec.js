@@ -334,7 +334,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
     await expect(page.locator('#iso800-grain')).toHaveCount(0); // the film grain is opt-in (grain.spec.js)
     await expectWebGL(page);
-    expect(await state(page)).toMatchObject({ started: false, inCar: false });
+    // no audio context before Start: a browser lets sound begin only from a click (#580)
+    expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
     await page.screenshot({ path: testInfo.outputPath('game-intro.png') });
 
@@ -342,6 +343,8 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
     expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
+    // Start's own click makes the audio context and is the first sound: nothing hears it here, so the hook says it started
+    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running', started: 1 });
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -584,6 +587,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
+    // its engine is running: the one voice that plays on, where the menus' clicks are over in a moment (#580)
+    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.

@@ -40,6 +40,12 @@ export interface TestHookDeps {
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
+  readonly sound: {
+    readonly context: string;
+    readonly voices: number;
+    readonly started: number;
+    readonly walls: { readonly leftM: number; readonly rightM: number };
+  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), and the nearest house on each side that sound comes back off (Infinity with none in range)
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;
@@ -258,6 +264,7 @@ export function installTestHook(g: TestHookDeps) {
         lab: g.labs,
         cockpit: g.cockpit,
         styled: g.styled,
+        sound: g.sound,
         ragdolls: g.ragdolls,
         rapier: g.rapier && {
           loadMs: Math.round(g.rapier.loadMs),
