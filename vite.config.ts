@@ -11,7 +11,14 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 function buildStamp(): string {
   if (process.env.BUILD_SHA) return process.env.BUILD_SHA.slice(0, 7);
   try {
-    return execSync('git rev-parse --short HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execSync('git rev-parse --short HEAD', {
+      encoding: 'utf8',
+      stdio: [
+        'ignore',
+        'pipe',
+        'ignore',
+      ],
+    }).trim();
   } catch {
     return 'unknown';
   }
@@ -51,8 +58,16 @@ function rapierAsFile(): Plugin {
       });
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: RAPIER_FILE, source: source() });
-      this.emitFile({ type: 'asset', fileName: RAPIER_LICENCE_FILE, source: licence() });
+      this.emitFile({
+        type: 'asset',
+        fileName: RAPIER_FILE,
+        source: source(),
+      });
+      this.emitFile({
+        type: 'asset',
+        fileName: RAPIER_LICENCE_FILE,
+        source: licence(),
+      });
     },
   };
 }
@@ -77,9 +92,26 @@ function siteLabelInTitle(): Plugin {
 // everything but the fonts and Rapier inlined, which CI deploys to GitHub Pages (.github/workflows/pages.yml).
 export default defineConfig({
   root: 'src',
-  define: { __BUILD__: JSON.stringify(buildStamp()) },
+  define: {
+    __BUILD__: JSON.stringify(buildStamp()),
+  },
   // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
-  build: { outDir: '../dist', rolldownOptions: { output: { comments: { legal: true } } } },
+  build: {
+    outDir: '../dist',
+    rolldownOptions: {
+      output: {
+        comments: {
+          legal: true,
+        },
+      },
+    },
+  },
   // Svelte for the DOM UI over the canvas (src/game/ui/, #51), never for the scene (ARCHITECTURE.md)
-  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile(), siteLabelInTitle()],
+  plugins: [
+    svelte(),
+    viteSingleFile(),
+    fontsAsFiles(),
+    rapierAsFile(),
+    siteLabelInTitle(),
+  ],
 });
