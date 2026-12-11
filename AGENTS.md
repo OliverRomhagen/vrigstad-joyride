@@ -23,7 +23,8 @@ npm run data                # rebuild data/vrigstad.json from data/raw/ (Python 
 npm run data:report         # what the streetscape and street furniture rules infer from data/vrigstad.json (the second half of the coverage reports)
 tools/fetch.sh              # re-download OSM + elevation (rarely needed; hits public APIs)
 npx wrangler dev -c server/relay/wrangler.jsonc --port 8788   # the multiplayer relay on this computer, no account needed;
-                            # the game joins it with ?lab=multiplayer&net=relay&relay=ws://localhost:8788
+                            # the game joins it with ?lab=multiplayer&net=relay&relay=ws://localhost:8788. Add
+                            # --ip 0.0.0.0 for a phone on the home network, with the computer's address in &relay=
 ```
 
 `npm run data` is only byte-exact on Linux x86-64, which is what CI checks the committed `data/vrigstad.json` against: on macOS the last bit of `math.cos` differs and some lines split into different pieces. To commit regenerated data from a Mac, run it in CI's Ubuntu: `docker run --rm --platform linux/amd64 -v "$PWD":/w -w /w ubuntu:24.04 sh -c "apt-get update -qq && apt-get install -y -qq python3 && python3 tools/process.py data/raw data/vrigstad.json"`.
@@ -125,8 +126,8 @@ first code that runs on a server, on Cloudflare.
 - **What both ends must agree on is written once**, in a plain module under `src/game/` (rules zone, no DOM), which
   the server imports through `#game/`: the relay's framing, limits and ids are in `src/game/net/relay-protocol.ts`.
 - **An address in the URL that points the game at another server** (`&relay=`) counts only for this computer or the
-  home network, and never travels in a link a player shares: a crafted link would hand that server every player who
-  follows it, and their IP addresses.
+  home network, and only such an address travels in a link a player shares: a crafted link naming a server outside
+  would hand it every player who follows the link, and their IP addresses.
 - **The server logs and keeps nothing about players** unless a PR says why and the panel tells them.
 
 ### Lab experiments

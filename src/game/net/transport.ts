@@ -30,8 +30,11 @@ export interface RoomLink {
   readonly notice: string;
   /** the address that opens this room, to send to friends */
   readonly url: string;
-  /** the connection to the room ended, with why, for the player; the panel sets it, the connector calls it once */
-  lost: (why: string) => void;
+  /**
+   * Calls `tell` once when the connection to the room ends, with why, for the player; at once if it already has. A
+   * player leaving on their own side isn't a loss.
+   */
+  whenLost(tell: (why: string) => void): void;
 }
 
 /** One player's end of a room. The session sets `receive` and `left`; a message that arrives before that is lost. */

@@ -16,6 +16,9 @@ on:
       - server/relay/**
       - src/game/net/relay-protocol.ts
       - .github/workflows/relay.yml
+      # wrangler's version, and the #game/ alias the relay imports the protocol through
+      - package.json
+      - package-lock.json
   workflow_dispatch:
 
 permissions:

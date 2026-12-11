@@ -33,7 +33,9 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const at = readRoomPath(new URL(request.url).pathname);
     if (!at) return new Response('Not found', { status: 404 });
-    if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+    // the token is case-insensitive in HTTP; browsers send it in lower case
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
+      return new Response('Expected a WebSocket', { status: 426 });
     if (!allowedOrigin(request.headers.get('Origin'), env.SITE_ORIGIN))
       return new Response('Forbidden', { status: 403 });
     // a script can send any origin: what stops it opening rooms until the day's quota is spent is this, per address
@@ -54,8 +56,8 @@ export default {
 export class Room extends DurableObject<Env> {
   // per connection; lost when the room hibernates, which only a quiet room does, so a full allowance again is fair
   private rates = new WeakMap<WebSocket, MessageRate>();
-  // connections the others have heard are gone: an error and then a close would tell them twice
-  private told = new WeakSet<WebSocket>();
+  // connections whose leaving the others have heard of: an error and then a close would tell them twice
+  private leaveSentFor = new WeakSet<WebSocket>();
 
   async fetch(): Promise<Response> {
     return this.join();
@@ -109,8 +111,8 @@ export class Room extends DurableObject<Env> {
   private leave(ws: WebSocket) {
     const me = this.player(ws);
     if (ws.readyState === WebSocket.OPEN) ws.close();
-    if (!me || this.told.has(ws)) return;
-    this.told.add(ws);
+    if (!me || this.leaveSentFor.has(ws)) return;
+    this.leaveSentFor.add(ws);
     this.tellOthers(ws, news({ t: RelayNews.LEAVE, id: me.id }));
   }
 
@@ -120,9 +122,19 @@ export class Room extends DurableObject<Env> {
     this.leave(ws);
   }
 
-  // to every player in the room but the one on `ws`; players() holds only open connections
+  // to every player in the room but the one on `ws`
   private tellOthers(ws: WebSocket, text: string) {
-    for (const o of this.players()) if (o.ws !== ws) o.ws.send(text);
+    for (const o of this.players()) if (o.ws !== ws) this.sendTo(o.ws, text);
+  }
+
+  // A connection that dropped without a goodbye can still read as open until its error event runs, and a send to it
+  // then throws: that player's leave news follows from that event, and the rest of the room must still get this.
+  private sendTo(ws: WebSocket, text: string) {
+    try {
+      ws.send(text);
+    } catch {
+      this.leave(ws);
+    }
   }
 
   private player(ws: WebSocket) {

@@ -42,6 +42,11 @@ export class RelayRoom implements Transport {
   receive: (from: string, data: unknown) => void = () => {};
   left: (peer: string) => void = () => {};
   readonly roomLink: RoomLink;
+  // why the connection ended, once it has; and who to tell
+  private lostWhy = '';
+  private tellLost: ((why: string) => void) | null = null;
+  // this side closed it: the session left, or the page is going
+  private leaving = false;
 
   private constructor(
     readonly me: string,
@@ -51,7 +56,14 @@ export class RelayRoom implements Transport {
     relay: Relay,
     url: string,
   ) {
-    this.roomLink = { notice: notice(relay), url, lost: () => {} };
+    this.roomLink = {
+      notice: notice(relay),
+      url,
+      whenLost: tell => {
+        this.tellLost = tell;
+        if (this.lostWhy) tell(this.lostWhy);
+      },
+    };
     ws.onmessage = e => this.heard(e.data);
     ws.onclose = e => this.closed(e);
     addEventListener('pagehide', () => this.close());
@@ -64,7 +76,9 @@ export class RelayRoom implements Transport {
   static connect(room: string | null): Promise<RelayRoom> {
     const relay = relayFrom(new URLSearchParams(location.search));
     if (!relay)
-      return Promise.reject(new Error('No relay is set up yet: add &relay=ws://localhost:8788 to the address.'));
+      return Promise.reject(
+        new Error('The game’s relay isn’t running yet. To try one on this computer: &relay=ws://localhost:8788'),
+      );
     if (!room || !ROOM_ID.test(room)) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
       history.replaceState(history.state, '', withParam(location.search, NetParam.ROOM, room) + location.hash);
@@ -102,6 +116,7 @@ export class RelayRoom implements Transport {
 
   /** leaves the room; the relay tells the others at once */
   close() {
+    this.leaving = true;
     this.ws.close();
   }
 
@@ -127,7 +142,10 @@ export class RelayRoom implements Transport {
 
   // the others are gone with the connection: the session lets go of them, and of the cars they drove, at once
   private closed(e: CloseEvent) {
-    this.roomLink.lost(whyClosed(e, true) + ' Reload to join again.');
+    if (!this.leaving) {
+      this.lostWhy = whyClosed(e, true) + ' Reload to join again.';
+      this.tellLost?.(this.lostWhy);
+    }
     for (const id of this.peers) this.left(id);
     this.peers.clear();
   }

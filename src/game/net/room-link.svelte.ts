@@ -13,7 +13,7 @@ export class RoomLinkShare {
   peers = $state(0);
 
   constructor(private readonly link: RoomLink) {
-    link.lost = why => this.say(why, true);
+    link.whenLost(why => this.say(why, true));
   }
 
   get url() {
