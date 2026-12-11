@@ -71,6 +71,12 @@ taxed once it is more than a side activity. As far as we know an ideell förenin
 way there is to start the company alongside it. Both can then live on: the company sells, the association keeps the
 free games and the community. Check this with the lawyer too.
 
+This needn't be a new game. Since Oliver keeps the copyright, a company can sell Vrigstad Joyride itself, on a
+licence of its own. The cleanest split is a free game from the association and an optional paid part from the
+company, such as multiplayer on its servers. Keep the money apart: donations must not pay for the company's
+servers or for building its paid features. Making the whole game paid works too, but it ends the free version the
+donors paid for, so tell them first.
+
 That works only if the association never owns what the company needs. Three things to get right now, so the door
 stays open:
 
