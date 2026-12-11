@@ -195,6 +195,16 @@ export class EngineSound {
     boostShares(this.spark, phase, shares);
   }
 
+  /**
+   * Plays the running engine again from its sound as it is now: for a change a playing voice can't follow (the studio
+   * edits it). The car stays driven, so no key turns and no starter cranks; the next update asks for the new voice.
+   */
+  restart() {
+    this.voice?.cut();
+    this.voice = null;
+    this.retryIn = 0;
+  }
+
   // whether the engine runs by itself: the key was turned and the starter let go, or the throttle started it. One that
   // never caught has nothing to switch off with a shudder
   private caught(): boolean {

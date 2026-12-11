@@ -34,24 +34,29 @@ export function rollTakeWithFactors(patch, rnd = Math.random) {
   return { modules, factors };
 }
 
+/** the mix as a voice reads it once, as it starts: everything but its level, which a playing voice follows */
+const mixAtStart = ({ gainDb: _gainDb, ...rest } = {}) => JSON.stringify(rest);
+
 /**
- * Moves what plays `played` to sound as `patch`, choice by choice and knob by knob, then its level. `to` is a voice, or
- * the game's player for every playing voice of one sound. False when it has to start again instead: the wires or the
- * modules differ, or a change is only read as a sound starts.
+ * Moves what plays `played` to sound as `patch`, knob by knob and choice by choice, then its level. `to` is a voice, or
+ * the game's player for every playing voice of one sound. False when it has to start again instead: the wires, the
+ * modules or the mix (its bus, its distances, its priority) differ, or a change is only read as a sound starts.
  */
 export function followPatch(to, played, patch) {
   if (played.isLoop !== patch.isLoop || JSON.stringify(played.wires) !== JSON.stringify(patch.wires)) return false;
+  if (mixAtStart(played.mix) !== mixAtStart(patch.mix)) return false;
   if (Object.keys(played.modules).length !== Object.keys(patch.modules).length) return false;
   for (const [name, m] of Object.entries(patch.modules)) {
     const was = played.modules[name];
     if (!was || was.kind !== m.kind) return false;
     const kind = MODULE_KINDS[m.kind];
-    for (const { field } of Object.values(kind.choices))
-      if (m[field] !== was[field] && !to.setChoice(name, field, m[field])) return false;
+    // knobs first: a filter's new type then writes its new q in the new type's unit, at once
     for (const knob of Object.keys(kind.knobs)) {
       const value = knobValue(m, knob);
       if (value !== knobValue(was, knob) && !to.setKnob(name, knob, value)) return false;
     }
+    for (const { field } of Object.values(kind.choices))
+      if (m[field] !== was[field] && !to.setChoice(name, field, m[field])) return false;
   }
   if (played.mix.gainDb !== patch.mix.gainDb) to.setLevel(patch.mix.gainDb);
   return true;

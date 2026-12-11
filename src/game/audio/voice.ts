@@ -172,11 +172,14 @@ export class Voice {
             return true;
           },
           // a band-pass reads its q as it is and the others in dB, so the q is written again in the new type's unit,
-          // unless an input gives it
+          // unless an input gives it: at once, with the type, as a glide would read the old unit's q in the new one
+          // for its length (a band-pass's q of 30 is a low-pass's 30 dB peak)
           choose: at => {
             filter.type = mod.type;
-            if (!this.replaced.has(`${name}.${KNOB.Q}`))
-              filter.Q.setTargetAtTime(webAudioQ(mod.type, value(KNOB.Q)), at, GLIDE_S);
+            if (!this.replaced.has(`${name}.${KNOB.Q}`)) {
+              filter.Q.cancelScheduledValues(at);
+              filter.Q.setValueAtTime(webAudioQ(mod.type, value(KNOB.Q)), at);
+            }
             return true;
           },
         };
