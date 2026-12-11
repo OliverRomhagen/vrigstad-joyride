@@ -619,9 +619,11 @@ registerSoundCommands(commands, soundBank, sounds);   // sound play click, sound
 // the switch's own sound: switched on, it plays once sound is; switched off, sound goes once its clunk has been heard,
 // which a tap or a key press only starts at the click that turns it off. On again before then, and it stays on
 const TOGGLE_SOUND_MS = 150;   // the toggle-off clunk's length, with its release
+let soundOffTimer: ReturnType<typeof setTimeout> | undefined;   // the pending switch-off; a later change cancels it, so it can't cut that change's clunk
 settings.watch(SETTINGS.SOUND, on => {
+  clearTimeout(soundOffTimer);
   if (on) { sounds.enabled = true; sounds.play(SOUND.TOGGLE_ON); return; }
-  setTimeout(() => { if (!settings.get(SETTINGS.SOUND)) sounds.enabled = false; }, TOGGLE_SOUND_MS);
+  soundOffTimer = setTimeout(() => { if (!settings.get(SETTINGS.SOUND)) sounds.enabled = false; }, TOGGLE_SOUND_MS);
 });
 settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) sounds.hush(); else sounds.wake(); });
