@@ -37,6 +37,7 @@ import { clamp, wrap } from '#world/math';
 import { col } from '#world/three-legacy';
 import { makeRnd } from '#world/random';
 import { nodeKey, RoadNetwork } from '#world/roads';
+import { wallsBeside } from '#world/walls';
 import { buildStreetscape, sidewalkCentreM, StreetscapeIndex, streetsideBackM } from '#world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
 import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
@@ -79,6 +80,17 @@ import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { PanelId, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
+import { Mixer } from './audio/mixer.svelte';
+import { DoorSound } from './audio/door-sound';
+import { EngineSound } from './audio/engine-sound';
+import { PlaceSetting } from './audio/place';
+import { SoundPlayer } from './audio/player';
+import { TyreSound } from './audio/tyre-sound';
+import { SPACE_RANGE_M, SpaceSetting } from './audio/space';
+import { registerSoundCommands } from './audio/sound-commands';
+import { SoundBank } from './sim/sounds/bank';
+import { SOUND, SOUNDS, type SoundId } from './sim/sounds/library';
+import { VOICE_BUDGET } from './sim/sounds/voices';
 import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
@@ -516,9 +528,11 @@ const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
 const skrotenOpen = () => isOpenAt(SKROTEN_HOURS, hourOf(dayClock));   // its hours, on the game's clock
+// the car just sold, for the engine and the door to switch off and shut on the next frame: selling forgets it as the last car
+let soldFrom: Car | null = null;
 const skroten = new Skroten({ game, player, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, openMenu, toast, atSkroten, liftAt: yard.workshop?.bay ?? null,
   modelId: c => vehicleVisuals.definition(meshed(c))?.id, carName, wallet,
-  sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); game.lastCar = null; removeCar(c); fleet.replaceSold(c, player); },
+  sellCar: c => { colony.hopOffCar(meshed(c)); actions.getOut(); soldFrom = game.lastCar; game.lastCar = null; removeCar(c); fleet.replaceSold(c, player); },
   openGarage: c => { if (garage.open(c)) flakeWarmer.warm(c.type, meshed(c).mesh); } });   // warmed on opening, so the first special paint tried on doesn't stall
 // its gate, shut outside its hours (src/game/skroten-gate.ts)
 const skrotenGate = new SkrotenGate({ get isOpen() { return skrotenOpen(); }, you: player, cars, inYard: (x, z) => inYard(yard, x, z) });
@@ -596,6 +610,54 @@ pauseWhenHidden(document, { open: () => { if (!mapOverlay.open && !inventoryScre
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 mount(AboutPanel, { target: $('pause-about'), props: { renderer: drawnWith, build: __BUILD__ } });
 $('menu').addEventListener('click', () => pause.open());
+
+// ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
+// the audio context is made by the first click once the game has started, which is Start's own: a browser lets sound begin
+// only from a gesture, and with sound off in the settings nothing is made at all
+const mixer = new Mixer(); mixer.master.volume = settings.get(SETTINGS.VOLUME);
+const soundBank = new SoundBank(SOUNDS);   // the sounds as the console's `sound` commands have changed them
+// The game's sound is playback, as a video's is: without it an iPhone's silent switch mutes the game (Safari 16.4+;
+// elsewhere audioSession isn't there, and nothing changes)
+const playbackContext = () => {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = 'playback';
+  return new AudioContext();
+};
+const sounds = new SoundPlayer({ sounds: soundBank.patches, mixer, makeContext: playbackContext, budget: coarse ? VOICE_BUDGET.PHONE : VOICE_BUDGET.DESKTOP, rnd: makeRnd(5800) });
+sounds.enabled = settings.get(SETTINGS.SOUND);
+registerSoundCommands(commands, soundBank, sounds);   // sound play click, sound set …, sound copy
+// the switch's own sound: switched on, it plays once sound is; switched off, sound goes once its clunk has been heard,
+// which a tap or a key press only starts at the click that turns it off. On again before then, and it stays on
+const TOGGLE_SOUND_MS = 150;   // the toggle-off clunk's length, with its release
+let soundOffTimer: ReturnType<typeof setTimeout> | undefined;   // the pending switch-off; a later change cancels it, so it can't cut that change's clunk
+settings.watch(SETTINGS.SOUND, on => {
+  clearTimeout(soundOffTimer);
+  if (on) { sounds.enabled = true; sounds.play(SOUND.TOGGLE_ON); return; }
+  soundOffTimer = setTimeout(() => { if (!settings.get(SETTINGS.SOUND)) sounds.enabled = false; }, TOGGLE_SOUND_MS);
+});
+settings.watch(SETTINGS.VOLUME, share => { mixer.master.volume = share; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) sounds.hush(); else sounds.wake(); });
+// A button clicks and a switch plucks, higher as it goes on than off; the touch pad's buttons, the game's controls held down,
+// make no sound. `pressed`: the mouse button has gone down on it and the browser's click is still to come, so a switch hasn't
+// changed yet, and a press anywhere on its label counts. At the click itself only the switch counts: a click on a label is
+// followed by the switch's own.
+const SWITCH = 'input[type=checkbox]';
+function soundAt(el: EventTarget | null, pressed: boolean): SoundId | null {
+  if (!(el instanceof Element) || el.closest('#pad')) return null;
+  const toggle = el.closest<HTMLInputElement>(SWITCH) ?? (pressed ? el.closest('label')?.querySelector<HTMLInputElement>(SWITCH) : null);
+  if (toggle) return toggle.disabled ? null : toggle.checked !== pressed ? SOUND.TOGGLE_ON : SOUND.TOGGLE_OFF;
+  return el.closest('button:not(:disabled)') ? SOUND.CLICK : null;
+}
+// With a mouse the sound comes as the button goes down, as a real switch's does: the browser's click comes when it is let go, a
+// tenth of a second later, which is heard as a delay. A tap and a key press sound on the browser's click, the first moment a
+// browser lets them.
+let soundedOnPress = false;   // the press already made its sound, so the browser's click for it stays quiet
+// the press on Start makes the audio context, so it is running by the time Start is let go; before that nothing is made
+document.addEventListener('pointerdown', e => { const sound = e.pointerType === 'mouse' && (game.started || e.target === $('go')) ? soundAt(e.target, true) : null; soundedOnPress = !!sound; if (!sound) return; sounds.unlock(); sounds.play(sound); });
+document.addEventListener('keydown', () => { soundedOnPress = false; });   // Enter or Space on a button gives a click with no press before it
+// a click anywhere also wakes a context the browser put to sleep (iOS, after a call). On document, so Start's own listener has
+// started the game first
+document.addEventListener('click', e => { if (!game.started) return; sounds.unlock(); const sound = soundedOnPress ? null : soundAt(e.target, false); if (sound) sounds.play(sound); });
 
 // ---------- inventory: I or the Bag plate pauses and shows what you own, to hold or stow (src/game/inventory-screen.svelte.ts, #713) ----------
 const inventoryScreen = new InventoryScreen({ root: $('inventory'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, items, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), inGarage });
@@ -730,10 +792,38 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
+// the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
+const engineSound = new EngineSound(sounds, mixer, groundAt, () => performance.now() / 1000);
+// The camera is the ears: a sound with a place is heard from its side of it, quieter with distance. ?place=off plays
+// them flat, to hear what a place adds, and ?place=hrtf as a head hears them (src/game/audio/place.ts).
+{ const place = new URLSearchParams(location.search).get('place'); sounds.placing = place === PlaceSetting.OFF || place === PlaceSetting.HRTF ? place : null; }
+const _look = new THREE.Vector3();
+// in the driver's seat (?lab=cockpit) the world is heard through the car's body
+loop.addFrameUpdate(() => { mixer.inside = game.inCar && !!cockpit?.inside; camera.getWorldDirection(_look); sounds.ears.set(camera.position.x, camera.position.y, camera.position.z, _look.x, _look.y, _look.z); });
+// The space the world's sounds are heard in: the nearest house on either side of you, left and right as the camera looks
+// (its view along the ground, so the driver's seat, off the car's middle, hears the same sides), a few times a second. ?space=off plays the mix dry, to hear what the houses add.
+mixer.space.enabled = new URLSearchParams(location.search).get('space') !== SpaceSetting.OFF;
+const wallsNow = { leftM: Infinity, rightM: Infinity }; let wallsIn = 0;
+const WALLS_EVERY_FRAMES = 10;
+loop.addFrameUpdate(() => {
+  if (--wallsIn > 0) return; wallsIn = WALLS_EVERY_FRAMES;
+  const at = game.inCar && game.pcar ? game.pcar : player, fx = _look.x, fz = _look.z, len = Math.hypot(fx, fz) || 1;
+  mixer.space.set(wallsBeside(buildings, at.x, at.z, fx / len, fz / len, SPACE_RANGE_M, wallsNow));
+});
+loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused, game.lastCar ?? soldFrom));
+// the driver's door, opened and shut as you get in and out (src/game/audio/door-sound.ts)
+const doorSound = new DoorSound(sounds, groundAt);
+loop.addFrameUpdate(() => { doorSound.update(game.inCar ? game.pcar : null, game.lastCar ?? soldFrom); soldFrom = null; });
+// its tyres squeal as they slide: a drift, a hard stop from speed, flooring it from a standstill (src/game/audio/tyre-sound.ts)
+// what the wheels slide on: the streetscape where it is (a sidewalk, a verge, a car park), else the road you are on, else grass
+const surfaceUnder = (x: number, z: number) => streetIndex?.laidWithAt(x, z) ?? roads.surfaceAt(x, z);
+const tyreSound = new TyreSound(sounds, groundAt, surfaceUnder, makeRnd(5802));   // own stream: it rolls during play
+loop.addFrameUpdate(() => tyreSound.update(game.inCar ? game.pcar : null, game.paused));
+
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get remotePlayers() { return net?.peers ?? 0; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get remotePlayers() { return net?.peers ?? 0; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
 })();
