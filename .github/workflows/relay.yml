@@ -40,8 +40,9 @@ jobs:
       # no install scripts: a dependency's could change wrangler before the next step runs it with the token. wrangler
       # deploy needs none (its esbuild binary is an optional dependency, not a download)
       - run: npm ci --ignore-scripts
-      # wrangler comes from the lockfile, so no third-party action sees the token
-      - run: npx wrangler deploy -c server/relay/wrangler.jsonc
+      # wrangler comes from the lockfile, so no third-party action sees the token. The site the relay serves comes from
+      # the repo's CNAME, the one place the domain is written
+      - run: npx wrangler deploy -c server/relay/wrangler.jsonc --var "SITE_ORIGIN:https://$(cat CNAME)"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

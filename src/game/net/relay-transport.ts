@@ -2,6 +2,8 @@
 // link is in one room on the relay (server/relay/), which passes each player's messages on to the rest. It works on
 // any network a web page works on, and the players don't see each other's addresses; the relay's owner does.
 // Page code: it uses a WebSocket, the page's address and its events.
+
+import { NetParam } from './connector-names';
 import {
   MAX_MESSAGE_BYTES,
   MAX_ROOM,
@@ -25,7 +27,7 @@ const WELCOME_MS = 10_000, // a relay that hasn't said who this player is by the
 const notice = (relay: URL) =>
   'Anyone with the link can join. The others never see your IP address; ' +
   (relay.href === new URL(RELAY_URL || 'ws://unset').href
-    ? 'the relay, on Mikael’s Cloudflare account, does, and passes on your position and car. The game stores none of it.'
+    ? 'the game’s relay server does, and passes on your position and car. It stores none of it.'
     : `the relay at ${relay.host}, which isn’t the game’s, does, and sees all you send.`);
 
 /** This player in a room on the relay. */
@@ -59,7 +61,7 @@ export class RelayRoom implements Transport {
       return Promise.reject(new Error('No relay is set up yet: add &relay=ws://localhost:8788 to the address.'));
     if (!room || !ROOM_ID.test(room)) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
-      query.set('room', room);
+      query.set(NetParam.ROOM, room);
       history.replaceState(history.state, '', '?' + query);
     }
     const ws = new WebSocket(relay.href.replace(/\/$/, '') + roomPath(__BUILD__, room)),
@@ -132,7 +134,7 @@ export class RelayRoom implements Transport {
  * addresses.
  */
 function relayFrom(query: URLSearchParams): URL | null {
-  const named = query.get('relay');
+  const named = query.get(NetParam.RELAY);
   if (named) {
     try {
       const url = new URL(named);
@@ -147,11 +149,11 @@ function relayFrom(query: URLSearchParams): URL | null {
 /** The link to send friends: this page with only what joining the room needs, and a relay only on this computer. */
 function linkTo(query: URLSearchParams, relay: URL) {
   const link = new URL(location.pathname, location.origin);
-  for (const key of ['lab', 'net', 'room']) {
+  for (const key of ['lab', NetParam.NET, NetParam.ROOM]) {
     const value = query.get(key);
     if (value) link.searchParams.set(key, value);
   }
-  if (LOCAL_HOST.test(relay.hostname)) link.searchParams.set('relay', relay.href);
+  if (LOCAL_HOST.test(relay.hostname)) link.searchParams.set(NetParam.RELAY, relay.href);
   return link.href;
 }
 

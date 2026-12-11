@@ -495,12 +495,13 @@ passes each player's messages on to the rest of the room and reads none of them;
 - **Who is who** comes from the relay: it gives each connection an id and sends every message on under the id of
   the connection it came in on, so a player can't speak as someone else. A message can still say anything, as over
   WebRTC, and the session checks it the same way.
-- **What a player gives away.** The others never see a player's address. The relay's owner does: it runs on Mikael's
+- **What a player gives away.** The others never see a player's address; the relay does. It runs on a personal
   Cloudflare account until the association has one of its own (#1289). It keeps nothing, and its logs are off
   (`server/relay/wrangler.jsonc`). The panel says so.
 - **Anyone with the link can join.** A room's id is 12 random letters, which nobody finds by guessing; a link passed
   on is the way in. Rooms take 16 players.
-- **Limits.** The relay takes pages from the game's own site and localhost only, and one address may open 20
+- **Limits.** The relay takes pages from the game's own site (the deploy gives it the repo's `CNAME`), this
+  computer and the home network only, and one address may open 20
   connections a minute. It closes a connection that sends a message over 128 kB, and drops messages past 100 a
   second (200 in a burst), closing the connection only after 1,000 dropped: a flood, not a busy moment. A script
   outside a browser can send any origin, so the limits are what hold.
