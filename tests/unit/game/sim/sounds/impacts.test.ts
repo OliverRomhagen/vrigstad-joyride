@@ -10,7 +10,6 @@ import {
   PART,
   personHardness,
   propHardness,
-  shatterShare,
 } from '#game/sim/sounds/impacts';
 import { GAME_INPUT, KIND, NOISE } from '#game/sim/sounds/kinds';
 import { BUS } from '#game/sim/sounds/patch';
@@ -31,15 +30,27 @@ describe('the impact recipe', () => {
     expect(Object.keys(thudOnly.modules).sort()).toEqual(
       [PART.THUD, PART.THUD_AMP, PART.THUD_BAND, PART.THUD_HARD, PART.THUD_LEVEL].sort(),
     );
-    expect(Object.keys(IMPACTS[IMPACT.CAR].modules)).toContain(PART.GLASS_LEVEL);
+    expect(Object.keys(IMPACTS[IMPACT.CAR_GLASS].modules)).toContain(PART.GLASS_SUM);
+    expect(Object.keys(IMPACTS[IMPACT.CAR].modules)).not.toContain(PART.GLASS_SUM); // no glass built for a crash that cracks none
     expect(Object.keys(IMPACTS[IMPACT.PERSON].modules)).not.toContain(PART.CRUNCH_LEVEL);
   });
 
-  it('lets the hit’s hardness set each layer it scales, and the glass cracking set the glass', () => {
-    const { modules } = IMPACTS[IMPACT.CAR];
-    for (const [name, m] of Object.entries(modules))
-      if (m.kind === KIND.INPUT)
-        expect(m.input, name).toBe(name === PART.GLASS_HARD ? GAME_INPUT.SHATTER : GAME_INPUT.IMPACT);
+  it('lets the hit’s hardness set the level of every layer it scales', () => {
+    for (const m of Object.values(IMPACTS[IMPACT.CAR_GLASS].modules))
+      if (m.kind === KIND.INPUT) expect(m.input).toBe(GAME_INPUT.IMPACT);
+  });
+
+  it('rings the clang’s tones at the plate’s ratios, rolled together, highest dying first', () => {
+    const { modules, variation = [] } = IMPACTS[IMPACT.CAR];
+    const tones = [PART.CLANG_1, PART.CLANG_2, PART.CLANG_3, PART.CLANG_4];
+    for (const tone of tones) expect(modules[tone]?.kind).toBe(KIND.OSCILLATOR);
+    const groups = variation.filter(v => tones.includes(v.module as (typeof tones)[number])).map(v => v.group);
+    expect(new Set(groups).size).toBe(1);
+    const releases = [PART.CLANG_1_AMP, PART.CLANG_2_AMP, PART.CLANG_3_AMP, PART.CLANG_4_AMP].map(a => {
+      const m = modules[a];
+      return m?.kind === KIND.ENVELOPE ? m.releaseS : 0;
+    });
+    expect([...releases].sort((a, b) => b - a)).toEqual(releases);
   });
 });
 
@@ -52,12 +63,6 @@ describe('how hard a hit sounds', () => {
     expect(personHardness(15 / 3.6)).toBeCloseTo(0); // the slowest car that knocks anyone over
     expect(personHardness(40)).toBe(1);
     expect(propHardness(10)).toBe(0.5);
-  });
-
-  it('breaks glass only when the hit cracked it, and then at least half as loud as it can', () => {
-    expect(shatterShare(1, false)).toBe(0);
-    expect(shatterShare(0.2, true)).toBe(0.5);
-    expect(shatterShare(0.9, true)).toBe(0.9);
   });
 });
 

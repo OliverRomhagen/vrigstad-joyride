@@ -5,14 +5,13 @@ import { IMPACT } from '#game/sim/sounds/impacts';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 
 function impactsOf(cars: { x: number; z: number; v: number }[] = []) {
-  const played: { id: string; hardness: number; shatter: number; at: WorldPoint }[] = [];
+  const played: { id: string; hardness: number; at: WorldPoint }[] = [];
   let nowS = 0;
   const player = {
     play(id: string, shares: Partial<Record<string, number>> = {}, at?: Readonly<WorldPoint>) {
       played.push({
         id,
         hardness: shares[GAME_INPUT.IMPACT] ?? -1,
-        shatter: shares[GAME_INPUT.SHATTER] ?? -1,
         at: { ...(at as WorldPoint) },
       });
       return null;
@@ -52,7 +51,7 @@ describe('ImpactSound', () => {
     sound.crash(car, null, 25);
     wait(1);
     sound.crash(car, null, 25, true);
-    expect(played.map(p => p.shatter)).toEqual([0, expect.closeTo(23 / 28)]);
+    expect(played.map(p => p.id)).toEqual(['crash', 'crash-glass']);
   });
 
   it('keeps a car scraping along a wall from crashing every step', () => {
