@@ -169,11 +169,15 @@ class StripBatch {
     this.mesh.geometry.setDrawRange(0, n * this.quads * 6);
     if (!n) return;
     const used = n * this.corners * 3;
-    for (const a of [this.position, this.colour]) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, used);
-      a.needsUpdate = true;
-    }
+    StripBatch.upload(this.position, used);
+    StripBatch.upload(this.colour, used);
+  }
+
+  /** Sends the first `used` numbers of `a` to the GPU: a function per attribute, not a loop over an array made every frame. */
+  private static upload(a: THREE.BufferAttribute, used: number) {
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, used);
+    a.needsUpdate = true;
   }
 }
 
