@@ -1,5 +1,5 @@
 // Generic shop signs for the buildings that hold a mapped business or service (#798). Pure: no three.js. Where a sign
-// goes is decided here; src/world/mesh/signs.ts draws it. The words are Swedish, generic and never a name or a brand
+// goes is decided here; src/game/render/signs.ts draws it. The words are Swedish, generic and never a name or a brand
 // from the data (docs/plans/style-and-tone.md): `Livs`, not the supermarket's chain.
 
 import { type BuildingShape, forEachBuilding, HOUSE_MIN_M2 } from '#world/buildings';
