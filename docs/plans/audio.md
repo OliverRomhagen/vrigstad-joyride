@@ -261,7 +261,7 @@ don't run one either. Each sound gets a few cheap numbers, most of which the map
 | Surroundings: the sound comes back off the nearest house on either side, later the farther the wall, quieter, duller, and from that side; nothing comes back in a field | The building outlines (`src/world/walls.ts`), asked a few times a second where you stand, as the camera sees you | Built: `src/game/audio/space.ts`, one stage for all the world's buses; the menus stay dry. `?space=off` plays without it, to compare |
 | Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Built: `src/game/audio/place.ts`. The camera is the ears, and a sound played at a place gets a panner. The engine of the car you drive is the first, from under its bonnet. `?place=off` plays everything flat, to compare, and `?place=hrtf` tries the head's panner. Other cars' engines are not built |
 | Distance: quieter, and duller as the air takes the highs | The same | Quieter is built, past the patch's `referenceM`: half at twice the distance. Duller is not: #1138 |
-| Inside or outside: a cabin muffles and adds its own resonance | The cockpit view, a safehouse | Not built |
+| Inside or outside: a cabin muffles and adds its own resonance | The cockpit view, a safehouse | The car's cabin is built: `src/game/audio/cabin.ts`, one stage ahead of the echoes. From the driver's seat the world is duller, a little quieter, and the body booms low, and the houses' echoes are fainter. A safehouse is not built |
 | Speed: wind and tyres rise with it; a car passing changes pitch | The cars' speeds | Wind and tyres are in the engine; the pitch change is not built |
 
 Left out on purpose: air temperature and humidity, which change very little; rain will matter once the weather
@@ -277,7 +277,11 @@ after the squeal. The speed sets its pitch, and in a burnout the spinning wheels
 tone: a squeal that wanders, as rubber does. It starts as the slide does and dies away as the tyres grip, so it holds
 no voice while they do. It is heard from the rear wheels. In water there is none.
 
-Not built: other cars' tyres, the surface under them (gravel and grass don't squeal), and skid marks to go with it.
+Only a hard top sings. What the rear wheels slide on picks the sound (`tyreGround`): asphalt, concrete and paving
+squeal; on gravel and dirt the slide is a low scrub and a spray of stones, its loudness stuttering as they give way;
+on grass it is a soft swish with no grain. A change of ground blends over a tenth of a second.
+
+Not built: other cars' tyres, and skid marks to go with them.
 
 ## Sound families
 
