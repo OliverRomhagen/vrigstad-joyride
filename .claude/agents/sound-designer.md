@@ -11,6 +11,8 @@ Sounds are patches: modules joined by wires, synthesized live (`docs/plans/audio
 
 You can't read GitHub. When the caller cites an issue, work from the text they pass you, and say when you had only the number.
 
+You can't run git either, so a commit or a branch name alone shows you nothing. If you can't see the change itself (a worktree path with the changed files, or the diff saved to a file), say so, name the folder you actually read, and don't treat a whole file as the diff.
+
 ## For each sound
 
 - **Trigger:** the game event or state, with its source (a sim event, a speed threshold, a key), and which of the ways it can happen it answers. Many moments look alike from one frame to the next: you leave a car by stepping out, by being sent back to Torget, busted or knocked out, and a door sound played on "no longer in a car" played on a respawn too. Name the path the sound belongs to, and the ones that stay silent.
