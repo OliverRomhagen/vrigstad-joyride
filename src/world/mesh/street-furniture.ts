@@ -15,9 +15,11 @@ export interface FurnitureModel {
   glass?: THREE.BufferGeometry;
 }
 
-// sRGB colours: painted steel, warm wood, park-bin green
+// sRGB colours: painted steel (benches, bins), warm wood, park-bin green; the street lamps are galvanised, below
 const POLE = 0x3b4442;
-const POLE_DARK = 0x2c3231;
+/** galvanised steel, a light matt grey: the street lamps' own colour, so POLE stays for the rest (#679) */
+const LAMP_STEEL = 0xaeb3b5;
+const LAMP_STEEL_DARK = 0x8a9092;
 const WOOD = 0x8a5a3a;
 const BENCH_METAL = 0x2e3233;
 const BIN = 0x2f4a3a;
@@ -63,8 +65,8 @@ function lamp(heightM: number, armM: number, headScale: number): FurnitureModel 
   const armY = heightM - 0.25;
   return {
     body: merge([
-      [cylinder(0.16, 0.18, 0.45, 8, 0), POLE_DARK], // foot
-      [cylinder(0.055, 0.1, heightM - 0.45, 8, 0.45, true), POLE],
+      [cylinder(0.16, 0.18, 0.45, 8, 0), LAMP_STEEL_DARK], // foot
+      [cylinder(0.055, 0.1, heightM - 0.45, 8, 0.45, true), LAMP_STEEL],
       [
         box(
           0.07,
@@ -75,11 +77,11 @@ function lamp(heightM: number, armM: number, headScale: number): FurnitureModel 
           (armM / 2) * Math.cos(armTiltRad),
           armTiltRad,
         ),
-        POLE,
+        LAMP_STEEL,
       ],
       [
         box(0.26 * headScale, 0.1 * headScale, 0.55 * headScale, 0, armY + Math.sin(-armTiltRad) * armM + 0.02, armM),
-        POLE_DARK,
+        LAMP_STEEL_DARK,
       ], // luminaire
     ]),
     glass: merge([
