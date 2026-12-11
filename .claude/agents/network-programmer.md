@@ -22,6 +22,12 @@ You can't read GitHub. When the caller cites an issue, work from the text they p
 - Never trust the client for anything that matters to other players (money, stars, positions that hit someone); agree validation with `security-engineer`.
 - Messages are versioned, so an old tab keeps working or is told to reload.
 - Determinism: the seeded `rnd()` streams must stay in step, so name every place that rolls.
+- **One message per player per tick.** The relay (`server/relay/`) is billed by the messages that come into a room,
+  not by their size, and passing them on is free (docs/multiplayer.md, "What it costs"). New state rides in the
+  player's (or the host's) existing message for that tick, never in a message of its own per thing. Check every
+  design and review against it, and give the messages per second per player it leads to beside the bytes.
+- A message meant for one player is addressed to them, not sent to the room: see the issue on newcomers' car lists
+  (#1302) until `Transport.send` takes a `to`.
 
 ## Boundaries
 
