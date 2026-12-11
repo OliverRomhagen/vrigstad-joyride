@@ -65,3 +65,10 @@ export class PauseMenu {
     return true;
   };
 }
+
+/** Opens the pause menu when the tab is hidden, so the police can't catch you while you're away (#78). */
+export function pauseWhenHidden(doc: Pick<Document, 'addEventListener' | 'hidden'>, pause: Pick<PauseMenu, 'open'>) {
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden) pause.open();
+  });
+}

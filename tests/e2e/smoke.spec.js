@@ -10,6 +10,10 @@ async function expectWebGL(page) {
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
 
+// Starts on the kiosk lucka's ring (KIOSK in src/game/places.ts: x -13, z 25.5 + counterZ 2.3, reached from 2.2 m), so the
+// kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
+const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
+
 const state = page => page.evaluate(() => window.__joyride.state());
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
 const frames = (page, n) =>
@@ -764,6 +768,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a tap on the map sets a waypoint, and Clear waypoint removes it (waypoints)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/');
+    await page.locator('#go').click();
+    await keysNow(page, [['keydown', 'KeyM']]);
+    const map = page.locator('[role="dialog"][aria-label="Map of Vrigstad"] canvas');
+    await expect(map).toHaveCount(1);
+    expect((await state(page)).waypoint).toBeNull();
+    await map.click();
+    expect((await state(page)).waypoint).not.toBeNull();
+    await page.getByRole('button', { name: 'Clear waypoint' }).click();
+    expect((await state(page)).waypoint).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
@@ -850,18 +870,15 @@ test.describe('game (index.html)', () => {
   test('cats are around, and the kiosk sells cat treats and food from its menu, for money', async ({
     page,
   }, testInfo) => {
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable while walking to the interaction
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto(KIOSK_LUCKA_URL);
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).cats).toBeGreaterThan(0); // Torget is built-up, so cats spawn at once
     expect(await state(page)).toMatchObject({ treats: 0, kr: 200 });
     await expect(page.locator('#kr')).toHaveText('200 riksdaler');
 
-    // With the camera as Start leaves it, the kiosk lucka is about 4.6 m to the player's left.
-    await page.keyboard.down('KeyA');
-    await expect.poll(async () => page.locator('#prompt').textContent(), { intervals: [50] }).toBe('EHandla i kiosken');
-    await page.keyboard.up('KeyA');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
 
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
@@ -1143,6 +1160,30 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('Bulten, the yard dog, chases you round Skroten with a star, and settles once it is gone', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&time=12&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    for (const line of ['go skroten', 'stars 1']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    const CHASE = 3; // DogMode.CHASE in src/game/yard-dog.ts, which a unit test pins to 3
+    await expect.poll(async () => (await state(page)).dog.mode).toBe(CHASE);
+    await page.screenshot({ path: testInfo.outputPath('game-yard-dog.png') });
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('stars 0');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).dog.mode).not.toBe(CHASE);
+    expect(errors).toEqual([]);
+  });
+
   test('Skroten buys the car you drive onto its ring', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.goto('/play/?dev');
@@ -1381,13 +1422,11 @@ test.describe('game with the pointer locked (faked)', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto(KIOSK_LUCKA_URL);
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
 
-    await page.keyboard.down('KeyA'); // the kiosk is to the left, as in the treats test
-    await expect.poll(async () => page.locator('#prompt').textContent(), { intervals: [50] }).toBe('EHandla i kiosken');
-    await page.keyboard.up('KeyA');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     expect(await isLocked(page)).toBe(false);
