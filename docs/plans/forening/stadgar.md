@@ -12,12 +12,11 @@ Föreningen har sitt säte i Sävsjö kommun.
 
 ## § 3 Ändamål
 
-Föreningen har till ändamål att främja kultur och lokalhistoria på den småländska landsbygden genom att skapa, bevara
-och göra fritt tillgängliga datorspel och andra digitala kulturverk som skildrar bygden, med början i spelet Vrigstad
-Joyride.
+Föreningen har till ändamål att främja datorspel som kulturform genom att skapa, ge ut och bevara datorspel och andra
+digitala kulturverk som är avgiftsfria för allmänheten, med början i spelet Vrigstad Joyride.
 
-Föreningen ska också sprida kunskap om spelutveckling, öppna kartdata och digitalt skapande, och ge fler
-möjlighet att delta i det arbetet.
+Föreningen ska också sprida kunskap om spelutveckling och digitalt skapande, och ge fler möjlighet att delta i det
+arbetet, inte minst på landsbygden.
 
 Föreningen är partipolitiskt och religiöst obunden och har inte till syfte att främja medlemmarnas eller enskilda personers
 ekonomiska intressen.

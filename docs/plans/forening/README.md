@@ -31,8 +31,9 @@ is published or collected until both are done.
    works.
 6. **The purpose** (§ 3 in the statutes). Tips, gifts and membership fees are always tax free for an ideell
    förening. The purpose matters for anything it later sells (Ko-fi perks, merch, a paid version): that income is
-   tax free only if Skatteverket counts the association as _allmännyttig_. The draft puts culture and local history
-   first and the game second, which is likelier to count than "making a game", and keeps Oliver's licence
+   tax free only if Skatteverket counts the association as _allmännyttig_. The draft makes games as a form of culture
+   the purpose, free for the public, which is likelier to count than "making a game"; it names Vrigstad Joyride
+   only as the first project, so later games needn't be about the area. It also keeps Oliver's licence
    royalty-free in mind: the association can't exist to earn money for one person. This is the question for the one hour
    with someone who knows Swedish association law, before the meeting, not after.
 

@@ -52,9 +52,9 @@ free game is what an ideell förening is for, with no registration fee and less 
 (a soundtrack, merch, a paid version), we can revisit it then.
 
 **The catch is _allmännyttig_.** An ideell förening's gifts and membership fees are always tax free, but anything it
-sells (Ko-fi perks, merch) is tax free only when Skatteverket counts it as allmännyttig: a purpose for the public good (culture counts), open to anyone, and most of its income actually spent on
-that purpose. "Making a free game" may not count on its own; "promoting Vrigstad's local culture and history, among
-other things through a free game" is likelier to. Write the statutes' purpose with that in mind, and make it the main
+sells (Ko-fi perks, merch) is tax free only when Skatteverket counts it as allmännyttig: a purpose for the public
+good (culture counts), open to anyone, and most of its income actually spent on that purpose. "Making a free game"
+may not count on its own; "promoting games as a form of culture, through games free for the public" is likelier to. Write the statutes' purpose with that in mind, and make it the main
 question for the lawyer. Moms: a gift with nothing in return is outside moms, but selling anything later may not be.
 
 To start one: three people hold a founding meeting (_konstituerande möte_) that adopts statutes (_stadgar_) and elects a
