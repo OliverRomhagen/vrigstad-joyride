@@ -48,7 +48,18 @@ exports = ["report"]
 
 [[ignoreExports]]
 file = "src/game/health.ts"
-exports = ["CRASH_MIN_MS", "CRASH_DMG_PER_MS", "HURT_MIN_MS", "HURT_HP_PER_MS", "RUN_OVER_MIN_MS", "RUN_OVER_HP_PER_MS", "SMOKE_AT", "BLACK_SMOKE_AT", "LIMP_AT", "CRACK_AT"]
+exports = [
+  "CRASH_MIN_MS",
+  "CRASH_DMG_PER_MS",
+  "HURT_MIN_MS",
+  "HURT_HP_PER_MS",
+  "RUN_OVER_MIN_MS",
+  "RUN_OVER_HP_PER_MS",
+  "SMOKE_AT",
+  "BLACK_SMOKE_AT",
+  "LIMP_AT",
+  "CRACK_AT",
+]
 
 [[ignoreExports]]
 file = "src/game/cats.ts"
@@ -70,12 +81,41 @@ patterns = ["src/world/**"]
 # The page modules in src/game/, which would otherwise fall into sim below. They are page code (see the last zone).
 [[boundaries.zones]]
 name = "page"
-patterns = ["src/game/main.ts", "src/game/hud.ts", "src/game/input.ts", "src/game/menu.ts", "src/game/pause-menu.ts", "src/game/loop.ts", "src/game/prompt.ts", "src/game/test-hook.ts", "src/game/capture-hook.ts", "src/game/devconsole.ts", "src/game/map-overlay.ts", "src/game/confetti.ts", "src/game/rapier-lab.ts", "src/game/coords-line.ts", "src/game/pickadoll.ts", "src/game/garage-hud.ts", "src/game/settings.svelte.ts", "src/game/panels.svelte.ts", "src/game/inventory-screen.svelte.ts", "src/game/ui/**", "src/game/settings-commands.ts", "src/game/url-commands.ts"]
+patterns = [
+  "src/game/main.ts",
+  "src/game/hud.ts",
+  "src/game/input.ts",
+  "src/game/menu.ts",
+  "src/game/pause-menu.ts",
+  "src/game/loop.ts",
+  "src/game/prompt.ts",
+  "src/game/test-hook.ts",
+  "src/game/capture-hook.ts",
+  "src/game/devconsole.ts",
+  "src/game/map-overlay.ts",
+  "src/game/confetti.ts",
+  "src/game/rapier-lab.ts",
+  "src/game/coords-line.ts",
+  "src/game/pickadoll.ts",
+  "src/game/garage-hud.ts",
+  "src/game/settings.svelte.ts",
+  "src/game/panels.svelte.ts",
+  "src/game/inventory-screen.svelte.ts",
+  "src/game/ui/**",
+  "src/game/settings-commands.ts",
+  "src/game/url-commands.ts",
+]
 
 [[boundaries.zones]]
 name = "render"
 # presentation/: overlays drawn over the whole page (the ISO 800 grain), which own their DOM layer.
 patterns = ["src/game/render/**", "src/game/presentation/**"]
+
+# The sound player (#580): the one place that makes Web Audio nodes, from the patches in src/game/sim/sounds/. Like
+# render, it reads the rules and never the page code.
+[[boundaries.zones]]
+name = "audio"
+patterns = ["src/game/audio/**"]
 
 # Game rules as plain data: everything else in src/game/, src/game/sim/ once #49 moves the rules there, so a new module is checked
 # from its first commit. A new page module goes in the page list above instead.
@@ -115,6 +155,10 @@ allow = ["sim", "world"]
 [[boundaries.rules]]
 from = "render"
 allow = ["render", "sim", "world", "world-mesh"]
+
+[[boundaries.rules]]
+from = "audio"
+allow = ["audio", "sim", "world"]
 
 [[boundaries.rules]]
 from = "wiki"
