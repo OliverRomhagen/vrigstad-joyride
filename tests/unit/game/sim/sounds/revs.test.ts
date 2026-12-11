@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import {
+  BOOST_PHASE,
+  BOOST_REVS,
+  BURNOUT_REVS,
+  boostShares,
   type Driving,
   engineShares,
+  followBurnout,
+  newBurnoutRevs,
   newEngineShares,
   newGearbox,
   newStartShares,
   START,
   startShares,
 } from '#game/sim/sounds/revs';
+import { TURBO_SPARK } from '#game/sim/sounds/tyres';
 
 // a car with a top speed of 30 m/s, so each of its three gears spans 10 m/s
 const at = (speedMs: number, more: Partial<Driving> = {}): Driving => ({
@@ -104,5 +111,42 @@ describe('startShares', () => {
     expect(startAt(CRANK_S + START.BLIP_DONE_S)?.throttle).toBeCloseTo(0, 6);
     expect(startAt(CRANK_S + START.STUMBLE_S)?.revs).toBeCloseTo(START.STUMBLE, 6);
     expect(startAt(CRANK_S + START.IDLE_S)).toBeNull();
+  });
+});
+
+describe('followBurnout', () => {
+  it('climbs to the spin’s revs at its own pace, and falls back faster once the wheels grip', () => {
+    const state = newBurnoutRevs();
+    expect(followBurnout(state, 1, 0.1)).toBeCloseTo(BURNOUT_REVS.RISE_PER_S * 0.1);
+    for (let i = 0; i < 20; i++) followBurnout(state, 1, 0.1);
+    expect(state.revs).toBeCloseTo(BURNOUT_REVS.FLOOR + BURNOUT_REVS.SPAN);
+    expect(followBurnout(state, 0, 0.1)).toBeCloseTo(BURNOUT_REVS.FLOOR + BURNOUT_REVS.SPAN - 0.25);
+    for (let i = 0; i < 10; i++) followBurnout(state, 0, 0.1);
+    expect(state.revs).toBe(0);
+  });
+});
+
+describe('boostShares', () => {
+  const driving = () => {
+    const out = newEngineShares();
+    out[GAME_INPUT.REVS] = 0.5;
+    out[GAME_INPUT.THROTTLE] = 0.4;
+    return out;
+  };
+
+  it('lifts the revs and opens the throttle while a boost runs, the orange spark’s more', () => {
+    const orange = boostShares(TURBO_SPARK.ORANGE, BOOST_PHASE.FIRING, driving());
+    const blue = boostShares(TURBO_SPARK.BLUE, BOOST_PHASE.FIRING, driving());
+    expect(orange[GAME_INPUT.REVS]).toBeCloseTo(0.5 + BOOST_REVS.LIFT);
+    expect(blue[GAME_INPUT.REVS]).toBeCloseTo(0.5 + BOOST_REVS.LIFT * BOOST_REVS.BLUE_SHARE);
+    expect(orange[GAME_INPUT.THROTTLE]).toBe(BOOST_REVS.ORANGE_THROTTLE);
+    expect(blue[GAME_INPUT.THROTTLE]).toBe(BOOST_REVS.BLUE_THROTTLE);
+  });
+
+  it('shuts the throttle with the revs still up as it crackles, and leaves the engine alone otherwise', () => {
+    const crackle = boostShares(TURBO_SPARK.ORANGE, BOOST_PHASE.CRACKLING, driving());
+    expect(crackle[GAME_INPUT.THROTTLE]).toBe(0);
+    expect(crackle[GAME_INPUT.REVS]).toBeGreaterThan(0.5);
+    expect(boostShares(TURBO_SPARK.ORANGE, BOOST_PHASE.NONE, driving())).toEqual(driving());
   });
 });

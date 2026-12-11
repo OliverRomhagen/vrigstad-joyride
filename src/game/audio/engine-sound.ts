@@ -3,20 +3,27 @@
 // below its idle until it catches, flares and settles (startRevs); getting out, it is switched off with a shudder. It
 // sounds from under the car's bonnet, so it is heard where the car is seen. It reads the car and never writes it, as
 // the drawing does. Other cars' engines are still to come.
-import type { Car } from '#game/cars';
+import { type Car, TURBO_S } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { ENGINE_BY_CAR, SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
 import {
+  BOOST_PHASE,
+  BOOST_REVS,
+  type BoostSpark,
+  boostShares,
   type Driving,
   type EngineShares,
   engineShares,
+  followBurnout,
+  newBurnoutRevs,
   newEngineShares,
   newGearbox,
   newStartShares,
   startShares,
 } from '#game/sim/sounds/revs';
+import { burnout, type Sliding, TURBO_SPARK } from '#game/sim/sounds/tyres';
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { Mixer } from './mixer.svelte';
 import type { WorldPoint } from './place';
@@ -36,12 +43,25 @@ export const KEY_TURNS_AFTER_S = 0.6;
  */
 export const CRANK_S = 0.8;
 
+/**
+ * a boost that ends with less than this left (s) ran out by itself, and crackles; one cut short by a wall or water,
+ * which empty it at once, doesn't. More than a frame's worth at the 15 frames a second the steps still keep up with
+ */
+const BOOST_RAN_OUT_S = 0.1;
+/** a boost that grows by more than this in a frame (s) was fired again, by another drift */
+const BOOST_REFIRED_S = 0.05;
+/** the longest a frame counts for in the burnout's rise and fall (s) */
+const MAX_DT_S = 0.1;
+
 /** the engine is this far ahead of the car's middle, and this far above the ground under it (m) */
 const ENGINE_AHEAD_M = 1.4;
 const ENGINE_UP_M = 0.7;
 
 /** What it reads of a car: what its engine is doing, and where it is. */
-type EngineCar = Pick<Car, 'type' | 'v' | 'thr' | 'dmg' | 'T' | 'mods' | 'limiterOff' | 'x' | 'z' | 'h'>;
+type EngineCar = Pick<
+  Car,
+  'type' | 'v' | 'thr' | 'brk' | 'wet' | 'boost' | 'dmg' | 'T' | 'mods' | 'limiterOff' | 'x' | 'z' | 'h'
+>;
 
 export class EngineSound {
   private car: EngineCar | null = null;
@@ -58,6 +78,15 @@ export class EngineSound {
   private readonly gearbox = newGearbox();
   private readonly shares = newEngineShares();
   private readonly start = newStartShares();
+  private readonly spin = newBurnoutRevs();
+  // what the burnout reads of the car: only the throttle, the brake, the speed and the water count
+  private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false, chargeS: 0 };
+  // the clock at the last frame, for the burnout's rise and fall; null before the first
+  private lastS: number | null = null;
+  // the boost: how much was left last frame, which spark fired it, and when its crackle ends, on `now`'s clock (s)
+  private lastBoost = 0;
+  private spark: BoostSpark = TURBO_SPARK.BLUE;
+  private crackleUntil = 0;
   // what the car is doing, filled in each frame rather than made anew
   private readonly driving: Driving = { speedMs: 0, topMs: 0, throttle: 0, damageShare: 0 };
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
@@ -100,6 +129,10 @@ export class EngineSound {
       this.retryIn = 0;
       this.turnedAt = null;
       this.keyAt = gotIn && running ? this.now() + KEY_TURNS_AFTER_S : null;
+      this.spin.revs = 0;
+      this.lastS = null;
+      this.lastBoost = running?.boost ?? 0;
+      this.crackleUntil = 0;
     }
     if (!running) return;
     const now = this.now();
@@ -118,6 +151,11 @@ export class EngineSound {
     driving.throttle = running.thr;
     driving.damageShare = running.dmg / DMG_MAX;
     const shares = engineShares(this.gearbox, driving, this.shares);
+    // held to a few frames' worth: the clock runs on while the key waits, and the burnout's revs mustn't jump
+    const dt = this.lastS === null ? 0 : Math.min(MAX_DT_S, Math.max(0, now - this.lastS));
+    this.lastS = now;
+    this.burning(running, dt, shares);
+    this.boosting(running, now, shares);
     if (this.turnedAt !== null) this.starting(now - this.turnedAt, running.thr !== 0, shares);
     const at = this.place(running);
     // a voice can be taken for a sound that matters more, or cut as sound is switched off: it is asked for again, now and then
@@ -128,6 +166,33 @@ export class EngineSound {
       this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares, at);
       this.retryIn = RETRY_FRAMES;
     }
+  }
+
+  // A burnout (#1182): the wheels spinning against the brake rev the engine, rising and falling at their own pace
+  private burning(car: EngineCar, dt: number, shares: EngineShares) {
+    const { sliding } = this;
+    sliding.speedMs = car.v;
+    sliding.throttle = car.thr;
+    sliding.braking = car.brk;
+    sliding.wet = car.wet;
+    const spin = burnout(sliding);
+    shares[GAME_INPUT.REVS] = Math.max(shares[GAME_INPUT.REVS], followBurnout(this.spin, spin, dt));
+    shares[GAME_INPUT.THROTTLE] = Math.max(shares[GAME_INPUT.THROTTLE], spin);
+  }
+
+  // The drift's mini-turbo (#1186): a kick as it fires, the engine lifted while it runs, and a crackle as it runs out
+  private boosting(car: EngineCar, now: number, shares: EngineShares) {
+    const { boost } = car;
+    // fired, or fired again before the last ran out: a new drift's boost replaces what was left of the old one
+    if (boost > 0 && (this.lastBoost <= 0 || boost > this.lastBoost + BOOST_REFIRED_S)) {
+      // the orange spark's boost lasts longer: its length as it fires says which it was
+      this.spark = boost > TURBO_S[0] ? TURBO_SPARK.ORANGE : TURBO_SPARK.BLUE;
+      this.player.play(SOUND.TURBO_KICK, { [GAME_INPUT.SPARK]: this.spark }, this.place(car));
+    } else if (boost <= 0 && this.lastBoost > 0 && this.lastBoost < BOOST_RAN_OUT_S)
+      this.crackleUntil = now + BOOST_REVS.CRACKLE_S;
+    this.lastBoost = boost;
+    const phase = boost > 0 ? BOOST_PHASE.FIRING : now < this.crackleUntil ? BOOST_PHASE.CRACKLING : BOOST_PHASE.NONE;
+    boostShares(this.spark, phase, shares);
   }
 
   /**
