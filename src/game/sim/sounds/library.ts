@@ -109,6 +109,8 @@ export const SOUND = {
   ENGINE_OFF: 'engine-off',
   /** a car hitting a wall or another car */
   CRASH: 'crash',
+  /** the same, when the hit cracks a car's glass */
+  CRASH_GLASS: 'crash-glass',
   /** a person knocked down by a car */
   KNOCK_DOWN: 'knock-down',
   /** street furniture and fence panels knocked over (the Rapier lab), by what they are made of */
@@ -151,6 +153,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_OFF]: engineOff,
   // hits, one family by what was hit (impacts.ts)
   [SOUND.CRASH]: IMPACTS[IMPACT.CAR],
+  [SOUND.CRASH_GLASS]: IMPACTS[IMPACT.CAR_GLASS],
   [SOUND.KNOCK_DOWN]: IMPACTS[IMPACT.PERSON],
   [SOUND.PROP_TIN]: IMPACTS[IMPACT.TIN],
   [SOUND.PROP_PLASTIC]: IMPACTS[IMPACT.PLASTIC],
@@ -162,6 +165,7 @@ export const SOUNDS = {
 /** Each impact's sound. */
 export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.CAR]: SOUND.CRASH,
+  [IMPACT.CAR_GLASS]: SOUND.CRASH_GLASS,
   [IMPACT.PERSON]: SOUND.KNOCK_DOWN,
   [IMPACT.TIN]: SOUND.PROP_TIN,
   [IMPACT.PLASTIC]: SOUND.PROP_PLASTIC,
