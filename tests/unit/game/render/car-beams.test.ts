@@ -49,10 +49,16 @@ describe('CarBeams (#979)', () => {
   it('frees its geometry, material and texture', () => {
     const scene = new THREE.Scene(),
       beams = new CarBeams({ scene, doc, groundAt: flat }),
-      freed = vi.fn();
-    meshOf(scene, 'car-beams:front').geometry.addEventListener('dispose', freed);
-    (meshOf(scene, 'car-beams:front').material as THREE.Material).addEventListener('dispose', freed);
+      freed = vi.fn(),
+      material = meshOf(scene, 'car-beams:front').material as THREE.MeshBasicMaterial;
+    for (const thing of [
+      meshOf(scene, 'car-beams:front').geometry,
+      meshOf(scene, 'car-beams:rear').geometry,
+      material,
+      material.map as THREE.Texture,
+    ])
+      thing.addEventListener('dispose', freed);
     beams.dispose();
-    expect(freed).toHaveBeenCalledTimes(2);
+    expect(freed).toHaveBeenCalledTimes(4);
   });
 });
