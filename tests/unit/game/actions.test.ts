@@ -44,6 +44,7 @@ function actions(
     menuOpen?: boolean;
     skroten?: boolean;
     owner?: boolean;
+    dog?: boolean;
     kr?: number;
   } = {},
 ) {
@@ -101,6 +102,8 @@ function actions(
     },
     nearOwner: () => !!o.owner,
     talkToOwner: () => void calls.push('owner'),
+    nearDog: () => !!o.dog,
+    petDog: () => void calls.push('dog'),
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
     inWater: () => false,
@@ -204,6 +207,13 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.game.inCar).toBe(false);
     expect(t.calls).toEqual(['owner']);
+  });
+
+  it('E on foot next to Bulten pets him, before talking to Plåt-Pelle or getting into a car', () => {
+    const t = actions({ cars: [parked()], owner: true, dog: true });
+    t.a.action();
+    expect(t.game.inCar).toBe(false);
+    expect(t.calls).toEqual(['dog']);
   });
 
   it("asks Plåt-Pelle his price for a car on Skroten's lot instead of stealing it", () => {
@@ -323,6 +333,14 @@ describe('enter and exit as commands', () => {
     t.a.action();
     expect(t.game.inCar).toBe(false);
     expect(t.ran).toEqual(['enter from input', 'exit from input']);
+  });
+
+  it('getting into a car stows what you hold, and you still own it', () => {
+    const t = actions({ cars: [parked()] });
+    t.game.inventory = { counts: { shovel: 1 }, held: 'shovel' };
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(t.game.inventory).toEqual({ counts: { shovel: 1 }, held: null });
   });
 
   it('E runs no command for what is not getting in or out of a car', () => {
