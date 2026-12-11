@@ -7,7 +7,7 @@
 import type { FurnitureKind } from '#world/furniture/definitions';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { HIT_MIN_MS } from '../ragdoll';
-import { CURVE, type Curve, FILTER, GAME_INPUT, KIND, KNOB, NOISE, type NoiseColour, WAVE } from './kinds';
+import { CURVE, type Curve, FILTER, GAME_INPUT, KIND, KNOB, type Knob, NOISE, type NoiseColour, WAVE } from './kinds';
 import { BUS, type Mix, type Module, OUT, type Patch, type Variation, type Wire } from './patch';
 
 /** A layer's level as the hit's hardness sets it: its envelope's depth at hardness 0 and at 1. */
@@ -48,142 +48,229 @@ export interface Impact {
   mix: Mix;
 }
 
-// one layer: its source through to a level an envelope opens, the hit's hardness setting how far
-function addLayer(
-  modules: Record<string, Module>,
-  wires: Wire[],
-  name: string,
-  source: string,
-  env: { delayS?: number; attackS: number; holdS?: number; releaseS: number },
-  depth: Depth | number,
-) {
-  const level = `${name}-level`,
-    amp = `${name}-amp`;
-  const fixed = typeof depth === 'number';
-  modules[level] = { kind: KIND.GAIN, gain: 0 };
-  modules[amp] = { kind: KIND.ENVELOPE, ...env, depth: fixed ? depth : depth.to };
-  wires.push({ from: source, to: level }, { from: amp, to: level, knob: KNOB.GAIN }, { from: level, to: OUT });
-  if (fixed) return;
-  const hard = `${name}-hard`;
-  modules[hard] = {
-    kind: KIND.INPUT,
-    input: GAME_INPUT.IMPACT,
-    toMin: depth.from,
-    toMax: depth.to,
-    curve: depth.curve ?? CURVE.LINEAR,
-    smoothS: 0,
-  };
-  wires.push({ from: hard, to: amp, knob: KNOB.DEPTH });
+/**
+ * The recipe's modules, by the name `sound set` types (`sound set crash crunch-band.q 2`): each written once, here. A
+ * member has only those of the layers it names.
+ */
+export const PART = {
+  THUD: 'thud',
+  THUD_BAND: 'thud-band',
+  THUD_LEVEL: 'thud-level',
+  THUD_AMP: 'thud-amp',
+  THUD_HARD: 'thud-hard',
+  /** the pink noise the chest, the crunch and the rattle share: one source, each through its own band */
+  PINK: 'pink',
+  CHEST_BAND: 'chest-band',
+  CHEST_LEVEL: 'chest-level',
+  CHEST_AMP: 'chest-amp',
+  CHEST_HARD: 'chest-hard',
+  BODY: 'body',
+  BODY_BEND: 'body-bend',
+  BODY_GRIT: 'body-grit',
+  BODY_LEVEL: 'body-level',
+  BODY_AMP: 'body-amp',
+  CRUNCH_BAND: 'crunch-band',
+  CRUNCH_BRIGHT: 'crunch-bright',
+  CRUNCH_GRIT: 'crunch-grit',
+  CRUMPLE: 'crumple',
+  CRUMPLE_LFO: 'crumple-lfo',
+  PANEL: 'panel',
+  CRUNCH_LEVEL: 'crunch-level',
+  CRUNCH_AMP: 'crunch-amp',
+  CRUNCH_HARD: 'crunch-hard',
+  RATTLE_BAND: 'rattle-band',
+  CLATTER: 'clatter',
+  CLATTER_LFO: 'clatter-lfo',
+  RATTLE_LEVEL: 'rattle-level',
+  RATTLE_AMP: 'rattle-amp',
+  RATTLE_HARD: 'rattle-hard',
+  SHARDS: 'shards',
+  GLASS_BAND: 'glass-band',
+  GLASS_HIGH: 'glass-high',
+  TINKLE: 'tinkle',
+  TINKLE_LFO: 'tinkle-lfo',
+  GLASS_LEVEL: 'glass-level',
+  GLASS_AMP: 'glass-amp',
+  GLASS_HARD: 'glass-hard',
+  BOING: 'boing',
+  BOING_BEND: 'boing-bend',
+  BOING_WOBBLE: 'boing-wobble',
+  BOING_LEVEL: 'boing-level',
+  BOING_AMP: 'boing-amp',
+} as const;
+type Part = (typeof PART)[keyof typeof PART];
+
+/** A layer's level, the envelope that opens it and, when the hit's hardness sets how far, the input that gives it. */
+interface Layer {
+  level: Part;
+  amp: Part;
+  hard?: Part;
 }
 
-// a gain swung between 0 and 1 by a square wave: a sound broken into pieces
-function addStutter(modules: Record<string, Module>, wires: Wire[], name: string, source: string, rateHz: number) {
-  modules[name] = { kind: KIND.GAIN, gain: 0.5 };
-  modules[`${name}-lfo`] = { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz, depth: 0.5 };
-  wires.push({ from: source, to: name }, { from: `${name}-lfo`, to: name, knob: KNOB.GAIN });
+const LAYER = {
+  THUD: { level: PART.THUD_LEVEL, amp: PART.THUD_AMP, hard: PART.THUD_HARD },
+  CHEST: { level: PART.CHEST_LEVEL, amp: PART.CHEST_AMP, hard: PART.CHEST_HARD },
+  BODY: { level: PART.BODY_LEVEL, amp: PART.BODY_AMP },
+  CRUNCH: { level: PART.CRUNCH_LEVEL, amp: PART.CRUNCH_AMP, hard: PART.CRUNCH_HARD },
+  RATTLE: { level: PART.RATTLE_LEVEL, amp: PART.RATTLE_AMP, hard: PART.RATTLE_HARD },
+  GLASS: { level: PART.GLASS_LEVEL, amp: PART.GLASS_AMP, hard: PART.GLASS_HARD },
+  BOING: { level: PART.BOING_LEVEL, amp: PART.BOING_AMP },
+} as const satisfies Record<string, Layer>;
+
+// The patch as the recipe builds it, a module and its wires at a time
+class Builder {
+  readonly modules: Partial<Record<Part, Module>> = {};
+  readonly wires: Wire<Part>[] = [];
+  readonly variation: Variation<Part>[] = [];
+
+  add(part: Part, mod: Module) {
+    this.modules[part] = mod;
+  }
+
+  wire(from: Part, to: Part | typeof OUT, knob?: Knob) {
+    this.wires.push(knob ? { from, to, knob } : { from, to });
+  }
+
+  vary(module: Part, knob: Knob, share: number) {
+    this.variation.push({ module, knob, share });
+  }
+
+  // one layer: its source through to a level an envelope opens, the hit's hardness setting how far, or a fixed depth
+  layer(
+    layer: Layer,
+    source: Part,
+    env: { delayS?: number; attackS: number; holdS?: number; releaseS: number },
+    depth: Depth | number,
+  ) {
+    const fixed = typeof depth === 'number';
+    this.add(layer.level, { kind: KIND.GAIN, gain: 0 });
+    this.add(layer.amp, { kind: KIND.ENVELOPE, ...env, depth: fixed ? depth : depth.to });
+    this.wire(source, layer.level);
+    this.wire(layer.amp, layer.level, KNOB.GAIN);
+    this.wire(layer.level, OUT);
+    if (fixed || !layer.hard) return;
+    this.add(layer.hard, {
+      kind: KIND.INPUT,
+      input: GAME_INPUT.IMPACT,
+      toMin: depth.from,
+      toMax: depth.to,
+      curve: depth.curve ?? CURVE.LINEAR,
+      smoothS: 0,
+    });
+    this.wire(layer.hard, layer.amp, KNOB.DEPTH);
+  }
+
+  // a gain swung between 0 and 1 by a square wave: a sound broken into pieces
+  stutter(gate: Part, lfo: Part, source: Part, rateHz: number) {
+    this.add(gate, { kind: KIND.GAIN, gain: 0.5 });
+    this.add(lfo, { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz, depth: 0.5 });
+    this.wire(source, gate);
+    this.wire(lfo, gate, KNOB.GAIN);
+  }
+
+  // the pink noise, made the first time a layer asks for it
+  pink(): Part {
+    this.modules[PART.PINK] ??= { kind: KIND.NOISE, colour: NOISE.PINK };
+    return PART.PINK;
+  }
 }
 
 /** The impact recipe: one member's patch, a one-shot placed where the hit was. */
 export function impact(i: Impact): Patch {
-  const modules: Record<string, Module> = {};
-  const wires: Wire[] = [];
-  const variation: Variation[] = [];
+  const b = new Builder();
 
   const { thud } = i;
-  modules.thud = { kind: KIND.NOISE, colour: thud.colour };
-  modules['thud-band'] = { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: thud.hz, q: thud.q };
-  wires.push({ from: 'thud', to: 'thud-band' });
-  addLayer(modules, wires, 'thud', 'thud-band', { attackS: 0.002, holdS: 0.015, releaseS: thud.releaseS }, thud.depth);
-  variation.push({ module: 'thud-band', knob: KNOB.CUTOFF_HZ, share: 0.12 });
-
-  // the pink noise the chest, the crunch and the rattle share: one source, each through its own band
-  const pink = () => {
-    modules.pink ??= { kind: KIND.NOISE, colour: NOISE.PINK };
-    return 'pink';
-  };
+  b.add(PART.THUD, { kind: KIND.NOISE, colour: thud.colour });
+  b.add(PART.THUD_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: thud.hz, q: thud.q });
+  b.wire(PART.THUD, PART.THUD_BAND);
+  b.layer(LAYER.THUD, PART.THUD_BAND, { attackS: 0.002, holdS: 0.015, releaseS: thud.releaseS }, thud.depth);
+  b.vary(PART.THUD_BAND, KNOB.CUTOFF_HZ, 0.12);
 
   if (i.chest) {
-    modules['chest-band'] = { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: i.chest.hz, q: 0.9 };
-    wires.push({ from: pink(), to: 'chest-band' });
-    addLayer(modules, wires, 'chest', 'chest-band', { attackS: 0.001, releaseS: 0.12 }, i.chest.depth);
+    b.add(PART.CHEST_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: i.chest.hz, q: 0.9 });
+    b.wire(b.pink(), PART.CHEST_BAND);
+    b.layer(LAYER.CHEST, PART.CHEST_BAND, { attackS: 0.001, releaseS: 0.12 }, i.chest.depth);
   }
 
   if (i.body) {
-    modules.body = { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: i.body.hz };
-    modules['body-bend'] = { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.05, depth: i.body.bendHz };
+    b.add(PART.BODY, { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, frequencyHz: i.body.hz });
+    b.add(PART.BODY_BEND, { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.05, depth: i.body.bendHz });
     // a little grit on the peak only, as the door's thunk has; and short: a low tone left to ring is a plop
-    modules['body-grit'] = { kind: KIND.SHAPER, drive: 0.08 };
-    wires.push({ from: 'body-bend', to: 'body', knob: KNOB.FREQUENCY_HZ }, { from: 'body', to: 'body-grit' });
-    addLayer(modules, wires, 'body', 'body-grit', { attackS: 0.002, holdS: 0.01, releaseS: 0.07 }, i.body.depth);
-    variation.push({ module: 'body', knob: KNOB.FREQUENCY_HZ, share: 0.1 });
+    b.add(PART.BODY_GRIT, { kind: KIND.SHAPER, drive: 0.08 });
+    b.wire(PART.BODY_BEND, PART.BODY, KNOB.FREQUENCY_HZ);
+    b.wire(PART.BODY, PART.BODY_GRIT);
+    b.layer(LAYER.BODY, PART.BODY_GRIT, { attackS: 0.002, holdS: 0.01, releaseS: 0.07 }, i.body.depth);
+    b.vary(PART.BODY, KNOB.FREQUENCY_HZ, 0.1);
   }
 
   if (i.crunch) {
     const { crunch } = i;
-    modules['crunch-band'] = { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: crunch.loHz, q: crunch.q };
-    modules['crunch-bright'] = {
+    b.add(PART.CRUNCH_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: crunch.loHz, q: crunch.q });
+    b.add(PART.CRUNCH_BRIGHT, {
       kind: KIND.INPUT,
       input: GAME_INPUT.IMPACT,
       toMin: crunch.loHz,
       toMax: crunch.hiHz,
       curve: CURVE.EXPONENTIAL,
       smoothS: 0,
-    };
-    wires.push({ from: pink(), to: 'crunch-band' }, { from: 'crunch-bright', to: 'crunch-band', knob: KNOB.CUTOFF_HZ });
-    let last = 'crunch-band';
+    });
+    b.wire(b.pink(), PART.CRUNCH_BAND);
+    b.wire(PART.CRUNCH_BRIGHT, PART.CRUNCH_BAND, KNOB.CUTOFF_HZ);
+    let last: Part = PART.CRUNCH_BAND;
     if (crunch.drive > 0) {
-      modules['crunch-grit'] = { kind: KIND.SHAPER, drive: crunch.drive };
-      wires.push({ from: last, to: 'crunch-grit' });
-      last = 'crunch-grit';
+      b.add(PART.CRUNCH_GRIT, { kind: KIND.SHAPER, drive: crunch.drive });
+      b.wire(last, PART.CRUNCH_GRIT);
+      last = PART.CRUNCH_GRIT;
     }
-    addStutter(modules, wires, 'crumple', last, 23);
-    last = 'crumple';
+    b.stutter(PART.CRUMPLE, PART.CRUMPLE_LFO, last, 23);
+    last = PART.CRUMPLE;
     if (crunch.ring) {
-      modules.panel = { kind: KIND.DELAY, timeS: crunch.ring.timeS, feedback: crunch.ring.feedback, mix: 0.4 };
-      wires.push({ from: last, to: 'panel' });
-      last = 'panel';
-      variation.push({ module: 'panel', knob: KNOB.TIME_S, share: 0.2 });
+      b.add(PART.PANEL, { kind: KIND.DELAY, timeS: crunch.ring.timeS, feedback: crunch.ring.feedback, mix: 0.4 });
+      b.wire(last, PART.PANEL);
+      last = PART.PANEL;
+      b.vary(PART.PANEL, KNOB.TIME_S, 0.2);
     }
-    addLayer(modules, wires, 'crunch', last, { attackS: 0.001, holdS: 0.02, releaseS: 0.15 }, crunch.depth);
-    variation.push({ module: 'crunch-band', knob: KNOB.Q, share: 0.15 });
+    b.layer(LAYER.CRUNCH, last, { attackS: 0.001, holdS: 0.02, releaseS: 0.15 }, crunch.depth);
+    b.vary(PART.CRUNCH_BAND, KNOB.Q, 0.15);
   }
 
   if (i.rattle) {
     const { rattle } = i;
-    modules['rattle-band'] = { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: rattle.hz, q: 0.8 };
-    wires.push({ from: pink(), to: 'rattle-band' });
-    addStutter(modules, wires, 'clatter', 'rattle-band', rattle.stutterHz);
+    b.add(PART.RATTLE_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: rattle.hz, q: 0.8 });
+    b.wire(b.pink(), PART.RATTLE_BAND);
+    b.stutter(PART.CLATTER, PART.CLATTER_LFO, PART.RATTLE_BAND, rattle.stutterHz);
     const env = { delayS: 0.06, attackS: 0.01, holdS: 0.05, releaseS: rattle.releaseS };
-    addLayer(modules, wires, 'rattle', 'clatter', env, rattle.depth);
-    variation.push({ module: 'clatter-lfo', knob: KNOB.RATE_HZ, share: 0.25 });
+    b.layer(LAYER.RATTLE, PART.CLATTER, env, rattle.depth);
+    b.vary(PART.CLATTER_LFO, KNOB.RATE_HZ, 0.25);
   }
 
   if (i.glass) {
     // two bands of white noise, the shards' high ring, broken into a tinkle; a hair after the hit, as glass gives last
-    modules.shards = { kind: KIND.NOISE, colour: NOISE.WHITE };
-    modules['glass-band'] = { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 4200, q: 2 };
-    modules['glass-high'] = { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 6500, q: 3 };
-    wires.push({ from: 'shards', to: 'glass-band' }, { from: 'shards', to: 'glass-high' });
-    addStutter(modules, wires, 'tinkle', 'glass-band', 31);
-    wires.push({ from: 'glass-high', to: 'tinkle' });
-    addLayer(modules, wires, 'glass', 'tinkle', { delayS: 0.025, attackS: 0.001, releaseS: 0.22 }, i.glass.depth);
-    variation.push({ module: 'glass-band', knob: KNOB.CUTOFF_HZ, share: 0.1 });
+    b.add(PART.SHARDS, { kind: KIND.NOISE, colour: NOISE.WHITE });
+    b.add(PART.GLASS_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 4200, q: 2 });
+    b.add(PART.GLASS_HIGH, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 6500, q: 3 });
+    b.wire(PART.SHARDS, PART.GLASS_BAND);
+    b.wire(PART.SHARDS, PART.GLASS_HIGH);
+    b.stutter(PART.TINKLE, PART.TINKLE_LFO, PART.GLASS_BAND, 31);
+    b.wire(PART.GLASS_HIGH, PART.TINKLE);
+    b.layer(LAYER.GLASS, PART.TINKLE, { delayS: 0.025, attackS: 0.001, releaseS: 0.22 }, i.glass.depth);
+    b.vary(PART.GLASS_BAND, KNOB.CUTOFF_HZ, 0.1);
   }
 
   if (i.boing) {
     const { boing } = i;
-    modules.boing = { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: boing.hz };
-    modules['boing-bend'] = { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.15, depth: boing.bendHz };
-    modules['boing-wobble'] = { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 14, depth: 35 };
-    wires.push(
-      { from: 'boing-bend', to: 'boing', knob: KNOB.FREQUENCY_HZ },
-      { from: 'boing-wobble', to: 'boing', knob: KNOB.FREQUENCY_HZ },
-    );
-    addLayer(modules, wires, 'boing', 'boing', { attackS: 0.003, releaseS: 0.25 }, boing.depth);
-    variation.push({ module: 'boing', knob: KNOB.FREQUENCY_HZ, share: 0.15 });
+    b.add(PART.BOING, { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: boing.hz });
+    b.add(PART.BOING_BEND, { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.15, depth: boing.bendHz });
+    b.add(PART.BOING_WOBBLE, { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 14, depth: 35 });
+    b.wire(PART.BOING_BEND, PART.BOING, KNOB.FREQUENCY_HZ);
+    b.wire(PART.BOING_WOBBLE, PART.BOING, KNOB.FREQUENCY_HZ);
+    b.layer(LAYER.BOING, PART.BOING, { attackS: 0.003, releaseS: 0.25 }, boing.depth);
+    b.vary(PART.BOING, KNOB.FREQUENCY_HZ, 0.15);
   }
 
-  return { modules, wires, isLoop: false, variation, mix: i.mix };
+  const { modules, wires, variation } = b;
+  // the parts a member doesn't name are left out: the patch's modules are the ones it added
+  return { modules: modules as Record<Part, Module>, wires, isLoop: false, variation, mix: i.mix };
 }
 
 // The props' mix: quieter and closer than a car's crash. Many may fall at once as a car ploughs through a row, so few

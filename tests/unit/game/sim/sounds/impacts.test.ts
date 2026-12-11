@@ -7,6 +7,7 @@ import {
   IMPACT,
   IMPACTS,
   impact,
+  PART,
   personHardness,
   propHardness,
 } from '#game/sim/sounds/impacts';
@@ -26,9 +27,11 @@ describe('the impact recipe', () => {
   it('leaves out the layers a member doesn’t name', () => {
     const thud = { hz: 100, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.5, to: 1 } };
     const thudOnly = impact({ thud, mix: MIX });
-    expect(Object.keys(thudOnly.modules).sort()).toEqual(['thud', 'thud-amp', 'thud-band', 'thud-hard', 'thud-level']);
-    expect(Object.keys(IMPACTS[IMPACT.CAR].modules)).toContain('glass-level');
-    expect(Object.keys(IMPACTS[IMPACT.PERSON].modules).some(m => m.startsWith('crunch'))).toBe(false);
+    expect(Object.keys(thudOnly.modules).sort()).toEqual(
+      [PART.THUD, PART.THUD_AMP, PART.THUD_BAND, PART.THUD_HARD, PART.THUD_LEVEL].sort(),
+    );
+    expect(Object.keys(IMPACTS[IMPACT.CAR].modules)).toContain(PART.GLASS_LEVEL);
+    expect(Object.keys(IMPACTS[IMPACT.PERSON].modules)).not.toContain(PART.CRUNCH_LEVEL);
   });
 
   it('lets the hit’s hardness set each layer it scales', () => {
