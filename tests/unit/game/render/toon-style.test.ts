@@ -699,7 +699,7 @@ test("with the ink pass, an inked mesh's geometry gets its ink edges baked in, i
   expect(body.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
 });
 
-test('with the ink pass, nothing is baked while the ink is not drawn, and a mesh is baked once it is back', () => {
+test('with the ink pass, nothing is baked on a frame the pass does not draw, and a mesh is baked once it does', () => {
   const inked = () => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
     mesh.userData[INK_FLAG] = true;
@@ -731,6 +731,13 @@ test('with the ink pass, nothing is baked while the ink is not drawn, and a mesh
   broken.render(world, camera); // the pass is given up on its first frame, before the walk would bake
   expect(later.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
   warn.mockRestore();
+
+  // a camera the pass isn't made for (only a perspective one is) draws plainly, and bakes nothing
+  const flat = inked(),
+    overhead = new THREE.Scene();
+  overhead.add(flat);
+  screenInkStyle({ render: () => {} }).style.render(overhead, new THREE.OrthographicCamera());
+  expect(flat.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
 });
 
 test('with the ink pass, the frame is drawn through it, and by the renderer while outlines are off', () => {

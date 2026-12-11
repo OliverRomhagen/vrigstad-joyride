@@ -174,15 +174,17 @@ export class ToonStyle {
   // failing every frame. The meshes have no lines to fall back on, as they were left out for the pass. A shader that
   // fails on the GPU doesn't throw (three logs it and skips the draw), so this doesn't catch that
   private screenInkFailed = false;
+  // whether this frame is drawn through the pass, set before the walk: only then are the inked meshes' edges baked
+  private drawsScreenInk = false;
   private readonly inkKinds = new WeakMap<THREE.Mesh, InkKind>();
   // geometries bakeInkEdges turned down (morph targets, per-instance attributes), so each is judged once, not every frame
   private readonly unbakeableInk = new WeakSet<THREE.BufferGeometry>();
   /**
    * Writes what the ink pass reads off a drawn object: whether it covers what's behind it and its kind of ink; and bakes
    * an inked mesh's ink edges into its geometry (bakeInkEdges), before the geometry is first drawn with ink. Checked
-   * every frame, as a car's body is given a new geometry when it's resprayed. Not baked while the ink isn't drawn (the
-   * Outlines setting off, or the pass given up), as the edges cost memory and a shader build; a mesh that shows then
-   * is baked on the first frame the ink is back. A geometry shared by a mesh with no floor and one with
+   * every frame, as a car's body is given a new geometry when it's resprayed. Not baked on a frame the pass doesn't draw
+   * (the Outlines setting off, the pass given up, or a camera it isn't made for), as the edges cost memory and a shader
+   * build; a mesh that shows then is baked on the first frame the pass draws again. A geometry shared by a mesh with no floor and one with
    * gets the edges of whichever is drawn first.
    */
   private markForScreenInk(object: THREE.Object3D, flagged: boolean) {
@@ -200,7 +202,7 @@ export class ToonStyle {
       }
     }
     object.userData[INK_KIND_KEY] = kind;
-    if (kind !== InkKind.NONE && this.inkOn && !this.screenInkFailed) {
+    if (kind !== InkKind.NONE && this.drawsScreenInk) {
       const { geometry, material } = object as THREE.Mesh;
       if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || this.unbakeableInk.has(geometry)) return;
       if (!bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })) {
@@ -333,6 +335,7 @@ export class ToonStyle {
       scene.matrixWorldAutoUpdate = false;
       // the pass first, so a pass that fails to build is given up before the walk would bake for it
       const screenInk = this.inkOn ? this.screenInkFor(scene, camera) : null;
+      this.drawsScreenInk = screenInk !== null;
       this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
       if (!screenInk || !this.drewScreenInk(screenInk)) this.renderer.render(scene, camera);
     } finally {
