@@ -191,7 +191,8 @@ export class GameLoop {
   /**
    * How high the ground under the player is drawn this frame (m): sunk when wading, and lowered by an emote such as
    * sitting, but without what you stand on, a hop, the walk's bob or an emote's lift. An eye placed on it, lifted as
-   * the camera is (CameraRig.lift), moves with the body you see without jumping onto a car's roof; in a car, the ground.
+   * the camera is (CameraRig.lift), moves with the body you see without jumping onto a car's roof; in a car, the ground
+   * under the car.
    */
   get playerGroundY() {
     return this.groundY;
@@ -412,7 +413,7 @@ export class GameLoop {
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.floor = focus.y = 0;
-      this.groundY = g.groundAt(player.x, player.z);
+      this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
     } else {
       this.smoothing.between(player, alpha, at);
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
