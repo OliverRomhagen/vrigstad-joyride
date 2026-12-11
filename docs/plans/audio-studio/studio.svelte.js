@@ -63,6 +63,9 @@ const START_INPUTS = {
 };
 /** the pretend car of Drive: how fast it gains and loses speed (share of top speed per second) */
 export const DRIVE = { ACCEL: 0.16, COAST: 0.05, GEARS: 3, TOP_KMH: 160 };
+/** the drive's pedals, held on screen or with W, S and D */
+export const PEDAL = { GAS: 'gas', BRAKE: 'brake', SLIDE: 'slide' };
+const noPedals = () => ({ [PEDAL.GAS]: false, [PEDAL.BRAKE]: false, [PEDAL.SLIDE]: false });
 /**
  * Drive's slide: how fast the tyres break loose and grip again (per second), and how long a held slide takes to charge
  * the mini-turbo to its orange spark (s); the blue spark comes at half of it
@@ -283,7 +286,7 @@ export class Studio {
   /** the patch the voice plays, as it was started or last followed: a playing loop moves to match each edit from it */
   #voicePatch = null;
   /** the Drive buttons and keys held down */
-  pedals = $state({ gas: false, brake: false, slide: false });
+  pedals = $state(noPedals());
   /** what Drive's tyres slide on */
   ground = $state(TyreGround.HARD);
   #repeatTimer = 0;
@@ -458,6 +461,7 @@ export class Studio {
   #startDrag() {
     if (this.#dragging) return;
     this.#dragging = true;
+    this.rig.dragging = true;
     this.remember();
     this.closeTakes(); // takes were rolled from the sound before the drag
   }
@@ -502,6 +506,12 @@ export class Studio {
 
   /** after any change to the patch: old copied code is out of date, and a playing loop takes the change */
   edited(status) {
+    // no drag calls this: one still on missed its release (a slider let go where it began fires no change), and the
+    // rig would hold every sound it must start again until the next drag ends
+    if (this.#dragging) {
+      this.#dragging = false;
+      this.rig.released();
+    }
     if (status !== undefined) this.status = status;
     this.copied = false;
     this.copyText = '';
@@ -649,6 +659,7 @@ export class Studio {
       $state.snapshot(this.inputs),
     );
     if (patch.isLoop) voice.stop(this.player.ctx.currentTime + LOOP_TAKE_S);
+    this.#takeVoices.push(voice); // so the next take, or Stop, cuts it
     this.takePicked = i;
     this.status = `Take ${i + 1}. Keep makes it the sound; each play still varies around it.`;
   }
@@ -1191,6 +1202,7 @@ export class Studio {
   /** after a slider is let go: a loop that couldn't follow starts again, a one-shot plays */
   released() {
     this.#dragging = false;
+    this.rig.released();
     if (this.#pendingRestart && this.looping) this.restart();
     this.#pendingRestart = false;
     this.audition();
@@ -1383,7 +1395,7 @@ export class Studio {
   setDriving(on) {
     this.setRig(false);
     this.driving = on;
-    this.pedals = { gas: false, brake: false, slide: false };
+    this.pedals = noPedals();
     this.#lastFrame = 0;
     if (!on) return;
     if (this.patch.isLoop && !this.looping) this.togglePlay();
@@ -1426,9 +1438,9 @@ export class Studio {
     const dt = Math.min(0.1, (now - (this.#lastFrame || now)) / 1000);
     this.#lastFrame = now;
     const i = this.inputs;
-    i.throttle += ((this.pedals.gas ? 1 : 0) - i.throttle) * Math.min(1, dt * 8);
+    i.throttle += ((this.pedals[PEDAL.GAS] ? 1 : 0) - i.throttle) * Math.min(1, dt * 8);
     const pull = i.throttle * DRIVE.ACCEL * (1 - i.speed) * (1.2 - i.speed);
-    const drag = (DRIVE.COAST + (this.pedals.brake ? 0.6 : 0)) * i.speed;
+    const drag = (DRIVE.COAST + (this.pedals[PEDAL.BRAKE] ? 0.6 : 0)) * i.speed;
     i.speed = Math.max(0, Math.min(1, i.speed + (pull - drag) * dt));
     // revs climb with speed inside a gear and drop at each change; at a standstill the throttle revs it
     const geared = i.speed * DRIVE.GEARS;
@@ -1437,7 +1449,7 @@ export class Studio {
     i.revs = i.speed < 0.02 ? 0.15 + i.throttle * 0.35 : gear === 0 ? 0.15 + 0.85 * within : 0.35 + 0.65 * within;
     this.gear = gear + 1;
     // a held slide breaks the tyres loose and charges the mini-turbo, which sparks blue, then orange
-    const sliding = this.pedals.slide;
+    const sliding = this.pedals[PEDAL.SLIDE];
     i.skid += ((sliding ? 1 : 0) - i.skid) * Math.min(1, dt * SLIDE.GRIP_PER_S);
     i.charge = sliding ? Math.min(1, i.charge + dt / SLIDE.CHARGE_S) : 0;
     i.spark = i.charge >= 1 ? 1 : i.charge >= SLIDE.BLUE_AT ? SLIDE.BLUE : 0;

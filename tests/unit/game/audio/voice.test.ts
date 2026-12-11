@@ -361,12 +361,16 @@ describe('Voice.setChoice and setLevel', () => {
     expect(hum.modules.tone).toMatchObject({ wave: WAVE.SAW }); // the patch itself is the bank's to change
   });
 
-  it('writes a filter’s q again in the new type’s unit', () => {
+  it('writes a filter’s q again in the new type’s unit, at once with the type', () => {
     const { ctx, voice } = playing();
     const [load] = ctx.of('filter');
     expect(voice.setChoice('load', 'type', FILTER.BANDPASS)).toBe(true);
     expect(load.type).toBe('bandpass');
-    expect(load.Q.scheduled).toEqual([['setTargetAtTime', 2, 2, 0.015]]); // a band-pass's q as it is
+    // a band-pass's q as it is, with no glide in which the old unit's q is read in the new one
+    expect(load.Q.scheduled).toEqual([
+      ['cancelScheduledValues', 2],
+      ['setValueAtTime', 2, 2],
+    ]);
   });
 
   it('moves where an input lands when it reads another value from the game', () => {
