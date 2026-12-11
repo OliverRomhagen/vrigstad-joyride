@@ -9,6 +9,7 @@ import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { ENGINE_BY_CAR, SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
 import {
+  type Driving,
   type EngineShares,
   engineShares,
   newEngineShares,
@@ -57,6 +58,8 @@ export class EngineSound {
   private readonly gearbox = newGearbox();
   private readonly shares = newEngineShares();
   private readonly start = newStartShares();
+  // what the car is doing, filled in each frame rather than made anew
+  private readonly driving: Driving = { speedMs: 0, topMs: 0, throttle: 0, damageShare: 0 };
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
@@ -109,11 +112,12 @@ export class EngineSound {
       }
       this.keyAt = null;
     }
-    const shares = engineShares(
-      this.gearbox,
-      { speedMs: running.v, topMs: topSpeedOf(running), throttle: running.thr, damageShare: running.dmg / DMG_MAX },
-      this.shares,
-    );
+    const { driving } = this;
+    driving.speedMs = running.v;
+    driving.topMs = topSpeedOf(running);
+    driving.throttle = running.thr;
+    driving.damageShare = running.dmg / DMG_MAX;
+    const shares = engineShares(this.gearbox, driving, this.shares);
     if (this.turnedAt !== null) this.starting(now - this.turnedAt, running.thr !== 0, shares);
     const at = this.place(running);
     // a voice can be taken for a sound that matters more, or cut as sound is switched off: it is asked for again, now and then
@@ -124,6 +128,16 @@ export class EngineSound {
       this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares, at);
       this.retryIn = RETRY_FRAMES;
     }
+  }
+
+  /**
+   * Plays the running engine again from its sound as it is now: for a change a playing voice can't follow (the studio
+   * edits it). The car stays driven, so no key turns and no starter cranks; the next update asks for the new voice.
+   */
+  restart() {
+    this.voice?.cut();
+    this.voice = null;
+    this.retryIn = 0;
   }
 
   // whether the engine runs by itself: the key was turned and the starter let go, or the throttle started it. One that

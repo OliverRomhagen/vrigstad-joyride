@@ -110,6 +110,18 @@ describe('EngineSound', () => {
     expect(player.started.at(-1)?.id).toBe('engine-off');
   });
 
+  it('plays the running engine again on restart, with no key and no starter', () => {
+    const { player, start, engine } = engineOf();
+    const volvo = car('volvo');
+    start(volvo);
+    const [first] = loops(player.started);
+    engine.restart();
+    expect(first.stopped).toBe(true);
+    engine.update(volvo, false);
+    expect(player.started.map(v => v.id)).toEqual(['engine-start', 'engine-volvo', 'engine-volvo']);
+    expect(player.started[2].shares[0][GAME_INPUT.STARTER] ?? 0).toBe(0);
+  });
+
   it('switches nothing off when you leave the car by being sent back to Torget, busted or knocked out', () => {
     const { player, start, engine } = engineOf();
     const volvo = car('volvo');

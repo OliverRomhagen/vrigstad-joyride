@@ -13,7 +13,8 @@ import OctagonMinus from '@lucide/svelte/icons/octagon-minus';
 import Waves from '@lucide/svelte/icons/waves';
 import { GUIDE_PART } from '../guide.js';
 import { GAME_INPUT } from '../kinds.js';
-import { DRIVE, DRIVEN_INPUTS, GROUND_INPUT } from '../studio.svelte.js';
+import { RIG_KEY } from '../rig.svelte.js';
+import { DRIVE, DRIVEN_INPUTS, GROUND_INPUT, PEDAL } from '../studio.svelte.js';
 import Rig from './Rig.svelte';
 import Strip from './Strip.svelte';
 
@@ -40,11 +41,11 @@ const hold = name => e => {
 const free = name => () => studio.rig.key(name, false);
 /** the rig's touch keys: on a phone they are the only way to drive it */
 const RIG_PADS = [
-  { name: 'left', label: 'Left', icon: ChevronLeft },
-  { name: 'right', label: 'Right', icon: ChevronRight },
-  { name: 'up', label: 'Gas', icon: Gauge, primary: true },
-  { name: 'down', label: 'Reverse', icon: ArrowDown },
-  { name: 'brake', label: 'Brake', icon: OctagonMinus },
+  { name: RIG_KEY.LEFT, label: 'Left', icon: ChevronLeft },
+  { name: RIG_KEY.RIGHT, label: 'Right', icon: ChevronRight },
+  { name: RIG_KEY.UP, label: 'Gas', icon: Gauge, primary: true },
+  { name: RIG_KEY.DOWN, label: 'Reverse', icon: ArrowDown },
+  { name: RIG_KEY.BRAKE, label: 'Brake', icon: OctagonMinus },
 ];
 /** the patch slides its tyres, and reads which ground they are on */
 let slides = $derived(studio.usedInputs.includes(GAME_INPUT.SKID));
@@ -133,30 +134,30 @@ let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.used
     {:else if studio.driving}
       <div class="drive">
         <button
-          class={['btn primary', { held: studio.pedals.gas }]}
+          class={['btn primary', { held: studio.pedals[PEDAL.GAS] }]}
           type="button"
-          onpointerdown={press('gas')}
-          onpointerup={lift('gas')}
-          onpointercancel={lift('gas')}
+          onpointerdown={press(PEDAL.GAS)}
+          onpointerup={lift(PEDAL.GAS)}
+          onpointercancel={lift(PEDAL.GAS)}
         >
           <Gauge />Hold to drive
         </button>
         <button
-          class={['btn', { held: studio.pedals.brake }]}
+          class={['btn', { held: studio.pedals[PEDAL.BRAKE] }]}
           type="button"
-          onpointerdown={press('brake')}
-          onpointerup={lift('brake')}
-          onpointercancel={lift('brake')}
+          onpointerdown={press(PEDAL.BRAKE)}
+          onpointerup={lift(PEDAL.BRAKE)}
+          onpointercancel={lift(PEDAL.BRAKE)}
         >
           <OctagonMinus />Brake
         </button>
         {#if slides}
           <button
-            class={['btn', { held: studio.pedals.slide }]}
+            class={['btn', { held: studio.pedals[PEDAL.SLIDE] }]}
             type="button"
-            onpointerdown={press('slide')}
-            onpointerup={lift('slide')}
-            onpointercancel={lift('slide')}
+            onpointerdown={press(PEDAL.SLIDE)}
+            onpointerup={lift(PEDAL.SLIDE)}
+            onpointercancel={lift(PEDAL.SLIDE)}
           >
             <Waves />Slide
           </button>
