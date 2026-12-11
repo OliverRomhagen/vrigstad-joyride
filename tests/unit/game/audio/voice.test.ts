@@ -316,6 +316,25 @@ describe('Voice.setKnob', () => {
     expect(voice.setKnob('ghost', KNOB.GAIN, 1)).toBe(false);
     expect(voice.setKnob('tone', KNOB.CUTOFF_HZ, 1)).toBe(false);
   });
+
+  it('oversamples grit only while its drive bends the sound, as the knob turns too', () => {
+    const gritty = definePatch({
+      modules: { hiss: { kind: KIND.NOISE }, grit: { kind: KIND.SHAPER, drive: 0 } },
+      wires: [
+        { from: 'hiss', to: 'grit' },
+        { from: 'grit', to: OUT },
+      ],
+      isLoop: true,
+      mix: FLAT,
+    });
+    const { ctx, voice } = voiceOf(gritty);
+    const [shaper] = ctx.of('shaper');
+    expect(shaper.oversample).toBe('');
+    expect(voice.setKnob('grit', KNOB.DRIVE, 0.5)).toBe(true);
+    expect(shaper.oversample).toBe('4x');
+    voice.setKnob('grit', KNOB.DRIVE, 0);
+    expect(shaper.oversample).toBe('none');
+  });
 });
 
 describe('Voice.setChoice and setLevel', () => {

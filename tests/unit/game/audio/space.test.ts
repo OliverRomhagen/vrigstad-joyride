@@ -44,18 +44,96 @@ describe('Space', () => {
   });
 
   it('sends nothing back from a side with no wall in range, and leaves its delay where it was', () => {
-    const { space, left, right, levelOf } = spaceOf();
+    const { ctx, space, left, right, levelOf } = spaceOf();
     space.set({ leftM: 12, rightM: NONE });
     expect(levelOf(right).gain.target).toBe(0);
     expect(right.delayTime.scheduled).toEqual([]);
     space.set({ leftM: SPACE_RANGE_M, rightM: NONE }); // a field
     expect(levelOf(left).gain.target).toBe(0);
     expect(left.delayTime.target).toBeCloseTo(24 / 343); // still where the last wall was
-    // the next wall is set at once, while its echo is silent: no glide there, which would sweep the pitch
+    // the next wall, once the echo has faded, is set at once: no glide there, which would sweep the pitch
+    ctx.currentTime = 1;
     space.set({ leftM: 40, rightM: NONE });
-    expect(left.delayTime.scheduled.at(-1)).toEqual(['setValueAtTime', expect.closeTo(80 / 343, 6), 0]);
+    expect(left.delayTime.scheduled.at(-1)).toEqual(['setValueAtTime', expect.closeTo(80 / 343, 6), 1]);
     space.set({ leftM: 38, rightM: NONE }); // passing along it: this one glides
     expect(left.delayTime.scheduled.at(-1)?.[0]).toBe('setTargetAtTime');
+  });
+
+  it('ducks a heard echo while its delay jumps to a wall much nearer or farther, rather than bending its pitch', () => {
+    const { ctx, space, left, levelOf } = spaceOf();
+    space.set({ leftM: 10, rightM: NONE });
+    const level = levelOf(left).gain;
+    const heard = level.target as number;
+    ctx.currentTime = 2;
+    space.set({ leftM: 30, rightM: NONE }); // the next house along stands back from the street
+    expect(left.delayTime.scheduled.slice(-2)).toEqual([
+      ['cancelScheduledValues', 2],
+      ['setValueAtTime', expect.closeTo(60 / 343, 6), 2.05],
+    ]);
+    expect(level.scheduled.slice(-3)).toEqual([
+      ['cancelScheduledValues', 2],
+      ['setTargetAtTime', 0, 2, expect.any(Number)],
+      ['setTargetAtTime', expect.any(Number), 2.05, expect.any(Number)],
+    ]);
+    expect(level.target).toBeGreaterThan(0);
+    expect(level.target).toBeLessThan(heard); // farther, so quieter
+  });
+
+  it('takes a ducked echo out of range with nothing left to bring it back', () => {
+    const { ctx, space, left, levelOf } = spaceOf();
+    space.set({ leftM: 10, rightM: NONE });
+    ctx.currentTime = 2;
+    space.set({ leftM: 30, rightM: NONE }); // ducked, back in at 2.05
+    ctx.currentTime = 2.03;
+    space.set({ leftM: NONE, rightM: NONE });
+    const level = levelOf(left).gain;
+    expect(level.scheduled.slice(-2)).toEqual([
+      ['cancelScheduledValues', 2.03],
+      ['setTargetAtTime', 0, 2.03, expect.any(Number)],
+    ]);
+  });
+
+  it('keeps a duck waiting to jump when the walls are set again before it, jumping to the newest wall', () => {
+    for (const nextM of [30, 45]) {
+      const { ctx, space, left, levelOf } = spaceOf();
+      space.set({ leftM: 10, rightM: NONE });
+      ctx.currentTime = 2;
+      space.set({ leftM: 30, rightM: NONE });
+      ctx.currentTime = 2.03;
+      space.set({ leftM: nextM, rightM: NONE });
+      expect(left.delayTime.scheduled.slice(-2)).toEqual([
+        ['cancelScheduledValues', 2.03],
+        ['setValueAtTime', expect.closeTo((2 * nextM) / 343, 6), 2.05],
+      ]);
+      const level = levelOf(left).gain;
+      expect(level.scheduled.slice(-2)).toEqual([
+        ['cancelScheduledValues', 2.03],
+        ['setTargetAtTime', expect.any(Number), 2.05, expect.any(Number)],
+      ]);
+      space.inside = true; // the seat changes inside the duck too
+      expect(left.delayTime.scheduled.at(-1)).toEqual(['setValueAtTime', expect.closeTo((2 * nextM) / 343, 6), 2.05]);
+      expect(level.scheduled.at(-1)?.[2]).toBe(2.05);
+    }
+  });
+
+  it('counts an echo silent only once it has faded: a wall back in range before then is ducked, not set at once', () => {
+    const { ctx, space, left } = spaceOf();
+    space.set({ leftM: 10, rightM: NONE });
+    ctx.currentTime = 1;
+    space.set({ leftM: NONE, rightM: NONE }); // a gap between houses
+    ctx.currentTime = 1.1;
+    space.set({ leftM: 40, rightM: NONE }); // still fading: a jump now would be heard
+    expect(left.delayTime.scheduled.at(-1)).toEqual([
+      'setValueAtTime',
+      expect.closeTo(80 / 343, 6),
+      expect.closeTo(1.15, 6),
+    ]);
+    ctx.currentTime = 2;
+    space.set({ leftM: NONE, rightM: NONE });
+    space.set({ leftM: NONE, rightM: NONE }); // still out of range: it is silent from when it left, not from now
+    ctx.currentTime = 2.7;
+    space.set({ leftM: 10, rightM: NONE });
+    expect(left.delayTime.scheduled.at(-1)).toEqual(['setValueAtTime', expect.closeTo(20 / 343, 6), 2.7]);
   });
 
   it('plays the mix dry when it is switched off, and takes the walls up again when on', () => {

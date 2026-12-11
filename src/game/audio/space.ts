@@ -28,6 +28,16 @@ const MAX_DELAY_S = (2 * SPACE_RANGE_M) / SOUND_MS + 0.05;
 const TIME_GLIDE_S = 0.25;
 const LEVEL_GLIDE_S = 0.12;
 /**
+ * the most a heard echo's time may glide (s): a delay that changes while sound runs through it bends its pitch, and
+ * 20 ms over a quarter second is a few percent, heard as a house passing. A bigger jump, the nearest wall now another
+ * house, is made under a duck instead
+ */
+const GLIDE_MAX_S = 0.02;
+/** how long the echo is ducked to silence while its delay jumps (s): short enough to pass as the walls changing */
+const DUCK_S = 0.05;
+/** a level gliding to 0 is silent this many of its time constants on: e^−5, under 1 % */
+const SILENT_AFTER_GLIDES = 5;
+/**
  * from the driver's seat the houses are heard through the glass: their echoes × this (−10 dB), duller (Hz), still
  * there so a street sounds unlike a field; and crossing over as the view changes (s)
  */
@@ -45,8 +55,12 @@ interface Side {
   delay: DelayNode;
   tone: BiquadFilterNode;
   level: GainNode;
-  /** a wall on this side is sending sound back */
-  heard: boolean;
+  /** from when, on the audio clock (s), the echo is silent, so its delay can jump unheard; Infinity while a wall is heard */
+  silentFrom: number;
+  /** the time the delay is going to (s) */
+  timeS: number;
+  /** when, on the audio clock (s), a ducked echo's delay jumps and it fades back in; past, when none is waiting */
+  jumpAt: number;
 }
 
 export class Space {
@@ -95,7 +109,7 @@ export class Space {
       const level = ctx.createGain();
       level.gain.value = 0;
       input.connect(delay).connect(tone).connect(place).connect(level).connect(destination);
-      return { delay, tone, level, heard: false };
+      return { delay, tone, level, silentFrom: 0, timeS: 0, jumpAt: 0 };
     };
     this.left = side(-SIDE_PAN);
     this.right = side(SIDE_PAN);
@@ -118,22 +132,43 @@ export class Space {
   private move(side: Side | null, wallM: number) {
     if (!side) return;
     const now = side.level.context.currentTime;
-    const inRange = this.on && wallM < SPACE_RANGE_M;
+    if (!this.on || wallM >= SPACE_RANGE_M) {
+      side.level.gain.cancelScheduledValues(now); // a ducked echo's fade back in, still to come
+      side.level.gain.setTargetAtTime(0, now, LEVEL_GLIDE_S);
+      if (side.silentFrom === Number.POSITIVE_INFINITY) side.silentFrom = now + SILENT_AFTER_GLIDES * LEVEL_GLIDE_S;
+      return; // the delay stays where the last wall was
+    }
     const thereAndBackS = Math.max(MIN_DELAY_S, (2 * wallM) / SOUND_MS);
     const heardAsEcho = Math.min(1, Math.max(0, (thereAndBackS - COMB_UNDER_S) / (ECHO_FROM_S - COMB_UNDER_S)));
-    const level = inRange
-      ? REFLECTION * (this.isInside ? INSIDE_ECHO : 1) * heardAsEcho * (1 - wallM / SPACE_RANGE_M) ** FALLOFF_POWER
-      : 0;
-    side.level.gain.setTargetAtTime(level, now, LEVEL_GLIDE_S);
-    if (inRange) {
+    const level =
+      REFLECTION * (this.isInside ? INSIDE_ECHO : 1) * heardAsEcho * (1 - wallM / SPACE_RANGE_M) ** FALLOFF_POWER;
+    const { delay, level: fader } = side;
+    if (now >= side.silentFrom) {
       // a wall coming into range is set at once, while its echo is still silent: gliding there from wherever the
-      // last wall was would be heard as a sweep in pitch. One already heard moves slowly, as you pass along it
-      if (side.heard) side.delay.delayTime.setTargetAtTime(thereAndBackS, now, TIME_GLIDE_S);
-      else {
-        side.delay.delayTime.cancelScheduledValues(now);
-        side.delay.delayTime.setValueAtTime(thereAndBackS, now);
-      }
+      // last wall was would be heard as a sweep in pitch
+      delay.delayTime.cancelScheduledValues(now);
+      delay.delayTime.setValueAtTime(thereAndBackS, now);
+      fader.gain.setTargetAtTime(level, now, LEVEL_GLIDE_S);
+    } else if (now < side.jumpAt) {
+      // still ducked for a jump: it jumps to this wall instead, at the same moment, and nothing moves before then
+      fader.gain.cancelScheduledValues(now);
+      delay.delayTime.cancelScheduledValues(now);
+      delay.delayTime.setValueAtTime(thereAndBackS, side.jumpAt);
+      fader.gain.setTargetAtTime(level, side.jumpAt, LEVEL_GLIDE_S);
+    } else if (Math.abs(thereAndBackS - side.timeS) <= GLIDE_MAX_S) {
+      // one already heard moves slowly, as you pass along it
+      delay.delayTime.setTargetAtTime(thereAndBackS, now, TIME_GLIDE_S);
+      fader.gain.setTargetAtTime(level, now, LEVEL_GLIDE_S);
+    } else {
+      // the nearest wall is now another, much nearer or farther: duck the echo, jump while it is silent, bring it back
+      fader.gain.cancelScheduledValues(now);
+      fader.gain.setTargetAtTime(0, now, DUCK_S / SILENT_AFTER_GLIDES);
+      side.jumpAt = now + DUCK_S;
+      delay.delayTime.cancelScheduledValues(now);
+      delay.delayTime.setValueAtTime(thereAndBackS, side.jumpAt);
+      fader.gain.setTargetAtTime(level, side.jumpAt, LEVEL_GLIDE_S);
     }
-    side.heard = inRange;
+    side.silentFrom = Number.POSITIVE_INFINITY;
+    side.timeS = thereAndBackS;
   }
 }

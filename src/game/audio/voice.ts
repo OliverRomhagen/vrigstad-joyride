@@ -269,6 +269,7 @@ export class Voice {
           set: (knob, to) => {
             if (knob !== KNOB.DRIVE) return undefined;
             shaper.curve = shaperCurve(to);
+            shaper.oversample = to > 0 ? '4x' : 'none';
             return true;
           },
         };
