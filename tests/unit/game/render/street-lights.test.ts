@@ -156,6 +156,19 @@ describe('StreetLights (#144 §9.4)', () => {
     expect(deck).toBe(all - (GRID - 1)); // only the row that straddles the edge
   });
 
+  it('fades the light out towards a step it leaves dark, not in blocks', () => {
+    const black = (ground: (x: number, z: number) => number) => {
+      const { lights, pools } = build(1, ground);
+      lightUp(lights);
+      expect(lights.lit).toBe(1);
+      const c = pools.geometry.getAttribute('color');
+      return Array.from({ length: GRID * GRID }, (_, v) => c.getX(v)).filter(r => r === 0).length;
+    };
+    expect(black(() => 2)).toBe(0); // flat: the whole pool lit
+    // a 1 m deck from z = 1 on leaves one row of quads dark: the two rows of points on its edges go black, the rest stay lit
+    expect(black((_x, z) => (z >= 1 ? 1 : 0))).toBe(2 * GRID);
+  });
+
   it('keeps a raised strip one half step wide on a slope from lifting the pool past 0.24 m', () => {
     // the strip moves the half steps on either side of it by as much, so neither tells the slope better: keep the near one
     const ground = (_x: number, z: number) => -0.08 * z + (z >= -10.2 && z < -8.2 ? 0.15 : 0);

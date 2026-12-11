@@ -99,6 +99,8 @@ export class StreetLights {
   private readonly lampById: Map<string, number>;
   private readonly pools: THREE.Mesh;
   private readonly poolColour: THREE.BufferAttribute;
+  /** per pool point, 0 where it touches a quad left dark beside a step and 1 elsewhere: poolGeometry's `edgeFade` */
+  private readonly poolEdgeFade: Float32Array;
   private readonly halos: THREE.Points;
   private readonly haloColour: THREE.BufferAttribute;
   private readonly texture: THREE.CanvasTexture;
@@ -126,6 +128,7 @@ export class StreetLights {
 
     const pool = poolGeometry(emitters, groundAt);
     this.poolColour = pool.getAttribute('color') as THREE.BufferAttribute;
+    this.poolEdgeFade = pool.getAttribute('edgeFade').array as Float32Array;
     this.pools = new THREE.Mesh(
       pool,
       fogToBlack(
@@ -206,10 +209,11 @@ export class StreetLights {
         .lerp(POOL_COLOUR, o.warm)
         .multiplyScalar(o.on * POOL_STRENGTH);
       const pool = this.poolColour.array as Float32Array;
-      for (let k = first * 3; k < (first + POOL_GRID * POOL_GRID) * 3; k += 3) {
-        pool[k] = c.r;
-        pool[k + 1] = c.g;
-        pool[k + 2] = c.b;
+      for (let v = first; v < first + POOL_GRID * POOL_GRID; v++) {
+        const fade = this.poolEdgeFade[v];
+        pool[v * 3] = c.r * fade;
+        pool[v * 3 + 1] = c.g * fade;
+        pool[v * 3 + 2] = c.b * fade;
       }
     }
     this.lit = on;
@@ -301,6 +305,8 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     n = Math.max(1, emitters.length);
   const position = new Float32Array(n * perPool * 3),
     uv = new Float32Array(n * perPool * 2),
+    // a point touching a quad left dark is black, so the light fades out towards the step instead of stopping at it
+    edgeFade = new Float32Array(n * perPool).fill(1),
     index: number[] = [],
     sample = new Float32Array(fine * fine),
     height = new Float32Array(perPool); // one pool's ground under each point, before POOL_LIFT_M
@@ -395,7 +401,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     for (let a = 0; a < g - 1; a++)
       for (let b = 0; b < g - 1; b++) {
         const v = first + a * g + b;
-        // a quad across a wall or a deck would ramp over the road: leave it dark. A wall shows as ground halfway along an
+        // a quad across a wall or a deck would ramp over the road: leave it dark, and fade the light out to it (edgeFade). A wall shows as ground halfway along an
         // edge far off the line between its ends; a slope, however steep, lies on that line
         if (
           acrossWall(at, 2 * a, 2 * b, 2 * a, 2 * b + 2) ||
@@ -403,8 +409,10 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
           acrossWall(at, 2 * a, 2 * b + 2, 2 * a + 2, 2 * b + 2) ||
           acrossWall(at, 2 * a + 2, 2 * b, 2 * a + 2, 2 * b + 2) ||
           acrossWall(at, 2 * a, 2 * b + 2, 2 * a + 2, 2 * b) // the diagonal the index draws
-        )
+        ) {
+          edgeFade[v] = edgeFade[v + 1] = edgeFade[v + g] = edgeFade[v + g + 1] = 0;
           continue;
+        }
         index.push(v, v + g, v + 1, v + 1, v + g, v + g + 1); // counter-clockwise seen from above
       }
   });
@@ -415,6 +423,7 @@ function poolGeometry(emitters: readonly StreetLampEmitter[], groundAt: (x: numb
     'color',
     new THREE.BufferAttribute(new Float32Array(n * perPool * 3), 3).setUsage(THREE.DynamicDrawUsage),
   );
+  geometry.setAttribute('edgeFade', new THREE.BufferAttribute(edgeFade, 1));
   geometry.setIndex(index);
   geometry.setDrawRange(0, index.length);
   geometry.computeBoundingSphere();
