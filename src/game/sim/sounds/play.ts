@@ -48,19 +48,22 @@ export function settleInputs(
 ): Wire[] {
   if (patch.isLoop) return patch.wires;
   const settled = new Set<string>();
+  // an input with a wire it can't settle (none should have one) keeps them all, so it still plays as before; the
+  // knobs it did write are then given their value by it again as the voice starts
+  const kept = new Set<string>();
   for (const wire of patch.wires) {
     const from = modules[wire.from];
+    if (from?.kind !== KIND.INPUT) continue;
     const to = Object.hasOwn(modules, wire.to) ? modules[wire.to] : undefined;
-    const spec = to && wire.knob && MODULE_KINDS[to.kind].knobs[wire.knob];
-    if (from?.kind !== KIND.INPUT || !spec) continue;
+    const spec = to && wire.knob ? MODULE_KINDS[to.kind].knobs[wire.knob] : undefined;
+    if (!to || !spec) {
+      kept.add(wire.from);
+      continue;
+    }
     (to as unknown as Record<string, number>)[spec.field] = mapInput(from, shares[from.input] ?? 0);
     settled.add(wire.from);
   }
-  // an input with a wire it couldn't settle (none should have one) keeps them all, so it still plays as before
-  for (const wire of patch.wires) {
-    const to = Object.hasOwn(modules, wire.to) ? modules[wire.to] : undefined;
-    if (settled.has(wire.from) && !(to && wire.knob)) settled.delete(wire.from);
-  }
+  for (const name of kept) settled.delete(name);
   for (const name of settled) delete modules[name];
   return patch.wires.filter(wire => !settled.has(wire.from));
 }

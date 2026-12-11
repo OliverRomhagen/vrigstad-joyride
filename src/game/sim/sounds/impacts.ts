@@ -6,6 +6,7 @@
 // Shaped by the sound designer from first guesses; to be tuned by ear. Plain data.
 import type { FurnitureKind } from '#world/furniture/definitions';
 import { BoundaryKind } from '#world/plot-boundaries';
+import { CRASH_COOL_S } from '../../health';
 import { HIT_MIN_MS } from '../ragdoll';
 import { CURVE, type Curve, FILTER, GAME_INPUT, KIND, KNOB, type Knob, NOISE, type NoiseColour, WAVE } from './kinds';
 import { BUS, type Mix, type Module, OUT, type Patch, type Variation, type Wire } from './patch';
@@ -313,28 +314,30 @@ export const IMPACTS = {
       depth: { from: 0.15, to: 1.1 },
       ring: { timeS: 0.0047, feedback: 0.55 },
     },
-    rattle: { hz: 2600, stutterHz: 13, releaseS: 0.35, depth: { from: 0.01, to: 0.5, curve: CURVE.EXPONENTIAL } },
-    glass: { depth: { from: 0.003, to: 0.6, curve: CURVE.EXPONENTIAL } },
+    // a hubcap and loose tin settling: the laugh in a crash
+    rattle: { hz: 1700, stutterHz: 9, releaseS: 0.4, depth: { from: 0.01, to: 0.5, curve: CURVE.EXPONENTIAL } },
+    // the most violent layer there is, so held low; it should follow the glass cracking, not speed alone (follow-up)
+    glass: { depth: { from: 0.003, to: 0.35, curve: CURVE.EXPONENTIAL } },
     // louder than the door and the tyres; under the engine you drive and the siren
     mix: {
       bus: BUS.EFFECTS,
       gainDb: -6,
       positional: true,
       referenceM: 8,
-      maxM: 150,
-      maxVoices: 3,
+      maxM: 100,
+      maxVoices: 2,
       cooldownS: 0.08,
       priority: 7,
     },
   }),
   // a person knocked down: a padded thump and a cartoon spring, no crunch, nothing that sounds like it hurt
   [IMPACT.PERSON]: impact({
-    thud: { hz: 200, q: 0.9, colour: NOISE.BROWN, releaseS: 0.12, depth: { from: 0.6, to: 1.6 } },
+    thud: { hz: 200, q: 0.9, colour: NOISE.BROWN, releaseS: 0.12, depth: { from: 0.6, to: 1.2 } },
     body: { hz: 150, bendHz: 20, depth: 0.5 },
-    boing: { hz: 420, bendHz: 180, depth: 0.25 },
+    boing: { hz: 420, bendHz: 180, depth: 0.45 }, // in front of the thud: softer than a car's crash, and funny
     mix: {
       bus: BUS.EFFECTS,
-      gainDb: -8,
+      gainDb: -10,
       positional: true,
       referenceM: 6,
       maxM: 80,
@@ -395,7 +398,7 @@ export const IMPACTS = {
   // a silage bale: wrapped grass, nothing in it to break
   [IMPACT.SOFT]: impact({
     thud: { hz: 100, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.5, to: 1.2 } },
-    mix: { ...PROP_MIX, gainDb: -10 },
+    mix: { ...PROP_MIX, gainDb: -14 },
   }),
 } as const satisfies Record<ImpactMember, Patch>;
 
@@ -440,9 +443,9 @@ export const propHardness = (speedMs: number) => share(speedMs / PROP_FULL_MS);
 
 /**
  * The game reports a crash every step two cars touch, so a car scraping along a wall would sound a crash sixty times
- * a second. A car's next crash is heard only this long after its last (s), as long as a crash's damage waits (health.ts)
+ * a second. A car's next crash is heard only as long after its last as a crash's damage waits (health.ts)
  */
-export const CRASH_AGAIN_S = 0.5;
+export const CRASH_AGAIN_S = CRASH_COOL_S;
 /** or sooner, when it hits this many times harder than the last: a scrape that ends in a head-on */
 const CRASH_HARDER = 1.5;
 

@@ -36,7 +36,7 @@ export class ImpactSound {
     private readonly player: Pick<SoundPlayer, 'play'>,
     /** the ground's height at (x, z), in metres */
     private readonly groundAt: (x: number, z: number) => number,
-    /** a clock in seconds */
+    /** the game's clock in seconds, which the crashes come on: below 15 frames a second it runs slower than the wall's */
     private readonly now: () => number,
     /** the cars, for how fast the one that knocked a prop over was going */
     private readonly cars: () => readonly ImpactCar[],
@@ -75,7 +75,7 @@ export class ImpactSound {
     at.x = x;
     at.z = z;
     at.y = this.groundAt(x, z) + upM;
-    // a new object for each hit, not one reused: the voice keeps its shares for as long as it plays
+    // the place is copied as the sound starts; its shares are a new object for each hit, as the voice keeps them
     this.player.play(IMPACT_SOUND[member], { [GAME_INPUT.IMPACT]: hardness }, at);
   }
 }

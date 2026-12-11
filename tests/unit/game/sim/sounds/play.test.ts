@@ -132,6 +132,16 @@ describe('settleInputs', () => {
     expect(patch.modules.hard).toBeDefined(); // the patch itself is as it was
   });
 
+  it('keeps an input it can’t settle, with all its wires', () => {
+    const patch = hit(false);
+    // a knob the envelope doesn't have, as only an unchecked patch could give
+    const odd = { ...patch, wires: [...patch.wires, { from: 'hard', to: 'thud', knob: KNOB.Q }] };
+    const modules = rollTake(odd, () => 0.5);
+    const wires = settleInputs(odd, modules, { [GAME_INPUT.IMPACT]: 0.5 });
+    expect(wires.filter(wire => wire.from === 'hard')).toHaveLength(2);
+    expect(modules.hard).toBeDefined();
+  });
+
   it('keeps a loop’s inputs, which follow the game every frame', () => {
     const patch = hit(true);
     const modules = rollTake(patch, () => 0.5);
