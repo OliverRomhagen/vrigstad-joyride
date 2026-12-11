@@ -13,6 +13,7 @@ import {
   BOOST_REVS,
   type BoostSpark,
   boostShares,
+  type Driving,
   type EngineShares,
   engineShares,
   followBurnout,
@@ -86,6 +87,8 @@ export class EngineSound {
   private lastBoost = 0;
   private spark: BoostSpark = TURBO_SPARK.BLUE;
   private crackleUntil = 0;
+  // what the car is doing, filled in each frame rather than made anew
+  private readonly driving: Driving = { speedMs: 0, topMs: 0, throttle: 0, damageShare: 0 };
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
@@ -142,11 +145,12 @@ export class EngineSound {
       }
       this.keyAt = null;
     }
-    const shares = engineShares(
-      this.gearbox,
-      { speedMs: running.v, topMs: topSpeedOf(running), throttle: running.thr, damageShare: running.dmg / DMG_MAX },
-      this.shares,
-    );
+    const { driving } = this;
+    driving.speedMs = running.v;
+    driving.topMs = topSpeedOf(running);
+    driving.throttle = running.thr;
+    driving.damageShare = running.dmg / DMG_MAX;
+    const shares = engineShares(this.gearbox, driving, this.shares);
     // held to a few frames' worth: the clock runs on while the key waits, and the burnout's revs mustn't jump
     const dt = this.lastS === null ? 0 : Math.min(MAX_DT_S, Math.max(0, now - this.lastS));
     this.lastS = now;
