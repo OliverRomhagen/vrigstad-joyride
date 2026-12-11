@@ -78,6 +78,17 @@ describe('mapInput', () => {
     // an exponential curve from 0 has no ratio: a patch that got past checkPatch still maps
     expect(mapInput({ ...revs, toMin: 0, curve: CURVE.EXPONENTIAL }, 0.5)).toBeCloseTo(90);
   });
+
+  it('carries an exponential-below curve on under its low end, down to −1, where the others hold at their end', () => {
+    const below: InputModule = { ...revs, curve: CURVE.EXPONENTIAL_BELOW };
+    // the revs under idle as the starter turns the engine: half a share below is an octave under 45
+    expect(mapInput(below, -0.5)).toBeCloseTo(22.5);
+    expect(mapInput(below, -1)).toBeCloseTo(11.25);
+    expect(mapInput(below, -3)).toBeCloseTo(11.25);
+    expect(mapInput(below, 0.5)).toBeCloseTo(90); // above 0 it is the exponential curve
+    expect(mapInput({ ...revs, curve: CURVE.EXPONENTIAL }, -0.5)).toBe(45);
+    expect(mapInput(revs, -0.5)).toBe(45);
+  });
 });
 
 describe('shaperAt', () => {

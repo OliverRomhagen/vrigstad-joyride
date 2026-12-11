@@ -1,12 +1,21 @@
 // The engine of the car you drive (#580): a loop that starts as you get in, follows the car every frame and stops as
-// you get out. Getting in, the starter cranks it first; getting out, it is switched off with a shudder. It sounds from
-// under the car's bonnet, so it is heard where the car is seen. It reads the car and never writes it, as the drawing
-// does. Other cars' engines are still to come.
+// you get out. Getting in, the key turns once the door has shut, and the starter turns the engine's own sound over
+// below its idle until it catches, flares and settles (startRevs); getting out, it is switched off with a shudder. It
+// sounds from under the car's bonnet, so it is heard where the car is seen. It reads the car and never writes it, as
+// the drawing does. Other cars' engines are still to come.
 import type { Car } from '#game/cars';
 import { DMG_MAX } from '#game/health';
+import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { ENGINE_BY_CAR, SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
-import { engineShares, newEngineShares, newGearbox } from '#game/sim/sounds/revs';
+import {
+  type EngineShares,
+  engineShares,
+  newEngineShares,
+  newGearbox,
+  newStartShares,
+  startShares,
+} from '#game/sim/sounds/revs';
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { Mixer } from './mixer.svelte';
 import type { WorldPoint } from './place';
@@ -16,10 +25,15 @@ import type { PlayingSound, SoundPlayer } from './player';
 const RETRY_FRAMES = 30;
 
 /**
- * how long the starter cranks before the engine catches and its loop takes over (s): the length of ENGINE_START up
- * to its catch. Short, as the car can be driven at once; touching the throttle catches it sooner.
+ * how long after you get in the key is turned (s): after the door's thunk, which comes 0.22 s in (car-doors.ts), and
+ * its ring, so the two are heard one after the other. Touching the throttle before then starts the engine at once.
  */
-export const CRANK_S = 0.55;
+export const KEY_TURNS_AFTER_S = 0.6;
+
+/**
+ * how long the starter turns the engine before it catches (s): the STARTER input is on this long. Touching the throttle catches it sooner.
+ */
+export const CRANK_S = 0.8;
 
 /** the engine is this far ahead of the car's middle, and this far above the ground under it (m) */
 const ENGINE_AHEAD_M = 1.4;
@@ -32,15 +46,17 @@ export class EngineSound {
   private car: EngineCar | null = null;
   // the car you are in, running or a wreck: what tells getting in and out from a car being wrecked under you
   private driven: EngineCar | null = null;
-  // when the starter lets go and the loop starts, on `now`'s clock (s); 0 when it isn't cranking
-  private catchesAt = 0;
+  // when the key is turned, on `now`'s clock (s); null when it isn't waiting to be
+  private keyAt: number | null = null;
+  // when the key was turned, on `now`'s clock (s): the start runs from it; null once the engine idles
+  private turnedAt: number | null = null;
   private voice: PlayingSound | null = null;
-  private crank: PlayingSound | null = null;
   private retryIn = 0;
   // what the pause last set the bus to, so a mute from elsewhere (the settings, the console) isn't undone every frame
   private wasPaused = false;
   private readonly gearbox = newGearbox();
   private readonly shares = newEngineShares();
+  private readonly start = newStartShares();
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
@@ -74,30 +90,31 @@ export class EngineSound {
       // out of the car, into another, or it was wrecked: the old engine dies away by its own release
       this.voice?.stop();
       this.voice = null;
-      this.crank?.cut(); // out before it caught: the starter lets go
-      this.crank = null;
       if (gotOut && this.car && this.car === lastLeft)
         this.player.play(SOUND.ENGINE_OFF, undefined, this.place(this.car));
       this.car = running;
       this.gearbox.gear = 0;
       this.retryIn = 0;
-      this.catchesAt = 0;
-      // the loop waits for the starter only when it plays: inside its cooldown, or with sound off, it starts at once
-      this.crank = gotIn && running ? this.player.play(SOUND.ENGINE_START, undefined, this.place(running)) : null;
-      if (this.crank) this.catchesAt = this.now() + CRANK_S;
+      this.turnedAt = null;
+      this.keyAt = gotIn && running ? this.now() + KEY_TURNS_AFTER_S : null;
     }
     if (!running) return;
-    if (this.catchesAt) {
-      // forwards or in reverse, the throttle catches it at once
-      if (running.thr === 0 && this.now() < this.catchesAt) return;
-      this.catchesAt = 0;
-      this.crank = null;
+    const now = this.now();
+    if (this.keyAt !== null) {
+      // forwards or in reverse, the throttle before the key starts the engine at once, with no starter
+      if (running.thr === 0 && now < this.keyAt) return;
+      if (running.thr === 0) {
+        this.turnedAt = now;
+        this.player.play(SOUND.ENGINE_START, undefined, this.place(running)); // the starter meshing
+      }
+      this.keyAt = null;
     }
     const shares = engineShares(
       this.gearbox,
       { speedMs: running.v, topMs: topSpeedOf(running), throttle: running.thr, damageShare: running.dmg / DMG_MAX },
       this.shares,
     );
+    if (this.turnedAt !== null) this.starting(now - this.turnedAt, running.thr !== 0, shares);
     const at = this.place(running);
     // a voice can be taken for a sound that matters more, or cut as sound is switched off: it is asked for again, now and then
     if (this.voice && !this.voice.isEnding) {
@@ -107,6 +124,25 @@ export class EngineSound {
       this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares, at);
       this.retryIn = RETRY_FRAMES;
     }
+  }
+
+  // The start, `sinceKeyS` after the key: the engine's inputs as the starter turns it and as it catches (startShares).
+  // `pressing`: the throttle is down, forwards or in reverse, which catches it at once and drives it from then on.
+  private starting(sinceKeyS: number, pressing: boolean, shares: EngineShares) {
+    if (pressing && sinceKeyS < CRANK_S) {
+      this.turnedAt = this.now() - CRANK_S;
+      sinceKeyS = CRANK_S;
+    }
+    const start = startShares(sinceKeyS, CRANK_S, this.start);
+    if (!start) {
+      this.turnedAt = null; // it idles: the driving's inputs alone from here
+      return;
+    }
+    // turning over and settling it is the start's alone; the throttle has it only where it asks for more
+    shares[GAME_INPUT.REVS] = pressing ? Math.max(start.revs, shares[GAME_INPUT.REVS]) : start.revs;
+    shares[GAME_INPUT.THROTTLE] = Math.max(start.throttle, shares[GAME_INPUT.THROTTLE]);
+    shares[GAME_INPUT.DAMAGE] = Math.max(start.roughness, shares[GAME_INPUT.DAMAGE]);
+    shares[GAME_INPUT.STARTER] = sinceKeyS < CRANK_S ? 1 : 0; // the starter motor, in the engine's own sound
   }
 
   // from the driver's seat too: a metre or two away it is near the middle and at full volume, where placing it at

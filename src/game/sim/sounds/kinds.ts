@@ -62,19 +62,30 @@ export type FilterType = (typeof FILTER)[keyof typeof FILTER];
 /** A low- or high-pass's resonance above this rings loudly (Web Audio reads its Q in dB: 4 is about 12 dB). */
 export const SHELF_Q_MAX = 4;
 
-export const CURVE = { LINEAR: 'linear', EXPONENTIAL: 'exponential' } as const;
+/**
+ * How an input maps the game's share onto its knob: in a line, or by ratio, which suits pitch. `exponential-below`
+ * is by ratio and carries on below share 0, down to −1, past its low end: a pitch that the revs take under idle as the
+ * starter turns the engine. An input opts in, so the rest of what the revs drive (a loudness, a gate) holds at its end.
+ */
+export const CURVE = { LINEAR: 'linear', EXPONENTIAL: 'exponential', EXPONENTIAL_BELOW: 'exponential-below' } as const;
 export type Curve = (typeof CURVE)[keyof typeof CURVE];
+
+/** The curve maps by ratio, so its ends must be above 0. Unknown, as checkPatch reads a patch it hasn't checked yet. */
+export const isExponential = (curve: unknown) => curve === CURVE.EXPONENTIAL || curve === CURVE.EXPONENTIAL_BELOW;
 
 /**
  * The values the game gives a patch each frame, each as a share from 0 to 1, so a patch's mapping means the same for
  * every car: revs as a share of the pretend rev range, throttle as pressed, speed as a share of the car's top speed,
- * damage as a share of a wreck. A patch can't read anything it isn't given.
+ * damage as a share of a wreck. A patch can't read anything it isn't given. The revs alone go below 0, to −1, as the
+ * starter turns an engine slower than its idle: an input whose curve is `exponential-below` follows them there.
  */
 export const GAME_INPUT = {
   REVS: 'revs',
   THROTTLE: 'throttle',
   SPEED: 'speed',
   DAMAGE: 'damage',
+  /** the starter turning the engine over, 0 to 1: on from the key until it catches (revs.ts, START) */
+  STARTER: 'starter',
   /** how hard the tyres are sliding (tyres.ts) */
   SKID: 'skid',
   /** how far a drift has charged its mini-turbo, 0 to 1 at the orange spark (tyres.ts) */
@@ -339,7 +350,12 @@ export const MODULE_KINDS: Readonly<Record<Kind, KindSpec>> = {
     },
     choices: {
       input: choice('input', GAME_INPUT, GAME_INPUT.SPEED, 'which value from the game'),
-      curve: choice('curve', CURVE, CURVE.LINEAR, 'exponential suits pitch, linear the rest'),
+      curve: choice(
+        'curve',
+        CURVE,
+        CURVE.LINEAR,
+        'exponential suits pitch, linear the rest; exponential-below follows the revs under idle',
+      ),
     },
   },
   // the only way a patch feeds back: Web Audio closes a loop only through a delay, so the delay keeps its own

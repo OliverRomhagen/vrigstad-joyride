@@ -17,6 +17,7 @@ const LOOP_PLAY_MAX_S = 60;
 const MIDDLE: InputShares = {
   ...Object.fromEntries(Object.values(GAME_INPUT).map(input => [input, 0.5])),
   [GAME_INPUT.SPARK]: 0,
+  [GAME_INPUT.STARTER]: 0, // an engine running, not being started
   [GAME_INPUT.HARD]: 1,
   [GAME_INPUT.GRAVEL]: 0,
   [GAME_INPUT.GRASS]: 0,

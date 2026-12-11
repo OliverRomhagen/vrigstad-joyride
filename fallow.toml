@@ -15,6 +15,7 @@
 # - docs/plans/paintball-pistol/floaters.ts: the floater check itself, which check-floaters.mjs loads with Vite's
 #   ssrLoadModule, an import Fallow can't follow.
 # - docs/plans/npc-drafts/people-model.ts, animals-model.ts and effects-model.ts: drafts, drawn by preview.html beside them, until they move into the game.
+# - docs/plans/npc-drafts/gritty-look.ts and gritty-people.ts: two people in another style, drawn by gritty-people.html.
 # - docs/plans/audio-studio/main.js: the sound studio prototype's entry, loaded by index.html beside it.
 entry = [
   "src/map/main.ts",
@@ -28,6 +29,8 @@ entry = [
   "docs/plans/npc-drafts/people-model.ts",
   "docs/plans/npc-drafts/animals-model.ts",
   "docs/plans/npc-drafts/effects-model.ts",
+  "docs/plans/npc-drafts/gritty-look.ts",
+  "docs/plans/npc-drafts/gritty-people.ts",
   "docs/plans/audio-studio/main.js",
 ]
 

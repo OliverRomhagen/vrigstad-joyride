@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { type Driving, engineShares, newEngineShares, newGearbox } from '#game/sim/sounds/revs';
+import {
+  type Driving,
+  engineShares,
+  newEngineShares,
+  newGearbox,
+  newStartShares,
+  START,
+  startShares,
+} from '#game/sim/sounds/revs';
 
 // a car with a top speed of 30 m/s, so each of its three gears spans 10 m/s
 const at = (speedMs: number, more: Partial<Driving> = {}): Driving => ({
@@ -14,7 +22,13 @@ const at = (speedMs: number, more: Partial<Driving> = {}): Driving => ({
 describe('engineShares', () => {
   it('idles at a standstill, and the throttle alone revs it a little before the car has moved', () => {
     const box = newGearbox();
-    expect(engineShares(box, at(0), newEngineShares())).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 0 });
+    expect(engineShares(box, at(0), newEngineShares())).toEqual({
+      revs: 0,
+      throttle: 0,
+      speed: 0,
+      damage: 0,
+      starter: 0,
+    });
     const blip = engineShares(box, at(0, { throttle: 1 }), newEngineShares());
     expect(blip[GAME_INPUT.REVS]).toBeCloseTo(0.25);
     expect(blip[GAME_INPUT.THROTTLE]).toBe(1);
@@ -50,12 +64,45 @@ describe('engineShares', () => {
 
   it('reads reverse as it reads forwards, and gives the speed and the damage as shares', () => {
     const shares = engineShares(newGearbox(), at(-6, { throttle: -0.5, damageShare: 0.4 }), newEngineShares());
-    expect(shares).toEqual({ revs: expect.closeTo(0.6, 6), throttle: 0.5, speed: expect.closeTo(0.2, 6), damage: 0.4 });
+    expect(shares).toEqual({
+      revs: expect.closeTo(0.6, 6),
+      throttle: 0.5,
+      speed: expect.closeTo(0.2, 6),
+      damage: 0.4,
+      starter: 0,
+    });
   });
 
   it('writes into the object it is given, and survives a car with no top speed', () => {
     const out = newEngineShares();
     expect(engineShares(newGearbox(), at(5, { topMs: 0, damageShare: 3 }), out)).toBe(out);
-    expect(out).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 1 });
+    expect(out).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 1, starter: 0 });
+  });
+});
+
+describe('startShares', () => {
+  const CRANK_S = 0.8;
+  const startAt = (s: number) => {
+    const out = startShares(s, CRANK_S, newStartShares());
+    return out && { ...out };
+  };
+
+  it('turns the engine over below idle, unevenly and with nothing burning, gathering speed', () => {
+    expect(startAt(0)).toEqual({ revs: START.CRANK_FROM, throttle: 0, roughness: START.CRANK_ROUGHNESS });
+    expect(startAt(START.GATHERED_S)?.revs).toBeCloseTo(START.CRANK_GATHERED, 6);
+    for (const s of [0.1, 0.4, 0.79]) {
+      expect(startAt(s)?.revs).toBeLessThan(0);
+      expect(startAt(s)?.throttle).toBe(0);
+    }
+  });
+
+  it('catches: flares above idle with a blip of throttle, dips just under idle, then idles and gives way', () => {
+    const top = startAt(CRANK_S + START.FLARE_S);
+    expect(top?.revs).toBeCloseTo(START.FLARE, 6);
+    expect(top?.roughness).toBeCloseTo(0, 6); // clean by the flare's top
+    expect(startAt(CRANK_S + START.BLIP_TOP_S)?.throttle).toBeCloseTo(START.BLIP, 6);
+    expect(startAt(CRANK_S + START.BLIP_DONE_S)?.throttle).toBeCloseTo(0, 6);
+    expect(startAt(CRANK_S + START.STUMBLE_S)?.revs).toBeCloseTo(START.STUMBLE, 6);
+    expect(startAt(CRANK_S + START.IDLE_S)).toBeNull();
   });
 });
