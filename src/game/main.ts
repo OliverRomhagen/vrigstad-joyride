@@ -86,6 +86,7 @@ import { ImpactSound } from './audio/impact-sound';
 import { PlaceSetting } from './audio/place';
 import { SoundPlayer } from './audio/player';
 import { TyreSound } from './audio/tyre-sound';
+import { WheelSound } from './audio/wheel-sound';
 import { SPACE_RANGE_M, SpaceSetting } from './audio/space';
 import { registerSoundCommands } from './audio/sound-commands';
 import { SoundBank } from './sim/sounds/bank';
@@ -799,6 +800,9 @@ loop.addFrameUpdate(() => { doorSound.update(game.inCar ? game.pcar : null, game
 const surfaceUnder = (x: number, z: number) => streetIndex?.laidWithAt(x, z) ?? roads.surfaceAt(x, z);
 const tyreSound = new TyreSound(sounds, groundAt, surfaceUnder, makeRnd(5802));   // own stream: it rolls during play
 loop.addFrameUpdate(() => tyreSound.update(game.inCar ? game.pcar : null, game.paused));
+// a burst tyre thumps once a turn, and the car wades and splashes in water (src/game/audio/wheel-sound.ts)
+const wheelSound = new WheelSound(sounds, groundAt);
+loop.addFrameUpdate(() => wheelSound.update(game.inCar ? game.pcar : null, game.paused));
 
 loop.start();
 

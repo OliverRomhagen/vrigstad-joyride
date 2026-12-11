@@ -107,6 +107,8 @@ export const GAME_INPUT = {
   IMPACT: 'impact',
   /** whether a crash cracked a car's glass, 0 to 1 (impacts.ts): given once as it starts, as the hardness is */
   SHATTER: 'shatter',
+  /** how fast a wheel turns, as a share of 20 turns a second (wheels.ts): the flat tyre's thump keeps time with it */
+  WHEEL: 'wheel',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 

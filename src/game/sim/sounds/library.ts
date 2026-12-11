@@ -6,7 +6,9 @@ import { engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
+import { turboKick } from './turbo';
 import { tyres } from './tyres';
+import { flatTyre, wade } from './wheels';
 
 // Sounds with the same job are one family (docs/plans/audio.md, "Sound families"): one recipe, as a function, and
 // the few named things its members differ in, each of which means something.
@@ -117,6 +119,14 @@ export const SOUND = {
   PROP_POLE: 'prop-pole',
   PROP_WOOD: 'prop-wood',
   PROP_SOFT: 'prop-soft',
+  /** a car driving into water */
+  SPLASH: 'splash',
+  /** the drift's mini-turbo kicking in */
+  TURBO_KICK: 'turbo-kick',
+  /** a burst tyre thumping once a turn */
+  FLAT_TYRE: 'flat-tyre',
+  /** a car driving through water */
+  WADE: 'wade',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -157,6 +167,11 @@ export const SOUNDS = {
   [SOUND.PROP_POLE]: IMPACTS[IMPACT.POLE],
   [SOUND.PROP_WOOD]: IMPACTS[IMPACT.WOOD],
   [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
+  [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
+  // the car's wheels and its turbo, beside the engine and the squeal (turbo.ts, wheels.ts)
+  [SOUND.TURBO_KICK]: turboKick,
+  [SOUND.FLAT_TYRE]: flatTyre,
+  [SOUND.WADE]: wade,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */
@@ -168,6 +183,7 @@ export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.POLE]: SOUND.PROP_POLE,
   [IMPACT.WOOD]: SOUND.PROP_WOOD,
   [IMPACT.SOFT]: SOUND.PROP_SOFT,
+  [IMPACT.SPLASH]: SOUND.SPLASH,
 };
 
 /** Each car type's engine. */

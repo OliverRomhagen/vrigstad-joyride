@@ -74,9 +74,13 @@ export function turboCharge(d: Sliding): number {
   return share(d.chargeS / TURBO_AT[1]);
 }
 
-/** The mini-turbo's spark as the screech steps up to it: 0 none yet, 0.5 the blue, 1 the orange. */
-export function turboSpark(d: Sliding): number {
-  return d.chargeS > TURBO_AT[1] ? 1 : d.chargeS > TURBO_AT[0] ? 0.5 : 0;
+/** The mini-turbo's spark, as GAME_INPUT.SPARK gives it: none yet, the blue, the orange. */
+export const TURBO_SPARK = { NONE: 0, BLUE: 0.5, ORANGE: 1 } as const;
+export type TurboSpark = (typeof TURBO_SPARK)[keyof typeof TURBO_SPARK];
+
+/** The mini-turbo's spark as the screech steps up to it. */
+export function turboSpark(d: Sliding): TurboSpark {
+  return d.chargeS > TURBO_AT[1] ? TURBO_SPARK.ORANGE : d.chargeS > TURBO_AT[0] ? TURBO_SPARK.BLUE : TURBO_SPARK.NONE;
 }
 
 /** How far sideways a car slides, 0 (on its line) to 1 (as far as a drift goes). */
