@@ -1,6 +1,6 @@
 # Audio: sounds as data, and a studio to build them
 
-A proposal: two points are decided (see "Decided so far"), the rest is open. It says how the game could make most of
+A proposal: three points are decided (see "Decided so far"), the rest is open. It says how the game could make most of
 its sounds without audio files, and how a dev tool in the console could let anyone build and tune them. The tickets it
 would become are drafted at the end.
 
@@ -192,6 +192,15 @@ The sim has speed and throttle but no engine revs, so the patch's inputs are der
 The five car types are the same patch with different numbers. The player's car gets all layers; the nearest three
 other cars get a one-oscillator variant. Each frame the game only writes a handful of numbers.
 
+**As built** (`src/game/sim/sounds/engine.ts`, `revs.ts`, `src/game/audio/engine-sound.ts`): the recipe is the one
+tuned in the studio's prototype, which went further than the sketch above (chopped combustion noise, an exhaust pipe,
+a crackle on lift-off), and its tone is no longer sawtooth waves, which sounded like a synthesizer: each firing is one
+short bang, and fixed resonances for the exhaust and the block ring with it, and each car type's engine is that recipe with its own idle and top pitch,
+roughness and brightness. The revs come from three gears with a margin before a change down, and the throttle alone
+lifts them a little at a standstill. Only the car you drive sounds, from where it is ("Space", below); the other
+cars' engines are still to come. One
+engine is 75 Web Audio nodes and took about 3 % of one core of a 2020s laptop, rendered offline.
+
 This is not how big games do it: they play recordings of real engines, sliced and matched to the revs. Synthesis suits
 a stylized game and costs no assets. **Its cost on a phone is not known**: Google's Racer tried a live engine synth in
 2013 and shipped recorded loops instead, because phones of the time couldn't afford it. Measuring it on a phone is part
@@ -241,13 +250,93 @@ Rules the player follows from the first sound:
 - Positional sound uses a `PannerNode` with equal-power panning, not the costlier HRTF model that three.js's
   `PositionalAudio` picks by default (it sets `panningModel = 'HRTF'` in r187; see `docs/webaudio.md`).
 
+## Space
+
+A sound with nothing round it plays inside the listener's head: the first engine did, and a detuned copy of its tone
+made that worse, a chorus with no place it came from. A full acoustic simulation is not the answer, and big games
+don't run one either. Each sound gets a few cheap numbers, most of which the map already holds:
+
+| What | From | State |
+|---|---|---|
+| Surroundings: the sound comes back off the nearest house on either side, later the farther the wall, quieter, duller, and from that side; nothing comes back in a field | The building outlines (`src/world/walls.ts`), asked a few times a second where you stand, as the camera sees you | Built: `src/game/audio/space.ts`, one stage for all the world's buses; the menus stay dry. `?space=off` plays without it, to compare |
+| Position: a sound comes from its car, its bell, its cat | The thing's place and the camera's | Built: `src/game/audio/place.ts`. The camera is the ears, and a sound played at a place gets a panner. The engine of the car you drive is the first, from under its bonnet. `?place=off` plays everything flat, to compare, and `?place=hrtf` tries the head's panner. Other cars' engines are not built |
+| Distance: quieter, and duller as the air takes the highs | The same | Quieter is built, past the patch's `referenceM`: half at twice the distance. Duller is not: #1138 |
+| Inside or outside: a cabin muffles and adds its own resonance | The cockpit view, a safehouse | The car's cabin is built: `src/game/audio/cabin.ts`, one stage ahead of the echoes. From the driver's seat the world is duller, a little quieter, and the body booms low, and the houses' echoes are fainter. A safehouse is not built |
+| Speed: wind and tyres rise with it; a car passing changes pitch | The cars' speeds | Wind and tyres are in the engine; the pitch change is not built |
+
+Left out on purpose: air temperature and humidity, which change very little; rain will matter once the weather
+changes (#981). Under a bridge, in the woods and between tall walls the two nearest walls say too little: a count of
+what is near, and a short tail, would be the next step.
+
+## Tyres
+
+The tyres of the car you drive squeal as they slide (`src/game/sim/sounds/tyres.ts`, `src/game/audio/tyre-sound.ts`):
+sideways in a drift, under the brake from speed, and in a burnout, the throttle down against the brake at a standstill.
+One number, how hard they slide, sets how loud it is, and the hardest slides add a thin screech on top that swells in
+after the squeal. The speed sets its pitch, and in a burnout the spinning wheels do. The sound is noise through narrow bands, not a
+tone: a squeal that wanders, as rubber does. It starts as the slide does and dies away as the tyres grip, so it holds
+no voice while they do. It is heard from the rear wheels. In water there is none.
+
+Only a hard top sings. What the rear wheels slide on picks the sound (`tyreGround`): asphalt, concrete and paving
+squeal; on gravel and dirt the slide is a low scrub and a spray of stones, its loudness stuttering as they give way;
+on grass it is a soft swish with no grain. A change of ground blends over a tenth of a second.
+
+Not built: other cars' tyres, and skid marks to go with them.
+
+## Sound families
+
+Sounds with the same job share their character, so a player hears what kind of thing happened before working out
+which one. Interface research calls these earcon families (Blattner, Sumikawa and Greenberg, 1989); a phone's
+connect and disconnect sounds are one. The guideline, proposed by the `sound-designer` agent after the menu's three
+sounds turned out to work this way:
+
+- **Sounds with the same function are one family.** A family shares its source (the recipe), its attack, its length
+  class, its pitch region and its bus.
+- **Members differ in at most a few named things, and each difference means something:** contour for direction (up is
+  on, yes, gained; down is off, no, lost), length and low end for weight, brightness for urgency, count for amount.
+- **Two families never share a source.**
+- **A sound must say which member it is when heard alone**, not only beside its sibling. People compare two pitches
+  well and name a single one badly, so on and off differ in contour, inside the sound, not only in pitch.
+- **Per-play variation stays well under the gap between members**, and is 0 where pitch tells them apart.
+- **A sound with two jobs has one owner**, chosen by what the player needs to know first, and borrows one trait,
+  usually contour, from the other: a trisslott win is a money sound with the rising contour of a yes.
+
+The guideline is the default, and a sound may break it for a reason, written in a comment beside the sound:
+
+- **A sound that must cut through everything**, such as the siren: an alarm works because it sounds like nothing
+  around it. It can still be the root of its own family, as the siren's two tones are for the wanted level.
+- **A sound that copies a real thing** follows the thing, not its family: a car horn, a cat, the kiosk's bell.
+- **A rare moment or a joke**, such as a trisslott jackpot or something hidden: the surprise is that it sounds like
+  nothing else in the game. Rare is the condition: a sound heard often goes in a family.
+- **Music and the radio**, which answer to the music, not to a function.
+
+In the data a family is one recipe function with a typed set of its differences, as the menu's `press` is in
+`src/game/sim/sounds/library.ts`: the type is the family's contract. Its cost is that a built patch no longer knows its
+family, so `sound copy` gives a flat patch and tuning one member leaves the others behind. The `base` field sketched
+above would carry that as data; it waits until a variant has to be built in the studio or read from a link.
+
+The families proposed for the game. Only the first exists; the rest are a starting point for the tickets under #12:
+
+| Family | What its sounds share |
+|---|---|
+| Menu presses | A tick of noise and a short tone bending into place, under 50 ms, flat, on the UI bus. Built: `click`, `toggle-on`, `toggle-off` |
+| Outcomes (bought, refused, can't afford) | Two clean notes, 100 to 200 ms: up is yes, a repeated note is no |
+| Money (kiosk, trisslott, fines) | Bell-like metallic partials; more coins for more money |
+| Wanted level and police | The siren's two tones as a motif: a star added is that interval as a sting, evading resolves it downward, *Gripen!* closes it |
+| Vehicles | The one engine patch; doors and horn share a metal-body ring |
+| Impacts (crash, paintball, props) | A noise burst and a thump; length and low end grow with mass |
+| Living things (voices, cats) | The vowel-filter source, used by nothing else |
+| Places | Soft noise beds with no hard attacks |
+
 ## The studio
 
 The studio is where you build your own board: add modules, wire them, turn their knobs, and hear the result in the
 game. Because a patch already is a board, each step below is a new way to see and edit the same data, and none of
 them changes the format.
 
-1. **Commands.** `sound list`, `sound play <id>`, `sound set <id> <knob> <value>`, `sound add <id> <kind>`,
+1. **Commands.** Built so far: `sound list`, `play`, `show`, `set`, `copy` and `reset`; adding modules and wires,
+   the knobs in the tunables registry and `sound on <command>` are still to come. The full set:
+   `sound list`, `sound play <id>`, `sound set <id> <knob> <value>`, `sound add <id> <kind>`,
    `sound wire <id> <from> <to>`, `sound copy <id>`, `sound reset`. The split is the one the weapon lab (#511)
    plans: a patch's numeric knobs also go in the tunables registry (`tune set sound.siren.tone.frequency-hz 800`), so
    `?tune=` and a tunables panel reach them for free, and the `sound` commands add what the registry can't hold, which
@@ -307,7 +396,7 @@ Type Task, `scope:audio`, `prio:mid`. Blocks #130, #131 and #512.
 - **Problem:** the game is silent, and the tickets under #12 each need a mix and a way to describe a sound.
 - **Proposal:** the patch format (modules and wires), the registry of module kinds with the first handful
   (oscillator, noise, gain, filter, envelope, LFO, game input), the player, where it sits in the architecture checks
-  (open question 1), buses, limiter, voice budget, the unlock on Start, a mute and volume setting, and the `sound`
+  (its own zone, decided below), buses, limiter, voice budget, the unlock on Start, a mute and volume setting, and the `sound`
   commands. Two sounds prove it: a menu click (one-shot, flat) and the player's engine (a loop driven by speed and
   throttle). The engine is the first "done when" line of #130, which keeps the horn, the doors, the crash and the
   siren.
@@ -319,7 +408,7 @@ Type Task, `scope:audio`, `prio:mid`. Blocks #130, #131 and #512.
   - the engine's cost on a mid-range phone is measured and written in the PR, with the decision to keep it or fall
     back to recorded loops (which would bring the recording kind into this ticket);
   - muting works, and with sound off nothing is created;
-  - `npm run check` passes with the player where the open question puts it.
+  - `npm run check` passes with the player in its own zone.
 - **Not in it:** crash and siren (they wait for #367), voices, recordings, the panel, music.
 
 ### 2. Crashes and sirens are heard, as listeners on game events
@@ -344,7 +433,5 @@ Type Task, `scope:audio`, `lab`, `prio:low`. Blocked by ticket 1, #335 and #386,
   arrive when the bus (#367) exists, as its listeners, not through direct calls.
 - **The studio is for developers first, with players in mind for later**, like the sandbox mode in #544. It starts
   behind a lab flag, and nothing in the patch format or the commands should assume a developer is the one using it.
-
-## Open questions
-
-1. Does the player get a new `audio` zone (proposed), or is it listed as page code?
+- **The player has its own `audio` zone**, `src/game/audio/`: it may import the rules and the world, never page
+  code, as render may. Page code makes it, hands it the settings and the Start click, and plays the menu's click.
