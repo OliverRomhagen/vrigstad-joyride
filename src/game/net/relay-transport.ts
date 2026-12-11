@@ -21,7 +21,7 @@ import {
 import type { RoomLink, Transport } from './transport';
 
 /** The relay the game uses, unless the address names one on this computer or the home network (see relayFrom). */
-const RELAY_URL = '';
+const RELAY_URL = 'wss://vrigstad-relay.mickepunktjohn.workers.dev';
 const WELCOME_MS = 10_000, // a relay that hasn't said who this player is by then isn't coming (ms)
   FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
 
