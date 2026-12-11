@@ -15,7 +15,7 @@ export interface FurnitureModel {
   glass?: THREE.BufferGeometry;
 }
 
-// sRGB colours: painted steel, warm wood, park-bin green
+// sRGB colours: painted steel (benches, bins), warm wood, park-bin green; the street lamps are galvanised, below
 const POLE = 0x3b4442;
 /** galvanised steel, a light matt grey: the street lamps' own colour, so POLE stays for the rest (#679) */
 const LAMP_STEEL = 0xaeb3b5;

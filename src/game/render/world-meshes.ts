@@ -105,7 +105,7 @@ export function addWater(
 // sRGB, by surface (surfaceOf, #399): every car road one asphalt, whatever its class, so a junction shows no step
 const ROAD_COLOURS: Record<Surface, number> = {
     [Surface.UNKNOWN]: ASPHALT_SRGB,
-    [Surface.ASPHALT]: ASPHALT_SRGB, // today's street grey: the streetscape's road and the parking lots wear it too
+    [Surface.ASPHALT]: ASPHALT_SRGB, // today's street grey: the sidewalks, driveways and parking lots wear it too
     [Surface.PAVING]: 0x7a746b, // setts and paving stones: a lighter, warmer grey
     [Surface.CONCRETE]: 0x8c8c88,
     [Surface.GRAVEL]: 0xa08c6c,
