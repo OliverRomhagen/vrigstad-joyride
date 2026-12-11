@@ -719,7 +719,12 @@ export class Fleet {
         nz /= L;
         const push = apart - d,
           oh = o.mode === CarMode.AI ? o.h : o.vh; // traffic steers by h alone
-        crash(c, o, impactSpeed(vx - Math.sin(oh) * o.v, vz + Math.cos(oh) * o.v, nx, nz), bodyTip(c, -nx, -nz, _touch));
+        crash(
+          c,
+          o,
+          impactSpeed(vx - Math.sin(oh) * o.v, vz + Math.cos(oh) * o.v, nx, nz),
+          bodyTip(c, -nx, -nz, _touch),
+        );
         c.x += nx * push;
         c.z += nz * push;
         if (Math.abs(c.v) > 6 && o.mode === CarMode.POLICE) rammed(c, o);

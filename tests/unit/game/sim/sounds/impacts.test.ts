@@ -6,6 +6,7 @@ import {
   crashHeard,
   IMPACT,
   IMPACTS,
+  type ImpactMember,
   impact,
   PART,
   personHardness,
@@ -40,17 +41,27 @@ describe('the impact recipe', () => {
       if (m.kind === KIND.INPUT) expect(m.input).toBe(GAME_INPUT.IMPACT);
   });
 
-  it('rings the clang’s tones at the plate’s ratios, rolled together, highest dying first', () => {
-    const { modules, variation = [] } = IMPACTS[IMPACT.CAR];
-    const tones = [PART.CLANG_1, PART.CLANG_2, PART.CLANG_3, PART.CLANG_4];
-    for (const tone of tones) expect(modules[tone]?.kind).toBe(KIND.OSCILLATOR);
-    const groups = variation.filter(v => tones.includes(v.module as (typeof tones)[number])).map(v => v.group);
-    expect(new Set(groups).size).toBe(1);
-    const releases = [PART.CLANG_1_AMP, PART.CLANG_2_AMP, PART.CLANG_3_AMP, PART.CLANG_4_AMP].map(a => {
-      const m = modules[a];
+  const tones = [PART.CLANG_1, PART.CLANG_2];
+  const toneGroups = (member: ImpactMember) =>
+    (IMPACTS[member].variation ?? []).filter(v => tones.includes(v.module as (typeof tones)[number])).map(v => v.group);
+  const releases = (member: ImpactMember) =>
+    [PART.CLANG_1_AMP, PART.CLANG_2_AMP].map(a => {
+      const m = IMPACTS[member].modules[a];
       return m?.kind === KIND.ENVELOPE ? m.releaseS : 0;
     });
-    expect([...releases].sort((a, b) => b - a)).toEqual(releases);
+
+  it('rings a pole’s tones at its ratios, rolled together, the higher dying first', () => {
+    expect(new Set(toneGroups(IMPACT.POLE)).size).toBe(1);
+    const [low, high] = releases(IMPACT.POLE);
+    expect(low).toBeGreaterThan(high);
+  });
+
+  it('crumples a car in bursts under a short ring that never settles into one note', () => {
+    const { modules } = IMPACTS[IMPACT.CAR];
+    for (const part of [PART.CRUMPLE_B, PART.CRACK_GATE, PART.DEBRIS_SCATTER]) expect(modules[part]).toBeDefined();
+    expect(modules[PART.RATTLE_LEVEL]).toBeUndefined(); // the debris in its place
+    expect(toneGroups(IMPACT.CAR)).toEqual([undefined, undefined]); // each tone rolled on its own
+    for (const releaseS of releases(IMPACT.CAR)) expect(releaseS).toBeLessThanOrEqual(0.1); // longer is a pot lid
   });
 });
 
