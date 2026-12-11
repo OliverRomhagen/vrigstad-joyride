@@ -63,6 +63,28 @@ changes the statutes, update [stadgar.md](stadgar.md) here afterwards so it stay
    sells, invoices or pays wages. Tips and gifts need none of them. Revisit before selling anything.
 5. **Ko-fi, FUNDING.yml and itch.io** (funding plan, steps 4 and 5), each with the association's details.
 
+## If we later sell a game
+
+Selling a game as a live service is a business, and that belongs in an aktiebolag (or an ekonomisk förening), not
+in this association: the statutes promise games free for the public, and an ideell förening's business income is
+taxed once it is more than a side activity. As far as we know an ideell förening can't be converted into either; the
+way there is to start the company alongside it. Both can then live on: the company sells, the association keeps the
+free games and the community. Check this with the lawyer too.
+
+That works only if the association never owns what the company needs. Three things to get right now, so the door
+stays open:
+
+1. **The licence from Oliver is non-exclusive** and ends on notice. He keeps the copyright, so he can license the
+   same game to a company later without the association's consent.
+2. **Contributors' agreement allows commercial use** by the rights holder, not only free publication by the
+   association. Otherwise a later sale needs every contributor's signature again, and some may be gone.
+3. **What the association buys with donations** (models, sound, music) is the association's. A company can use it
+   only by buying or licensing it at market price, since donated money can't go to a company. Most bought
+   assets are licensed per buyer anyway, so plan on the company buying its own copy.
+
+Be open with donors from the start: the money pays for free games, and anything sold later is done by a company of
+its own.
+
 ## Every year after
 
 - Årsmöte before the end of March, called at least two weeks ahead (statutes § 9).

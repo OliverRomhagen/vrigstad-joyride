@@ -15,6 +15,9 @@ Föreningen har sitt säte i Sävsjö kommun.
 Föreningen har till ändamål att främja datorspel som kulturform genom att skapa, ge ut och bevara datorspel och andra
 digitala kulturverk som är avgiftsfria för allmänheten, med början i spelet Vrigstad Joyride.
 
+Föreningen vill särskilt lyfta svenska miljöer, svensk kultur och lokalhistoria i sina spel, utan att begränsas till
+dem.
+
 Föreningen ska också sprida kunskap om spelutveckling och digitalt skapande, och ge fler möjlighet att delta i det
 arbetet, inte minst på landsbygden.
 
