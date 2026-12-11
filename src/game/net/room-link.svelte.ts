@@ -12,7 +12,9 @@ export class RoomLinkShare {
   /** how many other players are connected and shown */
   peers = $state(0);
 
-  constructor(private readonly link: RoomLink) {}
+  constructor(private readonly link: RoomLink) {
+    link.lost = why => this.say(why, true);
+  }
 
   get url() {
     return this.link.url;
@@ -30,16 +32,6 @@ export class RoomLinkShare {
   copy = () => copyText(this.link.url, 'the link', this.say);
 
   share = () => shareText(this.link.url, 'the link', this.say);
-
-  // the loss is said already, and anything said since stays
-  private toldLost = false;
-
-  /** the connection to the room ended: says why, once */
-  lost() {
-    if (!this.link.lost || this.toldLost) return;
-    this.toldLost = true;
-    this.say(this.link.lost, true);
-  }
 
   private say = (text: string, isError = false) => {
     this.status = text;

@@ -4,15 +4,15 @@
 // player leaves, the room is gone. What the two ends say is in src/game/net/relay-protocol.ts.
 import { DurableObject } from 'cloudflare:workers';
 import {
-  MAX_DROPPED,
-  MAX_MESSAGE_BYTES,
   MAX_ROOM,
   MessageRate,
   news,
   passOn,
+  RateVerdict,
   RelayClose,
   RelayNews,
   readRoomPath,
+  tooBig,
 } from '#game/net/relay-protocol';
 import { allowedOrigin } from './origins';
 
@@ -52,7 +52,7 @@ export default {
  */
 export class Room extends DurableObject<Env> {
   // per connection; lost when the room hibernates, which only a quiet room does, so a full allowance again is fair
-  private limits = new WeakMap<WebSocket, { rate: MessageRate; dropped: number }>();
+  private rates = new WeakMap<WebSocket, MessageRate>();
   // connections the others have heard are gone: an error and then a close would tell them twice
   private told = new WeakSet<WebSocket>();
 
@@ -93,18 +93,15 @@ export class Room extends DurableObject<Env> {
     // a connection the relay closed may still send before it hears: nothing more of it is passed on
     if (!me || ws.readyState !== WebSocket.OPEN) return;
     if (typeof message !== 'string') return this.cutOff(ws, RelayClose.NOT_TEXT, 'Text only');
-    // a character is at most 3 bytes in UTF-8, so only a long message needs counting; the game never sends one this big
-    if (message.length * 3 > MAX_MESSAGE_BYTES && new TextEncoder().encode(message).byteLength > MAX_MESSAGE_BYTES)
-      return this.cutOff(ws, RelayClose.TOO_BIG, 'Message too big');
-    const limit = this.limits.get(ws) ?? { rate: new MessageRate(Date.now()), dropped: 0 };
-    this.limits.set(ws, limit);
+    // the game never sends one this big
+    if (tooBig(message)) return this.cutOff(ws, RelayClose.TOO_BIG, 'Message too big');
+    const rate = this.rates.get(ws) ?? new MessageRate(Date.now());
+    this.rates.set(ws, rate);
     // a burst over the rate loses those messages, as a busy network would; only a flood ends the connection, as each
     // message that comes in counts against the day's quota whether it is passed on or not
-    if (!limit.rate.take(Date.now())) {
-      if (++limit.dropped > MAX_DROPPED) this.cutOff(ws, RelayClose.TOO_FAST, 'Too many messages');
-      return;
-    }
-    this.tellOthers(ws, passOn(me.id, message));
+    const verdict = rate.take(Date.now());
+    if (verdict === RateVerdict.PASS) this.tellOthers(ws, passOn(me.id, message));
+    else if (verdict === RateVerdict.FLOOD) this.cutOff(ws, RelayClose.TOO_FAST, 'Too many messages');
   }
 
   /** A player's connection ended: the others hear it at once, instead of after the game's silence timeout, and once. */

@@ -36,7 +36,6 @@ export function showInvitePanel(g: InvitePanelDeps, invites: Invites) {
 export function showRoomLinkPanel(g: InvitePanelDeps, roomLink: RoomLink) {
   const link = new RoomLinkShare(roomLink);
   setInterval(() => {
-    link.lost();
     link.peers = g.peers();
   }, 300);
   mount(InvitePanel, { target: g.stage, props: { link } });

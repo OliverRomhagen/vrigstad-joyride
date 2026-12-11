@@ -10,6 +10,7 @@ describe('allowedOrigin', () => {
     expect(allowedOrigin('http://127.0.0.1:8043', SITE)).toBe(true);
     expect(allowedOrigin('http://localhost', SITE)).toBe(true);
     expect(allowedOrigin('http://192.168.1.20:5173', SITE)).toBe(true);
+    expect(allowedOrigin('http://172.20.0.5:5173', SITE)).toBe(true);
   });
 
   it('refuses other sites, look-alikes and no origin', () => {
@@ -20,6 +21,8 @@ describe('allowedOrigin', () => {
     expect(allowedOrigin('https://evil.example', SITE)).toBe(false);
     expect(allowedOrigin('http://localhost.example.com', SITE)).toBe(false);
     expect(allowedOrigin('http://192.168.1.20.example.com', SITE)).toBe(false);
+    expect(allowedOrigin('http://172.32.0.5', SITE)).toBe(false);
+    expect(allowedOrigin('https://localhost:5173/', SITE)).toBe(false);
   });
 
   it('takes only local pages when the relay is told no site, as under wrangler dev', () => {

@@ -30,8 +30,8 @@ export interface RoomLink {
   readonly notice: string;
   /** the address that opens this room, to send to friends */
   readonly url: string;
-  /** why the connection to the room ended, for the player; empty while it lasts */
-  readonly lost: string;
+  /** the connection to the room ended, with why, for the player; the panel sets it, the connector calls it once */
+  lost: (why: string) => void;
 }
 
 /** One player's end of a room. The session sets `receive` and `left`; a message that arrives before that is lost. */

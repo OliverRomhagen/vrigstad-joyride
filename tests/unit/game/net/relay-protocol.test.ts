@@ -2,17 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
   BURST,
   CONTROL,
+  MAX_DROPPED,
+  MAX_MESSAGE_BYTES,
   MessageRate,
+  type News,
   newRoomId,
   news,
   passOn,
   RATE_PER_S,
+  RateVerdict,
   RelayNews,
   ROOM_ID,
   ROOM_ID_LENGTH,
   readRelay,
   readRoomPath,
   roomPath,
+  tooBig,
 } from '#game/net/relay-protocol';
 
 describe('room paths', () => {
@@ -53,7 +58,7 @@ describe('readRelay', () => {
   });
 
   it("reads the relay's news", () => {
-    const welcome: RelayNews = { t: RelayNews.WELCOME, me: 'id-a', peers: ['id-b'] };
+    const welcome: News = { t: RelayNews.WELCOME, me: 'id-a', peers: ['id-b'] };
     expect(readRelay(news(welcome))).toEqual({ news: welcome });
     expect(readRelay(news({ t: RelayNews.LEAVE, id: 'id-b' }))).toEqual({ news: { t: 'leave', id: 'id-b' } });
   });
@@ -70,18 +75,41 @@ describe('readRelay', () => {
 
 describe('MessageRate', () => {
   it('lets a burst through, then the steady rate', () => {
-    const limit = new MessageRate(0);
-    for (let i = 0; i < BURST; i++) expect(limit.take(0)).toBe(true);
-    expect(limit.take(0)).toBe(false);
+    const rate = new MessageRate(0);
+    for (let i = 0; i < BURST; i++) expect(rate.take(0)).toBe(RateVerdict.PASS);
+    expect(rate.take(0)).toBe(RateVerdict.DROP);
     // a second later, a second's worth again
     let passed = 0;
-    for (let i = 0; i < 2 * RATE_PER_S; i++) if (limit.take(1000)) passed++;
+    for (let i = 0; i < 2 * RATE_PER_S; i++) if (rate.take(1000) === RateVerdict.PASS) passed++;
     expect(passed).toBe(RATE_PER_S);
   });
 
   it("lets the game's own rate through for good", () => {
-    const limit = new MessageRate(0);
+    const rate = new MessageRate(0);
     // 15 snapshots and up to 20 other messages a second, for a minute
-    for (let t = 0; t < 60_000; t += 1000 / 35) expect(limit.take(t)).toBe(true);
+    for (let t = 0; t < 60_000; t += 1000 / 35) expect(rate.take(t)).toBe(RateVerdict.PASS);
+  });
+
+  it('calls a flood a flood, and never a session of short bursts', () => {
+    const flood = new MessageRate(0);
+    const verdicts = Array.from({ length: BURST + MAX_DROPPED + 1 }, () => flood.take(0));
+    expect(verdicts.at(-2)).toBe(RateVerdict.DROP);
+    expect(verdicts.at(-1)).toBe(RateVerdict.FLOOD);
+    // a burst of 300 every 20 s for an hour drops 100 each time: 18,000 in all, never 1,000 in one window
+    const bursty = new MessageRate(0);
+    for (let t = 0; t < 3_600_000; t += 20_000)
+      for (let i = 0; i < 300; i++) expect(bursty.take(t)).not.toBe(RateVerdict.FLOOD);
+  });
+});
+
+describe('tooBig', () => {
+  it('counts bytes, not characters', () => {
+    expect(tooBig('a'.repeat(MAX_MESSAGE_BYTES))).toBe(false);
+    expect(tooBig('a'.repeat(MAX_MESSAGE_BYTES + 1))).toBe(true);
+    // three bytes each in UTF-8
+    expect(tooBig('ö€'.repeat(MAX_MESSAGE_BYTES / 4))).toBe(true);
+    // an emoji is 4 bytes, two characters
+    expect(tooBig('🚗'.repeat(MAX_MESSAGE_BYTES / 4))).toBe(false);
+    expect(tooBig('🚗'.repeat(MAX_MESSAGE_BYTES / 4 + 1))).toBe(true);
   });
 });

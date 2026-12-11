@@ -3,10 +3,12 @@
 // any network a web page works on, and the players don't see each other's addresses; the relay's owner does.
 // Page code: it uses a WebSocket, the page's address and its events.
 
+import { withParam } from '#lab/flags';
 import { NetParam } from './connector-names';
 import {
-  MAX_MESSAGE_BYTES,
+  LOCAL_HOST,
   MAX_ROOM,
+  type News,
   newRoomId,
   RelayClose,
   RelayNews,
@@ -14,39 +16,44 @@ import {
   ROOM_ID_LENGTH,
   readRelay,
   roomPath,
+  tooBig,
 } from './relay-protocol';
 import type { RoomLink, Transport } from './transport';
 
-/** The relay the game uses, unless the address names another with ?relay= (see relayFrom). */
+/** The relay the game uses, unless the address names one on this computer or the home network (see relayFrom). */
 const RELAY_URL = '';
-// this computer, or one on the home network
-const LOCAL_HOST = /^(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})$/;
 const WELCOME_MS = 10_000, // a relay that hasn't said who this player is by then isn't coming (ms)
   FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
 
-const notice = (relay: URL) =>
+/** The relay a player connects to, and whether it is the game's own. */
+interface Relay {
+  url: URL;
+  ours: boolean;
+}
+
+const notice = (relay: Relay) =>
   'Anyone with the link can join. The others never see your IP address; ' +
-  (relay.href === new URL(RELAY_URL || 'ws://unset').href
+  (relay.ours
     ? 'the game’s relay server does, and passes on your position and car. It stores none of it.'
-    : `the relay at ${relay.host}, which isn’t the game’s, does, and sees all you send.`);
+    : `the relay at ${relay.url.host}, which isn’t the game’s, does, and sees all you send.`);
 
 /** This player in a room on the relay. */
 export class RelayRoom implements Transport {
   receive: (from: string, data: unknown) => void = () => {};
   left: (peer: string) => void = () => {};
-  readonly roomLink: RoomLink & { lost: string };
+  readonly roomLink: RoomLink;
 
   private constructor(
     readonly me: string,
     private readonly ws: WebSocket,
     // the others in the room, as the relay last said
     private readonly peers: Set<string>,
-    relay: URL,
+    relay: Relay,
     url: string,
   ) {
-    this.roomLink = { notice: notice(relay), url, lost: '' };
+    this.roomLink = { notice: notice(relay), url, lost: () => {} };
     ws.onmessage = e => this.heard(e.data);
-    ws.onclose = e => this.lost(e);
+    ws.onclose = e => this.closed(e);
     addEventListener('pagehide', () => this.close());
   }
 
@@ -55,17 +62,15 @@ export class RelayRoom implements Transport {
    * Resolves once the relay has said who this player is; rejects with a line for the player if it can't.
    */
   static connect(room: string | null): Promise<RelayRoom> {
-    const query = new URLSearchParams(location.search),
-      relay = relayFrom(query);
+    const relay = relayFrom(new URLSearchParams(location.search));
     if (!relay)
       return Promise.reject(new Error('No relay is set up yet: add &relay=ws://localhost:8788 to the address.'));
     if (!room || !ROOM_ID.test(room)) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
-      query.set(NetParam.ROOM, room);
-      history.replaceState(history.state, '', '?' + query);
+      history.replaceState(history.state, '', withParam(location.search, NetParam.ROOM, room) + location.hash);
     }
-    const ws = new WebSocket(relay.href.replace(/\/$/, '') + roomPath(__BUILD__, room)),
-      url = linkTo(query, relay);
+    const ws = new WebSocket(relay.url.href.replace(/\/$/, '') + roomPath(__BUILD__, room)),
+      url = linkTo(room, relay);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error('Couldn’t reach the relay.'));
@@ -81,9 +86,7 @@ export class RelayRoom implements Transport {
       };
       ws.onclose = e => {
         clearTimeout(timer);
-        // refused before the room took the player: full, or too many connections from this address (an HTTP refusal,
-        // which a page only sees as a connection that never opened)
-        reject(new Error(e.code === RelayClose.FULL ? 'The room is full.' : 'Couldn’t join the relay.'));
+        reject(new Error(whyClosed(e, false)));
       };
     });
   }
@@ -93,8 +96,7 @@ export class RelayRoom implements Transport {
     if (ws.readyState !== WebSocket.OPEN || (!reliable && ws.bufferedAmount > FAST_BACKLOG_BYTES)) return;
     const text = JSON.stringify(data);
     // the relay would close the connection for it: losing one message is better than losing the room
-    if (text.length > MAX_MESSAGE_BYTES / 3 && new TextEncoder().encode(text).byteLength > MAX_MESSAGE_BYTES)
-      return console.warn('Lab: multiplayer message too big for the relay', text.length);
+    if (tooBig(text)) return console.warn('Lab: multiplayer message too big for the relay', text.length);
     ws.send(text);
   }
 
@@ -105,9 +107,8 @@ export class RelayRoom implements Transport {
 
   private heard(raw: unknown) {
     const m = typeof raw === 'string' ? readRelay(raw) : null;
-    if (!m) return;
-    if (!m.news) {
-      if (!this.peers.has(m.from)) return;
+    if (m?.news) this.news(m.news);
+    else if (m && this.peers.has(m.from)) {
       let data: unknown;
       try {
         data = JSON.parse(m.text);
@@ -115,14 +116,18 @@ export class RelayRoom implements Transport {
         return;
       }
       this.receive(m.from, data);
-      // a relay that isn't ours could name players without end; each costs the session a buffer and a resend
-    } else if (m.news.t === RelayNews.JOIN && this.peers.size < MAX_ROOM) this.peers.add(m.news.id);
-    else if (m.news.t === RelayNews.LEAVE && this.peers.delete(m.news.id)) this.left(m.news.id);
+    }
+  }
+
+  private news(n: News) {
+    // a relay that isn't ours could name players without end; each costs the session a buffer and a resend
+    if (n.t === RelayNews.JOIN && this.peers.size < MAX_ROOM) this.peers.add(n.id);
+    else if (n.t === RelayNews.LEAVE && this.peers.delete(n.id)) this.left(n.id);
   }
 
   // the others are gone with the connection: the session lets go of them, and of the cars they drove, at once
-  private lost(e: CloseEvent) {
-    this.roomLink.lost = whyClosed(e) + ' Reload to join again.';
+  private closed(e: CloseEvent) {
+    this.roomLink.lost(whyClosed(e, true) + ' Reload to join again.');
     for (const id of this.peers) this.left(id);
     this.peers.clear();
   }
@@ -133,33 +138,38 @@ export class RelayRoom implements Transport {
  * `wrangler dev`): a link that named someone else's relay would hand it everyone who follows the link, and their IP
  * addresses.
  */
-function relayFrom(query: URLSearchParams): URL | null {
+function relayFrom(query: URLSearchParams): Relay | null {
   const named = query.get(NetParam.RELAY);
   if (named) {
     try {
       const url = new URL(named);
-      if (LOCAL_HOST.test(url.hostname)) return url;
+      if (LOCAL_HOST.test(url.hostname)) return { url, ours: false };
     } catch {
       // not an address: the game's relay, as if none were named
     }
   }
-  return RELAY_URL ? new URL(RELAY_URL) : null;
+  return RELAY_URL ? { url: new URL(RELAY_URL), ours: true } : null;
 }
 
-/** The link to send friends: this page with only what joining the room needs, and a relay only on this computer. */
-function linkTo(query: URLSearchParams, relay: URL) {
-  const link = new URL(location.pathname, location.origin);
-  for (const key of ['lab', NetParam.NET, NetParam.ROOM]) {
-    const value = query.get(key);
-    if (value) link.searchParams.set(key, value);
-  }
-  if (LOCAL_HOST.test(relay.hostname)) link.searchParams.set(NetParam.RELAY, relay.href);
-  return link.href;
+/**
+ * The link to send friends: this page with only what joining the room needs. Every experiment the player has on goes
+ * along (?lab= may come more than once), and a relay only when it isn't the game's, and so on this computer or network.
+ */
+function linkTo(room: string, relay: Relay) {
+  const query = new URLSearchParams(location.search),
+    labs = query.getAll('lab').join(',');
+  let search = withParam('', 'lab', labs || null);
+  search = withParam(search, NetParam.NET, query.get(NetParam.NET));
+  search = withParam(search, NetParam.ROOM, room);
+  if (!relay.ours) search = withParam(search, NetParam.RELAY, encodeURIComponent(relay.url.href));
+  return location.origin + location.pathname + search;
 }
 
-function whyClosed(e: CloseEvent) {
+/** Why the connection ended, for the player: `joined` once the room had taken them, before that refused or unreached. */
+function whyClosed(e: CloseEvent, joined: boolean) {
   if (e.code === RelayClose.FULL) return 'The room is full.';
   if (e.code === RelayClose.TOO_BIG || e.code === RelayClose.TOO_FAST)
     return 'The relay closed the connection: ' + e.reason + '.';
-  return 'Lost the connection to the relay.';
+  // before the welcome, a refusal (too many connections from this address) looks to a page like one that never opened
+  return joined ? 'Lost the connection to the relay.' : 'Couldn’t join the relay.';
 }

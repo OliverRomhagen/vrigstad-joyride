@@ -501,13 +501,14 @@ passes each player's messages on to the rest of the room and reads none of them;
 - **Anyone with the link can join.** A room's id is 12 random letters, which nobody finds by guessing; a link passed
   on is the way in. Rooms take 16 players.
 - **Limits.** The relay takes pages from the game's own site (the deploy gives it the repo's `CNAME`), this
-  computer and the home network only, and one address may open 20
+  computer and the home network only, and one address may open 60
   connections a minute. It closes a connection that sends a message over 128 kB, and drops messages past 100 a
-  second (200 in a burst), closing the connection only after 1,000 dropped: a flood, not a busy moment. A script
-  outside a browser can send any origin, so the limits are what hold.
-- **Only the game's relay.** `&relay=` names another only on this computer (`ws://localhost:8788`) or with `?dev`,
-  and the link to share carries it only for one on this computer: a link that named someone else's relay would hand
-  it everyone who follows the link. The panel names a relay that isn't the game's.
+  second (200 in a burst), closing the connection only after 1,000 dropped within 10 s: a flood, not a busy moment.
+  A script outside a browser can send any origin, so the limits are what hold.
+- **Only the game's relay.** `&relay=` names another only on this computer or the home network
+  (`ws://localhost:8788`), and the link to share carries it then: a link that named someone else's relay would hand
+  it everyone who follows the link. The panel names a relay that isn't the game's. Until the game's relay is
+  deployed (`RELAY_URL` is empty), the connector works only against a `wrangler dev`, not on a preview.
 - **Each build has its own rooms** (`/v1/<build>/room/<id>`): a link opened in another build is another room, as
   with the tabs connector. A relay can serve two versions of the protocol at once by the `v1`.
 - **No reconnect yet.** A dropped connection says so in the panel; reloading joins the room again as a new player.
