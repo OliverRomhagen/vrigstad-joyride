@@ -157,16 +157,21 @@ describe('StreetLights (#144 §9.4)', () => {
   });
 
   it('fades the light out towards a step it leaves dark, not in blocks', () => {
-    const black = (ground: (x: number, z: number) => number) => {
-      const { lights, pools } = build(1, ground);
+    const black = (ground: (x: number, z: number) => number, lamps = 1) => {
+      const { lights, pools } = build(lamps, ground);
       lightUp(lights);
-      expect(lights.lit).toBe(1);
+      expect(lights.lit).toBe(lamps);
       const c = pools.geometry.getAttribute('color');
-      return Array.from({ length: GRID * GRID }, (_, v) => c.getX(v)).filter(r => r === 0).length;
+      // per lamp: how many of its pool's points are black, and how many are lit
+      return Array.from({ length: lamps }, (_, i) => {
+        const reds = Array.from({ length: GRID * GRID }, (_v, k) => c.getX(i * GRID * GRID + k));
+        return [reds.filter(r => r === 0).length, reds.filter(r => r > 0).length];
+      });
     };
-    expect(black(() => 2)).toBe(0); // flat: the whole pool lit
-    // a 1 m deck from z = 1 on leaves one row of quads dark: the two rows of points on its edges go black, the rest stay lit
-    expect(black((_x, z) => (z >= 1 ? 1 : 0))).toBe(2 * GRID);
+    expect(black(() => 2)).toEqual([[0, GRID * GRID]]); // flat: the whole pool lit
+    // a 1 m deck from z = 1 on leaves one row of quads dark: the two rows of points on its edges go black, the rest stay
+    // lit, for the second lamp's pool as for the first's
+    expect(black((_x, z) => (z >= 1 ? 1 : 0), 2)).toEqual([2, 2].map(() => [2 * GRID, GRID * GRID - 2 * GRID]));
   });
 
   it('keeps a raised strip one half step wide on a slope from lifting the pool past 0.24 m', () => {
