@@ -116,42 +116,56 @@ export function inkEdges(
   return lines;
 }
 
-const FULL = 255; // 1 in a normalized 8-bit attribute
+export const FULL = 255; // 1 in a normalized 8-bit attribute
+// the fourth byte holds a bit for each of the triangle's open edges (edge j's bit is 1 << j), times this: a step of
+// 32 out of 255, so the pass reads the mask back exactly after the corners blend, though the GPU interpolates the byte
+// as a float (0 to 7 · 32 = 224, under FULL)
+export const OPEN_EDGE_STEP = 32;
 
 /**
  * Bakes the ink edges into the geometry itself, for the ink pass (ink-pass.ts): an attribute, INK_EDGE_ATTRIBUTE, that
  * gives each corner of a triangle one of the unit vectors (1, 0, 0), (0, 1, 0) and (0, 0, 1). Drawn, they blend into the
  * point's barycentric coordinates, and each one is the point's share of the way from the edge opposite its corner, so
  * the least of them is how near the nearest ink edge is. An edge without ink is moved out of reach: its component is 1
- * at all three corners. Each triangle needs its own three corners, so an indexed geometry is turned into a non-indexed
- * one. In place, so the meshes that share it and the code that frees it keep the same geometry; once, as it then has
- * the attribute. Returns whether it baked now.
+ * at all three corners. The fourth byte, the same at all three corners, marks the triangle's open edges
+ * (OPEN_EDGE_STEP): at a crease each of the two faces draws half the line, but an open edge has only the one face, so
+ * the pass draws its half twice as wide. Each triangle needs its own three corners, so an indexed geometry is turned
+ * into a non-indexed one. In place, so the meshes that share it and the code that frees it keep the same geometry;
+ * once, as it then has the attribute. Returns whether it baked now.
  */
 export function bakeInkEdges(geometry: THREE.BufferGeometry, creaseDeg: number, options: InkEdgeOptions = {}) {
   if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || !canBakeInkEdges(geometry)) return false;
   const index = geometry.getIndex(),
     count = index ? index.count : geometry.getAttribute('position').count,
-    inked = new Uint8Array(Math.floor(count / 3)); // per triangle, a bit for each of its edges with ink
+    // per triangle, a bit for each of its edges with ink, and for each of those only it has
+    inkedEdgesByTriangle = new Uint8Array(Math.floor(count / 3)),
+    openEdgesByTriangle = new Uint8Array(inkedEdgesByTriangle.length);
   forEachInkEdge(geometry, creaseDeg, options, (t, j, otherT, otherJ) => {
-    inked[t / 3] |= 1 << j;
-    if (otherT >= 0) inked[otherT / 3] |= 1 << otherJ;
+    inkedEdgesByTriangle[t / 3] |= 1 << j;
+    if (otherT >= 0) inkedEdgesByTriangle[otherT / 3] |= 1 << otherJ;
+    else openEdgesByTriangle[t / 3] |= 1 << j;
   });
   if (index) {
     // toNonIndexed keeps the corners in draw order, so the triangles, the groups and the draw range stay where they were
     const flat = geometry.toNonIndexed();
-    // frees the GPU buffers of the index and attributes about to be replaced, if it was drawn already: three frees only
-    // what a geometry holds when it's disposed, and builds the new ones on its next draw
-    geometry.dispose();
+    const replaced = [geometry.index, ...Object.values(geometry.attributes)];
     geometry.setIndex(null);
     for (const name of Object.keys(flat.attributes)) geometry.setAttribute(name, flat.getAttribute(name));
     geometry.morphAttributes = flat.morphAttributes;
+    // frees the GPU buffers of the index and attributes it replaced, if it was drawn already, and builds the new ones on
+    // its next draw. Each attribute on its own: disposing the geometry would tell everything that listens for that (a
+    // helper freed with it, such as sized-points.ts's sprite) that it's gone, while it's still drawn
+    // (an interleaved attribute has no dispose in three r187, and none is inked today)
+    for (const attribute of replaced) if (attribute instanceof THREE.BufferAttribute) attribute.dispose();
   }
   const edge = new Uint8Array(count * 4); // four a corner, not three: an 8-bit vertex attribute comes in twos and fours
   for (let t = 0; t + 2 < count; t += 3) {
-    const bits = inked[t / 3];
+    const bits = inkedEdgesByTriangle[t / 3],
+      open = openEdgesByTriangle[t / 3] * OPEN_EDGE_STEP;
     for (let k = 0; k < 3; k++) {
       const at = (t + k) * 4;
       edge[at + k] = FULL;
+      edge[at + 3] = open;
       // edge j runs from corner j to corner j + 1, so the component that measures it is the opposite corner's
       for (let j = 0; j < 3; j++) if (!(bits & (1 << j))) edge[at + ((j + 2) % 3)] = FULL;
     }
