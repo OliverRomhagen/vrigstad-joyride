@@ -59,6 +59,8 @@ interface Side {
   silentFrom: number;
   /** the time the delay is going to (s) */
   timeS: number;
+  /** when, on the audio clock (s), a ducked echo's delay jumps and it fades back in; past, when none is waiting */
+  jumpAt: number;
 }
 
 export class Space {
@@ -107,7 +109,7 @@ export class Space {
       const level = ctx.createGain();
       level.gain.value = 0;
       input.connect(delay).connect(tone).connect(place).connect(level).connect(destination);
-      return { delay, tone, level, silentFrom: 0, timeS: 0 };
+      return { delay, tone, level, silentFrom: 0, timeS: 0, jumpAt: 0 };
     };
     this.left = side(-SIDE_PAN);
     this.right = side(SIDE_PAN);
@@ -131,6 +133,7 @@ export class Space {
     if (!side) return;
     const now = side.level.context.currentTime;
     if (!this.on || wallM >= SPACE_RANGE_M) {
+      side.level.gain.cancelScheduledValues(now); // a ducked echo's fade back in, still to come
       side.level.gain.setTargetAtTime(0, now, LEVEL_GLIDE_S);
       if (side.silentFrom === Number.POSITIVE_INFINITY) side.silentFrom = now + SILENT_AFTER_GLIDES * LEVEL_GLIDE_S;
       return; // the delay stays where the last wall was
@@ -146,6 +149,12 @@ export class Space {
       delay.delayTime.cancelScheduledValues(now);
       delay.delayTime.setValueAtTime(thereAndBackS, now);
       fader.gain.setTargetAtTime(level, now, LEVEL_GLIDE_S);
+    } else if (now < side.jumpAt) {
+      // still ducked for a jump: it jumps to this wall instead, at the same moment, and nothing moves before then
+      fader.gain.cancelScheduledValues(now);
+      delay.delayTime.cancelScheduledValues(now);
+      delay.delayTime.setValueAtTime(thereAndBackS, side.jumpAt);
+      fader.gain.setTargetAtTime(level, side.jumpAt, LEVEL_GLIDE_S);
     } else if (Math.abs(thereAndBackS - side.timeS) <= GLIDE_MAX_S) {
       // one already heard moves slowly, as you pass along it
       delay.delayTime.setTargetAtTime(thereAndBackS, now, TIME_GLIDE_S);
@@ -154,9 +163,10 @@ export class Space {
       // the nearest wall is now another, much nearer or farther: duck the echo, jump while it is silent, bring it back
       fader.gain.cancelScheduledValues(now);
       fader.gain.setTargetAtTime(0, now, DUCK_S / SILENT_AFTER_GLIDES);
+      side.jumpAt = now + DUCK_S;
       delay.delayTime.cancelScheduledValues(now);
-      delay.delayTime.setValueAtTime(thereAndBackS, now + DUCK_S);
-      fader.gain.setTargetAtTime(level, now + DUCK_S, LEVEL_GLIDE_S);
+      delay.delayTime.setValueAtTime(thereAndBackS, side.jumpAt);
+      fader.gain.setTargetAtTime(level, side.jumpAt, LEVEL_GLIDE_S);
     }
     side.silentFrom = Number.POSITIVE_INFINITY;
     side.timeS = thereAndBackS;

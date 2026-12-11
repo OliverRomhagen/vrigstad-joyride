@@ -79,6 +79,43 @@ describe('Space', () => {
     expect(level.target).toBeLessThan(heard); // farther, so quieter
   });
 
+  it('takes a ducked echo out of range with nothing left to bring it back', () => {
+    const { ctx, space, left, levelOf } = spaceOf();
+    space.set({ leftM: 10, rightM: NONE });
+    ctx.currentTime = 2;
+    space.set({ leftM: 30, rightM: NONE }); // ducked, back in at 2.05
+    ctx.currentTime = 2.03;
+    space.set({ leftM: NONE, rightM: NONE });
+    const level = levelOf(left).gain;
+    expect(level.scheduled.slice(-2)).toEqual([
+      ['cancelScheduledValues', 2.03],
+      ['setTargetAtTime', 0, 2.03, expect.any(Number)],
+    ]);
+  });
+
+  it('keeps a duck waiting to jump when the walls are set again before it, jumping to the newest wall', () => {
+    for (const nextM of [30, 45]) {
+      const { ctx, space, left, levelOf } = spaceOf();
+      space.set({ leftM: 10, rightM: NONE });
+      ctx.currentTime = 2;
+      space.set({ leftM: 30, rightM: NONE });
+      ctx.currentTime = 2.03;
+      space.set({ leftM: nextM, rightM: NONE });
+      expect(left.delayTime.scheduled.slice(-2)).toEqual([
+        ['cancelScheduledValues', 2.03],
+        ['setValueAtTime', expect.closeTo((2 * nextM) / 343, 6), 2.05],
+      ]);
+      const level = levelOf(left).gain;
+      expect(level.scheduled.slice(-2)).toEqual([
+        ['cancelScheduledValues', 2.03],
+        ['setTargetAtTime', expect.any(Number), 2.05, expect.any(Number)],
+      ]);
+      space.inside = true; // the seat changes inside the duck too
+      expect(left.delayTime.scheduled.at(-1)).toEqual(['setValueAtTime', expect.closeTo((2 * nextM) / 343, 6), 2.05]);
+      expect(level.scheduled.at(-1)?.[2]).toBe(2.05);
+    }
+  });
+
   it('counts an echo silent only once it has faded: a wall back in range before then is ducked, not set at once', () => {
     const { ctx, space, left } = spaceOf();
     space.set({ leftM: 10, rightM: NONE });
