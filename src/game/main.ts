@@ -62,10 +62,11 @@ import { type Car, CarMode, Fleet, newCar, registerFlatTyreCommand, TURBO_AT } f
 import { lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarGlow } from './render/car-glow';
 import { StreetLights } from './render/street-lights';
-import { CatColony, registerDogFriendsCommand } from './cats';
+import { CAT_TREAT, CatColony, registerDogFriendsCommand, treatsOf } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
 import { MapOverlay } from './map-overlay';
+import { INVENTORY_KEY, InventoryScreen } from './inventory-screen.svelte';
 import { RouteGuide } from './route-guide';
 import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
@@ -79,6 +80,8 @@ import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { PanelId, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
+import InventoryButton from './ui/InventoryButton.svelte';
+import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
@@ -125,6 +128,7 @@ import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerTunableCommands } from './sim/tunable-commands';
+import { Items, registerInventoryCommands, take } from './sim/inventory';
 import { newGameState, newViewState } from './state';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { CycleSetting, SunraysSetting, hourOf, makeClock, makePace, registerDayCommands, skyAt, START_H, stepClock } from './day-cycle';
@@ -145,6 +149,9 @@ const rnd = makeRnd(57355);
 const pick = <T>(a: readonly T[]) => a[Math.floor(rnd() * a.length)];
 // the shared state that the sections below and the modules read and write (src/game/state.ts)
 const game = newGameState();
+// every item there is (src/game/sim/inventory.ts, #713): each module's items are registered here; what you own is game.inventory
+const items = new Items();
+items.register(CAT_TREAT);
 const START_CAM: [yaw: number, pitch: number] = [0.6, 0.34];   // camera yaw and pitch at Start
 const view = newViewState(START_CAM[0], START_CAM[1]);
 
@@ -406,7 +413,7 @@ const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, pai
 // the getters are read when the cats use them, so they can name things declared further down
 const colony = new CatColony({ buildings, inWater, bounds: BOUNDS, coarse, cars, toast,
   get player() { return player; }, get keys() { return keys; }, get joy() { return joy; }, get kmenu() { return kmenu; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; }, get inside() { return places.inside; },
-  useTreat() { if (game.treats <= 0) return false; game.treats--; drawTreats(); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); },
+  useTreat() { if (!take(game.inventory, CAT_TREAT.id)) return false; inventoryChanged(CAT_TREAT.id); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); },
   get dog() { return yardDog.dog; } });   // Bulten is made further down; the cats only read him once the game runs
 const { cats } = colony, updateCats = colony.update.bind(colony), catFirst = colony.catFirst.bind(colony), nearCat = colony.nearest.bind(colony);
 const catMeshes = new CatMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, colony, carMesh: c => meshed(c as Car).mesh });
@@ -429,7 +436,9 @@ const openPets = pets.open.bind(pets), drawPets = pets.draw.bind(pets);
 // ---------- the adopt heart: hovers over a stray once it has had a good pet, a third fuller for each good pet in a row (src/game/render/adopt-heart.ts) ----------
 const adoptHearts = new AdoptHearts({ scene, colony, meshOf: k => catMeshes.meshOf(k) }), showHeart = adoptHearts.show.bind(adoptHearts), drawHearts = adoptHearts.update.bind(adoptHearts);
 $('pets').addEventListener('click', () => { if (menuPlate.menuKind === 'pets') closeMenu(); else openPets(); canvas.focus(); });   // from the kiosk or adopt menu too
-function drawTreats() { const el = $('treats'); el.hidden = false; el.textContent = 'Cat treats: ' + game.treats; }
+function drawTreats() { const el = $('treats'); el.hidden = false; el.textContent = 'Cat treats: ' + treatsOf(game.inventory); }
+// after anything changed what you own or hold: the bag shows every item; the treats plate shows once you have had treats, so only they draw it
+function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); inventoryScreen.refresh(); }
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
 const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
@@ -507,7 +516,7 @@ const vegetation = (function () {
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
 const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
-const kioskCatMenus = new KioskCatMenus({ game, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats, drawHealth });
+const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
@@ -566,6 +575,7 @@ pets.registerCommands(commands);
 registerDogFriendsCommand(commands, colony);   // dog-friends [on|off]: your cat and Bulten (yard-dog.ts)
 wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
+registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, stow, give (#713)
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
@@ -587,10 +597,15 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
 const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels });
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.
-pauseWhenHidden(document, { open: () => { if (!mapOverlay.open) pause.open(); } });
+pauseWhenHidden(document, { open: () => { if (!mapOverlay.open && !inventoryScreen.isOpen) pause.open(); } });   // the map and the bag pause the game already; a pause menu over them would resume it under them
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 mount(AboutPanel, { target: $('pause-about'), props: { renderer: drawnWith, build: __BUILD__ } });
 $('menu').addEventListener('click', () => pause.open());
+
+// ---------- inventory: I or the Bag plate pauses and shows what you own, to hold or stow (src/game/inventory-screen.svelte.ts, #713) ----------
+const inventoryScreen = new InventoryScreen({ root: $('inventory'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, items, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), inGarage });
+mount(InventoryScreenView, { target: $('inventory'), props: { screen: inventoryScreen } });
+mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: inventoryScreen } });   // beside Menu, once you own something
 
 // ---------- input: keys, mouse look and the touch controls (src/game/input.ts) ----------
 // the windows over the game see each key first, the one on top before the others (src/game/panels.svelte.ts)
@@ -599,7 +614,7 @@ $('menu').addEventListener('click', () => pause.open());
 const waypoint = new Waypoint(BOUNDS);
 const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), lockMouse: () => input.lockMouse(), target: () => (game.inCar && game.pcar ? game.pcar : player),
   places: () => places.list, waypoint, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
-const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code), keyShared: menuSharesKey,
+const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE, keyShared: menuSharesKey,
   get started() { return game.started; }, get mapOpen() { return mapOverlay.open; }, map: () => { if (mapOverlay.open || !inGarage()) mapOverlay.toggle(); },   // the garage tells the store it's open a frame late, so M in that frame is refused here
   action: () => { player.emote = null; action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit?.toggle(); },   // E and the Use button stop an emote at once, whatever E does next (#296)
   jump: () => { if (jumpOk()) game.jumpQ = true; },   // queue only where a jump can start (see jumpOk)
@@ -714,7 +729,7 @@ if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunS
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get firstPerson() { return !!firstPerson?.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get firstPerson() { return !!firstPerson?.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, street: streetLights }, sunStreaks });
 })();

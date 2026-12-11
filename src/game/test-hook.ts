@@ -12,6 +12,7 @@ import type { StreetscapeLayout } from '#world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
 import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
+import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
@@ -31,6 +32,7 @@ export interface TestHookDeps {
   cars: readonly Car[];
   labs: readonly string[]; // the lab experiments switched on
   readonly mapOpen: boolean; // the map over the game is shown (#707)
+  readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
   readonly firstPerson: boolean; // the camera is at your eyes on foot (lab: firstperson)
@@ -251,6 +253,7 @@ export function installTestHook(g: TestHookDeps) {
       return {
         started: game.started,
         mapOpen: g.mapOpen,
+        inventoryOpen: g.inventoryOpen,
         waypoint: g.waypoint && { x: g.waypoint.x, z: g.waypoint.z },
         paused: game.paused,
         lab: g.labs,
@@ -294,7 +297,7 @@ export function installTestHook(g: TestHookDeps) {
         flickHeld: game.pcar ? game.pcar.flickHeld : 0,
         stars: g.stars,
         cats: g.cats,
-        treats: game.treats,
+        treats: treatsOf(game.inventory),
         kr: g.kr,
         banknotes: g.banknotes,
         confetti: g.confetti,
