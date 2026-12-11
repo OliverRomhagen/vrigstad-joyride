@@ -40,7 +40,8 @@ export default {
     const { success } = await env.JOINS.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
     if (!success) return new Response('Too many connections', { status: 429 });
     // one room per build and id: two builds' messages can mean different things
-    return env.ROOMS.get(env.ROOMS.idFromName(at.build + '/' + at.room)).fetch(request);
+    const roomName = at.build + '/' + at.room;
+    return env.ROOMS.get(env.ROOMS.idFromName(roomName)).fetch(request);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -107,11 +108,7 @@ export class Room extends DurableObject<Env> {
   /** A player's connection ended: the others hear it at once, instead of after the game's silence timeout, and once. */
   private leave(ws: WebSocket) {
     const me = this.player(ws);
-    try {
-      ws.close();
-    } catch {
-      // already closed
-    }
+    if (ws.readyState === WebSocket.OPEN) ws.close();
     if (!me || this.told.has(ws)) return;
     this.told.add(ws);
     this.tellOthers(ws, news({ t: RelayNews.LEAVE, id: me.id }));
@@ -123,16 +120,9 @@ export class Room extends DurableObject<Env> {
     this.leave(ws);
   }
 
-  // to every player in the room but the one on `ws`; one closed connection mustn't keep it from the rest
+  // to every player in the room but the one on `ws`; players() holds only open connections
   private tellOthers(ws: WebSocket, text: string) {
-    for (const o of this.players()) {
-      if (o.ws === ws) continue;
-      try {
-        o.ws.send(text);
-      } catch {
-        // closing; its close event tells the others
-      }
-    }
+    for (const o of this.players()) if (o.ws !== ws) o.ws.send(text);
   }
 
   private player(ws: WebSocket) {
