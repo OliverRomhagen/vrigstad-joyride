@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, test, vi } from 'vitest';
-import { bakeInkEdges, inkEdges } from '#game/render/ink-edges';
+import { bakeInkEdges, inkEdges, OPEN_EDGE_STEP } from '#game/render/ink-edges';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 
 type P = [number, number, number];
@@ -212,6 +212,59 @@ test('baked, each corner is a unit vector, but for the edges without ink, and th
   const before = edge.array.slice();
   bakeInkEdges(g, 34); // once only
   expect(g.getAttribute(INK_EDGE_ATTRIBUTE).array).toEqual(before);
+});
+
+test('baked, the fourth byte marks the open edges, the same at all three corners, and a crease is not one', () => {
+  // a wall alone: its four sides are open, its diagonal has no ink
+  const wall = quads([
+    [0, 0, 0],
+    [4, 0, 0],
+    [4, 3, 0],
+    [0, 3, 0],
+  ]);
+  bakeInkEdges(wall, 34);
+  const edge = wall.getAttribute(INK_EDGE_ATTRIBUTE);
+  for (let t = 0; t < edge.count; t += 3) {
+    const bytes = [0, 1, 2].map(c => Math.round(edge.getW(t + c) * 255));
+    expect(new Set(bytes).size).toBe(1);
+    const open = bytes[0] / OPEN_EDGE_STEP;
+    expect(Number.isInteger(open)).toBe(true);
+    for (let j = 0; j < 3; j++) {
+      const inked = ![0, 1, 2].every(c => edge.getComponent(t + c, (j + 2) % 3) === 1);
+      expect(!!(open & (1 << j))).toBe(inked); // every inked edge of a lone wall is open
+    }
+    expect(open).not.toBe(0);
+  }
+
+  // a closed box has creases only; with its top face gone, the rim round the opening is open
+  const box = new THREE.BoxGeometry(2, 2, 2);
+  bakeInkEdges(box, 34);
+  const closed = box.getAttribute(INK_EDGE_ATTRIBUTE);
+  for (let i = 0; i < closed.count; i++) expect(closed.getW(i)).toBe(0);
+
+  const topless = new THREE.BoxGeometry(2, 2, 2).toNonIndexed(),
+    pos = topless.getAttribute('position'),
+    kept: number[] = [];
+  for (let t = 0; t < pos.count; t += 3)
+    if (![0, 1, 2].every(c => pos.getY(t + c) === 1))
+      for (let c = 0; c < 3; c++) kept.push(pos.getX(t + c), pos.getY(t + c), pos.getZ(t + c));
+  const open = new THREE.BufferGeometry();
+  open.setAttribute('position', new THREE.Float32BufferAttribute(kept, 3));
+  bakeInkEdges(open, 34);
+  const baked = open.getAttribute(INK_EDGE_ATTRIBUTE),
+    p = open.getAttribute('position'),
+    rim: number[][] = [];
+  for (let t = 0; t < baked.count; t += 3) {
+    const bits = Math.round(baked.getW(t) * 255) / OPEN_EDGE_STEP;
+    for (let j = 0; j < 3; j++)
+      if (bits & (1 << j)) {
+        const a = t + j,
+          b = t + ((j + 1) % 3);
+        rim.push([p.getY(a), p.getY(b)]);
+      }
+  }
+  expect(rim).toHaveLength(4); // the opening's four sides, each on one side wall
+  for (const ys of rim) expect(ys).toEqual([1, 1]);
 });
 
 test('baking an indexed geometry frees the buffers of what it replaces, and a non-indexed one keeps its own', () => {

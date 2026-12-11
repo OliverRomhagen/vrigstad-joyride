@@ -28,11 +28,13 @@ import {
   uniform,
   userData,
   vec2,
+  vec3,
   vec4,
 } from 'three/tsl';
 import { BlendMode, type NodeBuilder, RenderPipeline, type WebGPURenderer } from 'three/webgpu';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import { col, srgb } from '#world/three-legacy';
+import { OPEN_EDGE_STEP } from './ink-edges';
 import { INK_COLOR, INK_COVERS_KEY, INK_EDGE_ATTRIBUTE, INK_KIND_KEY } from './ink-flag';
 import { wantsMsaa } from './stage';
 
@@ -175,17 +177,28 @@ export function screenInk(
   );
   // from the baked edges (bakeInkEdges): each coordinate over its change across a pixel is the distance in device
   // pixels from the edge it measures, and the line covers what's within half its width of the nearest, with a pixel's
-  // soft edge. A geometry without them (anything not inked) writes no edge, and asks for no attribute it lacks.
+  // soft edge. An open edge has no face beyond it to draw the other half, so its distance counts half, and its half is
+  // the whole line. A geometry without them (anything not inked) writes no edge, and asks for no attribute it lacks.
   // hasGeometryAttribute is three's own (NodeBuilder.js), missing from @types/three
   const edgeCover: N = Fn((builder: NodeBuilder) => {
     const geometryOf = builder as NodeBuilder & { hasGeometryAttribute(name: string): boolean };
     if (!geometryOf.hasGeometryAttribute(INK_EDGE_ATTRIBUTE)) return float(0);
-    const e: N = attribute(INK_EDGE_ATTRIBUTE, 'vec4').xyz;
+    const baked: N = attribute(INK_EDGE_ATTRIBUTE, 'vec4');
+    const e: N = baked.xyz;
     // the gradient's length, not fwidth's |dx| + |dy|, which is √2 too much on a diagonal and thins its line
     const ex: N = dFdx(e),
       ey: N = dFdy(e);
     const px: N = e.div(ex.mul(ex).add(ey.mul(ey)).sqrt().max(MIN_STEP));
-    const nearest: N = px.x.min(px.y).min(px.z);
+    // the open edges' bits (OPEN_EDGE_STEP), edge j's at 1 << j; the component that measures edge j is (j + 2) % 3,
+    // so x measures edge 1, y edge 2 and z edge 0
+    const open: N = baked.w.mul(255 / OPEN_EDGE_STEP).round();
+    const bit = (b: number): N =>
+      open
+        .div(2 ** b)
+        .floor()
+        .mod(2);
+    const reach: N = px.div(vec3(bit(1), bit(2), bit(0)).add(1));
+    const nearest: N = reach.x.min(reach.y).min(reach.z);
     return float(1)
       .sub(smoothstep(edgeHalfPx.sub(0.5), edgeHalfPx.add(0.5), nearest))
       .mul(inkedFlag);

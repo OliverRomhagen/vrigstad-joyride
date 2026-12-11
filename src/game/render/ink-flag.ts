@@ -40,6 +40,7 @@ export const INK_COVERS_KEY = 'inkPassCovers';
 /**
  * The attribute an inked mesh's geometry carries for the ink pass (bakeInkEdges in ink-edges.ts): per corner, what
  * blends into how near the nearest of its triangle's ink edges is, so the pass draws the same creases and open edges
- * as the per-mesh lines. The toon style bakes it into each inked geometry the first time it's drawn.
+ * as the per-mesh lines, and in the fourth byte which of those edges are open, which the pass draws twice as wide, as
+ * no second face draws their other half. The toon style bakes it into each inked geometry the first time it's drawn.
  */
 export const INK_EDGE_ATTRIBUTE = 'inkEdge';
