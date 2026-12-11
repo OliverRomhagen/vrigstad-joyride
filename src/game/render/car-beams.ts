@@ -137,7 +137,7 @@ export class CarBeams {
         const k = dark * fade;
         if (s.head > 0) {
           const side = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
-          for (const sgn of [-1, 1])
+          for (let sgn = -1; sgn <= 1; sgn += 2)
             this.place(
               this.beams,
               f++,
