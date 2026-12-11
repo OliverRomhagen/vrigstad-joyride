@@ -5,7 +5,7 @@
 // no houses to echo off. A sound the studio edits is the rig's too: heard at once, and in every play after.
 import { EngineSound } from '#game/audio/engine-sound';
 import { Mixer } from '#game/audio/mixer.svelte';
-import { SoundPlayer } from '#game/audio/player';
+import { CONTEXT_STATE, SoundPlayer } from '#game/audio/player';
 import { TyreSound } from '#game/audio/tyre-sound';
 import { CarMode, Fleet, newCar, TURBO_AT } from '#game/cars';
 import { FixedStep, STEP_S } from '#game/sim/fixed-step';
@@ -94,6 +94,8 @@ export class CarRig {
   bank = new SoundBank(SOUNDS);
   #mixer = new Mixer();
   #player = null;
+  /** the studio's audio context, the rig's player's too */
+  #ctx = null;
   #engine = null;
   #tyres = null;
   #fleet = null;
@@ -123,6 +125,7 @@ export class CarRig {
    * mix plays into it, so the studio's meter and listening volume hear it.
    */
   start(ctx, destination) {
+    this.#ctx = ctx;
     if (!this.#player) {
       this.#player = new SoundPlayer({
         sounds: this.bank.patches,
@@ -169,6 +172,8 @@ export class CarRig {
       master.muted = false;
       this.#hiddenMuted = false;
     }
+    // an iPhone leaves the context interrupted after an app switch, and the player starts nothing until it runs
+    if (!hidden && this.#ctx && this.#ctx.state !== CONTEXT_STATE.RUNNING) this.#ctx.resume().catch(() => {});
   }
 
   /** Another car type, where this one stands, at a standstill: its own engine starts. */

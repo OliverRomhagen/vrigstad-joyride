@@ -134,7 +134,7 @@ let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.used
     {:else if studio.driving}
       <div class="drive">
         <button
-          class={['btn primary', { held: studio.pedals.gas }]}
+          class={['btn primary', { held: studio.pedals[PEDAL.GAS] }]}
           type="button"
           onpointerdown={press(PEDAL.GAS)}
           onpointerup={lift(PEDAL.GAS)}
@@ -143,7 +143,7 @@ let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.used
           <Gauge />Hold to drive
         </button>
         <button
-          class={['btn', { held: studio.pedals.brake }]}
+          class={['btn', { held: studio.pedals[PEDAL.BRAKE] }]}
           type="button"
           onpointerdown={press(PEDAL.BRAKE)}
           onpointerup={lift(PEDAL.BRAKE)}
@@ -153,7 +153,7 @@ let readsGround = $derived(Object.values(GROUND_INPUT).some(input => studio.used
         </button>
         {#if slides}
           <button
-            class={['btn', { held: studio.pedals.slide }]}
+            class={['btn', { held: studio.pedals[PEDAL.SLIDE] }]}
             type="button"
             onpointerdown={press(PEDAL.SLIDE)}
             onpointerup={lift(PEDAL.SLIDE)}

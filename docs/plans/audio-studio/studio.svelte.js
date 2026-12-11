@@ -506,6 +506,12 @@ export class Studio {
 
   /** after any change to the patch: old copied code is out of date, and a playing loop takes the change */
   edited(status) {
+    // no drag calls this: one still on missed its release (a slider let go where it began fires no change), and the
+    // rig would hold every sound it must start again until the next drag ends
+    if (this.#dragging) {
+      this.#dragging = false;
+      this.rig.released();
+    }
     if (status !== undefined) this.status = status;
     this.copied = false;
     this.copyText = '';
