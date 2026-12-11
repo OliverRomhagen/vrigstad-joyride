@@ -101,6 +101,7 @@ export interface TestHookDeps {
     readonly dark: number;
     readonly glow: number;
     readonly windows: number; // windows with a light on (render/lit-windows.ts)
+    readonly windowCones: number; // and the cones of light they throw on the ground outside (render/window-spill.ts)
     readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
   }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
@@ -331,6 +332,7 @@ export function installTestHook(g: TestHookDeps) {
           dark: g.lights.dark,
           glow: g.lights.glow,
           windows: g.lights.windows,
+          windowCones: g.lights.windowCones,
           street: {
             lit: g.lights.street.lit,
             total: g.lights.street.total,
