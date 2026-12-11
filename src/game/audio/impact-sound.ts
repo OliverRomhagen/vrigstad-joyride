@@ -1,0 +1,81 @@
+// Hits (#1192): a car into a wall or another car, a person knocked down, a prop knocked over. Each is played once, where
+// it happened, as hard as it was (impacts.ts). The game calls in as each happens: there is no event bus yet (#367). It
+// reads what it is given and never writes it.
+import type { Car } from '#game/cars';
+import {
+  crashHardness,
+  crashHeard,
+  type HeardCrash,
+  IMPACT,
+  type ImpactMember,
+  personHardness,
+  propHardness,
+} from '#game/sim/sounds/impacts';
+import { GAME_INPUT } from '#game/sim/sounds/kinds';
+import { IMPACT_SOUND } from '#game/sim/sounds/library';
+import type { WorldPoint } from './place';
+import type { SoundPlayer } from './player';
+
+/** a crash sounds this far above the ground (m): a car's bumper and wings */
+const CRASH_UP_M = 0.6;
+/** a person's hit sounds at their hips, and a prop's at its middle (m) */
+const PERSON_UP_M = 0.9;
+const PROP_UP_M = 0.6;
+/** a prop knocked over takes its hardness from the fastest car this close to it (m) */
+const PROP_CAR_M = 6;
+
+/** What a crash reads of a car: where it is and how fast it goes. */
+type ImpactCar = Pick<Car, 'x' | 'z' | 'v'>;
+
+export class ImpactSound {
+  // each car's last crash heard: the game reports a crash every step two cars touch (crashHeard)
+  private readonly heard = new WeakMap<object, HeardCrash>();
+  private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
+
+  constructor(
+    private readonly player: Pick<SoundPlayer, 'play'>,
+    /** the ground's height at (x, z), in metres */
+    private readonly groundAt: (x: number, z: number) => number,
+    /** a clock in seconds */
+    private readonly now: () => number,
+    /** the cars, for how fast the one that knocked a prop over was going */
+    private readonly cars: () => readonly ImpactCar[],
+  ) {}
+
+  /** Car `c` hit `o`, or a wall when `o` is null, at `impactMs` into the hit (m/s), as the cars report it. */
+  crash(c: ImpactCar, o: ImpactCar | null, impactMs: number) {
+    const nowS = this.now();
+    // two cars that meet report it from each side: the hit is heard once, and goes on both cars' clocks
+    if (!crashHeard(this.heard.get(c), nowS, impactMs)) return;
+    if (o && !crashHeard(this.heard.get(o), nowS, impactMs)) return;
+    const last = { atS: nowS, impactMs };
+    this.heard.set(c, last);
+    if (o) this.heard.set(o, last);
+    // between the two cars; against a wall, at the car, as the hit's side isn't given
+    const x = o ? (c.x + o.x) / 2 : c.x;
+    const z = o ? (c.z + o.z) / 2 : c.z;
+    this.hit(IMPACT.CAR, crashHardness(impactMs), x, z, CRASH_UP_M);
+  }
+
+  /** A person at (x, z) knocked down, or the player run over, by a car at `speedMs`. */
+  knockDown(x: number, z: number, speedMs: number) {
+    this.hit(IMPACT.PERSON, personHardness(Math.abs(speedMs)), x, z, PERSON_UP_M);
+  }
+
+  /** A prop at (x, z) knocked off its foot: by the fastest car near it, as the physics doesn't say which hit it. */
+  propDown(member: ImpactMember, x: number, z: number) {
+    let speedMs = 0;
+    for (const c of this.cars())
+      if (Math.hypot(c.x - x, c.z - z) < PROP_CAR_M) speedMs = Math.max(speedMs, Math.abs(c.v));
+    this.hit(member, propHardness(speedMs), x, z, PROP_UP_M);
+  }
+
+  private hit(member: ImpactMember, hardness: number, x: number, z: number, upM: number) {
+    const { at } = this;
+    at.x = x;
+    at.z = z;
+    at.y = this.groundAt(x, z) + upM;
+    // a new object for each hit, not one reused: the voice keeps its shares for as long as it plays
+    this.player.play(IMPACT_SOUND[member], { [GAME_INPUT.IMPACT]: hardness }, at);
+  }
+}

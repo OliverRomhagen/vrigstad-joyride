@@ -62,6 +62,7 @@ export interface GameLoopDeps {
   pruneCars(T: Point): void; // takes away the cars left far behind (#70)
   knockedOut(): void;
   hurtPlayer(n: number): void;
+  runOver(x: number, z: number, speedMs: number): void; // a car hit you at (x, z), at speedMs towards you: what you hear
   shake(dmg: number): void;
   toast(msg: string, secs?: number): void;
   hideTitleCard(): void; // when titleCardT runs out
@@ -354,9 +355,11 @@ export class GameLoop {
             player.x += (dx / d) * out;
             player.z += (dz / d) * out;
             const a = c.mode === CarMode.AI ? c.h : c.vh,
-              n = runOverHurt(impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d)); // the car's speed towards you
+              towardsMs = impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d), // the car's speed towards you
+              n = runOverHurt(towardsMs);
             if (n > 0 && game.clockS - this.runOverAt >= CRASH_COOL_S) {
               this.runOverAt = game.clockS;
+              g.runOver(player.x, player.z, towardsMs);
               g.hurtPlayer(n);
               g.shake(n);
               if (health.hp <= 0) break;

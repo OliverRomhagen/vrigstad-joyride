@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { checkPatch } from '#game/sim/sounds/check';
+import {
+  CRASH_AGAIN_S,
+  crashHardness,
+  crashHeard,
+  IMPACT,
+  IMPACTS,
+  impact,
+  personHardness,
+  propHardness,
+} from '#game/sim/sounds/impacts';
+import { GAME_INPUT, KIND, NOISE } from '#game/sim/sounds/kinds';
+import { BUS } from '#game/sim/sounds/patch';
+
+const MIX = { bus: BUS.EFFECTS, gainDb: 0, positional: true, maxVoices: 1, priority: 1 };
+
+describe('the impact recipe', () => {
+  it('makes every member a one-shot the checker passes', () => {
+    for (const [name, patch] of Object.entries(IMPACTS)) {
+      expect(checkPatch(patch), name).toEqual([]);
+      expect(patch.isLoop).toBe(false);
+    }
+  });
+
+  it('leaves out the layers a member doesn’t name', () => {
+    const thud = { hz: 100, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.5, to: 1 } };
+    const thudOnly = impact({ thud, mix: MIX });
+    expect(Object.keys(thudOnly.modules).sort()).toEqual(['thud', 'thud-amp', 'thud-band', 'thud-hard', 'thud-level']);
+    expect(Object.keys(IMPACTS[IMPACT.CAR].modules)).toContain('glass-level');
+    expect(Object.keys(IMPACTS[IMPACT.PERSON].modules).some(m => m.startsWith('crunch'))).toBe(false);
+  });
+
+  it('lets the hit’s hardness set each layer it scales', () => {
+    const inputs = Object.values(IMPACTS[IMPACT.CAR].modules).filter(m => m.kind === KIND.INPUT);
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const m of inputs) expect(m.kind === KIND.INPUT && m.input).toBe(GAME_INPUT.IMPACT);
+  });
+});
+
+describe('how hard a hit sounds', () => {
+  it('rises from a soft knock to full, and stays inside 0 to 1', () => {
+    expect(crashHardness(0)).toBe(0);
+    expect(crashHardness(7)).toBeCloseTo(5 / 28); // where damage begins
+    expect(crashHardness(30)).toBe(1);
+    expect(crashHardness(80)).toBe(1);
+    expect(personHardness(15 / 3.6)).toBeCloseTo(0); // the slowest car that knocks anyone over
+    expect(personHardness(40)).toBe(1);
+    expect(propHardness(10)).toBe(0.5);
+  });
+});
+
+describe('which crashes are heard', () => {
+  it('hears a car resting against something as nothing', () => {
+    expect(crashHeard(undefined, 0, 1)).toBe(false);
+    expect(crashHeard(undefined, 0, 5)).toBe(true);
+  });
+
+  it('keeps a scrape from sounding every step, but lets a harder hit through', () => {
+    const last = { atS: 10, impactMs: 8 };
+    expect(crashHeard(last, 10.1, 8)).toBe(false);
+    expect(crashHeard(last, 10 + CRASH_AGAIN_S, 8)).toBe(true);
+    expect(crashHeard(last, 10.1, 20)).toBe(true);
+  });
+});
