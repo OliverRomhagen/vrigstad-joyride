@@ -23,7 +23,7 @@ import { BOARDS } from '../boards.js';
 import { GUIDE, GUIDE_PART } from '../guide.js';
 import { RIG_KEYS } from '../rig.svelte.js';
 import { SIMPLE_BOARDS } from '../simple.js';
-import { CONTROL_STYLE, KEYS, MODE, SAVED, SIDE } from '../studio.svelte.js';
+import { CONTROL_STYLE, KEYS, MODE, PEDAL, SAVED, SIDE } from '../studio.svelte.js';
 import Board from './Board.svelte';
 import BoardTools from './BoardTools.svelte';
 import Context from './Context.svelte';
@@ -74,7 +74,7 @@ const TABS = [
   { mode: MODE.SEQUENCE, label: 'Sequence', keys: KEYS.SEQUENCE, what: 'hear sounds together, in time' },
 ];
 /** the Drive pedals on the keyboard */
-const PEDAL_KEYS = { w: 'gas', s: 'brake', d: 'slide' };
+const PEDAL_KEYS = { w: PEDAL.GAS, s: PEDAL.BRAKE, d: PEDAL.SLIDE };
 
 let width = $state(1280);
 let height = $state(800);

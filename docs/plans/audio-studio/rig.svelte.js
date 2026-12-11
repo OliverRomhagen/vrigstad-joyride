@@ -31,8 +31,16 @@ const CAMERA_UP_M = 1.5;
 /** the driver's head, from the car's middle: a little back, and this high (m) */
 const SEAT_BACK_M = 0.3;
 const SEAT_UP_M = 1.1;
-/** the rig's keys, as the game reads them (src/game/input.ts): W and S the throttle, A and D the wheel, Space the brake */
-export const RIG_KEYS = { w: 'up', s: 'down', a: 'left', d: 'right', ' ': 'brake' };
+/** the rig's controls, by the game's names for them (src/game/input.ts) */
+export const RIG_KEY = { UP: 'up', DOWN: 'down', LEFT: 'left', RIGHT: 'right', BRAKE: 'brake' };
+/** the keys that hold them: W and S the throttle, A and D the wheel, Space the brake */
+export const RIG_KEYS = {
+  w: RIG_KEY.UP,
+  s: RIG_KEY.DOWN,
+  a: RIG_KEY.LEFT,
+  d: RIG_KEY.RIGHT,
+  ' ': RIG_KEY.BRAKE,
+};
 /** where the blue spark comes, as a share of the way to the orange: the turbo bar's mark */
 export const RIG_BLUE_AT = TURBO_AT[0] / TURBO_AT[1];
 /** the mini-turbo's spark as the readout names it, by turboSpark's step */
@@ -50,6 +58,8 @@ const OFF_ROAD = { d: 9, ri: -1 };
 const NO_EDGE_M = 1e6;
 /** the most frame time one frame counts (s): a tab that slept doesn't drive on for the time it was away */
 const MAX_FRAME_S = 0.25;
+/** the seed of the driving model's own stream, beside the player's (5800) and the tyres' (5802) */
+const DRIVE_SEED = 5801;
 
 const flat = () => 0;
 
@@ -67,8 +77,19 @@ export class CarRig {
    * every frame wakes nothing. Revs, skid and charge are shares; slip and the wheel in rad; `travelM` the road run.
    */
   live = { kmh: 0, revs: 0, gear: 1, slip: 0, wheel: 0, skid: 0, charge: 0, spark: 0, travelM: 0 };
-  /** the keys held, by the game's names (RIG_KEYS) */
-  held = $state({ up: false, down: false, left: false, right: false, brake: false });
+  /** the controls held, by RIG_KEY */
+  held = $state({
+    [RIG_KEY.UP]: false,
+    [RIG_KEY.DOWN]: false,
+    [RIG_KEY.LEFT]: false,
+    [RIG_KEY.RIGHT]: false,
+    [RIG_KEY.BRAKE]: false,
+  });
+  /**
+   * a slider or knob is being dragged: a sound that has to start again waits for released(), as the studio's own loop
+   * does, or it would start again at every step of the drag
+   */
+  dragging = false;
   /** the sounds as the studio has changed them: the player reads a sound here each time it plays */
   bank = new SoundBank(SOUNDS);
   #mixer = new Mixer();
@@ -82,6 +103,10 @@ export class CarRig {
   #shares = newEngineShares();
   #lastFrame = 0;
   #frame = 0;
+  /** the sounds that have to start again once the drag ends */
+  #restartWanted = new Set();
+  /** the rig's mix was muted for a hidden tab, and is unmuted as it shows */
+  #hiddenMuted = false;
 
   /** how many of the game's voices play now: the engine, and the tyres while they slide */
   get voices() {
@@ -132,11 +157,18 @@ export class CarRig {
 
   /**
    * The tab was hidden, or shows again: no frames run while it is hidden, so the car's sounds would hold their last
-   * revs. Hidden, the sound is suspended, as the game's is
+   * revs. Hidden, the rig's own mix is muted; the audio context is the studio's too, whose sequencer plays on in a
+   * hidden tab, so it isn't suspended as the game's is. A mute set by hand stays.
    */
   setHidden(hidden) {
-    if (hidden) this.#player?.hush();
-    else this.#player?.wake();
+    const master = this.#mixer.master;
+    if (hidden && !master.muted) {
+      master.muted = true;
+      this.#hiddenMuted = true;
+    } else if (!hidden && this.#hiddenMuted) {
+      master.muted = false;
+      this.#hiddenMuted = false;
+    }
   }
 
   /** Another car type, where this one stands, at a standstill: its own engine starts. */
@@ -181,9 +213,24 @@ export class CarRig {
       setLevel: db => player.setLevel(id, db),
     };
     if (followPatch(voices, played, patch)) return;
-    // the next frame's update starts it again from the bank, as a car got into does
-    if (id === SOUND.TYRES) this.#tyres.update(null, false);
-    else if (this.#car && id === ENGINE_BY_CAR[this.#car.type]) this.#engine.update(null, false);
+    this.#restartWanted.add(id);
+    if (!this.dragging) this.#restart();
+  }
+
+  /** a slider or knob was let go: what couldn't follow the drag starts again */
+  released() {
+    this.dragging = false;
+    this.#restart();
+  }
+
+  // the next frame's update starts each again from the bank: the engine with the car still driven, so the key isn't
+  // turned again and the starter doesn't crank
+  #restart() {
+    for (const id of this.#restartWanted) {
+      if (id === SOUND.TYRES) this.#tyres?.update(null, false);
+      else if (this.#car && id === ENGINE_BY_CAR[this.#car.type]) this.#engine?.restart();
+    }
+    this.#restartWanted.clear();
   }
 
   #newCar(x, z, h) {
@@ -205,7 +252,7 @@ export class CarRig {
       buildings: { collide: () => false },
       water: { inWater: () => false },
       bounds: [-NO_EDGE_M, -NO_EDGE_M, NO_EDGE_M, NO_EDGE_M],
-      rnd: Math.random,
+      rnd: makeRnd(DRIVE_SEED),
       pick: a => a[0],
       addCar: () => this.#car,
       placeCar: noop,
@@ -225,9 +272,10 @@ export class CarRig {
     const c = this.#car;
     const k = this.held;
     // as the game's loop reads the keys: the throttle forward minus back, the wheel right minus left
-    const thr = (k.up ? 1 : 0) - (k.down ? 1 : 0);
-    const steer = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-    for (let i = this.#clock.advance(frameS); i > 0; i--) this.#fleet.drive(c, thr, steer, k.brake, STEP_S, true);
+    const thr = (k[RIG_KEY.UP] ? 1 : 0) - (k[RIG_KEY.DOWN] ? 1 : 0);
+    const steer = (k[RIG_KEY.RIGHT] ? 1 : 0) - (k[RIG_KEY.LEFT] ? 1 : 0);
+    for (let i = this.#clock.advance(frameS); i > 0; i--)
+      this.#fleet.drive(c, thr, steer, k[RIG_KEY.BRAKE], STEP_S, true);
     this.#placeEars(c);
     this.#engine.update(c, false);
     this.#tyres.update(c, false);
