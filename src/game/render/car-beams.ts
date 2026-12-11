@@ -64,13 +64,32 @@ function beamTexture(doc: Pick<Document, 'createElement'>) {
   return t;
 }
 
-/** A flat quad over the ground, 0 to 1 long (+z) and `nearWidth` to 1 wide at its far end (x), uv 0 at the car. */
+/** how many rows a beam's quad is cut into along its length */
+const QUAD_ROWS = 16;
+
+/**
+ * A flat strip over the ground, 0 to 1 long (+z) and `nearWidth` to 1 wide at its far end (x), uv 0 at the car. Cut into
+ * rows: a tapering quad of two triangles interpolates uv affinely per triangle, which slides the texture's bright middle
+ * out to the outer edges as two straight streaks; in thin rows each triangle is nearly a rectangle, so the middle stays in the middle.
+ */
 function quad(nearWidth: number) {
-  const a = nearWidth / 2;
+  const pos: number[] = [],
+    uv: number[] = [],
+    index: number[] = [];
+  for (let r = 0; r <= QUAD_ROWS; r++) {
+    const t = r / QUAD_ROWS,
+      half = (nearWidth + (1 - nearWidth) * t) / 2;
+    pos.push(-half, 0, t, half, 0, t);
+    uv.push(0, t, 1, t);
+    if (r > 0) {
+      const i = 2 * (r - 1);
+      index.push(i, i + 1, i + 3, i, i + 3, i + 2);
+    }
+  }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-a, 0, 0, a, 0, 0, 0.5, 0, 1, -0.5, 0, 1], 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
   return g;
 }
 
