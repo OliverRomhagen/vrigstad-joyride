@@ -1,13 +1,19 @@
 // HUD: toasts, the clock, wanted stars, the health and damage bars, the minimap and the street sign. DOM over the canvas.
 // Moved from src/game/main.ts (#177); main.ts passes in what the HUD reads from the rest of the game.
 import type { Label } from '#world/data';
-import type { RoadNetwork } from '#world/roads';
+import type { RoadNetwork, Point as RoutePoint } from '#world/roads';
 import { CarMode } from './cars';
 import { clockText, type DayClock, hudMinute } from './day-cycle';
 import { fmtKr, TRISS_KR } from './economy';
 import { LOW_HP } from './health';
 import { MAX_STARS } from './police';
+import type { RouteGuide } from './route-guide';
+import { minimapOffset, type Waypoint } from './waypoint';
 
+const ROUTE_DASH = [6, 5]; // the route's dashes, as setLineDash takes them (px)
+const NO_DASH: number[] = [];
+const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route guide
+const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MR = 210; // the minimap shows this far around the player (m)
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
 
@@ -31,6 +37,9 @@ export interface HudDeps {
   readonly blink: boolean; // the police lights' phase, so the minimap blinks with them
   readonly kr: number; // in your wallet: the plate follows it, so nothing that spends has to redraw it
   readonly clock: Readonly<DayClock>; // the time of day, which the clock plate follows
+  readonly waypoint: Pick<Waypoint, 'current' | 'version'>; // the spot the player set on the map; the minimap leads to it
+  readonly inCar: boolean; // the route follows the streets a car may drive, not the paths a walker takes
+  readonly guide: Pick<RouteGuide, 'update'>; // the way along the roads to the waypoint, planned again as needed
 }
 
 /** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap, the street sign and the clock. */
@@ -39,6 +48,7 @@ export class Hud {
   private readonly mctx: CanvasRenderingContext2D;
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
+  private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
 
@@ -92,6 +102,7 @@ export class Hud {
 
   /** Keeps the money plate in step with the wallet and the clock with the time of day, and fades the toast out at the end of its time. */
   update(dt: number) {
+    this.clockS += dt;
     const { $ } = this.g;
     this.drawKr();
     this.drawClock();
@@ -216,6 +227,42 @@ export class Hud {
         mctx.arc(x, y, 8, 0, Math.PI * 2);
         mctx.fillStyle = '#f2c230';
       }
+      mctx.stroke();
+      mctx.fill();
+    }
+    // the waypoint: the way along the roads to it, dashed, and a diamond on it; past the rim, the diamond stays pinned there
+    const wp = this.g.waypoint.current;
+    if (wp) {
+      const o = minimapOffset(wp.x - T.x, wp.z - T.z, MR, MR * 0.88, _wpOffset);
+      const x = q(o.dx),
+        y = q(o.dz);
+      _from[0] = T.x;
+      _from[1] = T.z;
+      const route = this.g.guide.update(_from, this.clockS, this.g.inCar, wp, this.g.waypoint.version);
+      mctx.setLineDash(ROUTE_DASH);
+      mctx.strokeStyle = '#5ad1ff';
+      mctx.lineWidth = 3;
+      mctx.beginPath();
+      if (route.length > 1) {
+        for (let i = 0; i < route.length; i++) {
+          const p = route[i];
+          if (i) mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z));
+          else mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z));
+        }
+      } else {
+        mctx.moveTo(MW / 2, MW / 2);
+        mctx.lineTo(x, y);
+      }
+      mctx.stroke();
+      mctx.setLineDash(NO_DASH);
+      mctx.beginPath();
+      mctx.moveTo(x, y - 10);
+      mctx.lineTo(x + 10, y);
+      mctx.lineTo(x, y + 10);
+      mctx.lineTo(x - 10, y);
+      mctx.closePath();
+      mctx.fillStyle = '#5ad1ff';
+      mctx.strokeStyle = '#1a1a14';
       mctx.stroke();
       mctx.fill();
     }

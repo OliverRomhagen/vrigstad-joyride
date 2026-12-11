@@ -10,6 +10,10 @@ async function expectWebGL(page) {
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
 
+// Starts on the kiosk lucka's ring (KIOSK in src/game/places.ts: x -13, z 25.5 + counterZ 2.3, reached from 2.2 m), so the
+// kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
+const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
+
 const state = page => page.evaluate(() => window.__joyride.state());
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
 const frames = (page, n) =>
@@ -763,6 +767,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a tap on the map sets a waypoint, and Clear waypoint removes it (waypoints)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/');
+    await page.locator('#go').click();
+    await keysNow(page, [['keydown', 'KeyM']]);
+    const map = page.locator('[role="dialog"][aria-label="Map of Vrigstad"] canvas');
+    await expect(map).toHaveCount(1);
+    expect((await state(page)).waypoint).toBeNull();
+    await map.click();
+    expect((await state(page)).waypoint).not.toBeNull();
+    await page.getByRole('button', { name: 'Clear waypoint' }).click();
+    expect((await state(page)).waypoint).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
@@ -849,18 +869,15 @@ test.describe('game (index.html)', () => {
   test('cats are around, and the kiosk sells cat treats and food from its menu, for money', async ({
     page,
   }, testInfo) => {
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable while walking to the interaction
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto(KIOSK_LUCKA_URL);
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).cats).toBeGreaterThan(0); // Torget is built-up, so cats spawn at once
     expect(await state(page)).toMatchObject({ treats: 0, kr: 200 });
     await expect(page.locator('#kr')).toHaveText('200 riksdaler');
 
-    // With the camera as Start leaves it, the kiosk lucka is about 4.6 m to the player's left.
-    await page.keyboard.down('KeyA');
-    await expect.poll(async () => page.locator('#prompt').textContent(), { intervals: [50] }).toBe('EHandla i kiosken');
-    await page.keyboard.up('KeyA');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
 
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
@@ -883,6 +900,27 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect(page.locator('#toast')).toContainText('mätt');
     expect(await state(page)).toMatchObject({ hp: 100, kr: 195 }); // and it costs nothing
+
+    // the treats are in the bag (#713): the Bag plate opens it, paused, and I closes it
+    const bag = page.getByRole('dialog', { name: 'Bag' });
+    await page.locator('button.bag').click();
+    await expect(bag).toBeVisible();
+    await expect(page.locator('#inventory .slot')).toHaveAccessibleName('Cat treat × 3');
+    await page.locator('#inventory .slot').click(); // treats can't be held: the command's refusal shows under the grid
+    await expect(page.locator('#inventory .caption')).toHaveText('Cat treat stays in your pocket.');
+    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
+    await page.screenshot({ path: testInfo.outputPath('game-inventory.png') });
+    // hiding the tab leaves the bag as it is: no pause menu over it, whose Resume would run the game under the bag
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    });
+    await expect(page.locator('#pause')).toBeHidden();
+    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
+    await page.keyboard.press('KeyI');
+    await expect(bag).toBeHidden();
+    expect(await state(page)).toMatchObject({ inventoryOpen: false, paused: false });
     expect(errors).toEqual([]);
   });
 
@@ -1026,7 +1064,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Tab'); // nothing shared to fill in: the first Tab lists nothing yet
     await expect(lines).toHaveCount(before);
     await page.keyboard.press('Tab'); // the second lists what could follow
-    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}help {2}kr {2}.*mynt {2}.*stars/);
+    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}help {2}.*kr {2}.*mynt {2}.*stars/);
     await page.keyboard.press('Tab'); // and a third doesn't list it again
     await expect(lines).toHaveCount(before + 1);
     await expect(line).toHaveValue('help ');
@@ -1404,13 +1442,11 @@ test.describe('game with the pointer locked (faked)', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto(KIOSK_LUCKA_URL);
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
 
-    await page.keyboard.down('KeyA'); // the kiosk is to the left, as in the treats test
-    await expect.poll(async () => page.locator('#prompt').textContent(), { intervals: [50] }).toBe('EHandla i kiosken');
-    await page.keyboard.up('KeyA');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     expect(await isLocked(page)).toBe(false);

@@ -12,3 +12,10 @@ export const MAP_URL = `${GAME_URL}map.html`;
 export const LIVE_SITE_URL = import.meta.env.VITE_SITE_URL;
 export const SOURCE_URL = import.meta.env.VITE_SOURCE_URL;
 export const DISCORD_URL = import.meta.env.VITE_DISCORD_URL;
+
+// A page's title in the browser's tab, after the name of the build when it isn't the live site's (a PR's preview, the
+// playtest, the dev server), as the game's and the map's titles get it (../../vite.config.ts)
+const SITE_LABEL = import.meta.env.VITE_SITE_LABEL || (import.meta.env.DEV ? 'Dev' : '');
+export function tabTitle(title: string): string {
+  return SITE_LABEL ? `${SITE_LABEL} · ${title}` : title;
+}
