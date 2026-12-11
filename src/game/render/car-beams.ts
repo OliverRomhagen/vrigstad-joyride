@@ -112,7 +112,7 @@ export class CarBeams {
       blending: THREE.AdditiveBlending,
       polygonOffset: true,
       polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
+      polygonOffsetUnits: -44, // past the crossings and parking paint (-40, world-meshes.ts), so they are lit too
       toneMapped: false,
       side: THREE.DoubleSide,
       fog: false,
