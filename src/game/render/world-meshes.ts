@@ -483,6 +483,7 @@ export function addBuildings(
         yb = hi + 0.2,
         yt = top - 0.25,
         rows = Math.max(1, Math.round((yt - yb) / STOREY));
+      let windowNo = 0; // runs through the whole house, so each lit window rolls on its own
       // a wall's outward normal, from p to q
       const normal = (p: { x: number; z: number }, q: { x: number; z: number }): [number, number] => {
         const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
@@ -546,7 +547,7 @@ export function addBuildings(
                   ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W / 2,
                   ((WINDOW_H_M - 2 * GLASS_INSET_M) * th) / STOREY / 2,
                   shape.centre,
-                  (i * nwin + k) * rows + r,
+                  windowNo++,
                 );
               }
           }
