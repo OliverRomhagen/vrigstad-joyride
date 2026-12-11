@@ -33,9 +33,12 @@ describe('frontWall', () => {
 
 describe('frontWall with a fit check', () => {
   it('passes over a wall that cannot take a door for the next best one that faces the street', () => {
-    const street = { x: 5, z: 30 }; // due south: the wall at z = 6 faces it, the east and west walls only edge-on
-    const south = frontWall(ring, 1, street);
-    expect(frontWall(ring, 1, street, i => i !== south)).not.toBe(south);
+    const street = { x: 30, z: 30 }; // diagonal: two walls face it
+    const first = frontWall(ring, 1, street);
+    const next = frontWall(ring, 1, street, i => i !== first);
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect(next).toBeGreaterThanOrEqual(0);
+    expect(next).not.toBe(first);
     expect(frontWall(ring, 1, street, () => false)).toBe(-1);
   });
 });
