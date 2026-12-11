@@ -12,6 +12,7 @@ import type { StreetscapeLayout } from '#world/streetscape';
 import { VegetationContext, VegetationKind, type VegetationLayout } from '#world/vegetation';
 import type { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode } from './cars';
+import { treatsOf } from './cats';
 import type { Emoting } from './emotes';
 import type { Health } from './health';
 import type { PlayerState } from './player';
@@ -292,7 +293,7 @@ export function installTestHook(g: TestHookDeps) {
         flickHeld: game.pcar ? game.pcar.flickHeld : 0,
         stars: g.stars,
         cats: g.cats,
-        treats: game.treats,
+        treats: treatsOf(game.inventory),
         kr: g.kr,
         banknotes: g.banknotes,
         confetti: g.confetti,
