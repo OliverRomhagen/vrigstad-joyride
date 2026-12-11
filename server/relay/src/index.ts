@@ -4,11 +4,12 @@
 // player leaves, the room is gone. What the two ends say is in src/game/net/relay-protocol.ts.
 import { DurableObject } from 'cloudflare:workers';
 import {
+  MAX_DROPPED,
   MAX_MESSAGE_BYTES,
   MAX_ROOM,
+  MessageRate,
   news,
   passOn,
-  RateLimit,
   RelayClose,
   RelayNews,
   readRoomPath,
@@ -17,6 +18,8 @@ import { allowedOrigin } from './origins';
 
 interface Env {
   ROOMS: DurableObjectNamespace<Room>;
+  /** how often one address may open a connection (wrangler.jsonc); kept by Cloudflare, not by us */
+  JOINS: RateLimit;
 }
 
 /** What a room remembers of a player's connection, kept with it through hibernation. */
@@ -30,6 +33,9 @@ export default {
     if (!at) return new Response('Not found', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
     if (!allowedOrigin(request.headers.get('Origin'))) return new Response('Forbidden', { status: 403 });
+    // a script can send any origin: what stops it opening rooms until the day's quota is spent is this, per address
+    const { success } = await env.JOINS.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
+    if (!success) return new Response('Too many connections', { status: 429 });
     // one room per build and id: two builds' messages can mean different things
     return env.ROOMS.get(env.ROOMS.idFromName(at.build + '/' + at.room)).fetch(request);
   },
@@ -41,7 +47,9 @@ export default {
  */
 export class Room extends DurableObject<Env> {
   // per connection; lost when the room hibernates, which only a quiet room does, so a full allowance again is fair
-  private limits = new WeakMap<WebSocket, RateLimit>();
+  private limits = new WeakMap<WebSocket, { rate: MessageRate; dropped: number }>();
+  // connections the others have heard are gone: an error and then a close would tell them twice
+  private told = new WeakSet<WebSocket>();
 
   async fetch(): Promise<Response> {
     const [client, server] = Object.values(new WebSocketPair());
@@ -60,13 +68,20 @@ export class Room extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     const me = this.player(ws);
-    if (!me) return;
-    if (typeof message !== 'string') return ws.close(RelayClose.NOT_TEXT, 'Text only');
-    // characters, not bytes: never more than the bytes, and the game's messages are plain JSON
-    if (message.length > MAX_MESSAGE_BYTES) return ws.close(RelayClose.TOO_BIG, 'Message too big');
-    const limit = this.limits.get(ws) ?? new RateLimit(Date.now());
+    // a connection the relay closed may still send before it hears: nothing more of it is passed on
+    if (!me || ws.readyState !== WebSocket.OPEN) return;
+    if (typeof message !== 'string') return this.cutOff(ws, RelayClose.NOT_TEXT, 'Text only');
+    // a character is at most 3 bytes in UTF-8, so only a long message needs counting; the game never sends one this big
+    if (message.length * 3 > MAX_MESSAGE_BYTES && new TextEncoder().encode(message).byteLength > MAX_MESSAGE_BYTES)
+      return this.cutOff(ws, RelayClose.TOO_BIG, 'Message too big');
+    const limit = this.limits.get(ws) ?? { rate: new MessageRate(Date.now()), dropped: 0 };
     this.limits.set(ws, limit);
-    if (!limit.take(Date.now())) return ws.close(RelayClose.TOO_FAST, 'Too many messages');
+    // a burst over the rate loses those messages, as a busy network would; only a flood ends the connection, as each
+    // message that comes in counts against the day's quota whether it is passed on or not
+    if (!limit.rate.take(Date.now())) {
+      if (++limit.dropped > MAX_DROPPED) this.cutOff(ws, RelayClose.TOO_FAST, 'Too many messages');
+      return;
+    }
     const out = passOn(me.id, message);
     for (const o of this.players()) if (o.ws !== ws) this.sendTo(o.ws, out);
   }
@@ -79,7 +94,13 @@ export class Room extends DurableObject<Env> {
     this.gone(ws);
   }
 
-  // a player's connection ended: the others hear it at once, instead of after the game's silence timeout
+  // the relay ends a player's connection: the others hear at once, without waiting for the player to answer the close
+  private cutOff(ws: WebSocket, code: number, reason: string) {
+    ws.close(code, reason);
+    this.gone(ws);
+  }
+
+  // a player's connection ended: the others hear it at once, instead of after the game's silence timeout, and once
   private gone(ws: WebSocket) {
     const me = this.player(ws);
     try {
@@ -87,7 +108,8 @@ export class Room extends DurableObject<Env> {
     } catch {
       // already closed
     }
-    if (!me) return;
+    if (!me || this.told.has(ws)) return;
+    this.told.add(ws);
     const out = news({ t: RelayNews.LEAVE, id: me.id });
     for (const o of this.players()) if (o.ws !== ws) this.sendTo(o.ws, out);
   }

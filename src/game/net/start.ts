@@ -5,6 +5,7 @@
 import type { Car } from '../cars';
 import { RemotePlayers, type RemotePlayersDeps } from '../render/remote-players';
 import type { GameState } from '../state';
+import { Connector } from './connector-names';
 import { connect } from './connectors';
 import { Session } from './session';
 import type { CarLook } from './snapshots';
@@ -44,7 +45,7 @@ export interface Multiplayer {
 /** Joins the room, and shows the invite panel when the connector needs one. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
   const query = new URLSearchParams(location.search),
-    transport = await connect(query.get('net') || 'tabs', query.get('room')).catch((err: unknown) => {
+    transport = await connect(query.get('net') || Connector.TABS, query.get('room')).catch((err: unknown) => {
       // the player asked for a room and gets none: say so, rather than leave them alone in the village
       g.toast(err instanceof Error ? err.message : String(err), 6);
       throw err;

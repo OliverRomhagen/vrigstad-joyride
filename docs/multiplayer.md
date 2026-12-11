@@ -500,9 +500,13 @@ passes each player's messages on to the rest of the room and reads none of them;
   (`server/relay/wrangler.jsonc`). The panel says so.
 - **Anyone with the link can join.** A room's id is 12 random letters, which nobody finds by guessing; a link passed
   on is the way in. Rooms take 16 players.
-- **Limits.** The relay takes pages from the game's own site and localhost only, refuses a message over 128 kB and a
-  player sending more than 60 a second (120 in a burst), and closes their connection when they do. A script outside
-  a browser can send any origin, so the limits in the room are what hold.
+- **Limits.** The relay takes pages from the game's own site and localhost only, and one address may open 20
+  connections a minute. It closes a connection that sends a message over 128 kB, and drops messages past 100 a
+  second (200 in a burst), closing the connection only after 1,000 dropped: a flood, not a busy moment. A script
+  outside a browser can send any origin, so the limits are what hold.
+- **Only the game's relay.** `&relay=` names another only on this computer (`ws://localhost:8788`) or with `?dev`,
+  and the link to share carries it only for one on this computer: a link that named someone else's relay would hand
+  it everyone who follows the link. The panel names a relay that isn't the game's.
 - **Each build has its own rooms** (`/v1/<build>/room/<id>`): a link opened in another build is another room, as
   with the tabs connector. A relay can serve two versions of the protocol at once by the `v1`.
 - **No reconnect yet.** A dropped connection says so in the panel; reloading joins the room again as a new player.
@@ -513,11 +517,17 @@ passes each player's messages on to the rest of the room and reads none of them;
   such as `npx wrangler dev -c server/relay/wrangler.jsonc --port 8788` on this computer, which needs no account.
   `.github/workflows/relay.yml` deploys it from `main`; it says which secret and variable it needs.
 
+The project's `.mcp.json` lists Cloudflare's MCP server (`https://mcp.cloudflare.com/mcp`), for an agent looking up
+Cloudflare's docs or checking the relay's account. Each person signs in with their own account: grant it Workers
+permissions only, as it can call anything the sign-in allows. Deploys go through `relay.yml`, not through it.
+
 **What it costs.** Cloudflare bills a room by the messages that come into it (20 count as one request), and by the
 time it is open (at 128 MB); passing messages on is free, and their size costs nothing. So what keeps the relay
 cheap is **one message per player per tick**: everything a player sends (their snapshot, the cars, the world a host
-simulates later) goes in it, never one message per thing. At about 20 messages a second per player, today's 16 with
-room to grow:
+simulates later) goes in it, never one message per thing. Today a player sends 15 snapshots and a ping a second, and
+answers every other player's ping, though only the clock keeper's answer is used: about 19 messages a second in a
+room of 4, 31 in a room of 16. Answering only as the keeper would make it 16 at any size. At about 20 a second per
+player:
 
 | | Free plan | Paid plan ($5 a month) |
 |---|---|---|

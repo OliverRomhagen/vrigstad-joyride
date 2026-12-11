@@ -37,7 +37,9 @@ jobs:
         with:
           node-version: lts/*
           cache: npm
-      - run: npm ci
+      # no install scripts: a dependency's could change wrangler before the next step runs it with the token. wrangler
+      # deploy needs none (its esbuild binary is an optional dependency, not a download)
+      - run: npm ci --ignore-scripts
       # wrangler comes from the lockfile, so no third-party action sees the token
       - run: npx wrangler deploy -c server/relay/wrangler.jsonc
         env:

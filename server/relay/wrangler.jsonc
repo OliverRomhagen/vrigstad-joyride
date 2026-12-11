@@ -10,6 +10,10 @@
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   // the free plan has only SQLite-backed Durable Objects; a room stores nothing in it
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // connections one address may open a minute: a home network of friends reloading shares one address, and a script
+  // still can't open rooms until the free plan's daily quota is spent. The namespace id is any number unique on the
+  // account.
+  "ratelimits": [{ "name": "JOINS", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
   // nothing about the players is logged: no messages, no addresses
   "observability": { "enabled": false }
 }

@@ -12,6 +12,7 @@ import { num } from './command-args';
 import { type Commands, reloading, UsageError } from './commands';
 import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
+import { Connector } from './net/connector-names';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 
@@ -84,11 +85,11 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     // the multiplayer lab's (src/game/net/start.ts, docs/multiplayer.md)
     {
       key: 'net',
-      values: ['tabs', 'webrtc', 'relay'],
+      values: Object.values(Connector),
       help: 'multiplayer lab: other tabs, a friend by invite codes, or everyone with the link through the relay',
     },
     { key: 'room', help: 'multiplayer lab: which tabs play together, a name; on the relay, the room from the link' },
-    { key: 'relay', help: "multiplayer lab: another relay than the game's, as wss://host or ws://localhost:8787" },
+    { key: 'relay', help: 'multiplayer lab: a relay on this computer or the home network, as ws://localhost:8788' },
     { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
     ...Object.values(SETTINGS).map(s =>

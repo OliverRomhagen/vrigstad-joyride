@@ -8,16 +8,24 @@
 
 /** The protocol's version, the first part of a room's address: a relay can then serve an older game and a newer one. */
 const RELAY_VERSION = 'v1';
-/** Players in one room. Each sends about 20 messages a second, which one room keeps up with well past this. */
+/**
+ * Players in one room. Each sends 15 snapshots and a ping a second, and answers every other player's ping (session.ts):
+ * 31 messages a second at 16, which one room keeps up with.
+ */
 export const MAX_ROOM = 16;
 /**
  * The largest message the relay passes on (bytes). The biggest the game sends is the list of where cars were left,
  * which a newcomer gets: up to 500 cars (MAX_CARS in session.ts) at about 150 bytes each.
  */
 export const MAX_MESSAGE_BYTES = 128 * 1024;
-/** Messages a player may send each second, on average, and at most in one burst. The game sends about 20. */
-export const RATE_PER_S = 60,
-  BURST = 120;
+/**
+ * Messages a player may send each second, on average, and at most in one burst. The game sends 31 at 16 players, and up
+ * to 75 while 15 others join at once and ping four times a second until they know the room's time.
+ */
+export const RATE_PER_S = 100,
+  BURST = 200;
+/** Messages over the rate a player may send in all before the relay closes their connection: a flood, not a burst. */
+export const MAX_DROPPED = 1000;
 /** A room's id: letters and digits only, long enough that nobody finds a room by guessing. */
 export const ROOM_ID = /^[a-z0-9]{10,32}$/;
 /** A build's id in a room's address (the commit the page was built from), so two builds never share a room. */
@@ -87,7 +95,7 @@ function isNews(n: RelayNews | null): n is RelayNews {
 }
 
 /** Lets a player send RATE_PER_S messages a second on average, in bursts of up to BURST. Times are in ms. */
-export class RateLimit {
+export class MessageRate {
   private tokens = BURST;
   constructor(private last: number) {}
 

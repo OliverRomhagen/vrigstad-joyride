@@ -31,9 +31,14 @@ export class RoomLinkShare {
 
   share = () => shareText(this.link.url, 'the link', this.say);
 
+  // the loss is said already, and anything said since stays
+  private toldLost = false;
+
   /** the connection to the room ended: says why, once */
   lost() {
-    if (this.link.lost && this.status !== this.link.lost) this.say(this.link.lost, true);
+    if (!this.link.lost || this.toldLost) return;
+    this.toldLost = true;
+    this.say(this.link.lost, true);
   }
 
   private say = (text: string, isError = false) => {

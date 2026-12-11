@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   BURST,
   CONTROL,
+  MessageRate,
   newRoomId,
   news,
   passOn,
   RATE_PER_S,
-  RateLimit,
   RelayNews,
   ROOM_ID,
   ROOM_ID_LENGTH,
@@ -68,9 +68,9 @@ describe('readRelay', () => {
   });
 });
 
-describe('RateLimit', () => {
+describe('MessageRate', () => {
   it('lets a burst through, then the steady rate', () => {
-    const limit = new RateLimit(0);
+    const limit = new MessageRate(0);
     for (let i = 0; i < BURST; i++) expect(limit.take(0)).toBe(true);
     expect(limit.take(0)).toBe(false);
     // a second later, a second's worth again
@@ -80,7 +80,7 @@ describe('RateLimit', () => {
   });
 
   it("lets the game's own rate through for good", () => {
-    const limit = new RateLimit(0);
+    const limit = new MessageRate(0);
     // 15 snapshots and up to 20 other messages a second, for a minute
     for (let t = 0; t < 60_000; t += 1000 / 35) expect(limit.take(t)).toBe(true);
   });
