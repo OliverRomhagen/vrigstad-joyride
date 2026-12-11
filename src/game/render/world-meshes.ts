@@ -25,6 +25,7 @@ import { GAME_WATER } from '#world/water-palette';
 import type { WaterBodies } from '#world/water-shapes';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import type { LitWindows } from './lit-windows';
 import { mergeGeo } from './models';
 import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-frames';
 
@@ -180,6 +181,9 @@ const WIN_W = WINDOW_TILE_M,
 // from the walls the skin it's painted on stands, its height and how high its sill is up a storey (m)
 const WINDOW_W_M = 1,
   WINDOW_SKIN_OUT_M = 0.04;
+/** a lit pane stands this far out from the wall (m), just over the painted window, and is the glass inside a frame this wide (m) */
+const LIT_PANE_OUT_M = WINDOW_SKIN_OUT_M + 0.03,
+  GLASS_INSET_M = 0.08;
 export const WINDOW_H_M = 1.25,
   WINDOW_SILL_M = 0.9;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
@@ -212,6 +216,8 @@ export interface BuildingMeshOptions {
   toonWindows?: boolean;
   /** Draw 3D frames over the painted windows within this many metres of the camera (render/window-frames.ts); 0 for none. */
   windowFramesM?: number;
+  /** Where each house's lit windows are added; it makes its mesh when the houses are done (render/lit-windows.ts). */
+  litWindows?: LitWindows;
 }
 /**
  * The house shells in their colours with their trim, their windows and their board seams, each as one mesh per chunk
@@ -231,6 +237,7 @@ export function addBuildings(
     boardSeams = false,
     toonWindows = false,
     windowFramesM = 0,
+    litWindows,
   }: BuildingMeshOptions,
 ) {
   const isSkipped = (p: readonly number[]) => skip.some(s => inPoly(p as number[], s.x, s.z));
@@ -523,6 +530,26 @@ export function addBuildings(
           if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
           else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
           skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
+          if (litWindows) {
+            // a pane over the glass of each window, lit or not as the house's hash rolls it (the frames below go further out)
+            const tw = run.tile,
+              th = (yt - yb) / rows;
+            for (let k = 0; k < nwin; k++)
+              for (let r = 0; r < rows; r++) {
+                const along = run.start + (k + 0.5) * tw;
+                litWindows.add(
+                  a.x + ux * along + ox * LIT_PANE_OUT_M,
+                  yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
+                  a.z + uz * along + oz * LIT_PANE_OUT_M,
+                  ux,
+                  uz,
+                  ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W / 2,
+                  ((WINDOW_H_M - 2 * GLASS_INSET_M) * th) / STOREY / 2,
+                  shape.centre,
+                  (i * nwin + k) * rows + r,
+                );
+              }
+          }
           if (windowFramesM) {
             // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
             const tw = run.tile,
@@ -732,6 +759,7 @@ export function addBuildings(
         scene.add(seams);
       }
     }
+    litWindows?.finish(scene);
     return near;
   })();
 }
