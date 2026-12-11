@@ -188,8 +188,33 @@ describe('EngineSound', () => {
     expect(player.started.map(v => [v.id, v.stopped])).toEqual([
       ['engine-start', false], // over in a moment, by itself
       ['engine-volvo', true],
-      ['engine-off', false],
-    ]);
+    ]); // it never caught: nothing to switch off
+  });
+
+  it('switches nothing off when you get out before the key is turned', () => {
+    const { player, engine } = engineOf();
+    const volvo = car('volvo');
+    engine.update(volvo, false);
+    engine.update(null, false, volvo);
+    expect(player.started.map(v => v.id)).not.toContain('engine-off');
+  });
+
+  it('switches the engine off once it caught, by the starter or by the throttle', () => {
+    const { player, clock, engine } = engineOf();
+    const volvo = car('volvo');
+    engine.update(volvo, false);
+    clock.s += KEY_TURNS_AFTER_S;
+    engine.update(volvo, false);
+    clock.s += CRANK_S + 0.05; // caught, still flaring
+    engine.update(volvo, false);
+    engine.update(null, false, volvo);
+    expect(player.started.at(-1)?.id).toBe('engine-off');
+
+    engine.update(volvo, false);
+    volvo.thr = 1; // driven off before the key
+    engine.update(volvo, false);
+    engine.update(null, false, volvo);
+    expect(player.started.at(-1)?.id).toBe('engine-off');
   });
 
   it('sounds from under the bonnet: ahead of the car’s middle, above the ground under it, wherever it drives', () => {

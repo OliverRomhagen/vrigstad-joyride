@@ -90,7 +90,7 @@ export class EngineSound {
       // out of the car, into another, or it was wrecked: the old engine dies away by its own release
       this.voice?.stop();
       this.voice = null;
-      if (gotOut && this.car && this.car === lastLeft)
+      if (gotOut && this.car && this.car === lastLeft && this.caught())
         this.player.play(SOUND.ENGINE_OFF, undefined, this.place(this.car));
       this.car = running;
       this.gearbox.gear = 0;
@@ -124,6 +124,12 @@ export class EngineSound {
       this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares, at);
       this.retryIn = RETRY_FRAMES;
     }
+  }
+
+  // whether the engine runs by itself: the key was turned and the starter let go, or the throttle started it. One that
+  // never caught has nothing to switch off with a shudder
+  private caught(): boolean {
+    return this.keyAt === null && (this.turnedAt === null || this.now() - this.turnedAt >= CRANK_S);
   }
 
   // The start, `sinceKeyS` after the key: the engine's inputs as the starter turns it and as it catches (startShares).
