@@ -32,6 +32,21 @@ export function nearestOnSpine(c: CarBody, x: number, z: number, out: Point) {
   return out;
 }
 
+/**
+ * The point of c's body furthest along the unit direction (dx, dz), written to `out`: where it touches what it hit
+ * that way. Along the car's length that is the end of the spine that way, out by the body's radius; straight to the
+ * side, the middle of that side.
+ */
+export function bodyTip(c: CarBody, dx: number, dz: number, out: Point) {
+  const fx = Math.sin(c.h),
+    fz = -Math.cos(c.h),
+    t = spineAhead(c) + Math.sign(fx * dx + fz * dz) * spineHalf(c),
+    r = bodyRadius(c);
+  out.x = c.x + fx * t + dx * r;
+  out.z = c.z + fz * t + dz * r;
+  return out;
+}
+
 /** The nearest points between the spines of a and b, written to `pa` (on a) and `pb` (on b). */
 export function nearestBetweenSpines(a: CarBody, b: CarBody, pa: Point, pb: Point) {
   // closest points of two segments (Ericson, Real-Time Collision Detection 5.1.9), each centred on its body, unit directions
