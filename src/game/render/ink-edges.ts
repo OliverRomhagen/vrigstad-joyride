@@ -148,12 +148,15 @@ export function bakeInkEdges(geometry: THREE.BufferGeometry, creaseDeg: number, 
   if (index) {
     // toNonIndexed keeps the corners in draw order, so the triangles, the groups and the draw range stay where they were
     const flat = geometry.toNonIndexed();
-    // frees the GPU buffers of the index and attributes about to be replaced, if it was drawn already: three frees only
-    // what a geometry holds when it's disposed, and builds the new ones on its next draw
-    geometry.dispose();
+    const replaced = [geometry.index, ...Object.values(geometry.attributes)];
     geometry.setIndex(null);
     for (const name of Object.keys(flat.attributes)) geometry.setAttribute(name, flat.getAttribute(name));
     geometry.morphAttributes = flat.morphAttributes;
+    // frees the GPU buffers of the index and attributes it replaced, if it was drawn already, and builds the new ones on
+    // its next draw. Each attribute on its own: disposing the geometry would tell everything that listens for that (a
+    // helper freed with it, such as sized-points.ts's sprite) that it's gone, while it's still drawn
+    // (an interleaved attribute has no dispose in three r187, and none is inked today)
+    for (const attribute of replaced) if (attribute instanceof THREE.BufferAttribute) attribute.dispose();
   }
   const edge = new Uint8Array(count * 4); // four a corner, not three: an 8-bit vertex attribute comes in twos and fours
   for (let t = 0; t + 2 < count; t += 3) {

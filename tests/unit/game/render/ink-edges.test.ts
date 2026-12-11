@@ -267,15 +267,23 @@ test('baked, the fourth byte marks the open edges, the same at all three corners
   for (const ys of rim) expect(ys).toEqual([1, 1]);
 });
 
-test('baking an indexed geometry frees the buffers of what it replaces, and a non-indexed one keeps its own', () => {
+test('baking an indexed geometry frees the buffers of what it replaces, not the geometry, and a non-indexed one keeps its own', () => {
   const indexed = new THREE.BoxGeometry(),
-    disposed = vi.fn();
-  indexed.addEventListener('dispose', disposed);
+    replaced = [indexed.index, ...Object.values(indexed.attributes)] as THREE.BufferAttribute[],
+    freed = replaced.map(attribute => {
+      const listener = vi.fn();
+      attribute.addEventListener('dispose', listener);
+      return listener;
+    }),
+    geometryFreed = vi.fn();
+  indexed.addEventListener('dispose', geometryFreed);
   bakeInkEdges(indexed, 34);
-  expect(disposed).toHaveBeenCalledOnce(); // three frees a drawn geometry's GPU buffers only on its dispose
+  for (const listener of freed) expect(listener).toHaveBeenCalledOnce(); // three frees an attribute's GPU buffer on its dispose
+  expect(geometryFreed).not.toHaveBeenCalled(); // whatever is freed with the geometry stays, as it's still drawn
 
   const flat = new THREE.BoxGeometry().toNonIndexed(),
     kept = vi.fn();
+  (flat.getAttribute('position') as THREE.BufferAttribute).addEventListener('dispose', kept);
   flat.addEventListener('dispose', kept);
   bakeInkEdges(flat, 34);
   expect(kept).not.toHaveBeenCalled(); // only an attribute is added; nothing is replaced
