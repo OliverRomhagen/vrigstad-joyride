@@ -725,11 +725,11 @@ export class ShotFx {
   /**
    * Moves the camera `k` of the way (0..1) from where the game put it to (x, y, z), looking at (lx, ly, lz), with the
    * field of view `zoom` times the usual at k = 1. Call it every frame, after the game's camera is placed; k = 0 only
-   * puts the field of view back.
+   * leaves the field of view as the game set it.
    */
   aimCamera(k: number, x: number, y: number, z: number, lx: number, ly: number, lz: number, zoom: number) {
     const { camera } = this.g,
-      fov = this.fov * (1 + (zoom - 1) * k);
+      fov = camera.fov * (1 + (zoom - 1) * k); // the angle the game set this frame, which widens with speed
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
