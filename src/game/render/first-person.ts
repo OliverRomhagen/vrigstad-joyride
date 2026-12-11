@@ -140,6 +140,7 @@ export class FirstPerson {
     const { camera, player, view } = this.g;
     if (!this.on) {
       this.zoomedOut = 1; // a pinch from before a car or a house doesn't count once you are back on foot
+      this.pitch = 0; // and you step out of one looking level, not at the tilt you had before
       // a car, a house or the scope hide you themselves, and show you again as you step out or stop aiming
       if (this.isHiding && !this.g.game.inCar && !this.g.inside && !this.g.scoped) player.mesh.visible = true;
       this.isHiding = false;

@@ -221,6 +221,18 @@ describe('FirstPerson.zoom', () => {
     expect(view.zoom).toBe(ZOOM_MAX);
   });
 
+  it('looks level again when you step out of a car', () => {
+    const { fp, game } = withGame();
+    fp.look(0, 100);
+    expect(fp.pitch).not.toBe(0);
+    game.inCar = true;
+    fp.update();
+    game.inCar = false;
+    fp.update();
+    expect(fp.on).toBe(true);
+    expect(fp.pitch).toBe(0);
+  });
+
   it('forgets a pinch from before a car once you are back on foot', () => {
     const { fp, game } = withGame();
     fp.zoom(1.04);

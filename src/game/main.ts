@@ -626,7 +626,7 @@ const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey
     if (firstPerson?.look(dx, dy)) return;
     if (game.inCar) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);
     view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, 0.06, 1.25); },
-  zoom: f => { if (!pickadoll?.zoomScope(f) && !firstPerson?.zoom(f)) cameraRig.zoom(f); },   // through the lab's scope, the wheel zooms the scope
+  zoom: f => { if (!pickadoll?.zoomScope(f) && !firstPerson?.zoom(f)) cameraRig.zoom(f); },   // through the lab's scope the wheel zooms the scope; at the closest camera it enters first person (lab)
   lockLost: () => pause.open(true), pause: () => pause.open() });
 const { keys, joy } = input;
 
