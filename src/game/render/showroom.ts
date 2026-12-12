@@ -2,13 +2,17 @@
 // round room with a turntable, the car on the lift and the lights. Everything else (the workshop, the lot, the sky) stays on
 // layer 0, out of the picture, so the car stands alone. Dragging turns the car's model and the plate, not the car itself.
 import * as THREE from 'three';
+import { makeRnd } from '../../world/random';
 import { SHOWROOM_LAYER } from './camera-rig';
 
 const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 about 10 m off the tractor, and at most 11.2 m (camera-rig.ts)
   ROOM_H_M = 7,
   PLATE_R_M = 3.1, // a Volvo 240 is 4.8 m long
   PLATE_TOP_M = 0.012, // just over the floor, so the wheels stand on it
-  MARKS = 16; // studs round the plate's rim, which show it turn
+  MARKS = 16, // studs round the plate's rim, which show it turn
+  SMOKE_N = 24, // dust puffs in the pool
+  SMOKE_LIFE_S = 1.1, // how long one hangs about (s)
+  SPIN_DUST_RAD_S = 0.8; // a spin faster than this kicks dust off the tyres (rad/s)
 let meshCount = 0; // meshes on the car, counted as they're put on the showroom's layer: a new one means measure it again
 // one function, not a closure a frame
 const enableShowroom = (o: THREE.Object3D) => {
@@ -27,6 +31,52 @@ const measureMesh = (o: THREE.Object3D) => {
   _box.union(_part.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld));
 };
 
+// a soft white disc, for the tyre dust
+function smokeTexture() {
+  const cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = cv.height = 64;
+  const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+}
+
+// a dark oil pool: a few soft blobs overlapping, on a transparent square
+function oilTexture() {
+  const cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = cv.height = 128;
+  for (const [x, y, r] of [
+    [64, 64, 52],
+    [46, 70, 30],
+    [84, 56, 28],
+  ]) {
+    const g = c.createRadialGradient(x, y, r * 0.2, x, y, r);
+    g.addColorStop(0, 'rgba(12,12,14,0.8)');
+    g.addColorStop(1, 'rgba(12,12,14,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
+/** One dust puffs: where and when it started, and how it drifts from there. */
+interface Puff {
+  sprite: THREE.Sprite;
+  t0: number; // s when it started
+  life: number; // s
+  x0: number;
+  y0: number;
+  z0: number;
+  vx: number; // m/s
+  vz: number;
+}
+
 /** What the showroom draws into. */
 export interface ShowroomDeps {
   scene: THREE.Scene;
@@ -42,6 +92,11 @@ export class Showroom {
   private measuredMeshes = -1; // how many meshes the car had when it was last measured
   /** The car on the plate, measured upright and facing north (m): how tall it stands and its longest side, for the camera. */
   readonly size = { height: 0, length: 0 };
+  private readonly rnd = makeRnd(527); // the oil's and the dust's own stream
+  private readonly puffs: Puff[] = [];
+  private puffI = 0;
+  private lastYaw = 0;
+  private lastT = 0;
 
   constructor(g: ShowroomDeps) {
     this.g = g;
@@ -110,6 +165,7 @@ export class Showroom {
       stud.position.set(Math.cos(a) * (PLATE_R_M - 0.13), PLATE_TOP_M + 0.004, Math.sin(a) * (PLATE_R_M - 0.13));
       stud.rotation.y = -a;
     }
+    this.dress();
     this.room.add(this.plate);
     this.room.traverse(o => o.layers.set(SHOWROOM_LAYER));
     this.room.visible = false;
@@ -138,6 +194,128 @@ export class Showroom {
     const { x, z } = car.position;
     this.room.position.set(x, groundAt(x, z), z);
     this.plate.rotation.y = -yaw;
+    this.spinDust(yaw);
+  }
+
+  // the workshop round the room, out of the car's way: a stack of tyres and an oil drum by the wall, a sign over it, and oil on the
+  // floor. Also the dust pool the spinning plate throws off.
+  private dress() {
+    const { room } = this,
+      at = (r: number, a: number) => new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
+    const tyre = new THREE.MeshStandardMaterial({ color: '#17171a', roughness: 0.9, fog: false }),
+      hub = new THREE.MeshStandardMaterial({ color: '#4a4a4f', roughness: 0.8, fog: false }),
+      drum = new THREE.MeshStandardMaterial({ color: '#2d5a8c', roughness: 0.5, metalness: 0.3, fog: false }),
+      stack = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      const t = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.12, 12, 32), tyre);
+      t.rotation.x = Math.PI / 2;
+      t.position.y = 0.12 + i * 0.24;
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.26, 16), hub);
+      h.position.y = t.position.y;
+      stack.add(t, h);
+    }
+    stack.position.copy(at(11.2, -2.3));
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 20), drum);
+    barrel.position.set(0, 0.45, 0);
+    barrel.position.add(at(10.6, -1.8));
+    room.add(stack, barrel);
+
+    // the sign on the wall, its face to the middle of the room
+    const cv = document.createElement('canvas'),
+      c = cv.getContext('2d')!;
+    cv.width = 1024;
+    cv.height = 256;
+    c.fillStyle = '#1f5fa8';
+    c.fillRect(0, 0, 1024, 256);
+    c.fillStyle = '#ffffff';
+    c.font = 'bold 140px sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('SKROTEN · VERKSTAN', 512, 132);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: tex, fog: false })),
+      sp = at(ROOM_R_M - 0.2, 0.9);
+    sign.position.set(sp.x, 3.6, sp.z);
+    sign.lookAt(0, 3.6, 0);
+    room.add(sign);
+
+    // oil pools on the floor between the wall and the plate
+    const oil = new THREE.MeshBasicMaterial({
+      map: oilTexture(),
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    });
+    for (let i = 0; i < 4; i++) {
+      const s = 0.9 + this.rnd() * 1.1,
+        m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), oil),
+        p = at(5 + this.rnd() * 6.5, this.rnd() * Math.PI * 2);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(p.x, 0.012, p.z);
+      room.add(m);
+    }
+
+    // the dust pool: sprites hidden until the plate spins fast
+    const puffTex = smokeTexture();
+    for (let i = 0; i < SMOKE_N; i++) {
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: puffTex,
+          color: 0xd8d4c8,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          fog: false,
+        }),
+      );
+      sprite.visible = false;
+      sprite.layers.set(SHOWROOM_LAYER);
+      room.add(sprite);
+      this.puffs.push({ sprite, t0: 0, life: 1, x0: 0, y0: 0, z0: 0, vx: 0, vz: 0 });
+    }
+  }
+
+  // while the plate turns fast, a few puffs come off its rim where the tyres are, rise and fade
+  private spinDust(yaw: number) {
+    const now = performance.now() / 1000,
+      dt = Math.max(1e-3, now - this.lastT),
+      turn = Math.abs(Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)));
+    this.lastYaw = yaw;
+    this.lastT = now;
+    if (turn / dt > SPIN_DUST_RAD_S && this.rnd() < 0.5) {
+      const a = this.rnd() * Math.PI * 2,
+        p = new THREE.Vector3(
+          Math.cos(a) * (PLATE_R_M - 0.3),
+          PLATE_TOP_M + 0.1,
+          Math.sin(a) * (PLATE_R_M - 0.3),
+        ).applyEuler(this.plate.rotation),
+        puff = this.puffs[this.puffI];
+      this.puffI = (this.puffI + 1) % SMOKE_N;
+      puff.x0 = p.x;
+      puff.y0 = p.y;
+      puff.z0 = p.z;
+      puff.vx = (this.rnd() - 0.5) * 0.6;
+      puff.vz = (this.rnd() - 0.5) * 0.6;
+      puff.t0 = now;
+      puff.life = SMOKE_LIFE_S * (0.8 + this.rnd() * 0.4);
+      puff.sprite.visible = true;
+    }
+    for (const puff of this.puffs) {
+      if (!puff.sprite.visible) continue;
+      const a = now - puff.t0,
+        k = a / puff.life;
+      if (k >= 1) {
+        puff.sprite.visible = false;
+        continue;
+      }
+      puff.sprite.position.set(puff.x0 + puff.vx * a, puff.y0 + 0.5 * a, puff.z0 + puff.vz * a);
+      puff.sprite.scale.setScalar(0.4 + k * 1.2);
+      puff.sprite.material.opacity = (1 - k) * 0.45;
+    }
   }
 
   // in the car's own frame, so turning it on the plate doesn't change the size and the camera doesn't breathe as it spins.
