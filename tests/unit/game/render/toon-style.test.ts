@@ -648,6 +648,15 @@ test('a thing that jumps with the camera, as the player does on a respawn, keeps
   expect(person.children[0].visible).toBe(true);
 });
 
+test('an instanced mesh gets no ink lines: they would be drawn once, where the mesh is, not where its instances are', () => {
+  const scene = new THREE.Scene(),
+    crowd = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial(), 4);
+  crowd.userData[INK_FLAG] = true;
+  scene.add(crowd);
+  new ToonStyle({ render: () => {} }).render(scene, camera);
+  expect(crowd.children).toHaveLength(0);
+});
+
 // with the WebGPU renderer, the ink is drawn in one pass over the screen (ink-pass.ts), so the style marks what it reads instead
 function screenInkStyle(renderer: { render: () => void }) {
   const pass = { render: vi.fn(), dispose: vi.fn() };
