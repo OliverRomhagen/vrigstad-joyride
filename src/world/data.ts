@@ -208,7 +208,7 @@ export interface Poi {
   br?: string;
   /** operator=* */
   op?: string;
-  /** a few more tags: address, cuisine, opening hours */
+  /** a few more tags: address, cuisine, opening hours, building */
   t?: Record<string, string>;
   /** index in WorldData.b of the building it is in */
   b?: number;
