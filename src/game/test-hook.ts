@@ -106,6 +106,7 @@ export interface TestHookDeps {
     readonly mode: string;
     readonly dark: number;
     readonly glow: number;
+    readonly beams: { readonly front: number; readonly rear: number }; // the beams and pools on the road (render/car-beams.ts)
     readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
   }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
@@ -336,6 +337,7 @@ export function installTestHook(g: TestHookDeps) {
           mode: g.lights.mode,
           dark: g.lights.dark,
           glow: g.lights.glow,
+          beams: { front: g.lights.beams.front, rear: g.lights.beams.rear },
           street: {
             lit: g.lights.street.lit,
             total: g.lights.street.total,
