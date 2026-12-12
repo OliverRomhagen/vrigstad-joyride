@@ -105,6 +105,8 @@ export const GAME_INPUT = {
    * every frame, so the sound of one hit is set by that hit
    */
   IMPACT: 'impact',
+  /** how fast a wheel turns, as a share of 20 turns a second (wheels.ts): the flat tyre's thump keeps time with it */
+  WHEEL: 'wheel',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 

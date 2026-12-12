@@ -64,7 +64,7 @@ export const DRIVING = {
   FLAT_TOP: 0.6,
 };
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
-const TURBO_S = [0.7, 1.3]; // s each of those boosts lasts
+export const TURBO_S = [0.7, 1.3]; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
 const flatTop = (c: Car) => (c.flat === NO_FLAT ? 1 : DRIVING.FLAT_TOP);
 /** A car's wheels, in the order of its model's wheel nodes (WHEEL_NODES, render/vehicle-registry.ts; a test checks): Car.flat names one. */

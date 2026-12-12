@@ -503,6 +503,7 @@ export const IMPACT = {
   POLE: 'pole',
   WOOD: 'wood',
   SOFT: 'soft',
+  SPLASH: 'splash',
 } as const;
 export type ImpactMember = (typeof IMPACT)[keyof typeof IMPACT];
 
@@ -647,6 +648,14 @@ export const IMPACTS = {
   [IMPACT.SOFT]: impact({
     thud: { hz: 100, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.5, to: 1.2 } },
     mix: { ...PROP_MIX, gainDb: -14 },
+  }),
+  // a car driving into water: a deep slap, the water thrown up, and its drops falling back
+  [IMPACT.SPLASH]: impact({
+    thud: { hz: 90, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.4, to: 1.4 } },
+    crunch: { loHz: 900, hiHz: 1500, q: 0.8, drive: 0, depth: { from: 0.2, to: 0.8 } },
+    rattle: { hz: 3000, stutterHz: 19, releaseS: 0.6, depth: { from: 0.05, to: 0.5, curve: CURVE.EXPONENTIAL } },
+    // the player's own moment, not a prop's: louder, and kept over the props
+    mix: { ...PROP_MIX, gainDb: -8, referenceM: 6, maxM: 80, maxVoices: 1, cooldownS: 1, priority: 6 },
   }),
 } as const satisfies Record<ImpactMember, Patch>;
 
