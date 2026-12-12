@@ -44,7 +44,7 @@ export class CarHeadlight {
     if (!inScene && dark > DARK_ON) this.scene.add(this.light, this.light.target);
     else if (inScene && dark < DARK_OFF) this.scene.remove(this.light, this.light.target);
     const k = car && !lamps.hazard ? dark * Math.min(1, lamps.head) : 0;
-    this.on = k > 0;
+    this.on = k > 0 && this.light.parent !== null;
     this.light.intensity = INTENSITY * k;
     if (!car) return;
     const h = drawnHeading(car.mesh); // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
