@@ -19,7 +19,7 @@ function setUp(max = 4) {
         material: new THREE.MeshBasicMaterial(),
         y: 0.06,
         renderOrder: 3,
-        personM: 0.9,
+        personBlobM: 0.9,
       },
     });
   const meshes = () => scene.getObjectsByProperty('isInstancedMesh', true) as THREE.InstancedMesh[];

@@ -54,7 +54,7 @@ const BLOB_Y_M = 0.06,
   BLOB_ORDER = 3,
   PERSON_BLOB_M = 0.9; // the blob under a person, this wide and long (m)
 /**
- * The blob shadow's plane, material, height and draw order, and the size of a person's, for a crowd that draws
+ * The blob shadow's plane, material, height and draw order, and the size of a person's blob, for a crowd that draws
  * everyone's blob as one instanced mesh (instanced-crowd.ts)
  */
 export const blobParts = {
@@ -62,7 +62,7 @@ export const blobParts = {
   material: blobMat,
   y: BLOB_Y_M,
   renderOrder: BLOB_ORDER,
-  personM: PERSON_BLOB_M,
+  personBlobM: PERSON_BLOB_M,
 };
 export function blob(parent: THREE.Object3D, w: number, l: number) {
   const m = new THREE.Mesh(blobGeo, blobMat);

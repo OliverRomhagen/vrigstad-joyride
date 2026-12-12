@@ -40,8 +40,14 @@ export interface InstancedCrowdDeps {
   material: THREE.Material;
   /** builds one geometry from boxes, as models.ts's boxGeo does */
   boxGeo(parts: BoxPart[]): THREE.BufferGeometry;
-  /** the blob shadow as models.ts's blobParts gives it: its plane, material, height (m), draw order and a person's size (m) */
-  blob: { geometry: THREE.BufferGeometry; material: THREE.Material; y: number; renderOrder: number; personM: number };
+  /** the blob shadow as models.ts's blobParts gives it: its plane, material, height (m), draw order and the size of a person's blob (m) */
+  blob: {
+    geometry: THREE.BufferGeometry;
+    material: THREE.Material;
+    y: number;
+    renderOrder: number;
+    personBlobM: number;
+  };
 }
 
 /** One instanced mesh: a part's boxes in one slot of the look. */
@@ -75,7 +81,7 @@ export class InstancedCrowd {
 
   constructor({ scene, plan, max, material, boxGeo, blob }: InstancedCrowdDeps) {
     this.max = max;
-    this.blobM = blob.personM;
+    this.blobM = blob.personBlobM;
     this.blobY = blob.y;
     this.material = material.clone();
     for (const part of plan)
