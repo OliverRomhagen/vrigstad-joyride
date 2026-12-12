@@ -5,6 +5,8 @@ declare global {
     readonly VITE_SITE_URL: string;
     /** the game's dev server, for `npm run dev` only */
     readonly VITE_GAME_URL: string;
+    /** which build this is, `PR 681` or `Playtest`, from SITE_LABEL (vite.config.ts); empty on the live site */
+    readonly VITE_SITE_LABEL: string;
     readonly VITE_SOURCE_URL: string;
     readonly VITE_DISCORD_URL: string;
   }

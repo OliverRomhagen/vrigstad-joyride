@@ -9,6 +9,7 @@
   "exclude": [
     "src/game/render",
     "src/game/presentation",
+    "src/game/audio",
     "src/game/main.ts",
     "src/game/hud.ts",
     "src/game/input.ts",
@@ -26,6 +27,7 @@
     "src/game/pickadoll.ts",
     "src/game/garage-hud.ts",
     "src/game/look-builder-hud.ts",
+    "src/game/inventory-screen.svelte.ts",
     "src/game/settings.svelte.ts",
     "src/game/panels.svelte.ts",
     "src/game/settings-commands.ts",
