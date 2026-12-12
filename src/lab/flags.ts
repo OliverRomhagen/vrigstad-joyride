@@ -17,6 +17,11 @@ export interface LabExperiment {
 export const LAB_EXPERIMENTS = [
   { id: 'hello', name: 'Hello lab', cost: 'Nothing: logs one line, as the smallest example of a gate' },
   {
+    id: 'rapier-drive',
+    name: 'Rapier driving',
+    cost: 'The physics engine download (1.7 MB compressed, once, shared with ?lab=rapier), and a second physics world stepped while you drive',
+  },
+  {
     id: 'pickadoll',
     name: 'Pickadoll: weapons and what a hit does',
     cost: 'No download; about 0.1 ms a frame for the line of sight, 0.3 ms more for a held minigun, and a few hundred more quads once you have painted a street',
