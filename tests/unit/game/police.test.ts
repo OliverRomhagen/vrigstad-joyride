@@ -130,6 +130,77 @@ describe('Wanted', () => {
     expect(toasts).toContain('The police gave up. The coast is clear.');
   });
 
+  it('drives the police off when the safehouse timer ends, and removes them once far away', () => {
+    const { w, world, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    const car = w.police[0];
+    car.x = 100;
+    world.lyingLow = true;
+    w.lieLow(0.005);
+    w.update(0.01, target, 0);
+    expect(w.stars).toBe(0);
+    expect(world.removed).toBe(0);
+    driven.length = 0;
+    w.update(0.01, target, 0); // not wanted any more: it still drives, and steers off the line to you
+    expect(driven).toHaveLength(1);
+    expect(driven[0].thr).toBeGreaterThan(0); // it faces you, so it eases off while it turns round
+    expect(driven[0].thr).toBeLessThan(1);
+    expect(Math.abs(driven[0].steer)).toBeGreaterThan(0.5);
+    car.x = 400;
+    w.update(0.01, target, 0);
+    expect(world.removed).toBe(1);
+  });
+
+  it('backs a stuck leaving police car out instead of driving into the wall', () => {
+    const { w, world, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 100;
+    world.lyingLow = true;
+    w.lieLow(0.005);
+    w.update(0.01, target, 0); // gives up; the car is stopped at 100 m
+    run(w, 1.2);
+    expect(driven.at(-1)?.thr).toBe(-1);
+  });
+
+  it('chases again with the car that is driving off when a star comes back, without spawning another', () => {
+    const { w, world } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    const car = w.police[0];
+    car.x = 100;
+    world.lyingLow = true;
+    w.lieLow(0.005);
+    w.update(0.01, target, 0);
+    expect(w.police).toHaveLength(0);
+    world.lyingLow = false;
+    w.addStar('Ramming a police car.');
+    w.update(0.01, target, 0);
+    expect(w.police).toEqual([car]);
+    expect(car.x).toBeLessThan(300); // not a fresh car from the spawn road
+  });
+
+  it('leaves a wrecked police car where it is until you are far away', () => {
+    const { w, world } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    const wreck = w.police[0];
+    wreck.dmg = DMG_MAX;
+    wreck.x = 100;
+    w.update(0.01, target, 0); // a replacement car comes for the wreck, 300 m away
+    world.lyingLow = true;
+    w.lieLow(0.005);
+    w.update(0.01, target, 0);
+    w.update(0.01, target, 0); // the replacement, 300 m away, is already out of sight
+    const goneBefore = world.removed;
+    run(w, 60);
+    expect(world.removed).toBe(goneBefore);
+    wreck.x = 300;
+    w.update(0.01, target, 0);
+    expect(world.removed).toBe(goneBefore + 1);
+  });
+
   it('says only that you lost them when the safehouse timer runs out in the same frame', () => {
     const { w, toasts, world } = wanted();
     w.addStar();
