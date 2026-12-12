@@ -28,7 +28,14 @@ import {
   smoothstep,
   vec3,
 } from 'three/tsl';
-import { MeshStandardNodeMaterial, MeshToonNodeMaterial, type WebGPURenderer } from 'three/webgpu';
+import {
+  MeshLambertNodeMaterial,
+  MeshPhongNodeMaterial,
+  MeshPhysicalNodeMaterial,
+  MeshStandardNodeMaterial,
+  MeshToonNodeMaterial,
+  type WebGPURenderer,
+} from 'three/webgpu';
 import type { TslNode as N } from '#world/mesh/tsl';
 import { FLAKE, hasFlakes } from './paint-flakes';
 
@@ -98,20 +105,53 @@ const STAND_INS = [
   { type: 'MeshStandardMaterial', own: MeshStandardNodeMaterial, flaked: FlakedStandardNodeMaterial },
   { type: 'MeshToonMaterial', own: MeshToonNodeMaterial, flaked: FlakedToonNodeMaterial },
 ] as const;
+const OURS: ReadonlySet<unknown> = new Set([FlakedStandardNodeMaterial, FlakedToonNodeMaterial]);
+/** each lit material type the toon style draws toon, with three's own node class for it */
+const LIT = [
+  { type: 'MeshLambertMaterial', own: MeshLambertNodeMaterial },
+  { type: 'MeshPhongMaterial', own: MeshPhongNodeMaterial },
+  { type: 'MeshStandardMaterial', own: MeshStandardNodeMaterial },
+  { type: 'MeshPhysicalMaterial', own: MeshPhysicalNodeMaterial },
+  { type: 'MeshToonMaterial', own: MeshToonNodeMaterial },
+] as const;
+
+/** The renderer's map from a material's type to the node class it converts it with; null when it isn't there */
+function materialClasses(renderer: WebGPURenderer): Map<string, unknown> | null {
+  const classes: unknown = (renderer.library as { materialNodes?: unknown }).materialNodes;
+  return classes instanceof Map ? classes : null;
+}
 
 /**
  * Makes the renderer convert the standard and toon materials with the classes above. Call it before the first render.
  * three's own NodeLibrary.addMaterial warns and keeps the old class for a type it already has, so this sets the map it
  * reads: checked against three r187, compare again when three is upgraded. When the map isn't there, or a type is
- * already mapped to something other than three's own class (a newer three, or another port that got there first), it
- * warns and leaves the map alone, so the paint is drawn plain and the ports after it still run. Says whether it did.
+ * mapped to something other than three's own class or one of these (a newer three, or another port that got there
+ * first), it warns and leaves the map alone, so the paint is drawn plain and the ports after it still run. A type
+ * drawToon already mapped keeps its class. Says whether it did.
  */
 export function drawFlakes(renderer: WebGPURenderer): boolean {
-  const classes: unknown = (renderer.library as { materialNodes?: unknown }).materialNodes;
-  if (!(classes instanceof Map) || STAND_INS.some(({ type, own }) => classes.get(type) !== own)) {
+  const classes = materialClasses(renderer);
+  if (!classes || STAND_INS.some(({ type, own }) => classes.get(type) !== own && !OURS.has(classes.get(type)))) {
     console.warn("WebGPU renderer can't draw the paint flakes: three's material library isn't as in r187");
     return false;
   }
-  for (const { type, flaked } of STAND_INS) classes.set(type, flaked);
+  for (const { type, own, flaked } of STAND_INS) if (classes.get(type) === own) classes.set(type, flaked);
+  return true;
+}
+
+/**
+ * Makes the renderer draw every lit material cel-shaded, for the toon style (toon-style.ts): each converts to the toon
+ * class, with the flakes' glint when it has them, so the game's own material stays on its mesh and nothing is swapped
+ * each frame (#750). The ramp each samples is its own gradientMap, which the style stamps on it. Call it before
+ * drawFlakes and the first render. Warns and changes nothing, as drawFlakes does, when the map isn't as in r187: the
+ * style then swaps in toon copies as it does for WebGLRenderer. Says whether it did.
+ */
+export function drawToon(renderer: WebGPURenderer): boolean {
+  const classes = materialClasses(renderer);
+  if (!classes || LIT.some(({ type, own }) => classes.get(type) !== own)) {
+    console.warn("WebGPU renderer can't draw the toon style itself: three's material library isn't as in r187");
+    return false;
+  }
+  for (const { type } of LIT) classes.set(type, FlakedToonNodeMaterial);
   return true;
 }

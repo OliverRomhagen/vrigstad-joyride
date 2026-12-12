@@ -15,7 +15,7 @@ import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
 import { GPU_PARAM, GpuBackend } from './gpu-backend';
-import { drawFlakes } from './paint-flakes-node';
+import { drawFlakes, drawToon } from './paint-flakes-node';
 import { drawPointsAtSize } from './sized-points';
 import type { Sky } from './sky';
 import { skyNodeMaterial } from './sky-node';
@@ -48,6 +48,8 @@ export interface WebGPUStart {
   info: RenderInfo;
   /** sets the output up as WebGLRenderer's and the paint's flakes, then portScene; handed out here with the renderer it ports for */
   port: typeof portScene;
+  /** makes the renderer draw every lit material cel-shaded, for the toon style (drawToon); before port. Says whether it did */
+  drawToon: () => boolean;
   clipGroup: typeof clipGroup;
   /**
    * the tone mapping the materials apply themselves once port has run, for the ink drawn in one pass over the screen
@@ -174,6 +176,7 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
     maxAnisotropy: renderer.getMaxAnisotropy(),
     maxTextureSize,
     clipGroup,
+    drawToon: () => drawToon(renderer),
     port: (...args) => {
       // after the page's setUpRenderer, whose tone mapping and exposure this takes over
       mapping = outputAsWebGLDoes(renderer);
