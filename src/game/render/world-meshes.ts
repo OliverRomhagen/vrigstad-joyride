@@ -12,7 +12,7 @@ import { type EmitVertex, PaintedBuildingShells } from '#world/mesh/building-she
 import { ParkingMesh } from '#world/mesh/parking-mesh';
 import { RoadRibbons } from '#world/mesh/road-ribbons';
 import { ShoreProps } from '#world/mesh/shore-props';
-import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
+import { ASPHALT_SRGB, SidewalkMesh } from '#world/mesh/sidewalk-mesh';
 import { TerrainMesh } from '#world/mesh/terrain';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterSurface } from '#world/mesh/water-surface';
@@ -104,8 +104,8 @@ export function addWater(
 // ---------- roads: crisp ribbons on the terrain ----------
 // sRGB, by surface (surfaceOf, #399): every car road one asphalt, whatever its class, so a junction shows no step
 const ROAD_COLOURS: Record<Surface, number> = {
-    [Surface.UNKNOWN]: 0x606365,
-    [Surface.ASPHALT]: 0x606365, // today's street grey: the streetscape's road and the parking lots wear it too
+    [Surface.UNKNOWN]: ASPHALT_SRGB,
+    [Surface.ASPHALT]: ASPHALT_SRGB, // today's street grey: the sidewalks, driveways and parking lots wear it too
     [Surface.PAVING]: 0x7a746b, // setts and paving stones: a lighter, warmer grey
     [Surface.CONCRETE]: 0x8c8c88,
     [Surface.GRAVEL]: 0xa08c6c,
@@ -199,7 +199,7 @@ export interface BuildingMeshOptions {
   rnd(): number;
   pick<T>(a: readonly T[]): T;
   maxAnisotropy: number;
-  /** A point inside each building to leave out, because the game draws it itself: Skroten's workshop and carport (render/skroten.ts). */
+  /** A point inside each building to leave out, because the game draws it itself: Skroten's workshop (render/skroten.ts). */
   skip?: readonly { x: number; z: number }[];
   /** Walls in one colour, without darkening towards the ground: the toon style's bands read better on them (#413). */
   flatWalls?: boolean;

@@ -13,6 +13,7 @@ import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
 import type { Place, Places } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut } from './player';
 import type { Wanted } from './police';
+import { stow } from './sim/inventory';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -50,6 +51,8 @@ export interface ActionsDeps {
   openSkroten(): boolean; // Skroten's offer for the car you drive on its ring; false when it makes none, so E gets you out
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
   talkToOwner(): void;
+  nearDog(): boolean; // you stand on foot next to Bulten, Skroten's yard dog, and can pet him
+  petDog(): void;
   offerCar(c: Car): void; // Plåt-Pelle's price for a car on Skroten's lot
   collide(o: Point, r: number): unknown;
   inWater(x: number, z: number): boolean;
@@ -182,6 +185,8 @@ export class Actions {
       openSkroten,
       nearOwner,
       talkToOwner,
+      nearDog,
+      petDog,
       offerCar,
     } = this.g;
     if (!game.started || game.titleCardT > 0) return;
@@ -203,6 +208,10 @@ export class Actions {
     if (pl) {
       if (pl.kind === 'safe') enterHouse(pl);
       else openKiosk();
+      return;
+    }
+    if (nearDog()) {
+      petDog();
       return;
     }
     if (nearOwner()) {
@@ -288,6 +297,7 @@ export class Actions {
     c.slip = c.drift = c.boost = c.loose = c.thr = c.st = 0;
     game.pcar = c;
     game.inCar = true;
+    stow(game.inventory); // your hands are on the wheel: what you held is in your pocket (#713)
     player.y = player.vy = player.floor = 0;
     showPlayer(false);
     view.lookOff = 0;

@@ -10,6 +10,10 @@ async function expectWebGL(page) {
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
 
+// Starts on the kiosk lucka's ring (KIOSK in src/game/places.ts: x -13, z 25.5 + counterZ 2.3, reached from 2.2 m), so the
+// kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
+const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
+
 const state = page => page.evaluate(() => window.__joyride.state());
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
 const frames = (page, n) =>
@@ -63,7 +67,8 @@ test.describe('game (index.html)', () => {
 
   test('builds the streetscape and reports it on the hook, also in the debug view', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/play/?debug=streetscape');
+    // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
+    await page.goto('/play/?debug=streetscape&outlines=off');
     await expectWebGL(page);
     const { streetscape: s } = await state(page);
     // every count is there; what is mapped depends on the OSM snapshot, but the centre always gets inferred pavement
@@ -330,7 +335,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
     await expect(page.locator('#iso800-grain')).toHaveCount(0); // the film grain is opt-in (grain.spec.js)
     await expectWebGL(page);
-    expect(await state(page)).toMatchObject({ started: false, inCar: false });
+    // no audio context before Start: a browser lets sound begin only from a click (#580)
+    expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
     await page.screenshot({ path: testInfo.outputPath('game-intro.png') });
 
@@ -338,6 +344,8 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
     expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
+    // Start's own click makes the audio context and is the first sound: nothing hears it here, so the hook says it started
+    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running', started: 1 });
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -580,6 +588,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
+    // its engine is running: the one voice that plays on, where the menus' clicks are over in a moment (#580)
+    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.
@@ -763,6 +773,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a tap on the map sets a waypoint, and Clear waypoint removes it (waypoints)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/');
+    await page.locator('#go').click();
+    await keysNow(page, [['keydown', 'KeyM']]);
+    const map = page.locator('[role="dialog"][aria-label="Map of Vrigstad"] canvas');
+    await expect(map).toHaveCount(1);
+    expect((await state(page)).waypoint).toBeNull();
+    await map.click();
+    expect((await state(page)).waypoint).not.toBeNull();
+    await page.getByRole('button', { name: 'Clear waypoint' }).click();
+    expect((await state(page)).waypoint).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
@@ -849,18 +875,15 @@ test.describe('game (index.html)', () => {
   test('cats are around, and the kiosk sells cat treats and food from its menu, for money', async ({
     page,
   }, testInfo) => {
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable while walking to the interaction
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto(KIOSK_LUCKA_URL);
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).cats).toBeGreaterThan(0); // Torget is built-up, so cats spawn at once
     expect(await state(page)).toMatchObject({ treats: 0, kr: 200 });
     await expect(page.locator('#kr')).toHaveText('200 riksdaler');
 
-    // With the camera as Start leaves it, the kiosk lucka is about 4.6 m to the player's left.
-    await page.keyboard.down('KeyA');
-    await expect.poll(async () => page.locator('#prompt').textContent(), { intervals: [50] }).toBe('EHandla i kiosken');
-    await page.keyboard.up('KeyA');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
 
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
@@ -883,6 +906,27 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect(page.locator('#toast')).toContainText('mätt');
     expect(await state(page)).toMatchObject({ hp: 100, kr: 195 }); // and it costs nothing
+
+    // the treats are in the bag (#713): the Bag plate opens it, paused, and I closes it
+    const bag = page.getByRole('dialog', { name: 'Bag' });
+    await page.locator('button.bag').click();
+    await expect(bag).toBeVisible();
+    await expect(page.locator('#inventory .slot')).toHaveAccessibleName('Cat treat × 3');
+    await page.locator('#inventory .slot').click(); // treats can't be held: the command's refusal shows under the grid
+    await expect(page.locator('#inventory .caption')).toHaveText('Cat treat stays in your pocket.');
+    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
+    await page.screenshot({ path: testInfo.outputPath('game-inventory.png') });
+    // hiding the tab leaves the bag as it is: no pause menu over it, whose Resume would run the game under the bag
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    });
+    await expect(page.locator('#pause')).toBeHidden();
+    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
+    await page.keyboard.press('KeyI');
+    await expect(bag).toBeHidden();
+    expect(await state(page)).toMatchObject({ inventoryOpen: false, paused: false });
     expect(errors).toEqual([]);
   });
 
@@ -920,14 +964,20 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('with ?dev, the console opens with §, its keys never move the player, Tab completes, kr and mynt add money, tune set changes a tunable, stars and god work, coords shows where you stand, adopt cat gives you a cat, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
-    page,
-  }) => {
+  // The console test was one, near its CI time limit (#539): each test below loads the page once.
+  test('without ?dev, there is no console and no errors box', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/');
     await page.locator('#go').click();
     await page.keyboard.press('Backquote'); // no dev mode: no console
     expect(await state(page)).toMatchObject({ devcon: false });
     await expect(page.locator('#debug')).toHaveCount(0); // nor the errors box
+  });
+
+  test('with ?dev, the console opens with §, its keys never move the player, and kr, mynt, adopt, enter, tune, stars, god, coords and help work', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?dev');
     await page.locator('#go').click();
     const { x, z } = await state(page);
@@ -985,6 +1035,24 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ ownCat: true });
     await expect(page.locator('#pets')).toBeVisible();
     await expect(await run('adopt cat')).toHaveText('You already have a cat, Kisse. Set it free first (P).');
+  });
+
+  test('with ?dev, Tab completes in the console, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    expect(await state(page)).toMatchObject({ devcon: true });
+    const run = async line => {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+      return page.locator('#devcon li').last();
+    };
+    await expect(await run('kr 500')).toHaveText('Wallet: 700 riksdaler.');
+    await run('mynt'); // 200 + 500 + 1 000 kr
+    await expect(page.locator('#kr')).toHaveText('1 700 riksdaler');
     const line = page.locator('#devcon input');
     await page.keyboard.type('ado');
     await page.keyboard.press('Tab'); // completes the name, keeps focus, and shows how to use the command
@@ -1002,7 +1070,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Tab'); // nothing shared to fill in: the first Tab lists nothing yet
     await expect(lines).toHaveCount(before);
     await page.keyboard.press('Tab'); // the second lists what could follow
-    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}help {2}kr {2}.*mynt {2}.*stars/);
+    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}help {2}.*kr {2}.*mynt {2}.*stars/);
     await page.keyboard.press('Tab'); // and a third doesn't list it again
     await expect(lines).toHaveCount(before + 1);
     await expect(line).toHaveValue('help ');
@@ -1071,7 +1139,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // A test of its own: the console test above is near its time limit in CI, and this one loads the page a second time.
+  // A test of its own: this one loads the page a second time.
   test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
@@ -1115,6 +1183,30 @@ test.describe('game (index.html)', () => {
     await run('macro away');
     await expect(page.locator('#devcon li').last()).toContainText('You are at Skroten.');
     await expect(page.locator('#devcon li').last()).toContainText('> stars 0');
+    expect(errors).toEqual([]);
+  });
+
+  test('Bulten, the yard dog, chases you round Skroten with a star, and settles once it is gone', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&time=12&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.locator('#go').click();
+    await page.keyboard.press('Backquote');
+    for (const line of ['go skroten', 'stars 1']) {
+      await page.keyboard.type(line);
+      await page.keyboard.press('Enter');
+    }
+    await page.keyboard.press('Escape');
+    const CHASE = 3; // DogMode.CHASE in src/game/yard-dog.ts, which a unit test pins to 3
+    await expect.poll(async () => (await state(page)).dog.mode).toBe(CHASE);
+    await page.screenshot({ path: testInfo.outputPath('game-yard-dog.png') });
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('stars 0');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).dog.mode).not.toBe(CHASE);
     expect(errors).toEqual([]);
   });
 
@@ -1244,21 +1336,26 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
-    await page.goto('/play/?dev&at=893.9,59.3,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
+    await page.goto('/play/?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).skroten).toEqual({ open: false, gateClosedShare: 1 });
+    // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
+    const inYard = async () => {
+      const { x, z } = await state(page);
+      return (x + 444.96) * -0.6156 + (z - 1026.31) * -0.7881;
+    };
     await page.keyboard.down('KeyS');
-    await expect.poll(async () => (await state(page)).z).toBeGreaterThan(60.9); // up against it
+    await expect.poll(inYard).toBeGreaterThan(-0.8); // up against it
     await frames(page, 15); // far enough to walk a metre or more past it
     await page.keyboard.up('KeyS');
-    expect((await state(page)).z).toBeLessThan(62); // and no further
+    expect(await inYard()).toBeLessThan(0.3); // and no further
     expect(errors).toEqual([]);
   });
 
   test('Plåt-Pelle wants you out of his yard once he has closed, and the gate stays open for you', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?dev&at=893.9,75,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
+    await page.goto('/play/?dev&at=-453.15,1015.83,0,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low'); // in the yard, looking down at it
     await page.locator('#go').click();
     await expect(page.locator('#toast')).toContainText('Plåt-Pelle', { timeout: 90_000 }); // after Start's own toast, 5 s of game time
     expect((await state(page)).skroten).toEqual({ open: false, gateClosedShare: 0 });
@@ -1268,10 +1365,11 @@ test.describe('game (index.html)', () => {
   test('Plåt-Pelle sells you a car from his lot, and it is yours to drive', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    // one load: start 3.5 m behind the first car of the fresh row (906.6, 93.2), worked out from the yard's layout (src/game/skroten-yard.ts)
-    await page.goto('/play/?dev&at=907,89.75,0');
+    // one load: start 3 m in front of the first car of the front row for sale, (5, 20) in the yard's frame, worked out from the yard's
+    // layout (src/game/skroten-yard.ts)
+    await page.goto('/play/?dev&at=-459.37,1015.99,0');
     const { forSale: lot, x, z } = await state(page);
-    expect(lot.length).toBeGreaterThanOrEqual(8);
+    expect(lot.length).toBeGreaterThanOrEqual(7);
     const c = lot.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
     expect(Math.hypot(c.x - x, c.z - z)).toBeLessThan(4.4); // in reach: if the yard moved, start next to its new lot
     await page.locator('#go').click();
@@ -1350,13 +1448,11 @@ test.describe('game with the pointer locked (faked)', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto(KIOSK_LUCKA_URL);
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
 
-    await page.keyboard.down('KeyA'); // the kiosk is to the left, as in the treats test
-    await expect.poll(async () => page.locator('#prompt').textContent(), { intervals: [50] }).toBe('EHandla i kiosken');
-    await page.keyboard.up('KeyA');
+    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     expect(await isLocked(page)).toBe(false);

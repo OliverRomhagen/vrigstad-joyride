@@ -4,7 +4,7 @@
 // A setting can also be given in the address under its id (`?outlines=off`, #402): that holds for the visit and isn't
 // saved, and a change made while it is there is written back into the address, so a reload keeps what you see.
 
-import { withParam } from '../lab/flags';
+import { withParam } from '#lab/flags';
 import { num, toggle } from './command-args';
 
 /** How a setting is changed: a switch, or a slider between two numbers. */
@@ -14,6 +14,7 @@ export const SettingKind = { TOGGLE: 'toggle', RANGE: 'range' } as const;
 export const SETTING_GROUPS = {
   CONTROLS: { id: 'controls', label: 'Controls' },
   GRAPHICS: { id: 'graphics', label: 'Graphics' },
+  SOUND: { id: 'sound', label: 'Sound' },
 } as const;
 
 type SettingGroup = (typeof SETTING_GROUPS)[keyof typeof SETTING_GROUPS];
@@ -57,6 +58,16 @@ const CEL_SHADED = {
   needsReload: true, // the houses are built for one look or the other
 } as const satisfies SettingDef;
 
+const SOUND = {
+  id: 'sound',
+  kind: SettingKind.TOGGLE,
+  label: 'Sound',
+  help: 'Engines, clicks and everything else you hear. Off: the game is silent.',
+  group: SETTING_GROUPS.SOUND,
+  default: true,
+  needsReload: false,
+} as const satisfies SettingDef;
+
 /** Every setting there is, in the order the menu shows them. */
 export const SETTINGS = {
   LOOK_SPEED: {
@@ -90,6 +101,29 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
     requires: CEL_SHADED, // the ink is the cel-shaded style's
+  },
+  FORCE_WEBGL2: {
+    id: 'force-webgl2',
+    kind: SettingKind.TOGGLE,
+    label: 'Force WebGL 2',
+    help: 'Draw on the WebGL 2 fallback instead of WebGPU. Try it if the About panel says WebGPU and the game flickers, shows black or looks garbled.',
+    group: SETTING_GROUPS.GRAPHICS,
+    default: false,
+    needsReload: true, // the renderer is made once, as the page loads
+  },
+  SOUND,
+  VOLUME: {
+    id: 'volume',
+    kind: SettingKind.RANGE,
+    label: 'Volume',
+    help: 'How loud the game is, under your device’s own volume.',
+    group: SETTING_GROUPS.SOUND,
+    default: 0.7, // × full volume: room above it for someone on quiet speakers
+    min: 0,
+    max: 1,
+    step: 0.05,
+    needsReload: false,
+    requires: SOUND,
   },
 } as const satisfies Record<string, SettingDef>;
 

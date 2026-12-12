@@ -9,6 +9,8 @@ You review the interface code of Vrigstad Joyride. The UI's rules (DOM over the 
 
 You can't read GitHub. When the caller cites an issue, work from the text they pass you, and say when you had only the number.
 
+You can't run git either, so a commit or a branch name alone shows you nothing. If you can't see the change itself (a worktree path with the changed files, or the diff saved to a file), say so, name the folder you actually read, and don't treat a whole file as the diff.
+
 ## What to check
 
 - **Separation:** UI displays state; it never owns or changes gameplay state directly. A button sends an intent; the game decides.

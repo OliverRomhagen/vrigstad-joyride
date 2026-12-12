@@ -34,12 +34,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'instanced-crowd',
     name: 'The crowd as instances',
-    cost: 'Less: the pedestrians are 8 draw calls however many there are, not about 7 each. Without ?lab=ink-pass they have no outlines, as the per-mesh ink lines cannot follow instances. Someone who gets a model of their own (a ragdoll, ?lab=pickadoll) keeps it until they leave the crowd',
-  },
-  {
-    id: 'ink-pass',
-    name: 'Ink drawn in one pass over the screen',
-    cost: 'The scene draws into two more screen-sized targets and a pass over the screen finds the edges, in place of a draw call for every inked mesh. Nothing to download',
+    cost: 'Less: the pedestrians are 8 draw calls however many there are, not about 7 each. On the plain WebGL renderer (?gpu=webgl2, or when WebGPU cannot start) they have no outlines, as its per-mesh ink lines cannot follow instances. Someone who gets a model of their own (a ragdoll, ?lab=pickadoll) keeps it until they leave the crowd',
   },
   {
     id: 'textures',

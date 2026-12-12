@@ -173,6 +173,15 @@ export class RoadNetwork {
       }
   }
 
+  /**
+   * What the ground at (x, z) is laid with: the surface of the road it is on (surfaceOf), or, off every road, the open
+   * ground, which in Vrigstad is grass.
+   */
+  surfaceAt(x: number, z: number): Surface {
+    const near = this.nearestRoad(x, z);
+    return near.ri >= 0 && near.d <= 0 ? surfaceOf(this.lines[near.ri]) : Surface.GRASS;
+  }
+
   /** A bridge deck, or terrain plus the highest road ribbon at (x, z), eased out over the metre past its edge so nothing snaps at the kerb. */
   groundAt(x: number, z: number) {
     const deck = this.bridges?.deckAt(x, z) ?? null;
