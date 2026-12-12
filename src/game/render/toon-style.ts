@@ -174,7 +174,7 @@ export class ToonStyle {
   // failing every frame. The meshes have no lines to fall back on, as they were left out for the pass. A shader that
   // fails on the GPU doesn't throw (three logs it and skips the draw), so this doesn't catch that
   private screenInkFailed = false;
-  // whether this frame is drawn through the pass, set before the walk: only then are the inked meshes' edges baked
+  // whether this frame is drawn through the pass, set before the walk: only then are the meshes marked and the inked ones' edges baked
   private drawsScreenInk = false;
   private readonly inkKinds = new WeakMap<THREE.Mesh, InkKind>();
   // geometries bakeInkEdges turned down (morph targets, per-instance attributes), so each is judged once, not every frame
@@ -182,12 +182,14 @@ export class ToonStyle {
   /**
    * Writes what the ink pass reads off a drawn object: whether it covers what's behind it and its kind of ink; and bakes
    * an inked mesh's ink edges into its geometry (bakeInkEdges), before the geometry is first drawn with ink. Checked
-   * every frame, as a car's body is given a new geometry when it's resprayed. Not baked on a frame the pass doesn't draw
-   * (the Outlines setting off, the pass given up, or a camera it isn't made for), as the edges cost memory and a shader
-   * build; a mesh that shows then is baked on the first frame the pass draws again. A geometry shared by a mesh with no floor and one with
-   * gets the edges of whichever is drawn first.
+   * every frame, as a car's body is given a new geometry when it's resprayed. Nothing is marked or baked on a frame the
+   * pass doesn't draw (the Outlines setting off, the pass given up, or a camera it isn't made for): the edges cost memory
+   * and a shader build, and the kind a mesh keeps is then the one the pass last drew it with, which tells whether its
+   * shader was built before its geometry had edges. A mesh that shows then is marked and baked on the first frame the
+   * pass draws again. A geometry shared by a mesh with no floor and one with gets the edges of whichever is drawn first.
    */
   private markForScreenInk(object: THREE.Object3D, flagged: boolean) {
+    if (!this.drawsScreenInk) return;
     const material = (object as THREE.Object3D & { material?: MeshMaterial }).material;
     if (!material) return;
     const seenThrough = Array.isArray(material) ? material.some(isSeenThrough) : isSeenThrough(material);
@@ -201,15 +203,15 @@ export class ToonStyle {
         this.inkKinds.set(object, kind);
       }
     }
-    // a mesh that had no ink until now and whose geometry another mesh already baked: its shader may have been built
-    // without the edges, before they were there (undefined, never marked, has no shader yet)
+    // a mesh the pass drew with no ink until now, whose geometry another mesh already baked: its shader may have been
+    // built without the edges, before they were there (undefined, never drawn by the pass, has no shader for it yet)
     const inkedOntoBaked =
       object.userData[INK_KIND_KEY] === InkKind.NONE &&
       kind !== InkKind.NONE &&
       (object as THREE.Mesh).geometry.hasAttribute(INK_EDGE_ATTRIBUTE);
     object.userData[INK_KIND_KEY] = kind;
     if (inkedOntoBaked) this.rebuildShaders((object as THREE.Mesh).material);
-    else if (kind !== InkKind.NONE && this.drawsScreenInk) {
+    else if (kind !== InkKind.NONE) {
       const { geometry, material } = object as THREE.Mesh;
       if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || this.unbakeableInk.has(geometry)) return;
       if (!bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })) {
