@@ -4,7 +4,7 @@
 // docs/plans/audio.md has the design.
 import { KIND, type Knob, NOISE, type NoiseColour } from '#game/sim/sounds/kinds';
 import type { Patch } from '#game/sim/sounds/patch';
-import { rollTake } from '#game/sim/sounds/play';
+import { rollTake, settleInputs } from '#game/sim/sounds/play';
 import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
 import type { Mixer } from './mixer.svelte';
 import { NoiseBank } from './noise';
@@ -189,9 +189,11 @@ export class SoundPlayer {
     const voiceId = this.nextId++;
     const bus = this.deps.mixer.input(patch.mix.bus);
     const placement = placed ? new Placement(ctx, bus, patch.mix, placed, this.placing) : null;
+    const take = rollTake(patch, this.deps.rnd);
+    const wires = settleInputs(patch, take, shares);
     const voice = new Voice(
-      patch,
-      rollTake(patch, this.deps.rnd),
+      wires === patch.wires ? patch : { ...patch, wires },
+      take,
       placement?.input ?? bus,
       { ctx, noise, rnd: this.deps.rnd },
       placement,

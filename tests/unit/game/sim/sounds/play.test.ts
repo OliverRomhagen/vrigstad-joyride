@@ -3,7 +3,7 @@ import { checkPatch } from '#game/sim/sounds/check';
 import { CURVE, GAME_INPUT, KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
 import { SOUNDS } from '#game/sim/sounds/library';
 import { BUS, definePatch, type InputModule, type Mix, OUT } from '#game/sim/sounds/patch';
-import { knobValue, mapInput, oneShotLengthS, rollTake, shaperAt } from '#game/sim/sounds/play';
+import { knobValue, mapInput, oneShotLengthS, rollTake, settleInputs, shaperAt } from '#game/sim/sounds/play';
 
 const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: 5 };
 
@@ -99,6 +99,54 @@ describe('shaperAt', () => {
     expect(shaperAt(1, 0.1)).toBeCloseTo(Math.tanh(5)); // k = 50: a quiet sample is already near the top
     expect(shaperAt(0.3, -0.5)).toBeCloseTo(-shaperAt(0.3, 0.5)); // the same both ways
     expect(shaperAt(0.3, 0.5)).toBeGreaterThan(0.5);
+  });
+});
+
+describe('settleInputs', () => {
+  const hit = (isLoop: boolean) =>
+    definePatch({
+      modules: {
+        thud: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 100 },
+        level: { kind: KIND.GAIN, gain: 0 },
+        amp: { kind: KIND.ENVELOPE, attackS: 0.01, releaseS: 0.1, depth: 1 },
+        hard: { kind: KIND.INPUT, input: GAME_INPUT.IMPACT, toMin: 0.2, toMax: 1, curve: CURVE.LINEAR },
+      },
+      wires: [
+        { from: 'thud', to: 'level' },
+        { from: 'amp', to: 'level', knob: KNOB.GAIN },
+        { from: 'hard', to: 'amp', knob: KNOB.DEPTH },
+        { from: 'level', to: OUT },
+      ],
+      isLoop,
+      mix: FLAT,
+    });
+
+  it('writes a one-shot’s inputs into the knobs they set, and leaves them out with their wires', () => {
+    const patch = hit(false);
+    const modules = rollTake(patch, () => 0.5);
+    const wires = settleInputs(patch, modules, { [GAME_INPUT.IMPACT]: 0.5 });
+    expect(modules.hard).toBeUndefined();
+    expect(knobValue(modules.amp, KNOB.DEPTH)).toBeCloseTo(0.6);
+    expect(wires.some(w => w.from === 'hard')).toBe(false);
+    expect(wires).toHaveLength(3);
+    expect(patch.modules.hard).toBeDefined(); // the patch itself is as it was
+  });
+
+  it('keeps an input it can’t settle, with all its wires', () => {
+    const patch = hit(false);
+    // a knob the envelope doesn't have, as only an unchecked patch could give
+    const odd = { ...patch, wires: [...patch.wires, { from: 'hard', to: 'thud', knob: KNOB.Q }] };
+    const modules = rollTake(odd, () => 0.5);
+    const wires = settleInputs(odd, modules, { [GAME_INPUT.IMPACT]: 0.5 });
+    expect(wires.filter(wire => wire.from === 'hard')).toHaveLength(2);
+    expect(modules.hard).toBeDefined();
+  });
+
+  it('keeps a loop’s inputs, which follow the game every frame', () => {
+    const patch = hit(true);
+    const modules = rollTake(patch, () => 0.5);
+    expect(settleInputs(patch, modules, { [GAME_INPUT.IMPACT]: 0.5 })).toBe(patch.wires);
+    expect(modules.hard).toBeDefined();
   });
 });
 

@@ -30,6 +30,17 @@ describe('admit', () => {
     expect(admit([], click(), 4).admitted).toBe(true); // never played
   });
 
+  it('refuses a sound placed farther away than its range, which nobody would hear', () => {
+    const crash = (distanceM: number) =>
+      ask('crash', 7, { mix: { maxVoices: 3, priority: 7, positional: true, maxM: 150 }, distanceM });
+    expect(admit([], crash(150), 8).admitted).toBe(true);
+    expect(admit([], crash(400), 8).admitted).toBe(false);
+    // a flat sound has no distance to be too far at
+    expect(
+      admit([], ask('click', 1, { mix: { maxVoices: 2, priority: 1, maxM: 10 }, distanceM: 50 }), 8).admitted,
+    ).toBe(true);
+  });
+
   it('stops the oldest of a sound’s own voices when it has as many as its mix allows', () => {
     const playing = [slot(1, 'pop', 3), slot(2, 'pop', 3), slot(3, 'engine', 5), slot(4, 'pop', 3)];
     const pop = (maxVoices: number) => ask('pop', 3, { mix: { maxVoices, priority: 3 } });

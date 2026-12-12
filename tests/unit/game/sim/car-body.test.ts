@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bodyRadius,
   bodyReach,
+  bodyTip,
   type CarBody,
   nearestBetweenSpines,
   nearestOnSpine,
@@ -24,6 +25,18 @@ const gap = (a: CarBody, b: CarBody) => {
 };
 
 describe('the car body', () => {
+  it('touches at its nose, its tail or its flank, whichever way it hit', () => {
+    const north = car(0, 0, 0);
+    expect(bodyTip(north, 0, -1, p())).toEqual({ x: 0, z: -2.4 }); // a wall ahead: the nose
+    expect(bodyTip(north, 0, 1, p())).toEqual({ x: 0, z: 2.4 }); // reversed into it: the tail
+    const flank = bodyTip(north, 1, 0, p()); // hit from the east, square on the side: the side's middle
+    expect(flank.x).toBeCloseTo(0.9);
+    expect(flank.z).toBeCloseTo(0);
+    const corner = bodyTip(north, Math.SQRT1_2, -Math.SQRT1_2, p()); // the front right corner
+    expect(corner.x).toBeCloseTo(0.9 * Math.SQRT1_2);
+    expect(corner.z).toBeCloseTo(-1.5 - 0.9 * Math.SQRT1_2);
+  });
+
   it('is a spine along the car, as long as the car less its rounded ends', () => {
     expect(spineHalf(car(0, 0, 0))).toBeCloseTo(1.5);
     expect(bodyRadius(car(0, 0, 0))).toBeCloseTo(0.9);

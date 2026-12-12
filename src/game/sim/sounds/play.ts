@@ -1,8 +1,8 @@
 // What one play of a patch works out before any Web Audio node is made (#580): each knob's value, the rolls of its
 // variation, how long a one-shot lasts, what a game input becomes, the shaper's curve. Pure, so it is tested in Node;
 // the audio player (src/game/audio/) builds the nodes from it.
-import { CURVE, isExponential, KIND, KNOB, type Knob, MODULE_KINDS } from './kinds';
-import type { InputModule, Module, Patch } from './patch';
+import { CURVE, type GameInput, isExponential, KIND, KNOB, type Knob, MODULE_KINDS } from './kinds';
+import type { InputModule, Module, Patch, Wire } from './patch';
 
 /** A knob's value as the module gives it, or its kind's default when the module leaves it out. */
 export function knobValue(mod: Module, knob: Knob): number {
@@ -33,6 +33,39 @@ export function rollTake(patch: Patch, rnd: () => number): Record<string, Module
     (mod as unknown as Record<string, number>)[spec.field] = Math.min(spec.max, Math.max(spec.min, rolled));
   }
   return modules;
+}
+
+/**
+ * A one-shot's game values are given once, as it starts, and never move: each input is written into the knobs it is
+ * wired to, as the value it would give them, and left out with its wires, so a play builds no node for a value that
+ * stands still. A crash has six. A loop's are followed every frame and stay. `modules` is the play's own (rollTake),
+ * changed in place; the patch itself isn't changed, and what comes back is its wires without the inputs'.
+ */
+export function settleInputs(
+  patch: Patch,
+  modules: Record<string, Module>,
+  shares: Partial<Record<GameInput, number>>,
+): Wire[] {
+  if (patch.isLoop) return patch.wires;
+  const settled = new Set<string>();
+  // an input with a wire it can't settle (none should have one) keeps them all, so it still plays as before; the
+  // knobs it did write are then given their value by it again as the voice starts
+  const kept = new Set<string>();
+  for (const wire of patch.wires) {
+    const from = modules[wire.from];
+    if (from?.kind !== KIND.INPUT) continue;
+    const to = Object.hasOwn(modules, wire.to) ? modules[wire.to] : undefined;
+    const spec = to && wire.knob ? MODULE_KINDS[to.kind].knobs[wire.knob] : undefined;
+    if (!to || !spec) {
+      kept.add(wire.from);
+      continue;
+    }
+    (to as unknown as Record<string, number>)[spec.field] = mapInput(from, shares[from.input] ?? 0);
+    settled.add(wire.from);
+  }
+  for (const name of kept) settled.delete(name);
+  for (const name of settled) delete modules[name];
+  return patch.wires.filter(wire => !settled.has(wire.from));
 }
 
 /** How long a one-shot lasts, in seconds: its longest envelope, from the start of its delay to the end of its release. */
