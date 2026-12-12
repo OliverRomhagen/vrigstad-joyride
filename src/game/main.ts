@@ -97,6 +97,7 @@ import { VOICE_BUDGET } from './sim/sounds/voices';
 import InventoryButton from './ui/InventoryButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
+import TunePanel from './ui/TunePanel.svelte';
 import AboutPanel from './ui/AboutPanel.svelte';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { Pets } from './pets';
@@ -141,6 +142,7 @@ import { type CarType, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
+import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier's: it must register before ?tune= applies
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { Items, registerInventoryCommands, take } from './sim/inventory';
@@ -389,6 +391,7 @@ const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const tunables = new Tunables();
 registerCarTunables(tunables);
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
+if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
 // feel.*: the lab's kick, puff and punch when you fire (src/game/sim/gun-feel.ts). Imported statically, not with the lab's
 // import(): ?tune= is applied just below, once, and would refuse feel.* keys registered after it as unknown
 if (lab.on('pickadoll')) registerGunFeelTunables(tunables);
@@ -614,7 +617,16 @@ registerHealthCommands(commands, health, drawHealth);
 registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, stow, give (#713)
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
-registerTunableCommands(commands, tunables);
+// tune panel (#277, #358): a slider per tunable, dev mode only; `tune panel` shows it, and the game keeps running behind it
+const tuneRoot = document.createElement('div');
+tuneRoot.hidden = true;
+document.body.append(tuneRoot);
+let tunePanelMounted = false;
+registerTunableCommands(commands, tunables, DEV ? () => {
+  if (!tunePanelMounted) { mount(TunePanel, { target: tuneRoot, props: { tunables, close: () => { tuneRoot.hidden = true; } } }); tunePanelMounted = true; }
+  tuneRoot.hidden = false;
+  return 'Tuning panel open: changes apply at once, and tune panel opens it again.';
+} : undefined);
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)

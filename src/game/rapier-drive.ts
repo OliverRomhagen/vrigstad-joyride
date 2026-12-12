@@ -9,9 +9,9 @@ import type { WorldBounds } from '../world/data';
 import { type Car, CarMode, DRIVING, TURBO_AT, TURBO_S } from './cars';
 import { STEERING } from './sim/handling';
 import type { Rapier } from './sim/physics-world';
+import { RAPIER_DRIVE } from './sim/rapier-drive-tunables';
 
 const STEP_S = 1 / 60; // Rapier's fixed step; the frame's dt is spent in whole steps
-const MASS_KG = 1200; // shortcut: one mass for every car type, tune by feel
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
@@ -20,13 +20,6 @@ export const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 // the chassis box runs from 0.3 m below the centre (as before: a level car's bottom stays clear of the ground) up to 0.67 m
 // above it, the model's roof, so a rolled car rests on its roof instead of through the ground (the 0.3 box let it sink 0.37 m)
 const CHASSIS_HALF_H_M = 0.485;
-const CHASSIS_OFFSET_Y_M = 0.185;
-// Rapier's brake input is not a force in newtons: 150 gives about 18 m/s² (the existing model's BRAKE_MS2 is 21). Measured, not derived.
-const BRAKE = 150;
-// the rear's sideways grip while a slide runs (1 is normal): 0.25 is the value that slides without spinning out at full
-// steer; lower spins the car, higher doesn't slide. Measured in the drift tests, not derived from the tyres.
-const DRIFT_REAR_GRIP = 0.25;
-const WHEEL_FRICTION = 1000; // shortcut: Rapier's friction slip, a first guess; the feel will say
 const FRONT = [0, 1] as const; // wheel indices, as WHEEL in cars.ts
 const REAR = [2, 3] as const;
 
@@ -73,6 +66,7 @@ export class RapierDrive {
   private charge = 0;
   private boost = 0;
   private loose = 0;
+  private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
   private brakeSpent = false; // the brake was used up by a slide that ended at low speed, with Space still held
   // the parked cars that are bodies in this world: a body while one is near the player's car, or while it has rolled
   private readonly parked = new Map<Car, { body: RAPIER.RigidBody; x: number; z: number }>();
@@ -92,6 +86,14 @@ export class RapierDrive {
 
   /** The player's car this step: drives it with the intents, then writes back where Rapier put it. */
   step(c: Car, thr: number, steer: number, brake: boolean, dt: number, others: readonly Car[] = []) {
+    if (this.body && this.builtGen !== RAPIER_DRIVE.generation) {
+      // a mass or chassis change: the driven body goes, and place() makes one with the new numbers
+      if (this.controller) this.world.removeVehicleController(this.controller);
+      this.controller = null;
+      this.world.removeRigidBody(this.body);
+      this.body = null;
+      this.bound = null;
+    }
     if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) this.place(c);
     const ctl = this.controller;
     const body = this.body;
@@ -120,13 +122,21 @@ export class RapierDrive {
     this.boost = Math.max(0, this.boost - dt);
     this.loose = Math.max(0, this.loose - dt);
     // the rear's sideways grip: little while it slides, coming back over RECOVER_S after (drive()'s DRIFT_GRIP and GRIP)
-    const low = DRIFT_REAR_GRIP;
+    const low = RAPIER_DRIVE.DRIFT_REAR_GRIP;
     const grip = this.drift ? low : this.loose > 0 ? low + (1 - low) * (1 - this.loose / DRIVING.RECOVER_S) ** 2 : 1;
     for (const i of REAR) ctl.setWheelSideFrictionStiffness(i, grip);
     // the brake isn't used while sliding, as in drive()
     if (!brake) this.brakeSpent = false;
     const braking = brake && !this.drift && !this.brakeSpent;
-    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? BRAKE : 0);
+    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? RAPIER_DRIVE.BRAKE : 0);
+    // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
+    for (let i = 0; i < 4; i++) {
+      ctl.setWheelFrictionSlip(i, RAPIER_DRIVE.WHEEL_FRICTION);
+      ctl.setWheelSuspensionStiffness(i, RAPIER_DRIVE.SUSPENSION_STIFFNESS);
+      ctl.setWheelSuspensionCompression(i, RAPIER_DRIVE.SUSPENSION_DAMPING);
+      ctl.setWheelSuspensionRelaxation(i, RAPIER_DRIVE.SUSPENSION_DAMPING);
+    }
+    body.setAngularDamping(RAPIER_DRIVE.ANGULAR_DAMPING);
     const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (v / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     // the accelerations of drive(), in m/s²: a slide's throttle, the engine's taper, reverse, the turbo, rolling drag
@@ -138,7 +148,7 @@ export class RapierDrive {
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
     if (this.boost > 0 && v < T.max * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
     if (v > T.max) a -= 14;
-    for (const i of REAR) ctl.setWheelEngineForce(i, (MASS_KG * a) / 2); // the two driven wheels share the push
+    for (const i of REAR) ctl.setWheelEngineForce(i, (RAPIER_DRIVE.MASS_KG * a) / 2); // the two driven wheels share the push
     this.syncParked(c, others);
     this.acc += dt;
     while (this.acc >= STEP_S) {
@@ -218,7 +228,7 @@ export class RapierDrive {
     this.world.createCollider(
       this.R.ColliderDesc.cuboid(o.T.widthM / 2, 0.7, o.T.lengthM / 2)
         .setTranslation(0, -0.03, 0)
-        .setMass(MASS_KG),
+        .setMass(RAPIER_DRIVE.MASS_KG),
       body,
     );
   }
@@ -266,10 +276,11 @@ export class RapierDrive {
         this.parked.delete(c);
       }
       this.body = this.world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));
+      this.builtGen = RAPIER_DRIVE.generation;
       this.world.createCollider(
         this.R.ColliderDesc.cuboid(c.T.widthM / 2, CHASSIS_HALF_H_M, c.T.lengthM / 2)
-          .setTranslation(0, CHASSIS_OFFSET_Y_M, 0)
-          .setMass(MASS_KG),
+          .setTranslation(0, RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, 0)
+          .setMass(RAPIER_DRIVE.MASS_KG),
         this.body,
       );
       this.controller = this.world.createVehicleController(this.body);
@@ -303,10 +314,6 @@ export class RapierDrive {
     // shortcut: stiffness 24 is the value Rapier's vehicle examples use, not separately measured here (the lock fade in
     // step() is what stopped the spin). Lateral grip is at Rapier's default.
     for (let i = 0; i < 4; i++) {
-      ctl.setWheelFrictionSlip(i, WHEEL_FRICTION);
-      ctl.setWheelSuspensionCompression(i, 10); // damped: with the default, a stop rebounded the car about 1 m/s backwards
-      ctl.setWheelSuspensionRelaxation(i, 10);
-      ctl.setWheelSuspensionStiffness(i, 24);
       ctl.setWheelMaxSuspensionTravel(i, 0.3);
       ctl.setWheelSideFrictionStiffness(i, 1);
     }
