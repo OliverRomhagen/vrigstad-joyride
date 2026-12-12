@@ -10,11 +10,24 @@ export default defineConfig({
   // the wiki's alias for the game's code (wiki/vite.config.ts), for tests of wiki code that reads them; it also maps
   // #game/ for the tests themselves, ahead of package.json's imports
   resolve: {
-    alias: [{ find: /^#game\//, replacement: fileURLToPath(new URL('./src/game/', import.meta.url)) }],
+    alias: [
+      {
+        find: /^#game\//,
+        replacement: fileURLToPath(new URL('./src/game/', import.meta.url)),
+      },
+    ],
   },
   // compiles the runes in .svelte.ts modules (src/game/settings.svelte.ts), as the pages' build does
-  plugins: [svelte()],
+  plugins: [
+    svelte(),
+  ],
   // 5 s is too short when over a hundred test files start workers on a few cores: unrelated tests then time out at
   // random. Hooks get the same limit, up from 10 s: the heavy setup (RAPIER.init, a GLB load) runs in beforeAll
-  test: { include: ['tests/unit/**/*.test.ts'], testTimeout: 30_000, hookTimeout: 30_000 },
+  test: {
+    include: [
+      'tests/unit/**/*.test.ts',
+    ],
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+  },
 });

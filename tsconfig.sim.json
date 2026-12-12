@@ -4,8 +4,16 @@
 // zones, as in biome.jsonc: keep the paths the same (tests/unit/zones.test.ts checks). The editor uses tsconfig.json, so this only runs in npm run check.
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["ES2022"], "types": [] },
-  "include": ["src/world", "src/game"],
+  "compilerOptions": {
+    "lib": [
+      "ES2022"
+    ],
+    "types": []
+  },
+  "include": [
+    "src/world",
+    "src/game"
+  ],
   "exclude": [
     "src/game/render",
     "src/game/presentation",
