@@ -579,7 +579,8 @@ export class Fleet {
     this.g.placeCar(c);
   }
   // shared driving model for the player and the police; only the player passes canDrift
-  drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
+  drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, driftAllowed = false) {
+    const canDrift = driftAllowed && !c.T.twoWheel; // a bike can't drift (#299)
     const { roads, water, bounds, crash, rammed, placeCar } = this.g,
       cars = this.cars,
       v0 = c.v;

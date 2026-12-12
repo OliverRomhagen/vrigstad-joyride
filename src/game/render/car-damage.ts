@@ -228,7 +228,7 @@ export class CarDamageFx {
   }
   private crackGlass(c: RenderedCar, v: DamageView, lv: number) {
     const { vehicleVisuals } = this.g;
-    if (!lv) return;
+    if (!lv || c.T.twoWheel) return; // a bike has no glass (#299)
     if (v.crack !== lv) {
       if (!v.crackMesh) {
         v.crackMesh = new THREE.Mesh(this.crackGeo(c.type), this.crackMats[lv]!);

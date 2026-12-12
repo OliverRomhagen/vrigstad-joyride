@@ -28,7 +28,7 @@ describe('car-damage', () => {
     };
     const mesh = new THREE.Group(),
       find = vi.spyOn(mesh, 'getObjectByName');
-    const tractor = { type: 'traktor', dmg: CRACK_AT[2], x: 0, z: 0, h: 0, wet: false, mesh, body: new THREE.Mesh() };
+    const tractor = { type: 'traktor', T: { twoWheel: false }, dmg: CRACK_AT[2], x: 0, z: 0, h: 0, wet: false, mesh, body: new THREE.Mesh() };
     const fx = new CarDamageFx({
       scene: new THREE.Scene(),
       groundAt: () => 0,

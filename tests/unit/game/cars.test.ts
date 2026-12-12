@@ -239,6 +239,15 @@ describe('drive', () => {
     expect(police.drift).toBe(0);
   });
 
+  it('never lets a motocross bike drift, even when the player may (#299)', () => {
+    const { cars } = fleet();
+    const c = car('crosser', 0, 800, 0, CarMode.PLAYER);
+    c.v = 25;
+    driveFor(cars, c, 2, 1, 1, true, true);
+    expect(c.drift).toBe(0);
+    expect(c.charge).toBe(0);
+  });
+
   it('fires a mini-turbo when a long enough slide ends', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);

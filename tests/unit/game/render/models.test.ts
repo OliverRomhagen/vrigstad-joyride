@@ -28,6 +28,16 @@ describe('the procedural stand-in in a metallic paint', () => {
     }
   });
 
+  it('builds the motocross as one bike about 2.1 m long, with its rider on top (#299)', () => {
+    const g = models.carGeo('crosser', '#e05a1a');
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    expect(max.z - min.z).toBeGreaterThan(2);
+    expect(max.z - min.z).toBeLessThan(2.3);
+    expect(max.y).toBeGreaterThan(1.6); // the rider's head
+    expect(models.lampGeo('crosser', 1)).toBeNull(); // no lamps of its own, as the tractor
+  });
+
   it('stays one geometry with the glossy material in any other paint', () => {
     expect(models.carGeo('traktor', '#4f7a34').groups).toEqual([]);
     expect(models.carMatFor('#4f7a34')).toBe(models.carMat);

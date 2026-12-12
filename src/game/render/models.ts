@@ -259,6 +259,7 @@ function softTractor(c: string) {
 }
 function softCar(t: string, c: string) {
   if (t === 'traktor') return softTractor(c);
+  if (t === 'crosser') return bikeGeo(c);
   const P = PROFILES[t];
   const parts: Part[] = [
     [extrude(P.body, P.w, 0.07), c],
@@ -270,6 +271,28 @@ function softCar(t: string, c: string) {
       parts.push([tyreGeo.clone().translate(x, 0.32, z), TYRE], [hubGeo.clone().translate(x, 0.32, z), '#a3a39e']);
   for (const z of [-1, 1]) parts.push(boxPart([P.w + 0.1, 0.17, 0.18, 0, 0.5, z * (P.len / 2 + 0.05), '#2b2b2b']));
   for (const p of [...lamps(P.len / 2 + 0.07), ...(P.extra ? P.extra(c) : [])]) parts.push(boxPart(p));
+  return mergeGeo(parts);
+}
+// A motocross bike with its rider, about 2.1 m long (nose at -z, as the cars), with `c` on its tank and rider's shirt.
+// shortcut: a simple seated figure, no lean or hub detail, until a GLB model lands (#299).
+function bikeGeo(c: string) {
+  const cyl = (r: number, w: number, y: number, z: number): THREE.BufferGeometry =>
+    new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(0, y, z);
+  const parts: Part[] = [
+    [cyl(0.33, 0.12, 0.33, -0.74), TYRE], // front wheel
+    [cyl(0.36, 0.14, 0.36, 0.74), TYRE], // rear wheel, a little bigger
+    boxPart([0.26, 0.2, 0.6, 0, 0.82, -0.2, c]), // tank and frame
+    boxPart([0.3, 0.08, 0.45, 0, 0.86, 0.3, '#2b2b2b']), // seat
+    boxPart([0.3, 0.3, 0.3, 0, 0.45, 0, '#8a8f93']), // engine
+    boxPart([0.06, 0.6, 0.06, 0, 0.6, -0.7, '#8a8f93']), // forks
+    boxPart([0.7, 0.04, 0.04, 0, 1.0, -0.6, '#2b2b2b']), // handlebar
+    boxPart([0.4, 0.5, 0.25, 0, 1.2, 0.2, c]), // rider's shirt
+    boxPart([0.22, 0.22, 0.22, 0, 1.6, 0.1, SKIN]), // rider's head
+    boxPart([0.14, 0.5, 0.14, -0.13, 0.7, -0.05, '#2b2b2b']), // legs
+    boxPart([0.14, 0.5, 0.14, 0.13, 0.7, -0.05, '#2b2b2b']),
+    boxPart([0.1, 0.45, 0.1, -0.22, 1.1, -0.35, SKIN]), // arms to the grips
+    boxPart([0.1, 0.45, 0.1, 0.22, 1.1, -0.35, SKIN]),
+  ];
   return mergeGeo(parts);
 }
 /**
