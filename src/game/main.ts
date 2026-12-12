@@ -411,7 +411,7 @@ const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse
   get outOfReach() { return !!places.inside || game.titleCardT > 0; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll?.stepStumbles(dt); };   // ?lab=pickadoll's stumbles move on the crowd's steps (declared at the end)
-const crowdInstances = lab.on('instanced-crowd') ? new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts }) : null;   // ?lab=instanced-crowd: the crowd as instances (#859); outlined only by the ink pass, so not on the plain WebGLRenderer
+const crowdInstances = gpu ? new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts }) : null;   // the crowd as instances (#859), with the WebGPU renderer only: its ink pass outlines them, while the plain WebGLRenderer's per-mesh ink lines can't follow instances, so there everyone keeps a model of their own
 const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, instanced: crowdInstances }); // drawn once a frame, between the crowd's steps
 
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------

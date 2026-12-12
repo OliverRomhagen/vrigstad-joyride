@@ -1,4 +1,4 @@
-// The crowd drawn as a handful of instanced meshes (#859), with ?lab=instanced-crowd: one for each part of the body
+// The crowd drawn as a handful of instanced meshes (#859), with the WebGPU renderer: one for each part of the body
 // plan and each slot of the look it's painted in, and one for the blob shadows, shared by everyone on their feet, so a
 // crowd of 42 is 8 draw calls rather than about 7 each. Each person's colours are the instances' colours, over white
 // boxes. The toon style's per-mesh ink lines can't follow instances, so only the ink pass (ink-pass.ts, drawn with the WebGPU renderer)

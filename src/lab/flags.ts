@@ -32,11 +32,6 @@ export const LAB_EXPERIMENTS = [
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
   },
   {
-    id: 'instanced-crowd',
-    name: 'The crowd as instances',
-    cost: 'Less: the pedestrians are 8 draw calls however many there are, not about 7 each. On the plain WebGL renderer (?gpu=webgl2, or when WebGPU cannot start) they have no outlines, as its per-mesh ink lines cannot follow instances. Someone who gets a model of their own (a ragdoll, ?lab=pickadoll) keeps it until they leave the crowd',
-  },
-  {
     id: 'textures',
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
