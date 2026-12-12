@@ -17,8 +17,8 @@ async function buildCaptureCopy() {
   return path.join(WORK, 'index.html');
 }
 
-/** Opens a hooked game page: `file` if given, else a fresh build of this checkout. */
-async function open({ width = 1280, height = 720, scale = 1.5, file = null } = {}) {
+/** Opens a hooked game page: `file` if given, else a fresh build of this checkout. `query` adds URL parameters, such as '&seed=7'. */
+async function open({ width = 1280, height = 720, scale = 1.5, file = null, query = '' } = {}) {
   file = file || await buildCaptureCopy();
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new',
     args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars', '--allow-file-access-from-files', `--window-size=${width},${height}`] });
@@ -38,7 +38,7 @@ async function open({ width = 1280, height = 720, scale = 1.5, file = null } = {
   let onError;
   const failed = new Promise((_, reject) => { onError = reject; page.on('pageerror', onError); });
   failed.catch(() => {});
-  try { await page.goto('file://' + file + '?capture');
+  try { await page.goto('file://' + file + '?capture' + query);
     await Promise.race([page.waitForFunction('window.__G && window.__G.player && document.fonts.status === "loaded"', { timeout: 60000 }), failed]); }
   catch (e) { await browser.close(); throw e; }
   finally { page.off('pageerror', onError); }
