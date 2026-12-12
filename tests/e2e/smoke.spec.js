@@ -67,7 +67,8 @@ test.describe('game (index.html)', () => {
 
   test('builds the streetscape and reports it on the hook, also in the debug view', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/play/?debug=streetscape');
+    // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
+    await page.goto('/play/?debug=streetscape&outlines=off');
     await expectWebGL(page);
     const { streetscape: s } = await state(page);
     // every count is there; what is mapped depends on the OSM snapshot, but the centre always gets inferred pavement
@@ -334,7 +335,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
     await expect(page.locator('#iso800-grain')).toHaveCount(0); // the film grain is opt-in (grain.spec.js)
     await expectWebGL(page);
-    expect(await state(page)).toMatchObject({ started: false, inCar: false });
+    // no audio context before Start: a browser lets sound begin only from a click (#580)
+    expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
     await page.screenshot({ path: testInfo.outputPath('game-intro.png') });
 
@@ -342,6 +344,8 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
     expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
+    // Start's own click makes the audio context and is the first sound: nothing hears it here, so the hook says it started
+    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running', started: 1 });
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -584,6 +588,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
+    // its engine is running: the one voice that plays on, where the menus' clicks are over in a moment (#580)
+    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.
@@ -791,7 +797,11 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
     expect((await state(page)).lights.windows).toBeGreaterThan(0); // and lit windows in the houses (render/lit-windows.ts)
+    await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
     await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
+    expect((await state(page)).lights.headlight).toBe(false); // on foot there is no car to light
+    await getInParkedCar(page);
+    await expect.poll(async () => (await state(page)).lights.headlight).toBe(true); // the player's own car lights the way with a real light (#980)
     await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
     expect(errors).toEqual([]);
   });

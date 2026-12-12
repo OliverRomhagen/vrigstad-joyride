@@ -1,0 +1,125 @@
+// The mixer (#580): every voice plays into its patch's bus, and the buses into the master, which ends in a limiter.
+// A strip's volume and mute are `$state`, so a panel that shows them follows a change made anywhere (the settings, the
+// console, the studio). The mixer is a plain object, not Svelte context: the game loop reaches it outside any
+// component. It holds its values before there is an audio context, and makes its nodes when it is given one.
+import { BUS, type Bus } from '#game/sim/sounds/patch';
+import { Cabin } from './cabin';
+import { Space } from './space';
+
+/** a volume moved while sound plays glides with this time constant (s), so a slider drag doesn't click */
+const GLIDE_S = 0.015;
+/** the master's soft clip is a straight line up to this level, then rounds off so nothing passes 1 */
+const CLIP_KNEE = 0.7;
+const CLIP_POINTS = 2049;
+/**
+ * a shaper holds its curve's end for anything past ±1, a hard clip: the mix goes in × 1/this, and the curve spans this
+ * much, so up to +12 dB over full scale still rounds off
+ */
+const CLIP_HEADROOM = 4;
+
+/** One fader: a bus, or the master. */
+class Strip {
+  private level = $state(1);
+  private isMuted = $state(false);
+  private node: GainNode | null = null;
+
+  /** × what comes in, 0 to 1 */
+  get volume(): number {
+    return this.level;
+  }
+  set volume(share: number) {
+    if (!Number.isFinite(share)) return;
+    this.level = Math.min(1, Math.max(0, share));
+    this.apply();
+  }
+
+  get muted(): boolean {
+    return this.isMuted;
+  }
+  set muted(on: boolean) {
+    this.isMuted = on;
+    this.apply();
+  }
+
+  /** Makes its node, at the volume it has, and plays it into `destination`. */
+  connect(ctx: BaseAudioContext, destination: AudioNode): GainNode {
+    this.node = ctx.createGain();
+    this.node.gain.value = this.heard;
+    this.node.connect(destination);
+    return this.node;
+  }
+
+  private get heard() {
+    return this.isMuted ? 0 : this.level;
+  }
+
+  private apply() {
+    this.node?.gain.setTargetAtTime(this.heard, this.node.context.currentTime, GLIDE_S);
+  }
+}
+
+export class Mixer {
+  readonly master = new Strip();
+  readonly buses: Readonly<Record<Bus, Strip>> = {
+    [BUS.ENGINE]: new Strip(),
+    [BUS.EFFECTS]: new Strip(),
+    [BUS.VOICE]: new Strip(),
+    [BUS.AMBIENCE]: new Strip(),
+    [BUS.UI]: new Strip(),
+  };
+  /** where the world's buses are heard: everything but the menus comes back off the houses near you */
+  readonly space = new Space();
+  /** the driver's seat: the world through the car's body, ahead of the space */
+  readonly cabin = new Cabin();
+  private inputByBus: Record<Bus, GainNode> | null = null;
+
+  /**
+   * Makes the nodes in `ctx`: the world's buses through the cabin and the space into the master, the menus' straight into it, and
+   * the master through the limiter to the speakers.
+   */
+  connect(ctx: BaseAudioContext) {
+    // A soft clip, not Web Audio's compressor: in Chrome that one cut a 50 ms click to a third even below its
+    // threshold (found in the studio's prototype). Here a short sound plays as loud as it is, and one that runs away
+    // can't pass 1.
+    const limiter = ctx.createWaveShaper();
+    limiter.curve = clipCurve();
+    limiter.oversample = '2x';
+    limiter.connect(ctx.destination);
+    const headroom = ctx.createGain();
+    headroom.gain.value = 1 / CLIP_HEADROOM;
+    headroom.connect(limiter);
+    const master = this.master.connect(ctx, headroom);
+    const inputs = {} as Record<Bus, GainNode>;
+    const world = this.cabin.connect(ctx, this.space.connect(ctx, master));
+    // the menus are no place in the village: they play straight into the master
+    for (const bus of Object.values(BUS)) inputs[bus] = this.buses[bus].connect(ctx, bus === BUS.UI ? master : world);
+    this.inputByBus = inputs;
+  }
+
+  /** Whether the ears are in the driver's seat: the world duller through the body, and the houses' echoes fainter. */
+  get inside(): boolean {
+    return this.cabin.inside;
+  }
+  set inside(on: boolean) {
+    this.cabin.inside = on;
+    this.space.inside = on;
+  }
+
+  /** Where a voice on `bus` plays into. Only once `connect` has made the nodes. */
+  input(bus: Bus): AudioNode {
+    if (!this.inputByBus) throw new Error('the mixer has no audio context yet');
+    return this.inputByBus[bus];
+  }
+}
+
+function clipCurve(): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(CLIP_POINTS);
+  for (let i = 0; i < CLIP_POINTS; i++) {
+    // the curve's −1..1 is the mix's −CLIP_HEADROOM..CLIP_HEADROOM, after the headroom gain
+    const x = ((i / (CLIP_POINTS - 1)) * 2 - 1) * CLIP_HEADROOM;
+    const a = Math.abs(x);
+    const y = a <= CLIP_KNEE ? a : CLIP_KNEE + (1 - CLIP_KNEE) * Math.tanh((a - CLIP_KNEE) / (1 - CLIP_KNEE));
+    curve[i] = Math.sign(x) * y;
+  }
+  return curve;
+}

@@ -111,6 +111,12 @@ name = "render"
 # presentation/: overlays drawn over the whole page (the ISO 800 grain), which own their DOM layer.
 patterns = ["src/game/render/**", "src/game/presentation/**"]
 
+# The sound player (#580): the one place that makes Web Audio nodes, from the patches in src/game/sim/sounds/. Like
+# render, it reads the rules and never the page code.
+[[boundaries.zones]]
+name = "audio"
+patterns = ["src/game/audio/**"]
+
 # Game rules as plain data: everything else in src/game/, src/game/sim/ once #49 moves the rules there, so a new module is checked
 # from its first commit. A new page module goes in the page list above instead.
 [[boundaries.zones]]
@@ -149,6 +155,10 @@ allow = ["sim", "world"]
 [[boundaries.rules]]
 from = "render"
 allow = ["render", "sim", "world", "world-mesh"]
+
+[[boundaries.rules]]
+from = "audio"
+allow = ["audio", "sim", "world"]
 
 [[boundaries.rules]]
 from = "wiki"

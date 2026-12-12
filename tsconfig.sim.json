@@ -9,6 +9,7 @@
   "exclude": [
     "src/game/render",
     "src/game/presentation",
+    "src/game/audio",
     "src/game/main.ts",
     "src/game/hud.ts",
     "src/game/input.ts",
