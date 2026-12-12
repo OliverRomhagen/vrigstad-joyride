@@ -49,13 +49,26 @@ const blobMat = new THREE.MeshBasicMaterial({
     polygonOffsetUnits: -6,
   }),
   blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-/** The blob shadow's plane and material, for a crowd that draws everyone's blob as one instanced mesh (instanced-crowd.ts) */
-export const blobParts = { geometry: blobGeo, material: blobMat };
+// a blob lies this far above what it's on (m), and is drawn after it
+const BLOB_Y_M = 0.06,
+  BLOB_ORDER = 3,
+  PERSON_BLOB_M = 0.9; // the blob under a person, this wide and long (m)
+/**
+ * The blob shadow's plane, material, height and draw order, and the size of a person's, for a crowd that draws
+ * everyone's blob as one instanced mesh (instanced-crowd.ts)
+ */
+export const blobParts = {
+  geometry: blobGeo,
+  material: blobMat,
+  y: BLOB_Y_M,
+  renderOrder: BLOB_ORDER,
+  personM: PERSON_BLOB_M,
+};
 export function blob(parent: THREE.Object3D, w: number, l: number) {
   const m = new THREE.Mesh(blobGeo, blobMat);
   m.scale.set(w, 1, l);
-  m.position.y = 0.06;
-  m.renderOrder = 3;
+  m.position.y = BLOB_Y_M;
+  m.renderOrder = BLOB_ORDER;
   parent.add(m);
   return m;
 }
@@ -354,7 +367,7 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
   b.castShadow = l.castShadow = r.castShadow = castsShadow;
   g.add(b, l, r);
   g.legs = [l, r];
-  g.blob = blob(g, 0.9, 0.9);
+  g.blob = blob(g, PERSON_BLOB_M, PERSON_BLOB_M);
   g.userData[INK_FLAG] = true; // inked in the toon style, like the cars and houses
   if (arms) {
     const ag = cached('arm' + shirt, () => boxGeo(paintedBoxes([armParts[0]], paint)));

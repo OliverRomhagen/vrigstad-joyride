@@ -14,7 +14,13 @@ function setUp(max = 4) {
       material,
       // one box is enough here: these check where the instances go, not the boxes' shape
       boxGeo: ([[sx, sy, sz, x, y, z]]) => new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z),
-      blob: { geometry: new THREE.PlaneGeometry(), material: new THREE.MeshBasicMaterial() },
+      blob: {
+        geometry: new THREE.PlaneGeometry(),
+        material: new THREE.MeshBasicMaterial(),
+        y: 0.06,
+        renderOrder: 3,
+        personM: 0.9,
+      },
     });
   const meshes = () => scene.getObjectsByProperty('isInstancedMesh', true) as THREE.InstancedMesh[];
   const named = (name: string) => meshes().find(m => m.name === name) as THREE.InstancedMesh;
@@ -104,12 +110,36 @@ describe('the instanced crowd', () => {
     expect(new THREE.Vector3().setFromMatrixPosition(m).x).toBe(0); // the others stay
   });
 
-  it('draws no more people than it was made for', () => {
+  it('lays a blob under each person, as wide as it was given and just above the ground, drawn in its order', () => {
+    const { crowd, named } = setUp();
+    crowd.begin();
+    crowd.add(pose(10));
+    crowd.end();
+    const blobs = named('crowd blobs'),
+      m = new THREE.Matrix4();
+    blobs.getMatrixAt(0, m);
+    const at = new THREE.Vector3(),
+      size = new THREE.Vector3();
+    m.decompose(at, new THREE.Quaternion(), size);
+    expect(at.toArray().map(v => +v.toFixed(5))).toEqual([10, 2.06, 0]);
+    expect(size.x).toBeCloseTo(0.9, 5);
+    expect(size.z).toBeCloseTo(0.9, 5);
+    expect(blobs.renderOrder).toBe(3);
+  });
+
+  it('draws no more people than it was made for, and says so for anyone past that', () => {
     const { crowd, named } = setUp(2);
     crowd.begin();
-    for (const x of [0, 1, 2]) crowd.add(pose(x));
+    const places = [0, 1, 2].map(x => crowd.add(pose(x)));
     crowd.end();
+    expect(places).toEqual([0, 1, -1]);
     expect(named('crowd blobs').count).toBe(2);
+  });
+
+  it('writes its instances as buffers that change every frame', () => {
+    const { meshes } = setUp();
+    for (const mesh of meshes()) expect(mesh.instanceMatrix.usage).toBe(THREE.DynamicDrawUsage);
+    expect(meshes().filter(m => m.instanceColor?.usage === THREE.DynamicDrawUsage)).toHaveLength(7);
   });
 
   it('leaves the scene when freed', () => {
