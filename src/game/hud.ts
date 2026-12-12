@@ -166,6 +166,8 @@ export class Hud {
 
   drawStars() {
     const el = this.g.$('stars');
+    // the stars are three glyphs; the plate is role="img", so a screen reader reads this label, not the glyphs
+    el.setAttribute('aria-label', `Wanted level: ${this.g.stars} of ${MAX_STARS}`);
     el.textContent = '';
     for (let i = 0; i < MAX_STARS; i++) {
       const s = document.createElement(i < this.g.stars ? 'b' : 'span');

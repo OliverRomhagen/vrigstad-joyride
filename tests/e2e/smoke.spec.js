@@ -350,6 +350,8 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
     await expect(page.locator('#stars')).toHaveText('★★★');
+    await expect(page.locator('#stars')).toHaveAttribute('role', 'img');
+    await expect(page.locator('#stars')).toHaveAttribute('aria-label', 'Wanted level: 0 of 3');
     await expect(page.locator('#stars b')).toHaveCount(0); // <b> is a lit star: none when not wanted
     await expect(page.locator('#mini')).toBeVisible();
     await expect(page.locator('#clock')).toHaveText(/^\d\d:\d\d$/);
@@ -1019,7 +1021,9 @@ test.describe('game (index.html)', () => {
     await expect(await run('tune reset driving.grip')).toHaveText(`driving.grip = ${was} 1/s`);
     await expect(await run('stars 2')).toHaveText('Wanted: 2 stars.'); // #356
     expect(await state(page)).toMatchObject({ stars: 2 });
+    await expect(page.locator('#stars')).toHaveAttribute('aria-label', 'Wanted level: 2 of 3');
     await expect(await run('stars 0')).toHaveText('Not wanted.');
+    await expect(page.locator('#stars')).toHaveAttribute('aria-label', 'Wanted level: 0 of 3');
     await expect(await run('god')).toHaveText('God mode on.');
     await expect(page.locator('#coords')).toBeHidden(); // #637: the coordinates line, off until asked for
     await expect(await run('coords on')).toHaveText(/^Coordinates on/);
