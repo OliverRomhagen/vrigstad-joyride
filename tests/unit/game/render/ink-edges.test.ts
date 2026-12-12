@@ -300,6 +300,14 @@ test('a geometry with morph targets or per-instance data is left unbaked, as mak
   instanced.setAttribute('offset', new THREE.InstancedBufferAttribute(new Float32Array(3), 3));
   expect(bakeInkEdges(instanced, 34)).toBe(false);
 
+  // per instance through the buffer it's interleaved in
+  const interleaved = new THREE.BoxGeometry(1, 1, 1),
+    perInstance = new THREE.InstancedInterleavedBuffer(new Float32Array(6), 6);
+  interleaved.setAttribute('offset', new THREE.InterleavedBufferAttribute(perInstance, 3, 0));
+  interleaved.setAttribute('tint', new THREE.InterleavedBufferAttribute(perInstance, 3, 3));
+  expect(bakeInkEdges(interleaved, 34)).toBe(false);
+  expect(interleaved.getIndex()).not.toBeNull();
+
   const plain = new THREE.BoxGeometry(1, 1, 1);
   expect(bakeInkEdges(plain, 34)).toBe(true);
   expect(bakeInkEdges(plain, 34)).toBe(false);

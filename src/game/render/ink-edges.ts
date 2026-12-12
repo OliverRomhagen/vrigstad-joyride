@@ -154,8 +154,10 @@ export function bakeInkEdges(geometry: THREE.BufferGeometry, creaseDeg: number, 
     geometry.morphAttributes = flat.morphAttributes;
     // frees the GPU buffers of the index and attributes it replaced, if it was drawn already, and builds the new ones on
     // its next draw. Each attribute on its own: disposing the geometry would tell everything that listens for that (a
-    // helper freed with it, such as sized-points.ts's sprite) that it's gone, while it's still drawn
-    // (an interleaved attribute has no dispose in three r187, and none is inked today)
+    // helper freed with it, such as sized-points.ts's sprite) that it's gone, while it's still drawn.
+    // An interleaved attribute can't be freed this way: three r187 gives it no dispose, and the geometry's own dispose
+    // later frees only what it holds then. The XC70s' normals are one (packed 10-bit, tools/compress-vehicles.mjs), so
+    // their old buffers stay until they're garbage collected, once a model, as its clones share the geometry
     for (const attribute of replaced) if (attribute instanceof THREE.BufferAttribute) attribute.dispose();
   }
   const edge = new Uint8Array(count * 4); // four a corner, not three: an 8-bit vertex attribute comes in twos and fours
@@ -181,7 +183,11 @@ export function bakeInkEdges(geometry: THREE.BufferGeometry, creaseDeg: number, 
  */
 function canBakeInkEdges(geometry: THREE.BufferGeometry) {
   if (Object.values(geometry.morphAttributes).some(list => list.length > 0)) return false;
+  // per instance either on its own or through the buffer it's interleaved in
   return !Object.values(geometry.attributes).some(
-    a => (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute,
+    a =>
+      (a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute ||
+      ((a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute &&
+        (a as THREE.InterleavedBufferAttribute).data instanceof THREE.InstancedInterleavedBuffer),
   );
 }

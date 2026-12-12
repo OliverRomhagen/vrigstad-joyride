@@ -749,8 +749,7 @@ installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: 
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
   // the ink in one pass over the screen (ink-pass.ts, #1027); the plain WebGLRenderer, drawn when the WebGPU renderer can't start, keeps the lines on every mesh
-  const inkGpu = gpu;
-  const makeInk: MakeScreenInk | undefined = inkGpu ? (s, c) => screenInk(inkGpu.renderer, s, c, { coarse, mapping: inkGpu.mapping, overlays: sunStreaks ? [sunStreaks.quad] : [], softwareGpu: inkGpu.softwareGpu }) : undefined;
+  const makeInk: MakeScreenInk | undefined = gpu ? (s, c) => screenInk(gpu.renderer, s, c, { coarse, mapping: gpu.mapping, overlays: sunStreaks ? [sunStreaks.quad] : [], softwareGpu: gpu.softwareGpu }) : undefined;
   const rendererDrawsToon = !!gpu && gpu.drawToon();   // every lit material drawn toon by the WebGPU renderer itself, so none is swapped each frame (#750)
   const toonStyle = new ToonStyle(renderer, { coarse, screenInk: makeInk, rendererDrawsToon });
   toonStyle.ink = settings.get(SETTINGS.OUTLINES);
