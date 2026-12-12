@@ -790,6 +790,31 @@ test('with the ink pass, a mesh inked after another mesh baked their shared geom
   expect(fresh.material.version).toBe(0);
 });
 
+test('with the ink pass, a mesh inked while outlines are off has its shader built again once another bakes their geometry', () => {
+  const shared = new THREE.BoxGeometry().toNonIndexed(),
+    scene = new THREE.Scene(),
+    other = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
+    later = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
+    { style } = screenInkStyle({ render: () => {} });
+  other.userData[INK_FLAG] = true;
+  scene.add(other, later);
+  style.ink = false; // nothing baked yet: later is first drawn by the pass below, with no ink
+  style.render(scene, camera);
+  style.ink = true;
+  other.userData[INK_FLAG] = false;
+  style.render(scene, camera);
+  expect(shared.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+  style.ink = false; // later is inked while the pass doesn't draw
+  later.userData[INK_FLAG] = true;
+  other.userData[INK_FLAG] = true;
+  style.render(scene, camera);
+  const version = later.material.version;
+  style.ink = true; // other is walked first and bakes the geometry
+  style.render(scene, camera);
+  expect(shared.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+  expect(later.material.version).toBe(version + 1);
+});
+
 test('with the ink pass, the frame is drawn through it, and by the renderer while outlines are off', () => {
   const scene = new THREE.Scene(),
     renderer = { render: vi.fn() },
