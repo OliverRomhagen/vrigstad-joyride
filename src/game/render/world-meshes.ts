@@ -28,6 +28,7 @@ import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './
 import type { LitWindows } from './lit-windows';
 import { mergeGeo } from './models';
 import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-frames';
+import type { WindowSpill } from './window-spill';
 
 // ---------- terrain ----------
 const SKIRT_DEPTH_M = 1.5; // the skirt round the edge, and the far ground plane, sit this far below height 0
@@ -218,6 +219,8 @@ export interface BuildingMeshOptions {
   windowFramesM?: number;
   /** Where each house's lit windows are added; it makes its mesh when the houses are done (render/lit-windows.ts). */
   litWindows?: LitWindows;
+  /** Where the light of each lit ground-floor window on the ground outside it is added, likewise (render/window-spill.ts). */
+  windowSpill?: WindowSpill;
 }
 /**
  * The house shells in their colours with their trim, their windows and their board seams, each as one mesh per chunk
@@ -238,6 +241,7 @@ export function addBuildings(
     toonWindows = false,
     windowFramesM = 0,
     litWindows,
+    windowSpill,
   }: BuildingMeshOptions,
 ) {
   const isSkipped = (p: readonly number[]) => skip.some(s => inPoly(p as number[], s.x, s.z));
@@ -531,7 +535,7 @@ export function addBuildings(
           if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
           else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
           skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
-          if (litWindows || windowFramesM) {
+          if (litWindows || windowFramesM || windowSpill) {
             // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
             const tw = run.tile,
               th = (yt - yb) / rows,
@@ -539,7 +543,13 @@ export function addBuildings(
             for (let k = 0; k < nwin; k++)
               for (let r = 0; r < rows; r++) {
                 const along = run.start + (k + 0.5) * tw,
-                  y = yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th;
+                  y = yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
+                  windowIndex = windowNo++, // one number for the pane and its cone, so they roll alike
+                  house = shape.centre,
+                  glassW = ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W;
+                // a cone of its light on the ground outside it for a ground-floor window
+                if (r === 0)
+                  windowSpill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, hAt, house, windowIndex);
                 // a pane over the glass of each window, lit or not as the house's hash rolls it (the frames go further out)
                 litWindows?.add(
                   a.x + ux * along + ox * LIT_PANE_OUT_M,
@@ -549,8 +559,8 @@ export function addBuildings(
                   uz,
                   ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W / 2,
                   ((WINDOW_H_M - 2 * GLASS_INSET_M) * th) / STOREY / 2,
-                  shape.centre,
-                  windowNo++,
+                  house,
+                  windowIndex,
                 );
                 if (windowFramesM)
                   frames.push(
@@ -755,6 +765,7 @@ export function addBuildings(
       }
     }
     litWindows?.finish(scene);
+    windowSpill?.finish(scene);
     return near;
   })();
 }

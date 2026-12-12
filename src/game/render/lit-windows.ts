@@ -30,6 +30,27 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** How much of its light the windows show at this dark (lightLevel's): 0 by day, 1 once it is dark. */
+export const litAmount = (dark: number) => smoothstep(ON_DARK, FULL_DARK, dark);
+
+/** Whether a window is lit, its colour and how bright it is (0 to 1 of that colour). Read at once: the next call writes over it. */
+export interface WindowLook {
+  lit: boolean;
+  colour: THREE.Color;
+  k: number;
+}
+const _look: WindowLook = { lit: false, colour: WARM, k: 0 };
+
+/** The look of the window `window` of the house at (x, z): the same every time, from windowRoll. */
+export function windowLook(x: number, z: number, window: number): WindowLook {
+  const roll = windowRoll(x, z, window);
+  _look.lit = roll < LIT_SHARE;
+  // the roll is below LIT_SHARE for a lit window, so its digits further down tell the window's own look
+  _look.colour = (roll * 1e6) % 1 < COOL_SHARE ? COOL : WARM;
+  _look.k = DIMMEST + (1 - DIMMEST) * ((roll * 1e4) % 1);
+  return _look;
+}
+
 export class LitWindows {
   /** how many windows have a light on: the test hook's `lights.windows` */
   count = 0;
@@ -64,12 +85,8 @@ export class LitWindows {
     house: { x: number; z: number },
     window: number,
   ) {
-    const roll = windowRoll(house.x, house.z, window);
-    if (roll >= LIT_SHARE) return;
-    // the roll is below LIT_SHARE here, so its digits further down tell the window's own look
-    const own = (roll * 1e4) % 1,
-      colour = (roll * 1e6) % 1 < COOL_SHARE ? COOL : WARM,
-      k = DIMMEST + (1 - DIMMEST) * own;
+    const { lit, colour, k } = windowLook(house.x, house.z, window);
+    if (!lit) return;
     for (const [s, up] of [
       [-1, -1],
       [1, -1],
@@ -100,7 +117,7 @@ export class LitWindows {
 
   /** Once a frame, with lightLevel's dark: the panes fade in as it gets dark, and nothing is drawn by day. */
   update(dark: number) {
-    const k = smoothstep(ON_DARK, FULL_DARK, dark);
+    const k = litAmount(dark);
     this.material.color.setScalar(k);
     if (this.mesh) this.mesh.visible = k > 0;
   }
