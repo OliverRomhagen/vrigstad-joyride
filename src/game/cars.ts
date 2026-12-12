@@ -116,8 +116,18 @@ const ABANDONED_FAR_M = 400; // a car you got out of and left is taken away once
 const PARK_AWAY_TRIES = 300; // tries at a far kerbside spot before giving up
 
 type Point = { x: number; z: number };
-/** Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, or you. */
-export const CarMode = { PARKED: 'parked', IDLE: 'idle', AI: 'ai', POLICE: 'police', PLAYER: 'player' } as const;
+/**
+ * Who drives a car: nobody yet (`parked`), nobody since you got out (`idle`), traffic (`ai`), the police, you, or
+ * another player (`remote`: their client moves it, net/shared-cars.ts).
+ */
+export const CarMode = {
+  PARKED: 'parked',
+  IDLE: 'idle',
+  AI: 'ai',
+  POLICE: 'police',
+  PLAYER: 'player',
+  REMOTE: 'remote',
+} as const;
 export type CarMode = (typeof CarMode)[keyof typeof CarMode];
 /** A car. `h` is where its nose points and `vh` its line of travel (rad, 0 is north; they differ in a slide), `v` its speed along `vh` (m/s). */
 export interface Car extends Point {

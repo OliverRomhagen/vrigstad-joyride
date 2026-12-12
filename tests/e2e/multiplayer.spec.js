@@ -1,0 +1,133 @@
+// The two-tab multiplayer prototype (?lab=multiplayer, docs/multiplayer.md): two pages of one browser see each other.
+import { expect, test } from '@playwright/test';
+import { watchErrors } from './render-helpers.js';
+
+const state = page => page.evaluate(() => window.__joyride.state());
+
+// Each test runs two pages in software WebGL, a few frames a second each in CI, where the game runs that much slower
+// (a frame runs at most 4 steps of 1/60 s). So the two tests take turns rather than run side by side, the sky has no clouds, and
+// the walk to the Volvo starts 2.5 m east of Torget, about 1 m from its reach, instead of 3.8 m.
+test.describe.configure({ mode: 'serial' });
+const NO_CLOUDS = 'clouds=off',
+  NEAR_VOLVO = 'at=-6.4,30.1';
+// Start asks for the pointer lock, which headless Chromium grants on Linux (CI) but not on macOS. Locked, the canvas
+// takes every click, Invite's too, so these pages never get it, as in the game's own smoke tests
+const twoPages = async context => {
+  await context.addInitScript(() => {
+    HTMLCanvasElement.prototype.requestPointerLock = undefined;
+  });
+  return [await context.newPage(), await context.newPage()];
+};
+// both pages load at once: one loaded after the other waits for the first, whose title screen already draws every frame
+// in software WebGL, and took 56 s instead of 11 s here, past the test's timeout in CI
+const load = async (page, url) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.goto(url);
+  await page.waitForFunction(() => window.__joyride);
+};
+
+// The two-tab test walks, drives and screenshots after both pages have built the world, which alone takes most of a
+// minute under load: in CI its first run ran out of the default 120 s at its last screenshot, and its retry passed in
+// 1.9 min. 180 s leaves room. The WebRTC test takes 56 s on a laptop in software WebGL, about 170 s in CI, where it ran
+// out of 120 s waiting for the panel's buttons to hold still for two frames, so it gets the same. The file is serial, so
+// a failure reruns both tests: at worst 180 + 180 s twice, 12 min, which with setup still fits the job's 15 minutes
+// only when the shard's other tests pass.
+const TWO_PAGES_TIMEOUT_MS = 180_000;
+
+test('two tabs in one room show each other, on foot and in a car', async ({ context }, info) => {
+  test.setTimeout(TWO_PAGES_TIMEOUT_MS);
+  const room = 'test-' + info.workerIndex + '-' + Date.now();
+  const pages = await twoPages(context);
+  const errors = pages.map(watchErrors);
+  await Promise.all(pages.map(page => load(page, `/play/?lab=multiplayer&${NO_CLOUDS}&${NEAR_VOLVO}&room=${room}`)));
+  for (const page of pages) await page.locator('#go').click();
+  const [a, b] = pages;
+  const carCount = (await state(b)).carCount;
+  for (const page of pages) await expect.poll(async () => (await state(page)).remotePlayers).toBe(1);
+
+  // a walks to the parked car beside Torget and gets in; b keeps showing one remote player through the change
+  await a.bringToFront();
+  await a.keyboard.down('KeyD');
+  await expect.poll(async () => (await state(a)).near, { intervals: [50] }).not.toBeNull();
+  await a.keyboard.up('KeyD');
+  await a.waitForTimeout(400); // let b catch up: it draws a a little in the past
+  await info.attach('tab-b-sees-tab-a-on-foot', {
+    body: await b.screenshot({ path: info.outputPath('tab-b-sees-tab-a-on-foot.png') }),
+    contentType: 'image/png',
+  });
+  await a.keyboard.press('KeyE');
+  await expect.poll(async () => (await state(a)).inCar).toBe(true);
+  await a.keyboard.down('KeyW');
+  await a.waitForTimeout(1500);
+  await a.keyboard.up('KeyW');
+  expect((await state(b)).remotePlayers).toBe(1);
+  // the car a drives is the same car in b: b moves its own one, and has no car more than before
+  await expect.poll(async () => (await state(b)).remoteCars.length).toBe(1);
+  // once a's car has rolled to a stop, b catches up with it: polled, as a coasting car stops later on a slow runner
+  const gap = async () => {
+    const [at, seen] = [await state(a), await state(b)];
+    return Math.hypot(seen.remoteCars[0].x - at.x, seen.remoteCars[0].z - at.z);
+  };
+  await expect.poll(gap, { timeout: 15_000 }).toBeLessThan(1);
+  expect((await state(b)).carCount).toBe(carCount);
+  await info.attach('tab-b-sees-tab-a', {
+    body: await b.screenshot({ path: info.outputPath('tab-b-sees-tab-a.png') }),
+    contentType: 'image/png',
+  });
+
+  // a closed tab leaves the others' world
+  await a.close();
+  await expect.poll(async () => (await state(b)).remotePlayers).toBe(0);
+  expect(await state(b)).toMatchObject({ remoteCars: [], carCount }); // the car stays, with nobody in it
+  expect(errors.flat()).toEqual([]);
+});
+
+// the webrtc connector (&net=webrtc): two pages swap an invite code and a reply code through the panel.
+// &stun=off: the test asks no server outside this computer
+test('two pages swap WebRTC invite and reply codes through the panel', async ({ context }, info) => {
+  test.setTimeout(TWO_PAGES_TIMEOUT_MS);
+  const pages = await twoPages(context);
+  const errors = pages.map(watchErrors);
+  await Promise.all(pages.map(page => load(page, `/play/?lab=multiplayer&net=webrtc&stun=off&${NO_CLOUDS}`)));
+  for (const page of pages) {
+    await page.locator('#go').click();
+    const invite = page.locator('#mp button', { hasText: 'Invite' }).first();
+    await invite.click();
+  }
+  const [a, b] = pages;
+  const code = page => page.locator('#mp-out');
+  // the panel says who learns the player's address before they make a code
+  await expect(a.locator('#mp-notice')).toHaveText(/asks no server/);
+
+  await a.getByRole('button', { name: 'Invite a friend' }).click();
+  await expect(code(a)).toHaveValue(/^vj1\./);
+  await b.getByRole('button', { name: 'I have an invite' }).click();
+  // a code that is not one is refused in words, and typing it does not walk the player away
+  const before = await state(b);
+  await b.locator('#mp-in').pressSequentially('wasd');
+  await b.locator('#mp-go').click();
+  await expect(b.locator('#mp-status')).toHaveText('That is not an invite code.');
+  expect(await state(b)).toMatchObject({ x: before.x, z: before.z });
+
+  await b.locator('#mp-in').fill(await code(a).inputValue());
+  await b.locator('#mp-go').click();
+  await expect(code(b)).toHaveValue(/^vj1\./);
+  await info.attach('reply-code', {
+    body: await b.screenshot({ path: info.outputPath('reply-code.png') }),
+    contentType: 'image/png',
+  });
+  const reply = await code(b).inputValue();
+  await a.locator('#mp-in').fill(reply);
+  await a.locator('#mp-go').click();
+  // the reply is taken. Whether the two pages then reach each other depends on the network of the computer it runs on
+  // (a headless browser on a VPN or in a container often can't reach itself), but the swap ends either way: connected,
+  // or given up on after 20 s, with what to try
+  await expect(a.locator('#mp-status')).toHaveText(/^(Connected\.|Couldn't connect\. A VPN)/, { timeout: 40_000 });
+  // a reply can't be used twice: pasted into a new invite, it is refused
+  await a.getByRole('button', { name: 'Invite a friend' }).click();
+  await expect(code(a)).toHaveValue(/^vj1\./);
+  await a.locator('#mp-in').fill(reply);
+  await a.locator('#mp-go').click();
+  await expect(a.locator('#mp-status')).toHaveText('That reply is to another invite. Make a new invite and try again.');
+  expect(errors.flat()).toEqual([]);
+});

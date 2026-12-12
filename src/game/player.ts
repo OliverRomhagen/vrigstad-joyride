@@ -52,12 +52,12 @@ export interface CarNearby extends Point {
   mode: CarMode;
 }
 
-/** The car you'd get into: the closest one within reach that isn't the police. With `only`, the closest of those that pass it. */
+/** The car you'd get into: the closest one within reach that isn't the police's or another player's. With `only`, the closest of those that pass it. */
 export function carInReach<C extends CarNearby>(p: Point, cars: readonly C[], only?: (c: C) => boolean): C | null {
   let best: C | null = null,
     bd = REACH_M;
   for (const c of cars) {
-    if (c.mode === CarMode.POLICE || (only && !only(c))) continue;
+    if (c.mode === CarMode.POLICE || c.mode === CarMode.REMOTE || (only && !only(c))) continue;
     const d = Math.hypot(c.x - p.x, c.z - p.z);
     if (d < bd) {
       bd = d;

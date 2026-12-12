@@ -89,6 +89,10 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
+    // the multiplayer lab's (src/game/net/start.ts, docs/multiplayer.md)
+    { key: 'net', values: ['tabs', 'webrtc'], help: 'multiplayer lab: other tabs, or a friend by invite codes' },
+    { key: 'room', help: 'multiplayer lab: which tabs play together, a name' },
+    { key: 'stun', help: 'multiplayer lab: the STUN server as host:port, or off' },
     // the pause menu's settings, under their ids: for this visit, not saved (src/game/settings.svelte.ts)
     ...Object.values(SETTINGS).map(s =>
       s.kind === SettingKind.TOGGLE
