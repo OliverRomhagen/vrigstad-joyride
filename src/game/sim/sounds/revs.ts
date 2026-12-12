@@ -121,7 +121,6 @@ type TyreInput =
   | typeof GAME_INPUT.GRAVEL
   | typeof GAME_INPUT.GRASS
   | typeof GAME_INPUT.IMPACT
-  | typeof GAME_INPUT.SHATTER
   | typeof GAME_INPUT.WHEEL;
 /** The game's values for a sound's inputs, each a share from 0 to 1 (kinds.ts). */
 export type EngineShares = Record<Exclude<GameInput, TyreInput>, number>;

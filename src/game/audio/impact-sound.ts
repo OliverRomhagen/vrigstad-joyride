@@ -10,7 +10,6 @@ import {
   type ImpactMember,
   personHardness,
   propHardness,
-  shatterShare,
 } from '#game/sim/sounds/impacts';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { IMPACT_SOUND } from '#game/sim/sounds/library';
@@ -44,10 +43,10 @@ export class ImpactSound {
   ) {}
 
   /**
-   * Car `c` hit `o`, or a wall when `o` is null, at `impactMs` into the hit (m/s), as the cars report it. `cracked`:
-   * the hit cracked the glass of one of them, so the glass breaks in its sound too.
+   * Car `c` hit `o`, or a wall when `o` is null, at `impactMs` into the hit (m/s), its body touching at `touch`, as the
+   * cars report it. `cracked`: the hit cracked the glass of one of them, so it is the crash with the glass breaking.
    */
-  crash(c: ImpactCar, o: ImpactCar | null, impactMs: number, cracked = false) {
+  crash(c: ImpactCar, o: ImpactCar | null, impactMs: number, touch: { x: number; z: number }, cracked = false) {
     const nowS = this.now();
     // two cars that meet report it from each side: the hit is heard once, and goes on both cars' clocks
     if (!crashHeard(this.heard.get(c), nowS, impactMs)) return;
@@ -55,11 +54,8 @@ export class ImpactSound {
     const last = { atS: nowS, impactMs };
     this.heard.set(c, last);
     if (o) this.heard.set(o, last);
-    // between the two cars; against a wall, at the car, as the hit's side isn't given
-    const x = o ? (c.x + o.x) / 2 : c.x;
-    const z = o ? (c.z + o.z) / 2 : c.z;
-    const hardness = crashHardness(impactMs);
-    this.hit(IMPACT.CAR, hardness, x, z, CRASH_UP_M, shatterShare(hardness, cracked));
+    // where the body touched, so a hit to the nose sounds ahead and one to the flank beside you
+    this.hit(cracked ? IMPACT.CAR_GLASS : IMPACT.CAR, crashHardness(impactMs), touch.x, touch.z, CRASH_UP_M);
   }
 
   /** A person at (x, z) knocked down, or the player run over, by a car at `speedMs`. */
@@ -75,12 +71,12 @@ export class ImpactSound {
     this.hit(member, propHardness(speedMs), x, z, PROP_UP_M);
   }
 
-  private hit(member: ImpactMember, hardness: number, x: number, z: number, upM: number, shatter = 0) {
+  private hit(member: ImpactMember, hardness: number, x: number, z: number, upM: number) {
     const { at } = this;
     at.x = x;
     at.z = z;
     at.y = this.groundAt(x, z) + upM;
     // the place is copied as the sound starts; its shares are a new object for each hit, as the voice keeps them
-    this.player.play(IMPACT_SOUND[member], { [GAME_INPUT.IMPACT]: hardness, [GAME_INPUT.SHATTER]: shatter }, at);
+    this.player.play(IMPACT_SOUND[member], { [GAME_INPUT.IMPACT]: hardness }, at);
   }
 }

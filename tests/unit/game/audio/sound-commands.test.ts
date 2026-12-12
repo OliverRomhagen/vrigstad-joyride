@@ -79,7 +79,6 @@ describe('sound command', () => {
       gravel: 0,
       grass: 0,
       impact: 0.5,
-      shatter: 0.5,
       wheel: 0.5,
     });
     vi.advanceTimersByTime(2900);

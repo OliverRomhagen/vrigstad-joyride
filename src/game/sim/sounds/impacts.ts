@@ -1,24 +1,45 @@
 // Impacts (#1192): a car hitting a wall or another car, a person knocked down, a prop knocked off its foot. One family
 // (docs/plans/audio.md, "Sound families"): one recipe, and what each member is made of in the few things it names. How
 // hard the hit was comes in once, as the sound starts (GAME_INPUT.IMPACT), and sets each layer's level: a light knock is
-// a thud, a hard one adds the crunch, the rattle of loose parts and, hardest, glass. The envelopes' times are read as a
-// sound is built, so a harder hit sounds longer by the rattle's long tail coming in, not by stretching the rest.
+// a thud, a hard one adds the crunch and the rattle of loose parts or the debris; the metal rings briefly on every hit,
+// and glass breaks when the hit cracks it. The envelopes' times are read as a sound is built, so a harder hit sounds
+// longer by a long tail coming in, not by stretching the rest.
 // Shaped by the sound designer from first guesses; to be tuned by ear. Plain data.
 import type { FurnitureKind } from '#world/furniture/definitions';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { CRASH_COOL_S } from '../../health';
 import { HIT_MIN_MS } from '../ragdoll';
-import { CURVE, type Curve, FILTER, GAME_INPUT, KIND, KNOB, type Knob, NOISE, type NoiseColour, WAVE } from './kinds';
+import {
+  CURVE,
+  type Curve,
+  FILTER,
+  GAME_INPUT,
+  KIND,
+  KNOB,
+  type Knob,
+  NOISE,
+  type NoiseColour,
+  WAVE,
+  type Wave,
+} from './kinds';
 import { BUS, type Mix, type Module, OUT, type Patch, type Variation, type Wire } from './patch';
 
-/** A layer's level as the hit's hardness sets it: its envelope's depth at hardness 0 and at 1. */
+/** A layer's level as the hit's hardness sets it: at hardness 0 and at 1. */
 interface Depth {
   from: number;
   to: number;
-  /** exponential keeps a layer near silent until the hit is hard: the glass, the rattle */
+  /** exponential keeps a layer near silent until the hit is hard: the rattle, a lamp's glass */
   curve?: Curve;
-  /** what sets it: the hit's hardness unless given */
-  input?: typeof GAME_INPUT.IMPACT | typeof GAME_INPUT.SHATTER;
+}
+
+/** One ringing tone of a clang: a mode of the panel or pole that was hit. */
+interface Tone {
+  wave: Wave;
+  hz: number;
+  /** how long it rings (s): the higher a mode, the sooner it dies */
+  releaseS: number;
+  /** its level, before the clang's own */
+  depth: number;
 }
 
 /** What one member of the family is made of. A layer left out isn't in its patch at all. */
@@ -40,12 +61,31 @@ export interface Impact {
     q: number;
     drive: number;
     depth: Depth;
-    ring?: { timeS: number; feedback: number };
+    ring?: { timeS: number; feedback: number; mix?: number };
+    /**
+     * sheet metal folding: the crunch broken into uneven bursts by two gates in a row, one at `bHz` and one whose rate
+     * the hit sets, `loHz` to `hiHz`, and that starts `sweepHz` faster, slowing as the metal settles. Without it, one
+     * steady gate
+     */
+    crumple?: { loHz: number; hiHz: number; sweepHz: number; bHz: number };
+    /** a bumper's plastic cracking: the noise high up, through the crumple's second gate (needs `crumple`) */
+    crack?: { depth: Depth };
   };
+  /**
+   * metal ringing as it is struck: up to four tones at a plate's uneven ratios, what makes a hit sound like metal
+   * and not paper. They bend down `bendHz` into place as it lands, and their pitches are rolled together, so they stay
+   * in ratio
+   */
+  clang?: { tones: readonly Tone[]; bendHz: number; level: Depth };
   /** loose parts clattering after the hit, stuttered `stutterHz` times a second: what makes a hard hit long */
   rattle?: { hz: number; stutterHz: number; releaseS: number; depth: Depth };
-  /** glass breaking: only a hard hit is loud enough to hear it */
-  glass?: { depth: Depth };
+  /**
+   * small bits skittering down after a hard hit: high noise broken by two slow gates and scattered by a short echo,
+   * so the patter never repeats. What a crash has in place of a prop's rattle
+   */
+  debris?: { depth: Depth };
+  /** glass breaking: short high pings, shards landing one after another, after the click of the first break */
+  glass?: { level: Depth };
   /** a cartoon spring for a person hit: a tone bent down from `hz + bendHz` with a wobble, never bones */
   boing?: { hz: number; bendHz: number; depth: number };
   mix: Mix;
@@ -61,7 +101,7 @@ export const PART = {
   THUD_LEVEL: 'thud-level',
   THUD_AMP: 'thud-amp',
   THUD_HARD: 'thud-hard',
-  /** the pink noise the chest, the crunch and the rattle share: one source, each through its own band */
+  /** the pink noise the chest, the crunch, the rattle and the glass's click share: one source, each through its own band */
   PINK: 'pink',
   CHEST_BAND: 'chest-band',
   CHEST_LEVEL: 'chest-level',
@@ -77,23 +117,68 @@ export const PART = {
   CRUNCH_GRIT: 'crunch-grit',
   CRUMPLE: 'crumple',
   CRUMPLE_LFO: 'crumple-lfo',
+  CRUMPLE_RATE: 'crumple-rate',
+  CRUMPLE_SWEEP: 'crumple-sweep',
+  CRUMPLE_B: 'crumple-b',
+  CRUMPLE_B_LFO: 'crumple-b-lfo',
+  CRACK_BAND: 'crack-band',
+  CRACK_GATE: 'crack-gate',
+  CRACK_LEVEL: 'crack-level',
+  CRACK_AMP: 'crack-amp',
+  CRACK_HARD: 'crack-hard',
   PANEL: 'panel',
   CRUNCH_LEVEL: 'crunch-level',
   CRUNCH_AMP: 'crunch-amp',
   CRUNCH_HARD: 'crunch-hard',
+  CLANG_1: 'clang-1',
+  CLANG_1_LEVEL: 'clang-1-level',
+  CLANG_1_AMP: 'clang-1-amp',
+  CLANG_2: 'clang-2',
+  CLANG_2_LEVEL: 'clang-2-level',
+  CLANG_2_AMP: 'clang-2-amp',
+  CLANG_3: 'clang-3',
+  CLANG_3_LEVEL: 'clang-3-level',
+  CLANG_3_AMP: 'clang-3-amp',
+  CLANG_4: 'clang-4',
+  CLANG_4_LEVEL: 'clang-4-level',
+  CLANG_4_AMP: 'clang-4-amp',
+  CLANG_BEND: 'clang-bend',
+  CLANG_SUM: 'clang-sum',
+  CLANG_HARD: 'clang-hard',
   RATTLE_BAND: 'rattle-band',
   CLATTER: 'clatter',
   CLATTER_LFO: 'clatter-lfo',
   RATTLE_LEVEL: 'rattle-level',
   RATTLE_AMP: 'rattle-amp',
   RATTLE_HARD: 'rattle-hard',
-  SHARDS: 'shards',
-  GLASS_BAND: 'glass-band',
-  GLASS_HIGH: 'glass-high',
-  TINKLE: 'tinkle',
-  TINKLE_LFO: 'tinkle-lfo',
-  GLASS_LEVEL: 'glass-level',
-  GLASS_AMP: 'glass-amp',
+  DEBRIS_BAND: 'debris-band',
+  DEBRIS_GATE_1: 'debris-gate-1',
+  DEBRIS_LFO_1: 'debris-lfo-1',
+  DEBRIS_GATE_2: 'debris-gate-2',
+  DEBRIS_LFO_2: 'debris-lfo-2',
+  DEBRIS_SCATTER: 'debris-scatter',
+  DEBRIS_LEVEL: 'debris-level',
+  DEBRIS_AMP: 'debris-amp',
+  DEBRIS_HARD: 'debris-hard',
+  PING_1: 'ping-1',
+  PING_1_LEVEL: 'ping-1-level',
+  PING_1_AMP: 'ping-1-amp',
+  PING_2: 'ping-2',
+  PING_2_LEVEL: 'ping-2-level',
+  PING_2_AMP: 'ping-2-amp',
+  PING_3: 'ping-3',
+  PING_3_LEVEL: 'ping-3-level',
+  PING_3_AMP: 'ping-3-amp',
+  PING_4: 'ping-4',
+  PING_4_LEVEL: 'ping-4-level',
+  PING_4_AMP: 'ping-4-amp',
+  PING_5: 'ping-5',
+  PING_5_LEVEL: 'ping-5-level',
+  PING_5_AMP: 'ping-5-amp',
+  GLASS_CLICK_BAND: 'glass-click-band',
+  GLASS_CLICK_LEVEL: 'glass-click-level',
+  GLASS_CLICK_AMP: 'glass-click-amp',
+  GLASS_SUM: 'glass-sum',
   GLASS_HARD: 'glass-hard',
   BOING: 'boing',
   BOING_BEND: 'boing-bend',
@@ -116,9 +201,49 @@ const LAYER = {
   BODY: { level: PART.BODY_LEVEL, amp: PART.BODY_AMP },
   CRUNCH: { level: PART.CRUNCH_LEVEL, amp: PART.CRUNCH_AMP, hard: PART.CRUNCH_HARD },
   RATTLE: { level: PART.RATTLE_LEVEL, amp: PART.RATTLE_AMP, hard: PART.RATTLE_HARD },
-  GLASS: { level: PART.GLASS_LEVEL, amp: PART.GLASS_AMP, hard: PART.GLASS_HARD },
+  CRACK: { level: PART.CRACK_LEVEL, amp: PART.CRACK_AMP, hard: PART.CRACK_HARD },
+  DEBRIS: { level: PART.DEBRIS_LEVEL, amp: PART.DEBRIS_AMP, hard: PART.DEBRIS_HARD },
   BOING: { level: PART.BOING_LEVEL, amp: PART.BOING_AMP },
 } as const satisfies Record<string, Layer>;
+
+/** A tone of a clang or a ping of the glass: its oscillator, and the level its envelope opens. */
+interface Voice {
+  tone: Part;
+  level: Part;
+  amp: Part;
+}
+
+const CLANG_VOICES: readonly Voice[] = [
+  { tone: PART.CLANG_1, level: PART.CLANG_1_LEVEL, amp: PART.CLANG_1_AMP },
+  { tone: PART.CLANG_2, level: PART.CLANG_2_LEVEL, amp: PART.CLANG_2_AMP },
+  { tone: PART.CLANG_3, level: PART.CLANG_3_LEVEL, amp: PART.CLANG_3_AMP },
+  { tone: PART.CLANG_4, level: PART.CLANG_4_LEVEL, amp: PART.CLANG_4_AMP },
+];
+
+const PING_VOICES: readonly Voice[] = [
+  { tone: PART.PING_1, level: PART.PING_1_LEVEL, amp: PART.PING_1_AMP },
+  { tone: PART.PING_2, level: PART.PING_2_LEVEL, amp: PART.PING_2_AMP },
+  { tone: PART.PING_3, level: PART.PING_3_LEVEL, amp: PART.PING_3_AMP },
+  { tone: PART.PING_4, level: PART.PING_4_LEVEL, amp: PART.PING_4_AMP },
+  { tone: PART.PING_5, level: PART.PING_5_LEVEL, amp: PART.PING_5_AMP },
+];
+
+/**
+ * The glass's shards, one after another over 150 ms (s after the hit), in no order of pitch: shards land as they
+ * fall. Each rings briefly (s); levels small, as a sine cuts through more than noise of the same level.
+ */
+const PINGS = [
+  { hz: 4890, delayS: 0.02, releaseS: 0.09, depth: 0.12 },
+  { hz: 3170, delayS: 0.05, releaseS: 0.12, depth: 0.1 },
+  { hz: 6610, delayS: 0.085, releaseS: 0.07, depth: 0.09 },
+  { hz: 4020, delayS: 0.115, releaseS: 0.1, depth: 0.07 },
+  { hz: 7480, delayS: 0.15, releaseS: 0.06, depth: 0.06 },
+] as const;
+
+/** the clang's tones are rolled together under this name, so they stay at the plate's ratios */
+const CLANG_GROUP = 'clang';
+/** the crumple's first gate's rate range is rolled under this name, so both ends move together */
+const CRUMPLE_GROUP = 'crumple';
 
 // The patch as the recipe builds it, a module and its wires at a time
 class Builder {
@@ -134,8 +259,8 @@ class Builder {
     this.wires.push(knob ? { from, to, knob } : { from, to });
   }
 
-  vary(module: Part, knob: Knob, share: number) {
-    this.variation.push({ module, knob, share });
+  vary(module: Part, knob: Knob, share: number, group?: string) {
+    this.variation.push(group ? { module, knob, share, group } : { module, knob, share });
   }
 
   // one layer: its source through to a level an envelope opens, the hit's hardness setting how far, or a fixed depth
@@ -152,15 +277,37 @@ class Builder {
     this.wire(layer.amp, layer.level, KNOB.GAIN);
     this.wire(layer.level, OUT);
     if (fixed || !layer.hard) return;
-    this.add(layer.hard, {
+    this.hardness(layer.hard, layer.amp, KNOB.DEPTH, depth);
+  }
+
+  // a sum of tones, its level set by the hit's hardness: one input for the whole set, not one for each tone
+  sum(sum: Part, hard: Part, level: Depth) {
+    this.add(sum, { kind: KIND.GAIN, gain: level.to });
+    this.hardness(hard, sum, KNOB.GAIN, level);
+    this.wire(sum, OUT);
+  }
+
+  // one tone into a sum, opened by an envelope of its own
+  tone(voice: Voice, wave: Wave, hz: number, env: { delayS?: number; releaseS: number }, depth: number, sum: Part) {
+    this.add(voice.tone, { kind: KIND.OSCILLATOR, wave, frequencyHz: hz });
+    this.add(voice.level, { kind: KIND.GAIN, gain: 0 });
+    this.add(voice.amp, { kind: KIND.ENVELOPE, attackS: 0.002, ...env, depth });
+    this.wire(voice.tone, voice.level);
+    this.wire(voice.amp, voice.level, KNOB.GAIN);
+    this.wire(voice.level, sum);
+  }
+
+  // the hit's hardness, mapped onto a knob
+  hardness(hard: Part, to: Part, knob: Knob, depth: Depth) {
+    this.add(hard, {
       kind: KIND.INPUT,
-      input: depth.input ?? GAME_INPUT.IMPACT,
+      input: GAME_INPUT.IMPACT,
       toMin: depth.from,
       toMax: depth.to,
       curve: depth.curve ?? CURVE.LINEAR,
       smoothS: 0,
     });
-    this.wire(layer.hard, layer.amp, KNOB.DEPTH);
+    this.wire(hard, to, knob);
   }
 
   // a gain swung between 0 and 1 by a square wave: a sound broken into pieces
@@ -209,32 +356,68 @@ export function impact(i: Impact): Patch {
   if (i.crunch) {
     const { crunch } = i;
     b.add(PART.CRUNCH_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: crunch.loHz, q: crunch.q });
-    b.add(PART.CRUNCH_BRIGHT, {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.IMPACT,
-      toMin: crunch.loHz,
-      toMax: crunch.hiHz,
-      curve: CURVE.EXPONENTIAL,
-      smoothS: 0,
-    });
     b.wire(b.pink(), PART.CRUNCH_BAND);
-    b.wire(PART.CRUNCH_BRIGHT, PART.CRUNCH_BAND, KNOB.CUTOFF_HZ);
+    b.hardness(PART.CRUNCH_BRIGHT, PART.CRUNCH_BAND, KNOB.CUTOFF_HZ, {
+      from: crunch.loHz,
+      to: crunch.hiHz,
+      curve: CURVE.EXPONENTIAL,
+    });
     let last: Part = PART.CRUNCH_BAND;
     if (crunch.drive > 0) {
       b.add(PART.CRUNCH_GRIT, { kind: KIND.SHAPER, drive: crunch.drive });
       b.wire(last, PART.CRUNCH_GRIT);
       last = PART.CRUNCH_GRIT;
     }
-    b.stutter(PART.CRUMPLE, PART.CRUMPLE_LFO, last, 23);
+    const { crumple } = crunch;
+    b.stutter(PART.CRUMPLE, PART.CRUMPLE_LFO, last, crumple?.loHz ?? 23);
     last = PART.CRUMPLE;
+    if (crumple) {
+      // the first gate's rate: the hit sets it, and a sweep starts it faster, the bursts slowing as the metal settles
+      b.hardness(PART.CRUMPLE_RATE, PART.CRUMPLE_LFO, KNOB.RATE_HZ, { from: crumple.loHz, to: crumple.hiHz });
+      b.add(PART.CRUMPLE_SWEEP, { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.22, depth: crumple.sweepHz });
+      b.wire(PART.CRUMPLE_SWEEP, PART.CRUMPLE_LFO, KNOB.RATE_HZ);
+      // the second at a rate that never lines up with the first: sound only while both are open, an uneven quarter
+      b.stutter(PART.CRUMPLE_B, PART.CRUMPLE_B_LFO, last, crumple.bHz);
+      last = PART.CRUMPLE_B;
+      // on the input's ends, together: the hit sets the rate itself, so a roll of the rate would be overwritten
+      b.vary(PART.CRUMPLE_RATE, KNOB.TO_MIN, 0.2, CRUMPLE_GROUP);
+      b.vary(PART.CRUMPLE_RATE, KNOB.TO_MAX, 0.2, CRUMPLE_GROUP);
+      b.vary(PART.CRUMPLE_B_LFO, KNOB.RATE_HZ, 0.2);
+    }
     if (crunch.ring) {
-      b.add(PART.PANEL, { kind: KIND.DELAY, timeS: crunch.ring.timeS, feedback: crunch.ring.feedback, mix: 0.4 });
+      const { timeS, feedback, mix = 0.4 } = crunch.ring;
+      b.add(PART.PANEL, { kind: KIND.DELAY, timeS, feedback, mix });
       b.wire(last, PART.PANEL);
       last = PART.PANEL;
       b.vary(PART.PANEL, KNOB.TIME_S, 0.2);
     }
-    b.layer(LAYER.CRUNCH, last, { attackS: 0.001, holdS: 0.02, releaseS: 0.15 }, crunch.depth);
+    const env = crumple
+      ? { attackS: 0.001, holdS: 0.03, releaseS: 0.2 }
+      : { attackS: 0.001, holdS: 0.02, releaseS: 0.15 };
+    b.layer(LAYER.CRUNCH, last, env, crunch.depth);
     b.vary(PART.CRUNCH_BAND, KNOB.Q, 0.15);
+    if (crumple && crunch.crack) {
+      // the bumper's plastic: high noise through a gate the crumple's second gate also swings, so it cracks in step
+      b.add(PART.CRACK_BAND, { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 2800, q: 0.71 });
+      b.add(PART.CRACK_GATE, { kind: KIND.GAIN, gain: 0.5 });
+      b.wire(b.pink(), PART.CRACK_BAND);
+      b.wire(PART.CRACK_BAND, PART.CRACK_GATE);
+      b.wire(PART.CRUMPLE_B_LFO, PART.CRACK_GATE, KNOB.GAIN);
+      b.layer(LAYER.CRACK, PART.CRACK_GATE, { delayS: 0.005, attackS: 0.001, releaseS: 0.07 }, crunch.crack.depth);
+    }
+  }
+
+  if (i.clang) {
+    const { clang } = i;
+    b.add(PART.CLANG_BEND, { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.035, depth: clang.bendHz });
+    clang.tones.slice(0, CLANG_VOICES.length).forEach((t, k) => {
+      const voice = CLANG_VOICES[k];
+      b.tone(voice, t.wave, t.hz, { releaseS: t.releaseS }, t.depth, PART.CLANG_SUM);
+      b.wire(PART.CLANG_BEND, voice.tone, KNOB.FREQUENCY_HZ);
+      b.vary(voice.tone, KNOB.FREQUENCY_HZ, 0.08, CLANG_GROUP);
+      b.vary(voice.amp, KNOB.DEPTH, 0.2); // each tone on its own: the balance of the ring differs from crash to crash
+    });
+    b.sum(PART.CLANG_SUM, PART.CLANG_HARD, clang.level);
   }
 
   if (i.rattle) {
@@ -247,17 +430,37 @@ export function impact(i: Impact): Patch {
     b.vary(PART.CLATTER_LFO, KNOB.RATE_HZ, 0.25);
   }
 
+  if (i.debris) {
+    b.add(PART.DEBRIS_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 3300, q: 3 });
+    b.wire(b.pink(), PART.DEBRIS_BAND);
+    // two slow gates at rates that never line up, then an echo that brings each bit back once more, unevenly
+    b.stutter(PART.DEBRIS_GATE_1, PART.DEBRIS_LFO_1, PART.DEBRIS_BAND, 6.3);
+    b.stutter(PART.DEBRIS_GATE_2, PART.DEBRIS_LFO_2, PART.DEBRIS_GATE_1, 10.9);
+    b.add(PART.DEBRIS_SCATTER, { kind: KIND.DELAY, timeS: 0.037, feedback: 0.25, mix: 0.45 });
+    b.wire(PART.DEBRIS_GATE_2, PART.DEBRIS_SCATTER);
+    const env = { delayS: 0.09, attackS: 0.01, holdS: 0.08, releaseS: 0.6 };
+    b.layer(LAYER.DEBRIS, PART.DEBRIS_SCATTER, env, i.debris.depth);
+    b.vary(PART.DEBRIS_LFO_1, KNOB.RATE_HZ, 0.3);
+    b.vary(PART.DEBRIS_LFO_2, KNOB.RATE_HZ, 0.3);
+    b.vary(PART.DEBRIS_BAND, KNOB.CUTOFF_HZ, 0.15);
+  }
+
   if (i.glass) {
-    // two bands of white noise, the shards' high ring, broken into a tinkle; a hair after the hit, as glass gives last
-    b.add(PART.SHARDS, { kind: KIND.NOISE, colour: NOISE.WHITE });
-    b.add(PART.GLASS_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 4200, q: 2 });
-    b.add(PART.GLASS_HIGH, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 6500, q: 3 });
-    b.wire(PART.SHARDS, PART.GLASS_BAND);
-    b.wire(PART.SHARDS, PART.GLASS_HIGH);
-    b.stutter(PART.TINKLE, PART.TINKLE_LFO, PART.GLASS_BAND, 31);
-    b.wire(PART.GLASS_HIGH, PART.TINKLE);
-    b.layer(LAYER.GLASS, PART.TINKLE, { delayS: 0.025, attackS: 0.001, releaseS: 0.22 }, i.glass.depth);
-    b.vary(PART.GLASS_BAND, KNOB.CUTOFF_HZ, 0.1);
+    PINGS.forEach((p, k) => {
+      const voice = PING_VOICES[k];
+      b.tone(voice, WAVE.SINE, p.hz, { delayS: p.delayS, releaseS: p.releaseS }, p.depth, PART.GLASS_SUM);
+      b.vary(voice.tone, KNOB.FREQUENCY_HZ, 0.12); // shards are each their own
+      b.vary(voice.amp, KNOB.DELAY_S, 0.3); // so the patter never repeats
+    });
+    // the first break: a bright click of the shared noise, just before the shards
+    b.add(PART.GLASS_CLICK_BAND, { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 5000, q: 0.71 });
+    b.add(PART.GLASS_CLICK_LEVEL, { kind: KIND.GAIN, gain: 0 });
+    b.add(PART.GLASS_CLICK_AMP, { kind: KIND.ENVELOPE, delayS: 0.015, attackS: 0.001, releaseS: 0.012, depth: 0.5 });
+    b.wire(b.pink(), PART.GLASS_CLICK_BAND);
+    b.wire(PART.GLASS_CLICK_BAND, PART.GLASS_CLICK_LEVEL);
+    b.wire(PART.GLASS_CLICK_AMP, PART.GLASS_CLICK_LEVEL, KNOB.GAIN);
+    b.wire(PART.GLASS_CLICK_LEVEL, PART.GLASS_SUM);
+    b.sum(PART.GLASS_SUM, PART.GLASS_HARD, i.glass.level);
   }
 
   if (i.boing) {
@@ -292,6 +495,8 @@ const PROP_MIX: Mix = {
 /** The family's members: what was hit. */
 export const IMPACT = {
   CAR: 'car',
+  /** a car's crash that cracked glass: the same crash with the glass breaking, so a crash that doesn't builds none */
+  CAR_GLASS: 'car-glass',
   PERSON: 'person',
   TIN: 'tin',
   PLASTIC: 'plastic',
@@ -302,36 +507,60 @@ export const IMPACT = {
 } as const;
 export type ImpactMember = (typeof IMPACT)[keyof typeof IMPACT];
 
+// A car into a wall or another car: the thud, sheet metal crumpling in uneven bursts, the panel's clang over them, and
+// the bumper cracking and bits skittering down after. Bursts, not a steady band, keep it from paper; the clang makes
+// it metal, held low so it doesn't ring like a pot lid
+const CAR_CRASH = {
+  thud: { hz: 130, q: 1, colour: NOISE.BROWN, releaseS: 0.18, depth: { from: 0.35, to: 1.6 } },
+  chest: { hz: 220, depth: { from: 0.45, to: 1.4 } },
+  body: { hz: 85, bendHz: 20, depth: 0.5 },
+  // open only about a quarter of the time, so as loud as a steady crunch at about half this depth. Its comb rings
+  // little: more, and it rang at a pitch of its own
+  crunch: {
+    loHz: 700,
+    hiHz: 1900,
+    q: 1.4,
+    drive: 0.6,
+    depth: { from: 0.25, to: 1.4 },
+    ring: { timeS: 0.0061, feedback: 0.3, mix: 0.3 },
+    crumple: { loHz: 19, hiHz: 31, sweepHz: 35, bHz: 41.7 },
+    // low: on its own, with the debris, it read as a window cracking
+    crack: { depth: { from: 0.003, to: 0.15, curve: CURVE.EXPONENTIAL } },
+  },
+  // a panel's modes at 1 : 1.58 : 2.13 : 2.64; the triangle's own overtones give the lowest a tinny edge. Heard on a
+  // light knock too, as metal still rings; about 4 dB under where it was alone, which was a little too much clang
+  clang: {
+    tones: [
+      { wave: WAVE.TRIANGLE, hz: 1130, releaseS: 0.38, depth: 0.22 },
+      { wave: WAVE.SINE, hz: 1790, releaseS: 0.26, depth: 0.16 },
+      { wave: WAVE.SINE, hz: 2410, releaseS: 0.17, depth: 0.12 },
+      { wave: WAVE.SINE, hz: 2980, releaseS: 0.11, depth: 0.08 },
+    ],
+    bendHz: 60,
+    level: { from: 0.2, to: 0.65 },
+  },
+  debris: { depth: { from: 0.005, to: 0.3, curve: CURVE.EXPONENTIAL } },
+  // louder than the door and the tyres; under the engine you drive and the siren. At -6 dB it was too loud in play
+  mix: {
+    bus: BUS.EFFECTS,
+    gainDb: -10,
+    positional: true,
+    referenceM: 8,
+    maxM: 100,
+    maxVoices: 2,
+    cooldownS: 0.08,
+    priority: 7,
+  },
+} as const satisfies Impact;
+
 /** The family's members' patches. */
 export const IMPACTS = {
-  // a car into a wall or another car: the thud, the panel's crunch, and from about 20 m/s the glass
-  [IMPACT.CAR]: impact({
-    thud: { hz: 130, q: 1, colour: NOISE.BROWN, releaseS: 0.18, depth: { from: 0.35, to: 1.6 } },
-    chest: { hz: 220, depth: { from: 0.6, to: 2.2 } },
-    body: { hz: 85, bendHz: 20, depth: 0.5 },
-    crunch: {
-      loHz: 900,
-      hiHz: 2200,
-      q: 1.2,
-      drive: 0.5,
-      depth: { from: 0.15, to: 1.1 },
-      ring: { timeS: 0.0047, feedback: 0.55 },
-    },
-    // a hubcap and loose tin settling: the laugh in a crash
-    rattle: { hz: 1700, stutterHz: 9, releaseS: 0.4, depth: { from: 0.01, to: 0.5, curve: CURVE.EXPONENTIAL } },
-    // the most violent layer there is, so held low, and heard only when the hit cracks a car's glass: as you see it
-    glass: { depth: { from: 0, to: 0.35, input: GAME_INPUT.SHATTER } },
-    // louder than the door and the tyres; under the engine you drive and the siren
-    mix: {
-      bus: BUS.EFFECTS,
-      gainDb: -6,
-      positional: true,
-      referenceM: 8,
-      maxM: 100,
-      maxVoices: 2,
-      cooldownS: 0.08,
-      priority: 7,
-    },
+  [IMPACT.CAR]: impact(CAR_CRASH),
+  // the glass breaks as you see it crack, at least half as loud as it can; one at a time, as glass cracks seldom
+  [IMPACT.CAR_GLASS]: impact({
+    ...CAR_CRASH,
+    glass: { level: { from: 0.25, to: 0.5 } },
+    mix: { ...CAR_CRASH.mix, maxVoices: 1 },
   }),
   // a person knocked down: a padded thump and a cartoon spring, no crunch, nothing that sounds like it hurt
   [IMPACT.PERSON]: impact({
@@ -349,7 +578,7 @@ export const IMPACTS = {
       priority: 6,
     },
   }),
-  // a mailbox or a chain-link panel: thin sheet metal, a bright tinny crunch that rings
+  // a mailbox or a chain-link panel: thin sheet metal, a bright tinny crunch that rings, and a small high ting
   [IMPACT.TIN]: impact({
     thud: { hz: 260, q: 1, colour: NOISE.BROWN, releaseS: 0.12, depth: { from: 0.2, to: 0.5 } },
     crunch: {
@@ -360,10 +589,18 @@ export const IMPACTS = {
       depth: { from: 0.2, to: 0.6 },
       ring: { timeS: 0.0038, feedback: 0.7 },
     },
+    clang: {
+      tones: [
+        { wave: WAVE.SINE, hz: 1900, releaseS: 0.12, depth: 0.1 },
+        { wave: WAVE.SINE, hz: 3150, releaseS: 0.08, depth: 0.06 },
+      ],
+      bendHz: 60,
+      level: { from: 0.3, to: 1 },
+    },
     rattle: { hz: 2600, stutterHz: 13, releaseS: 0.3, depth: { from: 0.01, to: 0.3, curve: CURVE.EXPONENTIAL } },
     mix: PROP_MIX,
   }),
-  // a bin or a roadside post: a hollow box that gives, no grit
+  // a bin or a roadside post: a hollow box that gives, no grit and no ring, which would make it metal
   [IMPACT.PLASTIC]: impact({
     thud: { hz: 180, q: 1, colour: NOISE.BROWN, releaseS: 0.14, depth: { from: 0.4, to: 0.9 } },
     crunch: {
@@ -376,19 +613,28 @@ export const IMPACTS = {
     },
     mix: PROP_MIX,
   }),
-  // a street lamp: a heavy pole that clangs, and its head's glass
+  // a street lamp: a hollow steel pole that rings low and long, and its head's glass on a hard hit
   [IMPACT.POLE]: impact({
     thud: { hz: 110, q: 1, colour: NOISE.BROWN, releaseS: 0.18, depth: { from: 0.6, to: 1.4 } },
     body: { hz: 70, bendHz: 15, depth: 0.5 },
+    // the tones carry the ring now, so the comb rings less
     crunch: {
       loHz: 1400,
       hiHz: 1800,
       q: 1.2,
       drive: 0.5,
       depth: { from: 0.2, to: 0.5 },
-      ring: { timeS: 0.004, feedback: 0.85 },
+      ring: { timeS: 0.004, feedback: 0.6 },
     },
-    glass: { depth: { from: 0.003, to: 0.25, curve: CURVE.EXPONENTIAL } },
+    clang: {
+      tones: [
+        { wave: WAVE.SINE, hz: 520, releaseS: 0.5, depth: 0.15 },
+        { wave: WAVE.SINE, hz: 1370, releaseS: 0.3, depth: 0.08 },
+      ],
+      bendHz: 30,
+      level: { from: 0.4, to: 1 },
+    },
+    glass: { level: { from: 0.003, to: 0.25, curve: CURVE.EXPONENTIAL } },
     mix: { ...PROP_MIX, gainDb: -8, priority: 5 },
   }),
   // a picket or board panel: a wooden crack and its planks clattering down
@@ -447,11 +693,6 @@ const PROP_FULL_MS = 20;
 
 /** How hard a crash at `impactMs` (the speed into the hit, m/s) sounds, 0 to 1. */
 export const crashHardness = (impactMs: number) => share((impactMs - CRASH_SOFT_MS) / (CRASH_FULL_MS - CRASH_SOFT_MS));
-/** a crash that cracks glass breaks it at least this loud, as a share of the glass's full level */
-const SHATTER_LEAST = 0.5;
-
-/** How loud a crash's glass breaks, 0 to 1: not at all unless it `cracked` a car's glass, then with the hit's hardness. */
-export const shatterShare = (hardness: number, cracked: boolean) => (cracked ? Math.max(SHATTER_LEAST, hardness) : 0);
 /** How hard a person hit by a car at `speedMs` sounds, 0 to 1: 0 at the slowest speed that knocks anyone over. */
 export const personHardness = (speedMs: number) => share((speedMs - HIT_MIN_MS) / (PERSON_FULL_MS - HIT_MIN_MS));
 /** How hard a prop knocked over by a car at `speedMs` sounds, 0 to 1. */
