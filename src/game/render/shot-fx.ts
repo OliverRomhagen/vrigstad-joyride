@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
 import { SPIKES_MAX } from '#game/sim/spikes';
+import { ColourCache } from '#world/three-legacy';
 
 const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen
@@ -159,7 +160,8 @@ export class ShotFx {
   private readonly quad = new THREE.PlaneGeometry(1, 1);
   private readonly texture: THREE.CanvasTexture;
   private readonly stuckMats = new Map<string, THREE.Material>();
-  private readonly colours = new Map<string, THREE.Color>();
+  // a colour as the renderer wants it, worked out once: the shots in the air ask every frame
+  private readonly colours = new ColourCache();
   private readonly paled = new Map<string, THREE.Color>(); // puff colours, by the ammo colour they pale
   private readonly stuck: THREE.Mesh[] = [];
   private readonly stuckMax: number;
@@ -262,16 +264,6 @@ export class ShotFx {
     return c;
   }
 
-  // a colour as the renderer wants it, worked out once: the shots in the air ask every frame
-  private linear(colour: string) {
-    let c = this.colours.get(colour);
-    if (!c) {
-      c = new THREE.Color(colour).convertSRGBToLinear();
-      this.colours.set(colour, c);
-    }
-    return c;
-  }
-
   /**
    * Draws the shots in the air; `colour` gives each its colour. One with a `streakM` is stretched along its flight, up to
    * that long and no longer than it has flown; the rest are round.
@@ -303,7 +295,7 @@ export class ShotFx {
         _m.makeScale(r, r, r).setPosition(s.x, s.y + (s.lying ? radiusM(s) : 0), s.z);
       }
       this.shots.setMatrixAt(balls, _m);
-      this.shots.setColorAt(balls++, this.linear(colour(s)));
+      this.shots.setColorAt(balls++, this.colours.get(colour(s)));
     }
     // the last stretch of fast shots that landed this moment
     for (const e of this.ended) {
@@ -367,7 +359,7 @@ export class ShotFx {
     this.nextEnded = (this.nextEnded + 1) % STREAKS_MAX;
     this.stretch(x, y, z, long, radiusM);
     e.at.copy(_m);
-    e.colour.copy(this.linear(colour));
+    e.colour.copy(this.colours.get(colour));
     e.leftS = STREAK_S;
     this.shots.count = Math.max(this.shots.count, 1); // so the next drawShots doesn't take the air for empty
   }
@@ -392,7 +384,7 @@ export class ShotFx {
     if (e.normal.lengthSq() < 1e-6) e.normal.copy(UP);
     e.normal.normalize();
     e.scale = radiusM / SHOT_R_M;
-    e.colour.copy(this.linear(colour));
+    e.colour.copy(this.colours.get(colour));
     e.leftS = IMPACT_S;
     this.shots.count = Math.max(this.shots.count, 1); // so the next drawShots doesn't take the air for empty
   }
@@ -422,7 +414,7 @@ export class ShotFx {
       d.v.set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).multiplyScalar(DROP_SIDE_MS);
       d.v.addScaledVector(_n, DROP_OUT_MS[0] + rnd() * (DROP_OUT_MS[1] - DROP_OUT_MS[0]) - d.v.dot(_n));
       d.v.y = Math.max(0, d.v.y); // off a wall, a car or a person none starts downwards, into the ground below
-      d.colour.copy(this.linear(colour));
+      d.colour.copy(this.colours.get(colour));
       d.lifeS = d.leftS = DROP_S[0] + rnd() * (DROP_S[1] - DROP_S[0]);
     }
     this.dropMesh.visible = true;
@@ -626,7 +618,7 @@ export class ShotFx {
     const i = this.next;
     this.next = (this.next + 1) % this.splats.instanceMatrix.count;
     this.splats.setMatrixAt(i, _m);
-    this.splats.setColorAt(i, this.linear(colour));
+    this.splats.setColorAt(i, this.colours.get(colour));
     this.splats.count = Math.min(this.splats.count + 1, this.splats.instanceMatrix.count);
     this.splats.instanceMatrix.needsUpdate = true;
     if (this.splats.instanceColor) this.splats.instanceColor.needsUpdate = true;
