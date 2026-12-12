@@ -75,6 +75,7 @@ export interface ShotFxDeps {
   groundAt(x: number, z: number): number;
   rnd(): number; // its own stream: the shape of the splat
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: an impact doesn't squash, and a splat doesn't grow
+  readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
 }
 
 /** A shot that landed, drawn on the surface it hit for a moment. */
@@ -736,7 +737,9 @@ export class ShotFx {
     }
     if (k <= 0) return;
     _spin.setFromRotationMatrix(_m.lookAt(_p.set(x, y, z), _n.set(lx, ly, lz), UP));
-    camera.position.lerp(_p, k);
+    // the shake goes with the aim, after its direction: the camera already has it, so the view jolts all the way in
+    const { jolt } = this.g;
+    camera.position.lerp(_p.set(x + jolt.x, y + jolt.y, z + jolt.z), k);
     camera.quaternion.slerp(_spin, k);
   }
 

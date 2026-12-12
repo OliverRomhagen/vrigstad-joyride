@@ -131,6 +131,7 @@ export class GameLoop {
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
   private wetNow = false; // whether the player stands in water after the last step
+  private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
   private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
@@ -185,6 +186,16 @@ export class GameLoop {
   /** What the camera follows this frame: you or your car, where it is drawn between two steps. */
   get cameraTarget(): Readonly<Pose> {
     return this.focus;
+  }
+
+  /**
+   * How high the ground under the player is drawn this frame (m): sunk when wading, and lowered by an emote such as
+   * sitting, but without what you stand on, a hop, the walk's bob or an emote's lift. An eye placed on it, lifted as
+   * the camera is (CameraRig.lift), moves with the body you see without jumping onto a car's roof; in a car, the ground
+   * under the car.
+   */
+  get playerGroundY() {
+    return this.groundY;
   }
 
   /** Whether frames are drawn through a style. */
@@ -402,6 +413,7 @@ export class GameLoop {
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.floor = focus.y = 0;
+      this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
     } else {
       this.smoothing.between(player, alpha, at);
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
@@ -412,7 +424,9 @@ export class GameLoop {
         m = player.mesh;
       m.blob.position.y = 0.06 - lift; // the blob shadow stays flat on the ground
       m.blob.rotation.x = -pose.lean;
-      m.position.set(at.x, g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + lift, at.z);
+      const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
+      this.groundY = standY - y + (e ? Math.min(0, pose.lift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
+      m.position.set(at.x, standY + pose.lift, at.z);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
       focus.floor = player.floor;
       focus.y = y;

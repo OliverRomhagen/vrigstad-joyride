@@ -75,6 +75,25 @@ describe('CameraRig', () => {
     expect(hopPeak(true)).toBe(0);
   });
 
+  it('hands an eye placed after it (first person) the same lift: a roof eased, a share of a hop, none with less motion', () => {
+    for (const calm of [false, true]) {
+      const { r, camY } = rig(calm),
+        you = { x: 0, z: 0, floor: 0, y: 0 };
+      r.update(you, 0, DT);
+      const ground = camY();
+      you.floor = you.y = 1.54; // up on a car's roof
+      r.update(you, 0, DT);
+      expect(r.lift).toBeCloseTo(camY() - ground); // the same as the camera, not the whole 1.54 m at once
+      expect(r.lift).toBeLessThan(0.2);
+      for (let t = 0; t < 2; t += DT) r.update(you, 0, DT);
+      you.y = 1.54 + 0.85; // at a hop's top
+      r.update(you, 0, DT);
+      if (calm) expect(r.lift).toBeCloseTo(1.54);
+      else expect(r.lift).toBeGreaterThan(1.54 + 0.01);
+      expect(r.lift).toBeLessThan(1.54 + 0.3 * 0.85);
+    }
+  });
+
   describe('view angle', () => {
     // a Volvo-like car at speed `v` (m/s), top speed 45
     const car = (v: number) =>

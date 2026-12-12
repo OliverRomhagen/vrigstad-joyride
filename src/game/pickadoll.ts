@@ -24,6 +24,7 @@ import { type Control, type Input, MouseButton } from './input';
 import type { Npc } from './pedestrians';
 import type { PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
+import { EYE_ABOVE_WATER_M, EYE_M, LOOK_PITCH_K, LOOK_PITCH_MAX_RAD, LOOK_YAW_K } from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
@@ -83,8 +84,7 @@ import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
 const CROSSHAIR_NDC_Y = 0.3, // how far above the middle of the screen, as a share of half its height; #lab-crosshair's top is the same point
   SIGHT_M = 160; // the line of sight looks this far past you
 // a weapon with a scope: aiming looks through it, from your eye, and the line of sight reaches further
-const SCOPE_EYE_M = 1.6, // the eye, above your feet
-  SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear of your own head
+const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear of your own head
   SCOPE_CLEAR_M = 1.1, // and keeps this far back from a wall ahead: the camera draws nothing nearer than 0.8 m (stage.ts)
   SCOPE_SIGHT_M = 420,
   SCOPE_ON_K = 0.6; // the scope's edge and cross show, and you are hidden, from this far into the aim
@@ -96,14 +96,11 @@ const START_WEAPON = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
   AIM_SIDE_M = 0.6, // and this far to the right of your middle
   AIM_UP_M = 1.6, // at this height above your feet
-  AIM_PITCH_MAX = 1.25, // rad up or down from level
   AIM_LOOK_K = 0.7, // the look is this much slower while aiming, for finer aim
   AIM_IN_PER_S = 14, // how fast the camera goes over to the shoulder and back (1/s)
   AIM_ZOOM = 0.9, // the field of view while aiming, times the usual
   AIM_ROOM_M = 0.25, // the camera keeps this far from walls
-  AIM_MUZZLE_SIDE_M = 0.3, // while aiming, shots leave from your right side, nearer the camera's line
-  LOOK_YAW_K = 0.006, // rad per pixel of look, as the game's own camera
-  LOOK_PITCH_K = 0.004;
+  AIM_MUZZLE_SIDE_M = 0.3; // while aiming, shots leave from your right side, nearer the camera's line
 // the lab's keys: the code Input listens for, and the letter its button shows and announces
 const LAB_KEYS = {
   FIRE: { code: 'KeyX', label: 'X' },
@@ -244,7 +241,9 @@ export interface PickadollDeps {
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
+  readonly bodyY: number; // how high your body is drawn this frame (m), lifted as the game's camera is (first-person.ts): the aim's cameras sit on it
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
+  waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
   /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the lab poses it over the crowd's drawing */
   meshOf(n: Npc): PersonMesh | undefined;
@@ -264,6 +263,9 @@ export interface PickadollDeps {
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
+  // you look from your own eyes (lab: firstperson): the crosshair is in the middle, aiming stays at your eyes, and the
+  // aim's pitch is handed back as you stop, so the view doesn't jump; null without the lab
+  readonly firstPerson: { readonly on: boolean; pitch: number } | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
 }
 
@@ -350,6 +352,7 @@ export class Pickadoll {
   private holstered = true;
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
+  private wasAiming = false; // aiming last frame: a new aim starts where you look
   private ready = false;
   private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
   private sittingIn: RenderedCar | null = null; // the car you sit in this frame, which the aim and your blasts pass by
@@ -755,6 +758,11 @@ export class Pickadoll {
     this.g.commands.run(word ? command + ' ' + word : command, 'input');
   }
 
+  /** Whether you look through the scope: you are hidden meanwhile, and shown again here when you stop. */
+  get scoped() {
+    return this.isScoped;
+  }
+
   /** What the test hook shows. */
   get state() {
     return {
@@ -831,17 +839,23 @@ export class Pickadoll {
     else if (!this.trigger.held) this.isTriggerSpent = false;
     const pulling = this.trigger.held && !this.isTriggerSpent;
     // going over to the shoulder: the crosshair moves to the middle of the screen with the camera
-    if (aiming && this.aimK === 0) this.aimPitch = clamp(Math.asin(this.line.dy), -AIM_PITCH_MAX, AIM_PITCH_MAX); // keep looking where you looked
+    const fp = this.g.firstPerson;
+    // in first person a new aim starts at the view's tilt even while the last one eases out: you looked on from it since
+    if (aiming && !this.wasAiming && fp?.on) this.aimPitch = fp.pitch;
+    else if (aiming && this.aimK === 0)
+      this.aimPitch = clamp(Math.asin(this.line.dy), -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD); // keep looking where you looked
+    this.wasAiming = aiming;
     this.aimK = this.g.calmMotion.matches
       ? aiming
         ? 1
         : 0
       : clamp(this.aimK + (aiming ? 1 : -1) * AIM_IN_PER_S * dt, 0, 1);
-    const crossY = CROSSHAIR_NDC_Y * (1 - this.aimK);
+    const crossY = this.g.firstPerson?.on ? 0 : CROSSHAIR_NDC_Y * (1 - this.aimK);
     if (crossY !== this.crossY) {
       this.crossY = crossY;
       this.crosshair.style.top = 50 - crossY * 50 + '%';
     }
+    if (aiming && fp?.on) fp.pitch = this.aimPitch; // first person goes on from where the aim looked
     if (aiming) {
       player.h = view.camYaw; // you face where you aim, and walk sideways
       player.mesh.rotation.y = -player.h;
@@ -1051,7 +1065,7 @@ export class Pickadoll {
       // through a scope the look slows with the view, so the picture moves as far for the same move of the hand
       k = AIM_LOOK_K * (scope ? fx.magnified(this.scopeTimes) : 1);
     view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K * k);
-    this.aimPitch = clamp(this.aimPitch - dy * LOOK_PITCH_K * k, -AIM_PITCH_MAX, AIM_PITCH_MAX);
+    this.aimPitch = clamp(this.aimPitch - dy * LOOK_PITCH_K * k, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
     return true;
   }
 
@@ -1076,12 +1090,16 @@ export class Pickadoll {
       this.isScoped = isScoped;
       this.scope.classList.toggle('on', isScoped);
       // through the scope you see from your own eye, so you are not in the picture
-      player.mesh.visible = !isScoped && !game.inCar && !this.g.inside;
+      player.mesh.visible = !isScoped && !game.inCar && !this.g.inside && !this.g.firstPerson?.on;
     }
     if (this.aimK <= 0) {
       fx.aimCamera(0, 0, 0, 0, 0, 0, 0, 1);
       return;
     }
+    // easing out of an aim in first person, the look tilts first person's view: the aim eases toward it as it is now,
+    // not toward where you let go, which would pull the view back for a moment
+    const fp = this.g.firstPerson;
+    if (fp?.on && !this.aiming) this.aimPitch = fp.pitch;
     const yaw = view.camYaw,
       cp = Math.cos(this.aimPitch),
       lookX = Math.sin(yaw) * cp,
@@ -1089,21 +1107,33 @@ export class Pickadoll {
       lookZ = -Math.cos(yaw) * cp,
       // where you are drawn, between the game's steps (loop.ts), not where the last step left you: the camera followed
       // the steps and you were drawn between them, so you shook in the view while you walked and aimed
-      { x: px, z: pz } = player.mesh.position,
-      ground = world.groundAt(px, pz);
-    if (scope) {
+      { x: px, z: pz } = player.mesh.position;
+    // through a scope, or in first person, you aim from your own eye
+    if (scope || this.g.firstPerson?.on) {
       // forward of your middle, but back from a wall you stand against: nearer than the camera draws, the wall would
       // be cut away and you would look into the house
-      let fwd = SCOPE_FWD_M;
-      for (let d = 0; d < SCOPE_CLEAR_M; d += 0.15)
-        if (!this.clear(px + Math.sin(yaw) * (SCOPE_FWD_M + d), pz - Math.cos(yaw) * (SCOPE_FWD_M + d))) {
-          fwd = SCOPE_FWD_M + d - SCOPE_CLEAR_M;
+      // in first person without a scope the eye stays where first person puts it, so aiming doesn't push the view on
+      const ahead = scope ? SCOPE_FWD_M : 0;
+      let fwd = ahead;
+      for (let d = 0; scope && d < SCOPE_CLEAR_M; d += 0.15)
+        if (!this.clear(px + Math.sin(yaw) * (ahead + d), pz - Math.cos(yaw) * (ahead + d))) {
+          fwd = ahead + d - SCOPE_CLEAR_M;
           break;
         }
       const ex = px + Math.sin(yaw) * fwd,
-        ey = ground + player.y + SCOPE_EYE_M,
-        ez = pz - Math.cos(yaw) * fwd;
-      fx.aimCamera(this.aimK, ex, ey, ez, ex + lookX, ey + lookY, ez + lookZ, fx.magnified(this.scopeTimes));
+        ez = pz - Math.cos(yaw) * fwd,
+        // as first person places it, so starting and stopping an aim doesn't jump: above the water too
+        ey = Math.max(this.g.bodyY + EYE_M, this.waterFloor(ex, ez));
+      fx.aimCamera(
+        this.aimK,
+        ex,
+        ey,
+        ez,
+        ex + lookX,
+        ey + lookY,
+        ez + lookZ,
+        scope ? fx.magnified(this.scopeTimes) : AIM_ZOOM,
+      );
       return;
     }
     // the shoulder, pulled in when a wall is beside you
@@ -1111,25 +1141,33 @@ export class Pickadoll {
     for (; side > 0; side -= 0.2) if (this.clear(px + Math.cos(yaw) * side, pz + Math.sin(yaw) * side)) break;
     side = Math.max(0, side);
     const sx = px + Math.cos(yaw) * side,
-      sy = ground + player.y + AIM_UP_M,
-      sz = pz + Math.sin(yaw) * side;
-    // back from the shoulder as far as there is room: not into a wall, not under the ground
+      sz = pz + Math.sin(yaw) * side,
+      sy = Math.max(this.g.bodyY + AIM_UP_M, this.waterFloor(sx, sz)); // with the body as drawn, as the eye is
+    // back from the shoulder as far as there is room: not into a wall, not under the ground or the water
     let back = AIM_BACK_M;
     for (; back > 0.3; back -= 0.25) {
       const x = sx - lookX * back,
-        z = sz - lookZ * back;
-      if (this.clear(x, z) && sy - lookY * back > world.groundAt(x, z) + AIM_ROOM_M) break;
+        z = sz - lookZ * back,
+        y = sy - lookY * back;
+      if (this.clear(x, z) && y > world.groundAt(x, z) + AIM_ROOM_M && y >= this.waterFloor(x, z)) break;
     }
+    const cx = sx - lookX * back,
+      cz = sz - lookZ * back;
     fx.aimCamera(
       this.aimK,
-      sx - lookX * back,
-      sy - lookY * back,
-      sz - lookZ * back,
+      cx,
+      Math.max(sy - lookY * back, this.waterFloor(cx, cz)), // pulled all the way in and still under: up out of it
+      cz,
       sx + lookX,
       sy + lookY,
       sz + lookZ,
       AIM_ZOOM,
     );
+  }
+
+  // the lowest an aim's camera may be at (x, z): above the water's surface, or anywhere where it is dry
+  private waterFloor(x: number, z: number) {
+    return this.g.waterLevelAt(x, z) + EYE_ABOVE_WATER_M;
   }
 
   // no wall within AIM_ROOM_M of (x, z)
