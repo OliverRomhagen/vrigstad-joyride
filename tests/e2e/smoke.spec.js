@@ -796,6 +796,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
+    expect((await state(page)).lights.windows).toBeGreaterThan(0); // and lit windows in the houses (render/lit-windows.ts)
     await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
     await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
     expect(errors).toEqual([]);
