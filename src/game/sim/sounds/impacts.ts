@@ -242,6 +242,8 @@ const PINGS = [
 
 /** the clang's tones are rolled together under this name, so they stay at the plate's ratios */
 const CLANG_GROUP = 'clang';
+/** the crumple's first gate's rate range is rolled under this name, so both ends move together */
+const CRUMPLE_GROUP = 'crumple';
 
 // The patch as the recipe builds it, a module and its wires at a time
 class Builder {
@@ -377,7 +379,9 @@ export function impact(i: Impact): Patch {
       // the second at a rate that never lines up with the first: sound only while both are open, an uneven quarter
       b.stutter(PART.CRUMPLE_B, PART.CRUMPLE_B_LFO, last, crumple.bHz);
       last = PART.CRUMPLE_B;
-      b.vary(PART.CRUMPLE_LFO, KNOB.RATE_HZ, 0.2);
+      // on the input's ends, together: the hit sets the rate itself, so a roll of the rate would be overwritten
+      b.vary(PART.CRUMPLE_RATE, KNOB.TO_MIN, 0.2, CRUMPLE_GROUP);
+      b.vary(PART.CRUMPLE_RATE, KNOB.TO_MAX, 0.2, CRUMPLE_GROUP);
       b.vary(PART.CRUMPLE_B_LFO, KNOB.RATE_HZ, 0.2);
     }
     if (crunch.ring) {

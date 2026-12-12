@@ -12,8 +12,9 @@ import {
   personHardness,
   propHardness,
 } from '#game/sim/sounds/impacts';
-import { GAME_INPUT, KIND, NOISE } from '#game/sim/sounds/kinds';
+import { GAME_INPUT, KIND, KNOB, NOISE } from '#game/sim/sounds/kinds';
 import { BUS } from '#game/sim/sounds/patch';
+import { knobValue, rollTake, settleInputs } from '#game/sim/sounds/play';
 
 const MIX = { bus: BUS.EFFECTS, gainDb: 0, positional: true, maxVoices: 1, priority: 1 };
 
@@ -54,6 +55,16 @@ describe('the impact recipe', () => {
     expect(new Set(toneGroups(IMPACT.POLE)).size).toBe(1);
     const [low, high] = releases(IMPACT.POLE);
     expect(low).toBeGreaterThan(high);
+  });
+
+  it('rolls the crumple’s burst rate from play to play, though the hit sets it', () => {
+    const rateOf = (roll: number) => {
+      const take = rollTake(IMPACTS[IMPACT.CAR], () => roll);
+      settleInputs(IMPACTS[IMPACT.CAR], take, { [GAME_INPUT.IMPACT]: 0.5 });
+      return knobValue(take[PART.CRUMPLE_LFO], KNOB.RATE_HZ);
+    };
+    expect(rateOf(0)).toBeLessThan(rateOf(0.5));
+    expect(rateOf(1)).toBeGreaterThan(rateOf(0.5));
   });
 
   it('crumples a car in bursts under the panel’s clang, its tones rolled together', () => {
