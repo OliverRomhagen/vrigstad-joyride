@@ -74,9 +74,9 @@ export interface Impact {
   /**
    * metal ringing as it is struck: up to four tones at a plate's uneven ratios, what makes a hit sound like metal
    * and not paper. They bend down `bendHz` into place as it lands, and their pitches are rolled together, so they stay
-   * in ratio; `loose`, each on its own, so a car's crumpled panel never settles into one note
+   * in ratio
    */
-  clang?: { tones: readonly Tone[]; bendHz: number; level: Depth; loose?: boolean };
+  clang?: { tones: readonly Tone[]; bendHz: number; level: Depth };
   /** loose parts clattering after the hit, stuttered `stutterHz` times a second: what makes a hard hit long */
   rattle?: { hz: number; stutterHz: number; releaseS: number; depth: Depth };
   /**
@@ -410,8 +410,7 @@ export function impact(i: Impact): Patch {
       const voice = CLANG_VOICES[k];
       b.tone(voice, t.wave, t.hz, { releaseS: t.releaseS }, t.depth, PART.CLANG_SUM);
       b.wire(PART.CLANG_BEND, voice.tone, KNOB.FREQUENCY_HZ);
-      if (clang.loose) b.vary(voice.tone, KNOB.FREQUENCY_HZ, 0.15);
-      else b.vary(voice.tone, KNOB.FREQUENCY_HZ, 0.08, CLANG_GROUP);
+      b.vary(voice.tone, KNOB.FREQUENCY_HZ, 0.08, CLANG_GROUP);
       b.vary(voice.amp, KNOB.DEPTH, 0.2); // each tone on its own: the balance of the ring differs from crash to crash
     });
     b.sum(PART.CLANG_SUM, PART.CLANG_HARD, clang.level);
@@ -503,9 +502,9 @@ export const IMPACT = {
 } as const;
 export type ImpactMember = (typeof IMPACT)[keyof typeof IMPACT];
 
-// A car into a wall or another car: the thud, sheet metal crumpling in uneven bursts and the bumper cracking, a short
-// dull ring under them, and bits skittering down after. Bursts, not a steady band, are what keep it from paper; a ring
-// that lasts is what makes a pot lid, so none lasts past 0.1 s
+// A car into a wall or another car: the thud, sheet metal crumpling in uneven bursts, the panel's clang over them, and
+// the bumper cracking and bits skittering down after. Bursts, not a steady band, keep it from paper; the clang makes
+// it metal, held low so it doesn't ring like a pot lid
 const CAR_CRASH = {
   thud: { hz: 130, q: 1, colour: NOISE.BROWN, releaseS: 0.18, depth: { from: 0.35, to: 1.6 } },
   chest: { hz: 220, depth: { from: 0.45, to: 1.4 } },
@@ -520,19 +519,22 @@ const CAR_CRASH = {
     depth: { from: 0.25, to: 1.4 },
     ring: { timeS: 0.0061, feedback: 0.3, mix: 0.3 },
     crumple: { loHz: 19, hiHz: 31, sweepHz: 35, bHz: 41.7 },
-    crack: { depth: { from: 0.003, to: 0.35, curve: CURVE.EXPONENTIAL } },
+    // low: on its own, with the debris, it read as a window cracking
+    crack: { depth: { from: 0.003, to: 0.15, curve: CURVE.EXPONENTIAL } },
   },
-  // two modes at an uneven 2.39, short and dull, each rolled on its own; heard on a light knock too, as metal rings
+  // a panel's modes at 1 : 1.58 : 2.13 : 2.64; the triangle's own overtones give the lowest a tinny edge. Heard on a
+  // light knock too, as metal still rings; about 4 dB under where it was alone, which was a little too much clang
   clang: {
     tones: [
-      { wave: WAVE.SINE, hz: 640, releaseS: 0.09, depth: 0.14 },
-      { wave: WAVE.SINE, hz: 1530, releaseS: 0.06, depth: 0.06 },
+      { wave: WAVE.TRIANGLE, hz: 1130, releaseS: 0.38, depth: 0.22 },
+      { wave: WAVE.SINE, hz: 1790, releaseS: 0.26, depth: 0.16 },
+      { wave: WAVE.SINE, hz: 2410, releaseS: 0.17, depth: 0.12 },
+      { wave: WAVE.SINE, hz: 2980, releaseS: 0.11, depth: 0.08 },
     ],
-    bendHz: 40,
-    level: { from: 0.15, to: 0.45 },
-    loose: true,
+    bendHz: 60,
+    level: { from: 0.2, to: 0.65 },
   },
-  debris: { depth: { from: 0.005, to: 0.5, curve: CURVE.EXPONENTIAL } },
+  debris: { depth: { from: 0.005, to: 0.3, curve: CURVE.EXPONENTIAL } },
   // louder than the door and the tyres; under the engine you drive and the siren
   mix: {
     bus: BUS.EFFECTS,
