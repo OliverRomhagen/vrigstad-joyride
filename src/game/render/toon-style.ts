@@ -289,7 +289,14 @@ export class ToonStyle {
       return;
     }
     if (this.makeScreenInk) this.markForScreenInk(object, flagged);
-    else if (this.inkOn && flagged && object instanceof THREE.Mesh && !this.inkChecked.has(object)) {
+    else if (
+      this.inkOn &&
+      flagged &&
+      object instanceof THREE.Mesh &&
+      // not an instanced mesh: its lines would be drawn once, where the mesh itself is, not where its instances are
+      !(object instanceof THREE.InstancedMesh) &&
+      !this.inkChecked.has(object)
+    ) {
       this.inkChecked.add(object);
       this.addInk(object);
     }
