@@ -33,6 +33,9 @@ import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
 import { BridgeIndex } from '#world/bridges';
 import { BuildingIndex } from '#world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
+import { applyBuildingEdits, BUILDING_EDITS, type BuildingEdit, withBuildingEdits } from '#world/edits';
+import { registerBuilderCommands } from './builder';
+import { BuildMode } from './build-mode';
 import { Heightfield } from '#world/heightfield';
 import { clamp, wrap } from '#world/math';
 import { col } from '#world/three-legacy';
@@ -41,8 +44,8 @@ import { nodeKey, RoadNetwork } from '#world/roads';
 import { wallsBeside } from '#world/walls';
 import { buildStreetscape, sidewalkCentreM, StreetscapeIndex, streetsideBackM } from '#world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
-import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
-import { furnitureExclusions, lampEmitters, placeFurniture } from '#world/furniture/placement';
+import { FURNITURE_OVERRIDES, type FurnitureOverride } from '#world/furniture/overrides';
+import { furnitureExclusions, lampEmitters, placeFurniture, previewFurniture } from '#world/furniture/placement';
 import { StreetFurniture } from '#world/mesh/street-furniture';
 import { detailLevelNamed } from '#world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
@@ -78,7 +81,7 @@ import { GameLoop } from './loop';
 import { installCaptureHook } from './capture-hook';
 import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
-import { PanelId, Panels } from './panels.svelte';
+import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
@@ -152,7 +155,9 @@ import { SunStreaks } from './render/sun-streaks';
 (async function () {
 'use strict';
 // the optional fields are absent from the JSON's inferred type when the snapshot has none, so read it as WorldData
-const D = data as unknown as WorldData;
+const unedited = data as unknown as WorldData;   // the builder's keys and previews start from it (#779)
+const { data: D, unmatched: unmatchedEdits, addedKeys } = withBuildingEdits(unedited);
+if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 // every id asked for is in index.html
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const BOUNDS = D.bounds;
@@ -296,7 +301,7 @@ buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and 
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 floorAt = (x, z) => yardFloorAt(yard, x, z, hAt);   // everyone stands on the even floor of Skroten's workshop
-const windowFrames = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, skip: [SKROT_HALL], flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0 });   // rolls rnd() for the house colours, before any tree spot
+const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL], flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0 });   // rolls rnd() for the house colours, before any tree spot
 
 // ---------- trees: spruces and birches, each with its own shade, size and lean ----------
 const TREE_M2_PER_TRY = 110, TREE_ROAD_CLEARANCE_M = 2.5;   // one try at a tree per this much of a wood's bounding box; no trunk closer to a road's edge
@@ -393,8 +398,9 @@ if (lab.on('cockpit')) import('./render/cockpit').then(m => { cockpit = new m.Co
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
-function placeCamera(T: { x: number; z: number }, now: number, dt: number) { cameraRig.update(T, now, dt); cockpit?.update(inGarage()); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
-  windowFrames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413)
+function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) return; // the editor camera is the builder's (build-mode.ts), not the player's
+  cameraRig.update(T, now, dt); cockpit?.update(inGarage()); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
+  houses.frames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413); a builder edit replaces them
   vegetation.draw.update(camera.position.x, camera.position.z);   // each chunk of town trees and bank greenery at its level of detail
   sunStreaks?.update(camera, sky.sun * skyDome.sunFactor, skyDome.sunShade, sun.color);
   if (filmGrain.enabled) { filmGrain.setMoving(cameraMoved(grainPos, grainQuat, camera.position, camera.quaternion)); grainPos.copy(camera.position); grainQuat.copy(camera.quaternion); } }
@@ -472,12 +478,15 @@ addFootprint([KIOSK.x - KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 
 // ---------- street furniture: lamps, benches and bins from OSM, rules where OSM says nothing (#144, src/world/furniture/) ----------
 // after the trees, the streetscape and the places, which it keeps clear of; the kiosk is a footprint by now
 const DEBUG_FURNITURE = new URLSearchParams(location.search).get('debug') === DebugView.FURNITURE;   // ?debug=furniture tints by source
+// the lamps' glass: one material for every furniture draw, so a draw rebuilt in build mode keeps the glass the street lights light
+const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES });
-  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE }); scene.add(...draw.meshes);
+  const draw = new StreetFurniture(layout.placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass }); scene.add(...draw.meshes);
   return { layout, draw, ms: performance.now() - t0 };
 })();
+let furnitureAtLoad = furniture.layout.placements; // the builder's preview starts from this (#779); a save makes the preview it
 // ---------- plots: the ground each house owns, its driveway and the hedges, fences and walls round it, and the fences round industrial land, inferred (#401) ----------
 // after the furniture: the hedges make room for the mailboxes
 const DEBUG_PLOTS = new URLSearchParams(location.search).get('debug') === DebugView.PLOTS;   // ?debug=plots outlines the plots and driveways
@@ -522,7 +531,7 @@ const vegetation = (function () {
   return { layout, draw, quality, ms: performance.now() - t0 };
 })();
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
-const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
+const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: lampGlass });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
 const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), wallet, nearPlace, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
@@ -589,6 +598,71 @@ registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, s
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
+// the builder (#779): keys come from the unedited data, so the printed edits match the list in world/edits.ts
+// the dev server (vite.config.ts) writes both lists in one request; the page is not reloaded. A build without it, such as a preview, answers 404
+// resolves once the file is written; rejects with the reason when the dev server refuses or can't be reached
+const saveBuildingEdits = async (edits: BuildingEdit[], furnitureEdits: FurnitureOverride[] = []) => {
+  const r = await fetch('/__builder/edit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buildings: edits, furniture: furnitureEdits }) });
+  if (!r.ok) throw new Error(await r.text());
+  console.info(`Builder: saved ${edits.length} house and ${furnitureEdits.length} furniture edit(s)`);
+};
+// the builder's preview of the houses (#779): the edits saved in the file, those saved this session and the unsaved ones,
+// applied to the unedited data, drawn, collided with and picked from as one list. A save adds to appliedEdits, so the next
+// preview is the same picture
+const appliedEdits: BuildingEdit[] = [...BUILDING_EDITS];
+let shownHouses = applyBuildingEdits(unedited.b, appliedEdits);   // the houses as drawn, by the HouseMeshes' index
+// each house's footprint in the collision index, by its key: the same index for the houses at load (D.b); the kiosk's
+// footprint comes after them, so a house added later gets its own, kept here for when it moves or is discarded
+const footprintByKey = new Map(shownHouses.keys.map((k, i) => [k, i]));
+const samePoints = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+function buildingsChanged(pending: readonly BuildingEdit[]) {
+  const was = new Map(shownHouses.keys.map((k, i) => [k, shownHouses.buildings[i].p]));
+  shownHouses = applyBuildingEdits(unedited.b, [...appliedEdits, ...pending]);
+  houses.update(shownHouses.buildings, shownHouses.keys);
+  shownHouses.keys.forEach((k, i) => { const p = shownHouses.buildings[i].p, old = was.get(k), at = footprintByKey.get(k); was.delete(k);
+    if (old && samePoints(old, p)) return;   // a house left where it was keeps its footprint, so Skroten's passable halls stay passable
+    if (at === undefined) footprintByKey.set(k, buildings.addFootprint(p)); else buildings.replaceFootprint(at, p); });
+  for (const k of was.keys()) buildings.stopColliding(footprintByKey.get(k)!);   // a discarded add: no house has its key now
+}
+// the build mode (#779): `build` opens it; the panel is in index.html
+// the build mode is a screen (the world stops, the cursor is free, the console closes); its keys are its own (build-mode.ts)
+panels.register({ id: PanelId.BUILD, kind: PanelKind.SCREEN, needsCursor: true, takeKey: () => false, close: () => buildMode.toggle(false) });
+const buildMode = new BuildMode({
+  pickable: () => shownHouses, buildingsChanged, scene, camera, canvas, panel: $('build-panel'),
+  furniture: () => furniture.layout.placements,
+  // the builder's preview (#779): the furniture as it was at load or last saved, with the unsaved edits applied, redrawn in place
+  furnitureChanged: pending => {
+    const placements = previewFurniture(furnitureAtLoad, pending);
+    const draw = new StreetFurniture(placements, { groundAt, debugSources: DEBUG_FURNITURE, luminaire: lampGlass });
+    for (const mesh of furniture.draw.meshes) scene.remove(mesh);
+    furniture.draw.dispose(); // frees its meshes, geometry and body material; the lamp glass is shared, so it stays
+    scene.add(...draw.meshes);
+    furniture.draw = draw;
+    furniture.layout = { ...furniture.layout, placements };
+  },
+  focus: () => { const c = game.inCar && game.pcar ? game.pcar : player; return { x: c.x, y: groundAt(c.x, c.z) + 1, z: c.z }; },
+  // the game already shows what's saved: it becomes the base the next previews start from, so nothing flashes back
+  save: async (edits, furnitureEdits) => { await saveBuildingEdits(edits, furnitureEdits); appliedEdits.push(...edits); furnitureAtLoad = furniture.layout.placements; },
+  groundAt, setPaused: on => { game.paused = on; }, redraw: () => loop.redraw(),
+  openScreen: () => panels.open(PanelId.BUILD),
+  closeScreen: () => panels.close(PanelId.BUILD),
+});
+registerBuilderCommands(commands, {
+  base: data as unknown as WorldData,
+  caller: () => (game.inCar && game.pcar ? game.pcar : player),
+  // the console's save shows at once too: the edit joins the applied list, and the preview is redrawn from it
+  save: async edits => {
+    try {
+      await saveBuildingEdits(edits);
+    } catch (err) {
+      console.warn('Builder: save failed', err);
+      throw err;
+    }
+    appliedEdits.push(...edits);
+    buildingsChanged(buildMode.pending);
+  },
+  toggleMode: () => buildMode.toggle(),
+});
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
 registerSettingsCommands(commands, settings);   // settings outlines off, settings reset: as the pause menu does, saved
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
@@ -745,7 +819,7 @@ if (startTap) loop.startGame(startTap);
 // before the first frame, so the rig's camera is in place for it
 installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: () => loop.cameraTarget, cars, keys: input.keys, joy: input.joy, D, R, nodes: roads.junctions, nodeKey, driveable: roads.driveable, hAt,
   action, addCar, removeCar, placeCar, carGeo, sun, SUN_DIR, wanted, places, wallet, TRISS_KR, vehicleVisuals: { state: (c: Car) => vehicleVisuals.state(meshed(c)) },
-  followCamera: () => windowFrames?.update(camera.position.x, camera.position.z) }, location.search);
+  followCamera: () => houses.frames?.update(camera.position.x, camera.position.z) }, location.search);
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
   // the ink in one pass over the screen (ink-pass.ts, #1027); the plain WebGLRenderer, drawn when the WebGPU renderer can't start, keeps the lines on every mesh
@@ -762,7 +836,8 @@ let rapierLab: RapierLabState | null = null;
 // the fences' panels join it once they're built, after the first frame (#634)
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
-const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: furniture.draw, fences, yard,
+// build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
+const startRapier = () => fencesBuilt.catch(() => NO_FENCES).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard,
   cars, people: lab.on('pickadoll') ? crowd.npcs : null, range: lab.on('pickadoll'), player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: update => loop.addStepUpdate(update), addFrameUpdate: update => loop.addFrameUpdate(update), knockDown: (id, down) => streetLights.knockDown(id, down),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })).then(s => { rapierLab = s; }).catch(err => console.warn('Rapier failed', err));
 if (document.readyState === 'complete') startRapier(); else addEventListener('load', startRapier, { once: true });

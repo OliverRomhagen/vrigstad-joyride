@@ -296,6 +296,11 @@ export class WindowFrames {
     return this.mesh.instanceMatrix.count;
   }
 
+  /** Where the frames were last filled round: Infinity before the first fill. */
+  get filledAt() {
+    return { x: this.filledX, z: this.filledZ };
+  }
+
   /** Refills the frames around the camera at (x, z) once it's REFILL_STEP_M from the last refill; a no-op otherwise. */
   update(x: number, z: number) {
     if (Math.hypot(x - this.filledX, z - this.filledZ) < REFILL_STEP_M) return;

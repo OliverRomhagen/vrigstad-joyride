@@ -1,0 +1,228 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { HouseMeshes, type HouseMeshOptions } from '#game/render/house-meshes';
+import { WORLD_CHUNK_M } from '#world/chunks';
+import { BuildingKind, type WorldData } from '#world/data';
+import { rotateFootprint } from '#world/edits';
+import { Heightfield } from '#world/heightfield';
+import { makeRnd } from '#world/random';
+import { makeWorld, square } from '../../world/fixture';
+
+// Node has no canvas: the textures get one that ignores what's drawn on it, and reads back as transparent.
+vi.hoisted(() => {
+  const ctx = new Proxy(
+    {},
+    {
+      get: (_t, name) =>
+        name === 'getImageData'
+          ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
+          : () => ({ addColorStop() {} }),
+    },
+  );
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+});
+
+type Building = WorldData['b'][number];
+const house = (x: number): Building => ({ p: square(x, 0, 10), h: 5, k: BuildingKind.OTHER });
+
+// The chunks are WORLD_CHUNK_M = 250 m wide, from the origin. A house's chunk is the one its middle is in:
+// x 0-10 (middle 5) and x 100-110 (105) are in chunk 0,0; x 300-310 (305) in 1,0; x -300 to -290 (-295) in -2,0.
+const CHUNK_M = 250;
+const base = () => [house(0), house(100), house(300), house(-300)];
+const NO_KEYS: string[] = [];
+
+/** Houses drawn into a scene, with an rnd() and pick() that throw once `armed` is set: a redraw must not roll. */
+function drawn(buildings: Building[], options: Partial<HouseMeshOptions> = {}) {
+  const next = makeRnd(7);
+  const guard = { armed: false };
+  const world = makeWorld({ b: buildings, bounds: [-500, -500, 500, 500], nx: 2, nz: 2, elev: [0, 0, 0, 0] });
+  const scene = new THREE.Scene();
+  const meshes = new HouseMeshes(scene, buildings, NO_KEYS, new Heightfield(world), {
+    rnd: () => {
+      if (guard.armed) throw new Error('rnd() was called');
+      return next();
+    },
+    pick: a => {
+      if (guard.armed) throw new Error('pick() was called');
+      return a[Math.floor(next() * a.length)];
+    },
+    maxAnisotropy: 1,
+    baseCount: buildings.length,
+    ...options,
+  });
+  return { scene, meshes, guard };
+}
+
+// every colour in the houses' shells, as the set of their vertices' red, green and blue
+function shellColours(meshes: HouseMeshes) {
+  const colours = new Set<string>();
+  for (const objects of meshes.meshesByChunk.values())
+    for (const o of objects) {
+      const attribute = (o as THREE.Mesh).geometry.getAttribute('color');
+      if (!attribute) continue;
+      for (let i = 0; i < attribute.count; i++)
+        colours.add([attribute.getX(i), attribute.getY(i), attribute.getZ(i)].map(v => v.toFixed(4)).join());
+    }
+  return colours;
+}
+
+// the bounds of the shell mesh (the one with vertex colours) of a chunk
+function shellBounds(meshes: HouseMeshes, chunk: string) {
+  const shell = meshes.meshesByChunk
+    .get(chunk)!
+    .find(o => (o as THREE.Mesh).geometry.getAttribute('color')) as THREE.Mesh;
+  shell.geometry.computeBoundingBox();
+  return shell.geometry.boundingBox!.getSize(new THREE.Vector3());
+}
+
+describe('HouseMeshes', () => {
+  it('draws every chunk with a house in it once, each house in the chunk its middle is in', () => {
+    expect(WORLD_CHUNK_M).toBe(CHUNK_M);
+    const { meshes, scene } = drawn(base());
+    expect([...meshes.meshesByChunk.keys()].sort()).toEqual(['-2,0', '0,0', '1,0']);
+    expect(meshes.chunkByIndex).toEqual(['0,0', '0,0', '1,0', '-2,0']);
+    expect(meshes.paintByIndex).toHaveLength(4);
+    for (const objects of meshes.meshesByChunk.values()) for (const o of objects) expect(scene.children).toContain(o);
+  });
+
+  describe('moving a house across a chunk boundary', () => {
+    // the second house moves 150 m east: its middle goes from 105 to 255, out of chunk 0,0 and into 1,0
+    const moved = (b: Building[]) =>
+      b.map((x, i) => (i === 1 ? { ...x, p: x.p.map((v, j) => (j % 2 ? v : v + 150)) } : x));
+
+    it('redraws only the chunk it left and the chunk it entered, each with new objects', () => {
+      const buildings = base();
+      const { meshes, scene } = drawn(buildings);
+      const before = new Map([...meshes.meshesByChunk].map(([k, v]) => [k, [...v]]));
+      const sceneBefore = new Set(scene.children);
+
+      expect(meshes.update(moved(buildings), NO_KEYS)).toEqual([1]);
+
+      expect(meshes.chunkByIndex).toEqual(['0,0', '1,0', '1,0', '-2,0']);
+      // the chunk nobody touched keeps its very objects, in the scene
+      const untouched = meshes.meshesByChunk.get('-2,0')!;
+      expect(untouched).toHaveLength(before.get('-2,0')!.length);
+      untouched.forEach((o, i) => {
+        expect(o).toBe(before.get('-2,0')![i]);
+        expect(scene.children).toContain(o);
+      });
+      // the two that were touched have none of their old objects, and the old ones are out of the scene
+      for (const key of ['0,0', '1,0']) {
+        for (const o of meshes.meshesByChunk.get(key)!) {
+          expect(before.get(key)).not.toContain(o);
+          expect(sceneBefore.has(o)).toBe(false);
+          expect(scene.children).toContain(o);
+        }
+        for (const o of before.get(key)!) expect(scene.children).not.toContain(o);
+      }
+      // so every object in the scene is either one of the untouched chunk's or new
+      const kept = scene.children.filter(o => sceneBefore.has(o));
+      expect(kept).toEqual(before.get('-2,0'));
+    });
+
+    it('keeps every house in its colours, and rolls nothing', () => {
+      const buildings = base();
+      const { meshes, guard } = drawn(buildings);
+      const paint = structuredClone(meshes.paintByIndex);
+      const colours = shellColours(meshes);
+      guard.armed = true; // any rnd() or pick() from here throws
+
+      expect(() => meshes.update(moved(buildings), NO_KEYS)).not.toThrow();
+
+      expect(meshes.paintByIndex).toEqual(paint);
+      expect(shellColours(meshes)).toEqual(colours);
+    });
+
+    it('leaves a house that is the same by value alone', () => {
+      const buildings = base();
+      const { meshes } = drawn(buildings);
+      const before = [...meshes.meshesByChunk.values()].flat();
+      expect(meshes.update(base(), NO_KEYS)).toEqual([]);
+      expect([...meshes.meshesByChunk.values()].flat()).toEqual(before);
+    });
+  });
+
+  it('draws a turned house on its new footprint', () => {
+    const wide: Building = { p: [0, 0, 20, 0, 20, 10, 0, 10], h: 5, k: BuildingKind.OTHER };
+    const { meshes } = drawn([wide]);
+    const before = shellBounds(meshes, '0,0');
+    // the walls and their trim are 20 m by 10 m, give or take the boards that stand out from them
+    expect(before.x).toBeGreaterThanOrEqual(20);
+    expect(before.x).toBeLessThan(21.5);
+    expect(before.z).toBeGreaterThanOrEqual(10);
+    expect(before.z).toBeLessThan(11.5);
+
+    expect(meshes.update([{ ...wide, p: rotateFootprint(wide.p, 90) }], NO_KEYS)).toEqual([0]);
+
+    const after = shellBounds(meshes, '0,0');
+    expect(after.x).toBeGreaterThanOrEqual(10);
+    expect(after.x).toBeLessThan(11.5);
+    expect(after.z).toBeGreaterThanOrEqual(20);
+    expect(after.z).toBeLessThan(21.5);
+  });
+
+  it('recolours a house by its building, not by a new roll', () => {
+    const buildings = base();
+    const { meshes, guard } = drawn(buildings);
+    const roll = structuredClone(meshes.paintByIndex);
+    guard.armed = true;
+    expect(
+      meshes.update(
+        buildings.map((b, i) => (i === 3 ? { ...b, colour: '#123456' } : b)),
+        NO_KEYS,
+      ),
+    ).toEqual([3]);
+    expect(meshes.paintByIndex).toEqual(roll); // the roll stays; the builder's colour is painted over it
+    const painted = new THREE.Color('#123456').convertSRGBToLinear();
+    expect(shellColours(meshes)).toContain([painted.r, painted.g, painted.b].map(v => v.toFixed(4)).join());
+  });
+
+  it('colours a house added later from its key, and draws its chunk', () => {
+    const buildings = base();
+    const { meshes, guard } = drawn(buildings);
+    const sceneChunks = new Map(meshes.meshesByChunk);
+    guard.armed = true;
+    const added = house(400); // middle 405: chunk 1,0
+    expect(meshes.update([...buildings, added], [...NO_KEYS, '', '', '', '', '405,5'])).toEqual([4]);
+    expect(meshes.paintByIndex[4]).toBeDefined();
+    expect(meshes.chunkByIndex[4]).toBe('1,0');
+    expect(meshes.meshesByChunk.get('1,0')).not.toBe(sceneChunks.get('1,0'));
+    expect(meshes.meshesByChunk.get('-2,0')).toBe(sceneChunks.get('-2,0'));
+  });
+
+  it('takes away the houses past the end of a shorter list, and colours a later one at that index from its own key', () => {
+    const buildings = base();
+    const { meshes, scene } = drawn(buildings);
+    const untouched = meshes.meshesByChunk.get('-2,0');
+    meshes.update([...buildings, house(400)], ['', '', '', '', '405,5']); // chunk 1,0
+    const shellsWith = shellBounds(meshes, '1,0');
+
+    expect(meshes.update(buildings, NO_KEYS)).toEqual([]);
+
+    expect(meshes.chunkByIndex).toEqual(['0,0', '0,0', '1,0', '-2,0']);
+    expect(meshes.paintByIndex).toHaveLength(4);
+    expect(shellBounds(meshes, '1,0').x).toBeLessThan(shellsWith.x); // the house at 300 alone again
+    expect(meshes.meshesByChunk.get('-2,0')).toBe(untouched);
+    for (const objects of meshes.meshesByChunk.values()) for (const o of objects) expect(scene.children).toContain(o);
+
+    expect(meshes.update([...buildings, house(600)], ['', '', '', '', '605,5'])).toEqual([4]);
+    expect(meshes.chunkByIndex[4]).toBe('2,0');
+  });
+
+  it('replaces the window frames with ones over the redrawn chunks', () => {
+    const buildings = [{ p: [0, 0, 20, 0, 20, 10, 0, 10], h: 5, k: BuildingKind.OTHER }];
+    const { meshes, scene } = drawn(buildings, { windowFramesM: 80 });
+    const first = meshes.frames!;
+    expect(first).not.toBeNull();
+    expect(scene.children).toContain(first.mesh);
+    first.update(10, 5);
+    expect(first.mesh.count).toBeGreaterThan(0);
+    meshes.update([{ ...buildings[0], p: rotateFootprint(buildings[0].p, 1) }], NO_KEYS);
+    expect(meshes.frames).not.toBe(first);
+    expect(scene.children).not.toContain(first.mesh);
+    expect(scene.children).toContain(meshes.frames!.mesh);
+    // filled round the same spot at once, so the frames don't vanish until the frame loop next moves the camera
+    expect(meshes.frames!.filledAt).toEqual({ x: 10, z: 5 });
+    expect(meshes.frames!.mesh.count).toBeGreaterThan(0);
+  });
+});

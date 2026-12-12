@@ -100,6 +100,21 @@ body { isolation: isolate; }
 #devcon li.in { color: var(--gold); }
 #devcon .option { white-space: nowrap; }
 #devcon .hint { margin: 4px 0 0; opacity: .7; font-size: .9em; }
+/* the build mode's panel (#779, src/game/build-mode.ts): dev only, so no styling for players to see */
+#build-panel { position: absolute; left: 16px; top: 240px; width: min(300px, calc(100% - 32px)); padding: 12px 14px; display: grid; gap: 8px; font: 14px/1.35 var(--display); }
+#build-panel[hidden] { display: none; }
+/* clicks and drags over the panel's empty space reach the scene (the camera pans there); its controls still take them */
+#build-panel { pointer-events: none; }
+#build-panel button, #build-panel input, #build-panel select, #build-panel label, #bp-changes { pointer-events: auto; }
+/* a phone is too narrow for the panel beside the scene: it becomes a sheet along the bottom, so the houses above it stay in view */
+@media (max-width: 600px) {
+  #build-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 45vh; overflow-y: auto; border-radius: 12px 12px 0 0; }
+}
+#build-panel p { margin: 0; }
+#build-panel .help { opacity: .75; font-size: 12px; }
+#build-panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#build-panel .row { display: flex; gap: 8px; flex-wrap: wrap; }
+#build-panel #bp-changes { margin: 0; padding-left: 18px; max-height: 22vh; overflow-y: auto; font-size: 13px; }
 #devcon input { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 5px 8px; border: 2px solid var(--gold); border-radius: 3px; background: rgba(244, 241, 230, .1); color: var(--ink); font: inherit; outline: none; }
 #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 8px 16px; max-width: min(86vw, 520px); text-align: center;
   font: 500 15px var(--body); white-space: pre-line; transition: opacity .3s; }
@@ -286,6 +301,15 @@ body.in-garage #gl:active { cursor: grabbing; }
   <canvas id="confetti" aria-hidden="true" hidden></canvas>
   <div id="garage" role="dialog" aria-label="Plåt-Pelle’s garage" hidden></div>
   <div id="toast" class="plate" hidden></div>
+  <div id="build-panel" class="plate" role="region" aria-label="Build mode" hidden>
+    <p id="bp-title">Build mode</p>
+    <label>Wall colour <input type="color" id="bp-colour" value="#c8a060" disabled></label>
+    <div class="row"><select id="bp-kind" aria-label="House to add"><option value="house">House</option><option value="barn">Barn</option><option value="shop">Shop</option><option value="bench">Bench</option><option value="street-lamp">Street lamp</option><option value="waste-bin">Waste bin</option></select><button type="button" id="bp-add">Add here</button><button type="button" id="bp-turn" disabled>Turn (R)</button></div>
+    <div class="row"><button type="button" id="bp-save" disabled>Save</button><button type="button" id="bp-discard" disabled>Discard</button><button type="button" id="bp-done">Close</button></div>
+    <div class="row"><button type="button" id="bp-copy" disabled>Copy edits</button><button type="button" id="bp-download" disabled>Download edits</button></div>
+    <ol id="bp-changes" aria-label="Unsaved changes"></ol>
+    <p class="help">F picks the house under the crosshair, or click one. Drag it, or nudge with the arrows or WASD (Shift for 2 m). Add puts a new house at the crosshair. Save writes the changes to the source files; Copy or Download gives the same lines to paste by hand.</p>
+  </div>
   <div id="devcon" class="plate" role="dialog" aria-label="Dev console" hidden><ol role="log"></ol><input type="text" aria-label="Command" aria-describedby="devcon-hint" placeholder="help · Tab completes · Esc closes" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="hint" id="devcon-hint" hidden></p></div>
   <div id="hide" class="plate" hidden></div>
   <div id="hurt" aria-hidden="true"></div>

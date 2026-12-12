@@ -1,9 +1,9 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { type BuildingShape, forEachBuilding } from '../buildings';
-import { ChunkMap } from '../chunks';
-import type { Building, WorldData } from '../data';
-import type { Heightfield } from '../heightfield';
+import { type BuildingShape, forEachBuilding } from '#world/buildings';
+import { ChunkMap } from '#world/chunks';
+import type { Building, WorldData } from '#world/data';
+import type { Heightfield } from '#world/heightfield';
 
 // Walls, roofs and spires of every building. The pages build them differently: the game paints each house with vertex
 // colours, in one mesh per chunk of the world, so the houses out of view are culled; the map, which shows the whole
@@ -100,7 +100,9 @@ export interface PaintedShellOptions {
    * called once per building, in `data.b` order, before its shell is built; the colours are read before the next call, so it may reuse
    * them. null leaves that building's shell out, for a caller that draws it itself.
    */
-  colours: (shape: BuildingShape) => ShellColours | null;
+  colours: (shape: BuildingShape, index: number) => ShellColours | null;
+  /** only the buildings at these indices of `data.b`, in this order (a chunk's, to redraw it); every building by default */
+  indices?: readonly number[];
   /** called after each building's shell, to add triangles to its chunk's mesh (a chimney) or build details of its own */
   extra?: (shape: BuildingShape, emit: EmitVertex) => void;
   /**
@@ -120,29 +122,34 @@ export class PaintedBuildingShells {
   readonly meshes: THREE.Mesh[];
 
   constructor(
-    data: WorldData,
+    data: Pick<WorldData, 'b'>,
     heightfield: Pick<Heightfield, 'heightAt'>,
-    { material, colours, extra, wallDrop }: PaintedShellOptions,
+    { material, colours, extra, wallDrop, indices }: PaintedShellOptions,
   ) {
     // each chunk's vertices: three numbers each in both lists, x, y, z and red, green, blue
     const chunks = new ChunkMap(() => ({ positions: [] as number[], vertexColours: [] as number[] }));
-    forEachBuilding(data, heightfield, shape => {
-      const paint = colours(shape);
-      if (!paint) return;
-      const { positions, vertexColours } = chunks.at(shape.centre.x, shape.centre.z);
-      const emit: EmitVertex = (x, y, z, c) => {
-        positions.push(x, y, z);
-        vertexColours.push(c.r, c.g, c.b);
-      };
-      eachShellVertex(
-        shape,
-        (x, y, z, surface) => {
-          emit(x, y, z, surface === 'roof' ? paint.roof : surface === 'wallTop' ? paint.wall : paint.wallFoot);
-        },
-        wallDrop?.(shape),
-      );
-      extra?.(shape, emit);
-    });
+    forEachBuilding(
+      data,
+      heightfield,
+      (shape, index) => {
+        const paint = colours(shape, index);
+        if (!paint) return;
+        const { positions, vertexColours } = chunks.at(shape.centre.x, shape.centre.z);
+        const emit: EmitVertex = (x, y, z, c) => {
+          positions.push(x, y, z);
+          vertexColours.push(c.r, c.g, c.b);
+        };
+        eachShellVertex(
+          shape,
+          (x, y, z, surface) => {
+            emit(x, y, z, surface === 'roof' ? paint.roof : surface === 'wallTop' ? paint.wall : paint.wallFoot);
+          },
+          wallDrop?.(shape),
+        );
+        extra?.(shape, emit);
+      },
+      indices,
+    );
     this.meshes = chunks.all.map(({ positions, vertexColours }) => shellMesh(positions, material, vertexColours));
   }
 

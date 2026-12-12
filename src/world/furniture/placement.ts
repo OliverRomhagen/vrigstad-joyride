@@ -3,14 +3,14 @@
 // generated object is labelled `procedural`. Placement knows each kind's footprint, never how it is modelled.
 // The steps: mapped objects, override additions, lamps (lamps.ts), benches (seats.ts), bins (bins.ts), what the houses
 // have at their street (homes.ts, #305), posts along the country roads (posts.ts, #305), bales in the fields (bales.ts, #305), override edits.
-import { FurnitureCode, RoadClass } from '../data';
+import { FurnitureCode, RoadClass } from '#world/data';
 import { placeBales } from './bales';
 import { placeBins, TORGET_BINS } from './bins';
 import type { TorgetArea } from './context';
 import { FURNITURE, type FurnitureKind, SHORT_LAMP_EMITTER, SHORT_LAMP_MODEL } from './definitions';
 import { placeHomeItems } from './homes';
 import { lampCandidates } from './lamps';
-import type { FurnitureOverride } from './overrides';
+import { type FurnitureOverride, OVERRIDE_PREFIX } from './overrides';
 import {
   byOrder,
   type CandidateOrigin,
@@ -95,7 +95,7 @@ function placeMapped(placer: Placer) {
 
 function overrideAddition(o: Extract<FurnitureOverride, { op: 'add' }>): FurniturePlacement {
   return {
-    id: `ovr:${o.key}`,
+    id: `${OVERRIDE_PREFIX}${o.key}`,
     kind: o.kind,
     modelId: FURNITURE[o.kind].modelId,
     x: o.x,
@@ -130,7 +130,7 @@ function applyOverrideEdits(placed: readonly FurniturePlacement[], overrides: re
     else if (o.op === 'move')
       result = withoutStackedOn(
         o.id,
-        result.map(p => (p.id === o.id ? movedTo(p, o.x, o.z) : p)),
+        result.map(p => (p.id === o.id ? { ...movedTo(p, o.x, o.z), rotationY: o.rotationY ?? p.rotationY } : p)),
       );
   }
   return result.sort(
@@ -163,6 +163,18 @@ function withoutStackedOn(id: string, placements: FurniturePlacement[]) {
 
 /** How many Torget should have, for the report and tests. */
 export const TORGET_TARGETS = { benches: TORGET_BENCHES, bins: TORGET_BINS } as const;
+
+/**
+ * The placements with some override edits applied on top, for the builder's preview (#779): the game's list as it stands
+ * at load, plus the edits not saved yet. Adds and moves are absolute, so applying the same edits twice gives the same list.
+ */
+export function previewFurniture(
+  placements: readonly FurniturePlacement[],
+  edits: readonly FurnitureOverride[],
+): FurniturePlacement[] {
+  const added = edits.flatMap(o => (o.op === 'add' ? [overrideAddition(o)] : []));
+  return applyOverrideEdits([...placements, ...added], edits);
+}
 
 /**
  * Where each lamp's light comes from, in world space, for the day and night cycle (#99); y is above the ground at the

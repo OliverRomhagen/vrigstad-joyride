@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex, forEachBuilding, roofParts } from '../../../src/world/buildings';
-import { BuildingKind } from '../../../src/world/data';
-import { pointInPolygon } from '../../../src/world/polygon';
+import { BUILDING_CELL_M, BuildingIndex, forEachBuilding, roofParts } from '#world/buildings';
+import { BuildingKind } from '#world/data';
+import { pointInPolygon } from '#world/polygon';
 import { makeWorld, square } from './fixture';
 
 const HOUSE = square(0, 0, 10);
@@ -72,6 +72,79 @@ describe('addFootprint', () => {
       [42.5, 42.5],
     ])
       expect(index.collide({ x, z }, 1)).toBe(true);
+  });
+});
+
+describe('replaceFootprint', () => {
+  const cellsOf = (index: BuildingIndex) =>
+    [...index.grid]
+      .map(([key, list]) => [key, [...list].sort((a, b) => a - b)] as const)
+      .sort(([a], [b]) => (a < b ? -1 : 1));
+  const at = (index: BuildingIndex, x: number) => index.collide({ x, z: 5 }, 0.5);
+
+  it('moves a house: no collision at the old spot, collision at the new one', () => {
+    const index = indexWithHouse();
+    index.replaceFootprint(0, square(30, 0, 10));
+    expect(at(index, 5)).toBe(false);
+    expect(at(index, 35)).toBe(true);
+  });
+
+  it('keeps every cell in step with the footprints bounds, across cell borders', () => {
+    const index = new BuildingIndex(
+      makeWorld({
+        b: [
+          { p: HOUSE, h: 5, k: BuildingKind.OTHER },
+          { p: square(100, 100, 10), h: 5, k: BuildingKind.OTHER },
+        ],
+      }),
+    );
+    index.replaceFootprint(0, square(30, 30, 20)); // straddles the cell corner at (40, 40)
+    const cell = BUILDING_CELL_M;
+    for (let gx = -2; gx < 6; gx++) {
+      for (let gz = -2; gz < 6; gz++) {
+        const listed = index.grid.get(`${gx},${gz}`) ?? [];
+        index.footprints.forEach((f, i) => {
+          const touches = f.x0 < (gx + 1) * cell && f.x1 >= gx * cell && f.z0 < (gz + 1) * cell && f.z1 >= gz * cell;
+          // a bound exactly on a cell border is filed in the cell it starts, as floor() puts it
+          const filed =
+            Math.floor(f.x0 / cell) <= gx &&
+            gx <= Math.floor(f.x1 / cell) &&
+            Math.floor(f.z0 / cell) <= gz &&
+            gz <= Math.floor(f.z1 / cell);
+          expect(listed.includes(i), `footprint ${i} in cell ${gx},${gz}`).toBe(filed);
+          if (touches) expect(filed).toBe(true);
+        });
+      }
+    }
+    expect([...index.grid.values()].every(list => list.length > 0)).toBe(true);
+  });
+
+  it('gives the grid of a fresh index when a house moves back', () => {
+    const world = makeWorld({
+      b: [
+        { p: square(30, 30, 20), h: 5, k: BuildingKind.OTHER },
+        { p: square(100, 100, 10), h: 5, k: BuildingKind.OTHER },
+      ],
+    });
+    const index = new BuildingIndex(world);
+    index.replaceFootprint(0, square(200, 0, 5));
+    index.replaceFootprint(0, square(30, 30, 20));
+    expect(cellsOf(index)).toEqual(cellsOf(new BuildingIndex(world)));
+    expect(index.footprints).toEqual(new BuildingIndex(world).footprints);
+  });
+
+  it('collides with an added house at its place, and stops after stopColliding', () => {
+    const index = indexWithHouse();
+    const added = index.addFootprint(square(60, 0, 10));
+    expect(added).toBe(1);
+    expect(at(index, 65)).toBe(true);
+    index.replaceFootprint(added, square(90, 0, 10));
+    expect(at(index, 65)).toBe(false);
+    expect(at(index, 95)).toBe(true);
+    index.stopColliding(added);
+    expect(at(index, 95)).toBe(false);
+    expect(index.grid.has('2,0')).toBe(false);
+    expect([...index.grid.values()].every(list => list.length > 0)).toBe(true);
   });
 });
 

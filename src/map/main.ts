@@ -2,9 +2,10 @@
 // Moved as-is from the single-file prototype (#44); it gets types as it is split into modules.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import D from '../../data/vrigstad.json';
+import raw from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import { BuildingIndex } from '#world/buildings';
+import { withBuildingEdits } from '#world/edits';
 import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
 import { BridgeIndex } from '#world/bridges';
 import { Heightfield } from '#world/heightfield';
@@ -29,6 +30,9 @@ import { Water } from '#world/water';
 import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '#world/water-palette';
 import { WaterBodies } from '#world/water-shapes';
 import { portMeshes, startOnCanvas } from '#game/render/webgpu-renderer';
+
+const { data: D, unmatched: unmatchedEdits } = withBuildingEdits(raw);
+if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 
 (async function () {
 'use strict';
@@ -264,7 +268,14 @@ scene.add(...bridges.meshes);
 const mats = { wall: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), roof: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
   lmWall: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), lmRoof: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }) };
 const HOUSE = { walls: 'wall', roof: 'roof' }, LANDMARK = { walls: 'lmWall', roof: 'lmRoof' };   // landmarks: the church and the inn
-const shells = new BuildingShellsByMaterial(D, heightfield, { materials: mats, materialsFor: b => b.k ? LANDMARK : HOUSE });
+// a house the builder painted (#779) gets a wall material of its own, keyed by its colour; the theme leaves it alone
+const paintedWall = (colour) => {
+  const key = 'paint:' + colour;
+  if (!mats[key]) mats[key] = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: colour });
+  return key;
+};
+for (const b of D.b) if (b.colour) paintedWall(b.colour); // the shells group by material keys, so these must exist first
+const shells = new BuildingShellsByMaterial(D, heightfield, { materials: mats, materialsFor: b => b.colour ? { walls: paintedWall(b.colour), roof: 'roof' } : b.k ? LANDMARK : HOUSE });
 scene.add(...shells.meshes);
 
 // ---- trees in mapped woodland ----
@@ -351,7 +362,7 @@ function applyTheme() {
   scene.background = new THREE.Color(pal.sky);
   earthMat.color.set(pal.earth); treeMat.color.set(pal.tree); bridgeMat.color.set(pal.bridge); vegetationMat.color.setScalar(isDark() ? 0.6 : 1);
   waterHorizon.set(pal.sky); for (const w of [lakeWater, riverWater]) w.setColours(isDark() ? MAP_WATER_DARK : MAP_WATER_LIGHT);
-  for (const k in mats) mats[k].color.set(pal[k]);
+  for (const k in mats) if (pal[k]) mats[k].color.set(pal[k]); // the builder's painted walls (paint:…) keep their colour
   paint(pal); legend(pal); requestRender();
 }
 function resize() {

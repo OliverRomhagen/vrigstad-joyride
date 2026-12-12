@@ -416,7 +416,7 @@ describe('3D window frames', () => {
         maxAnisotropy: 1,
         toonWindows: true,
         windowFramesM: 80,
-      });
+      }).frames;
     expect(frames).not.toBeNull();
     frames?.update(6, 6);
     const skin = scene.children.find(

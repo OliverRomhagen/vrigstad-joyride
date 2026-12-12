@@ -1,9 +1,12 @@
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { insertBuildingEdits, parseBuildingEdits } from './src/world/edits';
+import { insertFurnitureEdits, parseFurnitureEdits } from './src/world/furniture/overrides';
+import { fromGamePage, isJsonBody } from './tools/builder-request';
 
 // The commit a page is built from, shown by the console's fps and in the test hook, so a bug report or a preview
 // screenshot says which build it was. A PR's preview builds GitHub's temporary merge commit, which no one can look
@@ -57,6 +60,57 @@ function rapierAsFile(): Plugin {
   };
 }
 
+// The builder's save (#779): the dev server only, so no built page can write to the repo. The game posts both lists in
+// one request; the server checks them and inserts each above its marker (src/world/edits.ts, src/world/furniture/overrides.ts).
+// Only the game's own page may call it (tools/builder-request.ts).
+function builderSave(): Plugin {
+  const file = fileURLToPath(new URL('./src/world/edits.ts', import.meta.url));
+  const overridesFile = fileURLToPath(new URL('./src/world/furniture/overrides.ts', import.meta.url));
+  return {
+    name: 'builder-save',
+    apply: 'serve',
+    configureServer(server) {
+      // a write to these files would otherwise reload the page (they are imported by the game); the save does its own bookkeeping
+      server.watcher.unwatch([file, overridesFile]);
+      server.middlewares.use('/__builder/edit', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.end('POST only');
+          return;
+        }
+        if (!fromGamePage(req.headers) || !isJsonBody(req.headers)) {
+          res.statusCode = 403;
+          res.end('the builder takes JSON from its own page only');
+          return;
+        }
+        let body = '';
+        req.on('data', chunk => (body += chunk));
+        req.on('end', () => {
+          try {
+            // one request for both lists: { buildings: [...], furniture: [...] }
+            const { buildings = [], furniture = [] } = JSON.parse(body) as { buildings?: unknown; furniture?: unknown };
+            const houseEdits = parseBuildingEdits(buildings);
+            const furnitureEdits = parseFurnitureEdits(furniture);
+            if (houseEdits.length) writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), houseEdits));
+            if (furnitureEdits.length)
+              writeFileSync(overridesFile, insertFurnitureEdits(readFileSync(overridesFile, 'utf8'), furnitureEdits));
+            // The page already shows these edits, so the save must not reload it: the files are no longer watched
+            // (see configureServer). Their cached copies are marked stale instead, so a later reload reads the new text.
+            for (const f of [file, overridesFile]) {
+              const mod = server.moduleGraph.getModuleById(f);
+              if (mod) server.moduleGraph.invalidateModule(mod);
+            }
+            res.end(`saved ${houseEdits.length} house and ${furnitureEdits.length} furniture edit(s)`);
+          } catch (err) {
+            res.statusCode = 400;
+            res.end(err instanceof Error ? err.message : String(err));
+          }
+        });
+      });
+    },
+  };
+}
+
 // Which build a browser tab is: a PR's preview and the playtest put their name before each page's title (SITE_LABEL,
 // set by preview.yml and playtest.yml, which wiki/vite.config.ts reads for the site's pages too), and the dev server puts
 // Dev, so a tab of the live site can be told from a preview's at a glance. The live site's build sets none.
@@ -81,5 +135,5 @@ export default defineConfig({
   // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
   build: { outDir: '../dist', rolldownOptions: { output: { comments: { legal: true } } } },
   // Svelte for the DOM UI over the canvas (src/game/ui/, #51), never for the scene (ARCHITECTURE.md)
-  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile(), siteLabelInTitle()],
+  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile(), builderSave(), siteLabelInTitle()],
 });

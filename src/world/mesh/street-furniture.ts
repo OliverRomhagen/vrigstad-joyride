@@ -255,6 +255,11 @@ export interface StreetFurnitureOptions {
   groundAt(x: number, z: number): number;
   /** tint each object by its source (OSM green, override yellow, procedural red): the ?debug=furniture view */
   debugSources?: boolean;
+  /**
+   * the lamp glass, made by the caller so it outlives this draw: the builder's preview redraws the furniture, and the
+   * street lights keep lighting the same glass. Left out, the draw makes and frees its own.
+   */
+  luminaire?: THREE.MeshLambertMaterial;
 }
 
 const SOURCE_INDEX: Record<FurnitureSource, number> = { osm: 0, override: 1, procedural: 2 };
@@ -270,6 +275,8 @@ export class StreetFurniture {
   /** the lamp glass, shared by every lamp, for the night (#99) to light */
   readonly materials: { body: THREE.MeshLambertMaterial; luminaire: THREE.MeshLambertMaterial };
   readonly triangles: number;
+  /** false when the lamp glass came from the caller, which frees it */
+  private readonly ownsLuminaire: boolean;
   /** each cell's placements and the InstancedMeshes that draw them, in the same order */
   private readonly batches: { list: readonly FurniturePlacement[]; meshes: THREE.InstancedMesh[] }[] = [];
   /** where each placement is drawn, built by the first `detach`: only Rapier's world asks, once a prop is knocked */
@@ -288,10 +295,14 @@ export class StreetFurniture {
     }
   >();
 
-  constructor(placements: readonly FurniturePlacement[], { groundAt, debugSources = false }: StreetFurnitureOptions) {
+  constructor(
+    placements: readonly FurniturePlacement[],
+    { groundAt, debugSources = false, luminaire }: StreetFurnitureOptions,
+  ) {
+    this.ownsLuminaire = !luminaire;
     this.materials = {
       body: new THREE.MeshLambertMaterial({ vertexColors: true }),
-      luminaire: new THREE.MeshLambertMaterial({ vertexColors: true }),
+      luminaire: luminaire ?? new THREE.MeshLambertMaterial({ vertexColors: true }),
     };
     // three bounds an InstancedMesh by all its instances: one for the whole world would never be culled
     const byCell = new Map<string, { id: FurnitureModelId; list: FurniturePlacement[] }>();
@@ -424,6 +435,6 @@ export class StreetFurniture {
       mesh.dispose();
     }
     this.materials.body.dispose();
-    this.materials.luminaire.dispose();
+    if (this.ownsLuminaire) this.materials.luminaire.dispose();
   }
 }
