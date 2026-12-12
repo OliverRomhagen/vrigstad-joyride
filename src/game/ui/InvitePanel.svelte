@@ -1,20 +1,22 @@
 <script lang="ts">
-// The multiplayer prototype's panel for swapping codes with a friend (lab: multiplayer, &net=webrtc), in the corner of
-// the game. It shows the swap and calls its steps; the steps and what the panel says are in
-// ../net/invite-swap.svelte.ts.
+// The multiplayer prototype's panel for inviting friends (lab: multiplayer), in the corner of the game: by swapping
+// codes (&net=webrtc), or by sharing the room's link (&net=relay). It shows the state and calls the steps, which are
+// in ../net/invite-swap.svelte.ts and ../net/room-link.svelte.ts.
 import type { Attachment } from 'svelte/attachments';
 import { on } from 'svelte/events';
 import { type InviteSwap, SwapStep } from '../net/invite-swap.svelte';
+import type { RoomLinkShare } from '../net/room-link.svelte';
 
-const { swap }: { swap: InviteSwap } = $props();
+// one or the other, by how the connector's players join
+const { swap, link }: { swap?: InviteSwap; link?: RoomLinkShare } = $props();
 
 let open = $state(false);
 let codeBox: HTMLTextAreaElement | undefined = $state();
+let linkBox: HTMLInputElement | undefined = $state();
 
-const title = $derived(
-  swap.peers ? `Playing with ${swap.peers} ${swap.peers === 1 ? 'friend' : 'friends'}` : 'Playing alone',
-);
-const inviting = $derived(swap.step === SwapStep.INVITING);
+const peers = $derived(swap?.peers ?? link?.peers ?? 0);
+const title = $derived(peers ? `Playing with ${peers} ${peers === 1 ? 'friend' : 'friends'}` : 'Playing alone');
+const inviting = $derived(swap?.step === SwapStep.INVITING);
 
 // typing a code must not drive the car: the game listens for keys on the window
 const keepKeys: Attachment<HTMLElement> = panel => {
@@ -26,7 +28,12 @@ const keepKeys: Attachment<HTMLElement> = panel => {
 
 function copyCode() {
   codeBox?.select();
-  swap.copy();
+  swap?.copy();
+}
+
+function copyLink() {
+  linkBox?.select();
+  link?.copy();
 }
 </script>
 
@@ -35,7 +42,22 @@ function copyCode() {
     <span>{title}</span>
     <button type="button" aria-expanded={open} onclick={() => (open = !open)}>{open ? 'Close' : 'Invite'}</button>
   </div>
-  {#if open}
+  {#if link && (open || link.isError)}
+    <div>
+      {#if open}
+        <p>Send this link to friends to play together:</p>
+        <input id="mp-link" aria-label="Link to the room" readonly value={link.url} bind:this={linkBox}>
+        <div class="row">
+          {#if link.canShare}
+            <button type="button" onclick={link.share}>Share</button>
+          {/if}
+          <button type="button" onclick={copyLink}>Copy link</button>
+        </div>
+        <p id="mp-notice" class="notice">{link.notice}</p>
+      {/if}
+      <p id="mp-status" role="status" class={{ error: link.isError }}>{link.status}</p>
+    </div>
+  {:else if swap && open}
     <div>
       {#if swap.step === SwapStep.IDLE}
         <div class="row">
@@ -120,11 +142,11 @@ button:disabled {
 p {
   margin: 8px 0 4px;
 }
-textarea {
+textarea,
+input {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  height: 64px;
   resize: none;
   font:
     11px / 1.3 ui-monospace,
@@ -155,6 +177,9 @@ textarea {
   button {
     min-height: 44px;
   }
+}
+textarea {
+  height: 64px;
 }
 .error {
   color: #ffb4a8;

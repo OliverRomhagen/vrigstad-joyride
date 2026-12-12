@@ -22,6 +22,9 @@ npm run test:e2e            # Playwright smoke tests against the built pages in 
 npm run data                # rebuild data/vrigstad.json from data/raw/ (Python standard library only); run npm run build after, the data is built into the pages
 npm run data:report         # what the streetscape and street furniture rules infer from data/vrigstad.json (the second half of the coverage reports)
 tools/fetch.sh              # re-download OSM + elevation (rarely needed; hits public APIs)
+npx wrangler dev -c server/relay/wrangler.jsonc --port 8788   # the multiplayer relay on this computer, no account needed;
+                            # the game joins it with ?lab=multiplayer&net=relay&relay=ws://localhost:8788. Add
+                            # --ip 0.0.0.0 for a phone on the home network, with the computer's address in &relay=
 ```
 
 `npm run data` is only byte-exact on Linux x86-64, which is what CI checks the committed `data/vrigstad.json` against: on macOS the last bit of `math.cos` differs and some lines split into different pieces. To commit regenerated data from a Mac, run it in CI's Ubuntu: `docker run --rm --platform linux/amd64 -v "$PWD":/w -w /w ubuntu:24.04 sh -c "apt-get update -qq && apt-get install -y -qq python3 && python3 tools/process.py data/raw data/vrigstad.json"`.
@@ -109,6 +112,23 @@ GitHub issues are the backlog: every bug, idea and piece of work is one issue.
 - Most features still add a line or two to `src/game/main.ts`, where the modules are connected, so expect small conflicts there. Keep changes in their own section of the file where you can.
 - To see whether a branch conflicts with `main`, or with an open PR that may merge first, without touching the worktree or the index: after `git fetch origin`, `git merge-tree --write-tree --name-only --no-messages origin/main <branch>` merges the two. It prints a tree id, then the files that conflict, if any, and exits with 1 when there is a conflict. To compare with an open PR instead, fetch it (`git fetch origin pull/<n>/head`) and pass `FETCH_HEAD` in place of `origin/main`. Before pushing a change to the bottom branch of a stack, compare it with the stack's top branch the same way: it shows what the PRs above will hit when they sync. It doesn't show a name they use that the change removes, which fails their typecheck after the sync, so name those in the PR.
 - Say how you tested in the PR, and be honest about what wasn't tested ("not played by hand on a phone").
+
+### Server code
+
+The game is a static site; the multiplayer relay (`server/relay/`, docs/multiplayer.md "Everyone with one link") is the
+first code that runs on a server, on Cloudflare.
+
+- **Server code lives in `server/`**, a folder per service with its own config and `tsconfig.json`, which
+  `npm run check` typechecks. Its rules' unit tests go in `tests/unit/server/`.
+- **It deploys only from `main`**, through its own workflow (`.github/workflows/relay.yml`), with the token in a GitHub
+  environment. A PR never deploys, from a fork least of all: one relay serves every build, so test a change against
+  `npx wrangler dev` (Commands, above).
+- **What both ends must agree on is written once**, in a plain module under `src/game/` (rules zone, no DOM), which
+  the server imports through `#game/`: the relay's framing, limits and ids are in `src/game/net/relay-protocol.ts`.
+- **An address in the URL that points the game at another server** (`&relay=`) counts only for this computer or the
+  home network, and only such an address travels in a link a player shares: a crafted link naming a server outside
+  would hand it every player who follows the link, and their IP addresses.
+- **The server logs and keeps nothing about players** unless a PR says why and the panel tells them.
 
 ### Lab experiments
 

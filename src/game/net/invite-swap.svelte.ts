@@ -1,7 +1,8 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the steps of swapping codes with a friend, for a
 // connector that joins by codes the players pass each other by hand (the webrtc one). One player makes an invite code,
 // the friend pastes it and gets a reply code, and the first pastes that. The invite panel
-// (src/game/ui/InvitePanel.svelte) shows this state and calls its steps. Page code: it uses the clipboard.
+// (src/game/ui/InvitePanel.svelte) shows this state and calls its steps. Page code: it copies and shares (./share-text.ts).
+import { canShare, copyText, shareText } from './share-text';
 import type { Invites } from './transport';
 
 /** Where the player is in swapping codes with a friend. */
@@ -79,28 +80,14 @@ export class InviteSwap {
     this.say('');
   };
 
-  copy = () => {
-    // no clipboard on a page that isn't https, such as the dev server opened on a phone over the home network
-    if (!navigator.clipboard) return this.say('Select the code and copy it.');
-    navigator.clipboard.writeText(this.code).then(
-      () => this.say('Copied.'),
-      () => this.say('Select the code and copy it.'),
-    );
-  };
+  copy = () => copyText(this.code, 'the code', this.say);
 
-  /** the browser can hand the code to another app, as phones do: the quickest way to a chat */
+  /** the browser can hand the code to another app, as phones do */
   get canShare() {
-    return typeof navigator.share === 'function';
+    return canShare();
   }
 
-  share = () =>
-    navigator.share({ text: this.code }).then(
-      () => this.say(''),
-      // closing the share sheet isn't a failure; anything else falls back to copying
-      (err: unknown) => {
-        if (!(err instanceof DOMException && err.name === 'AbortError')) this.copy();
-      },
-    );
+  share = () => shareText(this.code, 'the code', this.say);
 
   /** the swapped codes didn't become a connection: the swap that waited for it ends, with what to try */
   failed() {
@@ -118,10 +105,10 @@ export class InviteSwap {
     this.say('Connected.');
   }
 
-  private say(text: string, isError = false) {
+  private say = (text: string, isError = false) => {
     this.status = text;
     this.isError = isError;
-  }
+  };
 
   private reset() {
     this.step = SwapStep.IDLE;

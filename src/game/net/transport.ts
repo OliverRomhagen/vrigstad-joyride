@@ -1,6 +1,7 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): what a connector gives the session. A transport
 // only moves messages between the players of one room; it knows nothing of the game. Connectors implement it:
-// tabs-transport.ts (the tabs of one browser) and loopback.ts (in memory, for tests) so far.
+// tabs-transport.ts (the tabs of one browser), webrtc-transport.ts (friends who swap codes), relay-transport.ts (a
+// server passes the messages on) and loopback.ts (in memory, for tests).
 
 /**
  * Joining by codes the players pass each other by hand, for a connector with no server to introduce them. One
@@ -23,6 +24,19 @@ export interface Invites {
   cancel(): void;
 }
 
+/** Joining by a link to the room, for a connector with a server that brings everyone with the link together. */
+export interface RoomLink {
+  /** a line for the player: who can join with the link, and what the server sees */
+  readonly notice: string;
+  /** the address that opens this room, to send to friends */
+  readonly url: string;
+  /**
+   * Calls `tell` once when the connection to the room ends, with why, for the player; at once if it already has. A
+   * player leaving on their own side isn't a loss.
+   */
+  whenLost(tell: (why: string) => void): void;
+}
+
 /** One player's end of a room. The session sets `receive` and `left`; a message that arrives before that is lost. */
 export interface Transport {
   /** this player's id, the same one the others get as `from` */
@@ -40,4 +54,6 @@ export interface Transport {
   close(): void;
   /** set by a connector whose players join by passing codes; the game then shows the panel for it */
   readonly invites?: Invites;
+  /** set by a connector whose players join by a link; the game then shows the panel to share it */
+  readonly roomLink?: RoomLink;
 }

@@ -5,6 +5,10 @@
       "command": "npx",
       "args": ["-y", "@sveltejs/mcp@0.1.31"],
       "env": {}
+    },
+    "cloudflare": {
+      "type": "http",
+      "url": "https://mcp.cloudflare.com/mcp"
     }
   }
 }
