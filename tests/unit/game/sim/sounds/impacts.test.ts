@@ -56,12 +56,14 @@ describe('the impact recipe', () => {
     expect(low).toBeGreaterThan(high);
   });
 
-  it('crumples a car in bursts under a short ring that never settles into one note', () => {
+  it('crumples a car in bursts under the panel’s clang, its tones rolled together', () => {
     const { modules } = IMPACTS[IMPACT.CAR];
-    for (const part of [PART.CRUMPLE_B, PART.CRACK_GATE, PART.DEBRIS_SCATTER]) expect(modules[part]).toBeDefined();
+    for (const part of [PART.CRUMPLE_B, PART.CRACK_GATE, PART.DEBRIS_SCATTER, PART.CLANG_4])
+      expect(modules[part]).toBeDefined();
     expect(modules[PART.RATTLE_LEVEL]).toBeUndefined(); // the debris in its place
-    expect(toneGroups(IMPACT.CAR)).toEqual([undefined, undefined]); // each tone rolled on its own
-    for (const releaseS of releases(IMPACT.CAR)) expect(releaseS).toBeLessThanOrEqual(0.1); // longer is a pot lid
+    expect(new Set(toneGroups(IMPACT.CAR)).size).toBe(1);
+    const [low, high] = releases(IMPACT.CAR);
+    expect(low).toBeGreaterThan(high);
   });
 });
 
