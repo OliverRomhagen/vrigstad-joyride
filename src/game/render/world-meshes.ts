@@ -531,16 +531,19 @@ export function addBuildings(
           if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
           else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
           skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
-          if (litWindows) {
-            // a pane over the glass of each window, lit or not as the house's hash rolls it (the frames below go further out)
+          if (litWindows || windowFramesM) {
+            // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
             const tw = run.tile,
-              th = (yt - yb) / rows;
+              th = (yt - yb) / rows,
+              facing = Math.atan2(ox, oz);
             for (let k = 0; k < nwin; k++)
               for (let r = 0; r < rows; r++) {
-                const along = run.start + (k + 0.5) * tw;
-                litWindows.add(
+                const along = run.start + (k + 0.5) * tw,
+                  y = yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th;
+                // a pane over the glass of each window, lit or not as the house's hash rolls it (the frames go further out)
+                litWindows?.add(
                   a.x + ux * along + ox * LIT_PANE_OUT_M,
-                  yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
+                  y,
                   a.z + uz * along + oz * LIT_PANE_OUT_M,
                   ux,
                   uz,
@@ -549,24 +552,15 @@ export function addBuildings(
                   shape.centre,
                   windowNo++,
                 );
-              }
-          }
-          if (windowFramesM) {
-            // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
-            const tw = run.tile,
-              th = (yt - yb) / rows,
-              facing = Math.atan2(ox, oz);
-            for (let k = 0; k < nwin; k++)
-              for (let r = 0; r < rows; r++) {
-                const along = run.start + (k + 0.5) * tw;
-                frames.push(
-                  a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
-                  yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
-                  a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
-                  facing,
-                  (tw * WINDOW_W_M) / WIN_W,
-                  (th * WINDOW_H_M) / STOREY,
-                );
+                if (windowFramesM)
+                  frames.push(
+                    a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
+                    y,
+                    a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
+                    facing,
+                    (tw * WINDOW_W_M) / WIN_W,
+                    (th * WINDOW_H_M) / STOREY,
+                  );
               }
           }
         }
