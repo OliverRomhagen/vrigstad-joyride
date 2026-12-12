@@ -3,7 +3,15 @@
 // Moved from src/game/main.ts (#177); main.ts calls these in the same order as before, since the house colours roll rnd().
 import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
-import { DOOR_FRAME_W_M, DOOR_W_M, doorAlong, frontWall, nearestStreetPoint, STOOP_W_M } from '#world/building-doors';
+import {
+  DOOR_FRAME_W_M,
+  DOOR_W_M,
+  doorAlong,
+  frontWall,
+  nearestStreetPoint,
+  STOOP_W_M,
+  WINDOW_W_M,
+} from '#world/building-doors';
 import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '#world/buildings';
 import { ChunkMap } from '#world/chunks';
 import { Surface, type WorldBounds, type WorldData } from '#world/data';
@@ -18,6 +26,7 @@ import { TerrainMesh } from '#world/mesh/terrain';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterSurface } from '#world/mesh/water-surface';
 import { pointInPolygon as inPoly } from '#world/polygon';
+import { hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 import type { ShoreLayout } from '#world/shore';
 import type { StreetscapeLayout } from '#world/streetscape';
@@ -177,10 +186,9 @@ export function addBridges(scene: THREE.Scene, bridges: BridgeIndex, heightfield
 // walls of gabled roofs, ending in a white fascia board, a white board under flat roofs, and a chimney on gabled roofs
 const WIN_W = WINDOW_TILE_M,
   STOREY = 2.8; // window spacing and storey height (m)
-// the painted window, which the 3D frames (render/window-frames.ts) are placed over: its frame's width, how far out
+// the painted window (its width is WINDOW_W_M in world/building-doors.ts), which the 3D frames (render/window-frames.ts) are placed over: its frame's width, how far out
 // from the walls the skin it's painted on stands, its height and how high its sill is up a storey (m)
-const WINDOW_W_M = 1,
-  WINDOW_SKIN_OUT_M = 0.04;
+const WINDOW_SKIN_OUT_M = 0.04;
 export const WINDOW_H_M = 1.25,
   WINDOW_SILL_M = 0.9;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
@@ -493,7 +501,7 @@ export function addBuildings(
       };
       const seamStarts = boarded(shape) ? boardStarts(ring) : null;
       // the wall with the front door, and a roll for where on it and what colour, from where the house stands, not rnd()
-      const roll = Math.abs(Math.sin(shape.centre.x * 12.9898 + shape.centre.z * 78.233) * 43758.5453) % 1,
+      const roll = hashInts(Math.round(shape.centre.x * 10), Math.round(shape.centre.z * 10)),
         // a wall counts only where a door fits: tall enough under its eave, and a spot for it between the windows
         doorFits = (i: number, len: number) =>
           Math.min(yAt(ring[i]), yAt(ring[(i + 1) % m])) - (hi + PLINTH_TOP_M) > DOOR_H_M + 0.3 &&

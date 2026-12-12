@@ -14,8 +14,9 @@ export const STOOP_W_M = 1.6;
 const DOOR_WALL_MIN_M = DOOR_FRAME_W_M + 0.4;
 /** a wall counts as facing the street when its outward normal and the way to the street's nearest point have a dot product above this */
 const FACING_MIN = 0.3;
-/** half the width of a window (m): as WINDOW_W_M in the render code, which the world code can't import */
-const WINDOW_HALF_W_M = 0.5;
+/** the painted window's frame width (m); the render code draws it, and a door keeps clear of half of it */
+export const WINDOW_W_M = 1;
+const WINDOW_HALF_W_M = WINDOW_W_M / 2;
 
 interface Pt {
   x: number;
