@@ -4,7 +4,7 @@ import { clamp, wrap } from '#world/math';
 import type { RoadNetwork } from '#world/roads';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
-import { wrecked } from './health';
+import { RUN_OVER_MIN_MS, wrecked } from './health';
 
 export const MAX_STARS = 3; // one police car per star
 const SPAWN_MIN_M = 200,
@@ -17,7 +17,7 @@ export const EVADE_DIST_M = 170,
 export const EVADE_SHOW_S = 2;
 const BUST_DIST_M = 7.5,
   BUST_SPEED_MS = 2.5,
-  BUST_S = 1.6; // a police car this close while you're this slow for this long (s) gets you Gripen!
+  BUST_S = 1.6; // a police car this close for this long (s) gets you Gripen!, when you're this slow (m/s) or on foot (#676: running never gets you caught otherwise)
 // chasing: full throttle when you're within FULL_ANGLE of straight ahead, stop next to you, back out after being stuck
 const FULL_ANGLE = 1.1,
   TURN_THROTTLE = 0.45,
@@ -25,7 +25,9 @@ const FULL_ANGLE = 1.1,
 const STOP_M = 9,
   STUCK_MS = 0.8,
   STUCK_S = 1.1,
-  REVERSE_S = 1.3; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s)
+  REVERSE_S = 1.3,
+  FOOT_MARGIN_MS = 0.5,
+  FOOT_CONTACT_M = 3; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s); on foot the car stays this far (m/s) under the run-over speed in the last FOOT_CONTACT_M (m) before contact, and closes in at full speed before that
 
 type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
@@ -124,14 +126,14 @@ export class Wanted {
 
   /** One frame: tops up the police to one working car per star (a wreck is out of the chase), chases `target` (you, or the car you drive) and decides whether you got away or got caught.
    *  Returns whether you were wanted at the start of the frame. */
-  update(dt: number, target: Point, speed: number): boolean {
+  update(dt: number, target: Point, speed: number, onFoot = false): boolean {
     let live = 0;
     for (const p of this.police) if (!wrecked(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
     if (this.stars <= 0) return false;
     let md = 1e9;
     for (const p of this.police) {
-      const d = this.chase(p, dt, target, speed);
+      const d = this.chase(p, dt, target, speed, onFoot);
       if (!wrecked(p)) md = Math.min(md, d);
     }
     if (md > EVADE_DIST_M) {
@@ -149,7 +151,7 @@ export class Wanted {
         this.clear();
         this.g.toast('The police gave up. The coast is clear.');
       }
-    } else if (!this.g.god && md < BUST_DIST_M && speed < BUST_SPEED_MS) {
+    } else if (!this.g.god && md < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
       this.bust += dt;
       if (this.bust > BUST_S) {
         const n = this.stars;
@@ -175,7 +177,7 @@ export class Wanted {
   }
 
   /** Drives one police car towards the target, moving at `tv` (m/s); returns its distance from the target (m). */
-  private chase(c: PoliceCar, dt: number, T: Point, tv: number) {
+  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean) {
     const dx = T.x - c.x,
       dz = T.z - c.z,
       d = Math.hypot(dx, dz);
@@ -187,16 +189,22 @@ export class Wanted {
     let thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE,
       steer = clamp(diff * STEER_GAIN, -1, 1),
       brake = false;
-    if (d < STOP_M) {
-      thr = 0;
+    if (onFoot) {
+      // it closes in at full speed, then holds under the run-over limit for the last metres, so the bust lands without a hit
+      if (d < FOOT_CONTACT_M) {
+        brake = c.v > RUN_OVER_MIN_MS - FOOT_MARGIN_MS;
+        if (brake) thr = 0;
+      }
+    } else if (d < STOP_M) {
       brake = c.v > Math.max(1, tv);
+      thr = 0;
     }
     if (c.rev > 0) {
       c.rev -= dt;
       thr = -1;
       steer = c.revSteer;
       brake = false;
-    } else if (Math.abs(c.v) < STUCK_MS && d > STOP_M) {
+    } else if (Math.abs(c.v) < STUCK_MS && d > (onFoot ? BUST_DIST_M : STOP_M)) {
       c.stuck += dt;
       if (c.stuck > STUCK_S) {
         c.stuck = 0;
