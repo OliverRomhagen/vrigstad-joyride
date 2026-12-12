@@ -535,10 +535,10 @@ const CAR_CRASH = {
     level: { from: 0.2, to: 0.65 },
   },
   debris: { depth: { from: 0.005, to: 0.3, curve: CURVE.EXPONENTIAL } },
-  // louder than the door and the tyres; under the engine you drive and the siren
+  // louder than the door and the tyres; under the engine you drive and the siren. At -6 dB it was too loud in play
   mix: {
     bus: BUS.EFFECTS,
-    gainDb: -6,
+    gainDb: -10,
     positional: true,
     referenceM: 8,
     maxM: 100,
