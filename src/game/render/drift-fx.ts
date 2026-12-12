@@ -7,6 +7,9 @@ import type { Pose } from './smoothing';
 
 const SKID_N = 600,
   SKID_STEP_M = 0.6; // skid marks kept (the oldest goes first); length of one mark (m)
+const SMOKE_N = 48, // puffs in the pool (the oldest goes first)
+  SMOKE_LIFE_S = 1.2, // how long a puff hangs about (s)
+  SMOKE_RATE = 0.35; // chance per frame, per rear wheel, while sliding: a frame-rate-bound knob, fine for a puff stream
 const SPARK_COLS = [col(0xfff2c0), col(0x4aa8ff), col(0xff8a1f)];
 const _sp = new THREE.Vector3(),
   _sq = new THREE.Quaternion(),
@@ -35,7 +38,32 @@ export interface DriftFxDeps {
   turboAt: readonly number[]; // s of sliding for a blue / an orange spark
 }
 
-/** The sparks, boost flame and skid marks of the car the player drives. */
+// a soft white disc for the tyre smoke
+function smokeTexture() {
+  const cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = cv.height = 64;
+  const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(cv);
+}
+
+/** One tyre-smoke puff: where and when it started, and how it drifts from there. */
+interface Puff {
+  sprite: THREE.Sprite;
+  t0: number; // s when it started
+  life: number; // s
+  x0: number;
+  y0: number;
+  z0: number;
+  vx: number; // m/s
+  vz: number;
+}
+
+/** The sparks, boost flame, skid marks and tyre smoke of the car the player drives. */
 export class DriftFx {
   private readonly g: DriftFxDeps;
   private readonly rnd = makeRnd(4242); // own stream: the flicker rolls every frame
@@ -45,11 +73,28 @@ export class DriftFx {
   private readonly skids: THREE.InstancedMesh;
   private readonly skidLast: ({ x: number; z: number } | null)[] = [null, null];
   private skidI = 0;
+  private readonly smoke: Puff[] = [];
+  private smokeI = 0;
 
   constructor(g: DriftFxDeps) {
     this.g = g;
     const { scene } = g,
-      sparkGeo = new THREE.OctahedronGeometry(0.22);
+      sparkGeo = new THREE.OctahedronGeometry(0.22),
+      puffTex = smokeTexture();
+    for (let i = 0; i < SMOKE_N; i++) {
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: puffTex,
+          color: col(0xd8d4c8),
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        }),
+      );
+      sprite.visible = false;
+      scene.add(sprite);
+      this.smoke.push({ sprite, t0: 0, life: 1, x0: 0, y0: 0, z0: 0, vx: 0, vz: 0 });
+    }
     this.sparks = [0, 1].map(() => {
       const m = new THREE.Mesh(sparkGeo, this.sparkMat);
       m.visible = false;
@@ -142,5 +187,37 @@ export class DriftFx {
       flame.rotation.set(0, -p!.h, 0);
       flame.scale.set(1, 1, 0.7 + rnd() * 0.8);
     } // the cone's tip is local +Z, which -h turns to the car's rear
+    // tyre smoke: while the rear wheels are sliding, a few puffs off each one, which spread out, rise and fade
+    if (c && c.drift !== 0 && !c.wet)
+      for (let w = 0; w < 2; w++) if (rnd() < SMOKE_RATE) this.puff(w ? 0.8 : -0.8, p!, back, fx, fz);
+    this.moveSmoke(performance.now() / 1000);
+  }
+
+  private puff(side: number, p: Readonly<Pose>, back: number, fx: number, fz: number) {
+    const puff = this.smoke[this.smokeI];
+    this.smokeI = (this.smokeI + 1) % SMOKE_N;
+    puff.x0 = p.x - fx * back - fz * side;
+    puff.z0 = p.z - fz * back + fx * side;
+    puff.y0 = this.g.groundAt(puff.x0, puff.z0) + 0.2;
+    puff.vx = (this.rnd() - 0.5) * 0.8;
+    puff.vz = (this.rnd() - 0.5) * 0.8;
+    puff.t0 = performance.now() / 1000;
+    puff.life = SMOKE_LIFE_S * (0.8 + this.rnd() * 0.4);
+    puff.sprite.visible = true;
+  }
+
+  private moveSmoke(now: number) {
+    for (const puff of this.smoke) {
+      if (!puff.sprite.visible) continue;
+      const a = now - puff.t0,
+        k = a / puff.life;
+      if (k >= 1) {
+        puff.sprite.visible = false;
+        continue;
+      }
+      puff.sprite.position.set(puff.x0 + puff.vx * a, puff.y0 + 0.5 * a, puff.z0 + puff.vz * a);
+      puff.sprite.scale.setScalar(0.4 + k * 1.8);
+      puff.sprite.material.opacity = (1 - k) * 0.45;
+    }
   }
 }

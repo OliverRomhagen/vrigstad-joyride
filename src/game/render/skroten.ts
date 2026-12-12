@@ -17,6 +17,7 @@ import {
   PROP_SIZE,
   RAMP_M,
   SALE_SIGN_W_M,
+  WORKSHOP_DOOR,
   type Workshop,
   type WorkshopProp,
   YARD,
@@ -100,11 +101,15 @@ export interface SkrotenMeshDeps {
    * (OWNER_UV) when left out. The wiki's garage stands him right by the ring, where a window of any shape shows him.
    */
   ownerUV?: { u: number; v: number };
+  /** How dark it is outside, 0 by day to 1 at night (main.ts's `dark`): the neon sign lights up with it. */
+  nightLevel?: () => number;
 }
 
 /** The yard and Plåt-Pelle; `update` turns him towards you. */
 export class SkrotenMeshes {
   private readonly owner: Person;
+  private readonly nightLevel: () => number;
+  private neon: ((night: number, t: number) => void) | null = null;
   private readonly leaf = new THREE.Group(); // the gate's, as it stands when shut
   private leafDropM = 0; // how much lower the ground lies where the leaf stands open than where it stands shut
   private ownerH = 0;
@@ -358,6 +363,11 @@ export class SkrotenMeshes {
           o.castShadow = false;
         });
     scene.add(...built);
+    this.nightLevel = g.nightLevel ?? (() => 0);
+    if (layout.workshop) {
+      oilStains(scene, heightAt, layout.workshop);
+      this.neon = neonSign(scene, layout.workshop);
+    }
 
     const owner = platPelle();
     const { u, v } = g.ownerUV ?? OWNER_UV;
@@ -419,6 +429,7 @@ export class SkrotenMeshes {
     this.leaf.visible = closedShare > 0;
     this.leaf.position.x = -2 * YARD.gateHalf * (1 - closedShare);
     this.leaf.position.y = -this.leafDropM * (1 - closedShare); // the ground slopes evenly along the fence
+    this.neon?.(this.nightLevel(), performance.now() / 1000);
     const fromMiddle = Math.hypot(you.x - this.middle.x, you.z - this.middle.z);
     if (this.loadNear && fromMiddle < CAR_LOAD_M) {
       this.loadNear();
@@ -438,6 +449,80 @@ export class SkrotenMeshes {
     this.ownerH += d * Math.min(1, dt * OWNER_TURN_K);
     n.rotation.y = -this.ownerH;
   }
+}
+
+// dark oil on the workshop's floor: a few soft pools, spread by their own stream and kept inside the hall (the floor's outline)
+function oilStains(scene: THREE.Scene, heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
+  const rnd = makeRnd(313),
+    cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = cv.height = 128;
+  for (const [x, y, r] of [
+    [64, 64, 52],
+    [46, 70, 30],
+    [84, 56, 28],
+  ]) {
+    const g = c.createRadialGradient(x, y, r * 0.2, x, y, r);
+    g.addColorStop(0, 'rgba(12,12,14,0.8)');
+    g.addColorStop(1, 'rgba(12,12,14,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  const mat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(cv),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    }),
+    { x0, x1, z0, z1 } = ws.bounds;
+  for (let placed = 0, tries = 0; placed < 4 && tries < 80; tries++) {
+    const x = x0 + (x1 - x0) * rnd(),
+      z = z0 + (z1 - z0) * rnd(),
+      y = floorAt(ws, x, z, heightAt);
+    if (y === null) continue;
+    const s = 0.9 + rnd() * 1.2,
+      m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y + 0.01, z);
+    scene.add(m);
+    placed++;
+  }
+}
+
+// a neon sign over the workshop's door, its tubes pink. By day it is dim; at night it lights, and now and then a tube buzzes. The
+// returned function sets it from the night (0–1) and the time (s).
+function neonSign(scene: THREE.Scene, ws: Workshop) {
+  const cv = document.createElement('canvas'),
+    c = cv.getContext('2d')!;
+  cv.width = 512;
+  cv.height = 128;
+  c.font = 'bold 84px sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.shadowColor = '#ff5fa2';
+  c.shadowBlur = 18;
+  c.fillStyle = '#ffd0e6';
+  c.fillText('VERKSTAN', 256, 66);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }),
+    { doorWall: w, doorFrom, doorTo } = ws,
+    mid = (doorFrom + doorTo) / 2,
+    x = w.x0 + w.ux * mid,
+    z = w.z0 + w.uz * mid,
+    y = floorLevel(ws, x, z) + WORKSHOP_DOOR.h + 0.7,
+    sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), mat);
+  sign.position.set(x + w.nx * 0.12, y, z + w.nz * 0.12); // just outside the wall, facing out to the yard
+  sign.lookAt(sign.position.x + w.nx, y, sign.position.z + w.nz);
+  scene.add(sign);
+  return (night: number, t: number) => {
+    const buzz = night > 0.5 && Math.sin(t * 17) * Math.sin(t * 5.3) > 0.85 ? 0.35 : 1;
+    mat.color.setScalar((0.2 + 0.8 * night) * buzz);
+  };
 }
 
 // the gate's leaf, shut: sheets of steel between two rails, each on the ground under it
@@ -649,6 +734,21 @@ function propParts(p: WorkshopProp): BoxPart[] {
     for (const y of [0.2, 1.1]) {
       parts.push([w, 0.05, d, 0, y, 0, '#5a5d5f']);
       for (let x = -w / 2 + 0.35; x < w / 2 - 0.2; x += 0.28) parts.push([0.22, 0.62, 0.62, x, y + 0.34, 0, '#1c1c1c']);
+    }
+    return parts;
+  }
+  if (p.kind === 'drum')
+    return [
+      [w, h, d, 0, h / 2, 0, '#2d5a8c'], // a blue drum, boxed: BoxPart is all we draw with
+      [w + 0.02, 0.08, d + 0.02, 0, h * 0.7, 0, '#1f3f63'], // its rolled band
+      [w * 0.45, 0.02, d * 0.45, 0, h + 0.01, 0, '#1a1a1a'], // its lid, dark with grime
+    ];
+  if (p.kind === 'stack') {
+    // four tyres, each a dark ring with a lighter hub, one on another
+    const parts: BoxPart[] = [];
+    for (let i = 0; i < 4; i++) {
+      const y = i * 0.25;
+      parts.push([w, 0.22, d, 0, y + 0.11, 0, '#17171a'], [w * 0.5, 0.23, d * 0.5, 0, y + 0.115, 0, '#4a4a4f']);
     }
     return parts;
   }

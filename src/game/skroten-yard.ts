@@ -147,6 +147,8 @@ export const PROP_SIZE = {
   shelf: { w: 2.4, d: 0.6, h: 2.2 },
   rack: { w: 3.5, d: 0.7, h: 1.8 },
   post: { w: 0.35, d: 0.35, h: 3.2 },
+  drum: { w: 0.6, d: 0.6, h: 0.9 }, // an oil drum
+  stack: { w: 0.75, d: 0.75, h: 1.0 }, // a stack of tyres
 } as const;
 /** A ramp from the workshop's door down to the yard, this long (m). */
 export const RAMP_M = 2.5;
@@ -550,6 +552,8 @@ export function yardLayout(
         prop('shelf', deep * 0.6, side),
         prop('shelf', deep * 0.82, side),
         prop('rack', deep * 0.7, -side), // tyres along the other side
+        prop('stack', deep * 0.4, -side), // a loose stack of tyres short of the rack
+        prop('drum', back, -side, true), // an oil drum in the back corner beyond the rack
         post(-1),
         post(1),
       ];

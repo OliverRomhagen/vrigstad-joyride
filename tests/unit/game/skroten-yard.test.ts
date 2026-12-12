@@ -374,4 +374,14 @@ describe('Skroten yard', () => {
     expect(broken[0]!.tilt).not.toBe(0);
     expect(Math.hypot(y.looseWheel!.u - broken[0]!.u, y.looseWheel!.v - broken[0]!.v)).toBeLessThan(3.5);
   });
+
+  it('stands an oil drum and a stack of tyres inside the workshop, against its walls', () => {
+    const ws = yardLayout(FOOTPRINTS).workshop!;
+    const dressing = ws.props.filter(p => p.kind === 'drum' || p.kind === 'stack');
+    expect(dressing.map(p => p.kind).sort()).toEqual(['drum', 'stack']);
+    for (const p of dressing) {
+      const { x, z } = yardToWorld(p.u, p.v);
+      expect(pointInPolygon(ws.outline as number[], x, z)).toBe(true);
+    }
+  });
 });
