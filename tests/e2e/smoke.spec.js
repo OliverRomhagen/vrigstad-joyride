@@ -203,6 +203,10 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).car).toBe('crosser');
+    // it wears the Husqvarna's model, not the procedural bike
+    await expect
+      .poll(async () => (await state(page)).activeVehicle, { timeout: 60000 })
+      .toMatchObject({ id: 'husqvarna-250cr', detailed: true });
     await page.screenshot({ path: testInfo.outputPath('game-motocross.png') });
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).inCar).toBe(false);

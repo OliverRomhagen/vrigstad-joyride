@@ -225,6 +225,24 @@ export const VEHICLES = [
     lamps: { head: [], rear: [] }, // one baked mesh with one material: no lamp of its own to light
     police: false,
   },
+  {
+    id: 'husqvarna-250cr',
+    spokenName: 'crossen',
+    name: 'Husqvarna 250 CR 1983',
+    archetype: 'crosser',
+    url: 'media/vehicles/husqvarna-250cr.glb',
+    // a car's four wheel nodes: the bike's wheels are wheel_fl and wheel_rl, and the right pair are empty nodes on the
+    // same hubs. Rims of 21 and 18 in with 3.00 and 4.25 in tyres, from the brochure (tools/blender/husqvarna-250cr.py)
+    radius: 0.3365,
+    frontRadius: 0.3429,
+    wheelbase: 1.48,
+    rearAxle: 0.74,
+    length: 2.184,
+    width: 0.84, // across the handlebar
+    bakedPaint: true, // the brochure's livery is modelled, part by part: it isn't one paint to respray
+    lamps: { head: [], rear: [] }, // a crosser has no lights (hasLamps)
+    police: false,
+  },
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
@@ -247,6 +265,7 @@ export const VEHICLE_VARIANTS: Readonly<Partial<Record<CarType, readonly (readon
   epa: [['duett-epa', 1]],
   polis: [['xc70-police', 1]],
   traktor: [['jd6820', 1]],
+  crosser: [['husqvarna-250cr', 1]],
 };
 // roll is in [0, 1); a type without a model would get none and keep the procedural mesh.
 export function pickVariant(type: CarType, roll: number): VehicleId | undefined {
