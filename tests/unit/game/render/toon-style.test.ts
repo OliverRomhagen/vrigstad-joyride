@@ -740,6 +740,32 @@ test('with the ink pass, nothing is baked on a frame the pass does not draw, and
   expect(flat.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
 });
 
+test('with the ink pass, a mesh inked after another mesh baked their shared geometry has its shader built again', () => {
+  // already non-indexed, so the bake adds the edges without changing the attributes a shader built before it reads
+  const shared = new THREE.BoxGeometry().toNonIndexed(),
+    scene = new THREE.Scene(),
+    first = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
+    later = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
+    { style } = screenInkStyle({ render: () => {} });
+  first.userData[INK_FLAG] = true;
+  scene.add(first, later);
+  style.render(scene, camera); // first bakes the geometry; later is drawn without ink
+  expect(shared.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+  const version = later.material.version;
+  later.userData[INK_FLAG] = true;
+  style.render(scene, camera);
+  expect(later.material.version).toBeGreaterThan(version);
+  style.render(scene, camera); // once, not every frame
+  expect(later.material.version).toBe(version + 1);
+
+  // a mesh inked from its first frame on a baked geometry has no shader built without the edges
+  const fresh = new THREE.Mesh(shared, new THREE.MeshLambertMaterial());
+  fresh.userData[INK_FLAG] = true;
+  scene.add(fresh);
+  style.render(scene, camera);
+  expect(fresh.material.version).toBe(0);
+});
+
 test('with the ink pass, the frame is drawn through it, and by the renderer while outlines are off', () => {
   const scene = new THREE.Scene(),
     renderer = { render: vi.fn() },

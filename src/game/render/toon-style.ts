@@ -201,21 +201,34 @@ export class ToonStyle {
         this.inkKinds.set(object, kind);
       }
     }
+    // a mesh that had no ink until now and whose geometry another mesh already baked: its shader may have been built
+    // without the edges, before they were there (undefined, never marked, has no shader yet)
+    const inkedOntoBaked =
+      object.userData[INK_KIND_KEY] === InkKind.NONE &&
+      kind !== InkKind.NONE &&
+      (object as THREE.Mesh).geometry.hasAttribute(INK_EDGE_ATTRIBUTE);
     object.userData[INK_KIND_KEY] = kind;
-    if (kind !== InkKind.NONE && this.drawsScreenInk) {
+    if (inkedOntoBaked) this.rebuildShaders((object as THREE.Mesh).material);
+    else if (kind !== InkKind.NONE && this.drawsScreenInk) {
       const { geometry, material } = object as THREE.Mesh;
       if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || this.unbakeableInk.has(geometry)) return;
       if (!bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })) {
         this.unbakeableInk.add(geometry);
         return;
       }
-      // a geometry that was already non-indexed keeps the attributes its shader reads, so three wouldn't build the
-      // shader again to read the new one; a new version makes it compare the cache key, which now holds the edges
-      for (const m of Array.isArray(material) ? material : [material]) {
-        m.needsUpdate = true;
-        const toon = this.toons.get(m);
-        if (toon) toon.needsUpdate = true;
-      }
+      this.rebuildShaders(material);
+    }
+  }
+  /**
+   * Has three build the shaders of a mesh's materials and their toon copies again, to read the ink edges now baked into
+   * its geometry: a geometry that was already non-indexed keeps the attributes its shader reads, so three wouldn't build
+   * it again by itself; a new version makes it compare the cache key, which now holds the edges.
+   */
+  private rebuildShaders(material: MeshMaterial) {
+    for (const m of Array.isArray(material) ? material : [material]) {
+      m.needsUpdate = true;
+      const toon = this.toons.get(m);
+      if (toon) toon.needsUpdate = true;
     }
   }
   /** A small thing, whose ink is drawn only near the camera: under INK_SMALL_M across as drawn, and not marked as a piece of something bigger */
