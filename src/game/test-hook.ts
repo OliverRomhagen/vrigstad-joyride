@@ -40,6 +40,12 @@ export interface TestHookDeps {
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // ?lab=pickadoll once its code runs: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
+  readonly sound: {
+    readonly context: string;
+    readonly voices: number;
+    readonly started: number;
+    readonly walls: { readonly leftM: number; readonly rightM: number };
+  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), and the nearest house on each side that sound comes back off (Infinity with none in range)
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;
@@ -102,6 +108,8 @@ export interface TestHookDeps {
     readonly glow: number;
     readonly windows: number; // windows with a light on (render/lit-windows.ts)
     readonly windowCones: number; // and the cones of light they throw on the ground outside (render/window-spill.ts)
+    readonly beams: { readonly front: number; readonly rear: number }; // the beams and pools on the road (render/car-beams.ts)
+    readonly headlight: boolean; // the real light on the player's car is on (render/car-headlight.ts)
     readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
   }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps (render/street-lights.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
@@ -260,6 +268,7 @@ export function installTestHook(g: TestHookDeps) {
         lab: g.labs,
         cockpit: g.cockpit,
         styled: g.styled,
+        sound: g.sound,
         ragdolls: g.ragdolls,
         rapier: g.rapier && {
           loadMs: Math.round(g.rapier.loadMs),
@@ -333,6 +342,8 @@ export function installTestHook(g: TestHookDeps) {
           glow: g.lights.glow,
           windows: g.lights.windows,
           windowCones: g.lights.windowCones,
+          beams: { front: g.lights.beams.front, rear: g.lights.beams.rear },
+          headlight: g.lights.headlight,
           street: {
             lit: g.lights.street.lit,
             total: g.lights.street.total,
