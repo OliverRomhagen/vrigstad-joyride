@@ -138,7 +138,7 @@ export class GameLoop {
   private pruneT = 0;
   private blinkT = 0;
   private laterLines: string[] = [];
-  private lastDrawn = -Infinity; // when the last frame that ran was drawn (ms): a frame-rate cap measures from it
+  private nextDraw = -Infinity; // when the next frame is due under a frame-rate cap (ms): a deadline that advances by the interval, so a 75 Hz screen averages 30 fps
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private readonly stepUpdates: ((dt: number) => void)[] = [];
@@ -260,8 +260,14 @@ export class GameLoop {
     requestAnimationFrame(this.frame);
     // a frame the cap skips leaves `last` alone, so the next one runs all the time that passed: the game keeps its speed
     // and only the drawing is halved. A little under the interval, as a screen's frames never come at an exact multiple
-    if (this.capFps > 0 && !game.paused && now - this.lastDrawn < 1000 / this.capFps - CAP_SLACK_MS) return;
-    this.lastDrawn = now;
+    if (this.capFps > 0 && !game.paused) {
+      const interval = 1000 / this.capFps;
+      if (now < this.nextDraw - CAP_SLACK_MS) return;
+      // advance the deadline by the interval, not from this frame, so frames that come late average out; after a stall
+      // (more than an interval behind) start over rather than draw in a burst to catch up
+      const due = this.nextDraw + interval;
+      this.nextDraw = due >= now ? due : now + interval;
+    } else this.nextDraw = -Infinity;
     const workStart = performance.now(),
       frameS = (now - this.last) / 1000,
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
