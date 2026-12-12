@@ -17,7 +17,7 @@ export const INK_NO_FEET_FLAG = 'toonInkNoFeet';
  */
 export const INK_ANY_DISTANCE_FLAG = 'toonInkAnyDistance';
 
-// For the ink drawn in one pass over the screen (ink-pass.ts, ?lab=ink-pass): here, so the toon style writes them
+// For the ink drawn in one pass over the screen (ink-pass.ts): here, so the toon style writes them
 // without importing the pass, which needs three's WebGPU build
 /**
  * The key a drawn object's userData carries for this pass, which the toon style writes on every object it walks each
@@ -33,8 +33,14 @@ export const InkKind = { NONE: 0, SMALL: 0.5, ANY_DISTANCE: 1 } as const;
 export type InkKind = (typeof InkKind)[keyof typeof InkKind];
 /**
  * The key a drawn object's userData carries for whether it covers what's behind it (1) or is seen through (0: glass,
- * glows, sparks). One that's seen through leaves the normals and the mask under it as they were, so it cuts no hole in
- * a line behind it: the two targets blend by its 0 as their alpha. An opaque material doesn't blend at all, so it
- * writes them whole; a cut-out (a splat) is opaque, and lies flat on what it's stuck to, so it makes no edge.
+ * glows, sparks). One that's seen through leaves the mask under it as it was, so it cuts no hole in a line behind
+ * it: the mask blends by its 0 as its alpha. An opaque material doesn't blend at all, so it writes the mask whole; a cut-out (a splat) is opaque, and lies flat on what it's stuck to, so it makes no edge.
  */
 export const INK_COVERS_KEY = 'inkPassCovers';
+/**
+ * The attribute an inked mesh's geometry carries for the ink pass (bakeInkEdges in ink-edges.ts): per corner, what
+ * blends into how near the nearest of its triangle's ink edges is, so the pass draws the same creases and open edges
+ * as the per-mesh lines, and in the fourth byte which of those edges are open, which the pass draws twice as wide, as
+ * no second face draws their other half. The toon style bakes it into each inked geometry the first time it's drawn.
+ */
+export const INK_EDGE_ATTRIBUTE = 'inkEdge';

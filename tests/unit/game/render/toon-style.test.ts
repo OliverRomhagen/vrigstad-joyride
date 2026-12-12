@@ -5,6 +5,7 @@ import { HOUSE_FRAMES_MATERIAL, HOUSE_SHELLS_MATERIAL } from '#game/render/house
 import {
   INK_ANY_DISTANCE_FLAG,
   INK_COVERS_KEY,
+  INK_EDGE_ATTRIBUTE,
   INK_FLAG,
   INK_KIND_KEY,
   INK_NO_FEET_FLAG,
@@ -303,50 +304,6 @@ test('ink lines stay on far-off parts of a mesh, and are pulled towards the came
   expect(shader.vertexShader.indexOf('mvPosition.xyz *=')).toBeGreaterThan(
     shader.vertexShader.indexOf('<project_vertex>'),
   );
-});
-
-test('with a port for the ink (the WebGPU renderer), every line is drawn with it, and Outlines still switch it', () => {
-  const scene = new THREE.Scene(),
-    crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial());
-  crate.userData[INK_FLAG] = true;
-  scene.add(crate);
-  const port = new THREE.LineBasicMaterial(),
-    glslFreed = vi.fn(),
-    style = new ToonStyle(
-      { render: () => {} },
-      {
-        portInk: glsl => {
-          glsl.addEventListener('dispose', glslFreed);
-          return port;
-        },
-      },
-    );
-  style.render(scene, camera);
-  expect((crate.children[0] as THREE.LineSegments).material).toBe(port);
-  expect(glslFreed).toHaveBeenCalledOnce();
-  style.ink = false;
-  expect(port.visible).toBe(false);
-});
-
-test('a port for the ink that throws is warned about, and the lines keep the GLSL material', () => {
-  const scene = new THREE.Scene(),
-    crate = new THREE.Mesh(box, new THREE.MeshLambertMaterial());
-  crate.userData[INK_FLAG] = true;
-  scene.add(crate);
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  new ToonStyle(
-    { render: () => {} },
-    {
-      portInk: () => {
-        throw new Error('no TSL here');
-      },
-    },
-  ).render(scene, camera);
-  const { material } = crate.children[0] as THREE.LineSegments;
-  expect(material).toBeInstanceOf(THREE.LineBasicMaterial);
-  expect((material as THREE.Material).onBeforeCompile).not.toBe(THREE.Material.prototype.onBeforeCompile);
-  expect(warn).toHaveBeenCalledOnce();
-  warn.mockRestore();
 });
 
 test('lit materials draw as toon copies and are put back after the frame', () => {
@@ -691,7 +648,7 @@ test('a thing that jumps with the camera, as the player does on a respawn, keeps
   expect(person.children[0].visible).toBe(true);
 });
 
-// ?lab=ink-pass: the ink is drawn in one pass over the screen (ink-pass.ts), so the style marks what it reads instead
+// with the WebGPU renderer, the ink is drawn in one pass over the screen (ink-pass.ts), so the style marks what it reads instead
 function screenInkStyle(renderer: { render: () => void }) {
   const pass = { render: vi.fn(), dispose: vi.fn() };
   const make = vi.fn(() => pass);
@@ -719,6 +676,119 @@ test('with the ink pass, no mesh gets lines, and each is marked with its kind of
     InkKind.NONE,
   ]);
   expect([body, glass, houses, ground].map(m => m.userData[INK_COVERS_KEY])).toEqual([1, 0, 1, 1]);
+});
+
+test("with the ink pass, an inked mesh's geometry gets its ink edges baked in, in place, and the rest none", () => {
+  const scene = new THREE.Scene(),
+    car = new THREE.Group(),
+    body = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial()),
+    glass = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5 })),
+    ground = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
+  car.userData[INK_FLAG] = true;
+  car.add(body, glass);
+  scene.add(car, ground);
+  const geometry = body.geometry,
+    { style } = screenInkStyle({ render: () => {} });
+  style.render(scene, camera);
+  expect(body.geometry).toBe(geometry); // the same geometry, so whoever frees it frees the baked one
+  expect(body.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+  expect(body.geometry.index).toBeNull();
+  expect([glass, ground].map(m => m.geometry.hasAttribute(INK_EDGE_ATTRIBUTE))).toEqual([false, false]);
+  body.geometry = new THREE.BoxGeometry(); // a respray gives the body a new geometry
+  style.render(scene, camera);
+  expect(body.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+});
+
+test('with the ink pass, nothing is baked on a frame the pass does not draw, and a mesh is baked once it does', () => {
+  const inked = () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
+    mesh.userData[INK_FLAG] = true;
+    return mesh;
+  };
+  const scene = new THREE.Scene(),
+    body = inked(),
+    { style } = screenInkStyle({ render: () => {} });
+  scene.add(body);
+  style.ink = false; // the Outlines setting off
+  style.render(scene, camera);
+  expect(body.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+  style.ink = true;
+  style.render(scene, camera);
+  expect(body.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}),
+    broken = new ToonStyle(
+      { render: () => {} },
+      {
+        screenInk: () => {
+          throw new Error('no pipeline');
+        },
+      },
+    ),
+    later = inked();
+  const world = new THREE.Scene();
+  world.add(later);
+  broken.render(world, camera); // the pass is given up on its first frame, before the walk would bake
+  expect(later.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+  warn.mockRestore();
+
+  // a camera the pass isn't made for (only a perspective one is) draws plainly, and bakes nothing
+  const flat = inked(),
+    overhead = new THREE.Scene();
+  overhead.add(flat);
+  screenInkStyle({ render: () => {} }).style.render(overhead, new THREE.OrthographicCamera());
+  expect(flat.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+});
+
+test('with the ink pass, a mesh inked after another mesh baked their shared geometry has its shader built again', () => {
+  // already non-indexed, so the bake adds the edges without changing the attributes a shader built before it reads
+  const shared = new THREE.BoxGeometry().toNonIndexed(),
+    scene = new THREE.Scene(),
+    first = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
+    later = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
+    { style } = screenInkStyle({ render: () => {} });
+  first.userData[INK_FLAG] = true;
+  scene.add(first, later);
+  style.render(scene, camera); // first bakes the geometry; later is drawn without ink
+  expect(shared.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+  const version = later.material.version;
+  later.userData[INK_FLAG] = true;
+  style.render(scene, camera);
+  expect(later.material.version).toBeGreaterThan(version);
+  style.render(scene, camera); // once, not every frame
+  expect(later.material.version).toBe(version + 1);
+
+  // a mesh inked from its first frame on a baked geometry has no shader built without the edges
+  const fresh = new THREE.Mesh(shared, new THREE.MeshLambertMaterial());
+  fresh.userData[INK_FLAG] = true;
+  scene.add(fresh);
+  style.render(scene, camera);
+  expect(fresh.material.version).toBe(0);
+});
+
+test('with the ink pass, a mesh inked while outlines are off has its shader built again once another bakes their geometry', () => {
+  const shared = new THREE.BoxGeometry().toNonIndexed(),
+    scene = new THREE.Scene(),
+    other = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
+    later = new THREE.Mesh(shared, new THREE.MeshLambertMaterial()),
+    { style } = screenInkStyle({ render: () => {} });
+  other.userData[INK_FLAG] = true;
+  scene.add(other, later);
+  style.ink = false; // nothing baked yet: later is first drawn by the pass below, with no ink
+  style.render(scene, camera);
+  style.ink = true;
+  other.userData[INK_FLAG] = false;
+  style.render(scene, camera);
+  expect(shared.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+  style.ink = false; // later is inked while the pass doesn't draw
+  later.userData[INK_FLAG] = true;
+  other.userData[INK_FLAG] = true;
+  style.render(scene, camera);
+  const version = later.material.version;
+  style.ink = true; // other is walked first and bakes the geometry
+  style.render(scene, camera);
+  expect(shared.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+  expect(later.material.version).toBe(version + 1);
 });
 
 test('with the ink pass, the frame is drawn through it, and by the renderer while outlines are off', () => {
@@ -755,4 +825,31 @@ test('with the ink pass, a new camera gets a new pass and the old one is freed',
   style.render(scene, new THREE.PerspectiveCamera());
   expect(make).toHaveBeenCalledTimes(2);
   expect(pass.dispose).toHaveBeenCalledTimes(1);
+});
+
+test('a pass that fails to build or draw is given up once, and the world is drawn plainly from then on', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}),
+    scene = new THREE.Scene(),
+    renderer = { render: vi.fn() },
+    { style, make, pass } = screenInkStyle(renderer);
+  pass.render.mockImplementation(() => {
+    throw new Error('no shader');
+  });
+  style.render(scene, camera);
+  style.render(scene, camera);
+  expect(pass.render).toHaveBeenCalledTimes(1); // not tried again every frame
+  expect(pass.dispose).toHaveBeenCalledTimes(1);
+  expect(renderer.render).toHaveBeenCalledTimes(2); // the failed frame too, so it isn't blank
+
+  const makeBroken = vi.fn(() => {
+      throw new Error('no pipeline');
+    }),
+    broken = new ToonStyle(renderer, { screenInk: makeBroken });
+  broken.render(scene, camera);
+  broken.render(scene, camera);
+  expect(renderer.render).toHaveBeenCalledTimes(4);
+  expect(make).toHaveBeenCalledTimes(1);
+  expect(makeBroken).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledTimes(2); // once for each style
+  warn.mockRestore();
 });

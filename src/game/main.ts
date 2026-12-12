@@ -8,6 +8,7 @@ import { AdoptHearts } from './render/adopt-heart';
 import { CatMeshes } from './render/cat-meshes';
 import { PedestrianMeshes } from './render/pedestrian-meshes';
 import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
+import { screenInk } from './render/ink-pass';
 import { forceWebGL2, GpuBackend } from './render/gpu-backend';
 import { noteDeviceLost, searchAfterLoss } from './render/device-loss';
 import { Banknotes } from './render/banknotes';
@@ -747,21 +748,12 @@ installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: 
   followCamera: () => windowFrames?.update(camera.position.x, camera.position.z) }, location.search);
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
-  const drawToon = (screenInk?: MakeScreenInk) => {
-    const toonStyle = new ToonStyle(renderer, { coarse, portInk: gpu ? gpu.portInk : undefined, screenInk });   // the ink's pull in TSL, for the WebGPU renderer
-    toonStyle.ink = settings.get(SETTINGS.OUTLINES);
-    settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there
-    loop.drawThrough(toonStyle);
-    loop.redraw();   // with the lab, the pass may load while paused: show the style there
-  };
-  // ?lab=ink-pass: the ink in one pass over the screen (ink-pass.ts), loaded only for the lab; without it, or when its code fails to load, the lines on every mesh are drawn
-  const inkGpu = lab.on('ink-pass') ? gpu : null;
-  if (inkGpu) import('./render/ink-pass').then(m => m, err => { console.warn('Lab: ink-pass failed', err); return null; })
-    .then(m => drawToon(m ? (s, c) => m.screenInk(inkGpu.renderer, s, c, { coarse, mapping: inkGpu.mapping, overlays: sunStreaks ? [sunStreaks.quad] : [] }) : undefined));
-  else {
-    if (lab.on('ink-pass')) console.warn('Lab: ink-pass needs the WebGPU renderer, which did not start');
-    drawToon();
-  }
+  // the ink in one pass over the screen (ink-pass.ts, #1027); the plain WebGLRenderer, drawn when the WebGPU renderer can't start, keeps the lines on every mesh
+  const makeInk: MakeScreenInk | undefined = gpu ? (s, c) => screenInk(gpu.renderer, s, c, { coarse, mapping: gpu.mapping, overlays: sunStreaks ? [sunStreaks.quad] : [], softwareGpu: gpu.softwareGpu }) : undefined;
+  const toonStyle = new ToonStyle(renderer, { coarse, screenInk: makeInk });
+  toonStyle.ink = settings.get(SETTINGS.OUTLINES);
+  settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there
+  loop.drawThrough(toonStyle);
 }
 // a Rapier world beside the game's own collisions, where a car knocks mailboxes and bins over and shots find what they hit (#54, #751, src/game/rapier-lab.ts).
 // It is fetched once the page has loaded (1.65 MB compressed), so it doesn't compete with what the game needs to start, and
@@ -781,7 +773,7 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
-if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
+if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
 // the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
 const engineSound = new EngineSound(sounds, mixer, groundAt, () => performance.now() / 1000);
 // The camera is the ears: a sound with a place is heard from its side of it, quieter with distance. ?place=off plays

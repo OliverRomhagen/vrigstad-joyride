@@ -67,7 +67,8 @@ test.describe('game (index.html)', () => {
 
   test('builds the streetscape and reports it on the hook, also in the debug view', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/play/?debug=streetscape');
+    // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
+    await page.goto('/play/?debug=streetscape&outlines=off');
     await expectWebGL(page);
     const { streetscape: s } = await state(page);
     // every count is there; what is mapped depends on the OSM snapshot, but the centre always gets inferred pavement
