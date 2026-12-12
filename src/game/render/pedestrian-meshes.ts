@@ -1,7 +1,8 @@
 // Draws the pedestrians between the game's last two steps (#49), as the cars and the cats are: the crowd's rules
 // (src/game/pedestrians.ts) move each person once a step, 60 times a second, and on a faster screen a person drawn
 // where their last step left them would stand still for a frame and then jump. It owns each person's model: makes it
-// when they turn up in the crowd and drops it when they leave. Reads the crowd; never writes it.
+// when they turn up in the crowd and drops it when they leave, or, with an instanced crowd, makes one only for whoever
+// needs it. Reads the crowd; never writes it.
 import type * as THREE from 'three';
 import type { Look, Npc } from '#game/pedestrians';
 import type { CrowdPose, InstancedCrowd } from './instanced-crowd';
@@ -37,6 +38,9 @@ export type PersonMesh = THREE.Object3D & { legs: THREE.Object3D[] };
 /** Writes where to draw person `n` into `out`: between where they were before the last step and where they are. */
 export type NpcPose = (n: Npc, out: Pose) => void;
 
+/** The part of the instanced crowd (instanced-crowd.ts) the pedestrians' drawing uses. */
+export type CrowdInstances = Pick<InstancedCrowd, 'begin' | 'add' | 'hide' | 'end'>;
+
 /** What the pedestrians' drawing reads from the rest of the game. */
 export interface PedestrianMeshDeps {
   scene: Pick<THREE.Scene, 'add'>;
@@ -44,11 +48,11 @@ export interface PedestrianMeshDeps {
   personParts(shirt: Look['shirt'], pants: Look['pants'], hair: Look['hair']): PersonMesh;
   crowd: { readonly npcs: readonly Npc[] };
   /**
-   * Draws everyone on their feet as one crowd of instances, and gives a model of their own only to whoever meshOf is
-   * asked for (someone knocked down, dancing, limping or splatted), who keeps it while in the crowd. Null on the plain
-   * WebGLRenderer, whose per-mesh ink lines can't follow instances: everyone has a model of their own there
+   * Draws everyone on their feet as one crowd of instances, and gives a model of their own only to whoever needs one:
+   * meshOf was asked for them (someone knocked down, dancing, limping or splatted), or the crowd is full. Null on the
+   * plain WebGLRenderer, whose per-mesh ink lines can't follow instances: everyone has a model of their own there
    */
-  instanced?: InstancedCrowd | null;
+  instanced: CrowdInstances | null;
 }
 
 /** Places the pedestrians' models once a frame. */
@@ -60,6 +64,14 @@ export class PedestrianMeshes {
   private readonly meshByNpc = new Map<Npc, PersonMesh>();
   /** where each person is in this frame's instanced crowd, to take them out of it when they get a model of their own */
   private readonly instanceByNpc = new Map<Npc, number>();
+  /**
+   * With an instanced crowd, who still needs their model of their own: asked for by meshOf since the last frame was
+   * drawn, or down in the last one (the ragdolls ask once when they fall and once when they get up). Swapped each frame
+   */
+  private heldByNpc = new Set<Npc>();
+  private heldNext = new Set<Npc>();
+  /** how many children each model was made with: one with more carries something stuck to it, such as a splat */
+  private readonly partsByMesh = new WeakMap<PersonMesh, number>();
 
   constructor(g: PedestrianMeshDeps) {
     this.g = g;
@@ -68,13 +80,16 @@ export class PedestrianMeshes {
   /**
    * The model person `n` is drawn with, from the first frame they're drawn while they're in the crowd: the ragdolls hide
    * it while they're down, and ?lab=pickadoll poses it over this drawing's (a dance, a limp, a splat). With an instanced
-   * crowd, the first ask gives them a model of their own, made where they stand, and they're drawn with it from then on.
-   * Without one, someone asked for before their first draw gets theirs then, a frame early. Either way an ask can add a
-   * model to the scene: undefined only for someone no longer in the crowd.
+   * crowd, an ask gives them a model of their own, made where they stand, and they're drawn with it until a frame goes by
+   * with no ask, while they're on their feet and nothing is stuck to it: then they're back among the instances, so
+   * whatever poses it asks every frame. Without one, someone asked for before their first draw gets theirs then, a frame
+   * early. Either way an ask can add a model to the scene: undefined only for someone no longer in the crowd.
    */
   meshOf(n: Npc): PersonMesh | undefined {
     const m = this.meshByNpc.get(n);
+    if (m) this.heldNext.add(n);
     if (m || !this.g.crowd.npcs.includes(n)) return m;
+    this.heldNext.add(n);
     // asked for before their first draw, or (with an instanced crowd) the first time: drawn apart from now on, and out
     // of this frame's instances, which were set before this was asked
     const instance = this.instanceByNpc.get(n);
@@ -90,7 +105,13 @@ export class PedestrianMeshes {
     m.rotation.y = -n.h;
     this.g.scene.add(m);
     this.meshByNpc.set(n, m);
+    this.partsByMesh.set(m, m.children.length);
     return m;
+  }
+
+  /** Whether `n`'s model can go, for the instances to draw them: nobody asked for it since the last frame, and nothing is stuck to it. */
+  private isFree(n: Npc, m: PersonMesh) {
+    return !this.heldByNpc.has(n) && m.children.length === this.partsByMesh.get(m);
   }
 
   /** Called before every step, as Smoothing's remember is: the ground under everyone on their feet is where they were. */
@@ -112,6 +133,11 @@ export class PedestrianMeshes {
     const { meshByNpc } = this,
       { npcs } = this.g.crowd,
       { instanced } = this.g;
+    // who was asked for since the last frame is read below; asks from now on count for the next
+    const held = this.heldNext;
+    this.heldNext = this.heldByNpc;
+    this.heldByNpc = held;
+    this.heldNext.clear();
     this.instanceByNpc.clear();
     instanced?.begin();
     // Keys, not entries: an entry is a new [key, value] array per pedestrian, every frame (as cat-meshes.ts walks them)
@@ -121,21 +147,19 @@ export class PedestrianMeshes {
         meshByNpc.delete(n);
       }
     for (const n of npcs) {
-      // a model of their own: everyone's without an instanced crowd, and only whoever was asked for one with it
-      const m = meshByNpc.get(n) ?? (instanced ? undefined : this.modelFor(n));
-      if (n.down) continue;
+      // a model of their own: everyone's without an instanced crowd, and only whoever needs one with it
+      let m = meshByNpc.get(n) ?? (instanced ? undefined : this.modelFor(n));
+      if (n.down) {
+        if (m) this.heldNext.add(n); // the ragdolls hold it hidden, and show it again when they get up
+        continue;
+      }
       pose(n, _at);
       const swing = Math.sin(n.phase) * LEG_SWING_RAD;
       // the ground is set, not the model's height kept: ?lab=pickadoll's hops lift the model after this. Someone drawn
       // where they are (they got up, were moved too far for a step, or are new since the last step) is on the ground there
       const ground = this.groundUnder(n),
         y = _at.x === n.x && _at.z === n.z ? ground.now : ground.before + (ground.now - ground.before) * alpha;
-      if (m) {
-        m.legs[0].rotation.x = swing;
-        m.legs[1].rotation.x = -swing;
-        m.position.set(_at.x, y, _at.z);
-        m.rotation.y = -_at.h;
-      } else if (instanced) {
+      if (instanced && (!m || this.isFree(n, m))) {
         _swing = swing;
         _crowdPose.x = _at.x;
         _crowdPose.y = y;
@@ -143,7 +167,22 @@ export class PedestrianMeshes {
         _crowdPose.h = _at.h;
         _crowdPose.scale = n.scale;
         _crowdPose.look = n.look;
-        this.instanceByNpc.set(n, instanced.add(_crowdPose));
+        const instance = instanced.add(_crowdPose);
+        if (instance >= 0) {
+          this.instanceByNpc.set(n, instance);
+          if (m) {
+            m.removeFromParent(); // done with: drawn as an instance again
+            meshByNpc.delete(n);
+          }
+          continue;
+        }
+        m ??= this.modelFor(n); // past the most the crowd draws: a model of their own, kept while it's full
+      }
+      if (m) {
+        m.legs[0].rotation.x = swing;
+        m.legs[1].rotation.x = -swing;
+        m.position.set(_at.x, y, _at.z);
+        m.rotation.y = -_at.h;
       }
     }
     instanced?.end();
