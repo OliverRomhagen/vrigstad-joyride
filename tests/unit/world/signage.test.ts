@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { groundWindowTopY } from '#world/buildings';
 import { BuildingKind, type Poi, PoiKind, PoiMatch, type Road, RoadClass, RoadUse } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { RoadNetwork } from '#world/roads';
@@ -64,6 +65,13 @@ describe('planSigns', () => {
     expect(sign.y + sign.h / 2).toBeLessThan(5.5);
     expect(sign.w).toBeLessThanOrEqual(20);
     expect(JSON.stringify(sign)).not.toMatch(/Riktigt|Kedjan/);
+  });
+
+  it('starts above the real window top, which the window tile stretches on a low wall', () => {
+    const [sign] = plan([poi(1, PoiKind.PHARMACY, 'pharmacy')], [house(-10, 5, 20, 15, { h: 6.5 })]);
+    const windowTop = groundWindowTopY(0, 6.5);
+    expect(windowTop).toBeCloseTo(0.2 + 2.32, 2); // 0.2 m above the ground, then two rows of 3.025 m
+    expect(sign.y - sign.h / 2).toBeGreaterThanOrEqual(windowTop);
   });
 
   it('prefers a long wall to a short one when both face the street', () => {

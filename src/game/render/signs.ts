@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { Sign } from '#world/signage';
-import { col } from '#world/three-legacy';
 
 /** one cell of the sign atlas (px): a board's face, drawn once and shared by every sign with that word and look */
 const CELL_W = 256;
@@ -13,15 +12,14 @@ const LETTER_PAD_PX = 14;
 const aspectOf = (s: Sign) => Math.round((s.w / s.h) * 2) / 2;
 const faceKey = (s: Sign) => `${s.text}|${s.style.board}|${s.style.text}|${aspectOf(s)}`;
 
-// colour management is off, so the lighting is tuned to colours made with col() (linear), as the walls' are: a texture's pixels
-// are used as they are, so draw them in linear
-const css = (hex: number) => `#${col(hex).getHexString()}`;
+// the canvas is drawn in sRGB, and the texture says so, as the other canvas textures do
+const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 
 /**
  * The shop signs of planSigns as one mesh: a quad each, standing off its wall, their faces in one canvas atlas. Null when
  * there are none. The letters are drawn with the page's own sans-serif, so å, ä and ö come with it.
  */
-export function addSigns(scene: THREE.Scene, signs: readonly Sign[]): THREE.Mesh | null {
+export function addSigns(scene: THREE.Scene, signs: readonly Sign[], maxAnisotropy: number): THREE.Mesh | null {
   if (!signs.length) return null;
   const cellOf = new Map<string, number>();
   const faces: Sign[] = [];
@@ -63,7 +61,8 @@ export function addSigns(scene: THREE.Scene, signs: readonly Sign[]): THREE.Mesh
     g.restore();
   });
   const texture = new THREE.CanvasTexture(canvas);
-  texture.anisotropy = 4;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
 
   const position: number[] = [];
   const normal: number[] = [];
@@ -89,6 +88,7 @@ export function addSigns(scene: THREE.Scene, signs: readonly Sign[]): THREE.Mesh
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map: texture }));
+  mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;
 }

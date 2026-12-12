@@ -2,7 +2,7 @@
 // goes is decided here; src/game/render/signs.ts draws it. The words are Swedish, generic and never a name or a brand
 // from the data (docs/plans/style-and-tone.md): `Livs`, not the supermarket's chain.
 
-import { type BuildingShape, forEachBuilding, HOUSE_MIN_M2 } from '#world/buildings';
+import { type BuildingShape, forEachBuilding, groundWindowTopY, HOUSE_MIN_M2, WALL_EAVE_M } from '#world/buildings';
 import { BuildingKind, type Poi, PoiKind, PoiMatch, RoadClass, RoadUse, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
 import { segmentDistance } from '#world/polygon';
@@ -14,8 +14,8 @@ const MIN_FACADE_M = 3.5;
 const STREET_REACH_M = 40;
 /** the facade's normal must point this much towards the street (cosine of the angle): 0.5 is within 60 degrees */
 const MIN_FACING = 0.5;
-/** the sign's bottom, above the walls' foot at the windows' base (m): over the ground floor's windows (they end 2.15 m up) */
-const SIGN_BOTTOM_M = 2.2;
+/** the sign's bottom stands this far above the ground floor's windows (m) */
+const SIGN_ABOVE_WINDOWS_M = 0.05;
 const SIGN_MAX_H_M = 0.7;
 /** below this a sign is too small to read, so the building gets none (m) */
 const SIGN_MIN_H_M = 0.45;
@@ -241,8 +241,8 @@ export function planSigns(
     bi++;
     const list = byBuilding.get(bi);
     if (!list || !signable(shape)) return;
-    const yb = shape.hi + 0.2; // the windows' base (world-meshes.ts)
-    const room = shape.top - 0.25 - WALL_TOP_MARGIN_M - (yb + SIGN_BOTTOM_M);
+    const bottom = groundWindowTopY(shape.hi, shape.top) + SIGN_ABOVE_WINDOWS_M;
+    const room = shape.top - WALL_EAVE_M - WALL_TOP_MARGIN_M - bottom;
     const h = Math.min(SIGN_MAX_H_M, room);
     if (h < SIGN_MIN_H_M) return;
     const facade = streetFacade(shape, data, roads);
@@ -269,7 +269,7 @@ export function planSigns(
         text: c.sign.text,
         style: c.sign.style,
         x: facade.ax + facade.ux * along + facade.nx * SIGN_OFF_M,
-        y: yb + SIGN_BOTTOM_M + h / 2,
+        y: bottom + h / 2,
         z: facade.az + facade.uz * along + facade.nz * SIGN_OFF_M,
         nx: facade.nx,
         nz: facade.nz,

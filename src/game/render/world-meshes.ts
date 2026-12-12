@@ -3,7 +3,17 @@
 // Moved from src/game/main.ts (#177); main.ts calls these in the same order as before, since the house colours roll rnd().
 import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
-import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '#world/buildings';
+import {
+  type BuildingShape,
+  HOUSE_MAX_M2,
+  HOUSE_MIN_M2,
+  type PointXZ,
+  STOREY_M,
+  WALL_EAVE_M,
+  WINDOW_BASE_ABOVE_GROUND_M,
+  WINDOW_H_M,
+  WINDOW_SILL_M,
+} from '#world/buildings';
 import { ChunkMap } from '#world/chunks';
 import { Surface, type WorldBounds, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
@@ -175,13 +185,11 @@ export function addBridges(scene: THREE.Scene, bridges: BridgeIndex, heightfield
 // toon style's lines (#413): a dark plinth and white corner boards standing out from the walls, eaves that run on past the
 // walls of gabled roofs, ending in a white fascia board, a white board under flat roofs, and a chimney on gabled roofs
 const WIN_W = WINDOW_TILE_M,
-  STOREY = 2.8; // window spacing and storey height (m)
+  STOREY = STOREY_M; // window spacing and storey height (m)
 // the painted window, which the 3D frames (render/window-frames.ts) are placed over: its frame's width, how far out
 // from the walls the skin it's painted on stands, its height and how high its sill is up a storey (m)
 const WINDOW_W_M = 1,
   WINDOW_SKIN_OUT_M = 0.04;
-export const WINDOW_H_M = 1.25,
-  WINDOW_SILL_M = 0.9;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
   BOARD_SEAM_ALPHA = 0.28,
   TIMBER_MAX_M2 = 450; // the same size that gives a house the big buildings' plaster colours
@@ -473,8 +481,8 @@ export function addBuildings(
       }
       const { building: b, area, ring, yAt, roofY, base, top, hi, winding: wind } = shape;
       const m = ring.length,
-        yb = hi + 0.2,
-        yt = top - 0.25,
+        yb = hi + WINDOW_BASE_ABOVE_GROUND_M,
+        yt = top - WALL_EAVE_M,
         rows = Math.max(1, Math.round((yt - yb) / STOREY));
       // a wall's outward normal, from p to q
       const normal = (p: { x: number; z: number }, q: { x: number; z: number }): [number, number] => {
