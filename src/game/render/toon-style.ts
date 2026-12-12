@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { col } from '#world/three-legacy';
 import { GROUND_RELIEF_MATERIAL } from './ground-materials';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
-import { inkEdges } from './ink-edges';
+import { bakeInkEdges, inkEdges } from './ink-edges';
 import {
   INK_ANY_DISTANCE_FLAG,
   INK_COLOR,
   INK_COVERS_KEY,
+  INK_EDGE_ATTRIBUTE,
   INK_FLAG,
   INK_KIND_KEY,
   INK_NO_FEET_FLAG,
@@ -92,7 +93,7 @@ const _v = new THREE.Vector3();
 type LitMaterial = THREE.MeshLambertMaterial | THREE.MeshPhongMaterial | THREE.MeshStandardMaterial;
 type MeshMaterial = THREE.Material | THREE.Material[];
 type Renderer = Pick<THREE.WebGLRenderer, 'render'>;
-/** Makes the ink pass over the screen for a scene and its camera (ink-pass.ts, ?lab=ink-pass). */
+/** Makes the ink pass over the screen for a scene and its camera (ink-pass.ts). */
 export type MakeScreenInk = (scene: THREE.Scene, camera: THREE.PerspectiveCamera) => ScreenInk;
 
 // a material with its own shader patch (the water) keeps it: a toon copy would draw it in its plain, often white, colour. A
@@ -117,24 +118,6 @@ export function finishOf(material: THREE.Material): Finish {
   if (/chrome|alloy/.test(name) || (material instanceof THREE.MeshStandardMaterial && material.metalness >= 0.5))
     return 'metal';
   return 'paint';
-}
-
-/**
- * The ink's port, freeing the GLSL material it replaces; the GLSL material itself when making the port throws. Only
- * that is caught here: a shader that fails to build does so later, in the renderer, which warns about it itself.
- */
-function portedInk(
-  glsl: THREE.LineBasicMaterial,
-  port: (glsl: THREE.LineBasicMaterial) => THREE.Material,
-): THREE.Material {
-  try {
-    const ported = port(glsl);
-    glsl.dispose();
-    return ported;
-  } catch (err) {
-    console.warn('WebGPU renderer could not port the ink lines', err);
-    return glsl;
-  }
 }
 
 /** A light ramp for MeshToonMaterial, one texel per level. It samples the red channel at `dot * 0.5 + 0.5`. */
@@ -170,8 +153,8 @@ export class ToonStyle {
   private readonly inkNearM: number;
   private inkOn = true;
   private readonly eye = new THREE.Vector3(); // the camera, this frame
-  // every line's material: the GLSL one the constructor makes, or its port for the WebGPU renderer
-  private readonly inkMaterial: THREE.Material;
+  // every line's material, for the plain WebGLRenderer: with the WebGPU renderer no mesh gets lines (screenInk)
+  private readonly inkMaterial: THREE.LineBasicMaterial;
   private readonly pullInk = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
@@ -182,14 +165,31 @@ export class ToonStyle {
   private readonly originals: MeshMaterial[] = [];
   private readonly lights: THREE.Light[] = [];
   private readonly intensities: number[] = [];
-  // ?lab=ink-pass: the pass that draws the ink over the screen instead of lines on every mesh, made on the first frame
+  // with the WebGPU renderer: the pass that draws the ink over the screen instead of lines on every mesh, made on the first frame
   // for the scene and camera drawn then, and again if the camera changes. Each mesh's kind of ink is worked out once
   private readonly makeScreenInk: MakeScreenInk | null;
   private screenInk: ScreenInk | null = null;
   private screenInkCamera: THREE.Camera | null = null;
+  // set when the pass threw while it was built, drawn or freed: the world is then drawn plainly, without ink, rather than
+  // failing every frame. The meshes have no lines to fall back on, as they were left out for the pass. A shader that
+  // fails on the GPU doesn't throw (three logs it and skips the draw), so this doesn't catch that
+  private screenInkFailed = false;
+  // whether this frame is drawn through the pass, set before the walk: only then are the meshes marked and the inked ones' edges baked
+  private drawsScreenInk = false;
   private readonly inkKinds = new WeakMap<THREE.Mesh, InkKind>();
-  /** Writes what the ink pass reads off a drawn object: whether it covers what's behind it, and its kind of ink. */
+  // geometries bakeInkEdges turned down (morph targets, per-instance attributes), so each is judged once, not every frame
+  private readonly unbakeableInk = new WeakSet<THREE.BufferGeometry>();
+  /**
+   * Writes what the ink pass reads off a drawn object: whether it covers what's behind it and its kind of ink; and bakes
+   * an inked mesh's ink edges into its geometry (bakeInkEdges), before the geometry is first drawn with ink. Checked
+   * every frame, as a car's body is given a new geometry when it's resprayed. Nothing is marked or baked on a frame the
+   * pass doesn't draw (the Outlines setting off, the pass given up, or a camera it isn't made for): the edges cost memory
+   * and a shader build, and the kind a mesh keeps is then the one the pass last drew it with, which tells whether its
+   * shader was built before its geometry had edges. A mesh that shows then is marked and baked on the first frame the
+   * pass draws again. A geometry shared by a mesh with no floor and one with gets the edges of whichever is drawn first.
+   */
   private markForScreenInk(object: THREE.Object3D, flagged: boolean) {
+    if (!this.drawsScreenInk) return;
     const material = (object as THREE.Object3D & { material?: MeshMaterial }).material;
     if (!material) return;
     const seenThrough = Array.isArray(material) ? material.some(isSeenThrough) : isSeenThrough(material);
@@ -203,7 +203,35 @@ export class ToonStyle {
         this.inkKinds.set(object, kind);
       }
     }
+    // a mesh the pass drew with no ink until now, whose geometry another mesh already baked: its shader may have been
+    // built without the edges, before they were there (undefined, never drawn by the pass, has no shader for it yet)
+    const inkedOntoBaked =
+      object.userData[INK_KIND_KEY] === InkKind.NONE &&
+      kind !== InkKind.NONE &&
+      (object as THREE.Mesh).geometry.hasAttribute(INK_EDGE_ATTRIBUTE);
     object.userData[INK_KIND_KEY] = kind;
+    if (inkedOntoBaked) this.rebuildShaders((object as THREE.Mesh).material);
+    else if (kind !== InkKind.NONE) {
+      const { geometry, material } = object as THREE.Mesh;
+      if (geometry.hasAttribute(INK_EDGE_ATTRIBUTE) || this.unbakeableInk.has(geometry)) return;
+      if (!bakeInkEdges(geometry, INK_CREASE_DEG, { noFeet: !!object.userData[INK_NO_FEET_FLAG] })) {
+        this.unbakeableInk.add(geometry);
+        return;
+      }
+      this.rebuildShaders(material);
+    }
+  }
+  /**
+   * Has three build the shaders of a mesh's materials and their toon copies again, to read the ink edges now baked into
+   * its geometry: a geometry that was already non-indexed keeps the attributes its shader reads, so three wouldn't build
+   * it again by itself; a new version makes it compare the cache key, which now holds the edges.
+   */
+  private rebuildShaders(material: MeshMaterial) {
+    for (const m of Array.isArray(material) ? material : [material]) {
+      m.needsUpdate = true;
+      const toon = this.toons.get(m);
+      if (toon) toon.needsUpdate = true;
+    }
   }
   /** A small thing, whose ink is drawn only near the camera: under INK_SMALL_M across as drawn, and not marked as a piece of something bigger */
   private isSmall(object: THREE.Mesh) {
@@ -222,9 +250,7 @@ export class ToonStyle {
     const small = this.isSmall(object);
     let edges = cache.get(object.geometry);
     if (!edges) {
-      edges = footless
-        ? inkEdges(object.geometry, INK_CREASE_DEG)
-        : new THREE.EdgesGeometry(object.geometry, INK_CREASE_DEG);
+      edges = inkEdges(object.geometry, INK_CREASE_DEG, { noFeet: footless });
       edges.computeBoundingSphere(); // the lines' distance from the camera is judged by it
       cache.set(object.geometry, edges);
       this.disposeWith(cache, object.geometry, edges);
@@ -279,33 +305,27 @@ export class ToonStyle {
   }
 
   /**
-   * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M). `portInk`: for a
-   * renderer that ignores the lines' GLSL patch (the WebGPU renderer), makes the material that pulls them in its own shader
-   * language. The lines are made with it from the first, so it's never swapped under them. If making the port throws,
-   * the lines keep the GLSL material and are drawn unpulled, as the renderer draws them without a port.
-   * `screenInk`: draws the ink in one pass over the screen instead (?lab=ink-pass), and no mesh gets lines.
+   * `coarse`: a touch screen, where a small thing's ink is drawn less far (INK_NEAR_COARSE_M).
+   * `screenInk`: draws the ink in one pass over the screen instead (with the WebGPU renderer), and no mesh gets lines.
    */
   constructor(
     private readonly renderer: Renderer,
     {
       coarse = false,
-      portInk,
       screenInk,
     }: {
       coarse?: boolean;
-      portInk?: (glsl: THREE.LineBasicMaterial) => THREE.Material;
       screenInk?: MakeScreenInk;
     } = {},
   ) {
     this.makeScreenInk = screenInk ?? null;
-    const ink = new THREE.LineBasicMaterial({
+    this.inkMaterial = new THREE.LineBasicMaterial({
       color: col(INK_COLOR), // the frames' rims and the board seams draw this colour in sRGB too; colour management is off
       transparent: true,
       opacity: INK_OPACITY,
       depthWrite: false,
     });
-    ink.onBeforeCompile = this.pullInk;
-    this.inkMaterial = portInk ? portedInk(ink, portInk) : ink;
+    this.inkMaterial.onBeforeCompile = this.pullInk;
     this.inkNearM = coarse ? INK_NEAR_COARSE_M : INK_NEAR_M;
   }
 
@@ -328,10 +348,11 @@ export class ToonStyle {
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     try {
       scene.matrixWorldAutoUpdate = false;
-      this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
+      // the pass first, so a pass that fails to build is given up before the walk would bake for it
       const screenInk = this.inkOn ? this.screenInkFor(scene, camera) : null;
-      if (screenInk) screenInk.render();
-      else this.renderer.render(scene, camera);
+      this.drawsScreenInk = screenInk !== null;
+      this.visit(scene, false); // inside the try: a throw halfway through the swap is put back too
+      if (!screenInk || !this.drewScreenInk(screenInk)) this.renderer.render(scene, camera);
     } finally {
       scene.matrixWorldAutoUpdate = autoUpdate;
       for (let i = 0; i < this.swapped.length; i++) this.swapped[i].material = this.originals[i];
@@ -343,18 +364,51 @@ export class ToonStyle {
     }
   }
 
-  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without ?lab=ink-pass, or without the WebGPU renderer. */
+  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without the WebGPU renderer. */
   private screenInkFor(scene: THREE.Scene, camera: THREE.Camera): ScreenInk | null {
-    if (!this.makeScreenInk || !(camera instanceof THREE.PerspectiveCamera)) return null;
+    if (!this.makeScreenInk || this.screenInkFailed || !(camera instanceof THREE.PerspectiveCamera)) return null;
     if (this.screenInk && this.screenInkCamera !== camera) {
-      this.screenInk.dispose();
+      try {
+        this.screenInk.dispose();
+      } catch (err) {
+        this.giveUpScreenInk(err);
+        return null;
+      }
       this.screenInk = null;
     }
     if (!this.screenInk) {
-      this.screenInk = this.makeScreenInk(scene, camera);
+      try {
+        this.screenInk = this.makeScreenInk(scene, camera);
+      } catch (err) {
+        this.giveUpScreenInk(err);
+        return null;
+      }
       this.screenInkCamera = camera;
     }
     return this.screenInk;
+  }
+
+  /** Draws the frame through the ink pass; false, once and for good, when the pass throws. */
+  private drewScreenInk(screenInk: ScreenInk): boolean {
+    try {
+      screenInk.render();
+      return true;
+    } catch (err) {
+      this.giveUpScreenInk(err);
+      return false;
+    }
+  }
+
+  private giveUpScreenInk(err: unknown) {
+    console.warn('Ink pass failed: the world is drawn without ink', err);
+    this.screenInkFailed = true;
+    try {
+      this.screenInk?.dispose();
+    } catch {
+      // what it holds goes with the page; the plain draw doesn't need it
+    }
+    this.screenInk = null;
+    this.screenInkCamera = null;
   }
 
   /** Frees a geometry's ink lines with it, so line buffers don't build up as meshes come and go. */
