@@ -104,6 +104,7 @@ export interface GameLoopDeps {
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
+const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz screen's 33.3 ms isn't missed by a hair
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
 
 export class GameLoop {
@@ -137,10 +138,13 @@ export class GameLoop {
   private pruneT = 0;
   private blinkT = 0;
   private laterLines: string[] = [];
+  private lastDrawn = -Infinity; // when the last frame that ran was drawn (ms): a frame-rate cap measures from it
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private readonly stepUpdates: ((dt: number) => void)[] = [];
   private readonly frameUpdates: ((alpha: number) => void)[] = [];
+  /** Frames a second the game is held to (the player's Limit to 30 fps), 0 for the screen's own rate. */
+  capFps = 0;
   /** the police lights' phase, so the minimap blinks with them */
   blink = false;
 
@@ -254,6 +258,10 @@ export class GameLoop {
         input: { keys, joy },
       } = g;
     requestAnimationFrame(this.frame);
+    // a frame the cap skips leaves `last` alone, so the next one runs all the time that passed: the game keeps its speed
+    // and only the drawing is halved. A little under the interval, as a screen's frames never come at an exact multiple
+    if (this.capFps > 0 && !game.paused && now - this.lastDrawn < 1000 / this.capFps - CAP_SLACK_MS) return;
+    this.lastDrawn = now;
     const workStart = performance.now(),
       frameS = (now - this.last) / 1000,
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
