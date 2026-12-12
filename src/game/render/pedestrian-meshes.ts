@@ -68,7 +68,7 @@ export class PedestrianMeshes {
    * With an instanced crowd, who still needs their model of their own: asked for by meshOf since the last frame was
    * drawn, or down in the last one (the ragdolls ask once when they fall and once when they get up). Swapped each frame
    */
-  private heldByNpc = new Set<Npc>();
+  private heldNow = new Set<Npc>();
   private heldNext = new Set<Npc>();
   /** how many children each model was made with: one with more carries something stuck to it, such as a splat */
   private readonly partsByMesh = new WeakMap<PersonMesh, number>();
@@ -120,7 +120,7 @@ export class PedestrianMeshes {
 
   /** Whether `n`'s model can go, for the instances to draw them: nobody asked for it since the last frame, and nothing is stuck to it. */
   private isFree(n: Npc, m: PersonMesh) {
-    return !this.heldByNpc.has(n) && m.children.length === this.partsByMesh.get(m);
+    return !this.heldNow.has(n) && m.children.length === this.partsByMesh.get(m);
   }
 
   /** Called before every step, as Smoothing's remember is: the ground under everyone on their feet is where they were. */
@@ -144,8 +144,8 @@ export class PedestrianMeshes {
       { instanced } = this.g;
     // who was asked for since the last frame is read below; asks from now on count for the next
     const held = this.heldNext;
-    this.heldNext = this.heldByNpc;
-    this.heldByNpc = held;
+    this.heldNext = this.heldNow;
+    this.heldNow = held;
     this.heldNext.clear();
     this.instanceByNpc.clear();
     instanced?.begin();
