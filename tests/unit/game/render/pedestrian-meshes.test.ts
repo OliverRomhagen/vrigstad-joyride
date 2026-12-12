@@ -205,6 +205,19 @@ describe('drawing the pedestrians', () => {
       expect(scene.children).toHaveLength(0);
     });
 
+    it('gives someone handed back the same model the next time, set upright and shown', () => {
+      const a = person(1),
+        { meshes, draw } = instancedSetUp([a]);
+      draw();
+      const own = meshes.meshOf(a);
+      own?.rotation.set(0.4, 2, 0.3); // left tipped by a stumble
+      own?.legs[0].rotation.set(0.5, 0, 0.2);
+      draw();
+      draw(); // handed back
+      expect(meshes.meshOf(a)).toBe(own);
+      expect([own?.rotation.x, own?.rotation.z, own?.legs[0].rotation.z, own?.visible]).toEqual([0, 0, 0, true]);
+    });
+
     it('keeps the model of someone knocked down, and for the frame they get up in', () => {
       const a = person(1),
         { meshes, draw, drawnX, scene } = instancedSetUp([a]);

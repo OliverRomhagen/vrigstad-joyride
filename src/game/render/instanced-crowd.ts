@@ -84,10 +84,9 @@ export class InstancedCrowd {
         if (!boxes.length) continue;
         const geometry = boxGeo(paintedBoxes([{ ...part, boxes }], WHITE));
         const mesh = new THREE.InstancedMesh(geometry, this.material, max);
-        // both written anew every frame
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        // both written anew every frame, and uploaded once a frame by their version: not marked dynamic, which three's
+        // WebGPU renderer uploads again on every draw call, the ink pass's included
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
-        mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
         // the crowd stands around the player; one bounding sphere for everyone would be judged anew every frame
         mesh.frustumCulled = false;
         mesh.name = `crowd ${part.name} ${slot}`;
@@ -95,7 +94,6 @@ export class InstancedCrowd {
         this.pieces.push({ mesh, part: part.name, pivot: new THREE.Vector3(...part.pivot), slot });
       }
     this.blobs = new THREE.InstancedMesh(blob.geometry, blob.material, max);
-    this.blobs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.blobs.frustumCulled = false;
     this.blobs.renderOrder = blob.renderOrder;
     this.blobs.name = 'crowd blobs';

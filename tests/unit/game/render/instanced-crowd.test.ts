@@ -136,12 +136,6 @@ describe('the instanced crowd', () => {
     expect(named('crowd blobs').count).toBe(2);
   });
 
-  it('writes its instances as buffers that change every frame', () => {
-    const { meshes } = setUp();
-    for (const mesh of meshes()) expect(mesh.instanceMatrix.usage).toBe(THREE.DynamicDrawUsage);
-    expect(meshes().filter(m => m.instanceColor?.usage === THREE.DynamicDrawUsage)).toHaveLength(7);
-  });
-
   it('leaves the scene when freed', () => {
     const { crowd, scene } = setUp();
     crowd.dispose();

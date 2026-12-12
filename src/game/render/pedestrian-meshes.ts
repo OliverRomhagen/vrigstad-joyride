@@ -72,6 +72,8 @@ export class PedestrianMeshes {
   private heldNext = new Set<Npc>();
   /** how many children each model was made with: one with more carries something stuck to it, such as a splat */
   private readonly partsByMesh = new WeakMap<PersonMesh, number>();
+  /** each person's model handed back to the instances, for the next time they need one; a WeakMap, so whoever despawns takes theirs along */
+  private readonly spareByNpc = new WeakMap<Npc, PersonMesh>();
 
   constructor(g: PedestrianMeshDeps) {
     this.g = g;
@@ -97,12 +99,19 @@ export class PedestrianMeshes {
     return this.modelFor(n);
   }
 
-  /** A model of their own for `n`, in their clothes and at their size, where they stand, kept until they leave. */
+  /**
+   * A model of their own for `n`, in their clothes and at their size, where they stand, kept until they leave. With an
+   * instanced crowd, the one they were last handed back from is used again, set straight, rather than a new mesh for
+   * every dance, fall or splat
+   */
   private modelFor(n: Npc): PersonMesh {
-    const m = this.g.personParts(n.look.shirt, n.look.pants, n.look.hair);
+    const m = this.spareByNpc.get(n) ?? this.g.personParts(n.look.shirt, n.look.pants, n.look.hair);
+    this.spareByNpc.delete(n);
     m.scale.setScalar(n.scale);
     m.position.set(n.x, this.groundUnder(n).now, n.z);
-    m.rotation.y = -n.h;
+    m.rotation.set(0, -n.h, 0); // a dance, a limp or a stumble may have left it turned or tipped
+    for (const leg of m.legs) leg.rotation.set(0, 0, 0);
+    m.visible = true;
     this.g.scene.add(m);
     this.meshByNpc.set(n, m);
     this.partsByMesh.set(m, m.children.length);
@@ -171,8 +180,9 @@ export class PedestrianMeshes {
         if (instance >= 0) {
           this.instanceByNpc.set(n, instance);
           if (m) {
-            m.removeFromParent(); // done with: drawn as an instance again
+            m.removeFromParent(); // done with: drawn as an instance again, and kept for their next model
             meshByNpc.delete(n);
+            this.spareByNpc.set(n, m);
           }
           continue;
         }
