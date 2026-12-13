@@ -52,8 +52,10 @@ describe('LitWindows', () => {
       material = mesh?.material as THREE.MeshBasicMaterial;
     lit.update(0);
     expect(mesh?.visible).toBe(false);
+    expect(lit.shown).toBe(false);
     lit.update(0.35);
     expect(mesh?.visible).toBe(true);
+    expect(lit.shown).toBe(true);
     const half = material.color.r;
     expect(half).toBeGreaterThan(0);
     expect(half).toBeLessThan(1);
