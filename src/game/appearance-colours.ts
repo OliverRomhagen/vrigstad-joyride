@@ -1,6 +1,7 @@
 // The look as the colours the person model takes today (#18): the player's top, bottom and hair. Pure: strings, no
-// three.js, so the mapping is unit-tested. Skin, build, face and hat are kept in the look but not drawn yet; the model
-// has no part for them. The colours are placeholders until the wardrobe (#137) and real models set them.
+// three.js, so the mapping is unit-tested. Skin, build, face and hat are kept in the look but not mapped yet: the model
+// paints skin (LookSlot.SKIN), but `personParts` hard-codes it and doesn't take it; it has no part for the rest. The
+// colours are placeholders until the wardrobe (#137) and real models set them.
 import { type Appearance, Bottom, Hair, Top } from './sim/appearance';
 
 export interface LookColours {
