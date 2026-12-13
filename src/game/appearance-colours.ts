@@ -10,9 +10,12 @@ export interface LookColours {
   hair: string | null;
 }
 
+/** The model's hair colour today, and the short hair that matches it: the default look is the current look. */
+export const DEFAULT_HAIR = '#5a4632';
+
 const TOP_COLOUR = { [Top.TSHIRT]: '#f2c230', [Top.JACKET]: '#3b5b3a' } as const;
 const BOTTOM_COLOUR = { [Bottom.JEANS]: '#2b3a55', [Bottom.SHORTS]: '#8a7a5c' } as const;
-const HAIR_COLOUR = { [Hair.SHORT]: '#5a4632', [Hair.LONG]: '#6b4a2a', [Hair.BALD]: null } as const;
+const HAIR_COLOUR = { [Hair.SHORT]: DEFAULT_HAIR, [Hair.LONG]: '#6b4a2a', [Hair.BALD]: null } as const;
 
 /** The colours of the person model for a look. */
 export function lookColours(look: Appearance): LookColours {

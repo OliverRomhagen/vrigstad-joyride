@@ -1,6 +1,7 @@
 // The low-poly models: merged box and extruded geometry, the procedural cars and tractor, people, and the soft blob shadow under them.
 // Moved from src/game/main.ts (#177); main.ts hands these to the modules that build the cars, people, cats and places.
 import * as THREE from 'three';
+import { DEFAULT_HAIR } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
@@ -343,7 +344,6 @@ export const BAR_BLUE = col(0x2f6bff),
   BAR_RED = col(0xff3b30);
 export const barMat = new THREE.MeshBasicMaterial({ color: BAR_BLUE.clone() }),
   barGeo = new THREE.BoxGeometry(1.1, 0.16, 0.3);
-const DEFAULT_HAIR = '#5a4632';
 /** A box person (person-body.ts) in these clothes, with the legs apart to swing, and the arms too where `arms` asks. */
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
   // arms: separate meshes that swing from the shoulder (two more draw calls, so only the player has them)
