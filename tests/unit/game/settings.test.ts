@@ -94,6 +94,7 @@ describe('Settings', () => {
         'cel-shaded': true,
         outlines: false,
         'force-webgl2': false,
+        'limit-fps': false,
         sound: true,
         volume: 0.7,
       },
