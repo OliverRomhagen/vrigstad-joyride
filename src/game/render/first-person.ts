@@ -29,17 +29,21 @@ export const FIRST_PERSON_REFUSAL = {
 // the camera's near plane while you look from your eyes, so a wall you stand against isn't cut away and seen through;
 // the game's own is put back when you leave (as the driver's view does)
 const NEAR_M = 0.1;
+// in first person your body is on this layer, which the sun's shadow camera draws and the game's camera doesn't: you
+// still cast your shadow, and your blob stays under you on layer 0. The garage uses layer 1 (camera-rig.ts) and the ink
+// pass 31 (ink-pass.ts)
+const BODY_LAYER = 2;
 
 export interface FirstPersonDeps {
   camera: THREE.PerspectiveCamera;
   game: Pick<GameState, 'started' | 'inCar'>;
   view: Pick<ViewState, 'camYaw' | 'zoom'>;
-  player: { mesh: THREE.Object3D }; // where you are drawn, between the game's steps
+  player: { mesh: THREE.Object3D & { blob: THREE.Object3D } }; // where you are drawn, between the game's steps
+  shadowCamera: THREE.Camera; // the sun's (sun.shadow.camera): it draws your body's layer while you are in first person
   readonly bodyY: number; // how high your body is drawn this frame (m), lifted as the game's camera is: a roof eased, a share of a hop (loop.ts, camera-rig.ts)
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   readonly inside: boolean; // in a safehouse
   readonly showroom: boolean; // the garage is open
-  readonly scoped: boolean; // looking through the weapons lab's scope, which hides you itself and shows you again
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
 }
 
@@ -51,7 +55,7 @@ export class FirstPerson {
   pitch = 0;
   private zoomedOut = 1; // how far zooming out has added up since you came into first person, times the distance
   private zoomedIn = 1; // how far zooming in has added up at the camera's closest, times the distance
-  private isHiding = false; // the body was hidden here, and is shown again here
+  private isHiding = false; // the body was moved to BODY_LAYER here, and is put back on layer 0 here
   private hasNear = false; // the near plane is first person's, and is put back here
   private readonly near: number;
 
@@ -135,15 +139,20 @@ export class FirstPerson {
     return true;
   }
 
-  /** After the game's camera is placed: moves it to your eyes in first person, and hides your body meanwhile. */
+  /**
+   * After the game's camera is placed: moves it to your eyes in first person, and keeps your body out of its picture
+   * meanwhile, though not out of the sun's. A car, a house or the scope hide you themselves (`visible`), apart from this.
+   */
   update() {
-    const { camera, player, view } = this.g;
+    const { camera, player, view, shadowCamera } = this.g;
     if (!this.on) {
       this.zoomedOut = 1; // a pinch from before a car or a house doesn't count once you are back on foot
       this.pitch = 0; // and you step out of one looking level, not at the tilt you had before
-      // a car, a house or the scope hide you themselves, and show you again as you step out or stop aiming
-      if (this.isHiding && !this.g.game.inCar && !this.g.inside && !this.g.scoped) player.mesh.visible = true;
-      this.isHiding = false;
+      if (this.isHiding) {
+        setLayer(player.mesh, 0, player.mesh.blob);
+        shadowCamera.layers.disable(BODY_LAYER); // on layer 0 alone, the shadow draws what the game's camera does
+        this.isHiding = false;
+      }
       // getting into a car, the driver's view has just taken the near plane (cockpit.ts, before this): it hands back
       // first person's as you step out, and it is put back here once it is first person's again
       if (this.hasNear && camera.near === NEAR_M) {
@@ -158,8 +167,12 @@ export class FirstPerson {
       camera.updateProjectionMatrix();
       this.hasNear = true;
     }
-    this.isHiding = true;
-    player.mesh.visible = false;
+    // every frame, as a gun can be put in your hand meanwhile (shot-fx.ts)
+    setLayer(player.mesh, BODY_LAYER, player.mesh.blob);
+    if (!this.isHiding) {
+      shadowCamera.layers.enable(BODY_LAYER); // with any layer besides 0, three draws the shadow camera's own layers
+      this.isHiding = true;
+    }
     const { x, z } = player.mesh.position,
       cp = Math.cos(this.pitch);
     // with the body: up a roof or a hop as the game's camera, and down as you wade, but never under the water's surface
@@ -174,4 +187,11 @@ export class FirstPerson {
     camera.position.y += jolt.y;
     camera.position.z += jolt.z;
   }
+}
+
+// puts `o` and everything under it on `layer` alone, except `skip` and what is under it
+function setLayer(o: THREE.Object3D, layer: number, skip: THREE.Object3D) {
+  if (o === skip) return;
+  o.layers.set(layer);
+  for (let i = 0; i < o.children.length; i++) setLayer(o.children[i], layer, skip);
 }

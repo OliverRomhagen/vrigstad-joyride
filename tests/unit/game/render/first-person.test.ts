@@ -10,30 +10,35 @@ function inFirstPerson() {
   return withGame().fp;
 }
 
-function withGame(jolt = { x: 0, y: 0, z: 0 }, aim = { scoped: false }, world = { bodyY: 2, waterY: -Infinity }) {
+function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infinity }) {
   const view = newViewState(0, 0.3);
   view.zoom = ZOOM_MIN;
   const game = { ...newGameState(), started: true, inCar: false };
   const camera = new THREE.PerspectiveCamera(58, 1, 0.8); // as the game's (stage.ts): its near is further out than first person's
-  const player = { mesh: new THREE.Object3D() };
+  // a body with a gun in its hand, and the blob shadow under it
+  const blob = new THREE.Object3D(),
+    arm = new THREE.Object3D(),
+    gun = new THREE.Object3D();
+  arm.add(gun);
+  const player = { mesh: Object.assign(new THREE.Object3D(), { blob }) };
+  player.mesh.add(blob, arm);
+  const shadowCamera = new THREE.OrthographicCamera();
   const fp = new FirstPerson({
     camera,
     game,
     view,
     player,
+    shadowCamera,
     get bodyY() {
       return world.bodyY;
     },
     jolt,
     inside: false,
     showroom: false,
-    get scoped() {
-      return aim.scoped;
-    },
     waterLevelAt: () => world.waterY,
   });
   fp.zoom(0.9);
-  return { fp, game, view, camera, player };
+  return { fp, game, view, camera, player, arm, gun, shadowCamera };
 }
 
 describe('FirstPerson.update', () => {
@@ -54,7 +59,7 @@ describe('FirstPerson.update', () => {
   it('goes down with you as you wade, but never under the water', () => {
     // the ground at 2 m, the lake's surface 1.2 m over it, your feet drawn 0.95 m under the ground (loop.ts)
     const world = { bodyY: 2, waterY: -Infinity },
-      { fp, camera } = withGame(undefined, undefined, world);
+      { fp, camera } = withGame(undefined, world);
     fp.update();
     expect(camera.position.y).toBeCloseTo(2 + EYE_M); // dry
     world.waterY = 3.2;
@@ -66,27 +71,38 @@ describe('FirstPerson.update', () => {
     expect(camera.position.y).toBeCloseTo(2 - 0.95 + EYE_M); // above it anyway: with the body
   });
 
-  it('keeps you hidden when first person goes off while you look through the scope', () => {
-    const aim = { scoped: false },
-      { fp, player } = withGame(undefined, aim),
+  it('takes your body out of the view but not out of the sun, and leaves the blob under you', () => {
+    const { fp, player, gun, shadowCamera, camera } = withGame(),
       c = new Commands();
     fp.registerCommands(c);
-    fp.update();
-    aim.scoped = true; // the scope hides you only as it comes on, so first person mustn't show you after
-    c.execute('first-person off');
-    fp.update();
-    expect(player.mesh.visible).toBe(false);
-  });
-
-  it('shows you again when first person goes off with no scope', () => {
-    const { fp, player } = withGame(),
-      c = new Commands();
-    fp.registerCommands(c);
-    fp.update();
-    expect(player.mesh.visible).toBe(false);
-    c.execute('first-person off');
     fp.update();
     expect(player.mesh.visible).toBe(true);
+    expect(gun.layers.test(camera.layers)).toBe(false);
+    expect(gun.layers.test(shadowCamera.layers)).toBe(true);
+    expect(player.mesh.blob.layers.test(camera.layers)).toBe(true);
+    c.execute('first-person off');
+    fp.update();
+    expect(gun.layers.test(camera.layers)).toBe(true);
+    expect(shadowCamera.layers.mask).toBe(1); // layer 0 alone: three draws the shadow with the game camera's layers
+  });
+
+  it('takes a gun put in your hand in first person out of the view too', () => {
+    const { fp, arm, camera, shadowCamera } = withGame();
+    fp.update();
+    const late = new THREE.Object3D();
+    arm.add(late);
+    fp.update();
+    expect(late.layers.test(camera.layers)).toBe(false);
+    expect(late.layers.test(shadowCamera.layers)).toBe(true);
+  });
+
+  it('puts your body back in the view as you get into a car', () => {
+    const { fp, game, gun, camera, shadowCamera } = withGame();
+    fp.update();
+    game.inCar = true;
+    fp.update();
+    expect(gun.layers.test(camera.layers)).toBe(true);
+    expect(shadowCamera.layers.mask).toBe(1);
   });
 
   it('leaves the driver view its near plane getting in, and puts the game one back stepping out behind you', () => {

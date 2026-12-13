@@ -758,11 +758,6 @@ export class Pickadoll {
     this.g.commands.run(word ? command + ' ' + word : command, 'input');
   }
 
-  /** Whether you look through the scope: you are hidden meanwhile, and shown again here when you stop. */
-  get scoped() {
-    return this.isScoped;
-  }
-
   /** What the test hook shows. */
   get state() {
     return {
@@ -1089,8 +1084,9 @@ export class Pickadoll {
     if (isScoped !== this.isScoped) {
       this.isScoped = isScoped;
       this.scope.classList.toggle('on', isScoped);
-      // through the scope you see from your own eye, so you are not in the picture
-      player.mesh.visible = !isScoped && !game.inCar && !this.g.inside && !this.g.firstPerson.on;
+      // through the scope you see from your own eye, so you are not in the picture; first person keeps your body out
+      // of it its own way, leaving your shadow (first-person.ts)
+      player.mesh.visible = !isScoped && !game.inCar && !this.g.inside;
     }
     if (this.aimK <= 0) {
       fx.aimCamera(0, 0, 0, 0, 0, 0, 0, 1);
