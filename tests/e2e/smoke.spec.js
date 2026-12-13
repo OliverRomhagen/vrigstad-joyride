@@ -303,17 +303,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('zooming in past the closest camera looks from your eyes, with ?lab=firstperson', async ({ page }, testInfo) => {
+  test('zooming in past the closest camera looks from your eyes, and the old ?lab=firstperson is ignored', async ({
+    page,
+  }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=firstperson');
+    await page.goto('/play/?lab=firstperson'); // the retired flag: first person is on for everyone, with or without it
     await expectWebGL(page);
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).started).toBe(true);
     await page.mouse.move(320, 180);
-    expect(await state(page)).toMatchObject({ lab: ['firstperson'], firstPerson: false });
-    // towards you: closer, to the closest camera and then past it, for as long as it takes: the lab's code loads after
-    // Start, and until then the wheel only moves the game's camera
+    expect(await state(page)).toMatchObject({ lab: [], firstPerson: false }); // not an experiment any more
+    // towards you: closer, to the closest camera and then past it, for as long as it takes
     await expect
       .poll(async () => {
         if ((await state(page)).firstPerson) return true;
