@@ -54,6 +54,10 @@ export function windowLook(x: number, z: number, window: number): WindowLook {
 export class LitWindows {
   /** how many windows have a light on: the test hook's `lights.windows` */
   count = 0;
+  /** the panes are being drawn: false by day, and before the houses are built; the test hook's `lights.windowsShown` */
+  get shown() {
+    return this.mesh?.visible ?? false;
+  }
   private readonly position: number[] = [];
   private readonly colour: number[] = [];
   private mesh: THREE.Mesh | null = null;
