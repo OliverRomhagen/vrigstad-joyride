@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import { EYE_ABOVE_WATER_M, EYE_M, ZOOM_MAX, ZOOM_MIN } from '#game/render/camera-rig';
-import { FirstPerson } from '#game/render/first-person';
+import { FIRST_PERSON_REFUSAL, FirstPerson } from '#game/render/first-person';
 import { newGameState, newViewState } from '#game/state';
 
 // on foot, with the camera at its closest, zoomed in once more: in first person
@@ -189,7 +189,7 @@ describe('FirstPerson.zoom', () => {
     fp.registerCommands(c);
     c.execute('first-person off');
     game.inCar = true;
-    expect(c.execute('first-person on')).toMatchObject({ ok: false, code: 'not-on-foot' });
+    expect(c.execute('first-person on')).toMatchObject({ ok: false, code: FIRST_PERSON_REFUSAL.NOT_ON_FOOT });
     expect(fp.on).toBe(false);
   });
 
