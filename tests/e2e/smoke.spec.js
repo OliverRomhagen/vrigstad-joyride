@@ -67,7 +67,8 @@ test.describe('game (index.html)', () => {
 
   test('builds the streetscape and reports it on the hook, also in the debug view', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/play/?debug=streetscape');
+    // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
+    await page.goto('/play/?debug=streetscape&outlines=off');
     await expectWebGL(page);
     const { streetscape: s } = await state(page);
     // every count is there; what is mapped depends on the OSM snapshot, but the centre always gets inferred pavement
@@ -795,7 +796,11 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
+    await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
     await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
+    expect((await state(page)).lights.headlight).toBe(false); // on foot there is no car to light
+    await getInParkedCar(page);
+    await expect.poll(async () => (await state(page)).lights.headlight).toBe(true); // the player's own car lights the way with a real light (#980)
     await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
     expect(errors).toEqual([]);
   });
