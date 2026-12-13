@@ -129,7 +129,8 @@ test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport', as
   try {
     const page = await context.newPage(),
       errors = watchErrors(page);
-    await page.goto('/play/?grain=on');
+    // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
+    await page.goto('/play/?grain=on&outlines=off');
     await expect(layer(page)).toBeVisible();
     await expectCoverage(page);
     expect(await layer(page).evaluate(element => getComputedStyle(element).backgroundSize)).toMatch(/^256px 256px,/);

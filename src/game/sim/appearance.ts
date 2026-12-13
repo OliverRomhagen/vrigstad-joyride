@@ -32,8 +32,8 @@ export const PART_OPTIONS = Object.freeze({
   [AppearancePart.HAT]: Object.freeze(Object.values(Hat)),
 });
 
-/** One chosen option per part. */
-type Appearance = { [P in AppearancePart]: (typeof PART_OPTIONS)[P][number] };
+/** One chosen option per part. Exported for the store, its first user. */
+export type Appearance = { [P in AppearancePart]: (typeof PART_OPTIONS)[P][number] };
 
 export const DEFAULT_APPEARANCE: Appearance = {
   build: Build.AVERAGE,
