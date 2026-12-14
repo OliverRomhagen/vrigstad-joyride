@@ -193,6 +193,24 @@ describe('Wanted', () => {
     });
   }
 
+  it('never reaches a player who runs straight at a 35 m/s police car at the run-over speed', () => {
+    const { w, world } = wanted(true, 35);
+    w.addStar();
+    w.update(0.01, target, 0);
+    const car = w.police[0],
+      me = { x: 0, z: 0 };
+    car.x = -150;
+    car.z = 0;
+    car.h = Math.PI / 2;
+    car.v = 35;
+    for (let t = 0; t < 60 && world.caught === 0; t += 0.01) {
+      if (me.x - car.x > 2.8) me.x -= 8 * 0.01; // runs at the car until it touches them
+      w.update(0.01, me, 8, true);
+      if (me.x - car.x < 2.8) expect(car.v).toBeLessThan(RUN_OVER_MIN_MS);
+    }
+    expect(world.caught).toBe(1);
+  });
+
   it('gives up while you lie low in a safehouse, even with a police car next to it', () => {
     const { w, toasts, world } = wanted();
     w.addStar();

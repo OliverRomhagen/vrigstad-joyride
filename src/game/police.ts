@@ -273,9 +273,10 @@ export class Wanted {
       brake = false;
     if (!reversing) {
       if (onFoot) {
-        // it closes in at full speed, and brakes just early enough to be under the run-over limit when it touches you
+        // it closes in at full speed, and brakes just early enough to be under the run-over limit when it touches you;
+        // only your speed is known, not your heading, so it allows for you running straight at it while it brakes
         const safe = RUN_OVER_MIN_MS - FOOT_MARGIN_MS,
-          stopping = (c.v * c.v - safe * safe) / (2 * DRIVING.BRAKE_MS2);
+          stopping = (c.v * c.v - safe * safe) / (2 * DRIVING.BRAKE_MS2) + (tv * (c.v - safe)) / DRIVING.BRAKE_MS2;
         if (c.v > safe && d - FOOT_REACH_M < stopping + FOOT_BRAKE_SLACK_M) {
           brake = true;
           throttle = 0;
