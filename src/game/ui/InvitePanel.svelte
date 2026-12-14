@@ -4,8 +4,8 @@
 // in ../net/invite-swap.svelte.ts and ../net/room-link.svelte.ts.
 import type { Attachment } from 'svelte/attachments';
 import { on } from 'svelte/events';
-import { type InviteSwap, SwapStep } from '../net/invite-swap.svelte';
-import type { RoomLinkShare } from '../net/room-link.svelte';
+import { type InviteSwap, SwapStep } from '#game/net/invite-swap.svelte';
+import type { RoomLinkShare } from '#game/net/room-link.svelte';
 
 // one or the other, by how the connector's players join
 const { swap, link }: { swap?: InviteSwap; link?: RoomLinkShare } = $props();

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
-import { type Link, LoopbackHub } from '../../../../src/game/net/loopback';
-import { Session, SILENT_MS } from '../../../../src/game/net/session';
-import type { CarLook, Snapshot } from '../../../../src/game/net/snapshots';
-import { VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { type Link, LoopbackHub } from '#game/net/loopback';
+import { Session, SILENT_MS } from '#game/net/session';
+import type { CarLook, Snapshot } from '#game/net/snapshots';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
 const FRAME_MS = 16;
@@ -310,6 +310,23 @@ describe('Session over the loopback connector', () => {
     expect(b.seen.get('a')!.x).toBeGreaterThan(6);
   });
 
+  it('refuses a keeper whose time is years off, and settles on the next oldest', () => {
+    const { hub, join, run } = room(),
+      liar = hub.join('0-liar'),
+      a = join('a'),
+      b = join('b');
+    liar.receive = (from, data) => {
+      const ping = (data as { ping?: { t: number } }).ping;
+      if (ping) liar.send({ pong: { to: from, t: ping.t, at: 1e15 } }, false);
+    };
+    run(4000, dt => {
+      liar.send({ ping: { t: 0, age: 6 * 24 * 3_600_000 } }, false); // under a week: it gets in, and is oldest
+      a.p.x += 4 * dt;
+    });
+    expect(Math.abs(a.session.now - b.session.now)).toBeLessThan(60);
+    expect(b.seen.get('a')!.x).toBeGreaterThan(6);
+  });
+
   it('takes no word about a car stamped minutes ahead of the room, so a later honest one still wins', () => {
     const { hub, join, run } = room(),
       liar = hub.join('liar'),
@@ -392,6 +409,12 @@ describe('Session over the loopback connector', () => {
       // a look that would make a new car geometry for every message, or a type that only looks like one
       { snap: { ...snap, car: { ...car, look: { ...look, color: 'rgb(1,2,3)' } } } },
       { snap: { ...snap, car: { ...car, look: { ...look, type: ['volvo'] } } } },
+      // flags that aren't true or false: a car said to be sold that way would be taken out of the game
+      { snap: { ...snap, hidden: 'yes' } },
+      { snap, cars: [{ id: 'p0', t: 1, x: 0, z: 0, h: 0, dmg: 0, look, gone: 1 }] },
+      { snap, cars: [{ id: 'p0', t: 1, x: 0, z: 0, h: 0, dmg: 0, look, gone: 'x' }] },
+      // an age that would win the keeper's place for anyone who claims it
+      { snap, ping: { t: 1, age: 1e15 } },
     ])
       bad.send(m, true);
     hub.advance(1);

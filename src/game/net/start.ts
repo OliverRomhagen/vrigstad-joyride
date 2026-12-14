@@ -2,9 +2,9 @@
 // the session to the game. ?net= picks the connector (tabs by default, webrtc or relay) and ?room= the room
 // (torget for tabs; the relay makes a new one).
 // Page code: it reads the address, and shows the invite panel for a connector that joins by codes or by a link.
-import type { Car } from '../cars';
-import { RemotePlayers, type RemotePlayersDeps } from '../render/remote-players';
-import type { GameState } from '../state';
+import type { Car } from '#game/cars';
+import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
+import type { GameState } from '#game/state';
 import { Connector, NetParam } from './connector-names';
 import { connect } from './connectors';
 import { Session } from './session';

@@ -1,7 +1,8 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): what one player sends about themselves, and how the
 // others turn what arrives into smooth movement. Plain data, so it can cross a channel as it is.
-import { wrap } from '../../world/math';
-import type { CarType } from '../sim/vehicle-spec';
+
+import type { CarType } from '#game/sim/vehicle-spec';
+import { wrap } from '#world/math';
 
 /** How the car a player drives looks: enough for another client to build the same one. */
 export interface CarLook {

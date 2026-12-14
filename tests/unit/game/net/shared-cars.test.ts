@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, newCar } from '../../../../src/game/cars';
-import { MAX_ADDED_CARS, type RestingCar, SharedCars } from '../../../../src/game/net/shared-cars';
-import { blankSnapshot, type CarLook, type Snapshot } from '../../../../src/game/net/snapshots';
-import { VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { type Car, newCar } from '#game/cars';
+import { MAX_ADDED_CARS, type RestingCar, SharedCars } from '#game/net/shared-cars';
+import { blankSnapshot, type CarLook, type Snapshot } from '#game/net/snapshots';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
 const parked = (x: number) => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.volvo, look.color);
@@ -124,6 +124,29 @@ describe('SharedCars', () => {
     b.shared.remove('a', 5000);
     expect(b.cars[0]).toMatchObject({ mode: 'idle', x: 20 });
     expect(b.shared.known).toMatchObject([{ id: 'p0', x: 20, t: 5000, gone: false }]);
+  });
+
+  it('makes a shared car again when the game took it away (the far-car prune) and another player drives it', () => {
+    const a = client('a'),
+      b = client('b'),
+      pruned = b.cars[1];
+    b.cars.splice(1, 1); // b left it far behind: the game took it away without telling the shared cars
+    a.getIn(a.cars[1]);
+    b.shared.show('a', a.snap(1000, 30));
+    expect(b.cars).toHaveLength(2);
+    expect(b.cars[1]).not.toBe(pruned);
+    expect(b.cars[1]).toMatchObject({ mode: 'remote', x: 30 });
+    expect(pruned.mode).toBe('parked'); // the old one is left alone
+  });
+
+  it('frees the place of a car made here once the game took it away', () => {
+    const b = client('b'),
+      left = (id: string): RestingCar => ({ id, t: 1000, x: 0, z: 0, h: 0, dmg: 0, look, gone: false });
+    b.shared.hear(Array.from({ length: MAX_ADDED_CARS }, (_, i) => left('x:' + i)));
+    b.cars.splice(2, 1); // the game took x:0 away
+    b.shared.hear([left('x:later')]);
+    expect(b.cars).toHaveLength(2 + MAX_ADDED_CARS);
+    expect(b.cars.at(-1)).toMatchObject({ x: 0, mode: 'idle' });
   });
 
   it('makes at most MAX_ADDED_CARS cars for ids it has never seen, and has room again when one is sold', () => {

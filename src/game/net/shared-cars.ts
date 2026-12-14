@@ -3,7 +3,7 @@
 // made in, which the seed makes the same everywhere; any other car gets one from the player who first drives it.
 // The driver's client moves the car; the others put it where the driver's snapshots say (mode 'remote'). Where a
 // car was left is told once, and kept, so a player who joins later can be told too. No three.js or DOM here.
-import { type Car, CarMode } from '../cars';
+import { type Car, CarMode } from '#game/cars';
 import type { CarLook, CarRef, Snapshot } from './snapshots';
 
 /** Where a shared car was left, or that it is gone (sold). The newest `t` wins. */
@@ -77,10 +77,27 @@ export class SharedCars {
     this.madeHere.delete(c);
   }
 
+  // The car with that id, if it is still in the village. The game can take a car nobody drives away without telling
+  // (the far-car prune, #70, which disposes its mesh): its id is then forgotten here, and the car is made again when
+  // another player drives it or says where it stands.
+  private inVillage(id: string) {
+    const c = this.byId.get(id);
+    if (!c || this.g.cars.includes(c)) return c;
+    this.forget(c, id);
+    return undefined;
+  }
+
   // the car with that id, made if this player has never seen it and there is room for one more
   private car(id: string, look: CarLook, x: number, z: number, h: number) {
-    const known = this.byId.get(id);
-    if (known || this.madeHere.size >= MAX_ADDED_CARS) return known ?? null;
+    const known = this.inVillage(id);
+    if (known) return known;
+    // cars made here that the game took away since free their places. Once a set, not a search per car: a peer can
+    // send hundreds of new ids at a time, each landing here while the cars made here are at the limit
+    if (this.madeHere.size >= MAX_ADDED_CARS) {
+      const inGame = new Set(this.g.cars);
+      for (const c of this.madeHere) if (!inGame.has(c)) this.forget(c, this.ids.get(c)!);
+    }
+    if (this.madeHere.size >= MAX_ADDED_CARS) return null;
     const c = this.name(this.g.addCar(look, x, z, h), id);
     this.madeHere.add(c);
     return c;
@@ -200,7 +217,7 @@ export class SharedCars {
     for (const r of cars) {
       const known = this.resting.get(r.id);
       if (known && known.t >= r.t) continue;
-      let c = this.byId.get(r.id);
+      let c = this.inVillage(r.id);
       if (!known && !c) {
         if (r.gone) continue; // sold before this player saw it: nothing to take away, or to tell
         c = this.car(r.id, r.look, r.x, r.z, r.h) ?? undefined;
@@ -216,7 +233,7 @@ export class SharedCars {
   // makes the car as r says: gone, or standing there
   private put(r: RestingCar) {
     const { g } = this;
-    let c = this.byId.get(r.id);
+    let c = this.inVillage(r.id);
     if (r.gone) {
       if (!c) return;
       // a car made here for another player's id frees its place once sold, and its sale is kept among the last
