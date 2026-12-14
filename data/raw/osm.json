@@ -48215,6 +48215,599 @@
   "tags": {
     "highway": "path"
   }
+},
+{
+  "type": "node",
+  "id": 289806669,
+  "lat": 57.3558423,
+  "lon": 14.4729641,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "6",
+    "addr:postcode": "57003",
+    "addr:street": "Jönköpingsvägen",
+    "amenity": "fuel",
+    "brand": "Circle K",
+    "brand:wikidata": "Q3268010",
+    "compressed_air": "yes",
+    "fuel:diesel": "yes",
+    "fuel:e85": "yes",
+    "fuel:octane_95": "yes",
+    "fuel:octane_98": "yes",
+    "name": "Circle K",
+    "opening_hours": "Mo-Fr 06:00-23:00; Sa 09:00-22:00",
+    "payment:account_cards": "yes",
+    "payment:cash": "yes",
+    "phone": "+46 382 300 29",
+    "shop": "convenience"
+  }
+},
+{
+  "type": "node",
+  "id": 448412165,
+  "lat": 57.3548338,
+  "lon": 14.4754829,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "9",
+    "addr:postcode": "57003",
+    "addr:street": "Torget",
+    "amenity": "fast_food",
+    "cuisine": "pizza",
+    "name": "Pizzeria Napoli",
+    "opening_hours": "Mo-Th 11:00-21:00; Fr 11:00-22:00; Sa 12:00-22:00; Su 12:00-21:00",
+    "phone": "+46 382 301 91"
+  }
+},
+{
+  "type": "node",
+  "id": 448412174,
+  "lat": 57.3545599,
+  "lon": 14.4760464,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "1A",
+    "addr:postcode": "57003",
+    "addr:street": "Växjövägen",
+    "amenity": "fast_food",
+    "cuisine": "pizza",
+    "name": "Vrigstads Pizzeria",
+    "phone": "+46 382 300 50"
+  }
+},
+{
+  "type": "node",
+  "id": 599298991,
+  "lat": 57.3551,
+  "lon": 14.4765,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "5",
+    "addr:street": "Torget",
+    "brand": "Hemköp",
+    "brand:wikidata": "Q10521746",
+    "name": "Hemköp Vrigstad",
+    "opening_hours": "Mo-Fr 09:00-19:00; Sa 09:00-17:00; Su 11:00-15:00",
+    "phone": "+46 382 30004",
+    "shop": "supermarket",
+    "source": "survey",
+    "website": "https://www.hemkop.se/butik/4590"
+  }
+},
+{
+  "type": "node",
+  "id": 612268715,
+  "lat": 57.356207,
+  "lon": 14.4700264,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "10",
+    "addr:postcode": "57003",
+    "addr:street": "Jönköpingsvägen",
+    "amenity": "school",
+    "check_date": "2025-06-14",
+    "name": "Vrigstad Skola"
+  }
+},
+{
+  "type": "node",
+  "id": 612268730,
+  "lat": 57.3563754,
+  "lon": 14.4657881,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "3",
+    "addr:postcode": "57003",
+    "addr:street": "Värdshusvägen",
+    "amenity": "pharmacy",
+    "app:apple": "https://itunes.apple.com/se/app/apotek-hj%C3%A4rtat-n%C3%A4ra-dig/id1150817089",
+    "app:google": "https://play.google.com/store/apps/details?id=com.presencekit.apotek.se&hl=en_US",
+    "brand": "Apotek Hjärtat",
+    "dispensing": "yes",
+    "name": "Apotek Hjärtat",
+    "opening_hours": "Mo-Fr 09:30-17:00",
+    "operator": "Apotek Hjärtat Retail AB",
+    "owner": "ICA Gruppen AB",
+    "ownership": "private",
+    "phone": "+46771405405",
+    "website:stock": "https://www.fass.se/"
+  }
+},
+{
+  "type": "node",
+  "id": 612268747,
+  "lat": 57.3488077,
+  "lon": 14.4739751,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "31",
+    "addr:postcode": "57003",
+    "addr:street": "Växjövägen",
+    "amenity": "fuel",
+    "name": "Qstar Vrigstad"
+  }
+},
+{
+  "type": "node",
+  "id": 612268766,
+  "lat": 57.3557513,
+  "lon": 14.4735687,
+  "tags": {
+    "amenity": "atm",
+    "cash_in": "yes",
+    "check_date": "2025-06-14",
+    "name": "Swedbank AB Vrigstad"
+  }
+},
+{
+  "type": "node",
+  "id": 612995882,
+  "lat": 57.3508638,
+  "lon": 14.4791229,
+  "tags": {
+    "amenity": "kindergarten",
+    "name": "Paletten"
+  }
+},
+{
+  "type": "node",
+  "id": 614728868,
+  "lat": 57.35227,
+  "lon": 14.4751367,
+  "tags": {
+    "shop": "hairdresser"
+  }
+},
+{
+  "type": "node",
+  "id": 618162571,
+  "lat": 57.3565639,
+  "lon": 14.4737926,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "3",
+    "addr:postcode": "57003",
+    "addr:street": "Kristina Nilssons Väg",
+    "name": "Granbackens Familjecenter",
+    "tourism": "hotel"
+  }
+},
+{
+  "type": "node",
+  "id": 618162574,
+  "lat": 57.3562061,
+  "lon": 14.4656165,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "3",
+    "addr:postcode": "57003",
+    "addr:street": "Värdshusvägen",
+    "amenity": "clinic",
+    "emergency": "no",
+    "name": "Vrigstad Läkarmottagning",
+    "opening_hours": "Mo,Tu,Th,Fr 08:00-16:00"
+  }
+},
+{
+  "type": "node",
+  "id": 618165612,
+  "lat": 57.3584806,
+  "lon": 14.4695805,
+  "tags": {
+    "amenity": "kindergarten",
+    "check_date": "2025-06-14",
+    "name": "Prästhagen"
+  }
+},
+{
+  "type": "node",
+  "id": 618172461,
+  "lat": 57.3564789,
+  "lon": 14.4716412,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "10",
+    "addr:postcode": "57003",
+    "addr:street": "Jönköpingsvägen",
+    "amenity": "library",
+    "name": "Vrigstad Bibliotek"
+  }
+},
+{
+  "type": "node",
+  "id": 618172467,
+  "lat": 57.3564468,
+  "lon": 14.4719338,
+  "tags": {
+    "amenity": "kindergarten",
+    "name": "Regnbågen"
+  }
+},
+{
+  "type": "node",
+  "id": 618172472,
+  "lat": 57.355693,
+  "lon": 14.4741931,
+  "tags": {
+    "name": "Bokmärkesmuseet",
+    "tourism": "museum"
+  }
+},
+{
+  "type": "node",
+  "id": 618172481,
+  "lat": 57.3556797,
+  "lon": 14.4745085,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "4",
+    "addr:postcode": "57003",
+    "addr:street": "Jönköpingsvägen",
+    "name": "Gamla Bankgården",
+    "tourism": "museum",
+    "website": "https://bankgarden.se/"
+  }
+},
+{
+  "type": "node",
+  "id": 618177811,
+  "lat": 57.3556389,
+  "lon": 14.47644,
+  "tags": {
+    "name": "Studio K",
+    "shop": "hairdresser"
+  }
+},
+{
+  "type": "node",
+  "id": 618177814,
+  "lat": 57.3557493,
+  "lon": 14.4757016,
+  "tags": {
+    "name": "Ateljé Stuvbiten",
+    "shop": "fabric"
+  }
+},
+{
+  "type": "node",
+  "id": 618177818,
+  "lat": 57.3554642,
+  "lon": 14.4761466,
+  "tags": {
+    "name": "Vrigstad Blomsterhandel",
+    "shop": "florist"
+  }
+},
+{
+  "type": "node",
+  "id": 618177822,
+  "lat": 57.3553414,
+  "lon": 14.4761211,
+  "tags": {
+    "name": "Sportringen Dan's",
+    "shop": "sports"
+  }
+},
+{
+  "type": "node",
+  "id": 619250561,
+  "lat": 57.3548582,
+  "lon": 14.4751611,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "1",
+    "addr:postcode": "57003",
+    "addr:street": "Torget",
+    "female:signed": "no",
+    "male:signed": "no",
+    "name": "rättSTiL",
+    "shop": "hairdresser"
+  }
+},
+{
+  "type": "node",
+  "id": 877041805,
+  "lat": 57.3444456,
+  "lon": 14.4743409,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "9",
+    "addr:postcode": "57003",
+    "addr:street": "Källebergsvägen",
+    "name": "Rojos",
+    "shop": "bakery"
+  }
+},
+{
+  "type": "node",
+  "id": 882311414,
+  "lat": 57.3566914,
+  "lon": 14.4764703,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "4",
+    "addr:postcode": "57003",
+    "addr:street": "Gästgivaregatan",
+    "name": "Erikshjälpen Second Hand",
+    "opening_hours": "Fr 14:00-18:00; Sa 10:00-13:00",
+    "phone": "+46 382 305 10",
+    "second_hand": "only",
+    "shop": "charity",
+    "website": "https://erikshjalpen.se/secondhand/vaara-butiker/vrigstad"
+  }
+},
+{
+  "type": "node",
+  "id": 992999049,
+  "lat": 57.3544314,
+  "lon": 14.4760086,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "1",
+    "addr:postcode": "57003",
+    "addr:street": "Växjövägen",
+    "name": "Rätt Stil",
+    "shop": "hairdresser"
+  }
+},
+{
+  "type": "node",
+  "id": 992999054,
+  "lat": 57.3539278,
+  "lon": 14.4749035,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "4",
+    "addr:postcode": "57003",
+    "addr:street": "Växjövägen",
+    "contact:email": "studiokgreenroom@gmail.com",
+    "contact:phone": "+46382 30049",
+    "name": "Studio K GreenRoom",
+    "shop": "florist",
+    "website": "https://www.studiokgreenroom.com/"
+  }
+},
+{
+  "type": "node",
+  "id": 992999067,
+  "lat": 57.3581859,
+  "lon": 14.478239,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "8",
+    "addr:postcode": "57003",
+    "addr:street": "Gästgivaregatan",
+    "name": "Vrigstad Antikcenter",
+    "shop": "antiques"
+  }
+},
+{
+  "type": "node",
+  "id": 993779552,
+  "lat": 57.3554742,
+  "lon": 14.4737235,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "1",
+    "addr:postcode": "57003",
+    "addr:street": "Jönköpingsvägen",
+    "name": "Antika Rum",
+    "shop": "antiques"
+  }
+},
+{
+  "type": "node",
+  "id": 1676883348,
+  "lat": 57.3559149,
+  "lon": 14.4728448,
+  "tags": {
+    "amenity": "car_wash",
+    "automated": "yes",
+    "name": "Biltvätt",
+    "self_service": "no"
+  }
+},
+{
+  "type": "node",
+  "id": 2503103625,
+  "lat": 57.3562452,
+  "lon": 14.4782365,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "7",
+    "addr:postcode": "57003",
+    "addr:street": "Sävsjövägen",
+    "amenity": "cafe",
+    "name": "Änglastugan kafé"
+  }
+},
+{
+  "type": "node",
+  "id": 2503124713,
+  "lat": 57.3567998,
+  "lon": 14.4764985,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:country": "SE",
+    "addr:housenumber": "4",
+    "addr:postcode": "57003",
+    "addr:street": "Gästgivaregatan",
+    "amenity": "cafe",
+    "name": "Erikshjälpen Second Hand Kafé",
+    "opening_hours": "Fr 14:00-18:00; Sa 10:00-13:00",
+    "phone": "+46 382 305 10",
+    "website": "https://erikshjalpen.se/secondhand/vaara-butiker/vrigstad"
+  }
+},
+{
+  "type": "node",
+  "id": 12915446736,
+  "lat": 57.3558082,
+  "lon": 14.4736391,
+  "tags": {
+    "addr:city": "Vrigstad",
+    "addr:housenumber": "4",
+    "addr:postcode": "57694",
+    "addr:street": "Jönköpingsvägen",
+    "addr:unit": "A",
+    "amenity": "restaurant",
+    "cuisine": "pizza",
+    "name": "Verona Pizzeria"
+  }
+},
+{
+  "type": "way",
+  "id": 57935196,
+  "bounds": {
+    "minlat": 57.360745,
+    "minlon": 14.4675319,
+    "maxlat": 57.3613041,
+    "maxlon": 14.4683685
+  },
+  "nodes": [
+    718926867,
+    718926851,
+    718926857,
+    718926863,
+    718926867
+  ],
+  "geometry": [
+    {
+      "lat": 57.3613041,
+      "lon": 14.4677975
+    },
+    {
+      "lat": 57.3608315,
+      "lon": 14.4683685
+    },
+    {
+      "lat": 57.360745,
+      "lon": 14.4681156
+    },
+    {
+      "lat": 57.3612098,
+      "lon": 14.4675319
+    },
+    {
+      "lat": 57.3613041,
+      "lon": 14.4677975
+    }
+  ],
+  "tags": {
+    "tourism": "caravan_site"
+  }
+},
+{
+  "type": "way",
+  "id": 67384602,
+  "bounds": {
+    "minlat": 57.35834,
+    "minlon": 14.4747732,
+    "maxlat": 57.360132,
+    "maxlon": 14.4767647
+  },
+  "nodes": [
+    813782142,
+    813782144,
+    813782146,
+    813782147,
+    813782149,
+    813782151,
+    813782153,
+    813782154,
+    813782156,
+    813782158,
+    813782142
+  ],
+  "geometry": [
+    {
+      "lat": 57.360132,
+      "lon": 14.4767647
+    },
+    {
+      "lat": 57.3599546,
+      "lon": 14.4762417
+    },
+    {
+      "lat": 57.35991,
+      "lon": 14.4756107
+    },
+    {
+      "lat": 57.3597128,
+      "lon": 14.4747732
+    },
+    {
+      "lat": 57.3590923,
+      "lon": 14.4752404
+    },
+    {
+      "lat": 57.358612,
+      "lon": 14.4756052
+    },
+    {
+      "lat": 57.35834,
+      "lon": 14.4761309
+    },
+    {
+      "lat": 57.3583539,
+      "lon": 14.4765966
+    },
+    {
+      "lat": 57.3584986,
+      "lon": 14.476625
+    },
+    {
+      "lat": 57.3590562,
+      "lon": 14.4766273
+    },
+    {
+      "lat": 57.360132,
+      "lon": 14.4767647
+    }
+  ],
+  "tags": {
+    "amenity": "marketplace",
+    "name": "Marknadsplatsen"
+  }
 }
 
   ]

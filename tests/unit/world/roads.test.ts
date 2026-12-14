@@ -111,4 +111,18 @@ describe('groundAt with bridges (#238)', () => {
     expect(roads.groundAt(20, 0)).toBe(3 + roadLiftM(RoadClass.PRIMARY));
     expect(roads.groundAt(0, 30)).toBe(3);
   });
+
+  describe('surfaceAt', () => {
+    const roads = new RoadNetwork(
+      makeWorld({ r: [MAIN_ROAD, { c: RoadClass.TRACK, n: '', p: [-40, 30, 40, 30] }] }),
+      terrainAt(0),
+    );
+
+    it('is the road’s surface on it, by its class when untagged, and grass off every road', () => {
+      expect(roads.surfaceAt(0, 0)).toBe(Surface.ASPHALT);
+      expect(roads.surfaceAt(0, 30)).toBe(Surface.GRAVEL);
+      expect(roads.surfaceAt(0, 15)).toBe(Surface.GRASS);
+      expect(roads.surfaceAt(0, 200)).toBe(Surface.GRASS);
+    });
+  });
 });

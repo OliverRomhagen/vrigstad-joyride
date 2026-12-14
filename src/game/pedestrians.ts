@@ -11,8 +11,9 @@ import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
 const NPC_ZONES = [{ x: -8.9, z: 30.1, r: 80, m: 1.8 }]; // Torget
-const NPC_MAX = 42,
-  NPC_MAX_COARSE = 26; // count around the player in the busiest places; on a touch screen
+/** the most pedestrians around the player at once, in the busiest places */
+export const NPC_MAX = 42;
+const NPC_MAX_COARSE = 26; // on a touch screen
 const NPC_NEAR = 200,
   NPC_FAR = 250; // spawn / despawn radius around the player (m)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
