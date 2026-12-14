@@ -23,7 +23,7 @@ export interface VoiceSlot {
 /** A sound asking to start. */
 export interface VoiceRequest {
   sound: string;
-  mix: Pick<Mix, 'maxVoices' | 'cooldownS' | 'priority'>;
+  mix: Pick<Mix, 'maxVoices' | 'cooldownS' | 'priority'> & Partial<Pick<Mix, 'positional' | 'maxM'>>;
   /** now, in seconds on the audio clock */
   nowS: number;
   /** when this sound last started, if it has */
@@ -42,7 +42,8 @@ const REFUSED: Admission = { admitted: false, stop: [] };
 
 /**
  * Decides whether a sound may start among `playing`, with room for `budget` voices in all:
- * - inside its own cooldown it doesn't start;
+ * - inside its own cooldown it doesn't start, nor a sound placed farther away than its mix's `maxM`, which nobody
+ *   would hear but which would take a voice from one they would;
  * - with as many of its own playing as its mix allows, the oldest of them stops for it;
  * - with the budget full, the voice with the lowest priority stops, the most distant first among equals, then the
  *   oldest. The new sound counts among them: when it is the one that would go, it doesn't start, and nothing stops.
@@ -51,6 +52,7 @@ export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budg
   const { sound, mix, nowS, lastStartedS, distanceM = 0 } = request;
   if (budget < 1) return REFUSED;
   if (lastStartedS !== undefined && nowS - lastStartedS < (mix.cooldownS ?? 0)) return REFUSED;
+  if (mix.positional && mix.maxM !== undefined && distanceM > mix.maxM) return REFUSED;
 
   const stop: number[] = [];
   const oldestFirst = (a: VoiceSlot, b: VoiceSlot) => a.startedS - b.startedS || a.id - b.id;
