@@ -126,6 +126,29 @@ describe('SharedCars', () => {
     expect(b.shared.known).toMatchObject([{ id: 'p0', x: 20, t: 5000, gone: false }]);
   });
 
+  it('makes a shared car again when the game took it away (the far-car prune) and another player drives it', () => {
+    const a = client('a'),
+      b = client('b'),
+      pruned = b.cars[1];
+    b.cars.splice(1, 1); // b left it far behind: the game took it away without telling the shared cars
+    a.getIn(a.cars[1]);
+    b.shared.show('a', a.snap(1000, 30));
+    expect(b.cars).toHaveLength(2);
+    expect(b.cars[1]).not.toBe(pruned);
+    expect(b.cars[1]).toMatchObject({ mode: 'remote', x: 30 });
+    expect(pruned.mode).toBe('parked'); // the old one is left alone
+  });
+
+  it('frees the place of a car made here once the game took it away', () => {
+    const b = client('b'),
+      left = (id: string): RestingCar => ({ id, t: 1000, x: 0, z: 0, h: 0, dmg: 0, look, gone: false });
+    b.shared.hear(Array.from({ length: MAX_ADDED_CARS }, (_, i) => left('x:' + i)));
+    b.cars.splice(2, 1); // the game took x:0 away
+    b.shared.hear([left('x:later')]);
+    expect(b.cars).toHaveLength(2 + MAX_ADDED_CARS);
+    expect(b.cars.at(-1)).toMatchObject({ x: 0, mode: 'idle' });
+  });
+
   it('makes at most MAX_ADDED_CARS cars for ids it has never seen, and has room again when one is sold', () => {
     const b = client('b'),
       left = (id: string, gone = false): RestingCar => ({ id, t: 1000, x: 0, z: 0, h: 0, dmg: 0, look, gone });

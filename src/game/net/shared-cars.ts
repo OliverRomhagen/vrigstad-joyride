@@ -77,10 +77,24 @@ export class SharedCars {
     this.madeHere.delete(c);
   }
 
+  // The car with that id, if it is still in the village. The game can take a car nobody drives away without telling
+  // (the far-car prune, #70, which disposes its mesh): its id is then forgotten here, and the car is made again when
+  // another player drives it or says where it stands.
+  private inVillage(id: string) {
+    const c = this.byId.get(id);
+    if (!c || this.g.cars.includes(c)) return c;
+    this.forget(c, id);
+    return undefined;
+  }
+
   // the car with that id, made if this player has never seen it and there is room for one more
   private car(id: string, look: CarLook, x: number, z: number, h: number) {
-    const known = this.byId.get(id);
-    if (known || this.madeHere.size >= MAX_ADDED_CARS) return known ?? null;
+    const known = this.inVillage(id);
+    if (known) return known;
+    // cars made here that the game took away since free their places
+    if (this.madeHere.size >= MAX_ADDED_CARS)
+      for (const c of this.madeHere) if (!this.g.cars.includes(c)) this.forget(c, this.ids.get(c)!);
+    if (this.madeHere.size >= MAX_ADDED_CARS) return null;
     const c = this.name(this.g.addCar(look, x, z, h), id);
     this.madeHere.add(c);
     return c;
@@ -200,7 +214,7 @@ export class SharedCars {
     for (const r of cars) {
       const known = this.resting.get(r.id);
       if (known && known.t >= r.t) continue;
-      let c = this.byId.get(r.id);
+      let c = this.inVillage(r.id);
       if (!known && !c) {
         if (r.gone) continue; // sold before this player saw it: nothing to take away, or to tell
         c = this.car(r.id, r.look, r.x, r.z, r.h) ?? undefined;
@@ -216,7 +230,7 @@ export class SharedCars {
   // makes the car as r says: gone, or standing there
   private put(r: RestingCar) {
     const { g } = this;
-    let c = this.byId.get(r.id);
+    let c = this.inVillage(r.id);
     if (r.gone) {
       if (!c) return;
       // a car made here for another player's id frees its place once sold, and its sale is kept among the last
