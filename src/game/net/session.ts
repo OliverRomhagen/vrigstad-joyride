@@ -117,7 +117,7 @@ const valid = (m: Message, now: number, settled: boolean) => {
         m.ping.age >= 0 &&
         m.ping.age <= MAX_AGE_MS &&
         (m.ping.keeper === undefined || isStr(m.ping.keeper)))) &&
-    (m.pong === undefined || (!!m.pong && isStr(m.pong.to) && isNum(m.pong.t) && isTime(m.pong.at)))
+    (m.pong === undefined || (!!m.pong && isStr(m.pong.to) && isNum(m.pong.t) && isNum(m.pong.at)))
   );
 };
 

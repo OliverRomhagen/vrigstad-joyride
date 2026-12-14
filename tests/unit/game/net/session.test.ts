@@ -310,6 +310,23 @@ describe('Session over the loopback connector', () => {
     expect(b.seen.get('a')!.x).toBeGreaterThan(6);
   });
 
+  it('refuses a keeper whose time is years off, and settles on the next oldest', () => {
+    const { hub, join, run } = room(),
+      liar = hub.join('0-liar'),
+      a = join('a'),
+      b = join('b');
+    liar.receive = (from, data) => {
+      const ping = (data as { ping?: { t: number } }).ping;
+      if (ping) liar.send({ pong: { to: from, t: ping.t, at: 1e15 } }, false);
+    };
+    run(4000, dt => {
+      liar.send({ ping: { t: 0, age: 6 * 24 * 3_600_000 } }, false); // under a week: it gets in, and is oldest
+      a.p.x += 4 * dt;
+    });
+    expect(Math.abs(a.session.now - b.session.now)).toBeLessThan(60);
+    expect(b.seen.get('a')!.x).toBeGreaterThan(6);
+  });
+
   it('takes no word about a car stamped minutes ahead of the room, so a later honest one still wins', () => {
     const { hub, join, run } = room(),
       liar = hub.join('liar'),
@@ -396,9 +413,8 @@ describe('Session over the loopback connector', () => {
       { snap: { ...snap, hidden: 'yes' } },
       { snap, cars: [{ id: 'p0', t: 1, x: 0, z: 0, h: 0, dmg: 0, look, gone: 1 }] },
       { snap, cars: [{ id: 'p0', t: 1, x: 0, z: 0, h: 0, dmg: 0, look, gone: 'x' }] },
-      // an age that would win the keeper's place for anyone who claims it, and a room's time far from this one's
+      // an age that would win the keeper's place for anyone who claims it
       { snap, ping: { t: 1, age: 1e15 } },
-      { snap, pong: { to: 'me', t: 1, at: 1e15 } },
     ])
       bad.send(m, true);
     hub.advance(1);

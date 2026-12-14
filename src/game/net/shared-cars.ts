@@ -91,9 +91,12 @@ export class SharedCars {
   private car(id: string, look: CarLook, x: number, z: number, h: number) {
     const known = this.inVillage(id);
     if (known) return known;
-    // cars made here that the game took away since free their places
-    if (this.madeHere.size >= MAX_ADDED_CARS)
-      for (const c of this.madeHere) if (!this.g.cars.includes(c)) this.forget(c, this.ids.get(c)!);
+    // cars made here that the game took away since free their places. Once a set, not a search per car: a peer can
+    // send hundreds of new ids at a time, each landing here while the cars made here are at the limit
+    if (this.madeHere.size >= MAX_ADDED_CARS) {
+      const inGame = new Set(this.g.cars);
+      for (const c of this.madeHere) if (!inGame.has(c)) this.forget(c, this.ids.get(c)!);
+    }
     if (this.madeHere.size >= MAX_ADDED_CARS) return null;
     const c = this.name(this.g.addCar(look, x, z, h), id);
     this.madeHere.add(c);
