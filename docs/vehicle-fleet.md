@@ -46,7 +46,9 @@ no point lights/shadows are added for them. On desktop, only a model's body, its
 tyres and parts with at least 1 m² of surface cast shadows (#405): the merged
 bumpers and trim do, lamps, grilles, rims, beacons and glass don't. Coarse detailed
 meshes do not cast additional shadows. Skroten's wrecks are drawn by their own
-instanced meshes and cast only from their painted body (#557). The read-only game hook exposes the selected car's actual
+instanced meshes once you come near, and those cast only from their painted body
+(#557); the stacked wrecks, the tractor and the far shapes are baked and cast
+whole. The read-only game hook exposes the selected car's actual
 loading/fallback/detail and wheel state for tests.
 
 ## Sources and regeneration
