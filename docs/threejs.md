@@ -47,7 +47,7 @@ renderer.setAnimationLoop((t) => {
 
 ## WebGPURenderer
 
-Only relevant if the game moves to it (#57, `import * as THREE from 'three/webgpu'`); `WebGLRenderer` stays the default, since WebGPU isn't in every browser. **[J]** Changes that bite there: **[S]**
+The game and the map draw with it (#876, `import * as THREE from 'three/webgpu'`), on WebGPU or its WebGL 2 fallback where WebGPU is missing; `WebGLRenderer` draws only when it can't start. **[J]** Changes that bite there: **[S]**
 
 - r181: the `*Async()` methods (`renderAsync`, `computeAsync`, …) are deprecated; the renderer initialises inside `setAnimationLoop()`, or call `await renderer.init()` first.
 - r182: `colorBufferType` → `outputBufferType`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../src/game/commands';
+import { Commands } from '#game/commands';
 import {
   carPrice,
   earn,
@@ -18,8 +18,8 @@ import {
   TRISS_TICKETS,
   TYRE_KR,
   trissPrize,
-} from '../../../src/game/economy';
-import { DMG_MAX } from '../../../src/game/health';
+} from '#game/economy';
+import { DMG_MAX } from '#game/health';
 
 describe('wallet', () => {
   it('starts with some money', () => {

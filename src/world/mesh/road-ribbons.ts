@@ -1,10 +1,10 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { ROAD_WIDTH_M, type Surface, surfaceOf } from '../data';
-import type { Heightfield } from '../heightfield';
-import { clamp } from '../math';
-import { arcLengths, polylineLength, resample, ribbonEdges, STEP_M } from '../polyline';
-import { nodeKey, type Point, type RoadNetwork, ribbonLiftM, SOFTNESS } from '../roads';
+import { ROAD_WIDTH_M, type Surface, surfaceOf } from '#world/data';
+import type { Heightfield } from '#world/heightfield';
+import { clamp } from '#world/math';
+import { arcLengths, polylineLength, resample, ribbonEdges, STEP_M } from '#world/polyline';
+import { nodeKey, type Point, type RoadNetwork, ribbonLiftM, SOFTNESS } from '#world/roads';
 
 export interface RoadRibbonOptions {
   /** a light tile that the road colours tint, repeating every TILE_M in world x and z; it stays the caller's */

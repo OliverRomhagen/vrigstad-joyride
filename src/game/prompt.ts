@@ -1,13 +1,14 @@
 // The E prompt (what pressing E would do here), the safehouse plate with its lying-low timer, and the speed plate.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
 import type { Car } from './cars';
-import type { Cat } from './cats';
+import { type Cat, treatsOf } from './cats';
 import { fmtKr } from './economy';
 import { wrecked } from './health';
 import type { Place } from './places';
 import { tooFastToGetOut } from './player';
 import { hasLimiterSwitch } from './sim/upgrades';
 import type { GameState } from './state';
+import { DOG_NAME } from './yard-dog';
 
 // a tuned EPA's limiter on the speed plate, with the key that flips it; a touch screen shows the Limiter button instead
 const limiterNote = (c: Car, coarse: boolean) =>
@@ -16,7 +17,7 @@ const limiterNote = (c: Car, coarse: boolean) =>
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
-  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'treats'>;
+  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'inventory'>;
   places: { readonly inside: Place | null };
   wanted: { readonly stars: number; readonly hideLeft: number };
   readonly menuOpen: boolean; // a menu covers the prompt
@@ -26,6 +27,7 @@ export interface ActionPromptDeps {
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
   skrotenDeals(): boolean; // Plåt-Pelle does business with you now
   nearOwner(): boolean; // you stand on foot next to Plåt-Pelle
+  nearDog(): boolean; // you stand on foot next to Bulten, and can pet him
   nearCat(): Cat | null;
   nearestCar(): Car | null;
   catFirst(kt: Cat | null, pl: Place | null): boolean;
@@ -53,6 +55,7 @@ export class ActionPrompt {
       skrotenLiftRepairKr,
       skrotenDeals,
       nearOwner,
+      nearDog,
       nearCat,
       nearestCar,
       catFirst,
@@ -79,10 +82,15 @@ export class ActionPrompt {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML =
         '<kbd>E</kbd>' +
-        (kt.owned ? 'Hang out with ' + esc(kt.name) : 'Pet the cat' + (game.treats ? ' (offer a treat)' : ''));
+        (kt.owned
+          ? 'Hang out with ' + esc(kt.name)
+          : 'Pet the cat' + (treatsOf(game.inventory) ? ' (offer a treat)' : ''));
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken');
+    } else if (game.started && nearDog()) {
+      pr.hidden = this.g.menuOpen;
+      pr.innerHTML = '<kbd>E</kbd>Pet ' + DOG_NAME;
     } else if (game.started && nearOwner()) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = '<kbd>E</kbd>Talk to Plåt-Pelle';

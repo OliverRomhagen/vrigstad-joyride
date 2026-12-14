@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAMP_WARMUP_S, type Lamp, LampFault, type LampLight, newLamp, stepLamp } from '#game/street-lamps';
+import { LAMP_WARMUP_S, type Lamp, LampFault, type LampLight, landLamp, newLamp, stepLamp } from '#game/street-lamps';
 
 const light = (): LampLight => ({ on: 0, warm: 0 });
 /** a lamp of the given fault, found by walking along a street */
@@ -101,5 +101,22 @@ describe('street lamps (#144 §9.3)', () => {
     stepLamp(b, 1, 0, o);
     stepLamp(b, 1, 200, o);
     expect(o.on > 0).toBe(stepped.on > 0);
+  });
+
+  it('land lit and warm at once after a jump into the dark, and dark after a jump into the day', () => {
+    const l = lampWith(LampFault.NONE),
+      o = light();
+    landLamp(l, 1, 50);
+    expect(stepLamp(l, 1, 50, o)).toEqual({ on: 1, warm: 1 });
+    landLamp(l, 0, 50);
+    expect(stepLamp(l, 0, 50, o).on).toBe(0);
+  });
+
+  it('leave a cycling lamp where its cycle is, after its first burn', () => {
+    const a = lampWith(LampFault.CYCLING);
+    run(a, 1, 0, 200);
+    const b = { ...a };
+    landLamp(b, 1, 200);
+    expect(b).toEqual(a);
   });
 });

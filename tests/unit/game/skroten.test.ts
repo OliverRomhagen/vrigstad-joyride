@@ -400,13 +400,14 @@ describe('Plåt-Pelle upgrades and paints the car on the lift', () => {
     expect(t.wallet.kr).toBe(2000 - 2 * DECAL_KR);
   });
 
-  it('paints no decal on a tractor, which has no panels for one, but sprays his paints', () => {
+  it('paints no decal or special paint on a tractor, whose model wears its paint baked in', () => {
     const t = onLift({ car: { type: 'traktor', T: specFor('traktor'), color: specFor('traktor').cols[0]! }, kr: 2000 }),
       o = t.s.liftOffer(t.car);
     if (typeof o === 'string') throw new Error(o);
     expect(o.decals).toEqual([]);
-    expect(o.paints.some(p => p.special)).toBe(true);
+    expect(o.paints.some(p => p.special)).toBe(false);
     expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.DECAL, decal: 'flames' })).toBe(false);
+    expect(t.s.liftJob(t.car, { kind: LIFT_JOBS.PAINT, paint: WORKSHOP_PAINTS[0]!.paint })).toBe(false);
     expect(t.wallet.kr).toBe(2000);
   });
 

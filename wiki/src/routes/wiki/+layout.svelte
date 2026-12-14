@@ -115,6 +115,7 @@ function drawer(dialog: HTMLDialogElement) {
   <ul>
     <li><a href={resolve('/wiki/map')} aria-current={here('/wiki/map') ? 'page' : undefined}>The map</a></li>
     <li><a href={resolve('/wiki/garage')}>The garage</a></li>
+    <li><a href={resolve('/')}>About the game</a></li>
   </ul>
 {/snippet}
 
@@ -265,68 +266,7 @@ function drawer(dialog: HTMLDialogElement) {
   border-radius: 6px;
   cursor: pointer;
 }
-/* one tag in two halves, like a badge: the village's sign, then "wiki". A flex row, so the space between the two words
-   stays in the page for a screen reader and takes no room, and both halves are one height. */
-.brand {
-  display: inline-flex;
-  font: 700 1.75rem / 1 var(--font);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--cream);
-  text-decoration: none;
-  white-space: nowrap;
-  --round: 5px; /* the tag's outer corners; where the halves meet they are square */
-  border-radius: var(--round);
-  /* a faint edge round the whole tag: when the header goes dark under it, the dark half would lose its own */
-  box-shadow: 0 0 0 1px var(--hairline);
-}
-/* The two words stand on one baseline. Both halves are one line of the tag's own size, with the same room over and under:
-   less over than under, so the capital V stands in the middle of the tag's height and the g's tail hangs into the room
-   below it. */
-.brand :is(span, b) {
-  display: block;
-  padding: 0.15em 0.42em 0.25em;
-}
-/* the village's name as the sign at its edge, as you drive in: blue, a white border inside its edge, the name in white */
-.brand span {
-  letter-spacing: 0.03em;
-  text-transform: none;
-  color: #fff;
-  background: var(--sign-blue);
-  border-radius: var(--round) 0 0 var(--round);
-}
-/* The tag's white line, a little inside its edge. The sign's runs all the way round it, down the side where the halves
-   meet too; the "wiki" half's has no side there and joins onto it, so one line stands between them, not two. */
-.brand :is(span, b) {
-  position: relative;
-}
-.brand :is(span, b)::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border: 1.5px solid #fff;
-  border-radius: 3px;
-  pointer-events: none;
-}
-.brand span::after {
-  right: 0;
-  border-radius: 3px 0 0 3px;
-}
-.brand b::after {
-  left: 0;
-  border-left: 0;
-  border-radius: 0 3px 3px 0;
-}
-/* "wiki" on the road's dark: cream straight on the orange sky reads at only 2.2:1. In capitals as tall as the name's V,
-   on its baseline. Less room before the W than after the I: a W leans away from what is before it, and looks further
-   off than it is. */
-.brand b {
-  font-weight: inherit;
-  color: var(--cream);
-  background: var(--road);
-  padding-left: 0.3em;
-  border-radius: 0 var(--round) var(--round) 0;
-}
+/* the village's sign (.brand) is in wiki.css: the marketing page wears it too */
 /* a control with an icon beside its words: the two on one line, their middles level */
 .menu,
 .play,
@@ -428,15 +368,10 @@ footer p {
   .shell {
     grid-template: "top" auto "side" auto "main" 1fr / minmax(0, 1fr);
   }
-  /* a narrow header mustn't push the page wider than the screen: the brand gives way first */
+  /* a narrow header mustn't push the page wider than the screen: the brand gives way first (its rule is in wiki.css) */
   .top {
     gap: 8px;
     margin-bottom: 12px;
-  }
-  .brand {
-    font-size: 1.375rem;
-    min-width: 0;
-    overflow: hidden;
   }
   /* the tag at one end and the menu at the other; Play is in the drawer */
   .menu {
