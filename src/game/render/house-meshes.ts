@@ -9,14 +9,13 @@ import {
   DOOR_W_M,
   doorRoll,
   frontDoor,
+  hasHouseTrim,
   STOOP_W_M,
   WINDOW_W_M,
 } from '#world/building-doors';
 import {
   type BuildingShape,
   groundWindowRows,
-  HOUSE_MAX_M2,
-  HOUSE_MIN_M2,
   PLINTH_TOP_M,
   type PointXZ,
   STOREY_M,
@@ -49,13 +48,19 @@ const WIN_W = WINDOW_TILE_M,
 const WINDOW_SKIN_OUT_M = 0.04;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
   BOARD_SEAM_ALPHA = 0.28;
-/** how far the plinth stands out from a house's wall (m); the safehouse doors stand clear of it (render/places.ts) */
+/** how far the plinth stands out from a house's wall (m) */
 export const PLINTH_OUT_M = 0.08;
-// front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop
-const DOOR_FRAME_OUT_M = 0.045,
-  DOOR_OUT_M = 0.065,
+// front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop; the
+// safehouses' doors (render/places.ts) are drawn from the same numbers
+export const DOOR_FRAME_OUT_M = 0.045,
+  DOOR_LEAF_OUT_M = 0.065,
   STOOP_OUT_M = 0.5,
-  DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
+  STOOP_DROP_M = 0.15, // the stoop's top is at least this far under the plinth's top
+  STOOP_SINK_M = 0.05; // and its foot sinks this far under the ground
+/** the white of the houses' door frames, corner boards and fascias, and the grey of their plinths and stoops (sRGB) */
+export const HOUSE_WHITE = '#f1efe8',
+  HOUSE_PLINTH = '#5b5d5b';
+const DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
 const CORNER_OUT_M = 0.07,
   TOON_CORNER_OUT_M = 0.16, // the toon style's posts, as thick as they're wide, as in the art direction mocks
   EAVE_M = 0.35, // how far a gabled roof runs on past the walls
@@ -86,6 +91,8 @@ export interface BuildingMeshOptions {
   windowFramesM?: number;
   /** The streets, so each house gets a front door on the wall that faces the nearest one (world/building-doors.ts). */
   roads?: RoadNetwork;
+  /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
+  noDoorAt?: readonly { x: number; z: number }[];
 }
 
 const HOUSE_WALLS = ['#9c3a2c', '#9c3a2c', '#a8452f', '#e8e2d2', '#e8e2d2', '#d9b65a', '#cfc8b8', '#8d9a8f'],
@@ -134,6 +141,7 @@ function houseDrawing(
     toonWindows = false,
     windowFramesM = 0,
     streetAt,
+    noDoorAt = [],
   }: Omit<HouseMeshOptions, 'rnd' | 'pick' | 'baseCount'>,
 ) {
   const isSkipped = (p: readonly number[]) => skip.some(s => inPoly(p as number[], s.x, s.z));
@@ -206,8 +214,8 @@ function houseDrawing(
   // a chunk's window skin (wp, wu) and board seams' skin (bp, bu), each as positions and uvs: a house adds to the
   // skins of its chunk
   type Skins = { wp: number[]; wu: number[]; bp: number[]; bu: number[] };
-  const WHITE = col('#f1efe8'),
-    PLINTH = col('#5b5d5b');
+  const WHITE = col(HOUSE_WHITE),
+    PLINTH = col(HOUSE_PLINTH);
   type Quad = [x1: number, z1: number, x2: number, z2: number, b1: number, t1: number, b2: number, t2: number];
   // a vertical quad from (x1, z1) to (x2, z2), bottom and top heights at each end
   const quad = (out: number[], ...[x1, z1, x2, z2, b1, t1, b2, t2]: Quad) =>
@@ -276,8 +284,7 @@ function houseDrawing(
     return paint;
   };
   // not the church and its tower, not sheds or barns, not one drawn elsewhere
-  const trimmed = ({ building: b, area }: BuildingShape) =>
-    b.k !== 1 && area >= HOUSE_MIN_M2 && area <= HOUSE_MAX_M2 && !isSkipped(b.p);
+  const trimmed = (shape: BuildingShape) => hasHouseTrim(shape) && !isSkipped(shape.building.p);
   // a trimmed gabled house's walls stop at its soffit, which closes them under the eave, so the roof's edge along the
   // walls is shared only with the eave, in its own plane, and the toon style draws no line 0.35 m in from the fascia's
   const wallDrop = (shape: BuildingShape) => (shape.building.g && trimmed(shape) ? FASCIA_M : 0);
@@ -376,9 +383,13 @@ function houseDrawing(
       return [(wind * (q.z - p.z)) / l, (-wind * (q.x - p.x)) / l];
     };
     const seamStarts = boarded(shape) ? boardStarts(ring) : null;
-    // the front door (world/building-doors.ts, which the shop signs keep clear of), and a roll for its colour
+    // the front door (world/building-doors.ts, which the shop signs keep clear of), and a roll for its colour; none on
+    // a safehouse, whose door the game draws itself (render/places.ts)
     const roll = doorRoll(shape),
-      door = streetAt ? frontDoor(shape, streetAt(shape.centre.x, shape.centre.z), roll) : null;
+      door =
+        streetAt && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
+          ? frontDoor(shape, streetAt(shape.centre.x, shape.centre.z), roll)
+          : null;
     for (let i = 0; i < m; i++) {
       const a = ring[i],
         d = ring[(i + 1) % m],
@@ -458,7 +469,7 @@ function houseDrawing(
           wd = DOOR_W_M / 2,
           ws = STOOP_W_M / 2,
           [sx, , sz] = at(along, STOOP_OUT_M, 0),
-          low = Math.min(hAt(sx, sz), py - 0.15) - 0.05;
+          low = Math.min(hAt(sx, sz), py - STOOP_DROP_M) - STOOP_SINK_M;
         face(
           emit,
           WHITE,
@@ -472,10 +483,10 @@ function houseDrawing(
           emit,
           DOOR_COLOURS[Math.floor(roll * 997) % DOOR_COLOURS.length],
           OUT,
-          at(along - wd, DOOR_OUT_M, py),
-          at(along + wd, DOOR_OUT_M, py),
-          at(along + wd, DOOR_OUT_M, py + DOOR_H_M),
-          at(along - wd, DOOR_OUT_M, py + DOOR_H_M),
+          at(along - wd, DOOR_LEAF_OUT_M, py),
+          at(along + wd, DOOR_LEAF_OUT_M, py),
+          at(along + wd, DOOR_LEAF_OUT_M, py + DOOR_H_M),
+          at(along - wd, DOOR_LEAF_OUT_M, py + DOOR_H_M),
         );
         // the stoop: its top flush with the plinth's, down to the ground in front of the door
         face(

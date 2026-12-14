@@ -87,6 +87,8 @@ export class Voice {
   // beginsS and topS: when its attack starts and ends on the audio clock, set as the voice starts
   private readonly envelopes: { mod: EnvelopeModule; shape: AudioParam; beginsS: number; topS: number }[] = [];
   private readonly inputs: { mod: InputModule; value: AudioParam }[] = [];
+  // each delay's feedback, a loop of nodes that holds itself up: undone as the voice ends, as the output alone may not free it
+  private readonly loops: AudioNode[] = [];
   private readonly built = new Map<string, Built>();
   // `module.knob` of each knob a game input drives: the input's mapping is its value, so setting the knob changes nothing
   private readonly replaced = new Set<string>();
@@ -244,6 +246,7 @@ export class Voice {
         if (mix < 1) input.connect(dry).connect(out);
         input.connect(delay).connect(wet).connect(out);
         delay.connect(feedback).connect(delay);
+        this.loops.push(feedback);
         return {
           in: input,
           out,
@@ -447,6 +450,7 @@ export class Voice {
     if (this.over) return;
     this.over = true;
     this.output.disconnect(); // out of the graph, so the browser can let the nodes go
+    for (const loop of this.loops) loop.disconnect();
     this.placement?.release();
     this.ended?.();
   };
