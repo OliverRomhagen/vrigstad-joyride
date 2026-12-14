@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CAT_ADOPT_PETS, type Cat } from '../../../../src/game/cats';
-import { AdoptHearts, HEART_ADOPT_S, HEART_BROKE_S } from '../../../../src/game/render/adopt-heart';
+import { CAT_ADOPT_PETS, type Cat } from '#game/cats';
+import { AdoptHearts, HEART_ADOPT_S, HEART_BROKE_S } from '#game/render/adopt-heart';
 
 // The hearts draw their four fills on canvases once, in order: canvases[n] is the heart filled n thirds.
 let canvases: unknown[];

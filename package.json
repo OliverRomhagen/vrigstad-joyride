@@ -22,7 +22,8 @@
     "test": "vitest run",
     "analyze:report": "fallow dupes && fallow health --hotspots",
     "test:e2e": "playwright test",
-    "compress:vehicles": "node tools/compress-vehicles.mjs"
+    "compress:vehicles": "node tools/compress-vehicles.mjs",
+    "sound:measure": "node tools/measure-sounds.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
@@ -42,7 +43,6 @@
     "@fontsource/barlow": "5.3.0",
     "@fontsource/barlow-condensed": "5.3.0",
     "@lucide/svelte": "1.79.0",
-    "lucide": "1.79.0",
     "svelte": "5.59.1",
     "three": "0.187.0"
   }

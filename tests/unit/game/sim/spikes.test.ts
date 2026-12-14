@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HitKind } from '../../../../src/game/sim/shots';
+import { HitKind } from '#game/sim/shots';
 import {
   dropSpike,
   newSpikeStep,
@@ -11,7 +11,7 @@ import {
   stepSpikes,
   tyreHit,
   wheelOver,
-} from '../../../../src/game/sim/spikes';
+} from '#game/sim/spikes';
 
 const flat = () => 0;
 const spike = (x = 0, z = 0): Spike => ({ x, y: 0, z, turn: 0, leftS: SPIKE_S });
@@ -127,6 +127,25 @@ describe('tyreHit', () => {
   it('names the tyre a low hit by an axle lands on', () => {
     expect(tyreHit(car, { x: -0.9, z: -1.5 }, 0.3)).toBe(0); // front left
     expect(tyreHit(car, { x: 0.9, z: 1.7 }, 0.4)).toBe(3); // rear right
+  });
+
+  it('finds the tyres where a model that turns as its type draws them, not at its handling axles (#662)', () => {
+    // the John Deere turns on the old tractor's 2.4 m wheelbase and 0.9 m rear axle, its tyres drawn 1.43 m ahead and 1.35 m behind
+    const deere = {
+      ...car,
+      T: {
+        handling: { wheelbaseM: 2.4, rearAxleM: 0.9 },
+        tyresM: { aheadM: 1.43, behindM: 1.35, frontRadiusM: 0.6705, rearRadiusM: 0.868 },
+      },
+    };
+    expect(tyreHit(deere, { x: 0.9, z: 1.7 }, 0.4)).toBe(3); // the back half of the big rear tyre
+    expect(tyreHit(deere, { x: 0.9, z: 0.5 }, 0.4)).toBeNull(); // under the cab, ahead of it
+    expect(tyreHit(deere, { x: -0.9, z: -1.43 }, 0.3)).toBe(0);
+    // the rear tyre is 1.74 m tall: a hit high on it bursts it, one over its top or round its corner doesn't
+    expect(tyreHit(deere, { x: 0.9, z: 1.35 }, 1.5)).toBe(3);
+    expect(tyreHit(deere, { x: 0.9, z: 1.35 }, 1.8)).toBeNull();
+    expect(tyreHit(deere, { x: 0.9, z: 2.1 }, 0.1)).toBeNull(); // behind it, low, where its round edge has curved up
+    expect(tyreHit(deere, { x: -0.9, z: -1.43 }, 1.4)).toBeNull(); // over the smaller front tyre, 1.34 m tall
   });
 
   it('is none for a hit on the body: too high, or between the axles', () => {

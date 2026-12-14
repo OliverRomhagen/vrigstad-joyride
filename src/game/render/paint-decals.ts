@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DECALS, type Decal, RALLY_NUMBER } from '../sim/paint-jobs';
+import { DECALS, type Decal, RALLY_NUMBER } from '#game/sim/paint-jobs';
 
 /** The name on a decal's meshes, so the driver's view clips them with the body they're painted on (cockpit.ts). */
 export const DECAL_NODE = 'decal';

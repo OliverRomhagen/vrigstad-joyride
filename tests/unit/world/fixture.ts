@@ -1,4 +1,4 @@
-import type { WorldBounds, WorldData } from '../../../src/world/data';
+import type { WorldBounds, WorldData } from '#world/data';
 
 /** the bounds of a square world `side` metres across, centred on the origin */
 export const centred = (side: number): WorldBounds => [-side / 2, -side / 2, side / 2, side / 2];

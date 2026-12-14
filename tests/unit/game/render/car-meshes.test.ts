@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { type LampState, lampsOff } from '../../../../src/game/car-lamps';
-import type { Car } from '../../../../src/game/cars';
-import type { RenderedCar } from '../../../../src/game/render/car-meshes';
+import { type LampState, lampsOff } from '#game/car-lamps';
+import type { Car } from '#game/cars';
+import type { RenderedCar } from '#game/render/car-meshes';
 
 // car-meshes.ts loads models.ts, which draws its blob shadow on a canvas as it loads: a 2D context that draws nothing
-let CarMeshes: typeof import('../../../../src/game/render/car-meshes').CarMeshes;
+let CarMeshes: typeof import('#game/render/car-meshes').CarMeshes;
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  ({ CarMeshes } = await import('../../../../src/game/render/car-meshes'));
+  ({ CarMeshes } = await import('#game/render/car-meshes'));
 });
 
 /** CarMeshes with stubs for everything but the lamps: a car is only placed, never drawn. */

@@ -1,0 +1,101 @@
+// Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, and a blob shadow, drawn
+// between his last two steps as the cats are. Reads the dog; never writes him.
+import * as THREE from 'three';
+import { DOG_TAIL_AT, type Dog, DogMode, dogParts, dogTailParts } from '#game/yard-dog';
+import type { CatMeshMaker } from './cat-meshes';
+import { type Pose, Smoothing } from './smoothing';
+
+const BOB_M = 0.03; // how far he bobs up with each step (m)
+const STEP_HZ_PER_MS = 1.6; // steps a second for each m/s he moves
+const WAG_HZ = 5, // tail beats a second while wagging
+  WAG_RAD = 0.7; // and how far either side
+const TAIL_UP_RAD = 0.5, // his tail's lift: held up calm, higher when he's after you, barking at your cat or playing with it
+  TAIL_UP_HOSTILE_RAD = 0.9;
+const LEAP_HOP_M = 0.35; // how high he is off the ground halfway through a leap aside (m)
+const PLAY_BOUNCE_M = 0.18, // playing, he bounds along this high (m)
+  PLAY_BOUNCE_HZ = 2.5; // this many bounds a second
+const SIT_PITCH = 0.35,
+  SIT_EASE = 4; // sitting for a pet: front up (rad), eased at this rate (per s)
+const HIND_FEET_Z = 0.22; // his hind feet, behind his middle (m, as in dogParts): he sits back on them
+const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
+
+/** What drawing Bulten needs: the shared box geometry, paint and blob, and the time the frame draws (s). */
+export interface YardDogMeshDeps extends CatMeshMaker {
+  scene: THREE.Scene;
+  groundAt(x: number, z: number): number;
+  dog: Readonly<Dog>;
+  now(): number; // the game's time as drawn (s), for his steps and his wag
+}
+
+const _at: Pose = { x: 0, z: 0, h: 0 };
+
+/** Bulten's mesh, placed each frame where he is between his last two steps. */
+export class YardDogMesh {
+  private readonly g: YardDogMeshDeps;
+  private readonly mesh: THREE.Mesh;
+  private readonly tail: THREE.Object3D;
+  private readonly shadow: THREE.Object3D; // his blob, a child of the mesh, held on the ground while he hops or sits
+  private readonly smoothing = new Smoothing();
+  private readonly drawn: readonly Dog[]; // him, as the one thing smoothing remembers: made once, not every step
+  private pitch = 0;
+  private stepPhase = 0; // how far through his steps he is (rad): added up, so a change of pace doesn't jump it
+  private lastS = 0;
+
+  constructor(g: YardDogMeshDeps) {
+    this.g = g;
+    g.geoCache.yardDog ||= g.boxGeo(dogParts());
+    g.geoCache.yardDogTail ||= g.boxGeo(dogTailParts());
+    const mesh = new THREE.Mesh(g.geoCache.yardDog, g.paintMat);
+    mesh.rotation.order = 'YXZ';
+    const shadow = g.blob(mesh, 0.4, 0.8); // no real shadow, as the cats: the blob grounds him
+    const tail = new THREE.Object3D();
+    tail.position.set(0, DOG_TAIL_AT.y, DOG_TAIL_AT.z);
+    tail.add(new THREE.Mesh(g.geoCache.yardDogTail, g.paintMat));
+    mesh.add(tail);
+    g.scene.add(mesh);
+    this.mesh = mesh;
+    this.tail = tail;
+    this.shadow = shadow;
+    this.drawn = [g.dog];
+    this.smoothing.remember(this.drawn);
+  }
+
+  /** Before each of the game's steps, so he is drawn between where it starts and where it leaves him. */
+  remember = () => this.smoothing.remember(this.drawn);
+
+  /** Each frame: `alpha` (0 to 1) of the way through the step after his last. */
+  draw = (alpha: number) => {
+    const { dog, groundAt, now } = this.g,
+      { mesh, tail, shadow } = this,
+      t = now(),
+      dt = Math.max(0, t - this.lastS);
+    this.lastS = t;
+    this.smoothing.between(dog, alpha, _at);
+    this.stepPhase += dt * Math.PI * STEP_HZ_PER_MS * dog.speed;
+    const bob = dog.speed ? Math.abs(Math.sin(this.stepPhase)) * BOB_M : 0;
+    this.pitch += ((dog.mode === DogMode.PETTED ? SIT_PITCH : 0) - this.pitch) * Math.min(1, dt * SIT_EASE);
+    const hop =
+        dog.mode === DogMode.LEAP
+          ? dog.leapS > 0
+            ? Math.sin(Math.min(1, dog.modeS / dog.leapS) * Math.PI) * LEAP_HOP_M
+            : 0
+          : dog.mode === DogMode.PLAY
+            ? Math.abs(Math.sin(dog.modeS * Math.PI * PLAY_BOUNCE_HZ)) * PLAY_BOUNCE_M
+            : 0,
+      sit = HIND_FEET_Z * Math.sin(this.pitch), // tipped back for a pet, his hind feet would sink this far: lift him by it
+      lift = bob + hop + sit;
+    mesh.position.set(_at.x, groundAt(_at.x, _at.z) + lift, _at.z);
+    // the blob stays on the ground below him: it's a child of the mesh, so its height is in his own scale and tipped with
+    // him, and its own rotation undoes his pitch so it lies flat instead of sinking at the back while he sits
+    shadow.position.y = (BLOB_Y_M - lift) / (mesh.scale.y * Math.cos(this.pitch));
+    shadow.rotation.x = -this.pitch;
+    mesh.rotation.set(this.pitch, -_at.h, 0);
+    const tailHigh =
+      dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD || dog.mode === DogMode.CAT || dog.mode === DogMode.PLAY;
+    tail.rotation.set(
+      -(tailHigh ? TAIL_UP_HOSTILE_RAD : TAIL_UP_RAD),
+      dog.wagging ? Math.sin(t * Math.PI * 2 * WAG_HZ) * WAG_RAD : 0,
+      0,
+    );
+  };
+}
