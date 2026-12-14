@@ -110,7 +110,7 @@ export interface Driving {
   damageShare: number;
 }
 
-/** the skid and the ground under it are the tyres' own */
+/** the skid and the ground under it are the tyres' own, and a hit's hardness the impacts' */
 type TyreInput =
   | typeof GAME_INPUT.SKID
   | typeof GAME_INPUT.TREAD
@@ -118,7 +118,8 @@ type TyreInput =
   | typeof GAME_INPUT.SPARK
   | typeof GAME_INPUT.HARD
   | typeof GAME_INPUT.GRAVEL
-  | typeof GAME_INPUT.GRASS;
+  | typeof GAME_INPUT.GRASS
+  | typeof GAME_INPUT.IMPACT;
 /** The game's values for a sound's inputs, each a share from 0 to 1 (kinds.ts). */
 export type EngineShares = Record<Exclude<GameInput, TyreInput>, number>;
 
