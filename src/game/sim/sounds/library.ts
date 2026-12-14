@@ -6,7 +6,9 @@ import { engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
+import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
+import { flatTyre, wade } from './wheels';
 
 // Sounds with the same job are one family (docs/plans/audio.md, "Sound families"): one recipe, as a function, and
 // the few named things its members differ in, each of which means something.
@@ -119,6 +121,20 @@ export const SOUND = {
   PROP_POLE: 'prop-pole',
   PROP_WOOD: 'prop-wood',
   PROP_SOFT: 'prop-soft',
+  /** a car driving into water */
+  SPLASH: 'splash',
+  /** the drift's mini-turbo firing from the blue spark: a deep whoff */
+  TURBO_KICK_BLUE: 'turbo-kick-blue',
+  /** from the orange spark: a deeper, longer one */
+  TURBO_KICK_ORANGE: 'turbo-kick-orange',
+  /** a drift's mini-turbo reaching the blue spark: the exhaust backfires */
+  TURBO_LEVEL_UP_BLUE: 'turbo-level-up-blue',
+  /** reaching the orange: twice, deeper */
+  TURBO_LEVEL_UP_ORANGE: 'turbo-level-up-orange',
+  /** a burst tyre thumping once a turn */
+  FLAT_TYRE: 'flat-tyre',
+  /** a car driving through water */
+  WADE: 'wade',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -160,6 +176,14 @@ export const SOUNDS = {
   [SOUND.PROP_POLE]: IMPACTS[IMPACT.POLE],
   [SOUND.PROP_WOOD]: IMPACTS[IMPACT.WOOD],
   [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
+  [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
+  // the car's wheels and its turbo, beside the engine and the squeal (turbo.ts, wheels.ts)
+  [SOUND.TURBO_KICK_BLUE]: turboKickBlue,
+  [SOUND.TURBO_KICK_ORANGE]: turboKickOrange,
+  [SOUND.TURBO_LEVEL_UP_BLUE]: turboLevelUpBlue,
+  [SOUND.TURBO_LEVEL_UP_ORANGE]: turboLevelUpOrange,
+  [SOUND.FLAT_TYRE]: flatTyre,
+  [SOUND.WADE]: wade,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */
@@ -172,6 +196,7 @@ export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.POLE]: SOUND.PROP_POLE,
   [IMPACT.WOOD]: SOUND.PROP_WOOD,
   [IMPACT.SOFT]: SOUND.PROP_SOFT,
+  [IMPACT.SPLASH]: SOUND.SPLASH,
 };
 
 /** Each car type's engine. */
