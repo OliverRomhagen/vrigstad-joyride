@@ -3,7 +3,7 @@
 // made in, which the seed makes the same everywhere; any other car gets one from the player who first drives it.
 // The driver's client moves the car; the others put it where the driver's snapshots say (mode 'remote'). Where a
 // car was left is told once, and kept, so a player who joins later can be told too. No three.js or DOM here.
-import { type Car, CarMode } from '../cars';
+import { type Car, CarMode } from '#game/cars';
 import type { CarLook, CarRef, Snapshot } from './snapshots';
 
 /** Where a shared car was left, or that it is gone (sold). The newest `t` wins. */

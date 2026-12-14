@@ -4,7 +4,7 @@
 // ../net/invite-swap.svelte.ts.
 import type { Attachment } from 'svelte/attachments';
 import { on } from 'svelte/events';
-import { type InviteSwap, SwapStep } from '../net/invite-swap.svelte';
+import { type InviteSwap, SwapStep } from '#game/net/invite-swap.svelte';
 
 const { swap }: { swap: InviteSwap } = $props();
 

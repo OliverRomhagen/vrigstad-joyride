@@ -1,7 +1,7 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the other players on foot, drawn where their
 // snapshots say. The car a player drives is a car of the village, moved by net/shared-cars.ts.
-import type { RemoteView } from '../net/session';
-import type { Snapshot } from '../net/snapshots';
+import type { RemoteView } from '#game/net/session';
+import type { Snapshot } from '#game/net/snapshots';
 import type { Person } from './models';
 
 /** What the remote players' meshes read from the rest of the game. */

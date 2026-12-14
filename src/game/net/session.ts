@@ -1,8 +1,8 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the session. It sends this player's snapshots over
 // a transport, draws the others' a little in the past, keeps the shared cars, and keeps the room's clock. It knows
 // the game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
-import { DMG_MAX } from '../health';
-import { VEHICLE_SPECS } from '../sim/vehicle-spec';
+import { DMG_MAX } from '#game/health';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { type RestingCar, SharedCars, type SharedCarsDeps } from './shared-cars';
 import { blankSnapshot, type CarLook, INTERP_DELAY_MS, SEND_HZ, type Snapshot, SnapshotBuffer } from './snapshots';
 import type { Transport } from './transport';

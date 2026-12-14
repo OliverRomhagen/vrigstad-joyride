@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, newCar } from '../../../../src/game/cars';
-import { MAX_ADDED_CARS, type RestingCar, SharedCars } from '../../../../src/game/net/shared-cars';
-import { blankSnapshot, type CarLook, type Snapshot } from '../../../../src/game/net/snapshots';
-import { VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { type Car, newCar } from '#game/cars';
+import { MAX_ADDED_CARS, type RestingCar, SharedCars } from '#game/net/shared-cars';
+import { blankSnapshot, type CarLook, type Snapshot } from '#game/net/snapshots';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
 const parked = (x: number) => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.volvo, look.color);

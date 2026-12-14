@@ -1,9 +1,9 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): joins the room the page's address names and connects
 // the session to the game. ?net= picks the connector (tabs by default, or webrtc) and ?room= the room (torget).
 // Page code: it reads the address, and shows the invite panel for a connector that joins by codes.
-import type { Car } from '../cars';
-import { RemotePlayers, type RemotePlayersDeps } from '../render/remote-players';
-import type { GameState } from '../state';
+import type { Car } from '#game/cars';
+import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
+import type { GameState } from '#game/state';
 import { connect } from './connectors';
 import { Session } from './session';
 import type { CarLook } from './snapshots';

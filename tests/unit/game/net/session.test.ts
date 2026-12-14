@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
-import { type Link, LoopbackHub } from '../../../../src/game/net/loopback';
-import { Session, SILENT_MS } from '../../../../src/game/net/session';
-import type { CarLook, Snapshot } from '../../../../src/game/net/snapshots';
-import { VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { type Link, LoopbackHub } from '#game/net/loopback';
+import { Session, SILENT_MS } from '#game/net/session';
+import type { CarLook, Snapshot } from '#game/net/snapshots';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
 const FRAME_MS = 16;
