@@ -200,8 +200,11 @@ export const PLINTH_OUT_M = 0.08;
 // safehouses' doors (render/places.ts) are drawn from the same numbers
 export const DOOR_H_M = 2.1,
   DOOR_FRAME_OUT_M = 0.045,
-  DOOR_OUT_M = 0.065,
-  STOOP_OUT_M = 0.5;
+  DOOR_LEAF_OUT_M = 0.065,
+  DOOR_FRAME_OVER_M = 0.15, // the frame stands this far over the door
+  STOOP_OUT_M = 0.5,
+  STOOP_DROP_M = 0.15, // the stoop's top is at least this far under the plinth's top
+  STOOP_SINK_M = 0.05; // and its foot sinks this far under the ground
 /** the white of the houses' door frames, corner boards and fascias, and the grey of their plinths and stoops (sRGB) */
 export const HOUSE_WHITE = '#f1efe8',
   HOUSE_PLINTH = '#5b5d5b';
@@ -596,24 +599,24 @@ export function addBuildings(
             wd = DOOR_W_M / 2,
             ws = STOOP_W_M / 2,
             [sx, , sz] = at(along, STOOP_OUT_M, 0),
-            low = Math.min(hAt(sx, sz), py - 0.15) - 0.05;
+            low = Math.min(hAt(sx, sz), py - STOOP_DROP_M) - STOOP_SINK_M;
           face(
             emit,
             WHITE,
             OUT,
             at(along - wf, DOOR_FRAME_OUT_M, py),
             at(along + wf, DOOR_FRAME_OUT_M, py),
-            at(along + wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + 0.15),
-            at(along - wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + 0.15),
+            at(along + wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + DOOR_FRAME_OVER_M),
+            at(along - wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + DOOR_FRAME_OVER_M),
           );
           face(
             emit,
             DOOR_COLOURS[Math.floor(roll * 997) % DOOR_COLOURS.length],
             OUT,
-            at(along - wd, DOOR_OUT_M, py),
-            at(along + wd, DOOR_OUT_M, py),
-            at(along + wd, DOOR_OUT_M, py + DOOR_H_M),
-            at(along - wd, DOOR_OUT_M, py + DOOR_H_M),
+            at(along - wd, DOOR_LEAF_OUT_M, py),
+            at(along + wd, DOOR_LEAF_OUT_M, py),
+            at(along + wd, DOOR_LEAF_OUT_M, py + DOOR_H_M),
+            at(along - wd, DOOR_LEAF_OUT_M, py + DOOR_H_M),
           );
           // the stoop: its top flush with the plinth's, down to the ground in front of the door
           face(
