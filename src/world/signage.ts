@@ -204,6 +204,7 @@ function streetFacade(
   data: Pick<WorldData, 'r'>,
   roads: Pick<RoadNetwork, 'forEachSegmentNear' | 'lines'>,
 ): Facade | null {
+  // the footprint's walls: the roof's ring (roofParts) splits a gabled house's end wall at the ridge
   const { outline: ring, winding } = shape;
   let best: (Facade & { score: number }) | null = null;
   for (let i = 0; i < ring.length; i++) {
@@ -238,6 +239,19 @@ function streetFacade(
   return best;
 }
 
+/** How far along the facade the door's middle is (m), or null when the door is on another wall. */
+function doorOnFacade(shape: BuildingShape, door: { wall: number; along: number }, facade: Facade): number | null {
+  const { ring } = shape;
+  const a = ring[door.wall];
+  const d = ring[(door.wall + 1) % ring.length];
+  const len = Math.hypot(d.x - a.x, d.z - a.z) || 1;
+  const rx = a.x + ((d.x - a.x) / len) * door.along - facade.ax;
+  const rz = a.z + ((d.z - a.z) / len) * door.along - facade.az;
+  const along = rx * facade.ux + rz * facade.uz;
+  const off = rx * facade.nx + rz * facade.nz;
+  return Math.abs(off) < 0.01 && along >= 0 && along <= facade.len ? along : null;
+}
+
 /**
  * Where a sign `w` wide goes in its slot (from `from` to `to` m along the facade, wanted at `along`, from `bottom` up, `h`
  * tall) so it doesn't cover the house's front door, which world-meshes.ts draws where frontDoor says. Over the door
@@ -251,7 +265,9 @@ function doorClearance(shape: BuildingShape, facade: Facade, data: WorldData, ro
     ? frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape))
     : null;
   const keep = (along: number, bottom: number, h: number) => ({ along, y0: bottom, hh: h });
-  if (!door || door.wall !== facade.i)
+  // the door is placed along the roof's ring (frontDoor), the facade along the footprint: find the door on the facade
+  const at = door && doorOnFacade(shape, door, facade);
+  if (at === null || at === undefined)
     return (_from: number, _to: number, along: number, _w: number, bottom: number, h: number) => keep(along, bottom, h);
   const doorTop = shape.hi + PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M;
   const { yb, yt, rows } = groundWindowRows(shape.hi, shape.top);
@@ -262,11 +278,11 @@ function doorClearance(shape: BuildingShape, facade: Facade, data: WorldData, ro
   );
   return (from: number, to: number, along: number, w: number, bottom: number, h: number) => {
     const reach = w / 2 + DOOR_FRAME_W_M / 2 + SIGN_DOOR_GAP_M;
-    if (bottom >= doorTop + SIGN_DOOR_GAP_M || Math.abs(along - door.along) >= reach) return keep(along, bottom, h);
+    if (bottom >= doorTop + SIGN_DOOR_GAP_M || Math.abs(along - at) >= reach) return keep(along, bottom, h);
     const over = doorTop + SIGN_DOOR_GAP_M;
     const overH = Math.min(SIGN_MAX_H_M, ceiling - over);
     if (overH >= SIGN_MIN_H_M) return keep(along, over, overH);
-    const beside = [door.along - reach, door.along + reach]
+    const beside = [at - reach, at + reach]
       .filter(a => a - w / 2 >= from + SIGN_MARGIN_M / 2 && a + w / 2 <= to - SIGN_MARGIN_M / 2)
       .sort((p, q) => Math.abs(p - along) - Math.abs(q - along));
     return beside.length ? keep(beside[0], bottom, h) : null;

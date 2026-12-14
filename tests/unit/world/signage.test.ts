@@ -82,6 +82,13 @@ describe('planSigns', () => {
     expect(sign.y - sign.h / 2).toBeGreaterThanOrEqual(windowTop);
   });
 
+  it('centres the sign on a gable end, which the roof splits at its ridge', () => {
+    // 8 m wide, its ridge running north-south, so the north wall towards the street is a gable end
+    const [sign] = plan([poi(1, PoiKind.PHARMACY, 'pharmacy')], [house(-4, 5, 8, 15, { g: [0, 5, 0, 20, 4] })]);
+    expect(sign).toMatchObject({ nx: 0, nz: -1 });
+    expect(sign.x).toBeCloseTo(0, 5);
+  });
+
   it('prefers a long wall to a short one when both face the street', () => {
     // a street at the corner: the 20 m north wall and the 6 m west wall both look towards it
     const west = { c: RoadClass.STREET, n: 'Hörn', p: [-16, 0, -16, 40] };
