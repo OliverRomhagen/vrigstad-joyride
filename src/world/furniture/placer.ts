@@ -49,7 +49,10 @@ export interface FurnitureInput {
       visit: (ax: number, az: number, bx: number, bz: number, ri: number) => void,
     ): void;
   };
-  heightfield: { normalAt(x: number, z: number, out: { x: number; y: number; z: number }): unknown };
+  heightfield: {
+    heightAt(x: number, z: number): number;
+    normalAt(x: number, z: number, out: { x: number; y: number; z: number }): unknown;
+  };
   /** collide pushes the given point out of a building and says whether it touched one; placement only passes copies */
   buildings: {
     readonly footprints: readonly { x0: number; x1: number; z0: number; z1: number }[];

@@ -13,7 +13,10 @@ import type { InputShares } from './voice';
 /** How long `sound play` lets a loop run when no time is given (s). */
 const LOOP_PLAY_S = 3;
 const LOOP_PLAY_MAX_S = 60;
-/** A loop played from the console has no car to follow: every input sits in the middle, and the tyres on a road. */
+/**
+ * A sound played from the console has no car to follow and no hit behind it: every input sits in the middle, so a
+ * crash is a middling one, and the tyres are on a road.
+ */
 const MIDDLE: InputShares = {
   ...Object.fromEntries(Object.values(GAME_INPUT).map(input => [input, 0.5])),
   [GAME_INPUT.SPARK]: 0,
@@ -78,11 +81,11 @@ export function registerSoundCommands(
       subcommands: {
         list: command({ help: 'every sound, with its bus', args: [], run: list }),
         play: command({
-          help: 'play a sound; a loop for a few seconds, its inputs in the middle',
+          help: 'play a sound, its inputs in the middle; a loop for a few seconds',
           args: [sound(), optional(num('seconds', { min: 0.1, max: LOOP_PLAY_MAX_S }))],
           run: ({ sound: id, seconds = LOOP_PLAY_S }) => {
             const { isLoop } = bank.patches[id];
-            const playing = player.play(id, isLoop ? MIDDLE : undefined);
+            const playing = player.play(id, MIDDLE);
             if (!playing)
               return refuse(
                 SOUND_REFUSAL.NOT_PLAYED,
