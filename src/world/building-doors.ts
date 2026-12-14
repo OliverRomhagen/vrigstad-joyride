@@ -1,8 +1,8 @@
-import { type BuildingShape, PLINTH_TOP_M, TIMBER_MAX_M2, windowRun } from './buildings';
-import type { WorldData } from './data';
+import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, PLINTH_TOP_M, TIMBER_MAX_M2, windowRun } from './buildings';
+import { BuildingKind, type WorldData } from './data';
 import { nearestHouseStreet } from './furniture/houses';
+import type { FurnitureInput } from './furniture/placer';
 import { hashInts } from './random';
-import type { RoadNetwork } from './roads';
 
 // Where a house's front door goes: on the wall that faces the street, in a gap between its windows. Plain data and
 // functions, so the render code only draws what this decides.
@@ -93,32 +93,53 @@ export function doorAlong(
 export const doorRoll = (shape: Pick<BuildingShape, 'centre'>) =>
   hashInts(Math.round(shape.centre.x * 10), Math.round(shape.centre.z * 10));
 
+/** A house's front door: which wall it is on, how far along it, and where it stands. */
+export interface FrontDoor {
+  /** the wall from ring[wall] to ring[wall + 1] of the house's BuildingShape */
+  wall: number;
+  /** the door's middle, this far along that wall from ring[wall] (m) */
+  along: number;
+  /** the door's middle on the wall line, and the wall's outward normal */
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+}
+
 /**
- * A house's front door: the wall it is on (from ring[wall] to the next corner) and how far along it its middle is (m), or
- * null. A wall counts only where a door fits: tall enough under its eave, and a spot for it between the windows. The
- * render code draws it there and the shop signs keep clear of it, so both ask here.
+ * A house's front door, or null. A wall counts only where a door fits: tall enough under its eave, and a spot for it
+ * between the windows. The render code draws it there, and the shop signs and the wheelie bins keep clear of it, so all
+ * of them ask here. Only a house with trim gets one (hasHouseTrim): the callers check that.
  */
 export function frontDoor(
   shape: Pick<BuildingShape, 'ring' | 'winding' | 'yAt' | 'hi' | 'area'>,
   street: Pt | null,
   roll: number,
-): { wall: number; along: number } | null {
-  const { ring, yAt, hi } = shape,
+): FrontDoor | null {
+  const { ring, yAt, hi, winding } = shape,
     m = ring.length,
     isBlock = shape.area > TIMBER_MAX_M2,
-    wallLen = (i: number) => Math.hypot(ring[(i + 1) % m].x - ring[i].x, ring[(i + 1) % m].z - ring[i].z),
     fits = (i: number, len: number) =>
       Math.min(yAt(ring[i]), yAt(ring[(i + 1) % m])) - (hi + PLINTH_TOP_M) > DOOR_H_M + 0.3 &&
       doorAlong(len, windowRun(len, isBlock), roll) !== null,
-    wall = frontWall(ring, shape.winding, street, fits);
+    wall = frontWall(ring, winding, street, fits);
   if (wall < 0) return null;
-  const len = wallLen(wall),
+  const a = ring[wall],
+    d = ring[(wall + 1) % m],
+    len = Math.hypot(d.x - a.x, d.z - a.z),
     along = doorAlong(len, windowRun(len, isBlock), roll);
-  return along === null ? null : { wall, along };
+  if (along === null) return null;
+  const ux = (d.x - a.x) / len,
+    uz = (d.z - a.z) / len;
+  return { wall, along, x: a.x + ux * along, z: a.z + uz * along, nx: winding * uz, nz: -winding * ux };
 }
 
 /** The point on the nearest street (class STREET or bigger, not a sidewalk) within reach of (x, z), or null: as houseFronts' street. */
-export function nearestStreetPoint(data: WorldData, roads: RoadNetwork, x: number, z: number): Pt | null {
+export function nearestStreetPoint(data: WorldData, roads: FurnitureInput['roads'], x: number, z: number): Pt | null {
   const street = nearestHouseStreet(data, roads, () => true, x, z);
   return street && { x: street.x, z: street.z };
 }
+
+/** Whether a building gets the houses' trim and a front door: not the church, not a shed or a barn; the render code also leaves out what it draws itself. */
+export const hasHouseTrim = ({ building: b, area }: Pick<BuildingShape, 'building' | 'area'>) =>
+  b.k !== BuildingKind.CHURCH && area >= HOUSE_MIN_M2 && area <= HOUSE_MAX_M2;

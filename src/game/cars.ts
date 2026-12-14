@@ -82,6 +82,13 @@ const FLAT_NAMES = {
 const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation per car per frame
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
+const _touch = { x: 0, z: 0 }; // where a crash touched, handed to `crash`, which reads it at once: the next crash reuses it
+/** `_touch` set to `p` moved `r` along the unit direction (dx, dz): a body's surface out from its spine. */
+const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number) => {
+  _touch.x = p.x + dx * r;
+  _touch.z = p.z + dz * r;
+  return _touch;
+};
 
 // Traffic
 const TRAFFIC_LIMIT_MS = [13.9, 11, 8.3] as const; // speed limit (m/s) on a primary road, a secondary one and a street (RoadClass); traffic drives on no other
@@ -247,7 +254,7 @@ export interface FleetDeps {
     colour?: string,
   ) => Car; // makes a car (of that model, or with null of no model, and of that paint, if given), gives it its meshes and adds it with `add`
   placeCar: (c: Car) => void; // has the car's meshes put where the car is, when the frame is drawn (GameLoop's placeAfterSteps)
-  crash: (c: Car, o: Car | null, impact: number) => void; // c hit o, or a wall, at `impact` m/s: the damage, and what you hear and feel
+  crash: (c: Car, o: Car | null, impact: number, at: Point) => void; // c hit o, or a wall, at `impact` m/s, its body touching at `at`: the damage, and what you hear and feel
   rammed: (c: Car, o: Car) => void; // c hit police car o at speed
   canPark: (x: number, z: number) => boolean; // not on a curb, verge or pavement
   boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots a circle there touches, as bits: 1 << BoundaryKind
@@ -692,11 +699,11 @@ export class Fleet {
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,
       bz = c.z; // velocity and place before any hit: the push out gives the hit's normal
-    if (pushBodyOut(c, this.collideBuildings)) {
+    if (pushBodyOut(c, this.collideBuildings, _touch)) {
       const nx = c.x - bx,
         nz = c.z - bz,
         L = Math.hypot(nx, nz);
-      if (L > 1e-6) crash(c, null, impactSpeed(vx, vz, nx / L, nz / L));
+      if (L > 1e-6) crash(c, null, impactSpeed(vx, vz, nx / L, nz / L), _touch); // where the circles that hit the wall were
       c.v *= 0.02 ** dt;
       c.drift = c.loose = c.boost = 0;
     } // a wall ends the slide, and the turbo with it (charged or firing)
@@ -722,7 +729,12 @@ export class Fleet {
         nz /= L;
         const push = apart - d,
           oh = o.mode === CarMode.AI ? o.h : o.vh; // traffic steers by h alone
-        crash(c, o, impactSpeed(vx - Math.sin(oh) * o.v, vz + Math.cos(oh) * o.v, nx, nz));
+        crash(
+          c,
+          o,
+          impactSpeed(vx - Math.sin(oh) * o.v, vz + Math.cos(oh) * o.v, nx, nz),
+          touchAt(_onC, -nx, -nz, bodyRadius(c)), // the nearest point of c's spine, out to its side towards o
+        );
         c.x += nx * push;
         c.z += nz * push;
         if (Math.abs(c.v) > 6 && o.mode === CarMode.POLICE) rammed(c, o);
