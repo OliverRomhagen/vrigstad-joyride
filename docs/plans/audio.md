@@ -330,8 +330,10 @@ The families proposed for the game. Only the first exists; the rest are a starti
 
 ## Making a sound
 
-The drift's mini-turbo (#1186) took seven rounds of listening to get right, each from a guess at numbers nobody had
-heard. Most of those rounds could have been settled before anyone listened. Do these first:
+The drift's mini-turbo (#1186) took seven rounds of listening, each from a guess at numbers nobody had heard, and
+ended at an acceptable start, not at right: no sound in the game is there yet, and each still needs tuning by ear.
+What follows doesn't make a sound right. It settles before anyone listens what those rounds settled by ear, so the
+listening goes to what only an ear can judge. Do these first:
 
 1. **Ask what a reference stands for.** "Like Mario Kart" meant a sound of its own for each level of the boost, not
    arcade blips: the chime that came of reading it literally was rejected. When someone names a game or a film, ask
