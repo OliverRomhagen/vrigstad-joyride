@@ -1,7 +1,7 @@
 // A car's body for collisions (#201): a capsule, the segment along the car's length (its spine) with half its width
 // around it. The sides and the nose are where the body is; only the corners are rounded, by up to 0.21 of the width.
 // A true box would need separating-axis tests against footprints that can be concave, for the corners alone.
-import { clamp } from '../../world/math';
+import { clamp } from '#world/math';
 import type { VehicleSpec } from './vehicle-spec';
 
 type Point = { x: number; z: number };

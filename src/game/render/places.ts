@@ -2,8 +2,8 @@
 // and Skroten's ring, wide enough for a car (its yard is render/skroten.ts).
 // Moved from src/game/main.ts (#177); main.ts passes in the scene, the height lookup and the shared box geometry and paint.
 import * as THREE from 'three';
-import type { BoxPart } from '../box-part';
-import { type Door, KIOSK, type Places } from '../places';
+import type { BoxPart } from '#game/box-part';
+import { type Door, KIOSK, type Places } from '#game/places';
 import { INK_FLAG } from './ink-flag';
 import { PLINTH_OUT_M } from './world-meshes';
 

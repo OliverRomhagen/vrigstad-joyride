@@ -2,14 +2,16 @@
 // drive; a crash shakes it. The sun's shadow and the sky dome follow it.
 // Moved from src/game/main.ts (#177); main.ts passes in the camera, the sun, the sky and the shared view state.
 import type * as THREE from 'three';
-import { clamp, wrap } from '../../world/math';
-import type { GameState, ViewState } from '../state';
+import { topSpeedOf } from '#game/sim/upgrades';
+import type { GameState, ViewState } from '#game/state';
+import { clamp, wrap } from '#world/math';
 import type { Sky } from './sky';
-import { SUN_DIR } from './stage';
-import { shadowFocus, steadyShadowCentre } from './sun-shadow';
+import { CAMERA_FOV_DEG, SUN_DIR } from './stage';
+import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
 
 type Point = { x: number; z: number };
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
+const _feet = { x: 0, y: 0, z: 0 }; // where the player stands, for the shadow's pivot: no allocation per frame
 
 /** the camera layer the garage draws on, the showroom, the car on the lift and the lights (render/showroom.ts). */
 export const SHOWROOM_LAYER = 1;
@@ -19,8 +21,26 @@ const SHAKE_S = 0.45,
   SHAKE_MIN_M = 0.08,
   SHAKE_MAX_M = 0.5,
   SHAKE_PER_DMG_M = 1 / 150; // s it lasts; camera offset (m) at the smallest and largest hit, and per point of car damage
-const ZOOM_MIN = 0.6,
-  ZOOM_MAX = 2; // camera zoom (#208), times the normal camera distance
+/** the camera's closest zoom (#208), times the normal camera distance; zooming in past it enters first person (lab) */
+export const ZOOM_MIN = 0.6;
+export const ZOOM_MAX = 2; // and its furthest
+// looking from your own eyes, in first person (lab) and through the weapons lab's aim: both use these, so the view
+// doesn't jump as you start or stop aiming
+/** the eye, above your feet: the head's middle is 1.62 m up (models.ts) */
+export const EYE_M = 1.6;
+/** rad up or down from level */
+export const LOOK_PITCH_MAX_RAD = 1.25;
+/**
+ * m an eye stays above the water's surface at least, while you wade or aim over the water: clear of first person's
+ * 0.1 m near plane even looking steeply down, so the surface isn't cut away and the lake bed seen through it
+ */
+export const EYE_ABOVE_WATER_M = 0.3;
+/** rad per pixel of look, as the game's own camera turns and tilts */
+export const LOOK_YAW_K = 0.006,
+  LOOK_PITCH_K = 0.004;
+// the car camera's field of view widens with speed, so top speed reads as fast; the widening is the share of top speed, eased in
+const FOV_TOP_ADD_DEG = 12; // at top speed the view is about 70°
+const FOV_K = 3; // 1/s: how fast the view angle follows the speed, so a crash or getting out doesn't snap it: 90% in about 0.75 s
 const RISE_K = 5; // 1/s: how fast the camera follows a new height under your feet (a car's roof, #451): 90% in about 0.45 s
 const HOP_FOLLOW = 0.3; // share of a hop's height the camera lifts with: some life in a jump, without the view bobbing
 
@@ -58,14 +78,30 @@ export class CameraRig {
   private readonly g: CameraRigDeps;
   private shakeT = 0;
   private shakeM = 0;
+  private readonly joltNow = { x: 0, y: 0, z: 0 }; // m the shake moves the camera this frame: zero when still
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
   private showing = false; // the garage's camera was on last frame
+  private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons lab scales camera.fov, so it isn't read back
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
   private pitchBefore = 0; // the pitch the garage found, given back when it closes
+  private readonly shadowPivot = { x: Number.NaN, y: 0, z: 0 }; // a point of the shadow image's pixel grid at the player: the image turns about it as the sun turns
 
   constructor(g: CameraRigDeps) {
     this.g = g;
+  }
+
+  /**
+   * m the camera is lifted this frame for what you stand on and a share of a hop, eased (none of a hop with less
+   * motion), for an eye placed after this one (first person, the weapons lab's aim) to rise and fall with it
+   */
+  get lift() {
+    return this.rise;
+  }
+
+  /** m the shake moves the camera this frame, for a view placed after this one (first person) to shake too */
+  get jolt(): Readonly<{ x: number; y: number; z: number }> {
+    return this.joltNow;
   }
 
   shake = (dmg: number) => {
@@ -95,6 +131,8 @@ export class CameraRig {
    * than jumping a metre and a half in a frame as you climb up or step off, and lifts with a share of each hop.
    */
   update(T: Point & { readonly floor?: number; readonly y?: number }, now: number, dt: number) {
+    const jolt = this.joltNow;
+    jolt.x = jolt.y = jolt.z = 0;
     const { camera, sun, skyDome, game, view, groundAt, heightAt: hAt, rnd: dmgRnd } = this.g,
       floor = T.floor ?? 0,
       hop = this.g.calmMotion.matches ? 0 : Math.max(0, (T.y ?? 0) - floor); // reduced motion: hops don't move the view
@@ -149,6 +187,18 @@ export class CameraRig {
       dist = this.g.inside ? 15 : 6.2;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
+    // driving, the view widens with speed, so top speed reads as fast; everywhere else it stays at the base angle
+    // reduced motion keeps it at the base angle; the share is of the car's real top speed, upgrades and the limiter included
+    const share =
+        game.inCar && game.pcar && !this.showing && !this.g.calmMotion.matches
+          ? clamp(Math.abs(game.pcar.v) / topSpeedOf(game.pcar), 0, 1)
+          : 0,
+      toFov = CAMERA_FOV_DEG + FOV_TOP_ADD_DEG * share * share;
+    this.fov += (toFov - this.fov) * (this.g.calmMotion.matches ? 1 : 1 - Math.exp(-FOV_K * dt));
+    if (camera.fov !== this.fov) {
+      camera.fov = this.fov;
+      camera.updateProjectionMatrix();
+    }
     const cp = Math.cos(view.camPitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;
@@ -157,9 +207,12 @@ export class CameraRig {
     if (this.shakeT > 0) {
       this.shakeT -= dt;
       const k = Math.max(0, this.shakeT / SHAKE_S) ** 2 * this.shakeM * 2; // eases out, so the jolt fades instead of stopping dead
-      camera.position.x += (dmgRnd() - 0.5) * k;
-      camera.position.y += (dmgRnd() - 0.5) * k;
-      camera.position.z += (dmgRnd() - 0.5) * k;
+      jolt.x = (dmgRnd() - 0.5) * k;
+      jolt.y = (dmgRnd() - 0.5) * k;
+      jolt.z = (dmgRnd() - 0.5) * k;
+      camera.position.x += jolt.x;
+      camera.position.y += jolt.y;
+      camera.position.z += jolt.z;
     }
     // the shadow box: ahead of the player in the camera's direction, moved only in whole pixels (render/sun-shadow.ts)
     // cx, cz are where the camera is before the shake, so a crash doesn't jolt the box
@@ -167,8 +220,18 @@ export class CameraRig {
     const box = sun.shadow.camera,
       map = sun.shadow.mapSize,
       target = sun.target.position;
-    steadyShadowCentre(target, target, _focus, SUN_DIR, (box.right - box.left) / map.x, (box.top - box.bottom) / map.y);
-    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 400);
+    const texelX = (box.right - box.left) / map.x,
+      texelY = (box.top - box.bottom) / map.y,
+      pivot = this.shadowPivot;
+    _feet.x = T.x;
+    _feet.y = ty;
+    _feet.z = T.z;
+    if (Number.isNaN(pivot.x)) Object.assign(pivot, _feet);
+    // the grid is counted from a point at the player, not from the box's centre ahead: as the sun turns, the image turns
+    // about the player, and the shadows near them, which fill most of the view, are redrawn least (#695)
+    steadyShadowCentre(pivot, pivot, _feet, SUN_DIR, texelX, texelY);
+    steadyShadowCentre(target, pivot, _focus, SUN_DIR, texelX, texelY);
+    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, SHADOW_SUN_M);
     skyDome.update(camera.position, now / 1000, dt);
     sun.intensity = this.g.sunIntensity * skyDome.sunFactor; // also centres the dome; the time of day sets the base, a cloud in front of the sun takes some away
   }

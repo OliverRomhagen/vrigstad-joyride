@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { type Building, BuildingKind, type Road, RoadClass, RoadUse } from '../../../../src/world/data';
-import { houseFronts } from '../../../../src/world/furniture/houses';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { RoadNetwork } from '../../../../src/world/roads';
+import { type Building, BuildingKind, type Road, RoadClass, RoadUse } from '#world/data';
+import { houseFronts } from '#world/furniture/houses';
+import { Heightfield } from '#world/heightfield';
+import { RoadNetwork } from '#world/roads';
 import { centred, makeWorld, square } from '../fixture';
 
 // An eastbound street along z = 0 from x = -200 to 200: south (+z) is its right.

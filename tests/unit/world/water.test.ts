@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { WaterwayKind } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { Water } from '../../../src/world/water';
-import { WaterBodies } from '../../../src/world/water-shapes';
+import { WaterwayKind } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { Water } from '#world/water';
+import { WaterBodies } from '#world/water-shapes';
 import { makeWorld, square } from './fixture';
 
 const LAKE_WITH_ISLAND = [square(-20, -20, 40), square(-5, -5, 10)];

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Commands } from '../../../../src/game/commands';
-import { atParam, heading, nearestStreet, registerCoordsCommands, spotLine } from '../../../../src/game/sim/coords';
-import { ROAD_WIDTH_M, RoadClass } from '../../../../src/world/data';
-import { RoadNetwork } from '../../../../src/world/roads';
+import { Commands } from '#game/commands';
+import { atParam, heading, nearestStreet, registerCoordsCommands, spotLine } from '#game/sim/coords';
+import { ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { RoadNetwork } from '#world/roads';
 import { makeWorld } from '../../world/fixture';
 
 describe('atParam', () => {

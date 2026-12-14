@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import data from '../../../data/vrigstad.json';
 import {
   BuildingKind,
   CrossingKind,
@@ -7,6 +6,8 @@ import {
   LandUse,
   ParkingKind,
   ParkingOrientation,
+  PoiKind,
+  PoiMatch,
   ROAD_WIDTH_M,
   RoadClass,
   RoadUse,
@@ -16,7 +17,8 @@ import {
   surfaceOf,
   WaterwayKind,
   type WorldData,
-} from '../../../src/world/data';
+} from '#world/data';
+import data from '../../../data/vrigstad.json';
 
 // The pages import the JSON without type checks, so this is what holds tools/process.py to WorldData.
 const codes = (kinds: Record<string, number>) => new Set(Object.values(kinds));
@@ -39,6 +41,21 @@ describe('data/vrigstad.json', () => {
     const landUses = codes(LandUse);
     for (const l of data.l) expect(landUses).toContain(l.k);
     for (const l of data.labels) expect(['p', 'w']).toContain(l.k);
+  });
+
+  it('keeps points of interest with real kinds and buildings, and the two petrol stations among them', () => {
+    const kinds = codes(PoiKind);
+    const matches = codes(PoiMatch);
+    for (const p of data.poi) {
+      expect(kinds).toContain(p.k);
+      if ('b' in p) {
+        expect(matches).toContain(p.m);
+        expect(data.b[p.b as number]).toBeDefined();
+      }
+    }
+    const fuel = data.poi.filter(p => p.k === PoiKind.FUEL);
+    expect(fuel.map(p => p.br ?? p.n).sort()).toEqual(['Circle K', 'Qstar Vrigstad']);
+    for (const p of fuel) expect(p.b).toBeDefined();
   });
 
   it('has a width for every road class', () => {

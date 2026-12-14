@@ -8,7 +8,7 @@ import { pointInPolygon, polygonBounds, segmentDistance, segmentParam } from '..
 import { arcLengths, pointAtArc } from '../polyline';
 import { fnv1a, hash01 } from '../random';
 import { nodeKey, type Point, type RoadLine } from '../roads';
-import { type Opening, sidewalkCentreM } from '../streetscape';
+import { type Opening, OpeningKind, sidewalkCentreM } from '../streetscape';
 import { type SideSpec, type StreetSides, sideSpecOf } from '../streetscape-rules';
 import { roadContexts, type TorgetArea, torgetArea } from './context';
 import {
@@ -359,7 +359,7 @@ export class Placer {
    */
   drivewayClearM(ri: number, side: -1 | 1, alongM: number, matchM: number) {
     const o = this.input.street.openings.find(
-      o => o.kind === 'driveway' && o.ri === ri && o.side === side && Math.abs(o.s - alongM) < matchM,
+      o => o.kind === OpeningKind.DRIVEWAY && o.ri === ri && o.side === side && Math.abs(o.s - alongM) < matchM,
     );
     return o ? o.half + OPENING_MARGIN_M : null;
   }

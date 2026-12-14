@@ -142,7 +142,7 @@ export class Garage {
     if (this.c) this.turn = wrap(this.turn + px * SPIN_RAD_PER_PX);
   }
 
-  /** Every frame: closes once the car leaves the lift, drives off, or the police come (he won't work then). */
+  /** Every frame: closes once the car leaves the lift, drives off, the police come or Skroten closes (he won't work then). */
   settle() {
     const c = this.c;
     if (c && (this.g.game.pcar !== c || this.g.skroten.liftRepairKr() === null || tooFastToGetOut(c))) this.close();
@@ -294,7 +294,9 @@ export class Garage {
       case GARAGE_SHELVES.PAINT:
         return '”Vicken färg ska den ha? ' + price(GARAGE_SHELVES.PAINT) + ', vilken du vill.”';
       case GARAGE_SHELVES.SPECIAL:
-        return '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”';
+        return o.paints.some(p => p.special)
+          ? '”Dom här har ingen annan. ' + price(GARAGE_SHELVES.SPECIAL) + ', å du blir ensam i stan om färgen.”'
+          : '”En John Deere ska va grön, dä vet väl alla.”';
       case GARAGE_SHELVES.DECAL:
         return o.decals.length
           ? '”Lite dekor? Ja målar för hand, så den blir som ingen annans.”'
@@ -421,6 +423,9 @@ export class Garage {
         },
       ];
     }
+    // the tractor's model wears its paint baked in, so he offers it no special paint (skroten.ts liftOffer)
+    if (cat === GARAGE_SHELVES.SPECIAL && !o.paints.some(p => p.special))
+      return [{ choice: choice('Ingen', 'A tractor keeps its factory green', '', true), set: () => {} }];
     if (cat === GARAGE_SHELVES.PAINT || cat === GARAGE_SHELVES.SPECIAL) {
       return o.paints
         .filter(p => p.special === (cat === GARAGE_SHELVES.SPECIAL))

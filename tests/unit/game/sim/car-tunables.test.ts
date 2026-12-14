@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DRIVING } from '../../../../src/game/cars';
-import { registerCarTunables } from '../../../../src/game/sim/car-tunables';
-import { STEERING, yawRate } from '../../../../src/game/sim/handling';
-import { Tunables } from '../../../../src/game/sim/tunables';
-import { specFor, specsOfType, VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { DRIVING } from '#game/cars';
+import { registerCarTunables } from '#game/sim/car-tunables';
+import { STEERING, yawRate } from '#game/sim/handling';
+import { Tunables } from '#game/sim/tunables';
+import { specFor, specsOfType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 // the numbers live in module-level objects the game shares, so every test puts them back
 const t = new Tunables();

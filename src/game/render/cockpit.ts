@@ -3,10 +3,10 @@
 // envelope over the body, so while you sit in your own car its glass is hidden and its body clipped above the belt line
 // between the windscreen and the rear window; the interior builds the cabin's frame there. Reads the car and the view, never changes them.
 import * as THREE from 'three';
-import type { GameState, ViewState } from '../state';
+import type { GameState, ViewState } from '#game/state';
 import type { RenderedCar } from './car-meshes';
 import { DECAL_NODE } from './paint-decals';
-import { BODY_NODE, COCKPIT_NODE, isPaintedPanel } from './vehicle-registry';
+import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG } from './vehicle-registry';
 
 /** The car's cabin in its body's frame (m; -z is forward, +y up, x to the right): its glass from the belt line to the roof. */
 interface Cabin {
@@ -75,9 +75,16 @@ export interface CockpitDeps {
   view: Pick<ViewState, 'lookOff' | 'camPitch'>;
   profiles: Readonly<Record<string, CarProfile>>; // the simple cars' side profiles (models.ts' PROFILES)
   renderer: Pick<THREE.WebGLRenderer, 'localClippingEnabled'>; // clips your own car's body at the belt line
+  /**
+   * For a renderer that ignores a material's clipping planes (the WebGPU renderer's): makes a group that cuts what hangs in it
+   * where all the planes agree (webgpu-renderer.ts). Null for WebGLRenderer, which clips by the material.
+   */
+  clipGroup: ((planes: THREE.Plane[]) => THREE.Group) | null;
   doc: Pick<Document, 'createElement'>; // the dials' canvas
-  readonly hour: number; // the clock on the dashboard: the day cycle's hour (DayClock.hour)
+  readonly hour: number; // the clock on the dashboard: the hour of the day, through the night skip too (hourOf)
   repaint(car: RenderedCar): void; // gives the model its car's paint again (VehicleVisuals.paint), after a respray inside
+  /** A loaded model's cab, measured on it, for a model with no glass meshes to find it by (the registry's `cab`). */
+  modelCab?(car: RenderedCar): CarProfile | undefined;
 }
 
 /** The part of a simple car's side profile the cabin is read from: its glass, as (z, y) points, and the glass's width (m). */
@@ -264,6 +271,7 @@ export class Cockpit {
   private on = false;
   private car: RenderedCar | null = null;
   private body: THREE.Object3D | null = null; // what the interior rides on: the model's sprung body, or the simple car
+  private noCabin: THREE.Object3D | null = null; // a body enter() found no cabin in, so it isn't searched again every frame
   private interior: ReturnType<typeof buildInterior> | null = null;
   private readonly eye = new THREE.Vector3();
   private readonly hiddenGlass: THREE.Object3D[] = [];
@@ -272,7 +280,19 @@ export class Cockpit {
     mesh: THREE.Mesh;
     material: THREE.Material | THREE.Material[];
     clones: THREE.Material | THREE.Material[];
+    // for a renderer that clips by group: the group on the mesh, and the paint of the mesh drawn in it in the mesh's place
+    standIn: { group: THREE.Group; paint: THREE.Material[] } | null;
   }[] = [];
+  // the cel-shaded style's ink on the clipped meshes, which its own material leaves whole: with WebGLRenderer it wears a
+  // clipped copy of that material (`clone`); with a renderer that clips by group it is taken off (`clone` null), as the
+  // stand-in gets lines of its own in the group, which are cut
+  private readonly ink: {
+    lines: THREE.LineSegments;
+    mesh: THREE.Mesh;
+    material: THREE.Material | THREE.Material[];
+    clone: THREE.Material | null;
+  }[] = [];
+  private readonly inkTaken = new Set<THREE.Object3D>(); // the lines in `ink`, to find new ones each frame
   // in the body's frame, what of the body is cut away: what is over the belt line, behind the windscreen's foot and ahead of
   // the rear window, all three, so the bonnet and the boot lid stay where they rise over the belt line (most cars' do)
   private readonly cabinPlanes = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane()];
@@ -314,11 +334,14 @@ export class Cockpit {
       this.leave();
       return;
     }
-    if (car !== this.car || body !== this.body) {
+    if ((car !== this.car || body !== this.body) && body !== this.noCabin) {
       this.leave();
       this.enter(car, body);
     }
     if (this.car) this.place(car, body); // else no cabin to sit in: the view stays behind the car
+    if (this.car) this.takeNewInk();
+    // the Outlines setting hides every line by hiding their shared material (ToonStyle.ink): the copies follow it
+    for (const { material, clone } of this.ink) if (clone) clone.visible = (material as THREE.Material).visible;
   }
 
   // the part of the car that shows and rides its springs: the loaded model's, else the simple car
@@ -330,7 +353,12 @@ export class Cockpit {
   }
 
   private enter(car: RenderedCar, body: THREE.Object3D) {
-    const cabin = body === car.body ? profileCabin(this.g.profiles[car.type]) : modelCabin(body);
+    // a model with no glass of its own (the John Deere: one baked mesh) has its cab measured in the registry instead
+    const cabin =
+      body === car.body
+        ? profileCabin(this.g.profiles[car.type])
+        : (modelCabin(body) ?? profileCabin(this.g.modelCab?.(car)));
+    this.noCabin = cabin ? null : body;
     if (!cabin) return;
     this.eye.copy(eyeIn(cabin));
     this.interior = buildInterior(cabin, this.eye, this.g.doc);
@@ -351,18 +379,34 @@ export class Cockpit {
     const painted = (o: THREE.Object3D) => o === car.body || isPaintedPanel(o.name) || o.name === DECAL_NODE;
     body.traverse(o => {
       if (!(o instanceof THREE.Mesh) || !painted(o)) return;
-      // cut only where all three agree; Material.copy drops a shader patch, so the clone takes the paint's flakes along
-      const own = (m: THREE.Material) =>
-        Object.assign(m.clone(), {
-          clippingPlanes: this.clips,
-          clipIntersection: true,
-          onBeforeCompile: m.onBeforeCompile,
-          customProgramCacheKey: m.customProgramCacheKey,
-        });
+      const own = (m: THREE.Material) => this.clippedCopy(m);
       const clones = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
-      this.clipped.push({ mesh: o, material: o.material, clones });
+      this.clipped.push({ mesh: o, material: o.material, clones, standIn: null });
       o.material = clones;
     });
+    this.takeNewInk();
+    // A renderer that clips by group cuts everything that hangs in the group, and a painted mesh has children that must
+    // stay whole (a model's trim and lamps, the simple car's interior). So the mesh stays where it is, undrawn, and a
+    // stand-in with its geometry and paint is drawn in a group on it. The mesh keeps its clones: a respray inside finds
+    // and recolours them (VehicleVisuals.paint), and then asks for a reclip, which makes the stand-in again
+    const { clipGroup } = this.g;
+    if (clipGroup)
+      for (const c of this.clipped) {
+        const clones = [c.clones].flat();
+        const paint = clones.map(m => m.clone());
+        for (const m of clones) m.visible = false;
+        const drawn = new THREE.Mesh(c.mesh.geometry, Array.isArray(c.clones) ? paint : paint[0]);
+        drawn.castShadow = c.mesh.castShadow; // whole, as the group leaves shadows uncut
+        drawn.receiveShadow = c.mesh.receiveShadow;
+        drawn.renderOrder = c.mesh.renderOrder;
+        drawn.layers.mask = c.mesh.layers.mask;
+        drawn.frustumCulled = c.mesh.frustumCulled;
+        drawn.userData[STAND_IN_FLAG] = true;
+        const group = clipGroup(this.clips);
+        group.add(drawn);
+        c.mesh.add(group);
+        c.standIn = { group, paint };
+      }
     const { camera } = this.g;
     this.normalNear = camera.near;
     camera.near = NEAR_INSIDE_M;
@@ -371,12 +415,40 @@ export class Cockpit {
     this.body = body;
   }
 
+  // cut only where all three agree; Material.copy drops a shader patch, so the copy takes the paint's flakes along
+  private clippedCopy(m: THREE.Material) {
+    return Object.assign(m.clone(), {
+      clippingPlanes: this.clips,
+      clipIntersection: true,
+      onBeforeCompile: m.onBeforeCompile,
+      customProgramCacheKey: m.customProgramCacheKey,
+    });
+  }
+
+  // The toon style's lines on the clipped meshes, which are the only line objects on a car (toon-style.ts). On getting in,
+  // and every frame after: the style inks a mesh the first frame it shows, in the render after this, so a model that
+  // loads while you sit inside, or the Outlines setting turned on, has its lines cut from the frame after they come
+  private takeNewInk() {
+    for (const { mesh } of this.clipped)
+      for (let i = mesh.children.length - 1; i >= 0; i--) {
+        const lines = mesh.children[i]; // from the end: a renderer that clips by group has them taken off
+        if (!(lines instanceof THREE.LineSegments) || this.inkTaken.has(lines)) continue;
+        const clone = this.g.clipGroup || Array.isArray(lines.material) ? null : this.clippedCopy(lines.material);
+        this.ink.push({ lines, mesh, material: lines.material, clone });
+        this.inkTaken.add(lines);
+        if (clone) lines.material = clone;
+        else lines.removeFromParent();
+      }
+  }
+
   private leave() {
     if (!this.car) return;
     for (const o of this.hiddenGlass) o.visible = true;
     this.hiddenGlass.length = 0;
     let resprayed = false; // inside, a respray goes onto the clipped clones: the materials put back still wear the old paint
-    for (const { mesh, material, clones } of this.clipped) {
+    for (const { mesh, material, clones, standIn } of this.clipped) {
+      standIn?.group.removeFromParent(); // its geometry is the mesh's own, and stays
+      for (const m of standIn?.paint ?? []) m.dispose();
       // a respray of the simple car swaps in its new paint's material (CarMeshes.repaint): it stays. A model's respray recolours
       // the clones where they are, but hands a multi-material mesh a new array of them, so each slot is compared, not the array
       const was = [material].flat(),
@@ -389,6 +461,13 @@ export class Cockpit {
       if (!swapped) mesh.material = material;
     }
     this.clipped.length = 0;
+    for (const { lines, mesh, material, clone } of this.ink) {
+      if (clone) clone.dispose();
+      else mesh.add(lines);
+      lines.material = material;
+    }
+    this.ink.length = 0;
+    this.inkTaken.clear();
     if (resprayed) this.g.repaint(this.car);
     if (this.interior) {
       this.interior.group.removeFromParent();
