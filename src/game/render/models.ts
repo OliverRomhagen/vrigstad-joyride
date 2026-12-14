@@ -1,7 +1,7 @@
 // The low-poly models: merged box and extruded geometry, the procedural cars and tractor, people, and the soft blob shadow under them.
 // Moved from src/game/main.ts (#177); main.ts hands these to the modules that build the cars, people, cats and places.
 import * as THREE from 'three';
-import { DEFAULT_HAIR } from '#game/appearance-colours';
+import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
@@ -9,7 +9,7 @@ import type { CarType } from '#game/sim/vehicle-spec';
 import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
-import { BOX_PERSON, BodyPartName, type Paint, paintedBoxes, partOf, SKIN } from './person-body';
+import { BOX_PERSON, BodyPartName, type Paint, paintedBoxes, partOf } from './person-body';
 
 /** One part of a model: a geometry and its sRGB colour; the colour attribute is left out when the parts have none. */
 type Part = [geometry: THREE.BufferGeometry, colour?: string];

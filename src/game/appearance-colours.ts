@@ -4,22 +4,25 @@
 // colours are placeholders until the wardrobe (#137) and real models set them.
 import { type Appearance, Bottom, Hair, Top } from './sim/appearance';
 
-export interface LookColours {
+/** What a person wears, as personParts in src/game/render/models.ts takes it: the player and the pedestrians. */
+export interface Look {
   shirt: string;
   pants: string;
-  /** null for no hair on the model (bald) */
-  hair: string | null;
+  hair: string;
 }
 
+/** The skin everyone shares: people's faces and hands. */
+export const SKIN = '#e2b796';
 /** The model's hair colour today, and the short hair that matches it: the default look is the current look. */
 export const DEFAULT_HAIR = '#5a4632';
 
 const TOP_COLOUR = { [Top.TSHIRT]: '#f2c230', [Top.JACKET]: '#3b5b3a' } as const;
 const BOTTOM_COLOUR = { [Bottom.JEANS]: '#2b3a55', [Bottom.SHORTS]: '#8a7a5c' } as const;
-const HAIR_COLOUR = { [Hair.SHORT]: DEFAULT_HAIR, [Hair.LONG]: '#6b4a2a', [Hair.BALD]: null } as const;
+// the model always draws the hair box, so bald paints it in the skin, until the model can leave it off
+const HAIR_COLOUR = { [Hair.SHORT]: DEFAULT_HAIR, [Hair.LONG]: '#6b4a2a', [Hair.BALD]: SKIN } as const;
 
 /** The colours of the person model for a look. */
-export function lookColours(look: Appearance): LookColours {
+export function lookColours(look: Appearance): Look {
   return {
     shirt: TOP_COLOUR[look.top],
     pants: BOTTOM_COLOUR[look.bottom],
