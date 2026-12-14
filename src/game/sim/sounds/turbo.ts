@@ -1,97 +1,91 @@
-// The drift's mini-turbo (#1186), as the player hears it step up and fire. Charging, each spark it reaches is a short
-// rising buzz, the orange a fifth above the blue and starting where the blue ended, so it reads as a level gained
-// (turboLevelUp). Firing, it booms: a kick drum's sine dropping into place, pushed into grit so a phone, which plays
-// nothing at 50 Hz, still hears its weight in the harmonics; an exhaust's crack on top and its rumble after
-// (turboKickBlue, turboKickOrange). The engine's revs lifting while it runs, and its crackle as it runs out, are the
-// engine's own sound (boostShares in revs.ts). Shaped by the sound designer; to be tuned by ear. Plain data.
-import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
+// The drift's mini-turbo (#1186), as the player hears it step up and fire: each level has sounds of its own, as a
+// real car's would. Charging, at each spark it reaches the engine strains a step higher and lets off for a moment, so
+// its own overrun crackles (chargeShares and CHARGE_LET_OFF_S in revs.ts), and the exhaust backfires, once at the
+// blue and twice, deeper, at the orange (turboLevelUpBlue, turboLevelUpOrange). Firing, it is a deep whoff: a bass
+// thump with a soft front and a rush of low air under it, no crack and no grit, the orange's lower, longer and louder than the blue's (turboKickBlue, turboKickOrange).
+// The engine's revs lifting while it runs, and its crackle as it runs out, are the engine's own sound (boostShares in
+// revs.ts). To be tuned by ear. Plain data.
+import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
 
-/** The boom's modules, by the name `sound set` types. */
-const KICK = {
-  BOOM: 'boom',
-  BOOM_DROP: 'boom-drop',
-  BOOM_DRIVE: 'boom-drive',
-  BOOM_AMP: 'boom-amp',
-  BOOM_GRIT: 'boom-grit',
-  BOOM_LEVEL: 'boom-level',
-  BARK: 'bark',
-  BARK_BAND: 'bark-band',
-  BARK_LEVEL: 'bark-level',
-  BARK_AMP: 'bark-amp',
-  TAIL: 'tail',
-  TAIL_BAND: 'tail-band',
-  TAIL_LEVEL: 'tail-level',
-  TAIL_AMP: 'tail-amp',
+/** The whoff's modules, by the name `sound set` types. */
+const WHOFF = {
+  SUB: 'sub',
+  SUB_DROP: 'sub-drop',
+  SUB_LEVEL: 'sub-level',
+  SUB_AMP: 'sub-amp',
+  AIR: 'air',
+  AIR_BAND: 'air-band',
+  AIR_SWEEP: 'air-sweep',
+  AIR_LEVEL: 'air-level',
+  AIR_AMP: 'air-amp',
 } as const;
 
-/** What one spark's boom is made of. Its times and grit are read as the sound is built, so each spark has its own. */
-interface Kick {
-  /** the boom's pitch once it has dropped (Hz): higher sounds smaller */
-  boomHz: number;
-  /** how far above that it starts, and how long it takes to fall (Hz, s) */
+/** What one spark's whoff is made of. Its times are read as the sound is built, so each spark has its own. */
+interface Whoff {
+  /** the thump's pitch once it has settled (Hz), how far above that it starts, and how quickly it falls (Hz, s) */
+  subHz: number;
   dropHz: number;
   dropS: number;
-  /** how long the boom holds and dies away (s), and how hard it is pushed into grit, 0 to 1 */
+  /** the thump's hold and fall (s), and its level */
   holdS: number;
   releaseS: number;
-  drive: number;
   level: number;
-  /** the exhaust's crack: its band (Hz) and level */
-  barkHz: number;
-  bark: number;
-  /** the exhaust's rumble after it: its rise, hold and fall (s) and level */
-  tail: { attackS: number; holdS: number; releaseS: number; depth: number };
+  /** the low air's top once it has closed (Hz), and how long it takes to close from 350 Hz above (s) */
+  airHz: number;
+  sweepS: number;
+  /** the low air's hold and fall (s), and its level */
+  airHoldS: number;
+  airReleaseS: number;
+  air: number;
   gainDb: number;
 }
 
-function kick(k: Kick): Patch {
+/** how far above its top the whoff's air opens, as it starts (Hz) */
+const AIR_SWEEP_HZ = 350;
+
+function whoff(w: Whoff): Patch {
   return definePatch({
     modules: {
-      [KICK.BOOM]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: k.boomHz },
-      // quick, so it lands as a punch: a phone hears only the top of a drop, and a slow one there is a plop
-      [KICK.BOOM_DROP]: { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: k.dropS, depth: k.dropHz },
-      [KICK.BOOM_DRIVE]: { kind: KIND.GAIN, gain: 0 },
-      // before the shaper, so the grit cleans up as the boom fades, as an exhaust's does
-      [KICK.BOOM_AMP]: { kind: KIND.ENVELOPE, attackS: 0.002, holdS: k.holdS, releaseS: k.releaseS, depth: 1 },
-      [KICK.BOOM_GRIT]: { kind: KIND.SHAPER, drive: k.drive },
-      [KICK.BOOM_LEVEL]: { kind: KIND.GAIN, gain: k.level },
-      [KICK.BARK]: { kind: KIND.NOISE, colour: NOISE.PINK },
-      [KICK.BARK_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: k.barkHz, q: 0.8 },
-      [KICK.BARK_LEVEL]: { kind: KIND.GAIN, gain: 0 },
-      [KICK.BARK_AMP]: { kind: KIND.ENVELOPE, attackS: 0.001, holdS: 0.015, releaseS: 0.06, depth: k.bark },
-      [KICK.TAIL]: { kind: KIND.NOISE, colour: NOISE.BROWN },
-      // a band a phone plays: below 150 Hz the rumble would be a click on its speaker
-      [KICK.TAIL_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 200, q: 0.7 },
-      [KICK.TAIL_LEVEL]: { kind: KIND.GAIN, gain: 0 },
-      [KICK.TAIL_AMP]: { kind: KIND.ENVELOPE, delayS: 0.02, ...k.tail },
+      [WHOFF.SUB]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: w.subHz },
+      // a couple of semitones: a thump settling; a drop of an octave is a synth's bloop
+      [WHOFF.SUB_DROP]: { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: w.dropS, depth: w.dropHz },
+      [WHOFF.SUB_LEVEL]: { kind: KIND.GAIN, gain: 0 },
+      // a soft front, a few hundredths of a second: a whoff, where an instant one would be a knock
+      [WHOFF.SUB_AMP]: { kind: KIND.ENVELOPE, attackS: 0.025, holdS: w.holdS, releaseS: w.releaseS, depth: w.level },
+      [WHOFF.AIR]: { kind: KIND.NOISE, colour: NOISE.BROWN },
+      [WHOFF.AIR_BAND]: { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: w.airHz, q: 0.7 },
+      // the low-pass closing on the air is the "wh-off" itself, and its open front is where a phone hears it
+      [WHOFF.AIR_SWEEP]: { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: w.sweepS, depth: AIR_SWEEP_HZ },
+      [WHOFF.AIR_LEVEL]: { kind: KIND.GAIN, gain: 0 },
+      [WHOFF.AIR_AMP]: {
+        kind: KIND.ENVELOPE,
+        attackS: 0.04,
+        holdS: w.airHoldS,
+        releaseS: w.airReleaseS,
+        depth: w.air,
+      },
     },
     wires: [
-      { from: KICK.BOOM, to: KICK.BOOM_DRIVE },
-      { from: KICK.BOOM_DROP, to: KICK.BOOM, knob: KNOB.FREQUENCY_HZ },
-      { from: KICK.BOOM_AMP, to: KICK.BOOM_DRIVE, knob: KNOB.GAIN },
-      { from: KICK.BOOM_DRIVE, to: KICK.BOOM_GRIT },
-      { from: KICK.BOOM_GRIT, to: KICK.BOOM_LEVEL },
-      { from: KICK.BOOM_LEVEL, to: OUT },
-      { from: KICK.BARK, to: KICK.BARK_BAND },
-      { from: KICK.BARK_BAND, to: KICK.BARK_LEVEL },
-      { from: KICK.BARK_AMP, to: KICK.BARK_LEVEL, knob: KNOB.GAIN },
-      { from: KICK.BARK_LEVEL, to: OUT },
-      { from: KICK.TAIL, to: KICK.TAIL_BAND },
-      { from: KICK.TAIL_BAND, to: KICK.TAIL_LEVEL },
-      { from: KICK.TAIL_AMP, to: KICK.TAIL_LEVEL, knob: KNOB.GAIN },
-      { from: KICK.TAIL_LEVEL, to: OUT },
+      { from: WHOFF.SUB, to: WHOFF.SUB_LEVEL },
+      { from: WHOFF.SUB_DROP, to: WHOFF.SUB, knob: KNOB.FREQUENCY_HZ },
+      { from: WHOFF.SUB_AMP, to: WHOFF.SUB_LEVEL, knob: KNOB.GAIN },
+      { from: WHOFF.SUB_LEVEL, to: OUT },
+      { from: WHOFF.AIR, to: WHOFF.AIR_BAND },
+      { from: WHOFF.AIR_SWEEP, to: WHOFF.AIR_BAND, knob: KNOB.CUTOFF_HZ },
+      { from: WHOFF.AIR_BAND, to: WHOFF.AIR_LEVEL },
+      { from: WHOFF.AIR_AMP, to: WHOFF.AIR_LEVEL, knob: KNOB.GAIN },
+      { from: WHOFF.AIR_LEVEL, to: OUT },
     ],
     isLoop: false,
     variation: [
-      { module: KICK.BOOM, knob: KNOB.FREQUENCY_HZ, share: 0.06 },
-      { module: KICK.BARK_BAND, knob: KNOB.CUTOFF_HZ, share: 0.15 },
-      { module: KICK.TAIL_BAND, knob: KNOB.CUTOFF_HZ, share: 0.1 },
+      { module: WHOFF.SUB, knob: KNOB.FREQUENCY_HZ, share: 0.05 },
+      { module: WHOFF.AIR_BAND, knob: KNOB.CUTOFF_HZ, share: 0.1 },
     ],
-    // part of the engine, on its bus: it follows the engine's fader, a few dB over its loop (−12)
+    // part of the engine, on its bus: it follows the engine's fader, under its loop (−12): felt more than heard, as a real one is
     mix: {
       bus: BUS.ENGINE,
-      gainDb: k.gainDb,
+      gainDb: w.gainDb,
       positional: true,
       referenceM: 12,
       maxM: 80,
@@ -102,115 +96,133 @@ function kick(k: Kick): Patch {
   });
 }
 
-/** The boom as the blue spark's boost fires. */
-export const turboKickBlue = kick({
-  boomHz: 62,
-  dropHz: 160,
-  dropS: 0.045,
-  holdS: 0.02,
-  releaseS: 0.25,
-  drive: 0.08,
-  level: 0.6,
-  barkHz: 600,
-  bark: 0.45,
-  tail: { attackS: 0.02, holdS: 0.04, releaseS: 0.35, depth: 0.4 },
-  gainDb: -10,
+/** The whoff as the blue spark's boost fires. */
+export const turboKickBlue = whoff({
+  subHz: 55,
+  dropHz: 6,
+  dropS: 0.08,
+  holdS: 0.04,
+  releaseS: 0.35,
+  level: 0.5,
+  airHz: 220,
+  sweepS: 0.15,
+  airHoldS: 0.03,
+  airReleaseS: 0.3,
+  air: 0.85,
+  gainDb: -15,
 });
-/** The orange's: bigger in every way, lower, longer and grittier, with a rumble that runs on into the boost. */
-export const turboKickOrange = kick({
-  boomHz: 48,
-  dropHz: 240,
-  dropS: 0.06,
-  holdS: 0.05,
-  releaseS: 0.5,
-  drive: 0.2,
-  level: 0.8,
-  barkHz: 450,
-  bark: 0.7,
-  tail: { attackS: 0.03, holdS: 0.1, releaseS: 0.7, depth: 0.75 },
-  gainDb: -7,
+/** The orange's: lower, longer and louder. */
+export const turboKickOrange = whoff({
+  subHz: 42,
+  dropHz: 5,
+  dropS: 0.12,
+  holdS: 0.08,
+  releaseS: 0.6,
+  level: 0.65,
+  airHz: 180,
+  sweepS: 0.28,
+  airHoldS: 0.06,
+  airReleaseS: 0.55,
+  air: 1.2,
+  gainDb: -12,
 });
 
-/** The level-up buzz's modules, by the name `sound set` types. */
-const ZAP = {
-  HZ: 'zap-hz',
-  RISE: 'zap-rise',
-  RISE_HZ: 'zap-rise-hz',
-  TONE: 'zap',
-  OCTAVE: 'zap-octave',
-  OCTAVE_LEVEL: 'zap-octave-level',
-  SUM: 'zap-sum',
-  FLUTTER: 'flutter',
-  FLUTTER_LFO: 'flutter-lfo',
-  LEVEL: 'zap-level',
-  AMP: 'zap-amp',
-  LOUD: 'zap-loud',
+/** The backfire's modules, by the name `sound set` types: a bang's low body and its crack, twice for the orange. */
+const BANG = {
+  BODY: 'body',
+  BODY_BAND: 'body-band',
+  BODY_GRIT: 'body-grit',
+  BODY_LEVEL: 'body-level',
+  BODY_AMP: 'body-amp',
+  BODY_AGAIN: 'body-again',
+  CRACK: 'crack',
+  CRACK_BAND: 'crack-band',
+  CRACK_LEVEL: 'crack-level',
+  CRACK_AMP: 'crack-amp',
+  CRACK_AGAIN: 'crack-again',
+  PIPE: 'pipe',
 } as const;
 
-// The spark it reached (GAME_INPUT.SPARK) sets the pitch: the blue chirps up from 440 to 660 Hz, the orange from 660
-// to 990, so the orange starts where the blue ended. A pitched, pulsing tone carries over the squeal's noise without
-// being high or harsh, which keeps it soft on a phone. Its pitch isn't varied: it says which level was reached.
-export const turboLevelUp = definePatch({
-  modules: {
-    [ZAP.HZ]: {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.SPARK,
-      toMin: 440,
-      toMax: 990,
-      curve: CURVE.EXPONENTIAL,
-      smoothS: 0,
+/** What one spark's backfire is made of. */
+interface Backfire {
+  /** the bang's low body (Hz) and its level */
+  bodyHz: number;
+  body: number;
+  /** the crack on its front, and its level */
+  crack: number;
+  /** a second bang this long after the first (s), at this share of it; 0 for one bang */
+  againS: number;
+  again: number;
+  gainDb: number;
+}
+
+// A drift reaching a spark: the engine strains a step higher (chargeShares in revs.ts) and the exhaust backfires.
+function backfire(b: Backfire): Patch {
+  const bang = (delayS: number, depth: number, releaseS: number) =>
+    ({ kind: KIND.ENVELOPE, delayS, attackS: 0.001, holdS: 0.01, releaseS, depth }) as const;
+  return definePatch({
+    modules: {
+      [BANG.BODY]: { kind: KIND.NOISE, colour: NOISE.BROWN },
+      [BANG.BODY_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: b.bodyHz, q: 0.9 },
+      // a little: after the level, so the grit follows the bang's loudness; much more squares the whole fall off
+      [BANG.BODY_GRIT]: { kind: KIND.SHAPER, drive: 0.1 },
+      [BANG.BODY_LEVEL]: { kind: KIND.GAIN, gain: 0 },
+      // short: a backfire pops, where a longer fall is a thud, such as a person knocked down
+      [BANG.BODY_AMP]: bang(0, b.body, 0.07),
+      [BANG.BODY_AGAIN]: bang(b.againS, b.body * b.again, 0.07),
+      [BANG.CRACK]: { kind: KIND.NOISE, colour: NOISE.PINK },
+      // the engine's own overrun pop's band (engine.ts), so it is the same exhaust
+      [BANG.CRACK_BAND]: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 650, q: 1.2 },
+      [BANG.CRACK_LEVEL]: { kind: KIND.GAIN, gain: 0 },
+      [BANG.CRACK_AMP]: bang(0, b.crack, 0.03),
+      [BANG.CRACK_AGAIN]: bang(b.againS, b.crack * b.again, 0.03),
+      // the engine's pipe (engine.ts): its ring is what makes a bang an exhaust's
+      [BANG.PIPE]: { kind: KIND.DELAY, timeS: 0.009, feedback: 0.4, mix: 0.4 },
     },
-    // falls back to the spark's pitch from below it: a chirp up, by as far as the blue below the orange
-    [ZAP.RISE]: { kind: KIND.ENVELOPE, attackS: 0.001, releaseS: 0.08, depth: 0 },
-    [ZAP.RISE_HZ]: {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.SPARK,
-      toMin: -110,
-      toMax: -330,
-      curve: CURVE.LINEAR,
-      smoothS: 0,
+    wires: [
+      { from: BANG.BODY, to: BANG.BODY_BAND },
+      { from: BANG.BODY_BAND, to: BANG.BODY_LEVEL },
+      { from: BANG.BODY_AMP, to: BANG.BODY_LEVEL, knob: KNOB.GAIN },
+      { from: BANG.BODY_AGAIN, to: BANG.BODY_LEVEL, knob: KNOB.GAIN },
+      // after the level, so the grit follows the bang's loudness: hardest at its front
+      { from: BANG.BODY_LEVEL, to: BANG.BODY_GRIT },
+      { from: BANG.BODY_GRIT, to: BANG.PIPE },
+      { from: BANG.CRACK, to: BANG.CRACK_BAND },
+      { from: BANG.CRACK_BAND, to: BANG.CRACK_LEVEL },
+      { from: BANG.CRACK_AMP, to: BANG.CRACK_LEVEL, knob: KNOB.GAIN },
+      { from: BANG.CRACK_AGAIN, to: BANG.CRACK_LEVEL, knob: KNOB.GAIN },
+      { from: BANG.CRACK_LEVEL, to: BANG.PIPE },
+      { from: BANG.PIPE, to: OUT },
+    ],
+    isLoop: false,
+    variation: [
+      { module: BANG.BODY_BAND, knob: KNOB.CUTOFF_HZ, share: 0.1 },
+      { module: BANG.CRACK_BAND, knob: KNOB.CUTOFF_HZ, share: 0.15 },
+    ],
+    // the engine's own, on its bus, well under its loop: the engine's own crackle carries the step, the bang only
+    // marks it. The steps are over a second apart, so the cooldown only keeps a spark flickering at its threshold from
+    // banging twice
+    mix: {
+      bus: BUS.ENGINE,
+      gainDb: b.gainDb,
+      positional: true,
+      referenceM: 12,
+      maxM: 80,
+      maxVoices: 1,
+      cooldownS: 0.3,
+      priority: 7, // under the whoff
     },
-    [ZAP.TONE]: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE },
-    // an octave up, where a phone's speaker plays it
-    [ZAP.OCTAVE]: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, ratio: 2 },
-    [ZAP.OCTAVE_LEVEL]: { kind: KIND.GAIN, gain: 0.35 },
-    [ZAP.SUM]: { kind: KIND.GAIN, gain: 1 },
-    // swings between 0.2 and 1, 32 times a second: the buzz of a charge stepping up
-    [ZAP.FLUTTER]: { kind: KIND.GAIN, gain: 0.6 },
-    [ZAP.FLUTTER_LFO]: { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz: 32, depth: 0.4 },
-    [ZAP.LEVEL]: { kind: KIND.GAIN, gain: 0 },
-    [ZAP.AMP]: { kind: KIND.ENVELOPE, attackS: 0.004, holdS: 0.06, releaseS: 0.18, depth: 0 },
-    // the orange a little louder; from above 0, so `sound play turbo-level-up`, whose spark is 0, is heard too
-    [ZAP.LOUD]: { kind: KIND.INPUT, input: GAME_INPUT.SPARK, toMin: 0.35, toMax: 0.7, curve: CURVE.LINEAR, smoothS: 0 },
-  },
-  wires: [
-    { from: ZAP.HZ, to: ZAP.TONE, knob: KNOB.FREQUENCY_HZ },
-    { from: ZAP.HZ, to: ZAP.OCTAVE, knob: KNOB.FREQUENCY_HZ },
-    { from: ZAP.RISE_HZ, to: ZAP.RISE, knob: KNOB.DEPTH },
-    { from: ZAP.RISE, to: ZAP.TONE, knob: KNOB.FREQUENCY_HZ },
-    { from: ZAP.RISE, to: ZAP.OCTAVE, knob: KNOB.FREQUENCY_HZ },
-    { from: ZAP.TONE, to: ZAP.SUM },
-    { from: ZAP.OCTAVE, to: ZAP.OCTAVE_LEVEL },
-    { from: ZAP.OCTAVE_LEVEL, to: ZAP.SUM },
-    { from: ZAP.SUM, to: ZAP.FLUTTER },
-    { from: ZAP.FLUTTER_LFO, to: ZAP.FLUTTER, knob: KNOB.GAIN },
-    { from: ZAP.FLUTTER, to: ZAP.LEVEL },
-    { from: ZAP.LOUD, to: ZAP.AMP, knob: KNOB.DEPTH },
-    { from: ZAP.AMP, to: ZAP.LEVEL, knob: KNOB.GAIN },
-    { from: ZAP.LEVEL, to: OUT },
-  ],
-  isLoop: false,
-  // played twice a drift, so not the same each time; never its pitch, which says the level
-  variation: [{ module: ZAP.FLUTTER_LFO, knob: KNOB.RATE_HZ, share: 0.1 }],
-  // the steps are over a second apart: the cooldown only keeps a spark flickering at its threshold from buzzing twice
-  mix: {
-    bus: BUS.EFFECTS,
-    gainDb: -11,
-    positional: true,
-    referenceM: 12,
-    maxM: 60,
-    maxVoices: 1,
-    cooldownS: 0.3,
-    priority: 7, // over the tyres it rides on, under the boom
-  },
+  });
+}
+
+/** The blue spark reached: one backfire. */
+export const turboLevelUpBlue = backfire({ bodyHz: 200, body: 1.2, crack: 0.25, againS: 0, again: 0, gainDb: -18 });
+/** The orange: a deeper, louder bang, and a second after it. */
+export const turboLevelUpOrange = backfire({
+  bodyHz: 150,
+  body: 1.6,
+  crack: 0.35,
+  againS: 0.09,
+  again: 0.7,
+  gainDb: -15,
 });

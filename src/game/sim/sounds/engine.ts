@@ -116,10 +116,11 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.EXPONENTIAL,
         smoothS: 0.15,
       },
+      // from middling revs a little, as these old cars pop on a lift; a drift sits at 0.5 to 1 (#1186)
       'overrun-revs': {
         kind: KIND.INPUT,
         input: GAME_INPUT.REVS,
-        toMin: 0.02,
+        toMin: 0.06,
         toMax: 1,
         curve: CURVE.EXPONENTIAL,
         smoothS: 0.1,

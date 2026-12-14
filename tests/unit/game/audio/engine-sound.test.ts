@@ -4,11 +4,11 @@ import { Mixer } from '#game/audio/mixer.svelte';
 import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
-import { TURBO_S } from '#game/cars';
+import { TURBO_AT, TURBO_S } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
-import { BOOST_REVS, BURNOUT_REVS, START } from '#game/sim/sounds/revs';
+import { BOOST_REVS, BURNOUT_REVS, CHARGE_LET_OFF_S, START } from '#game/sim/sounds/revs';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
@@ -49,6 +49,9 @@ const car = (
     thr?: number;
     brk?: boolean;
     boost?: number;
+    drift?: number;
+    charge?: number;
+    wet?: boolean;
     dmg?: number;
     x?: number;
     z?: number;
@@ -58,6 +61,8 @@ const car = (
   type,
   brk: false,
   wet: false,
+  drift: 0,
+  charge: 0,
   boost: 0,
   T: specFor(type),
   mods: noMods(),
@@ -395,5 +400,45 @@ describe('EngineSound', () => {
         .filter(v => v.id === SOUND.ENGINE_VOLVO)[0]
         .shares.at(-1) ?? {};
     expect(shares[GAME_INPUT.THROTTLE]).toBe(1);
+  });
+
+  it('lets off for a moment as a drift reaches each spark, so the engine crackles, then comes back a step up', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo', { v: 15, thr: 1, drift: 1 });
+    start(volvo);
+    const last = () =>
+      loops(player.started)
+        .filter(v => v.id === SOUND.ENGINE_VOLVO)[0]
+        .shares.at(-1) ?? {};
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    const before = last()[GAME_INPUT.REVS] ?? 0;
+    volvo.charge = TURBO_AT[0] + 0.05; // the blue
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.THROTTLE]).toBe(0); // let off: the crackle
+    expect(last()[GAME_INPUT.REVS]).toBeCloseTo(before); // and not up while it's off
+    clock.s += CHARGE_LET_OFF_S.BLUE;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.THROTTLE]).toBe(1); // back on the throttle, the revs still up
+    expect(last()[GAME_INPUT.REVS]).toBeGreaterThan(before);
+  });
+
+  it('lifts nothing for a charge left over once the drift is over', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo', { v: 15, thr: 1 });
+    start(volvo);
+    const last = () =>
+      loops(player.started)
+        .filter(v => v.id === SOUND.ENGINE_VOLVO)[0]
+        .shares.at(-1) ?? {};
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    const before = last()[GAME_INPUT.REVS] ?? 0;
+    volvo.charge = TURBO_AT[1] + 0.1; // the car still holds an orange charge, but isn't drifting
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.REVS]).toBe(before);
+    expect(last()[GAME_INPUT.THROTTLE]).toBe(1);
   });
 });

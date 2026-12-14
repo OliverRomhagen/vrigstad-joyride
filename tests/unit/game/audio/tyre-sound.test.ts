@@ -227,23 +227,25 @@ describe('TyreSound', () => {
     expect([shares[GAME_INPUT.CHARGE], shares[GAME_INPUT.SPARK]]).toEqual([0, 0]);
   });
 
-  it('buzzes as a drift reaches each spark, higher at the orange, and not as the spark falls back', () => {
+  it('backfires as a drift reaches each spark, each spark its own, and not as the spark falls back', () => {
     const { player, tyres } = tyresOf();
     const car = volvo({ v: 20, slip: 0.9, drift: 1 });
-    const buzzes = () =>
-      player.started.filter(v => v.id === SOUND.TURBO_LEVEL_UP).map(v => v.shares[0][GAME_INPUT.SPARK]);
+    const bangs = () =>
+      player.started
+        .map(v => v.id)
+        .filter(id => id === SOUND.TURBO_LEVEL_UP_BLUE || id === SOUND.TURBO_LEVEL_UP_ORANGE);
     tyres.update(car, false);
     car.charge = 1.1; // the blue
     tyres.update(car, false);
     tyres.update(car, false);
     car.charge = 3; // the orange
     tyres.update(car, false);
-    expect(buzzes()).toEqual([0.5, 1]);
+    expect(bangs()).toEqual([SOUND.TURBO_LEVEL_UP_BLUE, SOUND.TURBO_LEVEL_UP_ORANGE]);
     car.drift = 0; // let go: the boost fires, and the spark is gone
     tyres.update(car, false);
     car.drift = 1;
-    car.charge = 3; // a frame from none straight to the orange buzzes once
+    car.charge = 3; // a frame from none straight to the orange bangs once, the orange's
     tyres.update(car, false);
-    expect(buzzes()).toEqual([0.5, 1, 1]);
+    expect(bangs()).toEqual([SOUND.TURBO_LEVEL_UP_BLUE, SOUND.TURBO_LEVEL_UP_ORANGE, SOUND.TURBO_LEVEL_UP_ORANGE]);
   });
 });

@@ -5,6 +5,8 @@ import {
   BOOST_REVS,
   BURNOUT_REVS,
   boostShares,
+  CHARGE_REVS_LIFT,
+  chargeShares,
   type Driving,
   engineShares,
   followBurnout,
@@ -148,5 +150,18 @@ describe('boostShares', () => {
     expect(crackle[GAME_INPUT.THROTTLE]).toBe(0);
     expect(crackle[GAME_INPUT.REVS]).toBeGreaterThan(0.5);
     expect(boostShares(TURBO_SPARK.ORANGE, BOOST_PHASE.NONE, driving())).toEqual(driving());
+  });
+});
+
+describe('chargeShares', () => {
+  it('lifts the revs a step at each spark a drift reaches, and not before the first', () => {
+    const at = (spark: (typeof TURBO_SPARK)[keyof typeof TURBO_SPARK]) => {
+      const out = newEngineShares();
+      out[GAME_INPUT.REVS] = 0.5;
+      return chargeShares(spark, out)[GAME_INPUT.REVS];
+    };
+    expect(at(TURBO_SPARK.NONE)).toBe(0.5);
+    expect(at(TURBO_SPARK.BLUE)).toBeCloseTo(0.5 + CHARGE_REVS_LIFT / 2);
+    expect(at(TURBO_SPARK.ORANGE)).toBeCloseTo(0.5 + CHARGE_REVS_LIFT);
   });
 });

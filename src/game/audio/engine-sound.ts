@@ -13,6 +13,8 @@ import {
   BOOST_REVS,
   type BoostSpark,
   boostShares,
+  CHARGE_LET_OFF_S,
+  chargeShares,
   type Driving,
   type EngineShares,
   engineShares,
@@ -23,7 +25,7 @@ import {
   newStartShares,
   startShares,
 } from '#game/sim/sounds/revs';
-import { burnout, type Sliding, TURBO_SPARK } from '#game/sim/sounds/tyres';
+import { burnout, type Sliding, TURBO_SPARK, type TurboSpark, turboSpark } from '#game/sim/sounds/tyres';
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { Mixer } from './mixer.svelte';
 import type { WorldPoint } from './place';
@@ -60,7 +62,21 @@ const ENGINE_UP_M = 0.7;
 /** What it reads of a car: what its engine is doing, and where it is. */
 type EngineCar = Pick<
   Car,
-  'type' | 'v' | 'thr' | 'brk' | 'wet' | 'boost' | 'dmg' | 'T' | 'mods' | 'limiterOff' | 'x' | 'z' | 'h'
+  | 'type'
+  | 'v'
+  | 'thr'
+  | 'brk'
+  | 'wet'
+  | 'drift'
+  | 'charge'
+  | 'boost'
+  | 'dmg'
+  | 'T'
+  | 'mods'
+  | 'limiterOff'
+  | 'x'
+  | 'z'
+  | 'h'
 >;
 
 export class EngineSound {
@@ -87,6 +103,11 @@ export class EngineSound {
   private lastBoost = 0;
   private spark: BoostSpark = TURBO_SPARK.BLUE;
   private crackleUntil = 0;
+  // the drift's charge: the spark it had reached last frame, and when the let-off at the last step ends, on `now`'s clock
+  private lastSpark: TurboSpark = TURBO_SPARK.NONE;
+  private letOffUntil = 0;
+  // the spark whose lift the revs have: the new one's only once the let-off is over
+  private liftedSpark: TurboSpark = TURBO_SPARK.NONE;
   // what the car is doing, filled in each frame rather than made anew
   private readonly driving: Driving = { speedMs: 0, topMs: 0, throttle: 0, damageShare: 0 };
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
@@ -133,6 +154,9 @@ export class EngineSound {
       this.lastS = null;
       this.lastBoost = running?.boost ?? 0;
       this.crackleUntil = 0;
+      this.lastSpark = TURBO_SPARK.NONE;
+      this.letOffUntil = 0;
+      this.liftedSpark = TURBO_SPARK.NONE;
     }
     if (!running) return;
     const now = this.now();
@@ -155,6 +179,7 @@ export class EngineSound {
     const dt = this.lastS === null ? 0 : Math.min(MAX_DT_S, Math.max(0, now - this.lastS));
     this.lastS = now;
     this.burning(running, dt, shares);
+    this.charging(now, shares);
     this.boosting(running, now, shares);
     if (this.turnedAt !== null) this.starting(now - this.turnedAt, running.thr !== 0, shares);
     const at = this.place(running);
@@ -175,9 +200,26 @@ export class EngineSound {
     sliding.throttle = car.thr;
     sliding.braking = car.brk;
     sliding.wet = car.wet;
+    // only a drift on now is charging: the charge stays put after one until the next starts
+    sliding.chargeS = car.drift ? car.charge : 0;
     const spin = burnout(sliding);
     shares[GAME_INPUT.REVS] = Math.max(shares[GAME_INPUT.REVS], followBurnout(this.spin, spin, dt));
     shares[GAME_INPUT.THROTTLE] = Math.max(shares[GAME_INPUT.THROTTLE], spin);
+  }
+
+  // A drift charging its mini-turbo (#1186): at each spark it reaches, the engine lets off for a moment, so its own
+  // overrun crackles, then comes back on a step higher: pop-pop, then the revs up. Not up while it is off, which no
+  // engine does. Read after burning(), which fills in the drift's charge
+  private charging(now: number, shares: EngineShares) {
+    const spark = turboSpark(this.sliding);
+    if (spark > this.lastSpark)
+      this.letOffUntil = now + (spark === TURBO_SPARK.ORANGE ? CHARGE_LET_OFF_S.ORANGE : CHARGE_LET_OFF_S.BLUE);
+    else if (spark < this.lastSpark) this.letOffUntil = 0; // the drift is over: nothing to come back on for
+    this.lastSpark = spark;
+    const isLettingOff = now < this.letOffUntil;
+    if (!isLettingOff) this.liftedSpark = spark;
+    chargeShares(this.liftedSpark, shares);
+    if (isLettingOff) shares[GAME_INPUT.THROTTLE] = 0;
   }
 
   // The drift's mini-turbo (#1186): a kick as it fires, the engine lifted while it runs, and a crackle as it runs out

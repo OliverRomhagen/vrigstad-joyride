@@ -3,7 +3,7 @@
 // change, and that rise and drop is most of what makes a sound read as a car. Plain data and functions: only the sound
 // reads them, the driving doesn't.
 import { GAME_INPUT, type GameInput } from './kinds';
-import { TURBO_SPARK } from './tyres';
+import { TURBO_SPARK, type TurboSpark } from './tyres';
 
 /** how many gears the car's top speed is divided into */
 const GEARS = 3;
@@ -206,6 +206,26 @@ export const BOOST_REVS = {
   /** how long the throttle stays shut as a boost runs out (s) */
   CRACKLE_S: 0.3,
 } as const;
+
+/**
+ * how far a drift charging its mini-turbo lifts the revs at the orange spark; the blue lifts them half that, the
+ * spark's own share (TURBO_SPARK): the engine strains a step harder at each spark, as the car's own sound. Under the
+ * boost's lift (BOOST_REVS.LIFT), so the revs still climb as the boost fires and this lift goes
+ */
+export const CHARGE_REVS_LIFT = 0.1;
+
+/**
+ * how long the engine lets off as a drift reaches each spark (s), its revs held up, so its own overrun crackles: a
+ * "brap" in the car's own voice under the backfire, longer at the orange. Over the crackle's own glide (the engine's
+ * `lift`, 0.15 s), or it barely opens; longer, the engine sits dull and reads as backing out of the drift
+ */
+export const CHARGE_LET_OFF_S = { BLUE: 0.2, ORANGE: 0.28 } as const;
+
+/** Writes a drift's charge into the engine's inputs in `out`: the revs a step up at each spark it has reached. */
+export function chargeShares(spark: TurboSpark, out: EngineShares): EngineShares {
+  out[GAME_INPUT.REVS] = share(out[GAME_INPUT.REVS] + CHARGE_REVS_LIFT * spark);
+  return out;
+}
 
 /** The spark a boost was fired from: a boost only ever comes from one (tyres.ts). */
 export type BoostSpark = typeof TURBO_SPARK.BLUE | typeof TURBO_SPARK.ORANGE;

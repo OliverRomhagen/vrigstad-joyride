@@ -7,7 +7,8 @@ import { EngineSound } from '#game/audio/engine-sound';
 import { Mixer } from '#game/audio/mixer.svelte';
 import { CONTEXT_STATE, SoundPlayer } from '#game/audio/player';
 import { TyreSound } from '#game/audio/tyre-sound';
-import { CarMode, Fleet, newCar, TURBO_AT } from '#game/cars';
+import { WheelSound } from '#game/audio/wheel-sound';
+import { CarMode, Fleet, NO_FLAT, newCar, TURBO_AT, WHEEL } from '#game/cars';
 import { FixedStep, STEP_S } from '#game/sim/fixed-step';
 import { SoundBank } from '#game/sim/sounds/bank';
 import { ENGINE_BY_CAR, SOUND, SOUNDS } from '#game/sim/sounds/library';
@@ -60,12 +61,18 @@ const NO_EDGE_M = 1e6;
 const MAX_FRAME_S = 0.25;
 /** the seed of the driving model's own stream, beside the player's (5800) and the tyres' (5802) */
 const DRIVE_SEED = 5801;
+/** the loops the rig plays beside the engines: the deck leaves them to it, so they aren't heard twice */
+const RIG_LOOPS = new Set([SOUND.TYRES, SOUND.FLAT_TYRE, SOUND.WADE]);
 
 const flat = () => 0;
 
 export class CarRig {
   type = $state(RIG_CARS[0]);
   ground = $state(TyreGround.HARD);
+  /** the front right tyre is burst, and thumps once a turn */
+  isFlat = $state(false);
+  /** the car drives in water: it splashes in and wades, and its tyres go quiet */
+  inWater = $state(false);
   cameraM = $state(RIG_CAMERA_M.START);
   /** the ears in the driver's seat: the world through the car's body (the mixer's cabin) */
   seated = $state(false);
@@ -98,6 +105,7 @@ export class CarRig {
   #ctx = null;
   #engine = null;
   #tyres = null;
+  #wheels = null;
   #fleet = null;
   #car = null;
   #clock = new FixedStep();
@@ -115,9 +123,9 @@ export class CarRig {
     return this.#player?.state.voices ?? 0;
   }
 
-  /** whether the rig plays a sound of this id: the engines and the tyres */
+  /** whether the rig plays a sound of this id: the engines, the tyres, a flat tyre and the wading */
   plays(id) {
-    return id === SOUND.TYRES || Object.values(ENGINE_BY_CAR).includes(id);
+    return RIG_LOOPS.has(id) || Object.values(ENGINE_BY_CAR).includes(id);
   }
 
   /**
@@ -139,6 +147,7 @@ export class CarRig {
       this.#mixer.space.enabled = false;
       this.#engine = new EngineSound(this.#player, this.#mixer, flat, () => performance.now() / 1000);
       this.#tyres = new TyreSound(this.#player, flat, () => SURFACE_OF[this.ground], makeRnd(5802));
+      this.#wheels = new WheelSound(this.#player, flat);
       this.#fleet = new Fleet(this.#fleetDeps());
     }
     this.#player.unlock();
@@ -156,6 +165,7 @@ export class CarRig {
     this.letGo();
     this.#engine?.update(null, false);
     this.#tyres?.update(null, false);
+    this.#wheels?.update(null, false);
   }
 
   /**
@@ -233,6 +243,7 @@ export class CarRig {
   #restart() {
     for (const id of this.#restartWanted) {
       if (id === SOUND.TYRES) this.#tyres?.update(null, false);
+      else if (id === SOUND.FLAT_TYRE || id === SOUND.WADE) this.#wheels?.update(null, false);
       else if (this.#car && id === ENGINE_BY_CAR[this.#car.type]) this.#engine?.restart();
     }
     this.#restartWanted.clear();
@@ -255,7 +266,7 @@ export class CarRig {
         nearestRoad: () => (this.ground === TyreGround.HARD ? ON_ROAD : OFF_ROAD),
       },
       buildings: { collide: () => false },
-      water: { inWater: () => false },
+      water: { inWater: () => this.inWater },
       bounds: [-NO_EDGE_M, -NO_EDGE_M, NO_EDGE_M, NO_EDGE_M],
       rnd: makeRnd(DRIVE_SEED),
       pick: a => a[0],
@@ -279,11 +290,13 @@ export class CarRig {
     // as the game's loop reads the keys: the throttle forward minus back, the wheel right minus left
     const thr = (k[RIG_KEY.UP] ? 1 : 0) - (k[RIG_KEY.DOWN] ? 1 : 0);
     const steer = (k[RIG_KEY.RIGHT] ? 1 : 0) - (k[RIG_KEY.LEFT] ? 1 : 0);
+    c.flat = this.isFlat ? WHEEL.FRONT_RIGHT : NO_FLAT;
     for (let i = this.#clock.advance(frameS); i > 0; i--)
       this.#fleet.drive(c, thr, steer, k[RIG_KEY.BRAKE], STEP_S, true);
     this.#placeEars(c);
     this.#engine.update(c, false);
     this.#tyres.update(c, false);
+    this.#wheels.update(c, false);
     this.#read(c, frameS);
     this.#frame = requestAnimationFrame(t => this.#tick(t));
   }

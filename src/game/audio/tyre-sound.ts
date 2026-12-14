@@ -47,7 +47,7 @@ export class TyreSound {
   /** this slide's own character, 0 to 1, rolled as it starts */
   private tread = 0.5;
   private isRolled = false;
-  /** the spark the drift had reached last frame: the charge's buzz plays as it steps up */
+  /** the spark the drift had reached last frame: the exhaust backfires as it steps up */
   private lastSpark: TurboSpark = TURBO_SPARK.NONE;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false, chargeS: 0 };
@@ -133,8 +133,9 @@ export class TyreSound {
     }
   }
 
-  // A drift's mini-turbo stepping up to its next spark: a buzz, the orange's higher. Only upwards: the spark falls back
-  // to none as the drift ends or the boost fires, which is silent; a frame that jumps from none to the orange buzzes once
+  // A drift's mini-turbo stepping up to its next spark: the exhaust backfires, the orange's deeper. Only upwards: the
+  // spark falls back to none as the drift ends or the boost fires, which is silent; a jump from none to the orange
+  // bangs once, the orange's
   private levelUp(car: TyreCar) {
     const spark = turboSpark(this.sliding);
     if (spark > this.lastSpark) {
@@ -143,7 +144,7 @@ export class TyreSound {
         y: this.groundAt(car.x, car.z) + AXLE_UP_M,
         z: car.z + Math.cos(car.h) * AXLE_BEHIND_M,
       };
-      this.player.play(SOUND.TURBO_LEVEL_UP, { [GAME_INPUT.SPARK]: spark }, at);
+      this.player.play(spark === TURBO_SPARK.ORANGE ? SOUND.TURBO_LEVEL_UP_ORANGE : SOUND.TURBO_LEVEL_UP_BLUE, {}, at);
     }
     this.lastSpark = spark;
   }
