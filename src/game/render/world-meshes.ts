@@ -567,7 +567,7 @@ export function addBuildings(
               for (let r = 0; r < rows; r++) {
                 const along = run.start + (k + 0.5) * tw,
                   y = yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th;
-                // a pane over the glass of each window, lit or not as the house's hash rolls it (the frames go further out)
+                // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)
                 litWindows?.add(
                   a.x + ux * along + ox * LIT_PANE_OUT_M,
                   y,
