@@ -1,8 +1,8 @@
 // Places you can walk into: safehouses (lie low to lose your stars) and the trisslott kiosk on Torget; and Skroten, which you drive into to sell a car.
 // Moved from src/game/main.ts (#177); render/places.ts draws them, and main.ts passes in the police, lying low and toasts. No three.js or DOM here.
-import { RoadClass } from '../world/data';
-import { pointInPolygon, segmentDistance } from '../world/polygon';
-import type { RoadLine } from '../world/roads';
+import { RoadClass } from '#world/data';
+import { pointInPolygon, segmentDistance } from '#world/polygon';
+import type { RoadLine } from '#world/roads';
 import { choice, command, described } from './command-args';
 import type { Commands } from './commands';
 import { wrecked } from './health';
@@ -98,6 +98,8 @@ export class Places {
   readonly list: Place[] = [];
   /** the safehouse doors, in the same order as the safehouses in `list` */
   readonly doors: Door[] = [];
+  /** the outlines of those safehouses, in the same order: the doors' ground and plinth come from them */
+  readonly outlines: (readonly number[])[] = [];
   inside: Place | null = null;
   private readonly g: PlacesDeps;
 
@@ -108,6 +110,7 @@ export class Places {
       const door = b && streetDoor(b.p, g.roads);
       if (!door) continue;
       this.doors.push(door);
+      this.outlines.push(b.p);
       this.list.push({ kind: 'safe', name, x: door.mx + door.nx * DOOR_OUT_M, z: door.mz + door.nz * DOOR_OUT_M });
     }
     this.list.push({ kind: 'kiosk', name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
