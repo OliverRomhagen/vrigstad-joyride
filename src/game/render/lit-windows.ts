@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { clamp } from '#world/math';
 import { col } from '#world/three-legacy';
 
+/** the mesh's name in the scene, which the tests look it up by */
+export const LIT_WINDOWS_NAME = 'lit-windows';
 /** the share of windows that have a light on */
 export const LIT_SHARE = 0.3;
 /** lightLevel's dark at which the first windows light, and at which they are all lit */
@@ -112,7 +114,7 @@ export class LitWindows {
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colour, 3));
     g.setIndex(index);
     this.mesh = new THREE.Mesh(g, this.material);
-    this.mesh.name = 'lit-windows';
+    this.mesh.name = LIT_WINDOWS_NAME;
     this.mesh.visible = false;
     this.mesh.renderOrder = 2; // over the painted windows and the houses' walls
     scene.add(this.mesh);

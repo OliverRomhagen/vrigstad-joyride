@@ -577,7 +577,7 @@ export function addBuildings(
                 // a cone of its light on the ground outside it for a ground-floor window
                 if (r === 0)
                   windowSpill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, hAt, house, windowIndex);
-                // a pane over the glass of each window, lit or not as the house's hash rolls it (the frames go further out)
+                // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)
                 litWindows?.add(
                   a.x + ux * along + ox * LIT_PANE_OUT_M,
                   y,

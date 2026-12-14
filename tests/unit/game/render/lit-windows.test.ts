@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { LIT_SHARE, LitWindows, windowRoll } from '#game/render/lit-windows';
+import { LIT_SHARE, LIT_WINDOWS_NAME, LitWindows, windowRoll } from '#game/render/lit-windows';
 
 const house = { x: 12, z: -30 };
 /** adds `n` windows of one house along a wall running east, 1 m apart */
@@ -9,7 +9,7 @@ function build(n: number) {
     lit = new LitWindows();
   for (let w = 0; w < n; w++) lit.add(w, 5, -30, 1, 0, 0.4, 0.5, house, w);
   lit.finish(scene);
-  return { scene, lit, mesh: scene.getObjectByName('lit-windows') as THREE.Mesh | undefined };
+  return { scene, lit, mesh: scene.getObjectByName(LIT_WINDOWS_NAME) as THREE.Mesh | undefined };
 }
 
 describe('windowRoll', () => {
