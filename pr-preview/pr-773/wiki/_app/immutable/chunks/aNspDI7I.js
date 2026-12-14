@@ -1,1 +1,0 @@
-import{i as e}from"./BXwnTlDI.js";function t([e,t,n,r],i,a,o=0){return i>=e+o&&i<=n-o&&a>=t+o&&a<=r-o}function n([t,n,r,i],a,o){a.x=e(a.x,t+o,r-o),a.z=e(a.z,n+o,i-o)}export{t as n,n as t};
