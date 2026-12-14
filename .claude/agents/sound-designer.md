@@ -22,6 +22,7 @@ You can't run git either, so a commit or a branch name alone shows you nothing. 
 - **In space:** 3D or flat; distance falloff (reference and max distance in metres, the world unit).
 - **Variations:** how many, and pitch or volume randomisation, so a horn or a crash doesn't repeat identically. Picks come from a seeded stream if they affect gameplay timing; pure cosmetic variation can use its own `makeRnd`.
 - **Limits:** how many can play at once, cooldown, and priority when the limit is hit (the siren beats a cat).
+- **Measured:** before anyone listens, its levels by band against what plays at the same moment, from `npm run sound:measure` (`docs/plans/audio.md`, "Making a sound"), and the sound in the library it must not be mistaken for.
 
 ## The mix
 

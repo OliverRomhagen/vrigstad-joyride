@@ -106,8 +106,8 @@ export class RapierDrive {
     // slide long enough charges a turbo that fires when it ends
     if (this.drift) {
       if (!brake || v < DRIVING.DRIFT_KEEP_V) {
-        const t = this.charge > TURBO_AT[1] ? 1 : this.charge > TURBO_AT[0] ? 0 : -1;
-        if (!brake && t >= 0) this.boost = TURBO_S[t];
+        const boostS = this.charge > TURBO_AT[1] ? TURBO_S[1] : this.charge > TURBO_AT[0] ? TURBO_S[0] : 0;
+        if (!brake && boostS > 0) this.boost = boostS;
         this.drift = 0;
         this.loose = DRIVING.RECOVER_S;
         // a slide that ran out of speed with Space still held: don't brake again until Space is let go, or the car sits

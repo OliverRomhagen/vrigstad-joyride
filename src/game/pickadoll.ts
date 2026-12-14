@@ -263,9 +263,9 @@ export interface PickadollDeps {
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
-  // you look from your own eyes (lab: firstperson): the crosshair is in the middle, aiming stays at your eyes, and the
-  // aim's pitch is handed back as you stop, so the view doesn't jump; null without the lab
-  readonly firstPerson: { readonly on: boolean; pitch: number } | null;
+  // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
+  // handed back as you stop, so the view doesn't jump
+  readonly firstPerson: { readonly on: boolean; pitch: number };
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
 }
 
@@ -836,7 +836,7 @@ export class Pickadoll {
     // going over to the shoulder: the crosshair moves to the middle of the screen with the camera
     const fp = this.g.firstPerson;
     // in first person a new aim starts at the view's tilt even while the last one eases out: you looked on from it since
-    if (aiming && !this.wasAiming && fp?.on) this.aimPitch = fp.pitch;
+    if (aiming && !this.wasAiming && fp.on) this.aimPitch = fp.pitch;
     else if (aiming && this.aimK === 0)
       this.aimPitch = clamp(Math.asin(this.line.dy), -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD); // keep looking where you looked
     this.wasAiming = aiming;
@@ -845,7 +845,7 @@ export class Pickadoll {
         ? 1
         : 0
       : clamp(this.aimK + (aiming ? 1 : -1) * AIM_IN_PER_S * dt, 0, 1);
-    const crossY = this.g.firstPerson?.on ? 0 : CROSSHAIR_NDC_Y * (1 - this.aimK);
+    const crossY = this.g.firstPerson.on ? 0 : CROSSHAIR_NDC_Y * (1 - this.aimK);
     if (crossY !== this.crossY) {
       this.crossY = crossY;
       this.crosshair.style.top = 50 - crossY * 50 + '%';
@@ -1095,7 +1095,7 @@ export class Pickadoll {
     // easing out of an aim in first person, the look tilts first person's view: the aim eases toward it as it is now,
     // not toward where you let go, which would pull the view back for a moment
     const fp = this.g.firstPerson;
-    if (fp?.on && !this.aiming) this.aimPitch = fp.pitch;
+    if (fp.on && !this.aiming) this.aimPitch = fp.pitch;
     const yaw = view.camYaw,
       cp = Math.cos(this.aimPitch),
       lookX = Math.sin(yaw) * cp,
@@ -1105,7 +1105,7 @@ export class Pickadoll {
       // the steps and you were drawn between them, so you shook in the view while you walked and aimed
       { x: px, z: pz } = player.mesh.position;
     // through a scope, or in first person, you aim from your own eye
-    if (scope || this.g.firstPerson?.on) {
+    if (scope || this.g.firstPerson.on) {
       // forward of your middle, but back from a wall you stand against: nearer than the camera draws, the wall would
       // be cut away and you would look into the house
       // in first person without a scope the eye stays where first person puts it, so aiming doesn't push the view on
