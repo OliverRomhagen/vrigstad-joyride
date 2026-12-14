@@ -541,7 +541,9 @@ const CAR_CRASH = {
     level: { from: 0.2, to: 0.65 },
   },
   debris: { depth: { from: 0.005, to: 0.3, curve: CURVE.EXPONENTIAL } },
-  // louder than the door and the tyres; under the engine you drive and the siren. At -6 dB it was too loud in play
+  // louder than the door and the tyres; under the engine you drive and the siren. At -6 dB it was too loud in play.
+  // Your own action's tier for every car's crash, a police car's into traffic too: the tier is the patch's, and a
+  // crash you aren't in taking a lower tier is #1388
   mix: {
     bus: BUS.EFFECTS,
     gainDb: -10,

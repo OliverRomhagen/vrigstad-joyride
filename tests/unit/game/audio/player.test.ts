@@ -381,6 +381,24 @@ describe('SoundPlayer', () => {
     expect(ctx.of('oscillator').map(n => n.stopAt !== null)).toEqual([true, false, false]); // the one 80 m off was cut
   });
 
+  it('with the voices full, gives a new loop a one-shot’s voice of its tier, and a fading loop’s to a one-shot', () => {
+    const shot = definePatch({ ...drone(PRIORITY.OWN_ACTION), isLoop: false });
+    const placed = { positional: true, referenceM: 12, maxM: 150 };
+    const { ctx, player } = playerOf({ door: shot, engine: drone(PRIORITY.OWN_ACTION, placed) }, 1);
+    player.unlock();
+    player.ears.set(0, 0, 0, 0, 0, -1);
+    player.play('door');
+    // the engine is 12 m off and the door flat at 0 m: the door still goes, as the one-shot of the two
+    const engine = player.play('engine', {}, { x: 0, y: 0, z: -12 });
+    expect(engine).not.toBeNull();
+    expect(ctx.of('oscillator').map(n => n.stopAt !== null)).toEqual([true, false]);
+
+    // got out: the engine fades, and its fade no longer holds the voice against the door shutting
+    expect(player.play('door')).toBeNull();
+    engine?.stop();
+    expect(player.play('door')).not.toBeNull();
+  });
+
   it('stops a loop through what play gives back', () => {
     const { ctx, player } = playerOf({ hum: drone(PRIORITY.OWN_ACTION) });
     player.unlock();

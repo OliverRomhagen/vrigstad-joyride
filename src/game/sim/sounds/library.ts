@@ -80,8 +80,8 @@ const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitc
       },
     ],
     // a narrow tick passes little energy, so it sits at 0 dB; a press repeated faster than this is one sound.
-    // Ambient, though it is a press: flat at 0 m, it would beat every placed sound of its own tier, the engine
-    // included, and the button shows the press anyway
+    // Ambient, though it is a press: flat at 0 m, it would beat every placed one-shot of its own tier, the car door
+    // and the crash included, and the button shows the press anyway
     mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: PRIORITY.AMBIENT },
   });
 

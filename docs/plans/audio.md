@@ -242,9 +242,11 @@ Rules the player follows from the first sound:
 - The audio context is made on the Start button (browsers need a gesture), suspended when the tab is hidden, and
   resumed on iOS's `interrupted` state.
 - Buses (engine, effects, voice, ambience, UI) into a master with a limiter.
-- A voice budget (a first guess: 16 on desktop, 8 on phones). When full, the voice with the lowest priority stops,
-  the most distant one first among equals. The siren has the highest priority of the world's sounds, so it is the last
-  to go.
+- A voice budget (a first guess: 16 on desktop, 8 on phones). When full, the voice with the lowest priority stops.
+  Among equals a one-shot goes before a loop, then the most distant: a playing loop never gives way to a new sound of
+  its own tier, and a new loop takes a one-shot's voice of its tier, since a loop cut off is a gap everyone hears. A
+  loop that is fading out counts as a one-shot. The siren has the highest priority of the world's sounds, so it is the
+  last to go.
 - A loop past its maximum distance is stopped, not muted. The siren's is 400 m, well past the 170 m it takes to evade.
 - Variation uses its own `makeRnd` stream: it is cosmetic and must not shift gameplay rolls.
 - Positional sound uses a `PannerNode` with equal-power panning, not the costlier HRTF model that three.js's

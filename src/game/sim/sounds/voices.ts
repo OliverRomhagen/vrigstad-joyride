@@ -14,7 +14,7 @@ export interface VoiceSlot {
   readonly sound: string;
   /** from the patch's mix: a higher tier is kept longer */
   readonly priority: Priority;
-  /** a loop that is playing, such as the engine, is kept over a new sound of its own tier */
+  /** a loop that is playing, such as the engine, is kept over a new sound of its own tier; not once it fades out */
   readonly isLoop: boolean;
   /** metres from the listener; 0 for a flat sound */
   readonly distanceM: number;
@@ -32,6 +32,8 @@ export interface VoiceRequest {
   lastStartedS?: number;
   /** metres from the listener; 0, or left out, for a flat sound */
   distanceM?: number;
+  /** a loop, such as the engine: among sounds of one tier it takes a one-shot's voice; left out, a one-shot */
+  isLoop?: boolean;
 }
 
 /** Whether the sound may start, and the ids of the playing voices that stop to make room for it. */
@@ -54,10 +56,11 @@ const rankOf = (priority: Priority) => PRIORITY_RANK[priority] ?? 0;
  * - with the budget full, the voice with the lowest priority stops. Among equals a one-shot goes before a loop, then
  *   the most distant, then the oldest; a loop that plays never gives way to a new sound of its own tier, since a loop
  *   cut off is a gap everyone hears and asks again, where a one-shot refused is simply not heard. The new sound
- *   counts among them: when it is the one that would go, it doesn't start, and nothing stops.
+ *   counts among them: when it is the one that would go, it doesn't start, and nothing stops. So a new loop takes a
+ *   one-shot's voice of its tier wherever the two are, and a new one-shot never takes a loop's.
  */
 export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budget: number): Admission {
-  const { sound, mix, nowS, lastStartedS, distanceM = 0 } = request;
+  const { sound, mix, nowS, lastStartedS, distanceM = 0, isLoop = false } = request;
   if (budget < 1) return REFUSED;
   if (lastStartedS !== undefined && nowS - lastStartedS < (mix.cooldownS ?? 0)) return REFUSED;
   if (mix.positional && mix.maxM !== undefined && distanceM > mix.maxM) return REFUSED;
@@ -80,7 +83,8 @@ export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budg
   for (let i = 0; rest.length - i >= budget; i++) {
     const victim = rest[i];
     const victimRank = rankOf(victim.priority);
-    const newGoesFirst = rank < victimRank || (rank === victimRank && (victim.isLoop || distanceM > victim.distanceM));
+    const newGoesFirst =
+      rank < victimRank || (rank === victimRank && (victim.isLoop || (!isLoop && distanceM > victim.distanceM)));
     if (newGoesFirst) return REFUSED;
     stop.push(victim.id);
   }

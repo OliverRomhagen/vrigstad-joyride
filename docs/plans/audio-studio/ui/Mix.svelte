@@ -16,11 +16,17 @@ const PRIORITIES = [
   [PRIORITY.AMBIENT, 'hovers, ambience'],
 ];
 let mix = $derived(studio.patch.mix);
+// a priority that is no tier (a misspelt one in a pasted patch) shows as itself, so the menu says what is stored
+let priorities = $derived(
+  PRIORITIES.some(([p]) => p === mix.priority)
+    ? PRIORITIES
+    : [...PRIORITIES, [mix.priority, `${mix.priority}: no tier`]],
+);
 </script>
 
 <Strip title="Mix" bind:open={studio.mixOpen} help="mix" guide={GUIDE_PART.MIX} class="mix-bar">
   {#snippet summary()}
-    {mix.bus} · {PRIORITIES.find(([p]) => p === mix.priority)?.[1] ?? mix.priority} · {mix.gainDb} dB
+    {mix.bus} · {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB
   {/snippet}
   <div class="mix">
     <p class="mix-note">
@@ -35,7 +41,7 @@ let mix = $derived(studio.patch.mix);
     </select>
     <label for="prio">Priority</label>
     <select id="prio" value={mix.priority} onchange={e => studio.setPriority(e.currentTarget.value)}>
-      {#each PRIORITIES as [p, what] (p)}
+      {#each priorities as [p, what] (p)}
         <option value={p}>{what}</option>
       {/each}
     </select>

@@ -158,8 +158,10 @@ describe('the library', () => {
     }
   });
 
-  it('keeps the warning tier free for the siren and the "no", above every sound it has', () => {
+  it('keeps the warning tier for the siren and the "no", above every other sound it has', () => {
+    // the sounds the tier is for, by their ids once they are in the library; none is yet
+    const WARNINGS: string[] = [];
     const warnings = Object.entries(SOUNDS).filter(([, patch]) => patch.mix.priority === PRIORITY.WARNING);
-    expect(warnings.map(([id]) => id)).toEqual([]);
+    expect(warnings.map(([id]) => id).filter(id => !WARNINGS.includes(id))).toEqual([]);
   });
 });

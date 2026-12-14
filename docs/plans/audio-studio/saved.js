@@ -2,6 +2,7 @@
 // under a name replaces it. A sound keeps its patch (its Simple controls are in it), the Simple synth's settings when it
 // was a Simple sound, the board it came from and its board layout; a sequence its step length, steps and lanes. A private
 // window or blocked site data makes every call fail; the studio says so and carries on.
+import { SOUNDS } from '#game/sim/sounds/library';
 import { PRIORITY } from './kinds.js';
 
 const DB_NAME = 'sound-studio';
@@ -38,8 +39,10 @@ async function run(store, mode, work) {
 const newestFirst = list => list.sort((a, b) => b.savedAt - a.savedAt);
 
 /**
- * the priority numbers from before the tiers (#1378), each the tier it became: the studio's five steps (9, 7, 5, 3, 1)
- * the tier each named, and the numbers the game's own sounds had (8, 6, 4, 2) the tier the library moved them to
+ * the priority numbers from before the tiers (#1378), each the tier it became, for a sound that came from no game
+ * board: the studio's five steps (9, 7, 5, 3, 1) the tier each named, and the numbers the game's own sounds had
+ * (8, 6, 4, 2) the tier most of them moved to. 8 was the engines and the turbo's whoff, which moved apart: the engines
+ * to own-action and the whoff to reward
  */
 const TIER_OF_NUMBER = {
   9: PRIORITY.WARNING,
@@ -52,10 +55,17 @@ const TIER_OF_NUMBER = {
   2: PRIORITY.AMBIENT,
   1: PRIORITY.AMBIENT,
 };
-/** a sound saved with a number for its priority gets that number's tier; one outside 1 to 9 the lowest */
+/**
+ * a sound saved with a number for its priority gets a tier: the one the game now gives the sound it was opened from,
+ * when that was one of the game's own, so an old whoff and an old engine both land where the library put them (a
+ * priority picked for it in the studio is lost then, as the number can't say which it was); else that number's tier,
+ * and one outside 1 to 9 the lowest
+ */
 function withTier(sound) {
   const mix = sound.patch?.mix;
-  if (mix && typeof mix.priority === 'number') mix.priority = TIER_OF_NUMBER[mix.priority] ?? PRIORITY.AMBIENT;
+  if (!mix || typeof mix.priority !== 'number') return sound;
+  const game = Object.hasOwn(SOUNDS, sound.originId) ? SOUNDS[sound.originId] : undefined;
+  mix.priority = game?.mix.priority ?? TIER_OF_NUMBER[mix.priority] ?? PRIORITY.AMBIENT;
   return sound;
 }
 

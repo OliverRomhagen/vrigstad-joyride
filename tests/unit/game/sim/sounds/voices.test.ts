@@ -119,11 +119,25 @@ describe('admit', () => {
       stop: [2],
     });
     // two loops of one tier don't take each other's voice, so they can't cut each other in turn
-    const tyres = (distanceM: number) => ask('tyres', PRIORITY.OWN_ACTION, { distanceM });
+    const tyres = (distanceM: number) => ask('tyres', PRIORITY.OWN_ACTION, { distanceM, isLoop: true });
     expect(admit([engine], tyres(1), 1)).toEqual({ admitted: false, stop: [] });
     expect(admit([engine], tyres(300), 1)).toEqual({ admitted: false, stop: [] });
     // a higher tier still takes it
     expect(admit([engine], ask('siren', PRIORITY.WARNING), 1)).toEqual({ admitted: true, stop: [1] });
+  });
+
+  it('gives a new loop the voice of a one-shot of its tier, however near the one-shot is', () => {
+    const door = slot(1, 'door', PRIORITY.OWN_ACTION, { distanceM: 2 });
+    const crash = slot(2, 'crash', PRIORITY.OWN_ACTION, { distanceM: 3 });
+    const engine = ask('engine', PRIORITY.OWN_ACTION, { distanceM: 12, isLoop: true });
+    expect(admit([door, crash], engine, 2)).toEqual({ admitted: true, stop: [2] });
+    // a one-shot as far away doesn't: it is the farther, so it is the one that goes
+    expect(admit([door, crash], ask('thud', PRIORITY.OWN_ACTION, { distanceM: 12 }), 2)).toEqual({
+      admitted: false,
+      stop: [],
+    });
+    // nor does a loop of a lower tier
+    expect(admit([door], ask('wading', PRIORITY.WORLD, { isLoop: true }), 1)).toEqual({ admitted: false, stop: [] });
   });
 
   it('ranks a priority that is no tier below every tier, so it gives way rather than taking any voice', () => {
