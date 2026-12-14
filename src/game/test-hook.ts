@@ -109,6 +109,7 @@ export interface TestHookDeps {
     readonly glow: number;
     readonly windows: number; // windows with a light on at night (render/lit-windows.ts)
     readonly windowsShown: boolean; // their panes are being drawn: false by day
+    readonly windowCones: number; // and the cones of light they throw on the ground outside (render/window-spill.ts)
     readonly beams: { readonly front: number; readonly rear: number }; // the beams and pools on the road (render/car-beams.ts)
     readonly headlight: boolean; // the real light on the player's car is on (render/car-headlight.ts)
     readonly street: Pick<StreetLights, 'lit' | 'total' | 'cycling' | 'dead'>;
@@ -344,6 +345,7 @@ export function installTestHook(g: TestHookDeps) {
           glow: g.lights.glow,
           windows: g.lights.windows,
           windowsShown: g.lights.windowsShown,
+          windowCones: g.lights.windowCones,
           beams: { front: g.lights.beams.front, rear: g.lights.beams.rear },
           headlight: g.lights.headlight,
           street: {
