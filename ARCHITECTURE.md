@@ -42,6 +42,12 @@ data/vrigstad.json ──► streetscape-rules.ts ──► StreetSides per road
 - A missing OSM tag means unknown, never "no". Explicit tags beat inference; overrides (by OSM way id, empty by default) beat both, but fixing OSM is the better fix.
 - Choices hash the OSM way id (`fnv1a` in `random.ts`), never data order or the game's `rnd()`.
 
+### Points of interest and signs (#798)
+
+- `tools/process.py` collects the mapped businesses, services and destinations (shops, the amenities, tourism, healthcare, craft and office tags, railway stations; `fetch.sh` has the selectors) into `WorldData.poi`: nodes and ways, with OSM id, a kind (`PoiKind`), the OSM subtype, name, brand, operator and a few tags. Street furniture and parking keep their own data and are not repeated.
+- **Matching to buildings** is deterministic and kept in the data (`b` is the building's index in `WorldData.b`, `m` how it was found): the same OSM way first, then the smallest footprint a node is inside, then, within `POI_NEAR_M`, the one building a node is clearly nearest to (`POI_NEAR_GAP_M` closer than the next one, never a shed). Anything else stays unmatched, and so does a way that is not a building (a market square). Several POIs may share a building; the same name and kind within `POI_DUPLICATE_M` is one business mapped twice, and the building-tied element is kept.
+- `src/world/signage.ts` (pure) turns the surely matched POIs into signs: the wall that faces the nearest street best (longest first), a board over the ground floor's windows, shared side by side where several businesses share a facade, in generic Swedish words per kind (`Bensin`, `Livs`, `Apotek`): never the name or brand, which stay data (`docs/plans/style-and-tone.md`). `src/game/render/signs.ts` draws them as one mesh. Nothing yet reads the POIs for the map, labels or archetypes.
+
 ### Street furniture (#144)
 
 - `src/world/furniture/` decides where street lamps, benches and waste bins stand; `src/world/mesh/street-furniture.ts` models and draws them. Placement knows each kind's footprint (`definitions.ts`), never its model; the models know nothing about OSM.
@@ -128,7 +134,8 @@ src/
     render/   three.js scene and the game's ground texture; syncs meshes
               from sim state each frame
     input/    keyboard, touch, gamepad ──► intents and commands
-    audio/    reacts to sim events
+    audio/    plays the sounds in sim/sounds/ as Web Audio: a one-shot in reply
+              to a sim event, a loop from sim state it reads each frame
     loop.ts   fixed-timestep sim, interpolated render
     store.svelte.ts   HUD state the UI reads
   ui/         Svelte components: HUD, intro, menus, touch controls
@@ -218,13 +225,13 @@ Short records so settled questions stay settled. Add one when you make a choice 
 
 ## Coordinates and data
 
-Metres; origin 57.3555° N, 14.4756° E; x east, z south, y up; the world spans x −1100..1500 and z −1100..1100 (`bounds`), so Torget is not its middle.
+Metres; origin 57.3555° N, 14.4756° E; x east, z south, y up; the world spans x −1100..1500 and z −1100..1250 (`bounds`), so Torget is not its middle.
 
 `data/vrigstad.json`:
 
 | Key | Content |
 |---|---|
-| `bounds`, `nx`, `nz` | World edges `[x0, z0, x1, z1]` in metres (`[-1100, -1100, 1500, 1100]`) and the elevation samples along x and z (105 × 89, 25 m apart) |
+| `bounds`, `nx`, `nz` | World edges `[x0, z0, x1, z1]` in metres (`[-1100, -1100, 1500, 1250]`) and the elevation samples along x and z (105 × 95, 25 m apart) |
 | `elev` | Row-major heights in **decimetres**, `nz` rows of `nx` from the north-west corner |
 | `b` | Buildings: `p` flat `[x, z, x, z, ...]` footprint, `h` height (guessed), `k` kind |
 | `r` | Roads: `c` class, `n` street name, `p` polyline; optional `i` OSM way id, `j` piece number when clipping split the way, `s` service/footway use, `sf` surface, `w` width, `lt` lit (1 yes, 2 no), `ow` one-way for vehicles (1 in the way's own direction, -1 against it), and per side [left, right] of the way's own direction: `sw` sidewalk state, `sww` width, `ssf` surface, `pk` street parking, `po` its orientation |

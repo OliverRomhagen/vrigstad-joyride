@@ -8,3 +8,10 @@ export type GpuBackend = (typeof GpuBackend)[keyof typeof GpuBackend];
 
 /** The URL parameter that picks a backend: `?gpu=webgl2` forces the fallback. One name for the code that reads it, the code that sets it and the console's `url`. */
 export const GPU_PARAM = 'gpu';
+
+/** The address's parameters with `gpu=webgl2` set: the renderer's start then skips WebGPU, as the player's Force WebGL 2 setting asks. */
+export function forceWebGL2(search: string): string {
+  const params = new URLSearchParams(search);
+  params.set(GPU_PARAM, GpuBackend.WEBGL2);
+  return `?${params}`;
+}

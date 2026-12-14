@@ -84,7 +84,7 @@ export class PriceTags {
           tag?.cards ??
           ENDS.map(() => {
             const card = new THREE.Mesh(this.geo, this.material(c.saleKr));
-            card.receiveShadow = true; // under the carport roof, in the car's shade
+            card.receiveShadow = true; // in the car's shade
             return card;
           }),
         fits = tag?.fits ?? new Map<THREE.Object3D, Fit[]>();

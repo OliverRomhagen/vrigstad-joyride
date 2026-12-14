@@ -27,7 +27,8 @@ import type { GameState } from './state';
 
 /** How his lines begin in a toast or on the menu plate. */
 export const OWNER_SAYS = 'Plåt-Pelle: ';
-const OWNER_AT = yardToWorld(OWNER_UV.u, OWNER_UV.v);
+/** Where Plåt-Pelle stands (m). */
+export const OWNER_AT = yardToWorld(OWNER_UV.u, OWNER_UV.v);
 const TALK_M = 3; // how close you stand to talk to him
 const SALE_REACH_M = 5; // his price stays on the plate while you stand this close to the car; a little over the reach to get in
 const NO_POLICE = OWNER_SAYS + '”En polisbil? Ä du inte klok? Den rör ja inte.”';

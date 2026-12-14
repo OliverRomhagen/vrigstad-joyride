@@ -104,6 +104,7 @@ export interface GameLoopDeps {
 }
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
+const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz screen's 33.3 ms isn't missed by a hair
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
 
 export class GameLoop {
@@ -131,16 +132,20 @@ export class GameLoop {
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
   private wetNow = false; // whether the player stands in water after the last step
+  private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
   private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
   private pruneT = 0;
   private blinkT = 0;
   private laterLines: string[] = [];
+  private nextDraw = -Infinity; // when the next frame is due under a frame-rate cap (ms): a deadline that advances by the interval, so a 75 Hz screen averages 30 fps
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private readonly stepUpdates: ((dt: number) => void)[] = [];
   private readonly frameUpdates: ((alpha: number) => void)[] = [];
+  /** Frames a second the game is held to (the player's Limit to 30 fps), 0 for the screen's own rate. */
+  capFps = 0;
   /** the police lights' phase, so the minimap blinks with them */
   blink = false;
 
@@ -150,7 +155,7 @@ export class GameLoop {
   }
 
   /**
-   * Draws every frame through a style: the cel-shaded one (#206). Set once, before the first frame (with ?lab=ink-pass, once its pass has loaded); it's a setter
+   * Draws every frame through a style: the cel-shaded one (#206). Set before the first frame, not later; it's a setter
    * rather than a dep so the page can leave the style off, which the Graphics setting is for (#402).
    */
   drawThrough(style: Pick<ToonStyle, 'render'>) {
@@ -185,6 +190,16 @@ export class GameLoop {
   /** What the camera follows this frame: you or your car, where it is drawn between two steps. */
   get cameraTarget(): Readonly<Pose> {
     return this.focus;
+  }
+
+  /**
+   * How high the ground under the player is drawn this frame (m): sunk when wading, and lowered by an emote such as
+   * sitting, but without what you stand on, a hop, the walk's bob or an emote's lift. An eye placed on it, lifted as
+   * the camera is (CameraRig.lift), moves with the body you see without jumping onto a car's roof; in a car, the ground
+   * under the car.
+   */
+  get playerGroundY() {
+    return this.groundY;
   }
 
   /** Whether frames are drawn through a style. */
@@ -254,6 +269,16 @@ export class GameLoop {
         input: { keys, joy },
       } = g;
     requestAnimationFrame(this.frame);
+    // a frame the cap skips leaves `last` alone, so the next one runs all the time that passed: the game keeps its speed
+    // and only the drawing is halved. A little under the interval, as a screen's frames never come at an exact multiple
+    if (this.capFps > 0 && !game.paused) {
+      const interval = 1000 / this.capFps;
+      if (now < this.nextDraw - CAP_SLACK_MS) return;
+      // advance the deadline by the interval, not from this frame, so frames that come late average out; after a stall
+      // (more than an interval behind) start over rather than draw in a burst to catch up
+      const due = this.nextDraw + interval;
+      this.nextDraw = due >= now ? due : now + interval;
+    } else this.nextDraw = -Infinity;
     const workStart = performance.now(),
       frameS = (now - this.last) / 1000,
       dt = clamp(frameS, 0, STEP_S * MAX_STEPS_PER_FRAME); // for what is drawn: the camera, the HUD and the effects ease by the frame's time
@@ -402,6 +427,7 @@ export class GameLoop {
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.floor = focus.y = 0;
+      this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
     } else {
       this.smoothing.between(player, alpha, at);
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
@@ -412,7 +438,9 @@ export class GameLoop {
         m = player.mesh;
       m.blob.position.y = 0.06 - lift; // the blob shadow stays flat on the ground
       m.blob.rotation.x = -pose.lean;
-      m.position.set(at.x, g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + lift, at.z);
+      const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
+      this.groundY = standY - y + (e ? Math.min(0, pose.lift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
+      m.position.set(at.x, standY + pose.lift, at.z);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
       focus.floor = player.floor;
       focus.y = y;

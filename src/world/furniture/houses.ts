@@ -43,11 +43,14 @@ interface StreetMatch {
   s: number;
   d: number;
   side: -1 | 1;
+  /** that nearest point itself (x east, z south) */
+  x: number;
+  z: number;
 }
 
 /** The point on road `p` nearest (x, z) (x east, z south). */
 export function project(p: readonly (readonly [number, number])[], x: number, z: number): StreetMatch {
-  let best: StreetMatch = { s: 0, d: Infinity, side: 1 };
+  let best: StreetMatch = { s: 0, d: Infinity, side: 1, x: 0, z: 0 };
   let along = 0;
   for (let i = 1; i < p.length; i++) {
     const [ax, az] = p[i - 1];
@@ -56,7 +59,8 @@ export function project(p: readonly (readonly [number, number])[], x: number, z:
     const d = segmentDistance(x, z, ax, az, bx, bz);
     if (d < best.d) {
       const cross = (bx - ax) * (z - az) - (bz - az) * (x - ax); // > 0: right of the road's direction
-      best = { s: along + segmentParam(x, z, ax, az, bx, bz) * len, d, side: cross > 0 ? 1 : -1 };
+      const t = segmentParam(x, z, ax, az, bx, bz);
+      best = { s: along + t * len, d, side: cross > 0 ? 1 : -1, x: ax + t * (bx - ax), z: az + t * (bz - az) };
     }
     along += len;
   }
@@ -64,7 +68,7 @@ export function project(p: readonly (readonly [number, number])[], x: number, z:
 }
 
 /** The nearest eligible street within HOUSE_REACH_M of (x, z): class STREET or bigger, not a sidewalk. */
-function nearestStreet(
+export function nearestHouseStreet(
   data: WorldData,
   roads: FurnitureInput['roads'],
   eligible: (ri: number) => boolean,
@@ -130,7 +134,7 @@ export function houseFronts(
     const area = polygonArea(b.p);
     if (b.k !== BuildingKind.OTHER || area < HOUSE_MIN_M2 || area > OWN_HOME_MAX_M2) continue;
     const { x, z } = vertexCentre(b.p);
-    const street = nearestStreet(data, roads, eligible, x, z);
+    const street = nearestHouseStreet(data, roads, eligible, x, z);
     if (!street) continue;
     const front: HouseFront = {
       key: `h${Math.round(x * 10)}.${Math.round(z * 10)}`,
