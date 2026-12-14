@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { groundWindowTopY } from '#world/buildings';
+import {
+  DOOR_FRAME_TOP_M,
+  DOOR_FRAME_W_M,
+  DOOR_H_M,
+  doorRoll,
+  frontDoor,
+  nearestStreetPoint,
+} from '#world/building-doors';
+import { type BuildingShape, forEachBuilding, groundWindowTopY, PLINTH_TOP_M } from '#world/buildings';
 import { BuildingKind, type Poi, PoiKind, PoiMatch, type Road, RoadClass, RoadUse } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { RoadNetwork } from '#world/roads';
@@ -128,6 +136,39 @@ describe('planSigns', () => {
     const spans = signs.map(s => [s.x - s.w / 2, s.x + s.w / 2]).sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < spans.length; i++) expect(spans[i][0]).toBeGreaterThanOrEqual(spans[i - 1][1]);
     for (const [a, b] of spans) expect(a >= -10 && b <= 10).toBe(true);
+  });
+
+  it('keeps clear of the front door: over it where the wall has room, else beside it', () => {
+    // the same shop house at many spots along the street, so its door lands on each of its window boundaries
+    let over = 0;
+    for (let x0 = -40; x0 <= 20; x0 += 0.7) {
+      for (const h of [5.5, 4.4]) {
+        const data = makeWorld({
+          b: [house(x0, 5, 20, 15, { h })],
+          r: [street],
+          poi: [poi(1, PoiKind.PHARMACY, 'pharmacy')],
+        });
+        const heightfield = new Heightfield(data);
+        const roads = new RoadNetwork(data, heightfield);
+        let shape: BuildingShape | undefined;
+        forEachBuilding(data, heightfield, s => {
+          shape = s;
+        });
+        if (!shape) throw new Error('no building');
+        const door = frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape));
+        const [sign] = planSigns(data, heightfield, roads);
+        if (!door || !sign) continue;
+        expect(door.wall).toBe(0); // the north wall, from (x0, 5) eastwards, faces the street, as the sign's does
+        const doorX = x0 + door.along,
+          doorTop = PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M;
+        const besideIt = Math.abs(sign.x - doorX) >= sign.w / 2 + DOOR_FRAME_W_M / 2;
+        const aboveIt = sign.y - sign.h / 2 >= doorTop;
+        expect(besideIt || aboveIt).toBe(true);
+        if (aboveIt && !besideIt) over++;
+        expect(sign.y + sign.h / 2).toBeLessThanOrEqual(h - 0.25);
+      }
+    }
+    expect(over).toBeGreaterThan(0); // some doors did fall under the sign's first place
   });
 
   it('drops what does not fit, the lower priority first', () => {

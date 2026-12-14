@@ -2,7 +2,26 @@
 // goes is decided here; src/game/render/signs.ts draws it. The words are Swedish, generic and never a name or a brand
 // from the data (docs/plans/style-and-tone.md): `Livs`, not the supermarket's chain.
 
-import { type BuildingShape, forEachBuilding, groundWindowTopY, HOUSE_MIN_M2, WALL_EAVE_M } from '#world/buildings';
+import {
+  DOOR_FRAME_TOP_M,
+  DOOR_FRAME_W_M,
+  DOOR_H_M,
+  doorRoll,
+  frontDoor,
+  nearestStreetPoint,
+} from '#world/building-doors';
+import {
+  type BuildingShape,
+  forEachBuilding,
+  groundWindowRows,
+  groundWindowTopY,
+  HOUSE_MAX_M2,
+  HOUSE_MIN_M2,
+  PLINTH_TOP_M,
+  STOREY_M,
+  WALL_EAVE_M,
+  WINDOW_SILL_M,
+} from '#world/buildings';
 import { BuildingKind, type Poi, PoiKind, PoiMatch, RoadClass, RoadUse, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
 import { segmentDistance, segmentParam } from '#world/polygon';
@@ -31,6 +50,8 @@ const SIGN_GROWTH = 1.8;
 const MIN_SLOT_M = 2.2;
 /** wall top above the ground floor windows: where the wall ends, the eave takes over (m) */
 const WALL_TOP_MARGIN_M = 0.05;
+/** a sign keeps this far clear of a front door's frame, along the wall and above it (m) */
+const SIGN_DOOR_GAP_M = 0.1;
 
 /** The look of a sign: its board and its letters, sRGB. Restrained, and apart for each sort of place */
 export interface SignStyle {
@@ -218,15 +239,46 @@ function streetFacade(
 }
 
 /**
+ * Where a sign `w` wide goes in its slot (from `from` to `to` m along the facade, wanted at `along`, from `bottom` up, `h`
+ * tall) so it doesn't cover the house's front door, which world-meshes.ts draws where frontDoor says. Over the door
+ * first, as a shop's sign hangs over its entrance, when the wall has room under its eave and the next storey's windows;
+ * else beside it, within the slot; null when neither fits. A building with no door on this facade keeps the sign as asked.
+ */
+function doorClearance(shape: BuildingShape, facade: Facade, data: WorldData, roads: RoadNetwork) {
+  const { area, building: b } = shape;
+  const house = b.k !== BuildingKind.CHURCH && area >= HOUSE_MIN_M2 && area <= HOUSE_MAX_M2;
+  const door = house
+    ? frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape))
+    : null;
+  const keep = (along: number, bottom: number, h: number) => ({ along, y0: bottom, hh: h });
+  if (!door || door.wall !== facade.i)
+    return (_from: number, _to: number, along: number, _w: number, bottom: number, h: number) => keep(along, bottom, h);
+  const doorTop = shape.hi + PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M;
+  const { yb, yt, rows } = groundWindowRows(shape.hi, shape.top);
+  // under the eave, and under the next storey's windows where there is one
+  const ceiling = Math.min(
+    shape.top - WALL_EAVE_M - WALL_TOP_MARGIN_M,
+    rows > 1 ? yb + ((yt - yb) / rows) * (1 + WINDOW_SILL_M / STOREY_M) - SIGN_ABOVE_WINDOWS_M : Infinity,
+  );
+  return (from: number, to: number, along: number, w: number, bottom: number, h: number) => {
+    const reach = w / 2 + DOOR_FRAME_W_M / 2 + SIGN_DOOR_GAP_M;
+    if (bottom >= doorTop + SIGN_DOOR_GAP_M || Math.abs(along - door.along) >= reach) return keep(along, bottom, h);
+    const over = doorTop + SIGN_DOOR_GAP_M;
+    const overH = Math.min(SIGN_MAX_H_M, ceiling - over);
+    if (overH >= SIGN_MIN_H_M) return keep(along, over, overH);
+    const beside = [door.along - reach, door.along + reach]
+      .filter(a => a - w / 2 >= from + SIGN_MARGIN_M / 2 && a + w / 2 <= to - SIGN_MARGIN_M / 2)
+      .sort((p, q) => Math.abs(p - along) - Math.abs(q - along));
+    return beside.length ? keep(beside[0], bottom, h) : null;
+  };
+}
+
+/**
  * One sign for each POI that is surely in its building (the same OSM element, or inside its footprint: not the nearest-
  * building guess), on the building's facade towards the street, above the ground floor's windows. Several on one
  * facade share it side by side, the ones that don't fit are left out; the same word twice on one building is one sign.
  */
-export function planSigns(
-  data: WorldData,
-  heightfield: Pick<Heightfield, 'heightAt'>,
-  roads: Pick<RoadNetwork, 'forEachSegmentNear' | 'lines'>,
-): Sign[] {
+export function planSigns(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>, roads: RoadNetwork): Sign[] {
   const pois = data.poi ?? [];
   const byBuilding = new Map<number, number[]>();
   pois.forEach((p, pi) => {
@@ -245,6 +297,7 @@ export function planSigns(
     if (h < SIGN_MIN_H_M) return;
     const facade = streetFacade(shape, data, roads);
     if (!facade) return;
+    const clear = doorClearance(shape, facade, data, roads);
     const seen = new Set<string>();
     const chosen = list
       .map(pi => ({ pi, p: pois[pi], sign: signFor(pois[pi]) as NonNullable<ReturnType<typeof signFor>> }))
@@ -260,19 +313,21 @@ export function planSigns(
         SIGN_MIN_W_M,
         Math.min(slot - SIGN_MARGIN_M, Math.max(wanted, Math.min(wanted * SIGN_GROWTH, slot / 3))),
       );
-      const along = slot * (k + 0.5);
+      const place = clear(slot * k, slot * (k + 1), slot * (k + 0.5), w, bottom, h);
+      if (!place) return;
+      const { along, y0, hh } = place;
       signs.push({
         poi: c.pi,
         building: bi,
         text: c.sign.text,
         style: c.sign.style,
         x: facade.ax + facade.ux * along + facade.nx * SIGN_OFF_M,
-        y: bottom + h / 2,
+        y: y0 + hh / 2,
         z: facade.az + facade.uz * along + facade.nz * SIGN_OFF_M,
         nx: facade.nx,
         nz: facade.nz,
         w,
-        h,
+        h: hh,
       });
     });
   });

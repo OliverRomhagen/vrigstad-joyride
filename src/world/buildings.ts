@@ -155,6 +155,33 @@ export function groundWindowTopY(hi: number, top: number): number {
   return yb + (((yt - yb) / rows) * (WINDOW_SILL_M + WINDOW_H_M)) / STOREY_M;
 }
 
+/** The window tile's width (m): a 1.0 m window centred in it, so along a wall the windows stand about this far apart. */
+export const WINDOW_TILE_M = 3.2;
+// a house: no windows on a wall shorter than this, and none closer to a corner; a big building (an apartment block) has
+// a regular grid closer to its corners
+const HOUSE_WALL_MIN_M = 3,
+  HOUSE_CORNER_M = 0.9,
+  BLOCK_WALL_MIN_M = 1.6,
+  BLOCK_CORNER_M = 0.4;
+
+/**
+ * Where a wall `len` metres long gets its windows (#413): `count` tiles `tile` metres wide from `start` metres along it,
+ * centred, so the corners are clear; null for a wall too short for one. A short wall gets one window in its middle. The
+ * tile keeps within 0.9 to 1.15 of WINDOW_TILE_M, so a window keeps about its size.
+ */
+export function windowRun(len: number, isBlock: boolean): { count: number; start: number; tile: number } | null {
+  if (len < (isBlock ? BLOCK_WALL_MIN_M : HOUSE_WALL_MIN_M)) return null;
+  const free = len - 2 * (isBlock ? BLOCK_CORNER_M : HOUSE_CORNER_M),
+    count = Math.max(1, Math.round(free / WINDOW_TILE_M)),
+    tile = Math.min(Math.max(free / count, 0.9 * WINDOW_TILE_M), 1.15 * WINDOW_TILE_M, len / count);
+  return { count, start: (len - count * tile) / 2, tile };
+}
+
+/** how high the plinth's top stands over the highest ground under a house (m): a front door's sill */
+export const PLINTH_TOP_M = 0.45;
+/** a house bigger than this (m²) is an apartment block: plaster colours, no board seams and a block's window grid */
+export const TIMBER_MAX_M2 = 450;
+
 /** side of a collision cell (m) */
 export const BUILDING_CELL_M = 40;
 /** footprints in this range (m²) count as homes and shops: the game gives them lawns and house details */
