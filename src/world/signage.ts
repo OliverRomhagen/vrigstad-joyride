@@ -5,7 +5,7 @@
 import { type BuildingShape, forEachBuilding, groundWindowTopY, HOUSE_MIN_M2, WALL_EAVE_M } from '#world/buildings';
 import { BuildingKind, type Poi, PoiKind, PoiMatch, RoadClass, RoadUse, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
-import { segmentDistance } from '#world/polygon';
+import { segmentDistance, segmentParam } from '#world/polygon';
 import type { RoadNetwork } from '#world/roads';
 
 /** a facade shorter than this (m) gets no sign */
@@ -175,7 +175,8 @@ interface Facade {
 
 /**
  * The wall of the building that faces its nearest street the best: the longest wall whose outward normal points at a
- * street within STREET_REACH_M. Null when no wall does: a building behind others, or on a lane too small to count.
+ * street within STREET_REACH_M. Null when no wall does: a building too far from a street, or on a lane too small to count.
+ * It doesn't look for buildings in between, so a shop set back behind another house can still get a board (#1370).
  */
 function streetFacade(
   shape: BuildingShape,
@@ -203,10 +204,7 @@ function streetFacade(
       const dist = segmentDistance(mx, mz, ax, az, bx, bz);
       if (dist >= near) return;
       // the point of the segment nearest the wall's middle
-      const t = Math.max(
-        0,
-        Math.min(1, ((mx - ax) * (bx - ax) + (mz - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)),
-      );
+      const t = segmentParam(mx, mz, ax, az, bx, bz);
       const px = ax + t * (bx - ax) - mx;
       const pz = az + t * (bz - az) - mz;
       near = dist;
