@@ -6,7 +6,7 @@ import { engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT, type Patch } from './patch';
-import { turboKick } from './turbo';
+import { turboKickBlue, turboKickOrange, turboLevelUp } from './turbo';
 import { tyres } from './tyres';
 import { flatTyre, wade } from './wheels';
 
@@ -123,8 +123,12 @@ export const SOUND = {
   PROP_SOFT: 'prop-soft',
   /** a car driving into water */
   SPLASH: 'splash',
-  /** the drift's mini-turbo kicking in */
-  TURBO_KICK: 'turbo-kick',
+  /** the drift's mini-turbo firing from the blue spark: a boom */
+  TURBO_KICK_BLUE: 'turbo-kick-blue',
+  /** from the orange spark: a bigger boom */
+  TURBO_KICK_ORANGE: 'turbo-kick-orange',
+  /** a drift's mini-turbo charging up to its next spark */
+  TURBO_LEVEL_UP: 'turbo-level-up',
   /** a burst tyre thumping once a turn */
   FLAT_TYRE: 'flat-tyre',
   /** a car driving through water */
@@ -172,7 +176,9 @@ export const SOUNDS = {
   [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
   [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
   // the car's wheels and its turbo, beside the engine and the squeal (turbo.ts, wheels.ts)
-  [SOUND.TURBO_KICK]: turboKick,
+  [SOUND.TURBO_KICK_BLUE]: turboKickBlue,
+  [SOUND.TURBO_KICK_ORANGE]: turboKickOrange,
+  [SOUND.TURBO_LEVEL_UP]: turboLevelUp,
   [SOUND.FLAT_TYRE]: flatTyre,
   [SOUND.WADE]: wade,
 } as const satisfies Record<SoundId, Patch>;

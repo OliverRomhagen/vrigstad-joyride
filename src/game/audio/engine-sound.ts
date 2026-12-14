@@ -187,7 +187,8 @@ export class EngineSound {
     if (boost > 0 && (this.lastBoost <= 0 || boost > this.lastBoost + BOOST_REFIRED_S)) {
       // the orange spark's boost lasts longer: its length as it fires says which it was
       this.spark = boost > TURBO_S[0] ? TURBO_SPARK.ORANGE : TURBO_SPARK.BLUE;
-      this.player.play(SOUND.TURBO_KICK, { [GAME_INPUT.SPARK]: this.spark }, this.place(car));
+      const kick = this.spark === TURBO_SPARK.ORANGE ? SOUND.TURBO_KICK_ORANGE : SOUND.TURBO_KICK_BLUE;
+      this.player.play(kick, {}, this.place(car));
     } else if (boost <= 0 && this.lastBoost > 0 && this.lastBoost < BOOST_RAN_OUT_S)
       this.crackleUntil = now + BOOST_REVS.CRACKLE_S;
     this.lastBoost = boost;

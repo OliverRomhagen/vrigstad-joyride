@@ -198,7 +198,7 @@ export function followBurnout(state: BurnoutRevs, spin: number, dt: number): num
  */
 export const BOOST_REVS = {
   /** how far the orange spark's boost lifts the revs; the blue's lifts them this share of that */
-  LIFT: 0.1,
+  LIFT: 0.18,
   BLUE_SHARE: 0.6,
   /** the throttle while each boost runs */
   ORANGE_THROTTLE: 1,

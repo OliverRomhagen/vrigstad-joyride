@@ -351,8 +351,7 @@ describe('EngineSound', () => {
     volvo.boost = TURBO_S[1] - 0.02; // the orange spark's
     clock.s += 0.02;
     engine.update(volvo, false);
-    const kick = player.started.find(v => v.id === SOUND.TURBO_KICK);
-    expect(kick?.shares[0][GAME_INPUT.SPARK]).toBe(1);
+    expect(player.started.some(v => v.id === SOUND.TURBO_KICK_ORANGE)).toBe(true);
     expect(last()[GAME_INPUT.THROTTLE]).toBe(1);
     volvo.boost = 0.03;
     engine.update(volvo, false);
@@ -377,17 +376,17 @@ describe('EngineSound', () => {
     volvo.boost = TURBO_S[0] - 0.02; // another drift's blue, while the orange still ran
     clock.s += 0.02;
     engine.update(volvo, false);
-    const kicks = player.started.filter(v => v.id === SOUND.TURBO_KICK);
-    expect(kicks.map(k => k.shares[0][GAME_INPUT.SPARK])).toEqual([1, 0.5]);
+    const kicks = player.started.filter(v => v.id === SOUND.TURBO_KICK_ORANGE || v.id === SOUND.TURBO_KICK_BLUE);
+    expect(kicks.map(k => k.id)).toEqual([SOUND.TURBO_KICK_ORANGE, SOUND.TURBO_KICK_BLUE]);
   });
 
-  it('kicks softer for the blue spark’s boost, and doesn’t crackle when a wall cuts a boost short', () => {
+  it('kicks smaller for the blue spark’s boost, and doesn’t crackle when a wall cuts a boost short', () => {
     const { player, clock, engine, start } = engineOf();
     const volvo = car('volvo', { v: 15, thr: 1 });
     start(volvo);
     volvo.boost = TURBO_S[0] - 0.02;
     engine.update(volvo, false);
-    expect(player.started.find(v => v.id === SOUND.TURBO_KICK)?.shares[0][GAME_INPUT.SPARK]).toBe(0.5);
+    expect(player.started.some(v => v.id === SOUND.TURBO_KICK_BLUE)).toBe(true);
     volvo.boost = 0; // a wall: from 0.68 s left to none
     clock.s += 0.02;
     engine.update(volvo, false);
