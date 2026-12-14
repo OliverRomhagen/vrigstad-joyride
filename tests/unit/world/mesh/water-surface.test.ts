@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { WaterwayKind } from '../../../../src/world/data';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { ShoreProps } from '../../../../src/world/mesh/shore-props';
-import { WaterMaterial } from '../../../../src/world/mesh/water-material';
-import { WaterSurface } from '../../../../src/world/mesh/water-surface';
-import { layoutShore } from '../../../../src/world/shore';
-import { GAME_WATER } from '../../../../src/world/water-palette';
-import { WaterBodies } from '../../../../src/world/water-shapes';
+import { WaterwayKind } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { ShoreProps } from '#world/mesh/shore-props';
+import { WaterMaterial } from '#world/mesh/water-material';
+import { WaterSurface } from '#world/mesh/water-surface';
+import { layoutShore } from '#world/shore';
+import { GAME_WATER } from '#world/water-palette';
+import { WaterBodies } from '#world/water-shapes';
 import { makeValley, square } from '../fixture';
 
 const world = makeValley({

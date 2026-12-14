@@ -1,0 +1,1819 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People workbench</title>
+<style>
+:root {
+  --ink: #2f363c;
+  --muted: #5b646b;
+  --line: rgb(47 54 60 / 0.12);
+  --panel: rgb(255 255 255 / 0.72);
+  --hover: rgb(47 54 60 / 0.07);
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #dfe7ea;
+  overflow: hidden;
+  color: var(--ink);
+  font:
+    14px / 1.25 system-ui,
+    sans-serif;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.filter {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+/* every fold: no marker, a chevron that turns when open */
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary > svg {
+  rotate: 90deg;
+}
+/* two panels down the sides: the library of models on the left, what's shown and how on the right */
+.panel {
+  position: fixed;
+  top: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+}
+.library {
+  left: 12px;
+  width: 264px;
+}
+.side {
+  right: 12px;
+  width: 244px;
+  overflow: auto;
+  padding: 12px;
+  gap: 10px;
+}
+/* ---------- the library: a search, the categories, the status, then the models by family ---------- */
+.library-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+}
+.chips,
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chips button,
+.seg button {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chips button[aria-pressed="true"],
+.seg button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.chips .n {
+  margin-left: 4px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.list {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 6px 8px;
+}
+.cat-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 10px 8px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.family > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.count {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* "Show all": the family, or the whole category, in a lineup */
+.all {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+.row {
+  display: block;
+  padding: 5px 8px 5px 28px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.row .meta {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.row[aria-current] {
+  background: var(--ink);
+  color: #fff;
+}
+.row[aria-current] .meta {
+  color: rgb(255 255 255 / 0.75);
+}
+.empty {
+  padding: 12px 8px;
+  color: var(--muted);
+}
+/* ---------- the right side: the inspector, then the switches by what they're for ---------- */
+.inspector h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.inspector .sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.inspector dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.inspector dt {
+  color: var(--muted);
+}
+.inspector dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.source {
+  padding: 0;
+  border: 0;
+  background: none;
+  font:
+    12px ui-monospace,
+    monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: copy;
+}
+.section {
+  border-top: 1px solid var(--line);
+}
+.section > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 6px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.switches fieldset {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+}
+.switches legend {
+  padding: 0;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.switches label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+.switches label:has(input:disabled),
+.switches fieldset:disabled {
+  opacity: 0.5;
+}
+.why {
+  display: block;
+  margin: -2px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.why[hidden] {
+  display: none;
+}
+.looks > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+kbd {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font:
+    11px ui-monospace,
+    monospace;
+}
+.cost {
+  margin: auto 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* ---------- over the view: the caption and the lineup's pages, and the names over a lineup's heads ---------- */
+.bar {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 560px);
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pager[hidden] {
+  display: none;
+}
+.pager button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+.pager button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.8);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.phone-bar {
+  display: none;
+}
+@media (hover: hover) {
+  .family > summary:hover,
+  .row:not([aria-current]):hover,
+  .all:hover,
+  .pager button:not(:disabled):hover,
+  .chips button:not([aria-pressed="true"]):hover,
+  .seg button:not([aria-pressed="true"]):hover {
+    background: var(--hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  details > summary > svg {
+    transition: rotate 0.15s;
+  }
+}
+/* on a phone the panels become sheets from the bottom, opened from a bar there, so the model keeps the screen */
+@media (max-width: 699px) {
+  .panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: 62%;
+    border-radius: 12px 12px 0 0;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+    display: none;
+    z-index: 2;
+  }
+  body[data-sheet="library"] .library,
+  body[data-sheet="side"] .side {
+    display: flex;
+  }
+  .phone-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    background: var(--panel);
+    backdrop-filter: blur(6px);
+  }
+  .phone-bar button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    white-space: nowrap;
+  }
+  .phone-bar .phone-name {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    border: 0;
+    background: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body[data-sheet] .phone-bar button[aria-expanded="true"] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: #fff;
+  }
+  .bar {
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    max-width: calc(100% - 24px);
+    font-size: 12px;
+  }
+  body[data-sheet] .bar {
+    visibility: hidden;
+  }
+}
+</style>
+<!-- A workbench for the people, weapon and other drafts, drawn as the game draws them (its toon pass and ink): pick a
+     model in the library on the left, or a family's or a category's lineup; the right side says what it is and holds the
+     switches. Serve it with `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
+     ?model= picks what's shown (p:<kind> a person, g:<kinds> a lineup, v:<a|b|c|now> an earlier sketch, w:<draft id> a
+     weapon, a:<ids> animals, prop:<ids> props, ctx:<car> a street scene, pelle) and &page=2 a lineup's page; ?find=,
+     ?cat= and ?status= the library's filters; ?armed, ?test=silhouette|gray, ?side, ?names=off, ?fx-off=music,bass,gas,shots,
+     ?fx-layers-off=rays,words, ?ko, ?fx=soft|inked and ?edges=bevel|cut set the switches; ?yaw=20&pitch=8 holds one view.
+     Keys: / search, [ and ] the previous and next model, S side-on, T the tests, N names, R reset, Esc closes a sheet.
+     The weapons are the weapon drafts' (#868). -->
+<nav class="panel library" aria-label="Models">
+  <div class="library-head">
+    <input class="search" type="search" placeholder="Search models" aria-label="Search models" aria-keyshortcuts="/">
+    <fieldset class="filter">
+      <legend class="sr">Category</legend>
+      <div class="chips"></div>
+    </fieldset>
+    <fieldset class="filter">
+      <legend class="sr">Status</legend>
+      <div class="seg"></div>
+    </fieldset>
+  </div>
+  <div class="list"></div>
+</nav>
+<aside class="panel side" aria-label="What's shown, and the switches">
+  <p class="sr" aria-live="polite"></p>
+  <section class="inspector"></section>
+  <div class="switches"></div>
+  <p class="cost"></p>
+</aside>
+<div class="bar">
+  <span class="caption"></span>
+  <span class="pager" hidden>
+    <button type="button" class="prev" aria-label="Previous page"></button>
+    <span class="range"></span>
+    <button type="button" class="next" aria-label="Next page"></button>
+  </span>
+</div>
+<div class="labels" aria-hidden="true"></div>
+<nav class="phone-bar" aria-label="Panels">
+  <button type="button" data-sheet="library" aria-expanded="false">Library</button>
+  <button type="button" class="phone-name" data-sheet="side" aria-expanded="false"></button>
+  <button type="button" data-sheet="side" aria-expanded="false">Switches</button>
+</nav>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { INK_FLAG } from '/src/game/render/ink-flag.ts';
+import { boxGeo, carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
+import { platPelle } from '/src/game/render/skroten.ts';
+import { gameLights, pixelRatio, SUN_DIR, setUpRenderer } from '/src/game/render/stage.ts';
+import { ToonStyle } from '/src/game/render/toon-style.ts';
+import { isPaintedPanel, VEHICLES, vehicleDefinition } from '/src/game/render/vehicle-registry.ts';
+import { VehicleVisuals } from '/src/game/render/vehicle-visuals.ts';
+import { addBuildings } from '/src/game/render/world-meshes.ts';
+import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
+import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
+import { col, srgb } from '/src/world/three-legacy.ts';
+import { EffectLayer, shotEffectFor } from '../paintball-pistol/comic-fx.ts';
+import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts (#868)
+import { ANIMAL_IDS, animalName, draftAnimal } from './animals-model.ts';
+import {
+  EFFECT_GROUP_NAMES,
+  EFFECT_STYLE_NAMES,
+  EffectGroup,
+  EffectStyle,
+  effectsFor,
+  knockoutFor,
+  TICK_EFFECTS,
+} from './effects-model.ts';
+import {
+  BodyKind,
+  draftPerson,
+  EDGES_NAMES,
+  Edges,
+  handOf,
+  headOf,
+  KINDS,
+  kindName,
+  kindsOf,
+  trianglesOf,
+} from './people-model.ts';
+
+const K = BodyKind;
+const q = new URLSearchParams(location.search);
+
+// ---------- the game's cars and props, for the street scene and the props menu ----------
+// every car the game has, its GLB from the registry, and the tractor, the one the game builds in code
+const TRACTOR = 'traktor';
+const CONTEXT_CARS = [
+  ...VEHICLES.map(v => ({ id: v.id, name: v.name })),
+  { id: TRACTOR, name: VEHICLE_SPECS.traktor.name },
+];
+const PROP_IDS = Object.keys(FURNITURE_MODELS);
+const propName = id => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
+function prop(id) {
+  // as the game draws street furniture: a vertex-coloured Lambert body, and the lamp glass apart
+  const model = FURNITURE_MODELS[id](),
+    g = new THREE.Group();
+  g.add(new THREE.Mesh(model.body, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  if (model.glass) g.add(new THREE.Mesh(model.glass, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  return g;
+}
+// a few of the props a street has, in a row along the kerb behind the people
+const STREET_PROPS = [
+  ['lamp-arm', -6.5],
+  ['bench-wood', -4.6],
+  ['bin-green', -3.4],
+  ['mailbox-stand-3', 8.4],
+  ['silage-bale-white', 10.4],
+];
+
+// ---------- what can be shown: the library ----------
+// One entry per model, shaped as the model registry will be (docs/plans/model-workbench.md): the id the address takes,
+// a name, a category, a family in it, whether it's a draft or in the game, and who makes it. A family's or a category's
+// "Show all" puts its people, animals or props in a lineup, a page of them at a time.
+const Category = { PEOPLE: 'people', ANIMALS: 'animals', WEAPONS: 'weapons', PROPS: 'props', SCENES: 'scenes' };
+const CATEGORY_NAMES = {
+  [Category.PEOPLE]: 'People',
+  [Category.ANIMALS]: 'Animals',
+  [Category.WEAPONS]: 'Weapons',
+  [Category.PROPS]: 'Props',
+  [Category.SCENES]: 'Scenes',
+};
+const Status = { DRAFT: 'draft', IN_GAME: 'in-game', SKETCH: 'sketch' };
+const STATUS_NAMES = { [Status.DRAFT]: 'Draft', [Status.IN_GAME]: 'In the game', [Status.SKETCH]: 'Sketch' };
+const ALL = 'all'; // a filter that lets everything through
+const SOURCES = {
+  [Category.PEOPLE]: 'docs/plans/npc-drafts/people-model.ts',
+  [Category.ANIMALS]: 'docs/plans/npc-drafts/animals-model.ts',
+  [Category.WEAPONS]: 'docs/plans/paintball-pistol/pickadoll-model.ts',
+  [Category.PROPS]: 'src/world/mesh/street-furniture.ts',
+  [Category.SCENES]: 'docs/plans/npc-drafts/preview.html',
+};
+// the people by family; Freddie is a raggare first and a Pigga Pensionär too, listed once
+const FAMILIES = [
+  ['Jaktlaget', [K.JAGARE, K.JAGARE_SHORT]],
+  ['EPA-gänget', [K.EPA_GIRL, K.EPA, K.EPA_KID, K.EPA_SHORT]],
+  ['Raggarna', [K.RAGGARE_BRUD, K.RAGGARE, K.RAGGARE_CONNY, K.RAGGARE_FUSION, K.RAGGARE_LEGEND]],
+  ['Pigga Pensionärer', [K.PENSIONER, K.PENSIONER_MAN]],
+  ['Kiosken', [K.KIOSK_KEEPER, K.KIOSK_KEEPER_NIGHT]],
+  [
+    'Polisen',
+    [
+      K.POLICE_DONK,
+      K.POLICE_DUNK,
+      K.POLICE_LOCAL,
+      K.POLICE_CITY,
+      K.POLICE_RIOT,
+      K.POLICE_SWAT,
+      K.LANDSFISKAL,
+      K.P_VAKT,
+    ],
+  ],
+  ['The crowd', [K.JOGGER, K.PRAM_PARENT, K.FARMER, K.JKPG, K.CHILD]],
+];
+const PERSON_NOTES = {
+  [K.RAGGARE_LEGEND]: 'Also a Pigga Pensionär',
+  [K.RAGGARE_FUSION]: 'Wagge and Conny fused',
+  [K.KIOSK_KEEPER_NIGHT]: 'After dark',
+  [K.POLICE_LOCAL]: 'One star',
+  [K.POLICE_CITY]: 'Two stars',
+  [K.POLICE_RIOT]: 'Three stars',
+  [K.P_VAKT]: 'Not police',
+  [K.POLICE_DONK]: 'Before the stars',
+  [K.POLICE_DUNK]: 'Before the stars',
+  [K.POLICE_SWAT]: "When Värnamo doesn't come",
+  [K.LANDSFISKAL]: 'For unpaid fines',
+};
+// the weapon drafts by gun, each with who makes it, and each draft's id and name (#868)
+const WEAPON_FAMILIES = [
+  [
+    'Pistol',
+    'Kiosken',
+    [
+      ['1', 'Tier 1'],
+      ['2', 'Tier 2'],
+      ['3', 'Tier 3'],
+      ['4', 'Trisspuffran', true],
+    ],
+  ],
+  [
+    'Rifle',
+    'Jaktlaget',
+    [
+      ['r1', 'Tier 1'],
+      ['r2', 'Tier 2'],
+      ['r3', 'Tier 3'],
+      ['gp', 'Guldärtpuffran', true],
+    ],
+  ],
+  [
+    'Sprayer',
+    'Skroten',
+    [
+      ['s1', 'Tier 1'],
+      ['s2', 'Tier 2'],
+      ['s3', 'Tier 3'],
+    ],
+  ],
+  [
+    'Dunken',
+    'EPA-gänget',
+    [
+      ['d1', 'Tier 1'],
+      ['d2', 'Tier 2'],
+      ['d3', 'Tier 3 · Basbazookan'],
+    ],
+  ],
+  [
+    'Dans',
+    'Moheda’s raggare',
+    [
+      ['k', 'Kassettbandaren'],
+      ['j', 'Ljuva åren', true],
+    ],
+  ],
+  ['Crossbow', 'Jaktlaget', [['g', 'Gamla Bettan', true]]],
+  ['Revolver', 'Freddie För Tusan', [['rr', 'Rock-Rullen', true]]],
+  ['Minigun', 'no gang yet', [['mg', 'Minigun']]],
+  [
+    'Shovel',
+    'Smedjan',
+    [
+      ['m1', 'Tier 1'],
+      ['m2', 'Tier 2'],
+      ['m3', 'Tier 3'],
+    ],
+  ],
+  [
+    'Garage',
+    'Raggarna',
+    [
+      ['tj', 'Tier 1 · Däckjärnet'],
+      ['hk', 'Tier 2 · Hjulkorset'],
+      ['dk', 'Tier 3 · Domkraften'],
+      ['km', 'Kammen'],
+    ],
+  ],
+  [
+    'Fotanglar',
+    'Skroten',
+    [
+      ['f1', 'One'],
+      ['f7', 'On the road'],
+    ],
+  ],
+];
+const LIBRARY = [
+  ...FAMILIES.flatMap(([family, kinds]) =>
+    kinds.map(kind => ({
+      id: `p:${kind}`,
+      name: kindName(kind),
+      category: Category.PEOPLE,
+      family,
+      status: Status.DRAFT,
+      kind,
+      note: PERSON_NOTES[kind],
+    })),
+  ),
+  {
+    id: 'pelle',
+    name: 'Plåt-Pelle',
+    category: Category.PEOPLE,
+    family: 'Skroten',
+    status: Status.IN_GAME,
+    source: 'src/game/render/skroten.ts',
+    note: 'As the game draws him today (Martina’s)',
+  },
+  ...[
+    ['now', 'Today’s one body'],
+    ['a', 'A · Tidier boxes'],
+    ['b', 'B · Toy figures'],
+    ['c', 'C · Pixel skins'],
+  ].map(([variant, name]) => ({
+    id: `v:${variant}`,
+    name,
+    category: Category.PEOPLE,
+    family: 'Earlier sketches',
+    status: Status.SKETCH,
+  })),
+  ...ANIMAL_IDS.map(id => ({
+    id: `a:${id}`,
+    name: animalName(id),
+    category: Category.ANIMALS,
+    family: 'Style samples',
+    status: Status.DRAFT,
+  })),
+  ...WEAPON_FAMILIES.flatMap(([family, maker, drafts]) =>
+    drafts.map(([gun, name, legendary]) => ({
+      id: `w:${gun}`,
+      name,
+      category: Category.WEAPONS,
+      family,
+      maker,
+      legendary,
+      status: Status.DRAFT,
+      gun,
+    })),
+  ),
+  ...PROP_IDS.map(id => ({
+    id: `prop:${id}`,
+    name: propName(id),
+    category: Category.PROPS,
+    family: propName(id.split('-')[0]),
+    status: Status.IN_GAME,
+  })),
+  ...CONTEXT_CARS.map(c => ({
+    id: `ctx:${c.id}`,
+    name: `By the ${c.name}`,
+    category: Category.SCENES,
+    family: 'Street scenes',
+    status: Status.DRAFT,
+    note: 'Three villagers, a house and street props beside one of the game’s cars',
+  })),
+];
+const ENTRIES = new Map(LIBRARY.map(e => [e.id, e]));
+const CAST = kindsOf('d'); // the whole cast in the order it stands, each neighbour a contrast
+// one id that shows a set of entries in a lineup, or null when they don't make one: people (in the cast's order),
+// animals or props
+function lineupOf(entries) {
+  const kinds = entries.filter(e => e.kind).map(e => e.kind);
+  if (kinds.length > 1) return `g:${CAST.filter(k => kinds.includes(k)).join(',')}`;
+  for (const prefix of ['a:', 'prop:'])
+    if (entries.length > 1 && entries.every(e => e.id.startsWith(prefix)))
+      return `${prefix}${entries.map(e => e.id.slice(prefix.length)).join(',')}`;
+  return null;
+}
+// what a lineup is called, from the button that showed it: "Everyone", "EPA-gänget", "Every animal"
+const lineupNames = new Map([[`g:${CAST.join(',')}`, 'Everyone']]);
+
+// each villager's maker's weapon, and the hand it's in (the hand's centre). A gun's muzzle is along -z with its grip at
+// the origin, so it is turned to face the way the person does (+z). Only those whose story gives them one are armed
+// (decided): the hunting club, the EPA gang and the two kiosk keepers, whose weapons are built into them, and now the
+// raggare as brawlers, with garage tools (raggare-brawlers.md), Freddie with his gun; the pensioners, the
+// Jönköpingsbo, the child and the plain crowd go unarmed.
+const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.EPA_KID]);
+const ARMED = {
+  [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
+  [K.JAGARE_SHORT]: { hand: [-0.26, 0.72, 0.05], gun: 'r1' }, // the club's Luftgevär
+  // the gang's Dunken, a tier each, the top one lillebror's: the Basbazookan (decided). The DJ carries none: his
+  // speaker is his.
+  [K.EPA_GIRL]: { hand: [-0.3, 0.83, 0.05], gun: 'd1' },
+  [K.EPA]: { hand: [-0.27, 0.82, 0.05], gun: 'd2' },
+  [K.EPA_KID]: { hand: [-0.3, 0.815, 0.18], gun: 'd3' }, // on the BMX grip, his arms posed for it (people-model.ts)
+  // Freddie's legendary, Rock-Rullen, a six-shooter in his free left hand; the mic stand stays in his right, and his song
+  // fires out of its muzzle (effects-model.ts)
+  [K.RAGGARE_LEGEND]: { hand: [0.3, 0.9, 0.15], gun: 'rr' },
+  // the brawlers' garage tools (raggare-brawlers.md): Wagge's lug wrench, Conny's jack, Raggarbrud's comb
+  [K.RAGGARE]: { hand: handOf(K.RAGGARE), gun: 'hk' },
+  [K.RAGGARE_CONNY]: { hand: handOf(K.RAGGARE_CONNY), gun: 'dk' },
+  [K.RAGGARE_BRUD]: { hand: handOf(K.RAGGARE_BRUD), gun: 'km' },
+};
+// What the people hold: their own weapon (the one their story gives them, as above), none, or one weapon picked for
+// everyone who will hold it, to try every gun on every character. A picked weapon goes in the hand above where one is
+// tuned, else in the hand the body has (handOf).
+const Held = { OWN: 'own', NONE: 'none' };
+const WEAPON_IDS = WEAPON_FAMILIES.flatMap(([, , drafts]) => drafts.map(([gun]) => gun));
+// the shovel and the raggare's garage tools are swung, the fotanglar thrown; everything else fires something
+const MELEE = new Set(['m1', 'm2', 'm3', 'tj', 'hk', 'dk', 'km']);
+const shoots = gun => !MELEE.has(gun) && !/^f\d/.test(gun);
+// Who won't hold what, and why: drafts of the characters' stories, for the game designer to settle
+const REFUSALS = {
+  [K.CHILD]: () => 'a child: holds no weapon',
+  [K.PRAM_PARENT]: () => 'both hands on the pram',
+  [K.PENSIONER]: gun => shoots(gun) && 'won’t shoot (how the pensioners fight is still open)',
+  [K.PENSIONER_MAN]: gun => shoots(gun) && 'won’t shoot (how the pensioners fight is still open)',
+};
+const refusal = (kind, gun) => REFUSALS[kind]?.(gun) || null;
+// what one villager holds now: { gun, hand, own } or null, and the reason when they turned the picked one down
+function heldBy(kind) {
+  if (state.weapon === Held.NONE) return { held: null };
+  if (state.weapon === Held.OWN)
+    return { held: ARMED[kind] ? { ...ARMED[kind], own: true } : OWN_WEAPON.has(kind) ? { own: true } : null };
+  const no = refusal(kind, state.weapon);
+  return no ? { held: null, refused: no } : { held: { gun: state.weapon, hand: ARMED[kind]?.hand ?? handOf(kind) } };
+}
+
+// ---------- drawing, by the game's own code ----------
+// The game's renderer set-up (shadows, sRGB out, ACES tone mapping), its lights and its toon pass with the ink, so a
+// model looks here as it will in the game: a copy of the look misled (the reviews found faces, thin parts and dark
+// cloth looking better on the drafts' own copy than they would in the game).
+const coarse = matchMedia('(pointer: coarse)').matches;
+// no preserveDrawingBuffer: nothing reads the canvas back, and keeping each frame costs a copy every draw
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.info.autoReset = false; // counted over the toon pass's several renders, reset once a frame
+setUpRenderer(renderer, pixelRatio(coarse, devicePixelRatio)); // since #1003 it takes the ratio, not coarse: false drew at 0
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = srgb('#dfe7ea');
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 120);
+const { hemi, sun } = gameLights(14); // m either side: wide enough for a scene with a car and a house
+sun.position.copy(SUN_DIR).multiplyScalar(20);
+sun.shadow.camera.far = 60;
+scene.add(hemi, sun, sun.target);
+const toonStyle = new ToonStyle(renderer, { coarse });
+// the silhouette test draws everything in this one material, with the ink off
+const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+// the ground takes the shadows and nothing else, so the page's background stays plain
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+  new THREE.ShadowMaterial({ opacity: 0.22 }),
+);
+ground.receiveShadow = true;
+scene.add(ground);
+// the two tests a cast has to pass: in solid black each kind is told apart by its shape alone, in grey by its light
+// and dark parts
+const Test = { COLOUR: 'colour', SILHOUETTE: 'silhouette', GRAY: 'gray' };
+const state = {
+  id: q.get('model') ?? `g:${kindsOf('d').join(',')}`,
+  // the weapon in the people's hands: ?armed their own, ?weapon=<draft id> one for everyone, else none
+  weapon: q.has('armed') ? Held.OWN : WEAPON_IDS.includes(q.get('weapon')) ? q.get('weapon') : Held.NONE,
+  page: Math.max(0, (Number(q.get('page')) || 1) - 1), // a lineup's page, from 0
+  names: q.get('names') !== 'off',
+  test: Object.values(Test).includes(q.get('test')) ? q.get('test') : Test.COLOUR,
+  side: q.has('side'),
+  fx: Object.values(EffectStyle).includes(q.get('fx')) ? q.get('fx') : EffectStyle.COMIC,
+  edges: Object.values(Edges).includes(q.get('edges')) ? q.get('edges') : Edges.BOX,
+};
+// the effect groups, each on or off: all on but the knockout, unless the address says otherwise
+const FX_GROUPS = Object.values(EffectGroup),
+  fxKey = group => `fx:${group}`,
+  fxOn = group => state[fxKey(group)];
+const fxOffAtStart = new Set((q.get('fx-off') ?? '').split(','));
+for (const g of FX_GROUPS) state[fxKey(g)] = g === EffectGroup.KNOCKOUT ? q.has('ko') : !fxOffAtStart.has(g);
+// the comic layers over every effect, the rays and the words, each on or off on its own
+const FX_LAYERS = Object.values(EffectLayer),
+  layerKey = layer => `layer:${layer}`,
+  layerOn = layer => state[layerKey(layer)];
+const layersOffAtStart = new Set((q.get('fx-layers-off') ?? '').split(','));
+for (const l of FX_LAYERS) state[layerKey(l)] = !layersOffAtStart.has(l);
+// every mesh casts and takes shadows, as the game's close-up models do; the blob shadow isn't drawn with the sun's
+const prepare = m => {
+  if (!m.isMesh) return;
+  const first = Array.isArray(m.material) ? m.material[0] : m.material;
+  if (first.isMeshBasicMaterial) {
+    m.visible = state.test !== Test.SILHOUETTE; // a blob has no outline of its own to show in black
+    return;
+  }
+  m.castShadow = !first.transparent && !m.userData.inHand;
+  m.receiveShadow = true;
+};
+
+// ---------- building what's shown ----------
+// The kiosk keepers are only ever seen through the hatch, their forearms on its counter: without one their pose reads
+// as stubs pointing at you. A stand-in for the kiosk's counter, 1.05 m high, in front of them; not counted as theirs.
+const KEEPERS = new Set([K.KIOSK_KEEPER, K.KIOSK_KEEPER_NIGHT]);
+const COUNTER = [
+  // narrower than the row's 1.15 m spacing, so two keepers side by side get two counters, not one with a seam
+  [1.06, 1.0, 0.5, 0, 0.5, 0.45, '#e9e4d8'], // the front panel, the kiosk's white
+  [1.1, 0.05, 0.54, 0, 1.025, 0.45, '#b8bcc0'], // the steel top
+  [1.06, 0.08, 0.02, 0, 0.92, 0.71, '#f2c230'], // a stripe in the sign's yellow
+];
+function villager(variant, kind) {
+  const { held, refused } = variant === 'd' ? heldBy(kind) : { held: null },
+    own = !!held?.own,
+    // the day keeper's hagelbössa and lillebror's Basbazookan are their own, built into them
+    p = draftPerson(variant, kind, state.edges, own && OWN_WEAPON.has(kind));
+  p.userData.triangles = trianglesOf(p); // the person's own, before a weapon goes in the hand
+  p.userData.label = refused ? `${kindName(kind)} · won’t hold it` : kindName(kind);
+  p.userData.refused = refused;
+  p.userData.name = kindName(kind);
+  // the effects that come out of their own weapon (the Dunken's beat, Freddie's song from his Minigun) only with it
+  const fx = effectsFor(kind, own, state.fx, fxOn);
+  if (fx) p.add(fx);
+  if (fxOn(EffectGroup.KNOCKOUT) && variant === 'd') p.add(knockoutFor(headOf(kind)));
+  if (KEEPERS.has(kind)) p.add(new THREE.Mesh(boxGeo(COUNTER), paintMat));
+  if (held?.gun) {
+    const gun = weapons.draftModel(held.gun).model,
+      shot = fxOn(EffectGroup.SHOTS) && shotEffectFor(held.gun, gun); // in the gun's frame, so it follows the hand
+    // a gun in a hand casts no shadow: its triangles would be drawn again, in the sun's shadow pass, for a shadow
+    // that falls on the body holding it and hardly shows
+    for (const part of gun.children) part.userData.inHand = true;
+    if (shot) gun.add(shot);
+    gun.rotation.y = Math.PI;
+    gun.position.set(...held.hand);
+    p.add(gun);
+  }
+  return p;
+}
+function row(people) {
+  const g = new THREE.Group();
+  people.forEach((p, i) => {
+    p.position.x = (i - (people.length - 1) / 2) * 1.15; // apart enough that the walker clears side-on
+    p.rotation.y += state.side ? Math.PI / 2 : 0;
+    g.add(p);
+  });
+  return g;
+}
+// side by side by each one's own width, for models of very different sizes (a magpie, an eagle, an älg)
+function rowBySize(models, gapM = 0.6) {
+  const g = new THREE.Group(),
+    widths = models.map(m => new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).x),
+    total = widths.reduce((a, w) => a + w, 0) + gapM * (models.length - 1);
+  let x = -total / 2;
+  models.forEach((m, i) => {
+    m.position.x = x + widths[i] / 2;
+    m.rotation.y += state.side ? Math.PI / 2 : 0;
+    x += widths[i] + gapM;
+    g.add(m);
+  });
+  return g;
+}
+
+// ---------- in context: the cast beside a GLB car and a house, as the game draws them ----------
+let windowFrames = null; // the shown house's 3D window frames, placed by the camera each frame as the game does
+// one loader for the page, so the GLB is fetched and parsed once, however often the scene is picked
+const vehicles = new VehicleVisuals(false);
+async function vehicle(id) {
+  if (id === TRACTOR) {
+    // the stand-in geometry is the game's, cached and shared: nothing of it is freed with the scene
+    const paint = VEHICLE_SPECS.traktor.cols[0],
+      tractor = new THREE.Mesh(carGeo(TRACTOR, paint), carMatFor(paint));
+    tractor.castShadow = tractor.receiveShadow = true;
+    return Object.assign(new THREE.Group().add(tractor), { userData: { shared: true, owned: [] } });
+  }
+  const def = vehicleDefinition(id),
+    paint = VEHICLE_SPECS[def.archetype].cols[0]; // its type's first colour, as the game paints one
+  // the registry's url is relative to the game's public folder, which this page's Vite config serves at BASE_URL (the
+  // server's root) and copies beside the page built (vite.config.mjs)
+  const car = (await vehicles.template({ id: def.id, url: `${import.meta.env.BASE_URL}${def.url}` })).clone(true);
+  // its geometry and materials are the loader's, shared by every clone: freed with nothing but its own paint
+  car.userData.shared = true;
+  car.userData.owned = [];
+  car.traverse(n => {
+    if (!n.isMesh) return;
+    // as the game decides (VehicleVisuals): glass casts no shadow
+    n.castShadow = !n.name.startsWith('glass_');
+    n.receiveShadow = true;
+    if (!isPaintedPanel(n.name)) return;
+    n.material = n.material.clone();
+    n.material.color.copy(col(paint));
+    car.userData.owned.push(n.material);
+  });
+  return car;
+}
+function house() {
+  // a 10 × 8 m two-storey house with a gable roof, through the game's own builder, given a world of one building
+  const village = new THREE.Group(),
+    footprint = [-5, -4, -5, 4, 5, 4, 5, -4];
+  village.userData.ownShadows = true; // the builder sets who casts and who takes shadows; the page leaves them
+  const frames = addBuildings(
+    village,
+    { b: [{ p: footprint, h: 5.5, k: 0, g: [-5, 0, 5, 0, 4] }] },
+    { heightAt: () => 0 },
+    {
+      rnd: () => 0.5, // the tiled roof
+      pick: a => a[0], // Falu red walls
+      maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+      flatWalls: true,
+      boardSeams: true,
+      toonWindows: true,
+      windowFramesM: 80,
+    },
+  );
+  return { village, frames };
+}
+async function inContext(carId) {
+  const g = new THREE.Group(),
+    people = row([K.JAGARE, K.EPA_GIRL, K.RAGGARE].map(k => villager('d', k))),
+    car = await vehicle(carId),
+    props = new THREE.Group(),
+    { village: home, frames } = house(),
+    // the lawn isn't inked (the game never inks the ground), so it lies outside the stage, added in show()
+    grass = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshLambertMaterial({ color: col('#7d8f5a') }),
+    );
+  car.rotation.y = -Math.PI / 2; // side-on to the camera, nose to +x
+  car.position.set(4, 0, 0.6);
+  home.position.set(0.5, 0, -9);
+  grass.position.y = -0.005; // the house's walls run on below the ground, as in the game
+  grass.receiveShadow = true;
+  for (const [id, x] of STREET_PROPS) {
+    const p = prop(id);
+    p.position.set(x, 0, -2.2);
+    props.add(p);
+  }
+  g.add(people, car, home, props);
+  return {
+    model: g,
+    lawn: grass,
+    frames,
+    caption: `By the ${CONTEXT_CARS.find(c => c.id === carId).name}, a house and street props, as the game draws them`,
+    context: true,
+    fit: [people, car], // framed on the people and the car, as the chase camera sees a street; the house stands behind
+    fitK: 2.2,
+    group: true,
+  };
+}
+
+const PERSON_KINDS = new Set(Object.values(K));
+const inMenu = id => ENTRIES.has(id);
+// a lineup shows a page of at most 8 (3 on a phone), so nobody in it is too small to judge
+const pageSize = () => (innerWidth < 700 ? 3 : 8);
+function paged(list) {
+  const size = pageSize(),
+    pages = Math.max(1, Math.ceil(list.length / size));
+  const page = Math.min(Math.max(state.page, 0), pages - 1);
+  if (page !== state.page) {
+    state.page = page;
+    save();
+  }
+  return list.slice(state.page * size, (state.page + 1) * size);
+}
+const named = (model, label) => {
+  model.userData.label = label;
+  return model;
+};
+function build(id) {
+  const [kind, rest] = id.includes(':') ? id.split(/:(.*)/s) : [id, ''],
+    kinds = rest.split(',');
+  if (kind === 'p' && PERSON_KINDS.has(rest)) return { model: row([villager('d', rest)]), caption: kindName(rest) };
+  if (kind === 'g' && kinds.every(k => PERSON_KINDS.has(k))) {
+    const page = paged(kinds);
+    return {
+      model: row(page.map(k => villager('d', k))),
+      caption: page.map(kindName).join(' · '),
+      group: true,
+      total: kinds.length,
+    };
+  }
+  if (kind === 'v' && inMenu(id)) {
+    const page = paged(KINDS);
+    return {
+      model: row(page.map(k => named(draftPerson(rest, k), kindName(k)))),
+      caption: page.map(kindName).join(' · '),
+      group: true,
+      total: KINDS.length,
+    };
+  }
+  if (kind === 'w' && inMenu(id)) {
+    const { name, model } = weapons.draftModel(rest),
+      shot = fxOn(EffectGroup.SHOTS) && shotEffectFor(rest, model);
+    if (shot) model.add(shot);
+    return { model, caption: name, weapon: true };
+  }
+  if (kind === 'a' && kinds.every(k => ANIMAL_IDS.includes(k))) {
+    const page = paged(kinds),
+      animals = page.map(k => named(draftAnimal(k), animalName(k)));
+    return {
+      model: rowBySize(animals),
+      caption: `${page.map(animalName).join(' · ')}, birds bigger than life to read from the chase camera`,
+      group: kinds.length > 1,
+      total: kinds.length,
+      animals: true,
+    };
+  }
+  if (kind === 'ctx' && CONTEXT_CARS.some(c => c.id === rest)) return inContext(rest);
+  if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
+    const page = paged(kinds),
+      props = page.map(k => named(prop(k), propName(k)));
+    return {
+      model: rowBySize(props),
+      caption: page.map(propName).join(' · '),
+      group: kinds.length > 1,
+      total: kinds.length,
+      props: true,
+    };
+  }
+  if (id === 'pelle') {
+    // Plåt-Pelle as the game draws him today: facing -z, so turned to face the camera like everyone else
+    const pelle = platPelle();
+    pelle.rotation.y = Math.PI;
+    return { model: row([pelle]), caption: 'Plåt-Pelle, as the game draws him today (Martina’s)' };
+  }
+  // an id this page doesn't know, such as a typo: say so, show nothing else
+  return {
+    model: new THREE.Group(),
+    caption: `Unknown model: ${id}`,
+    unknown: true,
+  };
+}
+
+// ---------- the turntable ----------
+const stage = new THREE.Group();
+stage.userData[INK_FLAG] = true; // what the page shows is inked by the toon pass, as the game inks its people and cars
+scene.add(stage);
+// a faint floor in 1 m squares, so heights and lengths read against something
+const grid = new THREE.GridHelper(20, 20, col(0x9aa6ad), col(0xc2ccd1));
+grid.material.transparent = true;
+grid.material.opacity = 0.6;
+scene.add(grid);
+const angle = (key, fallback) => {
+  const v = Number(q.get(key) ?? fallback);
+  return Number.isFinite(v) ? v : fallback;
+};
+const yaw = THREE.MathUtils.degToRad(angle('yaw', 20)),
+  pitch = THREE.MathUtils.degToRad(angle('pitch', 8));
+camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+const controls = new OrbitControls(camera, renderer.domElement);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+controls.autoRotateSpeed = 1.5;
+controls.addEventListener('start', () => (controls.autoRotate = false));
+// Drawn only when something changed: a still model costs nothing, where a draw every frame kept a laptop's GPU busy.
+// A camera move (a drag, the turntable), a new model or switch (show), a resize, and moving effects ask for one.
+let drawWanted = true;
+const wantDraw = () => (drawWanted = true);
+controls.addEventListener('change', wantDraw);
+const caption = document.querySelector('.caption');
+const _seenFrom = new THREE.Vector3(),
+  _bounds = new THREE.Box3(),
+  _size = new THREE.Vector3();
+let shown = null;
+let ticking = []; // the shown people's effects, moved every frame
+let effectRoots = []; // and the groups they're in, hidden in the silhouette test
+
+// The page's own models get shadows here; a part whose builder already chose (the car, the house) keeps its choice.
+function prepareTree(o) {
+  if (o.userData.shared || o.userData.ownShadows) return;
+  prepare(o);
+  for (const child of o.children) prepareTree(child);
+}
+// Frees what a model owns and nothing the game still uses: not the materials every box model shares (paintMat), not
+// geometry the next model already uses (personParts caches its body and legs), and of a GLB car only its own paint,
+// as its geometry and materials are the loader's, shared by every clone. A material's textures go with it.
+const SHARED = new Set([paintMat, black]);
+function release(o, keep) {
+  if (o.userData.shared) {
+    for (const m of o.userData.owned ?? []) m.dispose();
+    return;
+  }
+  // the ink lines under a mesh are ToonStyle's, cached and sharing one material: it frees them itself
+  if (o.isMesh) {
+    if (o.isInstancedMesh) o.dispose(); // its instance buffer
+    if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
+    for (const m of [o.material].flat())
+      if (m && !SHARED.has(m) && !keep.has(m)) {
+        m.map?.dispose();
+        m.dispose();
+      }
+  }
+  for (const child of o.children) release(child, keep);
+}
+const inUse = model => {
+  const used = new Set();
+  model.traverse(o => {
+    if (o.geometry) used.add(o.geometry);
+    for (const m of [o.material ?? []].flat()) used.add(m);
+  });
+  return used;
+};
+let lawn = null; // a context scene's ground, outside the inked stage
+
+let showing = 0; // which call of show() is the latest, so a car still loading for an earlier pick is dropped
+async function show() {
+  const ticket = ++showing,
+    built = await build(state.id);
+  if (ticket !== showing) {
+    // picked away from while it loaded: free it, never show it
+    release(built.model, inUse(shown ?? new THREE.Group()));
+    if (built.lawn) release(built.lawn, new Set());
+    return;
+  }
+  const keep = inUse(built.model);
+  if (shown) {
+    stage.remove(shown);
+    release(shown, keep);
+  }
+  if (lawn) {
+    scene.remove(lawn);
+    release(lawn, keep);
+  }
+  lawn = built.lawn ?? null;
+  if (lawn) scene.add(lawn);
+  windowFrames = built.frames ?? null; // only a house has window frames to place
+  shown = built.model;
+  prepareTree(shown);
+  // each comic layer hidden as a whole where it's switched off: the effects' ticks set their parts' own visibility
+  shown.traverse(o => {
+    if (o.userData.effectLayer) o.visible = layerOn(o.userData.effectLayer);
+  });
+  ticking = [];
+  effectRoots = [];
+  shown.traverse(o => {
+    if (!o.userData[TICK_EFFECTS]) return;
+    ticking.push(o.userData[TICK_EFFECTS]);
+    effectRoots.push(o);
+  });
+  stage.add(shown);
+  wantDraw();
+  renderer.domElement.style.filter = state.test === Test.GRAY ? 'grayscale(1)' : '';
+  // a weapon is held at its grip, so it sits half under the floor: no floor for it, nor in the silhouette test
+  grid.visible = !built.weapon && !built.unknown && !built.context && state.test !== Test.SILHOUETTE;
+  // a switch that doesn't apply here stays where it is, greyed, with the reason, so the panel never jumps
+  const peopleView = EDGE_VIEWS.some(view => state.id.startsWith(view));
+  edgesChoice.disabled = weaponField.disabled = !peopleView;
+  edgesWhy.hidden = weaponWhy.hidden = peopleView;
+  const firing = peopleView || state.id.startsWith('w:');
+  effectsGroups.disabled = layersField.disabled = !firing;
+  effectsWhy.hidden = firing;
+  markCurrent();
+  shownBuilt = built; // before the unknown case, so a resize never frames the model this replaced
+  stats = {};
+  showPager(built);
+  if (built.unknown) {
+    caption.textContent = built.caption;
+    labels = [];
+    labelBox.replaceChildren();
+    renderInspector();
+    return;
+  }
+  // a single model turns by itself, a row stands still; never by itself with reduced motion or a held view
+  controls.autoRotate = !built.group && !q.has('yaw') && !calm;
+  frame(built);
+}
+let shownBuilt = null;
+// fits the camera to what's shown, from the side it looks from now; on a resize only this runs, nothing is rebuilt
+function frame(built) {
+  _seenFrom.copy(camera.position).sub(controls.target).normalize();
+  // fitted to what the entry names (a context scene leaves out its lawn), else to all of it
+  _bounds.makeEmpty();
+  // measured without the effects, which would stretch the fit and the height (Box3 counts hidden objects too)
+  const lifted = effectRoots.map(fx => [fx, fx.parent]);
+  for (const [fx, parent] of lifted) parent.remove(fx);
+  for (const o of built.fit ?? [shown]) _bounds.expandByObject(o);
+  labels = [];
+  labelBox.replaceChildren();
+  if (built.group)
+    for (const m of shown.children) {
+      if (!m.userData.label) continue;
+      const box = new THREE.Box3().setFromObject(m),
+        tag = el('span', 'label', m.userData.label);
+      labelBox.append(tag);
+      labels.push({ el: tag, at: new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.06, box.max.z) });
+    }
+  for (const [fx, parent] of lifted) parent.add(fx);
+  _bounds.getCenter(controls.target);
+  const size = _bounds.getSize(_size),
+    across = Math.max(size.x, size.y, size.z),
+    // wide enough for the narrower side too; on a phone the folded panels and the caption take a strip each, so stand
+    // back a little
+    fitWide = (Math.max(size.x, size.z) * 1.9) / Math.max(camera.aspect, 0.4),
+    narrow = innerWidth < 700 ? 1.3 : 1;
+  const dist = Math.max(built.weapon ? 1.1 : 2.4, across * (built.fitK ?? 2.4), fitWide) * narrow;
+  camera.position.copy(_seenFrom).multiplyScalar(dist).add(controls.target);
+  const metres = v => (v < 1 ? `${Math.round(v * 100)} cm` : `${v.toFixed(2)} m`);
+  caption.textContent = built.context
+    ? built.caption
+    : built.weapon
+      ? `${built.caption} — ${metres(size.z)} long, ${trianglesOf(shown)} triangles`
+      : built.animals || built.props
+        ? `${built.caption} — up to ${maxTriangles(shown)} triangles each`
+        : `${built.caption} — ${built.group ? 'up to ' : ''}${maxTriangles(shown)} triangles${built.group ? ' a person' : `, ${metres(size.y)} tall`}`;
+  const most = built.weapon ? trianglesOf(shown) : maxTriangles(shown),
+    lineup = built.group || built.animals || built.props;
+  stats = built.context
+    ? {}
+    : built.weapon
+      ? { triangles: String(most), size: metres(size.z), sizeName: 'Length' }
+      : {
+          triangles: lineup ? `up to ${most} each` : String(most),
+          size: lineup ? '' : metres(size.y),
+          sizeName: 'Height',
+        };
+  renderInspector();
+  window.__drawn = false;
+  wantDraw();
+}
+// each person's own count, weapon left out; Plåt-Pelle, built elsewhere, is counted as he is
+const maxTriangles = row => Math.max(...row.children.map(p => p.userData.triangles ?? trianglesOf(p)));
+
+// the edges apply only to the people (the D bodies), alone, in a lineup or in a street scene
+const EDGE_VIEWS = ['p:', 'g:', 'ctx:'];
+// ---------- the library ----------
+const chevron =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+const chevronLeft =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+const el = (tag, className, text) => {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const filter = {
+  find: q.get('find') ?? '',
+  cat: Object.values(Category).includes(q.get('cat')) ? q.get('cat') : ALL,
+  status: Object.values(Status).includes(q.get('status')) ? q.get('status') : ALL,
+};
+const words = () => filter.find.toLowerCase().split(/\s+/).filter(Boolean);
+const haystack = e =>
+  [
+    e.name,
+    e.family,
+    e.maker,
+    e.note,
+    CATEGORY_NAMES[e.category],
+    STATUS_NAMES[e.status],
+    e.id,
+    e.legendary && 'legendary',
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+// whether an entry passes the filters, all but `skip` (the chips count what each category would show)
+const passes = (e, skip) =>
+  (skip === 'cat' || filter.cat === ALL || e.category === filter.cat) &&
+  (filter.status === ALL || e.status === filter.status) &&
+  words().every(w => haystack(e).includes(w));
+const search = document.querySelector('.search'),
+  chips = document.querySelector('.chips'),
+  seg = document.querySelector('.seg'),
+  list = document.querySelector('.list');
+search.value = filter.find;
+let visible = []; // the entries the list shows, in order, which [ and ] step through
+const rows = new Map();
+const openFamilies = new Set(); // the families opened or closed by hand, so a re-render keeps them
+const closedFamilies = new Set();
+const familyKey = (cat, family) => `${cat}/${family}`;
+function toggleButtons(box, items, current, set) {
+  box.replaceChildren(
+    ...items.map(([value, label, n]) => {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(current === value));
+      if (n !== undefined) b.append(el('span', 'n', String(n)));
+      b.addEventListener('click', () => set(value));
+      return b;
+    }),
+  );
+}
+function showAll(id, name) {
+  const b = el('button', 'all', 'Show all');
+  b.type = 'button';
+  b.title = `${name} in a lineup`;
+  b.addEventListener('click', e => {
+    e.preventDefault(); // inside a summary, it would fold the family too
+    lineupNames.set(id, name);
+    pick(id);
+  });
+  return b;
+}
+function renderLibrary() {
+  const counts = Object.fromEntries(
+    Object.values(Category).map(c => [c, LIBRARY.filter(e => e.category === c && passes(e, 'cat')).length]),
+  );
+  toggleButtons(
+    chips,
+    [
+      [ALL, 'All', Object.values(counts).reduce((a, n) => a + n, 0)],
+      ...Object.values(Category).map(c => [c, CATEGORY_NAMES[c], counts[c]]),
+    ],
+    filter.cat,
+    c => {
+      filter.cat = c;
+      save();
+      renderLibrary();
+    },
+  );
+  toggleButtons(
+    seg,
+    [
+      [ALL, 'All'],
+      [Status.DRAFT, STATUS_NAMES[Status.DRAFT]],
+      [Status.IN_GAME, STATUS_NAMES[Status.IN_GAME]],
+    ],
+    filter.status,
+    s => {
+      filter.status = s;
+      save();
+      renderLibrary();
+    },
+  );
+  visible = LIBRARY.filter(e => passes(e));
+  rows.clear();
+  list.replaceChildren();
+  if (!visible.length) {
+    list.append(el('p', 'empty', 'Nothing matches. Clear the search or pick All.'));
+    return;
+  }
+  const narrowed = words().length > 0; // a search opens every family it found something in
+  for (const cat of Object.values(Category)) {
+    const inCat = visible.filter(e => e.category === cat);
+    if (!inCat.length) continue;
+    const title = el('div', 'cat-title', CATEGORY_NAMES[cat]);
+    title.append(el('span', 'count', String(inCat.length)));
+    const everyone = lineupOf(inCat);
+    if (everyone) {
+      const name = everyone === `g:${CAST.join(',')}` ? 'Everyone' : `Every ${CATEGORY_NAMES[cat].toLowerCase()}`;
+      title.append(showAll(everyone, name));
+    }
+    list.append(title);
+    for (const family of [...new Set(inCat.map(e => e.family))]) {
+      const members = inCat.filter(e => e.family === family),
+        key = familyKey(cat, family),
+        details = el('details', 'family'),
+        summary = el('summary');
+      summary.innerHTML = chevron;
+      summary.append(family, el('span', 'count', String(members.length)));
+      const lineup = lineupOf(members);
+      if (lineup) summary.append(showAll(lineup, family));
+      details.append(summary);
+      for (const e of members) {
+        const a = el('a', 'row', e.name);
+        a.href = `?model=${encodeURIComponent(e.id)}`;
+        const meta = [e.maker, e.legendary && 'Legendary', STATUS_NAMES[e.status], e.note].filter(Boolean).join(' · ');
+        a.append(el('span', 'meta', meta));
+        a.addEventListener('click', ev => {
+          ev.preventDefault();
+          pick(e.id);
+        });
+        rows.set(e.id, a);
+        details.append(a);
+      }
+      const holdsCurrent = members.some(e => e.id === state.id);
+      details.open = !closedFamilies.has(key) && (narrowed || holdsCurrent || openFamilies.has(key));
+      details.addEventListener('toggle', () => {
+        (details.open ? openFamilies : closedFamilies).add(key);
+        (details.open ? closedFamilies : openFamilies).delete(key);
+      });
+      list.append(details);
+    }
+  }
+  markCurrent();
+}
+function markCurrent() {
+  for (const [id, a] of rows)
+    if (id === state.id) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  const family = rows.get(state.id)?.closest('details');
+  if (family && !family.open) family.open = true;
+}
+search.addEventListener('input', () => {
+  filter.find = search.value;
+  save();
+  renderLibrary();
+});
+// Enter in the search shows the first model it found
+search.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && visible.length) pick(visible[0].id);
+});
+function pick(id) {
+  state.id = id;
+  state.page = 0;
+  save();
+  show();
+  closeSheet(); // on a phone, out of the way of what was picked
+}
+// [ and ]: the previous and next model the list shows
+function step(by) {
+  if (!visible.length) return;
+  const i = visible.findIndex(e => e.id === state.id),
+    next = i < 0 ? (by > 0 ? 0 : visible.length - 1) : (i + by + visible.length) % visible.length;
+  pick(visible[next].id);
+  rows.get(visible[next].id)?.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- on a phone: the panels as sheets, from a bar along the bottom ----------
+const phoneButtons = document.querySelectorAll('.phone-bar [data-sheet]'),
+  phoneName = document.querySelector('.phone-name');
+phoneName.insertAdjacentHTML('beforeend', chevron);
+function openSheet(sheet) {
+  document.body.dataset.sheet = sheet;
+  for (const b of phoneButtons) b.setAttribute('aria-expanded', String(b.dataset.sheet === sheet));
+}
+function closeSheet() {
+  delete document.body.dataset.sheet;
+  for (const b of phoneButtons) b.setAttribute('aria-expanded', 'false');
+}
+for (const b of phoneButtons)
+  b.addEventListener('click', () =>
+    document.body.dataset.sheet === b.dataset.sheet ? closeSheet() : openSheet(b.dataset.sheet),
+  );
+
+// ---------- the right side: what's shown, then the switches ----------
+const inspector = document.querySelector('.inspector'),
+  live = document.querySelector('.side .sr');
+let stats = {}; // what frame() measured of the shown model: its triangles and its size
+function renderInspector() {
+  const e = ENTRIES.get(state.id),
+    name = e?.name ?? lineupNames.get(state.id) ?? shownBuilt?.caption ?? state.id,
+    facts = [];
+  if (e) {
+    facts.push(['Status', STATUS_NAMES[e.status]]);
+    if (e.maker) facts.push(['Made by', e.maker]);
+  } else if (shownBuilt?.total) facts.push(['Lineup', `${shownBuilt.total} models`]);
+  if (stats.triangles) facts.push(['Triangles', stats.triangles]);
+  if (stats.size) facts.push([stats.sizeName, stats.size]);
+  const one = shown?.children.length === 1 ? shown.children[0] : null;
+  if (e?.kind && one?.userData.refused) facts.push(['Holds', `nothing: ${one.userData.refused}`]);
+  const refusers = !e && shown ? shown.children.filter(c => c.userData.refused).map(c => c.userData.name) : [];
+  if (refusers.length) facts.push(['Won’t hold it', refusers.join(', ')]);
+  if (e?.note) facts.push(['Note', e.note]);
+  const h2 = el('h2', '', name),
+    meta = el(
+      'p',
+      'sub',
+      e ? [CATEGORY_NAMES[e.category], e.family].join(' · ') : shownBuilt?.total ? 'A lineup' : 'Not in the library',
+    ),
+    dl = el('dl');
+  for (const [term, value] of facts) dl.append(el('dt', '', term), el('dd', '', value));
+  const source = e?.source ?? (e ? SOURCES[e.category] : null);
+  if (source) {
+    const b = el('button', 'source', source);
+    b.type = 'button';
+    b.title = 'Copy the path';
+    b.addEventListener('click', () => navigator.clipboard?.writeText(source).catch(() => {}));
+    dl.append(el('dt', '', 'Source'), el('dd', '', '')); // a button can't sit in a dd built by text
+    dl.lastChild.append(b);
+  }
+  inspector.replaceChildren(h2, meta, dl);
+  phoneName.firstChild.textContent = name;
+  phoneName.setAttribute('aria-label', `${name}: what it is, and the switches`);
+  if (live.textContent !== name) live.textContent = name;
+}
+phoneName.prepend(document.createTextNode(''));
+
+function save() {
+  q.set('model', state.id);
+  for (const [key, on] of [
+    ['side', state.side],
+    ['armed', state.weapon === Held.OWN],
+  ])
+    on ? q.set(key, '') : q.delete(key);
+  const set = (key, value, fallback) => (value === fallback ? q.delete(key) : q.set(key, value));
+  set('weapon', [Held.OWN, Held.NONE].includes(state.weapon) ? '' : state.weapon, '');
+  set('page', String(state.page + 1), '1');
+  set('names', state.names ? '' : 'off', '');
+  set('test', state.test, Test.COLOUR);
+  set('edges', state.edges, Edges.BOX);
+  set('fx', state.fx, EffectStyle.COMIC);
+  set('find', filter.find, '');
+  set('cat', filter.cat, ALL);
+  set('status', filter.status, ALL);
+  const off = FX_GROUPS.filter(g => g !== EffectGroup.KNOCKOUT && !fxOn(g));
+  set('fx-off', off.join(','), '');
+  set('fx-layers-off', FX_LAYERS.filter(l => !layerOn(l)).join(','), '');
+  fxOn(EffectGroup.KNOCKOUT) ? q.set('ko', '') : q.delete('ko');
+  history.replaceState(null, '', `?${q}`.replaceAll('=&', '&').replace(/=$/, ''));
+}
+const switches = document.querySelector('.switches');
+const inputs = {}; // each switch's input by its key in state, so a key press can tick it too
+// a switch with a note under it when it doesn't apply, and why
+const check = (label, key, changed = show) => {
+  const l = el('label'),
+    input = el('input');
+  input.type = 'checkbox';
+  input.checked = state[key];
+  input.addEventListener('change', () => {
+    state[key] = input.checked;
+    save();
+    changed();
+  });
+  inputs[key] = input;
+  l.append(input, label);
+  return l;
+};
+const fieldset = (title, ...children) => {
+  const f = el('fieldset');
+  if (title) f.append(el('legend', '', title));
+  f.append(...children);
+  return f;
+};
+// a choice of one value of state[key], from a map of value to label, rebuilding the view on a change
+const choice = (title, key, names) =>
+  fieldset(
+    title,
+    ...Object.entries(names).map(([value, label]) => {
+      const l = el('label'),
+        input = el('input');
+      input.type = 'radio';
+      input.name = key;
+      input.value = value;
+      input.checked = state[key] === value;
+      input.addEventListener('change', () => {
+        state[key] = value;
+        save();
+        show();
+      });
+      l.append(input, label);
+      return l;
+    }),
+  );
+const section = (title, ...children) => {
+  const d = el('details', 'section'),
+    s = el('summary');
+  d.open = true;
+  s.innerHTML = chevron;
+  s.append(title);
+  d.append(s, ...children);
+  return d;
+};
+const TEST_NAMES = { [Test.COLOUR]: 'Colour', [Test.SILHOUETTE]: 'Silhouette', [Test.GRAY]: 'Grey' };
+const testChoice = choice('Test', 'test', TEST_NAMES);
+const edgesChoice = choice('Edges', 'edges', EDGES_NAMES),
+  edgesWhy = el('small', 'why', 'People only');
+// the weapon picker: their own, none, or any weapon draft by its gun
+const weaponPick = el('select');
+weaponPick.setAttribute('aria-label', 'Weapon in hand');
+weaponPick.append(
+  new Option('Their own, as their story has it', Held.OWN),
+  new Option('None', Held.NONE),
+  ...WEAPON_FAMILIES.map(([family, , drafts]) => {
+    const g = el('optgroup');
+    g.label = family;
+    g.append(...drafts.map(([gun, name]) => new Option(name === family ? name : `${family} · ${name}`, gun)));
+    return g;
+  }),
+);
+weaponPick.value = state.weapon;
+weaponPick.addEventListener('change', () => {
+  state.weapon = weaponPick.value;
+  save();
+  show();
+});
+const weaponField = fieldset('Weapon in hand', weaponPick),
+  weaponWhy = el('small', 'why', 'People only');
+const effectsWhy = el('small', 'why', 'People and weapons only'),
+  effectsGroups = fieldset('Effects', ...FX_GROUPS.map(g => check(EFFECT_GROUP_NAMES[g], fxKey(g)))),
+  layerNames = { [EffectLayer.RAYS]: 'Rays', [EffectLayer.WORDS]: 'Comic words' },
+  layersField = fieldset('On every effect', ...FX_LAYERS.map(l => check(layerNames[l], layerKey(l)))),
+  looks = el('details', 'looks'),
+  looksSummary = el('summary');
+looksSummary.innerHTML = chevron;
+looksSummary.append('Earlier looks');
+looks.append(looksSummary, choice('', 'fx', EFFECT_STYLE_NAMES));
+looks.open = state.fx !== EffectStyle.COMIC;
+const keysNote = el('small', 'why');
+keysNote.innerHTML =
+  '<kbd>/</kbd> search · <kbd>[</kbd> <kbd>]</kbd> step · <kbd>S</kbd> side · <kbd>T</kbd> test · <kbd>N</kbd> names · <kbd>R</kbd> reset';
+switches.append(
+  section('View', check('Side-on', 'side'), check('Names over a lineup', 'names', wantDraw), keysNote),
+  section('Check', testChoice, edgesChoice, edgesWhy, weaponField, weaponWhy),
+  section('Effects', effectsWhy, effectsGroups, layersField, looks),
+);
+// what the view costs to draw: the draw calls and triangles of every pass, ink included, the draws a second (0 while
+// nothing moves) and the JavaScript time of one draw (the GPU's own time isn't measured)
+const cost = document.querySelector('.cost');
+
+// ---------- the lineup's pages, and the names over its heads ----------
+const pager = document.querySelector('.pager'),
+  [prevPage, nextPage] = pager.querySelectorAll('button'),
+  range = pager.querySelector('.range');
+prevPage.innerHTML = chevronLeft;
+nextPage.innerHTML = chevron;
+const turnPage = by => {
+  state.page += by;
+  save();
+  show();
+};
+prevPage.addEventListener('click', () => turnPage(-1));
+nextPage.addEventListener('click', () => turnPage(1));
+function showPager(built) {
+  const size = pageSize(),
+    pages = built.total ? Math.ceil(built.total / size) : 1;
+  pager.hidden = pages < 2;
+  if (pager.hidden) return;
+  const from = state.page * size + 1;
+  range.textContent = `${from}–${Math.min(from + size - 1, built.total)} of ${built.total}`;
+  prevPage.disabled = state.page === 0;
+  nextPage.disabled = state.page >= pages - 1;
+}
+const labelBox = document.querySelector('.labels');
+let labels = []; // { el, at }: a name and the point over its model's head, in the world
+const _label = new THREE.Vector3();
+function placeLabels() {
+  labelBox.hidden = !state.names || !labels.length;
+  if (labelBox.hidden) return;
+  for (const { el: tag, at } of labels) {
+    _label.copy(at).project(camera);
+    const x = ((_label.x + 1) / 2) * innerWidth,
+      y = ((1 - _label.y) / 2) * innerHeight;
+    tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    tag.hidden = _label.z > 1;
+  }
+}
+
+// ---------- keys ----------
+addEventListener('keydown', e => {
+  const bracket = e.key === '[' || e.key === ']'; // Option+8 and 9 on a Swedish Mac, AltGr on Windows
+  if (e.metaKey || ((e.ctrlKey || e.altKey) && !bracket)) return;
+  const typing = e.target.closest?.('input:not([type="checkbox"], [type="radio"]), select, textarea');
+  if (e.key === 'Escape') {
+    if (typing) e.target.blur();
+    closeSheet();
+    return;
+  }
+  if (typing) return;
+  const flip = (key, changed = show) => {
+    state[key] = !state[key];
+    inputs[key].checked = state[key];
+    save();
+    changed();
+  };
+  switch (e.key.toLowerCase()) {
+    case '/':
+      e.preventDefault();
+      if (!wide.matches) openSheet('library');
+      search.focus();
+      break;
+    case '[':
+      step(-1);
+      break;
+    case ']':
+      step(1);
+      break;
+    case 's':
+      flip('side');
+      break;
+    case 'n':
+      flip('names', wantDraw);
+      break;
+    case 't': {
+      const tests = Object.values(Test);
+      state.test = tests[(tests.indexOf(state.test) + 1) % tests.length];
+      for (const r of testChoice.querySelectorAll('input')) r.checked = r.value === state.test;
+      save();
+      show();
+      break;
+    }
+    case 'r':
+      // the view back where it started, the model fitted again
+      camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      show();
+      break;
+  }
+});
+const wide = matchMedia('(min-width: 700px)');
+wide.addEventListener('change', () => {
+  closeSheet();
+  if (!shownBuilt?.total) return;
+  // a lineup's page holds fewer on a phone: the page that has the first model shown before
+  state.page = Math.floor((state.page * (wide.matches ? 3 : 8)) / pageSize());
+  save();
+  show();
+});
+renderLibrary();
+
+// ---------- go ----------
+const fit = () => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+};
+fit();
+show();
+addEventListener('resize', () => {
+  fit();
+  wantDraw();
+  if (shownBuilt && !shownBuilt.unknown) frame(shownBuilt);
+});
+let drawMs = 0, // the last draw's JavaScript time, smoothed
+  drawsThisSecond = 0,
+  drawsPerSecond = 0,
+  secondStart = performance.now(),
+  costShown = '';
+renderer.setAnimationLoop(() => {
+  controls.update();
+  const now = performance.now();
+  if (now - secondStart >= 1000) {
+    drawsPerSecond = drawsThisSecond;
+    drawsThisSecond = 0;
+    secondStart = now;
+    showCost();
+  }
+  // with less motion asked for, the effects hold still, caught mid-way, so they need no more draws
+  const moving = ticking.length > 0 && !calm;
+  if (!drawWanted && !moving) return;
+  drawWanted = false;
+  const t = calm ? 1.2 : now / 1000;
+  for (const tick of ticking) tick(t);
+  // the silhouette test: everything in black, no ink, no floor; otherwise the game's own toon pass and ink
+  const silhouette = state.test === Test.SILHOUETTE;
+  scene.overrideMaterial = silhouette ? black : null;
+  for (const fx of effectRoots) fx.visible = !silhouette; // the stickers aren't meshes, so black wouldn't cover them
+  toonStyle.ink = !silhouette;
+  ground.visible = !silhouette && !lawn; // a lawn takes its own shadows; both would draw each one twice
+  if (lawn) lawn.visible = !silhouette;
+  windowFrames?.update(camera.position.x, camera.position.z);
+  renderer.info.reset();
+  toonStyle.render(scene, camera);
+  placeLabels();
+  drawMs += (performance.now() - now - drawMs) * 0.2;
+  drawsThisSecond++;
+  window.__drawn = true;
+});
+// written once a second, and only when the text changes, so the line itself never costs a frame
+function showCost() {
+  const { calls, triangles } = renderer.info.render;
+  const text = `${calls} draw calls · ${triangles.toLocaleString('en')} triangles · ${drawsPerSecond} draws/s · ${drawMs.toFixed(1)} ms each`;
+  if (text !== costShown) cost.textContent = costShown = text;
+}
+</script>

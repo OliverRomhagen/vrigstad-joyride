@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CarMode } from '../../../../src/game/cars';
-import { BodyMotion } from '../../../../src/game/render/body-motion';
-import { VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { CarMode } from '#game/cars';
+import { BodyMotion } from '#game/render/body-motion';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const setup = () => {
   const car = { mesh: new THREE.Group(), mode: CarMode.PLAYER as CarMode, x: 0, z: 0, h: 0, vh: 0, v: 0 },

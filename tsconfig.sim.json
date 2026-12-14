@@ -4,11 +4,20 @@
 // zones, as in biome.jsonc: keep the paths the same (tests/unit/zones.test.ts checks). The editor uses tsconfig.json, so this only runs in npm run check.
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["ES2022"], "types": [] },
-  "include": ["src/world", "src/game"],
+  "compilerOptions": {
+    "lib": [
+      "ES2022"
+    ],
+    "types": []
+  },
+  "include": [
+    "src/world",
+    "src/game"
+  ],
   "exclude": [
     "src/game/render",
     "src/game/presentation",
+    "src/game/audio",
     "src/game/main.ts",
     "src/game/hud.ts",
     "src/game/input.ts",
@@ -19,13 +28,17 @@
     "src/game/test-hook.ts",
     "src/game/capture-hook.ts",
     "src/game/devconsole.ts",
+    "src/game/map-overlay.ts",
     "src/game/confetti.ts",
     "src/game/rapier-lab.ts",
     "src/game/coords-line.ts",
     "src/game/pickadoll.ts",
-    "src/game/weapon-wheel.ts",
     "src/game/garage-hud.ts",
+    "src/game/inventory-screen.svelte.ts",
     "src/game/settings.svelte.ts",
-    "src/game/ui/**"
+    "src/game/panels.svelte.ts",
+    "src/game/settings-commands.ts",
+    "src/game/ui/**",
+    "src/game/url-commands.ts"
   ]
 }

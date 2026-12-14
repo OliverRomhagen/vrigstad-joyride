@@ -8,8 +8,9 @@ describe('CIVILIAN_CAR_TYPES', () => {
     expect(CIVILIAN_CAR_TYPES.get('duett-epa')).toBe('epa');
   });
 
-  it('has the tractor, which has no model of its own', () => {
+  it('has the tractor by its type, and its model', () => {
     expect(CIVILIAN_CAR_TYPES.get('traktor')).toBe('traktor');
+    expect(CIVILIAN_CAR_TYPES.get('jd6820')).toBe('traktor');
   });
 
   it('leaves out police cars and unknown ids', () => {

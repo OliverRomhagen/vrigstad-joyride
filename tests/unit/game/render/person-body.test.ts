@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { BOX_PERSON, BodyPartName, LookSlot, type Paint, paintedBoxes, partOf, SKIN } from '#game/render/person-body';
+
+const paint: Paint = {
+  [LookSlot.SHIRT]: '#b5463a',
+  [LookSlot.PANTS]: '#3a3a3a',
+  [LookSlot.HAIR]: '#5a4632',
+  [LookSlot.SKIN]: SKIN,
+};
+const parts = (...names: BodyPartName[]) => names.map(name => partOf(BOX_PERSON, name));
+
+describe('the box person', () => {
+  it('merges into the boxes a pedestrian was drawn with before the plan: body, head, hair and both arms', () => {
+    const merged = paintedBoxes(parts(BodyPartName.BODY, BodyPartName.LEFT_ARM, BodyPartName.RIGHT_ARM), paint, false);
+    expect(merged.map(b => b.map(v => (typeof v === 'number' ? Number(v.toFixed(6)) : v)))).toEqual([
+      [0.5, 0.65, 0.28, 0, 1.13, 0, '#b5463a'],
+      [0.27, 0.27, 0.27, 0, 1.62, 0, '#e2b796'],
+      [0.29, 0.1, 0.29, 0, 1.78, 0, '#5a4632'],
+      [0.14, 0.6, 0.16, -0.33, 1.12, 0, '#b5463a'],
+      [0.14, 0.6, 0.16, 0.33, 1.12, 0, '#b5463a'],
+    ]);
+  });
+
+  it('gives a leg from its hip, as the drawing swings it, in the pants', () => {
+    const leg = partOf(BOX_PERSON, BodyPartName.LEFT_LEG);
+    expect(leg.pivot).toEqual([-0.13, 0.8, 0]);
+    expect(paintedBoxes([leg], paint)).toEqual([[0.19, 0.8, 0.21, 0, -0.4, 0, '#3a3a3a']]);
+  });
+
+  it('says so when a plan has no part of that name', () => {
+    expect(() => partOf([], BodyPartName.BODY)).toThrow('a body plan with no body');
+  });
+});

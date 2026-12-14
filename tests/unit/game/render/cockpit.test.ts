@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ClippingGroup } from 'three/webgpu';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { RenderedCar } from '../../../../src/game/render/car-meshes';
-import { Cockpit, needleAngle } from '../../../../src/game/render/cockpit';
-import { DECAL_NODE } from '../../../../src/game/render/paint-decals';
-import { BODY_NODE } from '../../../../src/game/render/vehicle-registry';
+import type { RenderedCar } from '#game/render/car-meshes';
+import { Cockpit, type CockpitDeps, needleAngle } from '#game/render/cockpit';
+import { DECAL_NODE } from '#game/render/paint-decals';
+import { BODY_NODE, STAND_IN_FLAG } from '#game/render/vehicle-registry';
 
 let template: THREE.Group;
 beforeAll(async () => {
@@ -37,7 +38,12 @@ function volvo(h = 0, x = 0, z = 0) {
   return { car, sprung, body };
 }
 
-function cockpit(car: RenderedCar, inCar = true) {
+function cockpit(
+  car: RenderedCar,
+  inCar = true,
+  clipGroup: CockpitDeps['clipGroup'] = null,
+  modelCab?: CockpitDeps['modelCab'],
+) {
   const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.8, 4200);
   const game = { inCar, pcar: car };
   const view = { lookOff: 0, camPitch: 0.34 };
@@ -57,7 +63,18 @@ function cockpit(car: RenderedCar, inCar = true) {
   const ctx = new Proxy({}, { get: () => () => {} });
   const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) } as never;
   const repainted: RenderedCar[] = [];
-  const k = new Cockpit({ camera, game, view, renderer, profiles, doc, hour: 13.5, repaint: c => repainted.push(c) });
+  const k = new Cockpit({
+    camera,
+    game,
+    view,
+    renderer,
+    clipGroup,
+    profiles,
+    doc,
+    hour: 13.5,
+    repaint: c => repainted.push(c),
+    modelCab,
+  });
   return { k, camera, game, view, renderer, repainted };
 }
 
@@ -81,6 +98,43 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     expect(eye.z).toBeGreaterThan(-0.85); // behind the windscreen's foot, ahead of the rear window
     expect(eye.z).toBeLessThan(1.36);
     expect(camera.getWorldDirection(new THREE.Vector3()).z).toBeCloseTo(-1, 1); // looking ahead: -z, as the model faces
+  });
+
+  it('sits you in the cab the registry measured, in a model with no glass of its own, as the John Deere has none (#662)', () => {
+    const { car, sprung, body } = volvo();
+    for (const g of body.getObjectsByProperty('isMesh', true)) if (g.name.startsWith('glass')) g.name = 'trim';
+    const cab = {
+      glass: [
+        [-0.3, 1.95],
+        [1.45, 1.95],
+        [1.45, 2.62],
+        [-0.3, 2.62],
+      ],
+      gw: 1.8,
+    };
+    const { k, camera } = cockpit(car, true, null, () => cab);
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    const eye = inFrameOf(sprung, camera.position);
+    expect(eye.y).toBeCloseTo(2.42, 2); // 0.2 m under the cab's roof
+    expect(eye.z).toBeGreaterThan(-0.3); // behind its windscreen, ahead of its rear glass
+    expect(eye.z).toBeLessThan(1.45);
+  });
+
+  it('stays behind a model with neither glass nor a measured cab, and looks for one only once', () => {
+    const { car, body } = volvo();
+    let searched = 0;
+    for (const g of body.getObjectsByProperty('isMesh', true)) if (g.name.startsWith('glass')) g.name = 'trim';
+    const { k } = cockpit(car, true, null, () => {
+      searched++;
+      return undefined;
+    });
+    k.toggle();
+    k.update();
+    k.update();
+    expect(k.inside).toBe(false);
+    expect(searched).toBe(1);
   });
 
   it('finds the same seat in a turned car', () => {
@@ -124,6 +178,161 @@ describe('Cockpit (the driver’s view, lab: cockpit)', () => {
     expect(glass.visible).toBe(true);
     expect((body as THREE.Mesh).material).toBe(paint);
     expect(camera.near).toBe(0.8);
+  });
+
+  // as the WebGPU renderer makes one (webgpu-renderer.ts)
+  const clipGroup = (planes: THREE.Plane[]) => {
+    const group = new ClippingGroup();
+    group.clippingPlanes = planes;
+    group.clipIntersection = true;
+    return group;
+  };
+  const clippingGroupsUnder = (o: THREE.Object3D) => {
+    const found: ClippingGroup[] = [];
+    o.traverse(child => {
+      if (child instanceof ClippingGroup) found.push(child);
+    });
+    return found;
+  };
+  const shows = (m: THREE.Material | THREE.Material[]) => [m].flat().every(one => one.visible);
+  const hides = (m: THREE.Material | THREE.Material[]) => [m].flat().every(one => !one.visible);
+
+  it('for a renderer that clips by group, draws a clipped stand-in of each painted mesh and leaves its children whole', () => {
+    const { car, sprung, body } = volvo();
+    const { k } = cockpit(car, true, clipGroup);
+    const painted: THREE.Mesh[] = [];
+    body.traverse(o => {
+      if (o instanceof THREE.Mesh && (o.name === BODY_NODE || o.name.startsWith(`${BODY_NODE}_`))) painted.push(o);
+    });
+    expect(painted.length).toBeGreaterThan(0);
+    const paint = painted.map(m => m.material);
+    const parents = painted.map(m => m.parent);
+    const trim = body.getObjectByName('trim_rubber')!; // unpainted, on the body mesh: it must not end up in a group
+    expect(trim.parent).toBe(body);
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    const groups = clippingGroupsUnder(sprung);
+    expect(groups).toHaveLength(painted.length);
+    painted.forEach((m, i) => {
+      expect(m.parent).toBe(parents[i]); // nothing of the car is moved
+      expect(hides(m.material)).toBe(true); // the mesh itself isn't drawn
+      const group = m.children.find(c => c instanceof ClippingGroup) as ClippingGroup;
+      expect(group.children).toHaveLength(1); // only the stand-in is cut
+      const drawn = group.children[0] as THREE.Mesh;
+      expect(drawn.geometry).toBe(m.geometry);
+      expect(shows(drawn.material)).toBe(true);
+      expect(group.clipIntersection).toBe(true);
+      expect(group.clippingPlanes).toHaveLength(3);
+    });
+    expect(trim.parent).toBe(body);
+    // the planes are the body's cut in the world, moved with the car every frame: the belt line's keeps what is under it
+    expect(groups[0].clippingPlanes[0].normal.y).toBeCloseTo(-1, 5);
+    k.toggle();
+    k.update();
+    expect(clippingGroupsUnder(sprung)).toHaveLength(0);
+    painted.forEach((m, i) => {
+      expect(m.material).toBe(paint[i]);
+      expect(shows(m.material)).toBe(true);
+    });
+  });
+
+  it('keeps the simple car’s interior out of the group, so it is drawn whole', () => {
+    const { car } = volvo();
+    car.mesh.children[1].visible = false; // the model doesn't show: the simple car is what you sit in
+    car.body.visible = true;
+    const { k } = cockpit(car, true, clipGroup);
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    const groups = car.body.children.filter(c => c instanceof ClippingGroup);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].children).toHaveLength(1); // the stand-in for the body, and nothing else
+    expect(car.body.children.length).toBeGreaterThan(1); // the interior hangs beside the group, on the body
+  });
+
+  it('makes no clipping group for a renderer that clips by the material', () => {
+    const { car, sprung } = volvo();
+    const { k } = cockpit(car);
+    k.toggle();
+    k.update();
+    expect(k.inside).toBe(true);
+    expect(clippingGroupsUnder(sprung)).toHaveLength(0);
+  });
+
+  // the cel-shaded style's ink on a mesh, as ToonStyle.addInk hangs it (toon-style.ts)
+  const inked = (m: THREE.Mesh) => {
+    const material = new THREE.LineBasicMaterial();
+    const lines = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), material);
+    m.add(lines);
+    return { lines, material };
+  };
+
+  it('cuts the ink on the body with the body, follows the Outlines setting, and puts it back when you leave', () => {
+    const { car, body } = volvo();
+    const { lines, material } = inked(body as THREE.Mesh);
+    const { k } = cockpit(car);
+    k.toggle();
+    k.update();
+    const clipped = lines.material as THREE.Material;
+    expect(clipped).not.toBe(material); // the style's own material stays whole: every line in the village shares it
+    expect(clipped.clippingPlanes).toHaveLength(3);
+    expect(clipped.clipIntersection).toBe(true);
+    material.visible = false; // the Outlines setting off
+    k.update();
+    expect(clipped.visible).toBe(false);
+    k.toggle();
+    k.update();
+    expect(lines.material).toBe(material);
+    expect(lines.parent).toBe(body);
+  });
+
+  it('for a renderer that clips by group, takes the ink off the body while inside, and puts it back when you leave', () => {
+    const { car, body } = volvo();
+    const { lines, material } = inked(body as THREE.Mesh);
+    const { k } = cockpit(car, true, clipGroup);
+    k.toggle();
+    k.update();
+    expect(lines.parent).toBeNull(); // the stand-in, in its group, gets ink of its own, which is cut
+    k.toggle();
+    k.update();
+    expect(lines.parent).toBe(body);
+    expect(lines.material).toBe(material);
+  });
+
+  it('cuts ink that comes while you sit inside, as when the model loads after you got in', () => {
+    for (const group of [null, clipGroup]) {
+      const { car, body } = volvo();
+      const { k } = cockpit(car, true, group);
+      k.toggle();
+      k.update();
+      const { lines, material } = inked(body as THREE.Mesh); // the toon style inks the mesh in this frame's render
+      k.update();
+      if (group) expect(lines.parent).toBeNull();
+      else expect((lines.material as THREE.Material).clippingPlanes).toHaveLength(3);
+      k.update(); // taken once, not again each frame
+      k.toggle();
+      k.update();
+      expect(lines.parent).toBe(body);
+      expect(lines.material).toBe(material);
+    }
+  });
+
+  it('marks each stand-in, and draws it in the order and on the layers of the mesh it stands in for', () => {
+    const { car, body } = volvo();
+    const mesh = body as THREE.Mesh;
+    mesh.renderOrder = 3;
+    mesh.layers.enable(2);
+    mesh.frustumCulled = false;
+    const { k } = cockpit(car, true, clipGroup);
+    k.toggle();
+    k.update();
+    const group = mesh.children.find(c => c instanceof ClippingGroup) as ClippingGroup;
+    const drawn = group.children[0] as THREE.Mesh;
+    expect(drawn.userData[STAND_IN_FLAG]).toBe(true); // so a decal's rays leave it out (vehicle-visuals.ts)
+    expect(drawn.renderOrder).toBe(3);
+    expect(drawn.layers.mask).toBe(mesh.layers.mask);
+    expect(drawn.frustumCulled).toBe(false);
   });
 
   it('keeps a shader patch on the clipped paint, so a metallic paint still sparkles from inside', () => {

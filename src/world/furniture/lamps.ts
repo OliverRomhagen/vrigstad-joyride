@@ -1,7 +1,7 @@
 // Street lamps along the roads (#144): spacing and sides by context. Pure: no three.js.
-import { FurnitureCode, RoadUse } from '../data';
-import { segmentDistance } from '../polygon';
-import { hash01 } from '../random';
+import { FurnitureCode, RoadUse } from '#world/data';
+import { segmentDistance } from '#world/polygon';
+import { hash01 } from '#world/random';
 import { FURNITURE, type FurnitureContext, SHORT_LAMP_MODEL } from './definitions';
 import type { Candidate, Placer } from './placer';
 
