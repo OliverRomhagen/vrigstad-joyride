@@ -388,9 +388,9 @@ let displayCar: RenderedCar | null = null;
 function carName(c: Car) { return vehicleVisuals.definition(meshed(c))?.name || c.T.name; }
 // the car parked by Torget, next to where you start; first, so the parked cars and traffic keep clear of it (#409)
 (function () { const o = { x: HOME.x + 7, z: HOME.z + 3 }; collide(o, 2.6); displayCar = addCar(selectedVehicle?.archetype || 'volvo', o.x, o.z, 0.6, CarMode.PARKED, selectedVehicle?.id ?? 'volvo240'); })();
-(function () { const o = { x: HOME.x - 3, z: HOME.z + 4 }; collide(o, 1.5); addCar('crosser', o.x, o.z, 0.6, CarMode.PARKED); })(); // a motocross bike to take, by Torget (#299)
 fleet.parkCars();   // parked cars along streets and driveways
 for (let i = 0; i < 18; i++) spawnTraffic(null);
+(function () { const o = { x: HOME.x - 3, z: HOME.z + 4 }; collide(o, 1.5); addCar('crosser', o.x, o.z, 0.6, CarMode.PARKED, null, specFor('crosser').cols[0]); })(); // a motocross bike to take, by Torget (#299); parked after the others, and with no model or colour roll, so the village's cars fall as they did without it
 // Skroten's cars for sale (src/game/skroten.ts): real cars on its lot, in the paint the yard gave them; only the tractor rolls, once, for its model
 fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 
