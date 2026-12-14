@@ -111,6 +111,15 @@ export const SETTINGS = {
     default: false,
     needsReload: true, // the renderer is made once, as the page loads
   },
+  LIMIT_FPS: {
+    id: 'limit-fps',
+    kind: SettingKind.TOGGLE,
+    label: 'Limit to 30 fps',
+    help: 'Draw half as often on a 60 Hz screen, for a phone or laptop that runs hot or drains fast. The game runs as fast as before.',
+    group: SETTING_GROUPS.GRAPHICS,
+    default: false,
+    needsReload: false,
+  },
   SOUND,
   VOLUME: {
     id: 'volume',
