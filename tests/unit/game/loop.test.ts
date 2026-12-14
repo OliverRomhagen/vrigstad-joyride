@@ -91,6 +91,45 @@ describe('GameLoop', () => {
     expect(stepDay).toHaveBeenCalledTimes(60);
   });
 
+  it('chases you by the on-foot rules on foot, and by the car rules inside a safehouse', () => {
+    const update = vi.fn((_dt: number, _target: unknown, _speed: number, _onFoot: boolean) => false),
+      places: { inside: object | null } = { inside: {} },
+      { loop, game } = makeLoop({ wanted: { update }, places, cars: [] } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop); // a step, without drawing you on foot
+    game.inCar = false;
+    game.pcar = null;
+    step(STEP_S, 0, 0);
+    expect(update.mock.lastCall?.[3]).toBe(false);
+    places.inside = null;
+    step(STEP_S, 0, 0);
+    expect(update.mock.lastCall?.[3]).toBe(true);
+  });
+
+  it("draws every other frame on a 60 Hz screen under a 30 fps cap, and keeps the game's time whole", () => {
+    const render = vi.fn(),
+      stepDays: number[] = [],
+      { loop, frame } = makeLoop({
+        renderer: { render } as unknown as GameLoopDeps['renderer'],
+        stepDay: (dt: number) => stepDays.push(dt),
+      });
+    loop.capFps = 30;
+    for (let i = 1; i <= 60; i++) frame((i * 1000) / 60); // a second
+    expect(render).toHaveBeenCalledTimes(30);
+    expect(stepDays.length).toBeGreaterThanOrEqual(59); // (one can wait on rounding) as many fixed steps as at 60 fps: the cap skips drawing, not time
+    loop.capFps = 0;
+    for (let i = 61; i <= 120; i++) frame((i * 1000) / 60);
+    expect(render).toHaveBeenCalledTimes(90);
+  });
+
+  it('averages 30 fps under the cap on a 75 Hz screen, which a whole number of frames can only do by alternating', () => {
+    const render = vi.fn(),
+      { loop, frame } = makeLoop({ renderer: { render } as unknown as GameLoopDeps['renderer'] });
+    loop.capFps = 30;
+    for (let i = 1; i <= 150; i++) frame((i * 1000) / 75); // two seconds
+    expect(render.mock.calls.length).toBeGreaterThanOrEqual(58);
+    expect(render.mock.calls.length).toBeLessThanOrEqual(61);
+  });
+
   it('draws once as the pause menu opens, then only after a resize or a redraw, and every frame again on Resume', () => {
     const render = vi.fn(),
       showPaused = vi.fn(),

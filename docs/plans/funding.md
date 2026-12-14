@@ -44,17 +44,17 @@ We have talked about an _ekonomisk förening_. For what we want, an _ideell för
 | Members | At least three | At least three |
 | Registration | None needed; it exists once it has statutes and a board. An organisationsnummer from Skatteverket (form SKV 8400), free | Registered with Bolagsverket, for a fee (1 900 kr online) |
 | Auditor | Chosen by the members; can be a member | At least one revisor, by law |
-| Tax | Tax free on donations only if it counts as _allmännyttig_ (see below); otherwise taxed on its income | Taxed on its profit like a company; files Inkomstdeklaration 2 |
+| Tax | Gifts and membership fees always tax free; sales tax free only if it counts as _allmännyttig_ (see below) | Taxed on its profit like a company; files Inkomstdeklaration 2 |
 | Fits when | Money pays for the game: assets, sound, servers | Members want to earn from selling the game |
 
 An ekonomisk förening is the right choice only if we mean to sell the game and pay ourselves from it. Tips paying for a
 free game is what an ideell förening is for, with no registration fee and less paperwork. If we later sell something
 (a soundtrack, merch, a paid version), we can revisit it then.
 
-**The catch is _allmännyttig_.** An ideell förening's donations are tax free only when Skatteverket counts it as
-allmännyttig: a purpose for the public good (culture counts), open to anyone, and most of its income actually spent on
-that purpose. "Making a free game" may not count on its own; "promoting Vrigstad's local culture and history, among
-other things through a free game" is likelier to. Write the statutes' purpose with that in mind, and make it the main
+**The catch is _allmännyttig_.** An ideell förening's gifts and membership fees are always tax free, but anything it
+sells (Ko-fi perks, merch) is tax free only when Skatteverket counts it as allmännyttig: a purpose for the public
+good (culture counts), open to anyone, and most of its income actually spent on that purpose. "Making a free game"
+may not count on its own; "promoting games as a form of culture, through games free for the public" is likelier to. Write the statutes' purpose with that in mind, and make it the main
 question for the lawyer. Moms: a gift with nothing in return is outside moms, but selling anything later may not be.
 
 To start one: three people hold a founding meeting (_konstituerande möte_) that adopts statutes (_stadgar_) and elects a
@@ -119,8 +119,10 @@ a promise we can't keep alongside the game. Revisit once Ko-fi and itch show tha
 ## The launch, step by step
 
 1. **Decide** (the maintainers): this proposal, the association and who sits on its board.
-2. **Rights:** Oliver's licence to the association, contributors' agreement, the PR template line.
-3. **The association:** founding meeting, statutes, organisationsnummer, bank account.
+2. **The association:** founding meeting, statutes, organisationsnummer, bank account. Its name is Ödebygdens
+   Spelkollektiv; the drafts and the checklist are in [forening/](forening/README.md).
+3. **Rights:** Oliver's licence to the association (it needs the association to exist first), contributors'
+   agreement, the PR template line.
 4. **Ko-fi and FUNDING.yml:** the association's Ko-fi page with its first goal; FUNDING.yml in a PR; a small "Stöd
    spelet" link in the game's pause menu and on the site.
 5. **itch.io:** the page, the upload, a test on a phone and a desktop.

@@ -1,12 +1,12 @@
 // Draws the people your car knocked over (src/game/ragdolls.ts): the same boxes as personParts, but each limb on its own,
 // while the pedestrian's own mesh is hidden; once they are up, their own mesh comes back where they stand.
 import * as THREE from 'three';
+import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import type { Npc } from '#game/pedestrians';
 import type { KnockedDown } from '#game/ragdolls';
 import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '#game/sim/ragdoll';
 import type { PersonMesh } from './pedestrian-meshes';
-import { SKIN } from './person-body';
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {

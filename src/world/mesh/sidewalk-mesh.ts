@@ -5,7 +5,7 @@ import { Surface } from '#world/data';
 import { Part, type Soup, type StreetscapeLayout } from '#world/streetscape';
 import { worldUv } from './road-ribbons';
 
-/** sRGB colours of the streetscape, by part and surface; warm late-summer greys (#187 §9) */
+/** sRGB colours of the streetscape, by part and surface; greys (#187 §9), cool light granite curbs on asphalt (#679) */
 export interface StreetscapeColours {
   concrete: number;
   paving: number;
@@ -18,15 +18,18 @@ export interface StreetscapeColours {
   road: number;
 }
 
+/** the asphalt grey of every car road, sRGB: the road ribbons, the parking lots and the sidewalks wear this one colour (#679) */
+export const ASPHALT_SRGB = 0x606365;
+
 export const STREETSCAPE_COLOURS: StreetscapeColours = {
   concrete: 0xb9b2a6,
   paving: 0xc2b39f,
-  asphalt: 0x8d8a84,
+  asphalt: ASPHALT_SRGB,
   gravel: 0xb3a78c,
-  curbTop: 0xc7c1b6,
-  curbFace: 0x8f8a82,
+  curbTop: 0xc4c8ca,
+  curbFace: 0x9a9ea0,
   verge: 0x9db87a,
-  road: 0x606365,
+  road: ASPHALT_SRGB,
 };
 
 /** debug tints by source: mapped, derived, inferred */

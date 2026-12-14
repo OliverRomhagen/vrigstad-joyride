@@ -22,6 +22,9 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    env:
+      # before every page's title, the game's, the map's and the site's, so the tab says it's this PR's preview (vite.config.ts)
+      SITE_LABEL: PR ${{ github.event.number }}
     steps:
       # Compares what the PR should have now with what gh-pages has, rather than trusting the event: labeled, edited and
       # unlabeled also arrive for closed PRs, and a removal only runs when there is a preview to remove (the action

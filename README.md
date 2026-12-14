@@ -31,7 +31,7 @@ Play it at https://vrigstad-joyride.se/play/, or run `npm install && npm run bui
 | A tuned EPA-traktor's limiter switch | T | Limiter button |
 | Go inside a safehouse / scratch a trisslott | E | Use button |
 
-Taking an occupied car always earns a wanted star; a parked one sometimes does. So does knocking someone over: hit a pedestrian at more than 15 km/h and they fly, tumble, and get back up a few seconds later. Each star (up to three) sends a police car. Stay about 170 m clear of them for 18 seconds and they give up. Get boxed in at low speed and you are *gripen* and sent back to Torget.
+Taking an occupied car always earns a wanted star; a parked one sometimes does. So does knocking someone over: hit a pedestrian at more than 15 km/h and they fly, tumble, and get back up a few seconds later. Each star (up to three) sends a police car. Stay about 170 m clear of them for 18 seconds and they give up. Get boxed in at low speed, or let a police car reach you on foot however fast you run, and you are *gripen* and sent back to Torget.
 
 Four houses are safehouses, shown as green houses on the minimap and marked with a green door. Go inside on foot and stay for a minute and the police give up; it only works if no police car is within 60 m when you go in, and leaving early keeps your stars.
 
@@ -77,6 +77,8 @@ npm run test:e2e
 ## Preview links
 
 A `feat` pull request gets a preview of the whole site at `https://vrigstad-joyride.se/pr-preview/pr-<number>/`, with the game at `play/` under it, and a bot comments the links (the game, the front page, the wiki and the 3D map) on the PR a minute or two after each push. Any other PR gets one when you add the `preview` label. The preview is removed when the PR closes, or when it loses the label or the `feat` title. PRs from forks get no preview.
+
+Every page of a preview starts its title with the PR's number (`PR 681 · Vrigstad Joyride`), and the playtest's with `Playtest`, so a browser tab says which build it is; the dev server's start with `Dev`. The workflows set it with `SITE_LABEL` when they build; the live site has none.
 
 To play several PRs together, add the `playtest` label to each and run **Actions → Playtest → Run workflow**: it merges them on top of `main` in a throwaway branch (`main` itself is not changed), oldest first, and deploys the result to `https://vrigstad-joyride.se/pr-preview/playtest/` (the game at `play/` under it). A PR that conflicts, or comes from a fork, is left out and named in the run's summary; one that merges but doesn't build fails the whole run, and the summary says to drop its label. There is one playtest link, so each run that deploys replaces the last; a run that merges nothing leaves the last one up. The build runs the labelled PRs' code and publishes it on the site, so only people with triage or write access, who can add labels, decide what goes in.
 

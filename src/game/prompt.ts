@@ -1,7 +1,7 @@
 // The E prompt (what pressing E would do here), the safehouse plate with its lying-low timer, and the speed plate.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
 import type { Car } from './cars';
-import type { Cat } from './cats';
+import { type Cat, treatsOf } from './cats';
 import { fmtKr } from './economy';
 import { wrecked } from './health';
 import type { Place } from './places';
@@ -17,7 +17,7 @@ const limiterNote = (c: Car, coarse: boolean) =>
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
-  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'treats'>;
+  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'inventory'>;
   places: { readonly inside: Place | null };
   wanted: { readonly stars: number; readonly hideLeft: number };
   readonly menuOpen: boolean; // a menu covers the prompt
@@ -82,7 +82,9 @@ export class ActionPrompt {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML =
         '<kbd>E</kbd>' +
-        (kt.owned ? 'Hang out with ' + esc(kt.name) : 'Pet the cat' + (game.treats ? ' (offer a treat)' : ''));
+        (kt.owned
+          ? 'Hang out with ' + esc(kt.name)
+          : 'Pet the cat' + (treatsOf(game.inventory) ? ' (offer a treat)' : ''));
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
       pr.innerHTML = '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken');
