@@ -22,7 +22,7 @@ import { CarDamageFx } from './render/car-damage';
 import { CarMeshes, type RenderedCar } from './render/car-meshes';
 import { CameraRig, LOOK_PITCH_K, LOOK_YAW_K } from './render/camera-rig';
 import type { Cockpit } from './render/cockpit';
-import type { FirstPerson } from './render/first-person';
+import { FirstPerson } from './render/first-person';
 import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
@@ -93,6 +93,7 @@ import { ImpactSound } from './audio/impact-sound';
 import { PlaceSetting } from './audio/place';
 import { SoundPlayer } from './audio/player';
 import { TyreSound } from './audio/tyre-sound';
+import { WheelSound } from './audio/wheel-sound';
 import { SPACE_RANGE_M, SpaceSetting } from './audio/space';
 import { registerSoundCommands } from './audio/sound-commands';
 import { SoundBank } from './sim/sounds/bank';
@@ -138,6 +139,8 @@ import { FlakeWarmer } from './render/paint-flakes';
 import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobParts, blobTex, boxGeo, carGeo, carMatFor, GLASS, geoCache, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
 import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsMsaa } from './render/stage';
 import { type MakeScreenInk, ToonStyle } from './render/toon-style';
+import { LitWindows } from './render/lit-windows';
+import { WindowSpill } from './render/window-spill';
 import { addSigns } from './render/signs';
 import { planSigns } from '#world/signage';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
@@ -306,7 +309,8 @@ buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and 
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 floorAt = (x, z) => yardFloorAt(yard, x, z, hAt);   // everyone stands on the even floor of Skroten's workshop
-const windowFrames = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, skip: [SKROT_HALL], noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0 });   // rolls rnd() for the house colours, before any tree spot
+const litWindows = new LitWindows(), windowSpill = new WindowSpill(document);
+const windowFrames = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, skip: [SKROT_HALL], noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 addSigns(scene, planSigns(D, heightfield, roads), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
 
 // ---------- trees: spruces and birches, each with its own shade, size and lean ----------
@@ -323,6 +327,7 @@ const street = (function () {
   const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, driveways, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
   streetIndex = new StreetscapeIndex(layout, D, heightfield);
   const { meshes, tris } = addStreetscapeMeshes(scene, layout, D, heightfield, roadRibbons, DEBUG_STREETSCAPE);
+  windowSpill.finish(scene, groundAt);   // the cones lie on the pavements too, so they wait for the streetscape's heights
   return { layout, sides, meshes, tris, plotLayout, plotMs, ms: performance.now() - t0 - plotMs };
 })();
 // on a bridge its walkway or inside its railings; else the pavement's centre line where a side has one, else today's walking line on the shoulder
@@ -404,10 +409,7 @@ if (lab.on('cockpit')) import('./render/cockpit').then(m => { cockpit = new m.Co
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
-// ?lab=firstperson: zooming in past the closest camera looks from your own eyes on foot (src/game/render/first-person.ts)
-let firstPerson: FirstPerson | null = null;
-if (lab.on('firstperson')) import('./render/first-person').then(m => { firstPerson = new m.FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, waterLevelAt }); firstPerson.registerCommands(commands); }).catch(err => console.warn('Lab: firstperson failed', err));
-function placeCamera(T: { x: number; z: number }, now: number, dt: number) { cameraRig.update(T, now, dt); cockpit?.update(inGarage()); firstPerson?.update(); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
+function placeCamera(T: { x: number; z: number }, now: number, dt: number) { cameraRig.update(T, now, dt); cockpit?.update(inGarage()); firstPerson.update(); pickadoll?.aimCamera();   // the lab's over-the-shoulder aim, last: it wins while you aim (declared at the end)
   windowFrames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413)
   vegetation.draw.update(camera.position.x, camera.position.z);   // each chunk of town trees and bank greenery at its level of detail
   sunStreaks?.update(camera, sky.sun * skyDome.sunFactor, skyDome.sunShade, sun.color);
@@ -608,6 +610,9 @@ registerDogFriendsCommand(commands, colony);   // dog-friends [on|off]: your cat
 wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
 registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, stow, give (#713)
+// first person on foot (#923, src/game/render/first-person.ts): zooming in past the closest camera looks from your own eyes; first-person [on|off] in the console
+const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, waterLevelAt });
+firstPerson.registerCommands(commands);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 if (lab.on('pickadoll')) registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: the lab's fotanglar are what burst a tyre, so without the flag nothing can
 registerTunableCommands(commands, tunables);
@@ -703,10 +708,10 @@ const input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey
     const lookSpeed = settings.get(SETTINGS.LOOK_SPEED); dx *= lookSpeed; dy *= settings.get(SETTINGS.INVERT_LOOK) ? -lookSpeed : lookSpeed;
     if (inGarage()) { garage.spin(dx); view.camPitch = clamp(view.camPitch + dy * 0.002, 0.1, 0.5); return; }   // turn the car, tilt the camera a little
     if (pickadoll?.aimLook(dx, dy)) return;
-    if (firstPerson?.look(dx, dy)) return;
+    if (firstPerson.look(dx, dy)) return;
     if (game.inCar) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);
     view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, 0.06, 1.25); },
-  zoom: f => { if (!pickadoll?.zoomScope(f) && !firstPerson?.zoom(f)) cameraRig.zoom(f); },   // through the lab's scope the wheel zooms the scope; at the closest camera it enters first person (lab)
+  zoom: f => { if (!pickadoll?.zoomScope(f) && !firstPerson.zoom(f)) cameraRig.zoom(f); },   // through the lab's scope the wheel zooms the scope; at the closest camera it enters first person
   lockLost: () => pause.open(true), pause: () => pause.open() });
 const { keys, joy } = input;
 
@@ -754,7 +759,7 @@ const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { retu
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => (inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),
-  stepDay, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
+  stepDay, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); litWindows.update(dark); windowSpill.update(dark); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
   timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, gpu ? gpu.info : renderer.info); }, showPaused: () => debugOverlay?.pause(gpu ? gpu.info : renderer.info) });
@@ -795,7 +800,7 @@ if (document.readyState === 'complete') startRapier(); else addEventListener('lo
 // ?lab=pickadoll: weapons to try, and three answers to what a hit does (#17: src/game/pickadoll.ts). Stepped after the crowd, above
 let pickadoll: Pickadoll | null = null;
 if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/shot-fx')]).then(([m, fx]) => {
-  pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, get firstPerson() { return firstPerson; }, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+  pickadoll = new m.Pickadoll({ input, commands, canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
     fx: new fx.ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null });
 }).catch(err => console.warn('Lab: pickadoll failed', err));
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
@@ -829,11 +834,14 @@ loop.addFrameUpdate(() => { doorSound.update(game.inCar ? game.pcar : null, game
 const surfaceUnder = (x: number, z: number) => streetIndex?.laidWithAt(x, z) ?? roads.surfaceAt(x, z);
 const tyreSound = new TyreSound(sounds, groundAt, surfaceUnder, makeRnd(5802));   // own stream: it rolls during play
 loop.addFrameUpdate(() => tyreSound.update(game.inCar ? game.pcar : null, game.paused));
+// a burst tyre thumps once a turn, and the car wades and splashes in water (src/game/audio/wheel-sound.ts)
+const wheelSound = new WheelSound(sounds, groundAt, () => game.clockS);
+loop.addFrameUpdate(() => wheelSound.update(game.inCar ? game.pcar : null, game.paused));
 
 loop.start();
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get firstPerson() { return !!firstPerson?.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, health, cars, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get styled() { return loop.styled; }, get cockpit() { return !!cockpit?.inside; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll?.state ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
-  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
+  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; } }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLights }, sunStreaks });
 })();

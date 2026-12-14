@@ -304,17 +304,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('zooming in past the closest camera looks from your eyes, with ?lab=firstperson', async ({ page }, testInfo) => {
+  test('zooming in past the closest camera looks from your eyes, and the old ?lab=firstperson is ignored', async ({
+    page,
+  }, testInfo) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=firstperson');
+    await page.goto('/play/?lab=firstperson'); // the retired flag: first person is on for everyone, with or without it
     await expectWebGL(page);
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).started).toBe(true);
     await page.mouse.move(320, 180);
-    expect(await state(page)).toMatchObject({ lab: ['firstperson'], firstPerson: false });
-    // towards you: closer, to the closest camera and then past it, for as long as it takes: the lab's code loads after
-    // Start, and until then the wheel only moves the game's camera
+    expect(await state(page)).toMatchObject({ lab: [], firstPerson: false }); // not an experiment any more
+    // towards you: closer, to the closest camera and then past it, for as long as it takes
     await expect
       .poll(async () => {
         if ((await state(page)).firstPerson) return true;
@@ -822,6 +823,9 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
+    expect((await state(page)).lights.windows).toBeGreaterThan(0); // and lit windows in the houses (render/lit-windows.ts)
+    await expect.poll(async () => (await state(page)).lights.windowsShown).toBe(true); // drawn, so litWindows.update(dark) runs
+    expect((await state(page)).lights.windowCones).toBeGreaterThan(0); // and their light on the ground outside (render/window-spill.ts)
     await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
     await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
     expect((await state(page)).lights.headlight).toBe(false); // on foot there is no car to light
