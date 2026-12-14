@@ -1,8 +1,8 @@
 // Roadside posts along the country roads (#305): a white post with a black band and a reflector, on both sides of the
 // primary and secondary roads outside the built-up area. Pure: no three.js.
-import { ROAD_WIDTH_M, RoadClass } from '../data';
-import { hash01 } from '../random';
-import { nodeKey } from '../roads';
+import { ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { hash01 } from '#world/random';
+import { nodeKey } from '#world/roads';
 import type { Candidate, Placer } from './placer';
 
 // Artistic values, not a survey: Trafikverket's posts stand about every 50 m on a country road.

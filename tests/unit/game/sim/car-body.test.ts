@@ -7,9 +7,9 @@ import {
   nearestOnSpine,
   pushBodyOut,
   spineHalf,
-} from '../../../../src/game/sim/car-body';
-import { BuildingIndex } from '../../../../src/world/buildings';
-import { BuildingKind } from '../../../../src/world/data';
+} from '#game/sim/car-body';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind } from '#world/data';
 import { makeWorld, square } from '../../world/fixture';
 
 // a 4.8 × 1.8 m car: its spine runs 1.5 m either way of its centre, and its body reaches 0.9 m out from it.
@@ -61,6 +61,25 @@ describe('the car body', () => {
     const clear = car(0, -8, Math.PI / 2); // along the wall, 1.1 m off it
     expect(pushBodyOut(clear, collide)).toBe(false);
     expect(clear).toMatchObject({ x: 0, z: -8 });
+  });
+
+  it('says where it touched the wall: the nose, the middle of a flat side, or the part of a side that scraped', () => {
+    // a house whose south wall is at z = -10
+    const buildings = new BuildingIndex(makeWorld({ b: [{ p: square(-10, -30, 20), h: 5, k: BuildingKind.OTHER }] }));
+    const collide = buildings.collide.bind(buildings);
+    const touch = p();
+    pushBodyOut(car(0, -7.7, 0), collide, touch); // nose on
+    expect(touch.x).toBeCloseTo(0, 1);
+    expect(touch.z).toBeCloseTo(-10, 1);
+    pushBodyOut(car(0, -9.5, Math.PI / 2), collide, touch); // flat along the wall: the side's middle, not a corner
+    expect(touch.x).toBeCloseTo(0, 1);
+    expect(touch.z).toBeCloseTo(-10, 1);
+    // heading east and a little into the wall: only the front of the side scrapes, so the touch is ahead of the middle,
+    // and not out at the nose's end (x = 2.4)
+    expect(pushBodyOut(car(0, -9.2, Math.PI / 2 - 0.1), collide, touch)).toBe(true);
+    expect(touch.x).toBeGreaterThan(0.3);
+    expect(touch.x).toBeLessThan(2.1);
+    expect(touch.z).toBeCloseTo(-10, 0);
   });
 
   it("follows a body that lies off the car's origin, as a model with its wheels off its middle (#471)", () => {

@@ -1,9 +1,9 @@
 // Draws what moves between the game's fixed steps (#49): a step is 1/60 s, so at 144 frames a second most frames run no
 // step at all, and a car drawn where its last step left it would stand still for two frames and then jump. Before each
-// step this remembers where each car and the player were, and each frame gives the pose that far between that one and
-// the current one. Reads the sim; never writes it.
+// step this remembers where each car, the player, each cat and each pedestrian were, and each frame gives the pose that
+// far between that one and the current one. Reads the sim; never writes it.
 import * as THREE from 'three';
-import { wrap } from '../../world/math';
+import { wrap } from '#world/math';
 
 /** Where something is on the ground and which way it faces: x and z in m, h in rad, as the sim keeps them. */
 export type Pose = { x: number; z: number; h: number };
@@ -23,7 +23,7 @@ export function drawnHeading(mesh: THREE.Object3D) {
 
 /** Remembers each thing's pose before a step, and gives the pose between that one and its current one. */
 export class Smoothing {
-  /** each car's or the player's pose before the frame's last step; one object each, made the first time */
+  /** each thing's pose before the frame's last step (cars, the player, cats, pedestrians); one object each, made the first time */
   private readonly beforeByThing = new WeakMap<Posed, Pose>();
   /** what was last drawn between two steps rather than where it is */
   private readonly drawnBetween = new WeakSet<Posed>();
@@ -38,6 +38,14 @@ export class Smoothing {
         before.h = t.h;
       } else this.beforeByThing.set(t, { x: t.x, z: t.z, h: t.h });
     }
+  }
+
+  /** Forgets where `t` was before the last step, so it is drawn where it is until the next step. */
+  forget(t: Posed) {
+    // kept, not deleted: the loop forgets everyone who is down on every step, and remember would make a new object each
+    // time. A NaN x is no place: between draws `t` where it is, and the next remember overwrites it
+    const before = this.beforeByThing.get(t);
+    if (before) before.x = Number.NaN;
   }
 
   /**

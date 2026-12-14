@@ -1,17 +1,26 @@
 // What a house has at its street (#305): a mailbox at the property line, wheelie bins against the wall facing the
 // street, a shared mailbox stand in the outskirts, and a street cabinet in the verge now and then. Pure: no three.js.
 // Artistic values, not a survey of Vrigstad. houses.ts works out which street each house fronts.
-import { ROAD_WIDTH_M, RoadClass } from '../data';
-import { pointAtArc } from '../polyline';
-import { hash01 } from '../random';
+import {
+  doorRoll,
+  type FrontDoor,
+  frontDoor,
+  hasHouseTrim,
+  nearestStreetPoint,
+  STOOP_W_M,
+} from '#world/building-doors';
+import { forEachBuilding } from '#world/buildings';
+import { ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { pointAtArc } from '#world/polyline';
+import { hash01 } from '#world/random';
 import { FURNITURE, type FurnitureModelId } from './definitions';
 import { type HouseFront, houseFronts } from './houses';
 import { byOrder, type Candidate, heading, jitterRad, type Placer } from './placer';
 
 /** the property line, where the mailbox stands: this far past a sidewalk's outer edge (m) */
-const HOUSE_PAST_SIDEWALK_M = 0.3;
+export const HOUSE_PAST_SIDEWALK_M = 0.3;
 /** ... or, without a sidewalk, this far past the carriageway's edge (m) */
-const HOUSE_LINE_M = 1.4;
+export const HOUSE_LINE_M = 1.4;
 /** without a mapped driveway, the mailbox stands this far along the street from the point opposite the house (m) */
 const HOUSE_SPLIT_M = 1.2;
 /** a driveway opening this close along the street to a house's front is that house's (m) */
@@ -33,6 +42,8 @@ const SECOND_BIN_SHARE = 0.6;
  * WHEELIE_JITTER_RAD either way, need about 0.87 m, or the placer turns the second one down
  */
 const BIN_GAP_M = 0.9;
+/** a wheelie bin's middle keeps this far from the front door's middle: half the stoop and half the bin, and a hand's width (m) */
+const BIN_DOOR_CLEAR_M = STOOP_W_M / 2 + FURNITURE['wheelie-bin'].widthM / 2 + 0.1;
 /** a wheelie bin turns at most this much either way from facing the street (rad) */
 const WHEELIE_JITTER_RAD = (10 * Math.PI) / 180;
 /** a street cabinet after every this many houses along a street, from MIN to MIN + SPREAD - 1, by hash */
@@ -122,20 +133,30 @@ function mailbox(placer: Placer, f: HouseFront, origin: 'house' | 'outer'): Cand
   return c && { ...c, modelId: pickByHash(MAILBOX_MODELS, c.id, 'colour') };
 }
 
-/** Where along `wall` each of `count` bins stands, `startM` from its nearest point and on; past an end, the other way. */
-function binSpots(wall: Wall, alongSign: -1 | 1, startM: number, count: number) {
+/**
+ * Where along `wall` each of `count` bins stands, `startM` from its nearest point and on; past an end, the other way.
+ * A spot in front of the house's `door` is passed over for the next one along the wall, or else the bin is left out.
+ */
+function binSpots(wall: Wall, alongSign: -1 | 1, startM: number, count: number, door: FrontDoor | null) {
   const spots: number[] = [];
+  const fits = (u: number) => u >= BIN_WALL_END_M && u <= wall.len - BIN_WALL_END_M;
+  const clearOfDoor = (u: number) =>
+    !door || Math.hypot(wall.ax + wall.tx * u - door.x, wall.az + wall.tz * u - door.z) >= BIN_DOOR_CLEAR_M;
   for (let k = 0; k < count; k++) {
-    const offsetM = startM + k * BIN_GAP_M;
-    const fits = (u: number) => u >= BIN_WALL_END_M && u <= wall.len - BIN_WALL_END_M;
-    const u = [wall.u + alongSign * offsetM, wall.u - alongSign * offsetM].find(fits);
-    if (u !== undefined && !spots.includes(u)) spots.push(u);
+    // the bin's own spot first; the door's clearance moves it on by a bin's width at a time
+    for (let shiftM = 0; shiftM <= wall.len; shiftM += BIN_GAP_M) {
+      const offsetM = startM + k * BIN_GAP_M + shiftM;
+      const u = [wall.u + alongSign * offsetM, wall.u - alongSign * offsetM].find(u => fits(u) && clearOfDoor(u));
+      if (u === undefined || spots.includes(u)) continue;
+      spots.push(u);
+      break;
+    }
   }
   return spots;
 }
 
 /** A house's wheelie bins, back to the wall that faces the street; they go out to the kerb only on collection day. */
-function binsAt(f: HouseFront, wall: Wall): Candidate[] {
+function binsAt(f: HouseFront, wall: Wall, door: FrontDoor | null): Candidate[] {
   const { widthM, depthM, carriagewayClearanceM } = FURNITURE['wheelie-bin'];
   const count = hash01(f.key, 'bins') < SECOND_BIN_SHARE ? 2 : 1;
   const alongSign = hash01(f.key, 'bin side') < 0.5 ? -1 : 1;
@@ -144,7 +165,7 @@ function binsAt(f: HouseFront, wall: Wall): Candidate[] {
     ? Math.max(BIN_ALONG_WALL_M, DRIVEWAY_HALF_M + carriagewayClearanceM + widthM / 2 + BIN_DRIVEWAY_SPARE_M)
     : BIN_ALONG_WALL_M;
   const standOffM = BIN_WALL_GAP_M + depthM / 2;
-  return binSpots(wall, alongSign, startM, count).map((u, k) => {
+  return binSpots(wall, alongSign, startM, count, door).map((u, k) => {
     const id = `gen:wheelie-bin:${f.key}:${k}`;
     return {
       id,
@@ -162,12 +183,28 @@ function binsAt(f: HouseFront, wall: Wall): Candidate[] {
   });
 }
 
+/** The front door of each house that has one, by its outline: the game draws them where world/building-doors.ts puts them. */
+function frontDoors({ data, input }: Placer) {
+  const doors = new Map<readonly number[], FrontDoor>();
+  forEachBuilding(data, input.heightfield, shape => {
+    if (!hasHouseTrim(shape)) return;
+    const door = frontDoor(
+      shape,
+      nearestStreetPoint(data, input.roads, shape.centre.x, shape.centre.z),
+      doorRoll(shape),
+    );
+    if (door) doors.set(shape.building.p, door);
+  });
+  return doors;
+}
+
 /** Every house's wheelie bins, against the wall nearest its front on the street. */
 function wheelieBins(placer: Placer, fronts: readonly HouseFront[]) {
+  const doors = frontDoors(placer);
   return fronts.flatMap(f => {
     const at = pointAtArc(placer.input.roads.lines[f.ri].p, placer.arcLengthsByRoad[f.ri], f.alongM);
     const wall = nearestWall(f.outline, at.x, at.z);
-    return wall ? binsAt(f, wall) : [];
+    return wall ? binsAt(f, wall, doors.get(f.outline) ?? null) : [];
   });
 }
 

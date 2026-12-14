@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { confettiCount } from '../../../src/game/confetti';
-import { TRISS_PLAN } from '../../../src/game/economy';
+import { confettiCount } from '#game/confetti';
+import { TRISS_PLAN } from '#game/economy';
 
 describe('confetti count', () => {
   it('gives a ticket back 40 pieces, and the 10 000 kr win about 300', () => {

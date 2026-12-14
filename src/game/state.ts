@@ -1,18 +1,20 @@
 // The game's shared state, as plain data that modules read and write (#294): what used to be module-level lets in src/game/main.ts.
 // Two objects, so #49 can split them: GameState is the game itself, ViewState only how you look at it (the camera).
 import type { Car } from './cars';
+import { type Inventory, newInventory } from './sim/inventory';
 
 export interface GameState {
   started: boolean; // Start was pressed
   paused: boolean; // the pause menu is open: the frames draw, nothing moves
-  clockS: number; // s since the page loaded, for hit cool-downs
+  clockS: number; // the game's time (s): the fixed steps run since the page loaded, so it stops while paused. For cool-downs and timers
   inCar: boolean;
   pcar: Car | null; // the car you drive, while inCar
+  lastCar: Car | null; // the car you last got out of: kept where it stands, however far you go (#70)
   jumpQ: boolean; // set by a fresh Space / Jump press on foot, used up by the next frame: a held key (braking, then getting out) never jumps, a tap between frames isn't lost
   stolen: number; // cars stolen, each counted the first time you take it
   ramCool: number; // s until ramming a police car can give another star
   titleCardT: number; // s the title card (Gripen!, Däckad!) stays up
-  treats: number; // cat treats in your pockets
+  inventory: Inventory; // what you own and hold: cat treats, so far (src/game/sim/inventory.ts)
 }
 
 export const newGameState = (): GameState => ({
@@ -21,11 +23,12 @@ export const newGameState = (): GameState => ({
   clockS: 0,
   inCar: false,
   pcar: null,
+  lastCar: null,
   jumpQ: false,
   stolen: 0,
   ramCool: 0,
   titleCardT: 0,
-  treats: 0,
+  inventory: newInventory(),
 });
 
 export interface ViewState {

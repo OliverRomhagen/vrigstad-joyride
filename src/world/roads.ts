@@ -1,4 +1,4 @@
-import { ROAD_WIDTH_M, RoadClass, Surface, surfaceOf, type WorldData } from './data';
+import { type OneWay, ROAD_WIDTH_M, RoadClass, Surface, surfaceOf, type WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { segmentDistance } from './polygon';
 
@@ -10,6 +10,8 @@ export interface RoadLine {
   n: string;
   /** surface=*, when mapped: read it through surfaceOf (#399) */
   sf?: Surface;
+  /** one-way for vehicles, walkers go both ways; absent when vehicles do too */
+  ow?: OneWay;
 }
 
 export interface NearestRoad {
@@ -88,7 +90,10 @@ export class RoadNetwork {
     this.lines = data.r.map(r => {
       const p: Point[] = [];
       for (let i = 0; i < r.p.length; i += 2) p.push([r.p[i], r.p[i + 1]]);
-      return r.sf ? { p, c: r.c, n: r.n, sf: r.sf } : { p, c: r.c, n: r.n };
+      const line: RoadLine = { p, c: r.c, n: r.n };
+      if (r.sf) line.sf = r.sf;
+      if (r.ow) line.ow = r.ow;
+      return line;
     });
 
     this.lines.forEach((r, ri) => {
@@ -166,6 +171,15 @@ export class RoadNetwork {
         if (list)
           for (let i = 0; i < list.length; i += 5) visit(list[i], list[i + 1], list[i + 2], list[i + 3], list[i + 4]);
       }
+  }
+
+  /**
+   * What the ground at (x, z) is laid with: the surface of the road it is on (surfaceOf), or, off every road, the open
+   * ground, which in Vrigstad is grass.
+   */
+  surfaceAt(x: number, z: number): Surface {
+    const near = this.nearestRoad(x, z);
+    return near.ri >= 0 && near.d <= 0 ? surfaceOf(this.lines[near.ri]) : Surface.GRASS;
   }
 
   /** A bridge deck, or terrain plus the highest road ribbon at (x, z), eased out over the metre past its edge so nothing snaps at the kerb. */

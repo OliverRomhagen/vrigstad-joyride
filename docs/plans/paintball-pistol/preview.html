@@ -1,0 +1,724 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickadoll draft</title>
+<style>
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #dfe7ea;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+/* the menu: a tree of the models, down the left side; its kinds start folded on a narrow window */
+.menu {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  max-height: calc(100% - 24px);
+  width: 216px;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 12px;
+  color: #2f363c;
+  background: rgb(255 255 255 / 0.55);
+  font:
+    14px / 1.2 system-ui,
+    sans-serif;
+}
+.menu summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu > details > summary {
+  font-weight: 600;
+}
+.menu svg {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+.menu details[open] > summary > svg {
+  rotate: 90deg;
+}
+.menu details details {
+  margin-left: 12px;
+}
+.menu a {
+  display: block;
+  margin-left: 12px;
+  padding: 7px 8px 7px 24px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.menu a[aria-current] {
+  background: #2f363c;
+  color: #fff;
+}
+@media (hover: hover) {
+  .menu summary:hover,
+  .menu a:not([aria-current]):hover {
+    background: rgb(47 54 60 / 0.08);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menu svg {
+    transition: rotate 0.15s;
+  }
+}
+/* the workshop's panel: a choice per slot, the default builds, and the gun's card */
+.workshop {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  max-height: calc(100% - 24px);
+  width: 248px;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: #2f363c;
+  background: rgb(255 255 255 / 0.62);
+  font:
+    13px / 1.3 system-ui,
+    sans-serif;
+}
+.workshop[hidden] {
+  display: none;
+}
+.workshop label {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.workshop select {
+  font: inherit;
+  min-width: 0;
+}
+.workshop ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+.workshop code {
+  display: block;
+  padding: 6px;
+  border-radius: 6px;
+  background: rgb(47 54 60 / 0.08);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 699px) {
+  .workshop {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    max-height: 45%;
+  }
+  .menu {
+    right: 12px;
+    width: auto;
+  }
+}
+/* a pulled-apart build's labels, one beside each piece; JavaScript places them, as they follow the 3D scene */
+.part-labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font:
+    12px / 1.2 system-ui,
+    sans-serif;
+}
+.part-labels span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+  color: #2f363c;
+  background: rgb(255 255 255 / 0.7);
+}
+.part-labels b {
+  font-weight: 600;
+}
+.shot-switch[hidden] {
+  display: none;
+}
+.shot-switch {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: #2f363c;
+  background: rgb(255 255 255 / 0.55);
+  font:
+    13px / 1.2 system-ui,
+    sans-serif;
+}
+</style>
+<!-- A turntable for the gun model's drafts, drawn roughly as the game draws them (toon bands, ink lines).
+     Serve it with `npx vite --config docs/plans/paintball-pistol/vite.config.mjs` and open this file's path.
+     The menu is a tree: a kind, then the guns' makers with their default builds, and the sketches.
+     The workshop (?model=w) builds a gun from a part per slot,
+     ?build=body:kiosken,barrel:long,… picks them (workshop.ts), and ?explode=on shows the build pulled apart. Picking one swaps the model in place, without loading the page again. ?model=s2 picks a draft (the ids are DRAFTS' in pickadoll-model.ts), ?yaw=40&pitch=15 holds one view, ?hand=off hides the arm, ?dist=0.7 sets the camera's distance (m). -->
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { toonGradient } from '/src/game/render/toon-style.ts';
+import { col, LEGACY_LIGHT, srgb } from '/src/world/three-legacy.ts';
+import { shotEffectFor, TICK_EFFECTS } from './comic-fx.ts';
+import { draftModel } from './pickadoll-model.ts';
+import { APART_M, buildFrom, buildText, buildWeapon, DEFAULT_BUILDS, pullApart, SLOTS } from './workshop.ts';
+
+const q = new URLSearchParams(location.search);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = srgb('#dfe7ea');
+const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
+const sun = new THREE.DirectionalLight(0xffffff, 0.75 * LEGACY_LIGHT);
+sun.position.set(-1.5, 3, 2);
+scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.3 * LEGACY_LIGHT));
+
+const gradientMap = toonGradient();
+const ink = new THREE.LineBasicMaterial({ color: col(0x10151c), transparent: true, opacity: 0.67 });
+// One toon material for each look, kept for every model after: a new one for each rebuild would be disposed with the
+// old model, and three.js would compile the shader again on the next frame, a hitch of about 20 ms at every change.
+const toonLooks = new Map();
+const toon = m => {
+  if (!m.isMesh) return;
+  const old = m.material,
+    look = [old.vertexColors, old.color?.toArray(), old.transparent, old.opacity, old.depthWrite].join();
+  if (!toonLooks.has(look)) {
+    const material = new THREE.MeshToonMaterial({
+      gradientMap,
+      vertexColors: old.vertexColors,
+      color: old.color,
+      transparent: old.transparent,
+      opacity: old.opacity,
+      depthWrite: old.depthWrite,
+    });
+    material.userData.kept = true;
+    toonLooks.set(look, material);
+  }
+  m.material = toonLooks.get(look);
+  if (!old.transparent) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 34), ink));
+};
+// The menu's tree: a branch has a name and what is under it, a leaf a name and the `?model=` it opens, and for one of
+// the workshop's default builds, the build. The kinds are the ones a workbench for every model would have (#863); the
+// weapons have drafts so far. The guns are the workshop's default builds, under their makers (#1056); the hand-made
+// models they grew from are kept as sketches, to follow the process. Melee and thrown weapons aren't paintball guns,
+// so they stay hand-made.
+const WORKSHOP = 'w';
+const tiers = ids => ids.map((id, i) => ({ name: `Tier ${i + 1}`, id }));
+// each maker's default builds, named as the workshop names the bodies
+const byMaker = Object.entries(SLOTS.body.parts)
+  .map(([body, maker]) => ({
+    name: maker,
+    under: Object.entries(DEFAULT_BUILDS)
+      .filter(([, defaults]) => defaults.body === body)
+      .map(([name]) => ({ name, id: WORKSHOP, build: name })),
+  }))
+  .filter(maker => maker.under.length);
+const MENU = [
+  {
+    name: 'Weapons',
+    under: [
+      ...byMaker,
+      {
+        name: 'Melee',
+        under: [
+          { name: 'Shovel', under: tiers(['m1', 'm2', 'm3']) },
+          {
+            name: 'Garage (Raggarna)',
+            under: [
+              { name: 'Däckjärnet', id: 'tj' },
+              { name: 'Hjulkorset', id: 'hk' },
+              { name: 'Domkraften', id: 'dk' },
+              { name: 'Kammen', id: 'km' },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'Thrown',
+        under: [
+          {
+            name: 'Fotanglar',
+            under: [
+              { name: 'One', id: 'f1' },
+              { name: 'On the road', id: 'f7' },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'Sketches',
+        under: [
+          {
+            name: 'Ranged',
+            under: [
+              { name: 'Pistol', under: [...tiers(['1', '2', '3']), { name: 'Trisspuffran', id: '4' }] },
+              { name: 'Rifle', under: [...tiers(['r1', 'r2', 'r3']), { name: 'Guldärtpuffran', id: 'gp' }] },
+              { name: 'Sprayer', under: tiers(['s1', 's2', 's3']) },
+              { name: 'Crossbow', under: [{ name: 'Gamla Bettan', id: 'g' }] },
+              { name: 'Revolver', under: [{ name: 'Rock-Rullen, Freddie’s', id: 'rr' }] },
+              { name: 'Minigun', under: [{ name: 'Minigun', id: 'mg' }] },
+            ],
+          },
+          {
+            name: 'Dans',
+            under: [
+              { name: 'Dunken', under: tiers(['d1', 'd2', 'd3']) },
+              { name: 'Kassettbandaren', id: 'k' },
+              { name: 'Ljuva åren', id: 'j' },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+];
+// a leaf's own key, for its link: a draft's id, or the default build it starts
+const keyOf = node => (node.build ? `build:${node.build}` : node.id);
+const FIRST_ID = WORKSHOP;
+// an id the menu doesn't list, such as a typo, opens the workshop with the address's build, so the menu marks the one
+// shown
+const leafIds = node => (node.under ? node.under.flatMap(leafIds) : [node.id]);
+const DRAFT_IDS = new Set(MENU.flatMap(leafIds));
+const draftId = id => (DRAFT_IDS.has(id) ? id : FIRST_ID);
+const stage = new THREE.Group();
+if (q.get('hand') !== 'off') {
+  // the player's arm, as the game builds it: a 0.14 x 0.6 x 0.16 m box, here held straight out, its hand round the grip
+  const part = (lengthM, z, colour) => {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.16, lengthM),
+      new THREE.MeshLambertMaterial({ color: col(colour) }),
+    );
+    mesh.position.set(0, -0.045, z);
+    return mesh;
+  };
+  stage.add(part(0.5, 0.36, '#3c6ea8'), part(0.1, 0.06, '#e2b796'));
+}
+stage.traverse(toon);
+scene.add(stage);
+
+// an angle that isn't a number falls back to the turntable's own
+const angle = (key, fallback) => {
+    const v = Number(q.get(key) ?? fallback);
+    return Number.isFinite(v) ? v : fallback;
+  },
+  yaw = THREE.MathUtils.degToRad(angle('yaw', 55)),
+  pitch = THREE.MathUtils.degToRad(angle('pitch', 12));
+camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.autoRotate = !q.has('yaw') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+controls.autoRotateSpeed = 1.5;
+controls.addEventListener('start', () => (controls.autoRotate = false));
+
+const links = new Map(); // each link in the menu, by keyOf: a sketch by its id, a default build as build:<name>
+const _seenFrom = new THREE.Vector3(),
+  _bounds = new THREE.Box3(),
+  _size = new THREE.Vector3();
+let shown = null; // the model on the turntable
+// where the camera looks and from how far, for the model together and, for a build, pulled apart
+const framings = [
+  { target: new THREE.Vector3(), dist: 0 },
+  { target: new THREE.Vector3(), dist: 0 },
+];
+// the shown model's middle, and a distance that fits it: a long magazine makes a draft much bigger
+function frameOf(framing) {
+  _bounds.setFromObject(shown).getCenter(framing.target);
+  framing.dist = Number(q.get('dist')) || Math.max(1.15, _bounds.getSize(_size).length() * 2.4);
+}
+// the camera keeps the side it looks from, and moves `amount` of the way from the first framing to the second
+function placeCamera(amount) {
+  const [from, to] = framings;
+  _seenFrom.copy(camera.position).sub(controls.target).normalize();
+  controls.target.lerpVectors(from.target, to.target, amount);
+  camera.position
+    .copy(_seenFrom)
+    .multiplyScalar(THREE.MathUtils.lerp(from.dist, to.dist, amount))
+    .add(controls.target);
+}
+// moves the camera `by` of the way from the first framing to the second, from wherever the person has put it
+const _shift = new THREE.Vector3();
+function shiftCamera(by) {
+  const [from, to] = framings;
+  _shift.subVectors(to.target, from.target).multiplyScalar(by);
+  controls.target.add(_shift);
+  _seenFrom.copy(camera.position).sub(controls.target).add(_shift);
+  const dist = Math.max(0.05, _seenFrom.length() + (to.dist - from.dist) * by);
+  camera.position.copy(controls.target).addScaledVector(_seenFrom.normalize(), dist);
+}
+// the shot: rays, a puff and a word out of the muzzle (comic-fx.ts); on unless ?shot=off, and switched on the page
+let shooting = q.get('shot') !== 'off',
+  shot = null,
+  currentId = null; // the draft on the turntable, to show again when the shot is switched
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Puts a draft on the turntable in the place of the one there, without loading the page again, and frames it; with
+// `keepCamera`, as for a changed part, the camera stays where the person put it. With `reveal`, as when the person
+// goes to a model from the menu or with back and forward, the menu's branches around it open; otherwise the menu stays
+// as the person (or a narrow window) left it.
+function show(id, { keepCamera = false, reveal = false } = {}) {
+  currentId = id;
+  if (shown) {
+    stage.remove(shown);
+    // the ink lines share one material, and the toon materials are kept for the next model
+    shown.traverse(part => {
+      if (part.userData.shared) return; // the shot's rays and stickers are comic-fx's cache, kept for the next one
+      part.geometry?.dispose();
+      if (part.isMesh && !part.material.userData.kept) part.material.dispose();
+    });
+  }
+  const building = id === WORKSHOP;
+  workshop.hidden = !building;
+  // a build has no shot yet, so its switch would do nothing
+  shotLabel.hidden = building;
+  shown = building ? buildShown() : draftModel(id).model;
+  partLabels.hidden = !building;
+  // a draft has no pieces, and the last build's labels would hold on to its removed model
+  if (!building) {
+    labelled = [];
+    partLabels.replaceChildren();
+  }
+  shown.traverse(toon);
+  // after the toon look, which would otherwise make the shot's flat rays and stickers lit and inked
+  shot = shooting && !building ? shotEffectFor(id, shown) : null;
+  stage.add(shown);
+  // a build is framed both together and apart, and the camera moves between the two as it comes apart
+  if (building) pullApart(shown, 0);
+  frameOf(framings[0]);
+  if (building) {
+    pullApart(shown, 1);
+    frameOf(framings[1]);
+    pullApart(shown, eased(apart));
+  }
+  if (!keepCamera) placeCamera(building ? eased(apart) : 0);
+  // after the framing, so the shot's rays don't count towards the gun's size
+  if (shot) shown.add(shot);
+  const shownKey = currentKey(id);
+  for (const [key, link] of links) {
+    if (key === shownKey) {
+      link.setAttribute('aria-current', 'page');
+      // the branches around it open, so what is marked can be seen
+      if (reveal)
+        for (let branch = link.closest('details'); branch; branch = branch.parentElement.closest('details'))
+          branch.open = true;
+    } else link.removeAttribute('aria-current');
+  }
+  window.__drawn = false;
+}
+
+// ---------- the workshop: a choice per slot, any part with any other ----------
+let build = buildFrom(q.get('build'));
+// the menu's key for what is shown: a draft's id, or a default build left as it is; a build of your own has no entry, so
+// the menu marks nothing for it
+function currentKey(id) {
+  if (id !== WORKSHOP) return id;
+  const text = buildText(build),
+    name = Object.keys(DEFAULT_BUILDS).find(n => buildText(DEFAULT_BUILDS[n]) === text);
+  return name ? `build:${name}` : WORKSHOP;
+}
+// puts a build on the workshop's panel, without building it
+function applyBuild(next) {
+  build = { ...next };
+  for (const [slot, select] of selects) select.value = build[slot];
+  gold.checked = build.gold;
+}
+const workshop = document.createElement('aside');
+workshop.className = 'workshop';
+workshop.hidden = true;
+const card = document.createElement('div');
+// builds the chosen parts, and writes the gun's characteristics on its card
+function buildShown() {
+  const built = buildWeapon(build),
+    list = document.createElement('ul'),
+    line = document.createElement('code');
+  list.append(
+    ...built.lines.map(text => {
+      const item = document.createElement('li');
+      item.textContent = text;
+      return item;
+    }),
+  );
+  line.textContent = built.recipe;
+  card.replaceChildren(list, line);
+  labelPieces(built.model);
+  return built.model;
+}
+
+// ---------- pulled apart: each slot's piece out along its own direction, with its slot and part beside it ----------
+// `apart` runs from 0 (together) to 1 (apart) at a steady rate, and the pieces move by its eased value. Going back
+// together is quicker than coming apart; with less motion asked for, it jumps.
+const APART_S = 0.4,
+  TOGETHER_S = 0.25,
+  LABEL_GAP_M = 0.006, // past a piece's edge, where its label starts
+  LABEL_GAP_PX = 6, // and on the screen
+  EDGE_PX = 8; // the least room between a label and the window's edge
+const clampTo = (px, most) => Math.min(Math.max(px, EDGE_PX), most - EDGE_PX);
+let apartWanted = q.get('explode') === 'on',
+  apart = apartWanted ? 1 : 0,
+  lastFrameS = performance.now() / 1000;
+const eased = t => t * t * (3 - 2 * t);
+const partLabels = document.createElement('div');
+partLabels.className = 'part-labels';
+partLabels.hidden = true;
+document.body.append(partLabels);
+// each label and the point it sits at, in its piece's own space: the piece's edge on the side it moves out to, or
+// under the body, which stays put
+let labelled = [];
+const _box = new THREE.Box3(),
+  _centre = new THREE.Vector3(),
+  _half = new THREE.Vector3(),
+  _out = new THREE.Vector3(),
+  _at = new THREE.Vector3();
+function labelPieces(model) {
+  labelled = model.children.map(piece => {
+    const label = document.createElement('span'),
+      slot = SLOTS[piece.name],
+      title = document.createElement('b');
+    title.textContent = slot.name;
+    label.append(title, `: ${slot.parts[build[piece.name]]}`);
+    _box.setFromObject(piece).getCenter(_centre);
+    _box.getSize(_half).multiplyScalar(0.5);
+    _out.fromArray(APART_M[piece.name]);
+    if (_out.lengthSq() === 0) _out.set(0, -1, 0);
+    _out.normalize();
+    const reach = Math.abs(_out.x) * _half.x + Math.abs(_out.y) * _half.y + Math.abs(_out.z) * _half.z + LABEL_GAP_M;
+    return { piece, label, centre: _centre.clone(), at: _centre.clone().addScaledVector(_out, reach) };
+  });
+  partLabels.replaceChildren(...labelled.map(l => l.label));
+}
+// once a frame: the pieces' spread, and each label where its piece is now on the screen
+// before the camera's update, so the pieces and the camera move in the same frame
+function stepApart() {
+  const nowS = performance.now() / 1000,
+    dt = Math.min(0.1, nowS - lastFrameS);
+  lastFrameS = nowS;
+  const target = apartWanted ? 1 : 0;
+  if (apart !== target) {
+    const previous = apart;
+    apart = calm ? target : apartWanted ? Math.min(1, apart + dt / APART_S) : Math.max(0, apart - dt / TOGETHER_S);
+    if (shown && currentId === WORKSHOP) {
+      const before = eased(previous);
+      pullApart(shown, eased(apart));
+      shiftCamera(eased(apart) - before);
+    }
+  }
+}
+// after every matrix is up to date, so each label sits where its piece is drawn
+function placeLabels() {
+  if (partLabels.hidden) return;
+  // the labels come in over the last part of the spread, and go first on the way back
+  partLabels.style.opacity = String(Math.max(0, (apart - 0.6) / 0.4));
+  if (apart === 0) return;
+  const w = innerWidth,
+    h = innerHeight;
+  // each label sits just past its point, on the side away from its piece's middle on the screen, so it covers none of
+  // it, and inside the window
+  for (const l of labelled) {
+    const { piece, label, centre, at } = l;
+    // measured once it's shown, as a hidden label has no size
+    if (!l.width) [l.width, l.height] = [label.offsetWidth, label.offsetHeight];
+    _at.copy(at).applyMatrix4(piece.matrixWorld).project(camera);
+    _centre.copy(centre).applyMatrix4(piece.matrixWorld).project(camera);
+    const x = ((_at.x + 1) / 2) * w,
+      y = ((1 - _at.y) / 2) * h;
+    let dx = (_at.x - _centre.x) * w,
+      dy = (_centre.y - _at.y) * h;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) [dx, dy] = [0, 1];
+    else [dx, dy] = [dx / length, dy / length];
+    const left = x + dx * LABEL_GAP_PX + ((dx - 1) / 2) * l.width,
+      top = y + dy * LABEL_GAP_PX + ((dy - 1) / 2) * l.height;
+    label.style.transform = `translate(${clampTo(left, w - l.width)}px, ${clampTo(top, h - l.height)}px)`;
+  }
+}
+const choice = (labelText, options, value, choose) => {
+  const label = document.createElement('label'),
+    select = document.createElement('select');
+  select.append(
+    ...Object.entries(options).map(([id, name]) => {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = name;
+      return option;
+    }),
+  );
+  select.value = value;
+  select.addEventListener('change', () => choose(select.value));
+  label.append(labelText, select);
+  return { label, select };
+};
+const selects = new Map(); // each slot's select, by its slot
+function rebuild(keepCamera = false) {
+  q.set('build', buildText(build));
+  history.replaceState(null, '', `?${q}`);
+  show(WORKSHOP, { keepCamera });
+}
+const presets = choice(
+  'Start from',
+  { '': 'A default build…', ...Object.fromEntries(Object.keys(DEFAULT_BUILDS).map(name => [name, name])) },
+  '',
+  name => {
+    if (!name) return;
+    applyBuild(DEFAULT_BUILDS[name]);
+    presets.select.value = '';
+    rebuild();
+  },
+);
+workshop.append(presets.label);
+for (const [slot, { name, parts }] of Object.entries(SLOTS)) {
+  const { label, select } = choice(name, parts, build[slot], part => {
+    build = { ...build, [slot]: part };
+    rebuild(true);
+  });
+  selects.set(slot, select);
+  workshop.append(label);
+}
+const goldLabel = document.createElement('label'),
+  gold = document.createElement('input');
+gold.type = 'checkbox';
+gold.checked = build.gold;
+gold.addEventListener('change', () => {
+  build = { ...build, gold: gold.checked };
+  rebuild(true);
+});
+goldLabel.append('Gold leaf (legendary)', gold);
+const apartLabel = document.createElement('label'),
+  apartBox = document.createElement('input');
+apartBox.type = 'checkbox';
+apartBox.checked = apartWanted;
+apartBox.addEventListener('change', () => {
+  apartWanted = apartBox.checked;
+  if (apartWanted) q.set('explode', 'on');
+  else q.delete('explode');
+  history.replaceState(null, '', `?${q}`);
+});
+apartLabel.append('Pull apart', apartBox);
+workshop.append(goldLabel, apartLabel, card);
+// the shot's switch, in a corner of its own, as the workshop panel shows only for a build
+const shotLabel = document.createElement('label'),
+  shotBox = document.createElement('input');
+shotLabel.className = 'shot-switch';
+shotBox.type = 'checkbox';
+shotBox.checked = shooting;
+shotBox.addEventListener('change', () => {
+  shooting = shotBox.checked;
+  if (shooting) q.delete('shot');
+  else q.set('shot', 'off');
+  history.replaceState(null, '', `?${q}`);
+  show(currentId);
+});
+shotLabel.append(shotBox, 'Shot effects');
+if (!q.has('yaw')) document.body.append(shotLabel);
+if (!q.has('yaw')) document.body.append(workshop);
+
+// Lucide's chevron-right, which turns to point down on an open branch
+const CHEVRON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+const firstId = draftId(q.get('model'));
+const firstKey = currentKey(firstId);
+const holds = node => (node.under ? node.under.some(holds) : keyOf(node) === firstKey);
+// a branch starts open when the model shown is somewhere under it
+function menuItem(node) {
+  if (node.under) {
+    const details = document.createElement('details'),
+      summary = document.createElement('summary');
+    summary.innerHTML = CHEVRON;
+    summary.append(node.name);
+    details.open = holds(node);
+    details.append(summary, ...node.under.map(menuItem));
+    return details;
+  }
+  const link = document.createElement('a'),
+    to = new URLSearchParams(q);
+  to.set('model', node.id);
+  if (node.build) to.set('build', buildText(DEFAULT_BUILDS[node.build]));
+  link.href = `?${to}`;
+  link.textContent = node.name;
+  // a plain click swaps the model in place; one that asks for a new tab or window is left to the browser
+  link.addEventListener('click', e => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (link.hasAttribute('aria-current')) return;
+    q.set('model', node.id);
+    if (node.build) {
+      applyBuild(DEFAULT_BUILDS[node.build]);
+      q.set('build', buildText(build));
+    }
+    history.pushState(null, '', `?${q}`);
+    show(node.id, { reveal: true });
+  });
+  links.set(keyOf(node), link);
+  return link;
+}
+// the kinds start shut on a narrow window, so the gun shows; the menu is left out of a held view, which is for a
+// picture
+const menu = document.createElement('nav');
+menu.className = 'menu';
+menu.append(...MENU.map(menuItem));
+if (!matchMedia('(min-width: 700px)').matches) for (const kind of menu.children) kind.open = false;
+if (!q.has('yaw')) document.body.append(menu);
+show(firstId);
+// the browser's back and forward buttons step through the models looked at
+addEventListener('popstate', () => {
+  // only the model and its build: the view's switches (shot effects, pull apart) stay as they are, and stay in the address
+  const back = new URLSearchParams(location.search);
+  for (const key of ['model', 'build']) {
+    if (back.has(key)) q.set(key, back.get(key));
+    else q.delete(key);
+  }
+  history.replaceState(null, '', `?${q}`);
+  const id = draftId(q.get('model'));
+  if (id === WORKSHOP) applyBuild(buildFrom(q.get('build')));
+  show(id, { reveal: true });
+});
+
+const fit = () => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  // a narrow window fits the gun's length, not its height
+  camera.fov = camera.aspect < 1 ? 30 / camera.aspect ** 0.8 : 30;
+  camera.updateProjectionMatrix();
+};
+addEventListener('resize', fit);
+fit();
+renderer.setAnimationLoop(() => {
+  stepApart();
+  controls.update();
+  camera.updateMatrixWorld();
+  stage.updateMatrixWorld();
+  placeLabels();
+  // with less motion asked for, the shot holds still, caught mid-way
+  shot?.userData[TICK_EFFECTS](calm ? 0.12 : performance.now() / 1000);
+  renderer.render(scene, camera);
+  window.__drawn = true;
+});
+</script>
