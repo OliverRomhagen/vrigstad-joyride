@@ -128,7 +128,8 @@ src/
     render/   three.js scene and the game's ground texture; syncs meshes
               from sim state each frame
     input/    keyboard, touch, gamepad ──► intents and commands
-    audio/    reacts to sim events
+    audio/    plays the sounds in sim/sounds/ as Web Audio: a one-shot in reply
+              to a sim event, a loop from sim state it reads each frame
     loop.ts   fixed-timestep sim, interpolated render
     store.svelte.ts   HUD state the UI reads
   ui/         Svelte components: HUD, intro, menus, touch controls

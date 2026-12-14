@@ -1,0 +1,71 @@
+// The voice budget (#580, docs/plans/audio.md): how many sounds may play at once, and which one gives way when a new
+// one asks to start. A rule over plain data, so it is tested without a browser; the audio player keeps the list of
+// what plays and does what this decides.
+import type { Mix } from './patch';
+
+/** How many voices may play at once: a first guess, to be measured on a phone with the engine (#580). */
+export const VOICE_BUDGET = { DESKTOP: 16, PHONE: 8 } as const;
+
+/** One playing sound, as the budget sees it. */
+export interface VoiceSlot {
+  /** which play this is: the player's own number for it */
+  readonly id: number;
+  /** the sound's id in the library */
+  readonly sound: string;
+  /** from the patch's mix, 1 to 9: a higher number is kept longer */
+  readonly priority: number;
+  /** metres from the listener; 0 for a flat sound */
+  readonly distanceM: number;
+  /** when it started, in seconds on the audio clock */
+  readonly startedS: number;
+}
+
+/** A sound asking to start. */
+export interface VoiceRequest {
+  sound: string;
+  mix: Pick<Mix, 'maxVoices' | 'cooldownS' | 'priority'>;
+  /** now, in seconds on the audio clock */
+  nowS: number;
+  /** when this sound last started, if it has */
+  lastStartedS?: number;
+  /** metres from the listener; 0, or left out, for a flat sound */
+  distanceM?: number;
+}
+
+/** Whether the sound may start, and the ids of the playing voices that stop to make room for it. */
+export interface Admission {
+  admitted: boolean;
+  stop: number[];
+}
+
+const REFUSED: Admission = { admitted: false, stop: [] };
+
+/**
+ * Decides whether a sound may start among `playing`, with room for `budget` voices in all:
+ * - inside its own cooldown it doesn't start;
+ * - with as many of its own playing as its mix allows, the oldest of them stops for it;
+ * - with the budget full, the voice with the lowest priority stops, the most distant first among equals, then the
+ *   oldest. The new sound counts among them: when it is the one that would go, it doesn't start, and nothing stops.
+ */
+export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budget: number): Admission {
+  const { sound, mix, nowS, lastStartedS, distanceM = 0 } = request;
+  if (budget < 1) return REFUSED;
+  if (lastStartedS !== undefined && nowS - lastStartedS < (mix.cooldownS ?? 0)) return REFUSED;
+
+  const stop: number[] = [];
+  const oldestFirst = (a: VoiceSlot, b: VoiceSlot) => a.startedS - b.startedS || a.id - b.id;
+  const own = playing.filter(v => v.sound === sound).sort(oldestFirst);
+  for (let i = 0; own.length - i >= mix.maxVoices; i++) stop.push(own[i].id);
+
+  const rest = playing.filter(v => !stop.includes(v.id));
+  // most ready to go first: the lowest priority, then the farthest away, then the oldest
+  rest.sort((a, b) => a.priority - b.priority || b.distanceM - a.distanceM || oldestFirst(a, b));
+  for (let i = 0; rest.length - i >= budget; i++) {
+    const victim = rest[i];
+    const newGoesFirst =
+      mix.priority < victim.priority || (mix.priority === victim.priority && distanceM > victim.distanceM);
+    if (newGoesFirst) return REFUSED;
+    stop.push(victim.id);
+  }
+  return { admitted: true, stop };
+}
