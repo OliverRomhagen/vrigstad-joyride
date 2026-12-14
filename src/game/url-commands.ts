@@ -7,9 +7,11 @@ import { LAB_EXPERIMENTS, withParam } from '#lab/flags';
 import { CLOUD_COVERS, CloudQuality, CloudsSetting } from '#world/clouds';
 import { DetailLevel } from '#world/mesh/tree-models';
 import { VegetationQuality } from '#world/mesh/vegetation-renderer';
+import { PlaceSetting } from './audio/place';
+import { SpaceSetting } from './audio/space';
 import { LightsMode } from './car-lamps';
 import { num } from './command-args';
-import { type Commands, UsageError } from './commands';
+import { type Commands, reloading, UsageError } from './commands';
 import { CycleSetting, clockTime, DAWN_H, DUSK_H, SunraysSetting } from './day-cycle';
 import { DebugView } from './debug-view';
 import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
@@ -78,6 +80,12 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
       help: 'tint by evidence, source or context, show coords, outline plots or record frame times (with dev)',
     },
     { key: 'vehicle', values: vehicleIds, help: 'the car parked at Torget' },
+    { key: 'space', values: Object.values(SpaceSetting), help: 'no sound coming back off the houses' },
+    {
+      key: 'place',
+      values: Object.values(PlaceSetting),
+      help: 'sounds the same in both ears, or placed as a head hears them',
+    },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
@@ -176,7 +184,7 @@ export function registerUrlCommand(commands: Pick<Commands, 'register'>, deps: U
       }
       if (!keysGiven.has(ParamKey.AT)) next = withParam(next, ParamKey.AT, deps.at());
       deps.reload(next);
-      return `Loading the page again with ${next || 'no parameters'}…`;
+      return reloading(`Loading the page again with ${next || 'no parameters'}…`);
     },
   });
 }

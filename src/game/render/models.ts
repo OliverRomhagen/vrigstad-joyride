@@ -1,6 +1,7 @@
 // The low-poly models: merged box and extruded geometry, the procedural cars and tractor, people, and the soft blob shadow under them.
 // Moved from src/game/main.ts (#177); main.ts hands these to the modules that build the cars, people, cats and places.
 import * as THREE from 'three';
+import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
@@ -8,7 +9,7 @@ import type { CarType } from '#game/sim/vehicle-spec';
 import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
-import { BOX_PERSON, BodyPartName, type Paint, paintedBoxes, partOf, SKIN } from './person-body';
+import { BOX_PERSON, BodyPartName, type Paint, paintedBoxes, partOf } from './person-body';
 
 /** One part of a model: a geometry and its sRGB colour; the colour attribute is left out when the parts have none. */
 type Part = [geometry: THREE.BufferGeometry, colour?: string];
@@ -49,11 +50,26 @@ const blobMat = new THREE.MeshBasicMaterial({
     polygonOffsetUnits: -6,
   }),
   blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+// a blob lies this far above what it's on (m), and is drawn after it
+const BLOB_Y_M = 0.06,
+  BLOB_ORDER = 3,
+  PERSON_BLOB_M = 0.9; // the blob under a person, this wide and long (m)
+/**
+ * The blob shadow's plane, material, height and draw order, and the size of a person's blob, for a crowd that draws
+ * everyone's blob as one instanced mesh (instanced-crowd.ts)
+ */
+export const blobParts = {
+  geometry: blobGeo,
+  material: blobMat,
+  y: BLOB_Y_M,
+  renderOrder: BLOB_ORDER,
+  personBlobM: PERSON_BLOB_M,
+};
 export function blob(parent: THREE.Object3D, w: number, l: number) {
   const m = new THREE.Mesh(blobGeo, blobMat);
   m.scale.set(w, 1, l);
-  m.position.y = 0.06;
-  m.renderOrder = 3;
+  m.position.y = BLOB_Y_M;
+  m.renderOrder = BLOB_ORDER;
   parent.add(m);
   return m;
 }
@@ -328,7 +344,6 @@ export const BAR_BLUE = col(0x2f6bff),
   BAR_RED = col(0xff3b30);
 export const barMat = new THREE.MeshBasicMaterial({ color: BAR_BLUE.clone() }),
   barGeo = new THREE.BoxGeometry(1.1, 0.16, 0.3);
-const DEFAULT_HAIR = '#5a4632';
 /** A box person (person-body.ts) in these clothes, with the legs apart to swing, and the arms too where `arms` asks. */
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
   // arms: separate meshes that swing from the shoulder (two more draw calls, so only the player has them)
@@ -352,7 +367,7 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
   b.castShadow = l.castShadow = r.castShadow = castsShadow;
   g.add(b, l, r);
   g.legs = [l, r];
-  g.blob = blob(g, 0.9, 0.9);
+  g.blob = blob(g, PERSON_BLOB_M, PERSON_BLOB_M);
   g.userData[INK_FLAG] = true; // inked in the toon style, like the cars and houses
   if (arms) {
     const ag = cached('arm' + shirt, () => boxGeo(paintedBoxes([armParts[0]], paint)));

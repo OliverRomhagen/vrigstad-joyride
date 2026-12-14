@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import type { Cat } from '#game/cats';
+import { CAT_TREAT, type Cat, CatState, treatsOf } from '#game/cats';
 import { brokeLine, KORV_KR, TREATS_KR } from '#game/economy';
 import { HP_MAX, KORV_HP } from '#game/health';
 import { KioskCatMenus, type KioskCatMenusDeps } from '#game/kiosk-cat-menus';
 import type { MenuItem } from '#game/pets';
+import { give, Items } from '#game/sim/inventory';
 import { newGameState } from '#game/state';
 
 // The menus with a stub plate: `open` holds the last menu opened, and `choose` picks from it.
 function menus(o: { hp?: number; treats?: number; kr?: number } = {}) {
   const calls: string[] = [];
   let open: { kind: string; items: MenuItem[]; pick: (k: string) => void; stay?: (() => boolean) | null } | null = null;
-  const game = { ...newGameState(), treats: o.treats ?? 0 },
+  const items = new Items();
+  items.register(CAT_TREAT);
+  const game = newGameState(),
     health = { hp: o.hp ?? 50, calm: 0, god: false },
     player = { x: 0, z: 0 },
     wallet = { kr: o.kr ?? 1000 };
+  give(items, game.inventory, CAT_TREAT.id, o.treats ?? 0);
+  const treats = () => treatsOf(game.inventory);
   const colony = {
     pet: () => true,
     adopt: () => void calls.push('adopt'),
@@ -24,6 +29,7 @@ function menus(o: { hp?: number; treats?: number; kr?: number } = {}) {
   };
   const g: KioskCatMenusDeps = {
     game,
+    items,
     player,
     colony,
     health,
@@ -37,11 +43,11 @@ function menus(o: { hp?: number; treats?: number; kr?: number } = {}) {
     nearPlace: () => null,
     showHeart: () => void calls.push('heart'),
     drawPets: () => {},
-    drawTreats: () => void calls.push('treats ' + game.treats),
+    drawTreats: () => void calls.push('treats ' + treats()),
     drawHealth: () => {},
   };
   const choose = (k: string) => open!.pick(k);
-  return { m: new KioskCatMenus(g), calls, game, health, player, wallet, menu: () => open, choose };
+  return { m: new KioskCatMenus(g), calls, game, treats, health, player, wallet, menu: () => open, choose };
 }
 
 describe('the kiosk', () => {
@@ -52,19 +58,20 @@ describe('the kiosk', () => {
     t.choose('treats');
     expect(t.wallet.kr).toBe(0);
     expect(t.health.hp).toBe(50 + KORV_HP);
-    expect(t.game.treats).toBe(3);
+    expect(t.treats()).toBe(3);
     t.choose('treats');
-    expect(t.game.treats).toBe(3);
+    expect(t.treats()).toBe(3);
     expect(t.calls.at(-1)).toBe('toast ' + brokeLine(TREATS_KR));
   });
 
   it('sells treats a bag at a time, up to what fits in your pockets', () => {
-    const t = menus({ treats: 7 });
+    const t = menus({ treats: 7, kr: 1000 });
     t.m.openKiosk();
     t.choose('treats');
-    expect(t.game.treats).toBe(9);
+    expect(t.treats()).toBe(9);
+    expect(t.wallet.kr).toBe(1000 - TREATS_KR); // a bag that doesn't all fit still costs a bag
     t.choose('treats');
-    expect(t.game.treats).toBe(9);
+    expect(t.treats()).toBe(9);
     expect(t.calls.at(-1)).toBe('toast ”Nämen, du har ju fickera fulla redan!”');
   });
 
@@ -88,7 +95,7 @@ describe('the kiosk', () => {
 });
 
 describe('the cat menus', () => {
-  const cat = (o: Partial<Cat> = {}) => ({ x: 1, z: 0, name: 'Misse', state: 'sit', owned: false, ...o }) as Cat;
+  const cat = (o: Partial<Cat> = {}) => ({ x: 1, z: 0, name: 'Misse', state: CatState.SIT, owned: false, ...o }) as Cat;
 
   it('asks whether a stray ready to adopt comes home with you', () => {
     const t = menus();
@@ -107,7 +114,7 @@ describe('the cat menus', () => {
     t.player.x = 9;
     expect(stay()).toBe(false);
     t.player.x = 0;
-    k.state = 'flee';
+    k.state = CatState.FLEE;
     expect(stay()).toBe(false);
   });
 
