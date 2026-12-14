@@ -4,15 +4,30 @@
 import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
 import {
+  DOOR_FRAME_TOP_M,
   DOOR_FRAME_W_M,
+  DOOR_H_M,
   DOOR_W_M,
-  doorAlong,
-  frontWall,
+  doorRoll,
+  frontDoor,
   nearestStreetPoint,
   STOOP_W_M,
   WINDOW_W_M,
 } from '#world/building-doors';
-import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '#world/buildings';
+import {
+  type BuildingShape,
+  groundWindowRows,
+  HOUSE_MAX_M2,
+  HOUSE_MIN_M2,
+  PLINTH_TOP_M,
+  type PointXZ,
+  STOREY_M,
+  TIMBER_MAX_M2,
+  WINDOW_H_M,
+  WINDOW_SILL_M,
+  WINDOW_TILE_M,
+  windowRun,
+} from '#world/buildings';
 import { ChunkMap } from '#world/chunks';
 import { Surface, type WorldBounds, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
@@ -26,7 +41,6 @@ import { TerrainMesh } from '#world/mesh/terrain';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterSurface } from '#world/mesh/water-surface';
 import { pointInPolygon as inPoly } from '#world/polygon';
-import { hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 import type { ShoreLayout } from '#world/shore';
 import type { StreetscapeLayout } from '#world/streetscape';
@@ -36,7 +50,7 @@ import type { WaterBodies } from '#world/water-shapes';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import { mergeGeo } from './models';
-import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-frames';
+import { WINDOW_GLASS, WindowFrames } from './window-frames';
 
 // ---------- terrain ----------
 const SKIRT_DEPTH_M = 1.5; // the skirt round the edge, and the far ground plane, sit this far below height 0
@@ -185,25 +199,19 @@ export function addBridges(scene: THREE.Scene, bridges: BridgeIndex, heightfield
 // toon style's lines (#413): a dark plinth and white corner boards standing out from the walls, eaves that run on past the
 // walls of gabled roofs, ending in a white fascia board, a white board under flat roofs, and a chimney on gabled roofs
 const WIN_W = WINDOW_TILE_M,
-  STOREY = 2.8; // window spacing and storey height (m)
-// the painted window (its width is WINDOW_W_M in world/building-doors.ts), which the 3D frames (render/window-frames.ts) are placed over: its frame's width, how far out
-// from the walls the skin it's painted on stands, its height and how high its sill is up a storey (m)
+  STOREY = STOREY_M; // window spacing and storey height (m)
+// the painted window (its width is WINDOW_W_M in world/building-doors.ts, its height and sill in world/buildings.ts), which
+// the 3D frames (render/window-frames.ts) are placed over: how far out from the walls the skin it's painted on stands (m)
 const WINDOW_SKIN_OUT_M = 0.04;
-export const WINDOW_H_M = 1.25,
-  WINDOW_SILL_M = 0.9;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
-  BOARD_SEAM_ALPHA = 0.28,
-  TIMBER_MAX_M2 = 450; // the same size that gives a house the big buildings' plaster colours
+  BOARD_SEAM_ALPHA = 0.28;
 /** how far the plinth stands out from a house's wall (m); the safehouse doors stand clear of it (render/places.ts) */
 export const PLINTH_OUT_M = 0.08;
 // front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop
-const DOOR_H_M = 2.1,
-  DOOR_FRAME_OUT_M = 0.045,
+const DOOR_FRAME_OUT_M = 0.045,
   DOOR_OUT_M = 0.065,
   STOOP_OUT_M = 0.5,
   DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
-/** how high the plinth's top stands over the highest ground under a house (m) */
-export const PLINTH_TOP_M = 0.45;
 const CORNER_OUT_M = 0.07,
   TOON_CORNER_OUT_M = 0.16, // the toon style's posts, as thick as they're wide, as in the art direction mocks
   EAVE_M = 0.35, // how far a gabled roof runs on past the walls
@@ -491,24 +499,16 @@ export function addBuildings(
       }
       const { building: b, area, ring, yAt, roofY, base, top, hi, winding: wind } = shape;
       const m = ring.length,
-        yb = hi + 0.2,
-        yt = top - 0.25,
-        rows = Math.max(1, Math.round((yt - yb) / STOREY));
+        { yb, yt, rows } = groundWindowRows(hi, top);
       // a wall's outward normal, from p to q
       const normal = (p: { x: number; z: number }, q: { x: number; z: number }): [number, number] => {
         const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
         return [(wind * (q.z - p.z)) / l, (-wind * (q.x - p.x)) / l];
       };
       const seamStarts = boarded(shape) ? boardStarts(ring) : null;
-      // the wall with the front door, and a roll for where on it and what colour, from where the house stands, not rnd()
-      const roll = hashInts(Math.round(shape.centre.x * 10), Math.round(shape.centre.z * 10)),
-        // a wall counts only where a door fits: tall enough under its eave, and a spot for it between the windows
-        doorFits = (i: number, len: number) =>
-          Math.min(yAt(ring[i]), yAt(ring[(i + 1) % m])) - (hi + PLINTH_TOP_M) > DOOR_H_M + 0.3 &&
-          doorAlong(len, windowRun(len, area > TIMBER_MAX_M2), roll) !== null,
-        front = roads
-          ? frontWall(ring, wind, nearestStreetPoint(D, roads, shape.centre.x, shape.centre.z), doorFits)
-          : -1;
+      // the front door (world/building-doors.ts, which the shop signs keep clear of), and a roll for its colour
+      const roll = doorRoll(shape),
+        door = roads ? frontDoor(shape, nearestStreetPoint(D, roads, shape.centre.x, shape.centre.z), roll) : null;
       for (let i = 0; i < m; i++) {
         const a = ring[i],
           d = ring[(i + 1) % m],
@@ -581,7 +581,7 @@ export function addBuildings(
         }
         face(emit, PLINTH, OUT, [p1x, base, p1z], [p2x, base, p2z], [p2x, py, p2z], [p1x, py, p1z]);
         face(emit, PLINTH, UP, [a.x, py, a.z], [d.x, py, d.z], [p2x, py, p2z], [p1x, py, p1z]);
-        const along = i === front ? doorAlong(len, run, roll) : null;
+        const along = door?.wall === i ? door.along : null;
         if (along !== null) {
           const at = (s: number, k: number, y: number): Corner => [a.x + ux * s + ox * k, y, a.z + uz * s + oz * k],
             wf = DOOR_FRAME_W_M / 2,
@@ -595,8 +595,8 @@ export function addBuildings(
             OUT,
             at(along - wf, DOOR_FRAME_OUT_M, py),
             at(along + wf, DOOR_FRAME_OUT_M, py),
-            at(along + wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + 0.15),
-            at(along - wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + 0.15),
+            at(along + wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + DOOR_FRAME_TOP_M),
+            at(along - wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + DOOR_FRAME_TOP_M),
           );
           face(
             emit,
