@@ -1,7 +1,14 @@
 // What a house has at its street (#305): a mailbox at the property line, wheelie bins against the wall facing the
 // street, a shared mailbox stand in the outskirts, and a street cabinet in the verge now and then. Pure: no three.js.
 // Artistic values, not a survey of Vrigstad. houses.ts works out which street each house fronts.
-import { type FrontDoor, frontDoor, nearestStreetPoint, STOOP_W_M } from '#world/building-doors';
+import {
+  doorRoll,
+  type FrontDoor,
+  frontDoor,
+  hasHouseTrim,
+  nearestStreetPoint,
+  STOOP_W_M,
+} from '#world/building-doors';
 import { forEachBuilding } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadClass } from '#world/data';
 import { pointAtArc } from '#world/polyline';
@@ -180,7 +187,12 @@ function binsAt(f: HouseFront, wall: Wall, door: FrontDoor | null): Candidate[] 
 function frontDoors({ data, input }: Placer) {
   const doors = new Map<readonly number[], FrontDoor>();
   forEachBuilding(data, input.heightfield, shape => {
-    const door = frontDoor(shape, nearestStreetPoint(data, input.roads, shape.centre.x, shape.centre.z));
+    if (!hasHouseTrim(shape)) return;
+    const door = frontDoor(
+      shape,
+      nearestStreetPoint(data, input.roads, shape.centre.x, shape.centre.z),
+      doorRoll(shape),
+    );
     if (door) doors.set(shape.building.p, door);
   });
   return doors;

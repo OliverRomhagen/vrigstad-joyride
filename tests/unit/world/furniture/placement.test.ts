@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { type FrontDoor, frontDoor, nearestStreetPoint, STOOP_W_M } from '#world/building-doors';
+import {
+  doorRoll,
+  type FrontDoor,
+  frontDoor,
+  hasHouseTrim,
+  nearestStreetPoint,
+  STOOP_W_M,
+} from '#world/building-doors';
 import { BuildingIndex, forEachBuilding } from '#world/buildings';
 import {
   type Building,
@@ -399,7 +406,8 @@ describe('placeFurniture: by the houses (#305)', () => {
     const heightfield = new Heightfield(data);
     const doors: FrontDoor[] = [];
     forEachBuilding(data, heightfield, shape => {
-      const door = frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z));
+      if (!hasHouseTrim(shape)) return;
+      const door = frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape));
       if (door) doors.push(door);
     });
     expect(doors.length).toBe(30); // every house has one, on its north wall
