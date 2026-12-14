@@ -10,6 +10,7 @@ import {
   DOOR_W_M,
   doorRoll,
   frontDoor,
+  hasHouseTrim,
   nearestStreetPoint,
   STOOP_W_M,
   WINDOW_W_M,
@@ -17,8 +18,6 @@ import {
 import {
   type BuildingShape,
   groundWindowRows,
-  HOUSE_MAX_M2,
-  HOUSE_MIN_M2,
   PLINTH_TOP_M,
   type PointXZ,
   STOREY_M,
@@ -414,8 +413,7 @@ export function addBuildings(
       return paint;
     };
     // not the church and its tower, not sheds or barns, not one drawn elsewhere
-    const trimmed = ({ building: b, area }: BuildingShape) =>
-      b.k !== 1 && area >= HOUSE_MIN_M2 && area <= HOUSE_MAX_M2 && !isSkipped(b.p);
+    const trimmed = (shape: BuildingShape) => hasHouseTrim(shape) && !isSkipped(shape.building.p);
     // a trimmed gabled house's walls stop at its soffit, which closes them under the eave, so the roof's edge along the
     // walls is shared only with the eave, in its own plane, and the toon style draws no line 0.35 m in from the fascia's
     const wallDrop = (shape: BuildingShape) => (shape.building.g && trimmed(shape) ? FASCIA_M : 0);
