@@ -14,9 +14,12 @@ export const LIT_SHARE = 0.3;
 /** lightLevel's dark at which the first windows light, and at which they are all lit */
 const ON_DARK = 0.1,
   FULL_DARK = 0.6;
-/** a lit window is warm, as an ordinary lamp's; this share are cooler, as a screen's */
+/**
+ * a lit window is warm, as an ordinary lamp's; this share are a paler, cooler white, as a screen's or a ceiling light's. Only a
+ * shade apart and as bright, so no window stands out from its street (#1391): a clear blue read as a window marking something.
+ */
 const WARM = col(0xffb866),
-  COOL = col(0xa9c8ff),
+  COOL = col(0xdcc8b0),
   COOL_SHARE = 0.15;
 /** the dimmest a lit window is, of its full colour: the windows differ a little from one another */
 const DIMMEST = 0.55;
