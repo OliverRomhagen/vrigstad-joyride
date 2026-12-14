@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import type { BoxPart } from '../../../src/game/box-part';
-import { boxGeo, mergeGeo, paintMat, personParts, SKIN } from '../../../src/game/render/models';
+import { boxGeo, mergeGeo, paintMat, personParts } from '../../../src/game/render/models';
+import { SKIN } from '../../../src/game/render/person-body';
 
 /** One kind of villager, with the colours each variant dresses them in. */
 interface Villager {
