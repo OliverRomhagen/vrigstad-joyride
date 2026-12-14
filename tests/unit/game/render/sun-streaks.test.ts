@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { type SunSource, SunStreaks, sunSource } from '../../../../src/game/render/sun-streaks';
+import { type SunSource, SunStreaks, sunSource } from '#game/render/sun-streaks';
 
 const TAN_V = Math.tan(THREE.MathUtils.degToRad(58) / 2); // the game camera's vertical field of view
 const at = (yawDeg: number, pitchDeg: number): SunSource => {
@@ -114,7 +114,7 @@ describe('SunStreaks', () => {
     expect(streaks.state()).toMatchObject({ streaks: false, disc: false, light: 0 });
   });
 
-  it('keeps the streaks hidden, and says so, once their quad is out of the scene (a failed ?lab=webgpu port)', () => {
+  it('keeps the streaks hidden, and says so, once their quad is out of the scene (a failed WebGPU port)', () => {
     const { cam, streaks } = make();
     cam.lookAt(10, 7, -20);
     streaks.quad.removeFromParent();

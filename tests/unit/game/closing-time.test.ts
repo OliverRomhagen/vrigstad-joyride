@@ -20,7 +20,7 @@ function closingTime() {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += DT) c.update(DT);
   };
-  return { said, at, run };
+  return { said, at, run, c };
 }
 
 describe('closing time', () => {
@@ -41,9 +41,13 @@ describe('closing time', () => {
     expect(t.said).toEqual([]);
   });
 
-  it('gets angrier every 12 s, then keeps to its furious lines', () => {
+  it('gets angrier every 12 s, every 6 s once he has lost his patience, then keeps to its furious lines', () => {
     const t = closingTime();
-    t.run(12 * 10);
+    t.run(36 + 1); // at 0, 12, 24 and 36 s
+    expect(t.said).toEqual(LEAVE_LINES.slice(0, 4));
+    t.run(18); // then at 42, 48 and 54 s: his count to three within a minute
+    expect(t.said).toEqual(LEAVE_LINES);
+    t.run(18);
     expect(t.said).toEqual([...LEAVE_LINES, ...LEAVE_LINES.slice(-3)]);
   });
 
@@ -55,6 +59,18 @@ describe('closing time', () => {
     t.at.canSpeak = true;
     t.run(1);
     expect(t.said).toEqual([LEAVE_LINES[2]]);
+  });
+
+  it('sends Bulten only once his count to three is said, not on a later line said in its place', () => {
+    const t = closingTime();
+    t.run(36 + 12 + 1); // his first six lines, at 0 to 48 s
+    expect(t.said).toEqual(LEAVE_LINES.slice(0, 6));
+    t.at.canSpeak = false; // something else is said while his count to three, and the line after, come due
+    t.run(12);
+    t.at.canSpeak = true;
+    t.run(DT);
+    expect(t.said.at(-1)).toBe(LEAVE_LINES[4]);
+    expect(t.c.sendsDog).toBe(false);
   });
 
   it('drops a line he never got to say when you leave the yard', () => {

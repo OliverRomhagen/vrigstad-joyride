@@ -1,10 +1,10 @@
 // Which context each road is in, for what furniture it gets, and where Torget is (#144). Pure: no three.js. The street
 // profile comes from the streetscape's classification (#187), so this doesn't classify streets a second time.
-import { RoadClass, RoadUse, type WorldData } from '../data';
-import { pointInPolygon, segmentDistance, signedPolygonArea, vertexCentre } from '../polygon';
-import { arcLengths, pointAtArc } from '../polyline';
-import type { Point, RoadLine } from '../roads';
-import type { StreetSides } from '../streetscape-rules';
+import { RoadClass, RoadUse, type WorldData } from '#world/data';
+import { pointInPolygon, segmentDistance, signedPolygonArea, vertexCentre } from '#world/polygon';
+import { arcLengths, pointAtArc } from '#world/polyline';
+import type { Point, RoadLine } from '#world/roads';
+import type { StreetSides } from '#world/streetscape-rules';
 import type { FurnitureContext } from './definitions';
 
 /** Torget is mapped as one pedestrian area, which tools/process.py writes as road pieces with this name */

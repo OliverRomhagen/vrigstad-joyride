@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '../../../../src/world/buildings';
+import {
+  doorRoll,
+  type FrontDoor,
+  frontDoor,
+  hasHouseTrim,
+  nearestStreetPoint,
+  STOOP_W_M,
+} from '#world/building-doors';
+import { BuildingIndex, forEachBuilding } from '#world/buildings';
 import {
   type Building,
   BuildingKind,
@@ -15,23 +23,23 @@ import {
   StreetParking,
   Surface,
   type WorldData,
-} from '../../../../src/world/data';
-import { placementFeet } from '../../../../src/world/furniture/bales';
-import { FURNITURE } from '../../../../src/world/furniture/definitions';
-import type { FurnitureOverride } from '../../../../src/world/furniture/overrides';
+} from '#world/data';
+import { placementFeet } from '#world/furniture/bales';
+import { FURNITURE } from '#world/furniture/definitions';
+import type { FurnitureOverride } from '#world/furniture/overrides';
 import {
   type FurnitureInput,
   type FurniturePlacement,
   lampEmitters,
   placeFurniture,
   TORGET_TARGETS,
-} from '../../../../src/world/furniture/placement';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { segmentDistance } from '../../../../src/world/polygon';
-import { RoadNetwork } from '../../../../src/world/roads';
-import { sidewalkCentreM } from '../../../../src/world/streetscape';
-import type { Profile, SideSpec, StreetSides } from '../../../../src/world/streetscape-rules';
-import { Water } from '../../../../src/world/water';
+} from '#world/furniture/placement';
+import { Heightfield } from '#world/heightfield';
+import { segmentDistance } from '#world/polygon';
+import { RoadNetwork } from '#world/roads';
+import { sidewalkCentreM } from '#world/streetscape';
+import type { Profile, SideSpec, StreetSides } from '#world/streetscape-rules';
+import { Water } from '#world/water';
 import { centred, makeWorld, square } from '../fixture';
 
 // A flat 1000 m world. Roads are hand-placed so every expected position can be worked out.
@@ -390,6 +398,23 @@ describe('placeFurniture: by the houses (#305)', () => {
       expect(atHouse.length).toBeLessThanOrEqual(2);
     }
     for (const p of [...mailboxes, ...bins]) expect(facing(p.rotationY)[1]).toBeLessThan(-0.9); // turned to the street, -z
+  });
+
+  it("keeps the wheelie bins clear of the house's front door and its stoop", () => {
+    const { placements, data, roads } = place({ world: { r: [VILLAGATAN()], b: houses(30, { step: 14 }) } });
+    const bins = kinds(placements, 'wheelie-bin');
+    const heightfield = new Heightfield(data);
+    const doors: FrontDoor[] = [];
+    forEachBuilding(data, heightfield, shape => {
+      if (!hasHouseTrim(shape)) return;
+      const door = frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape));
+      if (door) doors.push(door);
+    });
+    expect(doors.length).toBe(30); // every house has one, on its north wall
+    expect(bins.length).toBeGreaterThan(30);
+    const clearM = STOOP_W_M / 2 + FURNITURE['wheelie-bin'].widthM / 2;
+    for (const door of doors)
+      for (const b of bins) expect(Math.hypot(b.x - door.x, b.z - door.z)).toBeGreaterThanOrEqual(clearM);
   });
 
   it('keeps the mailboxes off the sidewalk: past its outer edge', () => {

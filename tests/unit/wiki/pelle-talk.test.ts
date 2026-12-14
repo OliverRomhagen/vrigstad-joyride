@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OWNER_LINES } from '../../../src/game/skroten';
+import { OWNER_LINES } from '#game/skroten';
 import { GARAGE_LINES, HURRY_LINE, PelleTalk, STARE_LINE } from '../../../wiki/src/lib/pelle-talk';
 
 const LINES = ['hej', 'a', 'b', 'c'];

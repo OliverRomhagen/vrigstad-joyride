@@ -142,22 +142,20 @@ export function standingPose(
 }
 
 /**
- * Knocks over the person standing at (x, z), facing h, `scale` times the standard size, hit by `car`; null if the car is too slow to
- * knock anyone over, or only brushes past them (beside or behind its middle), so they are pushed aside as before.
+ * Knocks over the person standing at (x, z), facing h, `scale` times the standard size, with `push`: from a car
+ * (`carPush`), a shot or anything else that shoves.
  * `roll` (a seeded stream of 0..1) varies the tumble, so two hits don't look the same; one that always gives 0.5 throws the
  * average throw.
  */
 export function knockOver(
   person: { x: number; z: number; h: number },
-  car: HitCar,
+  push: Push,
   world: RagdollWorld,
   roll: () => number,
   scale = 1,
-): Ragdoll | null {
-  const hit = bumperHit(person, car);
-  if (!hit) return null;
+): Ragdoll {
   const spread = () => roll() * 2 - 1; // -1..1, 0 for the average throw
-  const thrown = rollThrow(hit, spread);
+  const thrown = rollThrow(push, spread);
   const pos = standingPose(person.x, person.z, person.h, world.groundAt(person.x, person.z), scale);
   const prev = pos.slice(); // a step back along the throw: that gap is their speed
   const midY = pos[HEAD * 3 + 1] / 2 + pos[L_FOOT * 3 + 1] / 2; // half way up them: the cartwheel turns about this height
@@ -172,9 +170,9 @@ export function knockOver(
   return { pos, prev, state: 'fly', t: 0, still: 0, h: person.h, from: [], scale };
 }
 
-/** How the bumper meets a person: the way the car moves (a unit vector along the ground), its speed (m/s) and how far
- * to the left of its middle they stand (m). */
-interface BumperHit {
+/** A shove that knocks a person down: the way it goes (a unit vector along the ground), its speed (m/s) and how far
+ * to the left of the line it travels along they stand (m; 0 for a push from straight behind them). */
+export interface Push {
   fx: number;
   fz: number;
   speed: number;
@@ -183,7 +181,7 @@ interface BumperHit {
 
 /** How a person is thrown. Plain data, rolled once per hit. */
 interface Throw {
-  fx: number; // the way they are thrown: the car's (a unit vector along the ground)
+  fx: number; // the way they are thrown: the push's (a unit vector along the ground)
   fz: number;
   launch: number; // m/s
   away: number; // share of the launch that goes to the left of the throw (negative: to the right)
@@ -193,8 +191,9 @@ interface Throw {
   lift: number; // times the average lift
 }
 
-// null if the car is too slow, or the person is beside or behind its middle
-function bumperHit(person: { x: number; z: number }, car: HitCar): BumperHit | null {
+/** The push a car's bumper gives a person; null if the car is too slow to knock anyone over, or only brushes past them
+ * (beside or behind its middle), so they are pushed aside as before. */
+export function carPush(person: { x: number; z: number }, car: HitCar): Push | null {
   const speed = Math.abs(car.v);
   if (speed < HIT_MIN_MS) return null;
   const sign = Math.sign(car.v),
@@ -208,8 +207,8 @@ function bumperHit(person: { x: number; z: number }, car: HitCar): BumperHit | n
 }
 
 /** Takes the throw's rolls, always in this order, so the same stream throws the same way. */
-function rollThrow({ fx, fz, speed, left }: BumperHit, spread: () => number): Throw {
-  // thrown away from the side of the car they were on, a little more the further out they stood
+function rollThrow({ fx, fz, speed, left }: Push, spread: () => number): Throw {
+  // thrown away from the side of the push's line they were on, a little more the further out they stood
   const away = Math.max(-1, Math.min(1, left / AWAY_SPREAD_M)) * AWAY_KEEP + spread() * AWAY_JITTER;
   return {
     fx,

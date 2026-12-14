@@ -3,7 +3,7 @@
 // envelope over the body, so while you sit in your own car its glass is hidden and its body clipped above the belt line
 // between the windscreen and the rear window; the interior builds the cabin's frame there. Reads the car and the view, never changes them.
 import * as THREE from 'three';
-import type { GameState, ViewState } from '../state';
+import type { GameState, ViewState } from '#game/state';
 import type { RenderedCar } from './car-meshes';
 import { DECAL_NODE } from './paint-decals';
 import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG } from './vehicle-registry';
@@ -76,13 +76,15 @@ export interface CockpitDeps {
   profiles: Readonly<Record<string, CarProfile>>; // the simple cars' side profiles (models.ts' PROFILES)
   renderer: Pick<THREE.WebGLRenderer, 'localClippingEnabled'>; // clips your own car's body at the belt line
   /**
-   * For a renderer that ignores a material's clipping planes (?lab=webgpu's): makes a group that cuts what hangs in it
+   * For a renderer that ignores a material's clipping planes (the WebGPU renderer's): makes a group that cuts what hangs in it
    * where all the planes agree (webgpu-renderer.ts). Null for WebGLRenderer, which clips by the material.
    */
   clipGroup: ((planes: THREE.Plane[]) => THREE.Group) | null;
   doc: Pick<Document, 'createElement'>; // the dials' canvas
   readonly hour: number; // the clock on the dashboard: the hour of the day, through the night skip too (hourOf)
   repaint(car: RenderedCar): void; // gives the model its car's paint again (VehicleVisuals.paint), after a respray inside
+  /** A loaded model's cab, measured on it, for a model with no glass meshes to find it by (the registry's `cab`). */
+  modelCab?(car: RenderedCar): CarProfile | undefined;
 }
 
 /** The part of a simple car's side profile the cabin is read from: its glass, as (z, y) points, and the glass's width (m). */
@@ -269,6 +271,7 @@ export class Cockpit {
   private on = false;
   private car: RenderedCar | null = null;
   private body: THREE.Object3D | null = null; // what the interior rides on: the model's sprung body, or the simple car
+  private noCabin: THREE.Object3D | null = null; // a body enter() found no cabin in, so it isn't searched again every frame
   private interior: ReturnType<typeof buildInterior> | null = null;
   private readonly eye = new THREE.Vector3();
   private readonly hiddenGlass: THREE.Object3D[] = [];
@@ -331,7 +334,7 @@ export class Cockpit {
       this.leave();
       return;
     }
-    if (car !== this.car || body !== this.body) {
+    if ((car !== this.car || body !== this.body) && body !== this.noCabin) {
       this.leave();
       this.enter(car, body);
     }
@@ -350,7 +353,12 @@ export class Cockpit {
   }
 
   private enter(car: RenderedCar, body: THREE.Object3D) {
-    const cabin = body === car.body ? profileCabin(this.g.profiles[car.type]) : modelCabin(body);
+    // a model with no glass of its own (the John Deere: one baked mesh) has its cab measured in the registry instead
+    const cabin =
+      body === car.body
+        ? profileCabin(this.g.profiles[car.type])
+        : (modelCabin(body) ?? profileCabin(this.g.modelCab?.(car)));
+    this.noCabin = cabin ? null : body;
     if (!cabin) return;
     this.eye.copy(eyeIn(cabin));
     this.interior = buildInterior(cabin, this.eye, this.g.doc);

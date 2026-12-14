@@ -106,9 +106,8 @@ test('grain is on with ?lab=grain, the lab experiment beside the older ?grain=on
   expect(errors).toEqual([]);
 });
 
-test('grain is absent by default and reduced motion keeps an enabled texture static', async ({ page }) => {
-  await page.goto('/play/');
-  await expect(layer(page)).toHaveCount(0);
+// That grain is absent by default is checked in the first-load smoke test, which loads the page anyway.
+test('reduced motion keeps an enabled grain texture static', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/play/?grain=on');
   await expect(layer(page)).toBeVisible();
@@ -130,7 +129,8 @@ test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport', as
   try {
     const page = await context.newPage(),
       errors = watchErrors(page);
-    await page.goto('/play/?grain=on');
+    // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
+    await page.goto('/play/?grain=on&outlines=off');
     await expect(layer(page)).toBeVisible();
     await expectCoverage(page);
     expect(await layer(page).evaluate(element => getComputedStyle(element).backgroundSize)).toMatch(/^256px 256px,/);

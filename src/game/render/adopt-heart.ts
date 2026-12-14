@@ -2,7 +2,7 @@
 // A sprite in the scene, so it shrinks with distance and hides behind walls like the cat does.
 // Moved from src/game/main.ts (#177); main.ts passes in what the hearts read from the rest of the game.
 import * as THREE from 'three';
-import { CAT_ADOPT_PETS, type Cat, type CatColony } from '../cats';
+import { CAT_ADOPT_PETS, type Cat, type CatColony } from '#game/cats';
 
 export const HEART_BROKE_S = 0.8,
   HEART_ADOPT_S = 2; // a broken streak wobbles the empty heart / an adopted cat shows a full one this long (s) before it goes

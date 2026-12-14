@@ -1,9 +1,9 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { RoadClass, Surface, type WorldData } from '../data';
-import type { Heightfield } from '../heightfield';
-import { pointInPolygon } from '../polygon';
-import { roadLiftM } from '../roads';
+import { RoadClass, Surface, type WorldData } from '#world/data';
+import type { Heightfield } from '#world/heightfield';
+import { pointInPolygon } from '#world/polygon';
+import { roadLiftM } from '#world/roads';
 import {
   cutToTerrain,
   type GridLike,
@@ -12,7 +12,7 @@ import {
   SOURCES,
   type Soup,
   type StreetscapeLayout,
-} from '../streetscape';
+} from '#world/streetscape';
 import { batchByChunk, partColour, SOURCE_TINTS, STREETSCAPE_COLOURS, type StreetscapeColours } from './sidewalk-mesh';
 
 export interface ParkingMeshOptions {
