@@ -29,6 +29,10 @@ const STOP_M = 9,
   FOOT_MARGIN_MS = 0.5,
   FOOT_CONTACT_M = 3; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s); on foot the car stays this far (m/s) under the run-over speed in the last FOOT_CONTACT_M (m) before contact, and closes in at full speed before that
 
+// when the safehouse timer ends the police drive off, and a car is removed once it is this far from you (m) or has been leaving this long (s), e.g. stuck
+const LEAVE_GONE_M = 260,
+  LEAVE_MAX_S = 30;
+
 type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
 export interface PoliceCar extends Point {
@@ -63,6 +67,8 @@ export class Wanted {
   evade = 0; // time out of reach of every police car (s)
   bust = 0; // time with a police car on you while you're slow (s); it drains when you get going
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
+  private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
+  private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
   private readonly g: WantedDeps;
 
   constructor(g: WantedDeps) {
@@ -72,18 +78,65 @@ export class Wanted {
   addStar(msg?: string) {
     if (this.stars < MAX_STARS) this.stars++;
     this.evade = 0;
+    this.recall();
     this.g.drawStars();
     if (msg) this.g.toast(msg);
   }
 
   clear() {
+    this.resetStars();
+    for (const p of this.police) this.g.removeCar(p);
+    this.police.length = 0;
+  }
+
+  /** The police give up: the stars go, and their cars drive away instead of vanishing (a wreck stays where it is) until they're far from you. */
+  private sendAway() {
+    this.resetStars();
+    for (const car of this.police) this.leaving.push({ car, left: LEAVE_MAX_S });
+    this.police.length = 0;
+  }
+
+  /** Called when stars come back: working cars that were driving off join the chase again, up to one per star, before update() spawns new ones. */
+  private recall() {
+    let live = 0;
+    for (const p of this.police) if (!wrecked(p)) live++;
+    for (let i = 0; i < this.leaving.length && live < this.stars; ) {
+      const car = this.leaving[i].car;
+      if (wrecked(car)) i++;
+      else {
+        this.police.push(car);
+        this.leaving.splice(i, 1);
+        live++;
+      }
+    }
+  }
+
+  private resetStars() {
     this.stars = 0;
     this.evade = 0;
     this.bust = 0;
-    for (const p of this.police) this.g.removeCar(p);
-    this.police.length = 0;
     this.g.drawStars();
     this.g.showEvading(false);
+  }
+
+  /** Drives the police that gave up away from `target`, and removes each once it is far enough away to be out of sight. */
+  private driveOff(dt: number, T: Point) {
+    for (let i = this.leaving.length - 1; i >= 0; i--) {
+      const l = this.leaving[i],
+        c = l.car,
+        dx = T.x - c.x,
+        dz = T.z - c.z,
+        far = Math.hypot(dx, dz) > LEAVE_GONE_M;
+      l.left -= dt;
+      if (far || (l.left <= 0 && !wrecked(c))) {
+        this.g.removeCar(c);
+        this.leaving.splice(i, 1);
+      } else if (wrecked(c)) this.g.drive(c, 0, 0, false, dt);
+      else {
+        const { thr, steer } = this.steering(c, dt, wrap(Math.atan2(-dx, dz) - c.h), true);
+        this.g.drive(c, thr, steer, false, dt);
+      }
+    }
   }
 
   /** Sets the wanted level, for the dev console: 0 clears it, fewer stars send the extra police cars away. */
@@ -127,6 +180,7 @@ export class Wanted {
   /** One frame: tops up the police to one working car per star (a wreck is out of the chase), chases `target` (you, or the car you drive) and decides whether you got away or got caught.
    *  Returns whether you were wanted at the start of the frame. */
   update(dt: number, target: Point, speed: number, onFoot = false): boolean {
+    this.driveOff(dt, target);
     let live = 0;
     for (const p of this.police) if (!wrecked(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
@@ -148,7 +202,7 @@ export class Wanted {
     if (this.g.lyingLow) {
       this.hideLeft -= dt;
       if (this.hideLeft <= 0) {
-        this.clear();
+        this.sendAway();
         this.g.toast('The police gave up. The coast is clear.');
       }
     } else if (!this.g.god && md < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
@@ -176,6 +230,27 @@ export class Wanted {
     this.police.push(this.g.spawnCar(spot[0], spot[1], Math.atan2(T.x - spot[0], -(T.z - spot[1]))));
   }
 
+  /** Throttle and steering for a car whose wanted heading is `diff` rad off its own: ease off while turning round, and back out once stuck for STUCK_S (counted only when `canStick`). Shared by the chase and the drive-off. */
+  private steering(c: PoliceCar, dt: number, diff: number, canStick: boolean) {
+    const o = this.out;
+    o.thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE;
+    o.steer = clamp(diff * STEER_GAIN, -1, 1);
+    o.reversing = c.rev > 0;
+    if (o.reversing) {
+      c.rev -= dt;
+      o.thr = -1;
+      o.steer = c.revSteer;
+    } else if (Math.abs(c.v) < STUCK_MS && canStick) {
+      c.stuck += dt;
+      if (c.stuck > STUCK_S) {
+        c.stuck = 0;
+        c.rev = REVERSE_S;
+        c.revSteer = this.g.rnd() < 0.5 ? 1 : -1;
+      }
+    } else c.stuck = 0;
+    return o;
+  }
+
   /** Drives one police car towards the target, moving at `tv` (m/s); returns its distance from the target (m). */
   private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean) {
     const dx = T.x - c.x,
@@ -185,34 +260,29 @@ export class Wanted {
       this.g.drive(c, 0, 0, false, dt);
       return d;
     } // a wreck only rolls to a stop: no chasing, and no stuck rolls from rnd()
-    const diff = wrap(Math.atan2(dx, -dz) - c.h);
-    let thr = Math.abs(diff) < FULL_ANGLE ? 1 : TURN_THROTTLE,
-      steer = clamp(diff * STEER_GAIN, -1, 1),
+    // the stuck test is counted only away from you: on foot out of bust range, in a car outside the stop distance
+    const { thr, steer, reversing } = this.steering(
+      c,
+      dt,
+      wrap(Math.atan2(dx, -dz) - c.h),
+      d > (onFoot ? BUST_DIST_M : STOP_M),
+    );
+    let throttle = thr,
       brake = false;
-    if (onFoot) {
-      // it closes in at full speed, then holds under the run-over limit for the last metres, so the bust lands without a hit
-      if (d < FOOT_CONTACT_M) {
-        brake = c.v > RUN_OVER_MIN_MS - FOOT_MARGIN_MS;
-        if (brake) thr = 0;
+    if (!reversing) {
+      if (onFoot) {
+        // it closes in at full speed, then holds under the run-over limit for the last metres, so the bust lands without a hit
+        if (d < FOOT_CONTACT_M && c.v > RUN_OVER_MIN_MS - FOOT_MARGIN_MS) {
+          brake = true;
+          throttle = 0;
+        }
+      } else if (d < STOP_M) {
+        // next to you: stop
+        brake = c.v > Math.max(1, tv);
+        throttle = 0;
       }
-    } else if (d < STOP_M) {
-      brake = c.v > Math.max(1, tv);
-      thr = 0;
     }
-    if (c.rev > 0) {
-      c.rev -= dt;
-      thr = -1;
-      steer = c.revSteer;
-      brake = false;
-    } else if (Math.abs(c.v) < STUCK_MS && d > (onFoot ? BUST_DIST_M : STOP_M)) {
-      c.stuck += dt;
-      if (c.stuck > STUCK_S) {
-        c.stuck = 0;
-        c.rev = REVERSE_S;
-        c.revSteer = this.g.rnd() < 0.5 ? 1 : -1;
-      }
-    } else c.stuck = 0;
-    this.g.drive(c, thr, steer, brake, dt);
+    this.g.drive(c, throttle, steer, brake, dt);
     return d;
   }
 }

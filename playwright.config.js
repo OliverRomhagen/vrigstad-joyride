@@ -8,13 +8,27 @@ export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true, // every test loads its own page, so spread them over the workers, not one file per worker
   timeout: 120_000, // headless WebGL (SwiftShader in CI) renders only a few frames a second
-  expect: { timeout: 30_000 },
+  expect: {
+    timeout: 30_000,
+  },
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0, // do not fail a PR on one flaky run; the fonts no longer load from a CDN (#75), so try 0 next
-  reporter: process.env.CI ? [['github'], ['list']] : 'list',
+  reporter: process.env.CI
+    ? [
+        [
+          'github',
+        ],
+        [
+          'list',
+        ],
+      ]
+    : 'list',
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
-    viewport: { width: 1280, height: 720 },
+    viewport: {
+      width: 1280,
+      height: 720,
+    },
     trace: 'retain-on-failure',
     // Software WebGL by default, so a local run takes the same render path as CI (which has no GPU). E2E_GPU=1 draws on a
     // Mac's GPU instead, about 5x faster locally; CI stays the reference run. It hides WebGPU's adapter, which headless
@@ -22,8 +36,14 @@ export default defineConfig({
     // tests that read the WebGL context or lose it expect.
     launchOptions: {
       args: process.env.E2E_GPU
-        ? ['--use-angle=metal', '--disable-features=WebGPUService']
-        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+        ? [
+            '--use-angle=metal',
+            '--disable-features=WebGPUService',
+          ]
+        : [
+            '--use-angle=swiftshader',
+            '--enable-unsafe-swiftshader',
+          ],
     },
   },
   webServer: {

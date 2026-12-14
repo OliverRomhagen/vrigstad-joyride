@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { inkEdges } from '#game/render/ink-edges';
 import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from '#game/render/ink-flag';
 import { finishOf } from '#game/render/toon-style';
-import { addBuildings, PLINTH_OUT_M, PLINTH_TOP_M, WINDOW_H_M, WINDOW_SILL_M } from '#game/render/world-meshes';
+import { addBuildings, PLINTH_OUT_M } from '#game/render/world-meshes';
+import { PLINTH_TOP_M, WINDOW_H_M, WINDOW_SILL_M } from '#world/buildings';
 import { WORLD_CHUNK_M } from '#world/chunks';
 import { BuildingKind, type WorldData } from '#world/data';
 import { Heightfield } from '#world/heightfield';
@@ -222,7 +223,7 @@ describe('house trim', () => {
     // crease, and every edge that only one face has but the walls' feet
     const shells = shellsOf(pitched);
     expect(shells.userData).toMatchObject({ [INK_FLAG]: true, [INK_NO_FEET_FLAG]: true });
-    const lines = inkEdges(shells.geometry, 34).getAttribute('position');
+    const lines = inkEdges(shells.geometry, 34, { noFeet: true }).getAttribute('position');
     // the feet are gone: the lowest line left is no level one along the ground
     let lowest = Infinity;
     for (let i = 0; i < lines.count; i++) lowest = Math.min(lowest, lines.getY(i));
@@ -266,7 +267,7 @@ describe('house trim', () => {
       return out;
     };
     const all = segments(new THREE.EdgesGeometry(shells.geometry, 34)),
-      kept = segments(inkEdges(shells.geometry, 34));
+      kept = segments(inkEdges(shells.geometry, 34, { noFeet: true }));
     for (const s of kept.keys()) expect(all.has(s), s).toBe(true); // it only takes lines away
     const dropped = [...all].filter(([s]) => !kept.has(s)).map(([, e]) => e);
     for (const e of dropped) expect(e[1], 'every foot is level').toBeCloseTo(e[4], 3);
