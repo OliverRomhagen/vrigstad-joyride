@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Npc } from '#game/pedestrians';
-import { PedestrianMeshes, type PersonMesh } from '#game/render/pedestrian-meshes';
+import type { CrowdPose } from '#game/render/instanced-crowd';
+import { type CrowdInstances, PedestrianMeshes, type PersonMesh } from '#game/render/pedestrian-meshes';
 import { Smoothing } from '#game/render/smoothing';
 
 // a person at (x, 0) facing north; the ground rises 1 m for each 10 m east
@@ -27,6 +28,7 @@ function setUp(...npcs: Npc[]) {
         return slope(x);
       },
       crowd: { npcs },
+      instanced: null,
     });
   // before a step, as the loop does
   const remember = () => {
@@ -134,5 +136,127 @@ describe('drawing the pedestrians', () => {
     draw(0);
     expect(meshes.meshOf(a)).toBeUndefined();
     expect(scene.children).toEqual([meshes.meshOf(b)]);
+  });
+
+  describe('with an instanced crowd', () => {
+    // records who the crowd draws each frame, by where they stand; it draws at most `max`
+    function instancedSetUp(people: Npc[], max = 10) {
+      const drawnX: number[][] = [],
+        hidden: number[] = [],
+        made: Npc[] = [],
+        scene = new THREE.Scene(),
+        crowd: CrowdInstances = {
+          begin: () => {
+            drawnX.push([]);
+          },
+          add: (p: CrowdPose) => {
+            const frame = drawnX[drawnX.length - 1];
+            return frame.length < max ? frame.push(p.x) - 1 : -1;
+          },
+          hide: (i: number) => {
+            hidden.push(i);
+          },
+          end: () => {},
+        },
+        meshes = new PedestrianMeshes({
+          scene,
+          groundAt: () => 0,
+          personParts: () => model(),
+          crowd: { npcs: people },
+          instanced: crowd,
+        });
+      const draw = () => meshes.update((n, out) => Object.assign(out, { x: n.x, z: n.z, h: n.h }), 1);
+      return { meshes, draw, drawnX, made, scene, hidden, people };
+    }
+
+    it('draws everyone on their feet as instances, with no model of their own', () => {
+      const a = person(1),
+        b = person(2),
+        down = Object.assign(person(3), { down: true }),
+        { draw, drawnX, scene } = instancedSetUp([a, b, down]);
+      draw();
+      expect(drawnX).toEqual([[1, 2]]);
+      expect(scene.children).toHaveLength(0);
+    });
+
+    it('gives someone a model of their own when asked, where they stand, and leaves them out of the instances', () => {
+      const a = person(1),
+        b = person(2),
+        { meshes, draw, drawnX, scene, hidden } = instancedSetUp([a, b]);
+      draw();
+      const own = meshes.meshOf(b); // a dancer, say, after the crowd was drawn this frame
+      expect(own?.position.x).toBe(2);
+      expect(hidden).toEqual([1]); // so this frame doesn't draw them twice
+      expect(scene.children).toEqual([own]);
+      draw();
+      expect(drawnX[1]).toEqual([1]);
+      expect(meshes.meshOf(b)).toBe(own); // kept, not made again
+    });
+
+    it('hands someone back to the instances once a frame goes by with no ask for their model', () => {
+      const a = person(1),
+        { meshes, draw, drawnX, scene } = instancedSetUp([a]);
+      draw();
+      meshes.meshOf(a); // the dance's last frame
+      draw();
+      expect(drawnX[1]).toEqual([]); // still their own model
+      draw(); // nobody asked since
+      expect(drawnX[2]).toEqual([1]);
+      expect(scene.children).toHaveLength(0);
+    });
+
+    it('gives someone handed back the same model the next time, set upright and shown', () => {
+      const a = person(1),
+        { meshes, draw } = instancedSetUp([a]);
+      draw();
+      const own = meshes.meshOf(a);
+      own?.rotation.set(0.4, 2, 0.3); // left tipped by a stumble
+      own?.legs[0].rotation.set(0.5, 0, 0.2);
+      draw();
+      draw(); // handed back
+      expect(meshes.meshOf(a)).toBe(own);
+      expect([own?.rotation.x, own?.rotation.z, own?.legs[0].rotation.z, own?.visible]).toEqual([0, 0, 0, true]);
+    });
+
+    it('keeps the model of someone knocked down, and for the frame they get up in', () => {
+      const a = person(1),
+        { meshes, draw, drawnX, scene } = instancedSetUp([a]);
+      draw();
+      meshes.meshOf(a); // the ragdolls hide it as they fall
+      a.down = true;
+      draw();
+      draw(); // down for a while, with no ask
+      a.down = false; // up again, before this frame is drawn
+      draw();
+      expect(drawnX[3]).toEqual([]);
+      expect(scene.children).toHaveLength(1);
+    });
+
+    it('keeps the model of someone with a splat stuck to it', () => {
+      const a = person(1),
+        { meshes, draw, drawnX } = instancedSetUp([a]);
+      draw();
+      meshes.meshOf(a)?.add(new THREE.Object3D()); // a splat
+      draw();
+      draw();
+      expect(drawnX[2]).toEqual([]);
+    });
+
+    it('gives anyone past the most the crowd draws a model of their own, until there is room', () => {
+      const a = person(1),
+        b = person(2),
+        { draw, drawnX, scene, people } = instancedSetUp([a, b], 1);
+      draw();
+      expect(drawnX[0]).toEqual([1]);
+      expect(scene.children).toHaveLength(1);
+      const own = scene.children[0];
+      expect(own.position.x).toBe(2); // b, drawn where they stand
+      draw();
+      expect(scene.children).toEqual([own]); // kept while the crowd is full, not made again
+      people.splice(0, 1); // a leaves
+      draw();
+      expect(drawnX[2]).toEqual([2]);
+      expect(scene.children).toHaveLength(0);
+    });
   });
 });

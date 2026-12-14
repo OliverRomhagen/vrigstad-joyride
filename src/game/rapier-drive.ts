@@ -173,15 +173,15 @@ export class RapierDrive {
     c.st = steer;
   }
 
-  /**
-   * The body's position and orientation, for the car it was made for, while that car is where the body left it: a car that
-   * rolled keeps its roll when it's left, and its model shows the body's pose. Null when the body isn't this car's.
-   */
   /** The parked cars that are bodies now, for the model to be placed by. */
   movedCars(): Car[] {
     return [...this.parked.keys()];
   }
 
+  /**
+   * The body's position and orientation, for the car it was made for, while that car is where the body left it: a car that
+   * rolled keeps its roll when it's left, and its model shows the body's pose. Null when the body isn't this car's.
+   */
   poseOf(c: Car) {
     const e = this.parked.get(c);
     if (e) return { position: e.body.translation(), rotation: e.body.rotation() };

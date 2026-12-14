@@ -1,6 +1,7 @@
 // The game's shared state, as plain data that modules read and write (#294): what used to be module-level lets in src/game/main.ts.
 // Two objects, so #49 can split them: GameState is the game itself, ViewState only how you look at it (the camera).
 import type { Car } from './cars';
+import { type Inventory, newInventory } from './sim/inventory';
 
 export interface GameState {
   started: boolean; // Start was pressed
@@ -13,7 +14,7 @@ export interface GameState {
   stolen: number; // cars stolen, each counted the first time you take it
   ramCool: number; // s until ramming a police car can give another star
   titleCardT: number; // s the title card (Gripen!, Däckad!) stays up
-  treats: number; // cat treats in your pockets
+  inventory: Inventory; // what you own and hold: cat treats, so far (src/game/sim/inventory.ts)
 }
 
 export const newGameState = (): GameState => ({
@@ -27,7 +28,7 @@ export const newGameState = (): GameState => ({
   stolen: 0,
   ramCool: 0,
   titleCardT: 0,
-  treats: 0,
+  inventory: newInventory(),
 });
 
 export interface ViewState {

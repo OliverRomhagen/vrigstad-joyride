@@ -50,7 +50,7 @@ function fallowPaths(): Paths {
     .slice(1)
     .map(block => ({
       name: /^name = "([^"]+)"/m.exec(block)?.[1] ?? '',
-      patterns: [...(/^patterns = \[(.*)\]/m.exec(block)?.[1].matchAll(/"([^"]+)"/g) ?? [])].map(m => m[1]),
+      patterns: [...(/^patterns = \[([^\]]*)\]/m.exec(block)?.[1].matchAll(/"([^"]+)"/g) ?? [])].map(m => m[1]),
     }));
   const include = zones.filter(z => SIM_ZONES.has(z.name)).flatMap(z => z.patterns);
   // A file belongs to the first zone that matches it, so another zone's pattern takes files out of the rule-2 code
