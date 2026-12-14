@@ -229,6 +229,8 @@ export interface BuildingMeshOptions {
   windowFramesM?: number;
   /** The streets, so each house gets a front door on the wall that faces the nearest one (world/building-doors.ts). */
   roads?: RoadNetwork;
+  /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
+  noDoorAt?: readonly { x: number; z: number }[];
 }
 /**
  * The house shells in their colours with their trim, their windows and their board seams, each as one mesh per chunk
@@ -249,6 +251,7 @@ export function addBuildings(
     toonWindows = false,
     windowFramesM = 0,
     roads,
+    noDoorAt = [],
   }: BuildingMeshOptions,
 ) {
   const isSkipped = (p: readonly number[]) => skip.some(s => inPoly(p as number[], s.x, s.z));
@@ -506,9 +509,10 @@ export function addBuildings(
         doorFits = (i: number, len: number) =>
           Math.min(yAt(ring[i]), yAt(ring[(i + 1) % m])) - (hi + PLINTH_TOP_M) > DOOR_H_M + 0.3 &&
           doorAlong(len, windowRun(len, area > TIMBER_MAX_M2), roll) !== null,
-        front = roads
-          ? frontWall(ring, wind, nearestStreetPoint(D, roads, shape.centre.x, shape.centre.z), doorFits)
-          : -1;
+        front =
+          roads && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
+            ? frontWall(ring, wind, nearestStreetPoint(D, roads, shape.centre.x, shape.centre.z), doorFits)
+            : -1;
       for (let i = 0; i < m; i++) {
         const a = ring[i],
           d = ring[(i + 1) % m],

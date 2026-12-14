@@ -24,7 +24,8 @@ const SKROT_RING_SCALE = 3; // Skroten's ring is this much wider than the others
 const GEM_SPIN = 1.6; // rad/s
 const WHITE = '#e8e2d2',
   RED = '#c8372d',
-  YELLOW = '#f2c230';
+  YELLOW = '#f2c230',
+  PLINTH = '#5b5d5b'; // the houses' plinth and stoop (world-meshes.ts)
 
 /** What the places' meshes read from the rest of the game. */
 export interface PlaceMeshDeps {
@@ -68,14 +69,15 @@ export class PlaceMeshes {
 }
 
 function door(d: Door, heightAt: PlaceMeshDeps['heightAt'], boxGeo: PlaceMeshDeps['boxGeo'], paintMat: THREE.Material) {
-  // centred on the wall line, so each box stands out half its depth: the frame 3 cm and the panel 6 cm past the house's
-  // plinth, which they'd otherwise z-fight with, and the handle 4 cm past the panel
+  // the houses' own front door (world-meshes.ts): a white frame 1.2 m wide, a 1.0 × 2.1 m door and a stoop in the plinth's
+  // grey; the safehouse's door stays yellow, so it can be told from the rest. Centred on the wall line, so each box stands
+  // out half its depth: the frame 4.5 cm and the door 6.5 cm past the wall, the plinth's 8 cm, the stoop 50 cm
   const out = (cm: number) => 2 * (PLINTH_OUT_M + cm / 100);
   const m = new THREE.Mesh(
     boxGeo([
-      [1.4, 2.35, out(3), 0, 1.17, 0, YELLOW],
-      [1.05, 2.1, out(6), 0, 1.05, 0, '#2f5a41'],
-      [0.1, 0.1, out(10), 0.36, 1.05, 0, YELLOW],
+      [1.2, 2.25, out(3), 0, 1.125, 0, WHITE],
+      [1.0, 2.1, out(5), 0, 1.05, 0, YELLOW],
+      [1.6, 0.18, 2 * 0.5, 0, 0.09, 0, PLINTH],
     ]),
     paintMat,
   );
