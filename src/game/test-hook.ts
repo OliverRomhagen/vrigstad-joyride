@@ -35,7 +35,7 @@ export interface TestHookDeps {
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
-  readonly firstPerson: boolean; // the camera is at your eyes on foot (lab: firstperson)
+  readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
