@@ -146,12 +146,18 @@ describe('planSigns', () => {
   });
 
   it('keeps clear of the front door: over it where the wall has room, else beside it', () => {
-    // the same shop house at many spots along the street, so its door lands on each of its window boundaries
-    let over = 0;
+    // the same shop house at many spots along the street, so its door lands on each of its window boundaries; gabled
+    // too, its ridge running north-south 6 m from the west end, so the roof's ring splits the north wall unevenly and the door is on one part
+    const overByGable = [0, 0];
     for (let x0 = -40; x0 <= 20; x0 += 0.7) {
-      for (const h of [5.5, 4.4]) {
+      for (const [h, gabled] of [
+        [5.5, false],
+        [4.4, false],
+        [5.5, true],
+      ] as const) {
+        const ridge: [number, number, number, number, number] = [x0 + 6, 5, x0 + 6, 20, 10];
         const data = makeWorld({
-          b: [house(x0, 5, 20, 15, { h })],
+          b: [house(x0, 5, 20, 15, gabled ? { h, g: ridge } : { h })],
           r: [street],
           poi: [poi(1, PoiKind.PHARMACY, 'pharmacy')],
         });
@@ -165,17 +171,20 @@ describe('planSigns', () => {
         const door = frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape));
         const [sign] = planSigns(data, heightfield, roads);
         if (!door || !sign) continue;
-        expect(door.wall).toBe(0); // the north wall, from (x0, 5) eastwards, faces the street, as the sign's does
-        const doorX = x0 + door.along,
+        // the door's wall runs along the roof's ring, eastwards on the north wall, which faces the street as the sign's does
+        const from = shape.ring[door.wall];
+        const to = shape.ring[(door.wall + 1) % shape.ring.length];
+        expect([from.z, to.z]).toEqual([5, 5]);
+        const doorX = from.x + door.along,
           doorTop = PLINTH_TOP_M + DOOR_H_M + DOOR_FRAME_TOP_M;
         const besideIt = Math.abs(sign.x - doorX) >= sign.w / 2 + DOOR_FRAME_W_M / 2;
         const aboveIt = sign.y - sign.h / 2 >= doorTop;
         expect(besideIt || aboveIt).toBe(true);
-        if (aboveIt && !besideIt) over++;
+        if (aboveIt && !besideIt) overByGable[Number(gabled)]++;
         expect(sign.y + sign.h / 2).toBeLessThanOrEqual(h - 0.25);
       }
     }
-    expect(over).toBeGreaterThan(0); // some doors did fall under the sign's first place
+    for (const over of overByGable) expect(over).toBeGreaterThan(0); // some doors did fall under the sign's first place
   });
 
   it('drops what does not fit, the lower priority first', () => {
