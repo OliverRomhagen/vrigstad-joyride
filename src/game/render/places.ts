@@ -4,16 +4,14 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { type Door, KIOSK, type Places } from '#game/places';
-import { DOOR_FRAME_W_M, DOOR_W_M, STOOP_W_M } from '#world/building-doors';
+import { DOOR_FRAME_TOP_M, DOOR_FRAME_W_M, DOOR_H_M, DOOR_W_M, STOOP_W_M } from '#world/building-doors';
+import { PLINTH_TOP_M } from '#world/buildings';
 import { INK_FLAG } from './ink-flag';
 import {
   DOOR_FRAME_OUT_M,
-  DOOR_FRAME_OVER_M,
-  DOOR_H_M,
   DOOR_LEAF_OUT_M,
   HOUSE_PLINTH,
   HOUSE_WHITE,
-  PLINTH_TOP_M,
   STOOP_DROP_M,
   STOOP_OUT_M,
   STOOP_SINK_M,
@@ -94,7 +92,7 @@ function door(
   let hi = -Infinity;
   for (let i = 0; i < outline.length; i += 2) hi = Math.max(hi, heightAt(outline[i], outline[i + 1]));
   const py = hi + PLINTH_TOP_M,
-    frameH = DOOR_H_M + DOOR_FRAME_OVER_M,
+    frameH = DOOR_H_M + DOOR_FRAME_TOP_M,
     low = Math.min(heightAt(d.mx + d.nx * STOOP_OUT_M, d.mz + d.nz * STOOP_OUT_M), py - STOOP_DROP_M) - STOOP_SINK_M,
     stoopH = py - low;
   const m = new THREE.Mesh(

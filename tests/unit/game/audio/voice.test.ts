@@ -180,6 +180,21 @@ describe('Voice', () => {
     ]);
   });
 
+  it('stops a loop at a time to come, from where its envelope will be then', () => {
+    const { ctx, voice, output } = voiceOf(hum);
+    voice.start(0);
+    ctx.currentTime = 1;
+    voice.stop(3);
+    const [tone] = ctx.of('oscillator');
+    const amp = ctx.of('constant').find(n => !n.to.includes(tone.frequency)) as FakeNode;
+    expect(amp.offset.scheduled.slice(-2)).toEqual([
+      ['cancelAndHoldAtTime', 3],
+      ['setTargetAtTime', 0, 3, expect.closeTo(0.08, 6)],
+    ]);
+    expect(output.gain.scheduled).toEqual([['setTargetAtTime', 0, 3, expect.closeTo(0.1, 6)]]);
+    for (const node of sources(ctx)) expect(node.stopAt).toBeCloseTo(3 + 0.4 + 0.05);
+  });
+
   it('cuts a voice within a few milliseconds, without a step', () => {
     const { ctx, voice, output } = voiceOf(hum);
     voice.start(0);
@@ -319,6 +334,75 @@ describe('Voice.setKnob', () => {
     expect(shaper.oversample).toBe('4x');
     voice.setKnob('grit', KNOB.DRIVE, 0);
     expect(shaper.oversample).toBe('none');
+  });
+});
+
+describe('Voice.setChoice and setLevel', () => {
+  function playing() {
+    const ctx = fakeContext();
+    const voice = new Voice(
+      hum,
+      rollTake(hum, () => 0.5),
+      ctx.createGain() as unknown as AudioNode,
+      { ctx: ctx.asContext, noise: new NoiseBank(ctx.asContext), rnd: () => 0.5 },
+    );
+    voice.start(0, { [GAME_INPUT.REVS]: 0.5 });
+    ctx.currentTime = 2;
+    return { ctx, voice, output: ctx.made[1] };
+  }
+
+  it('changes a tone’s or an LFO’s wave while it plays', () => {
+    const { ctx, voice } = playing();
+    const [tone, wobble] = ctx.of('oscillator');
+    expect(voice.setChoice('tone', 'wave', WAVE.SQUARE)).toBe(true);
+    expect(tone.type).toBe('square');
+    expect(voice.setChoice('wobble', 'wave', WAVE.TRIANGLE)).toBe(true);
+    expect(wobble.type).toBe('triangle');
+    expect(hum.modules.tone).toMatchObject({ wave: WAVE.SAW }); // the patch itself is the bank's to change
+  });
+
+  it('writes a filter’s q again in the new type’s unit, at once with the type', () => {
+    const { ctx, voice } = playing();
+    const [load] = ctx.of('filter');
+    expect(voice.setChoice('load', 'type', FILTER.BANDPASS)).toBe(true);
+    expect(load.type).toBe('bandpass');
+    // a band-pass's q as it is, with no glide in which the old unit's q is read in the new one
+    expect(load.Q.scheduled).toEqual([
+      ['cancelScheduledValues', 2],
+      ['setValueAtTime', 2, 2],
+    ]);
+  });
+
+  it('moves where an input lands when it reads another value from the game', () => {
+    const { ctx, voice } = playing();
+    const [tone] = ctx.of('oscillator');
+    const revs = ctx.of('constant').find(n => n.to.includes(tone.frequency)) as FakeNode;
+    expect(voice.setChoice('revs', 'input', GAME_INPUT.SPEED)).toBe(true);
+    expect(revs.offset.target).toBe(45); // no speed given: 0
+  });
+
+  it('says when a choice waits for the next play, or isn’t there', () => {
+    const hiss = definePatch({
+      modules: { hiss: { kind: KIND.NOISE, colour: NOISE.WHITE } },
+      wires: [{ from: 'hiss', to: OUT }],
+      isLoop: true,
+      mix: FLAT,
+    });
+    const { voice } = voiceOf(hiss);
+    expect(voice.setChoice('hiss', 'colour', NOISE.PINK)).toBe(false); // its buffer is picked as it is built
+    expect(voice.setChoice('hiss', 'wave', WAVE.SINE)).toBe(false);
+    expect(voice.setChoice('ghost', 'wave', WAVE.SINE)).toBe(false);
+    const { voice: humming } = playing();
+    expect(humming.setChoice('tone', 'wave', 'bell')).toBe(false);
+  });
+
+  it('glides its level in the mix, and leaves a voice on its way out to its fade', () => {
+    const { voice, output } = playing();
+    expect(voice.setLevel(0)).toBe(true);
+    expect(output.gain.scheduled).toEqual([['setTargetAtTime', 1, 2, 0.015]]);
+    voice.stop();
+    expect(voice.setLevel(-3)).toBe(false);
+    expect(output.gain.target).toBe(0);
   });
 });
 
