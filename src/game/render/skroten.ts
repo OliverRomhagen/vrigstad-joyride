@@ -398,7 +398,7 @@ export class SkrotenMeshes {
             trim.setMatrixAt(i, m);
             body.setColorAt(i, colour.set(w.colour).convertSRGBToLinear());
           });
-          // the painted body is the wrecks' shadow: the trim (wheels, bumpers) adds a draw and triangles to the shadow pass for nothing a player sees (#557)
+          // the painted body is the wrecks' shadow: the trim (glass, interior, wheels, bumpers) adds a draw and triangles to the shadow pass for nothing a player sees (#557)
           body.castShadow = body.receiveShadow = trim.receiveShadow = true;
           trim.castShadow = false;
           group.add(body, trim);
