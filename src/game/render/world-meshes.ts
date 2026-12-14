@@ -198,13 +198,17 @@ export const WINDOW_H_M = 1.25,
   WINDOW_SILL_M = 0.9;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
   BOARD_SEAM_ALPHA = 0.28;
-/** how far the plinth stands out from a house's wall (m); the safehouse doors stand clear of it (render/places.ts) */
+/** how far the plinth stands out from a house's wall (m) */
 export const PLINTH_OUT_M = 0.08;
-// front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop
-const DOOR_FRAME_OUT_M = 0.045,
+// front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop; the
+// safehouses' doors (render/places.ts) are drawn from the same numbers
+export const DOOR_FRAME_OUT_M = 0.045,
   DOOR_OUT_M = 0.065,
-  STOOP_OUT_M = 0.5,
-  DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
+  STOOP_OUT_M = 0.5;
+/** the white of the houses' door frames, corner boards and fascias, and the grey of their plinths and stoops (sRGB) */
+export const HOUSE_WHITE = '#f1efe8',
+  HOUSE_PLINTH = '#5b5d5b';
+const DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
 const CORNER_OUT_M = 0.07,
   TOON_CORNER_OUT_M = 0.16, // the toon style's posts, as thick as they're wide, as in the art direction mocks
   EAVE_M = 0.35, // how far a gabled roof runs on past the walls
@@ -329,8 +333,8 @@ export function addBuildings(
     type Skins = { wp: number[]; wu: number[]; bp: number[]; bu: number[] };
     const skinsByChunk = new ChunkMap<Skins>(() => ({ wp: [], wu: [], bp: [], bu: [] }));
     const frames: number[] = [], // each window's centre, facing and size, for WindowFrames
-      WHITE = col('#f1efe8'),
-      PLINTH = col('#5b5d5b');
+      WHITE = col(HOUSE_WHITE),
+      PLINTH = col(HOUSE_PLINTH);
     const house = ['#9c3a2c', '#9c3a2c', '#a8452f', '#e8e2d2', '#e8e2d2', '#d9b65a', '#cfc8b8', '#8d9a8f'],
       big = ['#c9c5bb', '#b8b3a6', '#d6d0c0', '#a7aeb0'];
     type Quad = [x1: number, z1: number, x2: number, z2: number, b1: number, t1: number, b2: number, t2: number];

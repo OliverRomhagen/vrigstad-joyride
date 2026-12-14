@@ -98,6 +98,8 @@ export class Places {
   readonly list: Place[] = [];
   /** the safehouse doors, in the same order as the safehouses in `list` */
   readonly doors: Door[] = [];
+  /** the outlines of those safehouses, in the same order: the doors' ground and plinth come from them */
+  readonly outlines: (readonly number[])[] = [];
   inside: Place | null = null;
   private readonly g: PlacesDeps;
 
@@ -108,6 +110,7 @@ export class Places {
       const door = b && streetDoor(b.p, g.roads);
       if (!door) continue;
       this.doors.push(door);
+      this.outlines.push(b.p);
       this.list.push({ kind: 'safe', name, x: door.mx + door.nx * DOOR_OUT_M, z: door.mz + door.nz * DOOR_OUT_M });
     }
     this.list.push({ kind: 'kiosk', name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
