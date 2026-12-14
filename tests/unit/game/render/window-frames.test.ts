@@ -1,14 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, test } from 'vitest';
-import {
-  FRAME_TRIANGLES,
-  frameGeometry,
-  REFILL_STEP_M,
-  WINDOW_STRIDE,
-  WINDOW_TILE_M,
-  WindowFrames,
-  windowRun,
-} from '#game/render/window-frames';
+import { FRAME_TRIANGLES, frameGeometry, REFILL_STEP_M, WINDOW_STRIDE, WindowFrames } from '#game/render/window-frames';
+import { WINDOW_TILE_M, windowRun } from '#world/building-doors';
 
 /** Windows 1 m wide and 1.25 m tall facing south, one per x along z = 0, as addBuildings records them. */
 function placements(...xs: number[]) {
