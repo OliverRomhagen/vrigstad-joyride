@@ -14,6 +14,7 @@ import {
   type BoostSpark,
   boostShares,
   CHARGE_LET_OFF_S,
+  CHARGE_LET_OFF_THROTTLE,
   chargeShares,
   type Driving,
   type EngineShares,
@@ -108,6 +109,7 @@ export class EngineSound {
   private letOffUntil = 0;
   // the spark whose lift the revs have: the new one's only once the let-off is over
   private liftedSpark: TurboSpark = TURBO_SPARK.NONE;
+  private isLettingOff = false;
   // what the car is doing, filled in each frame rather than made anew
   private readonly driving: Driving = { speedMs: 0, topMs: 0, throttle: 0, damageShare: 0 };
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
@@ -157,6 +159,7 @@ export class EngineSound {
       this.lastSpark = TURBO_SPARK.NONE;
       this.letOffUntil = 0;
       this.liftedSpark = TURBO_SPARK.NONE;
+      this.isLettingOff = false;
     }
     if (!running) return;
     const now = this.now();
@@ -182,6 +185,10 @@ export class EngineSound {
     this.charging(now, shares);
     this.boosting(running, now, shares);
     if (this.turnedAt !== null) this.starting(now - this.turnedAt, running.thr !== 0, shares);
+    // the crackle: the throttle lifted, or a drift's step popping while the engine half pulls; not over a boost
+    // still running from the last drift, which has opened the throttle again
+    const isPopping = this.isLettingOff && running.boost <= 0;
+    shares[GAME_INPUT.OVERRUN] = isPopping ? 1 : 1 - shares[GAME_INPUT.THROTTLE];
     const at = this.place(running);
     // a voice can be taken for a sound that matters more, or cut as sound is switched off: it is asked for again, now and then
     if (this.voice && !this.voice.isEnding) {
@@ -207,19 +214,20 @@ export class EngineSound {
     shares[GAME_INPUT.THROTTLE] = Math.max(shares[GAME_INPUT.THROTTLE], spin);
   }
 
-  // A drift charging its mini-turbo (#1186): at each spark it reaches, the engine lets off for a moment, so its own
-  // overrun crackles, then comes back on a step higher: pop-pop, then the revs up. Not up while it is off, which no
-  // engine does. Read after burning(), which fills in the drift's charge
+  // A drift charging its mini-turbo (#1186): at each spark it reaches, the engine's own overrun crackles for a moment
+  // while it half pulls, then the revs step up: pop-pop, then harder. Not up during the pops, which reads as a slipping
+  // clutch; and only half lifted, so the engine doesn't go dull as the spark lands. Read after burning(), which
+  // fills in the drift's charge
   private charging(now: number, shares: EngineShares) {
     const spark = turboSpark(this.sliding);
     if (spark > this.lastSpark)
       this.letOffUntil = now + (spark === TURBO_SPARK.ORANGE ? CHARGE_LET_OFF_S.ORANGE : CHARGE_LET_OFF_S.BLUE);
     else if (spark < this.lastSpark) this.letOffUntil = 0; // the drift is over: nothing to come back on for
     this.lastSpark = spark;
-    const isLettingOff = now < this.letOffUntil;
-    if (!isLettingOff) this.liftedSpark = spark;
+    this.isLettingOff = now < this.letOffUntil;
+    if (!this.isLettingOff) this.liftedSpark = spark;
     chargeShares(this.liftedSpark, shares);
-    if (isLettingOff) shares[GAME_INPUT.THROTTLE] = 0;
+    if (this.isLettingOff) shares[GAME_INPUT.THROTTLE] = Math.min(shares[GAME_INPUT.THROTTLE], CHARGE_LET_OFF_THROTTLE);
   }
 
   // The drift's mini-turbo (#1186): a kick as it fires, the engine lifted while it runs, and a crackle as it runs out

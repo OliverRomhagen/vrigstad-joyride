@@ -8,7 +8,7 @@ import { TURBO_AT, TURBO_S } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
-import { BOOST_REVS, BURNOUT_REVS, CHARGE_LET_OFF_S, START } from '#game/sim/sounds/revs';
+import { BOOST_REVS, BURNOUT_REVS, CHARGE_LET_OFF_S, CHARGE_LET_OFF_THROTTLE, START } from '#game/sim/sounds/revs';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
@@ -402,7 +402,7 @@ describe('EngineSound', () => {
     expect(shares[GAME_INPUT.THROTTLE]).toBe(1);
   });
 
-  it('lets off for a moment as a drift reaches each spark, so the engine crackles, then comes back a step up', () => {
+  it('crackles for a moment as a drift reaches each spark, pulling on, then steps the revs up', () => {
     const { player, clock, engine, start } = engineOf();
     const volvo = car('volvo', { v: 15, thr: 1, drift: 1 });
     start(volvo);
@@ -416,12 +416,13 @@ describe('EngineSound', () => {
     volvo.charge = TURBO_AT[0] + 0.05; // the blue
     clock.s += 0.02;
     engine.update(volvo, false);
-    expect(last()[GAME_INPUT.THROTTLE]).toBe(0); // let off: the crackle
-    expect(last()[GAME_INPUT.REVS]).toBeCloseTo(before); // and not up while it's off
+    expect(last()[GAME_INPUT.OVERRUN]).toBe(1); // the crackle
+    expect(last()[GAME_INPUT.THROTTLE]).toBe(CHARGE_LET_OFF_THROTTLE); // half lifted, so it doesn't go dull
+    expect(last()[GAME_INPUT.REVS]).toBeCloseTo(before); // and the revs not up during the pops
     clock.s += CHARGE_LET_OFF_S.BLUE;
     engine.update(volvo, false);
-    expect(last()[GAME_INPUT.THROTTLE]).toBe(1); // back on the throttle, the revs still up
-    expect(last()[GAME_INPUT.REVS]).toBeGreaterThan(before);
+    expect(last()[GAME_INPUT.OVERRUN]).toBe(0);
+    expect(last()[GAME_INPUT.REVS]).toBeGreaterThan(before); // then a step up
   });
 
   it('lifts nothing for a charge left over once the drift is over', () => {
@@ -439,6 +440,6 @@ describe('EngineSound', () => {
     clock.s += 0.02;
     engine.update(volvo, false);
     expect(last()[GAME_INPUT.REVS]).toBe(before);
-    expect(last()[GAME_INPUT.THROTTLE]).toBe(1);
+    expect(last()[GAME_INPUT.OVERRUN]).toBe(0);
   });
 });

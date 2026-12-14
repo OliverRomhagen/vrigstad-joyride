@@ -37,6 +37,9 @@ export interface EngineVoice {
 // real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
 // a chorus does: in the head, not in a car.) The chest lifts a broad band around 150 Hz (about 80 to 280) with the
 // throttle: the lowest band a phone speaker still plays, above the sub, which a phone can't.
+/** how much of its own sound above the throttle's low-pass a full boost lets through, beside the rest */
+const BOOST_OPENS = 2;
+
 export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons = 0.12 }: EngineVoice) =>
   definePatch({
     modules: {
@@ -65,6 +68,19 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.05,
       },
+      // a boost opens the tone up past full throttle: the engine's own sound just above where the throttle's low-pass
+      // closes, mixed in beside it, so the drift's mini-turbo is heard as the engine itself getting harder, where the
+      // throttle is already down (the low-pass itself takes one input, the throttle's)
+      'boost-open': {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.BOOST,
+        toMin: 0,
+        toMax: BOOST_OPENS,
+        curve: CURVE.LINEAR,
+        smoothS: 0.1,
+      },
+      'boost-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: brightHz * 1.4, q: 0.7 },
+      'boost-level': { kind: KIND.GAIN, gain: 0 },
       'throttle-pull': {
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
@@ -107,12 +123,13 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.LINEAR,
         smoothS: 0.08,
       },
-      // the crackle's two gates: open with the throttle shut, and with the revs up
+      // the crackle's two gates: open with the throttle lifted (its own input, so a drift's step can pop while the
+      // engine still pulls), and with the revs up
       lift: {
         kind: KIND.INPUT,
-        input: GAME_INPUT.THROTTLE,
-        toMin: 1,
-        toMax: 0.01,
+        input: GAME_INPUT.OVERRUN,
+        toMin: 0.01,
+        toMax: 1,
         curve: CURVE.EXPONENTIAL,
         smoothS: 0.15,
       },
@@ -265,6 +282,10 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       { from: 'level', to: 'load' },
       { from: 'throttle', to: 'load', knob: KNOB.CUTOFF_HZ },
       { from: 'load', to: 'pull' },
+      { from: 'level', to: 'boost-band' },
+      { from: 'boost-band', to: 'boost-level' },
+      { from: 'boost-open', to: 'boost-level', knob: KNOB.GAIN },
+      { from: 'boost-level', to: 'pull' },
       { from: 'throttle-pull', to: 'pull', knob: KNOB.GAIN },
       { from: 'pull', to: 'pipe' },
       { from: 'pull', to: 'chest' },

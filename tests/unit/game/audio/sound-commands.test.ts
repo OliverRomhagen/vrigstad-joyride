@@ -68,6 +68,8 @@ describe('sound command', () => {
     expect(played[1].shares).toEqual({
       revs: 0.5,
       throttle: 0.5,
+      overrun: 0.5,
+      boost: 0.5,
       speed: 0.5,
       starter: 0,
       damage: 0.5,

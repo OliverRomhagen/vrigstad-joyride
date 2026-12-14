@@ -34,6 +34,8 @@ describe('engineShares', () => {
     expect(engineShares(box, at(0), newEngineShares())).toEqual({
       revs: 0,
       throttle: 0,
+      overrun: 1,
+      boost: 0,
       speed: 0,
       damage: 0,
       starter: 0,
@@ -76,6 +78,8 @@ describe('engineShares', () => {
     expect(shares).toEqual({
       revs: expect.closeTo(0.6, 6),
       throttle: 0.5,
+      overrun: 0.5,
+      boost: 0,
       speed: expect.closeTo(0.2, 6),
       damage: 0.4,
       starter: 0,
@@ -85,7 +89,7 @@ describe('engineShares', () => {
   it('writes into the object it is given, and survives a car with no top speed', () => {
     const out = newEngineShares();
     expect(engineShares(newGearbox(), at(5, { topMs: 0, damageShare: 3 }), out)).toBe(out);
-    expect(out).toEqual({ revs: 0, throttle: 0, speed: 0, damage: 1, starter: 0 });
+    expect(out).toEqual({ revs: 0, throttle: 0, overrun: 1, boost: 0, speed: 0, damage: 1, starter: 0 });
   });
 });
 
@@ -142,12 +146,15 @@ describe('boostShares', () => {
     expect(orange[GAME_INPUT.REVS]).toBeCloseTo(0.5 + BOOST_REVS.LIFT);
     expect(blue[GAME_INPUT.REVS]).toBeCloseTo(0.5 + BOOST_REVS.LIFT * BOOST_REVS.BLUE_SHARE);
     expect(orange[GAME_INPUT.THROTTLE]).toBe(BOOST_REVS.ORANGE_THROTTLE);
+    expect(orange[GAME_INPUT.BOOST]).toBe(1); // the engine opens up, the blue's less
+    expect(blue[GAME_INPUT.BOOST]).toBe(BOOST_REVS.BLUE_SHARE);
     expect(blue[GAME_INPUT.THROTTLE]).toBe(BOOST_REVS.BLUE_THROTTLE);
   });
 
   it('shuts the throttle with the revs still up as it crackles, and leaves the engine alone otherwise', () => {
     const crackle = boostShares(TURBO_SPARK.ORANGE, BOOST_PHASE.CRACKLING, driving());
     expect(crackle[GAME_INPUT.THROTTLE]).toBe(0);
+    expect(crackle[GAME_INPUT.BOOST]).toBe(0);
     expect(crackle[GAME_INPUT.REVS]).toBeGreaterThan(0.5);
     expect(boostShares(TURBO_SPARK.ORANGE, BOOST_PHASE.NONE, driving())).toEqual(driving());
   });

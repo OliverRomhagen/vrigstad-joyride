@@ -58,6 +58,7 @@ const START_INPUTS = {
   ...Object.fromEntries(Object.values(GAME_INPUT).map(input => [input, 0])),
   [GAME_INPUT.REVS]: 0.2,
   [GAME_INPUT.THROTTLE]: 0.15,
+  [GAME_INPUT.OVERRUN]: 0.85,
   [GAME_INPUT.TREAD]: 0.5,
   [GAME_INPUT.HARD]: 1,
 };
@@ -75,6 +76,7 @@ const SLIDE = { GRIP_PER_S: 6, CHARGE_S: 2, BLUE_AT: 0.5, BLUE: 0.5 };
 export const DRIVEN_INPUTS = [
   GAME_INPUT.REVS,
   GAME_INPUT.THROTTLE,
+  GAME_INPUT.OVERRUN,
   GAME_INPUT.SPEED,
   GAME_INPUT.SKID,
   GAME_INPUT.CHARGE,
@@ -137,6 +139,7 @@ export const BED = {
 const BED_INPUTS = {
   [GAME_INPUT.REVS]: 0.45,
   [GAME_INPUT.THROTTLE]: 0.3,
+  [GAME_INPUT.OVERRUN]: 0.7,
   [GAME_INPUT.SPEED]: 0.5,
   [GAME_INPUT.DAMAGE]: 0,
 };
@@ -1439,6 +1442,7 @@ export class Studio {
     this.#lastFrame = now;
     const i = this.inputs;
     i.throttle += ((this.pedals[PEDAL.GAS] ? 1 : 0) - i.throttle) * Math.min(1, dt * 8);
+    i.overrun = 1 - i.throttle; // as the game's engineShares has it
     const pull = i.throttle * DRIVE.ACCEL * (1 - i.speed) * (1.2 - i.speed);
     const drag = (DRIVE.COAST + (this.pedals[PEDAL.BRAKE] ? 0.6 : 0)) * i.speed;
     i.speed = Math.max(0, Math.min(1, i.speed + (pull - drag) * dt));

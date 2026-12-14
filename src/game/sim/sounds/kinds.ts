@@ -82,6 +82,16 @@ export const isExponential = (curve: unknown) => curve === CURVE.EXPONENTIAL || 
 export const GAME_INPUT = {
   REVS: 'revs',
   THROTTLE: 'throttle',
+  /**
+   * how far the throttle is lifted, for the overrun crackle: 1 less the throttle, except at a drift's step up, where
+   * the engine pops while it still pulls (revs.ts, CHARGE_LET_OFF_S), so it doesn't go dull as the spark lands
+   */
+  OVERRUN: 'overrun',
+  /**
+   * the drift's mini-turbo running, 0 to 1 (revs.ts, boostShares): the engine opens up past its full throttle, as
+   * the throttle is already down in a drift and can't brighten it any further
+   */
+  BOOST: 'boost',
   SPEED: 'speed',
   DAMAGE: 'damage',
   /** the starter turning the engine over, 0 to 1: on from the key until it catches (revs.ts, START) */
