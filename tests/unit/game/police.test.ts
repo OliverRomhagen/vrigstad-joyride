@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { DRIVING } from '#game/cars';
 import { Commands } from '#game/commands';
 import { DMG_MAX, RUN_OVER_MIN_MS } from '#game/health';
-import { MAX_STARS, type PoliceCar, Wanted, type WantedDeps } from '#game/police';
+import { FOOT_REACH_M, MAX_STARS, type PoliceCar, Wanted, type WantedDeps } from '#game/police';
 import { makeRnd } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 
@@ -35,8 +36,8 @@ function wanted(moving = false, top = 14) {
     drive: (c, thr, steer, brake, dt) => {
       driven.push({ thr, steer, brake });
       if (!moving) return;
-      // a straight-line stand-in for the driving model: `top` m/s, 8 m/s² on the throttle, 21 m/s² on the brake
-      c.v = brake ? Math.max(0, c.v - 21 * dt) : Math.min(top, Math.max(0, c.v + thr * 8 * dt));
+      // a straight-line stand-in for the driving model: `top` m/s, 8 m/s² on the throttle, the game's own braking
+      c.v = brake ? Math.max(0, c.v - DRIVING.BRAKE_MS2 * dt) : Math.min(top, Math.max(0, c.v + thr * 8 * dt));
       c.x += Math.sin(c.h) * c.v * dt;
       c.z -= Math.cos(c.h) * c.v * dt;
     },
@@ -168,7 +169,7 @@ describe('Wanted', () => {
     });
   }
 
-  // the car is under the run-over speed whenever it is within reach of you (head-on contact is 2.8 m from its origin)
+  // the car is under the run-over speed whenever it is within reach of you (head-on contact is FOOT_REACH_M from its origin)
   for (const [name, speed] of [
     ['stands', 0],
     ['walks', 4.6],
@@ -187,7 +188,7 @@ describe('Wanted', () => {
       for (let t = 0; t < 60 && world.caught === 0; t += 0.01) {
         me.x += speed * 0.01;
         w.update(0.01, me, speed, true);
-        if (me.x - car.x < 2.8) expect(car.v).toBeLessThan(RUN_OVER_MIN_MS);
+        if (me.x - car.x < FOOT_REACH_M) expect(car.v).toBeLessThan(RUN_OVER_MIN_MS);
       }
       expect(world.caught).toBe(1);
     });
@@ -204,9 +205,9 @@ describe('Wanted', () => {
     car.h = Math.PI / 2;
     car.v = 35;
     for (let t = 0; t < 60 && world.caught === 0; t += 0.01) {
-      if (me.x - car.x > 2.8) me.x -= 8 * 0.01; // runs at the car until it touches them
+      if (me.x - car.x > FOOT_REACH_M) me.x -= 8 * 0.01; // runs at the car until it touches them
       w.update(0.01, me, 8, true);
-      if (me.x - car.x < 2.8) expect(car.v).toBeLessThan(RUN_OVER_MIN_MS);
+      if (me.x - car.x < FOOT_REACH_M) expect(car.v).toBeLessThan(RUN_OVER_MIN_MS);
     }
     expect(world.caught).toBe(1);
   });

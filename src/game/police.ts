@@ -28,8 +28,9 @@ const STOP_M = 9,
   STUCK_S = 1.1,
   REVERSE_S = 1.3,
   FOOT_MARGIN_MS = 0.5,
-  FOOT_REACH_M = 2.8,
-  FOOT_BRAKE_SLACK_M = 0.5; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s); on foot the car stays this far (m/s) under the run-over speed at contact, which is this far (m) from its origin head-on (half its length 1.53 + body radius 0.87 + PERSON_RADIUS_M 0.4), and brakes this much (m) earlier than it must
+  FOOT_BRAKE_SLACK_M = 0.5; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s); on foot the car stays this far (m/s) under the run-over speed at contact, and brakes this much (m) earlier than it must
+/** How far from a police car's origin it touches a person on foot head-on (m): `bodyReach` of the xc70-police (half its 4.905 m length plus its 0.035 m bull bar) and `PERSON_RADIUS_M` 0.4, rounded up. */
+export const FOOT_REACH_M = 2.9;
 
 // when the safehouse timer ends the police drive off, and a car is removed once it is this far from you (m) or has been leaving this long (s), e.g. stuck
 const LEAVE_GONE_M = 260,
