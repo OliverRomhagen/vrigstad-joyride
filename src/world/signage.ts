@@ -8,6 +8,7 @@ import {
   DOOR_H_M,
   doorRoll,
   frontDoor,
+  hasHouseTrim,
   nearestStreetPoint,
 } from '#world/building-doors';
 import {
@@ -15,7 +16,6 @@ import {
   forEachBuilding,
   groundWindowRows,
   groundWindowTopY,
-  HOUSE_MAX_M2,
   HOUSE_MIN_M2,
   PLINTH_TOP_M,
   STOREY_M,
@@ -259,9 +259,7 @@ function doorOnFacade(shape: BuildingShape, door: { wall: number; along: number 
  * else beside it, within the slot; null when neither fits. A building with no door on this facade keeps the sign as asked.
  */
 function doorClearance(shape: BuildingShape, facade: Facade, data: WorldData, roads: RoadNetwork) {
-  const { area, building: b } = shape;
-  const house = b.k !== BuildingKind.CHURCH && area >= HOUSE_MIN_M2 && area <= HOUSE_MAX_M2;
-  const door = house
+  const door = hasHouseTrim(shape)
     ? frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape))
     : null;
   const keep = (along: number, bottom: number, h: number) => ({ along, y0: bottom, hh: h });
