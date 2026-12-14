@@ -2,17 +2,9 @@
 // changed, the colours to paint it in, and how wide to draw it. The colours and shapes are placeholders, as the option
 // lists are, until the wardrobe (#137) and the village's posable people (#1025) bring the real ones. The default look is
 // the box person exactly, in the player's old yellow shirt and blue jeans.
+import { SKIN } from '#game/appearance-colours';
 import { type Appearance, Bottom, Build, Face, Hair, Hat, Skin, Top } from '#game/sim/appearance';
-import {
-  BOX_PERSON,
-  type BodyBox,
-  BodyPartName,
-  type BodyPlan,
-  LookSlot,
-  type Paint,
-  partOf,
-  SKIN,
-} from './person-body';
+import { BOX_PERSON, type BodyBox, BodyPartName, type BodyPlan, LookSlot, type Paint, partOf } from './person-body';
 
 const SKINS: Record<Appearance['skin'], string> = {
   [Skin.LIGHT]: '#f0cfb0',

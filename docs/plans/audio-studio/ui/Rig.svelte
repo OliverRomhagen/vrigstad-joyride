@@ -165,6 +165,10 @@ const draw = el => {
         </button>
       {/each}
     </span>
+    <span class="seg" title="What the car's wheels are in: a burst tyre, or water">
+      <button type="button" aria-pressed={rig.isFlat} onclick={() => (rig.isFlat = !rig.isFlat)}>flat</button>
+      <button type="button" aria-pressed={rig.inWater} onclick={() => (rig.inWater = !rig.inWater)}>water</button>
+    </span>
     <span class="seg" title="Where you hear the car from">
       <button type="button" aria-pressed={!rig.seated} onclick={() => rig.setSeated(false)}>Chase</button>
       <button type="button" aria-pressed={rig.seated} aria-label="Driver’s seat" onclick={() => rig.setSeated(true)}>

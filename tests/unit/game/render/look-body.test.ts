@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SKIN } from '#game/appearance-colours';
 import { lookBody } from '#game/render/look-body';
-import { BOX_PERSON, BodyPartName, LookSlot, partOf, SKIN } from '#game/render/person-body';
+import { BOX_PERSON, BodyPartName, LookSlot, partOf } from '#game/render/person-body';
 import { type Appearance, Bottom, Build, DEFAULT_APPEARANCE, Face, Hair, Hat, Skin } from '#game/sim/appearance';
 
 const boxes = (look: Appearance, name: BodyPartName) => partOf(lookBody(look).plan, name).boxes;
