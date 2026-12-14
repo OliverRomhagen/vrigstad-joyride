@@ -100,6 +100,11 @@ export const GAME_INPUT = {
   GRAVEL: 'gravel',
   /** or grass, the open ground off the roads */
   GRASS: 'grass',
+  /**
+   * how hard a hit was, 0 to 1 (impacts.ts): given once as a one-shot starts, the first input that isn't followed
+   * every frame, so the sound of one hit is set by that hit
+   */
+  IMPACT: 'impact',
 } as const;
 export type GameInput = (typeof GAME_INPUT)[keyof typeof GAME_INPUT];
 
