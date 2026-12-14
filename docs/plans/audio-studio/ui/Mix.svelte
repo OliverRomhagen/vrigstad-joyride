@@ -16,11 +16,12 @@ const PRIORITIES = [
   [PRIORITY.AMBIENT, 'hovers, ambience'],
 ];
 let mix = $derived(studio.patch.mix);
-// a priority that is no tier (a misspelt one in a pasted patch) shows as itself, so the menu says what is stored
+// a priority that is no tier (a misspelt one in a pasted patch) shows as itself, so the menu says what is stored; the
+// game ranks it below every tier. Picked by its place in the list, so re-picking it keeps it as it was, a number too
 let priorities = $derived(
   PRIORITIES.some(([p]) => p === mix.priority)
     ? PRIORITIES
-    : [...PRIORITIES, [mix.priority, `${mix.priority}: no tier`]],
+    : [...PRIORITIES, [mix.priority, `${mix.priority}: not a tier, goes first`]],
 );
 </script>
 
@@ -40,7 +41,11 @@ let priorities = $derived(
       {/each}
     </select>
     <label for="prio">Priority</label>
-    <select id="prio" value={mix.priority} onchange={e => studio.setPriority(e.currentTarget.value)}>
+    <select
+      id="prio"
+      value={mix.priority}
+      onchange={e => studio.setPriority(priorities[e.currentTarget.selectedIndex][0])}
+    >
       {#each priorities as [p, what] (p)}
         <option value={p}>{what}</option>
       {/each}
