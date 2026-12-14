@@ -3,7 +3,7 @@ import type { Mesh } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
-import { modelCrackGeometry } from '../../../../src/game/render/model-cracks';
+import { modelCrackGeometry } from '#game/render/model-cracks';
 
 test.each(['saab900-t16.glb', 'xc70-civilian.glb', 'xc70-police.glb'])(
   '%s keeps its wraparound windscreen in the front crack group',

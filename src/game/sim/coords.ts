@@ -1,11 +1,12 @@
 // Where you stand, as numbers (#637): the `?at=` text that starts the game at a spot, the line under the minimap that
 // shows it, and the console's `coords`. Pure: the page module (src/game/coords-line.ts) reads where you are and owns
 // the DOM.
-import { ROAD_WIDTH_M, RoadClass } from '../../world/data';
-import { segmentDistance } from '../../world/polygon';
-import type { RoadNetwork } from '../../world/roads';
-import { command, optional, toggle } from '../command-args';
-import type { Commands } from '../commands';
+
+import { command, optional, toggle } from '#game/command-args';
+import type { Commands } from '#game/commands';
+import { ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { segmentDistance } from '#world/polygon';
+import type { RoadNetwork } from '#world/roads';
 
 /** A street this close to you, from its edge, is named in the line (m). */
 const STREET_NEAR_M = 25;

@@ -1,6 +1,6 @@
 name: PR triage
 
-# Assigns a new PR to its author, gives it a scope label, type labels from its title and the issue's lab, accessibility or security label, and notes when it references no issue.
+# Assigns a new PR to its author, gives it a scope label, type labels from its title, the issue's priority and its lab, accessibility or security label, and notes when it references no issue.
 # pull_request_target, so it can write to PRs from forks too: it never checks out or runs the PR's code,
 # and reads the PR's text from the event file, never through ${{ }} in the script.
 # GitHub only runs pull_request_target here because the repo's Actions policy allow-pull-request-targe
@@ -90,15 +90,25 @@ jobs:
           # scope: a type label set or removed by hand is put back on the next run. Only the types in AGENTS.md, so a typo makes no label.
           want=$(sed -nE 's/^(feat|fix|perf|data|revert|refactor|test|ci|build|chore|style|docs)(\([a-z]+\))?!?: .*/type:\1/p' <<<"$title")
           if grep -qE '^[a-z]+(\([a-z]+\))?!: ' <<<"$title"; then want+=$'\n'breaking; fi
-          have=$(gh api "repos/$GH_REPO/issues/$number" --jq '.labels[].name | select(startswith("type:") or . == "breaking")')
-          for label in $have; do
-            grep -qxF "$label" <<<"$want" || gh api -X DELETE "repos/$GH_REPO/issues/$number/labels/$label" --silent
-          done
-          args=()
-          for label in $want; do grep -qxF "$label" <<<"$have" || args+=(-f "labels[]=$label"); done
-          [ ${#args[@]} = 0 ] || gh api -X POST "repos/$GH_REPO/issues/$number/labels" "${args[@]}" --silent
+          # Makes the PR's labels that the jq filter $1 selects exactly the lines of $2. pr-priority.yml has a copy.
+          match_labels() {
+            local have label args=()
+            have=$(gh api "repos/$GH_REPO/issues/$number" --jq ".labels[].name | select($1)")
+            for label in $have; do
+              # A label removed by hand since the read above is already gone: not a failure.
+              grep -qxF "$label" <<<"$2" || gh api -X DELETE "repos/$GH_REPO/issues/$number/labels/$label" --silent || true
+            done
+            for label in $2; do grep -qxF "$label" <<<"$have" || args+=(-f "labels[]=$label"); done
+            [ ${#args[@]} = 0 ] || gh api -X POST "repos/$GH_REPO/issues/$number/labels" "${args[@]}" --silent
+          }
+          match_labels 'startswith("type:") or . == "breaking"' "$want"
 
-          # Labels that describe the change itself carry over from the issue; priority and status stay on the issue.
+          # The priority follows the issue the PR is for on every run, as the type follows the title, so the open PRs
+          # can be sorted by it; pr-priority.yml keeps it in step when the issue's priority changes. With no issue,
+          # a priority set by hand stays.
+          [ -z "$issue" ] || match_labels 'startswith("prio:")' "$(jq -r '.labels[]?.name | select(startswith("prio:"))' <<<"$issue_json")"
+
+          # Labels that describe the change itself carry over from the issue once; status stays on the issue.
           # Once per issue: on open, and on an edit that points the body at a different issue, as the comment below asks.
           carry=
           if [ "$action" = opened ]; then

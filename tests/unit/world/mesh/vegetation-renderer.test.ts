@@ -1,19 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { DetailLevel } from '../../../../src/world/mesh/tree-models';
-import {
-  VEGETATION_CHUNK_M,
-  VegetationQuality,
-  VegetationRenderer,
-} from '../../../../src/world/mesh/vegetation-renderer';
+import { DetailLevel } from '#world/mesh/tree-models';
+import { VEGETATION_CHUNK_M, VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
 import {
   TreeArchetype,
   VegetationContext,
   VegetationKind,
   type VegetationPlacement,
   VegetationPriority,
-} from '../../../../src/world/vegetation';
-import { VEGETATION_PALETTE } from '../../../../src/world/vegetation-palette';
+} from '#world/vegetation';
+import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 
 const plant = (n: number, x: number, z: number, archetype: TreeArchetype | null): VegetationPlacement => ({
   id: `test:${n}`,

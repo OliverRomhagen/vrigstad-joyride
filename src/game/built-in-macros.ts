@@ -17,4 +17,16 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
   { name: 'calm', lines: 'god on; stars 0', help: 'no harm, and the police called off' },
   { name: 'chase', lines: 'god on; stars 3', help: 'three stars to drive from, without getting caught' },
+  // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
+  {
+    name: 'low-spec',
+    lines: 'url veg=low cloudQuality=low',
+    help: 'the trees and clouds a phone starts with, for profiling on a desktop',
+  },
+  {
+    name: 'review-light',
+    lines: 'url time=16 cycle=off clouds=clear',
+    help: 'steady afternoon light under a clear sky, for review screenshots',
+  },
+  { name: 'night-lamps', lines: 'url lights=on', help: 'the car lamps lit as in the dark, at any hour' },
 ];

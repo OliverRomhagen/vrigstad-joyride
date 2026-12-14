@@ -2,23 +2,21 @@
 // the containers, the cars and the scrap heaps, the arrow signs by the road, and Plåt-Pelle, who turns to watch you come.
 // The layout comes from skroten-yard.ts; the static parts are baked into one mesh, so the yard costs a handful of draw calls.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
-import { col, srgb } from '../../world/three-legacy';
-import type { BoxPart } from '../box-part';
+import type { BoxPart } from '#game/box-part';
+import { SKROTEN_HOURS } from '#game/opening-hours';
 import {
-  type Carport,
   CONTAINERS,
   FENCE_PANEL_M,
   floorAt,
   floorLevel,
   HUT,
   hallLevels,
+  LEAF_V_M,
   LIFT_RING_M,
   OWNER_UV,
   PROP_SIZE,
   RAMP_M,
-  SALE_SIGN,
-  SHED_WALL_M,
+  SALE_SIGN_W_M,
   type Workshop,
   type WorkshopProp,
   YARD,
@@ -29,13 +27,15 @@ import {
   type YardLayout,
   yardFloorAt,
   yardToWorld,
-} from '../skroten-yard';
+} from '#game/skroten-yard';
+import { makeRnd } from '#world/random';
+import { col, srgb } from '#world/three-legacy';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
 import { ringMaterial, SKROT_COLOUR } from './places';
+import { HAND_FONT } from './price-tags';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
-const SELLS_MIN_W_M = 1.5; // the SÄLJER BILAR board is left out where the fence leaves it less room than this
 const FENCE_COLOURS = ['#8b8f91', '#9a6a4a', '#6f7c86', '#a3a7a3', '#7e4a30', '#86847a'];
 const WIRE_HEIGHTS_M = [2.45, 2.65, 2.85];
 const SCRAP_COLOURS = ['#7d3a24', '#8f4f2c', '#6b6f6f', '#9a9a92', '#5c4434', '#a0522d', '#4f5a63'];
@@ -44,9 +44,12 @@ const RUST = '#8a4a2a', // the boards
   WIRE = '#2e2e2e',
   TYRE = '#1c1c1c',
   CREAM = '#e8e2d2';
-const GATE_SIGN_Y_M = 4.6;
+const GATE_SIGN_Y_M = 4.85,
+  GATE_SIGN_H_M = 2; // the board over the gate: the height of its middle above the ground, and how tall it is
+const GATE_POST_H_M = GATE_SIGN_Y_M + GATE_SIGN_H_M / 2 - 0.05; // up to just under the board's top
 const GATE_POST_U_M = YARD.gateHalf + 0.6; // the gate's posts stand this far either side of its middle
-const SALE_BOARD = { h: 1.7, y: 2 } as const; // the TILL SALU board's height and the height of its middle (m); its width is SALE_SIGN.w
+const SALE_BOARD = { h: 1.7, y: 4 } as const; // the TILL SALU board's height and the height of its middle over the ground (m), up over the tractor's cab (2.8 m); its width is SALE_SIGN_W_M
+const LEAF_H_M = 1.9; // the gate's sliding leaf: lower than every fence panel, so it is hidden behind them when open
 const OWNER_SEES_M = 30; // he turns to face you inside this distance
 const OWNER_TURN_K = 3; // how quickly he turns, per second
 const CAR_DETAIL_M = 150, // the cars wear the game's car models inside this distance of the yard's middle, on a computer
@@ -55,22 +58,34 @@ const WRECK_SINK_M = 0.12; // a wreck's flat tyres
 const STACK_SQUASH = 0.8; // a wreck with another on top is pressed this low
 const YARD_TEX_PX = 1024; // the dirty asphalt's width in pixels, over the yard's width
 const CONTAINER_H_M = 2.6;
-// the workshop as it stands: one storey of pale brick with a dark blue clad wing, a brown band under the eaves, and a cream gabled hall
-// with a rusty roof rising behind
+// the workshop: a plain shed of ribbed steel sheet, faded green, under a low-pitched roof of rusting sheet. No windows: the inside has
+// none to match, and its side towards the lot carries the TILL SALU board
 const HALL_WALL_M = 0.25,
-  GABLE_RISE_M = 2.6, // the gabled hall's ridge over the walls' top
-  CLAD_RIB_M = 0.5,
-  BRICK = '#cfc8b8',
-  CLAD = '#2f3b52',
-  FASCIA = '#6b3a2a',
-  GABLE_CREAM = '#d8c48a',
+  ROOF_PITCH = 0.25, // the roof's rise per metre across (about 14°)
+  ROOF_OVER_M = 0.4, // how far the roof reaches past the walls
+  RIB_M = 0.5, // the steel sheet's ribs, this far apart
+  STEEL = '#7f8c7c',
+  RIB = '#5f6b5d',
+  TRIM = '#3f4441',
   RUST_ROOF = '#6e3f28',
-  FLAT_ROOF = '#4a4c4e',
+  CEILING = '#4a4c4e',
   CONCRETE = '#8e8b84',
-  WINDOW_EVERY_M = 3.6;
-// the carport: wooden walls and posts under a long gabled roof of rusty sheet
-const SHED_RISE_M = 2,
-  WOOD = '#6b4a32';
+  ROOF_LIFT_M = 0.08, // the roof stands this far over the walls' top at their middle lines, clear of their outer edges and the trim
+  PLINTH_M = 0.1; // the concrete plinth's depth out from the walls
+/** The workshop's floor and ramp: drawn over the yard's asphalt (polygonOffset -1/-2) where the two meet, as it stands only a few cm over it. */
+const FLOOR_MAT = new THREE.MeshLambertMaterial({
+  vertexColors: true,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -4,
+});
+/**
+ * Casts shadow and is never seen: a box filling the workshop into its walls, so everything inside is in its shade. The cel-shaded look
+ * lights a face turned from the sun a little (TOON_LEVELS), where its only shade is its own wall, which the shadow map records at that
+ * very face, so the inside of the sunny wall and the shelves by it came out in blotches.
+ */
+const SHADE_INTO_WALL_M = 0.09; // the box's sides reach this far out from the walls' middle lines, short of their outer faces (HALL_WALL_M / 2)
+const SHADE_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.FrontSide });
 
 /** What the yard's meshes read from the rest of the game. */
 export interface SkrotenMeshDeps {
@@ -90,6 +105,8 @@ export interface SkrotenMeshDeps {
 /** The yard and Plåt-Pelle; `update` turns him towards you. */
 export class SkrotenMeshes {
   private readonly owner: Person;
+  private readonly leaf = new THREE.Group(); // the gate's, as it stands when shut
+  private leafDropM = 0; // how much lower the ground lies where the leaf stands open than where it stands shut
   private ownerH = 0;
   private readonly middle = yardToWorld(0, YARD.depth / 2);
   private farCars: THREE.Mesh | null = null; // the detailed cars' simple shapes, until the models load and while you are far
@@ -104,7 +121,7 @@ export class SkrotenMeshes {
         const p = yardToWorld(u, v);
         return heightAt(p.x, p.z);
       },
-      // what a car or a prop stands on: the workshop's or the carport's floor, else the ground
+      // what a car or a prop stands on: the workshop's floor, else the ground
       standY = (u: number, v: number) => {
         const p = yardToWorld(u, v);
         return yardFloorAt(layout, p.x, p.z, heightAt) ?? heightAt(p.x, p.z);
@@ -280,11 +297,9 @@ export class SkrotenMeshes {
         );
     }
 
-    // the gate's posts, and the posts of the arrow signs
+    // the gate's posts
     for (const u of [-GATE_POST_U_M, GATE_POST_U_M])
-      put(boxGeo([[0.3, GATE_SIGN_Y_M + 0.7, 0.3, 0, (GATE_SIGN_Y_M + 0.7) / 2, 0, POST]]), u, groundY(u, 0), 0);
-    for (const s of layout.signs) // behind the board, whose front faces the drivers coming towards the yard
-      put(boxGeo([[0.1, 2.6, 0.1, 0, 1.3, 0, '#9a9a92']]), s.u + s.facing * 0.1, groundY(s.u, s.v), s.v);
+      put(boxGeo([[0.3, GATE_POST_H_M, 0.3, 0, GATE_POST_H_M / 2, 0, POST]]), u, groundY(u, 0), 0);
 
     // inside the workshop, on its floor: the bench, shelves, the tyre rack and the lift's posts
     for (const pr of layout.workshop?.props ?? []) put(boxGeo(propParts(pr)), pr.u, standY(pr.u, pr.v), pr.v, pr.turn);
@@ -296,36 +311,37 @@ export class SkrotenMeshes {
     baked.castShadow = baked.receiveShadow = true;
     yard.add(baked, ground(YARD.uMin, uEast, -5.5, vBack));
 
-    // the boards: SKROTEN over the gate, BILAR KÖPES on the fence west of it and SÄLJER BILAR east of it, and an arrow sign either way
-    // along the road
-    const gate = board(2 * GATE_POST_U_M + 0.7, 1.5, 'SKROTEN', null); // across both posts, fixed to their road side
+    // the boards: the yard's name and opening hours over the gate, BILAR KÖPES on the fence towards the plot's east corner and SÄLJER
+    // BILAR on the fence towards the workshop
+    const around = ['Plåt-Pelles', 'ÖPPET ' + SKROTEN_HOURS.opensH + '–' + SKROTEN_HOURS.closesH] as const;
+    const gate = board(2 * GATE_POST_U_M + 0.7, GATE_SIGN_H_M, 'SKROT OCH SKIT', null, around); // across both posts, fixed to their road side
     gate.position.set(0, groundY(0, 0) + GATE_SIGN_Y_M, -0.2);
     const buys = board(4, 1, 'BILAR KÖPES', null);
-    buys.position.set(-22, groundY(-22, 0) + 1.3, -0.08);
-    // the fence east of the gate runs to the workshop, as long as the hall leaves it: the board sits in its middle, and fits it
-    const eastRun = layout.fence.find(f => f.v0 === 0 && f.v1 === 0 && f.u0 === YARD.gateHalf),
-      eastEnd = eastRun?.u1 ?? YARD.uMax,
-      sellsW = Math.min(4, eastEnd - YARD.gateHalf - 1),
-      sellsU = (YARD.gateHalf + eastEnd) / 2;
-    gate.rotation.y = buys.rotation.y = Math.PI; // their fronts face the road
-    yard.add(gate, buys);
-    if (sellsW >= SELLS_MIN_W_M) {
-      // left out if a data refresh ever brings the hall within a few metres of the gate
-      const sells = board(sellsW, 1, 'SÄLJER BILAR', null);
-      sells.position.set(sellsU, groundY(sellsU, 0) + 1.3, -0.08);
-      sells.rotation.y = Math.PI;
-      yard.add(sells);
-    }
-    // TILL SALU on two posts in front of the cars for sale, facing the yard
-    const sale = saleSign();
-    sale.position.set(SALE_SIGN.u, groundY(SALE_SIGN.u, SALE_SIGN.v), SALE_SIGN.v);
-    sale.rotation.y = Math.PI;
-    yard.add(sale);
-    for (const s of layout.signs) {
-      const b = board(2.4, 1, 'SKROTEN', s.facing);
-      b.position.set(s.u, groundY(s.u, s.v) + 2.2, s.v);
-      b.rotation.y = -s.facing * (Math.PI / 2); // faces the drivers coming towards the yard
-      yard.add(b);
+    buys.position.set(-13, groundY(-13, 0) + 1.3, -0.08);
+    const sells = board(4, 1, 'SÄLJER BILAR', null),
+      sellsU = (YARD.gateHalf + YARD.uMax) / 2; // in the middle of the fence's run
+    sells.position.set(sellsU, groundY(sellsU, 0) + 1.3, -0.08);
+    gate.rotation.y = buys.rotation.y = sells.rotation.y = Math.PI; // their fronts face the road
+    yard.add(gate, buys, sells);
+    // the leaf that shuts the gate, STÄNGT on its road side
+    const closed = board(3, 1, 'STÄNGT', null);
+    closed.position.set(0, groundY(0, 0) + 1.25, LEAF_V_M - 0.1);
+    closed.rotation.y = Math.PI;
+    this.leaf.add(leafMesh(groundY), closed);
+    this.leafDropM = groundY(0, LEAF_V_M) - groundY(-2 * YARD.gateHalf, LEAF_V_M);
+    this.leaf.visible = false;
+    yard.add(this.leaf);
+    // TILL SALU flat on the workshop's wall that faces the cars for sale, just off its face and clear of its plinth
+    const { saleSign } = g.layout;
+    if (saleSign) {
+      const { u, v, turn } = saleSign,
+        off = HALL_WALL_M / 2 + PLINTH_M + 0.02,
+        su = u + Math.sin(turn) * off,
+        sv = v + Math.cos(turn) * off,
+        sale = board(SALE_SIGN_W_M, SALE_BOARD.h, 'TILL SALU', null);
+      sale.position.set(su, groundY(su, sv) + SALE_BOARD.y, sv);
+      sale.rotation.y = turn;
+      yard.add(sale);
     }
     if (farPieces.length) {
       this.farCars = new THREE.Mesh(bake(farPieces), paintMat);
@@ -333,9 +349,8 @@ export class SkrotenMeshes {
       yard.add(this.farCars);
       this.loadNear = () => void this.loadCars(detailed, yard, standY, g.carModel);
     }
-    const built: THREE.Object3D[] = [yard];
-    if (layout.workshop) built.push(hallMeshes(heightAt, layout.workshop), liftRing(layout.workshop));
-    if (layout.carport) built.push(carportMeshes(heightAt, layout.carport));
+    const built: THREE.Object3D[] = [yard, signMeshes(heightAt, layout.signs)];
+    if (layout.workshop) built.push(hallMeshes(heightAt, layout.workshop, g.coarse), liftRing(layout.workshop));
     // on a phone nothing here casts a shadow, as the cars on the road don't (VehicleVisuals); the yard's models are skipped there anyway
     if (g.coarse)
       for (const b of built)
@@ -396,8 +411,14 @@ export class SkrotenMeshes {
     this.nearCars = group;
   }
 
-  /** Turns Plåt-Pelle towards you while you are near, and swaps the yard's cars for their models as you come. */
-  update(dt: number, you: { x: number; z: number }) {
+  /**
+   * Turns Plåt-Pelle towards you while you are near, swaps the yard's cars for their models as you come, and slides the gate's leaf:
+   * `closedShare` is how far the gate has slid across: 0 open (the leaf is put away), 1 shut.
+   */
+  update(dt: number, you: { x: number; z: number }, closedShare = 0) {
+    this.leaf.visible = closedShare > 0;
+    this.leaf.position.x = -2 * YARD.gateHalf * (1 - closedShare);
+    this.leaf.position.y = -this.leafDropM * (1 - closedShare); // the ground slopes evenly along the fence
     const fromMiddle = Math.hypot(you.x - this.middle.x, you.z - this.middle.z);
     if (this.loadNear && fromMiddle < CAR_LOAD_M) {
       this.loadNear();
@@ -417,6 +438,26 @@ export class SkrotenMeshes {
     this.ownerH += d * Math.min(1, dt * OWNER_TURN_K);
     n.rotation.y = -this.ownerH;
   }
+}
+
+// the gate's leaf, shut: sheets of steel between two rails, each on the ground under it
+function leafMesh(groundY: (u: number, v: number) => number) {
+  const pieces: THREE.BufferGeometry[] = [],
+    n = Math.round((2 * YARD.gateHalf) / FENCE_PANEL_M),
+    w = (2 * YARD.gateHalf) / n;
+  for (let i = 0; i < n; i++) {
+    const u = -YARD.gateHalf + w * (i + 0.5),
+      geo = boxGeo([
+        [w, LEAF_H_M, 0.05, 0, LEAF_H_M / 2 + 0.05, 0, FENCE_COLOURS[(i * 2) % FENCE_COLOURS.length]!],
+        [w, 0.12, 0.1, 0, 0.2, 0, POST],
+        [w, 0.12, 0.1, 0, LEAF_H_M, 0, POST],
+        [0.1, LEAF_H_M, 0.1, -w / 2 + 0.05, LEAF_H_M / 2, 0, POST],
+      ]);
+    pieces.push(geo.applyMatrix4(placing(u, groundY(u, LEAF_V_M), LEAF_V_M, 0, 0, 0, 1)));
+  }
+  const mesh = new THREE.Mesh(bake(pieces), paintMat);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
 }
 
 // an orange ring on the workshop's floor round the lift's bay, like the one on the yard, so you can see where to park to have the car
@@ -668,70 +709,123 @@ const lowestUnder = (p: readonly number[], heightAt: SkrotenMeshDeps['heightAt']
   return lo;
 };
 
-// the workshop in world coordinates: brick walls and the clad wing, windows and doors to the road and the yard, the garage door's opening
-// with its door rolled up inside, a flat roof with the gabled hall on it, and a concrete floor
-function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
+// the arrow signs by the road, out on Växjövägen in world coordinates: a board on a post behind it
+function signMeshes(heightAt: SkrotenMeshDeps['heightAt'], signs: YardLayout['signs']) {
+  const g = new THREE.Group(),
+    post = boxGeo([[0.1, 2.6, 0.1, 0, 1.3, 0, '#9a9a92']]),
+    posts: THREE.BufferGeometry[] = [];
+  for (const s of signs) {
+    const y = heightAt(s.x, s.z),
+      b = board(2.4, 1, 'SKROTEN', s.facing);
+    b.position.set(s.x, y + 2.2, s.z);
+    b.rotation.y = s.turn;
+    posts.push(
+      post.clone().applyMatrix4(placing(s.x - Math.sin(s.turn) * 0.1, y, s.z - Math.cos(s.turn) * 0.1, s.turn)),
+    );
+    g.add(b);
+  }
+  const m = new THREE.Mesh(bake(posts), paintMat);
+  m.castShadow = m.receiveShadow = true;
+  g.add(m);
+  return g;
+}
+
+// the workshop in world coordinates, a rectangle with its garage door in the middle of its end towards the road: walls of ribbed steel
+// sheet up to a level top, gable ends under a roof whose ridge runs from the door to the back, a door
+// beside the garage door, the garage door's opening with its door rolled up inside, and a concrete floor with a ramp down from the door
+function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse: boolean) {
   const pieces: THREE.BufferGeometry[] = [],
     p = ws.outline,
     level = (x: number, z: number) => floorLevel(ws, x, z),
-    lo = lowestUnder(p, heightAt),
-    base = lo - 0.5,
-    xs = p.filter((_, i) => i % 2 === 0),
-    zs = p.filter((_, i) => i % 2 === 1),
-    [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)],
-    wingX = x0 + (x1 - x0) * 0.25; // walls west of this are the clad wing
+    base = lowestUnder(p, heightAt) - 0.5;
   const { doorWall: dw, doorFrom, doorTo } = ws,
-    { doorFoot, doorTop, top } = hallLevels(ws); // top: the walls' level top
+    { doorFoot, doorTop, top } = hallLevels(ws), // top: the walls' level top, the eaves
+    inX = ws.bay.inX,
+    inZ = ws.bay.inZ,
+    wide = dw.len,
+    deep = Math.max(...ws.walls.filter(w => w !== dw && Math.abs(w.ux * dw.ux + w.uz * dw.uz) < 0.3).map(w => w.len)),
+    eaves = top + ROOF_LIFT_M, // the roof's height over the side walls' middle lines
+    ridge = eaves + (wide / 2) * ROOF_PITCH,
+    half = HALL_WALL_M / 2,
+    // a point `s` along the door wall, `d` in from it, at height y
+    at = (s: number, d: number, y: number) => [dw.x0 + dw.ux * s + inX * d, y, dw.z0 + dw.uz * s + inZ * d];
+  // a door for people beside the garage door, towards the yard's gate
+  const pd = ws.peopleDoor,
+    pdY = level(dw.x0 + dw.ux * pd, dw.z0 + dw.uz * pd);
   for (const w of ws.walls) {
-    const clad = Math.max(w.x0, w.x0 + w.ux * w.len) < wingX,
-      colour = clad ? CLAD : BRICK,
-      spans: [number, number][] =
-        w === dw
-          ? [
-              [-HALL_WALL_M / 2, doorFrom],
-              [doorTo, w.len + HALL_WALL_M / 2],
-            ]
-          : [[-HALL_WALL_M / 2, w.len + HALL_WALL_M / 2]];
-    for (const [s0, s1] of spans) pieces.push(wallBox(w, s0, s1, base, top, 0, HALL_WALL_M, colour));
-    pieces.push(wallBox(w, -0.2, w.len + 0.2, top - 0.45, top + 0.05, 0.1, 0.12, FASCIA)); // the band under the eaves
-    if (clad)
-      for (let s = CLAD_RIB_M / 2; s < w.len; s += CLAD_RIB_M)
-        if (w !== dw || s < doorFrom - 0.1 || s > doorTo + 0.1)
-          pieces.push(wallBox(w, s - 0.03, s + 0.03, base, top - 0.45, HALL_WALL_M / 2 + 0.02, 0.04, '#26303f'));
-    // windows towards the road and the yard, white frames round dark glass; a door every so often on the road side
-    if (w.nz < -0.7 || w === dw) {
-      const n = Math.floor(w.len / WINDOW_EVERY_M);
-      for (let i = 0; i < n; i++) {
-        const s = (w.len * (i + 0.5)) / n,
-          y = Math.max(level(w.x0 + w.ux * s, w.z0 + w.uz * s), heightAt(w.x0 + w.ux * s, w.z0 + w.uz * s));
-        if (w === dw && s > doorFrom - 1.2 && s < doorTo + 1.2) continue;
-        if (w.nz < -0.7 && i % 4 === 2) {
-          pieces.push(wallBox(w, s - 0.55, s + 0.55, y, y + 2.15, HALL_WALL_M / 2, 0.06, '#f1efe8'));
-          pieces.push(wallBox(w, s - 0.45, s + 0.45, y, y + 2.05, HALL_WALL_M / 2 + 0.02, 0.06, '#5a3a2a'));
-          continue;
-        }
-        pieces.push(wallBox(w, s - 0.7, s + 0.7, y + 0.95, y + 2.25, HALL_WALL_M / 2, 0.06, '#f1efe8'));
-        pieces.push(wallBox(w, s - 0.6, s + 0.6, y + 1.05, y + 2.15, HALL_WALL_M / 2 + 0.02, 0.06, '#26323a'));
+    const front = w === dw,
+      spans: [number, number][] = front
+        ? [
+            [-half, doorFrom],
+            [doorTo, w.len + half],
+          ]
+        : [[-half, w.len + half]];
+    for (const [s0, s1] of spans) pieces.push(wallBox(w, s0, s1, base, top, 0, HALL_WALL_M, STEEL));
+    // the plinth, outside the wall, round its corners
+    pieces.push(
+      wallBox(w, -half - PLINTH_M, w.len + half + PLINTH_M, base, base + 0.75, half + PLINTH_M / 2, PLINTH_M, CONCRETE),
+    );
+    pieces.push(wallBox(w, -half - 0.1, w.len + half + 0.1, top - 0.2, top, half + 0.05, 0.1, TRIM)); // the trim under the eaves
+    // the sheet's ribs, from the plinth to the trim, but over the garage door and round the people's door
+    for (let s = RIB_M / 2; s < w.len; s += RIB_M) {
+      if (front && s > doorFrom - 0.2 && s < doorTo + 0.2) continue;
+      const gaps: [number, number][] = [];
+      if (front && Math.abs(s - pd) < 0.65) gaps.push([base, pdY + 2.2]);
+      let y0 = base + 0.75;
+      for (const [g0, g1] of gaps.sort((a, b) => a[0] - b[0])) {
+        if (g0 > y0) pieces.push(wallBox(w, s - 0.03, s + 0.03, y0, g0, half + 0.02, 0.04, RIB));
+        y0 = Math.max(y0, g1);
       }
+      if (top - 0.2 > y0) pieces.push(wallBox(w, s - 0.03, s + 0.03, y0, top - 0.2, half + 0.02, 0.04, RIB));
     }
   }
-  pieces.push(wallBox(dw, doorFrom, doorTo, doorTop, top, 0, HALL_WALL_M, CLAD)); // over the door
-  pieces.push(wallBox(dw, doorFrom - 0.15, doorFrom, doorFoot - 0.3, doorTop, 0.05, HALL_WALL_M + 0.12, '#3a3c3e')); // its frame
-  pieces.push(wallBox(dw, doorTo, doorTo + 0.15, doorFoot - 0.3, doorTop, 0.05, HALL_WALL_M + 0.12, '#3a3c3e'));
-  pieces.push(
-    wallBox(dw, doorFrom - 0.15, doorTo + 0.15, doorTop, doorTop + 0.15, 0.05, HALL_WALL_M + 0.12, '#3a3c3e'),
-  );
+  pieces.push(wallBox(dw, doorFrom, doorTo, doorTop, top, 0, HALL_WALL_M, STEEL)); // over the door
+  pieces.push(wallBox(dw, doorFrom - 0.15, doorFrom, doorFoot - 0.3, doorTop, 0.05, HALL_WALL_M + 0.12, TRIM)); // its frame
+  pieces.push(wallBox(dw, doorTo, doorTo + 0.15, doorFoot - 0.3, doorTop, 0.05, HALL_WALL_M + 0.12, TRIM));
+  pieces.push(wallBox(dw, doorFrom - 0.15, doorTo + 0.15, doorTop, doorTop + 0.15, 0.05, HALL_WALL_M + 0.12, TRIM));
   pieces.push(wallBox(dw, doorFrom, doorTo, doorTop - 0.5, doorTop, -0.35, 0.45, '#4a4d50')); // rolled up inside, under the lintel
+  pieces.push(wallBox(dw, pd - 0.55, pd + 0.55, pdY - 0.3, pdY + 2.15, half, 0.06, TRIM));
+  pieces.push(wallBox(dw, pd - 0.45, pd + 0.45, pdY, pdY + 2.05, half + 0.02, 0.06, '#3c4a5a'));
 
-  // the flat roof, seen from above and from inside, the even floor (main.ts stands everyone on it), and the ramp down from the door
+  // the roof from both eaves up to the ridge, lifted clear of the walls and the trim, and the gable ends on the walls' outer faces; its
+  // underside, and the ceiling under it, is what you see from inside
   const sf = new Surfaces(),
+    o = ROOF_OVER_M,
+    drop = o * ROOF_PITCH;
+  sf.quad(
+    at(-o, -o, eaves - drop),
+    at(wide / 2, -o, ridge),
+    at(wide / 2, deep + o, ridge),
+    at(-o, deep + o, eaves - drop),
+    RUST_ROOF,
+    true,
+  );
+  sf.quad(
+    at(wide / 2, -o, ridge),
+    at(wide + o, -o, eaves - drop),
+    at(wide + o, deep + o, eaves - drop),
+    at(wide / 2, deep + o, ridge),
+    RUST_ROOF,
+    true,
+  );
+  // the gable ends: up from the walls' top to under the roof's edge at their outer faces, then up to the ridge
+  const under = eaves - half * ROOF_PITCH;
+  for (const d of [-half, deep + half]) {
+    sf.quad(at(-half, d, top), at(wide + half, d, top), at(wide + half, d, under), at(-half, d, under), STEEL, true);
+    sf.tri(at(-half, d, under), at(wide + half, d, under), at(wide / 2, d, ridge), STEEL, true);
+  }
+  sf.quad(at(0, 0, top), at(wide, 0, top), at(wide, deep, top), at(0, deep, top), CEILING, true);
+  pieces.push(sf.geometry());
+  const m = new THREE.Mesh(bake(pieces), paintMat);
+  m.castShadow = m.receiveShadow = true;
+
+  // the even floor (main.ts stands everyone on it), and the ramp down from the door, drawn over the yard's asphalt where they meet
+  const fl = new Surfaces(),
     flat: THREE.Vector2[] = [];
   for (let i = 0; i < p.length; i += 2) flat.push(new THREE.Vector2(p[i]!, p[i + 1]!));
   for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(flat, [])) {
-    const P = (k: number) => [flat[k]!.x, top, flat[k]!.y],
-      F = (k: number) => [flat[k]!.x, level(flat[k]!.x, flat[k]!.y), flat[k]!.y];
-    sf.tri(P(a!), P(b!), P(c!), FLAT_ROOF, true);
-    sf.tri(F(a!), F(b!), F(c!), CONCRETE, true);
+    const F = (k: number) => [flat[k]!.x, level(flat[k]!.x, flat[k]!.y), flat[k]!.y];
+    fl.tri(F(a!), F(b!), F(c!), CONCRETE, true);
   }
   const ramp = (s: number, out: number) => {
     const x = dw.x0 + dw.ux * s + dw.nx * out,
@@ -739,7 +833,7 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
     return [x, (floorAt(ws, x, z, heightAt) ?? heightAt(x, z)) + 0.02, z];
   };
   for (let out = 0; out < RAMP_M - 0.01; out += RAMP_M / 4)
-    sf.quad(
+    fl.quad(
       ramp(doorFrom, out),
       ramp(doorTo, out),
       ramp(doorTo, out + RAMP_M / 4),
@@ -747,119 +841,33 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
       CONCRETE,
       true,
     );
-  // the gabled hall on the roof: cream gable ends, rusty roof planes, its ridge along x
-  const gx0 = x0 + (x1 - x0) * 0.3,
-    gx1 = x1 - (x1 - x0) * 0.2,
-    gz0 = z0 + (z1 - z0) * 0.35,
-    gz1 = z1 - (z1 - z0) * 0.1,
-    gm = (gz0 + gz1) / 2,
-    ridge = top + GABLE_RISE_M;
-  sf.quad([gx0, top, gz0], [gx0, ridge, gm], [gx1, ridge, gm], [gx1, top, gz0], RUST_ROOF, true);
-  sf.quad([gx0, top, gz1], [gx1, top, gz1], [gx1, ridge, gm], [gx0, ridge, gm], RUST_ROOF, true);
-  sf.tri([gx0, top, gz0], [gx0, top, gz1], [gx0, ridge, gm], GABLE_CREAM, true);
-  sf.tri([gx1, top, gz0], [gx1, top, gz1], [gx1, ridge, gm], GABLE_CREAM, true);
-  pieces.push(sf.geometry());
-  const m = new THREE.Mesh(bake(pieces), paintMat);
-  m.castShadow = m.receiveShadow = true;
-  // a SKROTEN sign over the windows on the road side
+  const floor = new THREE.Mesh(fl.geometry(), FLOOR_MAT);
+  floor.receiveShadow = true;
+
+  // a VERKSTAN board on the front wall, over the garage door
   const g = new THREE.Group(),
-    road = ws.walls.reduce((best, w) => (w.nz < -0.9 && w.len > (best?.len ?? 0) ? w : best), null as WallT | null);
-  g.add(m);
-  if (road) {
-    const sign = board(7, 1.1, 'SKROTEN', null),
-      s = road.len * 0.3;
-    sign.position.set(road.x0 + road.ux * s + road.nx * 0.3, top - 1.05, road.z0 + road.uz * s + road.nz * 0.3);
-    sign.rotation.y = Math.atan2(road.nx, road.nz); // its front, +z, faces out from the wall
-    g.add(sign);
+    sign = board(Math.min(7, wide - 2), 1.1, 'VERKSTAN', null),
+    mid = (doorFrom + doorTo) / 2;
+  g.add(m, floor);
+  sign.position.set(dw.x0 + dw.ux * mid + dw.nx * 0.3, top - 0.9, dw.z0 + dw.uz * mid + dw.nz * 0.3);
+  sign.rotation.y = Math.atan2(dw.nx, dw.nz); // its front, +z, faces out from the wall
+  g.add(sign);
+  // the shade inside, its top just under the ceiling, its sides SHADE_INTO_WALL_M out from the walls' middle: inside their outer faces,
+  // so the sun still lights those. Left out on a phone, where nothing here casts a shadow
+  if (!coarse) {
+    const lowFloor = Math.min(...[0, 2, 4, 6].map(i => level(p[i]!, p[i + 1]!))),
+      shadeH = top - 0.02 - (lowFloor - 0.3),
+      shade = new THREE.Mesh(
+        new THREE.BoxGeometry(wide + 2 * SHADE_INTO_WALL_M, shadeH, deep + 2 * SHADE_INTO_WALL_M),
+        SHADE_ONLY,
+      ),
+      [sx, , sz] = at(wide / 2, deep / 2, 0);
+    shade.position.set(sx!, lowFloor - 0.3 + shadeH / 2, sz!);
+    shade.rotation.y = -Math.atan2(dw.uz, dw.ux);
+    shade.castShadow = true;
+    g.add(shade);
   }
   return g;
-}
-
-// the carport in world coordinates, built up from its even floor so it has the same headroom at both ends of the slope: wooden walls on
-// three sides, posts along the open front, the long gabled roof over its ridge, a concrete floor and a ramp along the front
-function carportMeshes(heightAt: SkrotenMeshDeps['heightAt'], cp: Carport) {
-  const pieces: THREE.BufferGeometry[] = [],
-    base = lowestUnder(cp.outline, heightAt) - 0.5,
-    fl = (x: number, z: number) => cp.floor.a + cp.floor.bx * x + cp.floor.cz * z,
-    f = cp.front,
-    sf = new Surfaces(),
-    depth = Math.max(...cp.walls.filter(w => w !== f && Math.abs(w.nx * f.nx + w.nz * f.nz) < 0.3).map(w => w.len)),
-    // a point `s` along the front and `d` in from it, `y` over the floor there
-    a = (s: number, d: number, y: number) => {
-      const x = f.x0 + f.ux * s - f.nx * d,
-        z = f.z0 + f.uz * s - f.nz * d;
-      return [x, fl(x, z) + y, z];
-    };
-  // the walls: planks from below the ground up to the eaves, which follow the floor
-  for (const w of cp.walls) {
-    if (w === f) continue;
-    const x1 = w.x0 + w.ux * w.len,
-      z1 = w.z0 + w.uz * w.len,
-      bottom = (x: number, z: number) => [x, base, z],
-      top = (x: number, z: number) => [x, fl(x, z) + SHED_WALL_M, z];
-    sf.quad(bottom(w.x0, w.z0), bottom(x1, z1), top(x1, z1), top(w.x0, w.z0), WOOD, true);
-  }
-  for (const q of cp.posts) {
-    const t = fl(q.x, q.z) + SHED_WALL_M;
-    pieces.push(
-      boxGeo([[0.25, t - base, 0.25, 0, (t + base) / 2, 0, WOOD]]).applyMatrix4(
-        placing(q.x, 0, q.z, -Math.atan2(f.uz, f.ux)),
-      ),
-    );
-  }
-  // the beam over the bays, the roof from both eaves up to the ridge, overhanging a little, and the gable ends
-  const over = 0.5,
-    eave = SHED_WALL_M - 0.15,
-    ridge = SHED_WALL_M + SHED_RISE_M;
-  sf.quad(
-    a(-0.2, 0.2, SHED_WALL_M - 0.35),
-    a(f.len + 0.2, 0.2, SHED_WALL_M - 0.35),
-    a(f.len + 0.2, 0.2, SHED_WALL_M),
-    a(-0.2, 0.2, SHED_WALL_M),
-    '#5a3d29',
-    true,
-  );
-  sf.quad(
-    a(-over, -over, eave),
-    a(f.len + over, -over, eave),
-    a(f.len + over, depth / 2, ridge),
-    a(-over, depth / 2, ridge),
-    RUST_ROOF,
-    true,
-  );
-  sf.quad(
-    a(-over, depth / 2, ridge),
-    a(f.len + over, depth / 2, ridge),
-    a(f.len + over, depth + over, eave),
-    a(-over, depth + over, eave),
-    RUST_ROOF,
-    true,
-  );
-  for (const s of [0, f.len])
-    sf.tri(a(s, 0, SHED_WALL_M), a(s, depth, SHED_WALL_M), a(s, depth / 2, ridge), WOOD, true);
-  // the floor, and the ramp down from the front to the yard
-  const flat: THREE.Vector2[] = [];
-  for (let i = 0; i < cp.outline.length; i += 2) flat.push(new THREE.Vector2(cp.outline[i]!, cp.outline[i + 1]!));
-  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(flat, [])) {
-    const F = (n: number) => [flat[n]!.x, fl(flat[n]!.x, flat[n]!.y), flat[n]!.y];
-    sf.tri(F(i!), F(j!), F(k!), CONCRETE, true);
-  }
-  const ramp = (s: number, out: number) => {
-    const x = f.x0 + f.ux * s + f.nx * out,
-      z = f.z0 + f.uz * s + f.nz * out;
-    return [x, (floorAt(cp, x, z, heightAt) ?? heightAt(x, z)) + 0.02, z];
-  };
-  const steps = Math.ceil(f.len / 3);
-  for (let i = 0; i < steps; i++)
-    for (let out = 0; out < RAMP_M - 0.01; out += RAMP_M / 4) {
-      const s0 = (f.len * i) / steps,
-        s1 = (f.len * (i + 1)) / steps;
-      sf.quad(ramp(s0, out), ramp(s1, out), ramp(s1, out + RAMP_M / 4), ramp(s0, out + RAMP_M / 4), CONCRETE, true);
-    }
-  pieces.push(sf.geometry());
-  const m = new THREE.Mesh(bake(pieces), paintMat);
-  m.castShadow = m.receiveShadow = true;
-  return m;
 }
 
 // the model's meshes in one geometry each for its paint (white, for the instance colour) and the rest (its materials' colours)
@@ -932,27 +940,15 @@ function bake(pieces: THREE.BufferGeometry[]) {
   return out;
 }
 
-// the TILL SALU sign standing on y = 0, its front to +z: a big board on two posts
-function saleSign() {
-  const g = new THREE.Group(),
-    { h, y } = SALE_BOARD,
-    { w } = SALE_SIGN,
-    sign = board(w, h, 'TILL SALU', null),
-    posts = new THREE.Mesh(
-      boxGeo([
-        [0.14, y + h / 2, 0.14, -w / 2 + 0.35, (y + h / 2) / 2, -0.1, POST],
-        [0.14, y + h / 2, 0.14, w / 2 - 0.35, (y + h / 2) / 2, -0.1, POST],
-      ]),
-      paintMat,
-    );
-  sign.position.y = y;
-  posts.castShadow = true;
-  g.add(posts, sign);
-  return g;
-}
-
-// a rusty board with white lettering on its front (+z), and an arrow under the text when `arrow` is given (1 right, -1 left)
-function board(w: number, h: number, text: string, arrow: 1 | -1 | null) {
+// a rusty board with white lettering on its front (+z), and an arrow under the text when `arrow` is given (1 right, -1 left);
+// with `around`, the text is big, with a small handwritten line above it from its left end and a small one below it to its right end
+function board(
+  w: number,
+  h: number,
+  text: string,
+  arrow: 1 | -1 | null,
+  around?: readonly [above: string, below: string],
+) {
   const cv = document.createElement('canvas'),
     px = 64; // canvas pixels per metre
   cv.width = Math.round(w * px);
@@ -968,14 +964,30 @@ function board(w: number, h: number, text: string, arrow: 1 | -1 | null) {
   c.fillStyle = CREAM;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  let fontPx = Math.round(H * (arrow ? 0.36 : 0.55));
+  let fontPx = Math.round(H * (arrow ? 0.36 : around ? 0.43 : 0.55));
   c.font = 'bold ' + fontPx + 'px sans-serif';
   const fits = (W - 24) / c.measureText(text).width; // the text is shrunk to fit inside the frame, with a margin
   if (fits < 1) {
     fontPx = Math.floor(fontPx * fits);
     c.font = 'bold ' + fontPx + 'px sans-serif';
   }
-  c.fillText(text, W / 2, arrow ? H * 0.32 : H * 0.54);
+  c.fillText(text, W / 2, H * (arrow ? 0.32 : around ? 0.55 : 0.54));
+  if (around) {
+    const half = c.measureText(text).width / 2, // the small lines keep to the big one's ends
+      room = W / 2 + half - 12; // from either end to the far side of the frame, with the big text's margin
+    // a small line longer than the room it has, such as longer hours, is shrunk to fit as the big one is
+    const fitted = (line: string, px: number, family: string) => {
+      c.font = 'bold ' + px + 'px ' + family;
+      const fits = room / c.measureText(line).width;
+      if (fits < 1) c.font = 'bold ' + Math.floor(px * fits) + 'px ' + family;
+    };
+    fitted(around[0], Math.round(H * 0.21), HAND_FONT);
+    c.textAlign = 'left';
+    c.fillText(around[0], W / 2 - half, H * 0.235);
+    fitted(around[1], Math.round(H * 0.17), 'sans-serif');
+    c.textAlign = 'right';
+    c.fillText(around[1], W / 2 + half, H * 0.825);
+  }
   if (arrow) {
     const y = H * 0.7,
       half = W * 0.28,
