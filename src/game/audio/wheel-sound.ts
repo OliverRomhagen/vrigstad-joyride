@@ -28,8 +28,8 @@ const WHEEL_UP_M = 0.3;
 /** What it reads of a car. */
 type WheelCar = Pick<Car, 'x' | 'z' | 'h' | 'v' | 'wet' | 'flat' | 'T'>;
 
-const FRONT: readonly number[] = [WHEEL.FRONT_LEFT, WHEEL.FRONT_RIGHT];
-const LEFT: readonly number[] = [WHEEL.FRONT_LEFT, WHEEL.REAR_LEFT];
+const FRONT_WHEELS: readonly number[] = [WHEEL.FRONT_LEFT, WHEEL.FRONT_RIGHT];
+const LEFT_WHEELS: readonly number[] = [WHEEL.FRONT_LEFT, WHEEL.REAR_LEFT];
 
 /** One loop that follows the car while its condition holds, asked for again now and then if it wouldn't start. */
 class Loop {
@@ -122,8 +122,8 @@ export class WheelSound {
 
   // a wheel's corner: ahead along (sin h, −cos h) for the front ones, and to the left along (−cos h, −sin h)
   private wheelAt(car: WheelCar, wheel: Wheel, at: WorldPoint): WorldPoint {
-    const ahead = (FRONT.includes(wheel) ? 1 : -1) * car.T.lengthM * AXLE_SHARE;
-    const left = (LEFT.includes(wheel) ? 1 : -1) * car.T.widthM * TRACK_SHARE;
+    const ahead = (FRONT_WHEELS.includes(wheel) ? 1 : -1) * car.T.lengthM * AXLE_SHARE;
+    const left = (LEFT_WHEELS.includes(wheel) ? 1 : -1) * car.T.widthM * TRACK_SHARE;
     at.x = car.x + Math.sin(car.h) * ahead - Math.cos(car.h) * left;
     at.z = car.z - Math.cos(car.h) * ahead - Math.sin(car.h) * left;
     at.y = this.groundAt(at.x, at.z) + WHEEL_UP_M;

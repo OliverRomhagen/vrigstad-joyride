@@ -1,6 +1,7 @@
 // The wheels on the ground, beside the squeal (tyres.ts): a burst tyre thumping once a turn (#1188), and a car wading
 // through water (#1189), where the tyres can't slide and so make no squeal. Shaped by the sound designer from first
 // guesses; to be tuned by ear. Plain data and functions.
+import { WATER_TOP_MS } from '#game/cars';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT } from './patch';
 
@@ -8,8 +9,11 @@ import { BUS, definePatch, OUT } from './patch';
 const WHEEL_RADIUS_M = 0.32;
 /** the thump keeps time with the wheel up to this many turns a second, about 145 km/h: GAME_INPUT.WHEEL's 1 */
 const WHEEL_TURNS_MAX = 20;
-/** the wading's share of speed is full from this speed (m/s): water holds a car to 2.5, but a car drives in faster */
-const WADE_FULL_MS = 12;
+/**
+ * the wading's share of speed is full from this speed (m/s): the fastest water lets a car go, so wading at it is heard
+ * in full. A car that drives in faster is braked down to it within a second, the splash its own sound meanwhile
+ */
+const WADE_FULL_MS = WATER_TOP_MS;
 /** a splash is at its hardest from this speed into the water (m/s) */
 const SPLASH_FULL_MS = 20;
 

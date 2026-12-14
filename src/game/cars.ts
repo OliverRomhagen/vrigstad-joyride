@@ -62,6 +62,8 @@ export const DRIVING = {
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
 };
+/** the fastest a car goes in water (m/s): it wades */
+export const WATER_TOP_MS = 2.5;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 export const TURBO_S = [0.7, 1.3]; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
@@ -647,7 +649,7 @@ export class Fleet {
       if (c.wet) c.boost = 0;
     } // water puts the turbo out
     const max =
-      (c.wet ? 2.5 : top * (road ? 1 : c.T.off)) *
+      (c.wet ? WATER_TOP_MS : top * (road ? 1 : c.T.off)) *
       (c.boost > 0 ? DRIVING.TURBO_TOP : 1) *
       topSpeedShare(c.dmg) *
       flatTop(c);
