@@ -4,7 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { Sky } from '#game/render/sky';
 import { StreetLights } from '#game/render/street-lights';
 import { SunStreaks } from '#game/render/sun-streaks';
-import { holdOutputOff, portMeshes, portScene, startOnCanvas, type WebGPUStart } from '#game/render/webgpu-renderer';
+import {
+  holdOutputOff,
+  isSoftwareGpu,
+  portMeshes,
+  portScene,
+  startOnCanvas,
+  type WebGPUStart,
+} from '#game/render/webgpu-renderer';
 import { DEFAULT_CLOUDS } from '#world/clouds';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
@@ -32,7 +39,7 @@ function stage() {
   return { scene, sky, lake, water, plain, custom };
 }
 
-describe('portMeshes (the map with ?lab=webgpu)', () => {
+describe('portMeshes (the map)', () => {
   it('swaps the water for its TSL port and hides an unported shader, in a scene with no sky', () => {
     const { lake, water, plain, custom } = stage();
     const scene = new THREE.Scene();
@@ -45,7 +52,7 @@ describe('portMeshes (the map with ?lab=webgpu)', () => {
   });
 });
 
-describe('portScene (?lab=webgpu)', () => {
+describe('portScene', () => {
   it('swaps the sky and the water for their TSL ports, and leaves ordinary materials to the renderer', () => {
     const { scene, sky, lake, water, plain } = stage();
     const plainMaterial = plain.material;
@@ -141,7 +148,7 @@ describe('portScene (?lab=webgpu)', () => {
   });
 });
 
-describe('portScene: the street lamps (?lab=webgpu)', () => {
+describe('portScene: the street lamps', () => {
   const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
   function lamps(scene: THREE.Scene) {
     const lights = new StreetLights({
@@ -199,7 +206,7 @@ describe('portScene: the street lamps (?lab=webgpu)', () => {
   });
 });
 
-describe('holdOutputOff (?lab=webgpu)', () => {
+describe('holdOutputOff', () => {
   /** the two settings as WebGPURenderer starts with them, after the page's setUpRenderer */
   function renderer() {
     return {
@@ -241,7 +248,7 @@ describe('holdOutputOff (?lab=webgpu)', () => {
   });
 });
 
-describe('startOnCanvas (?lab=webgpu)', () => {
+describe('startOnCanvas', () => {
   /** a canvas as far as startOnCanvas uses one: the unit tests have no DOM */
   function stubCanvas() {
     const fresh = {} as HTMLCanvasElement;
@@ -288,5 +295,49 @@ describe('startOnCanvas (?lab=webgpu)', () => {
     await new Promise(resolve => setTimeout(resolve, 0)); // the then()s that free it
     expect(dispose).toHaveBeenCalledOnce();
     warn.mockRestore();
+  });
+});
+
+describe('isSoftwareGpu', () => {
+  // a WebGL context that names its renderer, with or without the unmasked name
+  const gl = (name: string, unmasked = true) =>
+    ({
+      RENDERER: 0x1f01,
+      getExtension: (ext: string) =>
+        unmasked && ext === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null,
+      getParameter: (p: number) => (p === 0x9246 ? name : 'WebKit WebGL'), // RENDERER gives the masked name
+    }) as unknown as WebGL2RenderingContext;
+
+  it('knows the software renderers WebGL names, and takes a real GPU for real', () => {
+    expect(isSoftwareGpu(gl('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)'))).toBe(
+      true,
+    );
+    expect(isSoftwareGpu(gl('llvmpipe (LLVM 15.0.7, 256 bits)'))).toBe(true);
+    expect(isSoftwareGpu(gl('ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)'))).toBe(false);
+    expect(isSoftwareGpu(gl('SwiftShader', false))).toBe(false); // the masked name is read: 'WebKit WebGL'
+    // Firefox gives the real name unasked, so the deprecated extension isn't asked for
+    const firefox = {
+      ...gl('llvmpipe (LLVM 15.0.7, 256 bits)', false),
+      getParameter: () => 'llvmpipe (LLVM 15.0.7, 256 bits)',
+      getExtension: vi.fn(),
+    } as unknown as WebGL2RenderingContext;
+    expect(isSoftwareGpu(firefox)).toBe(true);
+    expect(firefox.getExtension).not.toHaveBeenCalled();
+    // nor for a real GPU's name there
+    const firefoxGpu = {
+      ...firefox,
+      getParameter: () => 'Apple M3',
+      getExtension: vi.fn(),
+    } as unknown as WebGL2RenderingContext;
+    expect(isSoftwareGpu(firefoxGpu)).toBe(false);
+    expect(firefoxGpu.getExtension).not.toHaveBeenCalled();
+  });
+
+  it('knows a fallback or software WebGPU adapter', () => {
+    expect(isSoftwareGpu({ isFallbackAdapter: true })).toBe(true);
+    expect(isSoftwareGpu({ vendor: 'google', architecture: 'swiftshader' })).toBe(true);
+    expect(isSoftwareGpu({ vendor: 'mesa', description: 'llvmpipe (LLVM 17.0.6, 256 bits)' })).toBe(true);
+    expect(isSoftwareGpu({ vendor: 'apple', architecture: 'metal-3' })).toBe(false);
+    expect(isSoftwareGpu(undefined)).toBe(false);
   });
 });

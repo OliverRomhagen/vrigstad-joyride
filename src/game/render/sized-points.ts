@@ -1,4 +1,4 @@
-// The lamps' halos and the cars' glow at their size for the WebGPU lab (?lab=webgpu, #870). Both are THREE.Points, and
+// The lamps' halos and the cars' glow at their size for the WebGPU renderer (#870). Both are THREE.Points, and
 // WebGPU draws a point one pixel wide whatever its size (three r187's PointsNodeMaterial says so; its WebGL 2 fallback
 // keeps the size). three's way to a sized point there is a Sprite drawn once per point, instanced, with a
 // PointsNodeMaterial reading each point's position from an instanced attribute, which this sets up.

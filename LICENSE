@@ -21,6 +21,8 @@ Third-party components keep their own licenses:
 - Most Claude Code agents and skills in .claude/ (each adapted file says so
   in its last line) and docs/threejs.md, adapted
   from Claude Code Game Studios (MIT License, full text below).
+- The craft rules in .claude/agents/audio-director.md, adapted from the
+  agent-beeps craft guide (MIT License, full text below).
 - Fonts: Barlow and Barlow Condensed © 2017 The Barlow Project Authors,
   under the SIL Open Font License 1.1 (full text below), served beside the
   pages from their npm packages (src/fonts/barlow.ts).
@@ -29,10 +31,9 @@ Third-party components keep their own licenses:
   the pages as vendor/rapier.mjs, with the licence's text from its npm
   package as vendor/rapier.LICENSE.txt (vite.config.ts), and loaded by
   the game (src/game/rapier-lab.ts).
-- Icons in the game and the wiki: Lucide (ISC License, full text below;
-  some icons are from Feather, MIT License, as its text says), drawn from
-  the npm packages @lucide/svelte (the wiki and the game's menus) and
-  lucide (the weapons lab, ?lab=pickadoll).
+- Icons in the game and the wiki: Lucide (ISC License, full text below; some icons are
+  from Feather, MIT License, as its text says), drawn from the npm package
+  @lucide/svelte.
 - The GitHub and Discord marks on the marketing page: Simple Icons 16.38.1
   (CC0 1.0, no rights reserved), copied into
   wiki/src/lib/landing/BrandIcon.svelte. The marks themselves are their
@@ -128,6 +129,32 @@ Source: https://github.com/zeux/meshoptimizer
 MIT License
 
 Copyright (c) 2016-2026 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+agent-beeps
+-----------
+Source: https://github.com/ehartye/agent-beeps
+
+MIT License
+
+Copyright (c) 2026 ehartye
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

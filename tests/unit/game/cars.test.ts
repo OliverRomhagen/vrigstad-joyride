@@ -8,6 +8,7 @@ import {
   Fleet,
   NO_FLAT,
   newCar,
+  PARK_HALF_LENGTH_M,
   registerFlatTyreCommand,
   type TrafficCar,
   TURBO_AT,
@@ -534,6 +535,14 @@ describe('parkCars', () => {
       expect(Math.abs(c.z)).toBeCloseTo(kerbM);
       for (const o of cars.cars) if (o !== c) expect(Math.hypot(o.x - c.x, o.z - c.z)).toBeGreaterThanOrEqual(7);
     }
+  });
+
+  it('parks none on a crossing road, only on the street whose kerb it picked', () => {
+    const { cars } = fleet({ r: [MAIN_ROAD, STREET] });
+    cars.parkCars();
+    expect(cars.cars.length).toBeGreaterThan(10);
+    for (const c of cars.cars)
+      expect(Math.abs(c.x)).toBeGreaterThan(ROAD_WIDTH_M[RoadClass.PRIMARY] / 2 + PARK_HALF_LENGTH_M); // not even the car's end on the asphalt
   });
 
   it('parks only where canPark allows', () => {

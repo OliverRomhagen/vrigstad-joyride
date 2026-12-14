@@ -150,13 +150,20 @@ export interface ParkingLot {
   stallCount: number;
 }
 
+/**
+ * Where the curb drops along a road: a driveway or service road meeting it, a crossing (mapped, or where a footway
+ * crosses it), or a lowered or flush kerb mapped in OSM.
+ */
+export const OpeningKind = { DRIVEWAY: 'driveway', CROSSING: 'crossing', KERB: 'kerb' } as const;
+export type OpeningKind = (typeof OpeningKind)[keyof typeof OpeningKind];
+
 export interface Opening {
   ri: number;
   side: -1 | 1;
   /** where along the road (m) */
   s: number;
   half: number;
-  kind: 'driveway' | 'crossing' | 'kerb';
+  kind: OpeningKind;
 }
 
 export interface StreetTree {
@@ -475,7 +482,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
               side,
               s,
               half: (ROAD_WIDTH_M[lines[m.ri].c] + DRIVEWAY_EXTRA_M) / 2,
-              kind: 'driveway',
+              kind: OpeningKind.DRIVEWAY,
             });
         }
       }
@@ -591,7 +598,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   for (const x of data.x ?? []) {
     if (x.r === undefined || x.v === undefined || !samples[x.r]) continue;
     const s = samples[x.r]!.vs[x.v];
-    for (const side of [-1, 1] as const) openings.push({ ri: x.r, side, s, half: CROSSING_HALF_M, kind: 'crossing' });
+    for (const side of [-1, 1] as const)
+      openings.push({ ri: x.r, side, s, half: CROSSING_HALF_M, kind: OpeningKind.CROSSING });
     crossingPoints.push([x.x, x.z]);
     crossingCount++;
     if (x.k === CrossingKind.MARKED) zebra(x.r, s);
@@ -602,9 +610,9 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       for (const { ri: rj, v } of nodes.get(nodeKey(p)) ?? []) {
         if (isMinor(lines[rj].c, data.r[rj].s) && lines[rj].c > RoadClass.SERVICE) continue;
         const s = samples[rj]!.vs[v];
-        if (openings.some(o => o.ri === rj && o.kind === 'crossing' && Math.abs(o.s - s) < 1)) continue;
+        if (openings.some(o => o.ri === rj && o.kind === OpeningKind.CROSSING && Math.abs(o.s - s) < 1)) continue;
         for (const side of [-1, 1] as const)
-          openings.push({ ri: rj, side, s, half: CROSSING_HALF_M, kind: 'crossing' });
+          openings.push({ ri: rj, side, s, half: CROSSING_HALF_M, kind: OpeningKind.CROSSING });
         crossingPoints.push([p[0], p[1]]);
       }
     }
@@ -612,12 +620,12 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   for (const k of data.kb ?? []) {
     if (k.kb !== Kerb.LOWERED && k.kb !== Kerb.FLUSH) continue;
     const near = nearestSide(k.x, k.z);
-    if (near) openings.push({ ...near, half: KERB_HALF_M, kind: 'kerb' });
+    if (near) openings.push({ ...near, half: KERB_HALF_M, kind: OpeningKind.KERB });
   }
   for (const x of data.x ?? []) {
     if (x.r !== undefined || (x.kb !== Kerb.LOWERED && x.kb !== Kerb.FLUSH)) continue;
     const near = nearestSide(x.x, x.z);
-    if (near) openings.push({ ...near, half: KERB_HALF_M, kind: 'kerb' });
+    if (near) openings.push({ ...near, half: KERB_HALF_M, kind: OpeningKind.KERB });
   }
   // generated driveways lower the curb as mapped ones do, unless an opening already covers them (one that only overlaps leaves the rest at full height)
   for (const d of inp.driveways ?? []) {
@@ -627,7 +635,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       near &&
       !openings.some(o => o.ri === near.ri && o.side === near.side && Math.abs(o.s - near.s) + half <= o.half)
     )
-      openings.push({ ...near, half, kind: 'driveway' });
+      openings.push({ ...near, half, kind: OpeningKind.DRIVEWAY });
   }
 
   /** the road side nearest (x, z), if the point is within KERB_REACH_M of a carriageway edge; of road `onlyRi`, if given */
@@ -836,7 +844,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
                 ? sp.curbM
                 : LOWERED_CURB_M + ((sp.curbM - LOWERED_CURB_M) * d) / OPENING_EASE_M;
           st.curb = Math.min(st.curb, h);
-          if (o.kind === 'driveway' && d <= 1e-6) st.inDriveway = true;
+          if (o.kind === OpeningKind.DRIVEWAY && d <= 1e-6) st.inDriveway = true;
         }
       }
       // runs of kept stations; emitted once every run is known, so a corner is only counted on when both its ends exist
@@ -1036,7 +1044,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       o =>
         o.ri === ri &&
         o.side === side &&
-        Math.abs(o.s - s) < o.half + (o.kind === 'crossing' ? BAY_CLEAR_CROSSING_M : BAY_CLEAR_DRIVEWAY_M),
+        Math.abs(o.s - s) < o.half + (o.kind === OpeningKind.CROSSING ? BAY_CLEAR_CROSSING_M : BAY_CLEAR_DRIVEWAY_M),
     );
   }
 
@@ -1329,7 +1337,8 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
           o =>
             o.ri === strip.ri &&
             o.side === strip.side &&
-            Math.abs(o.s - s) < o.half + (o.kind === 'crossing' ? TREE_CLEAR_JUNCTION_M : TREE_CLEAR_DRIVEWAY_M),
+            Math.abs(o.s - s) <
+              o.half + (o.kind === OpeningKind.CROSSING ? TREE_CLEAR_JUNCTION_M : TREE_CLEAR_DRIVEWAY_M),
         ) &&
         buildingDistance(x, z, TREE_CLEAR_BUILDING_M) >= TREE_CLEAR_BUILDING_M &&
         !trees.some(t => Math.hypot(t.x - x, t.z - z) < TREE_CLEAR_TREE_M) &&
@@ -1491,6 +1500,10 @@ const cellOf = (x: number, z: number) => (x + 32768) * 65536 + (z + 32768);
  */
 export class StreetscapeIndex {
   private readonly tris: number[] = [];
+  /** what each triangle is laid with, by its index */
+  private readonly trisSurface: Surface[] = [];
+  /** what the top of the last surfaceAt call was laid with */
+  private topSurface: Surface = Surface.UNKNOWN;
   /** cell (packed into one number, see cellOf) -> triangle indices */
   private readonly grid = new Map<number, number[]>();
   private readonly lots: { p: number[]; h: number[][]; x0: number; x1: number; z0: number; z1: number }[] = [];
@@ -1503,12 +1516,13 @@ export class StreetscapeIndex {
     heightfield: Pick<Heightfield, 'heightAt'>,
   ) {
     this.heightfield = heightfield;
-    const { pos, part } = layout.surface;
+    const { pos, part, surface } = layout.surface;
     for (let t = 0; t < part.length; t++) {
       if (part[t] !== Part.CURB_TOP && part[t] !== Part.VERGE && part[t] !== Part.SIDEWALK) continue;
       const o = t * 9;
       const index = this.tris.length / 9;
       for (let k = 0; k < 9; k++) this.tris.push(pos[o + k]);
+      this.trisSurface.push(surface[t]);
       const x0 = Math.floor(Math.min(pos[o], pos[o + 3], pos[o + 6]) / INDEX_CELL_M);
       const x1 = Math.floor(Math.max(pos[o], pos[o + 3], pos[o + 6]) / INDEX_CELL_M);
       const z0 = Math.floor(Math.min(pos[o + 2], pos[o + 5], pos[o + 8]) / INDEX_CELL_M);
@@ -1549,7 +1563,10 @@ export class StreetscapeIndex {
         const w2 = 1 - w0 - w1;
         if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
         const y = w0 * t[o + 1] + w1 * t[o + 4] + w2 * t[o + 7];
-        if (best === null || y > best) best = y;
+        if (best === null || y > best) {
+          best = y;
+          this.topSurface = this.trisSurface[i];
+        }
       }
     }
     for (const l of this.lots) {
@@ -1563,8 +1580,19 @@ export class StreetscapeIndex {
       )
         continue;
       const y = this.heightfield.heightAt(x, z) + this.lotLift;
-      if (best === null || y > best) best = y;
+      if (best === null || y > best) {
+        best = y;
+        this.topSurface = Surface.ASPHALT; // a car park is drawn as a service road's tarmac
+      }
     }
     return best;
+  }
+
+  /**
+   * What the raised strip or car park at (x, z) is laid with: a sidewalk's paving, a verge's grass, a car park's
+   * tarmac; the top one where they overlap, as surfaceAt's height. Null where there is none.
+   */
+  laidWithAt(x: number, z: number): Surface | null {
+    return this.surfaceAt(x, z) === null ? null : this.topSurface;
   }
 }

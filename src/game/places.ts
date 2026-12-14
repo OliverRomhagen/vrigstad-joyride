@@ -26,7 +26,7 @@ export const SAFEHOUSES: readonly (readonly [name: string, x: number, z: number]
 ];
 /** The kiosk on Torget: its middle, its size across x and z and its walls' height (m), and its counter, which faces south towards the spawn point. */
 export const KIOSK = { x: -13, z: 25.5, w: 3, d: 2.2, heightM: 2.3, counterZ: 2.3 } as const;
-/** Skroten: its ring, just inside the yard's gate on the south side of Stockarydsvägen (skroten-yard.ts). */
+/** Skroten: its ring, just inside the yard's gate by the treatment plant (skroten-yard.ts). */
 export const SKROTEN = yardToWorld(RING_UV.u, RING_UV.v);
 
 /** Where `go` takes you; `h` turns the car you drive that way when you get there (a car's heading, radians). */

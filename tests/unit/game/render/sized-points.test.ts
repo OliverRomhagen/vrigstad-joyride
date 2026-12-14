@@ -35,7 +35,7 @@ const draw = (sprite: THREE.Sprite) =>
     null as unknown as THREE.Group,
   );
 
-describe('drawPointsAtSize (?lab=webgpu)', () => {
+describe('drawPointsAtSize', () => {
   it('hangs a sprite drawn like the points under them, and leaves the points drawing nothing', () => {
     const points = glow(8),
       old = points.material as THREE.PointsMaterial;

@@ -8,6 +8,19 @@ import { AMMOS, AmmoId } from '../../../src/game/sim/ammo';
 import { col } from '../../../src/world/three-legacy';
 
 export type Vec = [x: number, y: number, z: number];
+
+/** The comic layers a viewer switches on and off on their own, over every effect: the action rays, and the sound-effect
+ * words in their bursts. */
+export const EffectLayer = { RAYS: 'rays', WORDS: 'words' } as const;
+export type EffectLayer = (typeof EffectLayer)[keyof typeof EffectLayer];
+// One layer's parts in a group of their own at the effect's origin, marked with its layer, so a page hides the layer by
+// hiding the group: an effect's tick sets each part's own visibility every frame, and would undo it on the part.
+export function layerGroup(layer: EffectLayer, parts: THREE.Object3D[]): THREE.Group {
+  const g = new THREE.Group();
+  g.userData.effectLayer = layer;
+  if (parts.length) g.add(...parts);
+  return g;
+}
 // which of a list goes off in round n of an effect's loop: shuffled by a hash, so it doesn't just count round
 export const pick = (n: number, count: number) => {
   const h = Math.sin(n * 91.31 + count * 7.17) * 43758.5453;
@@ -214,10 +227,11 @@ const SHOT_WORDS: Partial<Record<AmmoId, readonly string[]>> = {
 };
 // which ammo a draft fires, by its id (draftModel's): the dans weapons dans, the shovel and the fotanglar nothing
 const DANS_DRAFTS = new Set(['k', 'j']);
-// none for the Dunken, the shovel and the fotanglar; none for Rock-Rullen either, which fires Freddie's song: its notes
-// are his effect, drawn by the people drafts (#977). The Minigun fires paint, so it gets gegga's
+// none for the Dunken, the shovel and the fotanglar; none for Rock-Rullen, which fires Freddie's song (its notes are
+// his effect, drawn by the people drafts, #977), or for the raggare's garage tools, which are swung
+const NO_SHOT = new Set(['rr', 'tj', 'hk', 'dk', 'km']);
 const shotAmmo = (id: string): AmmoId | null =>
-  /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) || id === 'rr'
+  /^d\d/.test(id) || /^m\d/.test(id) || /^f\d/.test(id) || NO_SHOT.has(id)
     ? null
     : DANS_DRAFTS.has(id)
       ? AmmoId.DANS
@@ -268,9 +282,15 @@ export function shotEffectFor(draftId: string, model: THREE.Object3D): THREE.Gro
       ? (SHOT_WORDS[ammo] ?? []).map(text => stickerPiece(word(text, colours[0]), 0.32))
       : [];
   g.position.copy(muzzleOf(model));
-  for (const r of shot.list) g.add(r.mesh);
   for (const w of words) w.renderOrder = 2;
-  g.add(...puffs, ...words);
+  g.add(
+    layerGroup(
+      EffectLayer.RAYS,
+      shot.list.map(r => r.mesh),
+    ),
+    ...puffs,
+    layerGroup(EffectLayer.WORDS, words),
+  );
   let round = -1;
   g.userData[TICK_EFFECTS] = (t: number) => {
     const loop = t % SHOT.PERIOD_S,

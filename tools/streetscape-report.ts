@@ -6,7 +6,7 @@ import { RoadClass, RoadUse, SideState, type WorldData } from '../src/world/data
 import { Heightfield } from '../src/world/heightfield';
 import { polylineLength } from '../src/world/polyline';
 import { RoadNetwork } from '../src/world/roads';
-import { buildStreetscape } from '../src/world/streetscape';
+import { buildStreetscape, OpeningKind } from '../src/world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '../src/world/streetscape-overrides';
 import { classifyStreetscape } from '../src/world/streetscape-rules';
 import { Water } from '../src/world/water';
@@ -49,7 +49,9 @@ export function report() {
       .join(', ')}`,
     `sidewalks built: mapped ${km(layout.sidewalkM.mapped)} km, derived ${km(layout.sidewalkM.derived)} km, inferred ${km(layout.sidewalkM.inferred)} km`,
     `strips ${layout.strips.length}, junction corners ${layout.corners.length}, lowered-curb openings ${layout.openings.length} (` +
-      ['driveway', 'crossing', 'kerb'].map(k => `${k} ${layout.openings.filter(o => o.kind === k).length}`).join(', ') +
+      Object.values(OpeningKind)
+        .map(k => `${k} ${layout.openings.filter(o => o.kind === k).length}`)
+        .join(', ') +
       ')',
     `parking lots drawn ${lots.length}: stall layouts mapped ${lots.filter(l => l.stallSource === 'mapped').length}, inferred ${lots.filter(l => l.stallSource === 'inferred').length} (${lots.filter(l => l.stallSource === 'inferred').reduce((n, l) => n + l.stallCount, 0)} stalls)`,
     `crossings drawn ${layout.crossings}`,
