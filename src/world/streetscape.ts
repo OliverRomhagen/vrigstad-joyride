@@ -1500,6 +1500,10 @@ const cellOf = (x: number, z: number) => (x + 32768) * 65536 + (z + 32768);
  */
 export class StreetscapeIndex {
   private readonly tris: number[] = [];
+  /** what each triangle is laid with, by its index */
+  private readonly trisSurface: Surface[] = [];
+  /** what the top of the last surfaceAt call was laid with */
+  private topSurface: Surface = Surface.UNKNOWN;
   /** cell (packed into one number, see cellOf) -> triangle indices */
   private readonly grid = new Map<number, number[]>();
   private readonly lots: { p: number[]; h: number[][]; x0: number; x1: number; z0: number; z1: number }[] = [];
@@ -1512,12 +1516,13 @@ export class StreetscapeIndex {
     heightfield: Pick<Heightfield, 'heightAt'>,
   ) {
     this.heightfield = heightfield;
-    const { pos, part } = layout.surface;
+    const { pos, part, surface } = layout.surface;
     for (let t = 0; t < part.length; t++) {
       if (part[t] !== Part.CURB_TOP && part[t] !== Part.VERGE && part[t] !== Part.SIDEWALK) continue;
       const o = t * 9;
       const index = this.tris.length / 9;
       for (let k = 0; k < 9; k++) this.tris.push(pos[o + k]);
+      this.trisSurface.push(surface[t]);
       const x0 = Math.floor(Math.min(pos[o], pos[o + 3], pos[o + 6]) / INDEX_CELL_M);
       const x1 = Math.floor(Math.max(pos[o], pos[o + 3], pos[o + 6]) / INDEX_CELL_M);
       const z0 = Math.floor(Math.min(pos[o + 2], pos[o + 5], pos[o + 8]) / INDEX_CELL_M);
@@ -1558,7 +1563,10 @@ export class StreetscapeIndex {
         const w2 = 1 - w0 - w1;
         if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
         const y = w0 * t[o + 1] + w1 * t[o + 4] + w2 * t[o + 7];
-        if (best === null || y > best) best = y;
+        if (best === null || y > best) {
+          best = y;
+          this.topSurface = this.trisSurface[i];
+        }
       }
     }
     for (const l of this.lots) {
@@ -1572,8 +1580,19 @@ export class StreetscapeIndex {
       )
         continue;
       const y = this.heightfield.heightAt(x, z) + this.lotLift;
-      if (best === null || y > best) best = y;
+      if (best === null || y > best) {
+        best = y;
+        this.topSurface = Surface.ASPHALT; // a car park is drawn as a service road's tarmac
+      }
     }
     return best;
+  }
+
+  /**
+   * What the raised strip or car park at (x, z) is laid with: a sidewalk's paving, a verge's grass, a car park's
+   * tarmac; the top one where they overlap, as surfaceAt's height. Null where there is none.
+   */
+  laidWithAt(x: number, z: number): Surface | null {
+    return this.surfaceAt(x, z) === null ? null : this.topSurface;
   }
 }

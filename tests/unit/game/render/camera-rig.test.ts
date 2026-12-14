@@ -2,16 +2,18 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '#game/render/camera-rig';
 import type { Sky } from '#game/render/sky';
+import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
 
 // a rig on flat ground at height 0, following you on foot; `camY` is where the camera stands after a frame
 function rig(calm = true) {
+  const game = { ...newGameState(), started: true };
   const camera = new THREE.PerspectiveCamera();
   const r = new CameraRig({
     camera,
     sun: new THREE.DirectionalLight(),
     skyDome: { update() {}, sunFactor: 1 } as unknown as Sky,
-    game: { ...newGameState(), started: true },
+    game,
     view: newViewState(0, 0.3),
     dragging: false,
     inside: false,
@@ -21,7 +23,7 @@ function rig(calm = true) {
     calmMotion: { matches: calm },
     sunIntensity: 1,
   });
-  return { r, camY: () => camera.position.y };
+  return { r, game, camera, camY: () => camera.position.y };
 }
 
 const DT = 1 / 60;
@@ -71,5 +73,59 @@ describe('CameraRig', () => {
     expect(lift).toBeGreaterThan(0.05);
     expect(lift).toBeLessThan(0.3 * 0.85); // a share of the 0.85 m hop, eased, so less than the share itself
     expect(hopPeak(true)).toBe(0);
+  });
+
+  describe('view angle', () => {
+    // a Volvo-like car at speed `v` (m/s), top speed 45
+    const car = (v: number) =>
+      ({ v, h: 0, slip: 0, type: 'volvo', mods: {}, limiterOff: false, T: { max: 45 } }) as never;
+    const settle = (r: CameraRig, seconds = 5) => {
+      for (let t = 0; t < seconds; t += DT) r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+    };
+
+    it('is the base on foot and at rest, and about 70° at top speed, forward or in reverse', () => {
+      const { r, game, camera } = rig(false);
+      settle(r);
+      expect(camera.fov).toBe(CAMERA_FOV_DEG);
+      game.inCar = true;
+      game.pcar = car(0);
+      settle(r);
+      expect(camera.fov).toBeCloseTo(CAMERA_FOV_DEG, 3);
+      game.pcar = car(45);
+      settle(r);
+      expect(camera.fov).toBeCloseTo(CAMERA_FOV_DEG + 12, 1);
+      game.pcar = car(-45);
+      settle(r);
+      expect(camera.fov).toBeCloseTo(CAMERA_FOV_DEG + 12, 1);
+    });
+
+    it('measures against the real top speed, an engine upgrade included', () => {
+      const { r, game, camera } = rig(false);
+      game.inCar = true;
+      game.pcar = { ...(car(45) as object), mods: { engine: true } } as never;
+      settle(r);
+      expect(camera.fov).toBeLessThan(CAMERA_FOV_DEG + 12 - 1); // 45 m/s is short of a tuned car's top speed
+    });
+
+    it('eases back when you get out at speed, rather than snapping', () => {
+      const { r, game, camera } = rig(false);
+      game.inCar = true;
+      game.pcar = car(45);
+      settle(r);
+      game.inCar = false;
+      game.pcar = null;
+      r.update({ x: 0, z: 0, floor: 0 }, 0, DT);
+      expect(camera.fov).toBeGreaterThan(CAMERA_FOV_DEG + 10);
+      settle(r);
+      expect(camera.fov).toBeCloseTo(CAMERA_FOV_DEG, 1);
+    });
+
+    it('stays at the base with reduced motion', () => {
+      const { r, game, camera } = rig(true);
+      game.inCar = true;
+      game.pcar = car(45);
+      settle(r);
+      expect(camera.fov).toBe(CAMERA_FOV_DEG);
+    });
   });
 });

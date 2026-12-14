@@ -11,6 +11,9 @@ import { defineConfig } from 'vite';
 process.env.VITE_SITE_URL = (
   process.env.VITE_SITE_URL ?? `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}`
 ).replace(/\/?$/, '/');
+// which build this is, put before every page's title in the tab (lib/site.ts): `PR 681` or `Playtest`, from SITE_LABEL,
+// which the preview and playtest workflows set for the game's build too (../vite.config.ts); empty on the live site
+process.env.VITE_SITE_LABEL ??= process.env.SITE_LABEL ?? '';
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
 const LIVE_WIKI = `${process.env.VITE_SITE_URL}wiki/`;
 
