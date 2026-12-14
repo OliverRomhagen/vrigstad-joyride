@@ -35,6 +35,12 @@ describe('player', () => {
     expect(carInReach(you(), [car(4.4, 0), car(0, 1, CarMode.POLICE)])).toBeNull(); // just out of reach
   });
 
+  it('never reaches a car another player drives', () => {
+    const near = car(3, 0);
+    expect(carInReach(you(), [car(0, 1, CarMode.REMOTE), near])).toBe(near);
+    expect(carInReach(you(), [car(0, 1, CarMode.REMOTE)])).toBeNull();
+  });
+
   it('reaches the closest of the cars that pass `only`, when given', () => {
     const near = car(0.9, 0),
       far = car(-2, 0),
