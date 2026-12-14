@@ -1,4 +1,4 @@
-// First person on foot (lab: firstperson): zoom in past the closest third-person camera and you look from your own
+// First person on foot (#923): zoom in past the closest third-person camera and you look from your own
 // eyes, your body hidden; zoom out and you are back behind yourself. The mouse or a drag turns you and tilts the view
 // up and down. In a car, in a house or in the garage the game's own camera takes over, and you come back to first
 // person when you step out. Reads the player and the view; turns only the view's yaw, as the game's own look does.

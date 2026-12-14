@@ -32,11 +32,6 @@ export const LAB_EXPERIMENTS = [
     cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',
   },
   {
-    id: 'firstperson',
-    name: 'First person on foot',
-    cost: 'No download; zoom in past the closest camera to look from your own eyes, nothing more drawn',
-  },
-  {
     id: 'grain',
     name: 'ISO 800 film grain',
     cost: 'A full-screen layer blended over the game and the HUD, its texture shifting 4 to 12 times a second',
