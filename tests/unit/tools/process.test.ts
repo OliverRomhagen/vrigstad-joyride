@@ -270,6 +270,15 @@ describe('tools/process.py buildings', () => {
     elements.flatMap(e => (e.type === 'way' && e.id === MOVED_WAY ? (moved ? [moved] : []) : [e]));
   const movedRing = ring(-80.5, -26.1, 10, 10);
 
+  it('moves a POI node in a listed outline with it, so it stays inside', () => {
+    // 1 m in from the outline's south wall as traced, which the 5 m move north would leave 4 m outside
+    const shop = node(120, -75.5, -17.1, { shop: 'florist', name: 'Flyttad' });
+    const { out: moved } = runProcess([...elements, shop]);
+    const p = moved.poi?.find(q => q.i === 120);
+    expect(p).toMatchObject({ x: -77, z: -22.1, m: PoiMatch.INSIDE });
+    expect(moved.b[p?.b ?? -1]?.p).toEqual([-82, -31.1, -72, -31.1, -72, -21.1, -82, -21.1]);
+  });
+
   it('fails the build when a listed outline was re-traced', () => {
     const retraced = way(MOVED_WAY, ring(-80.3, -26.1, 10, 10), { building: 'yes' }); // 0.2 m east
     expect(() => runProcess(withMoved(retraced))).toThrow(/way 48807861 was re-traced/);

@@ -459,7 +459,8 @@ def poi_name_key(p):
 
 def match_pois(pois, buildings, building_of_way, shifted_rings=()):
     """Sets p['b'] (index in buildings) and p['m'] (PM_*) on each POI that belongs to a building; the rest stay as they are.
-    Same OSM element first, then the smallest footprint a node is inside, then the one building a node is clearly nearest to."""
+    Same OSM element first, then the smallest footprint a node is inside, then the one building a node is clearly nearest to.
+    A node inside an outline BUILDING_SHIFT moved (`shifted_rings`: the outline before the move, dx, dz) moves with it first."""
     rings = [list(zip(b['p'][::2], b['p'][1::2])) for b in buildings]
     areas = [area(r) for r in rings]
     eligible = [i for i, b in enumerate(buildings) if 's' not in b]   # the church's tower is part of the church
@@ -474,6 +475,7 @@ def match_pois(pois, buildings, building_of_way, shifted_rings=()):
         for old_ring, dx, dz in shifted_rings:   # the buildings were moved onto the ground, so the nodes in them go along
             if point_in(old_ring, pt):
                 pt = (pt[0] + dx, pt[1] + dz)
+                p['x'], p['z'] = round(pt[0], 1), round(pt[1], 1)   # stored where it now is, inside its building
                 break
         inside_of = [i for i in eligible if point_in(rings[i], pt)]
         if inside_of:
