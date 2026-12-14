@@ -6,7 +6,16 @@ import type { BoxPart } from '#game/box-part';
 import { type Door, KIOSK, type Places } from '#game/places';
 import { DOOR_FRAME_W_M, DOOR_H_M, DOOR_W_M, PLINTH_TOP_M, STOOP_W_M } from '#world/building-doors';
 import { INK_FLAG } from './ink-flag';
-import { DOOR_FRAME_OUT_M, DOOR_OUT_M, HOUSE_PLINTH, HOUSE_WHITE, STOOP_OUT_M } from './world-meshes';
+import {
+  DOOR_FRAME_OUT_M,
+  DOOR_FRAME_OVER_M,
+  DOOR_LEAF_OUT_M,
+  HOUSE_PLINTH,
+  HOUSE_WHITE,
+  STOOP_DROP_M,
+  STOOP_OUT_M,
+  STOOP_SINK_M,
+} from './world-meshes';
 
 const SAFE_COLOUR = 0x4fd27a,
   KIOSK_COLOUR = 0xf2c230;
@@ -83,13 +92,13 @@ function door(
   let hi = -Infinity;
   for (let i = 0; i < outline.length; i += 2) hi = Math.max(hi, heightAt(outline[i], outline[i + 1]));
   const py = hi + PLINTH_TOP_M,
-    frameH = DOOR_H_M + 0.15,
-    low = Math.min(heightAt(d.mx + d.nx * STOOP_OUT_M, d.mz + d.nz * STOOP_OUT_M), py - 0.15) - 0.05,
+    frameH = DOOR_H_M + DOOR_FRAME_OVER_M,
+    low = Math.min(heightAt(d.mx + d.nx * STOOP_OUT_M, d.mz + d.nz * STOOP_OUT_M), py - STOOP_DROP_M) - STOOP_SINK_M,
     stoopH = py - low;
   const m = new THREE.Mesh(
     boxGeo([
       [DOOR_FRAME_W_M, frameH, 2 * DOOR_FRAME_OUT_M, 0, frameH / 2, 0, HOUSE_WHITE],
-      [DOOR_W_M, DOOR_H_M, 2 * DOOR_OUT_M, 0, DOOR_H_M / 2, 0, YELLOW],
+      [DOOR_W_M, DOOR_H_M, 2 * DOOR_LEAF_OUT_M, 0, DOOR_H_M / 2, 0, YELLOW],
       [STOOP_W_M, stoopH, 2 * STOOP_OUT_M, 0, -stoopH / 2, 0, HOUSE_PLINTH],
     ]),
     paintMat,
