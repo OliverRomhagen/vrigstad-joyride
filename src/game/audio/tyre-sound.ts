@@ -8,6 +8,8 @@ import {
   burnout,
   type Sliding,
   squealPitch,
+  TURBO_SPARK,
+  type TurboSpark,
   TyreGround,
   turboCharge,
   turboSpark,
@@ -45,6 +47,8 @@ export class TyreSound {
   /** this slide's own character, 0 to 1, rolled as it starts */
   private tread = 0.5;
   private isRolled = false;
+  /** the spark the drift had reached last frame: the exhaust backfires as it steps up */
+  private lastSpark: TurboSpark = TURBO_SPARK.NONE;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private readonly sliding: Sliding = { speedMs: 0, throttle: 0, braking: false, slipRad: 0, wet: false, chargeS: 0 };
   private readonly shares: InputShares = {
@@ -81,6 +85,8 @@ export class TyreSound {
       // the charge stays put after a drift until the next one starts: only a drift on now is charging
       sliding.chargeS = car.drift ? car.charge : 0;
     }
+    if (car && !paused) this.levelUp(car);
+    else if (!car) this.lastSpark = TURBO_SPARK.NONE;
     const skid = car && !paused ? tyreSkid(sliding) : 0;
     if (this.voice?.isEnding) this.voice = null; // taken for a sound that matters more, or cut with the sound off
     if (!car || skid < (this.voice ? STOP_SKID : START_SKID)) {
@@ -125,5 +131,21 @@ export class TyreSound {
       this.voice = this.player.play(SOUND.TYRES, shares, at);
       if (!this.voice) this.retryIn = RETRY_FRAMES;
     }
+  }
+
+  // A drift's mini-turbo stepping up to its next spark: the exhaust backfires, the orange's deeper. Only upwards: the
+  // spark falls back to none as the drift ends or the boost fires, which is silent; a jump from none to the orange
+  // bangs once, the orange's
+  private levelUp(car: TyreCar) {
+    const spark = turboSpark(this.sliding);
+    if (spark > this.lastSpark) {
+      const at = {
+        x: car.x - Math.sin(car.h) * AXLE_BEHIND_M,
+        y: this.groundAt(car.x, car.z) + AXLE_UP_M,
+        z: car.z + Math.cos(car.h) * AXLE_BEHIND_M,
+      };
+      this.player.play(spark === TURBO_SPARK.ORANGE ? SOUND.TURBO_LEVEL_UP_ORANGE : SOUND.TURBO_LEVEL_UP_BLUE, {}, at);
+    }
+    this.lastSpark = spark;
   }
 }

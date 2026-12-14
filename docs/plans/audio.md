@@ -328,6 +328,38 @@ The families proposed for the game. Only the first exists; the rest are a starti
 | Living things (voices, cats) | The vowel-filter source, used by nothing else |
 | Places | Soft noise beds with no hard attacks |
 
+## Making a sound
+
+The drift's mini-turbo (#1186) took seven rounds of listening, each from a guess at numbers nobody had heard, and
+ended at an acceptable start, not at right: no sound in the game is there yet, and each still needs tuning by ear.
+What follows doesn't make a sound right. It settles before anyone listens what those rounds settled by ear, so the
+listening goes to what only an ear can judge. Do these first:
+
+1. **Ask what a reference stands for.** "Like Mario Kart" meant a sound of its own for each level of the boost, not
+   arcade blips: the chime that came of reading it literally was rejected. When someone names a game or a film, ask
+   which part of it they mean before shaping anything. Without one, a car is a real car, as in GTA: its own engine and
+   exhaust doing something more, subtle, not a cue laid over it.
+2. **Prefer the sound's own source.** A boost heard as the engine opening up, and a spark as the engine's own crackle,
+   belong to the car; a separate effect on top reads as a sample. Reach for an input on the engine (as `overrun` and
+   `boost`) before a new patch, and keep a new patch in the same exhaust (the engine's pipe and pop bands).
+3. **Measure before anyone listens.** `npm run sound:measure -- <id>[:input=share,…] …` (`tools/measure-sounds.mjs`)
+   renders sounds as the game builds them and prints, for each, its loudness in the game and its level in five bands.
+   Put the new sound beside whatever plays at the same moment, at the inputs of that moment, and compare band by band:
+   - anything a phone should hear needs energy from 150 Hz up: a phone plays little below that;
+   - a sound with nothing above about 1 kHz and no sharp front reads as muffled, however loud it measures: the first
+     turbo sounds had their whole energy under 500 Hz, and were;
+   - a sound sharing its band with a louder one is covered there: aim a few dB under the loudest thing in its band
+     at that moment (the drift's backfire crack sits about 6 dB under the tyre squeal above 2 kHz), not under the
+     whole mix;
+   - low end over the engine's own, held for half a second, booms on headphones.
+
+   A short hit measures lower than it sounds: a 15 ms crack averaged over its 0.3 s reads about 15 dB under its peak.
+4. **Look for lookalikes in the library.** A new sound with another's numbers is heard as that one: the first spark
+   backfire had exactly the knock-down's thud (brown noise at 200 Hz, q 0.9, 0.12 s) and would have said "you hit
+   someone" in every drift through Torget. `git grep` its main band and length in `src/game/sim/sounds/`.
+5. **Change what the person asked, and say what else moved.** Every change that reaches other sounds (a new engine
+   input, a level on a shared bus) is named when the sound is handed over, so the next listen judges the right thing.
+
 ## The studio
 
 The studio is where you build your own board: add modules, wire them, turn their knobs, and hear the result in the
