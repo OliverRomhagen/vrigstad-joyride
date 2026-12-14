@@ -3,6 +3,7 @@
 // whole village, nothing drawn by day). Which windows are lit is render/lit-windows.ts's windowLook, so a cone is always
 // under a pane that glows. Upper floors throw none: their light would land far away, and thinly.
 import * as THREE from 'three';
+import { coneTexture } from './cone-texture';
 import { litAmount, windowLook } from './lit-windows';
 
 /** a cone's length from the wall (m), how much wider than its window it is at the wall (×), and how fast it spreads (m wider per m out) */
@@ -17,25 +18,8 @@ const SPILL_LIFT_M = 0.05,
   SPILL_OUT_M = 0.06,
   SPILL_STRENGTH = 0.5;
 
-/** A cone's soft shape, bright at the wall (v = 0) and fading out along it and towards its sides, drawn once on a canvas. */
-function spillTexture(doc: Pick<Document, 'createElement'>) {
-  const cv = doc.createElement('canvas');
-  cv.width = cv.height = 64;
-  const x = cv.getContext('2d');
-  if (x) {
-    const img = x.createImageData(64, 64);
-    for (let j = 0; j < 64; j++)
-      for (let i = 0; i < 64; i++) {
-        const along = 1 - j / 63,
-          across = 1 - Math.abs((i / 63) * 2 - 1);
-        img.data.set([255, 255, 255, along ** 1.4 * across ** 0.9 * 255], (j * 64 + i) * 4);
-      }
-    x.putImageData(img, 0, 0);
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.flipY = false; // v runs out from the wall, as the geometry's does
-  return t;
-}
+/** the cones' mesh name: the test finds it by it */
+export const WINDOW_SPILL_NAME = 'window-spill';
 
 export class WindowSpill {
   /** how many cones were made: the test hook's `lights.windowCones` */
@@ -48,7 +32,7 @@ export class WindowSpill {
   private readonly material: THREE.MeshBasicMaterial;
 
   constructor(doc: Pick<Document, 'createElement'>) {
-    this.texture = spillTexture(doc);
+    this.texture = coneTexture(doc, 1.4, 0.9);
     this.material = new THREE.MeshBasicMaterial({
       map: this.texture,
       vertexColors: true,
@@ -66,7 +50,7 @@ export class WindowSpill {
 
   /**
    * A cone out from the wall at (x, z), for the window `window` of `house`, if that window is lit: the wall's outward
-   * normal is (nx, nz), it runs along (ux, uz), and the window's glass is `glassW` m wide. `groundAt` puts each corner on the ground.
+   * normal is (nx, nz), it runs along (ux, uz), and the window's glass is `glassW` m wide. Each corner's height is set in `finish`, once the streetscape is built.
    */
   add(
     x: number,
@@ -76,7 +60,6 @@ export class WindowSpill {
     ux: number,
     uz: number,
     glassW: number,
-    groundAt: (x: number, z: number) => number,
     house: { x: number; z: number },
     window: number,
   ) {
@@ -92,7 +75,7 @@ export class WindowSpill {
         const across = (c / COLS - 0.5) * width,
           px = x0 + nx * SPILL_LENGTH_M * t + ux * across,
           pz = z0 + nz * SPILL_LENGTH_M * t + uz * across;
-        this.position.push(px, groundAt(px, pz) + SPILL_LIFT_M, pz);
+        this.position.push(px, 0, pz); // y comes in finish()
         this.colour.push(colour.r * k * SPILL_STRENGTH, colour.g * k * SPILL_STRENGTH, colour.b * k * SPILL_STRENGTH);
         this.uv.push(c / COLS, t);
       }
@@ -100,9 +83,14 @@ export class WindowSpill {
     this.count++;
   }
 
-  /** Makes the mesh from the cones added so far, in `scene`, and frees what collected them. Called once, when the houses are built. */
-  finish(scene: THREE.Scene) {
+  /**
+   * Makes the mesh from the cones added so far, in `scene`, with each corner on the ground under it, and frees what collected them.
+   * Called once, after the streetscape is built: `groundAt` counts the roads and pavements, which sit above the bare terrain.
+   */
+  finish(scene: THREE.Scene, groundAt: (x: number, z: number) => number) {
     if (this.mesh || !this.count) return;
+    for (let i = 0; i < this.position.length; i += 3)
+      this.position[i + 1] = groundAt(this.position[i], this.position[i + 2]) + SPILL_LIFT_M;
     const corners = (ROWS + 1) * (COLS + 1),
       index: number[] = [];
     for (let i = 0; i < this.count; i++)
@@ -118,7 +106,7 @@ export class WindowSpill {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setIndex(index);
     this.mesh = new THREE.Mesh(g, this.material);
-    this.mesh.name = 'window-spill';
+    this.mesh.name = WINDOW_SPILL_NAME;
     this.mesh.visible = false;
     this.mesh.renderOrder = 1; // after the opaque ground it lies on
     scene.add(this.mesh);

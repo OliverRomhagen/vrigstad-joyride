@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { litAmount, windowLook } from '#game/render/lit-windows';
-import { WindowSpill } from '#game/render/window-spill';
+import { WINDOW_SPILL_NAME, WindowSpill } from '#game/render/window-spill';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
 const house = { x: 12, z: -30 };
@@ -12,9 +12,9 @@ const groundAt = (x: number, z: number) => 0.3 * x + 2 * Math.exp(-((z + 28) ** 
 function build(n: number) {
   const scene = new THREE.Scene(),
     spill = new WindowSpill(doc);
-  for (let w = 0; w < n; w++) spill.add(w, -30, 0, 1, 1, 0, 1, groundAt, house, w);
-  spill.finish(scene);
-  return { scene, spill, mesh: scene.getObjectByName('window-spill') as THREE.Mesh | undefined };
+  for (let w = 0; w < n; w++) spill.add(w, -30, 0, 1, 1, 0, 1, house, w);
+  spill.finish(scene, groundAt);
+  return { scene, spill, mesh: scene.getObjectByName(WINDOW_SPILL_NAME) as THREE.Mesh | undefined };
 }
 
 describe('WindowSpill', () => {

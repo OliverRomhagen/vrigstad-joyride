@@ -8,6 +8,7 @@ import type { Car } from '#game/cars';
 import { clamp } from '#world/math';
 import { BRAKE, HEAD, LAMP_IN_M, REVERSE, TAIL } from './car-glow';
 import type { RenderedCar } from './car-meshes';
+import { coneTexture } from './cone-texture';
 import { drawnHeading } from './smoothing';
 
 /** one headlamp's beam on the road: its length and its width at the lamp and at its far end (m); the two overlap, so the pair widens like a pyramid */
@@ -40,27 +41,6 @@ export interface CarBeamsDeps {
   /** for the soft shape of a beam, drawn once on a canvas */
   doc: Pick<Document, 'createElement'>;
   groundAt(x: number, z: number): number;
-}
-
-/** A beam's soft shape, bright at the car and fading out along it and towards its sides, drawn once on a canvas. The caller disposes it. */
-function beamTexture(doc: Pick<Document, 'createElement'>) {
-  const cv = doc.createElement('canvas');
-  cv.width = cv.height = 64;
-  const x = cv.getContext('2d');
-  if (x) {
-    const img = x.createImageData(64, 64);
-    for (let j = 0; j < 64; j++)
-      for (let i = 0; i < 64; i++) {
-        const along = 1 - j / 63, // v = 0 at the car
-          across = 1 - Math.abs((i / 63) * 2 - 1);
-        const a = along ** 1.5 * across ** 1.2 * 255;
-        img.data.set([255, 255, 255, a], (j * 64 + i) * 4);
-      }
-    x.putImageData(img, 0, 0);
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.flipY = false; // v runs from the car, as the geometry's does
-  return t;
 }
 
 /**
@@ -193,7 +173,7 @@ export class CarBeams {
 
   constructor({ scene, doc, groundAt }: CarBeamsDeps) {
     this.groundAt = groundAt;
-    this.texture = beamTexture(doc);
+    this.texture = coneTexture(doc, 1.5, 1.2);
     // no fog: a beam fades with its car's distance instead (update), where a fogged additive one would add the fog's pale colour
     this.material = new THREE.MeshBasicMaterial({
       map: this.texture,

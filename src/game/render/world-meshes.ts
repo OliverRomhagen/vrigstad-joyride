@@ -587,7 +587,7 @@ export function addBuildings(
                   glassW = ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W;
                 // a cone of its light on the ground outside it for a ground-floor window
                 if (r === 0)
-                  windowSpill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, hAt, house, windowIndex);
+                  windowSpill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, house, windowIndex);
                 // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)
                 litWindows?.add(
                   a.x + ux * along + ox * LIT_PANE_OUT_M,
@@ -595,7 +595,7 @@ export function addBuildings(
                   a.z + uz * along + oz * LIT_PANE_OUT_M,
                   ux,
                   uz,
-                  ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W / 2,
+                  glassW / 2,
                   ((WINDOW_H_M - 2 * GLASS_INSET_M) * th) / STOREY / 2,
                   house,
                   windowIndex,
@@ -867,7 +867,6 @@ export function addBuildings(
       }
     }
     litWindows?.finish(scene);
-    windowSpill?.finish(scene);
     return near;
   })();
 }
