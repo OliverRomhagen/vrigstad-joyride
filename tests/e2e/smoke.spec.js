@@ -304,6 +304,32 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('zooming in past the closest camera looks from your eyes, with ?lab=firstperson', async ({ page }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?lab=firstperson');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(async () => (await state(page)).started).toBe(true);
+    await page.mouse.move(320, 180);
+    expect(await state(page)).toMatchObject({ lab: ['firstperson'], firstPerson: false });
+    // towards you: closer, to the closest camera and then past it, for as long as it takes: the lab's code loads after
+    // Start, and until then the wheel only moves the game's camera
+    await expect
+      .poll(async () => {
+        if ((await state(page)).firstPerson) return true;
+        await page.mouse.wheel(0, -300);
+        await frames(page, 1);
+        return false;
+      })
+      .toBe(true);
+    await frames(page, 3);
+    await page.screenshot({ path: testInfo.outputPath('first-person.png') });
+    await page.mouse.wheel(0, 300); // away from you: back behind yourself
+    await expect.poll(async () => (await state(page)).firstPerson).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
   test('ragdolls, the cel-shaded style and Rapier are on for everyone, and their old lab flags are ignored', async ({
     page,
   }, testInfo) => {

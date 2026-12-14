@@ -1,52 +1,125 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     // The HTML pages keep their hand-formatted style until each is reformatted (AGENTS.md, Code style). tools/trailer is its
     // own package. .github and .claude stay out because check.yml skips PRs that only change them, so such an edit could
     // merge unformatted and fail on main.
-    "includes": ["**", "!**/*.md", "!src/*.html", "!data", "!tools/trailer", "!.github", "!.claude"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!src/*.html",
+      "!data",
+      "!tools/trailer",
+      "!.github",
+      "!.claude"
+    ]
   },
   // Indent style and width come from .editorconfig, so editors and Biome can't disagree.
-  "formatter": { "useEditorconfig": true, "lineWidth": 120 },
+  "formatter": {
+    "useEditorconfig": true,
+    "lineWidth": 120
+  },
   // __BUILD__ is the commit sha that vite.config.ts writes into the pages (src/build.d.ts).
-  "javascript": { "formatter": { "quoteStyle": "single", "arrowParentheses": "asNeeded" }, "globals": ["__BUILD__"] },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "arrowParentheses": "asNeeded"
+    },
+    "globals": [
+      "__BUILD__"
+    ]
+  },
   "linter": {
     "rules": {
       // Recommended only warns on these; `biome check --error-on-warnings` (package.json) fails on the rest too.
-      "correctness": { "noUnusedVariables": "error", "noUnusedImports": "error" },
+      "correctness": {
+        "noUnusedVariables": "error",
+        "noUnusedImports": "error"
+      },
       // `getObjectByName(...)!` and string `+` are the house style in the dense code; flagging them is only noise.
-      "style": { "noNonNullAssertion": "off", "useTemplate": "off" }
+      "style": {
+        "noNonNullAssertion": "off",
+        "useTemplate": "off"
+      }
     }
   },
   // The architecture rules in AGENTS.md that a linter can check. Rule 5 is here; rules 2 and 3 are in the overrides.
   "plugins": [
     // Rule 5: seeded randomness in the game and the world. The map page isn't gameplay, and neither are tools and tests.
-    { "path": "./tools/biome/no-math-random.grit", "includes": ["src/**", "!src/map/**"] },
+    {
+      "path": "./tools/biome/no-math-random.grit",
+      "includes": [
+        "src/**",
+        "!src/map/**"
+      ]
+    },
     // Not an architecture rule: with colour management off, a game colour needs converting by hand, or it comes out too
     // light (#600). Not the map, whose output isn't converted to sRGB, so its colours are right as written;
     // three-legacy.ts is where the helpers make their colours.
     {
       "path": "./tools/biome/no-unconverted-colour.grit",
-      "includes": ["src/**", "!src/map/**", "!src/world/three-legacy.ts"]
+      "includes": [
+        "src/**",
+        "!src/map/**",
+        "!src/world/three-legacy.ts"
+      ]
     }
   ],
   // The wiki's Svelte files whole, markup and styles too, not only the script: Biome formats them (a block's clauses each on
   // a line of their own) and sees a name the markup uses. Experimental in Biome, so the wiki's own check and build are what
   // say a formatted component still works.
-  "html": { "experimentalFullSupportEnabled": true, "formatter": { "enabled": true } },
+  "html": {
+    "experimentalFullSupportEnabled": true,
+    "formatter": {
+      "enabled": true
+    }
+  },
   "overrides": [
+    {
+      // The config files list one item per line, every list and object, as fallow.toml does: a plugin, a path or an
+      // option added or removed is then one line in a diff and in a merge. It covers all of these files, their helper code
+      // too, so one rule holds in each. The rest of the code keeps "auto", where a short list stays on one line.
+      "includes": [
+        "*.json",
+        "*.jsonc",
+        "*.config.ts",
+        "*.config.js",
+        "wiki/*.json",
+        "wiki/*.config.ts",
+        ".vscode/*.json",
+        "tests/unit/tsconfig.json"
+      ],
+      "formatter": {
+        "expand": "always"
+      }
+    },
     {
       // The two page scripts keep their dense style, so only formatting is off: reformatting the game's main.ts is its own
       // PR now that #177 has split it. These rules still run: the map's @ts-nocheck hides undeclared names from tsc, and a
       // move that takes a name out of a main.ts while another branch still uses it would otherwise only fail at runtime.
-      "includes": ["src/game/main.ts", "src/map/main.ts"],
-      "formatter": { "enabled": false },
-      "assist": { "enabled": false },
+      "includes": [
+        "src/game/main.ts",
+        "src/map/main.ts"
+      ],
+      "formatter": {
+        "enabled": false
+      },
+      "assist": {
+        "enabled": false
+      },
       "linter": {
         "rules": {
           "recommended": false,
-          "correctness": { "noUndeclaredVariables": "error", "noUnusedVariables": "error", "noUnusedImports": "error" }
+          "correctness": {
+            "noUndeclaredVariables": "error",
+            "noUnusedVariables": "error",
+            "noUnusedImports": "error"
+          }
         }
       }
     },
@@ -126,7 +199,10 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["three", "three/**"],
+                    "group": [
+                      "three",
+                      "three/**"
+                    ],
                     "message": "Keep three.js in src/game/render/ or src/world/mesh/; sim and world code is plain data and functions (rule 2)."
                   }
                 ]
@@ -139,14 +215,29 @@
     {
       // The world's three.js side may import it. Exception: pedestrians add their meshes to the scene; drop it once #49
       // moves that into render/, as it did the cats' (render/cat-meshes.ts).
-      "includes": ["src/world/mesh/**", "src/world/three-legacy.ts", "src/game/pedestrians.ts"],
-      "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
+      "includes": [
+        "src/world/mesh/**",
+        "src/world/three-legacy.ts",
+        "src/game/pedestrians.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
     },
     {
       // Rule 3 in rendering and in sound too: they draw and play the sim's state, and input reaches them as intents like
       // everything else.
-      "includes": ["src/game/render/**", "src/game/audio/**"],
-      "plugins": ["./tools/biome/intents-not-keys.grit"]
+      "includes": [
+        "src/game/render/**",
+        "src/game/audio/**"
+      ],
+      "plugins": [
+        "./tools/biome/intents-not-keys.grit"
+      ]
     }
   ]
 }

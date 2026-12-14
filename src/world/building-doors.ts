@@ -1,5 +1,7 @@
+import { type BuildingShape, PLINTH_TOP_M, TIMBER_MAX_M2, windowRun } from './buildings';
 import type { WorldData } from './data';
 import { nearestHouseStreet } from './furniture/houses';
+import { hashInts } from './random';
 import type { RoadNetwork } from './roads';
 
 // Where a house's front door goes: on the wall that faces the street, in a gap between its windows. Plain data and
@@ -8,6 +10,9 @@ import type { RoadNetwork } from './roads';
 /** a door is this wide, and this much more with its frame (m) */
 export const DOOR_W_M = 1.0,
   DOOR_FRAME_W_M = 1.2;
+/** a door is this tall from the plinth's top, and its frame runs this much higher (m) */
+export const DOOR_H_M = 2.1,
+  DOOR_FRAME_TOP_M = 0.15;
 /** the stoop in front of a door is this wide (m); it has to stay inside the wall too */
 export const STOOP_W_M = 1.6;
 /** the shortest wall a door goes on (m): the frame plus 0.2 m of wall each side */
@@ -82,6 +87,34 @@ export function doorAlong(
     if (along >= half && along <= len - half) spots.push(along);
   }
   return spots.length ? spots[Math.min(spots.length - 1, Math.floor(pick * spots.length))] : null;
+}
+
+/** A roll (0 to 1) for where a house's door goes and its colour, from where the house stands, not rnd(). */
+export const doorRoll = (shape: Pick<BuildingShape, 'centre'>) =>
+  hashInts(Math.round(shape.centre.x * 10), Math.round(shape.centre.z * 10));
+
+/**
+ * A house's front door: the wall it is on (from ring[wall] to the next corner) and how far along it its middle is (m), or
+ * null. A wall counts only where a door fits: tall enough under its eave, and a spot for it between the windows. The
+ * render code draws it there and the shop signs keep clear of it, so both ask here.
+ */
+export function frontDoor(
+  shape: Pick<BuildingShape, 'ring' | 'winding' | 'yAt' | 'hi' | 'area'>,
+  street: Pt | null,
+  roll: number,
+): { wall: number; along: number } | null {
+  const { ring, yAt, hi } = shape,
+    m = ring.length,
+    isBlock = shape.area > TIMBER_MAX_M2,
+    wallLen = (i: number) => Math.hypot(ring[(i + 1) % m].x - ring[i].x, ring[(i + 1) % m].z - ring[i].z),
+    fits = (i: number, len: number) =>
+      Math.min(yAt(ring[i]), yAt(ring[(i + 1) % m])) - (hi + PLINTH_TOP_M) > DOOR_H_M + 0.3 &&
+      doorAlong(len, windowRun(len, isBlock), roll) !== null,
+    wall = frontWall(ring, shape.winding, street, fits);
+  if (wall < 0) return null;
+  const len = wallLen(wall),
+    along = doorAlong(len, windowRun(len, isBlock), roll);
+  return along === null ? null : { wall, along };
 }
 
 /** The point on the nearest street (class STREET or bigger, not a sidewalk) within reach of (x, z), or null: as houseFronts' street. */
