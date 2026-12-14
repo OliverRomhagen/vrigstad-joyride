@@ -4,10 +4,11 @@ import { Mixer } from '#game/audio/mixer.svelte';
 import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
+import { TURBO_AT, TURBO_S } from '#game/cars';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
-import { START } from '#game/sim/sounds/revs';
+import { BOOST_REVS, BURNOUT_REVS, CHARGE_LET_OFF_S, CHARGE_LET_OFF_THROTTLE, START } from '#game/sim/sounds/revs';
 import { noMods } from '#game/sim/upgrades';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
@@ -43,9 +44,26 @@ function stubPlayer() {
 
 const car = (
   type: CarType,
-  more: { v?: number; thr?: number; dmg?: number; x?: number; z?: number; h?: number } = {},
+  more: {
+    v?: number;
+    thr?: number;
+    brk?: boolean;
+    boost?: number;
+    drift?: number;
+    charge?: number;
+    wet?: boolean;
+    dmg?: number;
+    x?: number;
+    z?: number;
+    h?: number;
+  } = {},
 ) => ({
   type,
+  brk: false,
+  wet: false,
+  drift: 0,
+  charge: 0,
+  boost: 0,
   T: specFor(type),
   mods: noMods(),
   limiterOff: false,
@@ -299,5 +317,129 @@ describe('EngineSound', () => {
     mixer.buses[BUS.ENGINE].muted = true; // muted from the console, say
     engine.update(car('volvo'), false);
     expect(mixer.buses[BUS.ENGINE].muted).toBe(true);
+  });
+
+  it('revs the engine high in a burnout, climbing to it and falling back as the brake comes off', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo');
+    start(volvo);
+    const revs = () => loops(player.started)[0].shares.at(-1)?.[GAME_INPUT.REVS] ?? 0;
+    volvo.thr = 1;
+    volvo.brk = true;
+    clock.s += 0.1;
+    engine.update(volvo, false);
+    expect(revs()).toBeLessThan(BURNOUT_REVS.FLOOR + BURNOUT_REVS.SPAN); // climbing, not there at once
+    for (let i = 0; i < 20; i++) {
+      clock.s += 0.05;
+      engine.update(volvo, false);
+    }
+    expect(revs()).toBeCloseTo(BURNOUT_REVS.FLOOR + BURNOUT_REVS.SPAN);
+    volvo.brk = false; // let go: the car sets off, its revs from its speed again, without a jump
+    clock.s += 0.05;
+    engine.update(volvo, false);
+    expect(revs()).toBeGreaterThan(0.6);
+    for (let i = 0; i < 20; i++) {
+      clock.s += 0.05;
+      engine.update(volvo, false);
+    }
+    expect(revs()).toBeLessThan(0.3);
+  });
+
+  it('kicks as the mini-turbo fires, lifts the engine while it runs, and shuts the throttle as it runs out', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo', { v: 15 });
+    start(volvo);
+    const last = () =>
+      loops(player.started)
+        .filter(v => v.id === SOUND.ENGINE_VOLVO)[0]
+        .shares.at(-1) ?? {};
+    volvo.boost = TURBO_S[1] - 0.02; // the orange spark's
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    expect(player.started.some(v => v.id === SOUND.TURBO_KICK_ORANGE)).toBe(true);
+    expect(last()[GAME_INPUT.THROTTLE]).toBe(1);
+    volvo.boost = 0.03;
+    engine.update(volvo, false);
+    volvo.boost = 0; // ran out by itself
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.THROTTLE]).toBe(0); // the crackle
+    clock.s += BOOST_REVS.CRACKLE_S;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.THROTTLE]).toBe(0); // and the car's own throttle after it
+  });
+
+  it('kicks again for a boost fired before the last one ran out, with the new one’s spark', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo', { v: 15, thr: 1 });
+    start(volvo);
+    volvo.boost = TURBO_S[1] - 0.02; // the orange
+    engine.update(volvo, false);
+    volvo.boost = 0.3;
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    volvo.boost = TURBO_S[0] - 0.02; // another drift's blue, while the orange still ran
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    const kicks = player.started.filter(v => v.id === SOUND.TURBO_KICK_ORANGE || v.id === SOUND.TURBO_KICK_BLUE);
+    expect(kicks.map(k => k.id)).toEqual([SOUND.TURBO_KICK_ORANGE, SOUND.TURBO_KICK_BLUE]);
+  });
+
+  it('kicks smaller for the blue spark’s boost, and doesn’t crackle when a wall cuts a boost short', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo', { v: 15, thr: 1 });
+    start(volvo);
+    volvo.boost = TURBO_S[0] - 0.02;
+    engine.update(volvo, false);
+    expect(player.started.some(v => v.id === SOUND.TURBO_KICK_BLUE)).toBe(true);
+    volvo.boost = 0; // a wall: from 0.68 s left to none
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    const shares =
+      loops(player.started)
+        .filter(v => v.id === SOUND.ENGINE_VOLVO)[0]
+        .shares.at(-1) ?? {};
+    expect(shares[GAME_INPUT.THROTTLE]).toBe(1);
+  });
+
+  it('crackles for a moment as a drift reaches each spark, pulling on, then steps the revs up', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo', { v: 15, thr: 1, drift: 1 });
+    start(volvo);
+    const last = () =>
+      loops(player.started)
+        .filter(v => v.id === SOUND.ENGINE_VOLVO)[0]
+        .shares.at(-1) ?? {};
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    const before = last()[GAME_INPUT.REVS] ?? 0;
+    volvo.charge = TURBO_AT[0] + 0.05; // the blue
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.OVERRUN]).toBe(1); // the crackle
+    expect(last()[GAME_INPUT.THROTTLE]).toBe(CHARGE_LET_OFF_THROTTLE); // half lifted, so it doesn't go dull
+    expect(last()[GAME_INPUT.REVS]).toBeCloseTo(before); // and the revs not up during the pops
+    clock.s += CHARGE_LET_OFF_S.BLUE;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.OVERRUN]).toBe(0);
+    expect(last()[GAME_INPUT.REVS]).toBeGreaterThan(before); // then a step up
+  });
+
+  it('lifts nothing for a charge left over once the drift is over', () => {
+    const { player, clock, engine, start } = engineOf();
+    const volvo = car('volvo', { v: 15, thr: 1 });
+    start(volvo);
+    const last = () =>
+      loops(player.started)
+        .filter(v => v.id === SOUND.ENGINE_VOLVO)[0]
+        .shares.at(-1) ?? {};
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    const before = last()[GAME_INPUT.REVS] ?? 0;
+    volvo.charge = TURBO_AT[1] + 0.1; // the car still holds an orange charge, but isn't drifting
+    clock.s += 0.02;
+    engine.update(volvo, false);
+    expect(last()[GAME_INPUT.REVS]).toBe(before);
+    expect(last()[GAME_INPUT.OVERRUN]).toBe(0);
   });
 });

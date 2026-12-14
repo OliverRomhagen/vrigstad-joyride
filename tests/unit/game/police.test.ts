@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { DRIVING } from '#game/cars';
 import { Commands } from '#game/commands';
-import { DMG_MAX } from '#game/health';
-import { MAX_STARS, type PoliceCar, Wanted, type WantedDeps } from '#game/police';
+import { DMG_MAX, RUN_OVER_MIN_MS } from '#game/health';
+import { FOOT_REACH_M, MAX_STARS, type PoliceCar, Wanted, type WantedDeps } from '#game/police';
 import { makeRnd } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 
 // A road that is a single point 300 m east of the target at the origin, inside the 200–480 m spawn ring, so every police car spawns there.
 // The police don't move unless a test moves them: `drive` only records what it was asked.
-function wanted() {
+function wanted(moving = false, top = 14) {
   const rnd = makeRnd(1);
   const roads = {
     lines: [
@@ -32,8 +33,13 @@ function wanted() {
     removeCar: () => {
       world.removed++;
     },
-    drive: (_c, thr, steer, brake) => {
+    drive: (c, thr, steer, brake, dt) => {
       driven.push({ thr, steer, brake });
+      if (!moving) return;
+      // a straight-line stand-in for the driving model: `top` m/s, 8 m/s² on the throttle, the game's own braking
+      c.v = brake ? Math.max(0, c.v - DRIVING.BRAKE_MS2 * dt) : Math.min(top, Math.max(0, c.v + thr * 8 * dt));
+      c.x += Math.sin(c.h) * c.v * dt;
+      c.z -= Math.cos(c.h) * c.v * dt;
     },
     toast: msg => {
       toasts.push(msg);
@@ -115,6 +121,95 @@ describe('Wanted', () => {
     run(w, 0.2, 0, () => world.caught > 0);
     expect(world.caught).toBe(1);
     expect(w.stars).toBe(0);
+  });
+
+  it('keeps a car on foot at full throttle until it needs the brakes, then brakes a fast one', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 2;
+    w.police[0].v = 12;
+    w.update(0.01, target, 6, true);
+    expect(driven.at(-1)).toMatchObject({ thr: 0, brake: true });
+    w.police[0].x = 30;
+    w.update(0.01, target, 6, true);
+    expect(driven.at(-1)).toMatchObject({ thr: 1, brake: false });
+  });
+
+  it('backs a stuck car out far away on foot', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    w.police[0].x = 100;
+    w.police[0].v = 0;
+    for (let t = 0; t < 5; t += 0.01) w.update(0.01, target, 0, true);
+    expect(driven.some(d => d.thr < 0)).toBe(true);
+  });
+
+  // the car starts 40 m behind a target that moves straight away from it at `speed` (m/s)
+  for (const [name, speed] of [
+    ['walks', 4.6],
+    ['runs', 8],
+  ] as const) {
+    it(`catches you on foot while you ${name} straight away from a moving car`, () => {
+      const { w, world } = wanted(true);
+      w.addStar();
+      w.update(0.01, target, 0);
+      const car = w.police[0],
+        me = { x: 0, z: 0 };
+      car.x = -40;
+      car.z = 0;
+      car.h = Math.PI / 2; // heading east, towards the target
+      car.v = 0;
+      for (let t = 0; t < 60 && world.caught === 0; t += 0.01) {
+        me.x += speed * 0.01;
+        w.update(0.01, me, speed, true);
+      }
+      expect(world.caught).toBe(1);
+    });
+  }
+
+  // the car is under the run-over speed whenever it is within reach of you (head-on contact is FOOT_REACH_M from its origin)
+  for (const [name, speed] of [
+    ['stands', 0],
+    ['walks', 4.6],
+    ['runs', 8],
+  ] as const) {
+    it(`never reaches a player who ${name} at the run-over speed, even from a 35 m/s police car`, () => {
+      const { w, world } = wanted(true, 35);
+      w.addStar();
+      w.update(0.01, target, 0);
+      const car = w.police[0],
+        me = { x: 0, z: 0 };
+      car.x = -150;
+      car.z = 0;
+      car.h = Math.PI / 2;
+      car.v = 35;
+      for (let t = 0; t < 60 && world.caught === 0; t += 0.01) {
+        me.x += speed * 0.01;
+        w.update(0.01, me, speed, true);
+        if (me.x - car.x < FOOT_REACH_M) expect(car.v).toBeLessThan(RUN_OVER_MIN_MS);
+      }
+      expect(world.caught).toBe(1);
+    });
+  }
+
+  it('never reaches a player who runs straight at a 35 m/s police car at the run-over speed', () => {
+    const { w, world } = wanted(true, 35);
+    w.addStar();
+    w.update(0.01, target, 0);
+    const car = w.police[0],
+      me = { x: 0, z: 0 };
+    car.x = -150;
+    car.z = 0;
+    car.h = Math.PI / 2;
+    car.v = 35;
+    for (let t = 0; t < 60 && world.caught === 0; t += 0.01) {
+      if (me.x - car.x > FOOT_REACH_M) me.x -= 8 * 0.01; // runs at the car until it touches them
+      w.update(0.01, me, 8, true);
+      if (me.x - car.x < FOOT_REACH_M) expect(car.v).toBeLessThan(RUN_OVER_MIN_MS);
+    }
+    expect(world.caught).toBe(1);
   });
 
   it('gives up while you lie low in a safehouse, even with a police car next to it', () => {

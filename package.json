@@ -22,7 +22,8 @@
     "test": "vitest run",
     "analyze:report": "fallow dupes && fallow health --hotspots",
     "test:e2e": "playwright test",
-    "compress:vehicles": "node tools/compress-vehicles.mjs"
+    "compress:vehicles": "node tools/compress-vehicles.mjs",
+    "sound:measure": "node tools/measure-sounds.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
