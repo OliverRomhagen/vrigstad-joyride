@@ -14,7 +14,14 @@ import { fromGamePage, isJsonBody } from './tools/builder-request';
 function buildStamp(): string {
   if (process.env.BUILD_SHA) return process.env.BUILD_SHA.slice(0, 7);
   try {
-    return execSync('git rev-parse --short HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execSync('git rev-parse --short HEAD', {
+      encoding: 'utf8',
+      stdio: [
+        'ignore',
+        'pipe',
+        'ignore',
+      ],
+    }).trim();
   } catch {
     return 'unknown';
   }
@@ -54,8 +61,16 @@ function rapierAsFile(): Plugin {
       });
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: RAPIER_FILE, source: source() });
-      this.emitFile({ type: 'asset', fileName: RAPIER_LICENCE_FILE, source: licence() });
+      this.emitFile({
+        type: 'asset',
+        fileName: RAPIER_FILE,
+        source: source(),
+      });
+      this.emitFile({
+        type: 'asset',
+        fileName: RAPIER_LICENCE_FILE,
+        source: licence(),
+      });
     },
   };
 }
@@ -71,7 +86,10 @@ function builderSave(): Plugin {
     apply: 'serve',
     configureServer(server) {
       // a write to these files would otherwise reload the page (they are imported by the game); the save does its own bookkeeping
-      server.watcher.unwatch([file, overridesFile]);
+      server.watcher.unwatch([
+        file,
+        overridesFile,
+      ]);
       server.middlewares.use('/__builder/edit', (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;
@@ -88,7 +106,10 @@ function builderSave(): Plugin {
         req.on('end', () => {
           try {
             // one request for both lists: { buildings: [...], furniture: [...] }
-            const { buildings = [], furniture = [] } = JSON.parse(body) as { buildings?: unknown; furniture?: unknown };
+            const { buildings = [], furniture = [] } = JSON.parse(body) as {
+              buildings?: unknown;
+              furniture?: unknown;
+            };
             const houseEdits = parseBuildingEdits(buildings);
             const furnitureEdits = parseFurnitureEdits(furniture);
             if (houseEdits.length) writeFileSync(file, insertBuildingEdits(readFileSync(file, 'utf8'), houseEdits));
@@ -96,7 +117,10 @@ function builderSave(): Plugin {
               writeFileSync(overridesFile, insertFurnitureEdits(readFileSync(overridesFile, 'utf8'), furnitureEdits));
             // The page already shows these edits, so the save must not reload it: the files are no longer watched
             // (see configureServer). Their cached copies are marked stale instead, so a later reload reads the new text.
-            for (const f of [file, overridesFile]) {
+            for (const f of [
+              file,
+              overridesFile,
+            ]) {
               const mod = server.moduleGraph.getModuleById(f);
               if (mod) server.moduleGraph.invalidateModule(mod);
             }
@@ -131,9 +155,27 @@ function siteLabelInTitle(): Plugin {
 // everything but the fonts and Rapier inlined, which CI deploys to GitHub Pages (.github/workflows/pages.yml).
 export default defineConfig({
   root: 'src',
-  define: { __BUILD__: JSON.stringify(buildStamp()) },
+  define: {
+    __BUILD__: JSON.stringify(buildStamp()),
+  },
   // keep @license comments, so the bundled three.js keeps the MIT notice its licence asks for
-  build: { outDir: '../dist', rolldownOptions: { output: { comments: { legal: true } } } },
+  build: {
+    outDir: '../dist',
+    rolldownOptions: {
+      output: {
+        comments: {
+          legal: true,
+        },
+      },
+    },
+  },
   // Svelte for the DOM UI over the canvas (src/game/ui/, #51), never for the scene (ARCHITECTURE.md)
-  plugins: [svelte(), viteSingleFile(), fontsAsFiles(), rapierAsFile(), builderSave(), siteLabelInTitle()],
+  plugins: [
+    svelte(),
+    viteSingleFile(),
+    fontsAsFiles(),
+    rapierAsFile(),
+    builderSave(),
+    siteLabelInTitle(),
+  ],
 });

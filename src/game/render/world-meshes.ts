@@ -167,7 +167,7 @@ export function addBridges(scene: THREE.Scene, bridges: BridgeIndex, heightfield
 
 // ---------- buildings (painted in Swedish house colours) ----------
 // the houses are drawn by HouseMeshes (render/house-meshes.ts), which also redraws a chunk when a house changes (#779)
-export { PLINTH_OUT_M, PLINTH_TOP_M, WINDOW_H_M, WINDOW_SILL_M } from './house-meshes';
+export { PLINTH_OUT_M } from './house-meshes';
 
 /**
  * The house shells in their colours with their trim, their windows and their board seams, each as one mesh per chunk
