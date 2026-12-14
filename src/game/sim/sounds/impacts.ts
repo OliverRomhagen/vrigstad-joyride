@@ -5,10 +5,11 @@
 // and glass breaks when the hit cracks it. The envelopes' times are read as a sound is built, so a harder hit sounds
 // longer by a long tail coming in, not by stretching the rest.
 // Shaped by the sound designer from first guesses; to be tuned by ear. Plain data.
+
+import { CRASH_COOL_S } from '#game/health';
+import { HIT_MIN_MS } from '#game/sim/ragdoll';
 import type { FurnitureKind } from '#world/furniture/definitions';
 import { BoundaryKind } from '#world/plot-boundaries';
-import { CRASH_COOL_S } from '../../health';
-import { HIT_MIN_MS } from '../ragdoll';
 import {
   CURVE,
   type Curve,
