@@ -11,15 +11,23 @@ import { defineConfig } from 'vite';
 process.env.VITE_SITE_URL = (
   process.env.VITE_SITE_URL ?? `https://${readFileSync(new URL('../CNAME', import.meta.url), 'utf8').trim()}`
 ).replace(/\/?$/, '/');
+// which build this is, put before every page's title in the tab (lib/site.ts): `PR 681` or `Playtest`, from SITE_LABEL,
+// which the preview and playtest workflows set for the game's build too (../vite.config.ts); empty on the live site
+process.env.VITE_SITE_LABEL ??= process.env.SITE_LABEL ?? '';
 // the live wiki's address: docs/ links the wiki's own pages (not its Markdown ones) by it
 const LIVE_WIKI = `${process.env.VITE_SITE_URL}wiki/`;
 
 export default defineConfig({
   plugins: [
     mdsvex({
-      extensions: ['.md', '.svx'],
+      extensions: [
+        '.md',
+        '.svx',
+      ],
       heading_ids: true, // ids as GitHub makes them, so the #anchors in docs/ work in both places
-      templates: { default: '/src/lib/Page.svelte' },
+      templates: {
+        default: '/src/lib/Page.svelte',
+      },
       // docs/ links pages as files ([Torget](../places/torget.md)), so the links also work on GitHub; the wiki's route
       // for a page is its path without .md, so the same relative link works here once the extension goes. A page that
       // isn't in docs/ (the garage, the map) is linked by its address on the live wiki, which GitHub can follow too; here it
@@ -39,16 +47,35 @@ export default defineConfig({
     sveltekit({
       // its own folder, not dist/: the adapter empties its output, and the game's build fills dist/. CI copies it into dist/ after
       // the game's build, so one deploy serves both: the marketing page at the root, the game at play/ and the wiki at wiki/.
-      adapter: adapter({ pages: '../dist-site', assets: '../dist-site' }),
-      extensions: ['.svelte', '.md', '.svx'],
+      adapter: adapter({
+        pages: '../dist-site',
+        assets: '../dist-site',
+      }),
+      extensions: [
+        '.svelte',
+        '.md',
+        '.svx',
+      ],
       // served next to the game, at the root of vrigstad-joyride.se; a PR preview: BASE_PATH=/pr-preview/pr-<n> npm run build
-      paths: { base: (process.env.BASE_PATH ?? '') as '' },
-      prerender: { handleHttpError: 'fail' },
+      paths: {
+        base: (process.env.BASE_PATH ?? '') as '',
+      },
+      prerender: {
+        handleHttpError: 'fail',
+      },
     }),
   ],
   // the pages are ../docs, and the infoboxes, tables and garage read the game's own code and data from ../src
   // 5174: the game's own dev server has 5173, and the wiki's map embed and links point at it
-  server: { fs: { allow: ['..'] }, port: 5174, strictPort: true },
+  server: {
+    fs: {
+      allow: [
+        '..',
+      ],
+    },
+    port: 5174,
+    strictPort: true,
+  },
   resolve: {
     // the game's own code, which the infoboxes, tables and garage show, its world code, data and fonts: one path to each,
     // so a move in src/ or data/ is an edit here and in tsconfig.json (for tsc and Fallow), for #game/ and #world/ also in
@@ -56,10 +83,22 @@ export default defineConfig({
     // and tsconfig.tests.json. A Vite alias, as SvelteKit's `alias` is deprecated and a subpath
     // import can't leave wiki/
     alias: [
-      { find: /^#game\//, replacement: fileURLToPath(new URL('../src/game/', import.meta.url)) },
-      { find: /^#world\//, replacement: fileURLToPath(new URL('../src/world/', import.meta.url)) },
-      { find: /^#data\//, replacement: fileURLToPath(new URL('../data/', import.meta.url)) },
-      { find: /^#fonts\//, replacement: fileURLToPath(new URL('../src/fonts/', import.meta.url)) },
+      {
+        find: /^#game\//,
+        replacement: fileURLToPath(new URL('../src/game/', import.meta.url)),
+      },
+      {
+        find: /^#world\//,
+        replacement: fileURLToPath(new URL('../src/world/', import.meta.url)),
+      },
+      {
+        find: /^#data\//,
+        replacement: fileURLToPath(new URL('../data/', import.meta.url)),
+      },
+      {
+        find: /^#fonts\//,
+        replacement: fileURLToPath(new URL('../src/fonts/', import.meta.url)),
+      },
     ],
   },
 });

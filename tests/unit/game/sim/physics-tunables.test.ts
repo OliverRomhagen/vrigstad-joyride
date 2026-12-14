@@ -37,13 +37,14 @@ const mailbox = (x: number, z: number): PropSpec => ({
 const car = (x: number, z = 0): CarBody => ({ x, z, h: Math.PI / 2, T: { lengthM: 4.8, widthM: 1.75 } });
 
 describe('registerPhysicsTunables', () => {
-  it('registers gravity, the props’ join and respawn numbers, how many stay down, the targets’ reset and the roll damping, with the values the world uses', () => {
+  it('registers gravity, the props’ join and respawn numbers, how many stay down, the targets’ reset, the roll damping and the car’s mass, with the values the world uses', () => {
     expect(
       t
         .keys()
         .filter(k => k.startsWith('physics.'))
         .sort(),
     ).toEqual([
+      'physics.car-mass',
       'physics.gravity',
       'physics.prop-join-distance',
       'physics.prop-respawn-distance',
