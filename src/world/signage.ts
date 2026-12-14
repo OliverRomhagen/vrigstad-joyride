@@ -204,7 +204,7 @@ function streetFacade(
   data: Pick<WorldData, 'r'>,
   roads: Pick<RoadNetwork, 'forEachSegmentNear' | 'lines'>,
 ): Facade | null {
-  const { ring, winding } = shape;
+  const { outline: ring, winding } = shape;
   let best: (Facade & { score: number }) | null = null;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i];

@@ -16,7 +16,7 @@ import {
   StreetParking,
   Surface,
   type WorldData,
-} from '../../../src/world/data';
+} from '#world/data';
 
 // Runs tools/process.py on a hand-made Overpass answer. Positions are given in world metres and turned into lat/lon
 // with the script's own projection, so each expected value can be worked out by hand.

@@ -457,7 +457,7 @@ def poi_name_key(p):
     return re.sub(r'[\W_]+', '', (p.get('n') or '').lower())
 
 
-def match_pois(pois, buildings, building_of_way):
+def match_pois(pois, buildings, building_of_way, shifted_rings=()):
     """Sets p['b'] (index in buildings) and p['m'] (PM_*) on each POI that belongs to a building; the rest stay as they are.
     Same OSM element first, then the smallest footprint a node is inside, then the one building a node is clearly nearest to."""
     rings = [list(zip(b['p'][::2], b['p'][1::2])) for b in buildings]
@@ -471,6 +471,10 @@ def match_pois(pois, buildings, building_of_way):
                 p['x'], p['z'] = (round(v, 1) for v in area_centroid(rings[bi]))
             continue   # an area that isn't a building (a market square, a camp site) is not pinned to one
         pt = (p['x'], p['z'])
+        for old_ring, dx, dz in shifted_rings:   # the buildings were moved onto the ground, so the nodes in them go along
+            if point_in(old_ring, pt):
+                pt = (pt[0] + dx, pt[1] + dz)
+                break
         inside_of = [i for i in eligible if point_in(rings[i], pt)]
         if inside_of:
             p['b'], p['m'] = min(inside_of, key=lambda i: (areas[i], i)), PM_INSIDE
@@ -545,6 +549,7 @@ shifted = set()   # BUILDING_SHIFT ways kept as buildings
 buildings, roads, water, waterways, land, labels = [], [], [], [], [], {}
 parking_areas, parking_spaces, crossings, kerbs, trees, furniture = [], [], [], [], [], []
 pois, building_of_way = [], {}
+shifted_rings = []   # (ring before the move, dx, dz) of each BUILDING_SHIFT way: a POI node inside it moves with it
 road_nodes = []              # per road: the OSM node id of each kept vertex, None where clipping made the vertex
 report = collections.Counter()
 nodes_by_id = {}             # crossing and kerb nodes, matched to road vertices once every road is in
@@ -644,6 +649,7 @@ for e in elements:
             assert area(ring) > 1, f'way {e["id"]} has no area: re-check its BUILDING_SHIFT'
             mx, mz = area_centroid(ring)
             assert math.hypot(mx - cx, mz - cz) < RETRACE_TOL_M, f'way {e["id"]} was re-traced: re-check its BUILDING_SHIFT'
+            shifted_rings.append((ring, dx, dz))
             ring = [(x + dx, z + dz) for x, z in ring]
             # the check below would drop it without a word
             assert inside(centroid(ring)), f'way {e["id"]} is moved out of the world: re-check its BUILDING_SHIFT'
@@ -764,7 +770,7 @@ if parking_spaces: out['ps'] = parking_spaces
 if crossings: out['x'] = crossings
 if kerbs: out['kb'] = kerbs
 if trees: out['t'] = flat(trees)
-match_pois(pois, buildings, building_of_way)
+match_pois(pois, buildings, building_of_way, shifted_rings)
 pois = drop_duplicate_pois(pois)
 if pois: out['poi'] = sorted(pois, key=lambda p: (p['k'], p.get('e', 'n'), p['i']))
 if furniture: out['fu'] = sorted(furniture, key=lambda f: (f['k'], f.get('e', 'n'), f['i']))
