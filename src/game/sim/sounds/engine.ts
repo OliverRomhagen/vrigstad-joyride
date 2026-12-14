@@ -19,6 +19,9 @@ export interface EngineVoice {
   pistons?: number;
 }
 
+/** how much of its own sound above the throttle's low-pass a full boost lets through, beside the rest */
+const BOOST_OPENS = 2;
+
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
 // 200 Hz. Each firing is one short bang, not a wave: a ramp at the firing rate raised to its eighth power is next to
 // nothing but for a spike a twelfth of the cycle wide, where the ramp turns over. At idle those are separate thuds; flat
@@ -31,15 +34,13 @@ export interface EngineVoice {
 // as a real engine settles at high revs) and the loudness by a few percent, and faster noise varies each chuff. Grit
 // comes in with the throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short
 // random bursts, about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing),
-// only while the throttle is closed and the revs high, and played down the pipe.
+// while the overrun input is up and the revs high, and played down the pipe. Overrun is the throttle lifted, except
+// at a drift's step up, where it pops while the engine still half pulls (OVERRUN in kinds.ts).
 // The pistons are heard because no two cylinders fire alike: a ramp a quarter as fast as the firing gives each of
 // the four its own loudness, the same four again every two turns of the crank, which is the half-order rumble of a
 // real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
 // a chorus does: in the head, not in a car.) The chest lifts a broad band around 150 Hz (about 80 to 280) with the
 // throttle: the lowest band a phone speaker still plays, above the sub, which a phone can't.
-/** how much of its own sound above the throttle's low-pass a full boost lets through, beside the rest */
-const BOOST_OPENS = 2;
-
 export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons = 0.12 }: EngineVoice) =>
   definePatch({
     modules: {

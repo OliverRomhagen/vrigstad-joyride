@@ -9,7 +9,7 @@
 // own mix (its gainDb), before its bus, the distance and the master: what to compare between sounds of one moment.
 // Needs Playwright's Chromium (npx playwright install chromium).
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
 const BANDS_HZ = [0, 150, 500, 2000, 6000];
