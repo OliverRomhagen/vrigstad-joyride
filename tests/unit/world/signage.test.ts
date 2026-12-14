@@ -70,7 +70,7 @@ describe('planSigns', () => {
   it('starts above the real window top, which the window tile stretches on a low wall', () => {
     const [sign] = plan([poi(1, PoiKind.PHARMACY, 'pharmacy')], [house(-10, 5, 20, 15, { h: 6.5 })]);
     const windowTop = groundWindowTopY(0, 6.5);
-    expect(windowTop).toBeCloseTo(0.2 + 2.32, 2); // 0.2 m above the ground, then two rows of 3.025 m
+    expect(windowTop).toBeCloseTo(0.2 + 2.32, 2); // 6.3 m of wall is two rows of 3.025 m, and a window ends 2.15/2.8 up its row, on top of the 0.2 m base
     expect(sign.y - sign.h / 2).toBeGreaterThanOrEqual(windowTop);
   });
 

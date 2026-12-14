@@ -136,17 +136,22 @@ export const STOREY_M = 2.8;
 export const WINDOW_H_M = 1.25,
   WINDOW_SILL_M = 0.9;
 /** the wall's windows start this far above the highest ground under it, and the eave takes the top of the wall (m) */
-export const WINDOW_BASE_ABOVE_GROUND_M = 0.2,
-  WALL_EAVE_M = 0.25;
+const WINDOW_BASE_ABOVE_GROUND_M = 0.2;
+export const WALL_EAVE_M = 0.25;
 
 /**
- * Where the windows of a house's ground floor end (m, world height). The window tile is stretched to fill the wall in whole
- * storeys, so a low wall's windows end lower than a tall one's.
+ * The ground floor's window tile: it runs from `yb` to `yt` (m, world height) in `rows` whole storeys, stretched to fill the
+ * wall. The painted windows, their frames, the lit panes and the shop signs all place themselves by it.
  */
-export function groundWindowTopY(hi: number, top: number): number {
+export function groundWindowRows(hi: number, top: number) {
   const yb = hi + WINDOW_BASE_ABOVE_GROUND_M;
   const yt = top - WALL_EAVE_M;
-  const rows = Math.max(1, Math.round((yt - yb) / STOREY_M));
+  return { yb, yt, rows: Math.max(1, Math.round((yt - yb) / STOREY_M)) };
+}
+
+/** Where the windows of a house's ground floor end (m, world height): a low wall's end lower than a tall one's. */
+export function groundWindowTopY(hi: number, top: number): number {
+  const { yb, yt, rows } = groundWindowRows(hi, top);
   return yb + (((yt - yb) / rows) * (WINDOW_SILL_M + WINDOW_H_M)) / STOREY_M;
 }
 

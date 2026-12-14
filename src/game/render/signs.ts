@@ -15,11 +15,16 @@ const faceKey = (s: Sign) => `${s.text}|${s.style.board}|${s.style.text}|${aspec
 // the canvas is drawn in sRGB, and the texture says so, as the other canvas textures do
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 
+export interface SignsHandle {
+  mesh: THREE.Mesh;
+  dispose(): void;
+}
+
 /**
  * The shop signs of planSigns as one mesh: a quad each, standing off its wall, their faces in one canvas atlas. Null when
- * there are none. The letters are drawn with the page's own sans-serif, so å, ä and ö come with it.
+ * there are none; it hands back what frees the geometry, the atlas and the material. The letters are drawn with the page's own sans-serif, so å, ä and ö come with it.
  */
-export function addSigns(scene: THREE.Scene, signs: readonly Sign[], maxAnisotropy: number): THREE.Mesh | null {
+export function addSigns(scene: THREE.Scene, signs: readonly Sign[], maxAnisotropy: number): SignsHandle | null {
   if (!signs.length) return null;
   const cellOf = new Map<string, number>();
   const faces: Sign[] = [];
@@ -87,8 +92,17 @@ export function addSigns(scene: THREE.Scene, signs: readonly Sign[], maxAnisotro
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map: texture }));
+  const material = new THREE.MeshLambertMaterial({ map: texture });
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   scene.add(mesh);
-  return mesh;
+  return {
+    mesh,
+    dispose() {
+      mesh.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+      texture.dispose();
+    },
+  };
 }

@@ -5,12 +5,11 @@ import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
 import {
   type BuildingShape,
+  groundWindowRows,
   HOUSE_MAX_M2,
   HOUSE_MIN_M2,
   type PointXZ,
   STOREY_M,
-  WALL_EAVE_M,
-  WINDOW_BASE_ABOVE_GROUND_M,
   WINDOW_H_M,
   WINDOW_SILL_M,
 } from '#world/buildings';
@@ -481,9 +480,7 @@ export function addBuildings(
       }
       const { building: b, area, ring, yAt, roofY, base, top, hi, winding: wind } = shape;
       const m = ring.length,
-        yb = hi + WINDOW_BASE_ABOVE_GROUND_M,
-        yt = top - WALL_EAVE_M,
-        rows = Math.max(1, Math.round((yt - yb) / STOREY));
+        { yb, yt, rows } = groundWindowRows(hi, top);
       // a wall's outward normal, from p to q
       const normal = (p: { x: number; z: number }, q: { x: number; z: number }): [number, number] => {
         const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
