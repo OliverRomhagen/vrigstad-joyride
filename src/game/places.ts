@@ -1,8 +1,8 @@
 // Places you can walk into: safehouses (lie low to lose your stars) and the trisslott kiosk on Torget; and Skroten, which you drive into to sell a car.
 // Moved from src/game/main.ts (#177); render/places.ts draws them, and main.ts passes in the police, lying low and toasts. No three.js or DOM here.
-import { RoadClass } from '../world/data';
-import { pointInPolygon, segmentDistance } from '../world/polygon';
-import type { RoadLine } from '../world/roads';
+import { RoadClass } from '#world/data';
+import { pointInPolygon, segmentDistance } from '#world/polygon';
+import type { RoadLine } from '#world/roads';
 import { choice, command, described } from './command-args';
 import type { Commands } from './commands';
 import { wrecked } from './health';
