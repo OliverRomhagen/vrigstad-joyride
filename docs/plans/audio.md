@@ -104,8 +104,8 @@ interface Patch {
     maxM?: number;
     maxVoices: number;
     cooldownS?: number;
-    /** higher is kept longer when the voices run out */
-    priority: number;
+    /** its tier when the voices run out: warning, reward, own-action, world or ambient (PRIORITY) */
+    priority: Priority;
   };
 }
 
@@ -124,7 +124,7 @@ const siren = definePatch({
     { from: 'band', to: OUT },
   ],
   isLoop: true,
-  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: 9 },
+  mix: { bus: BUS.EFFECTS, gainDb: -6, positional: true, referenceM: 15, maxM: 400, maxVoices: 3, priority: PRIORITY.WARNING },
 });
 
 // the part of an engine that opens up with throttle: a game input is a module too, with the range it maps to

@@ -5,7 +5,7 @@ import { carDoor, engineOff, engineStart } from './car-doors';
 import { engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT, type Patch } from './patch';
+import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
 import { flatTyre, wade } from './wheels';
@@ -79,8 +79,10 @@ const press = ({ toneHz, bendHz, bendS, toneReleaseS, tickHz, tickReleaseS, pitc
         targets: [{ module: 'tone-amp', knob: KNOB.DEPTH, from: 0, to: 0.8 }],
       },
     ],
-    // a narrow tick passes little energy, so it sits at 0 dB; a press repeated faster than this is one sound
-    mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: 1 },
+    // a narrow tick passes little energy, so it sits at 0 dB; a press repeated faster than this is one sound.
+    // Ambient, though it is a press: flat at 0 m, it would beat every placed sound of its own tier, the engine
+    // included, and the button shows the press anyway
+    mix: { bus: BUS.UI, gainDb: 0, positional: false, maxVoices: 2, cooldownS: 0.03, priority: PRIORITY.AMBIENT },
   });
 
 // A switch thrown: the click's bigger sibling, lower and a little longer, so it lands as a clunk. Which way it went

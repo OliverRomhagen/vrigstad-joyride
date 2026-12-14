@@ -1,7 +1,7 @@
 // The voice budget (#580, docs/plans/audio.md): how many sounds may play at once, and which one gives way when a new
 // one asks to start. A rule over plain data, so it is tested without a browser; the audio player keeps the list of
 // what plays and does what this decides.
-import type { Mix } from './patch';
+import { type Mix, PRIORITY_RANK, type Priority } from './patch';
 
 /** How many voices may play at once: a first guess, to be measured on a phone with the engine (#580). */
 export const VOICE_BUDGET = { DESKTOP: 16, PHONE: 8 } as const;
@@ -12,8 +12,8 @@ export interface VoiceSlot {
   readonly id: number;
   /** the sound's id in the library */
   readonly sound: string;
-  /** from the patch's mix, 1 to 9: a higher number is kept longer */
-  readonly priority: number;
+  /** from the patch's mix: a higher tier is kept longer */
+  readonly priority: Priority;
   /** metres from the listener; 0 for a flat sound */
   readonly distanceM: number;
   /** when it started, in seconds on the audio clock */
@@ -40,6 +40,10 @@ export interface Admission {
 
 const REFUSED: Admission = { admitted: false, stop: [] };
 
+// below every tier for a priority that isn't one, which only a patch that skipped checkPatch can carry (an old saved
+// sound in the studio): it gives way to everything, rather than comparing as NaN and never giving way
+const rankOf = (priority: Priority) => PRIORITY_RANK[priority] ?? 0;
+
 /**
  * Decides whether a sound may start among `playing`, with room for `budget` voices in all:
  * - inside its own cooldown it doesn't start, nor a sound placed farther away than its mix's `maxM`, which nobody
@@ -61,11 +65,12 @@ export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budg
 
   const rest = playing.filter(v => !stop.includes(v.id));
   // most ready to go first: the lowest priority, then the farthest away, then the oldest
-  rest.sort((a, b) => a.priority - b.priority || b.distanceM - a.distanceM || oldestFirst(a, b));
+  const rank = rankOf(mix.priority);
+  rest.sort((a, b) => rankOf(a.priority) - rankOf(b.priority) || b.distanceM - a.distanceM || oldestFirst(a, b));
   for (let i = 0; rest.length - i >= budget; i++) {
     const victim = rest[i];
-    const newGoesFirst =
-      mix.priority < victim.priority || (mix.priority === victim.priority && distanceM > victim.distanceM);
+    const victimRank = rankOf(victim.priority);
+    const newGoesFirst = rank < victimRank || (rank === victimRank && distanceM > victim.distanceM);
     if (newGoesFirst) return REFUSED;
     stop.push(victim.id);
   }

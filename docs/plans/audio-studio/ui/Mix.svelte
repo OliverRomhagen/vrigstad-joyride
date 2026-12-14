@@ -2,28 +2,25 @@
 <script>
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import { GUIDE_PART } from '../guide.js';
-import { BUS } from '../kinds.js';
+import { BUS, PRIORITY } from '../kinds.js';
 import Strip from './Strip.svelte';
 
 let { studio } = $props();
 
-/** the five priorities, named by what they keep when the voices run out */
+/** the game's five priority tiers, highest first, each with what it keeps when the voices run out */
 const PRIORITIES = [
-  [9, 'warnings, the siren'],
-  [7, 'rewards'],
-  [5, 'your own actions'],
-  [3, 'other things happening'],
-  [1, 'hovers, ambience'],
+  [PRIORITY.WARNING, 'warnings, the siren'],
+  [PRIORITY.REWARD, 'rewards'],
+  [PRIORITY.OWN_ACTION, 'your own actions'],
+  [PRIORITY.WORLD, 'other things happening'],
+  [PRIORITY.AMBIENT, 'hovers, ambience'],
 ];
 let mix = $derived(studio.patch.mix);
-let priorities = $derived(
-  PRIORITIES.some(([p]) => p === mix.priority) ? PRIORITIES : [...PRIORITIES, [mix.priority, 'its own']],
-);
 </script>
 
 <Strip title="Mix" bind:open={studio.mixOpen} help="mix" guide={GUIDE_PART.MIX} class="mix-bar">
   {#snippet summary()}
-    {mix.bus} · {mix.priority} {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB
+    {mix.bus} · {PRIORITIES.find(([p]) => p === mix.priority)?.[1] ?? mix.priority} · {mix.gainDb} dB
   {/snippet}
   <div class="mix">
     <p class="mix-note">
@@ -37,9 +34,9 @@ let priorities = $derived(
       {/each}
     </select>
     <label for="prio">Priority</label>
-    <select id="prio" value={mix.priority} onchange={e => studio.setPriority(Number(e.currentTarget.value))}>
-      {#each priorities as [p, what] (p)}
-        <option value={p}>{p} · {what}</option>
+    <select id="prio" value={mix.priority} onchange={e => studio.setPriority(e.currentTarget.value)}>
+      {#each PRIORITIES as [p, what] (p)}
+        <option value={p}>{what}</option>
       {/each}
     </select>
     <label for="level">Level</label>

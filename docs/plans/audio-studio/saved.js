@@ -33,10 +33,27 @@ async function run(store, mode, work) {
   });
 }
 
+import { PRIORITY } from './kinds.js';
+
 const newestFirst = list => list.sort((a, b) => b.savedAt - a.savedAt);
 
+/** the studio's five steps before the tiers (#1378), each the tier it named */
+const TIER_OF_STEP = {
+  9: PRIORITY.WARNING,
+  7: PRIORITY.REWARD,
+  5: PRIORITY.OWN_ACTION,
+  3: PRIORITY.WORLD,
+  1: PRIORITY.AMBIENT,
+};
+/** a sound saved with a step for its priority gets that step's tier; any other number the lowest */
+function withTier(sound) {
+  const mix = sound.patch?.mix;
+  if (mix && typeof mix.priority === 'number') mix.priority = TIER_OF_STEP[mix.priority] ?? PRIORITY.AMBIENT;
+  return sound;
+}
+
 /** every saved sound, newest first */
-export const listSounds = async () => newestFirst(await run(STORE.SOUNDS, 'readonly', s => s.getAll()));
+export const listSounds = async () => newestFirst((await run(STORE.SOUNDS, 'readonly', s => s.getAll())).map(withTier));
 export const saveSound = sound => run(STORE.SOUNDS, 'readwrite', s => s.put(sound));
 export const deleteSound = name => run(STORE.SOUNDS, 'readwrite', s => s.delete(name));
 

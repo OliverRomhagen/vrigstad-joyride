@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
 import { CURVE, GAME_INPUT, KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
 import { SOUNDS } from '#game/sim/sounds/library';
-import { BUS, definePatch, type InputModule, type Mix, OUT } from '#game/sim/sounds/patch';
+import { BUS, definePatch, type InputModule, type Mix, OUT, PRIORITY } from '#game/sim/sounds/patch';
 import { knobValue, mapInput, oneShotLengthS, rollTake, settleInputs, shaperAt } from '#game/sim/sounds/play';
 
-const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: 5 };
+const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: PRIORITY.OWN_ACTION };
 
 // two tones that vary together, and a third on its own
 const chord = definePatch({
@@ -156,5 +156,10 @@ describe('the library', () => {
       expect(checkPatch(patch), id).toEqual([]);
       expect(id).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
     }
+  });
+
+  it('keeps the warning tier free for the siren and the "no", above every sound it has', () => {
+    const warnings = Object.entries(SOUNDS).filter(([, patch]) => patch.mix.priority === PRIORITY.WARNING);
+    expect(warnings.map(([id]) => id)).toEqual([]);
   });
 });
