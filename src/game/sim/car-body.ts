@@ -32,21 +32,6 @@ export function nearestOnSpine(c: CarBody, x: number, z: number, out: Point) {
   return out;
 }
 
-/**
- * The point of c's body furthest along the unit direction (dx, dz), written to `out`: where it touches what it hit
- * that way. Along the car's length that is the end of the spine that way, out by the body's radius; straight to the
- * side, the middle of that side.
- */
-export function bodyTip(c: CarBody, dx: number, dz: number, out: Point) {
-  const fx = Math.sin(c.h),
-    fz = -Math.cos(c.h),
-    t = spineAhead(c) + Math.sign(fx * dx + fz * dz) * spineHalf(c),
-    r = bodyRadius(c);
-  out.x = c.x + fx * t + dx * r;
-  out.z = c.z + fz * t + dz * r;
-  return out;
-}
-
 /** The nearest points between the spines of a and b, written to `pa` (on a) and `pb` (on b). */
 export function nearestBetweenSpines(a: CarBody, b: CarBody, pa: Point, pb: Point) {
   // closest points of two segments (Ericson, Real-Time Collision Detection 5.1.9), each centred on its body, unit directions
@@ -77,15 +62,19 @@ const _circle = { x: 0, z: 0 };
 /**
  * Pushes the body out of whatever `collide` pushes circles out of (the buildings): circles of the body's radius along
  * its spine, no further apart than that radius, so the capsule's sides dip at most 13% of it between two. The car moves
- * with every push. True on contact.
+ * with every push. True on contact. On contact, `touch` gets where the body touched: on the spine where its circles
+ * reached into the wall before any push, weighted by how deep each was (the pushes run in turn, so the first one would
+ * move the car clear of the rest), and out by the body's radius against the push.
  */
-export function pushBodyOut(c: CarBody, collide: (o: Point, r: number) => boolean) {
+export function pushBodyOut(c: CarBody, collide: (o: Point, r: number) => boolean, touch?: Point) {
   const s = spineHalf(c),
     o = spineAhead(c),
     r = bodyRadius(c),
     n = Math.ceil((2 * s) / r),
     fx = Math.sin(c.h),
-    fz = -Math.cos(c.h);
+    fz = -Math.cos(c.h),
+    x0 = c.x,
+    z0 = c.z;
   let hit = false;
   for (let i = 0; i <= n; i++) {
     const t = o + (n ? -s + (2 * s * i) / n : 0);
@@ -98,6 +87,27 @@ export function pushBodyOut(c: CarBody, collide: (o: Point, r: number) => boolea
       c.x += _circle.x - x;
       c.z += _circle.z - z;
     }
+  }
+  if (hit && touch) {
+    let deep = 0, // how far the circles reached in, summed (m)
+      deepAt = 0; // and each times where on the spine it was
+    for (let i = 0; i <= n; i++) {
+      const t = o + (n ? -s + (2 * s * i) / n : 0);
+      _circle.x = x0 + fx * t;
+      _circle.z = z0 + fz * t;
+      const x = _circle.x,
+        z = _circle.z;
+      if (!collide(_circle, r)) continue;
+      const w = Math.hypot(_circle.x - x, _circle.z - z);
+      deep += w;
+      deepAt += w * t;
+    }
+    const t = deep > 0 ? deepAt / deep : o,
+      px = c.x - x0,
+      pz = c.z - z0,
+      L = Math.hypot(px, pz) || 1;
+    touch.x = c.x + fx * t - (px / L) * r;
+    touch.z = c.z + fz * t - (pz / L) * r;
   }
   return hit;
 }

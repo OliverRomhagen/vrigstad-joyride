@@ -15,7 +15,6 @@ import { impactSpeed, topSpeedShare, wrecked } from './health';
 import {
   bodyRadius,
   bodyReach,
-  bodyTip,
   type CarBody,
   nearestBetweenSpines,
   pushBodyOut,
@@ -84,6 +83,12 @@ const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation pe
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
 const _touch = { x: 0, z: 0 }; // where a crash touched, handed to `crash`, which reads it at once: the next crash reuses it
+/** `_touch` set to `p` moved `r` along the unit direction (dx, dz): a body's surface out from its spine. */
+const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number) => {
+  _touch.x = p.x + dx * r;
+  _touch.z = p.z + dz * r;
+  return _touch;
+};
 
 // Traffic
 const TRAFFIC_LIMIT_MS = [13.9, 11, 8.3] as const; // speed limit (m/s) on a primary road, a secondary one and a street (RoadClass); traffic drives on no other
@@ -689,11 +694,11 @@ export class Fleet {
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,
       bz = c.z; // velocity and place before any hit: the push out gives the hit's normal
-    if (pushBodyOut(c, this.collideBuildings)) {
+    if (pushBodyOut(c, this.collideBuildings, _touch)) {
       const nx = c.x - bx,
         nz = c.z - bz,
         L = Math.hypot(nx, nz);
-      if (L > 1e-6) crash(c, null, impactSpeed(vx, vz, nx / L, nz / L), bodyTip(c, -nx / L, -nz / L, _touch)); // the wall pushed it out: it touched on the other side
+      if (L > 1e-6) crash(c, null, impactSpeed(vx, vz, nx / L, nz / L), _touch); // where the circles that hit the wall were
       c.v *= 0.02 ** dt;
       c.drift = c.loose = c.boost = 0;
     } // a wall ends the slide, and the turbo with it (charged or firing)
@@ -723,7 +728,7 @@ export class Fleet {
           c,
           o,
           impactSpeed(vx - Math.sin(oh) * o.v, vz + Math.cos(oh) * o.v, nx, nz),
-          bodyTip(c, -nx, -nz, _touch),
+          touchAt(_onC, -nx, -nz, bodyRadius(c)), // the nearest point of c's spine, out to its side towards o
         );
         c.x += nx * push;
         c.z += nz * push;

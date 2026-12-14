@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   bodyRadius,
   bodyReach,
-  bodyTip,
   type CarBody,
   nearestBetweenSpines,
   nearestOnSpine,
@@ -25,18 +24,6 @@ const gap = (a: CarBody, b: CarBody) => {
 };
 
 describe('the car body', () => {
-  it('touches at its nose, its tail or its flank, whichever way it hit', () => {
-    const north = car(0, 0, 0);
-    expect(bodyTip(north, 0, -1, p())).toEqual({ x: 0, z: -2.4 }); // a wall ahead: the nose
-    expect(bodyTip(north, 0, 1, p())).toEqual({ x: 0, z: 2.4 }); // reversed into it: the tail
-    const flank = bodyTip(north, 1, 0, p()); // hit from the east, square on the side: the side's middle
-    expect(flank.x).toBeCloseTo(0.9);
-    expect(flank.z).toBeCloseTo(0);
-    const corner = bodyTip(north, Math.SQRT1_2, -Math.SQRT1_2, p()); // the front right corner
-    expect(corner.x).toBeCloseTo(0.9 * Math.SQRT1_2);
-    expect(corner.z).toBeCloseTo(-1.5 - 0.9 * Math.SQRT1_2);
-  });
-
   it('is a spine along the car, as long as the car less its rounded ends', () => {
     expect(spineHalf(car(0, 0, 0))).toBeCloseTo(1.5);
     expect(bodyRadius(car(0, 0, 0))).toBeCloseTo(0.9);
@@ -74,6 +61,25 @@ describe('the car body', () => {
     const clear = car(0, -8, Math.PI / 2); // along the wall, 1.1 m off it
     expect(pushBodyOut(clear, collide)).toBe(false);
     expect(clear).toMatchObject({ x: 0, z: -8 });
+  });
+
+  it('says where it touched the wall: the nose, the middle of a flat side, or the part of a side that scraped', () => {
+    // a house whose south wall is at z = -10
+    const buildings = new BuildingIndex(makeWorld({ b: [{ p: square(-10, -30, 20), h: 5, k: BuildingKind.OTHER }] }));
+    const collide = buildings.collide.bind(buildings);
+    const touch = p();
+    pushBodyOut(car(0, -7.7, 0), collide, touch); // nose on
+    expect(touch.x).toBeCloseTo(0, 1);
+    expect(touch.z).toBeCloseTo(-10, 1);
+    pushBodyOut(car(0, -9.5, Math.PI / 2), collide, touch); // flat along the wall: the side's middle, not a corner
+    expect(touch.x).toBeCloseTo(0, 1);
+    expect(touch.z).toBeCloseTo(-10, 1);
+    // heading east and a little into the wall: only the front of the side scrapes, so the touch is ahead of the middle,
+    // and not out at the nose's end (x = 2.4)
+    expect(pushBodyOut(car(0, -9.2, Math.PI / 2 - 0.1), collide, touch)).toBe(true);
+    expect(touch.x).toBeGreaterThan(0.3);
+    expect(touch.x).toBeLessThan(2.1);
+    expect(touch.z).toBeCloseTo(-10, 0);
   });
 
   it("follows a body that lies off the car's origin, as a model with its wheels off its middle (#471)", () => {
