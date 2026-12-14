@@ -49,6 +49,8 @@ interface Whoff {
 
 /** how far above its top the whoff's air opens, as it starts (Hz): near 1.2 kHz, where a phone hears its front */
 const AIR_SWEEP_HZ = 900;
+/** the sub and its octave are rolled together under this name, so the octave stays an octave */
+const PITCH_GROUP = 'pitch';
 /** the whoff's chuff, its first breath at 1.2 kHz: this share of the air's level, about 6 dB under it */
 const CHUFF_SHARE = 0.5;
 
@@ -102,9 +104,8 @@ function whoff(w: Whoff): Patch {
     ],
     isLoop: false,
     variation: [
-      // one roll for both, so the octave stays an octave
-      { module: WHOFF.SUB, knob: KNOB.FREQUENCY_HZ, share: 0.05, group: 'pitch' },
-      { module: WHOFF.SUB_OCTAVE, knob: KNOB.FREQUENCY_HZ, share: 0.05, group: 'pitch' },
+      { module: WHOFF.SUB, knob: KNOB.FREQUENCY_HZ, share: 0.05, group: PITCH_GROUP },
+      { module: WHOFF.SUB_OCTAVE, knob: KNOB.FREQUENCY_HZ, share: 0.05, group: PITCH_GROUP },
       { module: WHOFF.AIR_BAND, knob: KNOB.CUTOFF_HZ, share: 0.1 },
     ],
     // part of the engine, on its bus. Set by measuring (docs/plans/audio.md): its air within about 6 dB of the engine's

@@ -65,7 +65,7 @@ export const DRIVING = {
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
-export const TURBO_S = [0.7, 1.3]; // s each of those boosts lasts
+export const TURBO_S = [0.7, 1.3] as const; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
 const flatTop = (c: Car) => (c.flat === NO_FLAT ? 1 : DRIVING.FLAT_TOP);
 /** A car's wheels, in the order of its model's wheel nodes (WHEEL_NODES, render/vehicle-registry.ts; a test checks): Car.flat names one. */
@@ -605,8 +605,8 @@ export class Fleet {
     c.wet = water.inWater(c.x, c.z);
     if (c.drift) {
       if (!brake || c.v < DRIVING.DRIFT_KEEP_V || c.wet) {
-        const t = c.charge > TURBO_AT[1] ? 1 : c.charge > TURBO_AT[0] ? 0 : -1;
-        if (!brake && t >= 0) c.boost = TURBO_S[t];
+        const boostS = c.charge > TURBO_AT[1] ? TURBO_S[1] : c.charge > TURBO_AT[0] ? TURBO_S[0] : 0;
+        if (!brake && boostS > 0) c.boost = boostS;
         c.drift = 0;
         c.loose = DRIVING.RECOVER_S;
         c.spin = c.yr;

@@ -14,11 +14,16 @@ const RETRY_FRAMES = 30;
  * the flat thumps from this speed (m/s), and stops under the second: slower, its wheel turns slower than the thump can
  * (wheels.ts). Apart, so a car crawling at the edge doesn't build a new voice every frame
  */
-const FLAT_FROM_MS = 1.2;
-const FLAT_UNTIL_MS = 0.8;
+const FLAT_FROM_MS = 2;
+const FLAT_UNTIL_MS = 1.6;
 /** the water is heard from this speed (m/s), and until it slows under the second: a car standing in it is quiet */
 const WADE_FROM_MS = 0.4;
 const WADE_UNTIL_MS = 0.2;
+/**
+ * how long a car is out of the water before it counts as dry (s): its middle crossing a jagged shore back and forth
+ * neither restarts the wading nor splashes again
+ */
+const SHORE_S = 0.35;
 /** a wheel's middle is this share of the car's length ahead of or behind its middle, and its width out to the side */
 const AXLE_SHARE = 0.3;
 const TRACK_SHARE = 0.42;
@@ -70,9 +75,10 @@ class Loop {
 export class WheelSound {
   private readonly flat: Loop;
   private readonly wade: Loop;
-  // the car last frame, and whether it was in the water: driving in is a splash, being put there isn't
+  // the car last frame, and when it was last in the water, on `now`'s clock (s): driving in is a splash, being put
+  // there isn't
   private car: WheelCar | null = null;
-  private wasWet = false;
+  private wetAtS = Number.NEGATIVE_INFINITY;
   private readonly flatShares: InputShares = { [GAME_INPUT.WHEEL]: 0 };
   private readonly wadeShares: InputShares = { [GAME_INPUT.SPEED]: 0 };
   private readonly flatAt: WorldPoint = { x: 0, y: 0, z: 0 };
@@ -82,6 +88,8 @@ export class WheelSound {
     private readonly player: Pick<SoundPlayer, 'play'>,
     /** the ground's height at (x, z), in metres */
     private readonly groundAt: (x: number, z: number) => number,
+    /** the time (s), for how long a car has been out of the water */
+    private readonly now: () => number,
   ) {
     this.flat = new Loop(player, SOUND.FLAT_TYRE);
     this.wade = new Loop(player, SOUND.WADE);
@@ -91,12 +99,15 @@ export class WheelSound {
   update(car: WheelCar | null, paused: boolean) {
     const speed = car ? Math.abs(car.v) : 0;
     const going = car && !paused ? car : null;
+    const nowS = this.now();
+    const wasDry = nowS - this.wetAtS >= SHORE_S;
+    if (car?.wet) this.wetAtS = nowS;
+    const justWet = nowS - this.wetAtS < SHORE_S;
     this.thump(going, speed);
-    this.wading(going, speed);
+    this.wading(going, speed, justWet);
     // into the water from the shore, in the same car: not a car put back in the lake, nor one you got into there
-    if (going?.wet && !this.wasWet && going === this.car)
+    if (going?.wet && wasDry && going === this.car)
       this.player.play(SOUND.SPLASH, { [GAME_INPUT.IMPACT]: splashHardness(speed) }, this.middleOf(going, this.wadeAt));
-    this.wasWet = !!car?.wet;
     this.car = car;
   }
 
@@ -110,9 +121,13 @@ export class WheelSound {
     this.flat.follow(this.flatShares, this.wheelAt(car, car.flat, this.flatAt));
   }
 
-  // the water, while the car moves through it
-  private wading(car: WheelCar | null, speed: number) {
-    if (!car?.wet || speed < (this.wade.playing ? WADE_UNTIL_MS : WADE_FROM_MS)) {
+  // the water, while the car moves through it: started only in it, kept a moment after it leaves
+  private wading(car: WheelCar | null, speed: number, justWet: boolean) {
+    if (
+      !car ||
+      !(this.wade.playing ? justWet : car.wet) ||
+      speed < (this.wade.playing ? WADE_UNTIL_MS : WADE_FROM_MS)
+    ) {
       this.wade.stop();
       return;
     }

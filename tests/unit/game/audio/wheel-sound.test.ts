@@ -33,7 +33,16 @@ function wheelsOf() {
       };
     },
   };
-  return { started, wheels: new WheelSound(player, () => 0) };
+  // a 60 fps frame passes at each update, which asks the time once
+  let nowS = 0;
+  return {
+    started,
+    wheels: new WheelSound(
+      player,
+      () => 0,
+      () => (nowS += 1 / 60),
+    ),
+  };
 }
 
 const car = (more: { v?: number; wet?: boolean; flat?: Wheel | typeof NO_FLAT; h?: number } = {}) => ({
@@ -98,12 +107,47 @@ describe('WheelSound', () => {
 
   it('keeps one flat-tyre voice for a car crawling at the edge of the speed it starts from', () => {
     const { started, wheels } = wheelsOf();
-    const volvo = car({ v: 1.3, flat: WHEEL.REAR_LEFT });
-    for (const v of [1.3, 1.1, 1.0, 1.15, 0.9, 1.05]) {
+    const volvo = car({ v: 2.1, flat: WHEEL.REAR_LEFT });
+    for (const v of [2.1, 1.9, 1.7, 2.05, 1.65, 1.95]) {
       volvo.v = v;
       wheels.update(volvo, false);
     }
     expect(started).toHaveLength(1);
     expect(started[0].stopped).toBe(false);
+  });
+
+  it('keeps wading, and splashes once, for a car whose middle crosses a jagged shore back and forth', () => {
+    const { started, wheels } = wheelsOf();
+    const volvo = car({ v: 2 });
+    wheels.update(volvo, false);
+    for (const wet of [true, false, true, false, false, true, false, true]) {
+      volvo.wet = wet;
+      wheels.update(volvo, false);
+    }
+    expect(started.filter(v => v.id === SOUND.SPLASH)).toHaveLength(1);
+    expect(started.filter(v => v.id === SOUND.WADE)).toHaveLength(1);
+    expect(started.find(v => v.id === SOUND.WADE)?.stopped).toBe(false);
+  });
+
+  it('stops the wading a moment after the car leaves the water, and splashes again when it drives back in', () => {
+    const { started, wheels } = wheelsOf();
+    const volvo = car({ v: 2, wet: true });
+    wheels.update(volvo, false);
+    volvo.wet = false;
+    for (let i = 0; i < 30; i++) wheels.update(volvo, false);
+    expect(started.find(v => v.id === SOUND.WADE)?.stopped).toBe(true);
+    volvo.wet = true;
+    wheels.update(volvo, false);
+    expect(started.filter(v => v.id === SOUND.SPLASH)).toHaveLength(1);
+  });
+
+  it('starts wading only in the water, not on the shore it has just crawled out onto', () => {
+    const { started, wheels } = wheelsOf();
+    const volvo = car({ v: 0.3, wet: true });
+    wheels.update(volvo, false);
+    volvo.wet = false;
+    volvo.v = 0.5;
+    wheels.update(volvo, false);
+    expect(started.filter(v => v.id === SOUND.WADE)).toEqual([]);
   });
 });

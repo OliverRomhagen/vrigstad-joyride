@@ -147,7 +147,7 @@ export class CarRig {
       this.#mixer.space.enabled = false;
       this.#engine = new EngineSound(this.#player, this.#mixer, flat, () => performance.now() / 1000);
       this.#tyres = new TyreSound(this.#player, flat, () => SURFACE_OF[this.ground], makeRnd(5802));
-      this.#wheels = new WheelSound(this.#player, flat);
+      this.#wheels = new WheelSound(this.#player, flat, () => performance.now() / 1000);
       this.#fleet = new Fleet(this.#fleetDeps());
     }
     this.#player.unlock();

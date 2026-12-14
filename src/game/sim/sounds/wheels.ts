@@ -5,7 +5,7 @@ import { WATER_TOP_MS } from '#game/cars';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, OUT } from './patch';
 
-/** a car's wheel is this far across (m): a 175/70 R14 on a Volvo 240, near enough for every car */
+/** a car's wheel's radius (m): a 175/70 R14 on a Volvo 240, near enough for every car */
 const WHEEL_RADIUS_M = 0.32;
 /** the thump keeps time with the wheel up to this many turns a second, about 145 km/h: GAME_INPUT.WHEEL's 1 */
 const WHEEL_TURNS_MAX = 20;
@@ -19,9 +19,12 @@ const SPLASH_FULL_MS = 20;
 
 const share = (v: number) => Math.min(1, Math.max(0, v));
 
-/** How fast a wheel turns at `speedMs`, as a share of WHEEL_TURNS_MAX: GAME_INPUT.WHEEL. */
+/**
+ * How fast a wheel turns at `speedMs`, as GAME_INPUT.WHEEL: 0 at one turn a second (or slower) to 1 at
+ * WHEEL_TURNS_MAX, so the flat tyre's thump, which maps it from 1 Hz up, keeps time with the wheel.
+ */
 export const wheelTurns = (speedMs: number) =>
-  share(Math.abs(speedMs) / (2 * Math.PI * WHEEL_RADIUS_M) / WHEEL_TURNS_MAX);
+  share((Math.abs(speedMs) / (2 * Math.PI * WHEEL_RADIUS_M) - 1) / (WHEEL_TURNS_MAX - 1));
 /** How fast a car wades, as a share: GAME_INPUT.SPEED to the wading. */
 export const wadeSpeed = (speedMs: number) => share(Math.abs(speedMs) / WADE_FULL_MS);
 /** How hard a car drives into water at `speedMs`, 0 to 1: GAME_INPUT.IMPACT to the splash (impacts.ts). */
@@ -58,7 +61,7 @@ const FLAT = {
 // grinds on the road under it.
 export const flatTyre = definePatch({
   modules: {
-    // from 1 Hz, the lowest an oscillator's frequency goes in a patch (kinds.ts): a crawl thumps a little faster than its wheel
+    // from 1 Hz, the lowest an oscillator's frequency goes in a patch (kinds.ts): one turn a second, about 2 m/s
     [FLAT.TURNS]: {
       kind: KIND.INPUT,
       input: GAME_INPUT.WHEEL,
