@@ -199,7 +199,14 @@ export class SoundPlayer {
       placement,
     );
     voice.ended = () => this.playing.delete(voiceId);
-    const slot = { id: voiceId, sound: id, priority: patch.mix.priority, distanceM, startedS: nowS };
+    const slot = {
+      id: voiceId,
+      sound: id,
+      priority: patch.mix.priority,
+      isLoop: patch.isLoop,
+      distanceM,
+      startedS: nowS,
+    };
     this.playing.set(voiceId, { slot, voice });
     this.lastStartedBySound.set(id, nowS);
     this.startedCount++;

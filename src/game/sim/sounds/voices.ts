@@ -14,6 +14,8 @@ export interface VoiceSlot {
   readonly sound: string;
   /** from the patch's mix: a higher tier is kept longer */
   readonly priority: Priority;
+  /** a loop that is playing, such as the engine, is kept over a new sound of its own tier */
+  readonly isLoop: boolean;
   /** metres from the listener; 0 for a flat sound */
   readonly distanceM: number;
   /** when it started, in seconds on the audio clock */
@@ -49,8 +51,10 @@ const rankOf = (priority: Priority) => PRIORITY_RANK[priority] ?? 0;
  * - inside its own cooldown it doesn't start, nor a sound placed farther away than its mix's `maxM`, which nobody
  *   would hear but which would take a voice from one they would;
  * - with as many of its own playing as its mix allows, the oldest of them stops for it;
- * - with the budget full, the voice with the lowest priority stops, the most distant first among equals, then the
- *   oldest. The new sound counts among them: when it is the one that would go, it doesn't start, and nothing stops.
+ * - with the budget full, the voice with the lowest priority stops. Among equals a one-shot goes before a loop, then
+ *   the most distant, then the oldest; a loop that plays never gives way to a new sound of its own tier, since a loop
+ *   cut off is a gap everyone hears and asks again, where a one-shot refused is simply not heard. The new sound
+ *   counts among them: when it is the one that would go, it doesn't start, and nothing stops.
  */
 export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budget: number): Admission {
   const { sound, mix, nowS, lastStartedS, distanceM = 0 } = request;
@@ -64,13 +68,19 @@ export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budg
   for (let i = 0; own.length - i >= mix.maxVoices; i++) stop.push(own[i].id);
 
   const rest = playing.filter(v => !stop.includes(v.id));
-  // most ready to go first: the lowest priority, then the farthest away, then the oldest
+  // most ready to go first: the lowest priority, then a one-shot before a loop, then the farthest away, then the oldest
   const rank = rankOf(mix.priority);
-  rest.sort((a, b) => rankOf(a.priority) - rankOf(b.priority) || b.distanceM - a.distanceM || oldestFirst(a, b));
+  rest.sort(
+    (a, b) =>
+      rankOf(a.priority) - rankOf(b.priority) ||
+      Number(a.isLoop) - Number(b.isLoop) ||
+      b.distanceM - a.distanceM ||
+      oldestFirst(a, b),
+  );
   for (let i = 0; rest.length - i >= budget; i++) {
     const victim = rest[i];
     const victimRank = rankOf(victim.priority);
-    const newGoesFirst = rank < victimRank || (rank === victimRank && distanceM > victim.distanceM);
+    const newGoesFirst = rank < victimRank || (rank === victimRank && (victim.isLoop || distanceM > victim.distanceM));
     if (newGoesFirst) return REFUSED;
     stop.push(victim.id);
   }

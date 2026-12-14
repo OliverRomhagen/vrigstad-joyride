@@ -6,6 +6,7 @@ const slot = (id: number, sound: string, priority: Priority, more: Partial<Voice
   id,
   sound,
   priority,
+  isLoop: false,
   distanceM: 0,
   startedS: id, // started in the order of their ids
   ...more,
@@ -107,6 +108,22 @@ describe('admit', () => {
       admitted: true,
       stop: [1],
     });
+  });
+
+  it('keeps a playing loop over a new sound of its own tier, and stops a one-shot of that tier first', () => {
+    const engine = slot(1, 'engine', PRIORITY.OWN_ACTION, { isLoop: true, distanceM: 2 });
+    const crash = slot(2, 'crash', PRIORITY.OWN_ACTION, { distanceM: 2 });
+    // the engine is the oldest and as near: without the rule it would be the one to go
+    expect(admit([engine, crash], ask('door', PRIORITY.OWN_ACTION, { distanceM: 2 }), 2)).toEqual({
+      admitted: true,
+      stop: [2],
+    });
+    // two loops of one tier don't take each other's voice, so they can't cut each other in turn
+    const tyres = (distanceM: number) => ask('tyres', PRIORITY.OWN_ACTION, { distanceM });
+    expect(admit([engine], tyres(1), 1)).toEqual({ admitted: false, stop: [] });
+    expect(admit([engine], tyres(300), 1)).toEqual({ admitted: false, stop: [] });
+    // a higher tier still takes it
+    expect(admit([engine], ask('siren', PRIORITY.WARNING), 1)).toEqual({ admitted: true, stop: [1] });
   });
 
   it('ranks a priority that is no tier below every tier, so it gives way rather than taking any voice', () => {

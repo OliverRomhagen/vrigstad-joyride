@@ -364,17 +364,20 @@ describe('SoundPlayer', () => {
     expect((place.to[0] as FakeNode).gain.value).toBe(1); // a head's panner loses no level straight ahead
   });
 
-  it('with the voices full, the farther of two sounds that matter the same gives way', () => {
+  it('with the voices full, keeps playing loops from a new one of their tier, and gives the farther up to a higher', () => {
+    const placed = { positional: true, referenceM: 12, maxM: 150 };
     const { ctx, player } = playerOf(
-      { car: drone(PRIORITY.OWN_ACTION, { positional: true, referenceM: 12, maxM: 150 }) },
+      { car: drone(PRIORITY.OWN_ACTION, placed), siren: drone(PRIORITY.WARNING, { ...placed, maxM: 400 }) },
       2,
     );
     player.unlock();
     player.ears.set(0, 0, 0, 0, 0, -1);
     player.play('car', {}, { x: 0, y: 0, z: -80 });
     player.play('car', {}, { x: 0, y: 0, z: -20 });
-    expect(player.play('car', {}, { x: 0, y: 0, z: -200 })).toBeNull(); // farther than both: it doesn't start
-    expect(player.play('car', {}, { x: 0, y: 0, z: -5 })).not.toBeNull();
+    // a loop of their tier doesn't start, nearer or farther: a loop cut off is a gap that asks again
+    expect(player.play('car', {}, { x: 0, y: 0, z: -5 })).toBeNull();
+    expect(player.play('car', {}, { x: 0, y: 0, z: -140 })).toBeNull();
+    expect(player.play('siren', {}, { x: 0, y: 0, z: -300 })).not.toBeNull();
     expect(ctx.of('oscillator').map(n => n.stopAt !== null)).toEqual([true, false, false]); // the one 80 m off was cut
   });
 

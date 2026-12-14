@@ -636,7 +636,7 @@ export const IMPACTS = {
       level: { from: 0.4, to: 1 },
     },
     glass: { level: { from: 0.003, to: 0.25, curve: CURVE.EXPONENTIAL } },
-    mix: { ...PROP_MIX, gainDb: -8, priority: PRIORITY.WORLD },
+    mix: { ...PROP_MIX, gainDb: -8 },
   }),
   // a picket or board panel: a wooden crack and its planks clattering down
   [IMPACT.WOOD]: impact({
