@@ -392,6 +392,13 @@ describe('Session over the loopback connector', () => {
       // a look that would make a new car geometry for every message, or a type that only looks like one
       { snap: { ...snap, car: { ...car, look: { ...look, color: 'rgb(1,2,3)' } } } },
       { snap: { ...snap, car: { ...car, look: { ...look, type: ['volvo'] } } } },
+      // flags that aren't true or false: a car said to be sold that way would be taken out of the game
+      { snap: { ...snap, hidden: 'yes' } },
+      { snap, cars: [{ id: 'p0', t: 1, x: 0, z: 0, h: 0, dmg: 0, look, gone: 1 }] },
+      { snap, cars: [{ id: 'p0', t: 1, x: 0, z: 0, h: 0, dmg: 0, look, gone: 'x' }] },
+      // an age that would win the keeper's place for anyone who claims it, and a room's time far from this one's
+      { snap, ping: { t: 1, age: 1e15 } },
+      { snap, pong: { to: 'me', t: 1, at: 1e15 } },
     ])
       bad.send(m, true);
     hub.advance(1);

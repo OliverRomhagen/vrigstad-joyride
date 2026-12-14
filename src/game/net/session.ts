@@ -16,7 +16,10 @@ const MAX_POS_M = 1500,
   MAX_SPEED_MS = 150,
   MAX_HEIGHT_M = 500,
   MAX_ANGLE_RAD = 1e4, // headings aren't wrapped: a player who spins on the spot counts up
-  MAX_TIME_OFF_MS = 600_000;
+  MAX_TIME_OFF_MS = 600_000,
+  // how long a player can say they have had the game open: past this, a peer could win the keeper's place (the
+  // oldest player's clock is the room's, below) just by claiming an age nobody honest reaches
+  MAX_AGE_MS = 7 * 24 * 3_600_000;
 // The room's clock. Two computers' clocks can be seconds apart, and every time in a message (a snapshot's, when a
 // player got into a car, when a car was left) has to mean the same to all. So the players agree on one of them, the
 // one who has been in the room longest, and each keeps the difference between that player's clock and their own.
@@ -89,9 +92,10 @@ const isSnap = (s: Snapshot, isTime: IsTime, isPast: IsTime) =>
   within(s.v, MAX_SPEED_MS) &&
   within(s.y, MAX_HEIGHT_M) &&
   within(s.phase, 1e9) &&
+  typeof s.hidden === 'boolean' &&
   (s.car === null || (!!s.car && isStr(s.car.id) && isPast(s.car.since) && isDmg(s.car.dmg) && isLook(s.car.look)));
 const isResting = (r: RestingCar, isPast: IsTime) =>
-  isPose(r) && isStr(r.id) && isPast(r.t) && isDmg(r.dmg) && isLook(r.look);
+  isPose(r) && isStr(r.id) && isPast(r.t) && typeof r.gone === 'boolean' && isDmg(r.dmg) && isLook(r.look);
 // What a peer sends is input from outside: only whole messages with numbers in range and known car types get in.
 // Times are checked against the room's now as this player knows it: a player still finding the room's clock may
 // drop a moment of snapshots from a computer whose clock is far off, which the next ones make up for.
@@ -111,8 +115,9 @@ const valid = (m: Message, now: number, settled: boolean) => {
         isNum(m.ping.t) &&
         isNum(m.ping.age) &&
         m.ping.age >= 0 &&
+        m.ping.age <= MAX_AGE_MS &&
         (m.ping.keeper === undefined || isStr(m.ping.keeper)))) &&
-    (m.pong === undefined || (!!m.pong && isStr(m.pong.to) && isNum(m.pong.t) && isNum(m.pong.at)))
+    (m.pong === undefined || (!!m.pong && isStr(m.pong.to) && isNum(m.pong.t) && isTime(m.pong.at)))
   );
 };
 
