@@ -756,7 +756,7 @@ if (lab.on('multiplayer')) { const seeded = cars.filter(c => c.mode === CarMode.
   import('./net/start').then(m => m.startMultiplayer({ stage: $('stage'), game, player, inside: () => !!places.inside, cars, seeded,
     remotes: { scene, groundAt, makePerson: () => personParts('#58c4dd', '#3a3f45') },
     modelOf: c => vehicleVisuals.definition(meshed(c))?.id ?? null,
-    addCar: (look, x, z, h) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color), model)); },
+    addCar: (look, x, z, h) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color), model), { replaced: false }); },
     removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, placeCar: c => placeCar(meshed(c)), getOut: () => actions.getOut(), toast }))
     .then(started => { net = started; }).catch(err => console.warn('Lab: multiplayer failed', err)); }
 

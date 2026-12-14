@@ -152,6 +152,15 @@ describe('Fleet.pruneAbandoned', () => {
     expect(pruned(cars)).toHaveLength(1);
     expect(cars.cars.length).toBe(before); // one gone, one parked in its place
   });
+
+  it('parks no new car for one added as not replaced, such as one made for another player', () => {
+    const { cars } = fleet({ r: [STREET] });
+    cars.parkCars();
+    cars.add(car('volvo', 500, 0, 0, CarMode.IDLE), { replaced: false });
+    const before = cars.cars.length;
+    expect(pruned(cars)).toHaveLength(1);
+    expect(cars.cars.length).toBe(before - 1);
+  });
 });
 
 describe('Fleet.add and remove', () => {
