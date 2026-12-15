@@ -90,7 +90,7 @@ export class HotPotato {
     this.alive[out] = false;
     if (out === 0) {
       this.playing = false;
-      this.g.toast('”Å nä, dä smällde ju i händerna på mej!” Du ä ute.', 4, 'win');
+      this.g.toast('”Å nä, dä smällde ju i händerna på mej!” Du ä ute.', 4);
       return;
     }
     if (this.living(-1).length === 1) {
