@@ -33,7 +33,7 @@ export interface HudDeps {
   places: readonly (Point & { kind: string })[];
   readonly stars: number;
   readonly pcar: unknown; // the player's car, which the minimap leaves out
-  readonly canChangeView: boolean; // the driver’s view is loaded and the player is in a car
+  readonly canChangeView: boolean; // the player is in a car, where V and the View button switch to the driver’s seat
   readonly blink: boolean; // the police lights' phase, so the minimap blinks with them
   readonly kr: number; // in your wallet: the plate follows it, so nothing that spends has to redraw it
   readonly clock: Readonly<DayClock>; // the time of day, which the clock plate follows

@@ -1,12 +1,14 @@
-// The driver's view (#473, lab: cockpit): the camera in the driver's seat of the car you drive, over a simple interior
+// The driver's view (#473): the camera in the driver's seat of the car you drive, over a simple interior
 // that every car shares, scaled to its cabin. The models are solid shells with no interiors yet, their glass an opaque
 // envelope over the body, so while you sit in your own car its glass is hidden and its body clipped above the belt line
-// between the windscreen and the rear window; the interior builds the cabin's frame there. Reads the car and the view, never changes them.
+// between the windscreen and the rear window; the interior builds the cabin's frame there. V switches it, and so does zooming:
+// in past the car's closest camera, or out of the seat (zoom-switch.ts). Reads the car; of the view, changes only its zoom.
 import * as THREE from 'three';
 import type { GameState, ViewState } from '#game/state';
 import type { RenderedCar } from './car-meshes';
 import { DECAL_NODE } from './paint-decals';
 import { BODY_NODE, COCKPIT_NODE, isPaintedPanel, STAND_IN_FLAG } from './vehicle-registry';
+import { ZoomSwitch } from './zoom-switch';
 
 /** The car's cabin in its body's frame (m; -z is forward, +y up, x to the right): its glass from the belt line to the roof. */
 interface Cabin {
@@ -72,7 +74,7 @@ const recoloured = (now: THREE.Material, was: THREE.Material | undefined) => {
 export interface CockpitDeps {
   camera: THREE.PerspectiveCamera;
   game: Pick<GameState, 'inCar' | 'pcar'>;
-  view: Pick<ViewState, 'lookOff' | 'camPitch'>;
+  view: Pick<ViewState, 'lookOff' | 'camPitch' | 'zoom'>;
   profiles: Readonly<Record<string, CarProfile>>; // the simple cars' side profiles (models.ts' PROFILES)
   renderer: Pick<THREE.WebGLRenderer, 'localClippingEnabled'>; // clips your own car's body at the belt line
   /**
@@ -299,9 +301,11 @@ export class Cockpit {
   private readonly clips = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane()]; // the same in the world, every frame
   private normalNear = 0;
   private shown = ''; // what the dials show, so they're drawn again only when it changes
+  private readonly zoomSwitch: ZoomSwitch;
 
   constructor(g: CockpitDeps) {
     this.g = g;
+    this.zoomSwitch = new ZoomSwitch(g.view);
     g.renderer.localClippingEnabled = true; // only materials with clipping planes pay for it: your own car's, inside
   }
 
@@ -319,8 +323,30 @@ export class Cockpit {
   }
 
   toggle = () => {
-    if (this.g.game.inCar) this.on = !this.on;
+    if (!this.g.game.inCar) return;
+    this.on = !this.on;
+    this.zoomSwitch.reset();
   };
+
+  /**
+   * The wheel or a pinch in a car, which `factor` multiplies the camera's distance by: in the seat zooming out leaves it,
+   * and zooming in past the closest camera behind the car enters it. True when it took the zoom, so the camera doesn't.
+   */
+  zoom(factor: number): boolean {
+    if (!this.g.game.inCar) return false;
+    if (this.on) {
+      if (this.zoomSwitch.leaves(factor)) this.on = false;
+      return true;
+    }
+    if (!this.zoomSwitch.atClosest) {
+      this.zoomSwitch.reset();
+      return false;
+    }
+    // at its closest a zoom in wouldn't move the camera, so it is taken here; a zoom out goes on to the camera
+    if (!this.zoomSwitch.enters(factor)) return factor < 1;
+    this.on = true;
+    return true;
+  }
 
   /**
    * After the camera rig: in the driver's seat, puts the camera there instead. `held`: something else has the camera for now
@@ -328,6 +354,7 @@ export class Cockpit {
    */
   update(held = false) {
     const { game } = this.g;
+    if (!game.inCar) this.zoomSwitch.reset(); // a pinch from one car doesn't count in the next
     const car = this.on && !held && game.inCar && game.pcar ? (game.pcar as RenderedCar) : null;
     const body = car && this.visibleBody(car);
     if (!car || !body) {

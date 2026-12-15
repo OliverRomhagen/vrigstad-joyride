@@ -154,6 +154,18 @@ describe('FirstPerson.zoom', () => {
     expect(fp.on).toBe(true);
   });
 
+  it('adds up a pinch in across frames, one small step a frame', () => {
+    const { fp } = withGame(),
+      c = new Commands();
+    fp.registerCommands(c);
+    c.execute('first-person off'); // the camera at its closest
+    for (let i = 0; i < 5 && !fp.on; i++) {
+      fp.zoom(0.99);
+      fp.update();
+    }
+    expect(fp.on).toBe(true);
+  });
+
   it('comes in on one wheel notch in at the closest camera', () => {
     const { fp } = withGame(),
       c = new Commands();
