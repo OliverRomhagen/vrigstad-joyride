@@ -163,7 +163,10 @@ function step(s: Step): Patch {
   wire(P.PINK, P.HEEL_BAND);
   wire(P.HEEL_BAND, P.HEEL_LEVEL);
   wire(P.HEEL_AMP, P.HEEL_LEVEL, KNOB.GAIN);
-  hardness(P.HEEL_HARD, P.HEEL_AMP, heel.depth, 0.12); // ±1 dB
+  // each step's weight: a little heavier or lighter, as a foot comes down, ±2 dB and a heel a little longer or shorter.
+  // A playtest heard ±1 dB as repetitive; much more and a walk would limp
+  hardness(P.HEEL_HARD, P.HEEL_AMP, heel.depth, 0.25);
+  vary(P.HEEL_AMP, KNOB.RELEASE_S, 0.15);
   vary(P.HEEL_BAND, KNOB.CUTOFF_HZ, 0.12); // ±2 semitones of a noise band: a spread, never a note
 
   if (s.toe) {
@@ -280,7 +283,7 @@ function step(s: Step): Patch {
 // cooldown is under a run's 0.19 s between steps, and swallows a foot reported twice in a frame's jitter.
 const STEP_MIX: Mix = {
   bus: BUS.EFFECTS,
-  gainDb: -20,
+  gainDb: -23, // a playtest found -20 a little forward
   positional: true,
   referenceM: 6,
   maxM: 30,
