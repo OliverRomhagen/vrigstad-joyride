@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import type { WorldPoint } from '#game/audio/place';
+import type { PlayingSound } from '#game/audio/player';
+import { StepSound } from '#game/audio/step-sound';
+import type { InputShares } from '#game/audio/voice';
+import { GAME_INPUT } from '#game/sim/sounds/kinds';
+import { SOUND } from '#game/sim/sounds/library';
+import { Surface } from '#world/data';
+
+// a stub player: it remembers each sound it was asked for, with its inputs and its place
+function stubPlayer() {
+  const played: { id: string; shares: InputShares; at?: WorldPoint }[] = [];
+  return {
+    played,
+    play(id: string, shares: InputShares = {}, at?: Readonly<WorldPoint>): PlayingSound | null {
+      played.push({ id, shares: { ...shares }, at: at && { ...at } });
+      return null;
+    },
+  };
+}
+
+function stepsOf() {
+  const player = stubPlayer();
+  const ground = { surface: Surface.ASPHALT as Surface, wet: false };
+  // ground that rises to the east, so a height says where it was asked for
+  const steps = new StepSound(
+    player,
+    x => x / 10,
+    () => ground.surface,
+    () => ground.wet,
+  );
+  return { player, ground, steps };
+}
+
+const you = (
+  more: Partial<{ x: number; z: number; y: number; vy: number; floor: number; speed: number; phase: number }> = {},
+) => ({
+  x: 20,
+  z: 5,
+  y: 0,
+  vy: 0,
+  floor: 0,
+  speed: 4.6,
+  phase: 0,
+  ...more,
+});
+
+// a walk across n half turns of the phase, a frame at a time
+function walkOn(steps: StepSound, from: number, halfTurns: number, more: Parameters<typeof you>[0] = {}) {
+  const FRAMES = 10;
+  for (let i = 0; i <= halfTurns * FRAMES; i++)
+    steps.update(you({ ...more, phase: from + (i / FRAMES) * Math.PI }), false);
+}
+
+describe('StepSound', () => {
+  it('steps once each time a foot lands, at your feet, as hard as your pace', () => {
+    const { player, steps } = stepsOf();
+    walkOn(steps, 0, 4);
+    expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_HARD, SOUND.STEP_HARD, SOUND.STEP_HARD, SOUND.STEP_HARD]);
+    expect(player.played[0].at).toEqual({ x: 20, y: 2, z: 5 });
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(4.6 / 8);
+  });
+
+  it('sounds of what you step on: gravel, grass, water, and a car’s roof', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.surface = Surface.GRAVEL;
+    walkOn(steps, 0, 1);
+    ground.surface = Surface.GRASS;
+    walkOn(steps, Math.PI, 1);
+    ground.wet = true;
+    walkOn(steps, 2 * Math.PI, 1);
+    walkOn(steps, 3 * Math.PI, 1, { floor: 1.4, y: 1.4 });
+    expect(player.played.map(p => p.id)).toEqual([
+      SOUND.STEP_GRAVEL,
+      SOUND.STEP_GRASS,
+      SOUND.STEP_WATER,
+      SOUND.STEP_METAL,
+    ]);
+    // on the roof, from the roof
+    expect(player.played[3].at?.y).toBeCloseTo(2 + 1.4);
+  });
+
+  it('is silent standing still, in a car, in the air and under the pause menu', () => {
+    const { player, steps } = stepsOf();
+    walkOn(steps, 0, 2, { speed: 0 });
+    walkOn(steps, 0, 2, { y: 0.5 });
+    for (let i = 0; i <= 20; i++) steps.update(you({ phase: (i / 10) * Math.PI }), true);
+    steps.update(null, false);
+    expect(player.played).toEqual([]);
+  });
+
+  it('thumps as you land from a jump, harder the faster you fall, and not stepping off a kerb', () => {
+    const { player, steps } = stepsOf();
+    steps.update(you({ y: 0.3, vy: -5 }), false);
+    steps.update(you({ y: 0 }), false);
+    steps.update(you({ y: 0.05, vy: -1 }), false);
+    steps.update(you({ y: 0 }), false);
+    expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND]);
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(5 / 6);
+  });
+
+  it('keeps the feet quiet just after a landing, so no step lands on top of its thump', () => {
+    const { player, steps } = stepsOf();
+    steps.update(you({ y: 0.3, vy: -5, phase: 1.4 }), false);
+    // landing, then a footfall a moment later at a quarter turn
+    steps.update(you({ phase: 1.5 }), false);
+    steps.update(you({ phase: 1.65 }), false);
+    expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND]);
+    // the next one is heard
+    walkOn(steps, 1.65, 1);
+    expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND, SOUND.STEP_HARD]);
+  });
+
+  it('hears no landing when you start over somewhere else while falling', () => {
+    const { player, steps } = stepsOf();
+    steps.update(you({ y: 2, vy: -5 }), false);
+    steps.update(you({ x: -9, z: 30 }), false);
+    expect(player.played).toEqual([]);
+  });
+});
