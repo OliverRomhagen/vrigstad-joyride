@@ -1,6 +1,7 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the tabs connector. Every tab of this browser with
 // the same room is in it, over a BroadcastChannel: nothing leaves the computer, and every message arrives, in order.
 // Page code: it uses the channel and the page's events.
+import { randomId } from './random-id';
 import type { Transport } from './transport';
 
 type Envelope = { from: string; data?: unknown; bye?: true };
@@ -10,7 +11,7 @@ type Envelope = { from: string; data?: unknown; bye?: true };
  * origin, and a car's id or a message can mean something else in another build.
  */
 export function tabsTransport(room: string): Transport {
-  const me = crypto.randomUUID(),
+  const me = randomId(),
     channel = new BroadcastChannel('joyride:' + __BUILD__ + ':' + room);
   let open = true;
   const post = (e: Envelope) => {

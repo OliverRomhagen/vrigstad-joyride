@@ -8,6 +8,7 @@
 // address is; that server sees the address, and nothing of the game. ?stun=off asks none (same network only), and
 // ?stun=host:port asks another one.
 import { MAX_ROSTER, mayAnswer, type Outgoing, readSignal, toOffer } from './introductions';
+import { randomId } from './random-id';
 import type { Invites, Transport } from './transport';
 
 // Cloudflare's public one: its docs say anyone may use it, free. Ours to pick again when the game has a server
@@ -118,7 +119,7 @@ async function described(pc: RTCPeerConnection) {
 
 /** A room of browsers connected straight to each other. Nobody is in it until an invite is swapped. */
 export function webrtcTransport(): Transport & { invites: Invites } {
-  const me = crypto.randomUUID(),
+  const me = randomId(),
     links = new Map<string, Link>(), // the players connected, by id
     pending = new Map<string, Link>(), // invites out, by invite id, waiting for their reply
     answered = new Map<string, Link>(), // replies sent, by invite id, waiting for the friend to paste them
@@ -320,7 +321,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     },
     async invite() {
       const link = makeLink(),
-        invite = crypto.randomUUID();
+        invite = randomId();
       await link.pc.setLocalDescription(await link.pc.createOffer());
       keep(pending, invite, link);
       return pack({ from: me, invite, type: 'offer', sdp: await described(link.pc), build: __BUILD__ });
