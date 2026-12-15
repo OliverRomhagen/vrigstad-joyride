@@ -10,7 +10,7 @@ function inFirstPerson() {
   return withGame().fp;
 }
 
-function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infinity }) {
+function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infinity }, builder = { isOpen: false }) {
   const view = newViewState(0, 0.3);
   view.zoom = ZOOM_MIN;
   const game = { ...newGameState(), started: true, inCar: false };
@@ -35,6 +35,9 @@ function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infi
     jolt,
     inside: false,
     showroom: false,
+    get posing() {
+      return builder.isOpen;
+    },
     waterLevelAt: () => world.waterY,
   });
   fp.zoom(0.9);
@@ -235,6 +238,16 @@ describe('FirstPerson.zoom', () => {
     fp.zoom(Math.exp(900 * 0.0015)); // a fast wheel spin of 900 px in one event
     expect(fp.on).toBe(false);
     expect(view.zoom).toBe(ZOOM_MAX);
+  });
+
+  it('shows your body while the character builder is open, and zooms the camera instead', () => {
+    const builder = { isOpen: false },
+      { fp, view } = withGame(undefined, undefined, builder);
+    expect(fp.on).toBe(true);
+    builder.isOpen = true; // the builder frames your front: first person would hide what you are dressing
+    expect(fp.on).toBe(false);
+    expect(fp.zoom(0.5)).toBe(false); // the wheel goes to the camera
+    expect(view.zoom).toBe(ZOOM_MIN);
   });
 
   it('looks level again when you step out of a car', () => {

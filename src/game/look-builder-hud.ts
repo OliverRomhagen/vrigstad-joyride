@@ -1,33 +1,10 @@
 // The character builder's screen (#18): DOM over the canvas that draws LookBuilder (look-builder.ts), takes its clicks and
 // keys, and opens from the console's `look`. You stand in the middle, so the plates keep to the edges, as the garage's do.
-// Page code: it saves the look in localStorage.
+// Page code; main.ts saves the look through AppearanceStore (appearance-store.ts).
 import type { Commands } from './commands';
 import { LOOK_PARTS, type LookBuilder } from './look-builder';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
-import { type Appearance, AppearancePart, Hat, parseAppearance, Top } from './sim/appearance';
-
-const STORE_KEY = 'vrigstad-joyride.look';
-
-/** What localStorage gives the builder; a getter, since reading localStorage throws where site data is blocked. */
-type LookStorage = () => Pick<Storage, 'getItem' | 'setItem'>;
-
-/** The look saved last time, or the default look when there is none or it can't be read. */
-export function loadLook(storage: LookStorage): Appearance {
-  try {
-    return parseAppearance(JSON.parse(storage().getItem(STORE_KEY) ?? 'null'));
-  } catch {
-    return parseAppearance(null);
-  }
-}
-
-/** Saves the look; blocked storage only means it isn't kept. */
-export function saveLook(storage: LookStorage, look: Appearance) {
-  try {
-    storage().setItem(STORE_KEY, JSON.stringify(look));
-  } catch {
-    // blocked storage: the look lasts until the page closes
-  }
-}
+import { type Appearance, AppearancePart, Hat, Top } from './sim/appearance';
 
 /** What the builder's screen draws into and reads. */
 export interface LookBuilderHudDeps {
