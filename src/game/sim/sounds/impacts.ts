@@ -23,7 +23,7 @@ import {
   WAVE,
   type Wave,
 } from './kinds';
-import { BUS, type Mix, type Module, OUT, type Patch, type Variation, type Wire } from './patch';
+import { BUS, type Mix, type Module, OUT, type Patch, PRIORITY, type Variation, type Wire } from './patch';
 
 /** A layer's level as the hit's hardness sets it: at hardness 0 and at 1. */
 interface Depth {
@@ -490,7 +490,7 @@ const PROP_MIX: Mix = {
   maxM: 60,
   maxVoices: 2,
   cooldownS: 0.12,
-  priority: 4,
+  priority: PRIORITY.WORLD,
 };
 
 /** The family's members: what was hit. */
@@ -541,7 +541,9 @@ const CAR_CRASH = {
     level: { from: 0.2, to: 0.65 },
   },
   debris: { depth: { from: 0.005, to: 0.3, curve: CURVE.EXPONENTIAL } },
-  // louder than the door and the tyres; under the engine you drive and the siren. At -6 dB it was too loud in play
+  // louder than the door and the tyres; under the engine you drive and the siren. At -6 dB it was too loud in play.
+  // Your own action's tier for every car's crash, a police car's into traffic too: the tier is the patch's, and a
+  // crash you aren't in taking a lower tier is #1388
   mix: {
     bus: BUS.EFFECTS,
     gainDb: -10,
@@ -550,7 +552,7 @@ const CAR_CRASH = {
     maxM: 100,
     maxVoices: 2,
     cooldownS: 0.08,
-    priority: 7,
+    priority: PRIORITY.OWN_ACTION,
   },
 } as const satisfies Impact;
 
@@ -576,7 +578,7 @@ export const IMPACTS = {
       maxM: 80,
       maxVoices: 2,
       cooldownS: 0.25,
-      priority: 6,
+      priority: PRIORITY.OWN_ACTION,
     },
   }),
   // a mailbox or a chain-link panel: thin sheet metal, a bright tinny crunch that rings, and a small high ting
@@ -636,7 +638,7 @@ export const IMPACTS = {
       level: { from: 0.4, to: 1 },
     },
     glass: { level: { from: 0.003, to: 0.25, curve: CURVE.EXPONENTIAL } },
-    mix: { ...PROP_MIX, gainDb: -8, priority: 5 },
+    mix: { ...PROP_MIX, gainDb: -8 },
   }),
   // a picket or board panel: a wooden crack and its planks clattering down
   [IMPACT.WOOD]: impact({
@@ -656,7 +658,15 @@ export const IMPACTS = {
     crunch: { loHz: 900, hiHz: 1500, q: 0.8, drive: 0, depth: { from: 0.2, to: 0.8 } },
     rattle: { hz: 3000, stutterHz: 19, releaseS: 0.6, depth: { from: 0.05, to: 0.5, curve: CURVE.EXPONENTIAL } },
     // the player's own moment, not a prop's: louder, and kept over the props
-    mix: { ...PROP_MIX, gainDb: -8, referenceM: 6, maxM: 80, maxVoices: 1, cooldownS: 1, priority: 6 },
+    mix: {
+      ...PROP_MIX,
+      gainDb: -8,
+      referenceM: 6,
+      maxM: 80,
+      maxVoices: 1,
+      cooldownS: 1,
+      priority: PRIORITY.OWN_ACTION,
+    },
   }),
 } as const satisfies Record<ImpactMember, Patch>;
 
