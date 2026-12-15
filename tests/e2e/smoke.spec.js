@@ -304,11 +304,13 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test("the Volvo 240's engine plays recorded loops, with ?lab=recorded-engine (#1332)", async ({ page }) => {
+  test("the Volvo 240's engine plays recorded loops beside its synth, with ?lab=recorded-engine (#1332)", async ({
+    page,
+  }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    // the engine's loops are looping buffer sources; the synthesized sounds' noise buffers loop too, but none is one
-    // of three started together at the same moment, so count the sources each start time has
+    // the engine's loops are looping buffer sources at 22 050 Hz; the synthesized sounds' noise buffers loop too, but
+    // at the context's own rate, so count the 22 050 Hz sources each start time has
     await page.addInitScript(() => {
       const starts = {};
       window.__loopStarts = starts;
@@ -320,17 +322,17 @@ test.describe('game (index.html)', () => {
     });
     const loops = [];
     page.on('response', r => {
-      if (/volvo240-(idle|mid|high)-.*\.wav$/.test(r.url())) loops.push(r.status());
+      if (/volvo240-(idle|mid)-.*\.wav$/.test(r.url())) loops.push(r.status());
     });
     await page.goto('/play/?lab=recorded-engine');
     await expectWebGL(page);
     await page.locator('#go').click();
-    await expect.poll(() => loops).toEqual([200, 200, 200]);
+    await expect.poll(() => loops).toEqual([200, 200]);
     await getInParkedCar(page);
-    // one voice: the recorded engine stands in for the synthesized one, it doesn't play beside it
-    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
+    // two voices: the recording plays beside the synth, which it has near idle and hands over to as the revs climb
+    await expect.poll(async () => (await state(page)).sound.voices).toBe(2);
     await expect
-      .poll(() => page.evaluate(() => Object.values(window.__loopStarts).filter(n => n === 3).length))
+      .poll(() => page.evaluate(() => Object.values(window.__loopStarts).filter(n => n === 2).length))
       .toBeGreaterThanOrEqual(1);
     expect(errors).toEqual([]);
   });

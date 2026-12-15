@@ -300,11 +300,14 @@ export class SoundPlayer {
     return heard;
   }
 
-  /** Moves every playing voice of a sound to a new level in the mix (dB). True when one of them took it. */
-  setLevel(id: string, db: number): boolean {
+  /**
+   * Moves every playing voice of a sound to a new level in the mix (dB), gliding with `glideS` when given. True when
+   * one of them took it.
+   */
+  setLevel(id: string, db: number, glideS?: number): boolean {
     let heard = false;
     for (const { slot, voice } of this.playing.values())
-      if (slot.sound === id && voice instanceof Voice && voice.setLevel(db)) heard = true;
+      if (slot.sound === id && voice instanceof Voice && voice.setLevel(db, glideS)) heard = true;
     return heard;
   }
 

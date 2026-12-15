@@ -431,10 +431,16 @@ export class Voice {
     return built.choose?.(this.ctx.currentTime) ?? false;
   }
 
-  /** Moves its loudness in the mix while it plays, in dB; false once it is on its way out, whose fade it keeps. */
-  setLevel(db: number): boolean {
+  /**
+   * Moves its loudness in the mix while it plays, in dB, gliding with `glideS` (s): a crossfade's other side sets its
+   * own. False once it is on its way out, whose fade it keeps.
+   */
+  setLevel(db: number, glideS = GLIDE_S): boolean {
     if (this.isEnding) return false;
-    this.output.gain.setTargetAtTime(gainOf(db), this.ctx.currentTime, GLIDE_S);
+    const now = this.ctx.currentTime;
+    // the glide an earlier call asked for is dropped where the browser can, so calls while it plays don't pile up
+    holdAt(this.output.gain, now);
+    this.output.gain.setTargetAtTime(gainOf(db), now, glideS);
     return true;
   }
 

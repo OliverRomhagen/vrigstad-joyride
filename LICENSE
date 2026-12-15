@@ -33,11 +33,9 @@ Third-party components keep their own licenses:
   the game (src/game/rapier-lab.ts).
 - Engine recordings in src/game/audio/recordings/ (the recorded-engine lab),
   cut into loops, filtered and levelled, from Freesound:
-  - volvo240-idle.wav and volvo240-high.wav: "Misfiring Engine Volvo 240"
-    (https://freesound.org/s/843896/) and "Engine Start Idle Rev Shut Off
-    (From Outside Hood)" (https://freesound.org/s/639227/) by
-    j_soundeffects, under Creative Commons Attribution 4.0:
-    https://creativecommons.org/licenses/by/4.0/
+  - volvo240-idle.wav: "Misfiring Engine Volvo 240"
+    (https://freesound.org/s/843896/) by j_soundeffects, under Creative
+    Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
   - volvo240-mid.wav: "245-start.wav" (https://freesound.org/s/39882/) by
     nissse, under Creative Commons Attribution 3.0:
     https://creativecommons.org/licenses/by/3.0/

@@ -396,10 +396,13 @@ describe('Voice.setChoice and setLevel', () => {
     expect(humming.setChoice('tone', 'wave', 'bell')).toBe(false);
   });
 
-  it('glides its level in the mix, and leaves a voice on its way out to its fade', () => {
+  it('glides its level in the mix, dropping the last glide, and leaves a voice on its way out to its fade', () => {
     const { voice, output } = playing();
     expect(voice.setLevel(0)).toBe(true);
-    expect(output.gain.scheduled).toEqual([['setTargetAtTime', 1, 2, 0.015]]);
+    expect(output.gain.scheduled).toEqual([
+      ['cancelAndHoldAtTime', 2],
+      ['setTargetAtTime', 1, 2, 0.015],
+    ]);
     voice.stop();
     expect(voice.setLevel(-3)).toBe(false);
     expect(output.gain.target).toBe(0);

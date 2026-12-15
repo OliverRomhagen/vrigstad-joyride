@@ -140,6 +140,55 @@ describe('EngineSound', () => {
     expect(player.started[2].shares[0][GAME_INPUT.STARTER] ?? 0).toBe(0);
   });
 
+  it('plays the recorded engine beside the synth for its cars, fading the synth by it, and stops both', () => {
+    const { player, start, engine } = engineOf();
+    const recordedVoices: { shares: InputShares[]; stopped: boolean }[] = [];
+    const fades: boolean[] = [];
+    const recordedPlaying: boolean[] = [];
+    engine.recorded = {
+      plays: c => c === volvo,
+      play(shares) {
+        const voice = { shares: [{ ...shares }], stopped: false };
+        recordedVoices.push(voice);
+        return {
+          stop() {
+            voice.stopped = true;
+          },
+          cut() {
+            voice.stopped = true;
+          },
+          setInputs: s => void voice.shares.push({ ...s }),
+          moveTo: () => {},
+          get isEnding() {
+            return voice.stopped;
+          },
+        };
+      },
+      fade: (_shares, isNewSynth, isRecordedPlaying) => {
+        fades.push(isNewSynth);
+        recordedPlaying.push(isRecordedPlaying);
+      },
+    };
+    const volvo = car('volvo');
+    start(volvo);
+    expect(loops(player.started).map(v => v.id)).toEqual(['engine-volvo']);
+    expect(recordedVoices).toHaveLength(1);
+    expect(fades[0]).toBe(true); // the synth's first frame: its level is sent whatever
+    expect(fades.at(-1)).toBe(false);
+    expect(recordedPlaying.at(-1)).toBe(true);
+    recordedVoices[0].stopped = true; // taken for a sound that matters more: the synth is told
+    engine.update(volvo, false);
+    expect(recordedPlaying.at(-1)).toBe(false);
+
+    engine.update(null, false, volvo);
+    expect(loops(player.started)[0].stopped).toBe(true);
+    expect(recordedVoices[0].stopped).toBe(true);
+
+    const other = car('volvo');
+    start(other); // not one of its cars: the synth alone
+    expect(recordedVoices).toHaveLength(1);
+  });
+
   it('switches nothing off when you leave the car by being sent back to Torget, busted or knocked out', () => {
     const { player, start, engine } = engineOf();
     const volvo = car('volvo');

@@ -39,7 +39,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'recorded-engine',
     name: 'Recorded Volvo 240 engine',
-    cost: "A 420 KB download of three recorded loops; the Volvo 240's engine plays three looping sources and a filter instead of its synthesized patch",
+    cost: "A 400 KB download of two recorded loops; the Volvo 240's engine plays them, two looping sources and a filter, beside its synthesized patch",
   },
 ] as const satisfies readonly LabExperiment[];
 

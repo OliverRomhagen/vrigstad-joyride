@@ -91,6 +91,9 @@ export class EngineSound {
   private turnedAt: number | null = null;
   private voice: PlayingSound | null = null;
   private retryIn = 0;
+  // the recorded engine's voice beside the synth's, for the cars it plays for (?lab=recorded-engine)
+  private recordedVoice: PlayingSound | null = null;
+  private recordedRetryIn = 0;
   // what the pause last set the bus to, so a mute from elsewhere (the settings, the console) isn't undone every frame
   private wasPaused = false;
   private readonly gearbox = newGearbox();
@@ -116,8 +119,11 @@ export class EngineSound {
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
-  /** the recorded engine (?lab=recorded-engine, #1332), once its loops are loaded: it plays instead for its cars */
-  recorded: Pick<RecordedEngine, 'plays' | 'play'> | null = null;
+  /**
+   * the recorded engine (?lab=recorded-engine, #1332), once its loops are loaded: for its cars it plays beside the
+   * synth, which it has near idle and hands over as the revs climb
+   */
+  recorded: Pick<RecordedEngine, 'plays' | 'play' | 'fade'> | null = null;
 
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
@@ -148,6 +154,9 @@ export class EngineSound {
       // out of the car, into another, or it was wrecked: the old engine dies away by its own release
       this.voice?.stop();
       this.voice = null;
+      this.recordedVoice?.stop();
+      this.recordedVoice = null;
+      this.recordedRetryIn = 0;
       if (gotOut && this.car && this.car === lastLeft && this.caught())
         this.player.play(SOUND.ENGINE_OFF, undefined, this.place(this.car));
       this.car = running;
@@ -194,15 +203,25 @@ export class EngineSound {
     shares[GAME_INPUT.OVERRUN] = isPopping ? 1 : 1 - shares[GAME_INPUT.THROTTLE];
     const at = this.place(running);
     // a voice can be taken for a sound that matters more, or cut as sound is switched off: it is asked for again, now and then
+    let isNewSynth = false;
     if (this.voice && !this.voice.isEnding) {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
     } else if (--this.retryIn <= 0) {
-      this.voice = this.recorded?.plays(running)
-        ? this.recorded.play(shares, at)
-        : this.player.play(ENGINE_BY_CAR[running.type], shares, at);
+      this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares, at);
       this.retryIn = RETRY_FRAMES;
+      isNewSynth = this.voice !== null;
     }
+    const recorded = this.recorded?.plays(running) ? this.recorded : null;
+    if (!recorded) return;
+    if (this.recordedVoice && !this.recordedVoice.isEnding) {
+      this.recordedVoice.setInputs(shares);
+      this.recordedVoice.moveTo(at);
+    } else if (--this.recordedRetryIn <= 0) {
+      this.recordedVoice = recorded.play(shares, at);
+      this.recordedRetryIn = RETRY_FRAMES;
+    }
+    recorded.fade(shares, isNewSynth, this.recordedVoice !== null && !this.recordedVoice.isEnding);
   }
 
   // A burnout (#1182): the wheels spinning against the brake rev the engine, rising and falling at their own pace
@@ -259,6 +278,9 @@ export class EngineSound {
     this.voice?.cut();
     this.voice = null;
     this.retryIn = 0;
+    this.recordedVoice?.cut();
+    this.recordedVoice = null;
+    this.recordedRetryIn = 0;
   }
 
   // whether the engine runs by itself: the key was turned and the starter let go, or the throttle started it. One that
