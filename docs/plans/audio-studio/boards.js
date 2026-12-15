@@ -496,7 +496,7 @@ const CONTROLS = {
     },
     { label: 'length', help: 'how long the second buzz holds', targets: [to('amp-2', KNOB.HOLD_S, 0.03, 0.4)] },
   ],
-  crash: [
+  'crash-draft': [
     {
       label: 'size',
       help: 'a bike or a bus: the thump’s pitch and how long the rumble lasts',
@@ -615,7 +615,7 @@ const GAME_BOARDS = Object.entries(SOUNDS).map(([id, patch]) => ({
 const DRAFT_BOARDS = [
   { id: 'siren', name: 'Siren', what: 'A police car chasing you', patch: siren },
   { id: 'no', name: 'No', what: 'Every refusal, one sound', patch: no },
-  { id: 'crash', name: 'Crash', what: 'A crumple, a thump, metal and glass', patch: crash },
+  { id: 'crash-draft', name: 'Crash (draft)', what: 'A crumple, a thump, metal and glass', patch: crash },
   { id: 'gegga-pop', name: 'Gegga pop', what: 'The paintball gun: a puff and a thoop', patch: geggaPop },
   { id: 'gegga-splat', name: 'Gegga splat', what: 'A paintball landing', patch: geggaSplat },
   { id: 'kiosk-bell', name: 'Kiosk bell', what: 'Money, a win, a bought korv', patch: kioskBell },
