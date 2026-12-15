@@ -356,8 +356,9 @@ export const lake = definePatch({
     },
     'lap-level': { kind: KIND.GAIN, gain: 0.6 },
     glint: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    // wider and softer than the studio's draft (q 15, gain 2), which rang close to the tyres' screech
-    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 8 },
+    // wider and softer than the studio's draft (q 15, gain 2), which rang close to the tyres' screech; a playtest still
+    // heard q 8 at full level ringing on top of the waves, so wider again and 8 dB down: a glint in the laps, not over them
+    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 4 },
     'glint-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
     'glint-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 12, q: 0.71 },
     'glint-drive': { kind: KIND.GAIN, gain: 2 },
@@ -365,7 +366,7 @@ export const lake = definePatch({
     'glint-sq': { kind: KIND.GAIN, gain: 0 },
     'glint-fourth': { kind: KIND.GAIN, gain: 0 },
     'glint-gate': { kind: KIND.GAIN, gain: 0 },
-    'glint-level': { kind: KIND.GAIN, gain: 1 },
+    'glint-level': { kind: KIND.GAIN, gain: 0.4 },
   },
   wires: [
     { from: 'swell', to: 'swell-low' },
