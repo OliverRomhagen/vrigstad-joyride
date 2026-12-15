@@ -501,8 +501,6 @@ Cars are the same car in every window:
 
 What it leaves out, on purpose:
 
-- A parked car that is pushed, or damaged while nobody drives it, changes only in the window where it happened,
-  until someone drives it.
 - Traffic and the police stay each window's own, so a friend can be chased by police you can't see.
 - The loser of a car still gets the star and the "cars stolen" count for it.
 - No name tags and no shared time of day.
