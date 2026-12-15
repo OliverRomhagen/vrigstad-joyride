@@ -504,8 +504,9 @@ What it leaves out, on purpose:
 - Traffic and the police stay each window's own, so a friend can be chased by police you can't see.
 - The loser of a car still gets the star and the "cars stolen" count for it.
 - No name tags and no shared time of day.
-- Messages are checked for shape, numbers in range (inside the map, real speeds, damage, times near the room's
-  now), colours and known car types, not for sense: a peer can still say it is anywhere, in any car.
+- Messages are checked for shape, numbers in range (inside the map, real speeds, damage), colours and known car
+  types, not for sense: a peer can still say it is anywhere, in any car. A snapshot's time is checked only as a
+  number, not yet against that sender's learned offset as "Security and privacy" proposes.
 - Remote cars don't knock down your pedestrians, and a teleport (to a safehouse, or the console's) is blended
   across the village between two snapshots.
 - Snapshots go out before Start is pressed: the others see you standing at Torget on the title screen.
