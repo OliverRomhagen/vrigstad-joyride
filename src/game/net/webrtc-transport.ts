@@ -20,6 +20,9 @@ const MAX_CODE_CHARS = 20_000,
 const GATHER_MS = 4000; // wait this long for the browser to find its addresses, then go with what it has
 const FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
 const CONNECT_MS = 20_000; // after the reply is pasted, give up on a connection not open by then
+// after making a reply, give up on a connection not open by then: the friend has to get the reply from a chat and paste
+// it, which can take a while, and this end never hears that they gave up
+const REPLY_WAIT_MS = 5 * 60_000;
 const MAX_PENDING = 4; // invites out, or replies sent, at once; a fifth closes the oldest, which nobody finished
 
 /**
@@ -126,7 +129,8 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     every = new Set<Link>(), // every link not closed yet, connected or not, for `close`
     // links being made to players met through another (`via`), by their id: offered, or answered
     introduced = new Map<string, { link: Link; via: Link }>();
-  let failures = 0; // links whose codes were swapped, and that never opened
+  let failures = 0, // links whose codes were swapped, and that never opened
+    joined = 0; // links whose codes were swapped, and that opened
 
   // both ends make the same three channels, so neither waits for the other to open them
   function makeLink(): Link {
@@ -156,17 +160,23 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     }
   }
 
+  // A room as big as a roster may name is full: no more links, made by hand, introduced or made up. A bigger room
+  // would send rosters the others refuse, which would stop introductions for everyone
+  const full = () => links.size + introduced.size >= MAX_ROSTER;
+
   // an id that is this player's or already in the room is refused: a code could otherwise take a player's place
   function refuse(peer: string) {
     if (peer === me) throw new Error('That is your own code. Send it to a friend.');
     if (links.has(peer)) throw new Error('That friend is already here.');
+    if (links.size >= MAX_ROSTER) throw new Error('The room is full.');
   }
 
   // Who the other end is comes from the code they sent, never from a message, and is refused when it is taken: a
   // message can't speak as another player. What the code says is still only the word of whoever wrote it.
   // `final`: this end has both codes, so a link that fails now has failed. The end that made the reply starts trying
   // before the friend has pasted it, and its browser may call that a failure first, so it waits for its friend's word.
-  // `byHand`: the codes were swapped by the players, so a failure is theirs to hear about; an introduction fails quietly
+  // `byHand`: the codes were swapped by the players, so a failure is theirs to hear about; an introduction fails quietly.
+  // What it returns gives up on the link if it hasn't opened, final or not: for a timer to call
   function connect(link: Link, peer: string, final: boolean, byHand = true) {
     const { pc, reliable, fast, signal } = link;
     let opened = false;
@@ -197,9 +207,11 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     const open = () => {
       opened = true;
       for (const [id, l] of answered) if (l === link) answered.delete(id);
-      // two codes with one id, both pasted before either connected: the first to connect keeps it
-      if (links.has(peer)) return shut(link);
+      // two codes with one id, both pasted before either connected: the first to connect keeps it. And a room that
+      // filled up while this link was being made has no place for it
+      if (links.has(peer) || links.size >= MAX_ROSTER) return shut(link);
       links.set(peer, link);
+      if (byHand) joined++;
       // a link to the same player still being made another way isn't needed now
       const other = introduced.get(peer);
       if (other && other.link !== link) shut(other.link);
@@ -220,7 +232,10 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     };
     // on a fast network the channel can open while the reply was still being read, before anyone listened
     if (reliable.readyState === 'open') open();
-    return fail;
+    return () => {
+      final = true;
+      fail();
+    };
   }
 
   function sendSignal(link: Link, message: object) {
@@ -231,10 +246,6 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       // the channel closed under us: `gone` follows
     }
   }
-
-  // A room as big as a roster may name is full: no more introductions, made up or not. A bigger room would send
-  // rosters the others refuse, which would stop introductions for everyone
-  const full = () => links.size + introduced.size >= MAX_ROSTER;
 
   // tells every linked player who this one is linked to, so each can meet the ones they haven't
   function tellRoster() {
@@ -305,8 +316,8 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     notice: stun
       ? 'Making a code asks ' + stun + ' for your public address. Everyone in the room sees your address too.'
       : 'Making a code asks no server, so it only works on the same network. Everyone in the room sees your address.',
-    get links() {
-      return links.size;
+    get joined() {
+      return joined;
     },
     get failures() {
       return failures;
@@ -337,7 +348,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
         shut(link);
         throw new Error('That invite code is damaged. Ask for a new one.');
       }
-      connect(link, offer.from, false);
+      setTimeout(connect(link, offer.from, false), REPLY_WAIT_MS);
       keep(answered, offer.invite, link);
       return pack({ from: me, invite: offer.invite, type: 'answer', sdp: await described(link.pc), build: __BUILD__ });
     },

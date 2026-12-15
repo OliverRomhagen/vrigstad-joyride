@@ -18,14 +18,14 @@ export interface InvitePanelDeps {
 export function showInvitePanel(g: InvitePanelDeps) {
   const swap = new InviteSwap(g.invites);
   // a friend connecting is a new link; one shown again after a while in the background is no new connection
-  let linked = 0,
+  let joined = 0,
     failed = 0;
   setInterval(() => {
-    const { links, failures } = g.invites;
-    if (links > linked) swap.connected();
-    if (failures > failed) swap.failed();
-    linked = links;
-    failed = failures;
+    const { invites } = g;
+    if (invites.joined > joined) swap.connected();
+    if (invites.failures > failed) swap.failed();
+    joined = invites.joined;
+    failed = invites.failures;
     swap.peers = g.peers();
   }, 300);
   mount(InvitePanel, { target: g.stage, props: { swap } });

@@ -7,7 +7,7 @@ const invites = (): Invites => ({
   invite: async () => 'vj1.invite',
   accept: async () => 'vj1.reply',
   finish: async () => {},
-  links: 0,
+  joined: 0,
   failures: 0,
   cancel: () => {},
 });
