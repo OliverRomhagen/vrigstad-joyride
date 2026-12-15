@@ -1,6 +1,6 @@
 # Multiplayer: a first design to argue with
 
-**Status: draft for discussion. One decision is made: a room has a host (#732).** The rest is the baseline for #1:
+**Status: draft for discussion. Two decisions are made: a room has a host (#732), and the host is the player who made the room.** The rest is the baseline for #1:
 what the code allows today, the direction proposed, and the questions still open. The two-tab prototype was first
 built without a host and then rebuilt on one (#734); "Trying the two-tab prototype" says what it does. Claims about outside services
 and libraries are marked *(unverified)* where nobody has checked them against current documentation.
@@ -70,7 +70,7 @@ matter among friends. It fits later, as one ability a backend can offer (below).
 Every moving thing has exactly one owner. The owner simulates it with the code we have, and sends its state about 15
 times a second. Everyone else draws it, a little in the past, and never changes it.
 
-One player in each room is the **host**: the one who made it, whose world it is (#741). The host is a peer like the
+One player in each room is the **host**: the one who made it, whose world it is (#741; decided, not only proposed). The host is a peer like the
 others, and also settles everything two players could want at once. Without one, each client would settle those
 alone from numbers the others made up, and the prototype showed how that goes wrong: two players could each count
 themselves first into a car, and with three players the room's clock went round in a circle (#411's review).
@@ -165,7 +165,7 @@ original sender's offset from the snapshots themselves: the smallest gap between
 last few seconds, eased toward each new reading so remote cars never jump. That is all drawing in the past needs,
 and no player can move anyone else's clock. Times that matter to the room (who got in first, the time of day) are
 the host's. The time of day isn't left to each client's own fixed step, whose game time runs slow below 15 fps
-(`loop.ts` runs at most four steps of 1/60 s a frame, about 67 ms): the host sends the hour with its own stamp, and
+(`fixed-step.ts` caps a frame at four steps of 1/60 s, about 67 ms): the host sends the hour with its own stamp, and
 each client works the hour out from that and the host's offset.
 
 ## The layers
@@ -428,10 +428,9 @@ What it is, in `src/game/net/`, in the layers described above:
 
 The message hooks (`net.use`) and the capabilities are not built yet.
 
-**The host.** The prototype picks its host differently from the proposal above (the one who made the room, and the
-room ends when they leave). Every window starts as the host of a
-room of one. When two hosts meet, the one more players follow
-keeps the place, and between two players alone, the lower id; each works it out from what the others say (every
+**The host.** The prototype doesn't follow the decision yet that the one who made the room is its host, nor the
+proposal that the room ends when they leave. Every window starts as the host of a room of one. When two hosts meet,
+the one more players follow keeps the place, and between two players alone, the lower id; each works it out from what the others say (every
 message names whose word its sender follows), so the two agree. The one who gives way tells the new host where it
 left cars, which the host takes for any car it has no word of its own about. When the host leaves, each guest hosts
 again, and they meet as above: the room carries on, with every car where it last stood. There is no shared clock:
