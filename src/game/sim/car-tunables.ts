@@ -20,6 +20,13 @@ export function registerCarTunables(t: Tunables): void {
     },
     GRIP: { name: 'grip', unit: '1/s', min: 0.5, max: 50, help: 'how fast the line of travel follows the nose' },
     DRIFT_GRIP: { name: 'drift-grip', unit: '1/s', min: 0.1, max: 20, help: 'the same, in a drift' },
+    DIRT_GRIP: {
+      name: 'dirt-grip',
+      unit: '×',
+      min: 0.1,
+      max: 1,
+      help: 'share of the grip a car keeps on the raceway dirt',
+    },
     DRIFT_YAW: { name: 'drift-yaw', unit: '×', min: 0.5, max: 4, help: 'how much faster the nose turns in a drift' },
     DRIFT_MAX_SLIP: {
       name: 'drift-max-slip',

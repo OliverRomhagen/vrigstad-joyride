@@ -43,6 +43,7 @@ function fleet(
   world: Partial<WorldData> = { r: [MAIN_ROAD] },
   canPark = (_x: number, _z: number) => true,
   boundariesTouching = (_x: number, _z: number, _r: number) => 0,
+  onTrack?: (x: number, z: number) => boolean,
 ) {
   const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
@@ -62,6 +63,7 @@ function fleet(
   const player = { x: 0, z: -800 };
   const cars: Fleet = new Fleet({
     roads,
+    onTrack,
     buildings: new BuildingIndex(data),
     water: new Water(data, roads),
     bounds: centred(SIZE_M),
@@ -249,6 +251,19 @@ describe('drive', () => {
     cars.drive(c, 1, 0, false, DT, true);
     expect(c.drift).toBe(0);
     expect(c.boost).toBeGreaterThan(0);
+  });
+
+  it('keeps less sideways grip on the dirt than on grass', () => {
+    // off the road, a car's line of travel catches up with its nose at the grip's rate: slower on the dirt
+    const slipAfterOneStep = (onTrack: boolean) => {
+      const { cars } = fleet({ r: [MAIN_ROAD] }, undefined, undefined, () => onTrack);
+      const c = car('volvo', 300, 0, 0, CarMode.PLAYER);
+      c.v = 10;
+      c.vh = -0.3; // the line of travel is off the nose
+      cars.drive(c, 0, 0, false, DT, true);
+      return Math.abs(c.slip);
+    };
+    expect(slipAfterOneStep(true)).toBeGreaterThan(slipAfterOneStep(false));
   });
 
   it('only rolls when it is wrecked', () => {
