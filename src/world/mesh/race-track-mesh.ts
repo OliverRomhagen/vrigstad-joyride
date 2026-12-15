@@ -38,7 +38,7 @@ export function raceTrackMesh(
     for (let k = 0; k < segs; k++) {
       const a = base + 2 * k,
         c = base + 2 * ((k + 1) % n);
-      indices.push(a, c, a + 1, a + 1, c, c + 1);
+      indices.push(a, a + 1, c, a + 1, c + 1, c); // anticlockwise from above, so the dirt faces up
     }
   };
   for (const t of tracks) {
@@ -49,5 +49,7 @@ export function raceTrackMesh(
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, material);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true; // as the terrain and the roads do, or a shadow stops at the dirt's edge
+  return mesh;
 }
