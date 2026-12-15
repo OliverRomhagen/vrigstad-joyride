@@ -38,6 +38,10 @@ describe('toOffer', () => {
     expect(toOffer(['b', 'c', 'd'], 'b', id => id === 'c')).toEqual(['d']);
   });
 
+  it('offers once to a player a roster names twice', () => {
+    expect(toOffer(['c', 'c', 'd', 'c'], 'b', none)).toEqual(['c', 'd']);
+  });
+
   it('meets everyone across two rooms that join: each pair has exactly one offerer', () => {
     const room = ['a', 'b', 'c', 'd'];
     const offers = room.flatMap(me => toOffer(room, me, none).map(to => me + to));

@@ -41,10 +41,11 @@ export function readSignal(data: unknown): Signal | null {
 
 /**
  * Who in a roster this player should offer a link to: someone not this player, not linked or being linked yet, and
- * with a higher id, so of any two players only one offers and they never offer to each other at once.
+ * with a higher id, so of any two players only one offers and they never offer to each other at once. Each once: a
+ * roster that names a player twice would otherwise start two links to them, and only one would be counted.
  */
 export function toOffer(peers: readonly string[], me: string, known: (id: string) => boolean) {
-  return peers.filter(id => id !== me && me < id && !known(id));
+  return [...new Set(peers)].filter(id => id !== me && me < id && !known(id));
 }
 
 /** Whether an offer from `from` is one to answer: the lower id offers, and nobody already linked. */
