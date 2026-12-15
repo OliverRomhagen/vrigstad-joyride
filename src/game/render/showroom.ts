@@ -2,7 +2,7 @@
 // round room with a turntable, the car on the lift and the lights. Everything else (the workshop, the lot, the sky) stays on
 // layer 0, out of the picture, so the car stands alone. Dragging turns the car's model and the plate, not the car itself.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
+import { makeRnd } from '#world/random';
 import { SHOWROOM_LAYER } from './camera-rig';
 
 const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 about 10 m off the tractor, and at most 11.2 m (camera-rig.ts)
@@ -10,7 +10,8 @@ const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 ab
   PLATE_R_M = 3.1, // a Volvo 240 is 4.8 m long
   PLATE_TOP_M = 0.012, // just over the floor, so the wheels stand on it
   MARKS = 16, // studs round the plate's rim, which show it turn
-  SMOKE_N = 24, // dust puffs in the pool
+  SMOKE_RATE_S = 12, // dust puffs a second while the plate spins fast
+  SMOKE_N = 20, // dust puffs in the pool: rate x longest life (1.32 s) x 1.2
   SMOKE_LIFE_S = 1.1, // how long one hangs about (s)
   SPIN_DUST_RAD_S = 0.8; // a spin faster than this kicks dust off the tyres (rad/s)
 let meshCount = 0; // meshes on the car, counted as they're put on the showroom's layer: a new one means measure it again
@@ -21,7 +22,8 @@ const enableShowroom = (o: THREE.Object3D) => {
 };
 const _box = new THREE.Box3(),
   _part = new THREE.Box3(),
-  _q = new THREE.Quaternion();
+  _q = new THREE.Quaternion(),
+  _puffAt = new THREE.Vector3();
 // what the car takes up, for Showroom.measure; leaves out what doesn't write depth: the soft shadow under it, 5.8 m long under
 // every car (models.ts blob), and overlays lying on the body
 const measureMesh = (o: THREE.Object3D) => {
@@ -95,6 +97,7 @@ export class Showroom {
   private readonly rnd = makeRnd(527); // the oil's and the dust's own stream
   private readonly puffs: Puff[] = [];
   private puffI = 0;
+  private puffsOwed = 0; // the fraction of a puff carried between frames
   private lastYaw = 0;
   private lastT = 0;
 
@@ -231,7 +234,7 @@ export class Showroom {
     c.font = 'bold 140px sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('SKROTEN · VERKSTAN', 512, 132);
+    c.fillText('SKROTEN · VERKSTAN', 512, 132, 980);
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: tex, fog: false })),
@@ -286,13 +289,13 @@ export class Showroom {
       turn = Math.abs(Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)));
     this.lastYaw = yaw;
     this.lastT = now;
-    if (turn / dt > SPIN_DUST_RAD_S && this.rnd() < 0.5) {
+    if (turn / dt > SPIN_DUST_RAD_S) this.puffsOwed += Math.min(dt, 0.1) * SMOKE_RATE_S;
+    else this.puffsOwed = 0;
+    for (; this.puffsOwed >= 1; this.puffsOwed--) {
       const a = this.rnd() * Math.PI * 2,
-        p = new THREE.Vector3(
-          Math.cos(a) * (PLATE_R_M - 0.3),
-          PLATE_TOP_M + 0.1,
-          Math.sin(a) * (PLATE_R_M - 0.3),
-        ).applyEuler(this.plate.rotation),
+        p = _puffAt
+          .set(Math.cos(a) * (PLATE_R_M - 0.3), PLATE_TOP_M + 0.1, Math.sin(a) * (PLATE_R_M - 0.3))
+          .applyEuler(this.plate.rotation),
         puff = this.puffs[this.puffI];
       this.puffI = (this.puffI + 1) % SMOKE_N;
       puff.x0 = p.x;
