@@ -35,7 +35,9 @@ What is in the way:
 - **"The player" is singular everywhere.** One `player`, one `game.inCar` and `game.pcar` (`src/game/state.ts`), one
   `Wanted.stars`. Traffic, pedestrians, cats and the police each take one target `T` ("spawn 260 m from you", "chase
   you"). This is the largest piece of work, and it is independent of every network choice.
-- **The loop steps on the frame time** (`src/game/loop.ts`), not a fixed step (#49).
+- **The rules step only inside the page.** They already run on a fixed step of 1/60 s (`FixedStep` in
+  `src/game/sim/fixed-step.ts`, run by `src/game/loop.ts`), but that step is the page's loop, over the page's state:
+  nothing can step the world without a browser drawing it yet (#49).
 - **World generation and runtime rolls share one `rnd()` stream.** Traffic rolls it every frame (spawns, junctions,
   car types), so two clients' streams differ within the first second of play. Anything shared that is made while
   playing (police, traffic, pedestrians) has to travel as state from its owner, or roll its own stream from
@@ -238,7 +240,7 @@ A backend joins a room as a peer, and says what it can do. A feature asks for a 
 | `relay` | Messages go through it; peers don't see each other's IP | Peers connect directly |
 | `turn` | WebRTC works on networks that block direct connections | Those players can't join by WebRTC |
 | `authority` | It orders contested requests, and can check claims, on a machine no player controls | The host does both, in a player's browser |
-| `world` | It simulates traffic, police and pedestrians for everyone (needs #49) | Each owner simulates their own |
+| `world` | It simulates traffic, police and pedestrians for everyone (needs the rules to step outside the page, #49) | Each owner simulates their own |
 | `persistence` | Scores and rooms outlive a session | Nothing is saved |
 
 The host is a player's browser offering `authority`. A backend that offers it takes the host's place, so the game
@@ -337,7 +339,8 @@ A first list, for whoever takes this part:
   is 2.2 km wide, so a coarse grid is enough. The session does this; connectors don't change.
 - **Drawing is a limit**: 50 cars with models, on a phone.
 - **Local traffic stops being believable** in a big lobby: fifty players each with their own eighteen cars. That is
-  where the `world` capability is needed, and it needs the sim to run outside the page (#49).
+  where the `world` capability is needed, and it needs the rules, which already step at a fixed rate, to step
+  outside the page (#49).
 - **Topology** is a star at every size: the host for a few, a relay or backend beyond that. The `Transport`
   interface hides which.
 
@@ -526,7 +529,8 @@ What it leaves out, on purpose:
    than two players join the host by one link (#735).
 3. **Playing together.** Riding along, finding each other, shared police chases, one simple mode.
 4. **A shared world.** `T` becomes a list of players (#723); the host, or a backend with `world`, simulates
-   traffic, police and pedestrians for everyone (#737). Needs #49, so the host steps them at a fixed rate.
+   traffic, police and pedestrians for everyone (#737). The host steps them on the game's fixed step, as it steps
+   its own; a backend needs them to step outside the page (#49).
 5. **Scale.** Interest management, a hub, the backend's capabilities.
 
 ## Worth doing now, whichever way this goes
