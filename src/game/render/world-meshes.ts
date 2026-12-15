@@ -48,8 +48,10 @@ import { GAME_WATER } from '#world/water-palette';
 import type { WaterBodies } from '#world/water-shapes';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import type { LitWindows } from './lit-windows';
 import { mergeGeo } from './models';
 import { WINDOW_GLASS, WindowFrames } from './window-frames';
+import type { WindowSpill } from './window-spill';
 
 // ---------- terrain ----------
 const SKIRT_DEPTH_M = 1.5; // the skirt round the edge, and the far ground plane, sit this far below height 0
@@ -202,6 +204,9 @@ const WIN_W = WINDOW_TILE_M,
 // the painted window (its width is WINDOW_W_M in world/building-doors.ts, its height and sill in world/buildings.ts), which
 // the 3D frames (render/window-frames.ts) are placed over: how far out from the walls the skin it's painted on stands (m)
 const WINDOW_SKIN_OUT_M = 0.04;
+/** a lit pane stands this far out from the wall (m), just over the painted window, and is the glass inside a frame this wide (m) */
+const LIT_PANE_OUT_M = WINDOW_SKIN_OUT_M + 0.03,
+  GLASS_INSET_M = 0.08;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
   BOARD_SEAM_ALPHA = 0.28;
 /** how far the plinth stands out from a house's wall (m) */
@@ -240,6 +245,10 @@ export interface BuildingMeshOptions {
   toonWindows?: boolean;
   /** Draw 3D frames over the painted windows within this many metres of the camera (render/window-frames.ts); 0 for none. */
   windowFramesM?: number;
+  /** Where each house's lit windows are added; it makes its mesh when the houses are done (render/lit-windows.ts). */
+  litWindows?: LitWindows;
+  /** Where the light of each lit ground-floor window on the ground outside it is added, likewise (render/window-spill.ts). */
+  windowSpill?: WindowSpill;
   /** The streets, so each house gets a front door on the wall that faces the nearest one (world/building-doors.ts). */
   roads?: RoadNetwork;
   /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
@@ -263,6 +272,8 @@ export function addBuildings(
     boardSeams = false,
     toonWindows = false,
     windowFramesM = 0,
+    litWindows,
+    windowSpill,
     roads,
     noDoorAt = [],
   }: BuildingMeshOptions,
@@ -507,6 +518,7 @@ export function addBuildings(
       const { building: b, area, ring, yAt, roofY, base, top, hi, winding: wind } = shape;
       const m = ring.length,
         { yb, yt, rows } = groundWindowRows(hi, top);
+      let windowNo = 0; // runs through the whole house, so each lit window rolls on its own
       // a wall's outward normal, from p to q
       const normal = (p: { x: number; z: number }, q: { x: number; z: number }): [number, number] => {
         const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
@@ -561,22 +573,42 @@ export function addBuildings(
           if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
           else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
           skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
-          if (windowFramesM) {
+          if (litWindows || windowFramesM || windowSpill) {
             // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
             const tw = run.tile,
               th = (yt - yb) / rows,
               facing = Math.atan2(ox, oz);
             for (let k = 0; k < nwin; k++)
               for (let r = 0; r < rows; r++) {
-                const along = run.start + (k + 0.5) * tw;
-                frames.push(
-                  a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
-                  yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
-                  a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
-                  facing,
-                  (tw * WINDOW_W_M) / WIN_W,
-                  (th * WINDOW_H_M) / STOREY,
+                const along = run.start + (k + 0.5) * tw,
+                  y = yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
+                  windowIndex = windowNo++, // one number for the pane and its cone, so they roll alike
+                  house = shape.centre,
+                  glassW = ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W;
+                // a cone of its light on the ground outside it for a ground-floor window
+                if (r === 0)
+                  windowSpill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, house, windowIndex);
+                // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)
+                litWindows?.add(
+                  a.x + ux * along + ox * LIT_PANE_OUT_M,
+                  y,
+                  a.z + uz * along + oz * LIT_PANE_OUT_M,
+                  ux,
+                  uz,
+                  glassW / 2,
+                  ((WINDOW_H_M - 2 * GLASS_INSET_M) * th) / STOREY / 2,
+                  house,
+                  windowIndex,
                 );
+                if (windowFramesM)
+                  frames.push(
+                    a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
+                    y,
+                    a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
+                    facing,
+                    (tw * WINDOW_W_M) / WIN_W,
+                    (th * WINDOW_H_M) / STOREY,
+                  );
               }
           }
         }
@@ -834,6 +866,7 @@ export function addBuildings(
         scene.add(seams);
       }
     }
+    litWindows?.finish(scene);
     return near;
   })();
 }

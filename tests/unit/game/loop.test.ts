@@ -91,6 +91,20 @@ describe('GameLoop', () => {
     expect(stepDay).toHaveBeenCalledTimes(60);
   });
 
+  it('chases you by the on-foot rules on foot, and by the car rules inside a safehouse', () => {
+    const update = vi.fn((_dt: number, _target: unknown, _speed: number, _onFoot: boolean) => false),
+      places: { inside: object | null } = { inside: {} },
+      { loop, game } = makeLoop({ wanted: { update }, places, cars: [] } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop); // a step, without drawing you on foot
+    game.inCar = false;
+    game.pcar = null;
+    step(STEP_S, 0, 0);
+    expect(update.mock.lastCall?.[3]).toBe(false);
+    places.inside = null;
+    step(STEP_S, 0, 0);
+    expect(update.mock.lastCall?.[3]).toBe(true);
+  });
+
   it("draws every other frame on a 60 Hz screen under a 30 fps cap, and keeps the game's time whole", () => {
     const render = vi.fn(),
       stepDays: number[] = [],
