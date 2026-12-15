@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RAPIER_DRIVE, registerRapierDriveTunables } from '../../../../src/game/sim/rapier-drive-tunables';
-import { Tunables } from '../../../../src/game/sim/tunables';
+import { RAPIER_DRIVE, registerRapierDriveTunables } from '#game/sim/rapier-drive-tunables';
+import { Tunables } from '#game/sim/tunables';
 
 describe('rapier drive tunables', () => {
   it('registers every number as physics.drive.*, with its default in range', () => {
@@ -9,7 +9,7 @@ describe('rapier drive tunables', () => {
     const keys = t.keys();
     expect(keys).toContain('physics.drive.mass');
     expect(keys).toContain('physics.drive.brake');
-    expect(keys.length).toBe(8);
+    expect(keys.length).toBe(9);
     expect(t.get('physics.drive.mass')).toBe(RAPIER_DRIVE.MASS_KG);
   });
 

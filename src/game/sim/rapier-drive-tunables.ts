@@ -9,10 +9,16 @@ export const RAPIER_DRIVE = {
   // shortcut: one mass for every car type, starting at the shared physics world's, so a car weighs the same to a prop as
   // to the road; tune by feel. The brake and the springs' force cap were measured at 1200 kg and are scaled from there
   MASS_KG: PHYSICS.CAR_MASS_KG,
-  // the chassis box's centre above the body's centre: higher lets a car roll more easily
+  // the chassis box's centre above the body's centre: its top is the roof a rolled car rests on
   CHASSIS_OFFSET_Y_M: 0.185,
-  // Rapier's friction slip of each wheel: how hard a tyre holds; a first guess, the feel will say
-  WHEEL_FRICTION: 1000,
+  // the centre of mass above the body's centre (m): lower, and a slide's sideways pull has less leverage to roll the car.
+  // With WHEEL_FRICTION, a third of the rolls the box's centre (0.185) and unlimited grip gave, in 720 seeded hard slides
+  // and swerves on flat, sloping and bumpy ground: 14 % of them rolled, 5 % now
+  CENTRE_OF_MASS_Y_M: 0.05,
+  // Rapier's friction slip of each wheel, about a tyre's friction coefficient: 1000 held without limit, so a hard slide
+  // tripped the car over its tyres instead of sliding. At 2 the brake still reaches its 18 m/s², and twice as many hard
+  // slides slide (1.5 would cap braking near 15 m/s²)
+  WHEEL_FRICTION: 2,
   // Rapier's vehicle examples' value, not separately measured here
   SUSPENSION_STIFFNESS: 24,
   // damped: with the default, a stop rebounded the car about 1 m/s backwards
@@ -55,15 +61,26 @@ export function registerRapierDriveTunables(t: Tunables): void {
       unit: 'm',
       min: -0.3,
       max: 0.6,
-      help: 'the chassis above the centre of mass; higher rolls more easily; makes the car again',
+      help: 'the chassis box above the body’s centre; its top is the roof a rolled car rests on; makes the car again',
+    },
+    true,
+  );
+  add(
+    'centre-of-mass',
+    'CENTRE_OF_MASS_Y_M',
+    {
+      unit: 'm',
+      min: -0.6,
+      max: 0.6,
+      help: 'the centre of mass above the body’s centre; lower rolls less; makes the car again',
     },
     true,
   );
   add('wheel-friction', 'WHEEL_FRICTION', {
     unit: 'slip',
-    min: 100,
-    max: 5000,
-    help: 'how hard the tyres hold the road',
+    min: 0.5,
+    max: 1000,
+    help: 'how hard the tyres hold the road, about a friction coefficient',
   });
   add('suspension-stiffness', 'SUSPENSION_STIFFNESS', {
     unit: 'stiffness',

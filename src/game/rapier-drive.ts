@@ -53,6 +53,12 @@ const levelOf = (body: RAPIER.RigidBody) => {
   const q = body.rotation();
   return 1 - 2 * (q.x * q.x + q.z * q.z) > 0.98;
 };
+// a solid box's principal moments of inertia about its centre (kg·m²), for its full width, height and length (m)
+const boxInertia = (m: number, w: number, h: number, l: number) => ({
+  x: (m * (h * h + l * l)) / 12,
+  y: (m * (w * w + l * l)) / 12,
+  z: (m * (w * w + h * h)) / 12,
+});
 // an angle wrapped into (−π, π]
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -325,7 +331,14 @@ export class RapierDrive {
       this.world.createCollider(
         this.R.ColliderDesc.cuboid(c.T.widthM / 2, CHASSIS_HALF_H_M, c.T.lengthM / 2)
           .setTranslation(0, RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, 0)
-          .setMass(RAPIER_DRIVE.MASS_KG),
+          .setMassProperties(
+            RAPIER_DRIVE.MASS_KG,
+            // the centre of mass apart from the box: a real car's sits low, near its floor, while the box reaches to the
+            // roof so a rolled car rests on it. In the collider's frame, so below the box's centre by the offset
+            { x: 0, y: RAPIER_DRIVE.CENTRE_OF_MASS_Y_M - RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, z: 0 },
+            boxInertia(RAPIER_DRIVE.MASS_KG, c.T.widthM, 2 * CHASSIS_HALF_H_M, c.T.lengthM),
+            { x: 0, y: 0, z: 0, w: 1 },
+          ),
         this.body,
       );
       this.controller = this.world.createVehicleController(this.body);
