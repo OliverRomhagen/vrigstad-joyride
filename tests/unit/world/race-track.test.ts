@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RaceTrackIndex, TABLE_H_M, TRACK_LIFT_M } from '#world/race-track';
+import { RaceTrackIndex, TABLE_H_M, TRACK_APRON_M, TRACK_HALF_W_M, TRACK_LIFT_M } from '#world/race-track';
 
 // A rectangle sampled every 2 m, as process.py writes a loop (its last point is not repeated). Its corners are sharp, so
 // each gets a berm; its long sides get a table or rollers.
@@ -62,6 +62,18 @@ describe('RaceTrackIndex: features', () => {
   });
 });
 
+describe('RaceTrackIndex: where the loop starts', () => {
+  it('builds the same features when the loop starts mid-straight', () => {
+    const loop = rect(100, 40);
+    const shift = 2 * 20; // start 40 m along the first long side, inside its table
+    const moved = [...loop.slice(shift), ...loop.slice(0, shift)];
+    const a = new RaceTrackIndex([{ i: 1, loop }], ground),
+      b = new RaceTrackIndex([{ i: 1, loop: moved }], ground);
+    for (let x = 0; x <= 100; x += 2) expect(b.heightAt(x, 0)).toBeCloseTo(a.heightAt(x, 0), 6);
+    for (let x = 0; x <= 100; x += 2) expect(b.heightAt(x, 40)).toBeCloseTo(a.heightAt(x, 40), 6);
+  });
+});
+
 describe('RaceTrackIndex: continuous height', () => {
   it('changes height smoothly along a table, with no step between samples', () => {
     const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40) }], ground);
@@ -70,5 +82,50 @@ describe('RaceTrackIndex: continuous height', () => {
       worst = Math.max(worst, Math.abs(index.heightAt(x + 0.1, 0) - index.heightAt(x, 0)));
     // a 0.1 m step along a table's ramp (its steepest is about 0.6 m per m) is at most 0.06 m; a 2 m sample step was 1.25 m
     expect(worst).toBeLessThan(0.1);
+  });
+
+  it('raises a berm smoothly round a corner, with no step between samples', () => {
+    // a stadium: 60 m straights joined by half circles of 12 m, tight enough for a berm, sampled about every 2 m
+    const R = 12,
+      L = 60,
+      arcN = Math.round((Math.PI * R) / 2);
+    const loop: number[] = [];
+    for (let k = 0; k < L / 2; k++) loop.push(2 * k, 0);
+    for (let k = 0; k < arcN; k++) {
+      const a = -Math.PI / 2 + (Math.PI * k) / arcN;
+      loop.push(L + R * Math.cos(a), R + R * Math.sin(a));
+    }
+    for (let k = 0; k < L / 2; k++) loop.push(L - 2 * k, 2 * R);
+    for (let k = 0; k < arcN; k++) {
+      const a = Math.PI / 2 + (Math.PI * k) / arcN;
+      loop.push(R * Math.cos(a), R + R * Math.sin(a));
+    }
+    const index = new RaceTrackIndex([{ i: 1, loop }], ground);
+    // round the east bend, 3 m outside the line, where the berm rises
+    const at = (a: number) => index.heightAt(L + (R + 3) * Math.cos(a), R + (R + 3) * Math.sin(a));
+    let worst = 0,
+      highest = 0;
+    for (let a = -Math.PI / 2; a < Math.PI / 2; a += 0.005) {
+      worst = Math.max(worst, Math.abs(at(a + 0.005) - at(a)));
+      highest = Math.max(highest, at(a) - flatBase);
+    }
+    expect(highest).toBeGreaterThan(0.5); // there is a berm
+    expect(worst).toBeLessThan(0.05); // 0.005 rad is 7.5 cm along the outer edge
+  });
+});
+
+describe('RaceTrackIndex: the apron', () => {
+  const index = new RaceTrackIndex([{ i: 1, loop: rect(100, 40) }], ground);
+  const top = flatBase + TABLE_H_M;
+
+  it('slopes a table down to the terrain across the apron, as the mesh draws it', () => {
+    expect(index.onTrack(50, TRACK_HALF_W_M + 1.5)).toBe(false); // the apron isn't dirt: no dirt grip or speed
+    expect(index.surfaceAt(50, TRACK_HALF_W_M)).toBeCloseTo(top, 1);
+    expect(index.surfaceAt(50, TRACK_HALF_W_M + TRACK_APRON_M / 2)).toBeCloseTo(flatBase + TABLE_H_M / 2, 1);
+    expect(index.surfaceAt(50, TRACK_HALF_W_M + TRACK_APRON_M)).toBeCloseTo(flatBase, 6);
+  });
+
+  it('puts nothing past the apron', () => {
+    expect(index.surfaceAt(50, TRACK_HALF_W_M + TRACK_APRON_M + 1)).toBeNull();
   });
 });
