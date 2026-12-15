@@ -1,56 +1,41 @@
 // Multiplayer prototype (lab: multiplayer, docs/multiplayer.md): the session. It sends this player's snapshots over
-// a transport, draws the others' a little in the past, keeps the shared cars, and keeps the room's clock. It knows
-// the game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
+// a transport, draws the others' a little in the past, and keeps the shared cars. A room has a host (#732), who
+// settles who drives which car and where cars nobody drives stand; every other player is a guest. It knows the
+// game's messages and nothing of how they travel, so any connector can carry it. No three.js or DOM here.
 import { DMG_MAX } from '#game/health';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
-import { type RestingCar, SharedCars, type SharedCarsDeps } from './shared-cars';
+import {
+  type CarMessage,
+  type Drivers,
+  type Enter,
+  type Exit,
+  MAX_CARS,
+  type RestingCar,
+  SharedCars,
+  type SharedCarsDeps,
+} from './shared-cars';
 import { blankSnapshot, type CarLook, INTERP_DELAY_MS, SEND_HZ, type Snapshot, SnapshotBuffer } from './snapshots';
 import type { Transport } from './transport';
 
 export const SILENT_MS = 3000; // a player not heard from this long has gone (closed, or a page the browser suspended)
-const MAX_CARS = 500; // more resting cars than this in one message is not a village
-// What a peer may say: a little past the playable square (±1100 m), past any car's top speed, and times no further
-// ahead of the room's now than this (a snapshot's own time no further either way), so a number can't overflow the
-// blending or freeze a car's state. When a player got in, or left a car, can be long ago
+// What a peer may say: a little past the playable square (±1100 m), past any car's top speed
 const MAX_POS_M = 1500,
   MAX_SPEED_MS = 150,
   MAX_HEIGHT_M = 500,
   MAX_ANGLE_RAD = 1e4, // headings aren't wrapped: a player who spins on the spot counts up
-  MAX_TIME_OFF_MS = 600_000,
-  // how long a player can say they have had the game open: past this, a peer could win the keeper's place (the
-  // oldest player's clock is the room's, below) just by claiming an age nobody honest reaches
-  MAX_AGE_MS = 7 * 24 * 3_600_000;
-// The room's clock. Two computers' clocks can be seconds apart, and every time in a message (a snapshot's, when a
-// player got into a car, when a car was left) has to mean the same to all. So the players agree on one of them, the
-// one who has been in the room longest, and each keeps the difference between that player's clock and their own.
-const PING_S = 1, // how often a player asks the others what time it is
-  PING_UNSURE_S = 0.25, // and how often while they don't know the room's time yet
-  PINGS_KEPT = 8, // the answer that came back fastest of this many is the one believed: it sat least in a queue
-  CLOCK_JUMP_MS = 100, // a change this big in the room's time is a new clock, not a better reading of the same one
-  RESTART_MS = 1000, // a snapshot this much older than a player's newest is from a new clock too
-  // two who joined this close together are told apart by id: each works out the other's join time a network
-  // delay late, so a closer call could come out differently on the two computers
-  JOIN_TIE_MS = 1000,
-  // a player this long in the room has heard everyone's ping, so whose clock they follow is worth saying
-  SETTLED_MS = 2500,
-  // The furthest the room's time may be from this computer's own clock. Honest clocks are seconds apart, so a keeper
-  // further off is refused: one who lies about being the oldest can nudge the room's time, but never by more than
-  // this, which keeps every player's time well inside the window snapshots are checked against (MAX_TIME_OFF_MS)
-  MAX_CLOCK_GAP_MS = 60_000,
-  // once settled on the room's clock, how far ahead of it a time a peer gives for when they got into a car, or when a
-  // car was left, may be: a reading of the clock is out by half a network round trip at most
-  MAX_AHEAD_MS = 5000;
+  MAX_SEQ = 2 ** 40, // a player's requests are counted; far past any session's
+  RESTART_MS = 1000, // a snapshot this much older than a sender's newest is from a new page
+  // Each receiver times a sender's snapshots by its own clock: the sender's time plus the shortest delay seen lately,
+  // which is the delivery with least queueing. Lately, not ever: two computers' clocks run at slightly different
+  // rates, so a delay kept forever drifts
+  DELAY_WINDOW_MS = 3000;
 
 /**
- * Asks what the room's time is. `age` is how long the asker has had the game open (ms): unlike a time by their
- * clock, it means the same on every computer. The oldest player's clock is the room's. `keeper` is whose clock the
- * asker follows, once they are settled: two who each count themselves the oldest find out that way.
+ * What a player sends. `host` is whose word this player follows: their own when they host. A player starts as the
+ * host of a room of one, and when two hosts meet, one gives way (Session.beats). Snapshots go 15 times a second, so
+ * one may be lost; everything about cars goes reliably.
  */
-type Ping = { t: number; age: number; keeper?: string };
-/** The answer to the ping `to` sent at their `t`: the room's time was `at`, as far as the one answering knows. */
-type Pong = { to: string; t: number; at: number };
-// snapshots are sent again 15 times a second, so one may be lost; where a car was left is said once, so it may not
-type Message = { snap?: Snapshot; cars?: RestingCar[]; ping?: Ping; pong?: Pong };
+type Message = CarMessage & { host: string; snap?: Snapshot };
 
 /** Draws the other players: render/remote-players.ts in the game. */
 export interface RemoteView {
@@ -63,17 +48,18 @@ export interface RemoteView {
 /** What the session reads from the game. */
 export interface SessionDeps {
   transport: Transport;
-  /** this computer's clock (ms); it only has to run evenly */
+  /** this computer's clock (ms); it only has to run evenly, and is never compared with another computer's */
   clock: () => number;
   /** this player now, or the car they drive; `t` and `car` are filled in here */
   local(): Omit<Snapshot, 't' | 'car'>;
   remotes: RemoteView;
-  cars: Omit<SharedCarsDeps, 'me' | 'tell'>;
+  cars: Omit<SharedCarsDeps, 'me' | 'hosting' | 'send'>;
 }
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const within = (v: unknown, max: number) => isNum(v) && Math.abs(v as number) <= max;
 const isStr = (v: unknown) => typeof v === 'string' && v.length < 80;
+const isSeq = (v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= MAX_SEQ;
 const isColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const isLook = (l: CarLook) =>
   !!l &&
@@ -84,74 +70,69 @@ const isLook = (l: CarLook) =>
 const isDmg = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) <= DMG_MAX;
 const isPose = (p: { x: number; z: number; h: number }) =>
   !!p && within(p.x, MAX_POS_M) && within(p.z, MAX_POS_M) && within(p.h, MAX_ANGLE_RAD);
-type IsTime = (t: unknown) => boolean;
-const isSnap = (s: Snapshot, isTime: IsTime, isPast: IsTime) =>
+const isRef = (c: Snapshot['car']) => !!c && isStr(c.id) && isDmg(c.dmg) && isLook(c.look);
+const isSnap = (s: Snapshot) =>
   isPose(s) &&
-  isTime(s.t) &&
+  isNum(s.t) &&
   within(s.vh, MAX_ANGLE_RAD) &&
   within(s.v, MAX_SPEED_MS) &&
   within(s.y, MAX_HEIGHT_M) &&
   within(s.phase, 1e9) &&
   typeof s.hidden === 'boolean' &&
-  (s.car === null || (!!s.car && isStr(s.car.id) && isPast(s.car.since) && isDmg(s.car.dmg) && isLook(s.car.look)));
-const isResting = (r: RestingCar, isPast: IsTime) =>
-  isPose(r) && isStr(r.id) && isPast(r.t) && typeof r.gone === 'boolean' && isDmg(r.dmg) && isLook(r.look);
+  (s.car === null || isRef(s.car));
+const isResting = (r: RestingCar) =>
+  isPose(r) && isStr(r.id) && typeof r.gone === 'boolean' && isDmg(r.dmg) && isLook(r.look);
+const isEnter = (e: Enter) => isPose(e) && isSeq(e.seq) && isRef(e.car);
+const isExit = (x: Exit) => !!x && isSeq(x.seq) && (x.rest === null || isResting(x.rest));
+const isPairs = (v: unknown, second: (v: unknown) => boolean) =>
+  Array.isArray(v) &&
+  v.length <= MAX_CARS &&
+  v.every(p => Array.isArray(p) && p.length === 2 && isStr(p[0]) && second(p[1]));
+const isDrivers = (d: Drivers) => !!d && isPairs(d.table, isStr) && isPairs(d.settled, isSeq);
 // What a peer sends is input from outside: only whole messages with numbers in range and known car types get in.
-// Times are checked against the room's now as this player knows it: a player still finding the room's clock may
-// drop a moment of snapshots from a computer whose clock is far off, which the next ones make up for.
-// Once this player is settled on the room's clock, a time that decides who was first or which word is newest may only
-// be a moment ahead of it: ten minutes ahead, it would win every claim on a car, and every word about it, until then.
-const valid = (m: Message, now: number, settled: boolean) => {
-  const ahead = settled ? MAX_AHEAD_MS : MAX_TIME_OFF_MS,
-    isTime = (t: unknown) => isNum(t) && Math.abs((t as number) - now) <= MAX_TIME_OFF_MS,
-    isPast = (t: unknown) => isNum(t) && (t as number) - now <= ahead;
-  return (
-    !!m &&
-    (m.snap === undefined || isSnap(m.snap, isTime, isPast)) &&
-    (m.cars === undefined ||
-      (Array.isArray(m.cars) && m.cars.length <= MAX_CARS && m.cars.every(r => isResting(r, isPast)))) &&
-    (m.ping === undefined ||
-      (!!m.ping &&
-        isNum(m.ping.t) &&
-        isNum(m.ping.age) &&
-        m.ping.age >= 0 &&
-        m.ping.age <= MAX_AGE_MS &&
-        (m.ping.keeper === undefined || isStr(m.ping.keeper)))) &&
-    (m.pong === undefined || (!!m.pong && isStr(m.pong.to) && isNum(m.pong.t) && isNum(m.pong.at)))
-  );
-};
+const valid = (m: Message) =>
+  !!m &&
+  isStr(m.host) &&
+  (m.snap === undefined || isSnap(m.snap)) &&
+  (m.cars === undefined || (Array.isArray(m.cars) && m.cars.length <= MAX_CARS && m.cars.every(isResting))) &&
+  (m.enter === undefined || isEnter(m.enter)) &&
+  (m.exit === undefined || isExit(m.exit)) &&
+  (m.drivers === undefined || isDrivers(m.drivers));
 
-type Shown = { buffer: SnapshotBuffer; snapAt: number }; // a player's snapshots, and when one last came (ms, this clock)
+/** A player shown: their snapshots, when one last came (ms, this clock), and the delays of the last few. */
+type Shown = {
+  buffer: SnapshotBuffer;
+  snapAt: number;
+  delays: { at: number; ms: number }[];
+  delay: number;
+  at: { x: number; z: number }; // where the newest snapshot put them, which a request for a car is checked against
+};
 
 /** This player in a room. `update` runs every frame. */
 export class Session {
   private readonly g: SessionDeps;
   private readonly cars: SharedCars;
   private readonly shown = new Map<string, Shown>();
-  // when each other player last sent anything (ms, this clock). A player who only answers pings, sending no
-  // snapshots, stays in the room, and is not shown
+  // when each other player last sent anything (ms, this clock), and whose word they follow
   private readonly heard = new Map<string, number>();
-  private readonly met = new Map<string, number>(); // when this player first heard each other player (ms, this clock)
+  private readonly hostByPeer = new Map<string, string>();
+  private readonly welcomed = new Set<string>(); // as the host: the guests told the whole table and every car
+  private host: string; // whose word this player follows: their own while they host
   private readonly out = blankSnapshot();
   private sendIn = 0;
-  // the room's clock
-  private readonly born: number;
-  private readonly borns = new Map<string, number>(); // when each other player joined, by this clock
-  private readonly claims = new Map<string, string>(); // whose clock each settled player follows
-  private readonly refused = new Set<string>(); // players whose clock was too far from this one's to follow
-  private keeper: string; // whose clock is the room's
-  private offset = 0; // the room's time minus this clock's (ms)
-  private sure = true; // false between hearing of a new keeper and their first answer
-  private readings: { rtt: number; offset: number }[] = [];
-  private pingIn = 0;
-  private lastFrame: number; // this clock at the last update: a long gap means the page was suspended
+  private lastFrame: number; // this clock at the last update
 
   constructor(g: SessionDeps) {
     this.g = g;
     const { transport } = g;
-    this.born = this.lastFrame = g.clock();
-    this.keeper = transport.me;
-    this.cars = new SharedCars({ ...g.cars, me: transport.me, tell: list => this.send({ cars: list }, true) });
+    this.lastFrame = g.clock();
+    this.host = transport.me;
+    this.cars = new SharedCars({
+      ...g.cars,
+      me: transport.me,
+      hosting: () => this.hosting,
+      send: m => this.send(m, true),
+    });
     transport.receive = this.receive;
     transport.left = this.drop;
   }
@@ -161,124 +142,88 @@ export class Session {
     return this.shown.size;
   }
 
-  /** the room's time (ms) */
-  get now() {
-    return this.g.clock() + this.offset;
+  /** whether this player is the room's host */
+  get hosting() {
+    return this.host === this.g.transport.me;
   }
 
-  private send(m: Message, reliable: boolean) {
-    this.g.transport.send(m, reliable);
+  private send(m: CarMessage & { snap?: Snapshot }, reliable: boolean) {
+    this.g.transport.send({ ...m, host: this.host } satisfies Message, reliable);
+  }
+
+  // how many players follow `id`, this one included: a host with guests keeps the place
+  private following(id: string) {
+    let n = this.host === id ? 1 : 0;
+    for (const h of this.hostByPeer.values()) if (h === id) n++;
+    return n;
+  }
+
+  // Whether the host `a` keeps the place over the host `b` when the two meet: the one more players follow, and
+  // between two as followed, the lower id. Each player works it out from what everyone says, so they agree
+  private beats(a: string, b: string) {
+    const na = this.following(a),
+      nb = this.following(b);
+    return na > nb || (na === nb && a < b);
+  }
+
+  private follow(id: string) {
+    if (id === this.host) return;
+    this.host = id;
+    this.welcomed.clear();
+    if (this.hosting) this.cars.becomeHost(new Set(this.heard.keys()));
+    else this.cars.becomeGuest();
   }
 
   private receive = (from: string, data: unknown) => {
     const m = data as Message,
       { me } = this.g.transport;
+    if (!isStr(from) || from === me || !valid(m)) return;
     const clock = this.g.clock();
-    if (!isStr(from) || from === me || !valid(m, this.now, this.settled(clock))) return;
     this.heard.set(from, clock);
-    if (!this.met.has(from)) this.met.set(from, clock);
-    if (m.ping) {
-      this.borns.set(from, clock - m.ping.age);
-      if (m.ping.keeper === undefined) this.claims.delete(from);
-      else this.claims.set(from, m.ping.keeper);
-      this.pickKeeper();
-      if (this.sure) this.send({ pong: { to: from, t: m.ping.t, at: this.now } }, false);
-    }
-    if (m.pong && m.pong.to === me && from === this.keeper) this.read(m.pong);
-    if (m.cars) this.cars.hear(m.cars);
-    if (!m.snap) return;
-    // a claim on a car from before this player first heard them counts from then: how long they say they have been in
-    // the room is their word, so it can't vouch for it. A player here before this one keeps the car they drive, as
-    // this one can't have got into it before hearing them
-    const firstHeard = this.met.get(from)! + this.offset - JOIN_TIE_MS;
-    if (m.snap.car && m.snap.car.since < firstHeard) m.snap.car.since = firstHeard;
-    let peer = this.shown.get(from);
-    if (!peer) {
-      peer = { buffer: new SnapshotBuffer(), snapAt: 0 };
-      this.shown.set(from, peer);
-      // someone new: every player says where cars were left, and the newest word about each car wins
-      const { known } = this.cars;
-      for (let i = 0; i < known.length; i += MAX_CARS) this.send({ cars: known.slice(i, i + MAX_CARS) }, true);
-    }
-    if (m.snap.t < peer.buffer.newest - RESTART_MS) peer.buffer = new SnapshotBuffer();
-    peer.snapAt = this.g.clock();
-    peer.buffer.push(m.snap);
+    this.hostByPeer.set(from, m.host);
+    // a host this player doesn't follow: one of the two gives way. And a guest's host who gave way to another: the
+    // guest follows them there
+    if (m.host === from && from !== this.host && this.beats(from, this.host)) this.follow(from);
+    else if (from === this.host && m.host !== from && this.heard.has(m.host)) this.follow(m.host);
+    if (this.hosting && m.host === me) {
+      if (!this.welcomed.has(from)) {
+        this.welcomed.add(from);
+        for (const w of this.cars.welcome()) this.send(w, true);
+      }
+      this.cars.fromGuest(from, m, this.shown.get(from)?.at ?? null);
+    } else if (from === this.host) this.cars.fromHost(m);
+    if (m.snap) this.snapshot(from, m.snap, clock);
   };
 
-  // the room's clock is the clock of the player who joined first; two who joined about together are told apart by id
-  private pickKeeper() {
-    const { me } = this.g.transport;
-    let keeper = me,
-      born = this.born;
-    for (const [id, b] of this.borns)
-      if (this.refused.has(id)) continue;
-      else if (b < born - JOIN_TIE_MS || (Math.abs(b - born) <= JOIN_TIE_MS && id < keeper)) {
-        keeper = id;
-        born = b;
-      }
-    // Near the edge of a tie, two players can each count themselves the oldest: each sees the other a network delay
-    // late. Both say so in their pings, and the one with the higher id follows the other.
-    if (keeper === me)
-      for (const [id, claim] of this.claims)
-        if (
-          claim === id &&
-          !this.refused.has(id) &&
-          id < keeper &&
-          Math.abs(this.borns.get(id)! - this.born) <= 2 * JOIN_TIE_MS
-        )
-          keeper = id;
-    if (keeper === this.keeper) return;
-    this.keeper = keeper;
-    this.readings = [];
-    // a keeper who left: this player carries the room's time on as it was. A new one: ask them at once
-    this.sure = keeper === me;
-    this.pingIn = 0;
-  }
-
-  // settled on the room's clock: following a keeper whose answer came, and long enough in the room to know who it is
-  private settled(clock: number) {
-    return this.sure && clock - this.born > SETTLED_MS;
-  }
-
-  // the keeper's answer: the room's time was `at` about halfway between asking and now
-  private read(pong: Pong) {
-    const t1 = this.g.clock(),
-      rtt = t1 - pong.t,
-      offset = pong.at - (pong.t + rtt / 2);
-    if (rtt < 0) return;
-    if (Math.abs(offset) > MAX_CLOCK_GAP_MS) {
-      this.refused.add(this.keeper);
-      this.pickKeeper();
-      return;
+  private snapshot(from: string, snap: Snapshot, clock: number) {
+    let peer = this.shown.get(from);
+    if (!peer || snap.t < peer.buffer.newest - RESTART_MS) {
+      peer = { buffer: new SnapshotBuffer(), snapAt: 0, delays: [], delay: 0, at: { x: snap.x, z: snap.z } };
+      this.shown.set(from, peer);
     }
-    this.readings.push({ rtt, offset });
-    if (this.readings.length > PINGS_KEPT) this.readings.shift();
-    const best = this.readings.reduce((a, b) => (b.rtt < a.rtt ? b : a));
-    // every time kept so far was on the old clock: start the others' snapshots afresh, and move the cars' times over
-    if (Math.abs(best.offset - this.offset) > CLOCK_JUMP_MS) {
-      for (const p of this.shown.values()) p.buffer = new SnapshotBuffer();
-      this.cars.shift(best.offset - this.offset);
-    }
-    this.offset = best.offset;
-    this.sure = true;
+    peer.snapAt = clock;
+    const { delays } = peer;
+    delays.push({ at: clock, ms: clock - snap.t });
+    while (delays.length > 1 && clock - delays[0].at > DELAY_WINDOW_MS) delays.shift();
+    peer.delay = Math.min(...delays.map(d => d.ms));
+    if (snap.t > peer.buffer.newest) peer.at = { x: snap.x, z: snap.z };
+    peer.buffer.push(snap);
   }
 
   // the player is gone from the room
   private drop = (peer: string) => {
     this.heard.delete(peer);
-    this.met.delete(peer);
-    this.refused.delete(peer);
-    this.borns.delete(peer);
-    this.claims.delete(peer);
-    this.pickKeeper();
+    this.hostByPeer.delete(peer);
+    this.welcomed.delete(peer);
     this.hide(peer);
+    this.cars.remove(peer);
+    // the host left: this player hosts, and meets any other who does
+    if (peer === this.host) this.follow(this.g.transport.me);
   };
 
   // the player is not seen any more; the car they drove stays where it stands
   private hide(peer: string) {
-    if (!this.shown.delete(peer)) return;
-    this.g.remotes.remove(peer);
-    this.cars.remove(peer, this.now);
+    if (this.shown.delete(peer)) this.g.remotes.remove(peer);
   }
 
   /** Leaves the room: hears nothing more, and takes the others away, letting go of the cars they drove. */
@@ -287,39 +232,29 @@ export class Session {
     transport.receive = () => {};
     transport.left = () => {};
     transport.close();
-    for (const id of [...this.shown.keys()]) this.hide(id);
+    for (const id of [...this.heard.keys()]) this.drop(id);
   }
 
   /**
-   * One frame: sends when it is time, and shows the others. Pings and snapshots go out on this computer's clock, not
-   * the game's: below 15 frames a second the game's time runs slower than the clock, and the others count a player
+   * One frame: sends when it is time, and shows the others. Snapshots go out on this computer's clock, not the
+   * game's: below 15 frames a second the game's time runs slower than the clock, and the others count a player
    * silent for SILENT_MS on theirs.
    */
   update() {
     const { g, cars, out } = this,
       clock = g.clock(),
-      now = clock + this.offset,
-      // never below 0: a computer's clock set back would otherwise hold the next ping and snapshot back as far
+      // never below 0: a computer's clock set back would otherwise hold the next snapshot back as far
       dt = Math.max(0, clock - this.lastFrame) / 1000;
-    // back from the background: the others let go of this player's car meanwhile, so the claim on it starts again
-    if (clock - this.lastFrame > SILENT_MS) this.cars.claimAgain(now);
     this.lastFrame = clock;
-    this.pingIn -= dt;
-    if (this.pingIn <= 0) {
-      this.pingIn = this.sure ? PING_S : PING_UNSURE_S;
-      const age = clock - this.born;
-      this.send({ ping: { t: clock, age, keeper: age > SETTLED_MS ? this.keeper : undefined } }, false);
-    }
     this.sendIn -= dt;
-    // a time on the wrong clock would be worse than a short silence
-    if (this.sendIn <= 0 && this.sure) {
+    if (this.sendIn <= 0) {
       this.sendIn = 1 / SEND_HZ;
-      this.send({ snap: { ...g.local(), car: cars.local(now), t: now } }, false);
+      this.send({ snap: { ...g.local(), car: cars.local(), t: clock } }, false);
     }
     for (const [id, at] of this.heard) if (clock - at > SILENT_MS) this.drop(id);
     for (const [id, peer] of this.shown) {
       if (clock - peer.snapAt > SILENT_MS) this.hide(id);
-      else if (peer.buffer.sample(now - INTERP_DELAY_MS, out)) {
+      else if (peer.buffer.sample(clock - peer.delay - INTERP_DELAY_MS, out)) {
         cars.show(id, out);
         g.remotes.show(id, out);
       }

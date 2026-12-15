@@ -59,7 +59,7 @@ export class LoopbackHub {
     }
   }
 
-  /** Moves the room's clock to `now` (ms) and delivers every message due by then, in the order they are due. */
+  /** Moves the hub's clock to `now` (ms) and delivers every message due by then, in the order they are due. */
   advance(now: number) {
     this.now = now;
     const due = this.queue.filter(p => p.due <= now).sort((a, b) => a.due - b.due || a.n - b.n);
