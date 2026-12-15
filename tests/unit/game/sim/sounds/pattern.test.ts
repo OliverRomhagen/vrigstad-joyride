@@ -10,10 +10,16 @@ const waveAt = ({ real, imag }: ReturnType<typeof patternHarmonics>, t: number) 
 };
 
 describe('patternHarmonics', () => {
-  it('holds each level for its step, about the pattern’s mean', () => {
-    const levels = [1, 0.2, 0.6, 0.4];
-    const h = patternHarmonics(levels);
-    for (const [j, level] of levels.entries()) expect(waveAt(h, (j + 0.5) / 4)).toBeCloseTo(level - 0.55, 1);
+  it('holds each level for its step, stretched to swing −1 to 1 as a sawtooth does, about its mean', () => {
+    // 0, 1, 0.5, 0.25 stretched to −1, 1, 0, −0.5, whose mean is −0.125
+    const h = patternHarmonics([0.2, 1, 0.6, 0.4]);
+    for (const [j, level] of [-1, 1, 0, -0.5].entries()) expect(waveAt(h, (j + 0.5) / 4)).toBeCloseTo(level + 0.125, 1);
+  });
+
+  it('is the same shape however gentle the pattern: its depth is the gain after it', () => {
+    const lumpy = patternHarmonics([0, 1, 0.5, 0.25]);
+    const gentle = patternHarmonics([0.9, 1, 0.95, 0.925]);
+    expect(gentle.imag[1]).toBeCloseTo(lumpy.imag[1], 5);
   });
 
   it('adds nothing at the step rate or its multiples: the firing rate stays the bangs’ own', () => {

@@ -105,6 +105,9 @@ export const SOUND = {
   ENGINE_EPA: 'engine-epa',
   ENGINE_TRAKTOR: 'engine-traktor',
   ENGINE_POLIS: 'engine-polis',
+  ENGINE_XC70: 'engine-xc70',
+  ENGINE_IMPALA: 'engine-impala',
+  ENGINE_MICRA: 'engine-micra',
   /** the squeal of the tyres of the car you drive */
   TYRES: 'tyres',
   /** the driver's door, opened and shut as you get in or out */
@@ -172,15 +175,105 @@ export const SOUNDS = {
   }),
   [SOUND.TOGGLE_ON]: press({ ...CLUNK, toneHz: 640, bendHz: -280, tickHz: 2300 }),
   [SOUND.TOGGLE_OFF]: press({ ...CLUNK, toneHz: 540, bendHz: 450, tickHz: 1900 }),
-  // The engines: one recipe (engine.ts), told apart by how fast they fire, how evenly, and how bright they get.
-  // First guesses from what each car is, to be tuned by ear. Lowered and darkened once, after a first listen found
-  // them sharp: growl before brightness.
-  // the B21, a slow-revving four: the version picked by ear from four try-outs, deep and with its pistons heard
+  // The engines: one recipe (engine.ts), one voice a model, each from the real engine the model has (#1415). The Volvo
+  // is the anchor, tuned by ear: the game plays a real firing rate at about 0.8 of itself at idle and 0.6 flat out,
+  // and every other voice is scaled the same way from its engine's real idle and redline. Firing rate is rpm × cylinders
+  // / 120. Researched from manufacturer data, workshop manuals and engine references; still to be tuned by ear.
+  // Volvo 240, B230F: a 2.3 eight-valve four, 1-3-4-2, idle ~800 and ~6000 rpm. Picked by ear from four try-outs, deep
+  // and with its pistons heard: the mellow, hollow redblock
   [SOUND.ENGINE_VOLVO]: engine({ idleHz: 21, topHz: 120, roughness: 0.24, brightHz: 800, boom: 1.7, pistons: 0.28 }),
-  [SOUND.ENGINE_SAAB]: engine({ idleHz: 26, topHz: 160, roughness: 0.1, brightHz: 1200 }), // a turbo: smoother, revs higher
-  [SOUND.ENGINE_EPA]: engine({ idleHz: 22, topHz: 85, roughness: 0.22, brightHz: 1100 }), // geared down to 30 km/h: it screams at walking pace
-  [SOUND.ENGINE_TRAKTOR]: engine({ idleHz: 16, topHz: 62, roughness: 0.32, brightHz: 850 }), // a slow diesel that lopes
-  [SOUND.ENGINE_POLIS]: engine({ idleHz: 27, topHz: 170, roughness: 0.07, brightHz: 1350 }), // new, even and sharp
+  // Saab 900 Turbo 16, B202: a 2.0 sixteen-valve four with a Garrett T3, idle ~850, fuel cut at 6200 rpm. It revs to
+  // about where the 240 does; the 16 valves' brighter top and the laggy T3's whistle following the pedal tell it apart
+  [SOUND.ENGINE_SAAB]: engine({
+    idleHz: 23,
+    topHz: 130,
+    roughness: 0.1,
+    brightHz: 1300,
+    boom: 1.2,
+    pistons: 0.14,
+    whistle: { fromHz: 1800, toHz: 4500, level: 0.06, spoolS: 0.8 },
+  }),
+  // Volvo XC70 P2, B5254T2 2.5T: a petrol inline five, 1-2-4-5-3 every 144°, a light-pressure TD04L, idle ~850 and
+  // ~6300 rpm. Its crank orders fall between the firing note's harmonics: the five's warble. Petrol was the likelier
+  // Swedish XC70 until 2007, when diesel took over
+  [SOUND.ENGINE_XC70]: engine({
+    idleHz: 28,
+    topHz: 155,
+    roughness: 0.08,
+    brightHz: 1100,
+    boom: 1.3,
+    pistons: 0.2,
+    cylinders: 5,
+    firing: [1, 0.8, 0.93, 0.74, 0.88],
+    whistle: { fromHz: 2000, toHz: 5000, level: 0.025, spoolS: 0.35 },
+  }),
+  // the police XC70, D5: a 2.4 diesel five, the engine the Swedish police most often specified, idle ~775, 5000 rpm,
+  // a variable-geometry turbo's soft whine. A dull exhaust, and a tick a firing, loudest idling and at light load
+  [SOUND.ENGINE_POLIS]: engine({
+    idleHz: 27,
+    topHz: 125,
+    roughness: 0.06,
+    brightHz: 800,
+    boom: 1.5,
+    pistons: 0.18,
+    cylinders: 5,
+    firing: [1, 0.82, 0.95, 0.78, 0.9],
+    clatter: { hz: 2200, idle: 1.2, onLoad: 0.32 },
+    whistle: { fromHz: 1500, toHz: 3500, level: 0.03, spoolS: 0.3 },
+  }),
+  // Chevrolet Impala 1970, the 350 small-block: a cross-plane V8, 1-8-4-3-6-5-7-2, the banks firing L R R L R L L R,
+  // idle ~650 and ~5000 rpm. With the far bank's pipe quieter, the uneven pulses each bank sends are its burble.
+  // Long pipes and a big silencer boom low; a single exhaust, little rasp
+  [SOUND.ENGINE_IMPALA]: engine({
+    idleHz: 32,
+    topHz: 200,
+    roughness: 0.08,
+    brightHz: 900,
+    boom: 2,
+    pistons: 0.22,
+    cylinders: 8,
+    firing: [1, 0.72, 0.72, 1, 0.72, 1, 1, 0.72],
+    boomHz: 95,
+  }),
+  // Nissan Micra K11, CG13DE: a 1.3 sixteen-valve aluminium four, idle ~750 and ~6500 rpm. Thin and buzzy, revving
+  // freely; a small single pipe, so a high, small boom
+  [SOUND.ENGINE_MICRA]: engine({
+    idleHz: 22,
+    topHz: 170,
+    roughness: 0.06,
+    brightHz: 1500,
+    boom: 0.8,
+    pistons: 0.08,
+    firing: [1, 0.95, 0.98, 0.93],
+    boomHz: 180,
+  }),
+  // Volvo Duett P210 as an EPA, B18: a 1.8 pushrod four, idle ~650; geared to 30 km/h it runs near 5500 rpm, so it
+  // screams at walking pace. Busy and tinny, with its valves ticking and a lumpy idle
+  [SOUND.ENGINE_EPA]: engine({
+    idleHz: 17,
+    topHz: 105,
+    roughness: 0.3,
+    brightHz: 1300,
+    boom: 1,
+    pistons: 0.22,
+    clatter: { hz: 2500, idle: 0.5, onLoad: 0.5 },
+  }),
+  // John Deere 6820, 6068T PowerTech: a 6.8 turbo-diesel inline six, 1-5-3-6-2-4 every 120°, 850 idle to a governed
+  // 2250 rpm. A six at 850 fires faster than a four idling, so it idles above a car; the governor keeps the pitch in a
+  // narrow band while it gets louder and gruffer. A hard clatter idling, and the turbo rising with the load
+  [SOUND.ENGINE_TRAKTOR]: engine({
+    idleHz: 30,
+    topHz: 78,
+    roughness: 0.12,
+    brightHz: 1600,
+    boom: 1,
+    pistons: 0.05,
+    cylinders: 6,
+    firing: [1, 0.97, 0.99, 0.96, 1, 0.98],
+    boomHz: 120,
+    clatter: { hz: 1800, idle: 1.4, onLoad: 0.8 },
+    whistle: { fromHz: 2500, toHz: 6000, level: 0.05, spoolS: 0.8 },
+  }),
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
   [SOUND.TYRES]: tyres,
   // getting into a car and out of it (car-doors.ts): the driver's door, the starter, and the engine switched off
@@ -239,7 +332,7 @@ export const STEP_SOUND: Readonly<Record<StepGround, SoundId>> = {
   [StepGround.WATER]: SOUND.STEP_WATER,
 };
 
-/** Each car type's engine. */
+/** Each car type's engine, for a car with no model of its own (the drawn stand-in body). */
 export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   volvo: SOUND.ENGINE_VOLVO,
   saab: SOUND.ENGINE_SAAB,
@@ -247,3 +340,20 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   traktor: SOUND.ENGINE_TRAKTOR,
   polis: SOUND.ENGINE_POLIS,
 };
+
+/** Each model's engine, by its id in the vehicle registry (src/game/render/vehicle-registry.ts). */
+const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
+  volvo240: SOUND.ENGINE_VOLVO,
+  saab900: SOUND.ENGINE_SAAB,
+  xc70: SOUND.ENGINE_XC70,
+  'xc70-police': SOUND.ENGINE_POLIS,
+  impala1970: SOUND.ENGINE_IMPALA,
+  'micra-k11': SOUND.ENGINE_MICRA,
+  'duett-epa': SOUND.ENGINE_EPA,
+  jd6820: SOUND.ENGINE_TRAKTOR,
+};
+
+/** The engine a car plays: its model's, or its type's when it has no model. */
+export const engineSoundFor = (car: { type: CarType; model: string | null }): SoundId =>
+  (car.model !== null && Object.hasOwn(ENGINE_BY_MODEL, car.model) ? ENGINE_BY_MODEL[car.model] : undefined) ??
+  ENGINE_BY_CAR[car.type];

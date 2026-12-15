@@ -56,9 +56,11 @@ const car = (
     x?: number;
     z?: number;
     h?: number;
+    model?: string | null;
   } = {},
 ) => ({
   type,
+  model: null as string | null,
   brk: false,
   wet: false,
   drift: 0,
@@ -441,5 +443,18 @@ describe('EngineSound', () => {
     engine.update(volvo, false);
     expect(last()[GAME_INPUT.REVS]).toBe(before);
     expect(last()[GAME_INPUT.OVERRUN]).toBe(0);
+  });
+
+  it('plays its model’s engine, and its type’s when it has no model', () => {
+    for (const [type, model, id] of [
+      ['volvo', 'impala1970', 'engine-impala'],
+      ['saab', 'xc70', 'engine-xc70'],
+      ['saab', 'micra-k11', 'engine-micra'],
+      ['saab', null, 'engine-saab'],
+    ] as const) {
+      const { player, start } = engineOf();
+      start(car(type, { model }));
+      expect(loops(player.started).map(v => v.id)).toEqual([id]);
+    }
   });
 });

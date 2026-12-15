@@ -9,17 +9,24 @@ export const PATTERN_STEPS_MAX = 16;
 /** the harmonics a pattern is built from: enough for steps that sound sharp, as the sawtooth it replaces did */
 const HARMONICS = 64;
 
-/** The cosine and sine terms of `levels` held in equal steps over one cycle, index 0 unused, as createPeriodicWave takes them. */
+/**
+ * The cosine and sine terms of `levels` held in equal steps over one cycle, index 0 unused, as createPeriodicWave takes
+ * them (with its normalising off). The pattern is its shape only: it is stretched to swing from −1 at its lowest level
+ * to 1 at its highest, as a sawtooth does, and how deep it is heard is the gain after it (an engine's `pistons`).
+ */
 export function patternHarmonics(levels: readonly number[]): { real: Float32Array; imag: Float32Array } {
   const n = levels.length;
-  const mean = levels.reduce((a, b) => a + b, 0) / n;
+  const low = Math.min(...levels);
+  const span = Math.max(...levels) - low;
+  const shaped = levels.map(v => (2 * (v - low)) / span - 1);
+  const mean = shaped.reduce((a, b) => a + b, 0) / n;
   const real = new Float32Array(HARMONICS + 1);
   const imag = new Float32Array(HARMONICS + 1);
   for (let k = 1; k <= HARMONICS; k++) {
     let a = 0;
     let b = 0;
     for (let j = 0; j < n; j++) {
-      const level = levels[j] - mean; // the wave swings about 0, as a sawtooth does
+      const level = shaped[j] - mean; // about 0, so the pattern adds no offset to the gain it moves
       const from = (2 * Math.PI * k * j) / n;
       const to = (2 * Math.PI * k * (j + 1)) / n;
       a += level * (Math.sin(to) - Math.sin(from));

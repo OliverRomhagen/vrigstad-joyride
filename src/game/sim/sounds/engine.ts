@@ -1,7 +1,7 @@
 // The engine family (docs/plans/audio.md, "Sound families" and "How the engine would work"): one recipe, tuned in the
 // sound studio's prototype, and the few things one car's engine differs from another's in. Plain data.
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT, PRIORITY } from './patch';
+import { BUS, definePatch, type Module, OUT, type Patch, PRIORITY, type Wire } from './patch';
 
 /** What tells one car's engine from another's: the rest of the sound is the same for all of them. */
 export interface EngineVoice {
@@ -17,7 +17,26 @@ export interface EngineVoice {
   boom?: number;
   /** how unlike each other the cylinders fire, 0 to 0.3: the pistons at work. 0.12 when left out */
   pistons?: number;
+  /** how many cylinders it has: 4 when left out. Sets the rumble under the firing note, which repeats each cam turn */
+  cylinders?: 4 | 5 | 6 | 8;
+  /**
+   * each firing's loudness over one cam turn (0 to 1, one a cylinder), in the order they fire: a cross-plane V8's
+   * banks, one louder than the other. Left out, a ramp: each cylinder a step louder than the last
+   */
+  firing?: readonly number[];
+  /** where the exhaust's boom rings (Hz): long pipes and a big silencer are low. 130 when left out */
+  boomHz?: number;
+  /**
+   * a sharp tick at each firing (a diesel's combustion knock, or an old pushrod engine's valves): its band (Hz), its
+   * level with the throttle lifted and with it down (a diesel knocks hardest idling, at light load)
+   */
+  clatter?: { hz: number; idle: number; onLoad: number };
+  /** a turbo's whistle: its pitch from idle to flat out (Hz), its level with the throttle down, and its spool (s) */
+  whistle?: { fromHz: number; toHz: number; level: number; spoolS: number };
 }
+
+/** A ramp over the cam turn, each cylinder a step louder than the last: what a sawtooth did for a four. */
+const rampFiring = (cylinders: number) => Array.from({ length: cylinders }, (_, i) => i / (cylinders - 1));
 
 /** how much of its own sound above the throttle's low-pass a full boost lets through, beside the rest */
 const BOOST_OPENS = 2;
@@ -41,8 +60,26 @@ const BOOST_OPENS = 2;
 // real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
 // a chorus does: in the head, not in a car.) The chest lifts a broad band around 150 Hz (about 80 to 280) with the
 // throttle: the lowest band a phone speaker still plays, above the sub, which a phone can't.
-export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons = 0.12 }: EngineVoice) =>
-  definePatch({
+// Not every engine is a four (#1415). A four-stroke fires each cylinder once every two turns of the crank, so a
+// cylinder count sets how the rumble under the firing note sits against it: the cylinders' own loudnesses repeat each
+// cam turn (1/cylinders of the firing rate), the sub and the lope at the crank's own speed (2/cylinders). A five's
+// crank orders fall between the firing note's harmonics and beat against them, its warble; a cross-plane V8's banks
+// fire L R R L R L L R, and with one bank's pipe louder than the other's that is its burble (its 1.5 order strongest).
+// A diesel's knock and a turbo's whistle are parts only the engines that have them carry.
+export const engine = ({
+  idleHz,
+  topHz,
+  roughness,
+  brightHz,
+  boom = 1.4,
+  pistons = 0.12,
+  cylinders = 4,
+  firing,
+  boomHz = 130,
+  clatter,
+  whistle,
+}: EngineVoice): Patch => {
+  const base = definePatch({
     modules: {
       revs: {
         kind: KIND.INPUT,
@@ -52,12 +89,12 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
         curve: CURVE.EXPONENTIAL_BELOW, // under idle as the starter turns it (START in revs.ts)
         smoothS: 0.08,
       },
-      // the lope beats at half the firing rate
+      // the lope beats once a turn of the crank: half the firing rate for a four
       'lope-rate': {
         kind: KIND.INPUT,
         input: GAME_INPUT.REVS,
-        toMin: idleHz / 2,
-        toMax: topHz / 2,
+        toMin: (idleHz * 2) / cylinders,
+        toMax: (topHz * 2) / cylinders,
         curve: CURVE.EXPONENTIAL_BELOW,
         smoothS: 0.08,
       },
@@ -160,11 +197,16 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       // twice over, ahead of the level the revs set: a gain goes no higher than 4
       'bang-lift': { kind: KIND.GAIN, gain: 2 },
       'fire-level': { kind: KIND.GAIN, gain: 0.8 },
-      // one ramp over four firings: each cylinder's own loudness
-      cylinders: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 0.25 },
+      // one cycle over a cam turn, a step a firing: each cylinder's own loudness
+      cylinders: {
+        kind: KIND.OSCILLATOR,
+        wave: WAVE.SAW,
+        ratio: 1 / cylinders,
+        pattern: firing ?? rampFiring(cylinders),
+      },
       'cylinders-depth': { kind: KIND.GAIN, gain: pistons },
       // a triangle: a square's hard edges under the tone were the most synthesizer-like thing in it
-      sub: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, ratio: 0.5 },
+      sub: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, ratio: 2 / cylinders },
       'sub-level': { kind: KIND.GAIN, gain: 0.12 },
       body: { kind: KIND.GAIN, gain: 1 },
       // the bangs all push one way, which a speaker can't play and the cylinders' unevenness would turn into a thump
@@ -186,7 +228,7 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       grit: { kind: KIND.SHAPER, drive: 0.3 },
       'grit-level': { kind: KIND.GAIN, gain: 0 },
       // broad (q 1.4): a narrow one is a note of its own, a broad one colours whatever harmonics pass through it
-      boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 130, q: 1.4 },
+      boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: boomHz, q: 1.4 },
       'boom-level': { kind: KIND.GAIN, gain: boom },
       // the block: iron ringing an octave above the boom
       block: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 300, q: 2 },
@@ -463,3 +505,64 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
       priority: PRIORITY.OWN_ACTION,
     },
   });
+  // the parts only some engines have, added to the rest: an engine without them makes none of their nodes
+  const parts: Record<string, Module> = {
+    ...(clatter && {
+      // white noise in the knock's band, let through only on each bang: a tick a firing
+      knock: { kind: KIND.NOISE, colour: NOISE.WHITE },
+      'knock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: clatter.hz, q: 2 },
+      'knock-chop': { kind: KIND.GAIN, gain: 0 },
+      'knock-level': { kind: KIND.GAIN, gain: 0 },
+      'throttle-knock': {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.THROTTLE,
+        toMin: clatter.idle,
+        toMax: clatter.onLoad,
+        curve: CURVE.LINEAR,
+        smoothS: 0.1,
+      },
+    }),
+    ...(whistle && {
+      // the turbo spools up behind the revs, and is heard as the throttle opens
+      'whistle-pitch': {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.REVS,
+        toMin: whistle.fromHz,
+        toMax: whistle.toHz,
+        curve: CURVE.EXPONENTIAL,
+        smoothS: whistle.spoolS,
+      },
+      'whistle-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE },
+      'whistle-level': { kind: KIND.GAIN, gain: 0 },
+      'throttle-whistle': {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.THROTTLE,
+        toMin: 0,
+        toMax: whistle.level,
+        curve: CURVE.LINEAR,
+        smoothS: whistle.spoolS,
+      },
+    }),
+  };
+  const partWires: Wire<string>[] = [
+    ...(clatter
+      ? [
+          { from: 'knock', to: 'knock-band' },
+          { from: 'knock-band', to: 'knock-chop' },
+          { from: 'fire-depth', to: 'knock-chop', knob: KNOB.GAIN },
+          { from: 'knock-chop', to: 'knock-level' },
+          { from: 'throttle-knock', to: 'knock-level', knob: KNOB.GAIN },
+          { from: 'knock-level', to: 'master' },
+        ]
+      : []),
+    ...(whistle
+      ? [
+          { from: 'whistle-pitch', to: 'whistle-tone', knob: KNOB.FREQUENCY_HZ },
+          { from: 'whistle-tone', to: 'whistle-level' },
+          { from: 'throttle-whistle', to: 'whistle-level', knob: KNOB.GAIN },
+          { from: 'whistle-level', to: 'master' },
+        ]
+      : []),
+  ];
+  return { ...base, modules: { ...base.modules, ...parts }, wires: [...base.wires, ...partWires] };
+};

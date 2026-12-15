@@ -6,7 +6,7 @@
 import { type Car, TURBO_S } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { ENGINE_BY_CAR, SOUND } from '#game/sim/sounds/library';
+import { engineSoundFor, SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
 import {
   BOOST_PHASE,
@@ -64,6 +64,7 @@ const ENGINE_UP_M = 0.7;
 type EngineCar = Pick<
   Car,
   | 'type'
+  | 'model'
   | 'v'
   | 'thr'
   | 'brk'
@@ -195,7 +196,7 @@ export class EngineSound {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
     } else if (--this.retryIn <= 0) {
-      this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares, at);
+      this.voice = this.player.play(engineSoundFor(running), shares, at);
       this.retryIn = RETRY_FRAMES;
     }
   }

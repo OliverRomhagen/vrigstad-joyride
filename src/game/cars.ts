@@ -131,6 +131,8 @@ export type CarMode = (typeof CarMode)[keyof typeof CarMode];
 /** A car. `h` is where its nose points and `vh` its line of travel (rad, 0 is north; they differ in a slide), `v` its speed along `vh` (m/s). */
 export interface Car extends Point {
   type: CarType;
+  /** which model it is (render/vehicle-registry.ts), or null for the drawn stand-in body: its engine's sound (#1415) */
+  model: string | null;
   T: VehicleSpec;
   h: number;
   vh: number;
@@ -176,9 +178,11 @@ export function newCar(
   mode: CarMode,
   T: VehicleSpec,
   color: string,
+  model: string | null = null,
 ): Car {
   return {
     type,
+    model,
     T,
     x,
     z,
