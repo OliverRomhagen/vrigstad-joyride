@@ -45,8 +45,6 @@ export interface CaptureHookDeps {
   commands: unknown;
   /** the pedestrians (crowd.npcs), for a shot that stages one */
   crowd: unknown;
-  /** where the street furniture stands, with the silage bales, as placeFurniture laid them out */
-  furniture: unknown;
   /** the Rapier lab once it has loaded (the bales and bins are knocked about by it), or null before */
   rapier: unknown;
   /** refreshes what the game places round the camera (the toon style's window frames, #413) once the rig has moved it */

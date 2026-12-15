@@ -10,7 +10,7 @@ const shots = require('./shots');
   fs.mkdirSync(WORK, { recursive: true });
   const file = await buildCaptureCopy(); // once: every shot opens the same build
   const meta = fs.existsSync(metaFile) ? JSON.parse(fs.readFileSync(metaFile, 'utf8')) : {};
-  for (const s of shots) {
+  for (const s of want.length ? [...shots, ...shots.spare] : shots) {
     if (want.length && !want.some(w => s.name.startsWith(w))) continue;
     const dir = path.join(WORK, 'frames', s.name);
     fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
