@@ -6,8 +6,12 @@
 
 /** the most steps a pattern has: a V8's eight firings, and room for a V12 */
 export const PATTERN_STEPS_MAX = 16;
-/** the harmonics a pattern is built from: enough for steps that sound sharp, as the sawtooth it replaces did */
-const HARMONICS = 64;
+/**
+ * the harmonics a pattern is built from, as many a step: twice the step count, tapered (Lanczos), so the levels glide
+ * from one firing to the next. Held in hard steps (64 harmonics), each step's jump moved the engine's level in a click,
+ * heard as a digital crackle at every firing
+ */
+const HARMONICS_PER_STEP = 2;
 
 /**
  * The cosine and sine terms of `levels` held in equal steps over one cycle, index 0 unused, as createPeriodicWave takes
@@ -20,9 +24,10 @@ export function patternHarmonics(levels: readonly number[]): { real: Float32Arra
   const span = Math.max(...levels) - low;
   const shaped = levels.map(v => (2 * (v - low)) / span - 1);
   const mean = shaped.reduce((a, b) => a + b, 0) / n;
-  const real = new Float32Array(HARMONICS + 1);
-  const imag = new Float32Array(HARMONICS + 1);
-  for (let k = 1; k <= HARMONICS; k++) {
+  const harmonics = HARMONICS_PER_STEP * n;
+  const real = new Float32Array(harmonics + 1);
+  const imag = new Float32Array(harmonics + 1);
+  for (let k = 1; k <= harmonics; k++) {
     let a = 0;
     let b = 0;
     for (let j = 0; j < n; j++) {
@@ -32,8 +37,11 @@ export function patternHarmonics(levels: readonly number[]): { real: Float32Arra
       a += level * (Math.sin(to) - Math.sin(from));
       b += level * (Math.cos(from) - Math.cos(to));
     }
-    real[k] = a / (Math.PI * k);
-    imag[k] = b / (Math.PI * k);
+    // the taper: each harmonic by sinc(k / (harmonics + 1)), which takes the ringing out of a cut-off series
+    const x = (Math.PI * k) / (harmonics + 1);
+    const taper = Math.sin(x) / x;
+    real[k] = (taper * a) / (Math.PI * k);
+    imag[k] = (taper * b) / (Math.PI * k);
   }
   return { real, imag };
 }

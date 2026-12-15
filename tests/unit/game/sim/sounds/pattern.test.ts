@@ -24,7 +24,7 @@ describe('patternHarmonics', () => {
 
   it('adds nothing at the step rate or its multiples: the firing rate stays the bangs’ own', () => {
     const h = patternHarmonics([1, 0, 0, 1, 0, 1, 1, 0]); // a cross-plane V8's banks
-    for (const k of [8, 16, 24]) {
+    for (const k of [8, 16]) {
       expect(h.real[k]).toBeCloseTo(0, 6);
       expect(h.imag[k]).toBeCloseTo(0, 6);
     }

@@ -22,18 +22,28 @@ export interface EngineVoice {
   /**
    * the shape of each firing's loudness over one cam turn (one a cylinder, in the order they fire): a cross-plane V8's
    * banks, one louder than the other. Only its shape counts, stretched to its full swing; how deep it is heard is
-   * `pistons`. Left out, a ramp: each cylinder a step louder than the last
+   * `pistons`. Left out, a sawtooth: each cylinder a little louder than the last
    */
   firing?: readonly number[];
   /** where the exhaust's boom rings (Hz): long pipes and a big silencer are low. 130 when left out */
   boomHz?: number;
   /**
+   * the exhaust pipe's ring (s), the block's iron (Hz) and the rasp's band (Hz): each car's own, so two engines heard
+   * at once don't ring one shared formant and beat against it. 0.009, 300 and 620 when left out (the Volvo)
+   */
+  pipeS?: number;
+  blockHz?: number;
+  raspHz?: number;
+  /**
    * a sharp tick at each firing (a diesel's combustion knock, or an old pushrod engine's valves): its band (Hz), its
    * level with the throttle lifted and with it down (a diesel knocks hardest idling, at light load)
    */
   clatter?: { hz: number; idle: number; onLoad: number };
-  /** a turbo's whistle: its pitch from idle to flat out (Hz), its level with the throttle down, and its spool (s) */
-  whistle?: { fromHz: number; toHz: number; level: number; spoolS: number };
+  /**
+   * another car's engine heard as it passes (#1181), not the one you drive: darker (air and distance take the top),
+   * no grit (it means nothing to you), 6 dB under yours from nearer, on a road rush from its speed
+   */
+  passing?: boolean;
 }
 
 /**
@@ -43,11 +53,8 @@ export interface EngineVoice {
  */
 const evenAt = (hz: number) => Math.min(3, Math.max(0.8, 3 * (1.1 / 3) ** (Math.log(hz / 21) / Math.log(120 / 21))));
 
-/** A ramp over the cam turn, each cylinder a step louder than the last: what a sawtooth did for a four. */
-const rampFiring = (cylinders: number) => Array.from({ length: cylinders }, (_, i) => i / (cylinders - 1));
-
 /** how much of its own sound above the throttle's low-pass a full boost lets through, beside the rest */
-const BOOST_OPENS = 2;
+const BOOST_OPENS = 1.5;
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
 // 200 Hz. Each firing is one short bang, not a wave: a ramp at the firing rate raised to its eighth power is next to
@@ -57,12 +64,10 @@ const BOOST_OPENS = 2;
 // rasp, and a short delay feeding back on itself for the pipe. They stay where they are while the revs climb, so the
 // harmonics sweep through them, as a voice's do. (Sawtooth waves did the tone at first: a synthesizer with an engine's
 // rhythm.) A slow uneven pulse at half the firing rate is the lope, and damage deepens it into a misfire.
-// No two firings are alike: slow noise nudges the pitch by about half a hertz (2 % at idle, next to nothing flat out,
-// as a real engine settles at high revs) and the loudness by a few percent, and faster noise varies each chuff. Grit
-// comes in with the throttle, for the bite under load. Lifting off at high revs crackles: noise let through in short
-// random bursts, about ten a second, by the eighth power of a low rumble (only its rare peaks stand above nothing),
-// while the overrun input is up and the revs high, and played down the pipe. Overrun is the throttle lifted, except
-// at a drift's step up, where it pops while the engine still half pulls (OVERRUN in kinds.ts).
+// No two firings are alike: slow noise nudges the pitch by up to a hertz (3 % at idle, next to nothing flat out, as a
+// real engine settles at high revs) and the loudness by a few percent, and faster noise varies each firing's loudness
+// and each chuff, and each firing lands a touch early or late. Grit comes in with the throttle, for the bite under load.
+// There are no pops on a lift-off: random bursts of noise down the pipe were heard as digital distortion (#1416).
 // The pistons are heard because no two cylinders fire alike: a ramp a quarter as fast as the firing gives each of
 // the four its own loudness, the same four again every two turns of the crank, which is the half-order rumble of a
 // real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
@@ -73,7 +78,8 @@ const BOOST_OPENS = 2;
 // cam turn (1/cylinders of the firing rate), the sub and the lope at the crank's own speed (2/cylinders). A five's
 // crank orders fall between the firing note's harmonics and beat against them, its warble; a cross-plane V8's banks
 // fire L R R L R L L R, and with one bank's pipe louder than the other's that is its burble (its 1.5 order strongest).
-// A diesel's knock and a turbo's whistle are parts only the engines that have them carry.
+// A diesel's knock is a part only the engines that have it carry. (A turbo's whistle as a sine was tried and heard as
+// a beep over the engine: a turbo is told by its smoother, brighter top instead.)
 export const engine = ({
   idleHz,
   topHz,
@@ -84,8 +90,11 @@ export const engine = ({
   cylinders = 4,
   firing,
   boomHz = 130,
+  pipeS = 0.009,
+  blockHz = 300,
+  raspHz = 620,
   clatter,
-  whistle,
+  passing = false,
 }: EngineVoice): Patch => {
   const base = definePatch({
     modules: {
@@ -101,7 +110,7 @@ export const engine = ({
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
         toMin: 450,
-        toMax: brightHz,
+        toMax: passing ? Math.max(600, brightHz * 0.55) : brightHz,
         curve: CURVE.LINEAR,
         smoothS: 0.05,
       },
@@ -114,7 +123,8 @@ export const engine = ({
         toMin: 0,
         toMax: BOOST_OPENS,
         curve: CURVE.LINEAR,
-        smoothS: 0.1,
+        // over a third of a second: at a tenth it was heard as a sudden jump in level
+        smoothS: 0.35,
       },
       'boost-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: brightHz * 1.4, q: 0.7 },
       'boost-level': { kind: KIND.GAIN, gain: 0 },
@@ -129,13 +139,22 @@ export const engine = ({
       'throttle-noise': {
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
-        toMin: 0.05,
-        toMax: 0.35,
+        // a swell of combustion with each firing, not a burst: chopped harder, mid-band noise is a mower's
+        toMin: 0.04,
+        toMax: passing ? 0.1 : 0.2,
         curve: CURVE.LINEAR,
         smoothS: 0.05,
       },
       // the wind with speed: under the engine, felt more than heard, as in a playtest it was a whoosh on top of it
-      speed: { kind: KIND.INPUT, input: GAME_INPUT.SPEED, toMin: 0, toMax: 0.085, curve: CURVE.LINEAR, smoothS: 0.2 },
+      // a passing car rolls on its tyres' road rush, the engine under it
+      speed: {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.SPEED,
+        toMin: 0,
+        toMax: passing ? 0.2 : 0.085,
+        curve: CURVE.LINEAR,
+        smoothS: 0.2,
+      },
       damage: {
         kind: KIND.INPUT,
         input: GAME_INPUT.DAMAGE,
@@ -156,28 +175,9 @@ export const engine = ({
         kind: KIND.INPUT,
         input: GAME_INPUT.THROTTLE,
         toMin: 0,
-        toMax: 0.3,
+        toMax: passing ? 0 : 0.25,
         curve: CURVE.LINEAR,
         smoothS: 0.08,
-      },
-      // the crackle's two gates: open with the throttle lifted (its own input, so a drift's step can pop while the
-      // engine still pulls), and with the revs up
-      lift: {
-        kind: KIND.INPUT,
-        input: GAME_INPUT.OVERRUN,
-        toMin: 0.01,
-        toMax: 1,
-        curve: CURVE.EXPONENTIAL,
-        smoothS: 0.15,
-      },
-      // from middling revs a little, as these old cars pop on a lift; a drift sits at 0.5 to 1 (#1186)
-      'overrun-revs': {
-        kind: KIND.INPUT,
-        input: GAME_INPUT.REVS,
-        toMin: 0.06,
-        toMax: 1,
-        curve: CURVE.EXPONENTIAL,
-        smoothS: 0.1,
       },
       // separate thuds carry far less than the tone they run together into, so the bangs are louder the slower they come
       even: {
@@ -190,30 +190,45 @@ export const engine = ({
       },
       jitter: { kind: KIND.NOISE, colour: NOISE.PINK },
       'jitter-slow': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
-      'jitter-hz': { kind: KIND.GAIN, gain: 2.5 },
+      'jitter-hz': { kind: KIND.GAIN, gain: 4 },
       'jitter-swell': { kind: KIND.GAIN, gain: 0.375 },
       'jitter-fast': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 80, q: 0.71 },
-      'fire-jitter': { kind: KIND.GAIN, gain: 1 },
+      // each firing a touch early or late too, about half a percent of the firing rate at any revs, so the harmonics
+      // aren't a perfect comb: the fast jitter scaled by the revs, then onto every pitch kept in step with the firing
+      'timing-by-revs': {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.REVS,
+        toMin: Math.min(4, 0.03 * idleHz),
+        toMax: Math.min(4, 0.03 * topHz),
+        curve: CURVE.EXPONENTIAL_BELOW,
+        smoothS: 0.08,
+      },
+      'timing-jitter': { kind: KIND.GAIN, gain: 0 },
+      'fire-jitter': { kind: KIND.GAIN, gain: 0.4 },
+      // each firing a little louder or softer than the last, at random: every firing alike, an engine is heard as a
+      // synthesizer's unison, however rough its lope
+      'firing-swell': { kind: KIND.GAIN, gain: 0.7 },
       // one turn of the ramp is one firing
-      ramp: { kind: KIND.OSCILLATOR, wave: WAVE.SAW },
+      // a triangle at half the firing rate: its two corners a cycle are the firings, where the eighth power below makes
+      // the bangs. A sawtooth's reset passed through 0 in a sample in the middle of every bang, a click a firing,
+      // heard as digital crackle
+      ramp: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, ratio: 0.5 },
       // a gain fed its own signal into its gain squares it; three times is the eighth power: the bang
       'bang-sq': { kind: KIND.GAIN, gain: 0 },
       'bang-fourth': { kind: KIND.GAIN, gain: 0 },
       bang: { kind: KIND.GAIN, gain: 0 },
-      // twice over, ahead of the level the revs set: a gain goes no higher than 4
-      'bang-lift': { kind: KIND.GAIN, gain: 2 },
+      // ahead of the level the revs set. 0.6, where the sawtooth's bang had 2: its reset's dropout in the middle of every
+      // bang lost about 11 dB, which the triangle's clean corner doesn't, so the engine keeps the level it was tuned at
+      'bang-lift': { kind: KIND.GAIN, gain: 0.6 },
       'fire-level': { kind: KIND.GAIN, gain: 0.8 },
       // one cycle over a cam turn, a step a firing: each cylinder's own loudness
-      cylinders: {
-        kind: KIND.OSCILLATOR,
-        wave: WAVE.SAW,
-        ratio: 1 / cylinders,
-        pattern: firing ?? rampFiring(cylinders),
-      },
+      // left without a firing pattern, the sawtooth the Volvo was tuned by ear on
+      cylinders: { kind: KIND.OSCILLATOR, wave: WAVE.SAW, ratio: 1 / cylinders, ...(firing && { pattern: firing }) },
       'cylinders-depth': { kind: KIND.GAIN, gain: pistons },
       // a triangle: a square's hard edges under the tone were the most synthesizer-like thing in it
       sub: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, ratio: 2 / cylinders },
-      'sub-level': { kind: KIND.GAIN, gain: 0.12 },
+      // half what it was: a clean tone at the crank's speed, below hearing idling, only taking headroom
+      'sub-level': { kind: KIND.GAIN, gain: 0.06 },
       body: { kind: KIND.GAIN, gain: 1 },
       // the bangs all push one way, which a speaker can't play and the cylinders' unevenness would turn into a thump
       level: { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 20, q: 0.71 },
@@ -221,7 +236,7 @@ export const engine = ({
       // damage, which is at least the engine's own roughness
       // once a turn of the crank (half the firing rate for a four), on the firing's own pitch and jitter, so it stays in
       // step with the bangs
-      lope: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, ratio: 2 / cylinders },
+      lope: { kind: KIND.OSCILLATOR, wave: WAVE.TRIANGLE, ratio: 2 / cylinders },
       'lope-depth': { kind: KIND.GAIN, gain: 0 },
       // no peak of its own at the cutoff (q 0.71): with one, flat out, it rang near 1000 Hz whatever the revs, an
       // electric shaver over the engine
@@ -232,44 +247,31 @@ export const engine = ({
       'chest-level': { kind: KIND.GAIN, gain: 0 },
       // 9 ms: its ring is at 111 Hz and its multiples, clear of the boom. On the boom's own note the two made one hum
       // that held half the level at mid revs and never moved with them
-      pipe: { kind: KIND.DELAY, timeS: 0.009, feedback: 0.3, mix: 0.35 },
-      grit: { kind: KIND.SHAPER, drive: 0.3 },
+      // fed back gently: at 0.3 and 0.35 its comb was a second, fixed pitch under every engine
+      pipe: { kind: KIND.DELAY, timeS: pipeS, feedback: 0.15, mix: 0.25 },
+      // a gentle rounding, the bite under load as warmth: at drive 0.3 it squared the engine into a fuzz on top
+      // the body peaks several times ±1, which the shaper holds at its ends: brought within its curve first, so it rounds
+      'grit-in': { kind: KIND.GAIN, gain: 0.2 },
+      grit: { kind: KIND.SHAPER, drive: 0.06 },
       'grit-level': { kind: KIND.GAIN, gain: 0 },
       // broad (q 1.4): a narrow one is a note of its own, a broad one colours whatever harmonics pass through it
       boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: boomHz, q: 1.4 },
       'boom-level': { kind: KIND.GAIN, gain: boom },
       // the block: iron ringing an octave above the boom
-      block: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 300, q: 2 },
+      block: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: blockHz, q: 2 },
       'block-level': { kind: KIND.GAIN, gain: 0.3 },
-      rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 620, q: 1.5 },
-      'rasp-level': { kind: KIND.GAIN, gain: 0.15 },
+      rasp: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: raspHz, q: 1.5 },
+      'rasp-level': { kind: KIND.GAIN, gain: passing ? 0.075 : 0.15 },
       crank: { kind: KIND.NOISE, colour: NOISE.PINK },
-      'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 450, q: 1.5 },
+      'crank-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 350, q: 0.8 },
       // shut but for a leak: each bang opens it, so the combustion is a burst a firing
-      chop: { kind: KIND.GAIN, gain: 0.05 },
+      chop: { kind: KIND.GAIN, gain: 0.2 },
       'fire-depth': { kind: KIND.GAIN, gain: 1 },
       'crank-level': { kind: KIND.GAIN, gain: 0 },
       air: { kind: KIND.NOISE, colour: NOISE.PINK },
       // wind and tyres are a low rush: around 900 Hz it was a hiss on top of the engine
       'air-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 300, q: 0.6 },
       'air-level': { kind: KIND.GAIN, gain: 0 },
-      pops: { kind: KIND.NOISE, colour: NOISE.WHITE },
-      // a pop from the exhaust, not paper crumpling by your ear: low and narrow enough to have a body (Hz)
-      'pop-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 650, q: 1.6 },
-      'pop-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
-      'pop-clock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 60, q: 0.7 },
-      'pop-drive': { kind: KIND.GAIN, gain: 3 },
-      // a shaper at drive 0 is a hard clip at ±1: it caps the powers below at 1, so a rare loud peak can't open the gate
-      // to hundreds of times
-      'pop-clip': { kind: KIND.SHAPER, drive: 0 },
-      // a gain fed its own signal into its gain squares it; three times is the eighth power
-      'pop-sq': { kind: KIND.GAIN, gain: 0 },
-      'pop-fourth': { kind: KIND.GAIN, gain: 0 },
-      'pop-peaks': { kind: KIND.GAIN, gain: 0 },
-      'pop-gate': { kind: KIND.GAIN, gain: 0 },
-      overrun: { kind: KIND.GAIN, gain: 0 },
-      'overrun-high': { kind: KIND.GAIN, gain: 0 },
-      'crackle-level': { kind: KIND.GAIN, gain: 1 },
       // The starter motor, while the key is turned: built on the engine's own firing ramp, so each compression it
       // labours against is one of the engine's own, in step. A grind that never stops (the motor keeps turning between
       // compressions) and a body felt through the floor. A tone of its own, whose pitch and level never moved, was
@@ -328,10 +330,18 @@ export const engine = ({
       // the cylinders' pattern on the firing's jitter too: unlocked, it drifts off the bangs within seconds, and a V8's
       // bank rhythm averages into another, weaker one
       { from: 'jitter-hz', to: 'cylinders', knob: KNOB.FREQUENCY_HZ },
+      { from: 'jitter-fast', to: 'timing-jitter' },
+      { from: 'timing-by-revs', to: 'timing-jitter', knob: KNOB.GAIN },
+      { from: 'timing-jitter', to: 'ramp', knob: KNOB.FREQUENCY_HZ },
+      { from: 'timing-jitter', to: 'sub', knob: KNOB.FREQUENCY_HZ },
+      { from: 'timing-jitter', to: 'lope', knob: KNOB.FREQUENCY_HZ },
+      { from: 'timing-jitter', to: 'cylinders', knob: KNOB.FREQUENCY_HZ },
       { from: 'jitter-slow', to: 'jitter-swell' },
       { from: 'jitter-swell', to: 'body', knob: KNOB.GAIN },
       { from: 'jitter', to: 'jitter-fast' },
       { from: 'jitter-fast', to: 'fire-jitter' },
+      { from: 'jitter-fast', to: 'firing-swell' },
+      { from: 'firing-swell', to: 'body', knob: KNOB.GAIN },
       { from: 'fire-jitter', to: 'chop', knob: KNOB.GAIN },
       { from: 'body', to: 'level' },
       { from: 'level', to: 'load' },
@@ -357,8 +367,9 @@ export const engine = ({
       { from: 'pipe', to: 'rasp' },
       { from: 'rasp', to: 'rasp-level' },
       { from: 'rasp-level', to: 'master' },
-      // grit on the engine's body only, before the pipe: a shaper lifts quiet sounds, so the crackle stays out of it
-      { from: 'pull', to: 'grit' },
+      // grit on the engine's body only, before the pipe: a shaper lifts quiet sounds
+      { from: 'pull', to: 'grit-in' },
+      { from: 'grit-in', to: 'grit' },
       { from: 'grit', to: 'grit-level' },
       { from: 'throttle-grit', to: 'grit-level', knob: KNOB.GAIN },
       { from: 'grit-level', to: 'pipe' },
@@ -372,24 +383,6 @@ export const engine = ({
       { from: 'air-band', to: 'air-level' },
       { from: 'speed', to: 'air-level', knob: KNOB.GAIN },
       { from: 'air-level', to: 'master' },
-      { from: 'pops', to: 'pop-band' },
-      { from: 'pop-band', to: 'pop-gate' },
-      { from: 'pop-clock', to: 'pop-clock-band' },
-      { from: 'pop-clock-band', to: 'pop-drive' },
-      { from: 'pop-drive', to: 'pop-clip' },
-      { from: 'pop-clip', to: 'pop-sq' },
-      { from: 'pop-clip', to: 'pop-sq', knob: KNOB.GAIN },
-      { from: 'pop-sq', to: 'pop-fourth' },
-      { from: 'pop-sq', to: 'pop-fourth', knob: KNOB.GAIN },
-      { from: 'pop-fourth', to: 'pop-peaks' },
-      { from: 'pop-fourth', to: 'pop-peaks', knob: KNOB.GAIN },
-      { from: 'pop-peaks', to: 'pop-gate', knob: KNOB.GAIN },
-      { from: 'pop-gate', to: 'overrun' },
-      { from: 'lift', to: 'overrun', knob: KNOB.GAIN },
-      { from: 'overrun', to: 'overrun-high' },
-      { from: 'overrun-revs', to: 'overrun-high', knob: KNOB.GAIN },
-      { from: 'overrun-high', to: 'crackle-level' },
-      { from: 'crackle-level', to: 'pipe' },
       { from: 'ramp', to: 'starter-load' },
       { from: 'ramp', to: 'starter-load', knob: KNOB.GAIN },
       { from: 'crank', to: 'grind-band' },
@@ -496,12 +489,6 @@ export const engine = ({
           { module: 'throttle-chest', knob: KNOB.TO_MAX, from: 0, to: 0.9 },
         ],
       },
-      {
-        label: 'crackle',
-        group: 'Exhaust',
-        help: 'the pops when you lift off at high revs',
-        targets: [{ module: 'crackle-level', knob: KNOB.GAIN, from: 0, to: 4 }],
-      },
     ],
     // above the menus and the ambience, under the siren: with the voices full, the car you drive is among the last to go
     // -12 dB: flat out it averages about a tenth of full level, a bed under everything else and not the whole mix
@@ -509,9 +496,10 @@ export const engine = ({
     // zoom out; 150 m is where another car's engine would be stopped
     mix: {
       bus: BUS.ENGINE,
-      gainDb: -12,
+      // -15: -12 was a little loud against everything else; another car 6 dB under that
+      gainDb: passing ? -21 : -15,
       positional: true,
-      referenceM: 12,
+      referenceM: passing ? 6 : 12,
       maxM: 150,
       maxVoices: 1,
       priority: PRIORITY.OWN_ACTION,
@@ -521,9 +509,10 @@ export const engine = ({
   const parts: Record<string, Module> = {
     ...(clatter && {
       // white noise in the knock's band, let through only on each bang: a tick a firing
-      // pink and broad: a knock with a body, where narrow white noise is a "tsk"
+      // a tight band let through for a moment each firing: a metallic tick inside the engine. Broad pink noise, opened
+      // wider, was heard as a "paper fart" on top of it
       knock: { kind: KIND.NOISE, colour: NOISE.PINK },
-      'knock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: clatter.hz, q: 0.9 },
+      'knock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: clatter.hz, q: 2.5 },
       'knock-chop': { kind: KIND.GAIN, gain: 0 },
       'knock-level': { kind: KIND.GAIN, gain: 0 },
       'throttle-knock': {
@@ -535,46 +524,17 @@ export const engine = ({
         smoothS: 0.1,
       },
     }),
-    ...(whistle && {
-      // the turbo spools up behind the revs, and is heard as the throttle opens
-      'whistle-pitch': {
-        kind: KIND.INPUT,
-        input: GAME_INPUT.REVS,
-        toMin: whistle.fromHz,
-        toMax: whistle.toHz,
-        curve: CURVE.EXPONENTIAL,
-        smoothS: whistle.spoolS,
-      },
-      'whistle-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE },
-      'whistle-level': { kind: KIND.GAIN, gain: 0 },
-      'throttle-whistle': {
-        kind: KIND.INPUT,
-        input: GAME_INPUT.THROTTLE,
-        toMin: 0,
-        toMax: whistle.level,
-        curve: CURVE.LINEAR,
-        smoothS: whistle.spoolS,
-      },
-    }),
   };
   const partWires: Wire<string>[] = [
     ...(clatter
       ? [
           { from: 'knock', to: 'knock-band' },
           { from: 'knock-band', to: 'knock-chop' },
-          // opened by the ramp's fourth power, wider than the bang's eighth: about 6 ms idling
-          { from: 'bang-fourth', to: 'knock-chop', knob: KNOB.GAIN },
+          // opened only by the bang itself, about 3 ms idling
+          { from: 'fire-depth', to: 'knock-chop', knob: KNOB.GAIN },
           { from: 'knock-chop', to: 'knock-level' },
           { from: 'throttle-knock', to: 'knock-level', knob: KNOB.GAIN },
           { from: 'knock-level', to: 'master' },
-        ]
-      : []),
-    ...(whistle
-      ? [
-          { from: 'whistle-pitch', to: 'whistle-tone', knob: KNOB.FREQUENCY_HZ },
-          { from: 'whistle-tone', to: 'whistle-level' },
-          { from: 'throttle-whistle', to: 'whistle-level', knob: KNOB.GAIN },
-          { from: 'whistle-level', to: 'master' },
         ]
       : []),
   ];
