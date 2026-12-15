@@ -1,7 +1,7 @@
 // Car lights (#304): what each of a car's lamp groups shows, from what the car is doing. Plain data and functions;
 // src/game/render/vehicle-visuals.ts turns a LampState into lit or unlit lamp materials.
-import { clamp } from '../world/math';
-import { sunAt } from '../world/sun';
+import { clamp } from '#world/math';
+import { sunAt } from '#world/sun';
 import { type Car, CarMode } from './cars';
 import { type DayClock, SEASON_DAY } from './day-cycle';
 import { wrecked } from './health';
