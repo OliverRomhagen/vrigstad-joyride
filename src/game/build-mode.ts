@@ -241,6 +241,7 @@ export class BuildMode {
   private wheel(e: WheelEvent) {
     if (!this.active) return;
     e.preventDefault();
+    e.stopImmediatePropagation(); // the game's own wheel zoom on the canvas must not run under the editor
     // with a bench, lamp or bin picked, the wheel turns it, a notch about 8°; otherwise it zooms the camera
     const s = this.selectedFurniture;
     if (s) {
@@ -314,6 +315,13 @@ export class BuildMode {
     }
     const kind = KINDS[choice] ?? KINDS.house;
     const at: [number, number] = [snap(g.x), snap(g.z)];
+    const { buildings, keys } = this.d.pickable();
+    const here = keys.indexOf(pointKey(at));
+    if (here >= 0) {
+      // a house is already at this spot (a second Add without moving): select it, an add with the same key matches nothing
+      this.select({ index: here, key: keys[here], building: buildings[here] });
+      return;
+    }
     const edit: BuildingEdit = { op: 'add', at, ...kind, colour: undefined, note: 'builder add' };
     this.pending = mergePendingEdit(this.pending, edit);
     this.housesDirty();

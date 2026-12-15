@@ -647,7 +647,7 @@ function buildingsChanged(pending: readonly BuildingEdit[]) {
 }
 // the build mode (#779): `build` opens it; the panel is in index.html
 // the build mode is a screen (the world stops, the cursor is free, the console closes); its keys are its own (build-mode.ts)
-panels.register({ id: PanelId.BUILD, kind: PanelKind.SCREEN, needsCursor: true, takeKey: () => false, close: () => buildMode.toggle(false) });
+panels.register({ id: PanelId.BUILD, kind: PanelKind.SCREEN, needsCursor: true, takeKey: () => buildMode.active, close: () => buildMode.toggle(false) });
 const buildMode = new BuildMode({
   pickable: () => shownHouses, buildingsChanged, scene, camera, canvas, panel: $('build-panel'),
   furniture: () => furniture.layout.placements,
@@ -702,7 +702,7 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 // ---------- pause menu: Esc or the Menu button stops the game and shows the settings (src/game/pause-menu.ts) ----------
 const pause = new PauseMenu({ root: $('pause'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels });
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.
-pauseWhenHidden(document, { open: () => { if (!mapOverlay.open && !inventoryScreen.isOpen) pause.open(); } });   // the map and the bag pause the game already; a pause menu over them would resume it under them
+pauseWhenHidden(document, { open: () => { if (!mapOverlay.open && !inventoryScreen.isOpen && !buildMode.active) pause.open(); } });   // the map and the bag pause the game already; a pause menu over them would resume it under them
 mount(SettingsPanel, { target: $('pause-settings'), props: { settings, reload: () => location.reload() } });
 mount(AboutPanel, { target: $('pause-about'), props: { renderer: drawnWith, build: __BUILD__ } });
 $('menu').addEventListener('click', () => pause.open());
