@@ -59,6 +59,11 @@ export class RaceTrackIndex {
   private readonly nextAt: number[] = []; // the next and previous samples along the line: a height is interpolated between them
   private readonly prevAt: number[] = [];
   private readonly bermAmp: number[] = []; // 0 to 1: how far a berm has risen at this sample, easing in and out
+  // the samples' bounding box, grown by REACH_M: outside it nothing is on the track, so most lookups cost four compares
+  private minX = Number.POSITIVE_INFINITY;
+  private maxX = Number.NEGATIVE_INFINITY;
+  private minZ = Number.POSITIVE_INFINITY;
+  private maxZ = Number.NEGATIVE_INFINITY;
 
   constructor(
     tracks: readonly RaceTrack[],
@@ -85,6 +90,10 @@ export class RaceTrackIndex {
     for (let i = 0; i < n; i++) {
       this.xs.push(flat[2 * i]);
       this.zs.push(flat[2 * i + 1]);
+      this.minX = Math.min(this.minX, flat[2 * i] - REACH_M);
+      this.maxX = Math.max(this.maxX, flat[2 * i] + REACH_M);
+      this.minZ = Math.min(this.minZ, flat[2 * i + 1] - REACH_M);
+      this.maxZ = Math.max(this.maxZ, flat[2 * i + 1] + REACH_M);
       this.lifts.push(0);
       this.bermSide.push(0);
       this.bermAmp.push(0);
@@ -211,6 +220,8 @@ export class RaceTrackIndex {
 
   /** True when (x, z) is on the dirt (not its apron), or within `marginM` of its edge. */
   onTrack(x: number, z: number, marginM = 0) {
+    if (x < this.minX - marginM || x > this.maxX + marginM || z < this.minZ - marginM || z > this.maxZ + marginM)
+      return false;
     return this.nearest(x, z, REACH_M + marginM) !== null;
   }
 
