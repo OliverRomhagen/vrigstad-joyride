@@ -164,9 +164,9 @@ computer corrects its time, as `Date.now` does, and doesn't give away its wall c
 original sender's offset from the snapshots themselves: the smallest gap between a stamp and its arrival over the
 last few seconds, eased toward each new reading so remote cars never jump. That is all drawing in the past needs,
 and no player can move anyone else's clock. Times that matter to the room (who got in first, the time of day) are
-the host's. The time of day isn't stepped by each client every frame, which runs slow below 20 fps (`loop.ts` caps
-a frame at 50 ms): the host sends the hour with its own stamp, and each client works the hour out from that and the
-host's offset.
+the host's. The time of day isn't left to each client's own fixed step, whose game time runs slow below 15 fps
+(`loop.ts` runs at most four steps of 1/60 s a frame, about 67 ms): the host sends the hour with its own stamp, and
+each client works the hour out from that and the host's offset.
 
 ## The layers
 
