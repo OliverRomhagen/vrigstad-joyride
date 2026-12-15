@@ -17,6 +17,11 @@ export class RaceTrackIndex {
   private readonly cells = new Map<number, number[]>();
   private readonly xs: number[] = [];
   private readonly zs: number[] = [];
+  // the samples' bounding box, grown by REACH_M: outside it nothing is on the track, so most lookups cost four compares
+  private minX = Number.POSITIVE_INFINITY;
+  private maxX = Number.NEGATIVE_INFINITY;
+  private minZ = Number.POSITIVE_INFINITY;
+  private maxZ = Number.NEGATIVE_INFINITY;
 
   constructor(
     tracks: readonly RaceTrack[],
@@ -30,6 +35,10 @@ export class RaceTrackIndex {
             i = this.xs.length;
           this.xs.push(x);
           this.zs.push(z);
+          this.minX = Math.min(this.minX, x - REACH_M);
+          this.maxX = Math.max(this.maxX, x + REACH_M);
+          this.minZ = Math.min(this.minZ, z - REACH_M);
+          this.maxZ = Math.max(this.maxZ, z + REACH_M);
           const key = this.key(Math.floor(x / CELL_M), Math.floor(z / CELL_M));
           const cell = this.cells.get(key);
           if (cell) cell.push(i);
@@ -43,6 +52,7 @@ export class RaceTrackIndex {
 
   /** True when (x, z) is on the dirt. */
   onTrack(x: number, z: number) {
+    if (x < this.minX || x > this.maxX || z < this.minZ || z > this.maxZ) return false;
     const cx = Math.floor(x / CELL_M),
       cz = Math.floor(z / CELL_M);
     for (let i = cx - 1; i <= cx + 1; i++)
