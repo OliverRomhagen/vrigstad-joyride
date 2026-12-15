@@ -2,8 +2,8 @@
 // this checks the rest that only a value can show (a knob out of range, a wire Web Audio can't make, a cycle), and any
 // patch the compiler never saw, built in the studio or read from a link. Pure.
 import {
-  CURVE,
   FILTER,
+  isExponential,
   KIND,
   type Kind,
   type KindSpec,
@@ -202,7 +202,7 @@ function moduleRules(name: string, modules: Modules, label: (name: string) => st
   const problems: string[] = [];
   if (mod.kind === KIND.FILTER && filterType(mod) !== FILTER.BANDPASS && value(KNOB.Q) > SHELF_Q_MAX)
     problems.push(`${label(name)}: a ${String(filterType(mod))}'s q above ${SHELF_Q_MAX} rings too loud`);
-  if (mod.kind === KIND.INPUT && mod.curve === CURVE.EXPONENTIAL && !(value(KNOB.TO_MIN) > 0 && value(KNOB.TO_MAX) > 0))
+  if (mod.kind === KIND.INPUT && isExponential(mod.curve) && !(value(KNOB.TO_MIN) > 0 && value(KNOB.TO_MAX) > 0))
     problems.push(`${label(name)}: an exponential curve needs toMin and toMax above 0`);
   return problems;
 }

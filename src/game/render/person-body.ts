@@ -1,8 +1,8 @@
 // How a person's body is put together, as plain data (#859): a list of parts that each turn about a pivot, made of
 // boxes painted in the slots of a look rather than in colours, so one plan dresses anyone. The box person every
 // pedestrian is today is the first plan; the village's drafted people (#1025) become plans of the same shape, with more
-// parts (the poses spec's seven limbs). Drawn as separate meshes (personParts in models.ts); drawing a crowd as one
-// instanced mesh per part and slot, coloured per person, is still to come (#859).
+// parts (the poses spec's seven limbs). Drawn as separate meshes (personParts in models.ts) or, for a crowd, as one
+// instanced mesh per part and slot, coloured per person.
 import type { BoxPart } from '#game/box-part';
 
 /** The slots of a person's look a box is painted in. Skin is everyone's; the rest are their clothes and hair. */
@@ -31,9 +31,6 @@ export interface BodyPart {
   boxes: readonly BodyBox[];
 }
 export type BodyPlan = readonly BodyPart[];
-
-/** The skin everyone shares: people's faces and hands. */
-export const SKIN = '#e2b796';
 
 /**
  * The box person: a body with its head and hair, two arms that hang from the shoulder and two legs that swing from

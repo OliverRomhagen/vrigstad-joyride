@@ -1,0 +1,3569 @@
+/* The sound studio prototype's styles, one sheet for the whole page: the game's HUD tokens, then each part of the
+   window in turn. In the game each component keeps its own styles (#581). */
+/* biome-ignore-all lint/style/noDescendingSpecificity: a prototype, its rules grouped by part of the panel */
+/* the game's HUD tokens, from src/index.html */
+:root {
+  /* on, or picked: a faint gold glow behind gold text or icon, the one selected style of every toggle and choice.
+     Solid gold is kept for the phone's Play, the lit steps of a sequence and a held pedal; the tabs keep their line */
+  --on-bg: rgba(242, 194, 48, 0.1);
+  --sky: #bcd7e6;
+  --hud: rgba(16, 22, 20, 0.74);
+  --plate: rgba(16, 22, 20, 0.9);
+  --ink: #f4f1e6;
+  --dim: rgba(244, 241, 230, 0.55);
+  --line: rgba(244, 241, 230, 0.12);
+  --well: rgba(244, 241, 230, 0.07);
+  --gold: #f2c230;
+  --alarm: #e5412d;
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  --row: 32px;
+}
+* {
+  box-sizing: border-box;
+}
+.win[hidden],
+.mix[hidden],
+.tag[hidden],
+.inputs[hidden] {
+  display: none;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--sky);
+  color: var(--ink);
+  font: 400 14px / 1.35 var(--body);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+/* the short notes under controls and in the guide: no word left alone on a line */
+.wired-line,
+.simple-help,
+.guide dd,
+.help-pop p {
+  text-wrap: pretty;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+svg.lucide {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  stroke-width: 2.2;
+}
+
+/* a stand-in for the game behind the window: sky, a field and a road, so the plate's see-through reads */
+.scene {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(transparent 58%, #7d9a5c 58%, #6c8a4e 100%), linear-gradient(#a9cde2, var(--sky) 58%);
+}
+.scene::after {
+  content: "";
+  position: absolute;
+  left: 30%;
+  right: 22%;
+  top: 58%;
+  bottom: 0;
+  background: #59605c;
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+}
+.speedo {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  padding: 4px 12px 6px;
+  background: var(--hud);
+  border-radius: 3px;
+  font: 700 30px / 1 var(--display);
+}
+.speedo small {
+  font: 600 13px var(--display);
+  color: var(--dim);
+  margin-left: 4px;
+}
+
+/* ---------- the window (the panels plan's floating host: top-right, 420 wide) ---------- */
+.win {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: min(540px, calc(100vw - 24px));
+  height: min(860px, calc(100vh - 24px));
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .win {
+    background: rgba(16, 22, 20, 0.84);
+    backdrop-filter: blur(6px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .win {
+    animation: open 0.16s ease-out;
+  }
+  .win.drawer {
+    animation-name: fade;
+  } /* the drawer hangs from the top edge: it fades in, it doesn't rise */
+  .win.closing {
+    transition: opacity 0.1s ease-in;
+  } /* the exit is quicker and plainer: a fade only */
+  @keyframes open {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+}
+.win.closing {
+  opacity: 0;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  font: 700 15px var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.title .tabs {
+  display: none;
+}
+.title .name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.title .name .lab {
+  font: 600 11px var(--body);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--gold);
+  border: 1px solid rgba(242, 194, 48, 0.5);
+  border-radius: 3px;
+  padding: 0 5px;
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  /* a lone icon sits in the middle of a button wider than it, as on the phone's 44 px targets */
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--well);
+  font: 600 14px var(--display);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+.btn.primary {
+  background: var(--gold);
+  color: #1a1a14;
+}
+.btn[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+@media (hover: hover) {
+  .icon:hover,
+  .btn:hover:not([disabled]) {
+    background: rgba(244, 241, 230, 0.16);
+  }
+  .btn.primary:hover {
+    background: #f6d055;
+  }
+}
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* a press you can feel: it eases in and back, so a quick tap still shows */
+  .btn,
+  .icon {
+    transition: transform 0.15s ease-out;
+  }
+  .btn:active:not([disabled]),
+  .icon:active {
+    transform: scale(0.96);
+  }
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.toolbar .patch {
+  /* a zero basis, so the menu keeps its width whatever name is picked */
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  font: 600 14px var(--display);
+  letter-spacing: 0.03em;
+}
+.tag {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--dim);
+  font: 600 12px var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/*
+ * the window is a rack of strips under the toolbar (Strip.svelte): the mix, the context, the game inputs and the
+ * tab's main part. Each has one header row: a title that folds it, its chevron turning as it opens, a dim line of
+ * what it holds when folded, its own tools, and its help last on the right
+ */
+.strip {
+  border-bottom: 1px solid var(--line);
+}
+.strip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 8px 0 10px;
+}
+.strip-fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  text-align: left;
+  cursor: pointer;
+}
+.strip-fold .chev {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.strip-fold[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .strip-fold .chev {
+    transition: transform 0.15s ease-out;
+  }
+}
+@media (hover: hover) {
+  .strip-fold:hover {
+    color: var(--ink);
+  }
+}
+.strip-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+.strip-tools .seg {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+/* the tab's main part fills the rest of the window, folded or not, so the transport stays at the bottom */
+.main-strip {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  border-bottom: 0;
+}
+.mix {
+  padding: 0 10px 8px;
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: 13px;
+}
+/* what the strip is for, and that only its level is heard here */
+.mix-note {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  color: var(--dim);
+  font-size: 12px;
+  text-wrap: pretty;
+}
+.mix label {
+  color: var(--dim);
+}
+.mix select {
+  height: 26px;
+}
+.mix output {
+  height: 24px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.mix output {
+  display: flex;
+  align-items: center;
+}
+.mix details {
+  grid-column: 1 / -1;
+  color: var(--dim);
+}
+.mix summary {
+  cursor: pointer;
+  width: max-content;
+}
+.mix details p {
+  margin: 4px 0 0;
+}
+.warn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--gold);
+}
+
+.inputs {
+  background: rgba(242, 194, 48, 0.04);
+}
+.inputs .input-grid,
+.inputs .drive {
+  padding: 0 10px 8px;
+}
+.seg button {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font: 600 13px var(--display);
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+}
+.seg button:focus-visible,
+.mod > .head:focus-visible {
+  outline-offset: -2px;
+}
+.seg button[aria-pressed="true"]:focus-visible,
+.btn.primary:focus-visible {
+  outline-color: #1a1a14;
+}
+.input-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 16px;
+}
+.cell-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.cell-top span {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.cell input {
+  height: 20px;
+}
+.inputs.following input {
+  opacity: 0.55;
+}
+.inputs .gear {
+  color: var(--dim);
+  font-size: 12px;
+}
+
+/* the car rig: its car, ground, ears and camera in a row that wraps, then what the car is doing as one scene */
+.rig {
+  display: grid;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+.rig-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.rig-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.rig-camera {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.rig-camera input {
+  width: 96px;
+  height: 20px;
+}
+.rig-camera-m {
+  min-width: 4ch;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.drawer .rig-short {
+  display: inline;
+}
+/*
+ * what the car is doing, as one scene the strip's width: the ground under the car fills it, and the rev counter sits
+ * on a plate at its right, clear of the car in the middle at a phone's width too
+ */
+.rig-view {
+  --spark-blue: #7cc0ec;
+  --spark-orange: #f39a45;
+  --scene-h: 128px;
+  position: relative;
+  height: var(--scene-h);
+  overflow: hidden;
+  border-radius: 6px;
+}
+.rig-view svg {
+  display: block;
+  height: 100%;
+}
+.rig-car {
+  width: 100%;
+}
+.rig-view .rig-gauge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  /* an absolute svg doesn't stretch between top and bottom: its height is set, the scene's less the gaps */
+  height: calc(100% - 12px);
+  width: auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--hud);
+}
+.rig-view .hard {
+  fill: #3b413e;
+}
+.rig-view .edge {
+  stroke: rgba(244, 241, 230, 0.22);
+  stroke-width: 1;
+}
+.rig-view .lane {
+  fill: rgba(244, 241, 230, 0.35);
+}
+.rig-view .gravel {
+  fill: #6b6254;
+}
+.rig-view .grain {
+  fill: rgba(244, 241, 230, 0.18);
+}
+.rig-view .grass {
+  fill: #435a39;
+}
+.rig-view .blade {
+  stroke: rgba(190, 220, 150, 0.16);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+.rig-view .mark {
+  stroke: #141816;
+  stroke-width: 3;
+}
+.rig-view .travel {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rig-view .shell {
+  fill: var(--ink);
+}
+.rig-view .glass {
+  fill: #2a3330;
+}
+.rig-view .tyre {
+  fill: #101412;
+}
+.rig-view .track,
+.rig-view .revs {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.rig-view .track {
+  stroke: var(--well);
+}
+.rig-view .revs {
+  stroke: var(--gold);
+  opacity: 0.8;
+}
+.rig-view .needle {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.rig-view .hub {
+  fill: var(--ink);
+}
+.rig-view text {
+  text-anchor: middle;
+  fill: var(--ink);
+  font-family: var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.rig-view .gear {
+  font-size: 20px;
+  font-weight: 600;
+}
+.rig-view .kmh,
+.rig-view .spark {
+  font-size: 10px;
+  fill: var(--dim);
+}
+.rig-view .track-bar {
+  fill: var(--well);
+}
+.rig-view .charge {
+  fill: var(--dim);
+}
+.rig-view .tick {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+/* the spark's steps, as turboSpark gives them (SPARK_NAME in rig.svelte.js) */
+.rig-view[data-spark="0.5"] .charge,
+.rig-view[data-spark="0.5"] .spark {
+  fill: var(--spark-blue);
+}
+.rig-view[data-spark="1"] .charge,
+.rig-view[data-spark="1"] .spark {
+  fill: var(--spark-orange);
+}
+/* the phone's drawer has half the screen: a lower scene leaves the controls room */
+.drawer .rig-view {
+  --scene-h: 80px;
+}
+/* the figures as words, for a screen reader only */
+.rig .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* the phone's drawer has half the screen: the car, the ground and the ears in one row, no camera (its sliders are hidden too) and no keys to name */
+.rig-short,
+.drawer .rig-long,
+.drawer .rig-pick span,
+.drawer .rig-camera,
+.drawer .rig-keys {
+  display: none;
+}
+
+/* ---------- the rack: modules in signal order ---------- */
+.rack {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 4px 0;
+}
+.empty {
+  padding: 14px 12px;
+}
+.empty p {
+  margin: 0 0 10px;
+  color: var(--dim);
+}
+.boards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.boards button {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 0 6px;
+  align-items: start;
+  text-align: left;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  cursor: pointer;
+}
+.boards button svg {
+  margin-top: 2px;
+  color: var(--gold);
+  width: 18px;
+  height: 18px;
+}
+.boards b {
+  font: 600 15px var(--display);
+  letter-spacing: 0.03em;
+}
+.boards span {
+  grid-column: 2;
+  color: var(--dim);
+  font-size: 12px;
+}
+.boards button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (hover: hover) {
+  .boards button:not(:disabled):hover {
+    border-color: rgba(242, 194, 48, 0.6);
+  }
+}
+
+.mod {
+  border-bottom: 1px solid var(--line);
+}
+.mod.target {
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.mod > .head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--row);
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.mod .head .n {
+  font: 600 15px var(--display);
+  letter-spacing: 0.02em;
+}
+.mod .head .k {
+  color: var(--dim);
+  font-size: 12px;
+}
+.mod .head .flow {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mod .head .flow span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.mod .chev {
+  transition: none;
+  color: var(--dim);
+}
+.mod.open .chev {
+  transform: rotate(90deg);
+}
+.mod .body {
+  display: none;
+  padding: 0 8px 6px 26px;
+}
+.mod.open .body {
+  display: block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mod .chev {
+    transition: transform 0.12s ease-out;
+  }
+  /* a module's body mounts when it opens, so this runs once, when you unfold it */
+  .mod.open .body {
+    animation: in 0.14s ease-out;
+  }
+  @keyframes in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+.ins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 2px 0 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 4px 0 6px;
+  border-radius: 11px;
+  background: var(--well);
+  color: var(--ink);
+}
+.chip button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.knob {
+  display: grid;
+  grid-template-columns: 96px 1fr 68px 92px auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 30px;
+}
+.knob label {
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.knob output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+.controls-knob .knob output.changed::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: var(--gold);
+}
+.knob select {
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  padding: 0 2px;
+  min-width: 0;
+}
+.knob select.from.wired {
+  border-color: rgba(242, 194, 48, 0.55);
+  color: var(--gold);
+}
+.knob .choice {
+  grid-column: 2 / 4;
+}
+.knob .lock {
+  color: var(--dim);
+}
+.knob .lock[aria-pressed="true"] {
+  color: var(--gold);
+}
+/* a knob's dice and lock, side by side in the row's last column */
+.knob-tools {
+  display: inline-flex;
+}
+.knob .dice {
+  color: var(--dim);
+}
+.knob .dice[aria-pressed="true"] {
+  color: var(--gold);
+}
+.vary-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vary-line label {
+  overflow: visible;
+}
+.vary-line select {
+  height: 22px;
+}
+.knob .more {
+  display: none;
+}
+
+/*
+ * sliders, quiet: a thin pale track filled up to the value, a light thumb. Gold only on a knob Mutate just moved, so
+ * gold keeps meaning something
+ */
+input[type="range"] {
+  --fill: rgba(244, 241, 230, 0.55);
+  --track: rgba(244, 241, 230, 0.13);
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--fill) calc(var(--p, 0) * 100%), var(--track) 0);
+}
+input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--track);
+}
+input[type="range"]::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fill);
+}
+input[type="range"]::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  -webkit-appearance: none;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+input[type="range"]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+input[type="range"]:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.knob.changed input[type="range"],
+.knob:has(> output.changed) input[type="range"] {
+  --fill: var(--gold);
+}
+.knob.changed input[type="range"]::-webkit-slider-thumb,
+.knob:has(> output.changed) input[type="range"]::-webkit-slider-thumb {
+  background: var(--gold);
+}
+
+.add {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+}
+.add select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 28px;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  background: transparent;
+  padding: 0 6px;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+.transport .spacer {
+  flex: 1;
+}
+.status {
+  margin: 0;
+  padding: 6px 10px 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 12px;
+}
+.status b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.copybox {
+  display: none;
+  margin: 0 8px 8px;
+}
+.copybox textarea {
+  width: 100%;
+  height: 120px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--ink);
+  font:
+    12px / 1.35 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  resize: vertical;
+}
+.win.copy-blocked .copybox {
+  display: block;
+}
+
+/* ---------- the phone: the docked drawer across the top, half the screen high ---------- */
+.phone .win,
+.win.drawer {
+  top: 0;
+  right: 0;
+  left: 0;
+  width: auto;
+  height: 50vh;
+  min-height: 0;
+  border-radius: 0 0 6px 6px;
+  border-width: 0 0 1px;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.drawer .title .tabs {
+  display: flex;
+  gap: 2px;
+}
+.drawer .title .tabs button {
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  font: 700 14px var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.drawer .title .tabs button[aria-current="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--gold);
+}
+.drawer .title .name {
+  visibility: hidden;
+}
+.drawer {
+  --row: 44px;
+}
+.drawer .btn,
+.drawer .icon,
+.drawer .seg button,
+.drawer .title .tabs button,
+.drawer .toolbar .patch,
+.drawer .knob select,
+.drawer .add select,
+.drawer input[type="range"] {
+  height: 44px;
+  min-width: 44px;
+}
+.drawer .title {
+  height: 44px;
+}
+.drawer .chip {
+  height: 44px;
+  border-radius: 22px;
+}
+.drawer .chip button {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+}
+.drawer .toolbar .wide {
+  display: none;
+}
+.drawer .toolbar .phone-only {
+  display: inline-flex;
+}
+.drawer .mix-bar {
+  display: none;
+}
+.drawer .inputs .input-grid {
+  display: none;
+}
+.drawer .inputs .line {
+  display: block;
+}
+.drawer .knob {
+  grid-template-columns: 72px 1fr 56px 44px;
+  min-height: 44px;
+}
+.drawer .knob .from,
+.drawer .knob .knob-tools,
+.drawer .knob .choice + span {
+  display: none;
+}
+.drawer .knob .more {
+  display: inline-grid;
+}
+.drawer .knob label small {
+  display: block;
+  color: var(--gold);
+}
+.drawer .transport {
+  display: none;
+}
+.toolbar .phone-only,
+.inputs .line {
+  display: none;
+}
+.knob label small {
+  display: none;
+}
+.drawer .knob label small {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* a phone frame, to look at the drawer on a desktop */
+.phone {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 390px;
+  height: 844px;
+  transform: translate(-50%, -50%) scale(var(--fit, 1));
+  border-radius: 36px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 10px #151515,
+    0 20px 60px rgba(0, 0, 0, 0.4);
+}
+.phone .scene,
+.phone .win,
+.phone .speedo,
+.phone .pad {
+  position: absolute;
+}
+.phone .win {
+  height: 422px;
+}
+.pad {
+  display: none;
+}
+.phone .pad {
+  display: block;
+  left: 24px;
+  bottom: 40px;
+  width: 120px;
+  height: 120px;
+  border-radius: 60px;
+  background: var(--hud);
+}
+.phone .pad::after {
+  content: "";
+  position: absolute;
+  inset: 38px;
+  border-radius: 22px;
+  background: rgba(244, 241, 230, 0.3);
+}
+
+/* ---------- the wireframe's own controls, outside the panel ---------- */
+.states {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  width: min(330px, calc(100vw - 24px));
+  padding: 10px 12px;
+  background: rgba(30, 38, 35, 0.92);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  font-size: 13px;
+  z-index: 2;
+}
+.states h1 {
+  margin: 0 0 2px;
+  font: 700 16px var(--display);
+  letter-spacing: 0.03em;
+}
+.states p {
+  margin: 0 0 8px;
+  color: var(--dim);
+}
+.states ol {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.states button {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--ink);
+  text-align: left;
+  font: 500 13px var(--body);
+  cursor: pointer;
+}
+.states button[aria-current="true"],
+.states button[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+}
+.states .note {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+}
+@media (max-width: 600px) {
+  #phoneBtn {
+    display: none;
+  }
+}
+.states details summary {
+  cursor: pointer;
+  color: var(--dim);
+}
+@media (max-width: 700px) {
+  .states {
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+  .states ol {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .states p,
+  .states .note,
+  .states .guide {
+    display: none;
+  }
+}
+
+/* ---------- the prototype's additions ---------- */
+.transport .amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.transport .amount input {
+  width: 60px;
+}
+.transport .amount output {
+  min-width: 36px;
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* help: a question mark that opens a short note */
+.help {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--dim);
+  vertical-align: middle;
+  cursor: pointer;
+}
+.help svg {
+  width: 16px;
+  height: 16px;
+}
+/* the tabs' own button style (padding, a bottom border) isn't the question mark's: it keeps its centred circle */
+.mode-tabs .help {
+  display: inline-grid;
+  height: 24px;
+  margin: auto 0 auto auto;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.help-pop {
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #1b221f;
+  color: var(--ink);
+  font: 400 13px / 1.45 var(--body);
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.help-pop b {
+  color: var(--gold);
+  font-weight: 600;
+}
+/* by its button where the browser can anchor it; in the middle of the screen elsewhere */
+@supports (position-area: block-end) {
+  .help-pop {
+    inset: auto;
+    margin: 6px;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+}
+@media (hover: hover) {
+  .help:hover {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .help-pop:popover-open {
+    animation: in 0.12s ease-out;
+  }
+}
+/* Simple, Full and Board: tabs under the title */
+.mode-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.mode-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+  font: 700 14px var(--display);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.mode-tabs button[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--gold);
+}
+.mode-tabs .lab {
+  padding: 0 4px;
+  border: 1px solid rgba(242, 194, 48, 0.55);
+  border-radius: 3px;
+  color: var(--gold);
+  font-size: 11px;
+  text-transform: none;
+}
+@media (hover: hover) {
+  .mode-tabs button:hover {
+    color: var(--ink);
+  }
+}
+/* the board: wider window, its own scrolling */
+.win.board-mode {
+  width: calc(100vw - 24px);
+}
+@media (min-width: 900px) {
+  /* wide, but clear of the prototype's card on the left */
+  .win.board-mode {
+    width: min(980px, calc(100vw - 372px));
+  }
+}
+/* the phone's drawer is half the screen: the sliders get the room */
+.drawer #scope,
+.drawer .simple-intro,
+.drawer .simple-help {
+  display: none;
+}
+.board-mode .rack {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+/* nothing picked: the panel steps aside on a wide board, and the phone, which shows no board, keeps it */
+.board-panel.empty {
+  display: none;
+}
+.drawer .board-panel.empty {
+  display: block;
+}
+.board-panel {
+  position: relative;
+}
+.panel-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.board-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background-image: radial-gradient(rgba(244, 241, 230, 0.08) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.board {
+  position: relative;
+}
+.board .cables {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cables path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.cables .sound {
+  stroke: var(--gold);
+  opacity: 0.75;
+}
+.cables .drag {
+  stroke: var(--gold);
+  stroke-width: 2.5;
+  opacity: 1;
+}
+.cables .control {
+  stroke: var(--ink);
+  opacity: 0.45;
+  stroke-dasharray: 5 4;
+}
+.node {
+  position: absolute;
+  background: rgba(32, 40, 37, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  font-size: 12px;
+}
+.node.control {
+  box-shadow:
+    inset 2px 0 0 rgba(244, 241, 230, 0.18),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.node.end {
+  border-color: rgba(242, 194, 48, 0.55);
+}
+.node.dragging {
+  z-index: 1;
+  border-color: var(--gold);
+}
+.node-head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 28px;
+  padding: 6px 14px 0 8px;
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.node-head b {
+  font: 700 14px var(--display);
+}
+.node-head span {
+  color: var(--dim);
+}
+.node-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+}
+.node-remove svg {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: hover) {
+  .node-remove:hover {
+    color: var(--alarm);
+  }
+}
+.jack::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+/* a drag on the board never selects the page's text */
+.board,
+body:has(.board.wiring) {
+  user-select: none;
+}
+/* while a cable is dragged: where it can go lights up, the rest steps back */
+.wiring .sock.ok .jack {
+  border-color: var(--gold);
+  background: rgba(242, 194, 48, 0.35);
+}
+.wiring .sock.no {
+  opacity: 0.4;
+}
+.wiring .sock.ok.over {
+  background: rgba(242, 194, 48, 0.14);
+  color: var(--ink);
+}
+/* a socket's whole row is a target, and picks up the cable plugged into it */
+.sock {
+  cursor: pointer;
+  touch-action: none;
+  position: relative;
+  height: 20px;
+  padding-left: 12px;
+  line-height: 20px;
+  color: var(--dim);
+}
+.jack {
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border: 2px solid var(--dim);
+  border-radius: 50%;
+  background: var(--plate);
+}
+.jack.out {
+  top: 14px;
+  cursor: crosshair;
+  touch-action: none;
+  left: auto;
+  right: -5px;
+  border-color: var(--gold);
+}
+.simple-intro {
+  margin: 6px 10px 2px;
+  font-size: 12px;
+  color: var(--dim);
+}
+/* twice the room between sections as between the rows in one, so the groups read as groups */
+.simple-sec {
+  padding: 0 8px 4px;
+}
+/* a section's header bar, as a synth's module: its switch, its name, its help */
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin: 0 -8px 4px;
+  padding: 0 6px 0 8px;
+  background: rgba(244, 241, 230, 0.04);
+}
+.sec-head h3 {
+  flex: 1;
+}
+.sec-head .power {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.sec-head .power svg {
+  width: 13px;
+  height: 13px;
+}
+.sec-head .power[aria-pressed="true"] {
+  color: var(--gold);
+}
+.sec-head .power:focus-visible {
+  outline: 2px solid var(--ink);
+}
+@media (hover: hover) {
+  .sec-head .power:hover {
+    background: rgba(244, 241, 230, 0.1);
+  }
+}
+/* switched off: only its bar, quieter */
+.simple-sec.off {
+  padding-bottom: 0;
+}
+.simple-sec.off .sec-head {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+/* off is bypassed, not unavailable: a little quieter, still plainly readable (its missing tap says the rest) */
+.simple-sec.off h3 {
+  opacity: 0.75;
+}
+.simple-sec.off h3 svg {
+  color: var(--dim);
+}
+/* the picture of what a section does: thin, see-through, gold only in its line */
+.sec-pic {
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin: 2px 0 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.sec-pic .curve {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: 0.75;
+  vector-effect: non-scaling-stroke;
+}
+.sec-pic .fill {
+  fill: var(--gold);
+  opacity: 0.08;
+}
+.sec-pic .tap {
+  stroke: var(--gold);
+  stroke-width: 2;
+  opacity: 0.6;
+  vector-effect: non-scaling-stroke;
+}
+.sec-pic .mark {
+  stroke: var(--dim);
+  stroke-dasharray: 2 3;
+  opacity: 0.6;
+  vector-effect: non-scaling-stroke;
+}
+.simple-sec h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: 700 13px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.simple-sec h3 svg {
+  color: var(--dim);
+}
+.simple-help {
+  margin: 2px 0 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.simple-sec .knob .choice {
+  grid-column: 2 / 4;
+}
+/* the signal map: the patch at a glance */
+.map {
+  margin: 6px 8px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.16);
+  font-size: 12px;
+}
+.map summary {
+  cursor: pointer;
+  font: 700 13px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.map-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2px 4px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+}
+.map summary + .map-line {
+  margin-top: 6px;
+}
+.map-node {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+.map-node > .dot {
+  display: none;
+}
+.map button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 12px var(--body);
+  cursor: pointer;
+  text-align: left;
+}
+.map-mod {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-left: 3px;
+  padding-left: 5px;
+  border-left: 1px dashed var(--dim);
+  color: var(--dim);
+}
+.map-mod button {
+  color: var(--gold);
+  font-weight: 500;
+}
+.map-arrow {
+  margin-top: 2px;
+  color: var(--dim);
+}
+.map .ref {
+  color: var(--dim);
+}
+.map .ref.out {
+  color: var(--ink);
+  font-weight: 600;
+}
+.map .loose {
+  color: var(--alarm);
+}
+.map-key {
+  margin: 4px 0 0;
+  color: var(--dim);
+}
+@media (hover: hover) {
+  .map button:hover {
+    text-decoration: underline;
+  }
+}
+/* a wired knob says what the wire does, under its slider */
+.wired-line {
+  grid-column: 2 / -1;
+  margin: -4px 0 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.wired-line b {
+  color: var(--gold);
+  font-weight: 500;
+}
+.knob .plug {
+  justify-self: start;
+  color: var(--dim);
+}
+/* what moves a knob, apart from what makes sound: an icon, and a muted edge */
+.mod.control {
+  box-shadow: inset 2px 0 0 rgba(244, 241, 230, 0.18);
+}
+.mod .kind-icon {
+  color: var(--dim);
+}
+.knob .label {
+  color: var(--dim);
+}
+.shapes {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-column: 2 / 4;
+  display: flex;
+  gap: 4px;
+}
+.shapes button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--dim);
+  cursor: pointer;
+}
+.shapes button[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+}
+.shapes svg {
+  width: 26px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+@media (hover: hover) {
+  .shapes button:hover {
+    color: var(--ink);
+  }
+}
+button.tag {
+  border: 0;
+  cursor: pointer;
+}
+.mod-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.mod-foot span {
+  flex: 1;
+}
+.mod.out > .head {
+  cursor: default;
+}
+.mod .head .flow .loose {
+  color: var(--alarm);
+}
+.empty-note {
+  margin: 8px 10px;
+  color: var(--dim);
+}
+.ins select {
+  height: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  background: transparent;
+}
+.mix .level {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mix .level output {
+  min-width: 44px;
+}
+.drive {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.drive .btn {
+  touch-action: none;
+  user-select: none;
+  /* iPhone's long-press menu would take a held pedal */
+  -webkit-touch-callout: none;
+}
+.drive .btn.held {
+  background: var(--gold);
+  color: #161614;
+}
+#repeatBtn[aria-pressed="true"] {
+  border-color: rgba(242, 194, 48, 0.55);
+  color: var(--gold);
+}
+/* the scope sits in the transport, small: it shows a sound is playing, and one too quiet to hear */
+#scope {
+  flex: 0 1 120px;
+  min-width: 0;
+  width: 120px;
+  height: 28px;
+  opacity: 0.8;
+}
+.states #reopenBtn {
+  margin-bottom: 6px;
+}
+.states #reopenBtn[hidden] {
+  display: none;
+}
+
+/* back in Simple with a sound Full changed: what happened, and the two ways on */
+.simple-changed {
+  margin: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(242, 194, 48, 0.4);
+  border-radius: 4px;
+  background: rgba(242, 194, 48, 0.06);
+}
+.simple-changed p {
+  margin: 0 0 10px;
+}
+.simple-changed .btn + .btn {
+  margin-left: 6px;
+}
+
+/* Save: a name and a button, then the sounds saved in this browser */
+.save-pop {
+  width: min(300px, calc(100vw - 32px));
+}
+.save-pop label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.save-row {
+  display: flex;
+  gap: 6px;
+}
+.save-row input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+}
+.save-head {
+  margin: 10px 0 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.save-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.save-list li {
+  display: grid;
+  grid-template-columns: 1fr auto 28px;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.save-list .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 13px var(--body);
+  text-align: left;
+  cursor: pointer;
+}
+.save-list span {
+  color: var(--dim);
+  font-size: 12px;
+}
+@media (hover: hover) {
+  .save-list .link:hover {
+    color: var(--gold);
+  }
+}
+
+/* the toolbar's other parts keep their widths too, so nothing beside them shifts the menu */
+.toolbar .tag {
+  flex: none;
+  width: 118px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.toolbar .btn.wide {
+  flex: none;
+  justify-content: center;
+}
+
+/* Playback: one-shot or loop, its length, and the pause between repeats */
+.playback-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--dim);
+}
+.playback-bar .seg {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.playback-note {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.playback-bar .gap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.playback-bar .gap input {
+  flex: 1;
+  min-width: 50px;
+}
+.playback-bar .gap output {
+  min-width: 46px;
+  font-variant-numeric: tabular-nums;
+}
+.playback-bar > .help {
+  margin-left: auto;
+}
+
+/* the board and its panel side by side: the boxes and cables, and the knobs of the module you clicked */
+.board-area {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.board-area .board-wrap {
+  flex: 1;
+  min-width: 0;
+}
+.board-panel {
+  flex: 0 0 300px;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px;
+  border-left: 1px solid var(--line);
+}
+.panel-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.panel-pick select {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: 700 15px var(--display);
+}
+.panel-title span {
+  color: var(--dim);
+  font: 400 12px var(--body);
+}
+.panel-title .help {
+  margin-left: auto;
+}
+.panel-kind,
+.panel-empty {
+  margin: 2px 0 8px;
+  color: var(--dim);
+  font-size: 12px;
+}
+/* a knob row in the narrow panel: its name above, then the slider, the value, the wiring and the lock */
+.board-panel .knob {
+  grid-template-columns: 1fr 58px auto auto;
+  row-gap: 0;
+  margin-bottom: 4px;
+}
+.board-panel .knob > label,
+.board-panel .knob > .label {
+  grid-column: 1 / -1;
+}
+.board-panel .knob .choice,
+.board-panel .knob .shapes {
+  grid-column: 1 / -1;
+}
+.board-panel .knob select.from {
+  width: 84px;
+}
+.board-panel .wired-line {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+}
+/* deleting reads as deleting: the alarm red, quiet until a pointer is on it */
+.panel-remove {
+  margin-top: 8px;
+  border-color: rgba(229, 65, 45, 0.45);
+  color: #f08a7a;
+}
+@media (hover: hover) {
+  .btn.panel-remove:hover:not([disabled]) {
+    background: rgba(229, 65, 45, 0.16);
+    border-color: var(--alarm);
+  }
+}
+.node.selected {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 1px var(--gold),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+}
+/* on a phone the boxes are too small to drag: the panel alone builds the sound */
+.drawer .board-area .board-wrap {
+  display: none;
+}
+.drawer .board-panel {
+  flex: 1;
+  border-left: 0;
+}
+
+/* Play/Stop: the transport's one big control, its key on it */
+.play-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--gold);
+  color: #1a1a14;
+  font: 700 14px var(--display);
+  cursor: pointer;
+}
+.play-big svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+.play-big kbd {
+  padding: 1px 5px;
+  border: 1px solid rgba(26, 26, 20, 0.35);
+  border-radius: 3px;
+  font: 600 11px var(--body);
+  letter-spacing: 0.02em;
+}
+.play-big:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .play-big:active {
+    transform: scale(0.96);
+  }
+}
+
+/* the board: a card drags from anywhere but its connections, which answer the pointer */
+.node {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.node.dragging {
+  cursor: grabbing;
+}
+.node-head {
+  cursor: inherit;
+}
+.node-kind {
+  color: var(--dim);
+}
+.jack::after {
+  inset: -10px;
+}
+.sock.plugged {
+  cursor: grab;
+}
+.cables .hot {
+  stroke-width: 3;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .jack.out:hover,
+  .sock.plugged:hover .jack {
+    border-color: var(--gold);
+    background: rgba(242, 194, 48, 0.4);
+    box-shadow: 0 0 0 3px rgba(242, 194, 48, 0.18);
+  }
+  .sock.plugged:hover {
+    background: rgba(242, 194, 48, 0.07);
+    color: var(--ink);
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .jack {
+    transition:
+      transform 0.12s ease-out,
+      box-shadow 0.12s ease-out;
+  }
+  .jack.out:hover,
+  .sock.plugged:hover .jack {
+    transform: scale(1.3);
+  }
+}
+
+/* the panel's title: the name renames on a click */
+.panel-title .node-name {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: text;
+}
+@media (hover: hover) {
+  .panel-title .node-name:hover {
+    background: var(--well);
+  }
+}
+.panel-title .name-edit {
+  width: 140px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+  background: var(--well);
+  font: inherit;
+}
+
+/* the deck: Play, Stop and Repeat as a player's icon buttons, joined */
+.deck {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.deck-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--well);
+  color: var(--ink);
+  cursor: pointer;
+}
+.deck-btn:last-child {
+  border-right: 0;
+}
+.deck-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.deck-play svg {
+  fill: currentColor;
+}
+/* on, as a mixer's backlit button: the icon lights in gold over a faint glow, the button stays dark */
+.deck-btn.lit,
+.deck-btn[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+}
+.deck-btn.lit svg,
+.deck-btn[aria-pressed="true"] svg {
+  filter: drop-shadow(0 0 3px rgba(242, 194, 48, 0.55));
+}
+.deck-btn:disabled {
+  color: var(--dim);
+  cursor: default;
+  opacity: 0.6;
+}
+.deck-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .deck-btn:not(:disabled, .lit, [aria-pressed="true"]):hover {
+    background: rgba(244, 241, 230, 0.14);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deck-btn svg {
+    transition: transform 0.15s ease-out;
+  }
+  .deck-btn:active:not(:disabled) svg {
+    transform: scale(0.92);
+  }
+}
+
+/* Mutate: the action and its amount, one split button */
+.mutate {
+  display: flex;
+  flex: none;
+}
+.mutate .mutate-go {
+  border-radius: 3px 0 0 3px;
+}
+.mutate .mutate-amount {
+  gap: 2px;
+  padding: 0 6px 0 2px;
+  border-radius: 0 3px 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+.mutate-pop {
+  width: min(280px, calc(100vw - 32px));
+}
+.mutate-head {
+  margin: 0 0 8px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.mutate-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.mutate-steps button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 2px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--ink);
+  font: 600 12px var(--display);
+  cursor: pointer;
+}
+.mutate-steps button span {
+  color: var(--dim);
+  font: 400 11px var(--body);
+}
+.mutate-steps button[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+}
+.mutate-fine {
+  grid-template-columns: 56px 1fr 48px;
+}
+
+/* the switch between sliders and knobs, in the tab row */
+.mode-tabs .style-switch {
+  display: flex;
+  min-inline-size: 0;
+  margin: auto 4px auto auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.mode-tabs .style-switch button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  text-transform: none;
+}
+.mode-tabs .style-switch button[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+}
+.mode-tabs .style-switch + .help {
+  margin: auto 0;
+}
+
+/* the knob: a dark body, a track, the gold arc of its value and a pointer */
+.knob-dial {
+  width: 44px;
+  height: 44px;
+  cursor: ns-resize;
+  touch-action: none;
+  border-radius: 50%;
+}
+.knob-dial svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.knob-dial .body {
+  fill: #1b221f;
+  stroke: rgba(244, 241, 230, 0.16);
+  stroke-width: 1;
+}
+.knob-dial .track,
+.knob-dial .fill {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.knob-dial .track {
+  stroke: rgba(244, 241, 230, 0.12);
+}
+.knob-dial .fill {
+  stroke: var(--gold);
+}
+.knob-dial .pointer {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.knob-dial:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.knob-dial.disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* knob mode: a sound's knobs as a grid of dials, each with its value and its name under it */
+.controls-knob .knob-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 10px 4px;
+  margin: 4px 0;
+}
+.controls-knob .knob-grid > .knob {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "dial dial"
+    "value value"
+    "name name"
+    "from lock";
+  justify-items: center;
+  align-items: center;
+  gap: 1px 2px;
+  min-height: 0;
+  margin: 0;
+  text-align: center;
+}
+.controls-knob .knob-grid > .knob > .knob-dial {
+  grid-area: dial;
+}
+.controls-knob .knob-grid > .knob > output {
+  grid-area: value;
+  font-size: 12px;
+}
+.controls-knob .knob-grid > .knob > label {
+  grid-area: name;
+  max-width: 100%;
+  font-size: 11px;
+}
+.controls-knob .knob-grid > .knob > .from {
+  grid-area: from;
+  justify-self: stretch;
+  max-width: 100%;
+}
+.controls-knob .knob-grid > .knob > select.from {
+  width: auto;
+  height: 20px;
+  font-size: 11px;
+}
+.controls-knob .knob-grid > .knob > .knob-tools {
+  grid-area: lock;
+}
+.controls-knob .knob-grid > .knob > .wired-line {
+  display: none;
+}
+.controls-knob .knob-grid > .knob > .vary-line {
+  display: flex;
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 11px;
+}
+
+/* knob mode: a little more air between the rows of dials */
+.controls-knob .knob-grid {
+  row-gap: 16px;
+  margin: 8px 0 10px;
+  padding: 2px 0;
+}
+
+/* the transport: the deck and Mutate fill the row's height; the small parts stay centred */
+.transport {
+  align-items: stretch;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.transport .deck-btn {
+  height: auto;
+  min-height: 34px;
+}
+.transport .btn {
+  height: auto;
+}
+.transport > .help,
+.transport > #scope,
+.transport > .amount {
+  align-self: center;
+}
+
+/* scrollbars: thin and dark, as the rest of the window, a touch brighter when held */
+.win,
+.win *,
+.help-pop {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 241, 230, 0.22) transparent;
+}
+.win ::-webkit-scrollbar,
+.help-pop::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.win ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.win ::-webkit-scrollbar-thumb,
+.help-pop::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: rgba(244, 241, 230, 0.22);
+  background-clip: padding-box;
+}
+.win ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+@media (hover: hover) {
+  .win ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(244, 241, 230, 0.38);
+  }
+}
+
+/* the sequencer: lanes of steps, four to a beat, the playhead lit as it passes */
+.seq {
+  padding: 8px 10px 12px;
+}
+.seq-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+.seq-bar .seq-tempo {
+  flex: 1;
+  grid-template-columns: 40px 1fr 112px;
+}
+.controls-knob .seq-bar .seq-tempo {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.seq-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.seq-count select,
+.seq-head select {
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+}
+.seq-lane {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.seq-lane.muted .seq-steps {
+  opacity: 0.4;
+}
+.seq-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.seq-head select {
+  flex: 1;
+  min-width: 0;
+}
+.seq-steps {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  /* beats side by side, each four equal steps: the wider gap between beats marks them, no step narrower than another */
+  grid-template-columns: repeat(var(--beats), 1fr);
+  gap: 3px 8px;
+}
+.seq-beat {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  min-width: 0;
+}
+.seq-step {
+  height: 26px;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  cursor: pointer;
+}
+.seq-step.on {
+  border-color: var(--gold);
+  background: var(--gold);
+}
+.seq-step.now {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.seq-step.on.now {
+  background: #ffe07a;
+}
+@media (hover: hover) {
+  .seq-step:not(.on):hover {
+    background: rgba(242, 194, 48, 0.2);
+  }
+}
+.seq-add {
+  margin-top: 8px;
+}
+/* a phone: the sound above its steps */
+.drawer .seq-lane {
+  grid-template-columns: 1fr;
+}
+
+/* a rack sound's variation in Simple: what varies, and by how much */
+.vary-row {
+  display: grid;
+  grid-template-columns: 1fr 92px;
+  gap: 6px;
+  align-items: center;
+  min-height: 30px;
+}
+.vary-row label {
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vary-row small {
+  opacity: 0.7;
+}
+.vary-row select {
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+}
+
+/* Play ×5's takes, in a strip over the transport: the one playing outlined, the one picked lit */
+.takes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+}
+.takes-label {
+  color: var(--dim);
+  font-size: 12px;
+}
+.takes-list {
+  display: flex;
+  gap: 4px;
+}
+.take {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.take.now {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.take[aria-pressed="true"] {
+  border-color: rgba(242, 194, 48, 0.5);
+  background: var(--on-bg);
+  color: var(--gold);
+  text-shadow: 0 0 4px rgba(242, 194, 48, 0.55);
+}
+@media (hover: hover) {
+  .take:not([aria-pressed="true"]):hover {
+    background: rgba(242, 194, 48, 0.2);
+  }
+}
+.takes-btn {
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the listening volume, in the title bar: how loud the page plays, apart from a sound's own level */
+.win-volume {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: 4px;
+  color: var(--dim);
+}
+.win-volume svg {
+  width: 14px;
+  height: 14px;
+}
+.win-volume input {
+  width: 72px;
+}
+.drawer .win-volume {
+  display: none;
+}
+/* the transport's narrow parts: the repeat pause's chevron, and the sound's length beside the scope */
+/* Repeat and its chevron read as one button: no line between them, the chevron quieter than the icon it opens.
+   Balanced by the drawn ink, not the boxes: the same space outside the icon and outside the chevron (about 8 px), and
+   less between them, so the pair reads as one */
+.deck-btn.deck-with-more {
+  width: 24px;
+  padding-left: 6px;
+  border-right: 0;
+  justify-items: start;
+}
+.deck-btn.deck-more {
+  width: 17px;
+  justify-items: start;
+  color: var(--dim);
+}
+.deck-btn.deck-more svg {
+  width: 12px;
+  height: 12px;
+}
+.deck-with-more[aria-pressed="true"] + .deck-more {
+  background: var(--on-bg);
+}
+/* a pointer on either half, or the pause's menu open, lights both: one button, not two boxes */
+@media (hover: hover) {
+  .deck-with-more:not(:disabled, [aria-pressed="true"]):hover + .deck-more,
+  .deck-with-more:not(:disabled, [aria-pressed="true"]):has(+ .deck-more:hover:not(:disabled)) {
+    background: rgba(244, 241, 230, 0.14);
+  }
+  /* with Repeat on, the chevron keeps the glow it shares rather than going grey under the pointer */
+  .deck-with-more[aria-pressed="true"] + .deck-more:hover {
+    background: var(--on-bg);
+  }
+  .deck-btn.deck-more:hover:not(:disabled) {
+    color: var(--ink);
+  }
+}
+.scope-wrap {
+  position: relative;
+  align-self: center;
+  flex: 0 1 120px;
+  min-width: 48px;
+  display: flex;
+}
+.scope-wrap #scope {
+  width: 100%;
+  border-radius: 2px;
+  /* a resting line, so the scope reads as one before anything plays; the wave draws over it */
+  background:
+    linear-gradient(transparent calc(50% - 0.5px), rgba(244, 241, 230, 0.18) 0 calc(50% + 0.5px), transparent 0),
+    rgba(0, 0, 0, 0.18);
+}
+.scope-wrap .length {
+  position: absolute;
+  left: 3px;
+  bottom: -3px;
+  color: var(--dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* the repeat pause: Mutate's shape, with its number typed in ms beside the slider */
+.gap-pop {
+  width: min(300px, calc(100vw - 32px));
+}
+.gap-fine {
+  grid-template-columns: 56px 1fr 74px;
+}
+.gap-type {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.gap-type input {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  appearance: textfield;
+}
+.gap-type input::-webkit-inner-spin-button,
+.gap-type input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.gap-type input:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+/* the sound menu and its arrows: one outlined control, the arrows a pair on the right */
+.patch-pick {
+  display: flex;
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--well);
+  overflow: hidden;
+}
+.patch-pick:focus-within {
+  border-color: rgba(244, 241, 230, 0.3);
+}
+.patch-menu {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.patch-pick .patch {
+  height: 100%;
+  padding-right: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+.patch-pick .patch:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.patch-menu-icon {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 14px;
+  height: 14px;
+  translate: 0 -50%;
+  color: var(--dim);
+  pointer-events: none;
+}
+.patch-pick .step {
+  width: 28px;
+  height: auto;
+  padding: 0;
+  justify-content: center;
+  border-radius: 0;
+  background: transparent;
+}
+/* one line between the menu and the pair, none between the two arrows */
+.patch-menu + .step {
+  border-left: 1px solid var(--line);
+}
+.patch-pick .step svg {
+  width: 16px;
+  height: 16px;
+}
+.drawer .patch-pick .step {
+  width: 40px;
+  height: 44px;
+}
+.board-panel .panel-title {
+  padding-right: 26px;
+}
+
+/* a phone: two beats a row, eight steps */
+.drawer .seq-steps {
+  grid-template-columns: repeat(2, 1fr);
+}
+.drawer .seq-step {
+  height: 40px;
+}
+/* the stand-in game behind the window, a little quieter, so the eye stays on the window */
+.scene {
+  filter: saturate(0.8) brightness(0.9);
+}
+
+/* edited: a dot by the sound's name, as an editor marks unsaved changes; quiet, as it is a state, not an action */
+.edited-dot {
+  position: absolute;
+  top: 50%;
+  right: 26px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.6;
+  translate: 0 -50%;
+}
+
+/* the level meter: a thin bar beside the scope, its loudness now and a tick at the peak since the last Play */
+.scope-wrap {
+  gap: 3px;
+}
+.scope-wrap .meter {
+  position: relative;
+  flex: none;
+  width: 4px;
+  height: 28px;
+  border-radius: 1px;
+  background: rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.scope-wrap .meter i {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--level, 0) * 100%);
+  background: rgba(244, 241, 230, 0.55);
+}
+.scope-wrap .meter::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--hold, 0) * 100%);
+  height: 1px;
+  background: var(--ink);
+}
+.scope-wrap .peak {
+  position: absolute;
+  right: 9px;
+  bottom: -3px;
+  color: var(--dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.scope-wrap .peak.clipped {
+  color: var(--gold);
+}
+
+/* A/B: two letters, the pin that keeps what you hear as A, and the way back to A as loaded, joined; the side you
+   hear is lit. The two icons are quieter than the letters, as actions beside a choice */
+.toolbar .ab {
+  display: flex;
+  flex: none;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.toolbar .ab button {
+  display: grid;
+  place-items: center;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+  border-right: 1px solid var(--line);
+  font-weight: 700;
+}
+.toolbar .ab button:last-child {
+  border-right: 0;
+}
+.toolbar .ab .ab-keep,
+.toolbar .ab .ab-revert {
+  color: var(--dim);
+}
+.toolbar .ab svg {
+  width: 13px;
+  height: 13px;
+}
+.toolbar .ab button:disabled,
+.toolbar .ab:disabled button {
+  opacity: 0.35;
+  cursor: default;
+}
+@media (hover: hover) {
+  .toolbar .ab button:not([aria-pressed="true"], :disabled):hover {
+    background: rgba(244, 241, 230, 0.1);
+  }
+}
+
+/* the context strip: the background and the distance, with the falloff drawn across the slider's reach */
+.context .falloff {
+  grid-column: 1 / -1;
+  margin: 2px 0;
+}
+.context .dist-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
+}
+.context .dist-field input {
+  width: 64px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--well);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.context select {
+  height: 26px;
+}
+.context-note {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+/* A/B: the side you hear is backlit, as the deck's buttons are */
+.toolbar .ab button[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+  text-shadow: 0 0 4px rgba(242, 194, 48, 0.55);
+}
+
+/* the guide, in the prototype's card: a note per part of the open tab; the part pointed at lights, quietly */
+.states h1 span {
+  color: var(--dim);
+  font-weight: 600;
+}
+.states .guide-lead {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+.guide {
+  max-height: min(52vh, 460px);
+  margin: 0;
+  overflow-y: auto;
+}
+.guide > div {
+  padding: 4px 8px;
+  border-left: 2px solid transparent;
+  border-radius: 0 3px 3px 0;
+}
+.guide dt {
+  font-weight: 700;
+  font-size: 12px;
+}
+.guide dd {
+  margin: 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+/* the part pointed at: lit as a picked choice is, with the gold edge that ties it to the part */
+.guide > .now {
+  border-left-color: var(--gold);
+  background: var(--on-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guide > div {
+    transition: background-color 0.12s ease-out;
+  }
+}
+
+/* the window over the guide card, where a middle-width screen makes them meet: the studio is what you work in */
+.win {
+  z-index: 3;
+}
+/* below 900 px the card would sit beside or under the window: the guide folds to its title */
+@media (max-width: 900px) {
+  .states .guide,
+  .states .guide-lead {
+    display: none;
+  }
+}
+/* a phone: the section switches and question marks big enough for a thumb */
+.drawer .sec-head .power,
+.drawer .sec-head .help {
+  width: 44px;
+  height: 44px;
+}
+/* clipping said in words beside the gold number, not by colour alone */
+.scope-wrap .clip-mark {
+  margin-left: 3px;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+/* a desktop: the guide runs the full height on the left and the window fills the rest, the same on every tab, so
+   switching tabs never moves or resizes it; Simple's sections then sit side by side where there is room */
+@media (min-width: 900px) {
+  .states {
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+  }
+  .states .guide {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+  /* the phone frame sits in the same room the window has, centred in it, clear of the guide */
+  .phone {
+    left: calc(354px + (100vw - 366px) / 2);
+  }
+  .win:not(.drawer),
+  .win.board-mode:not(.drawer) {
+    left: 354px;
+    bottom: 12px;
+    width: auto;
+    height: auto;
+  }
+}
+
+/* the strips' headers, as the game inputs' (above): no browser triangle, a Lucide chevron instead */
+.mix-bar summary::-webkit-details-marker {
+  display: none;
+}
+.mix-bar summary {
+  list-style: none;
+}
+.mix-bar summary .chev {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.mix-bar details[open] > summary > .chev {
+  transform: rotate(90deg);
+}
+.strip-title {
+  flex: none;
+  font: 700 13px var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.strip-sum {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.mix details > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mix-bar summary .chev {
+    transition: transform 0.15s ease-out;
+  }
+}
+
+/* every menu one way: a quiet well, the page's text, and Lucide's chevron-down instead of each browser's own arrow.
+   The sound's name keeps its up-and-down mark (its own rule), and a menu that adds something keeps a dashed edge */
+.win select:not(.patch) {
+  appearance: none;
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background-color: var(--well);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4f1e6' stroke-opacity='0.55' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+  background-size: 14px;
+  color: var(--ink);
+  font: 400 13px var(--body);
+  cursor: pointer;
+}
+.win .add select,
+.win .ins select,
+.win select.add-module {
+  border-style: dashed;
+  background-color: transparent;
+}
+
+/* a slider's row: its label, its track, and its value right beside the track's end, not stranded across a wide
+   column; every value in the page's text, in figures of one width. The section's rows share one grid (subgrid), so
+   the label and value columns take the width their longest entry needs and the track the rest */
+.win:not(.controls-knob) .simple-sec .knob-grid {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr) minmax(3.5rem, max-content);
+  column-gap: 0.75rem;
+}
+.win:not(.controls-knob) .simple-sec .knob-grid > .knob {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: 0.75rem;
+}
+.win:not(.controls-knob) .simple-sec .knob-grid > .knob > output {
+  text-align: right;
+}
+/* a choice outside the knob grid (the wave, the noise colour) starts its buttons where the tracks do */
+.simple-sec > .knob {
+  grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr) minmax(3.5rem, max-content);
+  column-gap: 0.75rem;
+}
+.knob output {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+/* question marks: there when you look for one, not ten of them competing with the controls */
+.help {
+  opacity: 0.55;
+}
+.help:focus-visible,
+.help[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .help:hover {
+    opacity: 1;
+  }
+}
+
+/* a game input as every slider row is: its name, its track, and its value right beside it (not above the track).
+   The cells share the grid's columns (subgrid), so names and values line up down both columns at their own widths */
+.input-grid {
+  grid-template-columns: repeat(2, minmax(3.5rem, max-content) minmax(0, 1fr) minmax(3rem, max-content));
+  column-gap: 0.75rem;
+}
+.input-grid .cell {
+  display: grid;
+  grid-column: span 3;
+  grid-template-columns: subgrid;
+  grid-template-areas: "name track value";
+  align-items: center;
+  min-height: 1.75rem;
+}
+.input-grid .cell-top {
+  display: contents;
+}
+.input-grid .cell-top label {
+  grid-area: name;
+  color: var(--dim);
+  font-size: 13px;
+}
+.input-grid .cell-top span {
+  grid-area: value;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: right;
+}
+.input-grid .cell input {
+  grid-area: track;
+}
+
+/* a section's title folds it: the whole title is the button, its chevron turned when open, as the strips' are */
+.sec-head h3 .fold {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sec-head h3 .fold .chev {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--dim);
+}
+.sec-head h3 .fold[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sec-head h3 .fold .chev {
+    transition: transform 0.15s ease-out;
+  }
+}
+/* folded: only its bar, as a section switched off */
+.simple-sec:has(.fold[aria-expanded="false"]) {
+  padding-bottom: 0;
+}
+.simple-sec:has(.fold[aria-expanded="false"]) .sec-head {
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+/* a slider's help belongs to it: tight under its track, with the room before the next slider instead */
+.simple-sec .knob {
+  row-gap: 0;
+}
+.simple-sec .knob .wired-line {
+  margin: -6px 0 0;
+  line-height: 1.3;
+}
+.simple-sec .knob:has(> .wired-line) {
+  padding-bottom: 10px;
+}
+
+/* a strip's menus in its header take a share of the header's width, as tools beside its title, not stretched across
+   it (a select is otherwise as wide as its longest option: the module kinds' help makes Add module about 600 px) */
+.strip-head {
+  container-type: inline-size;
+}
+.strip-tools select {
+  flex: none;
+  width: clamp(7rem, 18cqi, 12rem);
+}
+.strip-tools .seq-count + select {
+  width: auto;
+}
+.strip-tools .seq-count {
+  color: var(--dim);
+  font-size: 12px;
+}
+
+/* the transport's second tier: Play ×5 and Mutate vary the sound, so they sit in one joined group, outlined and
+   quiet, under the deck's filled buttons that play it */
+.vary-group {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.vary-group .btn,
+.vary-group .mutate .btn {
+  border-radius: 0;
+  background: transparent;
+  color: var(--dim);
+}
+.vary-group > .btn + .mutate {
+  border-left: 1px solid var(--line);
+}
+.vary-group .mutate-go {
+  padding-right: 4px;
+}
+@media (hover: hover) {
+  .vary-group .btn:hover:not([disabled]) {
+    background: rgba(244, 241, 230, 0.08);
+    color: var(--ink);
+  }
+}
+
+/*
+ * the Controls strip's children, as units in a rack: stacked edge to edge, one line between neighbours, no gaps; the
+ * stack stepped in to line up with the strip's title, not its chevron, with a rail down from the chevron, so they read
+ * as its children. On a wide window the units flow into two stacked columns, so a short one leaves no hole
+ */
+.simple-rack {
+  padding: 2px 10px 12px 0;
+}
+/*
+ * The rail is wired as the board is: the units feed the strip's output (its chevron, at the top) along one wire down
+ * their left. A powered unit taps into it with a short wire from its header, a little apart from it; the rail from
+ * every live tap up to the output is lit, gold and a pixel thicker, and below the last powered unit it stays a quiet
+ * line. A unit switched off is bypassed: no tap, and the rail past it lit only for the units below it that still are.
+ * Each unit draws its own length of rail, so the lit stretch follows from the units alone (:has on the ones after);
+ * its header draws the tap and the rail above it, so both meet the header's middle whatever its height (a phone's
+ * are a thumb tall). One column, so every unit touches the rail; on a wide window it keeps to a width sliders read at.
+ */
+.rack-units {
+  --rail-x: calc(-14px / 2 - 6px);
+  position: relative;
+  /* the strip header's padding, its chevron and the gap after it: where its title starts */
+  margin-left: calc(10px + 14px + 6px);
+  max-inline-size: 56rem;
+}
+/* from the output down to the first unit: live while any unit is */
+.rack-units::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  height: 2px;
+  left: calc(var(--rail-x) - 0.5px);
+  width: 2px;
+  background: linear-gradient(var(--line), var(--line)) 50% 0 / 1px 100% no-repeat;
+}
+.rack-units:has(.simple-sec:not(.off))::before {
+  background: var(--gold);
+}
+.rack-units .simple-sec {
+  --up: transparent;
+  --down: transparent;
+  position: relative;
+  margin: 0 0 -1px;
+  border: 1px solid var(--line);
+}
+/* this unit's length of rail: a quiet line, lit all along when a unit below it is on */
+.rack-units .simple-sec::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: calc(var(--rail-x) - 1px - 0.5px);
+  width: 2px;
+  background:
+    linear-gradient(var(--down), var(--down)),
+    linear-gradient(var(--line), var(--line)) 50% 0 / 1px 100% no-repeat;
+}
+.rack-units .sec-head {
+  position: relative;
+}
+/* the rail above its tap, lit when it is on */
+.rack-units .simple-sec > .sec-head::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: 50%;
+  left: calc(var(--rail-x) - 1px - 0.5px);
+  width: 2px;
+  background: var(--up);
+}
+/* its tap: a short wire from the rail to its header's middle, stopping short of it, there only while it is on */
+.rack-units .simple-sec:not(.off) > .sec-head::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  left: calc(var(--rail-x) - 1px + 1.5px);
+  width: calc(-1 * var(--rail-x) - 1.5px - 4px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--gold);
+}
+/* a part that moves a knob in the sound's path (a bend, a wobble), not a stage the sound passes through, taps in
+   dashed, as the board draws a cable into a knob */
+.rack-units .simple-sec.moves-a-knob:not(.off) > .sec-head::after {
+  background: repeating-linear-gradient(to right, var(--gold) 0 3px, transparent 3px 5px);
+}
+.rack-units .simple-sec:not(.off) {
+  --up: var(--gold);
+}
+.rack-units .simple-sec:has(~ .simple-sec:not(.off)) {
+  --up: var(--gold);
+  --down: var(--gold);
+}
+
+/* a parent outranks its children: the strips' titles in the page's text, the units' quieter */
+.strip-fold .strip-title {
+  color: var(--ink);
+}
+.rack-units .sec-head h3 {
+  color: var(--dim);
+}
+
+/*
+ * a section's picture is a small screen, not a stripe: on top of a narrow unit, at a height its curve reads at; in a
+ * wide one, at a fixed 2:1 beside the controls it draws, as a synth plugin shows its envelope. The rack is the
+ * container, so it follows the room the units have, not the window
+ */
+.rack-units {
+  container: rack / inline-size;
+}
+.sec-pic {
+  height: 3.5rem;
+}
+@container rack (min-width: 36rem) {
+  .simple-sec:has(> .sec-pic) {
+    display: grid;
+    grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr);
+    column-gap: 1rem;
+    align-items: start;
+  }
+  .simple-sec:has(> .sec-pic) > .sec-head {
+    grid-column: 1 / -1;
+  }
+  .simple-sec:has(> .sec-pic) > .sec-pic {
+    grid-column: 1;
+    grid-row: 2 / span 8;
+    height: auto;
+    aspect-ratio: 2 / 1;
+    margin: 4px 0 8px;
+  }
+  .simple-sec:has(> .sec-pic) > :not(.sec-head, .sec-pic) {
+    grid-column: 2;
+  }
+}
+
+/* a toast: a short confirmation over the window's foot, quiet, gone by itself; it takes no room, so nothing shifts */
+.win {
+  /* clear of the transport and the footer under it */
+  --toast-lift: 6.5rem;
+}
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: var(--toast-lift);
+  z-index: 5;
+  max-width: min(28rem, calc(100% - 2rem));
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #1b221f;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  color: var(--ink);
+  font-size: 13px;
+  translate: -50% 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.toast.shown {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* in a little, out plainer and quicker */
+  .toast {
+    transition:
+      opacity 0.12s ease-in,
+      translate 0.12s ease-in;
+    translate: -50% 4px;
+  }
+  .toast.shown {
+    transition:
+      opacity 0.18s ease-out,
+      translate 0.18s ease-out;
+    translate: -50% 0;
+  }
+}
+
+/* a picker screen (the tone's wave, the filter's type): what is picked, drawn big, and along its foot the choices by
+   name, the one in use lit */
+.sec-pic.pick-screen {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 5rem;
+  overflow: hidden;
+}
+.pick-screen > .sec-pic {
+  flex: 1;
+  width: 100%;
+  height: auto;
+  min-height: 2.5rem;
+  margin: 0;
+  border-radius: 0;
+  background: none;
+}
+.screen-pick {
+  display: flex;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.screen-pick button {
+  flex: 1;
+  min-height: 1.75rem;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font: 600 12px var(--display);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+.screen-pick button + button {
+  border-left: 1px solid var(--line);
+}
+.screen-pick button[aria-pressed="true"] {
+  background: var(--on-bg);
+  color: var(--gold);
+}
+.screen-pick button:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .screen-pick button:not([aria-pressed="true"]):hover {
+    color: var(--ink);
+  }
+}
+.drawer .screen-pick button {
+  min-height: 44px;
+}
