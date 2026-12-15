@@ -6,7 +6,7 @@
 // (turboKickBlue, turboKickOrange). While the boost runs the engine lifts its revs and opens up, and crackles as it
 // runs out (boostShares in revs.ts, the engine's `boost-open`). Levels set by measuring; to be tuned by ear. Plain data.
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT, type Patch } from './patch';
+import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
 
 /** The whoff's modules, by the name `sound set` types. */
 const WHOFF = {
@@ -118,7 +118,7 @@ function whoff(w: Whoff): Patch {
       maxM: 80,
       maxVoices: 1,
       cooldownS: 0.5,
-      priority: 8, // a reward, level with the engine: above the player's own actions
+      priority: PRIORITY.REWARD, // the payoff of a drift: kept over the player's own actions, the engine's included
     },
   });
 }
@@ -267,7 +267,7 @@ function backfire(b: Backfire): Patch {
       maxM: 80,
       maxVoices: 1,
       cooldownS: 0.3,
-      priority: 7, // under the whoff
+      priority: PRIORITY.REWARD, // the drift earning its next spark
     },
   });
 }

@@ -14,7 +14,7 @@ export {
   SHELF_Q_MAX,
   WAVE,
 } from '#game/sim/sounds/kinds';
-export { BUS, OUT } from '#game/sim/sounds/patch';
+export { BUS, OUT, PRIORITY } from '#game/sim/sounds/patch';
 export { knobValue } from '#game/sim/sounds/play';
 
 /** the unit of a depth or a mapping, which takes the unit and range of the knob it is wired to */
