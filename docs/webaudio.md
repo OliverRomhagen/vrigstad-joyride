@@ -33,6 +33,9 @@ What the game's sound code has to get right in the browser's [Web Audio API](htt
 | An oscillator or buffer source can be started only once: a second `start()` throws `InvalidStateError`, even after `stop()` ([`start()`](https://developer.mozilla.org/en-US/docs/Web/API/AudioScheduledSourceNode/start)). Each play makes new source nodes. | **[S]** |
 | Source nodes are cheap to make; disconnect what has ended (`onended`) so the graph doesn't keep it. | **[J]** |
 | A loop (the engine, the siren) builds its nodes once when it starts and only writes parameters each frame; nothing is created per frame. | **[J]** |
+| `createPeriodicWave` normalises a custom wave to a peak of 1 unless it is given `{ disableNormalization: true }` ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/createPeriodicWave)), so a gentle shape plays as loud as a steep one. Scale the harmonics yourself and turn normalising off when a wave's depth means something (an engine's cylinders, `src/game/sim/sounds/pattern.ts`). | **[S]** / **[J]** |
+| An oscillator that must stay in step with another (a pattern a cam turn against the firing) takes every wire that moves the other's pitch, its jitter included: one left out drifts off within seconds. | **[J]** |
+| Waits in the sound code (ask again later, linger before stopping) are in seconds of real time, not frames: the game draws at 30 fps with its limit on and at 120 on some screens, and a wait in frames runs four times as long on one as on the other. | **[J]** |
 | Web Audio has no voice limit of its own. The game keeps one: a budget per device, a priority per sound, and the lowest priority stopped first when it's full. | **[J]** |
 
 ## Space
