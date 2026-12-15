@@ -195,11 +195,16 @@ test.describe('game (index.html)', () => {
 
   test('gets on the motocross bike parked by Torget with E, and off again (#299)', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-11.9,38,0,0');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    // the bike parks on the first spot by Torget clear of every car, so ask where, then start standing on it
+    await page.goto('/play/');
+    await expectWebGL(page);
+    const { bike } = await state(page);
+    expect(bike).not.toBeNull();
+    await page.goto(`/play/?at=${bike.x},${bike.z},0,0`);
     await expectWebGL(page);
     await page.locator('#go').click();
-    // the bike stands 3 m west and 4 m south of Torget's start: E gets on it, standing still lets you off again
+    // E gets on it, standing still lets you off again
     await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).car).toBe('crosser');
