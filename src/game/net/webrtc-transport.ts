@@ -207,13 +207,15 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     };
     reliable.onmessage = fast.onmessage = hear;
     const open = () => {
+      if (opened) return; // run at once when the channel is open already, and its event may follow
       opened = true;
       for (const [id, l] of answered) if (l === link) answered.delete(id);
       // two codes with one id, both pasted before either connected: the first to connect keeps it. And a room that
       // filled up while this link was being made has no place for it
       if (links.has(peer) || links.size >= MAX_ROSTER) {
-        // a friend refused for a full room hears why; one already linked another way is no failure
-        if (byHand && !links.has(peer)) failures++;
+        // a friend refused for a full room hears why; one already linked another way is here, so their swap is done
+        if (byHand && links.has(peer)) joined++;
+        else if (byHand) failures++;
         return gone(); // gone, not only shut: a refused introduction would hold its place in the room for good
       }
       links.set(peer, link);

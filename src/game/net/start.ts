@@ -11,6 +11,8 @@ import { Session } from './session';
 import type { CarLook } from './snapshots';
 
 const BACKUP_MS = 200; // with no frame for this long, the session runs on a timer instead (ms)
+// with no frame for this long the game has stopped, paused or not (the GPU lost, say), so the player stands still (ms)
+const STOPPED_MS = 1000;
 
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
@@ -55,8 +57,10 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     driven = () => (g.game.inCar ? g.game.pcar : null);
   // while the game is paused the speed is 0, whatever it was when the game stopped, or the others would coast the player
   // on past where they stand, and pull them back at each snapshot. The pause, not a gap between frames: below five
-  // frames a second the backup timer below runs between frames too, while the car still moves
-  const still = () => g.game.paused;
+  // frames a second the backup timer below runs between frames too, while the car still moves. A game whose frames
+  // stopped without the pause (its GPU lost) stands still as well, once no frame has run for STOPPED_MS
+  let lastFrame = performance.now(); // never set back, as the computer's own clock can be
+  const still = () => g.game.paused || performance.now() - lastFrame > STOPPED_MS;
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
@@ -97,9 +101,14 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   // timers run about once a second, inside SILENT_MS; a phone that suspends the page altogether still drops out, and
   // comes back when it returns.
   const backup = setInterval(() => {
-    if (performance.now() - lastUpdate > BACKUP_MS) update();
+    if (performance.now() - lastUpdate > BACKUP_MS) step();
   }, BACKUP_MS);
+  // run by each frame of the game
   function update() {
+    lastFrame = performance.now();
+    step();
+  }
+  function step() {
     if (!running) return;
     lastUpdate = performance.now();
     try {
