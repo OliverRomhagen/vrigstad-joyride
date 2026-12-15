@@ -212,6 +212,8 @@ function paint(pal) {
     for (const l of D.l) if (l.k === k) trace(l.p, true);
     ctx.fill();
   }
+  // Hagabanan's depå gravel (#117), as the game paints it: in the palette's see-through gravel, under the contours
+  { const [gx0, gz0, gx1, gz1] = DEPA_GRAVEL; ctx.fillStyle = pal.gravel; ctx.fillRect(PX(gx0), PZ(gz0), (gx1 - gx0) * K, (gz1 - gz0) * K); }
   ctx.strokeStyle = pal.contour; ctx.lineWidth = Math.max(1, 0.9 * K); contours(5);
   ctx.strokeStyle = pal.waterLine;
   for (const w of D.ww) { ctx.lineWidth = (w.k === 0 ? 7 : 2.5) * K; ctx.beginPath(); trace(w.p); ctx.stroke(); }
@@ -225,8 +227,6 @@ function paint(pal) {
     ctx.strokeStyle = st.type === 'sandy' ? pal.sand : pal.gravel; ctx.beginPath();
     ctx.moveTo(PX(st.x + st.nx - st.tx * 4), PZ(st.z + st.nz - st.tz * 4)); ctx.lineTo(PX(st.x + st.nx + st.tx * 4), PZ(st.z + st.nz + st.tz * 4)); ctx.stroke(); }
   paintStreetscape(pal, true);
-  // Hagabanan's depå gravel (#117), as the game paints it
-  { const [gx0, gz0, gx1, gz1] = DEPA_GRAVEL; ctx.fillStyle = '#a39a88'; ctx.fillRect(PX(gx0), PZ(gz0), (gx1 - gx0) * K, (gz1 - gz0) * K); }
   // Hagabanan's dirt and its verge (#117), as the game paints them
   for (const t of D.rc ?? []) for (const [line, closed] of [[t.loop, true], [t.start, false]]) {
     if (!line) continue;
