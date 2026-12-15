@@ -5,7 +5,7 @@ import { sunAt } from '../world/sun';
 import { type Car, CarMode } from './cars';
 import { type DayClock, SEASON_DAY } from './day-cycle';
 import { wrecked } from './health';
-import type { CarType } from './sim/vehicle-spec';
+import { type CarType, specFor } from './sim/vehicle-spec';
 
 /** Dipped headlights by day, as Swedish law has asked of every driven car since 1977: this share of full beam. */
 export const DRL_SHARE = 0.35;
@@ -32,8 +32,8 @@ export type LightsMode = (typeof LightsMode)[keyof typeof LightsMode];
 export const lightsModeOf = (param: string | null): LightsMode =>
   param === LightsMode.ON || param === LightsMode.OFF ? param : LightsMode.AUTO;
 
-/** Whether a car type has lamps to light: the tractor and the motocross bike have none, on their procedural bodies or models. */
-export const hasLamps = (type: CarType) => type !== 'traktor' && type !== 'crosser';
+/** Whether a car type has lamps to light: the tractor and the two-wheelers have none, on their procedural bodies or models. */
+export const hasLamps = (type: CarType) => type !== 'traktor' && !specFor(type).twoWheel;
 
 const _sun = { x: 0, y: 1, z: 0, elevationDeg: 90 }; // lightLevel runs every frame: sunAt writes here rather than allocate
 const smoothstep = (a: number, b: number, x: number) => {

@@ -5,7 +5,7 @@ import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import { isMetallicPaint, takesDecal } from '#game/sim/paint-jobs';
-import type { CarType } from '#game/sim/vehicle-spec';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
@@ -273,9 +273,9 @@ function softTractor(c: string) {
   }
   return mergeGeo(parts);
 }
-function softCar(t: string, c: string) {
+function softCar(t: CarType, c: string) {
   if (t === 'traktor') return softTractor(c);
-  if (t === 'crosser') return bikeGeo(c);
+  if (specFor(t).twoWheel) return bikeGeo(c);
   const P = PROFILES[t];
   const parts: Part[] = [
     [extrude(P.body, P.w, 0.07), c],
@@ -332,7 +332,7 @@ const cached = (key: string, make: () => THREE.BufferGeometry) => {
   geoCache[key] ||= make();
   return geoCache[key];
 };
-export const carGeo = (t: string, c: string) =>
+export const carGeo = (t: CarType, c: string) =>
   cached(t + c, () => (isMetallicPaint(c) ? paintGroups(softCar(t, c), c) : softCar(t, c)));
 // splits a merged stand-in into groups by colour: its parts in `paint` take material 1 (carMatFor's metallic one), the rest 0
 function paintGroups(g: THREE.BufferGeometry, paint: string) {
