@@ -136,7 +136,8 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     },
   },
   // A two-wheeler (#299): the same kinematic model as a car, rendered as a bike with its rider. Short wheelbase, quick
-  // response, and it keeps most of its speed off the road. It doesn't drift, and it has no roof to stand on.
+  // response, and it keeps most of its speed off the road. It drifts less sideways than a car (`drift`), and it has no
+  // roof to stand on.
   crosser: {
     name: 'Motocross',
     twoWheel: true,

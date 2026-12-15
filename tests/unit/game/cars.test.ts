@@ -269,6 +269,9 @@ describe('drive', () => {
     bike.v = 3;
     expect(cars.spaceBrakes(bike, true, 1)).toBe(false); // too slow to slide
     expect(cars.spaceBrakes(bike, false, 1)).toBe(false);
+    bike.v = 20;
+    bike.wet = true;
+    expect(cars.spaceBrakes(bike, true, 1)).toBe(false); // no slide starts in water, so no brake either
   });
 
   it('fires a mini-turbo when a long enough slide ends', () => {

@@ -60,9 +60,7 @@ const WHEELIE_RAD = 0.6, // the balance point: the front wheel about 0.8 m up
   STOPPIE_MIN_MS = 8,
   WHEELIE_HZ = 2.2, // the front end's spring: how fast it rises and falls,
   WHEELIE_DAMPING = 0.55, // how little it overshoots,
-  WHEELIE_BOUNCE = 0.3, // and the share of its speed a wheel bounces back up with
-  REAR_CONTACT_Z_M = 0.74, // where the tyres touch, in the bike's frame: a wheelie turns about the rear one
-  FRONT_CONTACT_Z_M = -0.74;
+  WHEELIE_BOUNCE = 0.3; // and the share of its speed a wheel bounces back up with
 // In a slide the inside foot comes off its peg and down onto the ground this far out and ahead of the bike's middle
 const FOOT_OUT_M = 0.55,
   FOOT_AHEAD_M = 0.35;
@@ -249,7 +247,9 @@ export class BikeRider {
   // fallow-ignore-next-line unused-class-member
   shift(c: Car): THREE.Vector3 | null {
     if (c !== this.bike || Math.abs(this.wheelie) < 1e-4) return null;
-    _pivot.set(0, 0, this.wheelie > 0 ? REAR_CONTACT_Z_M : FRONT_CONTACT_Z_M);
+    // where the tyres touch, in the bike's frame (−Z forward): a wheelie turns about the rear one, a stoppie the front
+    const { rearAxleM, wheelbaseM } = c.T.handling;
+    _pivot.set(0, 0, this.wheelie > 0 ? rearAxleM : rearAxleM - wheelbaseM);
     return _shift.copy(_pivot).sub(_v.copy(_pivot).applyQuaternion(this.tilt(c)!));
   }
 

@@ -64,6 +64,8 @@ export const DRIVING = {
 };
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
+/** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
+const startsDrift = (c: Car, steer: number) => c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 export const TURBO_S = [0.7, 1.3] as const; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
@@ -595,7 +597,7 @@ export class Fleet {
    */
   spaceBrakes(c: Car, held: boolean, steer: number) {
     if (!c.T.twoWheel) return held;
-    return held && (c.drift !== 0 || (Math.abs(steer) > 0.3 && c.v > DRIVING.DRIFT_MIN_V));
+    return held && (c.drift !== 0 || startsDrift(c, steer));
   }
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
     const { roads, water, bounds, crash, rammed, placeCar } = this.g,
@@ -620,7 +622,7 @@ export class Fleet {
         c.loose = DRIVING.RECOVER_S;
         c.spin = c.yr;
       }
-    } else if (canDrift && brake && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet) {
+    } else if (canDrift && brake && startsDrift(c, steer)) {
       c.drift = Math.sign(steer);
       c.charge = 0;
     }
