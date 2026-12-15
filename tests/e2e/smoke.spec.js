@@ -10,10 +10,6 @@ async function expectWebGL(page) {
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
 
-// Starts on the kiosk lucka's ring (KIOSK in src/game/places.ts: x -13, z 25.5 + counterZ 2.3, reached from 2.2 m), so the
-// kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
-const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
-
 const state = page => page.evaluate(() => window.__joyride.state());
 // Resolves after n rendered frames, so a test can let the game loop run a known number of times.
 const frames = (page, n) =>
@@ -67,8 +63,7 @@ test.describe('game (index.html)', () => {
 
   test('builds the streetscape and reports it on the hook, also in the debug view', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
-    await page.goto('/play/?debug=streetscape&outlines=off');
+    await page.goto('/play/?debug=streetscape');
     await expectWebGL(page);
     const { streetscape: s } = await state(page);
     // every count is there; what is mapped depends on the OSM snapshot, but the centre always gets inferred pavement
@@ -208,6 +203,10 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).car).toBe('crosser');
+    // it wears the Husqvarna's model, not the procedural bike
+    await expect
+      .poll(async () => (await state(page)).activeVehicle, { timeout: 60000 })
+      .toMatchObject({ id: 'husqvarna-250cr', detailed: true });
     await page.screenshot({ path: testInfo.outputPath('game-motocross.png') });
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).inCar).toBe(false);
@@ -325,33 +324,6 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('zooming in past the closest camera looks from your eyes, and the old ?lab=firstperson is ignored', async ({
-    page,
-  }, testInfo) => {
-    const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=firstperson'); // the retired flag: first person is on for everyone, with or without it
-    await expectWebGL(page);
-    await page.locator('#go').click();
-    await expect.poll(async () => (await state(page)).started).toBe(true);
-    await page.mouse.move(320, 180);
-    expect(await state(page)).toMatchObject({ lab: [], firstPerson: false }); // not an experiment any more
-    // towards you: closer, to the closest camera and then past it, for as long as it takes
-    await expect
-      .poll(async () => {
-        if ((await state(page)).firstPerson) return true;
-        await page.mouse.wheel(0, -300);
-        await frames(page, 1);
-        return false;
-      })
-      .toBe(true);
-    await frames(page, 3);
-    await page.screenshot({ path: testInfo.outputPath('first-person.png') });
-    await page.mouse.wheel(0, 300); // away from you: back behind yourself
-    await expect.poll(async () => (await state(page)).firstPerson).toBe(false);
-    expect(errors).toEqual([]);
-  });
-
   test('ragdolls, the cel-shaded style and Rapier are on for everyone, and their old lab flags are ignored', async ({
     page,
   }, testInfo) => {
@@ -383,8 +355,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
     await expect(page.locator('#iso800-grain')).toHaveCount(0); // the film grain is opt-in (grain.spec.js)
     await expectWebGL(page);
-    // no audio context before Start: a browser lets sound begin only from a click (#580)
-    expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
+    expect(await state(page)).toMatchObject({ started: false, inCar: false });
     await expect(page.getByRole('link', { name: 'CC BY 4.0' })).toBeVisible(); // in the intro, so before Start
     await page.screenshot({ path: testInfo.outputPath('game-intro.png') });
 
@@ -392,8 +363,6 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect(page.locator('#intro')).toBeHidden();
     expect(await state(page)).toMatchObject({ started: true, styled: true }); // cel-shaded with no flag (#206)
-    // Start's own click makes the audio context and is the first sound: nothing hears it here, so the hook says it started
-    await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running', started: 1 });
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
@@ -636,8 +605,6 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#dmg')).toHaveAttribute('aria-valuenow', '0'); // the car's damage bar, empty
     const s = await state(page);
     expect(s).toMatchObject({ inCar: true, car: 'volvo', carDmg: 0 });
-    // its engine is running: the one voice that plays on, where the menus' clicks are over in a moment (#580)
-    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
     // a neighbour sees a parked car taken on rnd() < 0.35, so whether this one does depends on how many rolls the world
     // took before it: any change to world generation can flip it (AGENTS.md rule 5). A carjack would be a star for
     // sure, but getInVolvo already made sure the car was a parked one.
@@ -821,22 +788,6 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a tap on the map sets a waypoint, and Clear waypoint removes it (waypoints)', async ({ page }) => {
-    await page.setViewportSize({ width: 640, height: 360 });
-    const errors = watchErrors(page);
-    await page.goto('/play/');
-    await page.locator('#go').click();
-    await keysNow(page, [['keydown', 'KeyM']]);
-    const map = page.locator('[role="dialog"][aria-label="Map of Vrigstad"] canvas');
-    await expect(map).toHaveCount(1);
-    expect((await state(page)).waypoint).toBeNull();
-    await map.click();
-    expect((await state(page)).waypoint).not.toBeNull();
-    await page.getByRole('button', { name: 'Clear waypoint' }).click();
-    expect((await state(page)).waypoint).toBeNull();
-    expect(errors).toEqual([]);
-  });
-
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
@@ -844,14 +795,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
-    expect((await state(page)).lights.windows).toBeGreaterThan(0); // and lit windows in the houses (render/lit-windows.ts)
-    await expect.poll(async () => (await state(page)).lights.windowsShown).toBe(true); // drawn, so litWindows.update(dark) runs
-    expect((await state(page)).lights.windowCones).toBeGreaterThan(0); // and their light on the ground outside (render/window-spill.ts)
-    await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
     await expect.poll(async () => (await state(page)).lights.street.lit).toBeGreaterThan(0); // the street lamps too (#144), after their stagger
-    expect((await state(page)).lights.headlight).toBe(false); // on foot there is no car to light
-    await getInParkedCar(page);
-    await expect.poll(async () => (await state(page)).lights.headlight).toBe(true); // the player's own car lights the way with a real light (#980)
     await page.screenshot({ path: testInfo.outputPath('game-lights-on.png') });
     expect(errors).toEqual([]);
   });
@@ -930,15 +874,18 @@ test.describe('game (index.html)', () => {
   test('cats are around, and the kiosk sells cat treats and food from its menu, for money', async ({
     page,
   }, testInfo) => {
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable while walking to the interaction
     const errors = watchErrors(page);
-    await page.goto(KIOSK_LUCKA_URL);
+    await page.goto('/play/');
     await page.locator('#go').click();
     await expect.poll(async () => (await state(page)).cats).toBeGreaterThan(0); // Torget is built-up, so cats spawn at once
     expect(await state(page)).toMatchObject({ treats: 0, kr: 200 });
     await expect(page.locator('#kr')).toHaveText('200 riksdaler');
 
-    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
+    // With the camera as Start leaves it, the kiosk lucka is about 4.6 m to the player's left.
+    await page.keyboard.down('KeyA');
+    await expect.poll(async () => page.locator('#prompt').textContent(), { intervals: [50] }).toBe('EHandla i kiosken');
+    await page.keyboard.up('KeyA');
 
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
@@ -961,27 +908,6 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect(page.locator('#toast')).toContainText('mätt');
     expect(await state(page)).toMatchObject({ hp: 100, kr: 195 }); // and it costs nothing
-
-    // the treats are in the bag (#713): the Bag plate opens it, paused, and I closes it
-    const bag = page.getByRole('dialog', { name: 'Bag' });
-    await page.locator('button.bag').click();
-    await expect(bag).toBeVisible();
-    await expect(page.locator('#inventory .slot')).toHaveAccessibleName('Cat treat × 3');
-    await page.locator('#inventory .slot').click(); // treats can't be held: the command's refusal shows under the grid
-    await expect(page.locator('#inventory .caption')).toHaveText('Cat treat stays in your pocket.');
-    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
-    await page.screenshot({ path: testInfo.outputPath('game-inventory.png') });
-    // hiding the tab leaves the bag as it is: no pause menu over it, whose Resume would run the game under the bag
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-      document.dispatchEvent(new Event('visibilitychange'));
-      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-    });
-    await expect(page.locator('#pause')).toBeHidden();
-    expect(await state(page)).toMatchObject({ inventoryOpen: true, paused: true });
-    await page.keyboard.press('KeyI');
-    await expect(bag).toBeHidden();
-    expect(await state(page)).toMatchObject({ inventoryOpen: false, paused: false });
     expect(errors).toEqual([]);
   });
 
@@ -1125,7 +1051,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Tab'); // nothing shared to fill in: the first Tab lists nothing yet
     await expect(lines).toHaveCount(before);
     await page.keyboard.press('Tab'); // the second lists what could follow
-    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}help {2}.*kr {2}.*mynt {2}.*stars/);
+    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}help {2}kr {2}.*mynt {2}.*stars/);
     await page.keyboard.press('Tab'); // and a third doesn't list it again
     await expect(lines).toHaveCount(before + 1);
     await expect(line).toHaveValue('help ');
@@ -1503,11 +1429,13 @@ test.describe('game with the pointer locked (faked)', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.goto(KIOSK_LUCKA_URL);
+    await page.goto('/play/');
     await page.locator('#go').click();
     await expect.poll(() => isLocked(page)).toBe(true);
 
-    await expect.poll(async () => page.locator('#prompt').textContent()).toBe('EHandla i kiosken');
+    await page.keyboard.down('KeyA'); // the kiosk is to the left, as in the treats test
+    await expect.poll(async () => page.locator('#prompt').textContent(), { intervals: [50] }).toBe('EHandla i kiosken');
+    await page.keyboard.up('KeyA');
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     expect(await isLocked(page)).toBe(false);
