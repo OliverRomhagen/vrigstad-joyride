@@ -154,7 +154,7 @@ export const forest = definePatch({
     // then with quiet between, more of them only at dawn
     birds: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 0, toMax: 0.22, curve: CURVE.LINEAR, smoothS: 2 },
     chatter: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 1.8, toMax: 2.8, curve: CURVE.LINEAR, smoothS: 2 },
-    // bird a: a high, falling trill
+    // bird a: a high trill
     // lower and narrower than the studio's (3800 Hz, falling 700), which a playtest heard as screechy: 2200 to 3000 Hz,
     // the top as the chirp is loudest. The sweep's depth has the pulse's sign, so the two peak together
     'a-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2600 },
