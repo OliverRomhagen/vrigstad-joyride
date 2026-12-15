@@ -6,6 +6,7 @@ import {
   CarMode,
   DRIVING,
   Fleet,
+  type FleetDeps,
   NO_FLAT,
   newCar,
   PARK_HALF_LENGTH_M,
@@ -22,6 +23,7 @@ import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
+import { RaceTrackIndex } from '#world/race-track';
 import { makeRnd } from '#world/random';
 import { nodeKey, RoadNetwork } from '#world/roads';
 import { Water } from '#world/water';
@@ -44,6 +46,7 @@ function fleet(
   canPark = (_x: number, _z: number) => true,
   boundariesTouching = (_x: number, _z: number, _r: number) => 0,
   onTrack?: (x: number, z: number) => boolean,
+  air: Pick<FleetDeps, 'groundAt' | 'canLaunch'> = {}, // airtime (#117): absent, cars never leave the ground
 ) {
   const data = makeWorld({ bounds: centred(SIZE_M), ...world });
   const roads = new RoadNetwork(data, { heightAt: () => 0 });
@@ -64,6 +67,7 @@ function fleet(
   const cars: Fleet = new Fleet({
     roads,
     onTrack,
+    ...air,
     buildings: new BuildingIndex(data),
     water: new Water(data, roads),
     bounds: centred(SIZE_M),
@@ -237,6 +241,35 @@ describe('drive', () => {
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
     driveFor(cars, c, 20, 1, 0, false);
     expect(c.v).toBeGreaterThan(c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE)); // the road wins over the dirt
+  });
+
+  it("leaves the ground off a table's lip wherever the track's 2 m samples fall, at any speed", () => {
+    // a rectangular loop 300 m east of the road, its long side along z = 0 with a table in the middle: its width moves
+    // where the samples fall relative to the lip
+    const rectAt = (w: number) => {
+      const pts: number[] = [];
+      for (let x = 0; x < w; x += 2) pts.push(300 + x, 0);
+      for (let z = 2; z <= 40; z += 2) pts.push(300 + w, z);
+      for (let x = w - 2; x >= 0; x -= 2) pts.push(300 + x, 40);
+      for (let z = 38; z >= 2; z -= 2) pts.push(300, z);
+      return pts;
+    };
+    for (const w of [100, 101, 102, 103])
+      for (const v of [12, 18, 24]) {
+        const track = new RaceTrackIndex([{ i: 1, loop: rectAt(w) }], { heightAt: () => 0 });
+        const { cars } = fleet(undefined, undefined, undefined, (x, z) => track.onTrack(x, z), {
+          groundAt: (x, z) => track.surfaceAt(x, z) ?? 0,
+          canLaunch: (x, z) => track.launchAt(x, z),
+        });
+        const c = car('volvo', 315, 0, Math.PI / 2, CarMode.PLAYER); // heading east, along the side
+        c.v = v;
+        let highest = 0;
+        for (let t = 0; t < 4 && c.x < 300 + w - 15; t += DT) {
+          cars.drive(c, 1, 0, false, DT);
+          highest = Math.max(highest, c.air);
+        }
+        expect(highest, `${w} m wide, at ${v} m/s`).toBeGreaterThan(0);
+      }
   });
 
   it('brakes to a stop', () => {

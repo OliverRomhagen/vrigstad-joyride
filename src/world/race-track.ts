@@ -29,6 +29,7 @@ const ROLLER_WAVE_M = 6;
 // a straight is a stretch with a radius over this (m); the heading is measured over WINDOW samples either side (2 m apart)
 const STRAIGHT_R_M = 200;
 const WINDOW = 5;
+const SAMPLE_M = 2; // process.py resamples the racing line this often (m)
 // the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
 const REACH_M = Math.hypot(TRACK_HALF_W_M, 1);
 const APRON_REACH_M = Math.hypot(TRACK_HALF_W_M + TRACK_APRON_M, 1); // and the apron's foot
@@ -179,7 +180,8 @@ export class RaceTrackIndex {
                 ? TABLE_H_M
                 : TABLE_H_M * smooth((span - u) / TABLE_RAMP_DOWN_M);
           this.lifts[at(i)] += h;
-          if (u < TABLE_RAMP_UP_M) this.launches[at(i)] = true;
+          // the ramp and the first sample past the lip: a car about to leave the lip is often nearer that one
+          if (u < TABLE_RAMP_UP_M + SAMPLE_M) this.launches[at(i)] = true;
         }
       } else if (len >= ROLLER_MIN_RUN_M) {
         for (let k = 0; k < run.count; k++) {

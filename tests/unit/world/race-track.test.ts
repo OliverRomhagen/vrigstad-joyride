@@ -48,7 +48,7 @@ describe('RaceTrackIndex: features', () => {
     expect(index.heightAt(50, 0)).toBeCloseTo(flatBase + TABLE_H_M, 1);
   });
 
-  it('marks only the take-off ramp of a table as a launch', () => {
+  it("marks only a table's take-off ramp and its lip as a launch", () => {
     // the 100 m side's table starts its ramp about x 41 and tops out at x 44, so x 42.5 is on the lip
     expect(index.launchAt(42.5, 0)).toBe(true);
     expect(index.launchAt(50, 0)).toBe(false);
