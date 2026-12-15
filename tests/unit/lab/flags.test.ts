@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grainAsLab, LAB_EXPERIMENTS, LabFlags, parseLabFlags, withLabFlag, withParam } from '../../../src/lab/flags';
+import { grainAsLab, LAB_EXPERIMENTS, LabFlags, parseLabFlags, withLabFlag, withParam } from '#lab/flags';
 
 describe('parseLabFlags', () => {
   it('is empty without a lab parameter', () => {
