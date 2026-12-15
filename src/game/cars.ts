@@ -572,12 +572,13 @@ export class Fleet {
     c.v += clamp(target - c.v, -TRAFFIC_BRAKE_MS2 * dt, TRAFFIC_ACC_MS2 * dt);
     // slowing hard, or standing with a foot on the brake behind what holds it up, so a queue shows a row of red
     c.brk = (dt > 0 && (v0 - c.v) / dt > BRAKE_LIGHT_DECEL_MS2) || (target === 0 && c.v < 0.5);
-    // the pedal as its engine is heard (#1181): down as it pulls away, a little holding its speed, lifted as it slows
+    // the pedal as its engine is heard (#1181): down as it pulls away, a little holding its speed and slowing gently (for
+    // a corner, a car ahead), lifted only as it brakes, or traffic would crackle on every overrun as it passes
     const pull = dt > 0 ? (c.v - v0) / (TRAFFIC_ACC_MS2 * dt) : 0;
     c.thr =
       pull > 0.05
         ? Math.max(TRAFFIC_CRUISE_THROTTLE, Math.min(1, pull))
-        : c.v > 0.5 && pull > -0.05
+        : c.v > 0.5 && !c.brk
           ? TRAFFIC_CRUISE_THROTTLE
           : 0;
     c.t += c.v * dt;

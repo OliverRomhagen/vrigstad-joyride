@@ -14,7 +14,7 @@ import type { SoundPlayer } from './player';
 import { type TyreCar, TyreSound } from './tyre-sound';
 
 /** how many other cars are heard at once: an engine each, and a squeal while one slides */
-export const OTHER_CARS_HEARD = 3;
+export const OTHER_CARS_HEARD = 2;
 /**
  * a car starts to be heard within this distance of the ears (m): at the engine's 12 m reference about 16 dB down, so
  * it comes in quietly; and is let go past the farther one, so one at the edge isn't started and stopped as it wavers
