@@ -8,7 +8,7 @@ import {
   VOLVO240_LOOPS,
 } from '#game/audio/recorded-engine';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { BUS, type Mix } from '#game/sim/sounds/patch';
+import { BUS, type Mix, PRIORITY } from '#game/sim/sounds/patch';
 
 const RPMS = [1000, 2000, 4000];
 
@@ -86,7 +86,7 @@ describe('the handover to the synth', () => {
         return true;
       },
     };
-    const mix: Mix = { bus: BUS.ENGINE, gainDb: -6, positional: true, maxVoices: 1, priority: 5 };
+    const mix: Mix = { bus: BUS.ENGINE, gainDb: -6, positional: true, maxVoices: 1, priority: PRIORITY.OWN_ACTION };
     const engine = new RecordedEngine(
       player,
       VOLVO240_LOOPS,
@@ -118,7 +118,7 @@ describe('the handover to the synth', () => {
         return true;
       },
     };
-    const mix: Mix = { bus: BUS.ENGINE, gainDb: -6, positional: true, maxVoices: 1, priority: 5 };
+    const mix: Mix = { bus: BUS.ENGINE, gainDb: -6, positional: true, maxVoices: 1, priority: PRIORITY.OWN_ACTION };
     const engine = new RecordedEngine(
       player,
       VOLVO240_LOOPS,

@@ -4,10 +4,10 @@ import { PlaceSetting } from '#game/audio/place';
 import { CONTEXT_STATE, NO_CONTEXT, SoundPlayer } from '#game/audio/player';
 import { KIND, KNOB, WAVE } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS } from '#game/sim/sounds/library';
-import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
+import { BUS, definePatch, type Mix, OUT, type Patch, PRIORITY, type Priority } from '#game/sim/sounds/patch';
 import { type FakeNode, fakeContext } from './fake-context';
 
-const mix = (priority: number, more: Partial<Mix> = {}): Mix => ({
+const mix = (priority: Priority, more: Partial<Mix> = {}): Mix => ({
   bus: BUS.EFFECTS,
   gainDb: 0,
   positional: false,
@@ -16,7 +16,7 @@ const mix = (priority: number, more: Partial<Mix> = {}): Mix => ({
   ...more,
 });
 // a loop of one tone: it plays until it is stopped, so a few of them fill a budget
-const drone = (priority: number, more: Partial<Mix> = {}) =>
+const drone = (priority: Priority, more: Partial<Mix> = {}) =>
   definePatch({
     modules: { tone: { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 220 } },
     wires: [{ from: 'tone', to: OUT }],
@@ -84,7 +84,7 @@ describe('SoundPlayer', () => {
   });
 
   it('cuts every voice and puts the context to sleep when sound is switched off', () => {
-    const { ctx, player } = playerOf({ hum: drone(5) });
+    const { ctx, player } = playerOf({ hum: drone(PRIORITY.OWN_ACTION) });
     player.unlock();
     player.play('hum');
     player.enabled = false;
@@ -218,7 +218,10 @@ describe('SoundPlayer', () => {
   });
 
   it('keeps the voice budget: a sound that matters more takes the voice of one that matters less', () => {
-    const { ctx, player } = playerOf({ wind: drone(2), engine: drone(5), siren: drone(9) }, 2);
+    const { ctx, player } = playerOf(
+      { wind: drone(PRIORITY.AMBIENT), engine: drone(PRIORITY.OWN_ACTION), siren: drone(PRIORITY.WARNING) },
+      2,
+    );
     player.unlock();
     player.play('wind');
     player.play('engine');
@@ -238,7 +241,7 @@ describe('SoundPlayer', () => {
   });
 
   it('stops the oldest of a sound’s own voices past its limit', () => {
-    const { ctx, player } = playerOf({ pop: drone(3, { maxVoices: 2 }) });
+    const { ctx, player } = playerOf({ pop: drone(PRIORITY.WORLD, { maxVoices: 2 }) });
     player.unlock();
     player.play('pop');
     player.play('pop');
@@ -258,7 +261,7 @@ describe('SoundPlayer', () => {
   });
 
   it('moves a knob in every playing voice of the sound, and in no other', () => {
-    const { ctx, player } = playerOf({ hum: drone(5), wind: drone(2) });
+    const { ctx, player } = playerOf({ hum: drone(PRIORITY.OWN_ACTION), wind: drone(PRIORITY.AMBIENT) });
     player.unlock();
     expect(player.setKnob('hum', 'tone', KNOB.FREQUENCY_HZ, 330)).toBe(false); // nothing of it is playing
     player.play('hum');
@@ -269,7 +272,7 @@ describe('SoundPlayer', () => {
   });
 
   it('changes a choice in every playing voice of the sound, and in no other', () => {
-    const { ctx, player } = playerOf({ hum: drone(5), wind: drone(2) });
+    const { ctx, player } = playerOf({ hum: drone(PRIORITY.OWN_ACTION), wind: drone(PRIORITY.AMBIENT) });
     player.unlock();
     expect(player.setChoice('hum', 'tone', 'wave', WAVE.SQUARE)).toBe(false); // nothing of it is playing
     player.play('hum');
@@ -280,7 +283,7 @@ describe('SoundPlayer', () => {
   });
 
   it('moves the level of every playing voice of the sound, and of no other', () => {
-    const { ctx, mixer, player } = playerOf({ hum: drone(5), wind: drone(2) });
+    const { ctx, mixer, player } = playerOf({ hum: drone(PRIORITY.OWN_ACTION), wind: drone(PRIORITY.AMBIENT) });
     player.unlock();
     expect(player.setLevel('hum', -6)).toBe(false); // nothing of it is playing
     player.play('hum');
@@ -310,7 +313,10 @@ describe('SoundPlayer', () => {
 
   it('plays a sound with a place through a panner at that place, and one without straight into its bus', () => {
     const far = { referenceM: 12, maxM: 150 };
-    const { ctx, mixer, player } = playerOf({ engine: drone(5, { positional: true, ...far }), menu: drone(1) });
+    const { ctx, mixer, player } = playerOf({
+      engine: drone(PRIORITY.OWN_ACTION, { positional: true, ...far }),
+      menu: drone(PRIORITY.AMBIENT),
+    });
     player.unlock();
     player.ears.set(0, 2, 10, 0, 0, -1); // the camera, 10 m south of the village's middle, looking north
     const bus = mixer.input(BUS.EFFECTS) as unknown as FakeNode;
@@ -342,7 +348,7 @@ describe('SoundPlayer', () => {
   });
 
   it('plays every sound flat with place=off, and as a head hears it with place=hrtf', () => {
-    const sounds = { engine: drone(5, { positional: true, referenceM: 12, maxM: 150 }) };
+    const sounds = { engine: drone(PRIORITY.OWN_ACTION, { positional: true, referenceM: 12, maxM: 150 }) };
     const off = playerOf(sounds);
     off.player.placing = PlaceSetting.OFF;
     off.player.unlock();
@@ -358,19 +364,25 @@ describe('SoundPlayer', () => {
     expect((place.to[0] as FakeNode).gain.value).toBe(1); // a head's panner loses no level straight ahead
   });
 
-  it('with the voices full, the farther of two sounds that matter the same gives way', () => {
-    const { ctx, player } = playerOf({ car: drone(5, { positional: true, referenceM: 12, maxM: 150 }) }, 2);
+  it('with the voices full, keeps playing loops from a new one of their tier, and gives the farther up to a higher', () => {
+    const placed = { positional: true, referenceM: 12, maxM: 150 };
+    const { ctx, player } = playerOf(
+      { car: drone(PRIORITY.OWN_ACTION, placed), siren: drone(PRIORITY.WARNING, { ...placed, maxM: 400 }) },
+      2,
+    );
     player.unlock();
     player.ears.set(0, 0, 0, 0, 0, -1);
     player.play('car', {}, { x: 0, y: 0, z: -80 });
     player.play('car', {}, { x: 0, y: 0, z: -20 });
-    expect(player.play('car', {}, { x: 0, y: 0, z: -200 })).toBeNull(); // farther than both: it doesn't start
-    expect(player.play('car', {}, { x: 0, y: 0, z: -5 })).not.toBeNull();
+    // a loop of their tier doesn't start, nearer or farther: a loop cut off is a gap that asks again
+    expect(player.play('car', {}, { x: 0, y: 0, z: -5 })).toBeNull();
+    expect(player.play('car', {}, { x: 0, y: 0, z: -140 })).toBeNull();
+    expect(player.play('siren', {}, { x: 0, y: 0, z: -300 })).not.toBeNull();
     expect(ctx.of('oscillator').map(n => n.stopAt !== null)).toEqual([true, false, false]); // the one 80 m off was cut
   });
 
   it('plays a voice its caller builds under the same budget, at its place, and frees its slot as it ends', () => {
-    const { ctx, player } = playerOf({ siren: drone(9) }, 1);
+    const { ctx, player } = playerOf({ siren: drone(PRIORITY.WARNING) }, 1);
     player.unlock();
     player.ears.set(0, 2, 10, 0, 0, -1);
     const built = {
@@ -382,7 +394,7 @@ describe('SoundPlayer', () => {
       setInputs: vi.fn(),
       destination: null as unknown,
     };
-    const engineMix = mix(5, { positional: true, referenceM: 12, maxM: 150 });
+    const engineMix = mix(PRIORITY.OWN_ACTION, { positional: true, referenceM: 12, maxM: 150 });
     const voice = player.playBuilt(
       'engine-recorded',
       engineMix,
@@ -410,8 +422,26 @@ describe('SoundPlayer', () => {
     expect(place.isDisconnected).toBe(true); // its place is let go with it
   });
 
+  it('with the voices full, gives a new loop a one-shot’s voice of its tier, and a fading loop’s to a one-shot', () => {
+    const shot = definePatch({ ...drone(PRIORITY.OWN_ACTION), isLoop: false });
+    const placed = { positional: true, referenceM: 12, maxM: 150 };
+    const { ctx, player } = playerOf({ door: shot, engine: drone(PRIORITY.OWN_ACTION, placed) }, 1);
+    player.unlock();
+    player.ears.set(0, 0, 0, 0, 0, -1);
+    player.play('door');
+    // the engine is 12 m off and the door flat at 0 m: the door still goes, as the one-shot of the two
+    const engine = player.play('engine', {}, { x: 0, y: 0, z: -12 });
+    expect(engine).not.toBeNull();
+    expect(ctx.of('oscillator').map(n => n.stopAt !== null)).toEqual([true, false]);
+
+    // got out: the engine fades, and its fade no longer holds the voice against the door shutting
+    expect(player.play('door')).toBeNull();
+    engine?.stop();
+    expect(player.play('door')).not.toBeNull();
+  });
+
   it('stops a loop through what play gives back', () => {
-    const { ctx, player } = playerOf({ hum: drone(5) });
+    const { ctx, player } = playerOf({ hum: drone(PRIORITY.OWN_ACTION) });
     player.unlock();
     const hum = player.play('hum');
     hum?.stop();

@@ -3,11 +3,11 @@ import { NOISE_LENGTH_S, NoiseBank } from '#game/audio/noise';
 import { Voice } from '#game/audio/voice';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS } from '#game/sim/sounds/library';
-import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
+import { BUS, definePatch, type Mix, OUT, type Patch, PRIORITY } from '#game/sim/sounds/patch';
 import { rollTake } from '#game/sim/sounds/play';
 import { type FakeContext, type FakeNode, fakeContext } from './fake-context';
 
-const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: 5 };
+const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: PRIORITY.OWN_ACTION };
 
 // an engine in small: a tone an octave down whose pitch the revs give, through a low-pass, wobbling in loudness
 const hum = definePatch({

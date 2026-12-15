@@ -190,7 +190,7 @@ export class SoundPlayer {
     }
     // its noise is made before the clock is read: made after, the time it takes would put its start in the past
     for (const colour of noiseColours(patch)) noise.buffer(colour);
-    const room = this.room(ctx, id, patch.mix, at);
+    const room = this.room(ctx, id, patch.mix, patch.isLoop, at);
     if (!room) return null;
     const take = rollTake(patch, this.deps.rnd);
     const wires = settleInputs(patch, take, shares);
@@ -219,7 +219,8 @@ export class SoundPlayer {
   ): PlayingSound | null {
     const { ctx } = this;
     if (!ctx || !this.awake(ctx)) return null;
-    const room = this.room(ctx, id, mix, at);
+    // a recording plays on until it is stopped, as a loop does
+    const room = this.room(ctx, id, mix, true, at);
     if (!room) return null;
     let built: BuiltVoice;
     try {
@@ -247,12 +248,16 @@ export class SoundPlayer {
 
   // Whether a voice of `id` may start now, cutting the voices it takes over; null when the budget or the cooldown
   // refuses it. It names the slot it would have, the bus it plays into and its place in the world, if any
-  private room(ctx: AudioContext, id: string, mix: Mix, at?: Readonly<WorldPoint>): Room | null {
+  private room(ctx: AudioContext, id: string, mix: Mix, isLoop: boolean, at?: Readonly<WorldPoint>): Room | null {
     const nowS = ctx.currentTime;
-    const slots = [...this.playing.values()].map(p => p.slot);
+    // a loop told to stop is fading out, and a fade cut short is heard as nothing: it keeps its voice only as a one-shot
+    // would, or a fading engine would refuse the door shut after it
+    const slots = [...this.playing.values()].map(({ slot, voice }) =>
+      slot.isLoop && voice.isEnding ? { ...slot, isLoop: false } : slot,
+    );
     const placed = at && mix.positional && this.placing !== PlaceSetting.OFF ? at : null;
     const distanceM = placed ? this.ears.distanceTo(placed) : 0;
-    const request = { sound: id, mix, nowS, lastStartedS: this.lastStartedBySound.get(id), distanceM };
+    const request = { sound: id, mix, nowS, lastStartedS: this.lastStartedBySound.get(id), distanceM, isLoop };
     const { admitted, stop } = admit(slots, request, this.deps.budget);
     if (!admitted) return null;
     for (const taken of stop) {
@@ -261,7 +266,7 @@ export class SoundPlayer {
     }
     const bus = this.deps.mixer.input(mix.bus);
     return {
-      slot: { id: this.nextId++, sound: id, priority: mix.priority, distanceM, startedS: nowS },
+      slot: { id: this.nextId++, sound: id, priority: mix.priority, isLoop, distanceM, startedS: nowS },
       bus,
       placement: placed ? new Placement(ctx, bus, mix, placed, this.placing) : null,
     };
