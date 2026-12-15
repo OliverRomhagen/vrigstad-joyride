@@ -632,8 +632,8 @@ def race_tracks():
     for e in elements:
         if e.get('tags', {}).get('highway') != 'raceway' or 'geometry' not in e: continue
         q = geom(e)
-        # the loop closes on the last node that repeats an earlier one: the first such pair's start is where the loop begins
-        pairs = [(a, b) for b in range(len(q)) for a in range(b) if math.hypot(q[a][0] - q[b][0], q[a][1] - q[b][1]) < TRACK_CLOSE_M]
+        # the loop closes on the last node that repeats an earlier one, at least 3 nodes on (a close pair of neighbours isn't a loop): the first such pair's start is where the loop begins
+        pairs = [(a, b) for b in range(len(q)) for a in range(b - 2) if math.hypot(q[a][0] - q[b][0], q[a][1] - q[b][1]) < TRACK_CLOSE_M]
         if not pairs: continue
         a = min(p[0] for p in pairs); b = max(p[1] for p in pairs if p[0] == a)
         loop = [tuple(v) for v in q[a:b]]
