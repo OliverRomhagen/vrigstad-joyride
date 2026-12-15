@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { Car } from '../../../../src/game/cars';
-import { BikeRider, RideMode } from '../../../../src/game/render/bike-rider';
-import type { Person } from '../../../../src/game/render/models';
+import type { Car } from '#game/cars';
+import { BikeRider, RideMode } from '#game/render/bike-rider';
+import type { Person } from '#game/render/models';
 
 // the box person's limbs at their pivots (person-body.ts), without its look
 function person(): Person {
@@ -21,10 +21,18 @@ function person(): Person {
 }
 
 type Bike = Car & { mesh: THREE.Group };
-function world(ground: (x: number) => number = () => 0) {
-  const bike = { x: 0, z: 0, h: 0, v: 0, thr: 0, T: { twoWheel: true }, mesh: new THREE.Group() } as unknown as Bike,
+function world(ground: (x: number) => number = () => 0, h = 0) {
+  const bike = {
+      x: 0,
+      z: 0,
+      h,
+      v: 0,
+      thr: 0,
+      T: { twoWheel: true, handling: { wheelbaseM: 1.48, rearAxleM: 0.74 } },
+      mesh: new THREE.Group(),
+    } as unknown as Bike,
     me = person(),
-    at = { x: 0, z: 0, h: 0 };
+    at = { x: 0, z: 0, h };
   let riding = false,
     bars: THREE.Object3D | null = null;
   const rider: BikeRider = new BikeRider({
@@ -132,7 +140,7 @@ describe('you on the motocross bike (#299)', () => {
   });
 
   it('throws a trick off a big drop, and is back on the pegs by the time it lands', () => {
-    const { bike, rider, run, getOn } = world(x => (x < 3 ? 0 : -6));
+    const { bike, rider, run, getOn } = world(x => (x < 3 ? 0 : -6), Math.PI / 2); // facing east, along x
     getOn();
     run(0.6);
     bike.v = 15;

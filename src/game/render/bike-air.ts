@@ -13,8 +13,16 @@ export const LAUNCH_MIN_MS = 7;
  * a frame: the slack keeps the terrain's flat seams from lifting it by a hair.
  */
 const TAKEOFF_SLACK_MS = 0.05;
-/** The ground's own climb rate is capped at this (m/s): a seam in the terrain mesh mustn't fling the bike up. */
+/** The ground's climb rate is capped at this (m/s): a seam in the terrain mesh mustn't fling the bike up. */
 const MAX_GROUND_VY_MS = 6;
+
+/**
+ * Where the wheels touch the ground, front and rear (m), `wheelbaseM` apart. The bike rides on the line between them, and
+ * the ground rises under it as fast as that line's slope times the speed: measured across the wheels rather than under one
+ * point from frame to frame, so a curb under one wheel is a short slope, a bump, not a wall the bike climbs at once and
+ * then flies off.
+ */
+export type Wheels = { frontY: number; rearY: number; wheelbaseM: number };
 
 /**
  * Where the bike is drawn up and down: `y` (m, world height of its wheels' contact), `vy` (m/s); `ground` and `groundVy`
@@ -50,14 +58,15 @@ export function settle(a: BikeAir, ground: number) {
 }
 
 /**
- * One frame of `dt` s over `ground` (m, under the bike now), at `speedMs`. `hop` pops it off the ground if it stands on it.
- * On the ground the bike follows it, and leaves it where the ground falls away faster than the bike can fall; in the air
- * it falls on its arc, exactly for constant gravity, so the jump is the same at any frame rate. Mutates and returns `a`.
+ * One frame of `dt` s over the ground under `w`, at `speedMs`. `hop` pops it off the ground if it stands on it. On the
+ * ground the bike follows it, and leaves it where the ground falls away faster than the bike can fall; in the air it falls
+ * on its arc, exactly for constant gravity, so the jump is the same at any frame rate. Mutates and returns `a`.
  */
-export function flyStep(a: BikeAir, ground: number, speedMs: number, dt: number, hop: boolean) {
+export function flyStep(a: BikeAir, w: Readonly<Wheels>, speedMs: number, dt: number, hop: boolean) {
   if (dt <= 0) return a;
   const g = BIKE_GRAVITY_MS2,
-    groundVy = Math.max(-MAX_GROUND_VY_MS, Math.min(MAX_GROUND_VY_MS, (ground - a.ground) / dt));
+    ground = (w.frontY + w.rearY) / 2,
+    groundVy = Math.max(-MAX_GROUND_VY_MS, Math.min(MAX_GROUND_VY_MS, (speedMs * (w.frontY - w.rearY)) / w.wheelbaseM));
   a.landMs = 0;
   if (!a.air) {
     if (hop) {

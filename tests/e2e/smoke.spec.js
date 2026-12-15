@@ -32,6 +32,22 @@ const keysNow = (page, events) =>
   }, events);
 
 // From Start, walks to the parked car next to Torget (the Volvo 240, or the model `?vehicle=` picks) and gets in.
+// Starts the game standing on the motocross bike parked by Torget (#299) and gets on it with E. The bike parks on the
+// first spot by Torget clear of every car, so this asks where, then starts there.
+async function getOnBike(page) {
+  await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+  await page.goto('/play/');
+  await expectWebGL(page);
+  const { bike } = await state(page);
+  expect(bike).not.toBeNull();
+  await page.goto(`/play/?at=${bike.x},${bike.z},0,0`);
+  await expectWebGL(page);
+  await page.locator('#go').click();
+  await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
+  await page.keyboard.press('KeyE');
+  await expect.poll(async () => (await state(page)).car).toBe('crosser');
+}
+
 async function getInParkedCar(page, name = 'Volvo 240') {
   // With the camera as Start leaves it, the parked Volvo is about 7 m to the player's right.
   // Release D as soon as any car is in reach, so a slow runner can't walk past it between polls.
@@ -195,31 +211,28 @@ test.describe('game (index.html)', () => {
 
   test('gets on the motocross bike parked by Torget with E, and off again (#299)', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    // the bike parks on the first spot by Torget clear of every car, so ask where, then start standing on it
-    await page.goto('/play/');
-    await expectWebGL(page);
-    const { bike } = await state(page);
-    expect(bike).not.toBeNull();
-    await page.goto(`/play/?at=${bike.x},${bike.z},0,0`);
-    await expectWebGL(page);
-    await page.locator('#go').click();
     // E gets on it, standing still lets you off again
-    await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
-    await page.keyboard.press('KeyE');
-    await expect.poll(async () => (await state(page)).car).toBe('crosser');
+    await getOnBike(page);
     // it wears the Husqvarna's model, not the procedural bike
     await expect
       .poll(async () => (await state(page)).activeVehicle, { timeout: 60000 })
       .toMatchObject({ id: 'husqvarna-250cr', detailed: true });
-    // you ride it, in your own body, and Space hops it (render/bike-rider.ts)
-    await expect.poll(async () => (await state(page)).rider.mode).toBe('ride');
     await page.screenshot({ path: testInfo.outputPath('game-motocross.png') });
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).inCar).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('rides the motocross bike in your own body, and Space hops it (#299)', async ({ page }) => {
+    const errors = watchErrors(page);
+    await getOnBike(page);
+    // your body hops on and sits on it (render/bike-rider.ts), whichever of its models shows
+    await expect.poll(async () => (await state(page)).rider.mode).toBe('ride');
     await page.keyboard.press('Space');
     await expect.poll(async () => (await state(page)).rider.air, { timeout: 5000, intervals: [16] }).toBe(true);
     await expect.poll(async () => (await state(page)).rider.air).toBe(false);
     await page.keyboard.press('KeyE');
-    await expect.poll(async () => (await state(page)).inCar).toBe(false);
+    await expect.poll(async () => (await state(page)).rider.mode).not.toBe('ride');
     expect(errors).toEqual([]);
   });
 

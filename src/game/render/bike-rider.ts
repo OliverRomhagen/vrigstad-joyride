@@ -6,9 +6,9 @@
 // and +z leans it left (body-motion.ts).
 import * as THREE from 'three';
 import type { Car } from '#game/cars';
-import { wrap } from '#world/math';
+import { clamp, wrap } from '#world/math';
 import { makeRnd } from '#world/random';
-import { type BikeAir, clearance, flyStep, restingAir, settle } from './bike-air';
+import { type BikeAir, clearance, flyStep, restingAir, settle, type Wheels } from './bike-air';
 import type { Person } from './models';
 import type { Pose } from './smoothing';
 
@@ -140,6 +140,9 @@ const _frame = new THREE.Matrix4(),
   _w = new THREE.Vector3(),
   _s = new THREE.Vector3(),
   _hip = new THREE.Vector3();
+const _ahead: Pose = { x: 0, z: 0, h: 0 }, // where the front and rear wheels touch, to measure the slope between them
+  _behind: Pose = { x: 0, z: 0, h: 0 },
+  _wheels: Wheels = { frontY: 0, rearY: 0, wheelbaseM: 1 };
 const _feet: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()],
   _hands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
 const smooth = (u: number) => {
@@ -277,20 +280,36 @@ export class BikeRider {
       ground = this.g.groundY(c, at);
     if (Math.hypot(at.x - this.lastX, at.z - this.lastZ) > 20) settle(a, ground); // a teleport, not a jump
     if (dt <= 0) return;
-    flyStep(a, ground, c.v, dt, this.hopQ && this.mode === RideMode.RIDE);
+    // the ground's slope between the wheels, and how fast that makes it rise under the bike at its speed
+    const half = c.T.handling.wheelbaseM / 2,
+      fx = Math.sin(at.h) * half,
+      fz = -Math.cos(at.h) * half;
+    _ahead.h = _behind.h = at.h;
+    _ahead.x = at.x + fx;
+    _ahead.z = at.z + fz;
+    _behind.x = at.x - fx;
+    _behind.z = at.z - fz;
+    _wheels.frontY = this.g.groundY(c, _ahead);
+    _wheels.rearY = this.g.groundY(c, _behind);
+    _wheels.wheelbaseM = 2 * half;
+    flyStep(a, _wheels, c.v, dt, this.hopQ && this.mode === RideMode.RIDE);
     this.hopQ = false;
     // into the turn, as far as the speed and the turn ask (tan lean = v·ω / g); in the air it holds what it had
     const turn = wrap(at.h - this.lastH) / dt,
-      want = a.air ? this.lean : clamp(-Math.atan((c.v * turn) / 9.81), MAX_LEAN_RAD);
+      want = a.air ? this.lean : clamp(-Math.atan((c.v * turn) / 9.81), -MAX_LEAN_RAD, MAX_LEAN_RAD);
     this.lean += (want - this.lean) * follow(LEAN_K, dt);
     const pitchTo = a.air
-      ? clamp(Math.atan2(a.vy - a.groundVy, Math.max(4, Math.abs(c.v))) * AIR_PITCH_K, MAX_AIR_PITCH_RAD)
+      ? clamp(
+          Math.atan2(a.vy - a.groundVy, Math.max(4, Math.abs(c.v))) * AIR_PITCH_K,
+          -MAX_AIR_PITCH_RAD,
+          MAX_AIR_PITCH_RAD,
+        )
       : 0;
     this.pitch += (pitchTo - this.pitch) * follow(PITCH_K, dt);
     // the legs soak up a landing, and the hips come off the seat in the air
     const w = 2 * Math.PI * SQUAT_HZ;
     this.squatV += a.landMs * SQUAT_PER_MS * w + (-w * w * this.squat - 2 * SQUAT_DAMPING * w * this.squatV) * dt;
-    this.squat = clamp(this.squat + this.squatV * dt, MAX_SQUAT_M);
+    this.squat = clamp(this.squat + this.squatV * dt, -MAX_SQUAT_M, MAX_SQUAT_M);
     const up = between(0.06, 0.45, clearance(a));
     this.stand += (up - this.stand) * follow(10, dt);
     // a trick in a big air, a different one each time, thrown as it gets high and pulled back in before it lands
@@ -347,7 +366,7 @@ export class BikeRider {
       _v.copy(target).applyMatrix4(_inv).sub(limbs[i]!.position);
       const d = _v.length();
       this.rode.limbs[i]!.setFromUnitVectors(DOWN, _v.divideScalar(d || 1));
-      this.rode.reach[i] = clamp(d / (leg ? LEG_M : ARM_M), 1.08, 0.55);
+      this.rode.reach[i] = clamp(d / (leg ? LEG_M : ARM_M), 0.55, 1.08);
     }
   }
 
@@ -419,5 +438,3 @@ function copyPose(seat: BodyPose, ground: BodyPose, m: Person, u: number, side: 
       limb.quaternion.multiply(_q.setFromEuler(_e.set(-0.5 * swing, 0, (side < 0 ? 1 : -1) * LEG_OVER_RAD * swing)));
   }
 }
-
-const clamp = (x: number, hi: number, lo = -hi) => Math.min(hi, Math.max(lo, x));
