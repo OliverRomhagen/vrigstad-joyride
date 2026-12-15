@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLUB_BUILDINGS } from '../../../src/world/hagabanan-layout';
+import { CLUB_BUILDINGS } from '#world/hagabanan-layout';
 
 // the club's box, from its sports_centre polygon (#117 section 1)
 const CLUB = { x0: 1200, x1: 1500, z0: 280, z1: 600 };
