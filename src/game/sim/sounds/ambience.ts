@@ -5,7 +5,7 @@
 // to give way when the voices run out. Plain data and functions: the audio player plays them.
 import type { Around } from '#world/surroundings';
 import { CURVE, FILTER, GAME_INPUT, type GameInput, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, type Mix, OUT } from './patch';
+import { BUS, definePatch, type Mix, OUT, PRIORITY } from './patch';
 
 /** a bed fades in and out over this long (s) as it starts and stops: a place arrives, it doesn't switch on */
 const FADE_S = 3;
@@ -98,7 +98,7 @@ export function ambienceShares({ around, hour, night, windMps }: AmbienceMoment,
 }
 
 // Every bed is flat, the same in both ears: it is the place around you, not a thing in it, so it comes from no one
-// side. The lowest priority there is, so a sound that says something happened takes its voice first; one of each.
+// side. On the lowest tier, ambient, so a sound that says something happened takes its voice first; one of each.
 // The levels were first set by measuring (npm run sound:measure, rendered for a minute past the fade, as the birds and
 // the gusts come and go) at about 10 dB under the engine idling, which two playtests found far too much: the beds are
 // a background you notice when you stop. At their fullest, against the idle: the shore about 17 dB under, the woods at
@@ -108,7 +108,7 @@ const bedMix = (gainDb: number): Mix => ({
   gainDb,
   positional: false,
   maxVoices: 1,
-  priority: 1,
+  priority: PRIORITY.AMBIENT,
 });
 
 // the part every bed shares: how much of its place is around you, and its fade in and out as it starts and stops

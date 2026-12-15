@@ -16,11 +16,11 @@ const TORGET: Around = { water: 0, trees: 0, built: 1 };
 const LAKE: Around = { water: 1, trees: 0, built: 0 };
 
 describe('the ambience beds', () => {
-  it('pass the patch checks, as flat loops on the ambience bus that give way first', () => {
+  it('pass the patch checks, as flat loops on the ambience bus, on the lowest tier', () => {
     for (const patch of [forest, lake, wind]) {
       expect(checkPatch(patch)).toEqual([]);
       expect(patch.isLoop).toBe(true);
-      expect(patch.mix).toMatchObject({ bus: BUS.AMBIENCE, positional: false, maxVoices: 1, priority: 1 });
+      expect(patch.mix).toMatchObject({ bus: BUS.AMBIENCE, positional: false, maxVoices: 1, priority: 'ambient' });
     }
   });
 });
