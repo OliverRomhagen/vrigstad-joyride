@@ -72,8 +72,9 @@ describe('ambienceShares', () => {
     expect(shares(WOOD).wind[GAME_INPUT.PRESENCE]).toBeLessThan(open);
   });
 
-  it('leaves the wind to the leaves in a wood: the wind bed is under its stop level (0.015) there', () => {
+  it('leaves the wind to the leaves in a wood: the wind bed is under its stop level (0.015) there, even in a gale', () => {
     expect(shares(WOOD).wind[GAME_INPUT.PRESENCE]).toBeLessThan(0.015);
+    expect(shares(WOOD, { windMps: 20 }).wind[GAME_INPUT.PRESENCE]).toBeLessThan(0.015);
   });
 
   it('hears every place through the walls indoors, a tenth of it', () => {
@@ -87,6 +88,9 @@ describe('ambienceShares', () => {
 
   it('has no wind on a calm day, and more of it the harder it blows', () => {
     expect(shares(FIELD, { windMps: 0 }).wind[GAME_INPUT.PRESENCE]).toBe(0);
+    // the bed itself: half at the default 7 m/s, full from 14
+    expect(shares(FIELD).wind[GAME_INPUT.PRESENCE]).toBeCloseTo(0.5);
+    expect(shares(FIELD, { windMps: 14 }).wind[GAME_INPUT.PRESENCE]).toBeCloseTo(1);
     expect(shares(FIELD, { windMps: 14 }).wind[GAME_INPUT.WIND]).toBeGreaterThan(
       shares(FIELD).wind[GAME_INPUT.WIND] ?? 1,
     );

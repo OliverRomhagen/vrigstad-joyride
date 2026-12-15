@@ -9,7 +9,7 @@ import type { Around } from '#world/surroundings';
 // a stub player: it starts what it is asked for unless told to refuse, and remembers what each voice was given
 function stubPlayer() {
   const started: { id: string; shares: InputShares[]; stopped: boolean; isEnding: boolean }[] = [];
-  const state = { refuse: false, asked: 0, hasRoom: true, audition: '' };
+  const state = { refuse: false, asked: 0, hasRoom: true, audition: '', offs: 0 };
   return {
     started,
     state,
@@ -18,6 +18,9 @@ function stubPlayer() {
     },
     // the console's `sound play` of a bed, which the stub doesn't count among `started`
     isPlaying: (id: string) => id === state.audition,
+    get timesSwitchedOff() {
+      return state.offs;
+    },
     play(id: string, shares: InputShares = {}): PlayingSound | null {
       state.asked++;
       if (state.refuse) return null;
@@ -61,10 +64,16 @@ const playing = (player: ReturnType<typeof stubPlayer>) => player.started.filter
 
 // enough frames for what is around you to be asked again
 const LOOK_FRAMES = 20;
-// a bed plays on under its stop level for about its fade before it is stopped
-const LINGER_FRAMES = 181;
-const frames = (sound: AmbienceSound, x: number, n: number, indoors = false) => {
-  for (let i = 0; i < n; i++) sound.update(x, 0, indoors);
+// a bed plays on under its stop level for 3 s before it is stopped: at 60 fps, with a few frames to spare
+const LINGER_FRAMES = 185;
+// each sound's own clock, a 60th of a second a frame
+const clocks = new WeakMap<AmbienceSound, number>();
+const frames = (sound: AmbienceSound, x: number, n: number, indoors = false, fps = 60) => {
+  for (let i = 0; i < n; i++) {
+    const nowS = (clocks.get(sound) ?? 0) + 1 / fps;
+    clocks.set(sound, nowS);
+    sound.update(x, 0, indoors, nowS);
+  }
 };
 
 describe('AmbienceSound', () => {
@@ -135,9 +144,28 @@ describe('AmbienceSound', () => {
     const { player, sound } = ambienceOf();
     frames(sound, -100, 1);
     player.started[0].isEnding = true;
-    frames(sound, -100, 200);
+    frames(sound, -100, 230);
     expect(player.started.length).toBe(1);
-    frames(sound, -100, 41);
+    frames(sound, -100, 15);
+    expect(player.started.map(v => v.id)).toEqual([SOUND.AMBIENCE_FOREST, SOUND.AMBIENCE_FOREST]);
+  });
+
+  it('waits as long at 30 fps as at 60: in seconds, not frames', () => {
+    const { player, sound } = ambienceOf();
+    frames(sound, -100, 1, false, 30);
+    player.started[0].isEnding = true;
+    frames(sound, -100, 115, false, 30);
+    expect(player.started.length).toBe(1);
+    frames(sound, -100, 8, false, 30);
+    expect(player.started.length).toBe(2);
+  });
+
+  it('starts a bed again at once when sound is switched back on, as switching it off is no busy moment', () => {
+    const { player, sound } = ambienceOf();
+    frames(sound, -100, 1);
+    player.state.offs++; // sound off: the player cuts every voice
+    player.started[0].isEnding = true;
+    frames(sound, -100, 2);
     expect(player.started.map(v => v.id)).toEqual([SOUND.AMBIENCE_FOREST, SOUND.AMBIENCE_FOREST]);
   });
 
@@ -157,5 +185,24 @@ describe('AmbienceSound', () => {
     frames(sound, -100, 1, true);
     const { shares } = player.started[0];
     expect(shares[shares.length - 1][GAME_INPUT.PRESENCE]).toBeCloseTo(0.1);
+  });
+
+  it('stops a bed indoors that is under its stop level there', () => {
+    const { player, sound } = ambienceOf(7);
+    frames(sound, 500, 1); // the field's wind: 0.5 outside, 0.05 indoors, still heard through the walls
+    frames(sound, 500, LINGER_FRAMES, true);
+    expect(playing(player)).toEqual([SOUND.AMBIENCE_WIND]);
+    const thin = ambienceOf(0);
+    // a thin wood, a third of trees: 0.11 outside, 0.011 indoors, under the stop level
+    const around = { trees: 1 / 3, water: 0, built: 0 };
+    const sparse = new AmbienceSound(
+      thin.player,
+      { around: (_x, _z, out) => Object.assign(out, around) },
+      () => thin.clock,
+    );
+    frames(sparse, 0, 1);
+    expect(playing(thin.player)).toEqual([SOUND.AMBIENCE_FOREST]);
+    frames(sparse, 0, LINGER_FRAMES, true);
+    expect(playing(thin.player)).toEqual([]);
   });
 });
