@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIR_ON_GROUND, type Air, CAR_G_MS2, landingKind, stepAir } from '../../../../src/game/sim/airtime';
+import { AIR_ON_GROUND, type Air, CAR_G_MS2, LandingKind, landingKind, stepAir } from '#game/sim/airtime';
 
 // the ground stays flat at 0 unless a test drops it
 const flat = (a: Air, dt: number, launch = false) => stepAir(a, 0, 0, dt, launch);
@@ -58,9 +58,9 @@ describe('stepAir: in the air', () => {
 
 describe('landingKind', () => {
   it('feels a soft landing as nothing, a hard one as a jolt, and a very hard one as a crash', () => {
-    expect(landingKind(3)).toBe('soft');
-    expect(landingKind(6)).toBe('jolt');
-    expect(landingKind(10)).toBe('crash');
+    expect(landingKind(3)).toBe(LandingKind.SOFT);
+    expect(landingKind(6)).toBe(LandingKind.JOLT);
+    expect(landingKind(10)).toBe(LandingKind.CRASH);
   });
 });
 

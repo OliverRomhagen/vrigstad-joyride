@@ -46,8 +46,12 @@ export function stepAir(a: Air, g0: number, g1: number, dt: number, launch: bool
   return { air: 0, vy: 0, airT: 0, landedMs: -vy };
 }
 
+/** How a landing is felt: nothing, a shake and a small speed loss, or a crash */
+export const LandingKind = { SOFT: 'soft', JOLT: 'jolt', CRASH: 'crash' } as const;
+export type LandingKind = (typeof LandingKind)[keyof typeof LandingKind];
+
 /** How a landing at `ms` (m/s, downward) is felt. */
-export function landingKind(ms: number): 'soft' | 'jolt' | 'crash' {
-  if (ms <= SOFT_LAND_MS) return 'soft';
-  return ms <= HARD_LAND_MS ? 'jolt' : 'crash';
+export function landingKind(ms: number): LandingKind {
+  if (ms <= SOFT_LAND_MS) return LandingKind.SOFT;
+  return ms <= HARD_LAND_MS ? LandingKind.JOLT : LandingKind.CRASH;
 }
