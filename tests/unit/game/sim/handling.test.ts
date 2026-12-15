@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approach, limitYawRate, rearPivotShift, yawRate } from '../../../../src/game/sim/handling';
+import { approach, limitYawRate, rearPivotShift, yawRate } from '#game/sim/handling';
 
 describe('yawRate', () => {
   it('is the bicycle model: v / L · tan(lock)', () => {
