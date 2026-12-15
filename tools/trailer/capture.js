@@ -1,5 +1,5 @@
 // Renders shots to .work/frames/<shot>/0000.jpg and records per-frame game events in .work/meta.json.
-// Usage: node capture.js [shot-name-prefix ...]   (no arguments renders every shot)
+// Usage: node capture.js [shot-name-prefix ...]   (no arguments renders the cut; a name can also pick a spare shot)
 const fs = require('fs');
 const path = require('path');
 const { open, modelsReady, buildCaptureCopy, WORK } = require('./rig');
