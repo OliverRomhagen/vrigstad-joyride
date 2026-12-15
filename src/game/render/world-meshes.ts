@@ -3,7 +3,30 @@
 // Moved from src/game/main.ts (#177); main.ts calls these in the same order as before, since the house colours roll rnd().
 import * as THREE from 'three';
 import type { BridgeIndex } from '#world/bridges';
-import { type BuildingShape, HOUSE_MAX_M2, HOUSE_MIN_M2, type PointXZ } from '#world/buildings';
+import {
+  DOOR_FRAME_TOP_M,
+  DOOR_FRAME_W_M,
+  DOOR_H_M,
+  DOOR_W_M,
+  doorRoll,
+  frontDoor,
+  hasHouseTrim,
+  nearestStreetPoint,
+  STOOP_W_M,
+  WINDOW_W_M,
+} from '#world/building-doors';
+import {
+  type BuildingShape,
+  groundWindowRows,
+  PLINTH_TOP_M,
+  type PointXZ,
+  STOREY_M,
+  TIMBER_MAX_M2,
+  WINDOW_H_M,
+  WINDOW_SILL_M,
+  WINDOW_TILE_M,
+  windowRun,
+} from '#world/buildings';
 import { ChunkMap } from '#world/chunks';
 import { Surface, type WorldBounds, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
@@ -12,7 +35,7 @@ import { type EmitVertex, PaintedBuildingShells } from '#world/mesh/building-she
 import { ParkingMesh } from '#world/mesh/parking-mesh';
 import { RoadRibbons } from '#world/mesh/road-ribbons';
 import { ShoreProps } from '#world/mesh/shore-props';
-import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
+import { ASPHALT_SRGB, SidewalkMesh } from '#world/mesh/sidewalk-mesh';
 import { TerrainMesh } from '#world/mesh/terrain';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterSurface } from '#world/mesh/water-surface';
@@ -25,8 +48,10 @@ import { GAME_WATER } from '#world/water-palette';
 import type { WaterBodies } from '#world/water-shapes';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import type { LitWindows } from './lit-windows';
 import { mergeGeo } from './models';
-import { WINDOW_GLASS, WINDOW_TILE_M, WindowFrames, windowRun } from './window-frames';
+import { WINDOW_GLASS, WindowFrames } from './window-frames';
+import type { WindowSpill } from './window-spill';
 
 // ---------- terrain ----------
 const SKIRT_DEPTH_M = 1.5; // the skirt round the edge, and the far ground plane, sit this far below height 0
@@ -104,8 +129,8 @@ export function addWater(
 // ---------- roads: crisp ribbons on the terrain ----------
 // sRGB, by surface (surfaceOf, #399): every car road one asphalt, whatever its class, so a junction shows no step
 const ROAD_COLOURS: Record<Surface, number> = {
-    [Surface.UNKNOWN]: 0x606365,
-    [Surface.ASPHALT]: 0x606365, // today's street grey: the streetscape's road and the parking lots wear it too
+    [Surface.UNKNOWN]: ASPHALT_SRGB,
+    [Surface.ASPHALT]: ASPHALT_SRGB, // today's street grey: the sidewalks, driveways and parking lots wear it too
     [Surface.PAVING]: 0x7a746b, // setts and paving stones: a lighter, warmer grey
     [Surface.CONCRETE]: 0x8c8c88,
     [Surface.GRAVEL]: 0xa08c6c,
@@ -175,20 +200,28 @@ export function addBridges(scene: THREE.Scene, bridges: BridgeIndex, heightfield
 // toon style's lines (#413): a dark plinth and white corner boards standing out from the walls, eaves that run on past the
 // walls of gabled roofs, ending in a white fascia board, a white board under flat roofs, and a chimney on gabled roofs
 const WIN_W = WINDOW_TILE_M,
-  STOREY = 2.8; // window spacing and storey height (m)
-// the painted window, which the 3D frames (render/window-frames.ts) are placed over: its frame's width, how far out
-// from the walls the skin it's painted on stands, its height and how high its sill is up a storey (m)
-const WINDOW_W_M = 1,
-  WINDOW_SKIN_OUT_M = 0.04;
-export const WINDOW_H_M = 1.25,
-  WINDOW_SILL_M = 0.9;
+  STOREY = STOREY_M; // window spacing and storey height (m)
+// the painted window (its width is WINDOW_W_M in world/building-doors.ts, its height and sill in world/buildings.ts), which
+// the 3D frames (render/window-frames.ts) are placed over: how far out from the walls the skin it's painted on stands (m)
+const WINDOW_SKIN_OUT_M = 0.04;
+/** a lit pane stands this far out from the wall (m), just over the painted window, and is the glass inside a frame this wide (m) */
+const LIT_PANE_OUT_M = WINDOW_SKIN_OUT_M + 0.03,
+  GLASS_INSET_M = 0.08;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
-  BOARD_SEAM_ALPHA = 0.28,
-  TIMBER_MAX_M2 = 450; // the same size that gives a house the big buildings' plaster colours
-/** how far the plinth stands out from a house's wall (m); the safehouse doors stand clear of it (render/places.ts) */
+  BOARD_SEAM_ALPHA = 0.28;
+/** how far the plinth stands out from a house's wall (m) */
 export const PLINTH_OUT_M = 0.08;
-/** how high the plinth's top stands over the highest ground under a house (m) */
-export const PLINTH_TOP_M = 0.45;
+// front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop; the
+// safehouses' doors (render/places.ts) are drawn from the same numbers
+export const DOOR_FRAME_OUT_M = 0.045,
+  DOOR_LEAF_OUT_M = 0.065,
+  STOOP_OUT_M = 0.5,
+  STOOP_DROP_M = 0.15, // the stoop's top is at least this far under the plinth's top
+  STOOP_SINK_M = 0.05; // and its foot sinks this far under the ground
+/** the white of the houses' door frames, corner boards and fascias, and the grey of their plinths and stoops (sRGB) */
+export const HOUSE_WHITE = '#f1efe8',
+  HOUSE_PLINTH = '#5b5d5b';
+const DOOR_COLOURS = ['#4f5e4e', '#45566a', '#5e5148', '#9c3a2c', '#899786'].map(h => col(h));
 const CORNER_OUT_M = 0.07,
   TOON_CORNER_OUT_M = 0.16, // the toon style's posts, as thick as they're wide, as in the art direction mocks
   EAVE_M = 0.35, // how far a gabled roof runs on past the walls
@@ -212,6 +245,14 @@ export interface BuildingMeshOptions {
   toonWindows?: boolean;
   /** Draw 3D frames over the painted windows within this many metres of the camera (render/window-frames.ts); 0 for none. */
   windowFramesM?: number;
+  /** Where each house's lit windows are added; it makes its mesh when the houses are done (render/lit-windows.ts). */
+  litWindows?: LitWindows;
+  /** Where the light of each lit ground-floor window on the ground outside it is added, likewise (render/window-spill.ts). */
+  windowSpill?: WindowSpill;
+  /** The streets, so each house gets a front door on the wall that faces the nearest one (world/building-doors.ts). */
+  roads?: RoadNetwork;
+  /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
+  noDoorAt?: readonly { x: number; z: number }[];
 }
 /**
  * The house shells in their colours with their trim, their windows and their board seams, each as one mesh per chunk
@@ -231,6 +272,10 @@ export function addBuildings(
     boardSeams = false,
     toonWindows = false,
     windowFramesM = 0,
+    litWindows,
+    windowSpill,
+    roads,
+    noDoorAt = [],
   }: BuildingMeshOptions,
 ) {
   const isSkipped = (p: readonly number[]) => skip.some(s => inPoly(p as number[], s.x, s.z));
@@ -307,8 +352,8 @@ export function addBuildings(
     type Skins = { wp: number[]; wu: number[]; bp: number[]; bu: number[] };
     const skinsByChunk = new ChunkMap<Skins>(() => ({ wp: [], wu: [], bp: [], bu: [] }));
     const frames: number[] = [], // each window's centre, facing and size, for WindowFrames
-      WHITE = col('#f1efe8'),
-      PLINTH = col('#5b5d5b');
+      WHITE = col(HOUSE_WHITE),
+      PLINTH = col(HOUSE_PLINTH);
     const house = ['#9c3a2c', '#9c3a2c', '#a8452f', '#e8e2d2', '#e8e2d2', '#d9b65a', '#cfc8b8', '#8d9a8f'],
       big = ['#c9c5bb', '#b8b3a6', '#d6d0c0', '#a7aeb0'];
     type Quad = [x1: number, z1: number, x2: number, z2: number, b1: number, t1: number, b2: number, t2: number];
@@ -379,8 +424,7 @@ export function addBuildings(
       return paint;
     };
     // not the church and its tower, not sheds or barns, not one drawn elsewhere
-    const trimmed = ({ building: b, area }: BuildingShape) =>
-      b.k !== 1 && area >= HOUSE_MIN_M2 && area <= HOUSE_MAX_M2 && !isSkipped(b.p);
+    const trimmed = (shape: BuildingShape) => hasHouseTrim(shape) && !isSkipped(shape.building.p);
     // a trimmed gabled house's walls stop at its soffit, which closes them under the eave, so the roof's edge along the
     // walls is shared only with the eave, in its own plane, and the toon style draws no line 0.35 m in from the fascia's
     const wallDrop = (shape: BuildingShape) => (shape.building.g && trimmed(shape) ? FASCIA_M : 0);
@@ -473,15 +517,21 @@ export function addBuildings(
       }
       const { building: b, area, ring, yAt, roofY, base, top, hi, winding: wind } = shape;
       const m = ring.length,
-        yb = hi + 0.2,
-        yt = top - 0.25,
-        rows = Math.max(1, Math.round((yt - yb) / STOREY));
+        { yb, yt, rows } = groundWindowRows(hi, top);
+      let windowNo = 0; // runs through the whole house, so each lit window rolls on its own
       // a wall's outward normal, from p to q
       const normal = (p: { x: number; z: number }, q: { x: number; z: number }): [number, number] => {
         const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
         return [(wind * (q.z - p.z)) / l, (-wind * (q.x - p.x)) / l];
       };
       const seamStarts = boarded(shape) ? boardStarts(ring) : null;
+      // the front door (world/building-doors.ts, which the shop signs keep clear of), and a roll for its colour; none on
+      // a safehouse, whose door the game draws itself (render/places.ts)
+      const roll = doorRoll(shape),
+        door =
+          roads && !noDoorAt.some(s => inPoly(b.p as number[], s.x, s.z))
+            ? frontDoor(shape, nearestStreetPoint(D, roads, shape.centre.x, shape.centre.z), roll)
+            : null;
       for (let i = 0; i < m; i++) {
         const a = ring[i],
           d = ring[(i + 1) % m],
@@ -523,22 +573,42 @@ export function addBuildings(
           if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
           else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
           skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
-          if (windowFramesM) {
+          if (litWindows || windowFramesM || windowSpill) {
             // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
             const tw = run.tile,
               th = (yt - yb) / rows,
               facing = Math.atan2(ox, oz);
             for (let k = 0; k < nwin; k++)
               for (let r = 0; r < rows; r++) {
-                const along = run.start + (k + 0.5) * tw;
-                frames.push(
-                  a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
-                  yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
-                  a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
-                  facing,
-                  (tw * WINDOW_W_M) / WIN_W,
-                  (th * WINDOW_H_M) / STOREY,
+                const along = run.start + (k + 0.5) * tw,
+                  y = yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
+                  windowIndex = windowNo++, // one number for the pane and its cone, so they roll alike
+                  house = shape.centre,
+                  glassW = ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W;
+                // a cone of its light on the ground outside it for a ground-floor window
+                if (r === 0)
+                  windowSpill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, house, windowIndex);
+                // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)
+                litWindows?.add(
+                  a.x + ux * along + ox * LIT_PANE_OUT_M,
+                  y,
+                  a.z + uz * along + oz * LIT_PANE_OUT_M,
+                  ux,
+                  uz,
+                  glassW / 2,
+                  ((WINDOW_H_M - 2 * GLASS_INSET_M) * th) / STOREY / 2,
+                  house,
+                  windowIndex,
                 );
+                if (windowFramesM)
+                  frames.push(
+                    a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
+                    y,
+                    a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
+                    facing,
+                    (tw * WINDOW_W_M) / WIN_W,
+                    (th * WINDOW_H_M) / STOREY,
+                  );
               }
           }
         }
@@ -554,6 +624,70 @@ export function addBuildings(
         }
         face(emit, PLINTH, OUT, [p1x, base, p1z], [p2x, base, p2z], [p2x, py, p2z], [p1x, py, p1z]);
         face(emit, PLINTH, UP, [a.x, py, a.z], [d.x, py, d.z], [p2x, py, p2z], [p1x, py, p1z]);
+        const along = door?.wall === i ? door.along : null;
+        if (along !== null) {
+          const at = (s: number, k: number, y: number): Corner => [a.x + ux * s + ox * k, y, a.z + uz * s + oz * k],
+            wf = DOOR_FRAME_W_M / 2,
+            wd = DOOR_W_M / 2,
+            ws = STOOP_W_M / 2,
+            [sx, , sz] = at(along, STOOP_OUT_M, 0),
+            low = Math.min(hAt(sx, sz), py - STOOP_DROP_M) - STOOP_SINK_M;
+          face(
+            emit,
+            WHITE,
+            OUT,
+            at(along - wf, DOOR_FRAME_OUT_M, py),
+            at(along + wf, DOOR_FRAME_OUT_M, py),
+            at(along + wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + DOOR_FRAME_TOP_M),
+            at(along - wf, DOOR_FRAME_OUT_M, py + DOOR_H_M + DOOR_FRAME_TOP_M),
+          );
+          face(
+            emit,
+            DOOR_COLOURS[Math.floor(roll * 997) % DOOR_COLOURS.length],
+            OUT,
+            at(along - wd, DOOR_LEAF_OUT_M, py),
+            at(along + wd, DOOR_LEAF_OUT_M, py),
+            at(along + wd, DOOR_LEAF_OUT_M, py + DOOR_H_M),
+            at(along - wd, DOOR_LEAF_OUT_M, py + DOOR_H_M),
+          );
+          // the stoop: its top flush with the plinth's, down to the ground in front of the door
+          face(
+            emit,
+            PLINTH,
+            UP,
+            at(along - ws, PLINTH_OUT_M, py),
+            at(along + ws, PLINTH_OUT_M, py),
+            at(along + ws, STOOP_OUT_M, py),
+            at(along - ws, STOOP_OUT_M, py),
+          );
+          face(
+            emit,
+            PLINTH,
+            OUT,
+            at(along - ws, STOOP_OUT_M, low),
+            at(along + ws, STOOP_OUT_M, low),
+            at(along + ws, STOOP_OUT_M, py),
+            at(along - ws, STOOP_OUT_M, py),
+          );
+          face(
+            emit,
+            PLINTH,
+            [ux, 0, uz],
+            at(along + ws, PLINTH_OUT_M, low),
+            at(along + ws, STOOP_OUT_M, low),
+            at(along + ws, STOOP_OUT_M, py),
+            at(along + ws, PLINTH_OUT_M, py),
+          );
+          face(
+            emit,
+            PLINTH,
+            [-ux, 0, -uz],
+            at(along - ws, PLINTH_OUT_M, low),
+            at(along - ws, STOOP_OUT_M, low),
+            at(along - ws, STOOP_OUT_M, py),
+            at(along - ws, PLINTH_OUT_M, py),
+          );
+        }
         // no eave on a wall too short for its mitres, whose eave line would run backwards and come out crossed
         if (b.g && forwards(EAVE_M)) {
           // the roof runs on EAVE_M past the wall in its own plane, mitred at the corners; each corner's height comes from
@@ -732,6 +866,7 @@ export function addBuildings(
         scene.add(seams);
       }
     }
+    litWindows?.finish(scene);
     return near;
   })();
 }

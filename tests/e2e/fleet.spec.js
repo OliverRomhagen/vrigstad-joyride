@@ -22,7 +22,8 @@ test('?vehicle= loads and selects a model other than the default', async ({ page
 test('a failed GLB remains an explicitly failed procedural fallback', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 });
   await page.route('**/media/vehicles/micra-k11.glb', route => route.abort());
-  await page.goto('/play/?vehicle=micra-k11');
+  // outlines off: the ink pass's shaders take seconds to compile in software WebGL (#1213), and this test isn't about them
+  await page.goto('/play/?vehicle=micra-k11&outlines=off');
   await expect
     .poll(() => page.evaluate(() => window.__joyride?.state().vehicle?.status), { timeout: VEHICLE_WAIT_MS })
     .toBe('failed');

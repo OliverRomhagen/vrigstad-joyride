@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingIndex } from '#world/buildings';
+import {
+  doorRoll,
+  type FrontDoor,
+  frontDoor,
+  hasHouseTrim,
+  nearestStreetPoint,
+  STOOP_W_M,
+} from '#world/building-doors';
+import { BuildingIndex, forEachBuilding } from '#world/buildings';
 import {
   type Building,
   BuildingKind,
@@ -390,6 +398,23 @@ describe('placeFurniture: by the houses (#305)', () => {
       expect(atHouse.length).toBeLessThanOrEqual(2);
     }
     for (const p of [...mailboxes, ...bins]) expect(facing(p.rotationY)[1]).toBeLessThan(-0.9); // turned to the street, -z
+  });
+
+  it("keeps the wheelie bins clear of the house's front door and its stoop", () => {
+    const { placements, data, roads } = place({ world: { r: [VILLAGATAN()], b: houses(30, { step: 14 }) } });
+    const bins = kinds(placements, 'wheelie-bin');
+    const heightfield = new Heightfield(data);
+    const doors: FrontDoor[] = [];
+    forEachBuilding(data, heightfield, shape => {
+      if (!hasHouseTrim(shape)) return;
+      const door = frontDoor(shape, nearestStreetPoint(data, roads, shape.centre.x, shape.centre.z), doorRoll(shape));
+      if (door) doors.push(door);
+    });
+    expect(doors.length).toBe(30); // every house has one, on its north wall
+    expect(bins.length).toBeGreaterThan(30);
+    const clearM = STOOP_W_M / 2 + FURNITURE['wheelie-bin'].widthM / 2;
+    for (const door of doors)
+      for (const b of bins) expect(Math.hypot(b.x - door.x, b.z - door.z)).toBeGreaterThanOrEqual(clearM);
   });
 
   it('keeps the mailboxes off the sidewalk: past its outer edge', () => {
