@@ -14,13 +14,12 @@ import {
   OUTPUT,
   SHELF_Q_MAX,
 } from './kinds';
-import { BUS, OUT, type Patch, type Wire } from './patch';
+import { BUS, OUT, type Patch, PRIORITY, type Wire } from './patch';
 
 const BUSES: readonly string[] = Object.values(BUS);
+const PRIORITIES: readonly string[] = Object.values(PRIORITY);
 // kebab-case, as a tunable key's segment: a module's name is typed in `sound set` and is part of `sound.<id>.<module>.<knob>`
 const MODULE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-const PRIORITY_MIN = 1,
-  PRIORITY_MAX = 9;
 const GAIN_DB_MIN = -60,
   GAIN_DB_MAX = 12;
 const VARIATION_MAX = 0.5; // ±50 %: more and the sound stops being itself
@@ -181,8 +180,8 @@ export function checkPatch(patch: Patch): string[] {
     problems.push(`mix: gainDb is ${GAIN_DB_MIN} to ${GAIN_DB_MAX}`);
   if (!(Number.isInteger(mix.maxVoices) && mix.maxVoices >= 1))
     problems.push('mix: maxVoices is a whole number, 1 or more');
-  if (!(Number.isInteger(mix.priority) && PRIORITY_MIN <= mix.priority && mix.priority <= PRIORITY_MAX))
-    problems.push(`mix: priority is a whole number from ${PRIORITY_MIN} to ${PRIORITY_MAX}`);
+  if (!PRIORITIES.includes(mix.priority))
+    problems.push(`mix: priority is a tier (${PRIORITIES.join(', ')}), not "${mix.priority}"`);
   if (mix.cooldownS !== undefined && !(isNumber(mix.cooldownS) && mix.cooldownS >= 0))
     problems.push('mix: cooldownS is 0 or more');
   if (
