@@ -112,10 +112,10 @@ export interface Driving {
 }
 
 /**
- * the skid and the ground under it are the tyres' own, a hit's hardness the impacts', a wheel's turns the wheels' and
+ * the inputs the engine doesn't take: the skid and the ground under it are the tyres' own, a hit's hardness the impacts', a wheel's turns the wheels' and
  * the place, the hour and the wind the ambience's
  */
-type TyreInput =
+type NotEngineInput =
   | typeof GAME_INPUT.SKID
   | typeof GAME_INPUT.TREAD
   | typeof GAME_INPUT.CHARGE
@@ -129,7 +129,7 @@ type TyreInput =
   | typeof GAME_INPUT.CHORUS
   | typeof GAME_INPUT.WIND;
 /** The game's values for a sound's inputs, each a share from 0 to 1 (kinds.ts). */
-export type EngineShares = Record<Exclude<GameInput, TyreInput>, number>;
+export type EngineShares = Record<Exclude<GameInput, NotEngineInput>, number>;
 
 export const newEngineShares = (): EngineShares => ({
   [GAME_INPUT.REVS]: 0,
