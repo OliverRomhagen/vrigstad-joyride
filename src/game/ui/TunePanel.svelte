@@ -1,10 +1,22 @@
 <script lang="ts">
 // The tuning panel (#277, #358): a slider for every number in the tunables registry, grouped by its key's prefix
 // (`driving`, `vehicle.volvo`, `physics`). It writes through the registry, so the console's tune commands and the
-// game see each change at once. Opened by `tune panel` in dev mode; the game keeps running behind it.
-import type { Tunables } from '../sim/tunables';
+// game see each change at once. Opened by `tune panel` in dev mode; a window in the panels store (PanelId.TUNE), so the
+// game keeps running behind it with the mouse free.
+import { CANT_COPY_S, COPIED, COPIED_S, copyText } from '#game/sim/copy-text';
+import { fromSlider, SLIDER_STEPS, toSlider } from '#game/sim/slider-scale';
+import type { Tunables } from '#game/sim/tunables';
 
-const { tunables, close }: { tunables: Tunables; close: () => void } = $props();
+const {
+  tunables,
+  close,
+  takeKey,
+}: {
+  tunables: Tunables;
+  close: () => void;
+  /** The panel's key handling as the panels store calls it (Esc closes it); true when it used the key. */
+  takeKey: (e: KeyboardEvent) => boolean;
+} = $props();
 
 // the registry isn't reactive: bumping this after each change makes the rows read it again
 let version = $state(0);
@@ -58,28 +70,41 @@ function resetAll() {
 
 // one `tune set` line per changed number, so the list pastes into the console or a commit message
 const fmt = (v: number) => String(Number(v.toPrecision(12)));
-async function copy() {
+// the button says whether the copy worked for a moment: a page over plain http (the dev server on a LAN address) has no
+// clipboard, and a browser can refuse the write
+const COPY_LABEL = 'Copy changed';
+const CANT_COPY = 'Can’t copy here';
+let copyLabel = $state(COPY_LABEL);
+let copyTimer: ReturnType<typeof setTimeout> | undefined;
+function copy() {
   const lines = tunables
     .keys()
     .filter(k => tunables.isChanged(k))
     .map(k => `tune set ${k} ${fmt(tunables.get(k))}`);
-  await navigator.clipboard.writeText(lines.join('\n'));
+  copyText(navigator.clipboard, lines.join('\n')).then(copied => {
+    copyLabel = copied ? COPIED : CANT_COPY;
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => (copyLabel = COPY_LABEL), (copied ? COPIED_S : CANT_COPY_S) * 1000);
+  });
 }
 
-// keys typed or dragged here are the panel's, not the car's: the game's own key handling doesn't see them
-function stopKeys(e: KeyboardEvent) {
+// keys pressed here are the panel's, not the car's: the game's own key handling doesn't see them, and the panel's own
+// (Esc closes it) are the ones it takes through the panels. Releases go through, so a key held on the game and let go
+// over the panel isn't left held
+function keepKeysFromGame(e: KeyboardEvent) {
   e.stopPropagation();
+  takeKey(e);
 }
 </script>
 
-<div class="panel" role="dialog" aria-labelledby="tune-title" onkeydown={stopKeys} onkeyup={stopKeys}>
+<div class="panel" role="dialog" tabindex="-1" aria-labelledby="tune-title" onkeydown={keepKeysFromGame}>
   <header>
     <h2 id="tune-title">Tune</h2>
     <button type="button" class="close" onclick={close}>Close</button>
   </header>
 
   <div class="bar">
-    <button type="button" onclick={copy} disabled={!anyChanged}>Copy changed</button>
+    <button type="button" onclick={copy} disabled={!anyChanged}>{copyLabel}</button>
     <button type="button" onclick={resetAll} disabled={!anyChanged}>Reset all</button>
   </div>
 
@@ -97,12 +122,13 @@ function stopKeys(e: KeyboardEvent) {
             <input
               id="tune-{row.key}"
               type="range"
-              min={row.entry.min}
-              max={row.entry.max}
+              min="0"
+              max={SLIDER_STEPS}
               step="any"
-              value={row.value}
+              value={toSlider(row.value, row.entry.min, row.entry.max)}
+              aria-valuetext="{fmt(row.value)} {row.entry.unit}"
               aria-describedby="tune-{row.key}-help"
-              oninput={e => setValue(row.key, e.currentTarget.valueAsNumber)}
+              oninput={e => setValue(row.key, fromSlider(e.currentTarget.valueAsNumber, row.entry.min, row.entry.max))}
             >
             <input
               class="num"

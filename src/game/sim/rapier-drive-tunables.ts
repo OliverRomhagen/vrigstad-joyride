@@ -25,8 +25,8 @@ export const RAPIER_DRIVE = {
   // damped: with the default, a stop rebounded the car about 1 m/s backwards
   SUSPENSION_DAMPING: 10,
   // Rapier's brake input is not a force in newtons, and what it stops is the car's mass: 150 gave about 18 m/s² at 1200 kg
-  // (the existing model's BRAKE_MS2 is 21), so the starting mass gets the same share of it
-  BRAKE: (150 * PHYSICS.CAR_MASS_KG) / 1200,
+  // (the existing model's BRAKE_MS2 is 21). Per 1200 kg, so the car brakes the same at any mass: step() scales it
+  BRAKE_PER_1200_KG: 150,
   // the rear's sideways grip while a slide runs (1 is normal): 0.25 slides without spinning out at full steer
   DRIFT_REAR_GRIP: 0.25,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
@@ -100,11 +100,11 @@ export function registerRapierDriveTunables(t: Tunables): void {
     max: 40,
     help: 'how quickly the springs settle',
   });
-  add('brake', 'BRAKE', {
-    unit: 'input',
+  add('brake', 'BRAKE_PER_1200_KG', {
+    unit: 'per 1200 kg',
     min: 20,
     max: 400,
-    help: 'the braking force (150 per 1200 kg of mass is about 18 m/s²)',
+    help: 'the braking force for each 1200 kg of the car’s mass, so the brakes stop it the same at any mass (150 is about 18 m/s²)',
   });
   add('drift-rear-grip', 'DRIFT_REAR_GRIP', {
     unit: 'share',

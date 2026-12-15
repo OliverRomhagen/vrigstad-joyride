@@ -6,14 +6,14 @@
 // mesh keeps sitting on the ground as before. Traffic, police and crashes stay on the old model.
 // Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
+import { STEP_S } from '#game/sim/fixed-step';
+import { STEERING } from '#game/sim/handling';
+import type { Rapier } from '#game/sim/physics-world';
+import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
+import { accelOf, topSpeedOf } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
 import { type Car, CarMode, DRIVING, TURBO_AT, TURBO_S } from './cars';
-import { STEP_S } from './sim/fixed-step';
-import { STEERING } from './sim/handling';
-import type { Rapier } from './sim/physics-world';
-import { RAPIER_DRIVE } from './sim/rapier-drive-tunables';
-import { accelOf, topSpeedOf } from './sim/upgrades';
 
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
@@ -62,6 +62,18 @@ const boxInertia = (m: number, w: number, h: number, l: number) => ({
 // an angle wrapped into (−π, π]
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** What a rebuilt car keeps from its old body: where it is, how it moves, and its slide. */
+interface Carried {
+  t: RAPIER.Vector;
+  q: RAPIER.Rotation;
+  lv: RAPIER.Vector;
+  av: RAPIER.Vector;
+  drift: number;
+  charge: number;
+  boost: number;
+  loose: number;
+}
+
 export class RapierDrive {
   private readonly R: Rapier;
   private readonly deps: RapierDeps;
@@ -97,15 +109,31 @@ export class RapierDrive {
 
   /** The player's car this step: drives it with the intents, then writes back where Rapier put it. */
   step(c: Car, thr: number, steer: number, brake: boolean, dt: number, others: readonly Car[] = []) {
+    let carried: Carried | null = null;
     if (this.body && this.builtGen !== RAPIER_DRIVE.generation) {
-      // a mass or chassis change: the driven body goes, and place() makes one with the new numbers
+      // a mass or chassis change: the driven body goes, and place() makes one with the new numbers. When it is this car's
+      // and still where the car is, the new one takes its pose, speed and slide, so a slider dragged mid-slide doesn't
+      // set the car level and still every frame
+      const old = this.body;
+      if (c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= 0.5)
+        carried = {
+          t: old.translation(),
+          q: old.rotation(),
+          lv: old.linvel(),
+          av: old.angvel(),
+          drift: this.drift,
+          charge: this.charge,
+          boost: this.boost,
+          loose: this.loose,
+        };
       if (this.controller) this.world.removeVehicleController(this.controller);
       this.controller = null;
-      this.world.removeRigidBody(this.body);
+      this.world.removeRigidBody(old);
       this.body = null;
       this.bound = null;
     }
     if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) this.place(c);
+    if (carried && this.body) this.takeOver(this.body, carried);
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
@@ -140,7 +168,8 @@ export class RapierDrive {
     // the brake isn't used while sliding, as in drive()
     if (!brake) this.brakeSpent = false;
     const braking = brake && !this.drift && !this.brakeSpent;
-    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? RAPIER_DRIVE.BRAKE : 0);
+    const brakeInput = (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / 1200; // what a brake stops is the mass
+    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? brakeInput : 0);
     // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
     for (let i = 0; i < 4; i++) {
       ctl.setWheelFrictionSlip(i, RAPIER_DRIVE.WHEEL_FRICTION);
@@ -353,6 +382,20 @@ export class RapierDrive {
     body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.lastX = c.x;
     this.lastZ = c.z;
+  }
+
+  // The new body of a rebuilt car takes the old one's pose, velocities and slide, where place() made it level and still.
+  private takeOver(body: RAPIER.RigidBody, from: Carried) {
+    body.setTranslation(from.t, true);
+    body.setRotation(from.q, true);
+    body.setLinvel(from.lv, true);
+    body.setAngvel(from.av, true);
+    this.drift = from.drift;
+    this.charge = from.charge;
+    this.boost = from.boost;
+    this.loose = from.loose;
+    this.lastX = from.t.x;
+    this.lastZ = from.t.z;
   }
 
   // Four wheels: the front pair steers, the rear pair is pushed. Local forward is +z, so left is +x (as WHEEL in cars.ts).

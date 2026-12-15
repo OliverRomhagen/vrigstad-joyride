@@ -18,13 +18,13 @@ describe('rapier drive tunables', () => {
     registerRapierDriveTunables(t);
     const before = RAPIER_DRIVE.generation;
     t.set('physics.drive.brake', 200);
-    expect(RAPIER_DRIVE.BRAKE).toBe(200);
+    expect(RAPIER_DRIVE.BRAKE_PER_1200_KG).toBe(200);
     expect(RAPIER_DRIVE.generation).toBe(before);
     t.set('physics.drive.mass', 900);
     expect(RAPIER_DRIVE.MASS_KG).toBe(900);
     expect(RAPIER_DRIVE.generation).toBe(before + 1);
     t.reset();
-    expect(RAPIER_DRIVE.BRAKE).toBe(187.5);
+    expect(RAPIER_DRIVE.BRAKE_PER_1200_KG).toBe(150);
     expect(RAPIER_DRIVE.MASS_KG).toBe(1500);
   });
 });

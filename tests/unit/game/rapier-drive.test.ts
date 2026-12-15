@@ -212,4 +212,53 @@ describe('rapier drive', () => {
       RAPIER_DRIVE.generation++;
     }
   });
+
+  it('a car made again every step drives as one that never is: its pose, speed and slide carry over', async () => {
+    // a slide at speed, stepped the same way twice: once as it is, once made again every step, as a slider dragged
+    // across the mass does (the numbers unchanged, so only the rebuild differs)
+    const slide = async (rebuild: boolean) => {
+      const drive = await createRapierDrive(flat);
+      const c = car();
+      for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
+      for (let i = 0; i < 50; i++) {
+        if (rebuild) RAPIER_DRIVE.generation++;
+        drive.step(c, 0.3, 0.5, true, 1 / 60);
+      }
+      return c;
+    };
+    const kept = await slide(false);
+    const remade = await slide(true);
+    expect(kept.drift).not.toBe(0); // it is a slide
+    expect(remade.x).toBeCloseTo(kept.x, 3);
+    expect(remade.z).toBeCloseTo(kept.z, 3);
+    expect(remade.h).toBeCloseTo(kept.h, 3);
+    expect(remade.v).toBeCloseTo(kept.v, 3);
+    expect(remade.drift).toBe(kept.drift);
+  });
+
+  it('brakes as hard at any mass', async () => {
+    const stopsIn = async () => {
+      const drive = await createRapierDrive(flat);
+      const c = car();
+      for (let i = 0; i < 3000 && c.v < 15; i++) drive.step(c, 1, 0, false, 1 / 60);
+      let steps = 0;
+      for (; steps < 600 && c.v > 0.5; steps++) drive.step(c, 0, 0, true, 1 / 60);
+      return steps;
+    };
+    const mass = RAPIER_DRIVE.MASS_KG;
+    try {
+      RAPIER_DRIVE.MASS_KG = 750;
+      RAPIER_DRIVE.generation++;
+      const light = await stopsIn();
+      RAPIER_DRIVE.MASS_KG = 3000;
+      RAPIER_DRIVE.generation++;
+      const heavy = await stopsIn();
+      // a brake fixed at one mass stops the 3000 kg car in about four times the 750 kg one's distance
+      expect(heavy).toBeLessThan(1.05 * light);
+      expect(heavy).toBeGreaterThan(0.95 * light);
+    } finally {
+      RAPIER_DRIVE.MASS_KG = mass;
+      RAPIER_DRIVE.generation++;
+    }
+  });
 });
