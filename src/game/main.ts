@@ -471,7 +471,7 @@ function drawTreats() { const el = $('treats'); el.hidden = false; el.textConten
 function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); inventoryScreen.refresh(); }
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
-const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
+const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: personParts('#f2c230', '#2b3a55', null, true, true) };   // y: metres above the ground; floor: how high what you stand on is (#451)
 collide(player, 0.6); scene.add(player.mesh);
 const playerPose = new PlayerPose(player.mesh);   // walking, jumping and emotes (src/game/render/player-pose.ts)
 // why you can't start an emote now (src/game/emotes.ts), or null: the states the loop stops one in, and wading, where sit would sink your head

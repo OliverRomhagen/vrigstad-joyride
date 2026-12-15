@@ -33,12 +33,20 @@ function stepsOf() {
 }
 
 const you = (
-  more: Partial<{ x: number; z: number; y: number; vy: number; floor: number; speed: number; phase: number }> = {},
+  more: Partial<{
+    x: number;
+    z: number;
+    y: number;
+    floor: number;
+    landedMs: number;
+    speed: number;
+    phase: number;
+  }> = {},
 ) => ({
   x: 20,
   z: 5,
   y: 0,
-  vy: 0,
+  landedMs: 0,
   floor: 0,
   speed: 4.6,
   phase: 0,
@@ -91,29 +99,29 @@ describe('StepSound', () => {
 
   it('thumps as you land from a jump, harder the faster you fall, and not stepping off a kerb', () => {
     const { player, steps } = stepsOf();
-    steps.update(you({ y: 0.3, vy: -5 }), false);
-    steps.update(you({ y: 0 }), false);
-    steps.update(you({ y: 0.05, vy: -1 }), false);
-    steps.update(you({ y: 0 }), false);
+    steps.update(you({ y: 0.3 }), false);
+    steps.update(you({ y: 0, landedMs: -Math.sqrt(25 + 9.6) }), false);
+    steps.update(you({ y: 0.05 }), false);
+    steps.update(you({ y: 0, landedMs: -1.3 }), false);
     expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND]);
     // falling at 5 m/s 0.3 m up, you hit the ground at √(5² + 2 × 16 × 0.3)
     expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(Math.sqrt(25 + 9.6) / 6);
   });
 
-  it('hears how hard you hit the ground, not how fast you fell in the last frame it saw, so a slow frame rate lands as hard', () => {
+  it('weighs a landing by the speed the jump landed you at, so a slow frame rate lands as hard', () => {
     const { player, steps } = stepsOf();
-    // seen last 0.3 m up at 2.2 m/s, under the 2.5 heard; the ground is hit at 3.8
-    steps.update(you({ y: 0.3, vy: -2.2 }), false);
-    steps.update(you({ y: 0 }), false);
+    // seen last 0.3 m up falling at 2.2 m/s, under the 2.5 heard; hop() records the ground hit at 3.8
+    steps.update(you({ y: 0.3 }), false);
+    steps.update(you({ y: 0, landedMs: -Math.sqrt(2.2 ** 2 + 9.6) }), false);
     expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND]);
     expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(Math.sqrt(2.2 ** 2 + 9.6) / 6);
   });
 
   it('keeps the feet quiet just after a landing, so no step lands on top of its thump', () => {
     const { player, steps } = stepsOf();
-    steps.update(you({ y: 0.3, vy: -5, phase: 1.4 }), false);
+    steps.update(you({ y: 0.3, phase: 1.4 }), false);
     // landing, then a footfall a moment later at a quarter turn
-    steps.update(you({ phase: 1.5 }), false);
+    steps.update(you({ phase: 1.5, landedMs: -5.9 }), false);
     steps.update(you({ phase: 1.65 }), false);
     expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND]);
     // the next one is heard
@@ -125,9 +133,9 @@ describe('StepSound', () => {
     const { player, steps } = stepsOf();
     walkOn(steps, 0, 30); // a long walk: the cycle is far along
     const before = player.played.length;
-    steps.update(you({ y: 0.3, vy: -5, phase: 30 * Math.PI + 0.1 }), false);
+    steps.update(you({ y: 0.3, phase: 30 * Math.PI + 0.1 }), false);
     let phase = 30 * Math.PI + 0.2;
-    steps.update(you({ phase }), false); // landing
+    steps.update(you({ phase, landedMs: -5.9 }), false); // landing
     // standing still, the cycle eases back towards 0
     while (phase > 0.01) {
       phase *= 0.8;
@@ -139,7 +147,7 @@ describe('StepSound', () => {
 
   it('is silent pulling yourself up onto a car, falling as you grab it or walking on, and steps on its roof after', () => {
     const { player, steps } = stepsOf();
-    steps.update(you({ y: 0.6, vy: -4, phase: 0 }), false);
+    steps.update(you({ y: 0.6, phase: 0 }), false);
     // the grab: the car's top is your floor now, above your feet, and the legs keep going
     for (let i = 1; i <= 20; i++) steps.update(you({ y: 0.6 + i * 0.02, floor: 1, phase: (i / 10) * Math.PI }), false);
     expect(player.played).toEqual([]);
@@ -159,8 +167,8 @@ describe('StepSound', () => {
     // stood a minute: the cycle has eased down to a number that no longer shrinks
     const still = Number.MIN_VALUE;
     steps.update(you({ speed: 0, phase: still }), false);
-    steps.update(you({ speed: 0, phase: still, y: 0.3, vy: -5 }), false);
-    steps.update(you({ speed: 0, phase: still }), false); // the landing
+    steps.update(you({ speed: 0, phase: still, y: 0.3 }), false);
+    steps.update(you({ speed: 0, phase: still, landedMs: -5.9 }), false); // the landing
     for (let i = 0; i < 5; i++) steps.update(you({ speed: 0, phase: still }), false);
     steps.update(you({ phase: 1.5 }), false);
     steps.update(you({ phase: 1.58 }), false); // the first footfall, at a quarter turn (1.571), inside the old quiet
@@ -184,8 +192,8 @@ describe('StepSound', () => {
 
   it('hears no landing when you start over somewhere else while falling', () => {
     const { player, steps } = stepsOf();
-    steps.update(you({ y: 2, vy: -5 }), false);
-    steps.update(you({ x: -9, z: 30 }), false);
+    steps.update(you({ y: 2 }), false);
+    steps.update(you({ x: -9, z: 30, landedMs: -9 }), false);
     expect(player.played).toEqual([]);
   });
 });

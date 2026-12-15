@@ -15,8 +15,8 @@ const MOVE_MIN = 0.08; // keys or stick below this much don't move you
 const TURN_K = 12; // how fast you turn to face where you walk (1/s)
 const STRIDE_K = 2.1,
   IDLE_PHASE_K = 0.8; // walk cycle phase per metre; standing still keeps this share of it each frame
-const JUMP_V_MS = 5.2; // m/s up at take-off: with the gravity, a hop about 0.85 m high that lasts 0.65 s
-export const HOP_GRAVITY_MS2 = 16; // m/s² down
+const JUMP_V_MS = 5.2, // m/s up at take-off, m/s² down: a hop about 0.85 m high that lasts 0.65 s
+  GRAVITY_MS2 = 16;
 // Standing on cars (#451): the hop alone tops out at 0.85 m, under a bonnet; you reach a car's top by pulling yourself up
 const MANTLE_M = 0.75, // in the air, a car's top this far above your feet is in reach: a roof from the ground at the hop's top, a cab from a bonnet
   CLIMB_MS = 5, // how fast you pull yourself up (m/s)
@@ -35,12 +35,14 @@ const GET_OUT_MAX_MS = 3,
 type Point = { x: number; z: number };
 /**
  * You on foot. `y` is metres above the ground and `vy` its speed (m/s); `floor` is how high what you stand on is (0 on the
- * ground, a car's top on a car); `h` the heading (rad, 0 is north); `phase` drives the walk cycle.
+ * ground, a car's top on a car); `h` the heading (rad, 0 is north); `phase` drives the walk cycle; `landedMs` is the
+ * speed (m/s, below 0 is down) you last came down onto `floor` at, which hop() records as you land.
  */
 export interface PlayerState extends Point {
   y: number;
   vy: number;
   floor: number;
+  landedMs: number;
   h: number;
   speed: number;
   phase: number;
@@ -163,9 +165,13 @@ export function hop(p: PlayerState, dt: number, jump: boolean) {
   }
   if (p.y === p.floor && jump) p.vy = JUMP_V_MS;
   if (p.y > p.floor || p.vy > 0) {
-    p.y += (p.vy - (HOP_GRAVITY_MS2 * dt) / 2) * dt;
-    p.vy -= HOP_GRAVITY_MS2 * dt;
+    const fromY = p.y,
+      fromVy = p.vy;
+    p.y += (p.vy - (GRAVITY_MS2 * dt) / 2) * dt;
+    p.vy -= GRAVITY_MS2 * dt;
     if (p.y <= p.floor) {
+      // the speed you hit it at, exactly, wherever in the step that was: what the footsteps' thump is weighed by
+      p.landedMs = -Math.sqrt(fromVy ** 2 + 2 * GRAVITY_MS2 * Math.max(0, fromY - p.floor));
       p.y = p.floor;
       p.vy = 0;
     }

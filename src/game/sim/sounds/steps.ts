@@ -61,7 +61,7 @@ export const HARDEST_LANDING_MS = 6;
 
 // ---------- the step sounds ----------
 // One family (docs/plans/audio.md, "Sound families"): a heel and its toe of pink noise in the band a phone plays, a few
-// ms of the sole's snap above 1 kHz, and what the ground adds: gravel's grains, grass brushing the shoe, water pushed
+// ms of the sole's snap at 1.8 to 3 kHz, and what the ground adds: gravel's grains, grass brushing the shoe, water pushed
 // aside and dripping, a car's sheet metal hollow underfoot. How hard the step is comes in once, as it starts
 // (GAME_INPUT.IMPACT: a little over half walking, 1 running or wading at full pace; a landing, how fast it fell). Shaped by the sound designer
 // from first guesses; to be tuned by ear.

@@ -1,6 +1,6 @@
 // Your footsteps (#1411): a step at each footfall of the walk cycle, sounding of what you step on, heavier as you run,
 // and a thump as you land from a jump. Heard from your feet. It reads you and the ground, and never writes them.
-import { HOP_GRAVITY_MS2, type PlayerState } from '#game/player';
+import type { PlayerState } from '#game/player';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND, STEP_SOUND } from '#game/sim/sounds/library';
 import {
@@ -24,14 +24,12 @@ const QUIET_AFTER_LANDING_RAD = 1.6;
 const JUMPED_TO_M = 5;
 
 /** What it reads of you on foot. */
-type Walker = Pick<PlayerState, 'x' | 'z' | 'y' | 'vy' | 'floor' | 'speed' | 'phase'>;
+type Walker = Pick<PlayerState, 'x' | 'z' | 'y' | 'floor' | 'landedMs' | 'speed' | 'phase'>;
 
 export class StepSound {
   private lastPhase = 0;
   private wasInAir = false;
   /** how fast you were falling the last frame you were in the air (m/s, below 0 is down), and how high you were then */
-  private fallMs = 0;
-  private fallY = 0;
   private isFollowing = false;
   /**
    * no footfall until the walk cycle passes this, after a landing. Cleared once the cycle runs back (standing still
@@ -79,10 +77,6 @@ export class StepSound {
     this.lastZ = walker.z;
     this.lastPhase = walker.phase;
     this.wasInAir = inAir;
-    if (inAir) {
-      this.fallMs = walker.vy;
-      this.fallY = walker.y;
-    }
   }
 
   /**
@@ -95,9 +89,9 @@ export class StepSound {
 
   /** Touching down: a thump as hard as the fall, if it was a fall, and the feet quiet a moment after it. */
   private land(walker: Readonly<Walker>) {
-    const impactMs = this.impactMs(walker.floor);
-    if (impactMs >= -LAND_FROM_MS) return;
-    this.step(walker, Math.min(1, -impactMs / HARDEST_LANDING_MS), true);
+    // the speed hop() landed you at (player.ts), not the last frame's: it may land you several fixed steps after it
+    if (walker.landedMs >= -LAND_FROM_MS) return;
+    this.step(walker, Math.min(1, -walker.landedMs / HARDEST_LANDING_MS), true);
     this.quietUntil = walker.phase + QUIET_AFTER_LANDING_RAD;
   }
 
@@ -107,15 +101,6 @@ export class StepSound {
     // how hard by the gait the walk chose its speed for, which it did from where you stood before this move: the
     // footfall that crosses the shore is still wading's pace (loop.ts)
     this.step(walker, stepWeight(walker.speed, walker.floor === 0 && this.inWater(this.lastX, this.lastZ)), false);
-  }
-
-  /**
-   * How fast you hit `floor` (m/s, below 0 is down), from the last frame seen in the air: the game moves you in fixed
-   * steps and may land you several of them after that frame, so a slow frame rate would hear a softer landing. Falling
-   * from a height h at speed v, you land at √(v² + 2gh).
-   */
-  private impactMs(floor: number) {
-    return -Math.sqrt(this.fallMs ** 2 + 2 * HOP_GRAVITY_MS2 * Math.max(0, this.fallY - floor));
   }
 
   private isWading(walker: Readonly<Walker>) {
