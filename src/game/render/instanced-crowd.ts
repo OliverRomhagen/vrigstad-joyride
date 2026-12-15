@@ -5,11 +5,11 @@
 // outlines them. Someone the weapons lab or the ragdolls need a model of their own for is drawn apart, by
 // pedestrian-meshes.ts.
 import * as THREE from 'three';
+import { type Look, SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
-import type { Look } from '#game/pedestrians';
 import { ColourCache } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
-import { type BodyPartName, type BodyPlan, LookSlot, type Paint, paintedBoxes, SKIN } from './person-body';
+import { type BodyPartName, type BodyPlan, LookSlot, type Paint, paintedBoxes } from './person-body';
 
 // every slot white, so a box takes its instance's colour as it is
 const WHITE: Paint = { shirt: '#ffffff', pants: '#ffffff', hair: '#ffffff', skin: '#ffffff' };
