@@ -318,6 +318,12 @@ export class BuildMode {
     const { buildings, keys } = this.d.pickable();
     const here = keys.indexOf(pointKey(at));
     if (here >= 0) {
+      const [cx, cz] = centroid(buildings[here].p);
+      if (Math.hypot(cx - at[0], cz - at[1]) > STEP_M) {
+        // the key is kept from where the house started, so a second house can't take it; the edit model holds one house per key
+        this.ui.title.textContent = `A house that started here has been moved away and still uses this spot's key (${keys[here]}). Move it back, or add somewhere else.`;
+        return;
+      }
       // a house is already at this spot (a second Add without moving): select it, an add with the same key matches nothing
       this.select({ index: here, key: keys[here], building: buildings[here] });
       return;
