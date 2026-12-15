@@ -16,9 +16,10 @@ const title = $derived(
 );
 const inviting = $derived(swap.step === SwapStep.INVITING);
 
-// typing a code must not drive the car: the game listens for keys on the window
+// typing a code must not drive the car: the game listens for keys on the window. A key let go here still reaches it,
+// or one held since before the panel had focus would stay held
 const keepKeys: Attachment<HTMLElement> = panel => {
-  const offs = (['keydown', 'keyup', 'keypress'] as const).map(type => on(panel, type, e => e.stopPropagation()));
+  const offs = (['keydown', 'keypress'] as const).map(type => on(panel, type, e => e.stopPropagation()));
   return () => {
     for (const off of offs) off();
   };
