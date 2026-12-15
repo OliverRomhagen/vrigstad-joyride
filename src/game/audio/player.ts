@@ -254,6 +254,14 @@ export class SoundPlayer {
     return heard;
   }
 
+  /**
+   * Whether a voice is free: a sound that should never take another's voice, such as the place's beds, which would
+   * otherwise take each other's in turn as they ask again, starts only then.
+   */
+  get hasRoom(): boolean {
+    return this.playing.size < this.deps.budget;
+  }
+
   /** For the test hook: the context's state, the voices playing now, and how many sounds have started. */
   get state(): { context: AudioContextState | typeof NO_CONTEXT; voices: number; started: number } {
     return { context: this.ctx?.state ?? NO_CONTEXT, voices: this.playing.size, started: this.startedCount };

@@ -21,7 +21,12 @@ const BREEZE_MPS = 10;
 /** how much the houses and the trees shelter you from the wind: a share of the open ground's for each */
 const SHELTER_BY_BUILT = 0.75;
 const SHELTER_BY_TREES = 0.6;
-/** a bird or two sings in the gardens, along the streets and over the water too, away from the woods */
+/** how much the houses keep the birds away: at Torget, a little over a third of the birds anywhere */
+const BIRDS_SHY_OF_BUILT = 0.6;
+/**
+ * a bird or two sings in the gardens, along the streets and over the water too, away from the woods; fewer among the
+ * houses, where the same two birds all day would grate
+ */
 const BIRDS_ANYWHERE = 0.15;
 
 /**
@@ -83,7 +88,7 @@ export interface AmbienceMoment {
 export function ambienceShares({ around, hour, night, windMps }: AmbienceMoment, out: AmbienceShares): AmbienceShares {
   const wind = share(windMps / GALE_MPS);
   const open = share(1 - SHELTER_BY_BUILT * around.built - SHELTER_BY_TREES * around.trees);
-  out.forest[GAME_INPUT.PRESENCE] = Math.max(around.trees, BIRDS_ANYWHERE);
+  out.forest[GAME_INPUT.PRESENCE] = Math.max(around.trees, BIRDS_ANYWHERE * (1 - BIRDS_SHY_OF_BUILT * around.built));
   out.forest[GAME_INPUT.CHORUS] = chorusAt(hour, night);
   out.forest[GAME_INPUT.WIND] = wind;
   out.lake[GAME_INPUT.PRESENCE] = around.water;
@@ -134,6 +139,8 @@ const PLACE_WIRES = [
 // and very slow drifts in its pitch and its trill's speed keep two phrases from sounding alike. A chaffinch-like trill
 // and a great tit's slower call, both falling. An echo later than a chirp is the trees around them, and a soft hiss of
 // pines swells and settles under the birds. The hour sets how often they sing and how loud; the wind, the leaves.
+// The birds break the family's rule of no hard attacks on purpose: a sound that copies a real thing follows the thing,
+// and a chirp opens at once.
 export const forest = definePatch({
   modules: {
     ...PLACE_MODULES,
@@ -268,7 +275,8 @@ export const forest = definePatch({
       targets: [{ module: 'leaves-gust', knob: KNOB.DEPTH, from: 0, to: 0.02 }],
     },
   ],
-  mix: bedMix(-17),
+  // 3 dB under the others: alone in 2 to 6 kHz, where the ear is keenest, the birds sound louder than they measure
+  mix: bedMix(-20),
 });
 
 // The lake's shore on a calm day: a lake laps, it doesn't break. The studio's draft: a swell of brown noise, in a band
@@ -302,7 +310,8 @@ export const lake = definePatch({
     },
     'lap-level': { kind: KIND.GAIN, gain: 0.6 },
     glint: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 15 },
+    // wider and softer than the studio's draft (q 15, gain 2), which rang close to the tyres' screech
+    'glint-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 2600, q: 8 },
     'glint-clock': { kind: KIND.NOISE, colour: NOISE.PINK },
     'glint-clock-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 12, q: 0.71 },
     'glint-drive': { kind: KIND.GAIN, gain: 2 },
@@ -310,7 +319,7 @@ export const lake = definePatch({
     'glint-sq': { kind: KIND.GAIN, gain: 0 },
     'glint-fourth': { kind: KIND.GAIN, gain: 0 },
     'glint-gate': { kind: KIND.GAIN, gain: 0 },
-    'glint-level': { kind: KIND.GAIN, gain: 2 },
+    'glint-level': { kind: KIND.GAIN, gain: 1 },
   },
   wires: [
     { from: 'swell', to: 'swell-low' },
@@ -394,14 +403,15 @@ export const wind = definePatch({
     // the rush: the air itself, high enough that a phone plays it
     rush: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 0.6 },
     'rush-level': { kind: KIND.GAIN, gain: 0.12 },
-    // the moan: a narrow band of noise that drifts, a fifth of the roar's level at most
+    // the moan: a band of noise that drifts, a fifth of the roar's level at most. Wide and low, a breath of air: a
+    // narrow band of white noise near 800 Hz is the tyres' howl, and would say something is skidding
     moan: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'moan-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 800, q: 7 },
+    'moan-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 550, q: 3 },
     'moan-hz': {
       kind: KIND.INPUT,
       input: GAME_INPUT.WIND,
-      toMin: 550,
-      toMax: 1300,
+      toMin: 400,
+      toMax: 750,
       curve: CURVE.EXPONENTIAL,
       smoothS: WIND_SMOOTH_S,
     },

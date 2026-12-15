@@ -4,6 +4,8 @@ import { type Around, Surroundings, WATER_NEAR_M, WATER_REACH_M } from '#world/s
 // a small world laid out by hand: a lake east of x = 200, a wood round (-200, 0), a block of houses round (0, -300) and
 // open fields everywhere else
 const LAKE_FROM_X = 200;
+// a 120 m square pond, 1.4 ha
+const POND = [-60, 600, 60, 600, 60, 720, -60, 720];
 function woods(): number[] {
   const spots: number[] = [];
   // a tree every 13 m, a little denser than the game's woods, which try one every 110 m² and keep most
@@ -20,11 +22,14 @@ function houses(): { p: number[] }[] {
 
 function surroundingsOf() {
   const asked = { count: 0 };
-  const inLake = (x: number) => {
+  // the lake, as big as Slättsjön, and a pond far to the south
+  const lakes = [{ rings: [[LAKE_FROM_X, -500, 900, -500, 900, 500, LAKE_FROM_X, 500]] }, { rings: [POND] }];
+  const lakeAt = (x: number, z: number) => {
     asked.count++;
-    return x >= LAKE_FROM_X;
+    if (x >= LAKE_FROM_X) return 0;
+    return x >= POND[0] && x <= POND[2] && z >= POND[1] && z <= POND[5] ? 1 : -1;
   };
-  return { asked, surroundings: new Surroundings({ inLake, trees: woods(), buildings: houses() }) };
+  return { asked, surroundings: new Surroundings({ lakeAt, lakes, trees: woods(), buildings: houses() }) };
 }
 
 const around = (s: Surroundings, x: number, z: number): Around => s.around(x, z, { water: 0, trees: 0, built: 0 });
@@ -56,6 +61,13 @@ describe('Surroundings', () => {
     expect(halfway).toBeGreaterThan(0.3);
     expect(halfway).toBeLessThan(0.7);
     expect(around(surroundings, LAKE_FROM_X - WATER_REACH_M - 30, 0).water).toBe(0);
+  });
+
+  it('hears a small pond as a share of a lake', () => {
+    const { surroundings } = surroundingsOf();
+    const pond = around(surroundings, 0, 660).water;
+    expect(pond).toBeGreaterThan(0.15);
+    expect(pond).toBeLessThan(0.35);
   });
 
   it('asks the world about the lakes once per cell, not every time', () => {
