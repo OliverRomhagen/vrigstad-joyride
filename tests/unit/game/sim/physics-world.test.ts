@@ -9,6 +9,7 @@ import {
   type PhysicsWorldOptions,
   type PropPose,
   type PropSpec,
+  speedAfterPushBack,
 } from '#game/sim/physics-world';
 import { BuildingKind } from '#world/data';
 import { makeWorld, square } from '../../world/fixture';
@@ -88,6 +89,35 @@ function driveInto(prop: PropSpec) {
   w.dispose();
   return p;
 }
+
+// a heavy block, as heavy as a round bale, in the way of a car heading east, at (10, 0), and a light post
+const heavy = (): PropSpec => ({ ...mailbox(10, 0), widthM: 1.2, depthM: 1.2, heightM: 1.2, massKg: 700 });
+const post = (): PropSpec => ({ ...mailbox(10, 0), widthM: 0.12, depthM: 0.12, heightM: 1.05, massKg: 3 });
+// a car coasting east from x 0 at 25 m/s (90 km/h) into `prop`, for 6 s, slowed by what pushes back as the game slows it
+function coastInto(prop: PropSpec) {
+  const w = world(flat, [prop]),
+    c = { ...car(0), v: 25 },
+    speeds: number[] = [];
+  for (let k = 0; k < 360; k++) {
+    c.x += c.v / 60;
+    w.follow([c], null, c, null);
+    w.step();
+    c.v = speedAfterPushBack(c.v, w.takePushBack(c), PHYSICS.CAR_MASS_KG);
+    speeds.push(c.v);
+  }
+  const p = w.propPose(0, pose());
+  w.dispose();
+  return { speeds, prop: p };
+}
+
+describe('speedAfterPushBack', () => {
+  it('slows a car by the push back over its mass, toward a stop, never turning it round', () => {
+    expect(speedAfterPushBack(20, 15_000, 1500)).toBeCloseTo(10);
+    expect(speedAfterPushBack(-20, 15_000, 1500)).toBeCloseTo(-10);
+    expect(speedAfterPushBack(5, 15_000, 1500)).toBe(0);
+    expect(speedAfterPushBack(10, 0, 1500)).toBe(10);
+  });
+});
 
 describe('PhysicsWorld', () => {
   it('lays the ground where the terrain is, both ways round', () => {
@@ -376,6 +406,7 @@ describe('PhysicsWorld', () => {
     const w = world(flat),
       player = { x: 20, z: 5 };
     w.follow([], player, player, null);
+    // biome-ignore lint/complexity/useLiteralKeys: playerBody is private, so w.playerBody would not compile
     const at = w['playerBody'].translation();
     expect([at.x, at.z]).toEqual([20, 5]);
     expect(at.y).toBeCloseTo(0.9); // a person 1.8 m tall, standing on the ground
@@ -383,6 +414,7 @@ describe('PhysicsWorld', () => {
     player.x += 0.05;
     w.follow([], player, player, null);
     w.step();
+    // biome-ignore lint/complexity/useLiteralKeys: playerBody is private, so w.playerBody would not compile
     expect(Math.hypot(w['playerBody'].linvel().x, w['playerBody'].linvel().y)).toBeLessThan(5);
     w.dispose();
   });
@@ -433,6 +465,7 @@ describe('PhysicsWorld', () => {
       c = car(0); // facing east
     w.follow([c], null, c, null);
     // the body turns π - h about y, so its capsule's z, the car's length, lies along x
+    // biome-ignore lint/complexity/useLiteralKeys: carBodies is private, so w.carBodies would not compile
     const q = w['carBodies'].get(c)?.rotation();
     expect(q?.y).toBeCloseTo(Math.sin((Math.PI - c.h) / 2));
     expect(q?.w).toBeCloseTo(Math.cos((Math.PI - c.h) / 2));
@@ -1012,6 +1045,35 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("knocks a fence's panel off when a car drives through it, at its middle or near one end", () => {
+    for (const [z, heightM, massKg] of [
+      [0, 1.05, 15], // a picket panel
+      [0.9, 1.05, 15],
+      [0, 2.6, 20], // a chain-link panel and its rail, tall and light
+    ]) {
+      // a 2.4 m panel across the road at x 10, its length along z
+      const panel: PropSpec = {
+          ...mailbox(10, 0),
+          rotationY: Math.PI / 2,
+          widthM: 2.4,
+          depthM: 0.1,
+          heightM,
+          massKg,
+        },
+        w = world(flat, [panel]),
+        c = car(0, z);
+      for (let t = 0; t < 1.5; t += 1 / 60) {
+        c.x += 15 / 60;
+        w.follow([c], null, c, null);
+        w.step();
+      }
+      const p = w.propPose(0, pose());
+      expect(w.isLoose(0), `hit at z ${z}`).toBe(true);
+      expect(Math.hypot(p.x - 10, p.z), `hit at z ${z}`).toBeGreaterThan(2);
+      w.dispose();
+    }
+  });
+
   it('rolls a round bale hit at 90 km/h on a little way, slowly, until it stops', () => {
     const prop = driveInto(bale());
     expect(prop.x - 10).toBeGreaterThan(5); // it rolled on
@@ -1104,5 +1166,121 @@ describe('PhysicsWorld', () => {
     expect(w.loosened).toEqual([]);
     expect(w.propPose(2, pose()).y).toBeCloseTo(props[2].baseY + d / 2, 5);
     w.dispose();
+  });
+
+  it('slows a car hard on a 700 kg prop at 90 km/h, as sharing momentum would, and throws the prop on ahead', () => {
+    const { speeds, prop } = coastInto(heavy());
+    // a 1500 kg car keeping its momentum with a 700 kg prop loses 25 · 700 / 2200 ≈ 8 m/s; an elastic knock twice that
+    const lost = 25 - Math.min(...speeds.slice(0, 60));
+    expect(lost).toBeGreaterThan(7);
+    expect(lost).toBeLessThan(16);
+    expect(prop.x - 10).toBeGreaterThan(1); // it was pushed on
+  });
+
+  it('counts the knock once, and nothing for a prop pinned against a wall the car keeps driving into', () => {
+    const wall = [10.7, -5, 11, -5, 11, 5, 10.7, 5],
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: flat,
+        props: [heavy()],
+        solids: [{ p: wall, topY: [3, 3, 3, 3] }],
+      }),
+      c = car(0),
+      speed = 3,
+      carKg = PHYSICS.CAR_MASS_KG,
+      most = (700 * speed * carKg) / (carKg + 700); // a knock that leaves the prop at the car's speed
+    let total = 0,
+      late = 0; // from 2 s after the car reaches it (at about 2.3 s), the prop pressed against the wall
+    for (let k = 0; k < 540; k++) {
+      c.x += speed / 60; // the game keeps driving it on, whatever is in the way
+      w.follow([c], null, c, null);
+      w.step();
+      const ns = w.takePushBack(c);
+      expect(ns).toBeLessThanOrEqual(2 * most); // an elastic knock, the prop bouncing off at twice the car's speed
+      total += ns;
+      if (k >= 420) late += ns;
+    }
+    // the knock counts, and a bounce back off the wall; pressed against it after, the prop takes nothing more
+    expect(total).toBeGreaterThan(0);
+    expect(late).toBeLessThan(most / 20); // counted as Rapier reports it, about this much every step
+    w.dispose();
+  });
+
+  it('lets a car pull away through a fallen lamp post it pushes, foot down', () => {
+    // a 120 kg pole lying across the road just ahead of a car at a stop, which speeds up at 4 m/s² for 4 s. Counted as
+    // Rapier reports it, the solver's push to part them stopped the car dead about 5 m on. A second part, both in the
+    // car's way, as a street lamp's pole and arm are: two contacts, one prop's take
+    const arm = { x: 0, y: 0, z: 0.4, hx: 0.15, hy: 0.15, hz: 0.3, massKg: 20 },
+      w = world(flat, [{ ...mailbox(10, 0), widthM: 0.25, depthM: 6, heightM: 0.25, massKg: 100, parts: [arm] }]),
+      c = { ...car(7.5), v: 0 };
+    for (let k = 0; k < 240; k++) {
+      c.v += 4 / 60;
+      c.x += c.v / 60;
+      w.follow([c], null, c, null);
+      w.step();
+      c.v = speedAfterPushBack(c.v, w.takePushBack(c), PHYSICS.CAR_MASS_KG);
+    }
+    w.dispose();
+    expect(c.v).toBeGreaterThan(14); // 16 m/s with nothing in the way
+  });
+
+  it('lets a car through a roadside post with next to no loss of speed', () => {
+    const { speeds } = coastInto(post());
+    expect(speeds[speeds.length - 1]).toBeGreaterThan(24);
+  });
+
+  it("keeps the push back for the car that pushed, and forgets it once it's read", () => {
+    const w = world(flat, [heavy()]),
+      c = car(0),
+      parked = car(-50, 30);
+    let pushed = 0;
+    for (let k = 0; k < 60; k++) {
+      c.x += 25 / 60;
+      w.follow([c, parked], null, c, null);
+      w.step();
+      pushed += w.takePushBack(c);
+      expect(w.takePushBack(parked)).toBe(0);
+    }
+    expect(pushed).toBeGreaterThan(1000);
+    expect(w.takePushBack(c)).toBe(0);
+    w.dispose();
+  });
+
+  // a fast car `thrower` at z = 0 drives east into a bin at x = -4 and throws it on, at the slow car `c` ahead of it
+  // (rear at x = -2.4 at first), which keeps driving east at `speed` m/s (5 unless said); returns what `c` and `thrower` were pushed back by,
+  // and how close the last prop (the bin) came to `c`'s rear: the least gap between them, in metres
+  function throwBinAt(c: CarBody, props: PropSpec[], speed = 5) {
+    const w = world(flat, props),
+      thrower = car(-12, 0);
+    let onThrower = 0,
+      gap = Number.POSITIVE_INFINITY;
+    for (let k = 0; k < 90; k++) {
+      c.x += speed / 60;
+      if (k < 20) thrower.x += 30 / 60; // it stops after a third of a second, short of the bale
+      w.follow([c, thrower], null, c, null);
+      w.step();
+      onThrower += w.takePushBack(thrower);
+      // the car's rear is 2.4 m behind its origin, the bin's front 0.3 m ahead of its centre
+      gap = Math.min(gap, c.x - 2.4 - w.propPose(props.length - 1, pose()).x - 0.3);
+    }
+    const onC = w.takePushBack(c); // read once, as if it were all one frame
+    w.dispose();
+    return { onC, onThrower, gap };
+  }
+  const bin = (): PropSpec => ({ ...mailbox(-4, 0), widthM: 0.6, depthM: 0.6, heightM: 0.9, massKg: 40 });
+
+  it('counts nothing for a prop that presses on the car from behind as it drives on', () => {
+    const { onC, onThrower, gap } = throwBinAt(car(0), [bin()]);
+    expect(onThrower).toBeGreaterThan(100); // the bin was knocked, and pushed back on the car that knocked it
+    expect(gap).toBeLessThan(0.15); // and it was thrown on, to the car's rear
+    expect(onC).toBe(0);
+  });
+
+  it("leaves a bale's push back as it is when a bin presses on the rear in the same frames", () => {
+    const alone = throwBinAt(car(0), [heavy()], 10),
+      both = throwBinAt(car(0), [heavy(), bin()], 10);
+    expect(alone.onC).toBeGreaterThan(1000);
+    expect(both.gap).toBeLessThan(0.15); // the bin did reach the rear
+    expect(both.onC).toBeCloseTo(alone.onC, 0);
   });
 });

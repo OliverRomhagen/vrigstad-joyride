@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { BridgeIndex } from '#world/bridges';
+import { RoadClass, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { BridgeMesh } from '#world/mesh/bridge-mesh';
 import data from '../../../../data/vrigstad.json';
-import { BridgeIndex } from '../../../../src/world/bridges';
-import { RoadClass, type WorldData } from '../../../../src/world/data';
-import { Heightfield } from '../../../../src/world/heightfield';
-import { BridgeMesh } from '../../../../src/world/mesh/bridge-mesh';
 import { centred, makeWorld } from '../fixture';
 
 const materials = () => ({

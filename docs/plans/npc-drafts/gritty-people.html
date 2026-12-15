@@ -1,0 +1,351 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gritty people</title>
+<style>
+:root {
+  --dust-top: #e2d2ae;
+  --dust-bottom: #b39770;
+  --ink: #16110e;
+  --muted: #4a3d30;
+  --panel: rgb(244 234 212 / 0.78);
+  --line: rgb(22 17 14 / 0.18);
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  background: radial-gradient(120% 90% at 50% 30%, var(--dust-top), var(--dust-bottom));
+  font:
+    14px / 1.3 system-ui,
+    sans-serif;
+}
+/* paper grain over the whole page */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .15 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.bar {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+h1 {
+  margin: 0 8px 0 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.seg {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+fieldset.seg {
+  margin: 0;
+  min-width: 0;
+}
+.seg button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: transparent;
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--dust-top);
+}
+@media (hover: hover) {
+  .seg button[aria-pressed="false"]:hover {
+    background: rgb(22 17 14 / 0.08);
+  }
+}
+.note {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  max-width: min(440px, calc(100% - 32px));
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.cost {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.labels span {
+  position: fixed;
+  transform: translate(-50%, 0);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  font-weight: 600;
+  pointer-events: none;
+}
+</style>
+<!-- Four of the people drafts, Wagge, Conny, EPA-tjej and EPA-lillebror, modelled in Blender (blender/) in a gritty
+     comic-book look (gritty-look.ts), each one mesh and one draw call, with the ink drawn in one pass over the screen.
+     Serve it with `npx vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path. ?view=sketches
+     puts the first code sketches of Wagge and EPA-tjej (gritty-people.ts) beside their models, ?view=drafts the box
+     drafts, ?armed their weapons; ?yaw=20&pitch=8 holds one view, ?dist=1.5&focus=0,1.75 a close-up; ?plain turns the painting off, ?hatch=off the hatching, ?ink=off the ink. -->
+<div class="bar">
+  <h1>Gritty people</h1>
+  <fieldset class="seg">
+    <legend class="sr">What's shown</legend>
+    <button type="button" data-view="blender" aria-pressed="true">Blender</button>
+    <button type="button" data-view="sketches" aria-pressed="false">With the code sketches</button>
+    <button type="button" data-view="drafts" aria-pressed="false">With the box drafts</button>
+  </fieldset>
+  <fieldset class="seg">
+    <legend class="sr">Their weapons</legend>
+    <button type="button" data-armed="off" aria-pressed="true">Unarmed</button>
+    <button type="button" data-armed="on" aria-pressed="false">Armed</button>
+  </fieldset>
+  <fieldset class="seg">
+    <legend class="sr">The painting</legend>
+    <button type="button" data-paint="on" aria-pressed="true">Painted</button>
+    <button type="button" data-paint="plain" aria-pressed="false">Plain colour</button>
+  </fieldset>
+  <fieldset class="seg">
+    <legend class="sr">The ink</legend>
+    <button type="button" data-ink="on" aria-pressed="true">Ink</button>
+    <button type="button" data-ink="off" aria-pressed="false">No ink</button>
+  </fieldset>
+</div>
+<p class="note">
+  Raggarna and EPA-gänget, made in Blender: Wagge and Conny, EPA-tjej and EPA-lillebror, unarmed or with their weapons.
+  Each is one mesh and one draw call; the even ink is one pass over the screen, the same cost for one person or fifty.
+  Drag to turn them.
+  <span class="cost"></span>
+</p>
+<div class="labels" aria-hidden="true"></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { output, sRGBTransferOETF, vec4 } from 'three/tsl';
+import { MeshLambertNodeMaterial, WebGPURenderer } from 'three/webgpu';
+import { dustyGround, groundShadows, inkPipeline, look, paintModel, trianglesOf } from './gritty-look.ts';
+import { epaGirlGritty, waggeGritty } from './gritty-people.ts';
+import { BodyKind, draftPerson, Edges, Variant } from './people-model.ts';
+
+const params = new URLSearchParams(location.search),
+  renderer = new WebGPURenderer({ antialias: false, alpha: true }); // the ink pass multisamples itself
+await renderer.init();
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene(),
+  camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50),
+  controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 1.2;
+controls.maxDistance = 12;
+controls.maxPolarAngle = Math.PI * 0.52;
+
+// the box drafts, lit simply: brighter than the workbench and the game light them (no tone mapping, no LEGACY_LIGHT
+// or col() as in gameLights()), so compare shapes here, not colours; their colours are linear, as the game's are, so encoded
+// to sRGB per material, as the game's WebGPU renderer does
+scene.add(new THREE.HemisphereLight('#fff6e6', '#8a7a62', 1.6));
+const sun = new THREE.DirectionalLight('#fff1dc', 1.6);
+sun.position.copy(look.light.value).multiplyScalar(5);
+scene.add(sun);
+const boxPaint = new MeshLambertNodeMaterial({ vertexColors: true });
+boxPaint.outputNode = vec4(sRGBTransferOETF(output.rgb), output.a);
+const boxDraft = kind => {
+  const g = draftPerson(Variant.BODIES, kind, Edges.BOX);
+  g.traverse(o => {
+    if (o.isMesh) o.material = boxPaint;
+  });
+  return g;
+};
+
+// The cast made in Blender (blender/*.py), loaded as the cars are: one skinned mesh each, compressed with gltfpack,
+// each unarmed and holding their weapon. Each URL is written out in full, so the build finds the file and ships it.
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
+  loadModel = async url => {
+    const root = (await loader.loadAsync(url)).scene;
+    paintModel(root);
+    let mesh = null;
+    root.traverse(o => {
+      if (o.isMesh) mesh = o;
+    });
+    return { root, mesh };
+  },
+  FILES = {
+    wagge: [new URL('./wagge.glb', import.meta.url).href, new URL('./wagge-armed.glb', import.meta.url).href],
+    conny: [new URL('./conny.glb', import.meta.url).href, new URL('./conny-armed.glb', import.meta.url).href],
+    epaGirl: [new URL('./epa-girl.glb', import.meta.url).href, new URL('./epa-girl-armed.glb', import.meta.url).href],
+    epaKid: [new URL('./epa-kid.glb', import.meta.url).href, new URL('./epa-kid-armed.glb', import.meta.url).href],
+  },
+  models = Object.fromEntries(
+    await Promise.all(Object.entries(FILES).map(async ([key, urls]) => [key, await Promise.all(urls.map(loadModel))])),
+  );
+let armed = params.has('armed');
+
+const wagge = waggeGritty(),
+  epa = epaGirlGritty(),
+  // where each stands in each view (null: not shown); a cast member is a pair, unarmed and armed
+  figures = [
+    { object: boxDraft(BodyKind.RAGGARE), name: 'Wagge, box draft', at: { drafts: -1.55 } },
+    { object: wagge, name: 'Wagge, code sketch', at: { sketches: -1.55 }, shadow: 0 },
+    { pair: models.wagge, name: 'Wagge', at: { blender: -1.25, sketches: -0.5, drafts: -0.5 }, shadow: 1, yaw: 0.12 },
+    { pair: models.conny, name: 'Conny', at: { blender: -0.42 }, shadow: 0, yaw: 0.05 },
+    { pair: models.epaGirl, name: 'EPA-tjej', at: { blender: 0.42, sketches: 0.5, drafts: 0.5 }, shadow: 2, yaw: -0.2 },
+    { pair: models.epaKid, name: 'EPA-lillebror', at: { blender: 1.15 }, shadow: 3, yaw: -0.25 },
+    { object: epa, name: 'EPA-tjej, code sketch', at: { sketches: 1.5 }, shadow: 3 },
+    { object: boxDraft(BodyKind.EPA_GIRL), name: 'EPA-tjej, box draft', at: { drafts: 1.45 } },
+  ],
+  ground = dustyGround();
+wagge.rotation.y = 0.12;
+epa.rotation.y = -0.25;
+for (const f of figures) {
+  // a pair stands in one place; which of the two shows is the Armed switch's
+  f.object ??= new THREE.Group().add(...f.pair.map(m => m.root));
+  if (f.yaw) f.object.rotation.y = f.yaw;
+}
+scene.add(ground, ...figures.map(f => f.object));
+function armedMode(on) {
+  armed = on;
+  for (const f of figures) if (f.pair) for (const [i, m] of f.pair.entries()) m.root.visible = i === Number(armed);
+  for (const b of document.querySelectorAll('[data-armed]'))
+    b.setAttribute('aria-pressed', String((b.dataset.armed === 'on') === armed));
+}
+armedMode(armed);
+for (const b of document.querySelectorAll('[data-armed]'))
+  b.addEventListener('click', () => armedMode(b.dataset.armed === 'on'));
+
+const labelBox = document.querySelector('.labels'),
+  labels = figures.map(f => {
+    const span = document.createElement('span');
+    span.textContent = f.name;
+    labelBox.append(span);
+    return span;
+  });
+const VIEWS = ['blender', 'sketches', 'drafts'];
+let view = VIEWS.includes(params.get('view')) ? params.get('view') : 'blender';
+function layout(next) {
+  view = next;
+  for (const g of groundShadows) g.value.set(99, 0);
+  for (const f of figures) {
+    const x = f.at[view] ?? null;
+    f.object.visible = x !== null;
+    f.object.position.x = x ?? 0;
+    if (f.shadow !== undefined && x !== null) groundShadows[f.shadow].value.set(x, 0.02);
+  }
+  for (const b of document.querySelectorAll('[data-view]'))
+    b.setAttribute('aria-pressed', String(b.dataset.view === view));
+}
+layout(view);
+const yaw = ((Number(params.get('yaw')) || 10) * Math.PI) / 180,
+  pitch = ((Number(params.get('pitch')) || 4) * Math.PI) / 180,
+  // a narrow screen pulls back further for the four
+  dist = Number(params.get('dist')) || (view === 'blender' ? 7.0 : 7.2) * (innerWidth / innerHeight < 0.8 ? 1.35 : 1),
+  // ?focus=x,y looks at that point, for a close-up with ?dist=
+  [fx, fy] = (params.get('focus') ?? '0,1').split(',').map(Number);
+controls.target.set(fx || 0, fy || 1, 0);
+camera.position.set(
+  controls.target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+  controls.target.y + Math.sin(pitch) * dist,
+  Math.cos(yaw) * Math.cos(pitch) * dist,
+);
+
+const ink = inkPipeline(renderer, scene, camera);
+function paintMode(mode) {
+  look.painted.value = mode === 'plain' ? 0 : 1;
+  look.hatch.value = mode === 'plain' || params.get('hatch') === 'off' ? 0 : 1;
+  for (const b of document.querySelectorAll('[data-paint]'))
+    b.setAttribute('aria-pressed', String(b.dataset.paint === mode));
+}
+function inkMode(mode) {
+  ink.on.value = mode === 'off' ? 0 : 1;
+  for (const b of document.querySelectorAll('[data-ink]'))
+    b.setAttribute('aria-pressed', String(b.dataset.ink === mode));
+}
+paintMode(params.has('plain') ? 'plain' : 'on');
+inkMode(params.get('ink') === 'off' ? 'off' : 'on');
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => layout(b.dataset.view));
+for (const b of document.querySelectorAll('[data-paint]'))
+  b.addEventListener('click', () => paintMode(b.dataset.paint));
+for (const b of document.querySelectorAll('[data-ink]')) b.addEventListener('click', () => inkMode(b.dataset.ink));
+
+function resize() {
+  const w = innerWidth,
+    h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w / h < 0.8 ? 50 : 30; // a narrow screen pulls back so they fit
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// what a frame costs, counted over every pass: the scene's draw calls (one a person, the ground, the box drafts) and
+// the ink pass's one
+renderer.info.autoReset = false;
+const cost = document.querySelector('.cost'),
+  backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2 fallback';
+const perPerson = m => `${(trianglesOf(m) / 1000).toFixed(1)}k`;
+let frame = 0;
+const _p = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.info.reset();
+  ink.render();
+  if (frame++ % 30 === 0) {
+    const { drawCalls, triangles } = renderer.info.render;
+    cost.textContent = `${backend} · ${drawCalls} draw calls · ${(triangles / 1000).toFixed(1)}k triangles a frame · ${figures
+      .filter(f => f.pair && f.object.visible)
+      .map(f => `${f.name} ${perPerson(f.pair[Number(armed)].mesh)}`)
+      .join(', ')}`;
+  }
+  figures.forEach((f, i) => {
+    _p.set(f.object.position.x, 2.1, f.object.position.z).project(camera);
+    labels[i].hidden = !f.object.visible;
+    labels[i].style.left = `${((_p.x + 1) / 2) * innerWidth}px`;
+    labels[i].style.top = `${Math.max(((1 - _p.y) / 2) * innerHeight - 28, 120)}px`; // below the buttons
+  });
+});
+</script>
