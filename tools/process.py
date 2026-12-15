@@ -596,7 +596,7 @@ def crosses_raceway(pts):
 
 # Hagabanan's track as a racing line (#117 part 2): the closed loop and the start straight, smoothed through the OSM nodes
 # and resampled every TRACK_STEP_M. The tangents are a quarter of the neighbouring chord: a full Catmull-Rom bulged up to
-# 4.6 m off the mapped line at the hairpins, and this stays within 2.6 m (tests/unit/tools/process.test.ts). The raceway's
+# 4.6 m off the mapped line at the hairpins, and this stayed within 2.6 m on the regenerated data (measured, not pinned by a test). The raceway's
 # last node repeats its node 3, so the way is a start straight up to that node and then the loop back to it.
 TRACK_STEP_M = 2
 TRACK_CLOSE_M = 0.5

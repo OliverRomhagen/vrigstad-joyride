@@ -222,6 +222,23 @@ describe('drive', () => {
     expect(c.v).toBeLessThanOrEqual(c.T.max * c.T.off);
   });
 
+  it("tops out between the off-road and the road's speed on the raceway dirt", () => {
+    const { cars } = fleet(undefined, undefined, undefined, () => true);
+    const c = car('volvo', 300, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 30, 1, 0, false);
+    const dirtTop = c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE);
+    expect(c.v).toBeLessThanOrEqual(dirtTop);
+    expect(c.v).toBeGreaterThan(dirtTop * 0.95);
+    expect(c.v).toBeGreaterThan(c.T.max * c.T.off); // faster than on grass
+  });
+
+  it('keeps the road speed on a road over the raceway dirt', () => {
+    const { cars } = fleet(undefined, undefined, undefined, () => true);
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
+    driveFor(cars, c, 20, 1, 0, false);
+    expect(c.v).toBeGreaterThan(c.T.max * (c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE)); // the road wins over the dirt
+  });
+
   it('brakes to a stop', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
