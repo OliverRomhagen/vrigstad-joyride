@@ -35,7 +35,9 @@ import type { RoadNetwork } from '#world/roads';
 import { col } from '#world/three-legacy';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { INK_ANY_DISTANCE_FLAG, INK_COLOR, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import type { LitWindows } from './lit-windows';
 import { WINDOW_GLASS, WindowFrames } from './window-frames';
+import type { WindowSpill } from './window-spill';
 
 // ---------- buildings (painted in Swedish house colours) ----------
 // house details: windows (a texture on a skin just outside the walls), and in the shell's own mesh, so they have edges for the
@@ -46,6 +48,9 @@ const WIN_W = WINDOW_TILE_M,
 // the painted window (its width is WINDOW_W_M in world/building-doors.ts, its height and sill in world/buildings.ts), which
 // the 3D frames (render/window-frames.ts) are placed over: how far out from the walls the skin it's painted on stands (m)
 const WINDOW_SKIN_OUT_M = 0.04;
+/** a lit pane stands this far out from the wall (m), just over the painted window, and is the glass inside a frame this wide (m) */
+const LIT_PANE_OUT_M = WINDOW_SKIN_OUT_M + 0.03,
+  GLASS_INSET_M = 0.08;
 const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
   BOARD_SEAM_ALPHA = 0.28;
 /** how far the plinth stands out from a house's wall (m) */
@@ -89,6 +94,13 @@ export interface BuildingMeshOptions {
   toonWindows?: boolean;
   /** Draw 3D frames over the painted windows within this many metres of the camera (render/window-frames.ts); 0 for none. */
   windowFramesM?: number;
+  /**
+   * Where each house's lit windows are added; it makes its mesh when the houses are first drawn (render/lit-windows.ts).
+   * A house the builder changes later keeps the panes it had at load.
+   */
+  litWindows?: LitWindows;
+  /** Where the light of each lit ground-floor window on the ground outside it is added, likewise (render/window-spill.ts). */
+  windowSpill?: WindowSpill;
   /** The streets, so each house gets a front door on the wall that faces the nearest one (world/building-doors.ts). */
   roads?: RoadNetwork;
   /** A point inside each house that gets no front door, because the game draws its own: the safehouses' (render/places.ts). */
@@ -140,6 +152,8 @@ function houseDrawing(
     boardSeams = false,
     toonWindows = false,
     windowFramesM = 0,
+    litWindows,
+    windowSpill,
     streetAt,
     noDoorAt = [],
   }: Omit<HouseMeshOptions, 'rnd' | 'pick' | 'baseCount'>,
@@ -369,7 +383,8 @@ function houseDrawing(
       );
     }
   };
-  const details = (shape: BuildingShape, emit: EmitVertex, skins: Skins, frames: number[]) => {
+  // `lights` is true only for the first draw: the lit panes and their cones are one mesh for the village, made once
+  const details = (shape: BuildingShape, emit: EmitVertex, skins: Skins, frames: number[], lights: boolean) => {
     if (!trimmed(shape)) {
       if (boarded(shape)) untrimmedSeams(skins, shape);
       return;
@@ -377,6 +392,9 @@ function houseDrawing(
     const { building: b, area, ring, yAt, roofY, base, top, hi, winding: wind } = shape;
     const m = ring.length,
       { yb, yt, rows } = groundWindowRows(hi, top);
+    const lit = lights ? litWindows : undefined,
+      spill = lights ? windowSpill : undefined;
+    let windowNo = 0; // runs through the whole house, so each lit window rolls on its own
     // a wall's outward normal, from p to q
     const normal = (p: { x: number; z: number }, q: { x: number; z: number }): [number, number] => {
       const l = Math.hypot(q.x - p.x, q.z - p.z) || 1;
@@ -431,22 +449,41 @@ function houseDrawing(
         if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, yb, yt, yb, yt);
         else quad(skins.wp, s1x, s1z, s2x, s2z, yb, yt, yb, yt);
         skins.wu.push(0, 0, nwin, 0, nwin, rows, 0, 0, nwin, rows, 0, rows);
-        if (windowFramesM) {
+        if (lit || windowFramesM || spill) {
           // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
           const tw = run.tile,
             th = (yt - yb) / rows,
             facing = Math.atan2(ox, oz);
           for (let k = 0; k < nwin; k++)
             for (let r = 0; r < rows; r++) {
-              const along = run.start + (k + 0.5) * tw;
-              frames.push(
-                a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
-                yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
-                a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
-                facing,
-                (tw * WINDOW_W_M) / WIN_W,
-                (th * WINDOW_H_M) / STOREY,
+              const along = run.start + (k + 0.5) * tw,
+                y = yb + (r + (WINDOW_SILL_M + WINDOW_H_M / 2) / STOREY) * th,
+                windowIndex = windowNo++, // one number for the pane and its cone, so they roll alike
+                house = shape.centre,
+                glassW = ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W;
+              // a cone of its light on the ground outside it for a ground-floor window
+              if (r === 0) spill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, house, windowIndex);
+              // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)
+              lit?.add(
+                a.x + ux * along + ox * LIT_PANE_OUT_M,
+                y,
+                a.z + uz * along + oz * LIT_PANE_OUT_M,
+                ux,
+                uz,
+                glassW / 2,
+                ((WINDOW_H_M - 2 * GLASS_INSET_M) * th) / STOREY / 2,
+                house,
+                windowIndex,
               );
+              if (windowFramesM)
+                frames.push(
+                  a.x + ux * along + ox * WINDOW_SKIN_OUT_M,
+                  y,
+                  a.z + uz * along + oz * WINDOW_SKIN_OUT_M,
+                  facing,
+                  (tw * WINDOW_W_M) / WIN_W,
+                  (th * WINDOW_H_M) / STOREY,
+                );
             }
         }
       }
@@ -670,14 +707,14 @@ function houseDrawing(
         });
       })()
     : null;
-  return (buildings: readonly Building[], indices: readonly number[]): ChunkDraw => {
+  return (buildings: readonly Building[], indices: readonly number[], lights = false): ChunkDraw => {
     const skins: Skins = { wp: [], wu: [], bp: [], bu: [] };
     const frames: number[] = []; // each window's centre, facing and size, for WindowFrames
     const objects: THREE.Object3D[] = [];
     const shells = new PaintedBuildingShells({ b: buildings as Building[] }, heightfield, {
       material: shellMaterial,
       colours,
-      extra: (shape, emit) => details(shape, emit, skins, frames),
+      extra: (shape, emit) => details(shape, emit, skins, frames, lights),
       wallDrop,
       indices,
     }).meshes;
@@ -792,7 +829,8 @@ export class HouseMeshes {
     buildings.forEach((b, i) => {
       this.join(i, chunkOf(b));
     });
-    for (const key of this.indicesByChunk.keys()) this.redraw(buildings, key);
+    for (const key of this.indicesByChunk.keys()) this.redraw(buildings, key, true);
+    drawOptions.litWindows?.finish(scene);
     if (this.windowFramesM) this.refillFrames();
   }
 
@@ -848,8 +886,8 @@ export class HouseMeshes {
     this.chunkByIndex[index] = key;
   }
 
-  // replaces the chunk's objects with a fresh draw of the houses now in it
-  private redraw(buildings: readonly Building[], key: string) {
+  // replaces the chunk's objects with a fresh draw of the houses now in it; `lights` adds their lit windows, at load only
+  private redraw(buildings: readonly Building[], key: string, lights = false) {
     for (const object of this.meshesByChunk.get(key) ?? []) {
       this.scene.remove(object);
       // a mesh's geometry, and its ink lines' (children made by the toon style); the materials are shared
@@ -861,7 +899,7 @@ export class HouseMeshes {
       this.framesByChunk.delete(key);
       return;
     }
-    const { objects, frames } = this.draw(buildings, indices);
+    const { objects, frames } = this.draw(buildings, indices, lights);
     this.scene.add(...objects);
     this.meshesByChunk.set(key, objects);
     this.framesByChunk.set(key, frames);

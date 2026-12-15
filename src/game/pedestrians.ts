@@ -5,6 +5,7 @@ import type { Label } from '#world/data';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
+import type { Look } from './appearance-colours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
@@ -62,13 +63,6 @@ export interface Npc extends Point {
   down?: boolean; // knocked over: the ragdolls (src/game/ragdolls.ts) move them until they clear this
   lost?: number; // back on their feet off their path: they run back to it rather than snap, for at most this many more seconds
 }
-/** What a pedestrian wears, as personParts in src/game/render/models.ts takes it. */
-export interface Look {
-  shirt: string;
-  pants: string;
-  hair: string;
-}
-
 /** What the pedestrians read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface CrowdDeps {
   roads: Pick<RoadNetwork, 'lines' | 'grid'>;
