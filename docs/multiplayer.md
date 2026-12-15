@@ -55,12 +55,12 @@ Three models, and why the second-simplest is proposed.
 | Server authority | A server runs the sim; clients predict and correct | Later, as an opt-in backend ability |
 | **Ownership, with a host** | Each thing has one owner who simulates it and sends it; the rest draw it. A host settles what two players can want at once | **Decided (#732)** |
 
-**Why not lockstep.** `ARCHITECTURE.md` says multiplayer "needs only the commands in". That holds for a replay on one
-machine. Between machines it is fragile: the rules call `Math.sin`, `Math.cos` and `Math.hypot` about 40 times, and
+**Why not lockstep.** `ARCHITECTURE.md` used to say multiplayer "needs only the commands in". That holds for a replay
+on one machine. Between machines it is fragile: the rules call `Math.sin`, `Math.cos` and `Math.hypot` about 40 times, and
 the language does not promise the same last bit from every browser, so one differing bit is a permanent desync. A
 late joiner needs a full snapshot anyway, and the slowest phone sets everyone's pace. The commands and determinism
-work (#49, #361, #366) stays worth doing for replays, tests and tutorials; the sentence in `ARCHITECTURE.md` should say
-that multiplayer sends state, not only commands.
+work (#49, #361, #366) stays worth doing for replays, tests and tutorials; `ARCHITECTURE.md` now says that
+multiplayer sends state, not only commands.
 
 **Why not a server first.** It needs hosting, and prediction code so your own car doesn't feel late. Cheating doesn't
 matter among friends. It fits later, as one ability a backend can offer (below).
@@ -540,7 +540,6 @@ What it leaves out, on purpose:
 - Keep a player's state (stars, health, treats, cash) apart from the world's.
 - Give world generation its own `rnd()` stream, apart from runtime rolls, so "the same world from the seed" stays
   true whatever happens while playing.
-- Change the "only the commands in" sentence in `ARCHITECTURE.md` once this direction is agreed.
 
 ## Known rough edges
 
