@@ -109,9 +109,19 @@ export interface Wall {
   nx: number;
   nz: number;
 }
+/** What a workshop prop is: the bench, a shelf, the tyre rack, a lift post, an oil drum or a loose stack of tyres. */
+export const WorkshopPropKind = {
+  BENCH: 'bench',
+  SHELF: 'shelf',
+  RACK: 'rack',
+  POST: 'post',
+  DRUM: 'drum',
+  STACK: 'stack',
+} as const;
+export type WorkshopPropKind = (typeof WorkshopPropKind)[keyof typeof WorkshopPropKind];
 /** Things inside the workshop, in the yard's frame: what each is, where its middle stands, and its turn. */
 export interface WorkshopProp {
-  kind: keyof typeof PROP_SIZE;
+  kind: WorkshopPropKind;
   u: number;
   v: number;
   turn: number;
@@ -142,14 +152,14 @@ export interface Workshop extends FloorArea {
   props: WorkshopProp[];
 }
 /** The props' size along their turn and across it (m), and height. */
-export const PROP_SIZE = {
-  bench: { w: 3, d: 0.8, h: 0.9 },
-  shelf: { w: 2.4, d: 0.6, h: 2.2 },
-  rack: { w: 3.5, d: 0.7, h: 1.8 },
-  post: { w: 0.35, d: 0.35, h: 3.2 },
-  drum: { w: 0.6, d: 0.6, h: 0.9 }, // an oil drum
-  stack: { w: 0.75, d: 0.75, h: 1.0 }, // a stack of tyres
-} as const;
+export const PROP_SIZE: Readonly<Record<WorkshopPropKind, { w: number; d: number; h: number }>> = {
+  [WorkshopPropKind.BENCH]: { w: 3, d: 0.8, h: 0.9 },
+  [WorkshopPropKind.SHELF]: { w: 2.4, d: 0.6, h: 2.2 },
+  [WorkshopPropKind.RACK]: { w: 3.5, d: 0.7, h: 1.8 },
+  [WorkshopPropKind.POST]: { w: 0.35, d: 0.35, h: 3.2 },
+  [WorkshopPropKind.DRUM]: { w: 0.6, d: 0.6, h: 0.9 }, // an oil drum, round: w and d are its diameter
+  [WorkshopPropKind.STACK]: { w: 0.75, d: 0.75, h: 1.0 }, // four tyres, round: w and d are their diameter
+};
 /** A ramp from the workshop's door down to the yard, this long (m). */
 export const RAMP_M = 2.5;
 const FLOOR_STEP_M = 1, // the floor is fitted to the ground sampled this far apart
@@ -533,7 +543,7 @@ export function yardLayout(
       peopleDoor = startToGate < endToGate ? doorFrom / 2 : (doorTo + doorWall.len) / 2;
     // a prop `inM` in from the door and `across` the middle line (towards the door wall's end), its back to the wall it stands at: along
     // the middle line when it stands at the back wall, else along the side wall
-    const prop = (kind: WorkshopProp['kind'], inM: number, across: number, atBack = false): WorkshopProp => {
+    const prop = (kind: WorkshopPropKind, inM: number, across: number, atBack = false): WorkshopProp => {
       const d = PROP_SIZE[kind].d / 2,
         a = across - Math.sign(across) * d,
         i = atBack ? inM - d : inM,
@@ -542,18 +552,18 @@ export function yardLayout(
       return { kind, ...p, turn: -Math.atan2(dx * INTO.x + dz * INTO.z, dx * ALONG.x + dz * ALONG.z) };
     };
     const post = (s: number): WorkshopProp => ({
-      kind: 'post',
+      kind: WorkshopPropKind.POST,
       ...worldToYard(bay.x + doorWall.ux * s * LIFT_HALF_M, bay.z + doorWall.uz * s * LIFT_HALF_M),
       turn: 0,
     });
     const back = deep - WALL_THICK_M / 2 - 0.05,
       props = [
-        prop('bench', back, 0, true), // along the back wall, facing the door
-        prop('shelf', deep * 0.6, side),
-        prop('shelf', deep * 0.82, side),
-        prop('rack', deep * 0.7, -side), // tyres along the other side
-        prop('stack', deep * 0.4, -side), // a loose stack of tyres short of the rack
-        prop('drum', back, -side, true), // an oil drum in the back corner beyond the rack
+        prop(WorkshopPropKind.BENCH, back, 0, true), // along the back wall, facing the door
+        prop(WorkshopPropKind.SHELF, deep * 0.6, side),
+        prop(WorkshopPropKind.SHELF, deep * 0.82, side),
+        prop(WorkshopPropKind.RACK, deep * 0.7, -side), // tyres along the other side
+        prop(WorkshopPropKind.STACK, deep * 0.4, -side), // a loose stack of tyres short of the rack
+        prop(WorkshopPropKind.DRUM, back, -side, true), // an oil drum in the back corner beyond the rack
         post(-1),
         post(1),
       ];

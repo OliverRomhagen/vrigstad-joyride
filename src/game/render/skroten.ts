@@ -20,6 +20,7 @@ import {
   WORKSHOP_DOOR,
   type Workshop,
   type WorkshopProp,
+  WorkshopPropKind,
   YARD,
   YARD_GATE,
   YARD_TURN,
@@ -38,6 +39,7 @@ import { HAND_FONT } from './price-tags';
 import { BODY_NODE, CIVILIAN_CAR_TYPES, isPaintedPanel, VEHICLES } from './vehicle-registry';
 
 const LIFT_RING_FLOAT_M = 0.02; // the lift's ring stands this far off the floor
+const LIFT_OIL_N = 3; // oil pools under the lift, besides the four over the floor
 const FENCE_COLOURS = ['#8b8f91', '#9a6a4a', '#6f7c86', '#a3a7a3', '#7e4a30', '#86847a'];
 const WIRE_HEIGHTS_M = [2.45, 2.65, 2.85];
 const SCRAP_COLOURS = ['#7d3a24', '#8f4f2c', '#6b6f6f', '#9a9a92', '#5c4434', '#a0522d', '#4f5a63'];
@@ -308,7 +310,7 @@ export class SkrotenMeshes {
       put(boxGeo([[0.3, GATE_POST_H_M, 0.3, 0, GATE_POST_H_M / 2, 0, POST]]), u, groundY(u, 0), 0);
 
     // inside the workshop, on its floor: the bench, shelves, the tyre rack and the lift's posts
-    for (const pr of layout.workshop?.props ?? []) put(boxGeo(propParts(pr)), pr.u, standY(pr.u, pr.v), pr.v, pr.turn);
+    for (const pr of layout.workshop?.props ?? []) put(propGeo(pr), pr.u, standY(pr.u, pr.v), pr.v, pr.turn);
 
     const yard = new THREE.Group();
     yard.position.set(YARD_GATE.x, 0, YARD_GATE.z);
@@ -454,7 +456,8 @@ export class SkrotenMeshes {
   }
 }
 
-// dark oil on the workshop's floor: a few soft pools, spread by their own stream and kept inside the hall (the floor's outline)
+// dark oil on the workshop's floor: a few soft pools, spread by their own stream and kept inside the hall (the floor's outline), and
+// more between the lift's posts, where the cars drip most
 function oilStains(scene: THREE.Scene, ws: Workshop) {
   const rnd = makeRnd(313),
     cv = document.createElement('canvas'),
@@ -483,25 +486,31 @@ function oilStains(scene: THREE.Scene, ws: Workshop) {
     }),
     { x0, x1, z0, z1 } = ws.bounds,
     outline = [...ws.outline];
-  for (let placed = 0, tries = 0; placed < 4 && tries < 80; tries++) {
-    const x = x0 + (x1 - x0) * rnd(),
-      z = z0 + (z1 - z0) * rnd(),
-      s = 0.9 + rnd() * 1.2,
-      h = s / 2,
+  // a pool s across, its middle at x, z, if it lies on the floor
+  const pool = (x: number, z: number, s: number) => {
+    const h = s / 2,
       corners = [
         [x - h, z - h],
         [x + h, z - h],
         [x + h, z + h],
         [x - h, z + h],
       ];
-    if (!corners.every(([cx, cz]) => pointInPolygon(outline, cx, cz))) continue;
+    if (!corners.every(([cx, cz]) => pointInPolygon(outline, cx, cz))) return false;
     // the floor is tilted: lift the level plane over its highest corner so the uphill edge doesn't sink in
     const y = Math.max(...corners.map(([cx, cz]) => floorLevel(ws, cx, cz))),
       m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), mat);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y + 0.01, z);
     scene.add(m);
-    placed++;
+    return true;
+  };
+  for (let placed = 0, tries = 0; placed < 4 && tries < 80; tries++)
+    if (pool(x0 + (x1 - x0) * rnd(), z0 + (z1 - z0) * rnd(), 0.9 + rnd() * 1.2)) placed++;
+  // under the lift: inside its ring, so between the posts
+  for (let i = 0; i < LIFT_OIL_N; i++) {
+    const a = rnd() * Math.PI * 2,
+      d = Math.sqrt(rnd()) * LIFT_RING_M * 0.7;
+    pool(ws.bay.x + Math.cos(a) * d, ws.bay.z + Math.sin(a) * d, 0.6 + rnd() * 0.8);
   }
 }
 
@@ -719,10 +728,32 @@ function container(w: number, d: number, colour: string): BoxPart[] {
   return parts;
 }
 
-// a workshop prop, standing on y = 0, its length along x
+// a workshop prop, standing on y = 0, its length along x. The oil drum and the stack of tyres are round, like the yard's tyre stacks
+function propGeo(p: WorkshopProp) {
+  const { w, h } = PROP_SIZE[p.kind],
+    r = w / 2;
+  if (p.kind === WorkshopPropKind.DRUM)
+    return mergeGeo([
+      [new THREE.CylinderGeometry(r, r, h, 16).translate(0, h / 2, 0), '#2d5a8c'], // a blue drum
+      [new THREE.CylinderGeometry(r + 0.01, r + 0.01, 0.08, 16).translate(0, h * 0.7, 0), '#1f3f63'], // its rolled band
+      [new THREE.CylinderGeometry(r * 0.45, r * 0.45, 0.02, 12).translate(0, h + 0.01, 0), '#1a1a1a'], // its lid, dark with grime
+    ]);
+  if (p.kind === WorkshopPropKind.STACK) {
+    // four tyres one on another, each with a lighter hub showing at the top and bottom
+    const tyre = new THREE.CylinderGeometry(r, r, 0.24, 14),
+      hub = new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.25, 12);
+    return mergeGeo(
+      [0, 1, 2, 3].flatMap(i => [
+        [tyre.clone().translate(0, 0.12 + i * 0.25, 0), TYRE] as [THREE.BufferGeometry, string],
+        [hub.clone().translate(0, 0.12 + i * 0.25, 0), '#4a4a4f'] as [THREE.BufferGeometry, string],
+      ]),
+    );
+  }
+  return boxGeo(propParts(p));
+}
 function propParts(p: WorkshopProp): BoxPart[] {
   const { w, d, h } = PROP_SIZE[p.kind];
-  if (p.kind === 'bench')
+  if (p.kind === WorkshopPropKind.BENCH)
     return [
       [w, 0.06, d, 0, h, 0, '#7a5a3a'],
       [w - 0.1, 0.04, d - 0.1, 0, 0.25, 0, '#5b4a3a'],
@@ -732,7 +763,7 @@ function propParts(p: WorkshopProp): BoxPart[] {
       [0.25, 0.18, 0.15, w / 2 - 0.4, h + 0.12, 0, '#2f4f7f'], // a vice
       [w, 0.9, 0.04, 0, h + 0.75, -d / 2 + 0.02, '#a8a090'], // the tool board on the wall
     ];
-  if (p.kind === 'shelf') {
+  if (p.kind === WorkshopPropKind.SHELF) {
     const parts: BoxPart[] = [];
     for (const sx of [-1, 1]) parts.push([0.06, h, d, sx * (w / 2 - 0.03), h / 2, 0, '#3a6ea5']);
     for (let y = 0.15; y < h; y += 0.5) {
@@ -741,27 +772,12 @@ function propParts(p: WorkshopProp): BoxPart[] {
     }
     return parts;
   }
-  if (p.kind === 'rack') {
+  if (p.kind === WorkshopPropKind.RACK) {
     const parts: BoxPart[] = [];
     for (const sx of [-1, 0, 1]) parts.push([0.06, h, d, (sx * (w - 0.06)) / 2, h / 2, 0, '#c8372d']);
     for (const y of [0.2, 1.1]) {
       parts.push([w, 0.05, d, 0, y, 0, '#5a5d5f']);
       for (let x = -w / 2 + 0.35; x < w / 2 - 0.2; x += 0.28) parts.push([0.22, 0.62, 0.62, x, y + 0.34, 0, '#1c1c1c']);
-    }
-    return parts;
-  }
-  if (p.kind === 'drum')
-    return [
-      [w, h, d, 0, h / 2, 0, '#2d5a8c'], // a blue drum, boxed: BoxPart is all we draw with
-      [w + 0.02, 0.08, d + 0.02, 0, h * 0.7, 0, '#1f3f63'], // its rolled band
-      [w * 0.45, 0.02, d * 0.45, 0, h + 0.01, 0, '#1a1a1a'], // its lid, dark with grime
-    ];
-  if (p.kind === 'stack') {
-    // four tyres, each a dark ring with a lighter hub, one on another
-    const parts: BoxPart[] = [];
-    for (let i = 0; i < 4; i++) {
-      const y = i * 0.25;
-      parts.push([w, 0.22, d, 0, y + 0.11, 0, '#17171a'], [w * 0.5, 0.23, d * 0.5, 0, y + 0.115, 0, '#4a4a4f']);
     }
     return parts;
   }
@@ -957,14 +973,9 @@ function hallMeshes(heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop, coarse:
   const floor = new THREE.Mesh(fl.geometry(), FLOOR_MAT);
   floor.receiveShadow = true;
 
-  // a VERKSTAN board on the front wall, over the garage door
-  const g = new THREE.Group(),
-    sign = board(Math.min(7, wide - 2), 1.1, 'VERKSTAN', null),
-    mid = (doorFrom + doorTo) / 2;
+  // the VERKSTAN sign over the garage door is the neon one (neonSign)
+  const g = new THREE.Group();
   g.add(m, floor);
-  sign.position.set(dw.x0 + dw.ux * mid + dw.nx * 0.3, top - 0.9, dw.z0 + dw.uz * mid + dw.nz * 0.3);
-  sign.rotation.y = Math.atan2(dw.nx, dw.nz); // its front, +z, faces out from the wall
-  g.add(sign);
   // the shade inside, its top just under the ceiling, its sides SHADE_INTO_WALL_M out from the walls' middle: inside their outer faces,
   // so the sun still lights those. Left out on a phone, where nothing here casts a shadow
   if (!coarse) {
