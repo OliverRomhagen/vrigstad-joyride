@@ -37,13 +37,16 @@ describe('raceTrackMesh', () => {
   });
 
   it('rounds the outside of a tight bend instead of leaving a point', () => {
-    // the square's first corner, at (40, 0), turns from east to south: its outside is to the north-east
+    // the square's first corner, at (40, 0), turns from east to south: its outside is to the north-east. The strips' own
+    // edges reach (40 + 3.5/√2, -3.5/√2) on the diagonal; only a disc round the corner has rim points due north and due
+    // east of it, filling the gaps either side
     const positions = mesh.geometry.getAttribute('position');
-    const d = 3.5 / Math.SQRT2;
-    const onTheRound = Array.from({ length: positions.count }, (_, k) =>
-      Math.hypot(positions.getX(k) - (40 + d), positions.getZ(k) + d),
-    ).some(gap => gap < 0.01);
-    expect(onTheRound).toBe(true);
+    const hasVertexAt = (x: number, z: number) =>
+      Array.from({ length: positions.count }, (_, k) => Math.hypot(positions.getX(k) - x, positions.getZ(k) - z)).some(
+        gap => gap < 0.01,
+      );
+    expect(hasVertexAt(40, -3.5)).toBe(true);
+    expect(hasVertexAt(43.5, 0)).toBe(true);
   });
 
   it('takes the shadows, as the ground round it does', () => {
