@@ -1,9 +1,9 @@
 // Car damage you can see: cracked glass, worse at each crackLevel, and smoke from the bonnet, grey past half damage and
 // black when nearly wrecked. Moved from src/game/main.ts (#177); main.ts passes in what the effects read from the rest of the game.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
-import { col } from '../../world/three-legacy';
-import { crackLevel, smokeLevel } from '../health';
+import { crackLevel, smokeLevel } from '#game/health';
+import { makeRnd } from '#world/random';
+import { col } from '#world/three-legacy';
 import type { RenderedCar } from './car-meshes';
 import { modelCrackGeometry } from './model-cracks';
 import { drawnHeading } from './smoothing';
@@ -284,7 +284,7 @@ export class CarDamageFx {
       for (; v.smokeT >= 1; v.smokeT--) {
         const p = puffs[this.puffI];
         this.puffI = (this.puffI + 1) % SMOKE_N; // a ring: the oldest puff goes first
-        const fwd = c.type === 'traktor' ? 1.4 : 1.7,
+        const fwd = c.type === 'traktor' ? 1.4 : c.T.twoWheel ? 0.5 : 1.7, // a bike's engine sits near its middle
           h = drawnHeading(c.mesh), // from the hood as drawn, between two of the game's steps (render/smoothing.ts)
           x = c.mesh.position.x + Math.sin(h) * fwd + (dmgRnd() - 0.5) * 0.5,
           z = c.mesh.position.z - Math.cos(h) * fwd + (dmgRnd() - 0.5) * 0.5;

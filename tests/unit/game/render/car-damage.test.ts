@@ -8,7 +8,7 @@ describe('car-damage', () => {
 
   it('imports without a DOM: the crack and smoke textures are drawn when a CarDamageFx is made, not at import', async () => {
     expect(typeof document).toBe('undefined');
-    const { CarDamageFx } = await import('../../../../src/game/render/car-damage');
+    const { CarDamageFx } = await import('#game/render/car-damage');
     expect(CarDamageFx).toBeTypeOf('function');
   });
 
@@ -16,7 +16,7 @@ describe('car-damage', () => {
     // the crack and smoke textures draw on a canvas whose 2D context draws nothing
     const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
     vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-    const { CarDamageFx } = await import('../../../../src/game/render/car-damage');
+    const { CarDamageFx } = await import('#game/render/car-damage');
     const cab = {
       glass: [
         [0, 1],

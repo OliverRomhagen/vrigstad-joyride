@@ -140,6 +140,8 @@ export interface CatCar extends Point {
   h: number;
   cat?: Cat | null;
   trimmad?: boolean;
+  /** the car's spec, of which only this is read: a two-wheeler takes no cat */
+  T?: { twoWheel?: true };
   /** who drives it: a scared cat hides only in a car nobody drives */
   mode?: CarMode;
 }
@@ -870,7 +872,7 @@ export class CatColony {
     const g = this.g,
       { player, inWater, bounds } = g,
       rnd = this.rnd;
-    const car = k.owned && g.inCar ? g.pcar : null; // the car your own cat goes with
+    const car = k.owned && g.inCar && !g.pcar?.T?.twoWheel ? g.pcar : null; // the car your own cat goes with; a bike has no seat for it (#299)
     if (k.dog.s > 0) k.dog.s -= dt;
     if (k.dog.pounceS > 0) k.dog.pounceS -= dt;
     if (k.ride) {

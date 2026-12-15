@@ -1,14 +1,14 @@
 import type * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { WORKSHOP_PAINTS } from '../../../../src/game/sim/paint-jobs';
-import '../../../../src/world/three-legacy';
+import { WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
+import '#world/three-legacy';
 
 // models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, as the look is checked in the game
-let models: typeof import('../../../../src/game/render/models');
+let models: typeof import('#game/render/models');
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  models = await import('../../../../src/game/render/models');
+  models = await import('#game/render/models');
 });
 
 const gold = WORKSHOP_PAINTS.find(p => p.metallic)!.paint;
