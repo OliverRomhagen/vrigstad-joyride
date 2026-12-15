@@ -374,8 +374,8 @@ test.describe('game (index.html)', () => {
     // Start's own click makes the audio context and is the first sound: nothing hears it here, so the hook says it started
     await expect.poll(async () => (await state(page)).sound).toMatchObject({ context: 'running' });
     expect((await state(page)).sound.started).toBeGreaterThanOrEqual(1); // the place's beds may have started after it
-    // the place's own sound starts with the game: a bird or two sings anywhere, Torget too (#131)
-    await expect.poll(async () => (await state(page)).sound.ambience.playing).toContain('ambience-forest');
+    // the place's own sound starts with the game: at Torget, the wind past the houses (#131)
+    await expect.poll(async () => (await state(page)).sound.ambience.playing).toContain('ambience-wind');
     await expect(page.locator('#toast')).toContainText('Find a car'); // only Start shows this
     await expect(page.locator('#sign')).toBeVisible();
     await expect(page.locator('#street')).toContainText('Torget');
