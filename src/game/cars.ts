@@ -44,6 +44,7 @@ export const DRIVING = {
   DRIFT_KEEP_V: 4,
   GRIP: 12,
   DRIFT_GRIP: 1.6,
+  DIRT_GRIP: 0.8, // the share of its sideways grip a car keeps on Hagabanan's dirt, so a slide comes cheap
   DRIFT_YAW: 1.7,
   DRIFT_MAX_SLIP: 1.0, // low enough that a drift never becomes a spin-out
   DRIFT_DRAG: 2.5,
@@ -61,6 +62,7 @@ export const DRIVING = {
   TURBO_TOP: 1.2,
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
+  DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
@@ -235,11 +237,6 @@ export interface TrafficCar extends Car, OnRoad {
  * What the cars read from the rest of the game. The getters are read when used, so main.ts can declare those later.
  * The callbacks are function properties, not methods: the Fleet calls them detached, without `this`.
  */
-// on Hagabanan's dirt a car gets this share of the way from its off-road top speed to the road's (#117: better than grass, worse than asphalt)
-const DIRT_SHARE = 0.5;
-// and this share of its sideways grip, so a slide comes cheap on the dirt
-const DIRT_GRIP = 0.8;
-
 export interface FleetDeps {
   roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear'>;
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
@@ -656,7 +653,7 @@ export class Fleet {
       if (c.wet) c.boost = 0;
     } // water puts the turbo out
     const max =
-      (c.wet ? WATER_TOP_MS : top * (road ? 1 : dirt ? c.T.off + (1 - c.T.off) * DIRT_SHARE : c.T.off)) *
+      (c.wet ? WATER_TOP_MS : top * (road ? 1 : dirt ? c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE : c.T.off)) *
       (c.boost > 0 ? DRIVING.TURBO_TOP : 1) *
       topSpeedShare(c.dmg) *
       flatTop(c);
@@ -674,7 +671,7 @@ export class Fleet {
       c.spin *= Math.exp(-DRIVING.SPIN_DECAY * dt);
     } else c.spin = 0;
     c.h = wrap(c.h + (c.yr * c.spin > 0 ? (Math.abs(c.yr) > Math.abs(c.spin) ? c.yr : c.spin) : c.yr + c.spin) * dt); // steering into the slide doesn't stack on the carried yaw; counter-steer cancels it
-    const full = DRIVING.GRIP * gripShare(c.mods) * (dirt ? DIRT_GRIP : 1), // sport springs grip harder
+    const full = DRIVING.GRIP * gripShare(c.mods) * (dirt ? DRIVING.DIRT_GRIP : 1), // sport springs grip harder
       grip = c.drift
         ? DRIVING.DRIFT_GRIP
         : c.loose > 0
