@@ -18,6 +18,7 @@ import { accelOf, topSpeedOf } from './sim/upgrades';
 // shortcut: one mass for every car type, the shared physics world's, so a car weighs the same to a prop as to the road.
 // Read once, when the lab's code loads: `tune set physics.car-mass` later changes the props' world, not this car
 const MASS_KG = PHYSICS.CAR_MASS_KG;
+const MEASURED_AT_KG = 1200; // the mass BRAKE and the suspension force cap were measured with
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
@@ -29,7 +30,7 @@ const CHASSIS_HALF_H_M = 0.485;
 const CHASSIS_OFFSET_Y_M = 0.185;
 // Rapier's brake input is not a force in newtons, and what it stops is the car's mass: 150 gave about 18 m/s² on a
 // 1200 kg car (the existing model's BRAKE_MS2 is 21). Measured, not derived; scaled with the mass to keep that.
-const BRAKE = (150 * MASS_KG) / 1200;
+const BRAKE = (150 * MASS_KG) / MEASURED_AT_KG;
 // the rear's sideways grip while a slide runs (1 is normal): 0.25 is the value that slides without spinning out at full
 // steer; lower spins the car, higher doesn't slide. Measured in the drift tests, not derived from the tyres.
 const DRIFT_REAR_GRIP = 0.25;
@@ -359,7 +360,7 @@ export class RapierDrive {
       ctl.setWheelMaxSuspensionTravel(i, 0.3);
       // Rapier's spring force is stiffness × compression × mass, capped at 6000 N by default: scaled with the mass, so the
       // 1500 kg car keeps the headroom the 1200 kg one was measured with
-      ctl.setWheelMaxSuspensionForce(i, (6000 * MASS_KG) / 1200);
+      ctl.setWheelMaxSuspensionForce(i, (6000 * MASS_KG) / MEASURED_AT_KG);
       ctl.setWheelSideFrictionStiffness(i, 1);
     }
   }
