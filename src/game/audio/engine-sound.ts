@@ -31,6 +31,7 @@ import { topSpeedOf } from '#game/sim/upgrades';
 import type { Mixer } from './mixer.svelte';
 import type { WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
+import type { RecordedEngine } from './recorded-engine';
 
 /** frames between two tries to start an engine that the player wouldn't start (sound off, the voices full) */
 const RETRY_FRAMES = 30;
@@ -115,6 +116,8 @@ export class EngineSound {
   // the engines' fader: quiet while the game stands still under the pause menu, where no frame moves the sound
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
+  /** the recorded engine (?lab=recorded-engine, #1332), once its loops are loaded: it plays instead for its cars */
+  recorded: Pick<RecordedEngine, 'plays' | 'play'> | null = null;
 
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
@@ -195,7 +198,9 @@ export class EngineSound {
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
     } else if (--this.retryIn <= 0) {
-      this.voice = this.player.play(ENGINE_BY_CAR[running.type], shares, at);
+      this.voice = this.recorded?.plays(running)
+        ? this.recorded.play(shares, at)
+        : this.player.play(ENGINE_BY_CAR[running.type], shares, at);
       this.retryIn = RETRY_FRAMES;
     }
   }

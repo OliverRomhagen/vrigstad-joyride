@@ -25,7 +25,8 @@ function buildStamp(): string {
 }
 
 // The fonts (src/fonts/barlow.ts) stay files beside the page instead of being inlined like every other asset: a browser
-// downloads only the weights a page draws with, while inlined it would download every weight, in both formats.
+// downloads only the weights a page draws with, while inlined it would download every weight, in both formats. So do
+// the recordings (src/game/audio/recordings/), which only a lab experiment plays.
 // Listed after viteSingleFile and enforced post like it, so it runs after the config hook that inlines everything.
 function fontsAsFiles(): Plugin {
   return {
@@ -33,7 +34,7 @@ function fontsAsFiles(): Plugin {
     enforce: 'post',
     config(config) {
       config.build ??= {};
-      config.build.assetsInlineLimit = file => !/\.woff2?$/.test(file);
+      config.build.assetsInlineLimit = file => !/\.(woff2?|wav)$/.test(file);
     },
   };
 }

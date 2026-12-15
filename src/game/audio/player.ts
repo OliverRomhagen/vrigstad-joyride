@@ -3,7 +3,7 @@
 // gesture; it is suspended while the tab is hidden and woken when it shows. With sound switched off, nothing is made.
 // docs/plans/audio.md has the design.
 import { KIND, type Knob, NOISE, type NoiseColour } from '#game/sim/sounds/kinds';
-import type { Patch } from '#game/sim/sounds/patch';
+import type { Mix, Patch } from '#game/sim/sounds/patch';
 import { rollTake, settleInputs } from '#game/sim/sounds/play';
 import { admit, type VoiceSlot } from '#game/sim/sounds/voices';
 import type { Mixer } from './mixer.svelte';
@@ -57,8 +57,28 @@ export interface SoundPlayerDeps {
   destination?: AudioNode;
 }
 
+/** A voice that may start: its slot in the budget, the bus it plays into, and its place in the world, if any. */
+interface Room {
+  slot: VoiceSlot;
+  bus: AudioNode;
+  placement: Placement | null;
+}
+
 /** A sound that is playing, as whoever started it holds it. */
 export type PlayingSound = Pick<Voice, 'stop' | 'cut' | 'setInputs' | 'isEnding' | 'moveTo'>;
+
+/** A voice built by its caller instead of from a patch: a recording (the recorded-engine lab, #1332). */
+export interface BuiltVoice extends Omit<PlayingSound, 'moveTo'> {
+  start(at: number, shares: InputShares): void;
+  /** called once, when its nodes have stopped and are let go */
+  ended: (() => void) | null;
+}
+
+/** What a built voice plays through: the context, and where its sound goes in (the bus, or its place in the world). */
+export interface BuiltVoiceOut {
+  ctx: AudioContext;
+  destination: AudioNode;
+}
 
 export class SoundPlayer {
   private ctx: AudioContext | null = null;
@@ -72,7 +92,7 @@ export class SoundPlayer {
   private resumes = 0;
   private nextId = 1;
   private startedCount = 0;
-  private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice }>();
+  private readonly playing = new Map<number, { slot: VoiceSlot; voice: Voice | BuiltVoice }>();
   private readonly lastStartedBySound = new Map<string, number>();
   /** where the world's sounds are heard from: the camera, set once a frame */
   readonly ears = new Ears();
@@ -162,11 +182,7 @@ export class SoundPlayer {
    */
   play(id: string, shares: InputShares = {}, at?: Readonly<WorldPoint>): PlayingSound | null {
     const { ctx, noise } = this;
-    // while the context sleeps its clock stands still, so everything asked for meanwhile would start at once as it
-    // wakes: heard as sounds playing by themselves. Only while a wake the game asked for is on its way may a sound wait
-    // for it, as the Start button's click does in a browser that reports a new context as suspended
-    if (!ctx || !noise || !this.on || this.hushed) return null;
-    if (ctx.state !== CONTEXT_STATE.RUNNING && !(ctx.state === CONTEXT_STATE.SUSPENDED && this.waking)) return null;
+    if (!ctx || !noise || !this.awake(ctx)) return null;
     const patch = Object.hasOwn(this.deps.sounds, id) ? this.deps.sounds[id] : undefined;
     if (!patch) {
       console.warn(`Sound: no sound "${id}"`);
@@ -174,37 +190,92 @@ export class SoundPlayer {
     }
     // its noise is made before the clock is read: made after, the time it takes would put its start in the past
     for (const colour of noiseColours(patch)) noise.buffer(colour);
+    const room = this.room(ctx, id, patch.mix, at);
+    if (!room) return null;
+    const take = rollTake(patch, this.deps.rnd);
+    const wires = settleInputs(patch, take, shares);
+    const voice = new Voice(
+      wires === patch.wires ? patch : { ...patch, wires },
+      take,
+      room.placement?.input ?? room.bus,
+      { ctx, noise, rnd: this.deps.rnd },
+      room.placement,
+    );
+    this.begin(voice, room, shares);
+    return voice;
+  }
+
+  /**
+   * Starts a voice its caller builds, a recording (the recorded-engine lab, #1332), under the same rules as `play`:
+   * the voice budget, the cooldown, its place in the world and its bus. `id` names it for the budget and the cooldown,
+   * as a sound's id does. Null when it doesn't start, for the same reasons as `play`.
+   */
+  playBuilt(
+    id: string,
+    mix: Mix,
+    build: (out: BuiltVoiceOut) => BuiltVoice,
+    shares: InputShares = {},
+    at?: Readonly<WorldPoint>,
+  ): PlayingSound | null {
+    const { ctx } = this;
+    if (!ctx || !this.awake(ctx)) return null;
+    const room = this.room(ctx, id, mix, at);
+    if (!room) return null;
+    let built: BuiltVoice;
+    try {
+      built = build({ ctx, destination: room.placement?.input ?? room.bus });
+    } catch (err) {
+      room.placement?.release();
+      throw err;
+    }
+    const { placement } = room;
+    const voice: BuiltVoice & Pick<PlayingSound, 'moveTo'> = Object.assign(built, {
+      moveTo: (to: Readonly<WorldPoint>) => placement?.moveTo(to),
+    });
+    // a patch's voice lets its place go itself; one built elsewhere knows nothing of it
+    this.begin(voice, room, shares, () => placement?.release());
+    return voice;
+  }
+
+  // while the context sleeps its clock stands still, so everything asked for meanwhile would start at once as it
+  // wakes: heard as sounds playing by themselves. Only while a wake the game asked for is on its way may a sound wait
+  // for it, as the Start button's click does in a browser that reports a new context as suspended
+  private awake(ctx: AudioContext): boolean {
+    if (!this.on || this.hushed) return false;
+    return ctx.state === CONTEXT_STATE.RUNNING || (ctx.state === CONTEXT_STATE.SUSPENDED && this.waking);
+  }
+
+  // Whether a voice of `id` may start now, cutting the voices it takes over; null when the budget or the cooldown
+  // refuses it. It names the slot it would have, the bus it plays into and its place in the world, if any
+  private room(ctx: AudioContext, id: string, mix: Mix, at?: Readonly<WorldPoint>): Room | null {
     const nowS = ctx.currentTime;
     const slots = [...this.playing.values()].map(p => p.slot);
-    const placed = at && patch.mix.positional && this.placing !== PlaceSetting.OFF ? at : null;
+    const placed = at && mix.positional && this.placing !== PlaceSetting.OFF ? at : null;
     const distanceM = placed ? this.ears.distanceTo(placed) : 0;
-    const request = { sound: id, mix: patch.mix, nowS, lastStartedS: this.lastStartedBySound.get(id), distanceM };
+    const request = { sound: id, mix, nowS, lastStartedS: this.lastStartedBySound.get(id), distanceM };
     const { admitted, stop } = admit(slots, request, this.deps.budget);
     if (!admitted) return null;
     for (const taken of stop) {
       this.playing.get(taken)?.voice.cut();
       this.playing.delete(taken); // its slot is free now, though its nodes take a few milliseconds to fade
     }
+    const bus = this.deps.mixer.input(mix.bus);
+    return {
+      slot: { id: this.nextId++, sound: id, priority: mix.priority, distanceM, startedS: nowS },
+      bus,
+      placement: placed ? new Placement(ctx, bus, mix, placed, this.placing) : null,
+    };
+  }
 
-    const voiceId = this.nextId++;
-    const bus = this.deps.mixer.input(patch.mix.bus);
-    const placement = placed ? new Placement(ctx, bus, patch.mix, placed, this.placing) : null;
-    const take = rollTake(patch, this.deps.rnd);
-    const wires = settleInputs(patch, take, shares);
-    const voice = new Voice(
-      wires === patch.wires ? patch : { ...patch, wires },
-      take,
-      placement?.input ?? bus,
-      { ctx, noise, rnd: this.deps.rnd },
-      placement,
-    );
-    voice.ended = () => this.playing.delete(voiceId);
-    const slot = { id: voiceId, sound: id, priority: patch.mix.priority, distanceM, startedS: nowS };
-    this.playing.set(voiceId, { slot, voice });
-    this.lastStartedBySound.set(id, nowS);
+  private begin(voice: Voice | BuiltVoice, { slot }: Room, shares: InputShares, alsoAtEnd?: () => void) {
+    voice.ended = () => {
+      alsoAtEnd?.();
+      this.playing.delete(slot.id);
+    };
+    this.playing.set(slot.id, { slot, voice });
+    this.lastStartedBySound.set(slot.sound, slot.startedS);
     this.startedCount++;
-    voice.start(nowS + LEAD_S, shares);
-    return voice;
+    voice.start(slot.startedS + LEAD_S, shares);
   }
 
   /**
@@ -214,7 +285,7 @@ export class SoundPlayer {
   setKnob(id: string, module: string, knob: Knob, value: number): boolean {
     let heard = false;
     for (const { slot, voice } of this.playing.values())
-      if (slot.sound === id && voice.setKnob(module, knob, value)) heard = true;
+      if (slot.sound === id && voice instanceof Voice && voice.setKnob(module, knob, value)) heard = true;
     return heard;
   }
 
@@ -225,14 +296,15 @@ export class SoundPlayer {
   setChoice(id: string, module: string, field: string, value: string): boolean {
     let heard = false;
     for (const { slot, voice } of this.playing.values())
-      if (slot.sound === id && voice.setChoice(module, field, value)) heard = true;
+      if (slot.sound === id && voice instanceof Voice && voice.setChoice(module, field, value)) heard = true;
     return heard;
   }
 
   /** Moves every playing voice of a sound to a new level in the mix (dB). True when one of them took it. */
   setLevel(id: string, db: number): boolean {
     let heard = false;
-    for (const { slot, voice } of this.playing.values()) if (slot.sound === id && voice.setLevel(db)) heard = true;
+    for (const { slot, voice } of this.playing.values())
+      if (slot.sound === id && voice instanceof Voice && voice.setLevel(db)) heard = true;
     return heard;
   }
 

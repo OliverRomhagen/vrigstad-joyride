@@ -369,6 +369,47 @@ describe('SoundPlayer', () => {
     expect(ctx.of('oscillator').map(n => n.stopAt !== null)).toEqual([true, false, false]); // the one 80 m off was cut
   });
 
+  it('plays a voice its caller builds under the same budget, at its place, and frees its slot as it ends', () => {
+    const { ctx, player } = playerOf({ siren: drone(9) }, 1);
+    player.unlock();
+    player.ears.set(0, 2, 10, 0, 0, -1);
+    const built = {
+      ended: null as (() => void) | null,
+      isEnding: false,
+      start: vi.fn(),
+      stop: vi.fn(),
+      cut: vi.fn(),
+      setInputs: vi.fn(),
+      destination: null as unknown,
+    };
+    const engineMix = mix(5, { positional: true, referenceM: 12, maxM: 150 });
+    const voice = player.playBuilt(
+      'engine-recorded',
+      engineMix,
+      out => {
+        built.destination = out.destination;
+        return built;
+      },
+      { revs: 0.5 },
+      { x: 3, y: 1, z: 4 },
+    );
+    expect(voice).not.toBeNull();
+    const [place] = ctx.of('place');
+    expect(built.destination).toBe(place); // into its place in the world, which goes on to the bus
+    expect(built.start).toHaveBeenCalledWith(expect.any(Number), { revs: 0.5 });
+    expect(player.state.voices).toBe(1);
+
+    voice?.moveTo({ x: 5, y: 1, z: 2 });
+    expect([place.positionX.target, place.positionY.target, place.positionZ.target]).toEqual([5, 1, 2]);
+    expect(player.play('siren')).not.toBeNull(); // it matters more: the built voice is cut for it
+    expect(built.cut).toHaveBeenCalled();
+
+    expect(player.playBuilt('engine-recorded', engineMix, () => built)).toBeNull(); // the voices are full
+    built.ended?.();
+    expect(player.state.voices).toBe(1); // only the siren's
+    expect(place.isDisconnected).toBe(true); // its place is let go with it
+  });
+
   it('stops a loop through what play gives back', () => {
     const { ctx, player } = playerOf({ hum: drone(5) });
     player.unlock();

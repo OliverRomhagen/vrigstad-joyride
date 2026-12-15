@@ -36,6 +36,11 @@ export const LAB_EXPERIMENTS = [
     name: 'Generated normal maps: relief on the ground',
     cost: 'No download; a texture made at start, about 1.3 MB of GPU memory with its mipmaps (a quarter of that on a touch screen), and one more texture read on every pixel of the ground. The ground gets a toon ramp of its own, smooth rather than banded, so the relief shows at any hour',
   },
+  {
+    id: 'recorded-engine',
+    name: 'Recorded Volvo 240 engine',
+    cost: "A 420 KB download of three recorded loops; the Volvo 240's engine plays three looping sources and a filter instead of its synthesized patch",
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

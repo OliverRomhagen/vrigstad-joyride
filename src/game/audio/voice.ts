@@ -459,7 +459,7 @@ export class Voice {
 // Holds a parameter where it is at `at` and drops what was scheduled after. Firefox has no cancelAndHoldAtTime, and
 // its `value` doesn't follow what was scheduled, so it can't be asked where the parameter is: the caller says, as
 // `level`, when something scheduled after `at` has to go. With no level nothing is dropped there.
-function holdAt(param: AudioParam, at: number, level?: number) {
+export function holdAt(param: AudioParam, at: number, level?: number) {
   if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(at);
   else if (level !== undefined) {
     param.cancelScheduledValues(at);

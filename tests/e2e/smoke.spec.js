@@ -304,6 +304,37 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("the Volvo 240's engine plays recorded loops, with ?lab=recorded-engine (#1332)", async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    // the engine's loops are looping buffer sources; the synthesized sounds' noise buffers loop too, but none is one
+    // of three started together at the same moment, so count the sources each start time has
+    await page.addInitScript(() => {
+      const starts = {};
+      window.__loopStarts = starts;
+      const start = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
+        if (this.loop && this.buffer?.sampleRate === 22050) starts[when] = (starts[when] ?? 0) + 1;
+        return start.call(this, when, ...rest);
+      };
+    });
+    const loops = [];
+    page.on('response', r => {
+      if (/volvo240-(idle|mid|high)-.*\.wav$/.test(r.url())) loops.push(r.status());
+    });
+    await page.goto('/play/?lab=recorded-engine');
+    await expectWebGL(page);
+    await page.locator('#go').click();
+    await expect.poll(() => loops).toEqual([200, 200, 200]);
+    await getInParkedCar(page);
+    // one voice: the recorded engine stands in for the synthesized one, it doesn't play beside it
+    await expect.poll(async () => (await state(page)).sound.voices).toBe(1);
+    await expect
+      .poll(() => page.evaluate(() => Object.values(window.__loopStarts).filter(n => n === 3).length))
+      .toBeGreaterThanOrEqual(1);
+    expect(errors).toEqual([]);
+  });
+
   test('zooming in past the closest camera looks from your eyes, and the old ?lab=firstperson is ignored', async ({
     page,
   }, testInfo) => {

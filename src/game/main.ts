@@ -801,6 +801,8 @@ if (lab.on('pickadoll')) Promise.all([import('./pickadoll'), import('./render/sh
 if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
 // the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
 const engineSound = new EngineSound(sounds, mixer, groundAt, () => performance.now() / 1000);
+// ?lab=recorded-engine (#1332): the Volvo 240 plays loops recorded from real ones instead, once they have downloaded; the Impala, which shares its car type, stays synthesized
+if (lab.on('recorded-engine')) import('./audio/recorded-engine').then(async m => { const buffers = await m.loadLoops(m.VOLVO240_LOOPS); engineSound.recorded = new m.RecordedEngine(sounds, m.VOLVO240_LOOPS, buffers, SOUNDS[SOUND.ENGINE_VOLVO].mix, c => vehicleVisuals.definition(meshed(c as Car))?.id === 'volvo240', makeRnd(5801)); engineSound.restart(); }).catch(err => console.warn('Lab: recorded-engine failed', err));
 // The camera is the ears: a sound with a place is heard from its side of it, quieter with distance. ?place=off plays
 // them flat, to hear what a place adds, and ?place=hrtf as a head hears them (src/game/audio/place.ts).
 { const place = new URLSearchParams(location.search).get('place'); sounds.placing = place === PlaceSetting.OFF || place === PlaceSetting.HRTF ? place : null; }
