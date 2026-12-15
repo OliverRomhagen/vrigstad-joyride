@@ -28,7 +28,7 @@ export class HotPotato {
   holder = -1; // index into POTATO_NAMES; -1 between rounds
   fuse = 0; // s until the bomb goes off, secret
   hold = 0; // s until the village player holding it passes it on
-  alive: boolean[] = [];
+  aliveByPlayer: boolean[] = [];
   private readonly g: HotPotatoDeps;
 
   constructor(g: HotPotatoDeps) {
@@ -47,7 +47,7 @@ export class HotPotato {
       this.g.toast(brokeLine(POTATO_KR), 3);
       return false;
     }
-    this.alive = POTATO_NAMES.map(() => true);
+    this.aliveByPlayer = POTATO_NAMES.map(() => true);
     this.playing = true;
     this.g.toast('Het potatis! Skicka vidare innan dä smäller.', 3);
     this.round(this.pick(this.living(-1)));
@@ -61,7 +61,7 @@ export class HotPotato {
 
   /** You pass the potato to player `to`. Ignored unless you hold it and they are still in. */
   pass(to: number) {
-    if (!this.holding || to === 0 || !this.alive[to]) return;
+    if (!this.holding || to === 0 || !this.aliveByPlayer[to]) return;
     this.g.toast('”' + this.line() + ' ' + POTATO_NAMES[to] + '.”', 2);
     this.land(to);
   }
@@ -87,7 +87,7 @@ export class HotPotato {
   // the bomb goes off in whoever holds it: that one is out, and a new fuse starts unless the game is over
   private boom() {
     const out = this.holder;
-    this.alive[out] = false;
+    this.aliveByPlayer[out] = false;
     if (out === 0) {
       this.playing = false;
       this.g.toast('”Å nä, dä smällde ju i händerna på mej!” Du ä ute.', 4);
@@ -117,7 +117,7 @@ export class HotPotato {
 
   // the players still in, except `not` (-1 leaves none out)
   private living(not: number): number[] {
-    return this.alive.flatMap((a, i) => (a && i !== not ? [i] : []));
+    return this.aliveByPlayer.flatMap((a, i) => (a && i !== not ? [i] : []));
   }
 
   private line(): string {

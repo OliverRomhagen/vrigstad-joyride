@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HotPotato, POTATO_KR, POTATO_PRIZE_KR } from '../../../src/game/hot-potato';
+import { HotPotato, POTATO_KR, POTATO_PRIZE_KR } from '#game/hot-potato';
 
 // With every roll at 0 the first holder is you, the fuse is its shortest (6 s) and the village passes to the first name in line.
 function round(roll = 0, kr = 1000) {
@@ -43,7 +43,7 @@ describe('het potatis', () => {
     p.start();
     p.pass(0); // to yourself
     expect(p.holder).toBe(0);
-    p.alive[3] = false;
+    p.aliveByPlayer[3] = false;
     p.pass(3); // out already
     expect(p.holder).toBe(0);
     p.pass(2);
@@ -65,7 +65,7 @@ describe('het potatis', () => {
     const { p, wallet, toasts, celebrated } = round();
     p.start();
     p.update(6);
-    expect(p.alive[0]).toBe(false);
+    expect(p.aliveByPlayer[0]).toBe(false);
     expect(p.playing).toBe(false);
     expect(wallet.kr).toBe(1000 - POTATO_KR);
     expect(celebrated).toEqual([]);
@@ -79,7 +79,7 @@ describe('het potatis', () => {
     p.hold = 99; // so the set-up holder keeps it until the fuse
     p.fuse = 0.5;
     p.update(1);
-    expect(p.alive[3]).toBe(false);
+    expect(p.aliveByPlayer[3]).toBe(false);
     expect(p.playing).toBe(true);
     expect(p.holder).toBe(0);
     expect(p.fuse).toBeGreaterThan(0);
@@ -89,7 +89,7 @@ describe('het potatis', () => {
   it('the last one left wins the prize', () => {
     const { p, wallet, celebrated, toasts } = round();
     p.start();
-    p.alive = [true, false, true, false, false];
+    p.aliveByPlayer = [true, false, true, false, false];
     p.holder = 2;
     p.hold = 99;
     p.fuse = 0.01;
