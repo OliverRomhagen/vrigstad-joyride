@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { RaceTrack } from '#world/data';
-import { TRACK_APRON_M, TRACK_HALF_W_M, TRACK_LIFT_M } from '#world/race-track';
+import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M, TRACK_LIFT_M } from '#world/race-track';
 import { col } from '#world/three-legacy';
 
 /**
@@ -23,8 +23,8 @@ export function raceTrackMesh(
   const H = TRACK_HALF_W_M,
     A = TRACK_HALF_W_M + TRACK_APRON_M;
   const OFFSETS = [-A, -H, -1.9, -1.2, -0.5, 0.5, 1.2, 1.9, H, A];
-  const APRON = col('#7a5238'),
-    DIRT = col('#8f6146'),
+  const APRON = col(TRACK_APRON_COLOUR),
+    DIRT = col(TRACK_DIRT_COLOUR),
     LIGHT = col('#9a6c4e'),
     RUT = col('#5e3d2a');
   const COLOURS = [APRON, DIRT, LIGHT, RUT, DIRT, DIRT, RUT, LIGHT, DIRT, APRON];
