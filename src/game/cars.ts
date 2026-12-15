@@ -94,6 +94,8 @@ const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number)
 
 // Traffic
 const TRAFFIC_LIMIT_MS = [13.9, 11, 8.3] as const; // speed limit (m/s) on a primary road, a secondary one and a street (RoadClass); traffic drives on no other
+/** how far down traffic's pedal is holding its speed, as its engine is heard: a light load, not a lifted foot */
+const TRAFFIC_CRUISE_THROTTLE = 0.3;
 const TRAFFIC_ACC_MS2 = 3,
   TRAFFIC_BRAKE_MS2 = 9; // how fast traffic speeds up to the limit and slows for what's ahead
 // traffic slowing harder than this shows its brake lights (#304): about where a real driver is on the pedal rather than coasting
@@ -570,6 +572,14 @@ export class Fleet {
     c.v += clamp(target - c.v, -TRAFFIC_BRAKE_MS2 * dt, TRAFFIC_ACC_MS2 * dt);
     // slowing hard, or standing with a foot on the brake behind what holds it up, so a queue shows a row of red
     c.brk = (dt > 0 && (v0 - c.v) / dt > BRAKE_LIGHT_DECEL_MS2) || (target === 0 && c.v < 0.5);
+    // the pedal as its engine is heard (#1181): down as it pulls away, a little holding its speed, lifted as it slows
+    const pull = dt > 0 ? (c.v - v0) / (TRAFFIC_ACC_MS2 * dt) : 0;
+    c.thr =
+      pull > 0.05
+        ? Math.max(TRAFFIC_CRUISE_THROTTLE, Math.min(1, pull))
+        : c.v > 0.5 && pull > -0.05
+          ? TRAFFIC_CRUISE_THROTTLE
+          : 0;
     c.t += c.v * dt;
     for (let g = 0; c.t >= L && g < 8; g++) {
       c.t -= L;

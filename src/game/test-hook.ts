@@ -51,7 +51,9 @@ export interface TestHookDeps {
       readonly playing: readonly string[];
     };
     readonly steps: number;
-  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), and the footsteps and landings that started a sound (src/game/audio/step-sound.ts)
+    readonly otherCars: { readonly heard: number; readonly started: number };
+    readonly ownEngine: boolean;
+  }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), the footsteps and landings that started a sound (src/game/audio/step-sound.ts), how many other cars are heard with the sounds they started (src/game/audio/other-cars.ts), and whether the engine of the car you drive plays (src/game/audio/engine-sound.ts)
   readonly stars: number;
   readonly cats: number;
   readonly ownCat: boolean;
