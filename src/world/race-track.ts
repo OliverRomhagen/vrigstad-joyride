@@ -28,6 +28,7 @@ const WINDOW = 5;
 // the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
 const REACH_M = Math.hypot(TRACK_HALF_W_M, 1);
 const CELL_M = 20;
+const NO_SAMPLES: readonly number[] = []; // an empty cell, shared so a lookup allocates nothing
 
 /** wraps an angle to (-π, π] */
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -194,7 +195,7 @@ export class RaceTrackIndex {
       bestD = REACH_M;
     for (let i = cx - 1; i <= cx + 1; i++)
       for (let j = cz - 1; j <= cz + 1; j++)
-        for (const p of this.cells.get(this.key(i, j)) ?? []) {
+        for (const p of this.cells.get(this.key(i, j)) ?? NO_SAMPLES) {
           const d = Math.hypot(this.xs[p] - x, this.zs[p] - z);
           if (d <= bestD) {
             bestD = d;
