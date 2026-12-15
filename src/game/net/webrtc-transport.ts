@@ -20,6 +20,8 @@ const MAX_CODE_CHARS = 20_000,
 const GATHER_MS = 4000; // wait this long for the browser to find its addresses, then go with what it has
 const FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
 const CONNECT_MS = 20_000; // after the reply is pasted, give up on a connection not open by then
+// a player offers again through the same friend at most this often: each offer builds a connection and asks STUN
+const REOFFER_MS = 5000;
 // after making a reply, give up on a connection not open by then: the friend has to get the reply from a chat and paste
 // it, which can take a while, and this end never hears that they gave up
 const REPLY_WAIT_MS = 5 * 60_000;
@@ -128,7 +130,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     answered = new Map<string, Link>(), // replies sent, by invite id, waiting for the friend to paste them
     every = new Set<Link>(), // every link not closed yet, connected or not, for `close`
     // links being made to players met through another (`via`), by their id: offered, or answered
-    introduced = new Map<string, { link: Link; via: Link }>();
+    introduced = new Map<string, { link: Link; via: Link; at: number }>(); // `at`: performance.now() when begun
   let failures = 0, // links whose codes were swapped, and that never opened
     joined = 0; // links whose codes were swapped, and that opened
 
@@ -209,7 +211,11 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       for (const [id, l] of answered) if (l === link) answered.delete(id);
       // two codes with one id, both pasted before either connected: the first to connect keeps it. And a room that
       // filled up while this link was being made has no place for it
-      if (links.has(peer) || links.size >= MAX_ROSTER) return shut(link);
+      if (links.has(peer) || links.size >= MAX_ROSTER) {
+        // a friend refused for a full room hears why; one already linked another way is no failure
+        if (byHand && !links.has(peer)) failures++;
+        return gone(); // gone, not only shut: a refused introduction would hold its place in the room for good
+      }
       links.set(peer, link);
       if (byHand) joined++;
       // a link to the same player still being made another way isn't needed now
@@ -276,7 +282,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       // they offered again, through the same friend: the first one died on their end. Through another friend, it
       // could be that friend speaking for them, so the introduction under way stays
       const old = introduced.get(m.from);
-      if (old ? old.via !== via : full()) return;
+      if (old ? old.via !== via || performance.now() - old.at < REOFFER_MS : full()) return;
       if (old) shut(old.link);
       void meet(m.from, via, m.sdp);
     } else {
@@ -294,7 +300,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
   async function meet(peer: string, via: Link, offer?: string) {
     if (!offer && full()) return;
     const link = makeLink();
-    introduced.set(peer, { link, via });
+    introduced.set(peer, { link, via, at: performance.now() });
     setTimeout(connect(link, peer, true, false), CONNECT_MS);
     try {
       if (offer) {
