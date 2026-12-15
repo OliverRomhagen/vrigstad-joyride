@@ -69,25 +69,10 @@ export class StepSound {
     // pulling yourself up onto a car: neither in the air nor on it. No steps on the way up, and the grab is no landing
     const climbing = walker.y < walker.floor;
     if (Math.hypot(walker.x - this.lastX, walker.z - this.lastZ) > JUMPED_TO_M) this.isFollowing = false;
-    // the quiet after a landing ends as the walk starts over: you stopped (the cycle eases back towards 0, and after a
-    // minute stands still at the smallest number there is), or it picked up afresh
-    if (!this.isFollowing || walker.speed === 0 || walker.phase < this.lastPhase) this.quietUntil = -Infinity;
+    this.endQuietOnRestart(walker);
     if (this.isFollowing && !climbing) {
-      if (this.wasInAir && !inAir) {
-        const impactMs = this.impactMs(walker.floor);
-        if (impactMs < -LAND_FROM_MS) {
-          this.step(walker, Math.min(1, -impactMs / HARDEST_LANDING_MS), true);
-          this.quietUntil = walker.phase + QUIET_AFTER_LANDING_RAD;
-        }
-      } else if (
-        !inAir &&
-        walker.speed > 0 &&
-        walker.phase > this.quietUntil &&
-        footLanded(this.lastPhase, walker.phase)
-      )
-        // how hard by the gait the walk chose its speed for, which it did from where you stood before this move: the
-        // footfall that crosses the shore is still wading's pace (loop.ts)
-        this.step(walker, stepWeight(walker.speed, walker.floor === 0 && this.inWater(this.lastX, this.lastZ)), false);
+      if (this.wasInAir && !inAir) this.land(walker);
+      else if (!inAir) this.footfall(walker);
     }
     this.isFollowing = true;
     this.lastX = walker.x;
@@ -98,6 +83,30 @@ export class StepSound {
       this.fallMs = walker.vy;
       this.fallY = walker.y;
     }
+  }
+
+  /**
+   * The quiet after a landing ends as the walk starts over: you stopped (the cycle eases back towards 0, and after a
+   * minute stands still at the smallest number there is), or it picked up afresh.
+   */
+  private endQuietOnRestart(walker: Readonly<Walker>) {
+    if (!this.isFollowing || walker.speed === 0 || walker.phase < this.lastPhase) this.quietUntil = -Infinity;
+  }
+
+  /** Touching down: a thump as hard as the fall, if it was a fall, and the feet quiet a moment after it. */
+  private land(walker: Readonly<Walker>) {
+    const impactMs = this.impactMs(walker.floor);
+    if (impactMs >= -LAND_FROM_MS) return;
+    this.step(walker, Math.min(1, -impactMs / HARDEST_LANDING_MS), true);
+    this.quietUntil = walker.phase + QUIET_AFTER_LANDING_RAD;
+  }
+
+  /** On the ground: a step as a foot comes down, unless the feet keep quiet after a landing. */
+  private footfall(walker: Readonly<Walker>) {
+    if (walker.speed <= 0 || walker.phase <= this.quietUntil || !footLanded(this.lastPhase, walker.phase)) return;
+    // how hard by the gait the walk chose its speed for, which it did from where you stood before this move: the
+    // footfall that crosses the shore is still wading's pace (loop.ts)
+    this.step(walker, stepWeight(walker.speed, walker.floor === 0 && this.inWater(this.lastX, this.lastZ)), false);
   }
 
   /**
