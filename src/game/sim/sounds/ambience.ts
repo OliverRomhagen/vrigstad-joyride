@@ -26,10 +26,11 @@ const GALE_MPS = 15;
 const FULL_WIND_MPS = 14;
 /**
  * how much the houses and the trees shelter you from the wind: a share of the open ground's for each. In a wood the
- * wind is its leaves (the forest bed), so the trees keep the wind bed under its stop level; a street still hears some
+ * wind is its leaves (the forest bed), so the trees keep the wind bed under its stop level even in a gale; a street
+ * still hears some
  */
 const SHELTER_BY_BUILT = 0.75;
-const SHELTER_BY_TREES = 0.85;
+const SHELTER_BY_TREES = 0.9;
 /** indoors (a safehouse), each bed is this share of its presence outside: the place through the walls, 20 dB down */
 const INDOOR_SHARE = 0.1;
 

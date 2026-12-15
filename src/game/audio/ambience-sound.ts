@@ -10,18 +10,20 @@ import type { Around, Surroundings } from '#world/surroundings';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
 
-/** frames to wait before asking again for a bed the player wouldn't start (sound off, no voice free) */
-const RETRY_FRAMES = 30;
+// The waits are in seconds of real time, not frames: a phone limited to 30 fps and a 120 Hz screen wait as long.
+/** how long (s) to wait before asking again for a bed the player wouldn't start (sound off, no voice free) */
+const RETRY_S = 0.5;
 /**
- * frames a bed waits after its voice was taken for a sound that matters more, about 4 s: a crash's burst of sounds is
- * over before it asks again, rather than it coming back between them to be cut again, heard as the place pumping
+ * how long (s) a bed waits after its voice was taken for a sound that matters more: a crash's burst of sounds is over
+ * before it asks again, rather than it coming back between them to be cut again, heard as the place pumping
  */
-const TAKEN_RETRY_FRAMES = 240;
+const TAKEN_RETRY_S = 4;
 /**
- * frames a bed plays on under its stop level, its level following its presence down, before it is told to stop: about
- * its fade (3 s), so walking back into the place meanwhile finds it still there rather than fading in from nothing
+ * how long (s) a bed plays on under its stop level, its level following its presence down (over 2 s, ambience.ts),
+ * before it is told to stop: about its fade, so walking back into the place meanwhile finds it still there rather than
+ * fading in from nothing
  */
-const LINGER_FRAMES = 180;
+const LINGER_S = 3;
 /** what is around you is asked about this often (frames): a place doesn't change within a few metres */
 const LOOK_EVERY_FRAMES = 15;
 /**
@@ -45,9 +47,12 @@ interface Bed {
   readonly id: SoundId;
   readonly shares: InputShares;
   voice: PlayingSound | null;
-  retryIn: number;
-  /** frames its presence has been under its stop level while it plays */
-  quietFor: number;
+  /** when (s) it may ask for a voice again */
+  retryAtS: number;
+  /** since when (s) its presence has been under its stop level while it plays, or null */
+  quietSinceS: number | null;
+  /** how many times sound had been switched off as its voice started (SoundPlayer.timesSwitchedOff) */
+  offsAtStart: number;
 }
 
 export class AmbienceSound {
@@ -59,11 +64,18 @@ export class AmbienceSound {
   private lookIn = 0;
 
   constructor(
-    private readonly player: Pick<SoundPlayer, 'play' | 'hasRoom' | 'isPlaying'>,
+    private readonly player: Pick<SoundPlayer, 'play' | 'hasRoom' | 'isPlaying' | 'timesSwitchedOff'>,
     private readonly surroundings: Pick<Surroundings, 'around'>,
     private readonly clock: () => AmbienceClock,
   ) {
-    const bed = (id: SoundId, shares: InputShares): Bed => ({ id, shares, voice: null, retryIn: 0, quietFor: 0 });
+    const bed = (id: SoundId, shares: InputShares): Bed => ({
+      id,
+      shares,
+      voice: null,
+      retryAtS: 0,
+      quietSinceS: null,
+      offsAtStart: 0,
+    });
     this.beds = [
       bed(SOUND.AMBIENCE_FOREST, this.shares.forest),
       bed(SOUND.AMBIENCE_LAKE, this.shares.lake),
@@ -76,8 +88,8 @@ export class AmbienceSound {
     return { around: { ...this.around }, playing: this.beds.flatMap(b => (b.voice ? [b.id] : [])) };
   }
 
-  /** Once a frame, from where the ears are (x, z), and whether they are indoors (a safehouse). */
-  update(x: number, z: number, indoors: boolean) {
+  /** Once a frame, from where the ears are (x, z), whether they are indoors (a safehouse), at `nowS` of real time. */
+  update(x: number, z: number, indoors: boolean, nowS: number) {
     const { around } = this;
     if (--this.lookIn <= 0) {
       this.lookIn = LOOK_EVERY_FRAMES;
@@ -90,33 +102,37 @@ export class AmbienceSound {
     moment.windMps = windMps;
     moment.indoors = indoors;
     ambienceShares(moment, this.shares);
-    for (const bed of this.beds) this.follow(bed);
+    for (const bed of this.beds) this.follow(bed, nowS);
   }
 
-  private follow(bed: Bed) {
+  private follow(bed: Bed, nowS: number) {
     const presence = bed.shares[GAME_INPUT.PRESENCE] ?? 0;
     if (bed.voice?.isEnding) {
-      // taken for a sound that matters more, or cut with the sound off
+      // taken for a sound that matters more, which waits out the busy moment, or cut with the sound off, which may come
+      // back as soon as it is on again
+      const switchedOff = this.player.timesSwitchedOff !== bed.offsAtStart;
       bed.voice = null;
-      bed.retryIn = TAKEN_RETRY_FRAMES;
+      bed.quietSinceS = null;
+      bed.retryAtS = nowS + (switchedOff ? 0 : TAKEN_RETRY_S);
     }
     if (bed.voice) {
       bed.voice.setInputs(bed.shares);
-      bed.quietFor = presence < STOP_PRESENCE ? bed.quietFor + 1 : 0;
-      if (bed.quietFor > LINGER_FRAMES) {
+      if (presence >= STOP_PRESENCE) bed.quietSinceS = null;
+      else if (bed.quietSinceS === null) bed.quietSinceS = nowS;
+      else if (nowS - bed.quietSinceS > LINGER_S) {
         bed.voice.stop();
         bed.voice = null;
-        bed.quietFor = 0;
+        bed.quietSinceS = null;
       }
       return;
     }
-    bed.retryIn = Math.max(0, bed.retryIn - 1);
-    if (bed.retryIn > 0 || presence < START_PRESENCE) return;
+    if (nowS < bed.retryAtS || presence < START_PRESENCE) return;
     // only into a free voice: with them all taken, a bed asking would take another bed's, the same priority as its own,
     // and the beds would take turns cutting each other. Nor over the console's `sound play` of the same bed, which its
     // one voice would cut
     const free = this.player.hasRoom && !this.player.isPlaying(bed.id);
     bed.voice = free ? this.player.play(bed.id, bed.shares) : null;
-    if (!bed.voice) bed.retryIn = RETRY_FRAMES;
+    bed.offsAtStart = this.player.timesSwitchedOff;
+    if (!bed.voice) bed.retryAtS = nowS + RETRY_S;
   }
 }

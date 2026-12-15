@@ -209,5 +209,8 @@ describe('Mixer and the space', () => {
     const placeCabin = (mixer.input(BUS.AMBIENCE) as unknown as FakeNode).to[0] as FakeNode;
     expect(placeCabin).not.toBe(cabin);
     expect(((placeCabin.to[0] as FakeNode).to[0] as FakeNode).to).toEqual([master]);
+    // and it is in the driver's seat with the rest of the world: its low-pass closes as the world's does
+    mixer.inside = true;
+    expect(placeCabin.frequency.target).toBe(2000);
   });
 });
