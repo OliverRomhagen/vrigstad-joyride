@@ -3,7 +3,7 @@
 // you leave. Heard from where the camera is, as every sound is; it reads the world and the clock and never writes them.
 // It plays on under the pause menu, the map and the bag, as a place doesn't stop when the game does; only the clock
 // stands still, so the birds keep their hour.
-import { type AmbienceMoment, type AmbienceShares, ambienceShares } from '#game/sim/sounds/ambience';
+import { type AmbienceMoment, type AmbienceShares, ambienceShares, INDOOR_SHARE } from '#game/sim/sounds/ambience';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND, type SoundId } from '#game/sim/sounds/library';
 import type { Around, Surroundings } from '#world/surroundings';
@@ -24,8 +24,8 @@ const TAKEN_RETRY_S = 4;
  * fading in from nothing
  */
 const LINGER_S = 3;
-/** what is around you is asked about this often (frames): a place doesn't change within a few metres */
-const LOOK_EVERY_FRAMES = 15;
+/** what is around you is asked about this often (s): a place doesn't change within a few metres */
+const LOOK_EVERY_S = 0.25;
 /**
  * a bed starts once its presence (the square of how much of its place is around you, ambience.ts) is this, a fifth of
  * the place, and stops under that, about an eighth: apart, so it doesn't flicker at the edge. The wind's presence also
@@ -61,7 +61,9 @@ export class AmbienceSound {
   // made once, as it is asked every frame
   private readonly moment: AmbienceMoment = { around: this.around, hour: 0, night: 0, windMps: 0, indoors: false };
   private readonly beds: Bed[];
-  private lookIn = 0;
+  private lookAtS = -Infinity;
+  /** the walls' share of every bed's presence this frame: 1 outdoors */
+  private walls = 1;
 
   constructor(
     private readonly player: Pick<SoundPlayer, 'play' | 'hasRoom' | 'isPlaying' | 'timesSwitchedOff'>,
@@ -91,8 +93,8 @@ export class AmbienceSound {
   /** Once a frame, from where the ears are (x, z), whether they are indoors (a safehouse), at `nowS` of real time. */
   update(x: number, z: number, indoors: boolean, nowS: number) {
     const { around } = this;
-    if (--this.lookIn <= 0) {
-      this.lookIn = LOOK_EVERY_FRAMES;
+    if (nowS >= this.lookAtS) {
+      this.lookAtS = nowS + LOOK_EVERY_S;
       this.surroundings.around(x, z, around);
     }
     const { moment } = this;
@@ -101,12 +103,14 @@ export class AmbienceSound {
     moment.night = night;
     moment.windMps = windMps;
     moment.indoors = indoors;
+    this.walls = indoors ? INDOOR_SHARE : 1;
     ambienceShares(moment, this.shares);
     for (const bed of this.beds) this.follow(bed, nowS);
   }
 
   private follow(bed: Bed, nowS: number) {
-    const presence = bed.shares[GAME_INPUT.PRESENCE] ?? 0;
+    // started and stopped by the place outside; the walls only turn it down
+    const presence = (bed.shares[GAME_INPUT.PRESENCE] ?? 0) / this.walls;
     if (bed.voice?.isEnding) {
       // taken for a sound that matters more, which waits out the busy moment, or cut with the sound off, which may come
       // back as soon as it is on again

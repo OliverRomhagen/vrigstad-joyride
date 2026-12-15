@@ -23,13 +23,9 @@ export const PRIORITY = {
 export type Priority = (typeof PRIORITY)[keyof typeof PRIORITY];
 
 /** Each tier's rank for the voice budget: a higher rank is kept longer. */
-export const PRIORITY_RANK: Readonly<Record<Priority, number>> = {
-  [PRIORITY.WARNING]: 5,
-  [PRIORITY.REWARD]: 4,
-  [PRIORITY.OWN_ACTION]: 3,
-  [PRIORITY.WORLD]: 2,
-  [PRIORITY.AMBIENT]: 1,
-};
+export const PRIORITY_RANK: Readonly<Record<Priority, number>> = Object.fromEntries(
+  Object.values(PRIORITY).map((tier, i, tiers) => [tier, tiers.length - i]),
+) as Record<Priority, number>; // from PRIORITY's own order, highest first: adding a tier is one edit there
 
 /** Where every patch ends: its bus. It is always there, so a patch doesn't list it among its modules. */
 export const OUT = 'out';

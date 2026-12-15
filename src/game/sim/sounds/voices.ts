@@ -46,7 +46,7 @@ const REFUSED: Admission = { admitted: false, stop: [] };
 
 // below every tier for a priority that isn't one, which only a patch that skipped checkPatch can carry (an old saved
 // sound in the studio): it gives way to everything, rather than comparing as NaN and never giving way
-const rankOf = (priority: Priority) => PRIORITY_RANK[priority] ?? 0;
+const rankOf = (priority: string) => (Object.hasOwn(PRIORITY_RANK, priority) ? PRIORITY_RANK[priority as Priority] : 0);
 
 /**
  * Decides whether a sound may start among `playing`, with room for `budget` voices in all:
@@ -83,6 +83,9 @@ export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budg
   for (let i = 0; rest.length - i >= budget; i++) {
     const victim = rest[i];
     const victimRank = rankOf(victim.priority);
+    // a playing loop on a tier always keeps its voice against a new sound of that tier, however far away it is: right
+    // while the loops sharing a tier are few and near (the car you drive on own-action, the beds on ambient, other
+    // cars' engines on world, which other-cars.ts keeps to the nearest), and a test pins it
     const newGoesFirst =
       rank < victimRank || (rank === victimRank && (victim.isLoop || (!isLoop && distanceM > victim.distanceM)));
     if (newGoesFirst) return REFUSED;

@@ -3,6 +3,7 @@
 // place is around you (src/world/surroundings.ts) and the birds as busy as the hour makes them. They are the "Places"
 // family (docs/plans/audio.md, "Sound families"): soft noise beds with no hard attacks, on the ambience bus, the first
 // to give way when the voices run out. Plain data and functions: the audio player plays them.
+import { clamp } from '#world/math';
 import type { Around } from '#world/surroundings';
 import { CURVE, FILTER, GAME_INPUT, type GameInput, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { BUS, definePatch, type Mix, OUT, PRIORITY } from './patch';
@@ -31,8 +32,11 @@ const FULL_WIND_MPS = 14;
  */
 const SHELTER_BY_BUILT = 0.75;
 const SHELTER_BY_TREES = 0.9;
-/** indoors (a safehouse), each bed is this share of its presence outside: the place through the walls, 20 dB down */
-const INDOOR_SHARE = 0.1;
+/**
+ * indoors (a safehouse), each bed is this share of its presence outside: the place through the walls, 20 dB down. A
+ * level only: whether a bed plays at all is judged on its presence outside (ambience-sound.ts)
+ */
+export const INDOOR_SHARE = 0.1;
 
 /**
  * How busy the birds are through the day (hour, share): the dawn chorus, quieter through the middle of the day, a
@@ -48,7 +52,7 @@ const CHORUS_BY_HOUR: readonly (readonly [number, number])[] = [
   [19, 0.4],
 ];
 
-const share = (v: number) => Math.min(1, Math.max(0, v));
+const share = (v: number) => clamp(v, 0, 1);
 /**
  * How loud a place's bed is for how much of the place is around you: by the square, so a place is clearly there in
  * its middle and falls away quickly towards its edge (half the trees around you is a quarter of the wood, 12 dB under),

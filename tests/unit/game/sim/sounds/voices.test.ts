@@ -110,6 +110,11 @@ describe('admit', () => {
     });
   });
 
+  it('keeps a playing loop over a new sound of its own tier however far away the loop is: the rule is blind to distance', () => {
+    const farLoop = slot(1, 'engine', PRIORITY.WORLD, { isLoop: true, distanceM: 140 });
+    expect(admit([farLoop], ask('door', PRIORITY.WORLD, { distanceM: 1 }), 1)).toEqual({ admitted: false, stop: [] });
+  });
+
   it('keeps a playing loop over a new sound of its own tier, and stops a one-shot of that tier first', () => {
     const engine = slot(1, 'engine', PRIORITY.OWN_ACTION, { isLoop: true, distanceM: 2 });
     const crash = slot(2, 'crash', PRIORITY.OWN_ACTION, { distanceM: 2 });
