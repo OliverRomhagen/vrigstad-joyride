@@ -84,8 +84,9 @@ export function admit(playing: readonly VoiceSlot[], request: VoiceRequest, budg
     const victim = rest[i];
     const victimRank = rankOf(victim.priority);
     // a playing loop on a tier always keeps its voice against a new sound of that tier, however far away it is: right
-    // while the loops sharing a tier are few and near (the car you drive on own-action, the beds on ambient, other
-    // cars' engines on world, which other-cars.ts keeps to the nearest), and a test pins it
+    // while the loops sharing a tier are few and near. Today they are the car you drive's own-action loops, which all
+    // play at one spot, and the wading loop on world (wheels.ts). Other cars' engines (#1417) must keep to the nearest
+    // few when they join a tier. A test pins it
     const newGoesFirst =
       rank < victimRank || (rank === victimRank && (victim.isLoop || (!isLoop && distanceM > victim.distanceM)));
     if (newGoesFirst) return REFUSED;
