@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { type Car, CarMode } from '../../../src/game/cars';
-import { makeRapierDrive, type RapierDeps } from '../../../src/game/rapier-drive';
-import { yawRate } from '../../../src/game/sim/handling';
-import type { Rapier } from '../../../src/game/sim/physics-world';
+import { type Car, CarMode } from '#game/cars';
+import { makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
+import { yawRate } from '#game/sim/handling';
+import type { Rapier } from '#game/sim/physics-world';
+import { noMods } from '#game/sim/upgrades';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
 const R = (await import('@dimforge/rapier3d-compat')).default as unknown as Rapier;
@@ -20,6 +21,8 @@ const car = () =>
     st: 0,
     thr: 0,
     slip: 0,
+    mods: noMods(),
+    limiterOff: false,
     T: {
       lengthM: 4.6,
       widthM: 1.7,

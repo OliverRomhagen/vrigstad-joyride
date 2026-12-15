@@ -26,7 +26,7 @@ import { FirstPerson } from './render/first-person';
 import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
-import { GROUND_TO_CENTRE_M, type RapierDrive } from './rapier-drive';
+import type { RapierDrive } from './rapier-drive';
 import { type RapierLabState, startRapierLab } from './rapier-lab';
 import type { Rapier } from './sim/physics-world';
 import { grainAsLab, LabFlags } from '#lab/flags';
@@ -361,19 +361,19 @@ const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGe
 // and its model is placed with the body's own pose (rapier-drive.ts). The model's forward is the body's backward (the body's
 // +z is the car's forward, the model's −z): turned half a turn about y. Until its code has loaded, the car is placed as before
 const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
-const _down = new THREE.Vector3();
 const _q = new THREE.Quaternion();
-const _pos = new THREE.Vector3();
 function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
-  const pose = rapierDrive?.poseOf(c);
-  if (!pose) return carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // a Rapier-driven car is drawn at its body's own pose, not between steps
+  carMeshes.placeCar(c as RenderedCar, turn, at, wheels); // the turntable, the respray and the wheels, as for any car
+  const pose = turn ? null : rapierDrive?.poseOf(c); // a Rapier-driven car is drawn at its body's own pose, not between steps
+  if (!pose) return;
   const { position: p, rotation: r } = pose;
   _q.set(r.x, r.y, r.z, r.w);
   const m = (c as RenderedCar).mesh;
   m.quaternion.copy(_q).multiply(_flip);
-  m.position.copy(_pos.set(0, -GROUND_TO_CENTRE_M, 0).applyQuaternion(_q).add(_down.set(p.x, p.y + roadLift(p.x, p.z), p.z)));
+  m.position.set(p.x, p.y + roadLift(p.x, p.z), p.z);
 }
 const placeCar = placeCarMesh;
+const placeMoved = (o: Car) => loop.placeAfterSteps(o);   // a function of its own, so the step makes no closure
 if (lab.on('rapier-drive')) Promise.all([import('./rapier-drive'), import(/* @vite-ignore */ new URL('vendor/rapier.mjs', document.baseURI).href) as Promise<{ default: Rapier }>])
   .then(async ([m, rapier]) => { await rapier.default.init(); rapierDrive = m.makeRapierDrive(rapier.default, { heightAt: hAt, bounds: BOUNDS, nx: heightfield.nx, nz: heightfield.nz, buildings: D.b }); })
   .catch(err => console.warn('Lab: rapier-drive failed', err));
@@ -385,7 +385,7 @@ function addCar(type: CarType, x: number, z: number, h: number, mode: CarMode, a
   const T = specFor(type, vehicleDefinition(assetId ?? null));
   return fleet.add(carMeshes.attach(newCar(type, x, z, h, mode, T, colour ?? pick(T.cols)), assetId ?? undefined));
 }
-function removeCar(c: Car) { carMeshes.detach(meshed(c)); fleet.remove(c); }
+function removeCar(c: Car) { rapierDrive?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 const fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, rnd, pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: (c, o, impact, at) => { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); },   // the glass is heard breaking when the hit cracks it
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
@@ -780,7 +780,7 @@ const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { retu
 // vendor/rapier.mjs, as the trial's does; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
-  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.movedCars().forEach(o => loop.placeAfterSteps(o)), loop.placeAfterSteps(c)) : inGarage() ? drive(c, 0, 0, true, dt, canDrift) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),
+  get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.forEachMoved(placeMoved), loop.placeAfterSteps(c)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),
   stepDay, updateTrisslott: dt => trisslott.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { placeMeshes.update(dt); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateVehicles: (T, dt) => { dark = lightLevel(dayClock, lightsMode); streetLights.update(dark, game.clockS); litWindows.update(dark); windowSpill.update(dark); vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); placeGarage(); garageHud.update(); }, updateSmoke, updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll?.update(dt); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateDrivers: (T, dt) => drivers.update(T, dt), updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => prompt.update(), drawHealth,
