@@ -428,7 +428,9 @@ What it is, in `src/game/net/`, in the layers described above:
 
 The message hooks (`net.use`) and the capabilities are not built yet.
 
-**The host.** Every window starts as the host of a room of one. When two hosts meet, the one more players follow
+**The host.** The prototype picks its host differently from the proposal above (the one who made the room, and the
+room ends when they leave). Every window starts as the host of a
+room of one. When two hosts meet, the one more players follow
 keeps the place, and between two players alone, the lower id; each works it out from what the others say (every
 message names whose word its sender follows), so the two agree. The one who gives way tells the new host where it
 left cars, which the host takes for any car it has no word of its own about. When the host leaves, each guest hosts
@@ -552,7 +554,8 @@ What it leaves out, on purpose:
   and a browser may freeze a tab left in the background for minutes, which stops the whole room. When the host's
   frames stop, guests show "the host is away" instead of dropping it after 3 s.
 - **When the host leaves**, the room ends, as proposed for now: the world is the host's (#741), and each guest goes
-  on playing alone in their own copy. Handing the host's role to a guest is an open question.
+  on playing alone in their own copy. Handing the host's role to a guest is an open question. The prototype does
+  hand it on: its guests pick a new host among themselves ("Trying the two-tab prototype", "The host").
 - No reconnect: a link that fails needs a new swap of codes, and a player who rejoins gets a new id.
 - A build mismatch is refused at the hello, with a message saying who must reload.
 - Prototype only, gone with the host: two remote players in one car flicker between them, and the Volvo by Torget
