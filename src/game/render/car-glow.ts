@@ -1,8 +1,8 @@
 // A soft glow round the cars' lit lamps in the dark (#304 §4.4): one THREE.Points for every car, additive and untone-
 // mapped, so headlights and tail lights read from afar at dusk and in the night skip. By day it draws nothing.
 import * as THREE from 'three';
-import type { LampState } from '../car-lamps';
-import type { Car } from '../cars';
+import { hasLamps, type LampState } from '#game/car-lamps';
+import type { Car } from '#game/cars';
 import type { RenderedCar } from './car-meshes';
 import { drawnHeading } from './smoothing';
 
@@ -13,14 +13,14 @@ const GLOW_RANGE_M = 250;
 /** a glow's size (m), shrinking with distance */
 const GLOW_SIZE_M = 1.4;
 /** lamps sit this high over the car's ground (m), and this far in from its sides */
-const LAMP_Y_M = 0.72,
-  LAMP_IN_M = 0.3;
-// linear colours, scaled by how dark it is: headlights warm halogen, tails half a brake light
-const HEAD = new THREE.Color(0xffe7c2).convertSRGBToLinear(),
-  BRAKE = new THREE.Color(0xff2418).convertSRGBToLinear(),
-  TAIL = BRAKE.clone().multiplyScalar(0.45),
-  REVERSE = new THREE.Color(0xfff8f0).convertSRGBToLinear(),
-  HAZARD = new THREE.Color(0xff9a1f).convertSRGBToLinear();
+const LAMP_Y_M = 0.72;
+export const LAMP_IN_M = 0.3;
+// linear colours, scaled by how dark it is: headlights warm halogen, a little warmer than white and not as orange as the street lamps' sodium, tails half a brake light; car-beams.ts lights the road in them
+export const HEAD = new THREE.Color(0xffd29a).convertSRGBToLinear();
+export const BRAKE = new THREE.Color(0xff2418).convertSRGBToLinear();
+export const TAIL = BRAKE.clone().multiplyScalar(0.45);
+export const REVERSE = new THREE.Color(0xfff8f0).convertSRGBToLinear();
+const HAZARD = new THREE.Color(0xff9a1f).convertSRGBToLinear();
 
 export interface CarGlowDeps {
   scene: THREE.Scene;
@@ -83,6 +83,7 @@ export class CarGlow {
       for (const c of cars) {
         if (n > GLOW_MAX - 4) break;
         if (Math.abs(c.x - focus.x) > GLOW_RANGE_M || Math.abs(c.z - focus.z) > GLOW_RANGE_M) continue;
+        if (!hasLamps(c.type)) continue; // a glow with no lamp under it would float by the tractor
         const s = lampsOf(c);
         const h = drawnHeading(c.mesh); // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
         this.fx = Math.sin(h);

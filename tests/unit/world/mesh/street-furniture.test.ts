@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { FURNITURE, type FurnitureModelId, SHORT_LAMP_EMITTER } from '../../../../src/world/furniture/definitions';
-import type { FurniturePlacement } from '../../../../src/world/furniture/placement';
-import { FURNITURE_MODELS, StreetFurniture } from '../../../../src/world/mesh/street-furniture';
+import { FURNITURE, type FurnitureModelId, SHORT_LAMP_EMITTER } from '#world/furniture/definitions';
+import type { FurniturePlacement } from '#world/furniture/placement';
+import { FURNITURE_MODELS, StreetFurniture } from '#world/mesh/street-furniture';
 
 const BUDGET: Record<FurnitureModelId, number> = {
   'lamp-arm': 260,

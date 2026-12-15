@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { consoleOwnsKey } from '../../../src/game/devconsole';
+import { consoleOwnsKey } from '#game/devconsole';
 
 it('names the keys the console opens and closes on, so a control can’t take one', () => {
   // the console opens on the characters § and `, which the common layouts have on one of these two keys

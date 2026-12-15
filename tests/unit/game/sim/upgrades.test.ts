@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { accelOf, flipLimiter, gripShare, noMods, topSpeedOf, UPGRADES } from '../../../../src/game/sim/upgrades';
-import { type CarType, VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { accelOf, flipLimiter, gripShare, noMods, topSpeedOf, UPGRADES } from '#game/sim/upgrades';
+import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const car = (type: CarType, engine = false) => ({
   type,

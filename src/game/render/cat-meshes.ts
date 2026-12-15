@@ -2,8 +2,17 @@
 // where it rides as a child of the car's mesh and so leans with its suspension. On the ground and mid-hop they are drawn
 // between the game's last two steps, as the cars and the player are. Reads the cats; never writes them.
 import * as THREE from 'three';
-import type { BoxPart } from '../box-part';
-import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, catParts, type Hop } from '../cats';
+import type { BoxPart } from '#game/box-part';
+import {
+  CAT_HOP_S,
+  CAT_SIZE_MIN,
+  CAT_SIZE_SPREAD,
+  type Cat,
+  type CatCar,
+  CatState,
+  catParts,
+  type Hop,
+} from '#game/cats';
 import type { Pose } from './smoothing';
 
 const BLOB_Y_M = 0.06; // a blob shadow's height above what it lies on (render/models.ts)
@@ -11,6 +20,9 @@ const HOP_ARC_M = 0.7; // how far a hop rises above the straight line from where
 const BOB_M = 0.03; // how far a walking or running cat bobs up with each step (m)
 const SIT_PITCH = 0.3,
   SIT_EASE = 4; // a sitting cat's front is this far up (rad); it sits up or stands at this rate (per s)
+const COWER_SQUASH = 0.3, // a cowering cat is this share of its height lower (cats.ts, scared of a dog), as it is under a car
+  COWER_PITCH = -0.12, // with its front down (rad)
+  COWER_EASE = 8; // crouching or getting up at this rate (per s)
 
 /** What building a cat's mesh needs: the shared box geometry, the paint and a blob shadow. */
 export type CatMeshMaker = {
@@ -67,6 +79,7 @@ interface Drawn {
   mesh: THREE.Mesh;
   shadow: THREE.Object3D; // its blob, a child of the mesh, held on the ground while it hops
   pitch: number; // how far its front is up (rad), easing as it sits up and stands
+  crouch: number; // how far down it is crouched, as a share of its height, easing as it cowers and gets up
   hop: Hop | null; // the hop `from` is the start of
   from: THREE.Vector3; // where that hop starts, as drawn (m)
 }
@@ -102,7 +115,7 @@ export class CatMeshes {
         at = between;
       if (!d) {
         const mesh = catMesh(k.coat, this.g, k.size);
-        d = { mesh, shadow: mesh.shadow, pitch: 0, hop: null, from: new THREE.Vector3() };
+        d = { mesh, shadow: mesh.shadow, pitch: 0, crouch: 0, hop: null, from: new THREE.Vector3() };
         drawn.set(k, d);
         at = AT_LAST_STEP; // drawn first where it is: a called cat isn't swept from where it was sent home
       }
@@ -123,6 +136,7 @@ export class CatMeshes {
       shadow.position.y = BLOB_Y_M;
       d.pitch = S.rx;
       d.hop = null;
+      this.crouch(k, d, 0);
       return;
     }
     const H = k.hop;
@@ -146,6 +160,7 @@ export class CatMeshes {
         y = from.y + (_to.y - from.y) * p + Math.sin(p * Math.PI) * HOP_ARC_M;
       mesh.position.set(x, y, z);
       d.pitch = 0;
+      this.crouch(k, d, 0);
       mesh.rotation.set(0, -k.h, 0); // turned at once as it takes off, as the rules turn it: not swept from before a ride
       // the blob stays on the ground below, not under the cat's belly; in the cat's own scale, as it's a child of the mesh
       shadow.position.y = (BLOB_Y_M + groundAt(x, z) - y) / mesh.scale.y;
@@ -154,7 +169,16 @@ export class CatMeshes {
     d.hop = null;
     shadow.position.y = BLOB_Y_M;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z) + (k.speed ? Math.abs(Math.sin(k.phase)) * BOB_M : 0), _at.z);
-    d.pitch += ((k.state === 'sit' ? SIT_PITCH : 0) - d.pitch) * Math.min(1, dt * SIT_EASE); // sitting: front up, rear down
+    const cowering = (k.state === CatState.COWER || k.state === CatState.UNDER) && !k.speed; // behind you, or under a car
+    d.pitch +=
+      ((k.state === CatState.SIT ? SIT_PITCH : cowering ? COWER_PITCH : 0) - d.pitch) * Math.min(1, dt * SIT_EASE); // sitting: front up, rear down
+    this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
     mesh.rotation.set(d.pitch, -_at.h, 0);
+  }
+
+  // squashes the cat down by `crouch` of its height; 0 stands it at its own size
+  private crouch(k: Cat, d: Drawn, crouch: number) {
+    d.crouch = crouch;
+    d.mesh.scale.set(k.size, k.size * (1 - crouch), k.size);
   }
 }
