@@ -10,9 +10,9 @@ const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 ab
   PLATE_R_M = 3.1, // a Volvo 240 is 4.8 m long
   PLATE_TOP_M = 0.012, // just over the floor, so the wheels stand on it
   MARKS = 16, // studs round the plate's rim, which show it turn
-  SMOKE_RATE_S = 12, // dust puffs a second while the plate spins fast
-  SMOKE_N = 20, // dust puffs in the pool: rate x longest life (1.32 s) x 1.2
+  SMOKE_RATE = 12, // dust puffs a second while the plate spins fast
   SMOKE_LIFE_S = 1.1, // how long one hangs about (s)
+  SMOKE_N = Math.ceil(SMOKE_RATE * SMOKE_LIFE_S * 1.2 * 1.2), // dust puffs in the pool: rate x longest life (1.2 x SMOKE_LIFE_S) x 1.2 spare
   SPIN_DUST_RAD_S = 0.8; // a spin faster than this kicks dust off the tyres (rad/s)
 let meshCount = 0; // meshes on the car, counted as they're put on the showroom's layer: a new one means measure it again
 // one function, not a closure a frame
@@ -289,8 +289,7 @@ export class Showroom {
       turn = Math.abs(Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)));
     this.lastYaw = yaw;
     this.lastT = now;
-    if (turn / dt > SPIN_DUST_RAD_S) this.puffsOwed += Math.min(dt, 0.1) * SMOKE_RATE_S;
-    else this.puffsOwed = 0;
+    if (turn / dt > SPIN_DUST_RAD_S) this.puffsOwed += Math.min(dt, 0.1) * SMOKE_RATE;
     for (; this.puffsOwed >= 1; this.puffsOwed--) {
       const a = this.rnd() * Math.PI * 2,
         p = _puffAt
