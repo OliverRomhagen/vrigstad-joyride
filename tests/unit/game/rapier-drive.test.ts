@@ -153,6 +153,37 @@ describe('rapier drive', () => {
     expect(drive.poseOf(first)).not.toBeNull(); // the car left still has its body, roll and all
   });
 
+  it('a removed parked car no longer pushes the player, and removing the driven car drops its body', async () => {
+    const drive = await createRapierDrive(flat);
+    const inWay = { ...car(), x: 0, z: -20, mode: CarMode.PARKED } as Car;
+    const c = car();
+    drive.step(c, 0, 0, false, 1 / 60, [inWay]); // the parked car is near: it becomes a body
+    expect(drive.poseOf(inWay)).not.toBeNull();
+    drive.remove(inWay);
+    expect(drive.poseOf(inWay)).toBeNull();
+    for (let i = 0; i < 300; i++) drive.step(c, 1, 0, false, 1 / 60, []); // through where it stood
+    expect(inWay.z).toBe(-20);
+    expect(c.z).toBeLessThan(-18);
+    drive.remove(c);
+    expect(drive.poseOf(c)).toBeNull();
+  });
+
+  it('keeps the car inside the world edge when it is driven at it', async () => {
+    const drive = await createRapierDrive(flat);
+    const c = car();
+    run(drive, c, 1, 0, 15); // −z from the middle runs into the edge at z = −50 within seconds
+    expect(c.z).toBeGreaterThanOrEqual(-46 - 1e-6);
+    expect(c.z).toBeLessThan(-40);
+  });
+
+  it('an engine tune makes the car quicker, as it does in drive()', async () => {
+    const plain = car();
+    const tuned = { ...car(), mods: { ...noMods(), engine: true } } as Car;
+    run(await createRapierDrive(flat), plain, 1, 0, 2);
+    run(await createRapierDrive(flat), tuned, 1, 0, 2);
+    expect(tuned.v).toBeGreaterThan(plain.v);
+  });
+
   it('turns right for a positive steer (heading grows toward +x, east)', async () => {
     const drive = await createRapierDrive(flat);
     const c = car();
