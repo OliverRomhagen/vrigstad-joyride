@@ -8,6 +8,29 @@ import type { Curve, FilterType, GameInput, KIND, Knob, NoiseColour, Wave } from
 export const BUS = { ENGINE: 'engine', EFFECTS: 'effects', VOICE: 'voice', AMBIENCE: 'ambience', UI: 'ui' } as const;
 export type Bus = (typeof BUS)[keyof typeof BUS];
 
+/**
+ * How long a patch's voice is kept when the voices run out, by what it means to the player, highest first: the voice
+ * on the lowest tier stops for a new sound. WARNING is kept for what the player must not miss (the siren, the "no"),
+ * above every other sound, so a new sound never lands there by copying a neighbour.
+ */
+export const PRIORITY = {
+  WARNING: 'warning',
+  REWARD: 'reward',
+  OWN_ACTION: 'own-action',
+  WORLD: 'world',
+  AMBIENT: 'ambient',
+} as const;
+export type Priority = (typeof PRIORITY)[keyof typeof PRIORITY];
+
+/** Each tier's rank for the voice budget: a higher rank is kept longer. */
+export const PRIORITY_RANK: Readonly<Record<Priority, number>> = {
+  [PRIORITY.WARNING]: 5,
+  [PRIORITY.REWARD]: 4,
+  [PRIORITY.OWN_ACTION]: 3,
+  [PRIORITY.WORLD]: 2,
+  [PRIORITY.AMBIENT]: 1,
+};
+
 /** Where every patch ends: its bus. It is always there, so a patch doesn't list it among its modules. */
 export const OUT = 'out';
 
@@ -145,8 +168,8 @@ export interface Mix {
   maxVoices: number;
   /** seconds before it may start again */
   cooldownS?: number;
-  /** 1 to 9: a higher number is kept longer when the voices run out; the siren is 9 */
-  priority: number;
+  /** its tier when the voices run out (PRIORITY) */
+  priority: Priority;
 }
 
 export interface Patch<Name extends string = string> {

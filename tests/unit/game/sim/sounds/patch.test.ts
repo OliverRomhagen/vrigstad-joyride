@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { checkPatch } from '#game/sim/sounds/check';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, MODULE_KINDS, NOISE, WAVE } from '#game/sim/sounds/kinds';
-import { BUS, definePatch, type Mix, OUT, type Patch } from '#game/sim/sounds/patch';
+import { BUS, definePatch, type Mix, OUT, type Patch, PRIORITY } from '#game/sim/sounds/patch';
 
-const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: 9 };
+const FLAT: Mix = { bus: BUS.EFFECTS, gainDb: -6, positional: false, maxVoices: 3, priority: PRIORITY.WARNING };
 
 // the plan's siren: an LFO swings a square between two tones, through a band-pass
 const siren = definePatch({
@@ -44,7 +44,7 @@ describe('checkPatch', () => {
       ],
       isLoop: false,
       variation: [{ module: 'body', knob: KNOB.FREQUENCY_HZ, share: 0.04, group: 'pitch' }],
-      mix: { ...FLAT, bus: BUS.UI, priority: 1 },
+      mix: { ...FLAT, bus: BUS.UI, priority: PRIORITY.AMBIENT },
     });
     expect(checkPatch(click)).toEqual([]);
   });
@@ -166,7 +166,7 @@ describe('checkPatch', () => {
         { from: 'pipe', to: OUT },
       ],
       isLoop: true,
-      mix: { ...FLAT, bus: BUS.ENGINE, priority: 5 },
+      mix: { ...FLAT, bus: BUS.ENGINE, priority: PRIORITY.OWN_ACTION },
     });
     expect(checkPatch(exhaust)).toEqual([]);
     // the pipe mixes in its dry sound, which would close the same loop beside its delay
@@ -313,7 +313,7 @@ describe('checkPatch', () => {
         { from: 'load', to: OUT },
       ],
       isLoop: true,
-      mix: { ...FLAT, bus: BUS.ENGINE, priority: 5 },
+      mix: { ...FLAT, bus: BUS.ENGINE, priority: PRIORITY.OWN_ACTION },
     });
     expect(checkPatch(load)).toEqual([]);
   });
@@ -448,7 +448,14 @@ describe('checkPatch', () => {
         { module: 'tone', knob: KNOB.CUTOFF_HZ, share: 0.1 },
         { module: 'tone', knob: KNOB.FREQUENCY_HZ, share: 0.8 },
       ],
-      mix: { bus: 'radio' as never, gainDb: Number.NaN, positional: true, maxVoices: 0, priority: 10, referenceM: 50 },
+      mix: {
+        bus: 'radio' as never,
+        gainDb: Number.NaN,
+        positional: true,
+        maxVoices: 0,
+        priority: 9 as never,
+        referenceM: 50,
+      },
     });
     expect(problems).toEqual([
       'variation: tone has no knob "cutoff-hz"',
@@ -456,7 +463,7 @@ describe('checkPatch', () => {
       'mix: no bus "radio"',
       'mix: gainDb is -60 to 12',
       'mix: maxVoices is a whole number, 1 or more',
-      'mix: priority is a whole number from 1 to 9',
+      'mix: priority is a tier (warning, reward, own-action, world, ambient), not "9"',
       'mix: a positional patch has referenceM above 0 and maxM at least as far',
     ]);
   });
