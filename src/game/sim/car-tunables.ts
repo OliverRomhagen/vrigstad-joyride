@@ -1,7 +1,8 @@
-// The cars' numbers in the tunables registry (#217): the driving model (DRIVING in cars.ts), the steering lock (STEERING
-// in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
+// The cars' numbers in the tunables registry (#217): the driving model (DRIVING in cars.ts), the jumps (AIRTIME in
+// airtime.ts), the steering lock (STEERING in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
 // Pure: no DOM, no three.js.
 import { DRIVING } from '../cars';
+import { AIRTIME } from './airtime';
 import { STEERING } from './handling';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
@@ -92,6 +93,24 @@ export function registerCarTunables(t: Tunables): void {
       min: 0,
       max: 1,
       help: "of the way from the off-road top speed to the road's, on the raceway dirt",
+    },
+  });
+  t.addFields('airtime', AIRTIME, {
+    CAR_G_MS2: { name: 'gravity', unit: 'm/s²', min: 1, max: 30, help: 'what pulls a car down off a lip' },
+    LAUNCH_MIN_MS: {
+      name: 'launch-speed',
+      unit: 'm/s',
+      min: 0,
+      max: 10,
+      help: 'the least upward speed a lip must throw a car at to launch it',
+    },
+    SOFT_LAND_MS: { name: 'soft-landing', unit: 'm/s', min: 0, max: 20, help: 'landing up to this fast does nothing' },
+    HARD_LAND_MS: {
+      name: 'hard-landing',
+      unit: 'm/s',
+      min: 0,
+      max: 40,
+      help: 'landing up to this fast jolts the car; faster crashes it',
     },
   });
   t.addFields('steering', STEERING, {

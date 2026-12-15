@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { AIR_ON_GROUND, type Air, CAR_G_MS2, LandingKind, landingKind, stepAir } from '#game/sim/airtime';
+import { AIR_ON_GROUND, AIRTIME, type Air, LandingKind, landingKind, stepAir } from '#game/sim/airtime';
 
-// the ground stays flat at 0 unless a test drops it
+// the ground stays flat at 0 unless a test drops it; returns the landing speed, as stepAir does
 const flat = (a: Air, dt: number, launch = false) => stepAir(a, 0, 0, dt, launch);
 
 // steps a car over flat ground from `start` until it lands, and returns the time it took and the speed it landed at
 const flightOver = (start: Air, dt: number) => {
-  let a: Air = start;
+  const a: Air = { ...start };
   let t = 0;
   let landed = 0;
   while (!landed && t < 10) {
-    const s = flat(a, dt);
-    a = s;
+    landed = flat(a, dt);
     t += dt;
-    landed = s.landedMs;
   }
   return { t, landed };
 };
@@ -21,27 +19,30 @@ const flightOver = (start: Air, dt: number) => {
 describe('stepAir: taking off', () => {
   it('does not launch below the lip speed', () => {
     // the ground drops 0.5 m in a frame, but the car is only doing 1 m/s up
-    const s = stepAir({ air: 0, vy: 1, airT: 0 }, 0, -0.5, 1 / 60, true);
-    expect(s.air).toBe(0);
+    const a = { air: 0, vy: 1, airT: 0 };
+    stepAir(a, 0, -0.5, 1 / 60, true);
+    expect(a.air).toBe(0);
   });
 
   it('does not launch where there is no launch spot', () => {
-    const s = stepAir({ air: 0, vy: 10, airT: 0 }, 0, -0.5, 1 / 60, false);
-    expect(s.air).toBe(0);
+    const a = { air: 0, vy: 10, airT: 0 };
+    stepAir(a, 0, -0.5, 1 / 60, false);
+    expect(a.air).toBe(0);
   });
 
   it('launches off a lip the ground falls away from fast enough', () => {
-    const s = stepAir({ air: 0, vy: 10, airT: 0 }, 0, -0.5, 1 / 60, true);
-    expect(s.air).toBeGreaterThan(0);
-    expect(s.vy).toBe(10);
+    const a = { air: 0, vy: 10, airT: 0 };
+    stepAir(a, 0, -0.5, 1 / 60, true);
+    expect(a.air).toBeGreaterThan(0);
+    expect(a.vy).toBe(10);
   });
 });
 
 describe('stepAir: in the air', () => {
   it('lands where the ballistic time says: a 1 m fall from rest takes sqrt(2h/g)', () => {
     const { t, landed } = flightOver({ air: 1, vy: 0, airT: 0 }, 1 / 600);
-    expect(t).toBeCloseTo(Math.sqrt((2 * 1) / CAR_G_MS2), 2);
-    expect(landed).toBeCloseTo(CAR_G_MS2 * t, 1);
+    expect(t).toBeCloseTo(Math.sqrt((2 * 1) / AIRTIME.CAR_G_MS2), 2);
+    expect(landed).toBeCloseTo(AIRTIME.CAR_G_MS2 * t, 1);
   });
 
   it('gives the same flight time at 30 and 60 fps (within 2 %)', () => {
@@ -51,8 +52,9 @@ describe('stepAir: in the air', () => {
   });
 
   it('counts the time in the air', () => {
-    const s = stepAir({ air: 1, vy: 0, airT: 0.2 }, 0, 0, 0.05, false);
-    expect(s.airT).toBeCloseTo(0.25);
+    const a = { air: 1, vy: 0, airT: 0.2 };
+    stepAir(a, 0, 0, 0.05, false);
+    expect(a.airT).toBeCloseTo(0.25);
   });
 });
 
@@ -65,5 +67,7 @@ describe('landingKind', () => {
 });
 
 it('leaves a car on the ground alone when it is not launching', () => {
-  expect(stepAir(AIR_ON_GROUND, 0, 0, 1 / 60, false)).toEqual({ air: 0, vy: 0, airT: 0, landedMs: 0 });
+  const a = { ...AIR_ON_GROUND };
+  expect(stepAir(a, 0, 0, 1 / 60, false)).toBe(0);
+  expect(a).toEqual(AIR_ON_GROUND);
 });
