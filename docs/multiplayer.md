@@ -42,7 +42,8 @@ What is in the way:
   car types), so two clients' streams differ within the first second of play. Anything shared that is made while
   playing (police, traffic, pedestrians) has to travel as state from its owner, or roll its own stream from
   `makeRnd(seed)`; the same seed alone won't keep it in step.
-- **No backend exists.** The game is a static page on GitHub Pages; three.js is the only runtime dependency.
+- **No backend exists.** The game is a static page on GitHub Pages. Its runtime dependencies are three.js, Rapier,
+  Svelte, the Lucide icons and two fonts; none of them talks to a network.
 
 ## How state is kept in step
 
