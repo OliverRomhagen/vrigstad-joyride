@@ -26,8 +26,14 @@ describe('raceTrackMesh', () => {
       ]).flat();
     const hairpins = [...side(0, -1, 1, 0), ...arc(40, -Math.PI / 2), ...side(40, 1, -1, 0), ...arc(0, Math.PI / 2)];
     const folded = raceTrackMesh([{ i: 2, loop: hairpins }], flat, new THREE.MeshBasicMaterial());
-    const normals = folded.geometry.getAttribute('normal');
-    for (let k = 0; k < normals.count; k++) expect(normals.getY(k)).toBeGreaterThan(0.99);
+    // every triangle anticlockwise from above: a vertex normal could average a folded one away
+    const p = folded.geometry.getAttribute('position'),
+      index = folded.geometry.getIndex()!;
+    for (let t = 0; t < index.count; t += 3) {
+      const [i, j, k] = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+      const up = (p.getZ(j) - p.getZ(i)) * (p.getX(k) - p.getX(i)) - (p.getX(j) - p.getX(i)) * (p.getZ(k) - p.getZ(i));
+      expect(up).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it('rounds the outside of a tight bend instead of leaving a point', () => {
