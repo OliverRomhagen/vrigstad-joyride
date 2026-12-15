@@ -217,6 +217,22 @@ describe('Session over the loopback connector', () => {
     expect(b.p.lost + a.p.lost).toBe(0);
   });
 
+  it('lets a player who drove off alone keep their car when another player joins and hosts', () => {
+    const { join, run } = room(BAD),
+      b = join('b');
+    b.getIn(b.cars[0]);
+    run(2000, dt => {
+      b.cars[0].x = Math.min(60, b.cars[0].x + 40 * dt);
+    });
+    const a = join('a'); // alone too, with the lower id: b gives way, and asks a for the car it drives
+    run(1500);
+    expect([a.session.hosting, b.session.hosting]).toEqual([true, false]);
+    expect(b.p.driven).toBe(b.cars[0]);
+    expect(b.p.lost).toBe(0);
+    expect(a.cars[0].mode).toBe('remote');
+    expect(a.cars[0].x).toBeGreaterThan(55);
+  });
+
   it('keeps showing a player who has driven one car for longer than ten minutes', () => {
     const { join, run } = room(),
       a = join('a'),

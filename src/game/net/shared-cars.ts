@@ -129,8 +129,15 @@ export class SharedCars {
   private inVillage(id: string) {
     const c = this.byId.get(id);
     if (!c || this.g.cars.includes(c)) return c;
-    this.forget(c, id);
+    this.letGo(c, id);
     return undefined;
+  }
+
+  // a car the game took away: a car made here for another player's id takes its place among them with it, and its
+  // word, so cars made and taken away without end don't grow the list sent to every player who joins
+  private letGo(c: Car, id: string) {
+    if (this.madeHere.has(c)) this.resting.delete(id);
+    this.forget(c, id);
   }
 
   // the car with that id, made if this player has never seen it and there is room for one more
@@ -141,7 +148,7 @@ export class SharedCars {
     // send hundreds of new ids at a time, each landing here while the cars made here are at the limit
     if (this.madeHere.size >= MAX_ADDED_CARS) {
       const inGame = new Set(this.g.cars);
-      for (const c of this.madeHere) if (!inGame.has(c)) this.forget(c, this.ids.get(c)!);
+      for (const c of this.madeHere) if (!inGame.has(c)) this.letGo(c, this.ids.get(c)!);
     }
     if (this.madeHere.size >= MAX_ADDED_CARS) return null;
     const c = this.name(this.g.addCar(look, x, z, h), id);
@@ -235,7 +242,9 @@ export class SharedCars {
 
   /** Puts the car the player `peer` drives where their snapshot says, and lets go of the one they drove before. */
   show(peer: string, s: Snapshot) {
-    const ref = s.car;
+    // only a car the host's table gives them: a snapshot can't move, or make, any other. Until the table names
+    // them they are drawn as they say, and the car stands where it is
+    const ref = s.car && this.driverByCar.get(s.car.id) === peer ? s.car : null;
     let car = ref ? this.car(ref.id, ref.look, s.x, s.z, s.h) : null;
     // the host decides which of the two keeps a car both are in: until then, each drives their own
     if (car && car === this.g.driven()) car = null;
@@ -324,16 +333,20 @@ export class SharedCars {
     const c = this.mine;
     this.askedAgain = true;
     this.askNext = false;
+    // on foot, it says so: a host that took over another's table may still list this player in a car they left
     if (c) this.g.send({ enter: { seq: ++this.seq, car: this.ref(c), x: c.x, z: c.z, h: c.h } });
+    else this.g.send({ exit: { seq: ++this.seq, rest: null } });
   }
 
   /**
    * As the host: a guest's message about cars. `at` is where the guest's last snapshot put them, if one came: a
-   * request for a car far from there is refused.
+   * request for a car far from there, or from a guest not seen yet, is refused. `handingOver`: the guest has just
+   * given up hosting to this player, so where they left cars is taken where this player has no word; any other
+   * guest's word on where a car stands is only the car they drove (`exit`).
    */
-  fromGuest(peer: string, m: CarMessage, at: { x: number; z: number } | null) {
-    if (m.cars) this.merge(m.cars);
-    if (m.enter) this.settleEnter(peer, m.enter, at);
+  fromGuest(peer: string, m: CarMessage, at: { x: number; z: number } | null, handingOver: boolean) {
+    if (m.cars && handingOver) this.merge(m.cars);
+    if (m.enter) this.settleEnter(peer, m.enter, at, handingOver);
     if (m.exit) this.settleExit(peer, m.exit, at);
   }
 
@@ -341,11 +354,13 @@ export class SharedCars {
     return !a || Math.hypot(a.x - b.x, a.z - b.z) <= ENTER_REACH_M;
   }
 
-  private settleEnter(peer: string, e: Enter, at: { x: number; z: number } | null) {
+  private settleEnter(peer: string, e: Enter, at: { x: number; z: number } | null, handingOver: boolean) {
     const { id } = e.car,
       known = this.inVillage(id),
       holder = this.driverByCar.get(id);
-    const free = (!holder || holder === peer) && this.near(known ?? null, e) && this.near(at, e);
+    // a host who just gave way may have driven the car far from where this player has it, in a room of their own
+    const reached = handingOver || this.near(known ?? null, e);
+    const free = (!holder || holder === peer) && !!at && reached && this.near(at, e);
     if (free && this.car(id, e.car.look, e.x, e.z, e.h)) this.take(peer, id);
     this.settledByPlayer.set(peer, e.seq);
     this.tellDrivers();
@@ -353,6 +368,8 @@ export class SharedCars {
 
   private settleExit(peer: string, x: Exit, at: { x: number; z: number } | null) {
     const r = x.rest;
+    // on foot: no car is theirs any more
+    if (!r) for (const [car, p] of this.driverByCar) if (p === peer) this.driverByCar.delete(car);
     if (r && this.driverByCar.get(r.id) === peer) {
       this.driverByCar.delete(r.id);
       const c = this.inVillage(r.id);

@@ -28,7 +28,10 @@ const MAX_POS_M = 1500,
   // Each receiver times a sender's snapshots by its own clock: the sender's time plus the shortest delay seen lately,
   // which is the delivery with least queueing. Lately, not ever: two computers' clocks run at slightly different
   // rates, so a delay kept forever drifts
-  DELAY_WINDOW_MS = 3000;
+  DELAY_WINDOW_MS = 3000,
+  DELAYS_KEPT = 64, // and at most this many of them: a peer that floods snapshots can't make each one cost more
+  // how long after a host gives way to this one it may say where it left cars (they come in pieces of MAX_CARS)
+  HANDOVER_MS = 5000;
 
 /**
  * What a player sends. `host` is whose word this player follows: their own when they host. A player starts as the
@@ -117,6 +120,8 @@ export class Session {
   private readonly heard = new Map<string, number>();
   private readonly hostByPeer = new Map<string, string>();
   private readonly welcomed = new Set<string>(); // as the host: the guests told the whole table and every car
+  // as the host: until when (ms, this clock) each player who gave up hosting to this one may hand over their cars
+  private readonly handoverUntil = new Map<string, number>();
   private host: string; // whose word this player follows: their own while they host
   private readonly out = blankSnapshot();
   private sendIn = 0;
@@ -180,6 +185,9 @@ export class Session {
     if (!isStr(from) || from === me || !valid(m)) return;
     const clock = this.g.clock();
     this.heard.set(from, clock);
+    // a player who hosted (every player does, alone, until they meet another) and now follows this one
+    const was = this.hostByPeer.get(from);
+    if (m.host === me && (was === undefined || was === from)) this.handoverUntil.set(from, clock + HANDOVER_MS);
     this.hostByPeer.set(from, m.host);
     // a host this player doesn't follow: one of the two gives way. And a guest's host who gave way to another: the
     // guest follows them there
@@ -190,7 +198,8 @@ export class Session {
         this.welcomed.add(from);
         for (const w of this.cars.welcome()) this.send(w, true);
       }
-      this.cars.fromGuest(from, m, this.shown.get(from)?.at ?? null);
+      const handingOver = clock <= (this.handoverUntil.get(from) ?? -Infinity);
+      this.cars.fromGuest(from, m, this.shown.get(from)?.at ?? null, handingOver);
     } else if (from === this.host) this.cars.fromHost(m);
     if (m.snap) this.snapshot(from, m.snap, clock);
   };
@@ -204,8 +213,10 @@ export class Session {
     peer.snapAt = clock;
     const { delays } = peer;
     delays.push({ at: clock, ms: clock - snap.t });
-    while (delays.length > 1 && clock - delays[0].at > DELAY_WINDOW_MS) delays.shift();
-    peer.delay = Math.min(...delays.map(d => d.ms));
+    while (delays.length > DELAYS_KEPT || (delays.length > 1 && clock - delays[0].at > DELAY_WINDOW_MS)) delays.shift();
+    let delay = Infinity;
+    for (const d of delays) delay = Math.min(delay, d.ms);
+    peer.delay = delay;
     if (snap.t > peer.buffer.newest) peer.at = { x: snap.x, z: snap.z };
     peer.buffer.push(snap);
   }
@@ -215,6 +226,7 @@ export class Session {
     this.heard.delete(peer);
     this.hostByPeer.delete(peer);
     this.welcomed.delete(peer);
+    this.handoverUntil.delete(peer);
     this.hide(peer);
     this.cars.remove(peer);
     // the host left: this player hosts, and meets any other who does
