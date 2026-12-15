@@ -1,8 +1,8 @@
 // Drift effects: sparks at the rear wheels (white, then blue and orange as the turbo charges), a flame while boosting, skid marks.
 // Moved from src/game/main.ts (#177); main.ts passes in what the effects read from the rest of the game.
 import * as THREE from 'three';
-import { makeRnd } from '../../world/random';
-import { col } from '../../world/three-legacy';
+import { makeRnd } from '#world/random';
+import { col } from '#world/three-legacy';
 import type { Pose } from './smoothing';
 
 const SKID_N = 600,

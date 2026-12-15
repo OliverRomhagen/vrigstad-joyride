@@ -29,6 +29,7 @@ import {
   yardFloorAt,
   yardToWorld,
 } from '#game/skroten-yard';
+import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { col, srgb } from '#world/three-legacy';
 import { boxGeo, carGeo, mergeGeo, type Person, paintMat, personParts } from './models';
@@ -365,7 +366,7 @@ export class SkrotenMeshes {
     scene.add(...built);
     this.nightLevel = g.nightLevel ?? (() => 0);
     if (layout.workshop) {
-      oilStains(scene, heightAt, layout.workshop);
+      oilStains(scene, layout.workshop);
       this.neon = neonSign(scene, layout.workshop);
     }
 
@@ -454,7 +455,7 @@ export class SkrotenMeshes {
 }
 
 // dark oil on the workshop's floor: a few soft pools, spread by their own stream and kept inside the hall (the floor's outline)
-function oilStains(scene: THREE.Scene, heightAt: SkrotenMeshDeps['heightAt'], ws: Workshop) {
+function oilStains(scene: THREE.Scene, ws: Workshop) {
   const rnd = makeRnd(313),
     cv = document.createElement('canvas'),
     c = cv.getContext('2d')!;
@@ -480,13 +481,22 @@ function oilStains(scene: THREE.Scene, heightAt: SkrotenMeshDeps['heightAt'], ws
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4,
     }),
-    { x0, x1, z0, z1 } = ws.bounds;
+    { x0, x1, z0, z1 } = ws.bounds,
+    outline = [...ws.outline];
   for (let placed = 0, tries = 0; placed < 4 && tries < 80; tries++) {
     const x = x0 + (x1 - x0) * rnd(),
       z = z0 + (z1 - z0) * rnd(),
-      y = floorAt(ws, x, z, heightAt);
-    if (y === null) continue;
-    const s = 0.9 + rnd() * 1.2,
+      s = 0.9 + rnd() * 1.2,
+      h = s / 2,
+      corners = [
+        [x - h, z - h],
+        [x + h, z - h],
+        [x + h, z + h],
+        [x - h, z + h],
+      ];
+    if (!corners.every(([cx, cz]) => pointInPolygon(outline, cx, cz))) continue;
+    // the floor is tilted: lift the level plane over its highest corner so the uphill edge doesn't sink in
+    const y = Math.max(...corners.map(([cx, cz]) => floorLevel(ws, cx, cz))),
       m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), mat);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y + 0.01, z);
@@ -518,7 +528,8 @@ function neonSign(scene: THREE.Scene, ws: Workshop) {
     z = w.z0 + w.uz * mid,
     y = floorLevel(ws, x, z) + WORKSHOP_DOOR.h + 0.7,
     sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), mat);
-  sign.position.set(x + w.nx * 0.12, y, z + w.nz * 0.12); // just outside the wall, facing out to the yard
+  const off = HALL_WALL_M / 2 + 0.02; // just off the steel's outer face
+  sign.position.set(x + w.nx * off, y, z + w.nz * off); // facing out to the yard
   sign.lookAt(sign.position.x + w.nx, y, sign.position.z + w.nz);
   scene.add(sign);
   return (night: number, t: number) => {
