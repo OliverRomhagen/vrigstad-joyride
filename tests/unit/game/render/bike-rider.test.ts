@@ -28,28 +28,38 @@ function world(ground: (x: number) => number = () => 0, h = 0) {
       h,
       v: 0,
       thr: 0,
+      drift: 0,
+      slip: 0,
       T: { twoWheel: true, handling: { wheelbaseM: 1.48, rearAxleM: 0.74 } },
       mesh: new THREE.Group(),
     } as unknown as Bike,
     me = person(),
     at = { x: 0, z: 0, h };
-  let riding = false,
+  let space = false,
+    shift = false,
+    riding = false,
     bars: THREE.Object3D | null = null;
   const rider: BikeRider = new BikeRider({
     person: () => me,
     ridden: () => (riding ? bike : null),
     groundY: (_c, p) => ground(p.x),
-    // as CarMeshes.placeCar: on the ground, facing h, then the bike's own lean and pitch
+    // as CarMeshes.placeCar: on the ground, facing h, then the bike's own lean and pitch, about a tyre in a wheelie
     place: (c, p) => {
       const m = (c as Bike).mesh;
       m.position.set(p.x, ground(p.x) + rider.lift(c), p.z);
       m.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -p.h);
       const tilt = rider.tilt(c);
-      if (tilt) m.quaternion.multiply(tilt);
+      if (tilt) {
+        const shift = rider.shift(c);
+        if (shift) m.position.add(shift.clone().applyQuaternion(m.quaternion));
+        m.quaternion.multiply(tilt);
+      }
     },
     springs: () => null,
     bars: () => bars,
     hidden: () => false,
+    spaceHeld: () => space,
+    wheelieHeld: () => shift,
   });
   // stand 2 m to the bike's left, as stepping out leaves you
   me.position.set(-2, 0, 0);
@@ -69,6 +79,12 @@ function world(ground: (x: number) => number = () => 0, h = 0) {
     },
     getOff: () => {
       riding = false;
+    },
+    press: (down: boolean) => {
+      space = down;
+    },
+    wheelieKey: (down: boolean) => {
+      shift = down;
     },
     // the model's steering node, on its axis 29° back from the vertical, as tools/vehicles/husqvarna_250cr.py places it
     giveBars: () => {
@@ -127,16 +143,109 @@ describe('you on the motocross bike (#299)', () => {
   });
 
   it('hops the bike with Space while you ride it, and only then', () => {
-    const { rider, run, getOn } = world();
-    expect(rider.hop()).toBe(false);
+    const { rider, run, getOn, press } = world();
+    expect(rider.takeSpace()).toBe(false);
     getOn();
     run(1);
-    expect(rider.hop()).toBe(true);
+    expect(rider.takeSpace()).toBe(true);
+    press(true);
+    run(0.3);
+    press(false); // it pops as you let go
     run(0.2);
     expect(rider.state.air).toBe(true);
     expect(rider.state.clearance).toBeGreaterThan(0.3);
     run(1);
     expect(rider.state.clearance).toBe(0);
+  });
+
+  it('hops on a tap let go before the next frame', () => {
+    const { rider, run, getOn } = world();
+    getOn();
+    run(1);
+    rider.takeSpace(); // down and up between two frames: never seen held
+    run(0.2);
+    expect(rider.state.air).toBe(true);
+  });
+
+  it('pops a tap lower than a held press, and slides rather than hops when the bike slid', () => {
+    const top = (hold: number, slide = false) => {
+      const { bike, rider, run, getOn, press } = world();
+      getOn();
+      run(1);
+      press(true);
+      if (slide) bike.drift = 1;
+      run(hold);
+      bike.drift = 0;
+      press(false);
+      let high = 0;
+      for (let i = 0; i < 60; i++) {
+        run(1 / 60);
+        high = Math.max(high, rider.state.clearance);
+      }
+      return high;
+    };
+    const tap = top(0.05),
+      held = top(0.4);
+    expect(tap).toBeGreaterThan(0.1);
+    expect(held).toBeGreaterThan(tap * 2); // the height goes with the square of the pop
+    expect(top(0.4, true)).toBe(0);
+  });
+
+  it('wheelies on Shift and the throttle with the rear tyre on the ground, and comes down when let go', () => {
+    const { bike, rider, run, getOn, wheelieKey } = world();
+    getOn();
+    run(1);
+    bike.v = 10;
+    bike.thr = 0.7;
+    wheelieKey(true);
+    run(1.5);
+    expect(rider.state.wheelie).toBeGreaterThan(0.45);
+    bike.mesh.updateMatrixWorld(true);
+    const rear = bike.mesh.localToWorld(new THREE.Vector3(0, 0, 0.74)),
+      front = bike.mesh.localToWorld(new THREE.Vector3(0, 0, -0.74));
+    expect(Math.abs(rear.y)).toBeLessThan(0.01); // turning about the rear contact
+    expect(front.y).toBeGreaterThan(0.6);
+    wheelieKey(false);
+    run(1.5);
+    expect(Math.abs(rider.state.wheelie)).toBeLessThan(0.02);
+  });
+
+  it('drops a wheelie that goes too far at low speed, and lifts the rear when braking hard', () => {
+    const { bike, rider, run, getOn, wheelieKey } = world();
+    getOn();
+    run(1);
+    bike.v = 3;
+    bike.thr = 1;
+    wheelieKey(true);
+    let most = 0;
+    for (let i = 0; i < 120; i++) {
+      run(1 / 60);
+      most = Math.max(most, rider.state.wheelie);
+    }
+    expect(most).toBeGreaterThan(0.85); // it went over the point...
+    expect(most).toBeLessThan(1.2); // ...and came down rather than flipping
+    wheelieKey(false);
+    bike.v = 15;
+    bike.thr = -1;
+    run(1);
+    expect(rider.state.wheelie).toBeLessThan(-0.2);
+  });
+
+  it('puts the inside foot down in a slide', () => {
+    const { bike, me, rider, run, getOn } = world();
+    getOn();
+    run(1);
+    bike.drift = 1;
+    bike.slip = 0.4;
+    run(0.5);
+    expect(rider.state.footDown).toBe(true);
+    me.updateMatrixWorld(true);
+    const foot = end(me.legs[1]!, 0.8);
+    expect(foot.x).toBeGreaterThan(0.3); // out to the right, the inside of a right-hand slide
+    bike.drift = 0;
+    bike.slip = 0;
+    run(0.5);
+    expect(rider.state.footDown).toBe(false);
   });
 
   it('throws a trick off a big drop, and is back on the pegs by the time it lands', () => {

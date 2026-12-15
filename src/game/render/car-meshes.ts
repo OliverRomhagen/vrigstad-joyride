@@ -37,7 +37,8 @@ const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed
 const _f = new THREE.Vector3(),
   _r = new THREE.Vector3(),
   _m = new THREE.Matrix4(),
-  _undo = new THREE.Quaternion();
+  _undo = new THREE.Quaternion(),
+  _shift = new THREE.Vector3();
 const BIKE_BLOB_W_M = 1.2, // a two-wheeler's blob shadow: about its own width and length, not a car's (#299)
   BIKE_BLOB_L_M = 2.5;
 const IDENTITY = new THREE.Matrix4(); // the procedural shell is already in the body's frame
@@ -67,7 +68,7 @@ export interface CarMeshesDeps {
   bodyMotion: BodyMotion;
   repainted(c: RenderedCar): void; // after a respray or a decal: the driver's view clips the new paint and decal (Cockpit.reclip)
   /** The motocross bike's flight and lean (render/bike-rider.ts): how high off the ground to draw a car (m), and how to turn it in its frame. */
-  bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null };
+  bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null; shift(c: Car): THREE.Vector3 | null };
 }
 
 /** Makes, places and disposes the meshes of every car. It never adds a car to the list or removes one: the Fleet does (#297). */
@@ -101,16 +102,20 @@ export class CarMeshes {
     _r.crossVectors(_f, n);
     _m.makeBasis(_r, n, _f.negate());
     c.mesh.quaternion.setFromRotationMatrix(_m);
-    const tilt = this.g.bike?.tilt(c);
-    if (tilt) c.mesh.quaternion.multiply(tilt);
     c.mesh.position.set(at.x, this.rideY(c, at), at.z);
+    const tilt = this.g.bike?.tilt(c),
+      shift = tilt && this.g.bike!.shift(c); // in the car's frame before the tilt: a wheelie keeps its rear tyre down
+    if (shift) c.mesh.position.add(_shift.copy(shift).applyQuaternion(c.mesh.quaternion));
+    if (tilt) c.mesh.quaternion.multiply(tilt);
     const shadow = this.bikeBlobs.get(c);
     if (shadow && tilt) {
-      // undo the lean and the lift, so it lies flat on the ground, and shrink it as the bike flies above it
+      // undo the lean, the wheelie's shift and the lift, so it lies flat on the ground, and shrink it as the bike flies
       const lift = this.g.bike!.lift(c);
       _undo.copy(tilt).invert();
       shadow.blob.quaternion.copy(_undo);
-      shadow.blob.position.set(0, shadow.y - lift, 0).applyQuaternion(_undo);
+      shadow.blob.position.set(0, shadow.y - lift, 0);
+      if (shift) shadow.blob.position.sub(shift);
+      shadow.blob.position.applyQuaternion(_undo);
       const k = 1 / (1 + lift);
       shadow.blob.scale.set(BIKE_BLOB_W_M * k, 1, BIKE_BLOB_L_M * k); // blob() sizes it by its scale
     }
