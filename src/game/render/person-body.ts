@@ -32,9 +32,6 @@ export interface BodyPart {
 }
 export type BodyPlan = readonly BodyPart[];
 
-/** The skin everyone shares: people's faces and hands. */
-export const SKIN = '#e2b796';
-
 /**
  * The box person: a body with its head and hair, two arms that hang from the shoulder and two legs that swing from
  * the hip, 1.83 m to the top of the hair, facing −z.

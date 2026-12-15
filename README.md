@@ -31,7 +31,7 @@ Play it at https://vrigstad-joyride.se/play/, or run `npm install && npm run bui
 | A tuned EPA-traktor's limiter switch | T | Limiter button |
 | Go inside a safehouse / scratch a trisslott | E | Use button |
 
-Taking an occupied car always earns a wanted star; a parked one sometimes does. So does knocking someone over: hit a pedestrian at more than 15 km/h and they fly, tumble, and get back up a few seconds later. Each star (up to three) sends a police car. Stay about 170 m clear of them for 18 seconds and they give up. Get boxed in at low speed and you are *gripen* and sent back to Torget.
+Taking an occupied car always earns a wanted star; a parked one sometimes does. So does knocking someone over: hit a pedestrian at more than 15 km/h and they fly, tumble, and get back up a few seconds later. Each star (up to three) sends a police car. Stay about 170 m clear of them for 18 seconds and they give up. Get boxed in at low speed, or let a police car reach you on foot however fast you run, and you are *gripen* and sent back to Torget.
 
 Four houses are safehouses, shown as green houses on the minimap and marked with a green door. Go inside on foot and stay for a minute and the police give up; it only works if no police car is within 60 m when you go in, and leaving early keeps your stars.
 

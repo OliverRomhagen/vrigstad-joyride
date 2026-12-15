@@ -2,9 +2,10 @@
 // Moved from src/game/main.ts (#177); main.ts passes in car spawning, removal and the driving model, the roads, the seeded rolls and what the HUD shows. No three.js or DOM here.
 import { clamp, wrap } from '#world/math';
 import type { RoadNetwork } from '#world/roads';
+import { DRIVING } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
-import { wrecked } from './health';
+import { RUN_OVER_MIN_MS, wrecked } from './health';
 
 export const MAX_STARS = 3; // one police car per star
 const SPAWN_MIN_M = 200,
@@ -17,7 +18,7 @@ export const EVADE_DIST_M = 170,
 export const EVADE_SHOW_S = 2;
 const BUST_DIST_M = 7.5,
   BUST_SPEED_MS = 2.5,
-  BUST_S = 1.6; // a police car this close while you're this slow for this long (s) gets you Gripen!
+  BUST_S = 1.6; // a police car this close for this long (s) gets you Gripen!, when you're this slow (m/s) or on foot (#676: running never gets you caught otherwise)
 // chasing: full throttle when you're within FULL_ANGLE of straight ahead, stop next to you, back out after being stuck
 const FULL_ANGLE = 1.1,
   TURN_THROTTLE = 0.45,
@@ -25,7 +26,11 @@ const FULL_ANGLE = 1.1,
 const STOP_M = 9,
   STUCK_MS = 0.8,
   STUCK_S = 1.1,
-  REVERSE_S = 1.3; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s)
+  REVERSE_S = 1.3,
+  FOOT_MARGIN_MS = 0.5,
+  FOOT_BRAKE_SLACK_M = 0.5; // stops this close (m); slower than this (m/s) for this long (s) counts as stuck; then reverses this long (s); on foot the car stays this far (m/s) under the run-over speed at contact, and brakes this much (m) earlier than it must
+/** How far from a police car's origin it touches a person on foot head-on (m): `bodyReach` of the xc70-police (half its 4.905 m length plus its 0.035 m bull bar) and `PERSON_RADIUS_M` 0.4, rounded up. */
+export const FOOT_REACH_M = 2.9;
 
 // when the safehouse timer ends the police drive off, and a car is removed once it is this far from you (m) or has been leaving this long (s), e.g. stuck
 const LEAVE_GONE_M = 260,
@@ -63,7 +68,7 @@ export class Wanted {
   stars = 0;
   readonly police: PoliceCar[] = [];
   evade = 0; // time out of reach of every police car (s)
-  bust = 0; // time with a police car on you while you're slow (s); it drains when you get going
+  bust = 0; // time with a police car on you while you're slow or on foot (s); it drains when you get going
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
@@ -177,7 +182,7 @@ export class Wanted {
 
   /** One frame: tops up the police to one working car per star (a wreck is out of the chase), chases `target` (you, or the car you drive) and decides whether you got away or got caught.
    *  Returns whether you were wanted at the start of the frame. */
-  update(dt: number, target: Point, speed: number): boolean {
+  update(dt: number, target: Point, speed: number, onFoot = false): boolean {
     this.driveOff(dt, target);
     let live = 0;
     for (const p of this.police) if (!wrecked(p)) live++;
@@ -185,7 +190,7 @@ export class Wanted {
     if (this.stars <= 0) return false;
     let md = 1e9;
     for (const p of this.police) {
-      const d = this.chase(p, dt, target, speed);
+      const d = this.chase(p, dt, target, speed, onFoot);
       if (!wrecked(p)) md = Math.min(md, d);
     }
     if (md > EVADE_DIST_M) {
@@ -203,7 +208,7 @@ export class Wanted {
         this.sendAway();
         this.g.toast('The police gave up. The coast is clear.');
       }
-    } else if (!this.g.god && md < BUST_DIST_M && speed < BUST_SPEED_MS) {
+    } else if (!this.g.god && md < BUST_DIST_M && (onFoot || speed < BUST_SPEED_MS)) {
       this.bust += dt;
       if (this.bust > BUST_S) {
         const n = this.stars;
@@ -250,7 +255,7 @@ export class Wanted {
   }
 
   /** Drives one police car towards the target, moving at `tv` (m/s); returns its distance from the target (m). */
-  private chase(c: PoliceCar, dt: number, T: Point, tv: number) {
+  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean) {
     const dx = T.x - c.x,
       dz = T.z - c.z,
       d = Math.hypot(dx, dz);
@@ -258,10 +263,32 @@ export class Wanted {
       this.g.drive(c, 0, 0, false, dt);
       return d;
     } // a wreck only rolls to a stop: no chasing, and no stuck rolls from rnd()
-    const { thr, steer, reversing } = this.steering(c, dt, wrap(Math.atan2(dx, -dz) - c.h), d > STOP_M);
-    const stopping = d < STOP_M && !reversing, // next to you: stop, unless backing out
-      brake = stopping && c.v > Math.max(1, tv);
-    this.g.drive(c, stopping ? 0 : thr, steer, brake, dt);
+    // the stuck test is counted only away from you: on foot out of bust range, in a car outside the stop distance
+    const { thr, steer, reversing } = this.steering(
+      c,
+      dt,
+      wrap(Math.atan2(dx, -dz) - c.h),
+      d > (onFoot ? BUST_DIST_M : STOP_M),
+    );
+    let throttle = thr,
+      brake = false;
+    if (!reversing) {
+      if (onFoot) {
+        // it closes in at full speed, and brakes just early enough to be under the run-over limit when it touches you;
+        // only your speed is known, not your heading, so it allows for you running straight at it while it brakes
+        const safe = RUN_OVER_MIN_MS - FOOT_MARGIN_MS,
+          stopping = (c.v * c.v - safe * safe) / (2 * DRIVING.BRAKE_MS2) + (tv * (c.v - safe)) / DRIVING.BRAKE_MS2;
+        if (c.v > safe && d - FOOT_REACH_M < stopping + FOOT_BRAKE_SLACK_M) {
+          brake = true;
+          throttle = 0;
+        }
+      } else if (d < STOP_M) {
+        // next to you: stop
+        brake = c.v > Math.max(1, tv);
+        throttle = 0;
+      }
+    }
+    this.g.drive(c, throttle, steer, brake, dt);
     return d;
   }
 }
