@@ -10,7 +10,7 @@ export interface ClubBuilding {
   z: number;
   /** eave height (m) as processed from the OSM data */
   heightM: number;
-  /** the club map's number for it, and the way it sits */
+  /** the club map's number for it */
   mapNumber: number;
   /** false until someone has checked the match against the site or a top-down view; the drone photo doesn't settle it */
   confirmed: false;
