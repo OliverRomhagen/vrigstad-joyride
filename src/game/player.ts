@@ -8,15 +8,15 @@ import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim
 import type { VehicleSpec } from './sim/vehicle-spec';
 
 export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the police drop you off here
-const WALK_MS = 4.6,
-  RUN_MS = 8,
-  WADE_MS = 1.6; // on foot; running (Shift, or the touch joystick); in water
+const WALK_MS = 4.6; // on foot
+export const RUN_MS = 8, // running (Shift, or the touch joystick)
+  WADE_MS = 1.6; // in water
 const MOVE_MIN = 0.08; // keys or stick below this much don't move you
 const TURN_K = 12; // how fast you turn to face where you walk (1/s)
 const STRIDE_K = 2.1,
   IDLE_PHASE_K = 0.8; // walk cycle phase per metre; standing still keeps this share of it each frame
-const JUMP_V_MS = 5.2,
-  GRAVITY_MS2 = 16; // m/s up at take-off, m/s² down: a hop about 0.85 m high that lasts 0.65 s
+const JUMP_V_MS = 5.2; // m/s up at take-off: with the gravity, a hop about 0.85 m high that lasts 0.65 s
+export const HOP_GRAVITY_MS2 = 16; // m/s² down
 // Standing on cars (#451): the hop alone tops out at 0.85 m, under a bonnet; you reach a car's top by pulling yourself up
 const MANTLE_M = 0.75, // in the air, a car's top this far above your feet is in reach: a roof from the ground at the hop's top, a cab from a bonnet
   CLIMB_MS = 5, // how fast you pull yourself up (m/s)
@@ -163,8 +163,8 @@ export function hop(p: PlayerState, dt: number, jump: boolean) {
   }
   if (p.y === p.floor && jump) p.vy = JUMP_V_MS;
   if (p.y > p.floor || p.vy > 0) {
-    p.y += (p.vy - (GRAVITY_MS2 * dt) / 2) * dt;
-    p.vy -= GRAVITY_MS2 * dt;
+    p.y += (p.vy - (HOP_GRAVITY_MS2 * dt) / 2) * dt;
+    p.vy -= HOP_GRAVITY_MS2 * dt;
     if (p.y <= p.floor) {
       p.y = p.floor;
       p.vy = 0;

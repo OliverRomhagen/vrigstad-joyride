@@ -32,9 +32,14 @@ describe('stepGround', () => {
 
 describe('stepWeight', () => {
   it('is a little over half walking and all of it running', () => {
-    expect(stepWeight(4.6)).toBeCloseTo(0.575);
-    expect(stepWeight(8)).toBe(1);
-    expect(stepWeight(0)).toBe(0);
+    expect(stepWeight(4.6, false)).toBeCloseTo(0.575);
+    expect(stepWeight(8, false)).toBe(1);
+    expect(stepWeight(0, false)).toBe(0);
+  });
+
+  it('is all of it wading at full pace, and half of it wading at half', () => {
+    expect(stepWeight(1.6, true)).toBe(1);
+    expect(stepWeight(0.8, true)).toBeCloseTo(0.5);
   });
 });
 

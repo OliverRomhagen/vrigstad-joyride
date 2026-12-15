@@ -96,7 +96,17 @@ describe('StepSound', () => {
     steps.update(you({ y: 0.05, vy: -1 }), false);
     steps.update(you({ y: 0 }), false);
     expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND]);
-    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(5 / 6);
+    // falling at 5 m/s 0.3 m up, you hit the ground at √(5² + 2 × 16 × 0.3)
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(Math.sqrt(25 + 9.6) / 6);
+  });
+
+  it('hears how hard you hit the ground, not how fast you fell in the last frame it saw, so a slow frame rate lands as hard', () => {
+    const { player, steps } = stepsOf();
+    // seen last 0.3 m up at 2.2 m/s, under the 2.5 heard; the ground is hit at 3.8
+    steps.update(you({ y: 0.3, vy: -2.2 }), false);
+    steps.update(you({ y: 0 }), false);
+    expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND]);
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(Math.sqrt(2.2 ** 2 + 9.6) / 6);
   });
 
   it('keeps the feet quiet just after a landing, so no step lands on top of its thump', () => {
@@ -109,6 +119,39 @@ describe('StepSound', () => {
     // the next one is heard
     walkOn(steps, 1.65, 1);
     expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND, SOUND.STEP_HARD]);
+  });
+
+  it('steps again when you walk on after landing and stopping, though the walk cycle starts over from 0', () => {
+    const { player, steps } = stepsOf();
+    walkOn(steps, 0, 30); // a long walk: the cycle is far along
+    const before = player.played.length;
+    steps.update(you({ y: 0.3, vy: -5, phase: 30 * Math.PI + 0.1 }), false);
+    let phase = 30 * Math.PI + 0.2;
+    steps.update(you({ phase }), false); // landing
+    // standing still, the cycle eases back towards 0
+    while (phase > 0.01) {
+      phase *= 0.8;
+      steps.update(you({ speed: 0, phase }), false);
+    }
+    walkOn(steps, phase, 2);
+    expect(player.played.slice(before).map(p => p.id)).toEqual([SOUND.STEP_LAND, SOUND.STEP_HARD, SOUND.STEP_HARD]);
+  });
+
+  it('is silent pulling yourself up onto a car, falling as you grab it or walking on, and steps on its roof after', () => {
+    const { player, steps } = stepsOf();
+    steps.update(you({ y: 0.6, vy: -4, phase: 0 }), false);
+    // the grab: the car's top is your floor now, above your feet, and the legs keep going
+    for (let i = 1; i <= 20; i++) steps.update(you({ y: 0.6 + i * 0.02, floor: 1, phase: (i / 10) * Math.PI }), false);
+    expect(player.played).toEqual([]);
+    walkOn(steps, 2 * Math.PI, 1, { y: 1, floor: 1 });
+    expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_METAL]);
+  });
+
+  it('wades as hard at full pace as it gets, as running is on land', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = true;
+    walkOn(steps, 0, 1, { speed: 1.6 });
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBe(1);
   });
 
   it('hears no landing when you start over somewhere else while falling', () => {

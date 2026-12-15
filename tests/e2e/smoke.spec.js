@@ -609,6 +609,8 @@ test.describe('game (index.html)', () => {
         return Math.hypot(s.x - from.x, s.z - from.z);
       })
       .toBeGreaterThan(1);
+    // and your feet are heard on Torget's paving (#1411)
+    await expect.poll(async () => (await state(page)).sound.steps).toBeGreaterThan(0);
     await page.keyboard.up('KeyW');
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 

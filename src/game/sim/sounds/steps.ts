@@ -1,5 +1,6 @@
 // Your footsteps (#1411): when a foot lands, what it lands on, how hard, and the step sounds themselves. Plain data and
 // functions: only the sound reads them, the walking doesn't.
+import { RUN_MS, WADE_MS } from '#game/player';
 import type { Surface } from '#world/data';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, type Knob, NOISE, WAVE } from './kinds';
 import { BUS, type Mix, type Module, OUT, type Patch, PRIORITY, type Variation, type Wire } from './patch';
@@ -45,11 +46,13 @@ export function footLanded(before: number, now: number): boolean {
   return Math.floor((now - FIRST_FOOTFALL) / Math.PI) > Math.floor((before - FIRST_FOOTFALL) / Math.PI);
 }
 
-/** a step at this speed (m/s), running, is as hard as a step gets; walking is a little over half of it */
-const HARDEST_STEP_MS = 8;
-
-/** How hard a step lands, 0 to 1, as GAME_INPUT.IMPACT gives it: by how fast you go. */
-export const stepWeight = (speedMs: number) => Math.min(1, Math.max(0, speedMs / HARDEST_STEP_MS));
+/**
+ * How hard a step lands, 0 to 1, as GAME_INPUT.IMPACT gives it: by how fast you go, against the fastest you can go
+ * there. On land running is as hard as a step gets and walking a little over half of it; in water you wade at most
+ * 1.6 m/s, running or not, and a full wade is as hard as a wading step gets, not a fifth of a run.
+ */
+export const stepWeight = (speedMs: number, wading: boolean) =>
+  Math.min(1, Math.max(0, speedMs / (wading ? WADE_MS : RUN_MS)));
 
 /** falling faster than this (m/s) as you land is heard: a hop's landing is, stepping off a kerb isn't */
 export const LAND_FROM_MS = 2.5;
@@ -60,7 +63,7 @@ export const HARDEST_LANDING_MS = 6;
 // One family (docs/plans/audio.md, "Sound families"): a heel and its toe of pink noise in the band a phone plays, a few
 // ms of the sole's snap above 1 kHz, and what the ground adds: gravel's grains, grass brushing the shoe, water pushed
 // aside and dripping, a car's sheet metal hollow underfoot. How hard the step is comes in once, as it starts
-// (GAME_INPUT.IMPACT: a little over half walking, 1 running; a landing, how fast it fell). Shaped by the sound designer
+// (GAME_INPUT.IMPACT: a little over half walking, 1 running or wading at full pace; a landing, how fast it fell). Shaped by the sound designer
 // from first guesses; to be tuned by ear.
 
 /** A layer's level at hardness 0 and at 1. */
