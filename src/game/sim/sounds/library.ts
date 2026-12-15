@@ -133,8 +133,8 @@ const TRAKTOR: EngineVoice = {
   clatter: { hz: 2400, idle: 0.6, onLoad: 0.3 },
 };
 
-/** how many of another car's sound may play at once: other-cars.ts plays the nearest two cars */
-const OTHER_CARS_AT_ONCE = 2;
+/** how many other cars are heard at once, the nearest (other-cars.ts): an engine each, and a squeal while one slides */
+export const OTHER_CARS_HEARD = 2;
 
 /**
  * Another car's engine or squeal (#1181): the same sound as in the car you drive, on the world tier, below what you
@@ -145,7 +145,7 @@ const fromAnotherCar = <P extends Patch>(patch: P): P => ({
   ...patch,
   // one more than the cars heard: a car let go fades out on its voice while the next starts, and the oldest of a
   // sound's own is the one stopped, which could be a car still passing
-  mix: { ...patch.mix, priority: PRIORITY.WORLD, maxVoices: OTHER_CARS_AT_ONCE + 1 },
+  mix: { ...patch.mix, priority: PRIORITY.WORLD, maxVoices: OTHER_CARS_HEARD + 1 },
 });
 
 // Sounds with the same job are one family (docs/plans/audio.md, "Sound families"): one recipe, as a function, and

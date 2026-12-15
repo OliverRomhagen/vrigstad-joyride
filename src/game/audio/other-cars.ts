@@ -5,16 +5,15 @@
 // car you left are silent, as nobody drives them. It reads the cars and never writes them.
 import { type Car, CarMode } from '#game/cars';
 import { DMG_MAX } from '#game/health';
-import { otherEngineSoundFor, SOUND } from '#game/sim/sounds/library';
+import { OTHER_CARS_HEARD, otherEngineSoundFor, SOUND } from '#game/sim/sounds/library';
 import type { Surface } from '#world/data';
 import type { Rnd } from '#world/random';
-import { type EngineCar, EngineSound } from './engine-sound';
+import { ENGINE_ROLE, type EngineCar, EngineSound } from './engine-sound';
 import type { Mixer } from './mixer.svelte';
 import type { SoundPlayer } from './player';
 import { type TyreCar, TyreSound } from './tyre-sound';
 
-/** how many other cars are heard at once: an engine each, and a squeal while one slides */
-export const OTHER_CARS_HEARD = 2;
+export { OTHER_CARS_HEARD };
 /**
  * a car starts to be heard within this distance of the ears (m): at the engine's 12 m reference about 16 dB down, so
  * it comes in quietly; and is let go past the farther one, so one at the edge isn't started and stopped as it wavers
@@ -92,7 +91,7 @@ export class OtherCarsSound {
     rnd: Rnd,
   ) {
     // the key doesn't turn for a car already running, and the car you drive's engine quiets the bus under the pause
-    const hearing = { soundOf: otherEngineSoundFor, turnsKey: false, mutesOnPause: false };
+    const hearing = { soundOf: otherEngineSoundFor, role: ENGINE_ROLE.OTHER };
     // what they start is counted, for the test hook
     const counted: Pick<SoundPlayer, 'play'> = {
       play: (id, shares, at) => {
@@ -136,8 +135,11 @@ export class OtherCarsSound {
       for (const h of hearings) if (h.car && !picked.includes(h.car)) h.car = null;
       for (const car of picked) {
         if (!car || heard.includes(car)) continue;
-        const free = hearings.find(h => !h.car);
-        if (free) free.car = car;
+        for (const h of hearings)
+          if (!h.car) {
+            h.car = car;
+            break;
+          }
       }
     }
     for (const h of hearings) {

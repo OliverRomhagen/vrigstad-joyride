@@ -81,14 +81,19 @@ export type EngineCar = Pick<
   | 'h'
 >;
 
+/**
+ * Whose engine it is: the car you drive's, whose key turns and starter cranks as you get in and which quiets the
+ * engines' bus under the pause menu (only one engine should), or another car's (other-cars.ts), which does neither.
+ */
+export const ENGINE_ROLE = { OWN: 'own', OTHER: 'other' } as const;
+export type EngineRole = (typeof ENGINE_ROLE)[keyof typeof ENGINE_ROLE];
+
 /** How an engine is heard: the car you drive's, or (other-cars.ts) one that passes you. */
 export interface EngineHearing {
-  /** which sound a car's engine plays; the car you drive's own by its type when left out */
+  /** which sound a car's engine plays; its model's when left out */
   soundOf?: (car: EngineCar) => SoundId;
-  /** whether the key turns and the starter cranks as the car comes to it; true when left out */
-  turnsKey?: boolean;
-  /** whether it quiets the engines' bus under the pause menu, which only one of them should; true when left out */
-  mutesOnPause?: boolean;
+  /** whose engine it is; the car you drive's when left out */
+  role?: EngineRole;
 }
 
 export class EngineSound {
@@ -127,8 +132,7 @@ export class EngineSound {
   private readonly bus: { muted: boolean };
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
   private readonly soundOf: (car: EngineCar) => SoundId;
-  private readonly turnsKey: boolean;
-  private readonly mutesOnPause: boolean;
+  private readonly isOwn: boolean;
 
   /** For the test hook: whether its engine plays now, not fading out. */
   get isPlaying(): boolean {
@@ -141,12 +145,11 @@ export class EngineSound {
     private readonly groundAt: (x: number, z: number) => number,
     /** a clock in seconds, for the crank's length: frames come at the screen's rate, not a fixed one */
     private readonly now: () => number,
-    { soundOf = engineSoundFor, turnsKey = true, mutesOnPause = true }: EngineHearing = {},
+    { soundOf = engineSoundFor, role = ENGINE_ROLE.OWN }: EngineHearing = {},
   ) {
     this.bus = mixer.buses[BUS.ENGINE];
     this.soundOf = soundOf;
-    this.turnsKey = turnsKey;
-    this.mutesOnPause = mutesOnPause;
+    this.isOwn = role === ENGINE_ROLE.OWN;
   }
 
   /**
@@ -155,7 +158,7 @@ export class EngineSound {
    * it off, as nobody turns a key.
    */
   update(car: EngineCar | null, paused: boolean, lastLeft: EngineCar | null = null) {
-    if (this.mutesOnPause && paused !== this.wasPaused) {
+    if (this.isOwn && paused !== this.wasPaused) {
       this.bus.muted = paused;
       this.wasPaused = paused;
     }
@@ -173,7 +176,7 @@ export class EngineSound {
       this.gearbox.gear = 0;
       this.retryIn = 0;
       this.turnedAt = null;
-      this.keyAt = gotIn && running && this.turnsKey ? this.now() + KEY_TURNS_AFTER_S : null;
+      this.keyAt = gotIn && running && this.isOwn ? this.now() + KEY_TURNS_AFTER_S : null;
       this.spin.revs = 0;
       this.lastS = null;
       this.lastBoost = running?.boost ?? 0;
