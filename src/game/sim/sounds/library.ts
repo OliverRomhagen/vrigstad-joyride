@@ -1,6 +1,7 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
 import type { CarType } from '#game/sim/vehicle-spec';
+import { forest, lake, wind } from './ambience';
 import { carDoor, engineOff, engineStart } from './car-doors';
 import { engine } from './engine';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
@@ -137,6 +138,12 @@ export const SOUND = {
   FLAT_TYRE: 'flat-tyre',
   /** a car driving through water */
   WADE: 'wade',
+  /** birds and leaves where the trees are (ambience.ts) */
+  AMBIENCE_FOREST: 'ambience-forest',
+  /** the lake lapping, near it */
+  AMBIENCE_LAKE: 'ambience-lake',
+  /** the wind over open ground */
+  AMBIENCE_WIND: 'ambience-wind',
 } as const;
 /** A sound's id, as people type it. */
 export type SoundId = (typeof SOUND)[keyof typeof SOUND];
@@ -186,6 +193,10 @@ export const SOUNDS = {
   [SOUND.TURBO_LEVEL_UP_ORANGE]: turboLevelUpOrange,
   [SOUND.FLAT_TYRE]: flatTyre,
   [SOUND.WADE]: wade,
+  // the places around you, each as loud as how much of it there is (ambience.ts)
+  [SOUND.AMBIENCE_FOREST]: forest,
+  [SOUND.AMBIENCE_LAKE]: lake,
+  [SOUND.AMBIENCE_WIND]: wind,
 } as const satisfies Record<SoundId, Patch>;
 
 /** Each impact's sound. */

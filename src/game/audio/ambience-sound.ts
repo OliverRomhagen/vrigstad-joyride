@@ -1,0 +1,86 @@
+// The village's ambient sound (#131): birds and leaves where the trees are, the lake lapping near it, the wind over open
+// ground. Each is a bed that plays while its place is around you, as loud as how much of it there is, and fades out as
+// you leave. Heard from where the camera is, as every sound is; it reads the world and the clock and never writes them.
+import { type AmbienceShares, ambienceShares } from '#game/sim/sounds/ambience';
+import { GAME_INPUT } from '#game/sim/sounds/kinds';
+import { SOUND, type SoundId } from '#game/sim/sounds/library';
+import type { Around, Surroundings } from '#world/surroundings';
+import type { PlayingSound, SoundPlayer } from './player';
+import type { InputShares } from './voice';
+
+/** frames to wait before asking again for a bed the player wouldn't start (sound off, the voices full) */
+const RETRY_FRAMES = 30;
+/** what is around you is asked about this often (frames): a place doesn't change within a few metres */
+const LOOK_EVERY_FRAMES = 15;
+/** a bed starts once this much of its place is around you, and stops under that much: apart, so it doesn't flicker */
+const START_PRESENCE = 0.04;
+const STOP_PRESENCE = 0.015;
+
+/** The moment as the beds hear it: the day's clock and the wind. */
+export interface AmbienceClock {
+  /** the hour on the day's clock, and how far through the night's skip (day-cycle.ts) */
+  readonly hour: number;
+  readonly night: number;
+  /** the wind's speed (m/s), as the clouds drift on it */
+  readonly windMps: number;
+}
+
+interface Bed {
+  readonly id: SoundId;
+  readonly shares: InputShares;
+  voice: PlayingSound | null;
+  retryIn: number;
+}
+
+export class AmbienceSound {
+  private readonly around: Around = { water: 0, trees: 0, built: 0 };
+  private readonly shares: AmbienceShares = { forest: {}, lake: {}, wind: {} };
+  private readonly beds: Bed[];
+  private lookIn = 0;
+
+  constructor(
+    private readonly player: Pick<SoundPlayer, 'play'>,
+    private readonly surroundings: Pick<Surroundings, 'around'>,
+    private readonly clock: () => AmbienceClock,
+  ) {
+    const bed = (id: SoundId, shares: InputShares): Bed => ({ id, shares, voice: null, retryIn: 0 });
+    this.beds = [
+      bed(SOUND.AMBIENCE_FOREST, this.shares.forest),
+      bed(SOUND.AMBIENCE_LAKE, this.shares.lake),
+      bed(SOUND.AMBIENCE_WIND, this.shares.wind),
+    ];
+  }
+
+  /** For the test hook: what is around the ears, and the beds playing. */
+  get state(): { around: Readonly<Around>; playing: SoundId[] } {
+    return { around: { ...this.around }, playing: this.beds.flatMap(b => (b.voice ? [b.id] : [])) };
+  }
+
+  /** Once a frame, from where the ears are (x, z). */
+  update(x: number, z: number) {
+    const { around } = this;
+    if (--this.lookIn <= 0) {
+      this.lookIn = LOOK_EVERY_FRAMES;
+      this.surroundings.around(x, z, around);
+    }
+    const { hour, night, windMps } = this.clock();
+    ambienceShares({ around, hour, night, windMps }, this.shares);
+    for (const bed of this.beds) this.follow(bed);
+  }
+
+  private follow(bed: Bed) {
+    const presence = bed.shares[GAME_INPUT.PRESENCE] ?? 0;
+    if (bed.voice?.isEnding) bed.voice = null; // taken for a sound that matters more, or cut with the sound off
+    if (presence < (bed.voice ? STOP_PRESENCE : START_PRESENCE)) {
+      bed.voice?.stop();
+      bed.voice = null;
+      bed.retryIn = 0;
+      return;
+    }
+    if (bed.voice) bed.voice.setInputs(bed.shares);
+    else if (--bed.retryIn <= 0) {
+      bed.voice = this.player.play(bed.id, bed.shares);
+      if (!bed.voice) bed.retryIn = RETRY_FRAMES;
+    }
+  }
+}

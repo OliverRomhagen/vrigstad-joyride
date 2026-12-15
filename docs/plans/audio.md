@@ -328,7 +328,7 @@ The families proposed for the game. Only the first exists; the rest are a starti
 | Vehicles | The one engine patch; doors and horn share a metal-body ring |
 | Impacts (crash, paintball, props) | A noise burst and a thump; length and low end grow with mass |
 | Living things (voices, cats) | The vowel-filter source, used by nothing else |
-| Places | Soft noise beds with no hard attacks |
+| Places | Soft noise beds with no hard attacks, flat, on the ambience bus, as loud as how much of the place is around you (`src/world/surroundings.ts`). Built: `ambience-forest` (birds, busiest at dawn, and leaves), `ambience-lake` (lapping), `ambience-wind` (over open ground, sheltered by houses and trees) in `src/game/sim/sounds/ambience.ts` |
 
 ## Making a sound
 
