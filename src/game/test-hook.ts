@@ -331,7 +331,7 @@ export function installTestHook(g: TestHookDeps) {
         wheelbase: (game.pcar || displayCar)?.T.handling.wheelbaseM ?? 0,
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
-        bike: ((b) => b && { x: b.x, z: b.z })(cars.find(c => c.type === 'crosser' && c.mode === CarMode.PARKED)), // the motocross bike parked by Torget (#299), null once ridden off
+        bike: (b => b && { x: b.x, z: b.z })(cars.find(c => c.type === 'crosser' && c.mode === CarMode.PARKED)), // the motocross bike parked by Torget (#299), null once ridden off
         forSale: cars.filter(c => c.saleKr).map(c => ({ x: c.x, z: c.z, h: c.h, kr: c.saleKr })), // Skroten's lot
         traffic: cars.filter(c => c.mode === CarMode.AI).map(c => ({ type: c.type, vehicle: vehicleVisuals.state(c) })),
         clouds: skyDome.state(),
