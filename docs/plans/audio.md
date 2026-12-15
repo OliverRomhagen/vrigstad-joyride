@@ -194,11 +194,15 @@ other cars get a one-oscillator variant. Each frame the game only writes a handf
 
 **As built** (`src/game/sim/sounds/engine.ts`, `revs.ts`, `src/game/audio/engine-sound.ts`): the recipe is the one
 tuned in the studio's prototype, which went further than the sketch above (chopped combustion noise, an exhaust pipe,
-a crackle on lift-off), and its tone is no longer sawtooth waves, which sounded like a synthesizer: each firing is one
-short bang, and fixed resonances for the exhaust and the block ring with it, and each car type's engine is that recipe with its own idle and top pitch,
-roughness and brightness. The revs come from three gears with a margin before a change down, and the throttle alone
-lifts them a little at a standstill. Only the car you drive sounds, from where it is ("Space", below); the other
-cars' engines are still to come. One
+at first a crackle on lift-off, removed after a playtest heard it as digital distortion), and its tone is no longer
+sawtooth waves, which sounded like a synthesizer: each firing is one short bang (a triangle's corner raised to the
+eighth power), and resonances for the exhaust, the block and the rasp ring with it. Each car **model** has its own
+voice from research on its real engine (#1415): idle and top pitch, roughness and brightness, and its cylinder count,
+a firing pattern a cam turn (a cross-plane V8's banks), its own pipe, block and rasp bands, and a diesel's knock where
+it has one. Each firing varies a little in loudness and timing at random, as no real engine fires twice alike. The
+revs come from three gears with a margin before a change down, and the throttle alone lifts them a little at a
+standstill. The car you drive sounds from where it is ("Space", below); the nearest other cars play a darker, quieter
+copy of their own engine (#1181). One
 engine is 75 Web Audio nodes and took about 3 % of one core of a 2020s laptop, rendered offline.
 
 This is not how big games do it: they play recordings of real engines, sliced and matched to the revs. Synthesis suits

@@ -484,8 +484,8 @@ function patternWave(ctx: BaseAudioContext, levels: readonly number[]): Periodic
   let wave = made.get(key);
   if (!wave) {
     const { real, imag } = patternHarmonics(levels);
-    // not normalised: patternHarmonics already swings it as a sawtooth does, and Web Audio's normalising would lift a
-    // gentle pattern to the same depth as a lumpy one
+    // not normalised: patternHarmonics already swings it −1 to 1 as a sawtooth does, and Web Audio's normalising would
+    // rescale it by the wave's peak, which differs from shape to shape
     wave = ctx.createPeriodicWave(real, imag, { disableNormalization: true });
     made.set(key, wave);
   }
