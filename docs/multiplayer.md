@@ -1,8 +1,8 @@
 # Multiplayer: a first design to argue with
 
 **Status: draft for discussion. One decision is made: a room has a host (#732).** The rest is the baseline for #1:
-what the code allows today, the direction proposed, and the questions still open. The two-tab prototype was built
-before that decision, without a host; "Trying the two-tab prototype" says what changes. Claims about outside services
+what the code allows today, the direction proposed, and the questions still open. The two-tab prototype was first
+built without a host and then rebuilt on one (#734); "Trying the two-tab prototype" says what it does. Claims about outside services
 and libraries are marked *(unverified)* where nobody has checked them against current documentation.
 
 Mock screens of what a player might see are in [multiplayer-mock.html](multiplayer-mock.html) (open it in a browser).
@@ -387,24 +387,18 @@ of `key: value`; the hello's world hash covers them.
 
 ## Trying the two-tab prototype
 
-A prototype behind the lab flag, built before the host was decided: every window settles the room's clock and its
-cars alone. It is rebuilt on the host model in #734. Its review found where that breaks, which is why the room has
-a host:
+A prototype behind the lab flag, first built with no host: every window settled a shared clock and its cars alone.
+Its review found where that breaks (three players who joined about together could each follow a different clock,
+in a circle; any peer could move or sell any car nobody drove), which is why the room has a host. It is rebuilt on
+the host model (#734). What is still rough:
 
-- **The room's clock** below doesn't settle with three players who join about together: each can follow a
-  different one, in a circle. The host model has no shared clock.
-- **Cars.** A peer can move any car nobody drives, every frame, or say it was sold: a word about where a car was
-  left isn't checked against who drove it. A claim on a car can't start before the window first heard the claimant,
-  nor more than 5 s ahead of the room's clock, so a player who was in the room first keeps the car they drive. A push or damage to a standing car shows in one window only. A dropped driver's car is stamped by
-  every window where it last saw it, and those places differ.
-- **A computer whose clock is more than a minute off** follows no one's clock, and keeps its own. If it runs ahead,
-  the others drop its car snapshots, whose times are too far ahead, and see that player on foot.
+- **A push or damage to a standing car** shows in one window only: the host doesn't yet send where a crash moved
+  a car nobody drives (#1306).
 - **Crashes** use the speed a peer reports, up to 150 m/s.
 - **The world** isn't checked beyond the build, so `?vehicle=` gives different cars under the same ids.
-- **Message volume** grows with the cube of the room's size: every pong goes to the whole room, and every new peer
-  makes every player send every car's place to everyone.
-- Ping times taken as told (the room's clock below bounds what they can do), unchecked booleans, codes that never
-  expire, no rate limit, and `Object.assign` copying a peer's snapshot as it came.
+- **The host is a player's browser.** It can't be stopped from cheating; a room is for friends (#1).
+- Unchecked booleans are fixed; codes that never expire, no rate limit, and `Object.assign` copying a peer's
+  snapshot as it came are not.
 
 Open the game in **two windows side by side** (a tab in the background stops its frames) with `?lab=multiplayer`;
 add `&room=<name>` for a room of your own. Each window shows the other's player in a blue shirt on foot, and the car
@@ -423,24 +417,20 @@ What it is, in `src/game/net/`, in the layers described above:
   name and loads the one picked with `import()`.
 - `webrtc-transport.ts`: the `webrtc` connector (see below), and `invite-panel.ts`, which mounts the panel for its codes (`src/game/ui/InvitePanel.svelte`) over the steps of the swap in `invite-swap.svelte.ts`.
 - `loopback.ts`: the `loopback` connector, a room in memory with lag, jitter and loss on a clock the test moves.
-- `session.ts`: sends this player's snapshots, checks and draws the others', keeps the shared cars and the
-  room's clock. It never
-  touches the page, so the unit tests run two or three sessions over a bad loopback room.
+- `session.ts`: sends this player's snapshots, checks and draws the others', keeps the shared cars, and works out
+  who hosts. It never touches the page, so the unit tests run two or three sessions over a bad loopback room.
 - `snapshots.ts` (drawing in the past), `shared-cars.ts`, and the other players' meshes in
   `src/game/render/remote-players.ts`.
 
 The message hooks (`net.use`) and the capabilities are not built yet.
 
-**The room's clock.** Two computers' clocks can be seconds apart. Every player asks the others the time once a
-second and follows the clock of the player who has had the game open longest. Each says how long that is, not
-when they started by their own clock, which could put a latecomer first; two who started about together, and could
-each count themselves first, say whose clock they follow, and the higher id gives way. When that player leaves, the next one carries
-the room's time on as it was. The keeper isn't lying about its own player or car, as the others can: it moves
-everyone's time. How long a player says they have been in the room is their word, so any player can claim to be
-the oldest and keep the clock. A window follows no clock more than 60 s from its own, and passes over a keeper who
-tries: honest clocks are seconds apart, so a keeper can nudge the room's time by up to a minute, but never push one
-window's time out of the ten minutes the others' snapshots are checked against. Every time in a message is on that clock; when a player's reading of it jumps (two
-rooms meet), the times they kept move with it.
+**The host.** Every window starts as the host of a room of one. When two hosts meet, the one more players follow
+keeps the place, and between two players alone, the lower id; each works it out from what the others say (every
+message names whose word its sender follows), so the two agree. The one who gives way tells the new host where it
+left cars, which the host takes for any car it has no word of its own about. When the host leaves, each guest hosts
+again, and they meet as above: the room carries on, with every car where it last stood. There is no shared clock:
+each window times a sender's snapshots against its own `performance.now()`, by the shortest delay seen from them in
+the last 3 s.
 
 ### Across two computers: the `webrtc` connector
 
@@ -526,10 +516,9 @@ permissions only, as it can call anything the sign-in allows. Deploys go through
 **What it costs.** Cloudflare bills a room by the messages that come into it (20 count as one request), and by the
 time it is open (at 128 MB); passing messages on is free, and their size costs nothing. So what keeps the relay
 cheap is **one message per player per tick**: everything a player sends (their snapshot, the cars, the world a host
-simulates later) goes in it, never one message per thing. Today a player sends 15 snapshots and a ping a second, and
-answers every other player's ping, though only the clock keeper's answer is used: about 19 messages a second in a
-room of 4, 31 in a room of 16. Answering only as the keeper would make it 16 at any size. At about 20 a second per
-player:
+simulates later) goes in it, never one message per thing. Today a player sends 15 snapshots a second, and a word
+about cars only when one changes hands: about 15 messages a second, whatever the room's size. At about 20 a second
+per player:
 
 | | Free plan | Paid plan ($5 a month) |
 |---|---|---|
@@ -550,11 +539,16 @@ Cars are the same car in every window:
 - **Driving.** A snapshot names the car its player drives. The other windows move their own car with that id
   (mode `remote`): you crash into it, traffic stops behind it, it is on the minimap, and E doesn't offer it. The
   driver's window decides its damage.
-- **Getting out.** The driver's window says once where it left the car, or that the car is gone (sold at Skroten).
-  Every window keeps the newest word on each car and passes it all on when someone joins.
-- **Two players, one car.** The one who got in first keeps it (the player id settles a tie); the other is put back
-  on their feet with "Someone else got in first." A player back from a background tab claims their car anew, so
-  one who got into it meanwhile keeps it.
+- **Getting in.** A guest gets in at once and asks the host (`enter`). The host keeps the one table of who drives
+  which car, and sends it whenever it changes, naming the last request of each guest it has settled. A guest whose
+  car the table gives to another is put back on their feet, through the `exit` command, with "Someone else got in
+  first."; a guest reads the table that way only once it names their last request. The host refuses a car further
+  than 25 m from where it has it, or from where the guest last was.
+- **Getting out.** A guest tells the host where they left the car, or that it is gone (sold at Skroten); the host
+  takes it only from the player its table says drove it, and passes it on. A player who joins gets the host's
+  whole table and every car's place.
+- **Back from the background.** A host that dropped a silent guest freed their car; when the guest is back, they
+  ask for it again, and lose it if someone got in meanwhile.
 - **A limit.** A window makes at most 200 cars for the others' ids, so a peer that sends new ones without end
   can't fill the village.
 

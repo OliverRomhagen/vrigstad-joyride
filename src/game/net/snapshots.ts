@@ -14,14 +14,13 @@ export interface CarLook {
 /** The car a player drives: which one it is, and enough for a client that has never seen it to make it. */
 export interface CarRef {
   id: string; // the same on every client (shared-cars.ts)
-  since: number; // ms: when the player got in, which settles two players taking one car
   dmg: number; // the driver's client decides the damage of the car they drive
   look: CarLook;
 }
 
 /** One player at one moment: on foot, or the car they drive when `car` is set. */
 export interface Snapshot {
-  t: number; // ms, on the clock the peers share
+  t: number; // ms, on the sender's own clock: each receiver times a sender's snapshots against its own (session.ts)
   x: number;
   z: number;
   h: number; // rad, 0 is north: where the player, or the car's nose, points
@@ -37,6 +36,8 @@ export const SEND_HZ = 15;
 export const INTERP_DELAY_MS = 120; // remote players are drawn this far in the past: about two snapshots, so there is one on each side
 export const COAST_MS = 250; // when snapshots stop, keep moving at the last speed this long, then stand still
 const KEEP = 8; // snapshots kept per player: half a second
+// a gap this long between two snapshots is a sender whose page was suspended: they are not blended across it
+const GAP_MS = 500;
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const sameCar = (a: CarRef | null, b: CarRef | null) => a?.id === b?.id;
@@ -75,7 +76,8 @@ export class SnapshotBuffer {
       out.z -= Math.cos(a.vh) * a.v * s;
       return true;
     }
-    if (!sameCar(a.car, b.car)) return true; // got in or out between the two: no blend between a walk and a car
+    // got in or out between the two: no blend between a walk and a car; nor across a page that was suspended
+    if (!sameCar(a.car, b.car) || b.t - a.t > GAP_MS) return true;
     const k = (t - a.t) / (b.t - a.t);
     out.x = lerp(a.x, b.x, k);
     out.z = lerp(a.z, b.z, k);

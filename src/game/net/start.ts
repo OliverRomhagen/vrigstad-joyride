@@ -57,7 +57,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   // game stopped, or the others would coast the player on past where they stand, and pull them back at each snapshot
   let still = false;
   const session = new Session({
-    clock: Date.now,
+    clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
     remotes: new RemotePlayers(g.remotes),
     local: () => {
