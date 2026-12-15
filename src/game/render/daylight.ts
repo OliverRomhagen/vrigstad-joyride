@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { LEGACY_LIGHT, srgb } from '../../world/three-legacy';
-import type { Sky } from '../day-cycle';
+import type { Sky } from '#game/day-cycle';
+import { LEGACY_LIGHT, srgb } from '#world/three-legacy';
 
 const SUN_I = 0.95,
   HEMI_I = 0.62; // midday intensities in r128 units, which the scene was tuned with

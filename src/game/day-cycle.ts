@@ -1,8 +1,8 @@
 // Time of day (#99). The clock runs from dawn to dusk and then skips the night: over a few seconds the light blends from
 // dusk into the next dawn, dimming a little halfway, so the game never gets dark enough to need headlights.
 // Plain data and functions: src/game/render/daylight.ts turns a Sky into lights and sky colours.
-import { clamp } from '../world/math';
-import { type SunPosition, sunAt } from '../world/sun';
+import { clamp } from '#world/math';
+import { type SunPosition, sunAt } from '#world/sun';
 import { arg, choice, command, described, either, group, num, optional } from './command-args';
 import type { Commands } from './commands';
 
@@ -33,6 +33,12 @@ export interface Sky {
   light: number; // ambient and sky brightness, 1 at midday
 }
 
+/** `?cycle=`: `off` holds the clock at the hour the day starts at. */
+export const CycleSetting = { OFF: 'off' } as const;
+
+/** `?sunrays=`: `off` leaves out the sunlight streaks and the sun disc (render/sun-streaks.ts), for comparing with them on. */
+export const SunraysSetting = { OFF: 'off' } as const;
+
 export function makeClock(hour = START_H): DayClock {
   return { hour: clamp(Number.isFinite(hour) ? hour : START_H, DAWN_H, DUSK_H), night: 0 };
 }
@@ -49,7 +55,10 @@ export function makePace(running = true): DayPace {
   return { running, speed: 1 };
 }
 
-/** One frame of the clock at its pace. Returns whether the time moved, so the light is only worked out when it did. */
+/**
+ * One fixed step of the game's rules (dt s) at the clock's pace, so it stands still while paused and keeps time with the
+ * rules. Returns whether the time moved, so the light is only worked out when it did.
+ */
 export function stepClock(c: DayClock, pace: DayPace, dt: number): boolean {
   if (!pace.running) return false;
   tickClock(c, dt * pace.speed);
@@ -141,6 +150,31 @@ export function skyAt(c: DayClock, out: Sky): Sky {
   return out;
 }
 
+const DAY_H = 24; // hours in a whole day
+/** The hour it is, 0 to 24, through the night too: the skip runs the hours from dusk to the next dawn, while `c.hour` stays at dusk. */
+export function hourOf(c: DayClock): number {
+  if (c.night <= 0) return c.hour;
+  return (DUSK_H + Math.min(1, c.night) * (DAY_H - DUSK_H + DAWN_H)) % DAY_H;
+}
+
+const twoDigits = (n: number) => String(n).padStart(2, '0');
+const DAY_MIN = DAY_H * 60;
+const ROUNDING = 1e-6; // a sum of small steps can land a hair short of a whole hour or minute
+/** An hour as the clock shows it, 24-hour HH:MM: 5.5 → '05:30'. The minute it is, not the nearest: 18:59:59 isn't dusk yet. */
+export function clockText(hour: number): string {
+  const mins = Math.floor(hour * 60 + ROUNDING) % DAY_MIN;
+  return `${twoDigits(Math.floor(mins / 60))}:${twoDigits(mins % 60)}`;
+}
+
+/**
+ * The time the HUD shows, in whole minutes since midnight: to the minute by day, but whole hours in the night skip, whose minutes would
+ * flicker by 60 a second. A number, so the HUD can ask every frame and only write the text (clockText) when it changes.
+ */
+export function hudMinute(c: DayClock): number {
+  const hour = hourOf(c);
+  return (c.night > 0 ? Math.floor(hour + ROUNDING) * 60 : Math.floor(hour * 60 + ROUNDING)) % DAY_MIN;
+}
+
 // ---------- the dev console's `time` (#575) ----------
 const NOON_H = 12;
 const NIGHT_MID = 0.5; // halfway through the skip, where the light is dimmest
@@ -155,8 +189,8 @@ const MOMENT_AT: Readonly<Record<Moment, { hour: number; night: number }>> = {
   [MOMENTS.NIGHT]: { hour: DUSK_H, night: NIGHT_MID },
 };
 
-/** An hour inside the day, as 16.5, 16,5 or 16:30. */
-function clockTime<N extends string>(name: N) {
+/** An hour inside the day, as 16.5, 16,5 or 16:30: the console's `time`, and `url time=`. */
+export function clockTime<N extends string>(name: N) {
   const hour = num(name, { min: DAWN_H, max: DUSK_H }); // for its parsing and its range error
   return arg(name, w => {
     const clock = /^(\d{1,2}):([0-5]\d)$/.exec(w);
@@ -164,13 +198,8 @@ function clockTime<N extends string>(name: N) {
   });
 }
 
-const twoDigits = (n: number) => String(n).padStart(2, '0');
 function clockLine(c: DayClock, pace: DayPace): string {
-  const mins = Math.floor(c.hour * 60 + 1e-6); // the minute it is, not the nearest: 18:59:59 isn't dusk yet
-  const at =
-    c.night > 0
-      ? `night, ${Math.round(c.night * 100)}% through`
-      : `${twoDigits(Math.floor(mins / 60))}:${twoDigits(mins % 60)}`;
+  const at = c.night > 0 ? `night, ${Math.round(c.night * 100)}% through` : clockText(c.hour);
   // the speed shows while held too, so `time speed 20` on a held clock says it was taken
   return `Time: ${at}, ${pace.running ? 'running' : 'held'} at ${pace.speed}×.`;
 }
@@ -194,7 +223,7 @@ export function registerDayCommands(
     'time',
     group({
       help: 'show or set the time of day, hold the clock, or speed it up',
-      details: `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle.`,
+      details: `The night is a ${NIGHT_S} s skip from dusk to dawn: night jumps to its middle. The clock runs on the game's time, which stands still while paused and falls behind below 15 fps.`,
       examples: ['time', 'time 16:30', 'time dusk', 'time hold', 'time speed 20'],
       args: [
         optional(

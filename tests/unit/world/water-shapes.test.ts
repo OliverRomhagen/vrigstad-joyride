@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BuildingKind, RoadClass, WaterwayKind } from '../../../src/world/data';
-import { Heightfield } from '../../../src/world/heightfield';
-import { courseLevels, RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M, WaterBodies } from '../../../src/world/water-shapes';
+import { BuildingKind, RoadClass, WaterwayKind } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { courseLevels, RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M, WaterBodies } from '#world/water-shapes';
 import { makeValley, square } from './fixture';
 
 // a river along z = 0 from west to east, downhill, as OSM draws it

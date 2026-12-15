@@ -1,10 +1,10 @@
 // Which street each house belongs to, which side of it the house is on, and where its driveway meets the street
 // (#305). Pure: no three.js. The wheelie bins, mailboxes and street cabinets hang off this.
 
-import { HOUSE_MIN_M2 } from '../buildings';
-import { BuildingKind, ROAD_WIDTH_M, RoadClass, RoadUse, type WorldData } from '../data';
-import { polygonArea, segmentDistance, segmentParam, vertexCentre } from '../polygon';
-import type { RoadLine } from '../roads';
+import { HOUSE_MIN_M2 } from '#world/buildings';
+import { BuildingKind, ROAD_WIDTH_M, RoadClass, RoadUse, type WorldData } from '#world/data';
+import { polygonArea, segmentDistance, segmentParam, vertexCentre } from '#world/polygon';
+import type { RoadLine } from '#world/roads';
 import type { FurnitureInput } from './placer';
 
 /**
@@ -34,6 +34,8 @@ export interface HouseFront {
   alongM: number;
   /** `alongM` is where a mapped driveway meets the street, rather than opposite the house's middle */
   atDriveway: boolean;
+  /** that driveway's road index, when `atDriveway` */
+  drivewayRi?: number;
 }
 
 /** The point on a road nearest a given point: how far along the road (m), how far from it (m), and which side. */
@@ -41,11 +43,14 @@ interface StreetMatch {
   s: number;
   d: number;
   side: -1 | 1;
+  /** that nearest point itself (x east, z south) */
+  x: number;
+  z: number;
 }
 
 /** The point on road `p` nearest (x, z) (x east, z south). */
-function project(p: readonly (readonly [number, number])[], x: number, z: number): StreetMatch {
-  let best: StreetMatch = { s: 0, d: Infinity, side: 1 };
+export function project(p: readonly (readonly [number, number])[], x: number, z: number): StreetMatch {
+  let best: StreetMatch = { s: 0, d: Infinity, side: 1, x: 0, z: 0 };
   let along = 0;
   for (let i = 1; i < p.length; i++) {
     const [ax, az] = p[i - 1];
@@ -54,7 +59,8 @@ function project(p: readonly (readonly [number, number])[], x: number, z: number
     const d = segmentDistance(x, z, ax, az, bx, bz);
     if (d < best.d) {
       const cross = (bx - ax) * (z - az) - (bz - az) * (x - ax); // > 0: right of the road's direction
-      best = { s: along + segmentParam(x, z, ax, az, bx, bz) * len, d, side: cross > 0 ? 1 : -1 };
+      const t = segmentParam(x, z, ax, az, bx, bz);
+      best = { s: along + t * len, d, side: cross > 0 ? 1 : -1, x: ax + t * (bx - ax), z: az + t * (bz - az) };
     }
     along += len;
   }
@@ -62,7 +68,7 @@ function project(p: readonly (readonly [number, number])[], x: number, z: number
 }
 
 /** The nearest eligible street within HOUSE_REACH_M of (x, z): class STREET or bigger, not a sidewalk. */
-function nearestStreet(
+export function nearestHouseStreet(
   data: WorldData,
   roads: FurnitureInput['roads'],
   eligible: (ri: number) => boolean,
@@ -121,13 +127,14 @@ export function houseFronts(
   roads: FurnitureInput['roads'],
   eligible: (ri: number) => boolean,
 ): HouseFront[] {
-  const driveways = roads.lines.flatMap((l, ri) => (data.r[ri].s === RoadUse.DRIVEWAY && l.p.length > 1 ? [l] : []));
+  const drivewayRis = roads.lines.flatMap((l, ri) => (data.r[ri].s === RoadUse.DRIVEWAY && l.p.length > 1 ? [ri] : []));
+  const driveways = drivewayRis.map(ri => roads.lines[ri]);
   const found: { front: HouseFront; driveway: DrivewayMatch | null }[] = [];
   for (const b of data.b) {
     const area = polygonArea(b.p);
     if (b.k !== BuildingKind.OTHER || area < HOUSE_MIN_M2 || area > OWN_HOME_MAX_M2) continue;
     const { x, z } = vertexCentre(b.p);
-    const street = nearestStreet(data, roads, eligible, x, z);
+    const street = nearestHouseStreet(data, roads, eligible, x, z);
     if (!street) continue;
     const front: HouseFront = {
       key: `h${Math.round(x * 10)}.${Math.round(z * 10)}`,
@@ -146,6 +153,8 @@ export function houseFronts(
   for (const { driveway: m } of found)
     if (m && m.toHouseM < (nearestM.get(m.di) ?? Infinity)) nearestM.set(m.di, m.toHouseM);
   return found.map(({ front, driveway: m }) =>
-    m && nearestM.get(m.di) === m.toHouseM ? { ...front, alongM: m.alongM, atDriveway: true } : front,
+    m && nearestM.get(m.di) === m.toHouseM
+      ? { ...front, alongM: m.alongM, atDriveway: true, drivewayRi: drivewayRis[m.di] }
+      : front,
   );
 }

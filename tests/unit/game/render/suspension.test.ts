@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type BodyForces, restingBody, stepBody } from '../../../../src/game/render/suspension';
-import { type CarType, VEHICLE_SPECS } from '../../../../src/game/sim/vehicle-spec';
+import { type BodyForces, restingBody, stepBody } from '#game/render/suspension';
+import { type CarType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const run = (forces: BodyForces, seconds: number, type: CarType = 'volvo', dt = 1 / 60) => {
   const state = restingBody(),

@@ -1,8 +1,8 @@
-import '../three-legacy';
+import '#world/three-legacy';
 import * as THREE from 'three';
-import { mitreAt } from '../polyline';
-import type { Point } from '../roads';
-import type { WaterBodies } from '../water-shapes';
+import { mitreAt } from '#world/polyline';
+import type { Point } from '#world/roads';
+import type { WaterBodies } from '#world/water-shapes';
 
 export interface WaterSurfaceOptions {
   lakeMaterial: THREE.Material;

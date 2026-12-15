@@ -1,6 +1,6 @@
 // Låt det regna (#76): an easter egg, L throws RAIN_KR in the air as banknotes, and walkers nearby stop and stare.
 // The big trisslott win rains them too. The notes themselves are src/game/render/banknotes.ts; no three.js or DOM here.
-import type { PointXZ } from '../world/buildings';
+import type { PointXZ } from '#world/buildings';
 import { fmtKr, pay, RAIN_KR, type Wallet } from './economy';
 import type { GameState } from './state';
 

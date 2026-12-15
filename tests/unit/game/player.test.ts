@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CarMode } from '../../../src/game/cars';
+import { CarMode } from '#game/cars';
 import {
   type CarHold,
   type CarToStandOn,
@@ -14,9 +14,9 @@ import {
   stepOut,
   tooFastToGetOut,
   walk,
-} from '../../../src/game/player';
-import { specFor } from '../../../src/game/sim/vehicle-spec';
-import type { WorldBounds } from '../../../src/world/data';
+} from '#game/player';
+import { specFor } from '#game/sim/vehicle-spec';
+import type { WorldBounds } from '#world/data';
 
 const you = (x = 0, z = 0): PlayerState => ({ x, z, y: 0, vy: 0, floor: 0, h: 0, speed: 0, phase: 0 });
 const car = (x: number, z: number, mode: CarMode = CarMode.PARKED, h = 0, v = 0) => ({ x, z, h, v, mode });
@@ -50,14 +50,85 @@ describe('player', () => {
     expect(tooFastToGetOut({ v: -3.1 })).toBe(true);
   });
 
+  const open = () => false,
+    dry = () => false;
+  // a thin wall along x = at, that pushes you back to the side of it you are on
+  const wall = (at: number) => (o: { x: number }, r: number) => {
+    if (Math.abs(o.x - at) >= r) return false;
+    o.x = o.x < at ? at - r : at + r;
+    return true;
+  };
+
   it('steps out 2 m to the car’s left, facing its way', () => {
     const p = you();
-    stepOut(p, car(10, 10, CarMode.PLAYER, 0)); // facing north: left is west
-    expect(p).toMatchObject({ x: 8, z: 10, h: 0 });
-    stepOut(p, car(10, 10, CarMode.PLAYER, Math.PI / 2)); // facing east: left is north
+    stepOut(p, car(10, 10, CarMode.PLAYER, 0), open, dry); // facing north: left is west
+    expect(p.x).toBeCloseTo(8);
+    expect(p.z).toBeCloseTo(10);
+    expect(p.h).toBe(0);
+    stepOut(p, car(10, 10, CarMode.PLAYER, Math.PI / 2), open, dry); // facing east: left is north
     expect(p.x).toBeCloseTo(10);
     expect(p.z).toBeCloseTo(8);
     expect(p.h).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('steps out on the right when a wall is close on the left, and never through it', () => {
+    const p = you();
+    for (const at of [8.2, 8.5, 9]) {
+      stepOut(p, car(10, 10, CarMode.PLAYER, 0), wall(at), dry);
+      expect(p.x).toBeCloseTo(12);
+    }
+  });
+
+  it('stays between two walls, on the side with the more room', () => {
+    const p = you(),
+      left = wall(8.5),
+      right = wall(11);
+    stepOut(
+      p,
+      car(10, 10, CarMode.PLAYER, 0),
+      (o, r) => {
+        left(o, r);
+        right(o, r);
+      },
+      dry,
+    );
+    expect(p.x).toBeCloseTo(9);
+  });
+
+  it('keeps to the left between two walls that leave the same room', () => {
+    const p = you(),
+      left = wall(8.5),
+      right = wall(11.51);
+    stepOut(
+      p,
+      car(10, 10, CarMode.PLAYER, 0),
+      (o, r) => {
+        left(o, r);
+        right(o, r);
+      },
+      dry,
+    );
+    expect(p.x).toBeCloseTo(9);
+  });
+
+  it('steps out on the right when the left is water, and on the left when both are', () => {
+    const p = you();
+    stepOut(p, car(10, 10, CarMode.PLAYER, 0), open, x => x < 9); // a lake west of x = 9
+    expect(p.x).toBeCloseTo(12);
+    stepOut(p, car(10, 10, CarMode.PLAYER, 0), open, () => true);
+    expect(p.x).toBeCloseTo(8);
+  });
+
+  it('takes a short step out on dry ground over a long one into water', () => {
+    const p = you();
+    stepOut(p, car(10, 10, CarMode.PLAYER, 0), wall(8.9), x => x > 11); // a wall close on the left, a lake on the right
+    expect(p.x).toBeCloseTo(8.9 + 0.5);
+  });
+
+  it('stays in the water on the left rather than squeeze out against a wall close on the right', () => {
+    const p = you();
+    stepOut(p, car(10, 10, CarMode.PLAYER, 0), wall(10.6), x => x < 9);
+    expect(p.x).toBeCloseTo(8);
   });
 
   it('walks at 4.6 m/s the way the camera faces, runs at 8 and wades at 1.6', () => {

@@ -16,3 +16,20 @@ export const col = (c: THREE.ColorRepresentation) => new THREE.Color(c).convertS
  * output conversion, and colours for the page's CSS. Everything else takes col() (tools/biome/no-unconverted-colour.grit).
  */
 export const srgb = (c: THREE.ColorRepresentation) => new THREE.Color(c);
+
+/**
+ * Colours converted by col() once each, by the sRGB colour as written: for code that asks for the same few every frame,
+ * such as the crowd's clothes or the colour of a shot. A colour it gives is shared, so it's read, never changed.
+ */
+export class ColourCache {
+  private readonly byHex = new Map<string, THREE.Color>();
+
+  get(hex: string): THREE.Color {
+    let c = this.byHex.get(hex);
+    if (!c) {
+      c = col(hex);
+      this.byHex.set(hex, c);
+    }
+    return c;
+  }
+}

@@ -9,12 +9,15 @@ import { isPaintedPanel } from './vehicle-registry';
  * little metalness and a low roughness give the sheen, from the sun's highlight (as #450 found). */
 export const METALLIC_FINISH = { metalness: 0.35, roughness: 0.32 } as const;
 
-const FLAKE_CELLS_PER_M = 90; // flakes about 1 cm across: under a pixel or two at the chase camera, so they glint rather than tile
-const FLAKE_TILT = 0.6; // how far a flake turns from the panel's own normal: enough that some face the sun from any view
-const GLINT_SHARPNESS = 600.0; // a flake is a tiny mirror: only one turned almost exactly between sun and eye lights up
-const GLINT_STRENGTH = 0.2; // how bright a glint is, times the sun's colour
-const GLINT_TINT = 0.9; // how far a glint takes the paint's hue: 0 is white, 1 the paint's own colour at full brightness
-const SUNLIT_FADE = 0.15; // cos of the sun's angle over a panel below which its flakes fade out: none glint on the side away from it
+/** The flakes' numbers, shared by this patch and the WebGPU renderer's port (paint-flakes-node.ts). */
+export const FLAKE = {
+  CELLS_PER_M: 90, // flakes about 1 cm across: under a pixel or two at the chase camera, so they glint rather than tile
+  TILT: 0.6, // how far a flake turns from the panel's own normal: enough that some face the sun from any view
+  GLINT_SHARPNESS: 600.0, // a flake is a tiny mirror: only one turned almost exactly between sun and eye lights up
+  GLINT_STRENGTH: 0.2, // how bright a glint is, times the sun's colour
+  GLINT_TINT: 0.9, // how far a glint takes the paint's hue: 0 is white, 1 the paint's own colour at full brightness
+  SUNLIT_FADE: 0.15, // cos of the sun's angle over a panel below which its flakes fade out: none glint on the side away from it
+} as const;
 
 // a number as a GLSL float literal: a whole number written plainly is an int, and mix(vec3, vec3, 1) or vec3 * 0 won't compile
 const glsl = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
@@ -35,12 +38,12 @@ vec3 flakeHash(vec3 p) {
 const fragmentFlake = (into: string) => `#include <lights_fragment_begin>
 #if NUM_DIR_LIGHTS > 0
 {
-  vec3 tilt = flakeHash(floor(vFlakeAt * ${glsl(FLAKE_CELLS_PER_M)})) * 2.0 - 1.0;
-  vec3 flake = normalize(normal + tilt * ${glsl(FLAKE_TILT)});
+  vec3 tilt = flakeHash(floor(vFlakeAt * ${glsl(FLAKE.CELLS_PER_M)})) * 2.0 - 1.0;
+  vec3 flake = normalize(normal + tilt * ${glsl(FLAKE.TILT)});
   vec3 halfway = normalize(directLight.direction + normalize(vViewPosition));
-  float facing = smoothstep(0.0, ${glsl(SUNLIT_FADE)}, dot(normal, directLight.direction));
-  vec3 glint = mix(vec3(1.0), diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b), ${glsl(GLINT_TINT)}); // warm in the paint's own hue, as real flakes are
-  ${into} += glint * directLight.color * facing * ${glsl(GLINT_STRENGTH)} * pow(max(dot(flake, halfway), 0.0), ${glsl(GLINT_SHARPNESS)});
+  float facing = smoothstep(0.0, ${glsl(FLAKE.SUNLIT_FADE)}, dot(normal, directLight.direction));
+  vec3 glint = mix(vec3(1.0), diffuseColor.rgb / max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b), ${glsl(FLAKE.GLINT_TINT)}); // warm in the paint's own hue, as real flakes are
+  ${into} += glint * directLight.color * facing * ${glsl(FLAKE.GLINT_STRENGTH)} * pow(max(dot(flake, halfway), 0.0), ${glsl(FLAKE.GLINT_SHARPNESS)});
 }
 #endif`;
 
