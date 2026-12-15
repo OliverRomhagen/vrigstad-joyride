@@ -5,21 +5,25 @@
 // mesh keeps sitting on the ground as before. Traffic, police and crashes stay on the old model.
 // Pure: no three.js, no DOM. Rapier comes in as an argument, loaded by main.ts as the trial's is.
 import type * as RAPIER from '@dimforge/rapier3d-compat';
-import type { WorldBounds } from '../world/data';
+import { clampInside } from '#world/bounds';
+import type { WorldBounds } from '#world/data';
 import { type Car, CarMode, DRIVING, TURBO_AT, TURBO_S } from './cars';
 import { STEERING } from './sim/handling';
 import type { Rapier } from './sim/physics-world';
 import { RAPIER_DRIVE } from './sim/rapier-drive-tunables';
+import { accelOf, topSpeedOf } from './sim/upgrades';
 
 const STEP_S = 1 / 60; // Rapier's fixed step; the frame's dt is spent in whole steps
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
 /** how far the model's origin (where it rests on the ground) is below the body's centre, when it's level (m) */
-export const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
+const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 // the chassis box runs from 0.3 m below the centre (as before: a level car's bottom stays clear of the ground) up to 0.67 m
 // above it, the model's roof, so a rolled car rests on its roof instead of through the ground (the 0.3 box let it sink 0.37 m)
 const CHASSIS_HALF_H_M = 0.485;
+const EDGE_M = 4; // how far inside the world's edge the car is kept (m), as drive() does
+const _edge = { x: 0, z: 0 };
 const FRONT = [0, 1] as const; // wheel indices, as WHEEL in cars.ts
 const REAR = [2, 3] as const;
 
@@ -98,7 +102,8 @@ export class RapierDrive {
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
-    const { T } = c;
+    const acc = accelOf(c),
+      top = topSpeedOf(c); // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them
     const lv = body.linvel();
     const v = this.forwardSpeed(c);
     const slip = wrapAngle(c.h - Math.atan2(lv.x, -lv.z)); // how far the nose points off the line of travel
@@ -141,13 +146,13 @@ export class RapierDrive {
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     // the accelerations of drive(), in m/s²: a slide's throttle, the engine's taper, reverse, the turbo, rolling drag
     let a = 0;
-    if (this.drift) a = (thr > 0 ? T.acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG;
+    if (this.drift) a = (thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG;
     else if (braking) a = 0;
-    else if (thr > 0) a = T.acc * (1 - (0.6 * Math.max(0, v)) / T.max) * thr;
-    else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : T.acc * 0.6) * thr;
+    else if (thr > 0) a = acc * (1 - (0.6 * Math.max(0, v)) / top) * thr;
+    else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
-    if (this.boost > 0 && v < T.max * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
-    if (v > T.max) a -= 14;
+    if (this.boost > 0 && v < top * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
+    if (v > top) a -= 14;
     for (const i of REAR) ctl.setWheelEngineForce(i, (RAPIER_DRIVE.MASS_KG * a) / 2); // the two driven wheels share the push
     this.syncParked(c, others);
     this.acc += dt;
@@ -156,8 +161,16 @@ export class RapierDrive {
       this.world.step();
       this.acc -= STEP_S;
     }
-    const t = body.translation(),
-      h = headingOf(body.rotation());
+    let t = body.translation();
+    const h = headingOf(body.rotation());
+    // as drive() keeps the car inside the world: past the terrain's edge there is no ground, and the body would fall
+    _edge.x = t.x;
+    _edge.z = t.z;
+    clampInside(this.deps.bounds, _edge, EDGE_M);
+    if (_edge.x !== t.x || _edge.z !== t.z) {
+      body.setTranslation({ x: _edge.x, y: t.y, z: _edge.z }, true);
+      t = body.translation();
+    }
     this.writeParked();
     c.x = this.lastX = t.x;
     c.z = this.lastZ = t.z;
@@ -173,29 +186,60 @@ export class RapierDrive {
     c.st = steer;
   }
 
-  /** The parked cars that are bodies now, for the model to be placed by. */
-  movedCars(): Car[] {
-    return [...this.parked.keys()];
+  /** Calls `placeCar` for each parked car that is a body now, for the model to be placed by. */
+  forEachMoved(placeCar: (c: Car) => void) {
+    for (const o of this.parked.keys()) placeCar(o);
+  }
+
+  /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
+  remove(c: Car) {
+    const e = this.parked.get(c);
+    if (e) {
+      this.world.removeRigidBody(e.body);
+      this.parked.delete(c);
+    }
+    if (c === this.bound && this.body) {
+      if (this.controller) this.world.removeVehicleController(this.controller);
+      this.world.removeRigidBody(this.body);
+      this.controller = null;
+      this.body = null;
+      this.bound = null;
+    }
   }
 
   /**
    * The body's position and orientation, for the car it was made for, while that car is where the body left it: a car that
-   * rolled keeps its roll when it's left, and its model shows the body's pose. Null when the body isn't this car's.
+   * rolled keeps its roll when it's left, and its model shows the body's pose: `position` is where the model's origin
+   * goes (on the ground under the body's centre, tilted with it). Null when the body isn't this car's.
    */
   poseOf(c: Car) {
     const e = this.parked.get(c);
-    if (e) return { position: e.body.translation(), rotation: e.body.rotation() };
+    if (e) return this.originOf(e.body);
     if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) return null;
-    const body = this.body;
-    return { position: body.translation(), rotation: body.rotation() };
+    return this.originOf(this.body);
   }
 
-  // a parked car near the player's car becomes a body (its model is placed by the body while it's one); a level one far
+  // the model's origin is GROUND_TO_CENTRE_M below the body's centre along the body's own up axis
+  private originOf(body: RAPIER.RigidBody) {
+    const t = body.translation(),
+      q = body.rotation(),
+      g = GROUND_TO_CENTRE_M;
+    return {
+      position: {
+        x: t.x - g * 2 * (q.x * q.y - q.w * q.z),
+        y: t.y - g * (1 - 2 * (q.x * q.x + q.z * q.z)),
+        z: t.z - g * 2 * (q.y * q.z + q.w * q.x),
+      },
+      rotation: q,
+    };
+  }
+
+  // a parked or left car near the player's car becomes a body (its model is placed by the body while it's one); a level one far
   // off stops being one, and a rolled one stays one, so its roll isn't lost. A parked car the game moved is put back
   // where the game has it.
   private syncParked(c: Car, others: readonly Car[]) {
     for (const o of others) {
-      if (o === c || o.mode !== CarMode.PARKED) continue;
+      if (o === c || (o.mode !== CarMode.PARKED && o.mode !== CarMode.IDLE)) continue;
       const d = Math.hypot(o.x - c.x, o.z - c.z);
       const e = this.parked.get(o);
       if (!e && d < PARKED_IN_M) this.addParked(o);
