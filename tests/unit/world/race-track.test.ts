@@ -30,7 +30,7 @@ describe('RaceTrackIndex: the dirt', () => {
   });
 
   it('keeps a margin off its edge, for trees', () => {
-    // the dirt's edge is 3.5 m from the line; a 4 m margin reaches 7.5 m out
+    // a sample of the line (2 m apart) reaches √(3.5² + 1²) ≈ 3.64 m, to cover the dirt between samples; a 4 m margin adds to that, ≈ 7.64 m out
     expect(index.onTrack(50, 7, 4)).toBe(true);
     expect(index.onTrack(50, 9, 4)).toBe(false);
   });
