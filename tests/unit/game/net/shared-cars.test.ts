@@ -191,6 +191,59 @@ describe('SharedCars', () => {
     expect(host.state.lost).toBe(0);
   });
 
+  it('leaves the car of a player who vanished where they last drove it, not where they parked it before, and tells everyone', () => {
+    const { host, guest, deliver } = pair();
+    const drive = (x: number) => {
+      guest.getIn(guest.cars[1]);
+      guest.snap(guest.cars[1].x);
+      deliver();
+      guest.cars[1].x = x;
+      host.shared.show('b', guest.snap(x));
+    };
+    drive(30);
+    guest.state.driven = null;
+    guest.cars[1].mode = 'idle';
+    host.shared.show('b', guest.snap(30));
+    deliver();
+    expect(host.cars[1]).toMatchObject({ mode: 'idle', x: 30 });
+    drive(50);
+    expect(host.cars[1]).toMatchObject({ mode: 'remote', x: 50 });
+    host.take();
+    host.shared.remove('b');
+    expect(host.cars[1]).toMatchObject({ mode: 'idle', x: 50 });
+    expect(host.take().flatMap(m => m.cars ?? [])).toMatchObject([{ id: 'p1', x: 50 }]);
+  });
+
+  it('puts a car where the host said, when the word came while a guest got in and the host refuses them', () => {
+    const { host, guest, deliver } = pair();
+    host.getIn(host.cars[1]);
+    host.snap();
+    host.cars[1].x = 60; // the host parks it far off; the guest hasn't heard yet
+    host.state.driven = null;
+    host.cars[1].mode = 'idle';
+    host.snap();
+    guest.getIn(guest.cars[1]);
+    guest.snap(10);
+    deliver();
+    expect(guest.state.lost).toBe(1);
+    expect(guest.cars[1]).toMatchObject({ mode: 'idle', x: 60 });
+  });
+
+  it('tells a player who joins later nothing of a car taken from traffic that the game took away since', () => {
+    const h = client('a', true);
+    const traffic = newCar('volvo', 40, 5, 1, 'ai', VEHICLE_SPECS.volvo, look.color);
+    h.cars.push(traffic);
+    h.getIn(traffic);
+    h.snap();
+    h.state.driven = null;
+    traffic.mode = 'idle';
+    h.snap();
+    const told = () => h.shared.welcome().flatMap(m => m.cars ?? []);
+    expect(told().map(r => r.id)).toEqual(['a:0']);
+    h.cars.splice(h.cars.indexOf(traffic), 1); // the far-car prune
+    expect(told()).toEqual([]);
+  });
+
   it('keeps its own word when two hosts meet, and takes the other one’s for cars it had none about', () => {
     const { host, guest, deliver, link } = pair();
     guest.state.hosting = true; // b hosted alone before the two met

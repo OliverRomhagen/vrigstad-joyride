@@ -74,6 +74,7 @@ export class SnapshotBuffer {
       const s = Math.min(t - a.t, COAST_MS) / 1000;
       out.x += Math.sin(a.vh) * a.v * s;
       out.z -= Math.cos(a.vh) * a.v * s;
+      if (t - a.t >= COAST_MS) out.v = 0; // stood still: a car drawn here at a speed would hit like a moving one
       return true;
     }
     // got in or out between the two: no blend between a walk and a car; nor across a page that was suspended

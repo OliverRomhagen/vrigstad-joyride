@@ -35,8 +35,21 @@ describe('SnapshotBuffer', () => {
     buffer.sample(1100, out);
     expect(out.x).toBeCloseTo(1);
     expect(out.z).toBeCloseTo(0);
+    expect(out.v).toBe(10);
     buffer.sample(1000 + COAST_MS + 5000, out);
     expect(out.x).toBeCloseTo((10 * COAST_MS) / 1000);
+    expect(out.v).toBe(0);
+  });
+
+  it('holds the first of two snapshots a long gap apart, rather than blending across a suspended page', () => {
+    const buffer = new SnapshotBuffer(),
+      out = blankSnapshot();
+    buffer.push(at(1000, { x: 0 }));
+    buffer.push(at(2000, { x: 50 })); // a second apart: the sender's page was suspended between them
+    buffer.sample(1500, out);
+    expect(out.x).toBe(0);
+    buffer.sample(2000, out);
+    expect(out.x).toBe(50);
   });
 
   it('drops a snapshot that arrives after a newer one', () => {

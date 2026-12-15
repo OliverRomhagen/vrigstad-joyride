@@ -16,8 +16,11 @@ export interface Invites {
   accept(code: string): Promise<string>;
   /** takes the reply to an invite made here; throws an Error to show the player */
   finish(code: string): Promise<void>;
-  /** how many friends are connected now, whether or not they are shown */
-  readonly links: number;
+  /**
+   * how many links made from codes the players swapped have opened, so far: a link the room introduced doesn't count,
+   * so it can't end a swap that still waits for its friend
+   */
+  readonly joined: number;
   /** how many swapped codes never became a connection, so far: the panel says so rather than wait on */
   readonly failures: number;
   /** drops every link not connected yet: invites out, replies sent, and finished invites still trying */

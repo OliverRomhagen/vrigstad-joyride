@@ -117,12 +117,24 @@ const modelSize = (() => {
   };
 })();
 
+let rapierLoaded: Promise<{ R: Rapier; loadMs: number }> | null = null;
+/**
+ * Rapier, fetched and initialised once for the page, whoever asks first: the shared world, or a lab that builds on it.
+ * `loadMs` is that one load's time, from asking for the file until Rapier was ready.
+ */
+export function loadRapier(): Promise<{ R: Rapier; loadMs: number }> {
+  rapierLoaded ??= (async () => {
+    const t0 = performance.now();
+    const url = new URL('vendor/rapier.mjs', document.baseURI).href;
+    const R = ((await import(/* @vite-ignore */ url)) as { default: Rapier }).default;
+    await R.init();
+    return { R, loadMs: performance.now() - t0 };
+  })();
+  return rapierLoaded;
+}
+
 export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> {
-  const t0 = performance.now();
-  const url = new URL('vendor/rapier.mjs', document.baseURI).href;
-  const R = ((await import(/* @vite-ignore */ url)) as { default: Rapier }).default;
-  await R.init();
-  const loadMs = performance.now() - t0;
+  const { R, loadMs } = await loadRapier();
 
   const placements: FurniturePlacement[] = [],
     specs: PropSpec[] = [],

@@ -15,7 +15,7 @@ const BACKUP_MS = 200; // with no frame for this long, the session runs on a tim
 /** What multiplayer reads from the game, and the few things it does to it. */
 export interface MultiplayerDeps {
   stage: HTMLElement;
-  game: Pick<GameState, 'inCar' | 'pcar'>;
+  game: Pick<GameState, 'inCar' | 'pcar' | 'paused'>;
   player: { x: number; z: number; h: number; speed: number; y: number; phase: number };
   /** whether the player is inside a safehouse */
   inside: () => boolean;
@@ -53,9 +53,10 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     ),
     driven = () => (g.game.inCar ? g.game.pcar : null);
-  // the backup timer below runs the session while the game stands still: the speed is then 0, whatever it was when the
-  // game stopped, or the others would coast the player on past where they stand, and pull them back at each snapshot
-  let still = false;
+  // while the game is paused the speed is 0, whatever it was when the game stopped, or the others would coast the player
+  // on past where they stand, and pull them back at each snapshot. The pause, not a gap between frames: below five
+  // frames a second the backup timer below runs between frames too, while the car still moves
+  const still = () => g.game.paused;
   const session = new Session({
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
@@ -64,8 +65,8 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       const c = driven(),
         p = g.player;
       return c
-        ? { x: c.x, z: c.z, h: c.h, vh: c.vh, v: still ? 0 : c.v, y: 0, phase: 0, hidden: false }
-        : { x: p.x, z: p.z, h: p.h, vh: p.h, v: still ? 0 : p.speed, y: p.y, phase: p.phase, hidden: g.inside() };
+        ? { x: c.x, z: c.z, h: c.h, vh: c.vh, v: still() ? 0 : c.v, y: 0, phase: 0, hidden: false }
+        : { x: p.x, z: p.z, h: p.h, vh: p.h, v: still() ? 0 : p.speed, y: p.y, phase: p.phase, hidden: g.inside() };
     },
     cars: {
       cars: g.cars,
@@ -76,6 +77,8 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       removeCar: g.removeCar,
       placeCar: g.placeCar,
       lostCar: () => {
+        // on foot already: they got out before this player's next snapshot told the host
+        if (!driven()) return;
         g.getOut();
         g.toast('Someone else got in first.', 2);
       },
@@ -87,21 +90,18 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   else if (roomLink) (await import('./invite-panel')).showRoomLinkPanel(panel, roomLink);
 
   let running = true,
-    lastUpdate = Date.now();
+    lastUpdate = performance.now(); // never set back, as the computer's own clock can be
   // The game's loop stops while the pause menu is open, and the pause menu opens whenever the tab is hidden (#1070),
   // which is every time a player goes to a chat app to send a code. A player not heard from for SILENT_MS drops out of
   // the room and loses their car, so the session also runs on a timer when no frame has run it lately. A hidden tab's
   // timers run about once a second, inside SILENT_MS; a phone that suspends the page altogether still drops out, and
   // comes back when it returns.
   const backup = setInterval(() => {
-    if (Date.now() - lastUpdate <= BACKUP_MS) return;
-    still = true;
-    update();
-    still = false;
+    if (performance.now() - lastUpdate > BACKUP_MS) update();
   }, BACKUP_MS);
   function update() {
     if (!running) return;
-    lastUpdate = Date.now();
+    lastUpdate = performance.now();
     try {
       session.update();
     } catch (err) {

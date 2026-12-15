@@ -192,7 +192,12 @@ export class Session {
     // a host this player doesn't follow: one of the two gives way. And a guest's host who gave way to another: the
     // guest follows them there
     if (m.host === from && from !== this.host && this.beats(from, this.host)) this.follow(from);
-    else if (from === this.host && m.host !== from && this.heard.has(m.host)) this.follow(m.host);
+    else if (from === this.host && m.host !== from) {
+      if (this.heard.has(m.host)) this.follow(m.host);
+      // Or the two gave way to each other at once, each counting followers the other hadn't heard from yet: neither
+      // hosts, and nothing later would change that. The lower id of the two takes the place back; the other stays
+      else if (m.host === me && me < from) this.follow(me);
+    }
     if (this.hosting && m.host === me) {
       if (!this.welcomed.has(from)) {
         this.welcomed.add(from);
