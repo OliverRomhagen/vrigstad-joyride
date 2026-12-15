@@ -79,6 +79,13 @@ export function registerCarTunables(t: Tunables): void {
       help: 'of full lock a flat tyre steers towards its side',
     },
     FLAT_TOP: { name: 'flat-top-speed', unit: '×', min: 0.1, max: 1, help: 'top speed with a flat tyre' },
+    DIRT_SHARE: {
+      name: 'dirt-top-speed',
+      unit: 'share',
+      min: 0,
+      max: 1,
+      help: "of the way from the off-road top speed to the road's, on the raceway dirt",
+    },
   });
   t.addFields('steering', STEERING, {
     MAX_LOCK_RAD: {

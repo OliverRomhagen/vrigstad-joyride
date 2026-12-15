@@ -61,6 +61,7 @@ export const DRIVING = {
   TURBO_TOP: 1.2,
   FLAT_PULL: 0.15, // enough to feel and correct, not enough to put you in the ditch
   FLAT_TOP: 0.6,
+  DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
@@ -235,9 +236,6 @@ export interface TrafficCar extends Car, OnRoad {
  * What the cars read from the rest of the game. The getters are read when used, so main.ts can declare those later.
  * The callbacks are function properties, not methods: the Fleet calls them detached, without `this`.
  */
-// on Hagabanan's dirt a car gets this share of the way from its off-road top speed to the road's (#117: better than grass, worse than asphalt)
-const DIRT_SHARE = 0.5;
-
 export interface FleetDeps {
   roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear'>;
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
@@ -654,7 +652,7 @@ export class Fleet {
       if (c.wet) c.boost = 0;
     } // water puts the turbo out
     const max =
-      (c.wet ? WATER_TOP_MS : top * (road ? 1 : dirt ? c.T.off + (1 - c.T.off) * DIRT_SHARE : c.T.off)) *
+      (c.wet ? WATER_TOP_MS : top * (road ? 1 : dirt ? c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE : c.T.off)) *
       (c.boost > 0 ? DRIVING.TURBO_TOP : 1) *
       topSpeedShare(c.dmg) *
       flatTop(c);

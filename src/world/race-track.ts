@@ -7,6 +7,7 @@ export const TRACK_LIFT_M = 0.04;
 // the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
 const REACH_M = Math.hypot(TRACK_HALF_W_M, 1);
 const CELL_M = 20;
+const NO_SAMPLES: readonly number[] = []; // an empty cell, shared so a lookup allocates nothing
 
 /**
  * The raceway as a surface (#117 part 2, MVP): flat dirt, `TRACK_HALF_W_M` either side of the smoothed racing line, on
@@ -46,7 +47,7 @@ export class RaceTrackIndex {
       cz = Math.floor(z / CELL_M);
     for (let i = cx - 1; i <= cx + 1; i++)
       for (let j = cz - 1; j <= cz + 1; j++)
-        for (const p of this.cells.get(this.key(i, j)) ?? [])
+        for (const p of this.cells.get(this.key(i, j)) ?? NO_SAMPLES)
           if (Math.hypot(this.xs[p] - x, this.zs[p] - z) <= REACH_M) return true;
     return false;
   }
