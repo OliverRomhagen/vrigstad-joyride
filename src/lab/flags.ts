@@ -19,7 +19,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'rapier-drive',
     name: 'Rapier driving',
-    cost: 'The physics engine download (1.7 MB compressed, once, shared with ?lab=rapier), and a second physics world stepped while you drive',
+    cost: 'No download (every player loads the physics engine already); a second physics world of the terrain and the houses, built once at the start and stepped while you drive',
   },
   {
     id: 'pickadoll',

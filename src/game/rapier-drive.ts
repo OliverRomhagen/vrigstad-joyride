@@ -1,19 +1,23 @@
 // Lab experiment rapier-drive (?lab=rapier-drive): the player's car driven by Rapier's ray-cast vehicle (wheels, suspension,
 // tyre friction) instead of drive() in cars.ts. A draft to get the feel, not a finished model. It has its own Rapier world,
-// not the trial's (rapier-lab.ts), whose cars only watch. The ground is the terrain's triangles and each building a convex
+// not the shared one (PhysicsWorld, built by rapier-lab.ts), whose cars only watch; moving the car into that world comes
+// before this could drive every player's car (#789). The ground is the terrain's triangles and each building a convex
 // hull of its footprint (wrong for a concave one). Only the car's position, heading and speed go back to the game, so the
 // mesh keeps sitting on the ground as before. Traffic, police and crashes stay on the old model.
-// Pure: no three.js, no DOM. Rapier comes in as an argument, loaded by main.ts as the trial's is.
+// Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { clampInside } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
 import { type Car, CarMode, DRIVING, TURBO_AT, TURBO_S } from './cars';
+import { STEP_S } from './sim/fixed-step';
 import { STEERING } from './sim/handling';
+import { PHYSICS } from './sim/physics-tunables';
 import type { Rapier } from './sim/physics-world';
 import { accelOf, topSpeedOf } from './sim/upgrades';
 
-const STEP_S = 1 / 60; // Rapier's fixed step; the frame's dt is spent in whole steps
-const MASS_KG = 1200; // shortcut: one mass for every car type, tune by feel
+// shortcut: one mass for every car type, the shared physics world's, so a car weighs the same to a prop as to the road.
+// Read once, when the lab's code loads: `tune set physics.car-mass` later changes the props' world, not this car
+const MASS_KG = PHYSICS.CAR_MASS_KG;
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
@@ -23,8 +27,9 @@ const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 // above it, the model's roof, so a rolled car rests on its roof instead of through the ground (the 0.3 box let it sink 0.37 m)
 const CHASSIS_HALF_H_M = 0.485;
 const CHASSIS_OFFSET_Y_M = 0.185;
-// Rapier's brake input is not a force in newtons: 150 gives about 18 m/s² (the existing model's BRAKE_MS2 is 21). Measured, not derived.
-const BRAKE = 150;
+// Rapier's brake input is not a force in newtons, and what it stops is the car's mass: 150 gave about 18 m/s² on a
+// 1200 kg car (the existing model's BRAKE_MS2 is 21). Measured, not derived; scaled with the mass to keep that.
+const BRAKE = (150 * MASS_KG) / 1200;
 // the rear's sideways grip while a slide runs (1 is normal): 0.25 is the value that slides without spinning out at full
 // steer; lower spins the car, higher doesn't slide. Measured in the drift tests, not derived from the tyres.
 const DRIFT_REAR_GRIP = 0.25;
@@ -352,6 +357,9 @@ export class RapierDrive {
       ctl.setWheelSuspensionRelaxation(i, 10);
       ctl.setWheelSuspensionStiffness(i, 24);
       ctl.setWheelMaxSuspensionTravel(i, 0.3);
+      // Rapier's spring force is stiffness × compression × mass, capped at 6000 N by default: scaled with the mass, so the
+      // 1500 kg car keeps the headroom the 1200 kg one was measured with
+      ctl.setWheelMaxSuspensionForce(i, (6000 * MASS_KG) / 1200);
       ctl.setWheelSideFrictionStiffness(i, 1);
     }
   }
