@@ -4,6 +4,8 @@
 // and the car is made again.
 import { PHYSICS } from './physics-tunables';
 import type { TunableSpec, Tunables } from './tunables';
+// The mass the brake and the springs' force cap were measured at; both scale from it.
+export const MEASURED_AT_KG = 1200;
 
 export const RAPIER_DRIVE = {
   // shortcut: one mass for every car type, starting at the shared physics world's, so a car weighs the same to a prop as

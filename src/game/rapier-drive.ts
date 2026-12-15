@@ -9,7 +9,7 @@ import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { STEP_S } from '#game/sim/fixed-step';
 import { STEERING } from '#game/sim/handling';
 import type { Rapier } from '#game/sim/physics-world';
-import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
+import { MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { accelOf, topSpeedOf } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
@@ -168,7 +168,7 @@ export class RapierDrive {
     // the brake isn't used while sliding, as in drive()
     if (!brake) this.brakeSpent = false;
     const braking = brake && !this.drift && !this.brakeSpent;
-    const brakeInput = (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / 1200; // what a brake stops is the mass
+    const brakeInput = (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG; // what a brake stops is the mass
     for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? brakeInput : 0);
     // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
     for (let i = 0; i < 4; i++) {
@@ -418,7 +418,7 @@ export class RapierDrive {
       ctl.setWheelMaxSuspensionTravel(i, 0.3);
       // Rapier's spring force is stiffness × compression × mass, capped at 6000 N by default: scaled with the mass, so a
       // heavier car keeps the headroom the 1200 kg one was measured with
-      ctl.setWheelMaxSuspensionForce(i, (6000 * RAPIER_DRIVE.MASS_KG) / 1200);
+      ctl.setWheelMaxSuspensionForce(i, (6000 * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG);
       ctl.setWheelSideFrictionStiffness(i, 1);
     }
   }
