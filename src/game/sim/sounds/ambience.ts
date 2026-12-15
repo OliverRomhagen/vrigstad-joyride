@@ -11,16 +11,27 @@ import { BUS, definePatch, type Mix, OUT, PRIORITY } from './patch';
 const FADE_S = 3;
 /** how slowly a bed follows where you are (s): driving past a wood, it swells and settles rather than pumps */
 const PRESENCE_SMOOTH_S = 2;
-/** the wind's own pace (s): a gust builds over seconds */
+/**
+ * how slowly the beds follow the wind's strength (s). The wind's speed is set once for the session (the clouds' `?wind=`,
+ * 7 m/s by default), so this only smooths its first value in; a sound's own gusts come and go within its patch
+ */
 const WIND_SMOOTH_S = 3;
 
 /** a wind this strong (m/s, at the clouds' height) is a gale, all the wind there is */
 const GALE_MPS = 15;
-/** a wind this strong (m/s) is heard all the way over open ground; a lighter one is quieter */
-const BREEZE_MPS = 14;
-/** how much the houses and the trees shelter you from the wind: a share of the open ground's for each */
+/**
+ * a wind this strong (m/s), a strong one, is heard at the wind bed's full level over open ground; a lighter one is
+ * quieter by its share of this. The game's default 7 m/s is half, 6 dB under
+ */
+const FULL_WIND_MPS = 14;
+/**
+ * how much the houses and the trees shelter you from the wind: a share of the open ground's for each. In a wood the
+ * wind is its leaves (the forest bed), so the trees keep the wind bed under its stop level; a street still hears some
+ */
 const SHELTER_BY_BUILT = 0.75;
-const SHELTER_BY_TREES = 0.6;
+const SHELTER_BY_TREES = 0.85;
+/** indoors (a safehouse), each bed is this share of its presence outside: the place through the walls, 20 dB down */
+const INDOOR_SHARE = 0.1;
 
 /**
  * How busy the birds are through the day (hour, share): the dawn chorus, quieter through the middle of the day, a
@@ -81,18 +92,24 @@ export interface AmbienceMoment {
   night: number;
   /** the wind's speed (m/s), as the clouds drift on it */
   windMps: number;
+  /** whether the ears are indoors (a safehouse): the place is heard through the walls */
+  indoors: boolean;
 }
 
 /** Each bed's inputs at this moment, written into `out`. */
-export function ambienceShares({ around, hour, night, windMps }: AmbienceMoment, out: AmbienceShares): AmbienceShares {
+export function ambienceShares(
+  { around, hour, night, windMps, indoors }: AmbienceMoment,
+  out: AmbienceShares,
+): AmbienceShares {
   const wind = share(windMps / GALE_MPS);
+  const walls = indoors ? INDOOR_SHARE : 1;
   const open = share(1 - SHELTER_BY_BUILT * around.built - SHELTER_BY_TREES * around.trees);
-  out.forest[GAME_INPUT.PRESENCE] = presenceOf(around.trees);
+  out.forest[GAME_INPUT.PRESENCE] = presenceOf(around.trees) * walls;
   out.forest[GAME_INPUT.CHORUS] = chorusAt(hour, night);
   out.forest[GAME_INPUT.WIND] = wind;
-  out.lake[GAME_INPUT.PRESENCE] = presenceOf(around.water);
+  out.lake[GAME_INPUT.PRESENCE] = presenceOf(around.water) * walls;
   out.lake[GAME_INPUT.WIND] = wind;
-  out.wind[GAME_INPUT.PRESENCE] = presenceOf(open) * share(windMps / BREEZE_MPS);
+  out.wind[GAME_INPUT.PRESENCE] = presenceOf(open) * share(windMps / FULL_WIND_MPS) * walls;
   out.wind[GAME_INPUT.WIND] = wind;
   return out;
 }
@@ -141,9 +158,8 @@ const PLACE_WIRES = [
 // and very slow drifts in its pitch and its trill's speed keep two phrases from sounding alike. A chaffinch-like trill
 // and a great tit's slower call. An echo later than a chirp is the trees around them, and a soft hiss of
 // pines swells and settles under the birds. The hour sets how often they sing and how loud; the wind, the leaves.
-// The birds break the family's rule of no hard attacks on purpose: a sound that copies a real thing follows the thing.
 // It is mid July in the game (day-cycle.ts), when the spring's song is over: a bird sings a phrase now and then, not a
-// flock all the time. Each bird has a mood, a slow swell (about 30 and 45 s) squared, so it sings through part of it
+// flock all the time. Each bird has a mood, a slow swell (about 27 and 45 s) squared, so it sings through part of it
 // and is quiet for the rest; the two never line up, so sometimes one sings, sometimes both, often neither. It also
 // keeps a bird from singing at the same moment of every loop of the 10 s noise that times its phrases.
 export const forest = definePatch({
@@ -173,7 +189,7 @@ export const forest = definePatch({
     'a-sq': { kind: KIND.GAIN, gain: 0 },
     'a-fourth': { kind: KIND.GAIN, gain: 0 },
     'a-phrase': { kind: KIND.GAIN, gain: 0 },
-    'a-mood': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.033, depth: 0.5 },
+    'a-mood': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.037, depth: 0.5 },
     'a-mood-1': { kind: KIND.GAIN, gain: 0.5 },
     'a-mood-2': { kind: KIND.GAIN, gain: 0.5 },
     'a-level': { kind: KIND.GAIN, gain: 0.5 },
@@ -311,7 +327,7 @@ export const forest = definePatch({
 // The lake's shore on a calm day: a lake laps, it doesn't break. The studio's draft: a swell of brown noise, in a band
 // a phone can play, rises and falls every eight seconds or so, its pace wandering; laps come at random (a slow rumble,
 // driven into a soft on and off); and now and then a drop rings high and narrow, from the fourth power of a quicker
-// rumble. A harder wind laps louder.
+// rumble. A harder wind (the session's `?wind=`) laps louder.
 export const lake = definePatch({
   modules: {
     ...PLACE_MODULES,
@@ -416,7 +432,7 @@ export const wind = definePatch({
   modules: {
     ...PLACE_MODULES,
     air: { kind: KIND.NOISE, colour: NOISE.PINK },
-    // the roar: dull in a breeze, opening up in a gale
+    // the roar: dull in a light wind, opening up in a gale (the session's `?wind=`)
     // the roar's bottom, under the engine's own band and below what a phone plays, is left out
     'air-floor': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 180, q: 0.71 },
     'air-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 450, q: 0.71 },

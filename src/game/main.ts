@@ -839,7 +839,7 @@ loop.addFrameUpdate(() => wheelSound.update(game.inCar ? game.pcar : null, game.
 const surroundings = new Surroundings({ lakeAt: (x, z) => waterBodies.lakeAt(x, z), lakes: waterBodies.lakes, trees: allTreeSpots, buildings: buildings.footprints });   // lakes, not rivers: a river doesn't lap
 const ambienceClock = { get hour() { return dayClock.hour; }, get night() { return dayClock.night; }, windMps: parseCloudConfig(new URLSearchParams(location.search), coarse).windSpeedMps };   // the wind the clouds drift on, ?wind=from°,m/s
 const ambienceSound = new AmbienceSound(sounds, surroundings, () => ambienceClock);
-loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.position.x, camera.position.z); });
+loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.position.x, camera.position.z, !!places.inside); });
 
 loop.start();
 

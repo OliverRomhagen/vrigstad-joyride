@@ -9,13 +9,15 @@ import type { Around } from '#world/surroundings';
 // a stub player: it starts what it is asked for unless told to refuse, and remembers what each voice was given
 function stubPlayer() {
   const started: { id: string; shares: InputShares[]; stopped: boolean; isEnding: boolean }[] = [];
-  const state = { refuse: false, asked: 0, hasRoom: true };
+  const state = { refuse: false, asked: 0, hasRoom: true, audition: '' };
   return {
     started,
     state,
     get hasRoom() {
       return state.hasRoom;
     },
+    // the console's `sound play` of a bed, which the stub doesn't count among `started`
+    isPlaying: (id: string) => id === state.audition,
     play(id: string, shares: InputShares = {}): PlayingSound | null {
       state.asked++;
       if (state.refuse) return null;
@@ -59,8 +61,10 @@ const playing = (player: ReturnType<typeof stubPlayer>) => player.started.filter
 
 // enough frames for what is around you to be asked again
 const LOOK_FRAMES = 20;
-const frames = (sound: AmbienceSound, x: number, n: number) => {
-  for (let i = 0; i < n; i++) sound.update(x, 0);
+// a bed plays on under its stop level for about its fade before it is stopped
+const LINGER_FRAMES = 181;
+const frames = (sound: AmbienceSound, x: number, n: number, indoors = false) => {
+  for (let i = 0; i < n; i++) sound.update(x, 0, indoors);
 };
 
 describe('AmbienceSound', () => {
@@ -79,11 +83,23 @@ describe('AmbienceSound', () => {
     frames(sound, -100, 1);
     expect(playing(player)).toEqual([SOUND.AMBIENCE_FOREST]);
     frames(sound, 2000, LOOK_FRAMES);
+    expect(player.started[0].stopped).toBe(false); // it follows its presence down for its fade first
+    frames(sound, 2000, LINGER_FRAMES);
     expect(player.started[0].stopped).toBe(true);
     expect(playing(player)).toEqual([SOUND.AMBIENCE_LAKE]);
     // in the field, on a calm day, nothing
-    frames(sound, 500, LOOK_FRAMES);
+    frames(sound, 500, LOOK_FRAMES + LINGER_FRAMES);
     expect(playing(player)).toEqual([]);
+  });
+
+  it('keeps a bed that is fading out as you come back into its place, rather than starting it from nothing', () => {
+    const { player, sound } = ambienceOf();
+    frames(sound, -100, 1);
+    frames(sound, 500, LOOK_FRAMES);
+    frames(sound, -100, LOOK_FRAMES);
+    frames(sound, -100, LINGER_FRAMES);
+    expect(player.started.map(v => v.id)).toEqual([SOUND.AMBIENCE_FOREST]);
+    expect(player.started[0].stopped).toBe(false);
   });
 
   it('plays the wind over open ground when it blows, and not on a calm day', () => {
@@ -115,11 +131,31 @@ describe('AmbienceSound', () => {
     expect(playing(player)).toEqual([SOUND.AMBIENCE_FOREST]);
   });
 
-  it('starts a bed again once a sound that matters more has taken its voice', () => {
+  it('starts a bed again a few seconds after a sound that matters more has taken its voice, not between its sounds', () => {
     const { player, sound } = ambienceOf();
     frames(sound, -100, 1);
     player.started[0].isEnding = true;
-    frames(sound, -100, 1);
+    frames(sound, -100, 200);
+    expect(player.started.length).toBe(1);
+    frames(sound, -100, 41);
     expect(player.started.map(v => v.id)).toEqual([SOUND.AMBIENCE_FOREST, SOUND.AMBIENCE_FOREST]);
+  });
+
+  it('leaves the console’s audition of a bed alone, and starts its own once that is over', () => {
+    const { player, sound } = ambienceOf();
+    player.state.audition = SOUND.AMBIENCE_FOREST;
+    frames(sound, -100, 100);
+    expect(player.state.asked).toBe(0);
+    player.state.audition = '';
+    frames(sound, -100, 31);
+    expect(playing(player)).toEqual([SOUND.AMBIENCE_FOREST]);
+  });
+
+  it('turns every bed down indoors', () => {
+    const { player, sound } = ambienceOf();
+    frames(sound, -100, 1);
+    frames(sound, -100, 1, true);
+    const { shares } = player.started[0];
+    expect(shares[shares.length - 1][GAME_INPUT.PRESENCE]).toBeCloseTo(0.1);
   });
 });

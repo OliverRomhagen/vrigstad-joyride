@@ -262,6 +262,12 @@ export class SoundPlayer {
     return this.playing.size < this.deps.budget;
   }
 
+  /** Whether a voice of sound `id` plays now, fading out or not: a place's bed waits while the console auditions it. */
+  isPlaying(id: string): boolean {
+    for (const { slot } of this.playing.values()) if (slot.sound === id) return true;
+    return false;
+  }
+
   /** For the test hook: the context's state, the voices playing now, and how many sounds have started. */
   get state(): { context: AudioContextState | typeof NO_CONTEXT; voices: number; started: number } {
     return { context: this.ctx?.state ?? NO_CONTEXT, voices: this.playing.size, started: this.startedCount };
