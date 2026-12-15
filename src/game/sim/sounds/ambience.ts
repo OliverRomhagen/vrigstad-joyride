@@ -17,17 +17,10 @@ const WIND_SMOOTH_S = 3;
 /** a wind this strong (m/s, at the clouds' height) is a gale, all the wind there is */
 const GALE_MPS = 15;
 /** a wind this strong (m/s) is heard all the way over open ground; a lighter one is quieter */
-const BREEZE_MPS = 10;
+const BREEZE_MPS = 14;
 /** how much the houses and the trees shelter you from the wind: a share of the open ground's for each */
 const SHELTER_BY_BUILT = 0.75;
 const SHELTER_BY_TREES = 0.6;
-/** how much the houses keep the birds away: at Torget, a little over a third of the birds anywhere */
-const BIRDS_SHY_OF_BUILT = 0.6;
-/**
- * a bird or two sings in the gardens, along the streets and over the water too, away from the woods; fewer among the
- * houses, where the same two birds all day would grate
- */
-const BIRDS_ANYWHERE = 0.15;
 
 /**
  * How busy the birds are through the day (hour, share): the dawn chorus, quieter through the middle of the day, a
@@ -44,6 +37,12 @@ const CHORUS_BY_HOUR: readonly (readonly [number, number])[] = [
 ];
 
 const share = (v: number) => Math.min(1, Math.max(0, v));
+/**
+ * How loud a place's bed is for how much of the place is around you: by the square, so a place is clearly there in
+ * its middle and falls away quickly towards its edge (half the trees around you is a quarter of the wood, 12 dB under),
+ * rather than a little of every place being heard everywhere.
+ */
+const presenceOf = (amount: number) => share(amount) ** 2;
 
 /**
  * How busy the birds are, 0 to 1, at `hour` on the day's clock; `night` (0 to 1) is how far through the night's skip
@@ -88,12 +87,12 @@ export interface AmbienceMoment {
 export function ambienceShares({ around, hour, night, windMps }: AmbienceMoment, out: AmbienceShares): AmbienceShares {
   const wind = share(windMps / GALE_MPS);
   const open = share(1 - SHELTER_BY_BUILT * around.built - SHELTER_BY_TREES * around.trees);
-  out.forest[GAME_INPUT.PRESENCE] = Math.max(around.trees, BIRDS_ANYWHERE * (1 - BIRDS_SHY_OF_BUILT * around.built));
+  out.forest[GAME_INPUT.PRESENCE] = presenceOf(around.trees);
   out.forest[GAME_INPUT.CHORUS] = chorusAt(hour, night);
   out.forest[GAME_INPUT.WIND] = wind;
-  out.lake[GAME_INPUT.PRESENCE] = around.water;
+  out.lake[GAME_INPUT.PRESENCE] = presenceOf(around.water);
   out.lake[GAME_INPUT.WIND] = wind;
-  out.wind[GAME_INPUT.PRESENCE] = open * share(windMps / BREEZE_MPS);
+  out.wind[GAME_INPUT.PRESENCE] = presenceOf(open) * share(windMps / BREEZE_MPS);
   out.wind[GAME_INPUT.WIND] = wind;
   return out;
 }
@@ -139,18 +138,24 @@ const PLACE_WIRES = [
 // and very slow drifts in its pitch and its trill's speed keep two phrases from sounding alike. A chaffinch-like trill
 // and a great tit's slower call, both falling. An echo later than a chirp is the trees around them, and a soft hiss of
 // pines swells and settles under the birds. The hour sets how often they sing and how loud; the wind, the leaves.
-// The birds break the family's rule of no hard attacks on purpose: a sound that copies a real thing follows the thing,
-// and a chirp opens at once.
+// The birds break the family's rule of no hard attacks on purpose: a sound that copies a real thing follows the thing.
+// It is mid July in the game (day-cycle.ts), when the spring's song is over: a bird sings a phrase now and then, not a
+// flock all the time. Each bird has a mood, a slow swell (about 30 and 45 s) squared, so it sings through part of it
+// and is quiet for the rest; the two never line up, so sometimes one sings, sometimes both, often neither. It also
+// keeps a bird from singing at the same moment of every loop of the 10 s noise that times its phrases.
 export const forest = definePatch({
   modules: {
     ...PLACE_MODULES,
     // how busy the birds are: louder, and singing more often, in the dawn chorus; silent in the night's skip
-    birds: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 0, toMax: 0.5, curve: CURVE.LINEAR, smoothS: 2 },
-    chatter: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 2, toMax: 4, curve: CURVE.LINEAR, smoothS: 2 },
+    // a playtest found the studio's birds (0.5, singing at 2 to 4) sharp and always there: quieter, and a phrase now and
+    // then with quiet between, more of them only at dawn
+    birds: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 0, toMax: 0.3, curve: CURVE.LINEAR, smoothS: 2 },
+    chatter: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 1.8, toMax: 2.8, curve: CURVE.LINEAR, smoothS: 2 },
     // bird a: a high, falling trill
-    'a-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 3800 },
+    'a-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 3300 },
     'a-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 11, depth: -700 },
-    'a-pulse': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 11, depth: -0.5 },
+    // a triangle swells each chirp open and shut: the studio's saw jumped it open, which was sharp
+    'a-pulse': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 11, depth: -0.5 },
     'a-rate': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.07, depth: 2 },
     'a-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.043, depth: 150 },
     'a-chirp': { kind: KIND.GAIN, gain: 0.5 },
@@ -164,11 +169,14 @@ export const forest = definePatch({
     'a-sq': { kind: KIND.GAIN, gain: 0 },
     'a-fourth': { kind: KIND.GAIN, gain: 0 },
     'a-phrase': { kind: KIND.GAIN, gain: 0 },
+    'a-mood': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.033, depth: 0.5 },
+    'a-mood-1': { kind: KIND.GAIN, gain: 0.5 },
+    'a-mood-2': { kind: KIND.GAIN, gain: 0.5 },
     'a-level': { kind: KIND.GAIN, gain: 0.5 },
     // bird b: a lower call, slower
-    'b-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 3800 },
+    'b-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 3300 },
     'b-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 4.5, depth: -900 },
-    'b-pulse': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 4.5, depth: -0.5 },
+    'b-pulse': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 4.5, depth: -0.5 },
     'b-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 200 },
     'b-chirp': { kind: KIND.GAIN, gain: 0.5 },
     'b-clock': { kind: KIND.NOISE, colour: NOISE.BROWN },
@@ -179,6 +187,9 @@ export const forest = definePatch({
     'b-sq': { kind: KIND.GAIN, gain: 0 },
     'b-fourth': { kind: KIND.GAIN, gain: 0 },
     'b-phrase': { kind: KIND.GAIN, gain: 0 },
+    'b-mood': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.022, depth: 0.5 },
+    'b-mood-1': { kind: KIND.GAIN, gain: 0.5 },
+    'b-mood-2': { kind: KIND.GAIN, gain: 0.5 },
     'b-level': { kind: KIND.GAIN, gain: 0.5 },
     // the trees: an echo off the trunks, later than a chirp so it is room, not a comb on the tone
     canopy: { kind: KIND.DELAY, timeS: 0.13, feedback: 0.15, mix: 0.25 },
@@ -218,7 +229,11 @@ export const forest = definePatch({
     { from: 'a-sq', to: 'a-fourth', knob: KNOB.GAIN },
     { from: 'a-fourth', to: 'a-phrase', knob: KNOB.GAIN },
     { from: 'a-chirp', to: 'a-phrase' },
-    { from: 'a-phrase', to: 'a-level' },
+    { from: 'a-phrase', to: 'a-mood-1' },
+    { from: 'a-mood-1', to: 'a-mood-2' },
+    { from: 'a-mood-2', to: 'a-level' },
+    { from: 'a-mood', to: 'a-mood-1', knob: KNOB.GAIN },
+    { from: 'a-mood', to: 'a-mood-2', knob: KNOB.GAIN },
     { from: 'a-level', to: 'canopy' },
     { from: 'b-sweep', to: 'b-tone', knob: KNOB.FREQUENCY_HZ },
     { from: 'b-drift', to: 'b-tone', knob: KNOB.DETUNE_CENTS },
@@ -234,7 +249,11 @@ export const forest = definePatch({
     { from: 'b-sq', to: 'b-fourth', knob: KNOB.GAIN },
     { from: 'b-fourth', to: 'b-phrase', knob: KNOB.GAIN },
     { from: 'b-chirp', to: 'b-phrase' },
-    { from: 'b-phrase', to: 'b-level' },
+    { from: 'b-phrase', to: 'b-mood-1' },
+    { from: 'b-mood-1', to: 'b-mood-2' },
+    { from: 'b-mood-2', to: 'b-level' },
+    { from: 'b-mood', to: 'b-mood-1', knob: KNOB.GAIN },
+    { from: 'b-mood', to: 'b-mood-2', knob: KNOB.GAIN },
     { from: 'b-level', to: 'canopy' },
     { from: 'canopy', to: 'held' },
     { from: 'leaves', to: 'leaves-band' },
@@ -246,6 +265,11 @@ export const forest = definePatch({
     ...PLACE_WIRES,
   ],
   isLoop: true,
+  // each play its own pace of moods, so one visit to a wood isn't timed like the last
+  variation: [
+    { module: 'a-mood', knob: KNOB.RATE_HZ, share: 0.3 },
+    { module: 'b-mood', knob: KNOB.RATE_HZ, share: 0.3 },
+  ],
   controls: [
     {
       label: 'pitch',
@@ -398,8 +422,8 @@ export const wind = definePatch({
       curve: CURVE.EXPONENTIAL,
       smoothS: WIND_SMOOTH_S,
     },
-    'gust-open': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.09, depth: 160 },
-    'air-level': { kind: KIND.GAIN, gain: 0.7 },
+    'gust-open': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.09, depth: 50 },
+    'air-level': { kind: KIND.GAIN, gain: 0.45 },
     // the rush: the air itself, high enough that a phone plays it
     rush: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 0.6 },
     'rush-level': { kind: KIND.GAIN, gain: 0.12 },
@@ -417,10 +441,11 @@ export const wind = definePatch({
     },
     'moan-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.05, depth: 120 },
     'moan-level': { kind: KIND.GAIN, gain: 0.05 },
-    // the gusts: two swells that never line up, from 0.1 to 1.1 of the wind's level, their pace wandering
+    // the gusts: two swells that never line up, from 0.42 to 0.78 of the wind's level, their pace wandering
     gusts: { kind: KIND.GAIN, gain: 0.6 },
-    gust: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.09, depth: 0.3 },
-    'gust-slow': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.037, depth: 0.2 },
+    // shallow: a playtest heard the deep swells (0.3 and 0.2, the roar opening at each top) as surf rolling in
+    gust: { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.09, depth: 0.1 },
+    'gust-slow': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.037, depth: 0.08 },
     'gust-wander': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.021, depth: 0.03 },
   },
   wires: [
@@ -468,5 +493,5 @@ export const wind = definePatch({
       targets: [{ module: 'moan-level', knob: KNOB.GAIN, from: 0, to: 0.15 }],
     },
   ],
-  mix: bedMix(-10),
+  mix: bedMix(-14),
 });

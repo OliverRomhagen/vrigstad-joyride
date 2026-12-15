@@ -78,21 +78,21 @@ describe('AmbienceSound', () => {
     const { player, sound } = ambienceOf();
     frames(sound, -100, 1);
     expect(playing(player)).toEqual([SOUND.AMBIENCE_FOREST]);
-    // by the lake, a bird or two still sings over the water
     frames(sound, 2000, LOOK_FRAMES);
-    expect(playing(player)).toEqual([SOUND.AMBIENCE_FOREST, SOUND.AMBIENCE_LAKE]);
+    expect(player.started[0].stopped).toBe(true);
+    expect(playing(player)).toEqual([SOUND.AMBIENCE_LAKE]);
+    // in the field, on a calm day, nothing
     frames(sound, 500, LOOK_FRAMES);
-    expect(player.started[1].stopped).toBe(true);
+    expect(playing(player)).toEqual([]);
   });
 
   it('plays the wind over open ground when it blows, and not on a calm day', () => {
-    // a bird or two sings in the field too
     const calm = ambienceOf(0);
     frames(calm.sound, 500, 3);
-    expect(playing(calm.player)).toEqual([SOUND.AMBIENCE_FOREST]);
+    expect(playing(calm.player)).toEqual([]);
     const windy = ambienceOf(7);
     frames(windy.sound, 500, 3);
-    expect(playing(windy.player)).toEqual([SOUND.AMBIENCE_FOREST, SOUND.AMBIENCE_WIND]);
+    expect(playing(windy.player)).toEqual([SOUND.AMBIENCE_WIND]);
   });
 
   it('asks again now and then for a bed the player wouldn’t start, not every frame', () => {
