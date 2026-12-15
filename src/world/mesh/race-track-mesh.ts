@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { RaceTrack } from '../data';
-import { TRACK_APRON_M, TRACK_HALF_W_M, TRACK_LIFT_M } from '../race-track';
-import { col } from '../three-legacy';
+import type { RaceTrack } from '#world/data';
+import { TRACK_APRON_M, TRACK_HALF_W_M, TRACK_LIFT_M } from '#world/race-track';
+import { col } from '#world/three-legacy';
 
 /**
  * The raceway's dirt as one mesh: a strip either side of each racing line, following the terrain, with an apron of earth

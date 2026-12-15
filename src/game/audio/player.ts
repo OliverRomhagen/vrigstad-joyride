@@ -175,10 +175,21 @@ export class SoundPlayer {
     // its noise is made before the clock is read: made after, the time it takes would put its start in the past
     for (const colour of noiseColours(patch)) noise.buffer(colour);
     const nowS = ctx.currentTime;
-    const slots = [...this.playing.values()].map(p => p.slot);
+    // a loop told to stop is fading out, and a fade cut short is heard as nothing: it keeps its voice only as a one-shot
+    // would, or a fading engine would refuse the door shut after it
+    const slots = [...this.playing.values()].map(({ slot, voice }) =>
+      slot.isLoop && voice.isEnding ? { ...slot, isLoop: false } : slot,
+    );
     const placed = at && patch.mix.positional && this.placing !== PlaceSetting.OFF ? at : null;
     const distanceM = placed ? this.ears.distanceTo(placed) : 0;
-    const request = { sound: id, mix: patch.mix, nowS, lastStartedS: this.lastStartedBySound.get(id), distanceM };
+    const request = {
+      sound: id,
+      mix: patch.mix,
+      nowS,
+      lastStartedS: this.lastStartedBySound.get(id),
+      distanceM,
+      isLoop: patch.isLoop,
+    };
     const { admitted, stop } = admit(slots, request, this.deps.budget);
     if (!admitted) return null;
     for (const taken of stop) {
@@ -199,7 +210,14 @@ export class SoundPlayer {
       placement,
     );
     voice.ended = () => this.playing.delete(voiceId);
-    const slot = { id: voiceId, sound: id, priority: patch.mix.priority, distanceM, startedS: nowS };
+    const slot = {
+      id: voiceId,
+      sound: id,
+      priority: patch.mix.priority,
+      isLoop: patch.isLoop,
+      distanceM,
+      startedS: nowS,
+    };
     this.playing.set(voiceId, { slot, voice });
     this.lastStartedBySound.set(id, nowS);
     this.startedCount++;

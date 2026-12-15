@@ -1,7 +1,7 @@
 // Getting into a car and out of it (door-sound.ts, engine-sound.ts): the driver's door, and the engine started and
 // switched off. Shaped by the sound designer and the audio director; to be tuned by ear.
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT } from './patch';
+import { BUS, definePatch, OUT, PRIORITY } from './patch';
 
 // The latch clacks as the door opens, then at 0.22 s a solid "ka-THUNK" as it shuts. A Volvo 240's door: thick steel and
 // a good seal, so low and short, never a rattle. Every layer is pink noise or low tones, so it doesn't hiss from the
@@ -57,7 +57,7 @@ export const carDoor = definePatch({
     maxM: 40,
     maxVoices: 2,
     cooldownS: 0.3,
-    priority: 5,
+    priority: PRIORITY.OWN_ACTION,
   },
 });
 
@@ -89,7 +89,7 @@ export const engineStart = definePatch({
     maxM: 60,
     maxVoices: 1,
     cooldownS: 0.9,
-    priority: 7,
+    priority: PRIORITY.OWN_ACTION,
   },
 });
 
@@ -134,6 +134,6 @@ export const engineOff = definePatch({
     maxM: 60,
     maxVoices: 1,
     cooldownS: 0.5,
-    priority: 6,
+    priority: PRIORITY.OWN_ACTION,
   },
 });

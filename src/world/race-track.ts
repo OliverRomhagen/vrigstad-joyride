@@ -25,8 +25,11 @@ const ROLLER_WAVE_M = 6;
 // a straight is a stretch with a radius over this (m); the heading is measured over WINDOW samples either side (2 m apart)
 const STRAIGHT_R_M = 200;
 const WINDOW = 5;
+// the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
+const REACH_M = Math.hypot(TRACK_HALF_W_M, 1);
+const APRON_REACH_M = Math.hypot(TRACK_HALF_W_M + TRACK_APRON_M, 1); // and the apron's foot
 const CELL_M = 20;
-const REACH_M = TRACK_HALF_W_M + 1; // the racing line is sampled every 2 m, so a sample reaches the track's edge this close
+const NO_SAMPLES: readonly number[] = []; // an empty cell, shared so a lookup allocates nothing
 
 /** wraps an angle to (-π, π] */
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -39,7 +42,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 /**
  * The raceway as a surface (#117 part 2): flat dirt, `TRACK_HALF_W_M` either side of the smoothed racing line, on the terrain,
  * with berms on the outside of the tight corners, tables on the long straights and rollers on the shorter ones. The start
- * straight is flat. Heights are read from the nearest sample of the racing line, so the ground and the mesh agree.
+ * straight is flat. Heights are read from the nearest samples of the racing line, so the ground and the mesh agree.
  */
 export class RaceTrackIndex {
   private readonly cells = new Map<number, number[]>();
@@ -125,18 +128,17 @@ export class RaceTrackIndex {
       const span = wrapDist(arc[b] - arc[a], total) || 1;
       kappa.push(turn / span);
     }
+    // the stretches where keep holds, walked from a sample where it doesn't, so a run across the loop's start is one run
     const runs = (keep: (i: number) => boolean) => {
       const out: { start: number; count: number }[] = [];
-      let i = 0;
-      while (i < n && !keep(i)) i++;
-      if (i === n) return out;
-      for (let k = 0; k < n; ) {
-        const start = (i + k) % n;
+      let gap = 0;
+      while (gap < n && keep(gap)) gap++;
+      if (gap === n) return [{ start: 0, count: n }];
+      for (let k = 1; k < n; ) {
         let count = 0;
-        while (count < n && keep((i + k + count) % n)) count++;
-        if (count > 0) out.push({ start, count });
+        while (k + count < n && keep((gap + k + count) % n)) count++;
+        if (count > 0) out.push({ start: (gap + k) % n, count });
         k += count + 1;
-        if (k >= n) break;
       }
       return out;
     };
@@ -185,15 +187,15 @@ export class RaceTrackIndex {
     }
   }
 
-  /** The nearest sample of the racing line to (x, z) and its distance, or null when there's none within REACH_M. */
-  private nearest(x: number, z: number, reachM = REACH_M) {
+  /** The nearest sample of the racing line to (x, z) within `reach` (m), or null when there's none. */
+  private nearest(x: number, z: number, reach = REACH_M) {
     const cx = Math.floor(x / CELL_M),
       cz = Math.floor(z / CELL_M);
     let best = -1,
-      bestD = reachM;
+      bestD = reach;
     for (let i = cx - 1; i <= cx + 1; i++)
       for (let j = cz - 1; j <= cz + 1; j++)
-        for (const p of this.cells.get(this.key(i, j)) ?? []) {
+        for (const p of this.cells.get(this.key(i, j)) ?? NO_SAMPLES) {
           const d = Math.hypot(this.xs[p] - x, this.zs[p] - z);
           if (d <= bestD) {
             bestD = d;
@@ -203,36 +205,51 @@ export class RaceTrackIndex {
     return best < 0 ? null : best;
   }
 
-  /** True when (x, z) is on the dirt, or within `marginM` of its edge. */
+  /** True when (x, z) is on the dirt (not its apron), or within `marginM` of its edge. */
   onTrack(x: number, z: number, marginM = 0) {
     return this.nearest(x, z, REACH_M + marginM) !== null;
   }
 
-  /** The dirt's height at (x, z) (m): the terrain, the dirt above it, and any table, roller or berm there. */
-  heightAt(x: number, z: number) {
-    const base = this.ground.heightAt(x, z) + TRACK_LIFT_M;
-    const p = this.nearest(x, z);
-    if (p === null) return base;
-    // the lift is interpolated between this sample and the next along the line, so the height is continuous: a car crossing
-    // a 2 m sample would otherwise see a step and be thrown off a table
-    const t = (x - this.xs[p]) * this.nzs[p] + (z - this.zs[p]) * -this.nxs[p]; // metres along the line from this sample
-    const q = t >= 0 ? this.nextAt[p] : this.prevAt[p];
-    let lift = this.lifts[p];
-    if (q !== p) {
-      const len = Math.hypot(this.xs[q] - this.xs[p], this.zs[q] - this.zs[p]) || 1;
-      lift += (this.lifts[q] - this.lifts[p]) * Math.min(1, Math.abs(t) / len);
-    }
-    let h = base + lift;
-    const side = this.bermSide[p];
-    if (side !== 0) {
-      const l = (x - this.xs[p]) * this.nxs[p] + (z - this.zs[p]) * this.nzs[p]; // how far out, along the normal
-      if (l * side > 0) h += BERM_H_M * this.bermAmp[p] * Math.min(1, Math.abs(l) / TRACK_HALF_W_M);
-    }
-    return h;
+  /** How far (x, z) is out from sample `p`, along its normal (m). */
+  private outFrom(p: number, x: number, z: number) {
+    return (x - this.xs[p]) * this.nxs[p] + (z - this.zs[p]) * this.nzs[p];
   }
 
-  /** The dirt's height at (x, z) when it's on the track, else null. */
+  /** A berm's rise at sample `p` under (x, z) (m), full from the dirt's edge out. */
+  private bermAt(p: number, x: number, z: number) {
+    const side = this.bermSide[p],
+      l = this.outFrom(p, x, z);
+    return side !== 0 && l * side > 0 ? BERM_H_M * this.bermAmp[p] * Math.min(1, Math.abs(l) / TRACK_HALF_W_M) : 0;
+  }
+
+  /**
+   * The dirt's height at (x, z) (m): the terrain, the dirt above it, and any table, roller or berm there. On the apron
+   * either side the features slope down to the terrain, as the mesh draws them, so a car leaving a table sideways rolls
+   * down the earth instead of floating beside it.
+   */
+  heightAt(x: number, z: number) {
+    const base = this.ground.heightAt(x, z) + TRACK_LIFT_M;
+    const p = this.nearest(x, z, APRON_REACH_M);
+    if (p === null) return base;
+    // the lift and the berm are interpolated between this sample and the next along the line, so the height is
+    // continuous: a car crossing a 2 m sample would otherwise see a step and be thrown off a table
+    const t = (x - this.xs[p]) * this.nzs[p] + (z - this.zs[p]) * -this.nxs[p]; // metres along the line from this sample
+    const q = t >= 0 ? this.nextAt[p] : this.prevAt[p];
+    let rise = this.lifts[p] + this.bermAt(p, x, z);
+    if (q !== p) {
+      // how far along the chord from p to q: a half at the boundary where q becomes the nearest, from either side
+      const cx = this.xs[q] - this.xs[p],
+        cz = this.zs[q] - this.zs[p];
+      const f = ((x - this.xs[p]) * cx + (z - this.zs[p]) * cz) / (cx * cx + cz * cz || 1);
+      rise += (this.lifts[q] + this.bermAt(q, x, z) - rise) * Math.min(1, Math.max(0, f));
+    }
+    const out = Math.abs(this.outFrom(p, x, z));
+    const apron = Math.min(1, Math.max(0, (out - TRACK_HALF_W_M) / TRACK_APRON_M)); // 0 on the dirt, 1 at the apron's foot
+    return base + rise * (1 - apron);
+  }
+
+  /** The height of the dirt or its apron at (x, z), or null away from the track. */
   surfaceAt(x: number, z: number) {
-    return this.onTrack(x, z) ? this.heightAt(x, z) : null;
+    return this.nearest(x, z, APRON_REACH_M) === null ? null : this.heightAt(x, z);
   }
 }
