@@ -73,7 +73,7 @@ const fmt = (v: number) => String(Number(v.toPrecision(12)));
 // the button says whether the copy worked for a moment: a page over plain http (the dev server on a LAN address) has no
 // clipboard, and a browser can refuse the write
 const COPY_LABEL = 'Copy changed';
-const CANT_COPY = 'Can’t copy here';
+const CANT_COPY = 'Can’t copy here: paste the lines from the console instead';
 let copyLabel = $state(COPY_LABEL);
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
 function copy() {
