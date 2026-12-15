@@ -1,0 +1,42 @@
+// A repeating pattern of levels as a wave an oscillator can play (#1415): one cycle split into equal steps, each held
+// at its level, as the harmonics Web Audio builds a custom wave from. An engine's cylinders are the use: one step a
+// firing, the cycle one turn of the cam, so each cylinder (or each bank of a V8) gets its own loudness. A stepped wave's
+// harmonics at whole multiples of its step count are all zero, so the pattern adds nothing at the firing rate itself,
+// only the slower rumble under it. Plain maths, no Web Audio.
+
+/** the most steps a pattern has: a V8's eight firings, and room for a V12 */
+export const PATTERN_STEPS_MAX = 16;
+/** the harmonics a pattern is built from: enough for steps that sound sharp, as the sawtooth it replaces did */
+const HARMONICS = 64;
+
+/** The cosine and sine terms of `levels` held in equal steps over one cycle, index 0 unused, as createPeriodicWave takes them. */
+export function patternHarmonics(levels: readonly number[]): { real: Float32Array; imag: Float32Array } {
+  const n = levels.length;
+  const mean = levels.reduce((a, b) => a + b, 0) / n;
+  const real = new Float32Array(HARMONICS + 1);
+  const imag = new Float32Array(HARMONICS + 1);
+  for (let k = 1; k <= HARMONICS; k++) {
+    let a = 0;
+    let b = 0;
+    for (let j = 0; j < n; j++) {
+      const level = levels[j] - mean; // the wave swings about 0, as a sawtooth does
+      const from = (2 * Math.PI * k * j) / n;
+      const to = (2 * Math.PI * k * (j + 1)) / n;
+      a += level * (Math.sin(to) - Math.sin(from));
+      b += level * (Math.cos(from) - Math.cos(to));
+    }
+    real[k] = a / (Math.PI * k);
+    imag[k] = b / (Math.PI * k);
+  }
+  return { real, imag };
+}
+
+/** What is wrong with `levels` as a pattern, or null: 2 to PATTERN_STEPS_MAX steps of 0 to 1, not all alike. */
+export function patternProblem(levels: unknown): string | null {
+  if (!Array.isArray(levels) || levels.length < 2 || levels.length > PATTERN_STEPS_MAX)
+    return `a pattern is 2 to ${PATTERN_STEPS_MAX} levels`;
+  if (!levels.every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1))
+    return 'a pattern level is 0 to 1';
+  if (levels.every(v => v === levels[0])) return 'a pattern with every level alike is silence';
+  return null;
+}

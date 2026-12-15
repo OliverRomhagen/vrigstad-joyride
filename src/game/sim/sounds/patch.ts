@@ -41,6 +41,11 @@ export interface OscillatorModule {
   frequencyHz?: number;
   detuneCents?: number;
   ratio?: number;
+  /**
+   * a cycle of levels (0 to 1) held in equal steps, played in place of `wave` (pattern.ts): an engine's cylinders, one
+   * step a firing
+   */
+  pattern?: readonly number[];
 }
 export interface NoiseModule {
   kind: typeof KIND.NOISE;

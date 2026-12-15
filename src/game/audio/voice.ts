@@ -12,6 +12,7 @@ import {
   NOISE,
 } from '#game/sim/sounds/kinds';
 import { type EnvelopeModule, type InputModule, type Module, OUT, type Patch } from '#game/sim/sounds/patch';
+import { patternHarmonics } from '#game/sim/sounds/pattern';
 import { knobValue, mapInput, oneShotLengthS, shaperAt } from '#game/sim/sounds/play';
 import { NOISE_LENGTH_S, type NoiseBank } from './noise';
 import type { Placement, WorldPoint } from './place';
@@ -124,7 +125,11 @@ export class Voice {
     switch (mod.kind) {
       case KIND.OSCILLATOR: {
         const osc = ctx.createOscillator();
-        osc.type = mod.wave;
+        const shape = () => {
+          if (mod.pattern) osc.setPeriodicWave(patternWave(ctx, mod.pattern));
+          else osc.type = mod.wave;
+        };
+        shape();
         osc.frequency.value = value(KNOB.FREQUENCY_HZ);
         // the ratio scales whatever is wired into the frequency too, as a detune does (kinds.ts)
         osc.detune.value = value(KNOB.DETUNE_CENTS) + 1200 * Math.log2(value(KNOB.RATIO));
@@ -139,7 +144,7 @@ export class Voice {
             return true;
           },
           choose: () => {
-            osc.type = mod.wave;
+            shape();
             return true;
           },
         };
@@ -465,4 +470,22 @@ function holdAt(param: AudioParam, at: number, level?: number) {
     param.cancelScheduledValues(at);
     param.setValueAtTime(level, at);
   }
+}
+
+// a pattern's wave, made once a context: an engine's voice is made each time you get in, and its pattern never changes
+const patternWaves = new WeakMap<BaseAudioContext, Map<string, PeriodicWave>>();
+function patternWave(ctx: BaseAudioContext, levels: readonly number[]): PeriodicWave {
+  let made = patternWaves.get(ctx);
+  if (!made) {
+    made = new Map();
+    patternWaves.set(ctx, made);
+  }
+  const key = levels.join(',');
+  let wave = made.get(key);
+  if (!wave) {
+    const { real, imag } = patternHarmonics(levels);
+    wave = ctx.createPeriodicWave(real, imag);
+    made.set(key, wave);
+  }
+  return wave;
 }

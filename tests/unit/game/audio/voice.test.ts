@@ -44,6 +44,28 @@ function voiceOf(patch: Patch, rnd = () => 0.25) {
 }
 const sources = (ctx: FakeContext) => ctx.made.filter(n => n.startedAt !== null);
 
+describe('an oscillator with a pattern', () => {
+  it('plays the pattern as its wave, made once a context for every voice that plays it', () => {
+    const patterned = definePatch({
+      ...hum,
+      modules: { ...hum.modules, tone: { ...hum.modules.tone, pattern: [1, 0.4] } },
+    });
+    const { ctx, voice } = voiceOf(patterned);
+    const tone = ctx.made.find(n => n.kind === 'oscillator') as FakeNode;
+    expect(tone.periodicWave).toMatchObject({ real: expect.any(Float32Array) });
+    voice.stop();
+    const again = new Voice(patterned, patterned.modules, ctx.createGain() as unknown as AudioNode, {
+      ctx: ctx.asContext,
+      noise: new NoiseBank(ctx.asContext),
+      rnd: () => 0.25,
+    });
+    const waves = ctx.made.filter(n => n.periodicWave !== null).map(n => n.periodicWave);
+    expect(waves).toEqual([tone.periodicWave, tone.periodicWave]);
+    expect(waves[1]).toBe(waves[0]);
+    again.stop();
+  });
+});
+
 describe('Voice', () => {
   it('plays the click: every source starts on the same sample and stops once its longest envelope has fallen', () => {
     const { ctx, bus, voice, output } = voiceOf(SOUNDS[SOUND.CLICK]);
