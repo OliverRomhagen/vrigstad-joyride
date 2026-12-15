@@ -2,10 +2,10 @@
 // terrain wears and the minimap shows. The trees' shadows are baked in once they are placed.
 // Moved from src/game/main.ts (#177).
 import * as THREE from 'three';
+import { DEPA_GRAVEL } from '#world/hagabanan-layout';
 import { alongEdge } from '../../world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '../../world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '../../world/data';
-import { DEPA_GRAVEL } from '../../world/hagabanan-layout';
 import { polygonArea as polyArea } from '../../world/polygon';
 import { TRACK_APRON_M, TRACK_HALF_W_M } from '../../world/race-track';
 import { SOFTNESS } from '../../world/roads';
