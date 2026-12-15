@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { RaceTrack } from '../data';
-import { TRACK_HALF_W_M, TRACK_LIFT_M } from '../race-track';
+import type { RaceTrack } from '#world/data';
+import { TRACK_HALF_W_M, TRACK_LIFT_M } from '#world/race-track';
 
 /**
  * The raceway's dirt as one mesh: a strip either side of each racing line, following the terrain. A loop is closed, the

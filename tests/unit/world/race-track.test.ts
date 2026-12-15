@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RaceTrackIndex, TRACK_LIFT_M } from '../../../src/world/race-track';
+import { RaceTrackIndex, TRACK_LIFT_M } from '#world/race-track';
 
 // a straight track along x from (0, 0) to (100, 0), flat ground at 10 m
 // sampled every 2 m, as process.py writes it

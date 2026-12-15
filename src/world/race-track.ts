@@ -5,7 +5,7 @@ export const TRACK_HALF_W_M = 3.5;
 /** The dirt sits this far above the terrain (m): above the ground, below a road's lift, so nothing shows through */
 export const TRACK_LIFT_M = 0.04;
 // the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
-const REACH_M = TRACK_HALF_W_M + 1;
+const REACH_M = Math.hypot(TRACK_HALF_W_M, 1);
 const CELL_M = 20;
 
 /**
