@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { makeRnd } from '#world/random';
 import { SHOWROOM_LAYER } from './camera-rig';
+import { smokeTexture } from './car-damage';
 
 const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 about 10 m off the tractor, and at most 11.2 m (camera-rig.ts)
   ROOM_H_M = 7,
@@ -32,19 +33,6 @@ const measureMesh = (o: THREE.Object3D) => {
   if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
   _box.union(_part.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld));
 };
-
-// a soft white disc, for the tyre dust
-function smokeTexture() {
-  const cv = document.createElement('canvas'),
-    c = cv.getContext('2d')!;
-  cv.width = cv.height = 64;
-  const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = g;
-  c.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(cv);
-}
 
 // a dark oil pool: a few soft blobs overlapping, on a transparent square
 function oilTexture() {
@@ -200,8 +188,8 @@ export class Showroom {
     this.spinDust(yaw);
   }
 
-  // the workshop round the room, out of the car's way: a stack of tyres and an oil drum by the wall, a sign over it, and oil on the
-  // floor. Also the dust pool the spinning plate throws off.
+  // the workshop round the room, out of the car's way: a stack of tyres and an oil drum by the wall, a sign on the wall across
+  // from them, and oil on the floor. Also the dust pool the spinning plate throws off.
   private dress() {
     const { room } = this,
       at = (r: number, a: number) => new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
@@ -282,7 +270,7 @@ export class Showroom {
     }
   }
 
-  // while the plate turns fast, a few puffs come off its rim where the tyres are, rise and fade
+  // while the plate turns fast, a few puffs come off its rim, rise and fade
   private spinDust(yaw: number) {
     const now = performance.now() / 1000,
       dt = Math.max(1e-3, now - this.lastT),

@@ -106,7 +106,8 @@ const SMOKE_N = 48,
   SMOKE_NEAR_M = 140,
   SMOKE_RATE = [0, 8, 12]; // puffs in the pool; s each lasts; only cars this close smoke; puffs/s by smoke level
 const SMOKE_COLS = [null, col(0x7c7c78), col(0x2a2826)];
-function smokeTexture() {
+// a soft white disc, for smoke and dust sprites
+export function smokeTexture() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;
   const g = cv.getContext('2d')!,
