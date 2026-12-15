@@ -27,8 +27,7 @@ import { ShoutingDrivers } from './render/shouting-drivers';
 import data from '../../data/vrigstad.json';
 import '../fonts/barlow';
 import type { RapierDrive } from './rapier-drive';
-import { type RapierLabState, startRapierLab } from './rapier-lab';
-import type { Rapier } from './sim/physics-world';
+import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
 import { grainAsLab, LabFlags } from '#lab/flags';
 import { registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
@@ -376,8 +375,8 @@ function placeCarMesh(c: Car, turn = 0, at?: Readonly<Pose>, wheels = false) {
 }
 const placeCar = placeCarMesh;
 const placeMoved = (o: Car) => loop.placeAfterSteps(o);   // a function of its own, so the step makes no closure
-if (lab.on('rapier-drive')) Promise.all([import('./rapier-drive'), import(/* @vite-ignore */ new URL('vendor/rapier.mjs', document.baseURI).href) as Promise<{ default: Rapier }>])
-  .then(async ([m, rapier]) => { await rapier.default.init(); rapierDrive = m.makeRapierDrive(rapier.default, { heightAt: hAt, bounds: BOUNDS, nx: heightfield.nx, nz: heightfield.nz, buildings: D.b }); })
+if (lab.on('rapier-drive')) Promise.all([import('./rapier-drive'), loadRapier()])   // the Rapier the shared world loads, not a second copy
+  .then(([m, { R }]) => { rapierDrive = m.makeRapierDrive(R, { heightAt: hAt, bounds: BOUNDS, nx: heightfield.nx, nz: heightfield.nz, buildings: D.b }); })
   .catch(err => console.warn('Lab: rapier-drive failed', err));
 // every car has its meshes: addCar attaches them before the Fleet holds it, so the sim's Car is a RenderedCar here
 const meshed = (c: Car) => c as RenderedCar;
@@ -789,7 +788,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return; const was = he
 const prompt = new ActionPrompt({ $, game, places, wanted, get menuOpen() { return !kmenu.hidden; }, coarse, nearPlace, skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), nearOwner: () => skroten.nearOwner(nearestCar()), nearDog: () => yardDog.canPet(OWNER_AT, nearestCar()), nearCat, nearestCar, catFirst, carName, esc });
 
 // ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) once Rapier has loaded from
-// vendor/rapier.mjs, as the trial's does; until then, and for traffic and police always, the car runs on drive() as before
+// vendor/rapier.mjs, as the shared world's does; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 const loop = new GameLoop({ $, renderer, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, health, input, places, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, inWater, collide, groundAt, drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? drive(c, 0, 0, true, dt, canDrift) : rapierDrive && canDrift ? (rapierDrive.step(c, thr, steer, brake, dt, cars), rapierDrive.forEachMoved(placeMoved), loop.placeAfterSteps(c)) : drive(c, thr, steer, brake, dt, canDrift), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }), knockedOut, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(),

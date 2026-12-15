@@ -1,19 +1,20 @@
 // Lab experiment rapier-drive (?lab=rapier-drive): the player's car driven by Rapier's ray-cast vehicle (wheels, suspension,
 // tyre friction) instead of drive() in cars.ts. A draft to get the feel, not a finished model. It has its own Rapier world,
-// not the trial's (rapier-lab.ts), whose cars only watch. The ground is the terrain's triangles and each building a convex
+// not the shared one (PhysicsWorld, built by rapier-lab.ts), whose cars only watch; moving the car into that world comes
+// before this could drive every player's car (#789). The ground is the terrain's triangles and each building a convex
 // hull of its footprint (wrong for a concave one). Only the car's position, heading and speed go back to the game, so the
 // mesh keeps sitting on the ground as before. Traffic, police and crashes stay on the old model.
-// Pure: no three.js, no DOM. Rapier comes in as an argument, loaded by main.ts as the trial's is.
+// Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { clampInside } from '#world/bounds';
 import type { WorldBounds } from '#world/data';
 import { type Car, CarMode, DRIVING, TURBO_AT, TURBO_S } from './cars';
+import { STEP_S } from './sim/fixed-step';
 import { STEERING } from './sim/handling';
 import type { Rapier } from './sim/physics-world';
 import { RAPIER_DRIVE } from './sim/rapier-drive-tunables';
 import { accelOf, topSpeedOf } from './sim/upgrades';
 
-const STEP_S = 1 / 60; // Rapier's fixed step; the frame's dt is spent in whole steps
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
 const CONNECT_Y_M = -0.1; // where the springs meet the body, below its centre
@@ -359,6 +360,9 @@ export class RapierDrive {
     // step() is what stopped the spin). Lateral grip is at Rapier's default.
     for (let i = 0; i < 4; i++) {
       ctl.setWheelMaxSuspensionTravel(i, 0.3);
+      // Rapier's spring force is stiffness × compression × mass, capped at 6000 N by default: scaled with the mass, so a
+      // heavier car keeps the headroom the 1200 kg one was measured with
+      ctl.setWheelMaxSuspensionForce(i, (6000 * RAPIER_DRIVE.MASS_KG) / 1200);
       ctl.setWheelSideFrictionStiffness(i, 1);
     }
   }
