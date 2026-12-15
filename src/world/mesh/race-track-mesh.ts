@@ -74,5 +74,7 @@ export function raceTrackMesh(
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, material);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true; // as the terrain and the roads do, or a shadow stops at the dirt's edge
+  return mesh;
 }

@@ -39,4 +39,13 @@ describe('raceTrackMesh', () => {
       else if (offset > 3.6) expect(p.getY(i)).toBeCloseTo(10.04);
     }
   });
+
+  it('takes the shadows, as the ground round it does', () => {
+    const mesh = raceTrackMesh(
+      [{ i: 1, loop: circle }],
+      { heightAt: () => 0, groundAt: () => 0 },
+      new THREE.MeshBasicMaterial(),
+    );
+    expect(mesh.receiveShadow).toBe(true);
+  });
 });
