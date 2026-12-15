@@ -3,7 +3,7 @@
 // you leave. Heard from where the camera is, as every sound is; it reads the world and the clock and never writes them.
 // It plays on under the pause menu, the map and the bag, as a place doesn't stop when the game does; only the clock
 // stands still, so the birds keep their hour.
-import { type AmbienceShares, ambienceShares } from '#game/sim/sounds/ambience';
+import { type AmbienceMoment, type AmbienceShares, ambienceShares } from '#game/sim/sounds/ambience';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND, type SoundId } from '#game/sim/sounds/library';
 import type { Around, Surroundings } from '#world/surroundings';
@@ -14,7 +14,10 @@ import type { InputShares } from './voice';
 const RETRY_FRAMES = 30;
 /** what is around you is asked about this often (frames): a place doesn't change within a few metres */
 const LOOK_EVERY_FRAMES = 15;
-/** a bed starts once this much of its place is around you, and stops under that much: apart, so it doesn't flicker */
+/**
+ * a bed starts once its presence (the square of how much of its place is around you, ambience.ts) is this, a fifth of
+ * the place, and stops under that, about an eighth: apart, so it doesn't flicker at the edge
+ */
 const START_PRESENCE = 0.04;
 const STOP_PRESENCE = 0.015;
 
@@ -37,6 +40,8 @@ interface Bed {
 export class AmbienceSound {
   private readonly around: Around = { water: 0, trees: 0, built: 0 };
   private readonly shares: AmbienceShares = { forest: {}, lake: {}, wind: {} };
+  // made once, as it is asked every frame
+  private readonly moment: AmbienceMoment = { around: this.around, hour: 0, night: 0, windMps: 0 };
   private readonly beds: Bed[];
   private lookIn = 0;
 
@@ -65,8 +70,12 @@ export class AmbienceSound {
       this.lookIn = LOOK_EVERY_FRAMES;
       this.surroundings.around(x, z, around);
     }
+    const { moment } = this;
     const { hour, night, windMps } = this.clock();
-    ambienceShares({ around, hour, night, windMps }, this.shares);
+    moment.hour = hour;
+    moment.night = night;
+    moment.windMps = windMps;
+    ambienceShares(moment, this.shares);
     for (const bed of this.beds) this.follow(bed);
   }
 

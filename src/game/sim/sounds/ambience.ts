@@ -101,7 +101,8 @@ export function ambienceShares({ around, hour, night, windMps }: AmbienceMoment,
 // side. The lowest priority there is, so a sound that says something happened takes its voice first; one of each.
 // The levels were first set by measuring (npm run sound:measure, rendered for a minute past the fade, as the birds and
 // the gusts come and go) at about 10 dB under the engine idling, which two playtests found far too much: the beds are
-// a background you notice when you stop, well over 20 dB under the engine idling at their fullest. Tuned by ear.
+// a background you notice when you stop. At their fullest, against the idle: the shore about 17 dB under, the woods at
+// dawn about 31, the open field's wind about 35. Tuned by ear.
 const bedMix = (gainDb: number): Mix => ({
   bus: BUS.AMBIENCE,
   gainDb,
@@ -132,11 +133,13 @@ const PLACE_WIRES = [
 ] as const;
 
 // A forest: two birds and the leaves, the studio's draft (docs/plans/audio-studio/boards.js) as it was tuned there.
-// Each bird sings a trill of chirps from two saws that start together and so stay in step: one sweeps the pitch down,
-// the other jumps the chirp open as the sweep starts and lets it fade, so each chirp starts high and dies away. A phrase
+// Each bird sings a trill of chirps from two triangles that start together and so stay in step: one swells each chirp
+// open and shut, the other glides its pitch up as it swells and down as it fades, so each chirp is a soft rise and fall
+// with no jump in it. (The studio's draft used two saws, a chirp snapping open high; a playtest heard it as screechy,
+// and a triangle swell over a saw's sweep put a jump of the sweep's whole width in the middle of each chirp.) A phrase
 // comes and goes at random (the fourth power of a slow rumble, clipped, so it sings now and then and is quiet between),
 // and very slow drifts in its pitch and its trill's speed keep two phrases from sounding alike. A chaffinch-like trill
-// and a great tit's slower call, both falling. An echo later than a chirp is the trees around them, and a soft hiss of
+// and a great tit's slower call. An echo later than a chirp is the trees around them, and a soft hiss of
 // pines swells and settles under the birds. The hour sets how often they sing and how loud; the wind, the leaves.
 // The birds break the family's rule of no hard attacks on purpose: a sound that copies a real thing follows the thing.
 // It is mid July in the game (day-cycle.ts), when the spring's song is over: a bird sings a phrase now and then, not a
@@ -152,10 +155,10 @@ export const forest = definePatch({
     birds: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 0, toMax: 0.22, curve: CURVE.LINEAR, smoothS: 2 },
     chatter: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 1.8, toMax: 2.8, curve: CURVE.LINEAR, smoothS: 2 },
     // bird a: a high, falling trill
-    // lower and with a narrower fall than the studio's (3800 Hz, falling 700): a playtest heard those as screechy
-    'a-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2800 },
-    'a-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 11, depth: -400 },
-    // a triangle swells each chirp open and shut: the studio's saw jumped it open, which was sharp
+    // lower and narrower than the studio's (3800 Hz, falling 700), which a playtest heard as screechy: 2200 to 3000 Hz,
+    // the top as the chirp is loudest. The sweep's depth has the pulse's sign, so the two peak together
+    'a-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2600 },
+    'a-sweep': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 11, depth: -400 },
     'a-pulse': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 11, depth: -0.5 },
     'a-rate': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.07, depth: 2 },
     'a-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.043, depth: 150 },
@@ -175,8 +178,8 @@ export const forest = definePatch({
     'a-mood-2': { kind: KIND.GAIN, gain: 0.5 },
     'a-level': { kind: KIND.GAIN, gain: 0.5 },
     // bird b: a lower call, slower
-    'b-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2500 },
-    'b-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 4.5, depth: -500 },
+    'b-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2400 },
+    'b-sweep': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 4.5, depth: -400 },
     'b-pulse': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 4.5, depth: -0.5 },
     'b-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 200 },
     'b-chirp': { kind: KIND.GAIN, gain: 0.5 },
@@ -301,7 +304,7 @@ export const forest = definePatch({
       targets: [{ module: 'leaves-gust', knob: KNOB.DEPTH, from: 0, to: 0.02 }],
     },
   ],
-  // 3 dB under the others: alone in 2 to 6 kHz, where the ear is keenest, the birds sound louder than they measure
+  // a little under the others: alone in 2 to 6 kHz, where the ear is keenest, the birds sound louder than they measure
   mix: bedMix(-23),
 });
 
@@ -413,7 +416,7 @@ export const wind = definePatch({
   modules: {
     ...PLACE_MODULES,
     air: { kind: KIND.NOISE, colour: NOISE.PINK },
-    // the roar: dull in a breeze, opening up in a gale, and brighter at each gust's top
+    // the roar: dull in a breeze, opening up in a gale
     // the roar's bottom, under the engine's own band and below what a phone plays, is left out
     'air-floor': { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 180, q: 0.71 },
     'air-low': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 450, q: 0.71 },
