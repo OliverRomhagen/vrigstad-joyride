@@ -4,7 +4,7 @@
 import type { Commands } from './commands';
 import { LOOK_PARTS, type LookBuilder } from './look-builder';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
-import { type Appearance, AppearancePart, parseAppearance } from './sim/appearance';
+import { type Appearance, AppearancePart, Hat, parseAppearance, Top } from './sim/appearance';
 
 const STORE_KEY = 'vrigstad-joyride.look';
 
@@ -51,7 +51,7 @@ const PART_LABELS: Readonly<Record<AppearancePart, string>> = {
   [AppearancePart.HAT]: 'Hat',
 };
 // the options' names on screen; one missing here shows as its id
-const OPTION_LABELS: Readonly<Record<string, string>> = { tshirt: 'T-shirt', none: 'None' };
+const OPTION_LABELS: Readonly<Record<string, string>> = { [Top.TSHIRT]: 'T-shirt', [Hat.NONE]: 'None' };
 const optionLabel = (option: string) => OPTION_LABELS[option] ?? option[0].toUpperCase() + option.slice(1);
 
 // what a button on the screen does, as its data-act says: `<act>` or `<act>:<argument>`

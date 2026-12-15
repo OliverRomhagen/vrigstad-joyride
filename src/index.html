@@ -271,9 +271,9 @@ body.in-garage #gl:active { cursor: grabbing; }
 @media (max-width: 560px) {
   #garage { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-areas: "top" "tabs" "nav" "." "parts"; gap: 6px; }
   .g-top { flex-wrap: wrap; gap: 6px; } .g-car { padding: 4px 10px; }
-  .g-nav { flex-direction: row; overflow: auto hidden; max-height: none; padding: 6px; }
-  .g-row { width: auto; flex: none; } .g-row .g-sub { display: none; }
-  .g-parts { max-height: 55vh; max-height: 55dvh; padding: 10px; }
+  #garage .g-nav { flex-direction: row; overflow: auto hidden; max-height: none; padding: 6px; }
+  #garage .g-row { width: auto; flex: none; } #garage .g-row .g-sub { display: none; }
+  #garage .g-parts { max-height: 55vh; max-height: 55dvh; padding: 10px; }
   .g-pelle { margin: 0; }
 }
 </style>

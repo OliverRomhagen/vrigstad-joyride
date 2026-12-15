@@ -392,7 +392,7 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
 export function dressPerson(p: Person, look: Appearance) {
   const { plan, paint, widthK } = lookBody(look),
     key = 'look:' + Object.values(look).join(','); // the look's options name its boxes and colours
-  p.body.geometry = cached(key + ':body', () =>
+  p.body.geometry = cached(key + (p.arms ? ':body' : ':body-arms'), () =>
     boxGeo(paintedBoxes([partOf(plan, BodyPartName.BODY), ...(p.arms ? [] : armsOf(plan))], paint, false)),
   );
   const leg = cached(key + ':leg', () => boxGeo(paintedBoxes([partOf(plan, BodyPartName.LEFT_LEG)], paint)));
@@ -401,6 +401,15 @@ export function dressPerson(p: Person, look: Appearance) {
     const arm = cached(key + ':arm', () => boxGeo(paintedBoxes([partOf(plan, BodyPartName.LEFT_ARM)], paint)));
     for (const a of p.arms) a.geometry = arm;
   }
-  p.scale.x = widthK;
+  // the build's width: the body and legs are drawn wider or narrower, and the arms move out with them but keep their own
+  // size, so a gun in a hand is never stretched or sheared
+  p.body.scale.x = widthK;
+  p.legs.forEach((l, i) => {
+    l.scale.x = widthK;
+    l.position.x = partOf(BOX_PERSON, i ? BodyPartName.RIGHT_LEG : BodyPartName.LEFT_LEG).pivot[0] * widthK;
+  });
+  p.arms?.forEach((a, i) => {
+    a.position.x = partOf(BOX_PERSON, i ? BodyPartName.RIGHT_ARM : BodyPartName.LEFT_ARM).pivot[0] * widthK;
+  });
 }
 const armsOf = (plan: BodyPlan) => [partOf(plan, BodyPartName.LEFT_ARM), partOf(plan, BodyPartName.RIGHT_ARM)];
