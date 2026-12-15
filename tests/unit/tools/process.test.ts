@@ -240,12 +240,14 @@ describe('tools/process.py world bounds', () => {
 });
 
 describe('tools/process.py motocross track (rc)', () => {
-  // a raceway: a start straight from (1100, 380) to the lap line at (1200, 400), then a 100 m square back to it; node 5
-  // repeats node 1, which is how the script finds the loop. The second, out at x 1600, is past the east edge and left out.
+  // a raceway: a start straight from (1100, 380) to the lap line at (1200, 400), then a 100 m square back to it; the last node
+  // repeats the lap-line node, which is how the script finds the loop. The second, out at x 1600, is past the east edge and left out.
   const track = way(
     60,
     [
       [1100, 380],
+      [1150, 390],
+      [1150.3, 390], // a close pair of neighbours on the start straight isn't a loop
       [1200, 400],
       [1300, 400],
       [1300, 500],
