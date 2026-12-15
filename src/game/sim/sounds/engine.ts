@@ -15,13 +15,14 @@ export interface EngineVoice {
   brightHz: number;
   /** how loud the exhaust's low boom is, 0 to 2: the growl. 1.4 when left out */
   boom?: number;
-  /** how unlike each other the cylinders fire, 0 to 0.3: the pistons at work. 0.12 when left out */
+  /** how unlike each other the cylinders fire, 0 to 0.35: the pistons at work, the depth of `firing`. 0.12 when left out */
   pistons?: number;
   /** how many cylinders it has: 4 when left out. Sets the rumble under the firing note, which repeats each cam turn */
   cylinders?: 4 | 5 | 6 | 8;
   /**
-   * each firing's loudness over one cam turn (0 to 1, one a cylinder), in the order they fire: a cross-plane V8's
-   * banks, one louder than the other. Left out, a ramp: each cylinder a step louder than the last
+   * the shape of each firing's loudness over one cam turn (one a cylinder, in the order they fire): a cross-plane V8's
+   * banks, one louder than the other. Only its shape counts, stretched to its full swing; how deep it is heard is
+   * `pistons`. Left out, a ramp: each cylinder a step louder than the last
    */
   firing?: readonly number[];
   /** where the exhaust's boom rings (Hz): long pipes and a big silencer are low. 130 when left out */
@@ -34,6 +35,13 @@ export interface EngineVoice {
   /** a turbo's whistle: its pitch from idle to flat out (Hz), its level with the throttle down, and its spool (s) */
   whistle?: { fromHz: number; toHz: number; level: number; spoolS: number };
 }
+
+/**
+ * How much louder the bangs are than the tone they run into, by how fast they come (Hz): 3 at the Volvo's 21 Hz idle,
+ * 1.1 at its 120 Hz flat out, between and beyond on the same curve. By the firing rate, not the revs' share, so a
+ * governed diesel flat out at 78 Hz still thuds and a V8 at 200 Hz is a tone.
+ */
+const evenAt = (hz: number) => Math.min(3, Math.max(0.8, 3 * (1.1 / 3) ** (Math.log(hz / 21) / Math.log(120 / 21))));
 
 /** A ramp over the cam turn, each cylinder a step louder than the last: what a sawtooth did for a four. */
 const rampFiring = (cylinders: number) => Array.from({ length: cylinders }, (_, i) => i / (cylinders - 1));
@@ -87,15 +95,6 @@ export const engine = ({
         toMin: idleHz,
         toMax: topHz,
         curve: CURVE.EXPONENTIAL_BELOW, // under idle as the starter turns it (START in revs.ts)
-        smoothS: 0.08,
-      },
-      // the lope beats once a turn of the crank: half the firing rate for a four
-      'lope-rate': {
-        kind: KIND.INPUT,
-        input: GAME_INPUT.REVS,
-        toMin: (idleHz * 2) / cylinders,
-        toMax: (topHz * 2) / cylinders,
-        curve: CURVE.EXPONENTIAL_BELOW,
         smoothS: 0.08,
       },
       throttle: {
@@ -181,7 +180,14 @@ export const engine = ({
         smoothS: 0.1,
       },
       // separate thuds carry far less than the tone they run together into, so the bangs are louder the slower they come
-      even: { kind: KIND.INPUT, input: GAME_INPUT.REVS, toMin: 3, toMax: 1.1, curve: CURVE.EXPONENTIAL, smoothS: 0.08 },
+      even: {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.REVS,
+        toMin: evenAt(idleHz),
+        toMax: evenAt(topHz),
+        curve: CURVE.EXPONENTIAL,
+        smoothS: 0.08,
+      },
       jitter: { kind: KIND.NOISE, colour: NOISE.PINK },
       'jitter-slow': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: 10, q: 0.71 },
       'jitter-hz': { kind: KIND.GAIN, gain: 2.5 },
@@ -213,7 +219,9 @@ export const engine = ({
       level: { kind: KIND.FILTER, type: FILTER.HIGHPASS, cutoffHz: 20, q: 0.71 },
       // an oscillator, not an LFO, as the firing chop below is: flat out it passes an LFO's 100 Hz. Its depth is the
       // damage, which is at least the engine's own roughness
-      lope: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE },
+      // once a turn of the crank (half the firing rate for a four), on the firing's own pitch and jitter, so it stays in
+      // step with the bangs
+      lope: { kind: KIND.OSCILLATOR, wave: WAVE.SQUARE, ratio: 2 / cylinders },
       'lope-depth': { kind: KIND.GAIN, gain: 0 },
       // no peak of its own at the cutoff (q 0.71): with one, flat out, it rang near 1000 Hz whatever the revs, an
       // electric shaver over the engine
@@ -308,7 +316,8 @@ export const engine = ({
       { from: 'revs', to: 'cylinders', knob: KNOB.FREQUENCY_HZ },
       { from: 'cylinders', to: 'cylinders-depth' },
       { from: 'cylinders-depth', to: 'body', knob: KNOB.GAIN },
-      { from: 'lope-rate', to: 'lope', knob: KNOB.FREQUENCY_HZ },
+      { from: 'revs', to: 'lope', knob: KNOB.FREQUENCY_HZ },
+      { from: 'jitter-hz', to: 'lope', knob: KNOB.FREQUENCY_HZ },
       { from: 'lope', to: 'lope-depth' },
       { from: 'damage', to: 'lope-depth', knob: KNOB.GAIN },
       { from: 'lope-depth', to: 'body', knob: KNOB.GAIN },
@@ -316,6 +325,9 @@ export const engine = ({
       { from: 'jitter-slow', to: 'jitter-hz' },
       { from: 'jitter-hz', to: 'ramp', knob: KNOB.FREQUENCY_HZ },
       { from: 'jitter-hz', to: 'sub', knob: KNOB.FREQUENCY_HZ },
+      // the cylinders' pattern on the firing's jitter too: unlocked, it drifts off the bangs within seconds, and a V8's
+      // bank rhythm averages into another, weaker one
+      { from: 'jitter-hz', to: 'cylinders', knob: KNOB.FREQUENCY_HZ },
       { from: 'jitter-slow', to: 'jitter-swell' },
       { from: 'jitter-swell', to: 'body', knob: KNOB.GAIN },
       { from: 'jitter', to: 'jitter-fast' },
@@ -473,7 +485,7 @@ export const engine = ({
         label: 'pistons',
         group: 'Running',
         help: 'how unlike each other the cylinders fire: 0 is a turbine',
-        targets: [{ module: 'cylinders-depth', knob: KNOB.GAIN, from: 0, to: 0.3 }],
+        targets: [{ module: 'cylinders-depth', knob: KNOB.GAIN, from: 0, to: 0.35 }],
       },
       {
         label: 'chest',
@@ -509,8 +521,9 @@ export const engine = ({
   const parts: Record<string, Module> = {
     ...(clatter && {
       // white noise in the knock's band, let through only on each bang: a tick a firing
-      knock: { kind: KIND.NOISE, colour: NOISE.WHITE },
-      'knock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: clatter.hz, q: 2 },
+      // pink and broad: a knock with a body, where narrow white noise is a "tsk"
+      knock: { kind: KIND.NOISE, colour: NOISE.PINK },
+      'knock-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: clatter.hz, q: 0.9 },
       'knock-chop': { kind: KIND.GAIN, gain: 0 },
       'knock-level': { kind: KIND.GAIN, gain: 0 },
       'throttle-knock': {
@@ -549,7 +562,8 @@ export const engine = ({
       ? [
           { from: 'knock', to: 'knock-band' },
           { from: 'knock-band', to: 'knock-chop' },
-          { from: 'fire-depth', to: 'knock-chop', knob: KNOB.GAIN },
+          // opened by the ramp's fourth power, wider than the bang's eighth: about 6 ms idling
+          { from: 'bang-fourth', to: 'knock-chop', knob: KNOB.GAIN },
           { from: 'knock-chop', to: 'knock-level' },
           { from: 'throttle-knock', to: 'knock-level', knob: KNOB.GAIN },
           { from: 'knock-level', to: 'master' },

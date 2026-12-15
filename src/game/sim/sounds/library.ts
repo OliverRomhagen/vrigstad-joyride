@@ -208,9 +208,10 @@ export const SOUNDS = {
     whistle: { fromHz: 2000, toHz: 5000, level: 0.025, spoolS: 0.35 },
   }),
   // the police XC70, D5: a 2.4 diesel five, the engine the Swedish police most often specified, idle ~775, 5000 rpm,
-  // a variable-geometry turbo's soft whine. A dull exhaust, and a tick a firing, loudest idling and at light load
+  // a variable-geometry turbo's soft whine. A dull exhaust, and a knock a firing, loudest idling and at light load:
+  // what tells it from the petrol XC70 standing still
   [SOUND.ENGINE_POLIS]: engine({
-    idleHz: 27,
+    idleHz: 26,
     topHz: 125,
     roughness: 0.06,
     brightHz: 800,
@@ -218,28 +219,30 @@ export const SOUNDS = {
     pistons: 0.18,
     cylinders: 5,
     firing: [1, 0.82, 0.95, 0.78, 0.9],
-    clatter: { hz: 2200, idle: 1.2, onLoad: 0.32 },
+    boomHz: 110,
+    clatter: { hz: 2200, idle: 2.4, onLoad: 0.6 },
     whistle: { fromHz: 1500, toHz: 3500, level: 0.03, spoolS: 0.3 },
   }),
   // Chevrolet Impala 1970, the 350 small-block: a cross-plane V8, 1-8-4-3-6-5-7-2, the banks firing L R R L R L L R,
-  // idle ~650 and ~5000 rpm. With the far bank's pipe quieter, the uneven pulses each bank sends are its burble.
-  // Long pipes and a big silencer boom low; a single exhaust, little rasp
+  // idle ~650 and ~5000 rpm. One bank's manifold and crossover run longer to its single exhaust, so its pulses arrive
+  // weaker, and the uneven pulses each bank sends are its burble. Long pipes and a big silencer boom lowest of the set
   [SOUND.ENGINE_IMPALA]: engine({
     idleHz: 32,
     topHz: 200,
     roughness: 0.08,
-    brightHz: 900,
-    boom: 2,
-    pistons: 0.22,
+    brightHz: 1200,
+    boom: 1.4,
+    pistons: 0.32,
     cylinders: 8,
     firing: [1, 0.72, 0.72, 1, 0.72, 1, 1, 0.72],
-    boomHz: 95,
+    boomHz: 110,
   }),
   // Nissan Micra K11, CG13DE: a 1.3 sixteen-valve aluminium four, idle ~750 and ~6500 rpm. Thin and buzzy, revving
-  // freely; a small single pipe, so a high, small boom
+  // freely; a small single pipe, so a high, small boom. Flat out a little above the scaling rule's 130 Hz, for the
+  // small engine's scream
   [SOUND.ENGINE_MICRA]: engine({
     idleHz: 22,
-    topHz: 170,
+    topHz: 140,
     roughness: 0.06,
     brightHz: 1500,
     boom: 0.8,
@@ -248,7 +251,7 @@ export const SOUNDS = {
     boomHz: 180,
   }),
   // Volvo Duett P210 as an EPA, B18: a 1.8 pushrod four, idle ~650; geared to 30 km/h it runs near 5500 rpm, so it
-  // screams at walking pace. Busy and tinny, with its valves ticking and a lumpy idle
+  // screams at walking pace. Busy and tinny, a bright edge on each bang, and a lumpy idle
   [SOUND.ENGINE_EPA]: engine({
     idleHz: 17,
     topHz: 105,
@@ -271,8 +274,9 @@ export const SOUNDS = {
     cylinders: 6,
     firing: [1, 0.97, 0.99, 0.96, 1, 0.98],
     boomHz: 120,
-    clatter: { hz: 1800, idle: 1.4, onLoad: 0.8 },
-    whistle: { fromHz: 2500, toHz: 6000, level: 0.05, spoolS: 0.8 },
+    clatter: { hz: 1800, idle: 2.8, onLoad: 1.6 },
+    // the biggest compressor wheel of the set turns slowest and whistles lowest
+    whistle: { fromHz: 1100, toHz: 2800, level: 0.05, spoolS: 0.8 },
   }),
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
   [SOUND.TYRES]: tyres,
