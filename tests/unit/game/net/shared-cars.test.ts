@@ -143,6 +143,17 @@ describe('SharedCars', () => {
     expect(guest.state.lost).toBe(1);
   });
 
+  it('puts a car nobody has left anywhere back where the village started it, when the host refuses a guest it', () => {
+    const { guest, deliver } = pair();
+    const far = ENTER_REACH_M + 20;
+    guest.cars[0].x = far; // the guest's copy is off where the host's, never moved, isn't
+    guest.getIn(guest.cars[0]);
+    guest.snap(far);
+    deliver();
+    expect(guest.state.lost).toBe(1);
+    expect(guest.cars[0]).toMatchObject({ mode: 'idle', x: 0 });
+  });
+
   it('reads a table as the answer to a request only once it names that request', () => {
     const { host, guest, deliver } = pair();
     guest.getIn(guest.cars[0]);

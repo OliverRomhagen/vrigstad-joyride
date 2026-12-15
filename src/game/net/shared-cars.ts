@@ -105,11 +105,16 @@ export class SharedCars {
   // the ids of cars made here and sold since, oldest first, at most MAX_ADDED_CARS: their word in `resting` is kept,
   // so the sale still reaches a player who joins later
   private readonly soldHere = new Set<string>();
+  // where each car the village started with stood, by id: the word about one nobody has left anywhere yet
+  private readonly startById = new Map<string, { x: number; z: number; h: number; dmg: number }>();
 
   constructor(g: SharedCarsDeps) {
     this.g = g;
     // traffic gets no id here: it drives differently on every client
-    for (const [i, c] of g.seeded.entries()) this.name(c, 'p' + i);
+    for (const [i, c] of g.seeded.entries()) {
+      this.name(c, 'p' + i);
+      this.startById.set('p' + i, { x: c.x, z: c.z, h: c.h, dmg: c.dmg });
+    }
   }
 
   private name(c: Car, id: string) {
@@ -430,8 +435,9 @@ export class SharedCars {
     if (id && this.driverByCar.get(id) !== this.g.me) {
       this.mine = null; // not left by this player: they say nothing of where it stands
       this.g.lostCar();
-      // the host's word about it, which came while this player was in it, unless another drives it now
-      const r = this.resting.get(id);
+      // back where the host's last word put it, which is where the host has it, whether that word came while this
+      // player was in it or before, unless another drives it now
+      const r = this.resting.get(id) ?? this.startWord(id, c);
       if (r && !this.driverByCar.has(id)) this.put(r);
     }
   }
@@ -455,6 +461,12 @@ export class SharedCars {
       }
       this.keep(r);
     }
+  }
+
+  // a car the village started with, where it started, for one there is no word about yet: everyone has it there
+  private startWord(id: string, c: Car): RestingCar | undefined {
+    const at = this.startById.get(id);
+    return at && { id, ...at, look: this.g.look(c), gone: false };
   }
 
   // makes the car as r says: gone, or standing there
