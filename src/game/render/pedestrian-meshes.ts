@@ -4,7 +4,8 @@
 // when they turn up in the crowd and drops it when they leave, or, with an instanced crowd, makes one only for whoever
 // needs it. Reads the crowd; never writes it.
 import type * as THREE from 'three';
-import type { Look, Npc } from '#game/pedestrians';
+import type { Look } from '#game/appearance-colours';
+import type { Npc } from '#game/pedestrians';
 import type { CrowdPose, InstancedCrowd } from './instanced-crowd';
 import { BodyPartName } from './person-body';
 import type { Pose } from './smoothing';

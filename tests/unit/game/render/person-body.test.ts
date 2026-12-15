@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_PERSON, BodyPartName, LookSlot, type Paint, paintedBoxes, partOf, SKIN } from '#game/render/person-body';
+import { SKIN } from '#game/appearance-colours';
+import { BOX_PERSON, BodyPartName, LookSlot, type Paint, paintedBoxes, partOf } from '#game/render/person-body';
 
 const paint: Paint = {
   [LookSlot.SHIRT]: '#b5463a',
