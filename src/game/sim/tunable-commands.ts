@@ -1,8 +1,8 @@
 // The console's way into the tunables registry (#357): tune set, get, list and reset work on every entry, so no tunable
 // registers a command of its own. They sit under `tune`, so `list` and `reset` stay free for other areas. Pure: no
 // DOM, no three.js. docs/console.md, step 3.
-import { type Arg, choice, command, described, group, num, optional } from '../command-args';
-import { type Commands, UsageError } from '../commands';
+import { type Arg, choice, command, described, group, num, optional } from '#game/command-args';
+import { type Commands, UsageError } from '#game/commands';
 import type { TunableInfo, Tunables } from './tunables';
 
 /**

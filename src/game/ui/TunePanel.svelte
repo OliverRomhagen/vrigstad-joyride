@@ -2,7 +2,8 @@
 // The tuning panel (#277, #358): a slider for every number in the tunables registry, grouped by its key's prefix
 // (`driving`, `vehicle.volvo`, `physics`). It writes through the registry, so the console's tune commands and the
 // game see each change at once. Opened by `tune panel` in dev mode; the game keeps running behind it.
-import type { Tunables } from '../sim/tunables';
+import { CANT_COPY_S, COPIED, COPIED_S, copyText } from '#game/sim/copy-text';
+import type { Tunables } from '#game/sim/tunables';
 
 const { tunables, close }: { tunables: Tunables; close: () => void } = $props();
 
@@ -58,28 +59,44 @@ function resetAll() {
 
 // one `tune set` line per changed number, so the list pastes into the console or a commit message
 const fmt = (v: number) => String(Number(v.toPrecision(12)));
+const CANT_COPY = 'Can’t copy here: paste the lines from the console instead';
+let copyNote = $state('');
+let copyTimer: ReturnType<typeof setTimeout> | undefined;
 async function copy() {
   const lines = tunables
     .keys()
     .filter(k => tunables.isChanged(k))
     .map(k => `tune set ${k} ${fmt(tunables.get(k))}`);
-  await navigator.clipboard.writeText(lines.join('\n'));
+  const ok = await copyText(navigator.clipboard, lines.join('\n')); // undefined off https
+  copyNote = ok ? COPIED : CANT_COPY;
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => (copyNote = ''), (ok ? COPIED_S : CANT_COPY_S) * 1000);
 }
 
-// keys typed or dragged here are the panel's, not the car's: the game's own key handling doesn't see them
+// a range that wide (100× or more) goes on a log scale, or every useful value sits in the first sliver of the track
+const isLog = (e: { min: number; max: number }) => e.min > 0 && e.max / e.min >= 100;
+const toTrack = (e: { min: number; max: number }, v: number) =>
+  isLog(e) ? Math.log(v / e.min) / Math.log(e.max / e.min) : v;
+const fromTrack = (e: { min: number; max: number }, t: number) => (isLog(e) ? e.min * (e.max / e.min) ** t : t);
+
+// keys typed here are the panel's, not the car's: the game doesn't see them go down. Not keyup (a key held when the
+// panel was clicked would stay held) and not Esc, which the panels store takes to close the panel
 function stopKeys(e: KeyboardEvent) {
-  e.stopPropagation();
+  if (e.code !== 'Escape') e.stopPropagation();
 }
+
+let panelEl: HTMLDivElement | undefined;
+$effect(() => panelEl?.focus());
 </script>
 
-<div class="panel" role="dialog" aria-labelledby="tune-title" onkeydown={stopKeys} onkeyup={stopKeys}>
+<div class="panel" role="dialog" tabindex="-1" aria-labelledby="tune-title" bind:this={panelEl} onkeydown={stopKeys}>
   <header>
     <h2 id="tune-title">Tune</h2>
     <button type="button" class="close" onclick={close}>Close</button>
   </header>
 
   <div class="bar">
-    <button type="button" onclick={copy} disabled={!anyChanged}>Copy changed</button>
+    <button type="button" onclick={copy} disabled={!anyChanged}>{copyNote || 'Copy changed'}</button>
     <button type="button" onclick={resetAll} disabled={!anyChanged}>Reset all</button>
   </div>
 
@@ -97,12 +114,12 @@ function stopKeys(e: KeyboardEvent) {
             <input
               id="tune-{row.key}"
               type="range"
-              min={row.entry.min}
-              max={row.entry.max}
+              min={isLog(row.entry) ? 0 : row.entry.min}
+              max={isLog(row.entry) ? 1 : row.entry.max}
               step="any"
-              value={row.value}
+              value={toTrack(row.entry, row.value)}
               aria-describedby="tune-{row.key}-help"
-              oninput={e => setValue(row.key, e.currentTarget.valueAsNumber)}
+              oninput={e => setValue(row.key, fromTrack(row.entry, e.currentTarget.valueAsNumber))}
             >
             <input
               class="num"

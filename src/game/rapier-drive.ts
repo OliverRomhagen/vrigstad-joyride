@@ -97,15 +97,29 @@ export class RapierDrive {
 
   /** The player's car this step: drives it with the intents, then writes back where Rapier put it. */
   step(c: Car, thr: number, steer: number, brake: boolean, dt: number, others: readonly Car[] = []) {
+    // a mass or chassis change: the driven body goes and place() makes one with the new numbers, set where the old one was
+    let carried: { t: RAPIER.Vector; r: RAPIER.Rotation; lv: RAPIER.Vector; av: RAPIER.Vector } | null = null;
     if (this.body && this.builtGen !== RAPIER_DRIVE.generation) {
-      // a mass or chassis change: the driven body goes, and place() makes one with the new numbers
+      const old = this.body;
+      carried = { t: old.translation(), r: old.rotation(), lv: old.linvel(), av: old.angvel() };
       if (this.controller) this.world.removeVehicleController(this.controller);
       this.controller = null;
-      this.world.removeRigidBody(this.body);
+      this.world.removeRigidBody(old);
       this.body = null;
       this.bound = null;
     }
-    if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) this.place(c);
+    if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) {
+      const slide = [this.drift, this.charge, this.boost, this.loose];
+      this.place(c);
+      if (carried && this.body) {
+        // the new body keeps the old one's pose, speed, spin and slide: dragging a slider doesn't level the car
+        this.body.setTranslation(carried.t, true);
+        this.body.setRotation(carried.r, true);
+        this.body.setLinvel(carried.lv, true);
+        this.body.setAngvel(carried.av, true);
+        [this.drift, this.charge, this.boost, this.loose] = slide;
+      }
+    }
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
@@ -140,7 +154,7 @@ export class RapierDrive {
     // the brake isn't used while sliding, as in drive()
     if (!brake) this.brakeSpent = false;
     const braking = brake && !this.drift && !this.brakeSpent;
-    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? RAPIER_DRIVE.BRAKE : 0);
+    for (let i = 0; i < 4; i++) ctl.setWheelBrake(i, braking ? (RAPIER_DRIVE.BRAKE * RAPIER_DRIVE.MASS_KG) / 1200 : 0);
     // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
     for (let i = 0; i < 4; i++) {
       ctl.setWheelFrictionSlip(i, RAPIER_DRIVE.WHEEL_FRICTION);

@@ -84,7 +84,7 @@ import { GameLoop } from './loop';
 import { installCaptureHook } from './capture-hook';
 import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
-import { PanelId, Panels } from './panels.svelte';
+import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { Settings, SETTINGS } from './settings.svelte';
 import { Mixer } from './audio/mixer.svelte';
@@ -152,7 +152,7 @@ import { type CarType, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
-import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier's: it must register before ?tune= applies
+import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier-drive's: it must register before ?tune= applies
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { Items, registerInventoryCommands, take } from './sim/inventory';
@@ -642,9 +642,13 @@ const tuneRoot = document.createElement('div');
 tuneRoot.hidden = true;
 document.body.append(tuneRoot);
 let tunePanelMounted = false;
+const closeTunePanel = () => { tuneRoot.hidden = true; panels.close(PanelId.TUNE); };   // frees the mouse again if it was locked before
+panels.register({ id: PanelId.TUNE, kind: PanelKind.WINDOW, needsCursor: true, close: closeTunePanel,
+  takeKey: e => { if (e.code !== 'Escape' || tuneRoot.hidden) return false; closeTunePanel(); return true; } });
 registerTunableCommands(commands, tunables, DEV ? () => {
-  if (!tunePanelMounted) { mount(TunePanel, { target: tuneRoot, props: { tunables, close: () => { tuneRoot.hidden = true; } } }); tunePanelMounted = true; }
+  if (!tunePanelMounted) { mount(TunePanel, { target: tuneRoot, props: { tunables, close: closeTunePanel } }); tunePanelMounted = true; }
   tuneRoot.hidden = false;
+  panels.open(PanelId.TUNE);
   return 'Tuning panel open: changes apply at once, and tune panel opens it again.';
 } : undefined);
 registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote kiss, …
