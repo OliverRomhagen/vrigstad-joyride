@@ -5,9 +5,18 @@ import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { BUS } from '#game/sim/sounds/patch';
 import type { Around } from '#world/surroundings';
 
-const shares = (around: Around, more: { hour?: number; night?: number; windMps?: number } = {}): AmbienceShares =>
+const shares = (
+  around: Around,
+  more: { hour?: number; night?: number; windMps?: number; indoors?: boolean } = {},
+): AmbienceShares =>
   ambienceShares(
-    { around, hour: more.hour ?? 12, night: more.night ?? 0, windMps: more.windMps ?? 7 },
+    {
+      around,
+      hour: more.hour ?? 12,
+      night: more.night ?? 0,
+      windMps: more.windMps ?? 7,
+      indoors: more.indoors ?? false,
+    },
     { forest: {}, lake: {}, wind: {} },
   );
 const FIELD: Around = { water: 0, trees: 0, built: 0 };
@@ -61,6 +70,19 @@ describe('ambienceShares', () => {
     const open = shares(FIELD).wind[GAME_INPUT.PRESENCE] ?? 0;
     expect(shares(TORGET).wind[GAME_INPUT.PRESENCE]).toBeLessThan(open / 2);
     expect(shares(WOOD).wind[GAME_INPUT.PRESENCE]).toBeLessThan(open);
+  });
+
+  it('leaves the wind to the leaves in a wood: the wind bed is under its stop level (0.015) there', () => {
+    expect(shares(WOOD).wind[GAME_INPUT.PRESENCE]).toBeLessThan(0.015);
+  });
+
+  it('hears every place through the walls indoors, a tenth of it', () => {
+    const out = shares({ water: 1, trees: 1, built: 0 });
+    const inside = shares({ water: 1, trees: 1, built: 0 }, { indoors: true });
+    expect(inside.forest[GAME_INPUT.PRESENCE]).toBeCloseTo((out.forest[GAME_INPUT.PRESENCE] ?? 0) / 10);
+    expect(inside.lake[GAME_INPUT.PRESENCE]).toBeCloseTo((out.lake[GAME_INPUT.PRESENCE] ?? 0) / 10);
+    const field = shares(FIELD).wind[GAME_INPUT.PRESENCE] ?? 0;
+    expect(shares(FIELD, { indoors: true }).wind[GAME_INPUT.PRESENCE]).toBeCloseTo(field / 10);
   });
 
   it('has no wind on a calm day, and more of it the harder it blows', () => {

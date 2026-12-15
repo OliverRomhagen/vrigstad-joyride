@@ -186,7 +186,7 @@ describe('Space', () => {
 });
 
 describe('Mixer and the space', () => {
-  it('sends the world’s buses through the space, and the menus’ straight to the master', () => {
+  it('sends the world’s buses through the space, and the beds’ and the menus’ around it to the master', () => {
     const ctx = fakeContext();
     const mixer = new Mixer();
     mixer.connect(ctx.asContext);
@@ -204,7 +204,10 @@ describe('Mixer and the space', () => {
     expect(world).not.toBe(master);
     expect(world.to.includes(master)).toBe(true);
     expect(world.to).toHaveLength(3); // on as it is, and to each wall
-    for (const bus of [BUS.EFFECTS, BUS.VOICE, BUS.AMBIENCE])
-      expect((mixer.input(bus) as unknown as FakeNode).to[0]).toBe(cabin);
+    for (const bus of [BUS.EFFECTS, BUS.VOICE]) expect((mixer.input(bus) as unknown as FakeNode).to[0]).toBe(cabin);
+    // the place's beds through a cabin of their own, then straight to the master: no echo off the houses
+    const placeCabin = (mixer.input(BUS.AMBIENCE) as unknown as FakeNode).to[0] as FakeNode;
+    expect(placeCabin).not.toBe(cabin);
+    expect(((placeCabin.to[0] as FakeNode).to[0] as FakeNode).to).toEqual([master]);
   });
 });
