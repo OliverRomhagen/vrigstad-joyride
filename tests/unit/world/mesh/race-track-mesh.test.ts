@@ -17,6 +17,29 @@ describe('raceTrackMesh', () => {
     for (let k = 0; k < normals.count; k++) expect(normals.getY(k)).toBeGreaterThan(0.99);
   });
 
+  it('faces up through a hairpin tighter than the track is wide', () => {
+    // a 40 m stadium whose ends turn on a 1 m radius, far tighter than the 3.5 m half-width, sampled about every 2 m
+    const arc = (cx: number, from: number) =>
+      Array.from({ length: 3 }, (_, k) => [
+        cx + Math.cos(from + (k * Math.PI) / 2),
+        Math.sin(from + (k * Math.PI) / 2),
+      ]).flat();
+    const hairpins = [...side(0, -1, 1, 0), ...arc(40, -Math.PI / 2), ...side(40, 1, -1, 0), ...arc(0, Math.PI / 2)];
+    const folded = raceTrackMesh([{ i: 2, loop: hairpins }], flat, new THREE.MeshBasicMaterial());
+    const normals = folded.geometry.getAttribute('normal');
+    for (let k = 0; k < normals.count; k++) expect(normals.getY(k)).toBeGreaterThan(0.99);
+  });
+
+  it('rounds the outside of a tight bend instead of leaving a point', () => {
+    // the square's first corner, at (40, 0), turns from east to south: its outside is to the north-east
+    const positions = mesh.geometry.getAttribute('position');
+    const d = 3.5 / Math.SQRT2;
+    const onTheRound = Array.from({ length: positions.count }, (_, k) =>
+      Math.hypot(positions.getX(k) - (40 + d), positions.getZ(k) + d),
+    ).some(gap => gap < 0.01);
+    expect(onTheRound).toBe(true);
+  });
+
   it('takes the shadows, as the ground round it does', () => {
     expect(mesh.receiveShadow).toBe(true);
   });
