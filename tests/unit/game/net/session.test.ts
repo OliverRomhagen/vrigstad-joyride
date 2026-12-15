@@ -321,6 +321,42 @@ describe('Session over the loopback connector', () => {
     expect(a.session.peers).toBe(0);
   });
 
+  it('settles two hosts who gave way to each other at once on the lower id of the two', () => {
+    // a and b host a guest each; each hears the other's guest but not its own yet, so each counts the other as
+    // followed by more, and follows them
+    const crossed = (me: string, other: string, othersGuest: string) => {
+      const hub = new LoopbackHub(),
+        session = new Session({
+          transport: hub.join(me),
+          clock: () => 0,
+          local: () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
+          remotes: { show: () => {}, remove: () => {} },
+          cars: {
+            cars: [],
+            seeded: [],
+            driven: () => null,
+            look: () => look,
+            addCar: () => {
+              throw new Error('no car is made here');
+            },
+            removeCar: () => {},
+            placeCar: () => {},
+            lostCar: () => {},
+          },
+        }),
+        from = (id: string, host: string) => hub.join(id).send({ host }, true);
+      from(othersGuest, other);
+      from(other, other);
+      hub.advance(1);
+      expect(session.hosting).toBe(false); // gave way
+      from(other, me); // and the other gave way to this one
+      hub.advance(2);
+      return session.hosting;
+    };
+    expect(crossed('a', 'b', 'c')).toBe(true);
+    expect(crossed('b', 'a', 'd')).toBe(false);
+  });
+
   it('drops what is not a whole message with real numbers and a known car type', () => {
     const hub = new LoopbackHub(),
       bad = hub.join('bad'),
