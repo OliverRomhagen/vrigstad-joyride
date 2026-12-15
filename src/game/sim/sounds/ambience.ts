@@ -99,9 +99,9 @@ export function ambienceShares({ around, hour, night, windMps }: AmbienceMoment,
 
 // Every bed is flat, the same in both ears: it is the place around you, not a thing in it, so it comes from no one
 // side. The lowest priority there is, so a sound that says something happened takes its voice first; one of each.
-// The levels are set by measuring (npm run sound:measure, rendered for 20 s past the fade, as the birds and the gusts
-// come and go): each bed at its fullest, the dawn chorus in a wood, the shore, the open field at the default wind, about
-// 10 dB under the engine idling, so the place is there under the car without competing with it. To be tuned by ear.
+// The levels were first set by measuring (npm run sound:measure, rendered for a minute past the fade, as the birds and
+// the gusts come and go) at about 10 dB under the engine idling, which two playtests found far too much: the beds are
+// a background you notice when you stop, well over 20 dB under the engine idling at their fullest. Tuned by ear.
 const bedMix = (gainDb: number): Mix => ({
   bus: BUS.AMBIENCE,
   gainDb,
@@ -149,11 +149,12 @@ export const forest = definePatch({
     // how busy the birds are: louder, and singing more often, in the dawn chorus; silent in the night's skip
     // a playtest found the studio's birds (0.5, singing at 2 to 4) sharp and always there: quieter, and a phrase now and
     // then with quiet between, more of them only at dawn
-    birds: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 0, toMax: 0.3, curve: CURVE.LINEAR, smoothS: 2 },
+    birds: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 0, toMax: 0.22, curve: CURVE.LINEAR, smoothS: 2 },
     chatter: { kind: KIND.INPUT, input: GAME_INPUT.CHORUS, toMin: 1.8, toMax: 2.8, curve: CURVE.LINEAR, smoothS: 2 },
     // bird a: a high, falling trill
-    'a-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 3300 },
-    'a-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 11, depth: -700 },
+    // lower and with a narrower fall than the studio's (3800 Hz, falling 700): a playtest heard those as screechy
+    'a-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2800 },
+    'a-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 11, depth: -400 },
     // a triangle swells each chirp open and shut: the studio's saw jumped it open, which was sharp
     'a-pulse': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 11, depth: -0.5 },
     'a-rate': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.07, depth: 2 },
@@ -174,8 +175,8 @@ export const forest = definePatch({
     'a-mood-2': { kind: KIND.GAIN, gain: 0.5 },
     'a-level': { kind: KIND.GAIN, gain: 0.5 },
     // bird b: a lower call, slower
-    'b-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 3300 },
-    'b-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 4.5, depth: -900 },
+    'b-tone': { kind: KIND.OSCILLATOR, wave: WAVE.SINE, frequencyHz: 2500 },
+    'b-sweep': { kind: KIND.LFO, wave: WAVE.SAW, rateHz: 4.5, depth: -500 },
     'b-pulse': { kind: KIND.LFO, wave: WAVE.TRIANGLE, rateHz: 4.5, depth: -0.5 },
     'b-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.031, depth: 200 },
     'b-chirp': { kind: KIND.GAIN, gain: 0.5 },
@@ -192,7 +193,8 @@ export const forest = definePatch({
     'b-mood-2': { kind: KIND.GAIN, gain: 0.5 },
     'b-level': { kind: KIND.GAIN, gain: 0.5 },
     // the trees: an echo off the trunks, later than a chirp so it is room, not a comb on the tone
-    canopy: { kind: KIND.DELAY, timeS: 0.13, feedback: 0.15, mix: 0.25 },
+    // a little of it: more rang the chirps on like a resonance
+    canopy: { kind: KIND.DELAY, timeS: 0.13, feedback: 0.1, mix: 0.12 },
     // the pines: a soft hiss under the birds that swells, at a pace that wanders, louder as the wind blows harder
     leaves: { kind: KIND.NOISE, colour: NOISE.PINK },
     'leaves-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1200, q: 0.4 },
@@ -275,8 +277,8 @@ export const forest = definePatch({
       label: 'pitch',
       help: 'small birds sing high, bigger ones lower',
       targets: [
-        { module: 'a-tone', knob: KNOB.FREQUENCY_HZ, from: 2500, to: 5100 },
-        { module: 'b-tone', knob: KNOB.FREQUENCY_HZ, from: 2500, to: 5100 },
+        { module: 'a-tone', knob: KNOB.FREQUENCY_HZ, from: 2000, to: 4500 },
+        { module: 'b-tone', knob: KNOB.FREQUENCY_HZ, from: 2000, to: 4500 },
       ],
     },
     {
@@ -300,7 +302,7 @@ export const forest = definePatch({
     },
   ],
   // 3 dB under the others: alone in 2 to 6 kHz, where the ear is keenest, the birds sound louder than they measure
-  mix: bedMix(-20),
+  mix: bedMix(-23),
 });
 
 // The lake's shore on a calm day: a lake laps, it doesn't break. The studio's draft: a swell of brown noise, in a band
@@ -399,13 +401,14 @@ export const lake = definePatch({
       targets: [{ module: 'glint-level', knob: KNOB.GAIN, from: 0, to: 4 }],
     },
   ],
-  mix: bedMix(-16),
+  mix: bedMix(-21),
 });
 
-// Wind over open ground: a soft roar of pink noise under a low-pass that opens as the wind gets up, and a thinner rush
-// above it, both swelling in gusts. Two slow swells that never line up make the gusts, and a third, slower still,
-// wanders their pace, so no two gusts come alike. A faint moan in a narrow band drifts in pitch, as wind over a field's
-// edge or round a barn does; it rises with the wind. The houses and the trees shelter you from it (ambience.ts).
+// Wind over open ground: a soft hiss of air over a little low roar, under a low-pass that opens as the wind gets up,
+// swelling gently in gusts. Two slow swells that never line up make the gusts, and a third, slower still, wanders their
+// pace, so no two gusts come alike. The houses and the trees shelter you from it (ambience.ts). Playtests heard a
+// deeper roar that opened at each gust's top as surf, and a drifting band of noise for wind round a corner as
+// something creepy: both are gone, and there is nothing in it with a pitch.
 export const wind = definePatch({
   modules: {
     ...PLACE_MODULES,
@@ -422,25 +425,10 @@ export const wind = definePatch({
       curve: CURVE.EXPONENTIAL,
       smoothS: WIND_SMOOTH_S,
     },
-    'gust-open': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.09, depth: 50 },
-    'air-level': { kind: KIND.GAIN, gain: 0.45 },
+    'air-level': { kind: KIND.GAIN, gain: 0.25 },
     // the rush: the air itself, high enough that a phone plays it
     rush: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 1800, q: 0.6 },
     'rush-level': { kind: KIND.GAIN, gain: 0.12 },
-    // the moan: a band of noise that drifts, a fifth of the roar's level at most. Wide and low, a breath of air: a
-    // narrow band of white noise near 800 Hz is the tyres' howl, and would say something is skidding
-    moan: { kind: KIND.NOISE, colour: NOISE.WHITE },
-    'moan-band': { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: 550, q: 3 },
-    'moan-hz': {
-      kind: KIND.INPUT,
-      input: GAME_INPUT.WIND,
-      toMin: 400,
-      toMax: 750,
-      curve: CURVE.EXPONENTIAL,
-      smoothS: WIND_SMOOTH_S,
-    },
-    'moan-drift': { kind: KIND.LFO, wave: WAVE.SINE, rateHz: 0.05, depth: 120 },
-    'moan-level': { kind: KIND.GAIN, gain: 0.05 },
     // the gusts: two swells that never line up, from 0.42 to 0.78 of the wind's level, their pace wandering
     gusts: { kind: KIND.GAIN, gain: 0.6 },
     // shallow: a playtest heard the deep swells (0.3 and 0.2, the roar opening at each top) as surf rolling in
@@ -452,22 +440,14 @@ export const wind = definePatch({
     { from: 'air', to: 'air-floor' },
     { from: 'air-floor', to: 'air-low' },
     { from: 'strength', to: 'air-low', knob: KNOB.CUTOFF_HZ },
-    { from: 'gust-open', to: 'air-low', knob: KNOB.CUTOFF_HZ },
     { from: 'air-low', to: 'air-level' },
     { from: 'air-level', to: 'gusts' },
     { from: 'air', to: 'rush' },
     { from: 'rush', to: 'rush-level' },
     { from: 'rush-level', to: 'gusts' },
-    { from: 'moan', to: 'moan-band' },
-    { from: 'moan-hz', to: 'moan-band', knob: KNOB.CUTOFF_HZ },
-    { from: 'moan-drift', to: 'moan-band', knob: KNOB.CUTOFF_HZ },
-    { from: 'moan-band', to: 'moan-level' },
-    { from: 'moan-level', to: 'gusts' },
     { from: 'gust', to: 'gusts', knob: KNOB.GAIN },
     { from: 'gust-slow', to: 'gusts', knob: KNOB.GAIN },
-    // the roar opens at a gust's top because the two swells share their pace, wandering together
     { from: 'gust-wander', to: 'gust', knob: KNOB.RATE_HZ },
-    { from: 'gust-wander', to: 'gust-open', knob: KNOB.RATE_HZ },
     { from: 'gusts', to: 'held' },
     ...PLACE_WIRES,
   ],
@@ -487,11 +467,6 @@ export const wind = definePatch({
       help: 'the hiss of the air over the roar',
       targets: [{ module: 'rush-level', knob: KNOB.GAIN, from: 0, to: 0.3 }],
     },
-    {
-      label: 'moan',
-      help: 'the faint note of wind round a corner',
-      targets: [{ module: 'moan-level', knob: KNOB.GAIN, from: 0, to: 0.15 }],
-    },
   ],
-  mix: bedMix(-14),
+  mix: bedMix(-20),
 });
