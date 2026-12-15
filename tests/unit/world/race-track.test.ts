@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RaceTrackIndex, TABLE_H_M, TRACK_LIFT_M } from '../../../src/world/race-track';
+import { RaceTrackIndex, TABLE_H_M, TRACK_LIFT_M } from '#world/race-track';
 
 // A rectangle sampled every 2 m, as process.py writes a loop (its last point is not repeated). Its corners are sharp, so
 // each gets a berm; its long sides get a table or rollers.

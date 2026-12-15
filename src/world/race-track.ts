@@ -25,8 +25,9 @@ const ROLLER_WAVE_M = 6;
 // a straight is a stretch with a radius over this (m); the heading is measured over WINDOW samples either side (2 m apart)
 const STRAIGHT_R_M = 200;
 const WINDOW = 5;
+// the racing line is sampled every 2 m, so a sample reaches the track's edge when it's this close
+const REACH_M = Math.hypot(TRACK_HALF_W_M, 1);
 const CELL_M = 20;
-const REACH_M = TRACK_HALF_W_M + 1; // the racing line is sampled every 2 m, so a sample reaches the track's edge this close
 
 /** wraps an angle to (-π, π] */
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
