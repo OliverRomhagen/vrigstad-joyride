@@ -28,7 +28,7 @@ export const LAB_EXPERIMENTS = [
   },
   {
     id: 'multiplayer',
-    name: 'Two-tab multiplayer',
+    name: 'Multiplayer',
     cost: 'Nothing to download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',
   },
   {

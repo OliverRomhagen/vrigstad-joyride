@@ -37,7 +37,7 @@ export interface TestHookDeps {
   readonly cockpit: boolean; // the camera is in the driver's seat (lab: cockpit, #473)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
-  readonly remotePlayers: number; // other players shown (lab: multiplayer)
+  readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
   readonly ragdolls: number; // people knocked over right now
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
