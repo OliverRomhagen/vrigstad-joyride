@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { raceTrackMesh } from '../../../src/world/mesh/race-track-mesh';
+import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 
 // a loop of radius 30 m, sampled every 2 m, on flat ground: smooth like the real track (a sharp square folds at its inner corners)
 const circle = Array.from({ length: 94 }, (_, k) => {

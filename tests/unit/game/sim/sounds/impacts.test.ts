@@ -13,10 +13,10 @@ import {
   propHardness,
 } from '#game/sim/sounds/impacts';
 import { GAME_INPUT, KIND, KNOB, NOISE } from '#game/sim/sounds/kinds';
-import { BUS } from '#game/sim/sounds/patch';
+import { BUS, PRIORITY } from '#game/sim/sounds/patch';
 import { knobValue, rollTake, settleInputs } from '#game/sim/sounds/play';
 
-const MIX = { bus: BUS.EFFECTS, gainDb: 0, positional: true, maxVoices: 1, priority: 1 };
+const MIX = { bus: BUS.EFFECTS, gainDb: 0, positional: true, maxVoices: 1, priority: PRIORITY.AMBIENT };
 
 describe('the impact recipe', () => {
   it('makes every member a one-shot the checker passes', () => {

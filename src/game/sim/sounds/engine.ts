@@ -1,7 +1,7 @@
 // The engine family (docs/plans/audio.md, "Sound families" and "How the engine would work"): one recipe, tuned in the
 // sound studio's prototype, and the few things one car's engine differs from another's in. Plain data.
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT } from './patch';
+import { BUS, definePatch, OUT, PRIORITY } from './patch';
 
 /** What tells one car's engine from another's: the rest of the sound is the same for all of them. */
 export interface EngineVoice {
@@ -453,5 +453,13 @@ export const engine = ({ idleHz, topHz, roughness, brightHz, boom = 1.4, pistons
     // -12 dB: flat out it averages about a tenth of full level, a bed under everything else and not the whole mix
     // 12 m: the camera follows a car from 10 to 13 m, so the car you drive is at full level and falls off only as you
     // zoom out; 150 m is where another car's engine would be stopped
-    mix: { bus: BUS.ENGINE, gainDb: -12, positional: true, referenceM: 12, maxM: 150, maxVoices: 1, priority: 8 },
+    mix: {
+      bus: BUS.ENGINE,
+      gainDb: -12,
+      positional: true,
+      referenceM: 12,
+      maxM: 150,
+      maxVoices: 1,
+      priority: PRIORITY.OWN_ACTION,
+    },
   });
