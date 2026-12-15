@@ -149,6 +149,15 @@ describe('placeVegetation', () => {
       expect(Math.hypot(p.x + 60, p.z + 120)).toBeGreaterThan(35);
   });
 
+  it("grows nothing on Hagabanan's track or within the margin of it", () => {
+    // the track fills the north-east quarter
+    const band = (x: number, z: number) => x > 0 && z > 0;
+    const track = { onTrack: (x: number, z: number) => band(x, z) };
+    const { layout: besideTrack } = setUp({}, { track });
+    expect(besideTrack.rejected[VegetationCheck.TRACK]).toBeGreaterThan(0);
+    for (const p of besideTrack.placements) expect(band(p.x, p.z)).toBe(false);
+  });
+
   it('keeps new crowns apart', () => {
     for (const a of trees)
       for (const b of trees)
