@@ -226,8 +226,8 @@ export const CHARGE_REVS_LIFT = 0.1;
 
 /**
  * how long the engine's overrun crackles as a drift reaches each spark (s), its revs held, while it half pulls: a
- * "brap" in the car's own voice under the backfire, longer at the orange. Over the crackle's own glide (the engine's
- * `lift`, 0.15 s), or it barely opens; longer reads as the driver backing out of the drift
+ * "brap" in the car's own voice under the backfire, longer at the orange. Over 0.15 s, the glide the engine's pops once took (they
+ * are gone, #1416, so this is now a brief dip: #1423 asks whether to keep it), or it barely opens; longer reads as the driver backing out of the drift
  */
 export const CHARGE_LET_OFF_S = { BLUE: 0.2, ORANGE: 0.28 } as const;
 /**
