@@ -7,7 +7,8 @@ import type { TunableSpec, Tunables } from './tunables';
 
 export const RAPIER_DRIVE = {
   // shortcut: one mass for every car type, starting at the shared physics world's, so a car weighs the same to a prop as
-  // to the road; tune by feel. The brake and the springs' force cap were measured at 1200 kg and are scaled from there
+  // to the road; tune by feel. Read when this module loads, before ?tune= applies, so physics.car-mass in the address
+  // doesn't reach it: set physics.drive.mass too. The brake and the springs' force cap were measured at 1200 kg and are scaled from there
   MASS_KG: PHYSICS.CAR_MASS_KG,
   // the chassis box's centre above the body's centre: its top is the roof a rolled car rests on
   CHASSIS_OFFSET_Y_M: 0.185,
@@ -51,7 +52,12 @@ export function registerRapierDriveTunables(t: Tunables): void {
   add(
     'mass',
     'MASS_KG',
-    { unit: 'kg', min: 400, max: 3000, help: 'the car’s mass; changing it makes the car again' },
+    {
+      unit: 'kg',
+      min: 400,
+      max: 3000,
+      help: 'the car’s mass, separate from physics.car-mass (which the props’ world uses); changing it makes the car again',
+    },
     true,
   );
   add(

@@ -3,6 +3,7 @@ import { type Car, CarMode } from '#game/cars';
 import { makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { yawRate } from '#game/sim/handling';
 import type { Rapier } from '#game/sim/physics-world';
+import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
@@ -190,5 +191,25 @@ describe('rapier drive', () => {
     run(drive, c, 1, 1, 1); // one second: a full-lock turn from rest spins past π after about 2.7 s
     expect(c.h).toBeGreaterThan(0.1);
     expect(c.x).toBeGreaterThan(0.5);
+  });
+
+  it('a change of mass makes the driven body again, with the new mass and no old body left', async () => {
+    const drive = await createRapierDrive(flat);
+    const inner = drive as unknown as { world: { bodies: { len(): number } }; body: { mass(): number } | null };
+    const c = car();
+    const mass = RAPIER_DRIVE.MASS_KG;
+    try {
+      run(drive, c, 1, 0, 1);
+      const bodies = inner.world.bodies.len();
+      expect(inner.body?.mass()).toBeCloseTo(mass, 0);
+      RAPIER_DRIVE.MASS_KG = 2 * mass;
+      RAPIER_DRIVE.generation++;
+      run(drive, c, 1, 0, 1);
+      expect(inner.world.bodies.len()).toBe(bodies);
+      expect(inner.body?.mass()).toBeCloseTo(2 * mass, 0);
+    } finally {
+      RAPIER_DRIVE.MASS_KG = mass;
+      RAPIER_DRIVE.generation++;
+    }
   });
 });
