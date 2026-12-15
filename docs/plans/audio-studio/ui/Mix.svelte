@@ -2,28 +2,32 @@
 <script>
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import { GUIDE_PART } from '../guide.js';
-import { BUS } from '../kinds.js';
+import { BUS, PRIORITY } from '../kinds.js';
 import Strip from './Strip.svelte';
 
 let { studio } = $props();
 
-/** the five priorities, named by what they keep when the voices run out */
+/** the game's five priority tiers, highest first, each with what it keeps when the voices run out */
 const PRIORITIES = [
-  [9, 'warnings, the siren'],
-  [7, 'rewards'],
-  [5, 'your own actions'],
-  [3, 'other things happening'],
-  [1, 'hovers, ambience'],
+  [PRIORITY.WARNING, 'warnings, the siren'],
+  [PRIORITY.REWARD, 'rewards'],
+  [PRIORITY.OWN_ACTION, 'your own actions'],
+  [PRIORITY.WORLD, 'other things happening'],
+  [PRIORITY.AMBIENT, 'hovers, ambience'],
 ];
 let mix = $derived(studio.patch.mix);
+// a priority that is no tier (a misspelt one in a pasted patch) shows as itself, so the menu says what is stored; the
+// game ranks it below every tier. Picked by its place in the list, so re-picking it keeps it as it was, a number too
 let priorities = $derived(
-  PRIORITIES.some(([p]) => p === mix.priority) ? PRIORITIES : [...PRIORITIES, [mix.priority, 'its own']],
+  PRIORITIES.some(([p]) => p === mix.priority)
+    ? PRIORITIES
+    : [...PRIORITIES, [mix.priority, `${mix.priority}: not a tier, goes first`]],
 );
 </script>
 
 <Strip title="Mix" bind:open={studio.mixOpen} help="mix" guide={GUIDE_PART.MIX} class="mix-bar">
   {#snippet summary()}
-    {mix.bus} · {mix.priority} {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB
+    {mix.bus} · {priorities.find(([p]) => p === mix.priority)?.[1]} · {mix.gainDb} dB
   {/snippet}
   <div class="mix">
     <p class="mix-note">
@@ -37,9 +41,13 @@ let priorities = $derived(
       {/each}
     </select>
     <label for="prio">Priority</label>
-    <select id="prio" value={mix.priority} onchange={e => studio.setPriority(Number(e.currentTarget.value))}>
+    <select
+      id="prio"
+      value={mix.priority}
+      onchange={e => studio.setPriority(priorities[e.currentTarget.selectedIndex][0])}
+    >
       {#each priorities as [p, what] (p)}
-        <option value={p}>{p} · {what}</option>
+        <option value={p}>{what}</option>
       {/each}
     </select>
     <label for="level">Level</label>

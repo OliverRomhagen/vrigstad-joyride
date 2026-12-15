@@ -3,7 +3,7 @@
 // guesses; to be tuned by ear. Plain data and functions.
 import { WATER_TOP_MS } from '#game/cars';
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE, WAVE } from './kinds';
-import { BUS, definePatch, OUT } from './patch';
+import { BUS, definePatch, OUT, PRIORITY } from './patch';
 
 /** a car's wheel's radius (m): a 175/70 R14 on a Volvo 240, near enough for every car */
 const WHEEL_RADIUS_M = 0.32;
@@ -137,7 +137,7 @@ export const flatTyre = definePatch({
     maxM: 60,
     // one car's one wheel; level with the squeal, as a flat taken for a prop's knock and asked for again stutters
     maxVoices: 1,
-    priority: 6,
+    priority: PRIORITY.OWN_ACTION,
   },
 });
 
@@ -235,6 +235,6 @@ export const wade = definePatch({
     referenceM: 5,
     maxM: 80,
     maxVoices: 1,
-    priority: 5,
+    priority: PRIORITY.WORLD, // a long loop: the first of the car's sounds to give way
   },
 });
