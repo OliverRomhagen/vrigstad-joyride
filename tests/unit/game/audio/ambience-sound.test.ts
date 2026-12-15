@@ -187,13 +187,9 @@ describe('AmbienceSound', () => {
     expect(shares[shares.length - 1][GAME_INPUT.PRESENCE]).toBeCloseTo(0.1);
   });
 
-  it('stops a bed indoors that is under its stop level there', () => {
-    const { player, sound } = ambienceOf(7);
-    frames(sound, 500, 1); // the field's wind: 0.5 outside, 0.05 indoors, still heard through the walls
-    frames(sound, 500, LINGER_FRAMES, true);
-    expect(playing(player)).toEqual([SOUND.AMBIENCE_WIND]);
+  it('keeps a bed playing indoors, through the walls, however thin its place: started and stopped by the outside', () => {
     const thin = ambienceOf(0);
-    // a thin wood, a third of trees: 0.11 outside, 0.011 indoors, under the stop level
+    // a thin wood, a third of trees: 0.11 outside, 0.011 indoors, under the stop level but still heard, 20 dB down
     const around = { trees: 1 / 3, water: 0, built: 0 };
     const sparse = new AmbienceSound(
       thin.player,
@@ -203,6 +199,8 @@ describe('AmbienceSound', () => {
     frames(sparse, 0, 1);
     expect(playing(thin.player)).toEqual([SOUND.AMBIENCE_FOREST]);
     frames(sparse, 0, LINGER_FRAMES, true);
-    expect(playing(thin.player)).toEqual([]);
+    expect(playing(thin.player)).toEqual([SOUND.AMBIENCE_FOREST]);
+    const { shares } = thin.player.started[0];
+    expect(shares[shares.length - 1][GAME_INPUT.PRESENCE]).toBeCloseTo(0.011, 3);
   });
 });
