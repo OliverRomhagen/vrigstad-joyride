@@ -154,6 +154,34 @@ describe('StepSound', () => {
     expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBe(1);
   });
 
+  it('hears the first step after a hop in place, however long you stood before it', () => {
+    const { player, steps } = stepsOf();
+    // stood a minute: the cycle has eased down to a number that no longer shrinks
+    const still = Number.MIN_VALUE;
+    steps.update(you({ speed: 0, phase: still }), false);
+    steps.update(you({ speed: 0, phase: still, y: 0.3, vy: -5 }), false);
+    steps.update(you({ speed: 0, phase: still }), false); // the landing
+    for (let i = 0; i < 5; i++) steps.update(you({ speed: 0, phase: still }), false);
+    steps.update(you({ phase: 1.5 }), false);
+    steps.update(you({ phase: 1.58 }), false); // the first footfall, at a quarter turn (1.571), inside the old quiet
+    expect(player.played.map(p => p.id)).toEqual([SOUND.STEP_LAND, SOUND.STEP_HARD]);
+  });
+
+  it('weighs the step that crosses the shore by the pace the walk chose, wading or not', () => {
+    const player = stubPlayer();
+    // water east of x = 25
+    const steps = new StepSound(
+      player,
+      () => 0,
+      () => Surface.ASPHALT,
+      x => x > 25,
+    );
+    // wading out at full wading pace: the footfall that lands on the shore is still a full wade
+    steps.update(you({ x: 25.5, speed: 1.6, phase: 1.5 }), false);
+    steps.update(you({ x: 24.9, speed: 1.6, phase: 1.65 }), false);
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBe(1);
+  });
+
   it('hears no landing when you start over somewhere else while falling', () => {
     const { player, steps } = stepsOf();
     steps.update(you({ y: 2, vy: -5 }), false);

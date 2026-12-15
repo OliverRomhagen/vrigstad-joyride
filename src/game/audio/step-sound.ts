@@ -69,7 +69,9 @@ export class StepSound {
     // pulling yourself up onto a car: neither in the air nor on it. No steps on the way up, and the grab is no landing
     const climbing = walker.y < walker.floor;
     if (Math.hypot(walker.x - this.lastX, walker.z - this.lastZ) > JUMPED_TO_M) this.isFollowing = false;
-    if (!this.isFollowing || walker.phase < this.lastPhase) this.quietUntil = -Infinity;
+    // the quiet after a landing ends as the walk starts over: you stopped (the cycle eases back towards 0, and after a
+    // minute stands still at the smallest number there is), or it picked up afresh
+    if (!this.isFollowing || walker.speed === 0 || walker.phase < this.lastPhase) this.quietUntil = -Infinity;
     if (this.isFollowing && !climbing) {
       if (this.wasInAir && !inAir) {
         const impactMs = this.impactMs(walker.floor);
@@ -83,7 +85,9 @@ export class StepSound {
         walker.phase > this.quietUntil &&
         footLanded(this.lastPhase, walker.phase)
       )
-        this.step(walker, stepWeight(walker.speed, this.isWading(walker)), false);
+        // how hard by the gait the walk chose its speed for, which it did from where you stood before this move: the
+        // footfall that crosses the shore is still wading's pace (loop.ts)
+        this.step(walker, stepWeight(walker.speed, walker.floor === 0 && this.inWater(this.lastX, this.lastZ)), false);
     }
     this.isFollowing = true;
     this.lastX = walker.x;
