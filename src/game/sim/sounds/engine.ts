@@ -57,8 +57,8 @@ const evenAt = (hz: number) => Math.min(3, Math.max(0.8, 3 * (1.1 / 3) ** (Math.
 const BOOST_OPENS = 1.5;
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
-// 200 Hz. Each firing is one short bang, not a wave: a ramp at the firing rate raised to its eighth power is next to
-// nothing but for a spike a twelfth of the cycle wide, where the ramp turns over. At idle those are separate thuds; flat
+// 200 Hz. Each firing is one short bang, not a wave: a triangle at half the firing rate raised to its eighth power is
+// next to nothing but for a spike a twelfth of a firing wide at each of its corners. At idle those are separate thuds; flat
 // out they run together into a tone with every harmonic in it. The same spike lets a burst of noise through, the
 // combustion. What makes it a car is what the bangs ring in: fixed resonances for the exhaust's boom, the block and the
 // rasp, and a short delay feeding back on itself for the pipe. They stay where they are while the revs climb, so the
@@ -208,7 +208,7 @@ export const engine = ({
       // each firing a little louder or softer than the last, at random: every firing alike, an engine is heard as a
       // synthesizer's unison, however rough its lope
       'firing-swell': { kind: KIND.GAIN, gain: 0.7 },
-      // one turn of the ramp is one firing
+      // half a turn of the ramp is one firing
       // a triangle at half the firing rate: its two corners a cycle are the firings, where the eighth power below makes
       // the bangs. A sawtooth's reset passed through 0 in a sample in the middle of every bang, a click a firing,
       // heard as digital crackle
@@ -217,8 +217,10 @@ export const engine = ({
       'bang-sq': { kind: KIND.GAIN, gain: 0 },
       'bang-fourth': { kind: KIND.GAIN, gain: 0 },
       bang: { kind: KIND.GAIN, gain: 0 },
-      // ahead of the level the revs set. 0.6, where the sawtooth's bang had 2: its reset's dropout in the middle of every
-      // bang lost about 11 dB, which the triangle's clean corner doesn't, so the engine keeps the level it was tuned at
+      // ahead of the level the revs set. 0.6, where the sawtooth's bang had 2: the band-limited sawtooth's normalised
+      // overshoot kept its straight part under full, and its reset dipped mid-bang, about 11 dB lost at idle that the
+      // triangle's corner doesn't lose, so the engine keeps the level it was tuned at. Flat out, where the saw lost a
+      // little more, the bangs may now stand a touch prouder against idle: one to tune by ear
       'bang-lift': { kind: KIND.GAIN, gain: 0.6 },
       'fire-level': { kind: KIND.GAIN, gain: 0.8 },
       // one cycle over a cam turn, a step a firing: each cylinder's own loudness
@@ -249,11 +251,6 @@ export const engine = ({
       // that held half the level at mid revs and never moved with them
       // fed back gently: at 0.3 and 0.35 its comb was a second, fixed pitch under every engine
       pipe: { kind: KIND.DELAY, timeS: pipeS, feedback: 0.15, mix: 0.25 },
-      // a gentle rounding, the bite under load as warmth: at drive 0.3 it squared the engine into a fuzz on top
-      // the body peaks several times ±1, which the shaper holds at its ends: brought within its curve first, so it rounds
-      'grit-in': { kind: KIND.GAIN, gain: 0.2 },
-      grit: { kind: KIND.SHAPER, drive: 0.06 },
-      'grit-level': { kind: KIND.GAIN, gain: 0 },
       // broad (q 1.4): a narrow one is a note of its own, a broad one colours whatever harmonics pass through it
       boom: { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: boomHz, q: 1.4 },
       'boom-level': { kind: KIND.GAIN, gain: boom },
@@ -367,12 +364,6 @@ export const engine = ({
       { from: 'pipe', to: 'rasp' },
       { from: 'rasp', to: 'rasp-level' },
       { from: 'rasp-level', to: 'master' },
-      // grit on the engine's body only, before the pipe: a shaper lifts quiet sounds
-      { from: 'pull', to: 'grit-in' },
-      { from: 'grit-in', to: 'grit' },
-      { from: 'grit', to: 'grit-level' },
-      { from: 'throttle-grit', to: 'grit-level', knob: KNOB.GAIN },
-      { from: 'grit-level', to: 'pipe' },
       { from: 'crank', to: 'crank-band' },
       { from: 'crank-band', to: 'chop' },
       { from: 'fire-depth', to: 'chop', knob: KNOB.GAIN },
@@ -507,6 +498,14 @@ export const engine = ({
   });
   // the parts only some engines have, added to the rest: an engine without them makes none of their nodes
   const parts: Record<string, Module> = {
+    // the grit, in the car you drive only: a passing car's is silent, and its shaper runs oversampled all the same.
+    // A gentle rounding, the bite under load as warmth (at drive 0.3 it squared the engine into a fuzz on top); the
+    // body peaks several times ±1, which the shaper holds at its ends, so it is brought within the curve first
+    ...(!passing && {
+      'grit-in': { kind: KIND.GAIN, gain: 0.2 },
+      grit: { kind: KIND.SHAPER, drive: 0.06 },
+      'grit-level': { kind: KIND.GAIN, gain: 0 },
+    }),
     ...(clatter && {
       // white noise in the knock's band, let through only on each bang: a tick a firing
       // a tight band let through for a moment each firing: a metallic tick inside the engine. Broad pink noise, opened
@@ -526,6 +525,16 @@ export const engine = ({
     }),
   };
   const partWires: Wire<string>[] = [
+    // grit on the engine's body only, before the pipe: a shaper lifts quiet sounds
+    ...(passing
+      ? []
+      : [
+          { from: 'pull', to: 'grit-in' },
+          { from: 'grit-in', to: 'grit' },
+          { from: 'grit', to: 'grit-level' },
+          { from: 'throttle-grit', to: 'grit-level', knob: KNOB.GAIN },
+          { from: 'grit-level', to: 'pipe' },
+        ]),
     ...(clatter
       ? [
           { from: 'knock', to: 'knock-band' },
