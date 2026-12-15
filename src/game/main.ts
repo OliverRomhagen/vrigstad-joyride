@@ -568,7 +568,7 @@ const vegetation = (function () {
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
 const streetLights = new StreetLights({ scene, doc: document, emitters: lampEmitters(furniture.layout.placements), groundAt, luminaire: furniture.draw.materials.luminaire });
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down
-const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => hotPotato.start(), wallet, nearPlace, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
+const kioskCatMenus = new KioskCatMenus({ game, items, player, colony, health, openMenu, esc, toast, scratch: () => trisslott.scratch(), potato: () => { if (hotPotato.canPass) openPassMenu(); else hotPotato.start(); }, wallet, nearPlace, showHeart, drawPets, drawTreats: () => inventoryChanged(CAT_TREAT.id), drawHealth });
 const { openKiosk, petCat, openOwnCat } = kioskCatMenus;
 // Skroten, which buys the car you drive in (src/game/skroten.ts); actions is declared further down
 const atSkroten = () => !!(game.inCar && game.pcar && places.skrotenAt(game.pcar.x, game.pcar.z));
@@ -618,9 +618,13 @@ const trisslott = new Trisslott({ random: trissRnd, pick, now: () => game.clockS
   draw: (bought, won, wonKr) => hud.drawTrisslott(bought, won, wonKr) });
 // het potatis (src/game/hot-potato.ts): bought at the kiosk; the others are names in toasts for now, and you pass the bomb from a menu
 const potatoRnd = makeRnd(1972); // own stream, so the rounds don't shift the world's rolls
-const hotPotato = new HotPotato({ random: potatoRnd, toast, wallet, celebrate: kr => confetti.celebrate(kr),
-  holdsIt: () => openMenu('potato', '”Vem ska ha dä?”', hotPotato.targets().map((i): [string, string] => [String(i), POTATO_NAMES[i]]),
-    k => hotPotato.pass(Number(k)), () => hotPotato.holding) });
+// the round is played at the kiosk: walking or driving off loses it, and the kiosk's item reopens a closed pass menu
+const hotPotato = new HotPotato({ random: potatoRnd, toast, wallet, celebrate: kr => confetti.celebrate(kr), holdsIt: openPassMenu,
+  atKiosk: () => nearPlace()?.kind === 'kiosk' });
+function openPassMenu() {
+  openMenu('potato', '”Vem ska ha dä?”', hotPotato.targets().map((i): [string, string] => [String(i), POTATO_NAMES[i]]),
+    k => hotPotato.pass(Number(k)), () => hotPotato.canPass);
+}
 // ?at=x,z[,yaw[,pitch]] starts the player there, looking that way: for review screenshots, such as the streetscape's (#187)
 (function () { const at = (new URLSearchParams(location.search).get('at') || '').split(',').map(Number);
   if (at.length < 2 || !at.every(Number.isFinite)) return; player.x = at[0]; player.z = at[1]; if (at.length > 2) view.camYaw = START_CAM[0] = at[2]; if (at.length > 3) START_CAM[1] = clamp(at[3], 0.06, 1.25); })();
