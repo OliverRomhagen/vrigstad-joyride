@@ -1,6 +1,8 @@
 // The village's ambient sound (#131): birds and leaves where the trees are, the lake lapping near it, the wind over open
 // ground. Each is a bed that plays while its place is around you, as loud as how much of it there is, and fades out as
 // you leave. Heard from where the camera is, as every sound is; it reads the world and the clock and never writes them.
+// It plays on under the pause menu, the map and the bag, as a place doesn't stop when the game does; only the clock
+// stands still, so the birds keep their hour.
 import { type AmbienceShares, ambienceShares } from '#game/sim/sounds/ambience';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND, type SoundId } from '#game/sim/sounds/library';
@@ -8,7 +10,7 @@ import type { Around, Surroundings } from '#world/surroundings';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
 
-/** frames to wait before asking again for a bed the player wouldn't start (sound off, the voices full) */
+/** frames to wait before asking again for a bed the player wouldn't start (sound off, no voice free) */
 const RETRY_FRAMES = 30;
 /** what is around you is asked about this often (frames): a place doesn't change within a few metres */
 const LOOK_EVERY_FRAMES = 15;
@@ -39,7 +41,7 @@ export class AmbienceSound {
   private lookIn = 0;
 
   constructor(
-    private readonly player: Pick<SoundPlayer, 'play'>,
+    private readonly player: Pick<SoundPlayer, 'play' | 'hasRoom'>,
     private readonly surroundings: Pick<Surroundings, 'around'>,
     private readonly clock: () => AmbienceClock,
   ) {
@@ -79,7 +81,9 @@ export class AmbienceSound {
     }
     if (bed.voice) bed.voice.setInputs(bed.shares);
     else if (--bed.retryIn <= 0) {
-      bed.voice = this.player.play(bed.id, bed.shares);
+      // only into a free voice: with them all taken, a bed asking would take another bed's, the same priority as its
+      // own, and the beds would take turns cutting each other
+      bed.voice = this.player.hasRoom ? this.player.play(bed.id, bed.shares) : null;
       if (!bed.voice) bed.retryIn = RETRY_FRAMES;
     }
   }

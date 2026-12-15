@@ -836,7 +836,7 @@ const wheelSound = new WheelSound(sounds, groundAt, () => game.clockS);
 loop.addFrameUpdate(() => wheelSound.update(game.inCar ? game.pcar : null, game.paused));
 // the places around you: birds where the trees are, the lake lapping near it, the wind over open ground, heard from the
 // camera once the game has started, each as loud as how much of it is near (src/game/audio/ambience-sound.ts, #131)
-const surroundings = new Surroundings({ inLake: (x, z) => waterBodies.lakeAt(x, z) >= 0, trees: allTreeSpots, buildings: buildings.footprints });   // lakes, not rivers: a river doesn't lap
+const surroundings = new Surroundings({ lakeAt: (x, z) => waterBodies.lakeAt(x, z), lakes: waterBodies.lakes, trees: allTreeSpots, buildings: buildings.footprints });   // lakes, not rivers: a river doesn't lap
 const ambienceClock = { get hour() { return dayClock.hour; }, get night() { return dayClock.night; }, windMps: parseCloudConfig(new URLSearchParams(location.search), coarse).windSpeedMps };   // the wind the clouds drift on, ?wind=from°,m/s
 const ambienceSound = new AmbienceSound(sounds, surroundings, () => ambienceClock);
 loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.position.x, camera.position.z); });

@@ -49,8 +49,9 @@ describe('ambienceShares', () => {
     expect(shares(FIELD).wind[GAME_INPUT.PRESENCE]).toBeCloseTo(0.7);
   });
 
-  it('keeps a bird or two away from the woods, fewer than in them', () => {
+  it('keeps a bird or two away from the woods, fewer than in them, and fewer still among the houses', () => {
     expect(shares(TORGET).forest[GAME_INPUT.PRESENCE]).toBeGreaterThan(0);
+    expect(shares(TORGET).forest[GAME_INPUT.PRESENCE]).toBeLessThan(shares(FIELD).forest[GAME_INPUT.PRESENCE] ?? 0);
     expect(shares(LAKE).forest[GAME_INPUT.PRESENCE]).toBeLessThan(shares(WOOD).forest[GAME_INPUT.PRESENCE] ?? 0);
   });
 

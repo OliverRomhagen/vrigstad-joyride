@@ -19,12 +19,17 @@ const AROUND_M = 60;
 const FOREST_TREES_PER_CELL = 2.2;
 /** this share of the ground under roofs is a built-up street: Torget's blocks are about a quarter */
 const BUILT_COVER = 0.25;
+/**
+ * a lake this big or bigger laps all the way (m²); a smaller one, a share of that: a pond in town is still, where
+ * Slättsjön's 14 ha has a wind's fetch to make waves
+ */
+const LAKE_FULL_M2 = 60000;
 /** the lakes are asked at this many points along each side of a cell */
 const WATER_SAMPLES = 2;
 
 /** How much of each is around a point, each 0 to 1. */
 export interface Around {
-  /** 1 at a lake's edge or on it, falling to 0 at WATER_REACH_M from it */
+  /** 1 at a big lake's edge or on it, falling to 0 at WATER_REACH_M from it; a pond, a share of that */
   water: number;
   /** 1 inside a forest, a share of that among scattered trees */
   trees: number;
@@ -33,8 +38,10 @@ export interface Around {
 }
 
 export interface SurroundingsInput {
-  /** whether (x, z) is in a lake */
-  inLake(x: number, z: number): boolean;
+  /** the index in `lakes` of the lake (x, z) is in, or -1 */
+  lakeAt(x: number, z: number): number;
+  /** the lakes, each as its shore and its islands' outlines, flat [x, z, …] */
+  lakes: readonly { readonly rings: readonly number[][] }[];
   /** every tree, as flat [x, z, scale, …] triples */
   trees: readonly number[];
   /** the buildings' outlines, each flat [x, z, …] */
@@ -51,11 +58,18 @@ export class Surroundings {
   private readonly treesByCell = new Map<number, number>();
   /** m² under roofs in each cell, each building counted in the cell its middle is in */
   private readonly roofByCell = new Map<number, number>();
+  /** how much each lake counts, 0 to 1, by its size */
+  private readonly lakeWeights: number[];
   /** the share of each cell that is lake, worked out the first time it is asked for */
   private readonly waterByCell = new Map<number, number>();
 
   constructor(private readonly input: SurroundingsInput) {
-    const { trees, buildings } = input;
+    const { trees, buildings, lakes } = input;
+    this.lakeWeights = lakes.map(({ rings }) => {
+      const [shore, ...islands] = rings;
+      const area = polygonArea(shore) - islands.reduce((sum, island) => sum + polygonArea(island), 0);
+      return share(area / LAKE_FULL_M2);
+    });
     for (let i = 0; i + 1 < trees.length; i += 3)
       add(this.treesByCell, keyOf(cellOf(trees[i]), cellOf(trees[i + 1])), 1);
     for (const { p } of buildings) {
@@ -96,7 +110,7 @@ export class Surroundings {
     return out;
   }
 
-  // the share of a cell's sample points in a lake, asked once per cell
+  // the share of a cell's sample points in a lake, each by its lake's size, asked once per cell
   private waterIn(cx: number, cz: number, key: number): number {
     let wet = this.waterByCell.get(key);
     if (wet === undefined) {
@@ -105,7 +119,8 @@ export class Surroundings {
         for (let j = 0; j < WATER_SAMPLES; j++) {
           const x = (cx + (i + 0.5) / WATER_SAMPLES) * SURROUNDINGS_CELL_M;
           const z = (cz + (j + 0.5) / WATER_SAMPLES) * SURROUNDINGS_CELL_M;
-          if (this.input.inLake(x, z)) n++;
+          const lake = this.input.lakeAt(x, z);
+          if (lake >= 0) n += this.lakeWeights[lake] ?? 0;
         }
       wet = n / (WATER_SAMPLES * WATER_SAMPLES);
       this.waterByCell.set(key, wet);

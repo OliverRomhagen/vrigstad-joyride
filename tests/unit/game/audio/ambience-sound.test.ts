@@ -9,10 +9,13 @@ import type { Around } from '#world/surroundings';
 // a stub player: it starts what it is asked for unless told to refuse, and remembers what each voice was given
 function stubPlayer() {
   const started: { id: string; shares: InputShares[]; stopped: boolean; isEnding: boolean }[] = [];
-  const state = { refuse: false, asked: 0 };
+  const state = { refuse: false, asked: 0, hasRoom: true };
   return {
     started,
     state,
+    get hasRoom() {
+      return state.hasRoom;
+    },
     play(id: string, shares: InputShares = {}): PlayingSound | null {
       state.asked++;
       if (state.refuse) return null;
@@ -99,6 +102,16 @@ describe('AmbienceSound', () => {
     expect(player.state.asked).toBe(1);
     player.state.refuse = false;
     frames(sound, -100, 40);
+    expect(playing(player)).toEqual([SOUND.AMBIENCE_FOREST]);
+  });
+
+  it('takes no voice from anything: with none free it waits, and starts once one is', () => {
+    const { player, sound } = ambienceOf();
+    player.state.hasRoom = false;
+    frames(sound, -100, 40);
+    expect(player.state.asked).toBe(0);
+    player.state.hasRoom = true;
+    frames(sound, -100, 31);
     expect(playing(player)).toEqual([SOUND.AMBIENCE_FOREST]);
   });
 
