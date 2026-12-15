@@ -2,7 +2,7 @@
 // functions: only the sound reads them, the walking doesn't.
 import { RUN_MS, WADE_MS } from '#game/player';
 import type { Surface } from '#world/data';
-import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, type Knob, NOISE, WAVE } from './kinds';
+import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, type Knob, NOISE } from './kinds';
 import { BUS, type Mix, type Module, OUT, type Patch, PRIORITY, type Variation, type Wire } from './patch';
 import { TyreGround, tyreGround } from './tyres';
 
@@ -82,8 +82,11 @@ interface Step {
   snap?: { hz: number; releaseS: number; depth: Depth };
   /** sheet metal under you: the heel through a short comb (s), hollow; its feedback low, so it never rings a note */
   hollow?: { timeS: number; feedback: number; mix: number };
-  /** grains: noise high up broken by two square gates at rates that never line up (Hz): stones, or drips */
-  grit?: { hz: number; q: number; aHz: number; bHz: number; delayS: number; releaseS: number; depth: Depth };
+  /**
+   * grains: noise high up, opened and shut by a random gate about `clockHz` times a second: stones, or drips. Random,
+   * so the grains fall somewhere else in every step; a fixed beat under it would buzz, the same in every step
+   */
+  grit?: { hz: number; q: number; clockHz: number; delayS: number; releaseS: number; depth: Depth };
   /** a band of noise with a soft front (Hz): grass brushing the shoe, or water pushed aside, its band rising `riseHz` */
   brush?: { hz: number; q: number; attackS: number; releaseS: number; riseHz?: number; depth: Depth };
   mix: Mix;
@@ -103,10 +106,13 @@ const STEP_PART = {
   SNAP_AMP: 'snap-amp',
   SNAP_HARD: 'snap-hard',
   GRIT_BAND: 'grit-band',
-  GRIT_A: 'grit-a',
-  GRIT_A_LFO: 'grit-a-lfo',
-  GRIT_B: 'grit-b',
-  GRIT_B_LFO: 'grit-b-lfo',
+  GRIT_GATE: 'grit-gate',
+  GRIT_CLOCK: 'grit-clock',
+  GRIT_CLOCK_LOW: 'grit-clock-low',
+  GRIT_DRIVE: 'grit-drive',
+  GRIT_BOOST: 'grit-boost',
+  GRIT_CLIP: 'grit-clip',
+  GRIT_DEPTH: 'grit-depth',
   GRIT_LEVEL: 'grit-level',
   GRIT_AMP: 'grit-amp',
   GRIT_HARD: 'grit-hard',
@@ -148,15 +154,6 @@ function step(s: Step): Patch {
     vary(hard, KNOB.TO_MIN, share, hard);
     vary(hard, KNOB.TO_MAX, share, hard);
   };
-  // a gain swung between 0 and 1 by a square wave
-  const stutter = (gate: Part, lfo: Part, source: Part, rateHz: number) => {
-    add(gate, { kind: KIND.GAIN, gain: 0.5 });
-    add(lfo, { kind: KIND.LFO, wave: WAVE.SQUARE, rateHz, depth: 0.5 });
-    wire(source, gate);
-    wire(lfo, gate, KNOB.GAIN);
-    vary(lfo, KNOB.RATE_HZ, 0.25); // an LFO starts at the same phase every play: its rate keeps the grains apart
-  };
-
   add(P.PINK, { kind: KIND.NOISE, colour: NOISE.PINK }); // each play starts at its own place in the noise
 
   const { heel } = s;
@@ -213,8 +210,25 @@ function step(s: Step): Patch {
     const { grit } = s;
     add(P.GRIT_BAND, { kind: KIND.FILTER, type: FILTER.BANDPASS, cutoffHz: grit.hz, q: grit.q });
     wire(P.PINK, P.GRIT_BAND);
-    stutter(P.GRIT_A, P.GRIT_A_LFO, P.GRIT_BAND, grit.aHz);
-    stutter(P.GRIT_B, P.GRIT_B_LFO, P.GRIT_A, grit.bHz);
+    vary(P.GRIT_BAND, KNOB.CUTOFF_HZ, 0.15); // the stones under each step are other stones
+    // the gate, as the lake's laps (ambience.ts): a rumble low-passed at the grains' pace, driven hard into a clip, so
+    // it swings between shut and open at random; each play starts at its own place in the noise
+    add(P.GRIT_GATE, { kind: KIND.GAIN, gain: 0.5 });
+    add(P.GRIT_CLOCK, { kind: KIND.NOISE, colour: NOISE.BROWN });
+    add(P.GRIT_CLOCK_LOW, { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: grit.clockHz, q: 0.71 });
+    // a gain stops at 4, so the rumble takes two to reach the clip
+    add(P.GRIT_DRIVE, { kind: KIND.GAIN, gain: 4 });
+    add(P.GRIT_BOOST, { kind: KIND.GAIN, gain: 4 });
+    add(P.GRIT_CLIP, { kind: KIND.SHAPER, drive: 0 });
+    add(P.GRIT_DEPTH, { kind: KIND.GAIN, gain: 0.5 }); // ±1 clipped, onto the gate's 0.5: shut to open
+    wire(P.GRIT_BAND, P.GRIT_GATE);
+    wire(P.GRIT_CLOCK, P.GRIT_CLOCK_LOW);
+    wire(P.GRIT_CLOCK_LOW, P.GRIT_DRIVE);
+    wire(P.GRIT_DRIVE, P.GRIT_BOOST);
+    wire(P.GRIT_BOOST, P.GRIT_CLIP);
+    wire(P.GRIT_CLIP, P.GRIT_DEPTH);
+    wire(P.GRIT_DEPTH, P.GRIT_GATE, KNOB.GAIN);
+    vary(P.GRIT_CLOCK_LOW, KNOB.CUTOFF_HZ, 0.2); // the pace of the grains, step to step
     add(P.GRIT_LEVEL, { kind: KIND.GAIN, gain: 0 });
     add(P.GRIT_AMP, {
       kind: KIND.ENVELOPE,
@@ -224,7 +238,7 @@ function step(s: Step): Patch {
       releaseS: grit.releaseS,
       depth: grit.depth.to,
     });
-    wire(P.GRIT_B, P.GRIT_LEVEL);
+    wire(P.GRIT_GATE, P.GRIT_LEVEL);
     wire(P.GRIT_AMP, P.GRIT_LEVEL, KNOB.GAIN);
     wire(P.GRIT_LEVEL, OUT);
     hardness(P.GRIT_HARD, P.GRIT_AMP, grit.depth, 0.2);
@@ -289,8 +303,9 @@ export const STEPS: Readonly<Record<StepGround, Patch>> = {
     heel: { hz: 200, q: 1, releaseS: 0.05, depth: { from: 0.3, to: 0.8 } },
     toe: { delayS: 0.05, depth: 0.2 },
     snap: { hz: 1800, releaseS: 0.012, depth: { from: 0.04, to: 0.16 } },
-    // gates fast and uneven (53, 79 Hz): grains, not the crash's crumple (19–41 Hz, 700–1900 Hz) or debris (6–11 Hz)
-    grit: { hz: 2900, q: 0.8, aHz: 53, bHz: 79, delayS: 0.004, releaseS: 0.11, depth: { from: 0.2, to: 0.8 } },
+    // grains fast (about 110 a second): stones, not the crash's crumple (19–41 Hz, 700–1900 Hz) or debris (6–11 Hz).
+    // The random gate is open about half the time, where two square ones were a quarter: 3 dB less depth for as loud
+    grit: { hz: 2900, q: 0.8, clockHz: 110, delayS: 0.004, releaseS: 0.11, depth: { from: 0.14, to: 0.56 } },
     mix: STEP_MIX,
   }),
   // grass: a dull, lower heel, no sole click, and the blades brushing the shoe with a soft front for the top end
@@ -315,15 +330,17 @@ export const STEPS: Readonly<Record<StepGround, Patch>> = {
   [StepGround.WATER]: step({
     heel: { hz: 170, q: 0.9, releaseS: 0.08, depth: { from: 0.15, to: 0.45 } },
     brush: { hz: 480, q: 0.9, attackS: 0.02, releaseS: 0.2, riseHz: 600, depth: { from: 0.3, to: 0.9 } },
-    grit: { hz: 2000, q: 1.2, aHz: 23, bHz: 31, delayS: 0.08, releaseS: 0.14, depth: { from: 0.03, to: 0.15 } },
+    // drips about 20 a second, at random: drops, not a flutter
+    grit: { hz: 2000, q: 1.2, clockHz: 20, delayS: 0.08, releaseS: 0.14, depth: { from: 0.03, to: 0.15 } },
     mix: STEP_MIX,
   }),
 };
 
-// Landing from a jump on the ground: both feet, 22 ms apart, lower and longer than a step, as hard as the fall. Pink,
-// two-footed and with a snap: the knock-down's thud is brown 200 Hz over 0.12 s with nothing above 2 kHz
+// Landing from a jump on the ground: both feet, 22 ms apart, longer than a step, as hard as the fall. Its weight at
+// 220 Hz, broad, inside the 150 to 300 Hz a phone plays, so a phone keeps the thump: longer through its release, not
+// lower. Pink, two-footed and with a snap: the knock-down's thud is brown 200 Hz over 0.12 s with nothing above 2 kHz
 export const stepLand = step({
-  heel: { hz: 165, q: 1, releaseS: 0.09, depth: { from: 0.4, to: 1.4 } },
+  heel: { hz: 220, q: 0.8, releaseS: 0.09, depth: { from: 0.4, to: 1.4 } },
   toe: { delayS: 0.022, depth: 0.6 },
   snap: { hz: 2300, releaseS: 0.016, depth: { from: 0.15, to: 0.5 } },
   mix: { ...STEP_MIX, maxVoices: 1, cooldownS: 0.3 },
