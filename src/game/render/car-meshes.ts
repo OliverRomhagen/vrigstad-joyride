@@ -63,6 +63,8 @@ export interface CarMeshesDeps {
   vehicleVisuals: VehicleVisuals;
   bodyMotion: BodyMotion;
   repainted(c: RenderedCar): void; // after a respray or a decal: the driver's view clips the new paint and decal (Cockpit.reclip)
+  /** The motocross bike's flight and lean (render/bike-rider.ts): how high off the ground to draw a car (m), and how to turn it in its frame. */
+  bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null };
 }
 
 /** Makes, places and disposes the meshes of every car. It never adds a car to the list or removes one: the Fleet does (#297). */
@@ -93,13 +95,19 @@ export class CarMeshes {
     _r.crossVectors(_f, n);
     _m.makeBasis(_r, n, _f.negate());
     c.mesh.quaternion.setFromRotationMatrix(_m);
+    const tilt = this.g.bike?.tilt(c);
+    if (tilt) c.mesh.quaternion.multiply(tilt);
     c.mesh.position.set(at.x, this.rideY(c, at), at.z);
     const look = this.looks.get(c);
     if (look && (look.paint !== c.color || look.decal !== c.decal)) this.repaint(c, look);
     if (wheels) vehicleVisuals.sync(c, at);
   }
-  /** How high the car's mesh sits at `at` (m): on the ground, or sunk into water. */
+  /** How high the car's mesh sits at `at` (m): on the ground, or sunk into water, and a bike in the air above that. */
   rideY(c: RenderedCar, at: Readonly<Pose> = c) {
+    return this.groundY(c, at) + (this.g.bike?.lift(c) ?? 0);
+  }
+  /** Where the car's wheels touch at `at` (m): the ground, or under the water's surface. */
+  groundY(c: RenderedCar, at: Readonly<Pose> = c) {
     return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0);
   }
   // a respray: the procedural body's geometry carries its paint (cached by type and colour, so the old one isn't disposed), the model its materials

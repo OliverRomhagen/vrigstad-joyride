@@ -289,25 +289,20 @@ function softCar(t: CarType, c: string) {
   for (const p of [...lamps(P.len / 2 + 0.07), ...(P.extra ? P.extra(c) : [])]) parts.push(boxPart(p));
   return mergeGeo(parts);
 }
-// A motocross bike with its rider, about 2.1 m long (nose at -z, as the cars), with `c` on its tank and rider's shirt.
-// shortcut: a simple seated figure, no lean or hub detail, until a GLB model lands (#299).
+// A motocross bike about 2.1 m long (nose at -z, as the cars), with `c` on its tank: the stand-in until the Husqvarna's model
+// loads, or out of its range. Its seat, bars and pegs are where the model's are, as your body rides on either (render/bike-rider.ts).
 function bikeGeo(c: string) {
   const cyl = (r: number, w: number, y: number, z: number): THREE.BufferGeometry =>
     new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2).translate(0, y, z);
   const parts: Part[] = [
-    [cyl(0.33, 0.12, 0.33, -0.74), TYRE], // front wheel
-    [cyl(0.36, 0.14, 0.36, 0.74), TYRE], // rear wheel, a little bigger
-    boxPart([0.26, 0.2, 0.6, 0, 0.82, -0.2, c]), // tank and frame
-    boxPart([0.3, 0.08, 0.45, 0, 0.86, 0.3, '#2b2b2b']), // seat
-    boxPart([0.3, 0.3, 0.3, 0, 0.45, 0, '#8a8f93']), // engine
-    boxPart([0.06, 0.6, 0.06, 0, 0.6, -0.7, '#8a8f93']), // forks
-    boxPart([0.7, 0.04, 0.04, 0, 1.0, -0.6, '#2b2b2b']), // handlebar
-    boxPart([0.4, 0.5, 0.25, 0, 1.2, 0.2, c]), // rider's shirt
-    boxPart([0.22, 0.22, 0.22, 0, 1.6, 0.1, SKIN]), // rider's head
-    boxPart([0.14, 0.5, 0.14, -0.13, 0.7, -0.05, '#2b2b2b']), // legs
-    boxPart([0.14, 0.5, 0.14, 0.13, 0.7, -0.05, '#2b2b2b']),
-    boxPart([0.1, 0.45, 0.1, -0.22, 1.1, -0.35, SKIN]), // arms to the grips
-    boxPart([0.1, 0.45, 0.1, 0.22, 1.1, -0.35, SKIN]),
+    [cyl(0.34, 0.12, 0.34, -0.74), TYRE], // front wheel
+    [cyl(0.34, 0.14, 0.34, 0.74), TYRE], // rear wheel
+    boxPart([0.26, 0.2, 0.4, 0, 0.96, -0.12, c]), // tank
+    boxPart([0.26, 0.08, 0.6, 0, 1.03, 0.38, '#1c3a8c']), // seat
+    boxPart([0.3, 0.3, 0.3, 0, 0.55, 0, '#8a8f93']), // engine
+    boxPart([0.06, 0.9, 0.06, 0, 0.75, -0.55, '#8a8f93']), // forks
+    boxPart([0.76, 0.04, 0.04, 0, 1.22, -0.19, '#2b2b2b']), // handlebar
+    boxPart([0.5, 0.03, 0.05, 0, 0.4, 0.08, '#8a8f93']), // footpegs
   ];
   return mergeGeo(parts);
 }

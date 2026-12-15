@@ -454,6 +454,11 @@ export class VehicleVisuals {
     const root = this.records.get(car)?.root;
     return root?.visible ? root : null;
   }
+  /** The model's steering node while the model shows, else null: a bike's fork and bars, which its rider holds. */
+  steeringOf(car: Car) {
+    const view = this.records.get(car);
+    return view?.root?.visible && view.steering ? view.steering.node : null;
+  }
   definition(car: Car) {
     return this.records.get(car)?.definition;
   }

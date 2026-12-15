@@ -28,13 +28,13 @@ describe('the procedural stand-in in a metallic paint', () => {
     }
   });
 
-  it('builds the motocross as one bike about 2.1 m long, with its rider on top (#299)', () => {
+  it('builds the motocross as one bike about 2.1 m long, with no rider of its own: you ride it (#299)', () => {
     const g = models.carGeo('crosser', '#e05a1a');
     g.computeBoundingBox();
     const { min, max } = g.boundingBox!;
     expect(max.z - min.z).toBeGreaterThan(2);
     expect(max.z - min.z).toBeLessThan(2.3);
-    expect(max.y).toBeGreaterThan(1.6); // the rider's head
+    expect(max.y).toBeLessThan(1.3); // the bars: your own body rides it (render/bike-rider.ts)
     expect(models.lampGeo('crosser', 1)).toBeNull(); // no lamps of its own, as the tractor
   });
 

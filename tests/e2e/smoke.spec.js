@@ -212,7 +212,12 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => (await state(page)).activeVehicle, { timeout: 60000 })
       .toMatchObject({ id: 'husqvarna-250cr', detailed: true });
+    // you ride it, in your own body, and Space hops it (render/bike-rider.ts)
+    await expect.poll(async () => (await state(page)).rider.mode).toBe('ride');
     await page.screenshot({ path: testInfo.outputPath('game-motocross.png') });
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).rider.air, { timeout: 5000, intervals: [16] }).toBe(true);
+    await expect.poll(async () => (await state(page)).rider.air).toBe(false);
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).inCar).toBe(false);
     expect(errors).toEqual([]);
