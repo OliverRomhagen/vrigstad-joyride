@@ -322,8 +322,14 @@ export class Cockpit {
     this.enter(car, body);
   }
 
+  /** You are in a car with a seat to look from: not on the motocross bike, which has no cab (#299). */
+  get offered() {
+    const { game } = this.g;
+    return game.inCar && !game.pcar?.T.twoWheel;
+  }
+
   toggle = () => {
-    if (!this.g.game.inCar) return;
+    if (!this.offered) return;
     this.on = !this.on;
     this.zoomSwitch.reset();
   };
@@ -333,7 +339,7 @@ export class Cockpit {
    * and zooming in past the closest camera behind the car enters it. True when it took the zoom, so the camera doesn't.
    */
   zoom(factor: number): boolean {
-    if (!this.g.game.inCar) return false;
+    if (!this.offered) return false;
     if (this.on) {
       if (this.zoomSwitch.leaves(factor)) this.on = false;
       return true;

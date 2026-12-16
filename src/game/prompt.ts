@@ -26,6 +26,7 @@ export interface ActionPromptDeps {
   readonly menuOpen: boolean; // a menu covers the prompt
   coarse: boolean; // a touch screen: no "Get out" prompt, the E button says it
   readonly inDriverSeat: boolean; // the camera is in the driver's seat (cockpit.ts)
+  readonly hasDriverSeat: boolean; // what you drive has a seat to look from: not the motocross bike (cockpit.ts)
   nearPlace(): Place | null;
   skrotenBuys(): boolean; // the car you drive stands on Skroten's ring, and Skroten would buy it
   skrotenLiftRepairKr(): number | null; // the car you drive stands on the workshop's lift: what Plåt-Pelle asks to mend it (0 for a whole car); null when he wouldn't work on it
@@ -108,7 +109,7 @@ export class ActionPrompt {
         : '<kbd>E</kbd>Upgrade or paint the ' + carName(game.pcar);
     } else if (game.inCar && game.pcar && !coarse) {
       pr.hidden = tooFastToGetOut(game.pcar);
-      pr.innerHTML = '<kbd>E</kbd>Get out' + viewNote(this.g.inDriverSeat);
+      pr.innerHTML = '<kbd>E</kbd>Get out' + (this.g.hasDriverSeat ? viewNote(this.g.inDriverSeat) : '');
     } else if (c?.saleKr) {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
       pr.innerHTML = '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr);

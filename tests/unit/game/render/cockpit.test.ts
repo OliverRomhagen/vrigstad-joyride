@@ -35,7 +35,7 @@ function volvo(h = 0, x = 0, z = 0) {
   mesh.add(fallback, root);
   mesh.position.set(x, 0, z);
   mesh.rotation.y = -h;
-  const car = { mesh, body: fallback, st: 0, type: 'volvo', x, z, h } as unknown as RenderedCar;
+  const car = { mesh, body: fallback, st: 0, type: 'volvo', x, z, h, T: {} } as unknown as RenderedCar;
   return { car, sprung, body };
 }
 
@@ -473,6 +473,19 @@ describe('Cockpit (the driver’s view)', () => {
       k.toggle();
       expect(k.zoom(notch)).toBe(true);
       expect(view.zoom).toBe(1.5);
+    });
+
+    it('leaves the zoom and V to the rest of the game on the motocross bike, which has no seat to look from', () => {
+      const { car } = volvo();
+      (car as { T: { twoWheel?: true } }).T = { twoWheel: true };
+      const { k, view } = cockpit(car);
+      view.zoom = ZOOM_MIN;
+      expect(k.offered).toBe(false);
+      expect(k.zoom(1 / notch)).toBe(false);
+      k.toggle();
+      k.update();
+      expect(k.inside).toBe(false);
+      expect(k.zoom(1 / notch)).toBe(false); // V armed nothing that would swallow the next zoom
     });
 
     it('leaves the zoom to the rest of the game on foot', () => {
