@@ -7,7 +7,10 @@ import { BUS, definePatch, type Module, OUT, type Patch, PRIORITY, type Wire } f
 export interface EngineVoice {
   /** the firing rate at idle (Hz): low is a big, slow engine */
   idleHz: number;
-  /** the firing rate flat out (Hz): an EPA-traktor's tops out near 90, a Volvo's near 200 */
+  /**
+   * the firing rate at the top of the rev range (Hz), reached just before each change up; top gear cruises below it
+   * (TOP_GEAR_REVS in revs.ts). An EPA-traktor's tops out near 105, a Volvo's near 120
+   */
   topHz: number;
   /** how unevenly it runs before any damage, 0 to 0.45: a tractor lopes, a police car doesn't */
   roughness: number;
@@ -49,7 +52,7 @@ export interface EngineVoice {
 /**
  * How much louder the bangs are than the tone they run into, by how fast they come (Hz): 3 at the Volvo's 21 Hz idle,
  * 1.1 at its 120 Hz flat out, between and beyond on the same curve. By the firing rate, not the revs' share, so a
- * governed diesel flat out at 78 Hz still thuds and a V8 at 200 Hz is a tone.
+ * governed diesel flat out at 78 Hz still thuds, while an engine at 200 Hz would be a tone.
  */
 const evenAt = (hz: number) => Math.min(3, Math.max(0.8, 3 * (1.1 / 3) ** (Math.log(hz / 21) / Math.log(120 / 21))));
 
@@ -403,7 +406,7 @@ export const engine = ({
       {
         label: 'top pitch',
         group: 'Running',
-        help: 'the firing rate flat out: an EPA tops out near 90 Hz, a Volvo near 250',
+        help: 'the firing rate at the top of the rev range: an EPA tops out near 105 Hz, a Volvo near 120',
         targets: [{ module: 'revs', knob: KNOB.TO_MAX, from: 80, to: 300 }],
       },
       {

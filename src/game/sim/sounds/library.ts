@@ -14,7 +14,8 @@ import { flatTyre, wade } from './wheels';
 
 // The engines: one recipe (engine.ts), one voice a model, each from the real engine the model has (#1415). The Volvo
 // is the anchor, tuned by ear: the game plays a real firing rate at about 0.8 of itself at idle and 0.6 flat out,
-// and every other voice is scaled the same way from its engine's real idle and redline. Firing rate is rpm × cylinders
+// and every other voice is scaled the same way from its engine's real idle and redline, except where its comment says
+// why not. Firing rate is rpm × cylinders
 // / 120. Researched from manufacturer data, workshop manuals and engine references; still to be tuned by ear.
 // Volvo 240, B230F: a 2.3 eight-valve four, 1-3-4-2, idle ~800 and ~6000 rpm. Picked by ear from four try-outs, deep
 // and with its pistons heard: the mellow, hollow redblock

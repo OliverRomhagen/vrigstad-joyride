@@ -201,7 +201,8 @@ voice from research on its real engine (#1415): idle and top pitch, roughness an
 a firing pattern a cam turn (a cross-plane V8's banks), its own pipe, block and rasp bands, and a diesel's knock where
 it has one. Each firing varies a little in loudness and timing at random, as no real engine fires twice alike. The
 revs come from three gears with a margin before a change down, and the throttle alone lifts them a little at a
-standstill. Top gear ends at a cruise, four fifths of the rev range, not the limiter, since players drive flat out. The car you drive sounds from where it is ("Space", below). The recipe's `passing` option makes a darker,
+standstill. Top gear ends at a cruise, four fifths of the rev range, not the limiter, since players drive flat
+out. The car you drive sounds from where it is ("Space", below). The recipe's `passing` option makes a darker,
 quieter copy of a car's own engine for the nearest other cars, which #1181 plays. One
 engine is 75 Web Audio nodes and took about 3 % of one core of a 2020s laptop, rendered offline.
 
