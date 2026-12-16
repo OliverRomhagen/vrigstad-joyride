@@ -81,7 +81,7 @@ export interface GameLoopDeps {
   // drawing: once a frame, in this order
   drawCarAt(c: Car, at: Readonly<Pose>): void; // puts the car's meshes at a pose between two steps
   updatePlaces(dt: number): void; // spins the places' gems
-  updateDriftFx(c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
+  updateDriftFx(dt: number, c: Car | null, at: Readonly<Pose>): void; // at: where c is drawn
   updateVehicles(T: Point, dt: number): void;
   updateSmoke(dt: number, T: Point): void;
   updateBanknotes(dt: number): void; // from låt det regna and a big trisslott win
@@ -460,7 +460,7 @@ export class GameLoop {
     // nothing moves the crowd while paused, so the pose drawn last is still right
     if (!game.paused) g.drawNpcs(this.npcPose, alpha);
     g.updatePlaces(dt);
-    g.updateDriftFx(game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
+    g.updateDriftFx(dt, game.inCar ? game.pcar : null, at); // at: your car as drawn, from above
     g.updateVehicles(T, dt);
     g.updateSmoke(dt, T);
     g.updateBanknotes(dt);
