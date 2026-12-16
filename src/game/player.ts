@@ -115,11 +115,11 @@ export function ride(p: PlayerState, c: CarNearby) {
   p.speed = Math.abs(c.v);
 }
 
-/** Stands you on the ground at (x, z), out of any jump. */
+/** Stands you on the ground at (x, z), out of any jump: you didn't land there, so no landing's speed carries over. */
 export function standAt(p: PlayerState, x: number, z: number) {
   p.x = x;
   p.z = z;
-  p.y = p.vy = p.floor = 0;
+  p.y = p.vy = p.floor = p.landedMs = 0;
 }
 
 /** One frame on foot. `mx` / `my` is the move intent (right / forward, -1..1) relative to the camera's `yaw`; `still` while you
