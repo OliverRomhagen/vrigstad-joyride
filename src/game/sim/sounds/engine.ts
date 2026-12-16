@@ -77,8 +77,8 @@ const KICK_SMOOTH_S = 0.06;
 // rhythm.) A slow uneven pulse at half the firing rate is the lope, and damage deepens it into a misfire.
 // No two firings are alike: slow noise nudges the pitch by up to a hertz (3 % at idle, next to nothing flat out, as a
 // real engine settles at high revs) and the loudness by a few percent, and faster noise varies each firing's loudness
-// and each chuff, and each firing lands a touch early or late. Grit comes in with the throttle, for the bite under load.
-// There are no pops on a lift-off: random bursts of noise down the pipe were heard as digital distortion (#1416).
+// and each chuff, and each firing lands a touch early or late. There is no grit: a waveshaper's bite under load was
+// heard as a digital crackle (#1416). There are no pops on a lift-off: random bursts of noise down the pipe were heard as digital distortion (#1416).
 // The pistons are heard because no two cylinders fire alike: a ramp a quarter as fast as the firing gives each of
 // the four its own loudness, the same four again every two turns of the crank, which is the half-order rumble of a
 // real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
