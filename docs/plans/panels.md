@@ -10,7 +10,8 @@ Several windows over the game are on their way, and each is being built on its o
 - the tune panel, a Svelte board of sliders for the driving numbers ([#788](https://github.com/OliverRomhagen/vrigstad-joyride/pull/788));
 - the audio studio's rack, a board of sound modules with knobs and wires ([#577](https://github.com/OliverRomhagen/vrigstad-joyride/pull/577)), which plans to use the console's panel contract;
 - the flat map on M, a full-screen Svelte overlay that pauses the game ([#766](https://github.com/OliverRomhagen/vrigstad-joyride/pull/766));
-- the pause menu, the garage and the kiosk menu, which exist today as hand-built DOM.
+- the pause menu, the garage and the kiosk menu, which exist today as hand-built DOM;
+- the bag on I ([#713](https://github.com/OliverRomhagen/vrigstad-joyride/issues/713)), the weapons lab's plates and wheel, and the multiplayer lab's invite panel in a corner of its own ([#411](https://github.com/OliverRomhagen/vrigstad-joyride/pull/411)), with help, the wiki and chat asked for next.
 
 The long-term picture is WoW-style: windows with tabs and toolbars that you place and size yourself (the first comment on [#386](https://github.com/OliverRomhagen/vrigstad-joyride/issues/386)).
 
@@ -91,6 +92,41 @@ Subtle first (AGENTS.md, UI and motion):
 - Grips show a thin line on hover, for pointers that hover only.
 - While a screen is open (the map, the pause menu), windows are hidden and keep their state, then come back when it closes: closing them would lose a half-typed line.
 - `panels` in the console lists the panels and opens one, since only the console has its own key today, `§`, and nothing opens a panel by touch. `panels reset` puts the layout back to the defaults. A "Reset window layout" button in the pause menu's settings comes with the first panel players see.
+
+### The menu: one screen with tabs
+
+Added after the rest of this plan, for [#1471](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1471); still a proposal. The windows above are for tools you keep open while you play. What a player opens to stop and look (settings, the bag, help, friends) is one screen, the menu, so the HUD stops gaining a plate or a panel for each new thing.
+
+**What stays on the HUD.** The minimap and the street sign top left; hearts, stars and money top right, then the weapon (in its lab) and the Menu plate; the speed plate bottom right in a car. "Cars stolen", the trisslott and the treats move into the menu. On touch the Pets and Bag plates fold into Menu; on desktop they stay, small, with their key on them. Short-lived things stay where they are: the E prompt, toasts, the kiosk plate, the countdown, *Gripen!*, the hurt edge, the weapon wheel. The map and the garage stay screens of their own.
+
+**The version** is a dim second line on the Menu plate (about 11 px, about 55 % opacity: "Menu" over the build), always visible without taking a place of its own, and where a player reporting a bug looks ([#387](https://github.com/OliverRomhagen/vrigstad-joyride/issues/387)).
+
+**The tabs**, ids in an `as const` map (`MenuTab`) that later work adds to:
+
+| Tab | What it holds | When |
+|---|---|---|
+| Play | Resume, the map, back to Torget, today's counts | first |
+| Settings | today's settings panel | first |
+| Help | the controls for the input in use, and links to the wiki ([#1472](https://github.com/OliverRomhagen/vrigstad-joyride/issues/1472)) | first |
+| About | renderer, build, credits: today's About panel | first |
+| Bag | the inventory, I opens the menu on it ([#713](https://github.com/OliverRomhagen/vrigstad-joyride/issues/713)) | its own PR |
+| Friends | invite a friend and the room, only with the multiplayer lab on | its own PR |
+
+**Layout.** On desktop a centred card with the tabs down the left; on a phone held upright it fills the screen, with the tabs as icons and labels along the top. The tabs are a real tab list: arrow keys move, Esc closes, focus starts on the open tab, and every tab has a text label beside its Lucide icon. The look and motion are the windows' (above).
+
+**Opening it.** Esc or the Menu plate opens it on Play, the first time on Help; I, M and P keep going straight to their tab or screen. A gamepad's Start opens it. `?menu=<tab>` opens it on a tab, for links, screenshots and the smoke tests, and the test hook says which tab is open.
+
+**In the store** it is a screen like the pause menu it replaces: it frees the cursor, takes the keys and pauses the game.
+
+**Chat** is not part of it. The multiplayer design puts Discord and emotes before any chat of our own ([#7](https://github.com/OliverRomhagen/vrigstad-joyride/issues/7)). If it comes, it is a window, not a tab of the menu: Chat and Console as two tabs of one window in the bottom left (Console only with `?dev`), Enter for Chat and `§` for Console, and the docked drawer across the top on a phone.
+
+**To decide before it is built:**
+
+1. Is the menu one screen with tabs, or are settings and help separate screens?
+2. Do the menu's tabs and the windows' tabs ([#358](https://github.com/OliverRomhagen/vrigstad-joyride/issues/358)) share one `Tabs.svelte`? Proposed: yes, built with the menu, so the console's tabs don't become a second design.
+3. Does the menu come before the floating frame (step 2 below), or after it? It needs only the store from step 1, so it can come first.
+4. What moves off the HUD: "Cars stolen", the trisslott and the treats into Play; on touch, Pets and Bag into Menu.
+5. Is chat out of scope for now?
 
 ## How it is built
 
