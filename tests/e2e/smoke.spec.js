@@ -199,6 +199,8 @@ test.describe('game (index.html)', () => {
     // past the old square's edge at x 1100: not clamped back to it
     expect(s.x).toBeCloseTo(1288, 1);
     expect(s.z).toBeCloseTo(420, 1);
+    // the gate is on the motocross track's start straight (#117)
+    expect(s.hagabanan.onTrack).toBe(true);
     // the club area lies 27-39 m above Torget's ground
     expect(Number.isFinite(s.water.ground)).toBe(true);
     expect(s.water.ground).toBeGreaterThan(20);
@@ -1147,6 +1149,20 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ ownCat: true });
     await expect(page.locator('#pets')).toBeVisible();
     await expect(await run('adopt cat')).toHaveText('You already have a cat, Kisse. Set it free first (P).');
+    // the character builder (#18): look opens it over the game, you stand still in it, and the keys change your look
+    await run('look');
+    await expect(page.locator('#look')).toBeVisible();
+    const { x: lookX, z: lookZ } = await state(page);
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(300);
+    await page.keyboard.up('KeyW');
+    expect(await state(page)).toMatchObject({ x: lookX, z: lookZ });
+    await page.keyboard.press('ArrowUp'); // round the list to the last part, the hat
+    await page.keyboard.press('Digit2'); // the cap
+    await expect(page.locator('#look .g-row[aria-pressed="true"] .g-sub')).toHaveText('Cap');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#look')).toBeHidden();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vrigstad-joyride.look')).hat)).toBe('cap'); // kept for the next visit
   });
 
   test('with ?dev, Tab completes in the console, fps shows frame times and errors, errors clear empties them (and L makes it rain)', async ({

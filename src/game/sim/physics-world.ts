@@ -484,7 +484,7 @@ export class PhysicsWorld {
    * so a caller that forgets it fails the typecheck instead of silently keeping nothing.
    */
   follow(
-    cars: readonly CarBody[],
+    cars: readonly (CarBody & { readonly air?: number })[], // air: m off the ground, off a lip (#117 part 3)
     player: { x: number; z: number } | null,
     viewer: { x: number; z: number },
     driven: CarBody | null,
@@ -503,7 +503,11 @@ export class PhysicsWorld {
         ahead = spineAhead(car);
       if (!body) {
         body = this.world.createRigidBody(
-          R.RigidBodyDesc.kinematicPositionBased().setTranslation(car.x, this.standAt(car.x, car.z) + r, car.z),
+          R.RigidBodyDesc.kinematicPositionBased().setTranslation(
+            car.x,
+            this.standAt(car.x, car.z) + (car.air ?? 0) + r,
+            car.z,
+          ),
         );
         // a capsule lies along the body's z, and the body turns so that z points where the car does; a model whose body
         // sits off its origin has its capsule that far along z too
@@ -521,8 +525,9 @@ export class PhysicsWorld {
         this.carColliders.set(car, collider.handle);
         this.carByCollider.set(collider.handle, car);
       }
-      // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there
-      const target = this.aim(body, car.x, this.standAt(car.x, car.z) + r, car.z, Math.PI - car.h);
+      // the game's heading h points the car at (sin h, -cos h); a turn of π - h about y takes z there. A car in the air
+      // takes its body up with it, so it flies over what it passes above
+      const target = this.aim(body, car.x, this.standAt(car.x, car.z) + (car.air ?? 0) + r, car.z, Math.PI - car.h);
       target.radius = r;
       target.spine = half;
       target.ahead = ahead;
