@@ -142,6 +142,7 @@ export const newEngineShares = (): EngineShares => ({
   [GAME_INPUT.THROTTLE]: 0,
   [GAME_INPUT.OVERRUN]: 1,
   [GAME_INPUT.BOOST]: 0,
+  [GAME_INPUT.KICK]: 0,
   [GAME_INPUT.SPEED]: 0,
   [GAME_INPUT.DAMAGE]: 0,
   [GAME_INPUT.STARTER]: 0,
@@ -170,6 +171,7 @@ export function engineShares(box: Gearbox, d: Driving, out: EngineShares): Engin
   out[GAME_INPUT.THROTTLE] = throttle;
   out[GAME_INPUT.OVERRUN] = 1 - throttle;
   out[GAME_INPUT.BOOST] = 0; // only a boost opens it (boostShares)
+  out[GAME_INPUT.KICK] = 0; // only a boost firing kicks it (boostKick)
   out[GAME_INPUT.SPEED] = speed;
   out[GAME_INPUT.DAMAGE] = share(d.damageShare);
   out[GAME_INPUT.STARTER] = 0; // only the start turns it on (EngineSound)
@@ -247,6 +249,31 @@ export const CHARGE_LET_OFF_THROTTLE = 0.5;
 export function chargeShares(spark: TurboSpark, out: EngineShares): EngineShares {
   out[GAME_INPUT.REVS] = share(out[GAME_INPUT.REVS] + CHARGE_REVS_LIFT * spark);
   return out;
+}
+
+/**
+ * The boost's kick as it fires: the engine's own pull surging and a thump through its own exhaust (the engine's
+ * `kick`), so the boom is each car's own and comes through over its engine, where a boom of its own beside it was
+ * heard under the engine, at the same loudness and in the same band. To be tuned by ear.
+ */
+export const BOOST_KICK = {
+  /** how long the kick takes to die away (s): the orange's longer, as its whoff is */
+  BLUE_S: 0.18,
+  ORANGE_S: 0.3,
+  /** how hard the blue's kick is, as a share of the orange's */
+  BLUE_SHARE: 0.7,
+} as const;
+
+/**
+ * The kick `sinceFireS` after a boost from `spark` fired, 0 to 1: full the moment it fires, then falling away fast,
+ * as the square of what is left of it, so it is a hit, not a swell. 0 before it fires and once it has died away.
+ */
+export function boostKick(spark: BoostSpark, sinceFireS: number): number {
+  const orange = spark === TURBO_SPARK.ORANGE;
+  const lengthS = orange ? BOOST_KICK.ORANGE_S : BOOST_KICK.BLUE_S;
+  if (!(sinceFireS >= 0 && sinceFireS < lengthS)) return 0;
+  const left = 1 - sinceFireS / lengthS;
+  return left * left * (orange ? 1 : BOOST_KICK.BLUE_SHARE);
 }
 
 /** The spark a boost was fired from: a boost only ever comes from one (tyres.ts). */

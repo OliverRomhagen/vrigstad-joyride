@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import {
+  BOOST_KICK,
   BOOST_PHASE,
   BOOST_REVS,
   BURNOUT_REVS,
+  boostKick,
   boostShares,
   CHARGE_REVS_LIFT,
   chargeShares,
@@ -36,6 +38,7 @@ describe('engineShares', () => {
       throttle: 0,
       overrun: 1,
       boost: 0,
+      kick: 0,
       speed: 0,
       damage: 0,
       starter: 0,
@@ -81,6 +84,7 @@ describe('engineShares', () => {
       throttle: 0.5,
       overrun: 0.5,
       boost: 0,
+      kick: 0,
       speed: expect.closeTo(0.2, 6),
       damage: 0.4,
       starter: 0,
@@ -90,7 +94,7 @@ describe('engineShares', () => {
   it('writes into the object it is given, and survives a car with no top speed', () => {
     const out = newEngineShares();
     expect(engineShares(newGearbox(), at(5, { topMs: 0, damageShare: 3 }), out)).toBe(out);
-    expect(out).toEqual({ revs: 0, throttle: 0, overrun: 1, boost: 0, speed: 0, damage: 1, starter: 0 });
+    expect(out).toEqual({ revs: 0, throttle: 0, overrun: 1, boost: 0, kick: 0, speed: 0, damage: 1, starter: 0 });
   });
 });
 
@@ -130,6 +134,21 @@ describe('followBurnout', () => {
     expect(followBurnout(state, 0, 0.1)).toBeCloseTo(BURNOUT_REVS.FLOOR + BURNOUT_REVS.SPAN - 0.25);
     for (let i = 0; i < 10; i++) followBurnout(state, 0, 0.1);
     expect(state.revs).toBe(0);
+  });
+});
+
+describe('boostKick', () => {
+  it('hits at full the moment the boost fires and dies away fast, the blue’s shorter and softer', () => {
+    expect(boostKick(TURBO_SPARK.ORANGE, 0)).toBe(1);
+    expect(boostKick(TURBO_SPARK.ORANGE, BOOST_KICK.ORANGE_S / 2)).toBeCloseTo(0.25); // the square of what is left
+    expect(boostKick(TURBO_SPARK.ORANGE, BOOST_KICK.ORANGE_S)).toBe(0);
+    expect(boostKick(TURBO_SPARK.BLUE, 0)).toBe(BOOST_KICK.BLUE_SHARE);
+    expect(boostKick(TURBO_SPARK.BLUE, BOOST_KICK.BLUE_S)).toBe(0);
+  });
+
+  it('is silent before a boost has fired', () => {
+    expect(boostKick(TURBO_SPARK.ORANGE, Number.POSITIVE_INFINITY)).toBe(0);
+    expect(boostKick(TURBO_SPARK.ORANGE, -0.1)).toBe(0);
   });
 });
 

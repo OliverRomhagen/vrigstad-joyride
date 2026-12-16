@@ -58,6 +58,10 @@ const evenAt = (hz: number) => Math.min(3, Math.max(0.8, 3 * (1.1 / 3) ** (Math.
 
 /** how much of its own sound above the throttle's low-pass a full boost lets through, beside the rest */
 const BOOST_OPENS = 1.5;
+/** how much of the engine's own pull is added again at the top of the boost's kick, its surge (revs.ts, boostKick) */
+const KICK_PULL = 0.7;
+/** the kick's thump through the car's own exhaust, at its top: brown noise under the boom, then gritted */
+const KICK_THUMP = 0.15;
 
 // A four-stroke four-cylinder fires twice a revolution, so its firing frequency is rpm / 30: 800 to 6000 rpm is 27 to
 // 200 Hz. Each firing is one short bang, not a wave: a triangle at half the firing rate raised to its eighth power is
@@ -509,6 +513,30 @@ export const engine = ({
       'grit-in': { kind: KIND.GAIN, gain: 0.2 },
       grit: { kind: KIND.SHAPER, drive: 0.06 },
       'grit-level': { kind: KIND.GAIN, gain: 0 },
+      // the boost's kick as it fires (revs.ts, boostKick), in the car you drive only: its own pull surging, and a
+      // thump sent into its own pipe, so it rings in that car's boom, block and rasp. A boom of its own beside the
+      // engine, at the engine's loudness and in its band, was lost under it. Gritted, so a phone hears its overtones
+      kick: {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.KICK,
+        toMin: 0,
+        toMax: KICK_PULL,
+        curve: CURVE.LINEAR,
+        smoothS: 0.01,
+      },
+      'kick-depth': {
+        kind: KIND.INPUT,
+        input: GAME_INPUT.KICK,
+        toMin: 0,
+        toMax: KICK_THUMP,
+        curve: CURVE.LINEAR,
+        smoothS: 0.01,
+      },
+      'kick-pull': { kind: KIND.GAIN, gain: 0 },
+      'kick-thump': { kind: KIND.NOISE, colour: NOISE.BROWN },
+      'kick-band': { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: boomHz * 2, q: 0.71 },
+      'kick-in': { kind: KIND.GAIN, gain: 0 },
+      'kick-grit': { kind: KIND.SHAPER, drive: 0.3 },
     }),
     ...(clatter && {
       // a tight band let through for a moment each firing: a metallic tick inside the engine. Broad pink noise, opened
@@ -537,6 +565,15 @@ export const engine = ({
           { from: 'grit', to: 'grit-level' },
           { from: 'throttle-grit', to: 'grit-level', knob: KNOB.GAIN },
           { from: 'grit-level', to: 'pipe' },
+          // the surge: the pull again, beside itself, as an input sets the pull's own gain outright
+          { from: 'pull', to: 'kick-pull' },
+          { from: 'kick', to: 'kick-pull', knob: KNOB.GAIN },
+          { from: 'kick-pull', to: 'pipe' },
+          { from: 'kick-thump', to: 'kick-band' },
+          { from: 'kick-band', to: 'kick-in' },
+          { from: 'kick-depth', to: 'kick-in', knob: KNOB.GAIN },
+          { from: 'kick-in', to: 'kick-grit' },
+          { from: 'kick-grit', to: 'pipe' },
         ]),
     ...(clatter
       ? [

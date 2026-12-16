@@ -92,6 +92,11 @@ export const GAME_INPUT = {
    * the throttle is already down in a drift and can't brighten it any further
    */
   BOOST: 'boost',
+  /**
+   * the boost's kick as it fires, 1 at the moment it fires and gone within a third of a second (revs.ts, boostKick):
+   * the engine's own pull surges and a thump goes through its own exhaust, so each car booms in its own voice
+   */
+  KICK: 'kick',
   SPEED: 'speed',
   DAMAGE: 'damage',
   /** the starter turning the engine over, 0 to 1: on from the key until it catches (revs.ts, START) */
