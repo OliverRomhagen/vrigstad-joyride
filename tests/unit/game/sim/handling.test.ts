@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { approach, rearPivotShift, yawRate } from '../../../../src/game/sim/handling';
+import { approach, limitYawRate, rearPivotShift, yawRate } from '#game/sim/handling';
 
 describe('yawRate', () => {
   it('is the bicycle model: v / L · tan(lock)', () => {
     // at 13 m/s the lock has halved: 0.6 rad · 1 / 2
     expect(yawRate(13, 1, 2.75)).toBeCloseTo((13 / 2.75) * Math.tan(0.3), 10);
   });
-  it('keeps a fast car at full lock under 3.5 g sideways, so a correction at speed stays small', () => {
+  it('keeps the uncapped full lock under 3.5 g sideways (the ceiling for police cars; limitYawRate caps the player lower)', () => {
     for (const v of [20, 30, 38]) expect((v * yawRate(v, 1, 2.65)) / 9.81).toBeLessThan(3.5);
   });
   it('turns a longer car wider at the same speed and stick', () => {
@@ -47,5 +47,18 @@ describe('rearPivotShift', () => {
   it('moves the centre into a right turn when facing north', () => {
     expect(rearPivotShift(0, 0.1, 1.3, { dx: 0, dz: 0 }).dx).toBeGreaterThan(0);
     expect(rearPivotShift(0.3, 0.3, 1.3, { dx: 0, dz: 0 })).toEqual({ dx: 0, dz: -0 });
+  });
+});
+
+describe('limitYawRate', () => {
+  it('leaves a turn alone when its sideways load is under the cap', () => {
+    expect(limitYawRate(0.2, 20, 12)).toBe(0.2); // 4 m/s² at 20 m/s
+  });
+  it('caps the yaw so v · yaw stays at the cap at speed, on either side', () => {
+    expect(limitYawRate(0.7, 45, 12)).toBeCloseTo(12 / 45, 10);
+    expect(limitYawRate(-0.7, 45, 12)).toBeCloseTo(-12 / 45, 10);
+  });
+  it('does not cap a crawl: the cap is at least the cap value at 1 m/s', () => {
+    expect(limitYawRate(1.3, 0, 12)).toBe(1.3);
   });
 });
