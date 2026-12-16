@@ -20,6 +20,7 @@ const SPLAT_ORDER = 9.5,
 const LIFT_M = 0.03; // a splat sits this far off its surface, so the two don't flicker
 const SHOT_R_M = 0.07;
 // a fast shot is its paintball stretched along its flight: motion blur, so it reads as one shot, not dots far apart
+const HOOK_LINE_M = 0.025; // how thick Entrahaken's line is drawn: twine, thicker than life so it shows a street away
 const STREAK_MIN_R_M = 0.03, // no thinner than this, or it is thinner than a pixel a street away
   STREAK_S = 0.07, // the last stretch of a fast shot's streak stays this long where it ended
   STREAKS_MAX = 24; // of those at once; the oldest goes first
@@ -159,6 +160,7 @@ export class ShotFx {
   private readonly arcEnd: THREE.Mesh;
   private readonly gun: THREE.Mesh;
   private gunLook: THREE.Object3D | null = null; // a model drawn in the gun's place (lookGun)
+  private readonly hookLine: THREE.Mesh; // Entrahaken's line: a box along z, stretched from the hand to the hook
   private isGunAway = false;
   private gunBackM = 0; // how far the last shot's recoil has the gun back along the arm
   private readonly quad = new THREE.PlaneGeometry(1, 1);
@@ -209,6 +211,12 @@ export class ShotFx {
       new THREE.MeshLambertMaterial({ color: new THREE.Color('#2a2f33').convertSRGBToLinear() }),
     );
     this.gun.castShadow = true;
+    this.hookLine = new THREE.Mesh(
+      new THREE.BoxGeometry(HOOK_LINE_M, HOOK_LINE_M, 1),
+      new THREE.MeshLambertMaterial({ color: new THREE.Color('#e8742a').convertSRGBToLinear() }), // baler twine
+    );
+    this.hookLine.visible = false;
+    g.scene.add(this.hookLine);
     g.scene.add(this.arc, this.arcEnd);
     this.dropMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(DROP_R_M, 0),
@@ -559,6 +567,17 @@ export class ShotFx {
       this.arcEnd.position.set(points[(n - 1) * 3], points[(n - 1) * 3 + 1] + LIFT_M * 2, points[(n - 1) * 3 + 2]);
       this.arcEnd.scale.setScalar(ringM);
     }
+  }
+
+  /** Draws Entrahaken's line from `from` to `to` (world, m), or takes it away (from null). */
+  drawHookLine(from: { x: number; y: number; z: number } | null, to: { x: number; y: number; z: number }) {
+    const line = this.hookLine;
+    line.visible = !!from;
+    if (!from) return;
+    const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    line.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+    line.scale.set(1, 1, Math.max(length, 0.01));
+    line.lookAt(to.x, to.y, to.z);
   }
 
   /** Puts a placeholder gun in a hand: `arm` hangs from its shoulder, so the gun points the way the arm does. */

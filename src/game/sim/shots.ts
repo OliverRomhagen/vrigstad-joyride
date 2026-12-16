@@ -18,6 +18,7 @@ export const WeaponId = {
   LUFTGEVAR: 'luftgevar',
   ALGSTUDSARE: 'algstudsare',
   TYSTA_TORA: 'tysta-tora',
+  ENTRAHAKEN: 'entrahaken',
   GRANAT: 'granat',
   FOTANGLAR: 'fotanglar',
 } as const;
@@ -48,6 +49,7 @@ export interface Weapon extends AmmoRule {
   scatterNearM: number;
   scatterInto: number;
   suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
+  hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
 
 /**
@@ -292,6 +294,32 @@ export const WEAPONS = [
     scatterInto: 0,
     ammo: null,
     suppressed: true,
+  },
+  // Kaparen's boarding hook (?lab=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
+  // and a tractor's winch. It doesn't splat or hurt: where it catches, it reels him there (sim/hook.ts)
+  {
+    id: WeaponId.ENTRAHAKEN,
+    name: 'Entrahaken',
+    speedMs: 45,
+    coolS: 0.6,
+    auto: false,
+    pellets: 1,
+    burst: 1,
+    spreadRad: 0,
+    shotMassKg: 0.05,
+    damage: 0,
+    splatM: 0,
+    blastM: 0,
+    bounces: 0,
+    thrown: false,
+    fuseS: 0,
+    shotM: 0.07,
+    streakM: 0,
+    scope: 0,
+    scatterNearM: 0,
+    scatterInto: 0,
+    ammo: null,
+    hook: true,
   },
   // throwables (#17): lobbed by hand
   {
