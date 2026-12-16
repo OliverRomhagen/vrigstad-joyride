@@ -18,9 +18,9 @@ setSettings(() => settings); // a function, not the store, so the controls follo
 
 // each group's icon on its sub-tab: a new group in SETTING_GROUPS fails the typecheck here until it has one
 const GROUP_ICONS = {
-  controls: Gamepad2,
-  graphics: Monitor,
-  sound: Volume2,
+  [SETTING_GROUPS.CONTROLS.id]: Gamepad2,
+  [SETTING_GROUPS.GRAPHICS.id]: Monitor,
+  [SETTING_GROUPS.SOUND.id]: Volume2,
 } satisfies Record<SettingGroupId, Component>;
 
 // the settings never change while the page runs, so this is plain data, not state; a group with none yet isn't shown
@@ -29,11 +29,11 @@ const groups = Object.values(SETTING_GROUPS)
   .filter(g => g.settings.length > 0);
 const list = groups.map(({ group }) => ({ id: group.id, title: group.label, icon: GROUP_ICONS[group.id] }));
 // the group that shows, kept while the page runs: the menu opens again on the one you left
-let open = $state<SettingGroupId>(groups[0].group.id);
+let shownGroup = $state<SettingGroupId>(groups[0].group.id);
 const tabs = {
   list,
   get selected() {
-    return open;
+    return shownGroup;
   },
 };
 const tabId = (id: SettingGroupId) => `settings-tab-${id}`;
@@ -43,14 +43,14 @@ const names = new Intl.ListFormat('en', { type: 'conjunction' });
 const waiting = $derived(names.format(settings.waitingForReload.map(s => s.label)));
 </script>
 
-<Tabs {tabs} select={id => (open = id)} label="Settings" {tabId} {panelId} size={TabSize.SUB} />
+<Tabs {tabs} select={id => (shownGroup = id)} label="Settings groups" {tabId} {panelId} size={TabSize.SUB} />
 {#each groups as { group, settings: shown } (group.id)}
   <div
     class="group"
     id={panelId(group.id)}
     role="tabpanel"
     aria-labelledby={tabId(group.id)}
-    hidden={group.id !== open}
+    hidden={group.id !== shownGroup}
   >
     <ul>
       {#each shown as setting (setting.id)}

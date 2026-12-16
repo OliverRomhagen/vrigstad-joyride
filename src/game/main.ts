@@ -676,7 +676,7 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 const pause = new PauseMenu({ root: $('pause'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
 // Play: Resume, back to Torget, and the counts that left the HUD; on touch the Pets plate too, closing the menu as it opens the pets
 pause.addTab({ id: MenuTab.PLAY, title: 'Play', icon: PlayIcon, mount: el => { mount(PlayPanel, { target: el, props: { tabs: pause.tabs, counts: playCounts,
-  status: () => ({ where: $('street').textContent || 'Vrigstad', time: $('clock').textContent || '', stars: wanted.stars, hasPets: !$('pets').hidden }),
+  status: () => ({ where: hud.street, time: hud.clockLabel, stars: wanted.stars, hasPets: !!colony.owned }),
   resume: pause.resume, backToTorget: () => { pause.resume(); actions.backToTorget(); },
   openPets: coarse ? () => { pause.resume(); $('pets').click(); } : null } }); } });   // on touch the Pets plate folds into Play (index.html hides it there)
 pause.addTab({ id: MenuTab.SETTINGS, title: 'Settings', icon: SettingsIcon, mount: el => { mount(SettingsPanel, { target: el, props: { settings, reload: () => location.reload() } }); } });

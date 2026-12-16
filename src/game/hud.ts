@@ -51,6 +51,8 @@ export class Hud {
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
   private shownKr = Number.NaN; // what the money plate shows; NaN until the first draw
   private shownMinute = -1; // what the clock plate shows; -1 until the first draw
+  /** the street or place the sign shows, for the menu's Play tab (#1471) */
+  street = 'Vrigstad';
 
   constructor(g: HudDeps) {
     this.g = g;
@@ -120,6 +122,11 @@ export class Hud {
     if (this.g.kr === this.shownKr) return;
     this.shownKr = this.g.kr;
     this.g.$('kr').textContent = fmtKr(this.g.kr);
+  }
+
+  /** The time the clock plate shows, as the menu's Play tab shows it too. */
+  get clockLabel() {
+    return clockText(hudMinute(this.g.clock) / 60);
   }
 
   /** The clock plate, redrawn only when its time changes. */
@@ -286,7 +293,8 @@ export class Hud {
         best = l;
       }
     }
-    $('street').textContent = n.ri >= 0 && n.d < 9 && R[n.ri].n ? R[n.ri].n : best && bd < 45 ? best.t : 'Vrigstad';
-    $('near').textContent = best && $('street').textContent !== best.t ? 'near ' + best.t : '';
+    this.street = n.ri >= 0 && n.d < 9 && R[n.ri].n ? R[n.ri].n : best && bd < 45 ? best.t : 'Vrigstad';
+    $('street').textContent = this.street;
+    $('near').textContent = best && this.street !== best.t ? 'near ' + best.t : '';
   }
 }

@@ -1019,7 +1019,12 @@ test.describe('game (index.html)', () => {
     await page.screenshot({ path: testInfo.outputPath('game-kiosk-menu.png') });
     await page.keyboard.press('Digit2');
     await expect(page.locator('#kmenu')).toBeHidden();
-    await expect(page.locator('#panel-play')).toContainText(/3\s*cat treats/); // the count is in the menu's Play tab (#1471)
+    // the count is in the menu's Play tab (#1471)
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Play' }).click();
+    await expect(page.locator('#panel-play')).toContainText(/3\s*cat treats/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#pause')).toBeHidden();
     expect(await state(page)).toMatchObject({ treats: 3, kr: 195 });
     await expect(page.locator('#kr')).toHaveText('195 riksdaler');
 

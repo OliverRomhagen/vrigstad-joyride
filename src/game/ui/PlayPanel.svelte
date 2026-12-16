@@ -45,49 +45,52 @@ const now = $derived(status(tabs.opens));
 const stars = $derived('★'.repeat(now.stars));
 </script>
 
-<p class="status">
-  <span><MapPin size="1em" aria-hidden="true" />{now.where}</span>
-  <span><Clock size="1em" aria-hidden="true" />{now.time}</span>
-  {#if now.stars > 0}
-    <span class="wanted">
-      <Siren size="1em" aria-hidden="true" /><span aria-hidden="true">{stars}</span>
-      wanted{now.stars > 1 ? `, ${now.stars} stars` : ''}
-    </span>
-  {/if}
-</p>
-
-<div class="actions">
-  <button type="button" id="resume" class="action primary" onclick={resume}>
-    <Play size="1em" aria-hidden="true" />Resume<kbd aria-hidden="true">Esc</kbd>
-  </button>
-  <button type="button" class="action" onclick={backToTorget}>
-    <House size="1em" aria-hidden="true" />Back to Torget<kbd aria-hidden="true">R</kbd>
-  </button>
-  {#if openPets && now.hasPets}
-    <button type="button" class="action" onclick={openPets}><PawPrint size="1em" aria-hidden="true" />Pets</button>
-  {/if}
-</div>
-
-<ul class="counts">
-  <li>
-    <Car size="1.2em" aria-hidden="true" />
-    {#if counts.stolen > 0}
-      <b>{counts.stolen}</b><span>{counts.stolen === 1 ? 'car stolen' : 'cars stolen'}</span>
-    {:else}
-      <span>No cars yet</span>
+<!-- only once the menu has opened: the game's state isn't all made when the tab mounts, at startup -->
+{#if tabs.opens > 0}
+  <p class="status">
+    <span><MapPin size="1em" aria-hidden="true" />{now.where}</span>
+    <span><Clock size="1em" aria-hidden="true" />{now.time}</span>
+    {#if now.stars > 0}
+      <span class="wanted">
+        <Siren size="1em" aria-hidden="true" /><span aria-hidden="true">{stars}</span>
+        wanted{now.stars > 1 ? `, ${now.stars} stars` : ''}
+      </span>
     {/if}
-  </li>
-  {#if counts.trisslott}
+  </p>
+
+  <div class="actions">
+    <button type="button" class="action primary" onclick={resume}>
+      <Play size="1em" aria-hidden="true" />Resume<kbd aria-hidden="true">Esc</kbd>
+    </button>
+    <button type="button" class="action" onclick={backToTorget}>
+      <House size="1em" aria-hidden="true" />Back to Torget<kbd aria-hidden="true">R</kbd>
+    </button>
+    {#if openPets && now.hasPets}
+      <button type="button" class="action" onclick={openPets}><PawPrint size="1em" aria-hidden="true" />Pets</button>
+    {/if}
+  </div>
+
+  <ul class="counts">
     <li>
-      <Ticket size="1.2em" aria-hidden="true" />
-      <b>{counts.trisslott.won} of {counts.trisslott.bought}</b
-      ><span>trisslotter won, {fmtKr(counts.trisslott.wonKr)}</span>
+      <Car size="1.2em" aria-hidden="true" />
+      {#if counts.stolen > 0}
+        <b>{counts.stolen}</b><span>{counts.stolen === 1 ? 'car stolen' : 'cars stolen'}</span>
+      {:else}
+        <span>No cars yet</span>
+      {/if}
     </li>
-  {/if}
-  {#if counts.treats !== null}
-    <li><Fish size="1.2em" aria-hidden="true" /><b>{counts.treats}</b><span>cat treats</span></li>
-  {/if}
-</ul>
+    {#if counts.trisslott}
+      <li>
+        <Ticket size="1.2em" aria-hidden="true" />
+        <b>{counts.trisslott.won} of {counts.trisslott.bought}</b
+        ><span>trisslotter won, {fmtKr(counts.trisslott.wonKr)}</span>
+      </li>
+    {/if}
+    {#if counts.treats !== null}
+      <li><Fish size="1.2em" aria-hidden="true" /><b>{counts.treats}</b><span>cat treats</span></li>
+    {/if}
+  </ul>
+{/if}
 
 <style>
 .status {
