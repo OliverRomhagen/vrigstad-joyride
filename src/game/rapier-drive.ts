@@ -84,6 +84,7 @@ export class RapierDrive {
   private boost = 0;
   private loose = 0;
   private brakeSpent = false; // the brake was used up by a slide that ended at low speed, with Space still held
+  private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
   // the parked cars that are bodies in this world: a body while one is near the player's car, or while it has rolled
   private readonly parked = new Map<Car, { body: RAPIER.RigidBody; x: number; z: number }>();
 
@@ -148,11 +149,14 @@ export class RapierDrive {
     else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
     if (this.boost > 0 && v < top * DRIVING.TURBO_TOP) a += DRIVING.TURBO_ACC;
-    if (v > top) a -= 14;
+    if (v > top) a -= 14; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
+    const { pull } = this,
+      isPulled = pull.ax !== 0 || pull.az !== 0;
     for (const i of REAR) ctl.setWheelEngineForce(i, (MASS_KG * a) / 2); // the two driven wheels share the push
     this.syncParked(c, others);
     this.acc += dt;
     while (this.acc >= STEP_S) {
+      if (isPulled) body.applyImpulse({ x: MASS_KG * pull.ax * STEP_S, y: 0, z: MASS_KG * pull.az * STEP_S }, true);
       ctl.updateVehicle(STEP_S);
       this.world.step();
       this.acc -= STEP_S;
@@ -187,7 +191,14 @@ export class RapierDrive {
     for (const o of this.parked.keys()) placeCar(o);
   }
 
+  /** Pulls the player's car this hard (m/s², along the ground) in every step from now on, until told 0, 0. */
+  pullBy(ax: number, az: number) {
+    this.pull.ax = ax;
+    this.pull.az = az;
+  }
+
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
+
   remove(c: Car) {
     const e = this.parked.get(c);
     if (e) {

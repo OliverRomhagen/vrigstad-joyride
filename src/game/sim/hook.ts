@@ -44,3 +44,76 @@ export function stepReel(reel: Reel, from: Point3, dt: number): number | null {
   from.z += dz * move;
   return d - ARRIVE_M <= REEL_MS * dt ? LET_GO_UP_MS : null;
 }
+
+// ---------- the tow (#1494): from the motocross bike, a hooked car pulls him along ----------
+
+const TOW_MIN_M = 5, // the winch takes the line in to this far behind what it caught
+  TOW_REEL_MS = 2, // and takes it in this fast
+  TOW_K = 5, // the line's spring (m/s² per m it is stretched): baler twine with a little give
+  TOW_DAMP = 3, // and its damping (m/s² per m/s that he falls back): a stiff pull, not a bounce
+  TOW_MAX_MS2 = 15, // the hardest the line pulls: a car's own acceleration, a little over
+  TOW_SNAP_M = 3, // stretched this far past its length, the line snaps
+  TOW_SNAP_RAD = 1.1, // as it does when it pulls this far off his nose (about 63°): the car turned hard
+  TOW_TAUT_M = 0.2; // stretched less than this the line hangs slack, and a turn can't snap it
+
+/** A tow under way: how long the line is now (m). */
+export interface Tow {
+  lineM: number;
+}
+
+/** Something moving on the ground: where (m) and how fast (m/s), y up. */
+interface Moving {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+}
+
+/** A tow on a line as long as he is from the hook as it catches. */
+export function startTow(him: Moving, hook: Moving): Tow {
+  return { lineM: Math.max(TOW_MIN_M, Math.hypot(hook.x - him.x, hook.z - him.z)) };
+}
+
+/**
+ * One step of `dt` seconds of the tow: writes into `pull` how hard the line pulls him (m/s², along the ground) and
+ * returns false when it snapped, or ran out past the hook's reach. `h` is where his nose points (rad, 0 is north).
+ */
+export function stepTow(
+  tow: Tow,
+  him: Moving & { h: number },
+  hook: Moving,
+  dt: number,
+  pull: { ax: number; az: number },
+): boolean {
+  pull.ax = pull.az = 0;
+  const dx = hook.x - him.x,
+    dz = hook.z - him.z,
+    d = Math.hypot(dx, dz);
+  if (d > HOOK_REACH_M + TOW_SNAP_M) return false; // the reach is from his hand, this from the bike's middle: a little slack
+  // the winch takes up the slack, and then the line, down to TOW_MIN_M
+  tow.lineM = Math.max(TOW_MIN_M, Math.min(tow.lineM, d) - TOW_REEL_MS * dt);
+  const stretch = d - tow.lineM;
+  if (stretch < TOW_TAUT_M || d === 0) return true;
+  const ux = dx / d,
+    uz = dz / d;
+  if (stretch > TOW_SNAP_M || ux * Math.sin(him.h) - uz * Math.cos(him.h) < Math.cos(TOW_SNAP_RAD)) return false;
+  // pulled by the stretch, and harder while he falls behind
+  const fallingBack = Math.max(0, (hook.vx - him.vx) * ux + (hook.vz - him.vz) * uz),
+    a = Math.min(TOW_MAX_MS2, TOW_K * stretch + TOW_DAMP * fallingBack);
+  pull.ax = ux * a;
+  pull.az = uz * a;
+  return true;
+}
+
+/**
+ * Speeds a car up by `ax, az` (m/s²) for `dt` seconds: its speed and line of travel, as drive() keeps them. The speed
+ * keeps its sign, so a car rolling backwards is slowed, not turned round to roll forwards.
+ */
+export function tugCar(c: { v: number; vh: number }, ax: number, az: number, dt: number) {
+  const s = Math.sin(c.vh),
+    co = Math.cos(c.vh),
+    along = c.v + (ax * s - az * co) * dt, // along its line of travel, forwards
+    side = (ax * co + az * s) * dt; // and to its right
+  c.v = along;
+  if (along !== 0) c.vh += Math.sign(along) * Math.atan2(side, Math.abs(along));
+}

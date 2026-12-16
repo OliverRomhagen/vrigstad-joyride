@@ -15,7 +15,7 @@ import Zap from '@lucide/svelte/icons/zap';
 import type { Object3D } from 'three';
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
-import { NO_FLAT, type Wheel } from './cars';
+import { CarMode, NO_FLAT, type Wheel } from './cars';
 import { choice, command, optional, toggle } from './command-args';
 import { type Commands, UsageError } from './commands';
 import type { Emoting } from './emotes';
@@ -32,7 +32,7 @@ import type { ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
 import { blastShake, GUN_FEEL, kickOf, puffOf, pushViewKick, stepViewKick, type ViewKick } from './sim/gun-feel';
-import { HOOK_REACH_M, type Reel, startReel, stepReel } from './sim/hook';
+import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
 import {
   changeTo,
   DEFAULT_SLOTS,
@@ -275,9 +275,25 @@ export interface PickadollDeps {
   readonly firstPerson: { readonly on: boolean; pitch: number };
   /** A character's own weapon, which takes the place of the one it was made from: Kaparen's Tysta Tora (?lab=kaparen). */
   ownWeapons?: readonly { weapon: WeaponId; replaces: WeaponId }[];
+  /** Pulls the vehicle you ride this hard (m/s², along the ground) in every step from now on, until told 0, 0: Entrahaken's tow. */
+  tow?(ax: number, az: number): void;
   /** The model of the gun in your hand for a weapon, or null for the placeholder box; also told when the gun goes away. */
   gunLook?(weapon: WeaponId | null): Object3D | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
+}
+
+// a car as something moving on the ground, written into `o`: where it is, its nose (rad) and its velocity (m/s), from its
+// speed along its line of travel
+const _bike = { x: 0, z: 0, h: 0, vx: 0, vz: 0 },
+  _hook = { x: 0, z: 0, h: 0, vx: 0, vz: 0 };
+function movingOf(c: RenderedCar, o: typeof _bike) {
+  o.x = c.x;
+  o.z = c.z;
+  o.h = c.h;
+  const way = c.mode === CarMode.AI ? c.h : c.vh; // traffic steers by h alone, and leaves vh as it was (cars.ts)
+  o.vx = Math.sin(way) * c.v;
+  o.vz = -Math.cos(way) * c.v;
+  return o;
 }
 
 /** The lab's weapons: built once, stepped every frame. */
@@ -327,7 +343,11 @@ export class Pickadoll {
   private readonly hookFrom = { x: 0, y: 0, z: 0 };
   private reel: Reel | null = null;
   private readonly pulledTo = { x: 0, z: 0 }; // where the reel last put you, to tell when something else moved you
-  private reelCar: { car: RenderedCar; dx: number; dy: number; dz: number } | null = null;
+  // where on the car it caught: m ahead of its middle and to its right, which turn with it, and up from the ground
+  private reelCar: { car: RenderedCar; ahead: number; right: number; dy: number } | null = null;
+  private tow: Tow | null = null; // from the motocross bike, the car the hook caught tows you (where on it: reelCar)
+  private readonly towAt = { x: 0, y: 0, z: 0 }; // where the hook holds on the car that tows you
+  private readonly towPull = { ax: 0, az: 0 };
   private carVx = 0; // the speed of the car you fire from, which its shots keep (m/s); 0 on foot
   private carVz = 0;
   private crossY = -1; // where the crosshair was last put
@@ -811,6 +831,7 @@ export class Pickadoll {
       limping: this.limping.length,
       throughPhysics: !!this.world.cast, // Rapier's ray casts find the hits
       reeling: !!this.reel, // Entrahaken's line is reeling you in
+      towing: !!this.tow, // or a car it caught is towing your bike
     };
   }
 
@@ -1047,7 +1068,7 @@ export class Pickadoll {
           Math.hypot(s.x - from.x, s.y - from.y, s.z - from.z) <= HOOK_REACH_M
         )
           continue;
-        if (isLatest && step === ShotStep.HIT) this.catchHook(this.hit);
+        if (isLatest && step === ShotStep.HIT) this.catchHook(this.hit, car);
         if (isLatest) this.hookShot = null;
       } else if (step === ShotStep.FLYING) {
         // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less.
@@ -1078,7 +1099,7 @@ export class Pickadoll {
     }
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     // Entrahaken's line, from his hand to the hook in flight or where it caught
-    const hookAt = this.hookShot ?? this.reel?.at;
+    const hookAt = this.hookShot ?? this.reel?.at ?? (this.tow ? this.towAt : undefined);
     fx.drawHookLine(hookAt ? this.muzzle : null, hookAt ?? this.muzzle);
     this.dance(dt);
     this.hopStumbles(dt);
@@ -1235,38 +1256,79 @@ export class Pickadoll {
     return ammo.flightColour ?? this.colourOf(s);
   };
 
-  // Entrahaken's hook caught: the reel starts, towards where it caught, or towards that spot on a car as the car moves
-  private catchHook(hit: ShotHit) {
-    this.reel = startReel(hit);
-    const car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : undefined;
+  // Entrahaken's hook caught. On foot the reel starts, towards where it caught, or towards that spot on a car as the car
+  // moves. On the motocross bike only a car holds it, and tows you; anything else lets the line fall
+  private catchHook(hit: ShotHit, riding: RenderedCar | null) {
+    const car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : undefined,
+      sh = car ? Math.sin(car.h) : 0,
+      ch = car ? Math.cos(car.h) : 0,
+      dx = car ? hit.x - car.x : 0,
+      dz = car ? hit.z - car.z : 0;
     this.reelCar = car
-      ? { car, dx: hit.x - car.x, dy: hit.y - this.g.world.groundAt(car.x, car.z), dz: hit.z - car.z }
+      ? { car, ahead: dx * sh - dz * ch, right: dx * ch + dz * sh, dy: hit.y - this.g.world.groundAt(car.x, car.z) }
       : null;
-  }
-
-  // Entrahaken's reel pulls you along the line, through the air; in a car the line lets go
-  private reelIn(dt: number, car: RenderedCar | null) {
-    const { player, world, game, inside } = this.g;
-    // the line lets go in a car, with another weapon or none in hand, under a title card (Gripen!, a respawn) or in a
-    // safehouse, and when something else moved you since its last pull (a respawn, the console's place commands)
-    const moved = Math.hypot(player.x - this.pulledTo.x, player.z - this.pulledTo.z) > TELEPORT_M;
-    if (car || this.holstered || !('hook' in WEAPONS[this.weapon]) || game.titleCardT > 0 || inside) {
-      this.hookShot = null;
-      this.reel = this.reelCar = null;
+    if (!riding) {
+      this.reel = startReel(hit);
       return;
     }
+    if (!car) return;
+    const hook = movingOf(car, _hook);
+    this.holdOn(this.towAt);
+    hook.x = this.towAt.x;
+    hook.z = this.towAt.z;
+    this.tow = startTow(movingOf(riding, _bike), hook);
+  }
+
+  // where the hook holds on the car it caught, as the car has moved and turned since
+  private holdOn(at: { x: number; y: number; z: number }) {
+    const on = this.reelCar;
+    if (!on) return;
+    const { car, ahead, right } = on,
+      sh = Math.sin(car.h),
+      ch = Math.cos(car.h);
+    at.x = car.x + ahead * sh + right * ch;
+    at.z = car.z - ahead * ch + right * sh;
+    at.y = this.g.world.groundAt(car.x, car.z) + on.dy;
+  }
+
+  // the line lets go: no reel, no tow, and nothing pulls on what you ride
+  private letGo() {
+    this.reel = this.reelCar = null;
+    if (!this.tow) return;
+    this.tow = null;
+    this.g.tow?.(0, 0);
+  }
+
+  // Entrahaken's reel pulls you along the line, through the air; on the motocross bike a car it caught tows you, and in
+  // any other car the line lets go
+  private reelIn(dt: number, car: RenderedCar | null) {
+    const { player, world, game, inside } = this.g;
+    // the line lets go with another weapon or none in hand, under a title card (Gripen!, a respawn) or in a safehouse,
+    // and when something else moved you since its last pull (a respawn, the console's place commands)
+    const moved = Math.hypot(player.x - this.pulledTo.x, player.z - this.pulledTo.z) > TELEPORT_M;
+    if (
+      (car && !car.T.twoWheel) ||
+      this.holstered ||
+      !('hook' in WEAPONS[this.weapon]) ||
+      game.titleCardT > 0 ||
+      inside
+    ) {
+      this.hookShot = null;
+      this.letGo();
+      return;
+    }
+    if (car) {
+      this.towBy(dt, car);
+      return;
+    }
+    if (this.tow) this.letGo(); // you got off the bike
     const { reel } = this;
     if (!reel) return;
     if (moved && reel.pulledS > 0) {
-      this.reel = this.reelCar = null;
+      this.letGo();
       return;
     }
-    const on = this.reelCar;
-    if (on) {
-      reel.at.x = on.car.x + on.dx;
-      reel.at.y = world.groundAt(on.car.x, on.car.z) + on.dy;
-      reel.at.z = on.car.z + on.dz;
-    }
+    if (this.reelCar) this.holdOn(reel.at);
     // the line is tied at his hands, so a hook lower than that (on the ground, a low prop) is reached at his hands'
     // height: else he never comes within reach of it and hangs over it
     reel.at.y = Math.max(reel.at.y, world.groundAt(reel.at.x, reel.at.z) + LINE_TIE_M);
@@ -1281,7 +1343,29 @@ export class Pickadoll {
     this.pulledTo.z = player.z;
     if (letGoUpMs === null) return;
     player.vy = letGoUpMs;
-    this.reel = this.reelCar = null;
+    this.letGo();
+  }
+
+  // the car the hook caught tows the bike you ride, until the line snaps on a hard turn or a hard pull, or the car is
+  // gone (taken away, or the hook was on one that has since been removed)
+  private towBy(dt: number, bike: RenderedCar) {
+    if (this.reel) this.letGo(); // a reel from before you got on
+    const { tow, reelCar: on } = this;
+    if (!tow || !on) return;
+    if (!this.g.cars.includes(on.car)) {
+      this.letGo();
+      return;
+    }
+    const hook = movingOf(on.car, _hook);
+    this.holdOn(this.towAt);
+    hook.x = this.towAt.x;
+    hook.z = this.towAt.z;
+    if (stepTow(tow, movingOf(bike, _bike), hook, dt, this.towPull)) {
+      this.g.tow?.(this.towPull.ax, this.towPull.az);
+      return;
+    }
+    this.letGo();
+    this.g.toast('”Där brast linan!”', 2);
   }
 
   private fire(car: RenderedCar | null, yaw: number, pitch: number) {
@@ -1312,7 +1396,7 @@ export class Pickadoll {
       if ('hook' in weapon) {
         // a new hook lets go of the last one
         this.hookShot = s;
-        this.reel = this.reelCar = null;
+        this.letGo();
         Object.assign(this.hookFrom, this.muzzle);
       }
     }
