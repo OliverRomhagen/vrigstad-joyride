@@ -44,4 +44,18 @@ function fill(data: Float32Array, colour: NoiseColour) {
       data[i] = brown * 3.5;
     } else data[i] = white;
   }
+  if (colour !== NOISE.WHITE) meetEnds(data);
+}
+
+/**
+ * Tilts coloured noise by a ramp across the whole buffer so its last sample leads into its first as any two neighbours
+ * do. Pink and brown are running sums that end wherever they drifted and start again from near 0, so each loop
+ * jumped there, a tick in a low band about every 10 s. Spread over the buffer, the ramp is far below anything heard.
+ */
+function meetEnds(data: Float32Array) {
+  const last = data.length - 1;
+  if (last < 1) return;
+  // where the sample after the last would be, kept as far from the first as the last two samples are apart
+  const gap = data[last] + (data[last] - data[last - 1]) - data[0];
+  for (let i = 0; i <= last; i++) data[i] -= (gap * i) / (last + 1);
 }
