@@ -64,6 +64,21 @@ describe('an oscillator with a pattern', () => {
     expect(waves[1]).toBe(waves[0]);
     again.stop();
   });
+
+  it('keeps its pattern when a wave is chosen, and says it isn’t heard', () => {
+    const patterned = definePatch({
+      ...hum,
+      modules: { ...hum.modules, tone: { ...hum.modules.tone, pattern: [1, 0.4] } },
+    });
+    const { ctx, voice } = voiceOf(patterned, () => 0.25);
+    const tone = ctx.made.find(n => n.kind === 'oscillator') as FakeNode;
+    const takes = ctx.made.filter(n => n.periodicWave !== null).length;
+    const wave = tone.periodicWave;
+    expect(voice.setChoice('tone', 'wave', WAVE.SQUARE)).toBe(false);
+    expect(tone.type).not.toBe('square');
+    expect(tone.periodicWave).toBe(wave);
+    expect(ctx.made.filter(n => n.periodicWave !== null)).toHaveLength(takes);
+  });
 });
 
 describe('Voice', () => {
