@@ -581,7 +581,14 @@ export class ShotFx {
     if (model === this.gunLook) return;
     this.gunLook?.removeFromParent();
     this.gunLook = model;
-    if (model) this.gun.parent?.add(model);
+    if (model) {
+      this.gun.parent?.add(model);
+      // on the box's layers: first person moves the body and its gun to a layer of their own every frame, but only
+      // what is on the arm as it ends, so a model taken off meanwhile would come back on that layer, unseen
+      model.traverse(o => {
+        o.layers.mask = this.gun.layers.mask;
+      });
+    }
     this.holsterGun(this.isGunAway);
     this.kickGun(this.gunBackM);
   }

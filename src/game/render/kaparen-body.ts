@@ -141,7 +141,8 @@ export type KaparenMesh = Person & { backRifle: THREE.Mesh };
  */
 export function tystaToraInHand(castsShadow: boolean): THREE.Mesh {
   const boxes = RIFLE.map(
-    ([sx, sy, sz, x, y, z, paint]): BodyBox => [sx, sy, sz, x - RIFLE_X, STOCK_END_Y - y, z - RIFLE_Z, paint],
+    // a half turn about z, not a flip of y alone, which would mirror it and put the bolt on his body's side
+    ([sx, sy, sz, x, y, z, paint]): BodyBox => [sx, sy, sz, RIFLE_X - x, STOCK_END_Y - y, z - RIFLE_Z, paint],
   );
   const m = new THREE.Mesh(
     boxGeo(paintedBoxes([{ name: BodyPartName.BODY, pivot: [0, 0, 0], boxes }], PAINT)),
