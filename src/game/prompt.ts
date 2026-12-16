@@ -2,6 +2,7 @@
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
 import type { Car } from './cars';
 import { type Cat, treatsOf } from './cats';
+import { CHARACTERS, NamedCharacter } from './characters';
 import { fmtKr } from './economy';
 import { wrecked } from './health';
 import type { Place } from './places';
@@ -16,6 +17,28 @@ const limiterNote = (c: Car, coarse: boolean) =>
 // beside "Get out": the key that switches to the driver's seat and back (cockpit.ts); a touch screen has the View button
 const viewNote = (inDriverSeat: boolean) =>
   '<span class="also"><kbd>V</kbd>' + (inDriverSeat ? 'Behind the car' : 'Driver’s seat') + '</span>';
+
+/** The key that shows who a named character is (#1476): one constant for the key and the letter the prompt shows. */
+export const WHO_KEY = { code: 'KeyB', label: 'B' } as const;
+
+// Lucide's external-link and circle-question-mark (ISC), inline: the prompt is plain HTML, not a Svelte component
+const ICON = (paths: string) =>
+  `<svg class="icon" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const LEAVES_ICON = ICON(
+  '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+);
+const WHO_ICON = ICON(
+  '<circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/>',
+);
+
+/**
+ * Beside a named character's E prompt: on a keyboard, a quieter second key that opens their wiki page; on touch, a chip
+ * to tap, at the prompt's left end, away from the pad's Fire button that a centred prompt can reach under (#947).
+ */
+const whoNote = (name: string, coarse: boolean) =>
+  coarse
+    ? `<button type="button" class="who" data-who aria-label="Who’s ${name}? Opens the wiki in a new tab" title="Who’s this?">${WHO_ICON}</button>`
+    : `<span class="also"><kbd>${WHO_KEY.label}</kbd>Who’s this? ${LEAVES_ICON}</span>`;
 
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
@@ -38,14 +61,29 @@ export interface ActionPromptDeps {
   catFirst(kt: Cat | null, pl: Place | null): boolean;
   carName(c: Car): string;
   esc(t: string): string; // escapes a name for HTML
+  showWho(who: NamedCharacter): void; // opens a named character's wiki page: the prompt's chip, tapped
 }
 
 /** Redraws the prompt and the plates; the loop calls `update` a few times a second. */
 export class ActionPrompt {
   private readonly g: ActionPromptDeps;
+  /** the named character the prompt is beside, whose page B opens; null when it is beside none */
+  who: NamedCharacter | null = null;
+  // what the prompt last showed: it is drawn a few times a second, and rewriting the same HTML would swap the who
+  // chip out from under a finger
+  private shown = '';
 
   constructor(g: ActionPromptDeps) {
     this.g = g;
+    g.$('prompt').addEventListener('click', e => {
+      if (this.who && e.target instanceof Element && e.target.closest('[data-who]')) g.showWho(this.who);
+    });
+  }
+
+  private show(pr: HTMLElement, html: string) {
+    if (html === this.shown) return;
+    this.shown = html;
+    pr.innerHTML = html;
   }
 
   update() {
@@ -72,6 +110,7 @@ export class ActionPrompt {
       kt = game.started ? nearCat() : null,
       c = game.started && !game.inCar && !places.inside ? nearestCar() : null,
       liftKr = game.inCar ? skrotenLiftRepairKr() : null;
+    this.who = null;
     $('hide').hidden = !places.inside;
     if (places.inside) {
       $('hide').innerHTML = wanted.stars
@@ -82,41 +121,55 @@ export class ActionPrompt {
           '</b>'
         : 'Safehouse · ' + places.inside.name;
       pr.hidden = false;
-      pr.innerHTML = '<kbd>E</kbd>Go outside';
+      this.show(pr, '<kbd>E</kbd>Go outside');
     } else if (kt && catFirst(kt, pl)) {
       pr.hidden = this.g.menuOpen;
-      pr.innerHTML =
+      this.show(
+        pr,
         '<kbd>E</kbd>' +
-        (kt.owned
-          ? 'Hang out with ' + esc(kt.name)
-          : 'Pet the cat' + (treatsOf(game.inventory) ? ' (offer a treat)' : ''));
+          (kt.owned
+            ? 'Hang out with ' + esc(kt.name)
+            : 'Pet the cat' + (treatsOf(game.inventory) ? ' (offer a treat)' : '')),
+      );
     } else if (pl) {
       pr.hidden = this.g.menuOpen;
-      pr.innerHTML = '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken');
+      this.show(pr, '<kbd>E</kbd>' + (pl.kind === 'safe' ? 'Go inside the safehouse' : 'Handla i kiosken'));
     } else if (game.started && nearDog()) {
       pr.hidden = this.g.menuOpen;
-      pr.innerHTML = '<kbd>E</kbd>Pet ' + DOG_NAME;
+      this.show(pr, '<kbd>E</kbd>Pet ' + DOG_NAME);
     } else if (game.started && nearOwner()) {
       pr.hidden = this.g.menuOpen;
-      pr.innerHTML = '<kbd>E</kbd>Talk to Plåt-Pelle';
+      this.who = NamedCharacter.PLAT_PELLE;
+      const { name } = CHARACTERS[this.who];
+      this.show(
+        pr,
+        coarse
+          ? whoNote(esc(name), coarse) + '<kbd>E</kbd>Talk to ' + esc(name)
+          : '<kbd>E</kbd>Talk to ' + esc(name) + whoNote(esc(name), coarse),
+      );
     } else if (game.inCar && game.pcar && skrotenBuys()) {
       pr.hidden = this.g.menuOpen || tooFastToGetOut(game.pcar);
-      pr.innerHTML = '<kbd>E</kbd>Sell the ' + carName(game.pcar) + ' at Skroten';
+      this.show(pr, '<kbd>E</kbd>Sell the ' + carName(game.pcar) + ' at Skroten');
     } else if (game.inCar && game.pcar && liftKr !== null) {
       pr.hidden = this.g.menuOpen || tooFastToGetOut(game.pcar);
-      pr.innerHTML = liftKr
-        ? '<kbd>E</kbd>Repair the ' + carName(game.pcar) + ' · ' + fmtKr(liftKr)
-        : '<kbd>E</kbd>Upgrade or paint the ' + carName(game.pcar);
+      this.show(
+        pr,
+        liftKr
+          ? '<kbd>E</kbd>Repair the ' + carName(game.pcar) + ' · ' + fmtKr(liftKr)
+          : '<kbd>E</kbd>Upgrade or paint the ' + carName(game.pcar),
+      );
     } else if (game.inCar && game.pcar && !coarse) {
       pr.hidden = tooFastToGetOut(game.pcar);
-      pr.innerHTML = '<kbd>E</kbd>Get out' + (this.g.hasDriverSeat ? viewNote(this.g.inDriverSeat) : '');
+      this.show(pr, '<kbd>E</kbd>Get out' + (this.g.hasDriverSeat ? viewNote(this.g.inDriverSeat) : ''));
     } else if (c?.saleKr) {
       pr.hidden = this.g.menuOpen || !skrotenDeals(); // like the sell prompt, none when Plåt-Pelle would refuse: with stars, or closed
-      pr.innerHTML = '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr);
+      this.show(pr, '<kbd>E</kbd>Buy the ' + carName(c) + ' · ' + fmtKr(c.saleKr));
     } else if (c) {
       pr.hidden = false;
-      pr.innerHTML =
-        '<kbd>E</kbd>' + (c.owned ? 'Get in the ' : 'Steal the ') + carName(c) + (wrecked(c) ? ' (wrecked)' : '');
+      this.show(
+        pr,
+        '<kbd>E</kbd>' + (c.owned ? 'Get in the ' : 'Steal the ') + carName(c) + (wrecked(c) ? ' (wrecked)' : ''),
+      );
     } else pr.hidden = true;
     const bl = game.inCar ? 'Brake' : 'Jump';
     if ($('p-brake').textContent !== bl) $('p-brake').textContent = bl;
