@@ -52,7 +52,7 @@ const DIALS_W_M = 0.36;
 /** a needle sweeps this far from its rest, from lower left to lower right (rad) */
 const NEEDLE_SWEEP_RAD = (270 * Math.PI) / 180;
 
-// What the first, raw values drew as (#141516 for the dash), so the look stayed: the darker ones hide the wheel's shape
+// What the first values, given raw with colour management off, drew as (the dash's #141516 drew as #4f5153), so through col() the look stays; the raw values through col() go too dark and hide the wheel's shape
 const DASH = '#4f5153';
 const SEAT = '#847e78';
 const HEADLINER = '#dddad3';
